@@ -67,7 +67,13 @@
 - **Area:** Blender 5.2 / Hero PBR Baking (`build_rex_baby.py`)
 - **Symptom:** (1) `numpy`-baked painterly textures looked washed-out pastel when written as sRGB floats into `bpy.data.images.pixels`. (2) Flattening the bottom hemisphere of a UV-sphere eyelid left an internal flat disc that clipped jaggedly across the front iris.
 - **Root Cause:** Blender's `Image.pixels` float buffer expects linear light values (which the glTF exporter encodes to sRGB PNG), and deleting the lower vertices of the eyelid sphere produces a clean single-surface cap with zero interior disc.
-- **Rule (Never Again):** Always apply `srgb_to_linear` before writing `numpy` arrays to `img.pixels`, and sculpt open eyelids as hollow upper-dome caps tilted backward (`-X`) into the brow socket.
+- **Rule (Never Again):** Always apply `srgb_to_linear` before writing `numpy` arrays to `img.pixels`, and sculpt open eyelids as hollow upper-dome caps tilted backward (`-X`) into the brow socket with `~2 mm` radial clearance over the eyeball and `Roughness ≈ 0.14` on eyeballs (avoiding blocky area-light reflections over painted Pixar catchlights).
+
+### [2026-12-01] Never Reset Non-Looping Three.js `AnimationAction` Every Frame (`clipNonce` Pattern)
+- **Area:** Three.js Animation / `dinoActor.ts` & `petBrain.ts`
+- **Symptom:** All one-shot clips (`trick_rawr`, `happy_hop`, `sneeze_puff`, `eat_chomp`, etc.) appeared frozen at frame 0 in Three.js even when their Blender NLA tracks had full jaw/body motion.
+- **Root Cause:** `DinoActor.playClip()` returned early only for `LOOPING_CLIPS.has(name)`, while `update()` called `playClip(snapshot.clip)` every animation frame—calling `action.reset().play()` on non-looping clips 60–90 times per second!
+- **Rule (Never Again):** Emit a monotonic `clipNonce` on `BrainSnapshot` whenever `PetBrain` explicitly starts/restarts an action, and guard `playClip()` with `if (currentClip === name && (isLoop || currentClipNonce === clipNonce)) return;`. Also always verify Blender local bone axis signs via a quick script probe (`jaw` `+X` opens downward, `eyelid_L/R` `+X` closes downward) and render a mid-roar EEVEE check!
 
 ---
 

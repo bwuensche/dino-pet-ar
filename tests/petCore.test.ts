@@ -327,6 +327,32 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(brain.getActiveClip()).toBe('sleep_loop');
   });
 
+  it('supports new expressive animations (curious_tilt, yawn_stretch, shy_peek, happy_dance) and bumps clipNonce', () => {
+    const { brain, area } = makeHatchedIdleBrain();
+
+    // Baseline expressive animations are available immediately at Bond Lv 1
+    const n0 = brain.getSnapshot(area).clipNonce;
+    expect(brain.performTrick('curious_tilt')).toBe(true);
+    expect(brain.getActiveClip()).toBe('curious_tilt');
+    const n1 = brain.getSnapshot(area).clipNonce;
+    expect(n1).toBeGreaterThan(n0);
+
+    // Triggering same clip again bumps clipNonce so one-shot animations replay cleanly
+    expect(brain.performTrick('curious_tilt')).toBe(true);
+    expect(brain.getSnapshot(area).clipNonce).toBeGreaterThan(n1);
+
+    expect(brain.performTrick('shy_peek')).toBe(true);
+    expect(brain.getActiveClip()).toBe('shy_peek');
+
+    expect(brain.performTrick('yawn_stretch')).toBe(true);
+    expect(brain.getActiveClip()).toBe('yawn_stretch');
+
+    // Happy Dance unlocks at Bond Lv 2
+    addBondXp(brain.profile, 110);
+    expect(brain.performTrick('happy_dance')).toBe(true);
+    expect(brain.getActiveClip()).toBe('happy_dance');
+  });
+
   it('persists and resets pet profile cleanly via SaveStore', () => {
     const storage = createMemoryStorage();
     const initial = loadPetProfile(storage);

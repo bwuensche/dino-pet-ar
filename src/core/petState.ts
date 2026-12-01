@@ -2,7 +2,14 @@ import { getSpeciesConfig, type SpeciesId } from './species.ts';
 
 export type PetMood = 'curious' | 'playful' | 'hungry' | 'sleepy' | 'affectionate';
 export type BondLevel = 1 | 2 | 3 | 4 | 5;
-export type TrickId = 'trick_rawr' | 'trick_spin' | 'trick_highfive';
+export type TrickId =
+  | 'curious_tilt'
+  | 'yawn_stretch'
+  | 'shy_peek'
+  | 'trick_rawr'
+  | 'happy_dance'
+  | 'trick_spin'
+  | 'trick_highfive';
 export type WearableId = 'cozy_scarf' | 'explorer_hat' | 'bow_tie' | 'golden_crown';
 export type WearableSlot = 'hat' | 'neck';
 
@@ -22,7 +29,11 @@ export interface WearableMeta {
 }
 
 export const TRICK_CATALOG: readonly TrickMeta[] = [
+  { id: 'curious_tilt', label: 'Curious Tilt', unlockLevel: 1, durationSec: 1.35 },
+  { id: 'yawn_stretch', label: 'Yawn Stretch', unlockLevel: 1, durationSec: 1.92 },
+  { id: 'shy_peek', label: 'Peek-a-Boo', unlockLevel: 1, durationSec: 1.58 },
   { id: 'trick_rawr', label: 'Tiny Rawr', unlockLevel: 2, durationSec: 1.35 },
+  { id: 'happy_dance', label: 'Happy Dance', unlockLevel: 2, durationSec: 1.50 },
   { id: 'trick_spin', label: 'Happy Spin', unlockLevel: 3, durationSec: 1.12 },
   { id: 'trick_highfive', label: 'High-Five', unlockLevel: 4, durationSec: 1.20 },
 ] as const;
@@ -64,8 +75,8 @@ export const BOND_XP_THRESHOLDS: Record<BondLevel, number> = {
 };
 
 const LEVEL_UNLOCKS: Record<BondLevel, { tricks: TrickId[]; wearables: WearableId[] }> = {
-  1: { tricks: [], wearables: [] },
-  2: { tricks: ['trick_rawr'], wearables: ['cozy_scarf'] },
+  1: { tricks: ['curious_tilt', 'yawn_stretch', 'shy_peek'], wearables: [] },
+  2: { tricks: ['trick_rawr', 'happy_dance'], wearables: ['cozy_scarf'] },
   3: { tricks: ['trick_spin'], wearables: ['explorer_hat'] },
   4: { tricks: ['trick_highfive'], wearables: ['bow_tie'] },
   5: { tricks: [], wearables: ['golden_crown'] },
@@ -77,7 +88,7 @@ export function createInitialProfile(nowIso = new Date().toISOString()): PetProf
     hatched: false,
     bondXp: 0,
     bondLevel: 1,
-    unlockedTricks: [],
+    unlockedTricks: ['curious_tilt', 'yawn_stretch', 'shy_peek'],
     unlockedWearables: [],
     equippedHat: null,
     equippedNeck: null,
@@ -105,7 +116,7 @@ export function computeBondLevel(xp: number): BondLevel {
 }
 
 export function syncUnlocksForLevel(profile: PetProfile): void {
-  for (let lv = 2; lv <= profile.bondLevel; lv++) {
+  for (let lv = 1; lv <= profile.bondLevel; lv++) {
     const unlocks = LEVEL_UNLOCKS[lv as BondLevel];
     for (const t of unlocks.tricks) {
       if (!profile.unlockedTricks.includes(t)) profile.unlockedTricks.push(t);

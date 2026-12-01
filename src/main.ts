@@ -767,6 +767,18 @@ async function bootstrap(): Promise<void> {
         } else if (ev.trick === 'trick_spin') {
           audio.playSpinWhoosh();
           particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
+        } else if (ev.trick === 'curious_tilt') {
+          audio.playCuriousTilt();
+          particles.burstSparkles(scratchPos, [0x62d9cb, 0xf4eead], 8);
+        } else if (ev.trick === 'yawn_stretch') {
+          audio.playCozyYawn();
+          particles.burstSparkles(scratchPos, [0xf4eead, 0xffe37d], 8);
+        } else if (ev.trick === 'happy_dance') {
+          audio.playDanceBeat();
+          particles.burstSparkles(scratchPos, [0x62d9cb, 0xffd166, 0xff9ec4, 0xffffff], 22);
+        } else if (ev.trick === 'shy_peek') {
+          audio.playPeekABoo();
+          particles.burstHearts(scratchPos, 6);
         } else {
           audio.playHighFiveSlap();
           particles.burstHearts(scratchPos, 7);

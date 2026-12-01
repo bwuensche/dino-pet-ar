@@ -66,7 +66,11 @@ export type DinoClipName =
   | 'jump_down'
   | 'trick_rawr'
   | 'trick_spin'
-  | 'trick_highfive';
+  | 'trick_highfive'
+  | 'curious_tilt'
+  | 'yawn_stretch'
+  | 'happy_dance'
+  | 'shy_peek';
 
 export type PetZone = 'head' | 'chin' | 'belly';
 export type TreatType = 'berry' | 'biscuit' | 'pepper';
@@ -125,6 +129,8 @@ export type BrainEvent =
 export interface BrainSnapshot {
   state: BrainState;
   clip: DinoClipName;
+  /** Monotonic counter incremented when a one-shot animation is explicitly triggered so repeats restart cleanly. */
+  clipNonce: number;
   mood: PetMood;
   x: number;
   y: number;
@@ -198,10 +204,11 @@ export class PetBrain {
   private elevatedWandersLeft = 0;
   private repathTimer = 0;
 
-  // M4 Tricks & Cozy Mood cues
+  // M4+ Tricks, Emotes & Cozy Mood cues
   private activeTrick: TrickId = 'trick_rawr';
   private activeTrickDuration = 1.3;
   private trickCycleIdx = 0;
+  private clipNonce = 0;
   private tummyRumbleCooldown = 12;
 
   constructor(
@@ -509,9 +516,12 @@ export class PetBrain {
     if (!this.isHatchedAndReady() || this.isMidJump()) return;
     if (this.state === 'SLEEPING') {
       this.wantNap = false;
-      this.state = 'HAPPY_HOP';
+      this.activeTrick = 'yawn_stretch';
+      this.activeTrickDuration = 1.92;
+      this.clipNonce += 1;
+      this.state = 'TRICK';
       this.stateTimer = 0;
-      this.pendingEvents.push({ type: 'chirp', energy: 0.75 });
+      this.pendingEvents.push({ type: 'trick_start', trick: 'yawn_stretch' });
       return;
     }
     this.wantNap = true;
@@ -575,6 +585,7 @@ export class PetBrain {
   public celebrateHop(): void {
     if (!this.isHatchedAndReady() || this.isMidJump()) return;
     this.wantNap = false;
+    this.clipNonce += 1;
     this.state = 'HAPPY_HOP';
     this.stateTimer = 0;
     this.pathQueue = [];
@@ -583,7 +594,7 @@ export class PetBrain {
     this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
   }
 
-  public performTrick(trickId: TrickId): boolean {
+  public performTrick(trickId: TrickId, awardXp = true): boolean {
     if (!this.isHatchedAndReady() || this.isMidJump()) return false;
     if (!this.profile.unlockedTricks.includes(trickId)) return false;
     const meta = TRICK_CATALOG.find((t) => t.id === trickId);
@@ -592,11 +603,14 @@ export class PetBrain {
     this.wantNap = false;
     this.activeTrick = trickId;
     this.activeTrickDuration = meta.durationSec;
+    this.clipNonce += 1;
     this.state = 'TRICK';
     this.stateTimer = 0;
     this.pathQueue = [];
-    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.2);
-    this.grantBond(15);
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.15);
+    if (awardXp) {
+      this.grantBond(15);
+    }
     this.pendingEvents.push({ type: 'trick_start', trick: trickId });
     return true;
   }
@@ -1055,10 +1069,16 @@ export class PetBrain {
               this.state = 'WANDER';
               this.stateTimer = 0;
             }
-          } else if (area.hopSurfaces.length > 0 && this.rng() < 0.22) {
+          } else if (area.hopSurfaces.length > 0 && this.rng() < 0.20) {
             // Playfully hop onto a couch or table autonomously!
             const pick = area.hopSurfaces[Math.floor(this.rng() * area.hopSurfaces.length)];
             this.hopToSurface(area, pick.id);
+          } else if (this.moods.sleepiness >= 0.58 && this.rng() < 0.35) {
+            // Cozy sleepy stretch & big baby yawn!
+            this.performTrick('yawn_stretch', false);
+          } else if (Math.hypot(playerPos.x - this.x, playerPos.z - this.z) < 2.2 && this.rng() < 0.26) {
+            // Adorable autonomous puppy head-tilt while looking at the player!
+            this.performTrick('curious_tilt', false);
           } else {
             const pt = sampleWanderPoint(area, this.x, this.z, this.rng);
             this.pathQueue = findFloorPath(area, this.x, this.z, pt.x, pt.z);
@@ -1220,6 +1240,7 @@ export class PetBrain {
     return {
       state: this.state,
       clip: this.getActiveClip(),
+      clipNonce: this.clipNonce,
       mood: getDominantMood(this.moods),
       x: this.x,
       y: this.y,

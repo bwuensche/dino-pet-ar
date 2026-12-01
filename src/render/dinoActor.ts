@@ -32,6 +32,7 @@ export class DinoActor {
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
   private currentClip: DinoClipName | null = null;
+  private currentClipNonce = -1;
   private shadowMesh: THREE.Mesh;
 
   private headBone: THREE.Object3D | null = null;
@@ -270,9 +271,12 @@ export class DinoActor {
     return null;
   }
 
-  public playClip(name: DinoClipName, fadeSec = 0.18): void {
+  public playClip(name: DinoClipName, fadeSec = 0.18, clipNonce = -1): void {
     if (!this.mixer) return;
-    if (this.currentClip === name && LOOPING_CLIPS.has(name)) return;
+    // Never restart an already-playing clip on subsequent frames unless its one-shot nonce explicitly bumped!
+    if (this.currentClip === name && (LOOPING_CLIPS.has(name) || this.currentClipNonce === clipNonce)) {
+      return;
+    }
 
     const next = this.actions.get(name);
     if (!next) return;
@@ -285,6 +289,7 @@ export class DinoActor {
       prev.stop();
     }
     this.currentClip = name;
+    this.currentClipNonce = clipNonce;
   }
 
   public update(dt: number, snapshot: BrainSnapshot, playerHeadWorld: THREE.Vector3): void {
@@ -308,7 +313,7 @@ export class DinoActor {
     const shadowMat = this.shadowMesh.material as THREE.MeshBasicMaterial;
     shadowMat.opacity = airborne ? Math.max(0.28, airFactor) : 1.0;
 
-    this.playClip(snapshot.clip, snapshot.clip === 'hatch_pop' ? 0.0 : 0.16);
+    this.playClip(snapshot.clip, snapshot.clip === 'hatch_pop' ? 0.0 : 0.16, snapshot.clipNonce);
 
     // Reset neck/head to rest pose BEFORE AnimationMixer updates so unkeyframed bones never accumulate drift!
     if (this.hasRestQuats) {

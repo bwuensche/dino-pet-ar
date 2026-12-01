@@ -129,6 +129,14 @@ All animations MUST be exported as named glTF Animation Clips (pushed down to Bl
 | `trick_spin` | No | 1.1s | Joyful 360° tail-chasing spin |
 | `trick_highfive` | No | 1.2s | Balance tall, raise tiny stubby right arm up for a high-five |
 
+### Cute Hero Polish (Extra Expressive Emotes & Dances — 21 Clips Total)
+| Clip Name | Loop | Approx Duration | Description |
+| :--- | :---: | :---: | :--- |
+| `curious_tilt` | No | 1.33s | Puppy-like head tilt left → cute blink → curious tilt right |
+| `yawn_stretch` | No | 1.92s | Cozy front bow stretch, wide open baby yawn (`jaw +44°`) & squinting eyes |
+| `happy_dance` | No | 1.50s | Bouncy left-right foot-tapping wiggle waving tiny arms with open smile |
+| `shy_peek` | No | 1.58s | Shy peek-a-boo ducking behind tiny stubby arms → joyful pop-out grin |
+
 ---
 
 ## 6. Stage 2 → Stage 3: Upgrading to the Hero Mesh (Drop-In Swap)
