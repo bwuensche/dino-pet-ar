@@ -1,0 +1,282 @@
+import * as THREE from 'three';
+
+type ParticleStyle = 'sparkle' | 'heart' | 'smoke' | 'zzz';
+
+interface ParticleSlot {
+  active: boolean;
+  style: ParticleStyle;
+  age: number;
+  life: number;
+  px: number;
+  py: number;
+  pz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  gravity: number;
+  size: number;
+  color: THREE.Color;
+}
+
+const MAX_PARTICLES = 96;
+
+/**
+ * Zero-per-frame-allocation InstancedMesh particle pool for sparkles, petting hearts,
+ * spicy-pepper cartoon smoke puffs, firefly dust trails, and sleepy zZz puffs.
+ */
+export class ParticlePool {
+  private readonly sparkleMesh: THREE.InstancedMesh;
+  private readonly puffMesh: THREE.InstancedMesh;
+  private readonly slots: ParticleSlot[] = [];
+  private readonly dummy = new THREE.Object3D();
+  private cursor = 0;
+
+  constructor(scene: THREE.Scene) {
+    const sparkleGeo = new THREE.OctahedronGeometry(0.016, 0);
+    const sparkleMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+    });
+    this.sparkleMesh = new THREE.InstancedMesh(sparkleGeo, sparkleMat, MAX_PARTICLES);
+    this.sparkleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparkleMesh.frustumCulled = false;
+
+    // Soft rounded sphere puffs for cartoon sneeze smoke, hearts, and cozy zZz clouds
+    const puffGeo = new THREE.IcosahedronGeometry(0.022, 1);
+    const puffMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.86,
+    });
+    this.puffMesh = new THREE.InstancedMesh(puffGeo, puffMat, MAX_PARTICLES);
+    this.puffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.puffMesh.frustumCulled = false;
+
+    const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const color = new THREE.Color(0xffe37d);
+      this.slots.push({
+        active: false,
+        style: 'sparkle',
+        age: 0,
+        life: 1,
+        px: 0,
+        py: -10,
+        pz: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        gravity: 1.8,
+        size: 1,
+        color,
+      });
+      this.sparkleMesh.setMatrixAt(i, zeroMatrix);
+      this.sparkleMesh.setColorAt(i, color);
+      this.puffMesh.setMatrixAt(i, zeroMatrix);
+      this.puffMesh.setColorAt(i, color);
+    }
+    this.sparkleMesh.instanceMatrix.needsUpdate = true;
+    this.puffMesh.instanceMatrix.needsUpdate = true;
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+
+    scene.add(this.sparkleMesh);
+    scene.add(this.puffMesh);
+  }
+
+  private allocSlot(): { index: number; slot: ParticleSlot } {
+    const index = this.cursor;
+    this.cursor = (this.cursor + 1) % MAX_PARTICLES;
+    return { index, slot: this.slots[index] };
+  }
+
+  public burstSparkles(origin: THREE.Vector3, hexColors: number[] = [0xffe37d, 0x62d9cb, 0xfdf8d4], count = 14): void {
+    for (let i = 0; i < count; i++) {
+      const { index, slot } = this.allocSlot();
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.25 + Math.random() * 0.65;
+      slot.active = true;
+      slot.style = 'sparkle';
+      slot.age = 0;
+      slot.life = 0.55 + Math.random() * 0.45;
+      slot.px = origin.x + (Math.random() - 0.5) * 0.08;
+      slot.py = origin.y + Math.random() * 0.08;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.08;
+      slot.vx = Math.cos(angle) * speed;
+      slot.vy = 0.55 + Math.random() * 0.85;
+      slot.vz = Math.sin(angle) * speed;
+      slot.gravity = 1.8;
+      slot.size = 0.65 + Math.random() * 0.85;
+      slot.color.setHex(hexColors[i % hexColors.length]);
+      this.sparkleMesh.setColorAt(index, slot.color);
+    }
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+  }
+
+  public burstHearts(origin: THREE.Vector3, count = 6): void {
+    const palette = [0xff6b8b, 0xff8fa3, 0xffb3c1, 0xffe066];
+    for (let i = 0; i < count; i++) {
+      const { index, slot } = this.allocSlot();
+      const angle = Math.random() * Math.PI * 2;
+      slot.active = true;
+      slot.style = 'heart';
+      slot.age = 0;
+      slot.life = 0.85 + Math.random() * 0.45;
+      slot.px = origin.x + (Math.random() - 0.5) * 0.14;
+      slot.py = origin.y + Math.random() * 0.06;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.14;
+      slot.vx = Math.cos(angle) * 0.12;
+      slot.vy = 0.34 + Math.random() * 0.22;
+      slot.vz = Math.sin(angle) * 0.12;
+      slot.gravity = -0.12; // Floats gently upward!
+      slot.size = 0.72 + Math.random() * 0.45;
+      slot.color.setHex(palette[i % palette.length]);
+      this.puffMesh.setColorAt(index, slot.color);
+    }
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
+  public burstSneezePuff(origin: THREE.Vector3, forwardDir: THREE.Vector3): void {
+    // Cartoon smoke puffs + bright fiery embers shooting out of snout!
+    const smokeColors = [0xd4d9dc, 0xb8c0c4, 0xff8c42, 0xffd166, 0xe8ecee];
+    for (let i = 0; i < 18; i++) {
+      const { index, slot } = this.allocSlot();
+      const isEmber = i % 3 === 0;
+      const spread = 0.35;
+      slot.active = true;
+      slot.style = isEmber ? 'sparkle' : 'smoke';
+      slot.age = 0;
+      slot.life = isEmber ? 0.55 + Math.random() * 0.3 : 0.85 + Math.random() * 0.45;
+      slot.px = origin.x + (Math.random() - 0.5) * 0.04;
+      slot.py = origin.y + (Math.random() - 0.5) * 0.03;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.04;
+
+      const fwdSpeed = isEmber ? 0.9 + Math.random() * 0.65 : 0.45 + Math.random() * 0.55;
+      slot.vx = forwardDir.x * fwdSpeed + (Math.random() - 0.5) * spread;
+      slot.vy = 0.18 + Math.random() * 0.38;
+      slot.vz = forwardDir.z * fwdSpeed + (Math.random() - 0.5) * spread;
+      slot.gravity = isEmber ? 1.4 : -0.22; // Smoke billows gently upward!
+      slot.size = isEmber ? 0.8 + Math.random() * 0.5 : 1.1 + Math.random() * 0.95;
+      slot.color.setHex(isEmber ? (i % 6 === 0 ? 0xff5a2c : 0xffd166) : smokeColors[i % smokeColors.length]);
+      if (isEmber) {
+        this.sparkleMesh.setColorAt(index, slot.color);
+      } else {
+        this.puffMesh.setColorAt(index, slot.color);
+      }
+    }
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
+  public spawnFireflyMote(origin: THREE.Vector3): void {
+    const { index, slot } = this.allocSlot();
+    slot.active = true;
+    slot.style = 'sparkle';
+    slot.age = 0;
+    slot.life = 0.48 + Math.random() * 0.25;
+    slot.px = origin.x + (Math.random() - 0.5) * 0.03;
+    slot.py = origin.y + (Math.random() - 0.5) * 0.03;
+    slot.pz = origin.z + (Math.random() - 0.5) * 0.03;
+    slot.vx = (Math.random() - 0.5) * 0.06;
+    slot.vy = 0.08 + Math.random() * 0.08;
+    slot.vz = (Math.random() - 0.5) * 0.06;
+    slot.gravity = 0.05;
+    slot.size = 0.42 + Math.random() * 0.28;
+    slot.color.setHex(Math.random() > 0.4 ? 0xffe97d : 0xb8f8f0);
+    this.sparkleMesh.setColorAt(index, slot.color);
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+  }
+
+  public spawnSleepZzz(origin: THREE.Vector3): void {
+    for (let i = 0; i < 3; i++) {
+      const { index, slot } = this.allocSlot();
+      slot.active = true;
+      slot.style = 'zzz';
+      slot.age = -i * 0.18;
+      slot.life = 1.4;
+      slot.px = origin.x + (Math.random() - 0.5) * 0.05;
+      slot.py = origin.y + 0.04;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.05;
+      slot.vx = 0.04;
+      slot.vy = 0.16;
+      slot.vz = 0.02;
+      slot.gravity = -0.02;
+      slot.size = 0.42 + i * 0.16;
+      slot.color.setHex(0xc8d8ff);
+      this.puffMesh.setColorAt(index, slot.color);
+    }
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
+  public update(dt: number): void {
+    let anySparkle = false;
+    let anyPuff = false;
+
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const s = this.slots[i];
+      if (!s.active) continue;
+
+      s.age += dt;
+      const isSparkle = s.style === 'sparkle';
+      if (isSparkle) anySparkle = true;
+      else anyPuff = true;
+
+      if (s.age < 0) continue;
+
+      if (s.age >= s.life) {
+        s.active = false;
+        this.dummy.position.set(0, -10, 0);
+        this.dummy.scale.setScalar(0);
+        this.dummy.updateMatrix();
+        this.sparkleMesh.setMatrixAt(i, this.dummy.matrix);
+        this.puffMesh.setMatrixAt(i, this.dummy.matrix);
+        anySparkle = true;
+        anyPuff = true;
+        continue;
+      }
+
+      s.vy -= s.gravity * dt;
+      if (s.style === 'smoke') {
+        const drag = Math.exp(-dt * 2.4);
+        s.vx *= drag;
+        s.vz *= drag;
+      }
+      s.px += s.vx * dt;
+      s.py += s.vy * dt;
+      s.pz += s.vz * dt;
+
+      const t = s.age / s.life;
+      const envelope = s.style === 'smoke' ? Math.sin(t * Math.PI) * (0.6 + t * 0.9) : Math.sin((1 - t) * Math.PI * 0.5);
+      const scale = Math.max(0.001, s.size * envelope);
+
+      this.dummy.position.set(s.px, s.py, s.pz);
+      if (s.style === 'heart') {
+        // Gentle floating heart-ish squash-stretch bob
+        this.dummy.rotation.set(0, s.age * 2.2, Math.sin(s.age * 5) * 0.2);
+        this.dummy.scale.set(scale * 1.15, scale * 0.95, scale * 0.55);
+      } else {
+        this.dummy.rotation.set(s.age * 3.5, s.age * 4.2, 0);
+        this.dummy.scale.setScalar(scale);
+      }
+      this.dummy.updateMatrix();
+
+      if (isSparkle) {
+        this.sparkleMesh.setMatrixAt(i, this.dummy.matrix);
+        this.dummy.scale.setScalar(0);
+        this.dummy.updateMatrix();
+        this.puffMesh.setMatrixAt(i, this.dummy.matrix);
+        anyPuff = true;
+      } else {
+        this.puffMesh.setMatrixAt(i, this.dummy.matrix);
+        this.dummy.scale.setScalar(0);
+        this.dummy.updateMatrix();
+        this.sparkleMesh.setMatrixAt(i, this.dummy.matrix);
+        anySparkle = true;
+      }
+    }
+
+    if (anySparkle) this.sparkleMesh.instanceMatrix.needsUpdate = true;
+    if (anyPuff) this.puffMesh.instanceMatrix.needsUpdate = true;
+  }
+}

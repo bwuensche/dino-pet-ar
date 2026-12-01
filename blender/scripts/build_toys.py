@@ -1,0 +1,198 @@
+"""
+Headless Blender 5.x script to build and export Milestone 2 tactile AR toys & treats:
+  public/assets/models/toys.glb
+
+Run via:
+  /Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_toys.py
+
+Named runtime nodes inside toys.glb (each centered cleanly at origin, meter scale):
+- toy_berry    : Juicy glowing prehistoric berry with leafy crown (~6 cm)
+- toy_biscuit  : Crunchy golden bone-shaped dino biscuit (~8 cm)
+- toy_pepper   : Fiery red-orange spicy volcano pepper with curly green stem (~8 cm)
+- toy_ball     : Soft Lagoon-Teal & Golden-Stripe glowing fetch ball (radius 0.046 m)
+- toy_firefly  : Magical warm-gold prehistoric firefly orb with cute translucent wings (~5 cm)
+"""
+
+import math
+import os
+import bpy
+import bmesh
+from mathutils import Vector, Euler
+
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
+OUT_GLB = os.path.join(REPO_ROOT, "public", "assets", "models", "toys.glb")
+
+
+def srgb_to_linear(c: float) -> float:
+    if c <= 0.04045:
+        return c / 12.92
+    return ((c + 0.055) / 1.055) ** 2.4
+
+
+def hex_rgba(hex_str: str, alpha: float = 1.0):
+    h = hex_str.lstrip("#")
+    return (
+        srgb_to_linear(int(h[0:2], 16) / 255.0),
+        srgb_to_linear(int(h[2:4], 16) / 255.0),
+        srgb_to_linear(int(h[4:6], 16) / 255.0),
+        alpha,
+    )
+
+
+def make_material(name, hex_color, roughness=0.45, emission_hex=None, emission_strength=0.0):
+    mat = bpy.data.materials.new(name=name)
+    rgba = hex_rgba(hex_color)
+    mat.diffuse_color = rgba
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = rgba
+    bsdf.inputs["Roughness"].default_value = roughness
+    if emission_hex and "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = hex_rgba(emission_hex)
+        bsdf.inputs["Emission Strength"].default_value = emission_strength
+    return mat
+
+
+def make_ellipsoid(name, center, radii, rot=(0.0, 0.0, 0.0), seg=14, rings=10, mat=None):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=rings, radius=1.0)
+    rot_m = Euler(rot, "XYZ").to_matrix()
+    c = Vector(center)
+    rx, ry, rz = radii
+    for v in bm.verts:
+        v.co = (rot_m @ Vector((v.co.x * rx, v.co.y * ry, v.co.z * rz))) + c
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if mat:
+        obj.data.materials.append(mat)
+    return obj
+
+
+def join_parts(parts, final_name):
+    bpy.ops.object.select_all(action="DESELECT")
+    for p in parts:
+        p.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    obj = bpy.context.view_layer.objects.active
+    obj.name = final_name
+    obj.data.name = f"{final_name}_mesh"
+    return obj
+
+
+def build_berry():
+    mat_berry = make_material("mat_berry", "#B53CA6", roughness=0.28, emission_hex="#8E2A82", emission_strength=0.35)
+    mat_leaf = make_material("mat_leaf", "#45B563", roughness=0.55)
+    mat_seed = make_material("mat_berry_seed", "#FCEB9D", roughness=0.35)
+
+    parts = [make_ellipsoid("b_body", (0, 0, 0), (0.030, 0.030, 0.033), seg=16, rings=12, mat=mat_berry)]
+    # Cute glossy seeds around berry
+    for i in range(6):
+        a = (i / 6.0) * math.pi * 2
+        parts.append(make_ellipsoid(
+            f"b_seed_{i}",
+            (math.cos(a) * 0.028, math.sin(a) * 0.028, 0.004 * (1 if i % 2 == 0 else -1)),
+            (0.004, 0.004, 0.005),
+            seg=6,
+            rings=5,
+            mat=mat_seed,
+        ))
+    # 4 little crown leaves on top
+    for i in range(4):
+        a = (i / 4.0) * math.pi * 2 + 0.3
+        parts.append(make_ellipsoid(
+            f"b_leaf_{i}",
+            (math.cos(a) * 0.014, math.sin(a) * 0.014, 0.032),
+            (0.014, 0.007, 0.004),
+            rot=(0.0, -0.25, a),
+            seg=8,
+            rings=6,
+            mat=mat_leaf,
+        ))
+    return join_parts(parts, "toy_berry")
+
+
+def build_biscuit():
+    mat_dough = make_material("mat_biscuit", "#E3B263", roughness=0.72)
+    mat_crisp = make_material("mat_biscuit_chip", "#B07A3A", roughness=0.78)
+    parts = [
+        # Bone shaft
+        make_ellipsoid("bi_bar", (0, 0, 0), (0.034, 0.014, 0.011), seg=14, rings=10, mat=mat_dough),
+        # 4 rounded bone ends
+        make_ellipsoid("bi_k1", (-0.032, 0.012, 0), (0.014, 0.014, 0.011), seg=12, rings=8, mat=mat_dough),
+        make_ellipsoid("bi_k2", (-0.032, -0.012, 0), (0.014, 0.014, 0.011), seg=12, rings=8, mat=mat_dough),
+        make_ellipsoid("bi_k3", (0.032, 0.012, 0), (0.014, 0.014, 0.011), seg=12, rings=8, mat=mat_dough),
+        make_ellipsoid("bi_k4", (0.032, -0.012, 0), (0.014, 0.014, 0.011), seg=12, rings=8, mat=mat_dough),
+        # Toasty spots
+        make_ellipsoid("bi_s1", (-0.010, 0.004, 0.010), (0.005, 0.004, 0.002), seg=8, rings=6, mat=mat_crisp),
+        make_ellipsoid("bi_s2", (0.012, -0.004, 0.010), (0.006, 0.004, 0.002), seg=8, rings=6, mat=mat_crisp),
+    ]
+    return join_parts(parts, "toy_biscuit")
+
+
+def build_pepper():
+    mat_pepper = make_material("mat_pepper_red", "#F0442C", roughness=0.26, emission_hex="#FF5822", emission_strength=0.45)
+    mat_stem = make_material("mat_pepper_stem", "#419D4F", roughness=0.58)
+    # Curved plump cartoon chili pepper!
+    parts = [
+        make_ellipsoid("p_top", (0.0, 0.0, 0.016), (0.019, 0.019, 0.022), rot=(0.15, 0.0, 0.0), seg=14, rings=10, mat=mat_pepper),
+        make_ellipsoid("p_mid", (0.0, -0.008, -0.005), (0.016, 0.016, 0.022), rot=(0.45, 0.0, 0.0), seg=14, rings=10, mat=mat_pepper),
+        make_ellipsoid("p_tip", (0.0, -0.024, -0.022), (0.010, 0.010, 0.018), rot=(0.95, 0.0, 0.0), seg=12, rings=8, mat=mat_pepper),
+        # Green cap + curly stem
+        make_ellipsoid("p_cap", (0.0, 0.003, 0.036), (0.015, 0.015, 0.007), seg=12, rings=6, mat=mat_stem),
+        make_ellipsoid("p_stem", (0.0, 0.010, 0.048), (0.0045, 0.0045, 0.014), rot=(-0.45, 0.0, 0.0), seg=8, rings=6, mat=mat_stem),
+    ]
+    return join_parts(parts, "toy_pepper")
+
+
+def build_fetch_ball():
+    mat_ball = make_material("mat_ball_teal", "#3AC2B5", roughness=0.34, emission_hex="#2D9B90", emission_strength=0.25)
+    mat_stripe = make_material("mat_ball_gold", "#FFE169", roughness=0.28, emission_hex="#FFD23F", emission_strength=0.65)
+    parts = [
+        make_ellipsoid("ball_core", (0, 0, 0), (0.046, 0.046, 0.046), seg=20, rings=14, mat=mat_ball),
+        # Glowing equator stripe + 2 playful dots so spin reads clearly when rolling!
+        make_ellipsoid("ball_band", (0, 0, 0), (0.0475, 0.0475, 0.011), seg=20, rings=8, mat=mat_stripe),
+        make_ellipsoid("ball_dot1", (0, 0, 0.042), (0.015, 0.015, 0.008), seg=12, rings=6, mat=mat_stripe),
+        make_ellipsoid("ball_dot2", (0, 0, -0.042), (0.015, 0.015, 0.008), seg=12, rings=6, mat=mat_stripe),
+    ]
+    return join_parts(parts, "toy_ball")
+
+
+def build_firefly():
+    mat_glow = make_material("mat_firefly_glow", "#FFF29C", roughness=0.18, emission_hex="#FFD84D", emission_strength=3.0)
+    mat_body = make_material("mat_firefly_head", "#2F5B61", roughness=0.45)
+    mat_wing = make_material("mat_firefly_wing", "#E8FCFF", roughness=0.15, emission_hex="#A8F0F8", emission_strength=0.8)
+    parts = [
+        make_ellipsoid("ff_lantern", (0, 0.006, 0), (0.016, 0.020, 0.016), seg=14, rings=10, mat=mat_glow),
+        make_ellipsoid("ff_head", (0, -0.014, 0.003), (0.010, 0.011, 0.010), seg=10, rings=8, mat=mat_body),
+        make_ellipsoid("ff_wing_L", (0.020, 0.002, 0.014), (0.018, 0.009, 0.0025), rot=(0.2, -0.35, 0.25), seg=10, rings=6, mat=mat_wing),
+        make_ellipsoid("ff_wing_R", (-0.020, 0.002, 0.014), (0.018, 0.009, 0.0025), rot=(0.2, 0.35, -0.25), seg=10, rings=6, mat=mat_wing),
+    ]
+    return join_parts(parts, "toy_firefly")
+
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    build_berry()
+    build_biscuit()
+    build_pepper()
+    build_fetch_ball()
+    build_firefly()
+
+    os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=OUT_GLB,
+        export_format="GLB",
+        export_yup=True,
+    )
+    print(f"Exported: {OUT_GLB}")
+
+
+if __name__ == "__main__":
+    main()

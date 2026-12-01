@@ -1,0 +1,29 @@
+{
+  "name": "ar-dino-pet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "dev:http": "VITE_NO_SSL=1 vite --host --port 5175",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "assets:rex": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_rex_baby.py",
+    "assets:egg": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_egg_and_nest.py",
+    "assets:toys": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_toys.py",
+    "assets:wearables": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_wearables.py",
+    "assets:all": "pnpm run assets:rex && pnpm run assets:egg && pnpm run assets:toys && pnpm run assets:wearables"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "@vitejs/plugin-basic-ssl": "^2.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,121 @@
+# AR Dino Pet — Learnings & Mistake Prevention Log
+
+> **MANDATORY RULE FOR EVERY SESSION:**
+> 1. **Read this entire file before writing code, changing XR settings, or running Blender scripts.**
+> 2. **Whenever you hit a bug, Quest 3 hardware surprise, Blender export glitch, performance drop, or UX snag**, append an entry to **Section 1 (Verified Project Learnings)** immediately after fixing it so we **never repeat the same mistake twice**.
+> 3. Keep entries concise, concrete, and actionable — every entry must end with a clear **Rule / Fix**.
+
+---
+
+## Entry Template
+
+```markdown
+### [YYYY-MM-DD] <Short Descriptive Title>
+- **Area:** WebXR / Quest 3 / Three.js / Blender / Input / Spatial / UX / Audio
+- **Symptom:** What went wrong or surprised us.
+- **Root Cause:** Why it actually happened.
+- **Rule (Never Again):** The concrete guardrail, check, or pattern to follow going forward.
+```
+
+---
+
+## Section 1: Verified Project Learnings *(Encountered During Implementation)*
+
+### [2026-12-01] `npm` Disabled on Dev Machine — Use `pnpm` + `pnpm-workspace.yaml` `allowBuilds`
+- **Area:** Dev Workflow / Tooling
+- **Symptom:** Running `npm install` exits with code 2 (`npm is disabled on this machine. Use pnpm instead`). Then `pnpm install` (pnpm v12.25.1) failed with `ERR_PNPM_IGNORED_BUILDS` for `esbuild`, and ignored `"pnpm.onlyBuiltDependencies"` in `package.json`.
+- **Root Cause:** Local dev machine enforces `pnpm` v12+, which reads build script approvals from `pnpm-workspace.yaml` under `allowBuilds: { esbuild: true }`.
+- **Rule (Never Again):** Always use `pnpm` (`pnpm install`, `pnpm run ...`, `./node_modules/.bin/...`) and keep `allowBuilds` configured in `pnpm-workspace.yaml`.
+
+### [2026-12-01] Blender 5.2.2 LTS Slotted Actions, NLA Preview Pose & Workbench Material Color
+- **Area:** Blender / Asset Pipeline
+- **Symptom:** (1) `mat.use_nodes = True` emits a Blender 6.0 deprecation warning. (2) Workbench studio preview rendered completely gray even though Principled BSDF colors were set. (3) Preview rendered the curled-up `hatch_pop` pose instead of neutral idle because `hatch_pop` was the last unmuted NLA track at frame 1. (4) Flipping eyelid rest rotation sign (`-0.72` vs `+0.82` around X) tilted eyelids forward over the eyeballs instead of tucking them behind the brow.
+- **Root Cause:** Blender 5.x enables shader nodes by default, Workbench `MATERIAL` color mode reads `mat.diffuse_color`, Blender 4.4+/5.x Actions use `action.slots`, and unmuted NLA tracks evaluate at frame 1 during renders.
+- **Rule (Never Again):** Always set `mat.diffuse_color = rgba` alongside `Principled BSDF` Base Color, omit `mat.use_nodes = True`, assign an `OBJECT` slot on new Blender 5.x `Action`s before keyframing, render rest-pose previews *before* adding NLA tracks, and visually inspect the rendered preview after every mesh/rig change.
+
+### [2026-12-01] Dual-Mode Dev Server (HTTPS for Quest 3 LAN + Optional HTTP for Embedded Desktop Webviews)
+- **Area:** WebXR / Dev Workflow
+- **Symptom:** Vite's self-signed `@vitejs/plugin-basic-ssl` cert works on Meta Quest Browser (with one-time proceed click) and normal desktop browsers, but automated/embedded webview browsers reject self-signed TLS with `net::ERR_CERT_AUTHORITY_INVALID` and show no bypass UI.
+- **Root Cause:** Embedded webviews strictly enforce CA trust on `https://localhost`, whereas `http://localhost` is already a W3C Secure Context without TLS warnings.
+- **Rule (Never Again):** Keep HTTPS enabled by default (`pnpm run dev` on port `5174` for Quest 3 LAN), and preserve `pnpm run dev:http` (`VITE_NO_SSL=1` on port `5175`) for zero-friction desktop/automated browser verification.
+
+### [2026-12-01] Obstacle Clamp Must Filter Out-of-Room Push-Out Sides
+- **Area:** Spatial / `roomGraph.ts`
+- **Symptom:** Unit test `clamps walkable waypoints around furniture obstacles` caught that pushing a point inside a wall-adjacent sofa (`z = -1.5`) toward the nearest obstacle edge pushed it behind the room wall or right onto the inclusive boundary, failing `isPointWalkable`.
+- **Root Cause:** Naive shortest-axis AABB ejection didn't filter candidate edges against the room's inner wall bounds or add an epsilon offset past the inclusive obstacle edge.
+- **Rule (Never Again):** When ejecting coordinates from furniture AABBs in `roomGraph.ts`, generate all 4 edge candidates offset by `eps = 1e-3`, filter to candidates strictly inside room walls, and pick the closest valid side.
+
+### [2026-12-01] Dropped Fetch Ball Must Separate "Visible" from "Fetchable" State
+- **Area:** Gameplay State Machine / `toys.ts` & `petBrain.ts`
+- **Symptom:** After the dino dropped the fetch ball at the player's feet (`FETCH_RETURN -> ball_drop`), it immediately re-entered `FETCH_CHASE` on the next frame, picked up the ball `0.24 m` away, and oscillated `FETCH_RETURN <-> HAPPY_HOP` while farming Bond XP continuously.
+- **Root Cause:** `ToyManager.getBallStimulus()` exposed any visible non-carried ball as an active fetch target, and `PetBrain.setBallStimulus()` interrupted `HAPPY_HOP` immediately without a drop cooldown.
+- **Rule (Never Again):** Keep a distinct `ballFetchable` flag on `ToyManager` (`true` only on user throw, `false` on dino drop) AND keep a defensive `ballDropCooldown` + `HAPPY_HOP` guard in `PetBrain` backed by a Vitest regression test.
+
+### [2026-12-01] Upright Counter-Rotated Socket Anchors Prevent Tilted Wearables Across Bone Rolls
+- **Area:** Three.js / Blender Rigging (`dinoActor.ts`)
+- **Symptom:** Socket bones in Blender (`socket_hat`, `socket_neck`) point along arbitrary tail directions (e.g., `socket_neck` points forward along `-Y` instead of up `+Z`), so parenting upright `.glb` accessories directly to bones tilts them sideways.
+- **Root Cause:** glTF bone local `+Y` aligns along each bone's head-to-tail axis, which varies per socket.
+- **Rule (Never Again):** On load in rest pose, create an upright child anchor group on each socket bone and set `anchor.quaternion.copy(boneRestWorldQuat).invert()` (relative to actor root). Upright wearables mounted inside that anchor sit cleanly upright and survive future Milestone 5 mesh/rig swaps with zero manual Euler tweaks.
+
+### [2026-12-01] Reset Unkeyframed Bones to Rest Quaternion Before `AnimationMixer.update()`
+- **Area:** Three.js Animation / `dinoActor.ts`
+- **Symptom:** During `IDLE`, `HAPPY_HOP`, and `TRICK`, additive `lookAt` (`neckBone.rotation.x -= lookPitch * 0.35`) accumulated every frame until the dino's neck bent ~90° backward toward the ceiling and tilted the Explorer Hat behind its head.
+- **Root Cause:** Clips that only keyframe `head` (not `neck`) do not overwrite `neckBone.quaternion` during `mixer.update(dt)`, so adding to `neckBone.rotation` integrates continuously across frames.
+- **Rule (Never Again):** Snapshot `neckRestQuat` and `headRestQuat` right after `.glb` load, restore both right *before* `mixer.update(dt)` every frame, and multiply a clamped additive `lookAt` quaternion afterward.
+
+### [2026-12-01] Blender `img.pixels` Linear Color Space & Hollow Curved Eyelid Shells
+- **Area:** Blender 5.2 / Hero PBR Baking (`build_rex_baby.py`)
+- **Symptom:** (1) `numpy`-baked painterly textures looked washed-out pastel when written as sRGB floats into `bpy.data.images.pixels`. (2) Flattening the bottom hemisphere of a UV-sphere eyelid left an internal flat disc that clipped jaggedly across the front iris.
+- **Root Cause:** Blender's `Image.pixels` float buffer expects linear light values (which the glTF exporter encodes to sRGB PNG), and deleting the lower vertices of the eyelid sphere produces a clean single-surface cap with zero interior disc.
+- **Rule (Never Again):** Always apply `srgb_to_linear` before writing `numpy` arrays to `img.pixels`, and sculpt open eyelids as hollow upper-dome caps tilted backward (`-X`) into the brow socket.
+
+---
+
+## Section 2: Pre-Seeded Preventive Watch-Outs *(Known Quest 3 WebXR & Blender Pitfalls)*
+
+> These are well-known traps for Meta Quest 3 WebXR and headless Blender `.glb` pipelines. Respect them from Day 1; once confirmed or nuanced on our actual Quest 3 hardware, promote or refine them in Section 1.
+
+### [Preventive] WebXR `optionalFeatures` vs. `requiredFeatures`
+- **Area:** WebXR / Quest 3
+- **Pitfall:** Putting `plane-detection`, `mesh-detection`, `hand-tracking`, or `anchors` inside `requiredFeatures` causes `navigator.xr.requestSession('immersive-ar', ...)` to throw and abort completely if the user hasn't run Quest Room Setup, denies Space Data permission, or tests on desktop/emulator.
+- **Rule:** Keep only `['local-floor']` in `requiredFeatures`. Put all spatial/hand capabilities in `optionalFeatures` and gracefully degrade via `RoomWorld` tiers.
+
+### [Preventive] Transparent Canvas Required for Color Passthrough
+- **Area:** WebXR / Three.js
+- **Pitfall:** Omitting `alpha: true` on `WebGLRenderer`, setting an opaque `scene.background`, or failing to call `renderer.setClearColor(0x000000, 0)` turns Quest 3 AR passthrough into a solid black VR void.
+- **Rule:** Always construct `THREE.WebGLRenderer({ antialias: true, alpha: true })`, leave `scene.background = null` in AR mode, and clear with alpha `0`. (Only attach a sky/room background in Tier 3 Desktop Preview mode!)
+
+### [Preventive] HTTPS Mandatory for `navigator.xr` on LAN
+- **Area:** WebXR / Dev Workflow
+- **Pitfall:** Opening `http://<mac-ip>:5173` in Meta Quest Browser results in `navigator.xr === undefined` because WebXR requires a Secure Context (HTTPS).
+- **Rule:** Always serve Vite over HTTPS (`@vitejs/plugin-basic-ssl` or `mkcert`) with `host: true` so Quest 3 connects via `https://<mac-ip>:5173`.
+
+### [Preventive] Hand-Pinch Jitter & Erratic Throws
+- **Area:** Input / Hand Tracking
+- **Pitfall:** Checking raw single-frame thumb-to-index distance causes rapid grab/release flickering; computing throw velocity from a single delta frame launches toys wildly across the room (or drops them dead at your feet when pinch opens slightly before release).
+- **Rule:** Always use pinch **hysteresis** (start `< 0.025 m`, release `> 0.040 m`), compute throw velocity from a **5-frame rolling weighted average** slightly preceding release, and clamp throw speed to a cozy indoor maximum (`~4.5 m/s`).
+
+### [Preventive] Blender Procedural Materials Don't Export to `.glb`
+- **Area:** Blender / Asset Pipeline
+- **Pitfall:** Blender Shader Graph procedural nodes (Noise, Musgrave, ColorRamp, MixRGB chains) silently disappear or turn dull white/grey when exported to glTF 2.0 `.glb`.
+- **Rule:** All runtime materials must use **Principled BSDF** with flat values, vertex color attributes, or **baked image textures** (BaseColor + ORM + optional Normal) before exporting `.glb`.
+
+### [Preventive] Blender Multi-Clip Export Requires NLA Tracks
+- **Area:** Blender / Asset Pipeline
+- **Pitfall:** Creating multiple `bpy.data.actions` (`idle`, `walk`, `happy_hop`, etc.) without pushing each action down onto an **NLA Track** on the Armature causes the glTF exporter to export only the single active action (or drop clips silently).
+- **Rule:** Every Blender animation script MUST push every named Action onto its own NLA strip on `armature.animation_data.nla_tracks` and export with `export_animations=True, export_nla_strips=True`.
+
+### [Preventive] Pivot Origin, Forward Axis & Unapplied Scale in Blender
+- **Area:** Blender / Three.js / Godot Portability
+- **Pitfall:** Leaving object scale unapplied or placing the origin at the dino's belly causes floating/sunken feet in AR, broken bone scaling, and backward-facing `lookAt` behavior.
+- **Rule:** Apply all transforms (`Scale = 1, 1, 1`), place origin `(0, 0, 0)` directly between the feet on the floor (`Z = 0` in Blender → `Y = 0` in glTF), size base `rex_baby` to `0.40 m` tall, and orient front toward `-Y` in Blender (`+Z` in glTF).
+
+### [Preventive] Quest 3 Stereo Frame Drops from Shadows & Per-Frame Allocations
+- **Area:** Performance / Three.js
+- **Pitfall:** Enabling high-res real-time `PCFSoftShadowMap` across a living room or allocating `new THREE.Vector3()` / `new THREE.Quaternion()` inside `requestAnimationFrame` causes GC hitches and drops Quest 3 stereo passthrough below 72 FPS.
+- **Rule:** Use a lightweight grounded **blob/projected contact shadow** under the dino, keep instanced particle pools pre-allocated, and reuse module-level scratch math objects inside hot render/update loops.
+
+### [Preventive] Occlusion Mesh Render Order
+- **Area:** Spatial AR / Three.js
+- **Pitfall:** Creating invisible furniture occlusion meshes (`colorWrite: false, depthWrite: true`) without setting `renderOrder = -1` can render them *after* the dino, failing to occlude the dino behind your real couch.
+- **Rule:** Always set `occlusionMesh.renderOrder = -1` (and ensure `dino` / `toys` have `renderOrder >= 0`) so room depth is written first.
