@@ -22,7 +22,7 @@
 - [x] Implement `xrSession.ts` (passthrough transparent canvas, safe `optionalFeatures`) + Tier 2 Floor Playpen & Tier 3 Desktop Mock Room
 - [x] Implement Egg Hatching ritual → Cozy Floor Nest + autonomous floor wandering + soft contact shadow + head/eye `lookAt` player + procedural Web Audio & sparkle particles
 - [x] Verify Desktop Preview end-to-end (live browser check: egg hatching 0/4→4/4, Lagoon Teal Baby T-Rex wandering & happy hop, zero console/WebGL errors)
-- [ ] Playtest on physical Meta Quest 3 via local Wi-Fi HTTPS (`https://<mac-lan-ip>:5174`)
+- [x] Playtest on physical Meta Quest 3 via local Wi-Fi HTTPS (`https://<mac-lan-ip>:5174`)
 
 **Exit Criteria:** Put on Meta Quest 3, open local HTTPS URL, tap the speckled egg on your real floor, watch your stylized Baby T-Rex hatch, look up at you, and waddle happily around your floor at ≥ 72 FPS.
 
@@ -68,17 +68,26 @@
 
 ---
 
-## Milestone 5 — Hero Pixar Mesh Upgrade (Drop-In Blender Swap) *(Implemented ✅ — Seamless Sculpt + Baked Painterly PBR Verified Live!)*
-- [x] Build unified seamless Voxel-Remeshed + Laplacian-Smoothed organic clay Baby T-Rex sculpt (`blender/scripts/build_rex_baby.py`) matching `assets/concept/rex_baby_turnaround.png` (zero segmented seams, recessed eye sockets, dimpled nostrils, smiling articulated lower jaw)
-- [x] Retopologize/decimate cleanly to `17,188` tris (`≤ 20k` budget, `5` materials, `1.5 MB` `.glb`), bake 1024×1024 painterly Lagoon Teal BaseColor + Roughness PBR textures & 256×256 multi-layer Pixar hazel-gold iris texture with dual catchlights
-- [x] Bind to the exact locked 27-bone Armature (`blender/scripts/rex_animations.py` shared module, all 17 NLA clips) with smooth vertex-group weight blending + fix additive `lookAt` bone rest-quaternion reset in `dinoActor.ts`
-- [x] Verify zero code breakage, upright wearables (`Explorer Hat`, `Cozy Scarf`, `Bow Tie`, `Golden Crown`), and zero console/WebGL errors in live Desktop Preview
+## Milestone 5 — Hero Pixar Mesh Upgrade & Quest 3 Field Polish *(Completed ✅)*
+- [x] Build unified seamless Voxel-Remeshed + Laplacian-Smoothed organic clay Baby T-Rex sculpt (`blender/scripts/build_rex_baby.py`) matching `assets/concept/rex_baby_turnaround.png` (zero segmented seams, recessed eye sockets, dimpled nostrils, smiling articulated lower jaw, recessed coral mouth interior, sculpted tongue & 4 stubby baby teeth, 7-plume head tuft)
+- [x] Upgrade to `17,322` tris (`≤ 20k` budget, `2.0 MB` `.glb`), `1536×1536` painterly Lagoon Teal BaseColor + `512×512` Roughness PBR textures, `512×512` soulful amber-honey Pixar eyes (3 catchlights + continuous swept lash-line arch), rosy cheek blush & freckles
+- [x] Expand shared Armature & NLA contract (`blender/scripts/rex_animations.py`) to **21 NLA clips** (adding `curious_tilt`, `yawn_stretch`, `happy_dance`, `shy_peek`), fix one-shot clip `clipNonce` playback in `dinoActor.ts`, and verify rest + mid-roar EEVEE renders
+- [x] Quest 3 real-world interaction polish: true 3D mouth-height hand-feeding reach (dino waits politely looking up at held treats), pinch + touch/quick-tap carry mode with 280ms occlusion grace, and floor ball pickup (direct reach + standing ray-grab)
+- [x] Quest 3 real-world spatial obstacle detection: two-pass `RoomWorld` sync slicing Quest 3 `'global mesh'` + non-floor planes into a pure-TS 12cm `BlockedGrid`, best-reachable A\* fallback, `stepFloorSafe` sliding movement, dynamic mid-walk replanning, and 16/16 passing Vitest tests
+- [x] Playtest on physical Meta Quest 3 via local Wi-Fi HTTPS (`https://<mac-lan-ip>:5174`)
 
-**Exit Criteria:** Visually stunning Pixar-cute Baby T-Rex running smoothly in your living room with all existing animations, hats, and interactions working identically.
+**Exit Criteria:** Visually stunning Pixar-cute Baby T-Rex running smoothly in your real Quest 3 living room with responsive hand-feeding, floor-ball fetch, reliable furniture avoidance, and all 21 expressive animations. *(Met!)*
 
 ---
 
-## Milestone 6 — Family Playtest, Polish & Future Horizons *(Backlog)*
-- [ ] Playtest with both kids and adults (tune height comfort, pinch sensitivity, throw speed clamp, audio loudness)
+## Milestone 6 — New Dinosaur Species, Family Polish & Future Horizons *(Next Up 🚀)*
+### 6A — Create a Second Dinosaur Species *(Ready for Next Session — see `docs/ASSET_PIPELINE.md` Section 9!)*
+- [ ] Pick species & design concept variants + turnaround sheet (`assets/concept/<species_id>_turnaround.png`)
+- [ ] Build headless Blender Pixar sculpt, armature (`rex_animations.py` or quadruped rig preserving mandatory runtime bones/sockets + all 21 clip names), and `.glb` export
+- [ ] Wire multi-species registry (`src/core/species.ts`), dynamic `DinoActor` model loading/switching, species-flavored procedural audio, and egg/species selector UI
+- [ ] Decide single-pet switcher vs. multi-dino room playmates (two dinos playing together!)
+
+### 6B — Polish & Future Horizons *(Backlog)*
+- [ ] Family playtest with kids and adults (tune height comfort, pinch sensitivity, throw speed clamp, audio loudness)
 - [ ] Optional static HTTPS hosting (GitHub Pages / Cloudflare Pages) for easy family/friend sharing
-- [ ] Evaluate **v2 expansions**: additional species (Baby Triceratops, Baby Brachiosaurus), optional clap/voice calling, AR Photo Mode, or porting `public/assets/models/` + `src/core/` to a native **Godot 4 OpenXR** standalone Quest APK
+- [ ] Optional clap/voice calling, AR Photo Mode, or porting `public/assets/models/` + `src/core/` to a native **Godot 4 OpenXR** standalone Quest APK

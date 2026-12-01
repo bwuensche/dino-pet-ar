@@ -172,8 +172,38 @@ All small props can be cleanly built in Blender via `bpy` scripts and kept ultra
 
 Before updating any model in `public/assets/models/`:
 - [ ] Feet sit flush at `Y = 0.0` (no floating shadow gap, no sunken toes).
-- [ ] Neutral height measures `~0.40 m` (`rex_baby.glb`).
-- [ ] Dino faces `+Z` in glTF (looks straight at player in Three.js `lookAt`).
-- [ ] All required bone & socket names match Section 4 exactly.
-- [ ] All expected NLA animation clips are present and verified in desktop preview.
-- [ ] File size is compact (`< 2 MB` for v0.1, `< 6 MB` for hero `.glb`).
+- [ ] Neutral height measures `~0.35–0.45 m` (`~0.40 m` for `rex_baby.glb`).
+- [ ] Dino faces `+Z` in glTF (`-Y` in Blender; looks straight at player in Three.js `lookAt`).
+- [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`) and sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist and follow Section 4.
+- [ ] All **21 required NLA animation clips** (`REQUIRED_CLIPS`) are present, bone axis signs verified via probe + mid-action EEVEE render, and tested in Desktop Preview.
+- [ ] Poly count `≤ 20,000` tris and compact file size (`~1.5–3.0 MB` for sculpted Pixar hero `.glb`).
+
+---
+
+## 9. Adding a New Dinosaur Species (New-Session Playbook)
+
+Follow this exact checklist when designing and shipping a 2nd+ species (e.g., Baby Triceratops `trike_baby`, Baby Stegosaurus `stego_baby`, Baby Brachiosaurus `brachio_baby`, or Baby Parasaurolophus `para_baby`):
+
+### Step 1 — Concept & Style Alignment (Feature Branch Recommended)
+1. Create a feature branch (e.g., `feat/species-<species_id>`) so you can iterate on silhouette, eyes, and animations until ready to merge.
+2. Generate a 3-variant concept sheet (`assets/concept/<species_id>_variants.png`) matching the same Pixar / Nintendo-cute puppy-sized aesthetic as `rex_baby_turnaround.png`.
+3. Once the user picks a palette/silhouette, generate an orthographic turnaround sheet (`assets/concept/<species_id>_turnaround.png`).
+
+### Step 2 — Blender Sculpt, Rig & 21 NLA Clips
+1. Create `blender/scripts/build_<species_id>.py` exporting `public/assets/models/<species_id>.glb` (modeled after `blender/scripts/build_rex_baby.py` — Voxel Remesh + Laplacian Smooth + vectorized `numpy` painterly PBR bake with `srgb_to_linear` + 512×512 soulful Pixar eyes with smooth swept lash-line arch + dual rest & mid-action EEVEE previews).
+2. **Choose Rigging Path:**
+   - **Bipedal species** (Raptor, Parasaurolophus, Spinosaurus): reuse `blender/scripts/rex_animations.py` directly (exact 27 bones + 21 NLA clips) or subclass/offset bone positions cleanly.
+   - **Quadruped species** (Triceratops, Stegosaurus, Brachiosaurus, Ankylosaurus): create `blender/scripts/<species_id>_animations.py` with a quadruped armature (`front_leg_L/R`, `hind_leg_L/R`, optional `frill`/`tail_spikes`) that **MUST still include**:
+     - Runtime bones used by `DinoActor`: `head`, `neck`, `jaw`, `spine` (for `lookAt` + head/chin/belly petting zones)
+     - Exact socket bones: `socket_mouth`, `socket_hat`, `socket_neck` (wearables auto-align via upright counter-rotated anchors!)
+     - All **21 exact clip names** from `REQUIRED_CLIPS` (`idle`, `walk`, `run`, `happy_hop`, `hatch_pop`, `pet_purr`, `tickle_squirm`, `eat_chomp`, `sneeze_puff`, `stalk_crouch`, `pounce`, `sleep_loop`, `jump_up`, `jump_down`, `trick_rawr`, `trick_spin`, `trick_highfive`, `curious_tilt`, `yawn_stretch`, `happy_dance`, `shy_peek`) — feel free to give species-authentic choreography for each clip (e.g., playful horn-charge bow for `trick_rawr` on Triceratops!).
+3. Verify `≤ 20,000` tris, `min_z == 0.0`, bone rotation signs (`jaw`, `eyelid_L/R`), and inspect both EEVEE renders before moving to TypeScript.
+4. Add an npm/pnpm convenience script in `package.json` (e.g. `"assets:<species_id>"`).
+
+### Step 3 — App & Multi-Species Wiring
+1. **`src/core/species.ts`:** Add the new `<species_id>` to `SpeciesId` and `SPECIES_REGISTRY` (display name, palette, `modelPath`, base height, bond-level scale curve, walk/run speeds, optional species-specific egg tint & voice pitch).
+2. **`src/render/dinoActor.ts`:** Load `getSpeciesConfig(profile.speciesId).modelPath` dynamically and add a clean `reloadSpecies(speciesId)` helper (disposes previous model/mixer, loads new `.glb`, re-snapshots `neckRestQuat`/`headRestQuat`, and re-mounts `wearables.glb` onto the new `socket_hat`/`socket_neck` upright anchors).
+3. **`src/core/saveStore.ts` & `src/ui/entryOverlay.ts` (and/or Quick Ring):** Add a Species / Egg Selector on the entry card (and/or in-session species switcher) while preserving backward compatibility with existing `localStorage` saves (`speciesId: 'rex_baby'` default). *(Optional v2 stretch: allow multiple dinos roaming the room simultaneously by instantiating a second `PetBrain` + `DinoActor`!)*
+4. **`src/render/audioEngine.ts`:** Optional species voice pitch/timbre profile so each dinosaur sounds distinct and adorable.
+5. **`tests/petCore.test.ts`:** Add unit tests covering the new species registry entry, scaling curve, and save/load round-trip.
+6. Verify with `tsc --noEmit`, `vitest run`, `vite build`, and live Desktop Preview (`http://localhost:5175/`) + Quest 3 AR (`https://<mac-lan-ip>:5174/`).

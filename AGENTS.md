@@ -21,10 +21,10 @@ Before modifying code, Blender scripts, or architecture:
 - **Target Device:** Meta Quest 3 (Color Passthrough AR).
 - **Runtime (v1):** WebXR (`immersive-ar`) + Three.js + TypeScript + Vite (Local Wi-Fi HTTPS) with Desktop Preview fallback.
 - **Portability:** Keep `src/core/` pure TypeScript (zero Three.js / WebXR DOM imports) and `.glb` assets strictly compliant with `docs/ASSET_PIPELINE.md` so a future **Godot 4 OpenXR** port is seamless.
-- **Hero Character:** Stylized Pixar / Nintendo-cute **Lagoon Teal Baby T-Rex** (`rex_baby`, turnaround in `assets/concept/rex_baby_turnaround.png`), ~32–45 cm puppy-sized (subtle bond growth on one rig), starting with an **Egg Hatching** ritual → **Cozy Floor Nest**.
-- **3D Pipeline:** Hybrid — Concept art → scripted Blender `bpy` v0.1 rigged `.glb` → drop-in hero mesh upgrade (Image-to-3D or sculpt) onto the exact same 24-bone Armature & NLA clip contract.
-- **Spatial AR:** Full Room Playground (`plane-detection` + `mesh-detection` for walls, furniture occlusion, couch/table hopping) with automatic Tier 2 Floor Playpen and Tier 3 Desktop Mock Room fallbacks.
-- **Input & UX:** Hand-Tracking First + seamless Touch Plus controllers (with haptics) & Desktop dev controls. Zero cluttered 2D HUDs: **Cozy Floor Nest + Palm-Up 3D Quick Ring**.
+- **Hero Character (Species #1):** Stylized Pixar / Nintendo-cute **Lagoon Teal Baby T-Rex** (`rex_baby`, turnaround in `assets/concept/rex_baby_turnaround.png`), ~32–45 cm puppy-sized (subtle bond growth on one rig), starting with an **Egg Hatching** ritual → **Cozy Floor Nest**, with **21 NLA clips** (`blender/scripts/rex_animations.py`). For adding a 2nd+ dinosaur species, follow the step-by-step playbook in [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) (Section 9).
+- **3D Pipeline:** Headless Blender 5.2 `bpy` Voxel-Remesh sculpt + vectorized `numpy` painterly PBR (`srgb_to_linear`) + 512×512 Pixar eyes onto the locked 27-bone Armature & 21-clip NLA contract (with `rex_baby_hero_preview.png` & mid-roar EEVEE checks).
+- **Spatial AR:** Full Room Playground (`plane-detection` + `mesh-detection`, including Quest 3 `'global mesh'` triangle-band slicing into a pure-TS 12cm `BlockedGrid` for walls & furniture, depth-mask occlusion, couch/table hopping) with automatic Tier 2 Floor Playpen and Tier 3 Desktop Mock Room fallbacks.
+- **Input & UX:** Hand-Tracking First (pinch-hold + touch/quick-tap carry mode with 280ms occlusion grace, 3D mouth-height hand-feeding, floor-ball direct & standing grab) + seamless Touch Plus controllers (with haptics) & Desktop dev controls. Zero cluttered 2D HUDs: **Cozy Floor Nest + Palm-Up 3D Quick Ring**.
 - **Core Loop:** Cozy non-punishing moods + Bond Levels 1–5 + 5 v1 interactions (**Petting & Tickling**, **Feeding & Fun Treats** incl. spicy pepper sneeze, **Room-Bouncing Fetch**, **Beckon & Tricks**, **Floating Firefly Chaser**).
 
 ---

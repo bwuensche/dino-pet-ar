@@ -2,7 +2,7 @@
 
 A joyful, tactile **Meta Quest 3 Augmented Reality** companion app where a stylized Pixar-cute **Baby T-Rex** hatches from an egg on your floor, roams your real living room, peeks around your furniture, hops onto your couch, and plays with your bare hands — built to delight **both kids and adults**.
 
-> **Current Phase:** **Milestones 0–5 Complete ✅** — Full v1 AR Dino Pet with Seamless Pixar-Sculpted Hero Lagoon Teal Baby T-Rex, Baked Painterly PBR Textures, All 17 Animations, Quest 3 Hand Tracking & Room Playground, All 5 Toys, Cozy Moods, Tricks & Wearables! → Ready for **Milestone 6** (Family Playtest, Polish & Optional Godot 4 Port)
+> **Current Phase:** **Milestones 0–5 Complete ✅** — Full v1 AR Dino Pet with Pixar-Sculpted Lagoon Teal Baby T-Rex (soulful amber eyes, `1536×1536` painterly PBR, **21 NLA animations**), Quest 3 Hand Tracking (3D hand-feeding & floor-ball grab), Real-Room `global mesh` `BlockedGrid` Obstacle Avoidance & Furniture Occlusion, All 5 Toys, Cozy Moods, Tricks & Wearables! → Ready for **Milestone 6A** (**Create a Second Dinosaur Species** — see [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) Section 9)
 
 ---
 
