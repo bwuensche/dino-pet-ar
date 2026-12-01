@@ -20,7 +20,14 @@ import { ToyManager } from './render/toys.ts';
 import { QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
 import { EntryOverlay, type DesktopTool } from './ui/entryOverlay.ts';
 
-type HeldItem = { kind: 'berry' | 'biscuit' | 'pepper' | 'ball'; side: HandSide } | null;
+type HeldMode = 'pinch' | 'carry';
+type HeldItem = {
+  kind: 'berry' | 'biscuit' | 'pepper' | 'ball';
+  side: HandSide;
+  mode: HeldMode;
+  heldElapsed: number;
+  lostTrackTime: number;
+} | null;
 
 async function bootstrap(): Promise<void> {
   const container = document.getElementById('app');
@@ -331,6 +338,7 @@ async function bootstrap(): Promise<void> {
   const scratchVel = new THREE.Vector3();
   const scratchMouth = new THREE.Vector3();
   const scratchReticle = new THREE.Vector3();
+  const scratchCarryPos = new THREE.Vector3();
   const scratchMat = new THREE.Matrix4();
   const clock = new THREE.Clock();
 
@@ -409,6 +417,12 @@ async function bootstrap(): Promise<void> {
       if (zone) {
         brain.applyPetting(zone, dt);
       }
+      return;
+    }
+
+    if (tool === 'hand' && !pointerIsDown && brain.isHatchedAndReady()) {
+      setRayFromPointer(e.clientX, e.clientY);
+      toys.setBallHighlight(toys.hitTestBallRay(raycaster.ray, 0.14));
     }
   });
 
@@ -471,7 +485,18 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // Default 'hand' tool: tap dino for happy hop, tap sofa/table to hop up, tap floor to beckon!
+    // Default 'hand' tool: grab resting floor ball to re-throw, tap dino for happy hop, tap sofa/table to hop up, tap floor to beckon!
+    if (toys.hitTestBallRay(raycaster.ray, 0.14)) {
+      toys.getBallPosition(scratchPos);
+      toys.hideBall();
+      particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
+      audio.playChirp(0.85);
+      overlay.setActiveTool('ball');
+      selectDesktopTool('ball');
+      overlay.setHint('Picked up the Fetch Ball! Click anywhere in the room to throw it again!');
+      return;
+    }
+
     const dinoHits = raycaster.intersectObject(dinoActor.hitTarget, false);
     if (dinoHits.length > 0) {
       brain.celebrateHop();
@@ -525,6 +550,45 @@ async function bootstrap(): Promise<void> {
   // ---- Quest 3 AR Hand Tracking + Touch Plus Frame Interaction Logic ----
   let lastHandEggTapMs = 0;
   let lastPetHapticMs = 0;
+  let lastHoveredRingSlot: QuickRingAction | null = null;
+  let ringTouchSlot: QuickRingAction | null = null;
+  let ringTouchDwell = 0;
+  let lastRingTriggerMs = 0;
+
+  const activateQuickRingSlot = (slot: QuickRingAction, handPos: THREE.Vector3, mode: HeldMode): void => {
+    audio.unlock();
+    xrInput.pulseHaptics('right', 0.45, 50);
+    xrInput.closeControllerRing();
+    lastRingTriggerMs = performance.now();
+    ringTouchSlot = null;
+    ringTouchDwell = 0;
+
+    if (slot === 'trick') {
+      brain.cycleAndPerformTrick();
+      savePetProfile(storage, brain.profile);
+    } else if (slot === 'wearable') {
+      cycleUnlockedWearable(brain.profile);
+      dinoActor.applyWearables(brain.profile.equippedHat, brain.profile.equippedNeck);
+      dinoActor.getHeadWorldPosition(scratchPos);
+      particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 16);
+      audio.playChirp(0.9);
+      savePetProfile(storage, brain.profile);
+    } else if (slot === 'firefly') {
+      const nextActive = !toys.isFireflyActive();
+      toys.setFireflyActive(nextActive, handPos);
+      if (nextActive) audio.playFireflyChime();
+    } else if (slot === 'ball') {
+      toys.setFireflyActive(false);
+      heldItem = { kind: 'ball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+      toys.holdBall(handPos);
+      particles.burstSparkles(handPos, [0x62d9cb, 0xffe37d], 8);
+    } else {
+      toys.setFireflyActive(false);
+      heldItem = { kind: slot, side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+      toys.holdTreat(slot, handPos);
+      particles.burstSparkles(handPos, slot === 'pepper' ? [0xff7043, 0xffd166] : [0xffe37d, 0x62d9cb], 8);
+    }
+  };
 
   const processXrInteractions = (frame: XRFrame, refSpace: XRReferenceSpace, dt: number): void => {
     xrInput.update(frame, refSpace, playerHeadWorld, dt);
@@ -554,74 +618,190 @@ async function bootstrap(): Promise<void> {
 
     if (!brain.isHatchedAndReady()) return;
 
-    // 2. Palm-Up 3D Quick Ring above left palm (or toggled via Y/B on Touch Plus)
-    const ringRequested = xrInput.isQuickRingRequested();
-    quickRing.setTargetPose(ringRequested, leftHand.palmPos, playerHeadWorld);
+    // 2. Held Treat or Fetch Ball (supports both Pinch-Hold AND Touch/Tap Carry + occlusion grace!)
+    if (heldItem) {
+      // Keep Quick Ring tucked away cleanly while holding an object so it never gets in the way
+      quickRing.setTargetPose(false);
+      toys.setBallHighlight(false);
 
-    // Check right hand (or controller) hovering/pinching icons straight out of the 3D Quick Ring!
-    if (quickRing.isVisible() && rightHand.tracked) {
-      const hoveredSlot: QuickRingAction | null = quickRing.hitTestSlot(rightHand.tipPos);
-      if (hoveredSlot && rightHand.pinchJustStarted) {
-        audio.unlock();
-        xrInput.pulseHaptics('right', 0.45, 50);
-        xrInput.closeControllerRing();
+      const activeHand = heldItem.side === 'right' ? rightHand : leftHand;
+      heldItem.heldElapsed += dt;
 
-        if (hoveredSlot === 'trick') {
-          brain.cycleAndPerformTrick();
-          savePetProfile(storage, brain.profile);
-        } else if (hoveredSlot === 'wearable') {
-          cycleUnlockedWearable(brain.profile);
-          dinoActor.applyWearables(brain.profile.equippedHat, brain.profile.equippedNeck);
-          dinoActor.getHeadWorldPosition(scratchPos);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 16);
-          audio.playChirp(0.9);
-          savePetProfile(storage, brain.profile);
-        } else if (hoveredSlot === 'firefly') {
-          const nextActive = !toys.isFireflyActive();
-          toys.setFireflyActive(nextActive, rightHand.tipPos);
-          if (nextActive) audio.playFireflyChime();
-        } else if (hoveredSlot === 'ball') {
-          toys.setFireflyActive(false);
-          heldItem = { kind: 'ball', side: 'right' };
-          toys.holdBall(rightHand.tipPos);
-        } else {
-          toys.setFireflyActive(false);
-          heldItem = { kind: hoveredSlot, side: 'right' };
-          toys.holdTreat(hoveredSlot, rightHand.tipPos);
+      if (!activeHand.tracked) {
+        // 280ms tracking-loss grace prevents hand-over-hand Quest 3 occlusion from dropping treats!
+        heldItem.lostTrackTime += dt;
+        if (heldItem.lostTrackTime >= 0.28) {
+          scratchVel.set(0, 0.18, 0);
+          if (heldItem.kind === 'ball') {
+            toys.getBallPosition(scratchCarryPos);
+            toys.throwBall(scratchCarryPos, scratchVel);
+          } else {
+            toys.getTreatPosition(scratchCarryPos);
+            toys.tossTreat(heldItem.kind, scratchCarryPos, scratchVel);
+          }
+          heldItem = null;
         }
         return;
       }
-    }
 
-    // 3. Held Treat or Fetch Ball (follow pinching hand & throw smoothly on release!)
-    if (heldItem) {
-      const activeHand = heldItem.side === 'right' ? rightHand : leftHand;
-      if (activeHand.tracked && activeHand.pinching) {
-        if (heldItem.kind === 'ball') {
-          toys.holdBall(activeHand.tipPos);
-        } else {
-          toys.holdTreat(heldItem.kind, activeHand.tipPos);
-        }
+      heldItem.lostTrackTime = 0;
+
+      // In 'carry' mode nestle slightly toward palm; in 'pinch' mode glue cleanly to fingertips
+      if (heldItem.mode === 'carry') {
+        scratchCarryPos.lerpVectors(activeHand.tipPos, activeHand.palmPos, 0.35);
       } else {
-        // Released! Launch with smoothed 5-frame rolling hand velocity (gentle boost for indoor feel)
-        scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
-        if (scratchVel.length() < 0.35) {
-          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.6);
-          scratchVel.y = Math.max(scratchVel.y, 0.9);
-        }
-        if (heldItem.kind === 'ball') {
-          toys.throwBall(activeHand.tipPos, scratchVel);
-          xrInput.pulseHaptics(heldItem.side, 0.5, 65);
-        } else {
-          toys.tossTreat(heldItem.kind, activeHand.tipPos, scratchVel);
-          xrInput.pulseHaptics(heldItem.side, 0.3, 40);
-        }
-        heldItem = null;
+        scratchCarryPos.copy(activeHand.tipPos);
       }
+
+      if (heldItem.mode === 'carry') {
+        if (heldItem.kind === 'ball') {
+          toys.holdBall(scratchCarryPos, dt);
+        } else {
+          toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
+        }
+
+        // Pinching while carrying transitions smoothly to pinch-hold so releasing throws it!
+        if (activeHand.pinchJustStarted) {
+          heldItem.mode = 'pinch';
+          heldItem.heldElapsed = Math.max(heldItem.heldElapsed, 0.28);
+          xrInput.pulseHaptics(heldItem.side, 0.25, 25);
+          return;
+        }
+
+        // Brisk throwing flick while carrying the ball launches it directly!
+        if (heldItem.kind === 'ball' && heldItem.heldElapsed > 0.35 && activeHand.speed > 1.55) {
+          scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
+          toys.throwBall(scratchCarryPos, scratchVel);
+          xrInput.pulseHaptics(heldItem.side, 0.5, 65);
+          heldItem = null;
+        }
+        return;
+      }
+
+      // 'pinch' mode: keep holding while pinching; release throws (or converts quick menu tap to carry!)
+      if (activeHand.pinching) {
+        if (heldItem.kind === 'ball') {
+          toys.holdBall(scratchCarryPos, dt);
+        } else {
+          toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
+        }
+        return;
+      }
+
+      // Smart Quick-Tap Protection: a brief pinch-tap (< 240ms) with slow hand right out of the menu
+      // keeps the treat/ball safely in your hand ('carry') instead of flinging it away!
+      if (heldItem.heldElapsed < 0.24 && activeHand.speed < 0.55) {
+        heldItem.mode = 'carry';
+        return;
+      }
+
+      // Genuine release: launch with smoothed 5-frame rolling hand velocity (gentle drop/lob if hand was still)
+      scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
+      if (heldItem.kind === 'ball') {
+        if (scratchVel.length() < 0.35) {
+          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.45);
+          scratchVel.y = Math.max(scratchVel.y, 0.78);
+        }
+        toys.throwBall(scratchCarryPos, scratchVel);
+        xrInput.pulseHaptics(heldItem.side, 0.5, 65);
+      } else {
+        if (scratchVel.length() < 0.35) {
+          // Gentle underhand drop right in front of you instead of launching across the room
+          scratchVel.copy(activeHand.rayDir).multiplyScalar(0.45);
+          scratchVel.y = Math.max(0.22, scratchVel.y);
+        }
+        toys.tossTreat(heldItem.kind, scratchCarryPos, scratchVel);
+        xrInput.pulseHaptics(heldItem.side, 0.3, 40);
+      }
+      heldItem = null;
       return;
     }
 
-    // 4. Floating Firefly Aiming (index finger or controller ray onto floor OR real Quest couch/table!)
+    // 3. Palm-Up 3D Quick Ring above left palm (or toggled via Y/B on Touch Plus)
+    const ringRequested = xrInput.isQuickRingRequested();
+    quickRing.setTargetPose(ringRequested, leftHand.palmPos, playerHeadWorld);
+
+    // Check right hand (or controller) pinching OR touching icons straight out of the 3D Quick Ring!
+    if (quickRing.isVisible() && rightHand.tracked) {
+      const hit = quickRing.hitTestSlotWithDist(rightHand.tipPos);
+      const hoveredSlot = hit?.kind ?? null;
+      if (hoveredSlot && hoveredSlot !== lastHoveredRingSlot) {
+        xrInput.pulseHaptics('right', 0.14, 18);
+      }
+      lastHoveredRingSlot = hoveredSlot;
+
+      const nowMs = performance.now();
+      if (hoveredSlot && rightHand.pinchJustStarted) {
+        activateQuickRingSlot(hoveredSlot, rightHand.tipPos, 'pinch');
+        return;
+      }
+
+      // Direct fingertip touch without pinching (160ms dwell prevents accidental swipe-by grabs!)
+      if (hit && hit.dist < 0.042 && !rightHand.pinching && nowMs - lastRingTriggerMs >= 480) {
+        if (ringTouchSlot === hit.kind) {
+          ringTouchDwell += dt;
+          if (ringTouchDwell >= 0.16) {
+            activateQuickRingSlot(hit.kind, rightHand.tipPos, 'carry');
+            return;
+          }
+        } else {
+          ringTouchSlot = hit.kind;
+          ringTouchDwell = 0;
+        }
+      } else {
+        ringTouchSlot = null;
+        ringTouchDwell = 0;
+      }
+    } else {
+      lastHoveredRingSlot = null;
+      ringTouchSlot = null;
+      ringTouchDwell = 0;
+    }
+
+    // 4. Floor Ball & Floor Treat Pickup (either hand: direct physical grab OR standing distance-pinch!)
+    let ballHovered = false;
+    for (const h of [rightHand, leftHand]) {
+      if (!h.tracked) continue;
+      raycaster.set(h.rayOrigin, h.rayDir);
+      const nearBall = toys.hitTestBallPoint(h.tipPos, 0.22);
+      const aimedBall = !quickRing.isVisible() && toys.hitTestBallRay(raycaster.ray, 0.18);
+      if (nearBall || aimedBall) {
+        ballHovered = true;
+      }
+
+      const wantGrabBall =
+        (nearBall || aimedBall) &&
+        (h.pinchJustStarted || (h.pinching && toys.hitTestBallPoint(h.tipPos, 0.14)));
+
+      if (wantGrabBall) {
+        audio.unlock();
+        toys.getBallPosition(scratchPos);
+        particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
+        audio.playChirp(0.8);
+        xrInput.pulseHaptics(h.side, 0.45, 55);
+        toys.setFireflyActive(false);
+        heldItem = { kind: 'ball', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
+        toys.holdBall(h.tipPos, dt);
+        toys.setBallHighlight(false);
+        return;
+      }
+
+      // Direct physical pickup of a treat resting on the floor (before the dino reaches it)
+      if (h.pinchJustStarted && toys.hitTestTreatPoint(h.tipPos, 0.18)) {
+        audio.unlock();
+        const treatKind = toys.getActiveTreatType();
+        toys.getTreatPosition(scratchPos);
+        particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb], 8);
+        xrInput.pulseHaptics(h.side, 0.35, 45);
+        heldItem = { kind: treatKind, side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
+        toys.holdTreat(treatKind, h.tipPos, dt);
+        toys.setBallHighlight(false);
+        return;
+      }
+    }
+    toys.setBallHighlight(ballHovered);
+
+    // 5. Floating Firefly Aiming (index finger or controller ray onto floor OR real Quest couch/table!)
     if (toys.isFireflyActive() && rightHand.tracked) {
       raycaster.set(rightHand.rayOrigin, rightHand.rayDir);
       const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
@@ -632,7 +812,7 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // 5. Direct Hand / Controller Petting & Tickling on Head, Chin, and Belly Touch Zones!
+    // 6. Direct Hand / Controller Petting & Tickling on Head, Chin, and Belly Touch Zones!
     for (const h of [rightHand, leftHand]) {
       if (!h.tracked) continue;
       const zone = dinoActor.hitTestPointZone(h.tipPos);
@@ -646,7 +826,7 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // 6. Pinching toward floor or real couch/table with empty hand beckons dino over (or hops onto couch!)
+    // 7. Pinching toward floor or real couch/table with empty hand beckons dino over (or hops onto couch!)
     if (rightHand.tracked && rightHand.pinchJustStarted && !quickRing.isVisible() && !toys.isFireflyActive()) {
       raycaster.set(rightHand.rayOrigin, rightHand.rayDir);
       const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
@@ -724,7 +904,10 @@ async function bootstrap(): Promise<void> {
         savePetProfile(storage, brain.profile);
       } else if (ev.type === 'treat_consumed') {
         toys.consumeTreat();
-        if (heldItem && heldItem.kind !== 'ball') heldItem = null;
+        if (heldItem && heldItem.kind !== 'ball') {
+          xrInput.pulseHaptics(heldItem.side, 0.42, 55);
+          heldItem = null;
+        }
         audio.playChomp(ev.treat === 'biscuit');
         dinoActor.getMouthWorldPosition(scratchPos);
         particles.burstSparkles(

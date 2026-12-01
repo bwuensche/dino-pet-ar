@@ -125,10 +125,10 @@ export class QuickRing3D {
     return this.openAmount > 0.25;
   }
 
-  public hitTestSlot(worldPoint: THREE.Vector3): QuickRingAction | null {
+  public hitTestSlotWithDist(worldPoint: THREE.Vector3): { kind: QuickRingAction; dist: number } | null {
     if (!this.isVisible()) return null;
     let best: QuickRingAction | null = null;
-    let bestDist = 0.062;
+    let bestDist = 0.068;
 
     for (const slot of this.slots) {
       slot.group.getWorldPosition(this.scratchWorld);
@@ -139,7 +139,11 @@ export class QuickRing3D {
       }
     }
     this.hoveredKind = best;
-    return best;
+    return best ? { kind: best, dist: bestDist } : null;
+  }
+
+  public hitTestSlot(worldPoint: THREE.Vector3): QuickRingAction | null {
+    return this.hitTestSlotWithDist(worldPoint)?.kind ?? null;
   }
 
   public update(dt: number): void {

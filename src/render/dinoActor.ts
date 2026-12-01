@@ -359,7 +359,7 @@ export class DinoActor {
 
           const relPitch = Math.atan2(this.scratchDir.y, horizDist);
           targetYaw = Math.max(-0.55, Math.min(0.55, relYaw));
-          targetPitch = Math.max(-0.22, Math.min(0.32, relPitch));
+          targetPitch = Math.max(-0.22, Math.min(0.48, relPitch));
         }
       }
 

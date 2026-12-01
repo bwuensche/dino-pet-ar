@@ -353,6 +353,31 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(brain.getActiveClip()).toBe('happy_dance');
   });
 
+  it('waits politely looking up at a held biscuit at chest height and only eats when lowered to mouth', () => {
+    const { brain, area } = makeHatchedIdleBrain();
+
+    // User grabs a biscuit from the Quick Ring at chest height (y = 1.05m) right next to the dino!
+    brain.setTreatStimulus({ type: 'biscuit', x: 0.18, y: 1.05, z: 0.15, held: true });
+    expect(brain.state).toBe('SEEK_TREAT');
+
+    // Run for 1.5 seconds while held high: dino must NOT eat it telekinetically and must wait politely in 'idle'
+    for (let i = 0; i < 30; i++) {
+      brain.setTreatStimulus({ type: 'biscuit', x: 0.18, y: 1.05, z: 0.15, held: true });
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+    }
+    expect(brain.state).toBe('SEEK_TREAT');
+    expect(brain.getActiveClip()).toBe('idle');
+    const snapHigh = brain.getSnapshot(area);
+    expect(snapHigh.lookAtWorldPoint?.y).toBeCloseTo(1.05, 2);
+    expect(brain.drainEvents().some((e) => e.type === 'treat_consumed')).toBe(false);
+
+    // User now lowers hand right to the dino's mouth (y = 0.22m): dino eats it happily out of hand!
+    brain.setTreatStimulus({ type: 'biscuit', x: 0.18, y: 0.22, z: 0.15, held: true });
+    brain.update(0.05, area, { x: 0, z: 1.4 });
+    expect(brain.state).toBe('EATING');
+    expect(brain.drainEvents().some((e) => e.type === 'treat_consumed' && e.treat === 'biscuit')).toBe(true);
+  });
+
   it('persists and resets pet profile cleanly via SaveStore', () => {
     const storage = createMemoryStorage();
     const initial = loadPetProfile(storage);

@@ -75,6 +75,12 @@
 - **Root Cause:** `DinoActor.playClip()` returned early only for `LOOPING_CLIPS.has(name)`, while `update()` called `playClip(snapshot.clip)` every animation frame—calling `action.reset().play()` on non-looping clips 60–90 times per second!
 - **Rule (Never Again):** Emit a monotonic `clipNonce` on `BrainSnapshot` whenever `PetBrain` explicitly starts/restarts an action, and guard `playClip()` with `if (currentClip === name && (isLoop || currentClipNonce === clipNonce)) return;`. Also always verify Blender local bone axis signs via a quick script probe (`jaw` `+X` opens downward, `eyelid_L/R` `+X` closes downward) and render a mid-roar EEVEE check!
 
+### [2026-12-01] Held AR Treats Must Check 3D Mouth Height & Support Tap/Touch Carry + Occlusion Grace
+- **Area:** Quest 3 Hand Tracking & Gameplay (`petBrain.ts`, `main.ts`, `toys.ts`)
+- **Symptom:** (1) Selecting a Dino-Biscuit from the Palm-Up Quick Ring at chest height while standing near the dino caused the dino on the floor to eat it immediately without the user ever holding or lowering it to the dino. (2) Touching or quick-tapping a menu icon or brief hand-over-hand occlusion dropped/flung the item on the next frame. (3) After fetch return, the dropped ball on the floor couldn't be grabbed again directly.
+- **Root Cause:** `PetBrain` `SEEK_TREAT` checked only 2D `(x, z)` distance and ignored `treat.y`; `main.ts` required continuous uninterrupted pinch from frame 0 and had no floor-ball pickup handler.
+- **Rule (Never Again):** Always gate treat consumption on **3D vertical mouth reach** (`treat.y <= dino.y + 0.44 * scale`) plus a `0.4s` grab grace timer (making the dino wait politely looking up at the held treat!), support both **pinch-hold** and **touch/quick-tap carry** with a `280ms` hand-occlusion grace buffer, and handle both direct-reach and standing ray-pinch floor ball pickup before empty-hand floor beckoning.
+
 ---
 
 ## Section 2: Pre-Seeded Preventive Watch-Outs *(Known Quest 3 WebXR & Blender Pitfalls)*

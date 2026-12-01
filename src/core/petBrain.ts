@@ -179,6 +179,9 @@ export class PetBrain {
   private petHoldTimer = 0;
   private petFeedbackCooldown = 0;
   private activeTreat: TreatStimulus | null = null;
+  private treatWasHeld = false;
+  private treatHoldGrace = 0;
+  private waitingForHeldTreat = false;
   private eatingTreatType: TreatType = 'berry';
   private sneezeInhaled = false;
   private sneezeBlasted = false;
@@ -331,7 +334,16 @@ export class PetBrain {
   }
 
   public setTreatStimulus(treat: TreatStimulus | null): void {
+    const nowHeld = Boolean(treat?.held);
+    if (nowHeld && !this.treatWasHeld) {
+      // Brief grace window when user first grabs a treat so it never vanishes on the grab frame
+      this.treatHoldGrace = 0.4;
+    }
+    this.treatWasHeld = nowHeld;
     this.activeTreat = treat;
+    if (!treat) {
+      this.waitingForHeldTreat = false;
+    }
     if (treat && this.isHatchedAndReady() && !this.isMidJump() && this.state !== 'EATING' && this.state !== 'SNEEZING') {
       this.wantNap = false;
       if (this.carryingBall) {
@@ -340,6 +352,7 @@ export class PetBrain {
       if (this.state !== 'SEEK_TREAT' && this.state !== 'HOP_APPROACH') {
         this.state = 'SEEK_TREAT';
         this.stateTimer = 0;
+        this.waitingForHeldTreat = false;
       }
     }
   }
@@ -672,6 +685,7 @@ export class PetBrain {
     this.stateTimer += dt;
     if (this.pounceCooldown > 0) this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
     if (this.ballDropCooldown > 0) this.ballDropCooldown = Math.max(0, this.ballDropCooldown - dt);
+    if (this.treatHoldGrace > 0) this.treatHoldGrace = Math.max(0, this.treatHoldGrace - dt);
     if (this.repathTimer > 0) this.repathTimer = Math.max(0, this.repathTimer - dt);
     if (this.tummyRumbleCooldown > 0) this.tummyRumbleCooldown = Math.max(0, this.tummyRumbleCooldown - dt);
 
@@ -783,11 +797,13 @@ export class PetBrain {
 
       case 'SEEK_TREAT': {
         if (!this.activeTreat) {
+          this.waitingForHeldTreat = false;
           this.state = 'IDLE';
           this.stateTimer = 0;
           break;
         }
         if (this.currentSurfaceId !== null && this.activeTreat.y < this.y - 0.18) {
+          this.waitingForHeldTreat = false;
           this.initiateHopDown(area, () => {
             if (this.activeTreat) {
               this.state = 'SEEK_TREAT';
@@ -797,12 +813,21 @@ export class PetBrain {
           break;
         }
         const safeTreat = this.clampToCurrentSurface(area, this.activeTreat.x, this.activeTreat.z);
-        const dist = Math.hypot(safeTreat.x - this.x, safeTreat.z - this.z);
+        const horizDist = Math.hypot(safeTreat.x - this.x, safeTreat.z - this.z);
+        const scale = getPetScale(this.profile);
+        const mouthReachMaxY = this.y + 0.44 * scale;
+        const withinVerticalReach = this.activeTreat.y <= mouthReachMaxY && this.activeTreat.y >= this.y - 0.14;
+        const canEatHeld = !this.activeTreat.held || this.treatHoldGrace <= 0;
+
         this.faceToward(this.activeTreat.x, this.activeTreat.z, dt, cfg.turnSpeedRadPerSec * 1.3);
 
-        if (dist <= 0.34) {
+        // Require true 3D mouth proximity so a treat held up at chest height is NEVER eaten telekinetically!
+        const eatHorizDist = this.activeTreat.held ? 0.30 : 0.34;
+        if (horizDist <= eatHorizDist && withinVerticalReach && canEatHeld) {
+          this.waitingForHeldTreat = false;
           this.eatingTreatType = this.activeTreat.type;
           this.activeTreat = null;
+          this.treatWasHeld = false;
           this.pathQueue = [];
           this.state = 'EATING';
           this.stateTimer = 0;
@@ -812,6 +837,14 @@ export class PetBrain {
           break;
         }
 
+        // If treat is held high in the user's hand and dino is already right underneath, stop politely & gaze up!
+        if (horizDist <= 0.42 && (!withinVerticalReach || !canEatHeld)) {
+          this.waitingForHeldTreat = true;
+          this.pathQueue = [];
+          break;
+        }
+
+        this.waitingForHeldTreat = false;
         if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
           this.repathTimer = 0.35;
           this.pathQueue =
@@ -819,8 +852,8 @@ export class PetBrain {
               ? findFloorPath(area, this.x, this.z, safeTreat.x, safeTreat.z)
               : [safeTreat];
         }
-        const speed = dist > 0.85 ? cfg.runSpeedMps : cfg.walkSpeedMps * 1.15;
-        this.followPath(area, speed, dt, dist > 0.85);
+        const speed = horizDist > 0.85 ? cfg.runSpeedMps : cfg.walkSpeedMps * 1.15;
+        this.followPath(area, speed, dt, horizDist > 0.85);
         break;
       }
 
@@ -1208,8 +1241,9 @@ export class PetBrain {
       case 'SLEEPING':
         return 'sleep_loop';
       case 'FETCH_CHASE':
-      case 'SEEK_TREAT':
         return 'run';
+      case 'SEEK_TREAT':
+        return this.waitingForHeldTreat ? 'idle' : 'run';
       case 'FETCH_RETURN':
         return 'walk';
       case 'HOP_APPROACH':

@@ -35,13 +35,17 @@ export class ToyManager {
 
   // Active fetch ball instance
   private ballMesh: THREE.Object3D | null = null;
+  private ballBaseScale = new THREE.Vector3(1, 1, 1);
   private ballActive = false;
   private ballFetchable = false;
   private ballCarried = false;
   private ballHeldByUser = false;
+  private ballHighlighted = false;
   private ballPos = new THREE.Vector3();
   private ballVel = new THREE.Vector3();
   private readonly ballRadius = 0.048;
+  private readonly scratchRayDiff = new THREE.Vector3();
+  private readonly scratchScale = new THREE.Vector3();
 
   // Active floating firefly instance
   private fireflyMesh: THREE.Object3D | null = null;
@@ -90,6 +94,7 @@ export class ToyManager {
     const ballProto = this.prototypes.get('ball');
     if (ballProto) {
       this.ballMesh = ballProto.clone(true);
+      this.ballBaseScale.copy(this.ballMesh.scale);
       this.ballMesh.visible = false;
       this.scene.add(this.ballMesh);
     }
@@ -114,13 +119,34 @@ export class ToyManager {
   }
 
   // ---- Treats (Berry, Dino-Biscuit, Spicy Volcano Pepper) ----
-  public holdTreat(type: TreatType, worldPos: THREE.Vector3): void {
+  public holdTreat(type: TreatType, worldPos: THREE.Vector3, dt = 0): void {
+    const wasActiveAndSame = this.treatActive && this.treatType === type;
     this.treatType = type;
     this.treatActive = true;
     this.treatHeld = true;
-    this.treatPos.copy(worldPos);
+    if (wasActiveAndSame && dt > 0 && this.treatPos.distanceTo(worldPos) > 0.025) {
+      this.treatPos.lerp(worldPos, 1 - Math.exp(-dt * 24));
+    } else {
+      this.treatPos.copy(worldPos);
+    }
     this.treatVel.set(0, 0, 0);
     this.syncTreatMeshVisibility();
+  }
+
+  public isTreatGrabbable(): boolean {
+    return this.treatActive && !this.treatHeld;
+  }
+
+  public getActiveTreatType(): TreatType {
+    return this.treatType;
+  }
+
+  public getTreatPosition(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.treatPos);
+  }
+
+  public hitTestTreatPoint(worldPoint: THREE.Vector3, radius = 0.18): boolean {
+    return this.isTreatGrabbable() && worldPoint.distanceTo(this.treatPos) <= radius;
   }
 
   public tossTreat(type: TreatType, origin: THREE.Vector3, velocity: THREE.Vector3): void {
@@ -171,17 +197,47 @@ export class ToyManager {
   }
 
   // ---- Room-Bouncing Fetch Ball ----
-  public holdBall(worldPos: THREE.Vector3): void {
+  public holdBall(worldPos: THREE.Vector3, dt = 0): void {
+    const wasActive = this.ballActive;
     this.ballActive = true;
     this.ballFetchable = false;
     this.ballCarried = false;
     this.ballHeldByUser = true;
-    this.ballPos.copy(worldPos);
+    this.ballHighlighted = false;
+    // Smooth magnetic zip-in when grabbed from the floor!
+    if (wasActive && dt > 0 && this.ballPos.distanceTo(worldPos) > 0.025) {
+      this.ballPos.lerp(worldPos, 1 - Math.exp(-dt * 24));
+    } else {
+      this.ballPos.copy(worldPos);
+    }
     this.ballVel.set(0, 0, 0);
     if (this.ballMesh) {
       this.ballMesh.visible = true;
       this.ballMesh.position.copy(this.ballPos);
     }
+  }
+
+  public isBallGrabbable(): boolean {
+    return this.ballActive && !this.ballCarried && !this.ballHeldByUser;
+  }
+
+  public getBallPosition(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.ballPos);
+  }
+
+  public hitTestBallPoint(worldPoint: THREE.Vector3, radius = 0.22): boolean {
+    return this.isBallGrabbable() && worldPoint.distanceTo(this.ballPos) <= radius;
+  }
+
+  public hitTestBallRay(ray: THREE.Ray, radius = 0.18): boolean {
+    if (!this.isBallGrabbable()) return false;
+    this.scratchRayDiff.subVectors(this.ballPos, ray.origin);
+    if (this.scratchRayDiff.dot(ray.direction) <= 0) return false;
+    return ray.distanceToPoint(this.ballPos) <= radius;
+  }
+
+  public setBallHighlight(highlighted: boolean): void {
+    this.ballHighlighted = highlighted && this.isBallGrabbable();
   }
 
   public throwBall(origin: THREE.Vector3, velocity: THREE.Vector3): void {
@@ -346,6 +402,11 @@ export class ToyManager {
         this.ballMesh.rotation.z -= this.ballVel.x * dt * 14;
         this.ballMesh.position.copy(this.ballPos);
       }
+
+      // Subtle inviting scale pop when user's hand or ray targets the floor ball!
+      const targetMul = this.ballHighlighted ? 1.15 : 1.0;
+      this.scratchScale.copy(this.ballBaseScale).multiplyScalar(targetMul);
+      this.ballMesh.scale.lerp(this.scratchScale, 1 - Math.exp(-dt * 14));
     }
 
     // 3. Update Floating Firefly
