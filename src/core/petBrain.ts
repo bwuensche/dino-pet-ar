@@ -19,9 +19,11 @@ import {
   findFloorPath,
   findHopSurfaceAt,
   getHopSurfaceById,
+  hasClearFloorLine,
   nearestLaunchPoint,
   sampleHopSurfacePoint,
   sampleWanderPoint,
+  stepFloorSafe,
   type HopSurface,
   type RoomPlayArea,
   type Vec2,
@@ -1171,6 +1173,28 @@ export class PetBrain {
         this.pathQueue.shift();
         continue;
       }
+
+      // If Quest 3 updated the room mesh mid-walk and an obstacle now blocks the active segment, replan!
+      if (
+        this.currentSurfaceId === null &&
+        this.repathTimer <= 0 &&
+        dist > 0.22 &&
+        !hasClearFloorLine(area, this.x, this.z, next.x, next.z)
+      ) {
+        this.repathTimer = 0.45;
+        const finalGoal = this.pathQueue[this.pathQueue.length - 1];
+        const replanned = findFloorPath(area, this.x, this.z, finalGoal.x, finalGoal.z);
+        this.pathQueue = replanned;
+        if (this.pathQueue.length === 0) return true;
+        const freshNext = this.pathQueue[0];
+        if (Math.hypot(freshNext.x - this.x, freshNext.z - this.z) <= 0.12) {
+          this.pathQueue.shift();
+          continue;
+        }
+        this.moveToward(area, freshNext.x, freshNext.z, speed, dt, fast);
+        return false;
+      }
+
       this.moveToward(area, next.x, next.z, speed, dt, fast);
       return false;
     }
@@ -1191,15 +1215,17 @@ export class PetBrain {
 
     const alignFactor = Math.max(0.25, Math.cos(Math.min(Math.abs(diff), Math.PI * 0.5)));
     const step = Math.min(dist, maxSpeed * alignFactor * dt);
-    const nextPos = this.clampToCurrentSurface(
-      area,
-      this.x + Math.sin(this.yaw) * step,
-      this.z + Math.cos(this.yaw) * step,
-    );
+    const candX = this.x + Math.sin(this.yaw) * step;
+    const candZ = this.z + Math.cos(this.yaw) * step;
+    const nextPos =
+      this.currentSurfaceId === null
+        ? stepFloorSafe(area, this.x, this.z, candX, candZ)
+        : this.clampToCurrentSurface(area, candX, candZ);
+    const moved = Math.hypot(nextPos.x - this.x, nextPos.z - this.z);
     this.x = nextPos.x;
     this.z = nextPos.z;
 
-    this.stepAccum += step;
+    this.stepAccum += moved;
     const stride = fast ? 0.22 : 0.18;
     if (this.stepAccum >= stride) {
       this.stepAccum -= stride;

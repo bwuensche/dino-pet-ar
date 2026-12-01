@@ -7,6 +7,7 @@ import {
   toggleEquipWearable,
 } from '../src/core/petState.ts';
 import {
+  buildBlockedGridFromPoints,
   clampToPlayArea,
   createDefaultPlaypen,
   findFloorPath,
@@ -376,6 +377,57 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     brain.update(0.05, area, { x: 0, z: 1.4 });
     expect(brain.state).toBe('EATING');
     expect(brain.drainEvents().some((e) => e.type === 'treat_consumed' && e.treat === 'biscuit')).toBe(true);
+  });
+
+  it('avoids Quest 3 global-mesh BlockedGrid obstacles, never crosses full walls, and replans mid-walk', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+
+    // 1. Simulate a Quest 3 `global mesh` chair/ottoman barrier in the center of the room
+    const pts: number[] = [];
+    for (let x = -0.6; x <= 0.6; x += 0.08) {
+      pts.push(x, 0.0);
+    }
+    area.blockedGrid = buildBlockedGridFromPoints(area, pts, 0.12, 0.20);
+    expect(area.blockedGrid).not.toBeNull();
+    expect(isPointWalkable(area, 0, 0)).toBe(false);
+
+    const detour = findFloorPath(area, 0, 1.1, 0, -1.1);
+    expect(detour.length).toBeGreaterThan(1);
+    for (const wp of detour) {
+      expect(isPointWalkable(area, wp.x, wp.z)).toBe(true);
+    }
+
+    // 2. Full room-width wall: unreachable goal must stop cleanly in front of wall (NEVER walk through!)
+    const fullWall: number[] = [];
+    for (let x = -2.0; x <= 2.0; x += 0.08) {
+      fullWall.push(x, 0.0);
+    }
+    const walledArea = createDefaultPlaypen(0, 0, 0, 2.0);
+    walledArea.blockedGrid = buildBlockedGridFromPoints(walledArea, fullWall, 0.12, 0.20);
+    const blockedPath = findFloorPath(walledArea, 0, 1.0, 0, -1.0);
+    for (const wp of blockedPath) {
+      expect(wp.z).toBeGreaterThan(0.05);
+      expect(isPointWalkable(walledArea, wp.x, wp.z)).toBe(true);
+    }
+
+    // 3. Dynamic mid-walk obstacle discovery: dino starts walking straight, then chair appears in its path!
+    const dynArea = createDefaultPlaypen(0, 0, 0, 2.0);
+    const profile = createInitialProfile();
+    profile.hatched = true;
+    const brain = new PetBrain(profile, { x: 0, z: 1.0 }, 0, () => 0.5);
+    for (let i = 0; i < 25; i++) brain.update(0.05, dynArea, { x: 0, z: 1.5 });
+    brain.beckonTo(dynArea, 0, -1.0);
+
+    // After a few steps, Quest room mesh reveals a center table/chair right ahead at z = 0
+    for (let i = 0; i < 5; i++) brain.update(0.05, dynArea, { x: 0, z: 1.5 });
+    dynArea.blockedGrid = buildBlockedGridFromPoints(dynArea, pts, 0.12, 0.20);
+
+    for (let i = 0; i < 160; i++) {
+      brain.update(0.05, dynArea, { x: 0, z: 1.5 });
+      expect(isPointWalkable(dynArea, brain.x, brain.z)).toBe(true);
+      if (brain.state === 'HAPPY_HOP') break;
+    }
+    expect(brain.z).toBeLessThan(-0.7);
   });
 
   it('persists and resets pet profile cleanly via SaveStore', () => {

@@ -27,6 +27,21 @@ export interface HopSurface {
   launchPoints: Vec2[];
 }
 
+/**
+ * Dense 2D floor occupancy grid rasterized from real-world Quest 3 `global mesh`
+ * triangles, angled furniture, chair legs, and wall planes in the dino's collision height band.
+ * Pure TypeScript (zero Three.js / WebXR DOM imports).
+ */
+export interface BlockedGrid {
+  originX: number;
+  originZ: number;
+  cellSize: number;
+  cols: number;
+  rows: number;
+  /** 1 = blocked (already inflated by dino safety margin), 0 = walkable */
+  cells: Uint8Array;
+}
+
 export interface RoomPlayArea {
   /** Center of walkable play area on floor (meters). */
   centerX: number;
@@ -39,6 +54,8 @@ export interface RoomPlayArea {
   /** Wall/obstacle safety padding for dino radius (~0.24m). */
   margin: number;
   obstacles: RectObstacle[];
+  /** Optional fine-grained occupancy grid from Quest 3 global room mesh & planes. */
+  blockedGrid?: BlockedGrid | null;
   /** Elevated horizontal surfaces (couches, tables, beds) the dino can hop onto! */
   hopSurfaces: HopSurface[];
 }
@@ -57,8 +74,82 @@ export function createDefaultPlaypen(centerX = 0, centerZ = 0, floorY = 0, radiu
     floorY,
     margin: 0.24,
     obstacles: [],
+    blockedGrid: null,
     hopSurfaces: [],
   };
+}
+
+/**
+ * Rasterizes flat `[x0, z0, x1, z1, ...]` real-world obstacle sample points into a compact
+ * inflated 2D occupancy grid so angled couches, chair legs, walls, and unlabeled Quest 3
+ * `global mesh` obstacles are avoided accurately without giant Axis-Aligned Box overshoot.
+ */
+export function buildBlockedGridFromPoints(
+  area: RoomPlayArea,
+  pointsXZ: ArrayLike<number>,
+  cellSize = 0.12,
+  inflateRadius = Math.max(0.18, area.margin * 0.85),
+): BlockedGrid | null {
+  if (pointsXZ.length < 2) return null;
+
+  const originX = area.centerX - area.halfWidth;
+  const originZ = area.centerZ - area.halfDepth;
+  const spanX = area.halfWidth * 2;
+  const spanZ = area.halfDepth * 2;
+  const effCell = Math.max(cellSize, spanX / 72, spanZ / 72);
+  const cols = Math.max(4, Math.ceil(spanX / effCell));
+  const rows = Math.max(4, Math.ceil(spanZ / effCell));
+  const raw = new Uint8Array(cols * rows);
+
+  let anyHit = false;
+  for (let i = 0; i + 1 < pointsXZ.length; i += 2) {
+    const px = pointsXZ[i];
+    const pz = pointsXZ[i + 1];
+    const cx = Math.floor((px - originX) / effCell);
+    const cz = Math.floor((pz - originZ) / effCell);
+    if (cx >= 0 && cx < cols && cz >= 0 && cz < rows) {
+      raw[cz * cols + cx] = 1;
+      anyHit = true;
+    }
+  }
+
+  if (!anyHit) return null;
+
+  // Dilate occupied cells with a circular brush matching the dino's body radius
+  const padCells = Math.max(1, Math.ceil(inflateRadius / effCell));
+  const padR2 = (inflateRadius / effCell + 0.15) ** 2;
+  const offsets: Array<[number, number]> = [];
+  for (let dz = -padCells; dz <= padCells; dz++) {
+    for (let dx = -padCells; dx <= padCells; dx++) {
+      if (dx * dx + dz * dz <= padR2) {
+        offsets.push([dx, dz]);
+      }
+    }
+  }
+
+  const cells = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!raw[r * cols + c]) continue;
+      for (let k = 0; k < offsets.length; k++) {
+        const nx = c + offsets[k][0];
+        const nz = r + offsets[k][1];
+        if (nx >= 0 && nx < cols && nz >= 0 && nz < rows) {
+          cells[nz * cols + nx] = 1;
+        }
+      }
+    }
+  }
+
+  return { originX, originZ, cellSize: effCell, cols, rows, cells };
+}
+
+export function isPointInBlockedGrid(grid: BlockedGrid | null | undefined, x: number, z: number): boolean {
+  if (!grid) return false;
+  const cx = Math.floor((x - grid.originX) / grid.cellSize);
+  const cz = Math.floor((z - grid.originZ) / grid.cellSize);
+  if (cx < 0 || cx >= grid.cols || cz < 0 || cz >= grid.rows) return false;
+  return grid.cells[cz * grid.cols + cx] === 1;
 }
 
 export function isPointWalkable(area: RoomPlayArea, x: number, z: number): boolean {
@@ -82,6 +173,10 @@ export function isPointWalkable(area: RoomPlayArea, x: number, z: number): boole
     }
   }
 
+  if (isPointInBlockedGrid(area.blockedGrid, x, z)) {
+    return false;
+  }
+
   return true;
 }
 
@@ -94,25 +189,64 @@ export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 
   let cx = Math.max(minX, Math.min(maxX, x));
   let cz = Math.max(minZ, Math.min(maxZ, z));
 
-  // Push cleanly out of any overlapped obstacle onto the nearest valid in-room side
+  // Multi-pass AABB ejection so adjacent furniture boxes never push the dino into each other
   const eps = 1e-3;
-  for (const obs of area.obstacles) {
-    const oMinX = obs.minX - area.margin;
-    const oMaxX = obs.maxX + area.margin;
-    const oMinZ = obs.minZ - area.margin;
-    const oMaxZ = obs.maxZ + area.margin;
-    if (cx >= oMinX && cx <= oMaxX && cz >= oMinZ && cz <= oMaxZ) {
-      const candidates: Array<{ x: number; z: number; dist: number }> = [
-        { x: oMinX - eps, z: cz, dist: Math.abs(cx - oMinX) },
-        { x: oMaxX + eps, z: cz, dist: Math.abs(oMaxX - cx) },
-        { x: cx, z: oMinZ - eps, dist: Math.abs(cz - oMinZ) },
-        { x: cx, z: oMaxZ + eps, dist: Math.abs(oMaxZ - cz) },
-      ].filter((c) => c.x >= minX && c.x <= maxX && c.z >= minZ && c.z <= maxZ);
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const obs of area.obstacles) {
+      const oMinX = obs.minX - area.margin;
+      const oMaxX = obs.maxX + area.margin;
+      const oMinZ = obs.minZ - area.margin;
+      const oMaxZ = obs.maxZ + area.margin;
+      if (cx >= oMinX && cx <= oMaxX && cz >= oMinZ && cz <= oMaxZ) {
+        const candidates: Array<{ x: number; z: number; dist: number; walkable: boolean }> = [
+          { x: oMinX - eps, z: cz, dist: Math.abs(cx - oMinX), walkable: false },
+          { x: oMaxX + eps, z: cz, dist: Math.abs(oMaxX - cx), walkable: false },
+          { x: cx, z: oMinZ - eps, dist: Math.abs(cz - oMinZ), walkable: false },
+          { x: cx, z: oMaxZ + eps, dist: Math.abs(oMaxZ - cz), walkable: false },
+        ]
+          .filter((c) => c.x >= minX && c.x <= maxX && c.z >= minZ && c.z <= maxZ)
+          .map((c) => ({ ...c, walkable: isPointWalkable(area, c.x, c.z) }));
 
-      if (candidates.length > 0) {
-        candidates.sort((a, b) => a.dist - b.dist);
-        cx = candidates[0].x;
-        cz = candidates[0].z;
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => {
+            if (a.walkable !== b.walkable) return a.walkable ? -1 : 1;
+            return a.dist - b.dist;
+          });
+          cx = candidates[0].x;
+          cz = candidates[0].z;
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  // If still inside a BlockedGrid cell (or corner trapped between two boxes), spiral-search nearest walkable cell
+  if (!isPointWalkable(area, cx, cz)) {
+    const step = area.blockedGrid ? area.blockedGrid.cellSize : 0.12;
+    let bestX = cx;
+    let bestZ = cz;
+    let bestDist2 = Infinity;
+    for (let ring = 1; ring <= 10; ring++) {
+      let foundInRing = false;
+      for (let dz = -ring; dz <= ring; dz++) {
+        for (let dx = -ring; dx <= ring; dx++) {
+          if (Math.abs(dx) !== ring && Math.abs(dz) !== ring) continue;
+          const tx = cx + dx * step;
+          const tz = cz + dz * step;
+          if (!isPointWalkable(area, tx, tz)) continue;
+          const d2 = (tx - cx) * (tx - cx) + (tz - cz) * (tz - cz);
+          if (d2 < bestDist2) {
+            bestDist2 = d2;
+            bestX = tx;
+            bestZ = tz;
+            foundInRing = true;
+          }
+        }
+      }
+      if (foundInRing) {
+        return { x: bestX, z: bestZ };
       }
     }
   }
@@ -121,11 +255,33 @@ export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 
 }
 
 /**
+ * Advances a floor movement step safely without ever clipping through obstacles:
+ * tries full step -> X-only slide -> Z-only slide -> stays put (or ejects cleanly if starting overlapped).
+ */
+export function stepFloorSafe(area: RoomPlayArea, fromX: number, fromZ: number, toX: number, toZ: number): Vec2 {
+  if (isPointWalkable(area, toX, toZ) && hasClearFloorLine(area, fromX, fromZ, toX, toZ)) {
+    return { x: toX, z: toZ };
+  }
+  // If starting point was already inside a newly-scanned obstacle, gently push out toward safety
+  if (!isPointWalkable(area, fromX, fromZ)) {
+    return clampToPlayArea(area, toX, toZ);
+  }
+  // Smooth wall/furniture sliding along whichever axis remains walkable!
+  if (isPointWalkable(area, toX, fromZ)) {
+    return { x: toX, z: fromZ };
+  }
+  if (isPointWalkable(area, fromX, toZ)) {
+    return { x: fromX, z: toZ };
+  }
+  return { x: fromX, z: fromZ };
+}
+
+/**
  * Rebuilds `area.hopSurfaces` from any furniture obstacles within comfy hopping height & area.
  */
 export function rebuildHopSurfaces(area: RoomPlayArea): void {
   const surfaces: HopSurface[] = [];
-  const offset = area.margin + 0.12;
+  const offset = area.margin + 0.14;
 
   for (const obs of area.obstacles) {
     const h = obs.height ?? 0;
@@ -227,7 +383,7 @@ export function sampleWanderPoint(
   const minZ = area.centerZ - area.halfDepth + area.margin;
   const maxZ = area.centerZ + area.halfDepth - area.margin;
 
-  for (let attempt = 0; attempt < 24; attempt++) {
+  for (let attempt = 0; attempt < 32; attempt++) {
     const rx = minX + rng() * (maxX - minX);
     const rz = minZ + rng() * (maxZ - minZ);
     const dist = Math.hypot(rx - fromX, rz - fromZ);
@@ -240,12 +396,13 @@ export function sampleWanderPoint(
 }
 
 /**
- * Checks whether a straight line segment on the floor stays completely clear of obstacles.
+ * Checks whether a straight line segment on the floor stays completely clear of obstacles & BlockedGrid.
  */
 export function hasClearFloorLine(area: RoomPlayArea, x0: number, z0: number, x1: number, z1: number): boolean {
   const dist = Math.hypot(x1 - x0, z1 - z0);
-  const steps = Math.max(2, Math.ceil(dist / 0.10));
-  for (let i = 1; i < steps; i++) {
+  if (dist < 1e-4) return isPointWalkable(area, x1, z1);
+  const steps = Math.max(2, Math.ceil(dist / 0.08));
+  for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     if (!isPointWalkable(area, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) {
       return false;
@@ -255,8 +412,8 @@ export function hasClearFloorLine(area: RoomPlayArea, x0: number, z0: number, x1
 }
 
 /**
- * Lightweight 2D Grid A* pathfinder on a 0.15m occupancy grid with line-of-sight smoothing.
- * Pure TS (zero Three.js/DOM imports) so the dino routes cleanly around sofas, tables, and Quest meshes.
+ * Lightweight 2D Grid A* pathfinder on a 0.12m occupancy grid with line-of-sight smoothing
+ * and best-reachable fallback (never commands the dino to walk straight through a wall or couch!).
  */
 export function findFloorPath(
   area: RoomPlayArea,
@@ -264,33 +421,36 @@ export function findFloorPath(
   startZ: number,
   goalX: number,
   goalZ: number,
-  cellSize = 0.15,
+  cellSize = 0.12,
 ): Vec2[] {
   const start = clampToPlayArea(area, startX, startZ);
   const goal = clampToPlayArea(area, goalX, goalZ);
 
   if (Math.hypot(goal.x - start.x, goal.z - start.z) < 0.12) {
-    return [goal];
+    return hasClearFloorLine(area, start.x, start.z, goal.x, goal.z) ? [goal] : [start];
   }
 
-  // Fast path: straight line is obstacle-free!
+  // Fast path: straight line is completely obstacle-free!
   if (hasClearFloorLine(area, start.x, start.z, goal.x, goal.z)) {
     return [goal];
   }
 
   const originX = area.centerX - area.halfWidth;
   const originZ = area.centerZ - area.halfDepth;
-  const cols = Math.max(4, Math.min(48, Math.ceil((area.halfWidth * 2) / cellSize)));
-  const rows = Math.max(4, Math.min(48, Math.ceil((area.halfDepth * 2) / cellSize)));
+  const spanX = area.halfWidth * 2;
+  const spanZ = area.halfDepth * 2;
+  const effCell = Math.max(cellSize, spanX / 64, spanZ / 64);
+  const cols = Math.max(4, Math.min(64, Math.ceil(spanX / effCell)));
+  const rows = Math.max(4, Math.min(64, Math.ceil(spanZ / effCell)));
   const total = cols * rows;
 
   const toGrid = (wx: number, wz: number): [number, number] => [
-    Math.max(0, Math.min(cols - 1, Math.floor((wx - originX) / cellSize))),
-    Math.max(0, Math.min(rows - 1, Math.floor((wz - originZ) / cellSize))),
+    Math.max(0, Math.min(cols - 1, Math.floor((wx - originX) / effCell))),
+    Math.max(0, Math.min(rows - 1, Math.floor((wz - originZ) / effCell))),
   ];
   const toWorld = (gx: number, gz: number): Vec2 => ({
-    x: originX + (gx + 0.5) * cellSize,
-    z: originZ + (gz + 0.5) * cellSize,
+    x: originX + (gx + 0.5) * effCell,
+    z: originZ + (gz + 0.5) * effCell,
   });
 
   const [sx, sz] = toGrid(start.x, start.z);
@@ -306,7 +466,9 @@ export function findFloorPath(
     }
   }
   walkable[startIdx] = 1;
-  walkable[goalIdx] = 1;
+  if (isPointWalkable(area, goal.x, goal.z)) {
+    walkable[goalIdx] = 1;
+  }
 
   const gScore = new Float32Array(total);
   gScore.fill(1e9);
@@ -333,6 +495,9 @@ export function findFloorPath(
   ];
 
   let found = false;
+  let bestVisitedIdx = startIdx;
+  let bestVisitedDist = Math.hypot(gx - sx, gz - sz);
+
   while (open.length > 0) {
     let bestPos = 0;
     for (let i = 1; i < open.length; i++) {
@@ -350,6 +515,11 @@ export function findFloorPath(
 
     const cx = curr % cols;
     const cz = Math.floor(curr / cols);
+    const hDist = Math.hypot(gx - cx, gz - cz);
+    if (hDist < bestVisitedDist) {
+      bestVisitedDist = hDist;
+      bestVisitedIdx = curr;
+    }
 
     for (const [dx, dz, cost] of dirs) {
       const nx = cx + dx;
@@ -372,12 +542,14 @@ export function findFloorPath(
     }
   }
 
-  if (!found) {
-    return [goal];
+  // If goal is completely walled off, route cleanly to the closest reachable walkable spot — NEVER through walls!
+  const targetIdx = found ? goalIdx : bestVisitedIdx;
+  if (targetIdx === startIdx) {
+    return [start];
   }
 
   const rawPoints: Vec2[] = [];
-  let trace = goalIdx;
+  let trace = targetIdx;
   while (trace !== -1 && trace !== startIdx) {
     const tx = trace % cols;
     const tz = Math.floor(trace / cols);
@@ -385,10 +557,12 @@ export function findFloorPath(
     trace = cameFrom[trace];
   }
   rawPoints.reverse();
-  if (rawPoints.length > 0) {
+  if (found && rawPoints.length > 0 && isPointWalkable(area, goal.x, goal.z)) {
     rawPoints[rawPoints.length - 1] = goal;
-  } else {
-    rawPoints.push(goal);
+  }
+
+  if (rawPoints.length === 0) {
+    return [start];
   }
 
   // Greedy line-of-sight smoothing to turn grid cells into crisp natural waypoints

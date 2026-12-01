@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BallStimulus, FireflyStimulus, TreatStimulus, TreatType } from '../core/petBrain.ts';
-import type { RoomPlayArea } from '../core/roomGraph.ts';
+import { isPointInBlockedGrid, type RoomPlayArea } from '../core/roomGraph.ts';
 
 export type ToyIconKind = 'berry' | 'biscuit' | 'pepper' | 'ball' | 'firefly';
 
@@ -515,6 +515,28 @@ export class ToyManager {
         }
         bounced = true;
       }
+    }
+
+    // Also bounce cleanly off Quest 3 BlockedGrid walls & furniture cells!
+    if (
+      area.blockedGrid &&
+      pos.y - radius < area.floorY + 0.58 &&
+      isPointInBlockedGrid(area.blockedGrid, pos.x, pos.z)
+    ) {
+      const g = area.blockedGrid;
+      const step = g.cellSize;
+      const hitX = isPointInBlockedGrid(g, pos.x + Math.sign(vel.x || 1) * step, pos.z);
+      const hitZ = isPointInBlockedGrid(g, pos.x, pos.z + Math.sign(vel.z || 1) * step);
+      speed = Math.max(speed, Math.hypot(vel.x, vel.z));
+      if (hitX || !hitZ) {
+        vel.x = -vel.x * restitution;
+        pos.x += Math.sign(vel.x) * step * 0.45;
+      }
+      if (hitZ || !hitX) {
+        vel.z = -vel.z * restitution;
+        pos.z += Math.sign(vel.z) * step * 0.45;
+      }
+      bounced = true;
     }
 
     if (bounced && emitSound && speed > 0.4) {

@@ -81,6 +81,12 @@
 - **Root Cause:** `PetBrain` `SEEK_TREAT` checked only 2D `(x, z)` distance and ignored `treat.y`; `main.ts` required continuous uninterrupted pinch from frame 0 and had no floor-ball pickup handler.
 - **Rule (Never Again):** Always gate treat consumption on **3D vertical mouth reach** (`treat.y <= dino.y + 0.44 * scale`) plus a `0.4s` grab grace timer (making the dino wait politely looking up at the held treat!), support both **pinch-hold** and **touch/quick-tap carry** with a `280ms` hand-occlusion grace buffer, and handle both direct-reach and standing ray-pinch floor ball pickup before empty-hand floor beckoning.
 
+### [2026-12-01] Slice Quest 3 `global mesh` & Planes into a 2D `BlockedGrid` + Never Return `[goal]` on Failed A*
+- **Area:** Quest 3 Spatial Room Mesh & Pathfinding (`roomWorld.ts`, `roomGraph.ts`, `petBrain.ts`)
+- **Symptom:** The dino walked straight through real-world furniture and obstacles in Quest 3 AR.
+- **Root Cause:** (1) Quest 3 `mesh-detection` reports most real furniture & walls inside a unified `'global mesh'` semantic label, which was filtered out by `FURNITURE_LABELS`. (2) `detectedPlanes` were only processed when meshes changed and ignored non-floor planes. (3) `findFloorPath` returned `[goal]` directly when A* couldn't reach a walled-off goal, telling the dino to walk straight through the barrier.
+- **Rule (Never Again):** Always run a two-pass spatial sync (Pass 1: finalize `floorY` from `'floor'` planes/meshes; Pass 2: slice ALL non-floor mesh triangles & plane edges inside the dino height band `[floorY + 0.07, floorY + 0.58]` into a pure-TS `BlockedGrid` inflated by dino radius), return the closest reachable cell on failed A*, use `stepFloorSafe` sliding movement, and replan dynamically if a scanned obstacle blocks the active path.
+
 ---
 
 ## Section 2: Pre-Seeded Preventive Watch-Outs *(Known Quest 3 WebXR & Blender Pitfalls)*
