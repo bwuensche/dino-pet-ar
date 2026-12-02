@@ -1,8 +1,12 @@
+import { isAppleMobilePlatform, isHandheldTouchDevice } from '../core/cameraArMath.ts';
+
 export interface XrCapabilityReport {
   isSecureContext: boolean;
   hasWebXr: boolean;
   arSupported: boolean;
   isHandheldLikely: boolean;
+  isAppleMobile: boolean;
+  cameraArSupported: boolean;
   reason: string;
 }
 
@@ -15,13 +19,22 @@ interface XRSessionWithOverlayState {
   domOverlayState?: { type?: string } | null;
 }
 
-function detectHandheldBrowser(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  if (/OculusBrowser|Quest/i.test(ua)) return false;
+function getPlatformProbeInput() {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return { userAgent: '', platform: '', maxTouchPoints: 0, coarsePointer: false };
+  }
   const coarsePointer =
     typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  return coarsePointer || /Android|Tablet|Mobile/i.test(ua);
+  return {
+    userAgent: navigator.userAgent || '',
+    platform: navigator.platform || '',
+    maxTouchPoints: navigator.maxTouchPoints ?? 0,
+    coarsePointer,
+  };
+}
+
+function detectHandheldBrowser(): boolean {
+  return isHandheldTouchDevice(getPlatformProbeInput());
 }
 
 /**
@@ -37,15 +50,26 @@ export function isHandheldArSession(session: XRSession): boolean {
 }
 
 export async function probeXrCapabilities(): Promise<XrCapabilityReport> {
-  const isHandheldLikely = detectHandheldBrowser();
-  const isSecureContext = window.isSecureContext;
+  const probe = getPlatformProbeInput();
+  const isAppleMobile = isAppleMobilePlatform(probe);
+  const isHandheldLikely = isHandheldTouchDevice(probe);
+  const isSecureContext = typeof window !== 'undefined' && window.isSecureContext;
+  const cameraArSupported =
+    isSecureContext &&
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+
   if (!isSecureContext) {
     return {
       isSecureContext: false,
       hasWebXr: false,
       arSupported: false,
       isHandheldLikely,
-      reason: 'WebXR requires HTTPS. Open via https://<your-lan-ip>:5174 on Quest 3 or Android Tablet.',
+      isAppleMobile,
+      cameraArSupported: false,
+      reason: isAppleMobile
+        ? 'Play in Touch 3D Living Room now, or open via HTTPS for Camera AR on iPhone & iPad.'
+        : 'WebXR requires HTTPS. Open via https://<your-lan-ip>:5174 on Quest 3, Android, or iOS.',
     };
   }
 
@@ -56,7 +80,15 @@ export async function probeXrCapabilities(): Promise<XrCapabilityReport> {
       hasWebXr: false,
       arSupported: false,
       isHandheldLikely,
-      reason: 'No WebXR AR device detected in this browser — use Desktop Preview Mode.',
+      isAppleMobile,
+      cameraArSupported,
+      reason: isAppleMobile
+        ? cameraArSupported
+          ? 'iPhone & iPad ready! Try Camera AR or play in the Cozy 3D Living Room.'
+          : 'iPhone & iPad Touch 3D Living Room ready!'
+        : isHandheldLikely && cameraArSupported
+          ? 'Touch 3D Living Room & Camera AR ready on this device!'
+          : 'No WebXR AR device detected in this browser — use Desktop Preview Mode.',
     };
   }
 
@@ -67,11 +99,15 @@ export async function probeXrCapabilities(): Promise<XrCapabilityReport> {
       hasWebXr: true,
       arSupported,
       isHandheldLikely,
+      isAppleMobile,
+      cameraArSupported,
       reason: arSupported
         ? isHandheldLikely
           ? 'Tablet / Mobile AR ready! Tap below to bring your dino into your room.'
           : 'Meta Quest 3 Color Passthrough AR ready!'
-        : 'Browser supports WebXR, but immersive-ar is unavailable — use Desktop Preview Mode.',
+        : isAppleMobile && cameraArSupported
+          ? 'iPhone & iPad ready! Try Camera AR or play in the Cozy 3D Living Room.'
+          : 'Browser supports WebXR, but immersive-ar is unavailable — use Desktop Preview Mode.',
     };
   } catch (err) {
     return {
@@ -79,7 +115,11 @@ export async function probeXrCapabilities(): Promise<XrCapabilityReport> {
       hasWebXr: true,
       arSupported: false,
       isHandheldLikely,
-      reason: `Could not query AR support (${err instanceof Error ? err.message : String(err)}).`,
+      isAppleMobile,
+      cameraArSupported,
+      reason: isAppleMobile
+        ? 'iPhone & iPad ready! Try Camera AR or play in the Cozy 3D Living Room.'
+        : `Could not query AR support (${err instanceof Error ? err.message : String(err)}).`,
     };
   }
 }

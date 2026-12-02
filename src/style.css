@@ -18,15 +18,30 @@ body,
 #app {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background: transparent;
   color: var(--ink);
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.camera-ar-video {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
 }
 
 canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -39,10 +54,16 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
   background: radial-gradient(circle at 50% 30%, rgba(235, 248, 246, 0.72), rgba(20, 46, 48, 0.62));
   backdrop-filter: blur(8px);
   z-index: 20;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   transition: opacity 0.25s ease;
 }
 
@@ -53,6 +74,8 @@ canvas {
 
 .entry-card {
   width: min(490px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   background: var(--card-bg);
   border-radius: 24px;
   padding: 26px 24px 22px;
@@ -244,6 +267,10 @@ canvas {
 
 .btn:active {
   transform: scale(0.98);
+}
+
+.btn.hidden {
+  display: none;
 }
 
 .btn-primary {
@@ -952,6 +979,8 @@ canvas {
   border: 1.5px solid rgba(255, 255, 255, 0.2);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
   max-width: calc(100% - 76px);
   scrollbar-width: none;
 }
@@ -966,6 +995,7 @@ canvas {
 
 .tab-tool-btn {
   flex: 0 0 auto;
+  scroll-snap-align: start;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -980,6 +1010,15 @@ canvas {
   color: #eef9f8;
   cursor: pointer;
   transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.tab-fun-btn {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: rgba(22, 50, 56, 0.96);
+  border-color: rgba(255, 224, 150, 0.32);
+  box-shadow: -8px 0 14px rgba(16, 36, 40, 0.9);
 }
 
 .tab-tool-btn.hidden {
@@ -1031,6 +1070,11 @@ canvas {
   border-color: #f4eead;
 }
 
+.tab-icon-btn.hidden,
+.tab-chip-btn.hidden {
+  display: none;
+}
+
 @media (max-width: 680px) {
   .tab-hint-pill {
     order: 3;
@@ -1046,6 +1090,148 @@ canvas {
 
   .tab-tool-emoji {
     font-size: 23px;
+  }
+}
+
+/* Compact iPhone Portrait Tuning (375px–480px widths, notch + home indicator safe areas) */
+@media (max-width: 480px) {
+  .entry-card {
+    padding: 18px 16px 16px;
+    border-radius: 20px;
+  }
+
+  .entry-card h1 {
+    font-size: 24px;
+  }
+
+  .entry-card p {
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+
+  .tablet-ar-hud {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+    gap: 8px;
+  }
+
+  .tab-top-bar {
+    gap: 6px;
+  }
+
+  .tab-top-left,
+  .tab-top-right {
+    gap: 5px;
+  }
+
+  .tab-species-group {
+    padding: 4px;
+    gap: 4px;
+    border-radius: 15px;
+  }
+
+  .tab-species-btn {
+    min-height: 36px;
+    padding: 4px 9px;
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .tab-emoji {
+    font-size: 17px;
+  }
+
+  .tab-bond-badge {
+    min-height: 36px;
+    min-width: 60px;
+    padding: 4px 8px;
+    font-size: 11px;
+    border-radius: 13px;
+  }
+
+  .tab-bond-bar {
+    width: 44px;
+  }
+
+  .tab-icon-btn {
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
+    border-radius: 13px;
+  }
+
+  .tab-hint-pill {
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+
+  .tab-dock-row {
+    gap: 7px;
+  }
+
+  .tab-dock {
+    padding: 6px 7px;
+    gap: 5px;
+    border-radius: 22px;
+    max-width: calc(100% - 58px);
+  }
+
+  .tab-tool-btn {
+    min-width: 48px;
+    height: 52px;
+    padding: 4px 6px;
+    border-radius: 14px;
+  }
+
+  .tab-tool-emoji {
+    font-size: 21px;
+  }
+
+  .tab-tool-label {
+    font-size: 10px;
+  }
+
+  .tab-collapse-btn {
+    width: 48px;
+    height: 48px;
+    font-size: 20px;
+  }
+
+  .tab-fun-drawer {
+    max-height: 42dvh;
+    padding: 12px;
+    border-radius: 20px;
+  }
+
+  .tab-chip-btn {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+}
+
+/* Compact iPhone Landscape Tuning */
+@media (max-height: 460px) {
+  .tab-hint-pill {
+    font-size: 12px;
+    padding: 5px 12px;
+  }
+
+  .tab-tool-btn {
+    min-width: 48px;
+    height: 48px;
+  }
+
+  .tab-tool-emoji {
+    font-size: 20px;
+  }
+
+  .tab-fun-drawer {
+    max-height: 54dvh;
+    padding: 10px 12px;
   }
 }
 

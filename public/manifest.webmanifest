@@ -1,0 +1,10 @@
+{
+  "name": "AR Dino Pet",
+  "short_name": "AR Dino Pet",
+  "description": "Cozy interactive Baby T-Rex & Mini Pterodactyl companion for Meta Quest 3, Android, iPhone, iPad, and Desktop.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#21666c",
+  "theme_color": "#21666c"
+}

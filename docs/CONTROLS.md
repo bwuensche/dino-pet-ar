@@ -96,6 +96,12 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 
 > **Note on Android Tablet Orientation:** Chrome Android's ARCore `SurfaceView` locks to the orientation active when you start AR. If you rotate mid-session, a friendly hint reminds you to rotate back (or tap **✖️** and restart AR in the new orientation). See [LEARNINGS.md](./LEARNINGS.md).
 
+### iPhone & iPad Modes (Safari / Add to Home Screen PWA)
+Because iOS/iPadOS Safari does not expose WebXR `immersive-ar`, iPhone and iPad automatically reuse the exact same kid-friendly **Touch HUD** (`TabletArHud`, with compact iPhone portrait/landscape sizing and a sticky `🎭 Fun` button) across two seamless modes:
+- **📷 Camera AR (HTTPS):** Opens the rear camera (`getUserMedia`) behind the transparent 3D scene with smoothed 3DoF gyroscope look-around (`DeviceOrientationEvent`), center-ray floor reticle placement (`📍 Move Nest` also recenters yaw), and touch-pan fallback if motion access is declined.
+- **🏠 3D Living Room (works anywhere, zero permissions):** Full interactive cozy 3D living room with **1-finger drag on empty room** to orbit, **2-finger pinch** to zoom/orbit, and all petting, flick-throw, Firefly, and Screen-Perch gestures intact.
+- **Desktop Preview Flags:** Add `?iosPreview=1` to preview the iPhone/iPad Entry Card on Mac/PC, or `?tabletUi=1` to open the Touch HUD directly.
+
 ---
 
 ## 4. Desktop Preview Mode (Mac / PC Browser)

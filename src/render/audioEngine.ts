@@ -15,6 +15,8 @@ export class AudioEngine {
     this.isPterosaur = isPterosaur;
   }
 
+  private unlockedOnce = false;
+
   public unlock(): void {
     if (typeof window === 'undefined') return;
     if (!this.ctx) {
@@ -25,8 +27,23 @@ export class AudioEngine {
         this.noiseBuffer = this.createNoiseBuffer(this.ctx);
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+      // iOS Safari reliably unlocks WebKit audio when a 1-sample silent buffer plays inside a touch gesture
+      if (!this.unlockedOnce) {
+        try {
+          const silentBuf = this.ctx.createBuffer(1, 1, 22050);
+          const src = this.ctx.createBufferSource();
+          src.buffer = silentBuf;
+          src.connect(this.ctx.destination);
+          src.start(0);
+          this.unlockedOnce = true;
+        } catch {
+          // Ignore if context is not yet ready
+        }
+      }
     }
   }
 

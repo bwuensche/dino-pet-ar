@@ -15,6 +15,8 @@ export type DesktopTool = 'hand' | 'berry' | 'biscuit' | 'pepper' | 'fish' | 'am
 
 export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;
+  onEnterCameraAr: () => Promise<void>;
+  onEnterTouchRoom: () => void;
   onEnterDesktop: () => void;
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
   onResetEgg: () => void;
@@ -51,6 +53,7 @@ const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
 export class EntryOverlay {
   private readonly backdrop: HTMLDivElement;
   private readonly arBtn: HTMLButtonElement;
+  private readonly secondaryBtn: HTMLButtonElement;
   private readonly statusLine: HTMLParagraphElement;
   private readonly desktopHud: HTMLDivElement;
   private readonly hintBanner: HTMLDivElement;
@@ -105,7 +108,7 @@ export class EntryOverlay {
     this.backdrop.className = 'overlay-backdrop';
     this.backdrop.innerHTML = `
       <div class="entry-card">
-        <div class="entry-badge">Multi-Species • Quest 3 &amp; Tablet AR</div>
+        <div class="entry-badge">Multi-Species • Quest 3, Android &amp; iOS</div>
         <h1>AR Dino Pet</h1>
         <p>Choose your companion to hatch &amp; play in your room!</p>
         <div class="species-picker" id="entry-species-picker">
@@ -122,7 +125,7 @@ export class EntryOverlay {
     container.appendChild(this.backdrop);
 
     this.arBtn = this.backdrop.querySelector('#btn-enter-ar') as HTMLButtonElement;
-    const desktopBtn = this.backdrop.querySelector('#btn-enter-desktop') as HTMLButtonElement;
+    this.secondaryBtn = this.backdrop.querySelector('#btn-enter-desktop') as HTMLButtonElement;
     const resetEntryBtn = this.backdrop.querySelector('#btn-reset-entry') as HTMLButtonElement;
     this.statusLine = this.backdrop.querySelector('#xr-status-line') as HTMLParagraphElement;
 
@@ -270,6 +273,21 @@ export class EntryOverlay {
     }
 
     this.arBtn.addEventListener('click', async () => {
+      if (this.primaryAction === 'touch_room') {
+        callbacks.onEnterTouchRoom();
+        return;
+      }
+      if (this.primaryAction === 'camera_ar') {
+        this.arBtn.disabled = true;
+        this.statusLine.textContent = 'Starting Camera AR… (allow camera & motion access)';
+        try {
+          await callbacks.onEnterCameraAr();
+        } catch (err) {
+          this.statusLine.textContent = `Camera AR unavailable (${err instanceof Error ? err.message : String(err)}) — tap Play in 3D Living Room!`;
+          this.arBtn.disabled = false;
+        }
+        return;
+      }
       this.arBtn.disabled = true;
       this.statusLine.textContent = 'Starting Living Room AR…';
       try {
@@ -280,8 +298,12 @@ export class EntryOverlay {
       }
     });
 
-    desktopBtn.addEventListener('click', () => {
-      callbacks.onEnterDesktop();
+    this.secondaryBtn.addEventListener('click', () => {
+      if (this.secondaryAction === 'touch_room') {
+        callbacks.onEnterTouchRoom();
+      } else {
+        callbacks.onEnterDesktop();
+      }
     });
 
     resetEntryBtn.addEventListener('click', () => {
@@ -433,21 +455,47 @@ export class EntryOverlay {
     return this.activeTool;
   }
 
-  private arSupportedCached = false;
+  private primaryAction: 'webxr_ar' | 'camera_ar' | 'touch_room' | 'disabled' = 'disabled';
+  private secondaryAction: 'desktop' | 'touch_room' = 'desktop';
 
   public setCapabilities(report: XrCapabilityReport): void {
-    this.arSupportedCached = report.arSupported;
-    this.arBtn.disabled = !report.arSupported;
-    this.arBtn.textContent = report.arSupported
-      ? report.isHandheldLikely
-        ? '🦖 Start Tablet AR'
-        : 'Enter Living Room AR'
-      : 'AR Unavailable Here (Use Quest 3 or Android Tablet)';
+    if (report.arSupported) {
+      this.primaryAction = 'webxr_ar';
+      this.arBtn.disabled = false;
+      this.arBtn.textContent = report.isHandheldLikely ? '🦖 Start Tablet AR' : 'Enter Living Room AR';
+      this.secondaryAction = report.isHandheldLikely ? 'touch_room' : 'desktop';
+      this.secondaryBtn.classList.remove('hidden');
+      this.secondaryBtn.textContent = report.isHandheldLikely
+        ? '🏠 Play in 3D Living Room'
+        : 'Open Desktop Preview Room';
+    } else if (report.isAppleMobile || report.isHandheldLikely) {
+      if (report.cameraArSupported) {
+        this.primaryAction = 'camera_ar';
+        this.arBtn.disabled = false;
+        this.arBtn.textContent = '📷 Start Camera AR';
+        this.secondaryAction = 'touch_room';
+        this.secondaryBtn.classList.remove('hidden');
+        this.secondaryBtn.textContent = '🏠 Play in 3D Living Room';
+      } else {
+        this.primaryAction = 'touch_room';
+        this.arBtn.disabled = false;
+        this.arBtn.textContent = '🏠 Play in 3D Living Room';
+        this.secondaryAction = 'desktop';
+        this.secondaryBtn.classList.add('hidden');
+      }
+    } else {
+      this.primaryAction = 'disabled';
+      this.arBtn.disabled = true;
+      this.arBtn.textContent = 'AR Unavailable Here (Use Quest 3, Android, or iPhone/iPad)';
+      this.secondaryAction = 'desktop';
+      this.secondaryBtn.classList.remove('hidden');
+      this.secondaryBtn.textContent = 'Open Desktop Preview Room';
+    }
     this.statusLine.textContent = report.reason;
   }
 
   public showMenu(): void {
-    this.arBtn.disabled = !this.arSupportedCached;
+    this.arBtn.disabled = this.primaryAction === 'disabled';
     this.backdrop.classList.remove('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');

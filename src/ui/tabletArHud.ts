@@ -487,6 +487,15 @@ export class TabletArHud {
       : '<span>🔍</span><span>Room Scan: Off</span>';
   }
 
+  /**
+   * Adapts top-bar / Fun Drawer controls cleanly across Android WebXR AR,
+   * iPhone/iPad Camera AR, and Touch 3D Living Room modes.
+   */
+  public setModeConfig(opts: { showMoveNest: boolean; showRoomScan: boolean }): void {
+    this.moveNestBtn.classList.toggle('hidden', !opts.showMoveNest);
+    this.scanBtn.classList.toggle('hidden', !opts.showRoomScan);
+  }
+
   public setHint(text: string): void {
     if (this.lastHintText === text) return;
     this.lastHintText = text;

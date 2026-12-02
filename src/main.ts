@@ -21,7 +21,9 @@ import {
   isUpwardFlick,
   type TabletThrowableKind,
 } from './core/tabletGestures.ts';
+import { applyTouchOrbitDelta } from './core/cameraArMath.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
+import { CameraArSession } from './xr/cameraArSession.ts';
 import { RoomWorld } from './xr/roomWorld.ts';
 import { XrInputAdapter, type HandSide } from './xr/inputAdapter.ts';
 import { DinoActor } from './render/dinoActor.ts';
@@ -207,8 +209,11 @@ async function bootstrap(): Promise<void> {
   };
 
   // ---- Mode & Interaction State ----
+  const cameraAr = new CameraArSession(container);
   let isArActive = false;
   let isHandheldAr = false;
+  let isCameraArActive = false;
+  let isTouchLivingRoom = false;
   let tabletOverlayActive = false;
   let tabletPlacingNest = false;
   let tabletScreenPerchOffered = false;
@@ -216,8 +221,9 @@ async function bootstrap(): Promise<void> {
   let lastXrFbWidth = 0;
   let lastXrFbHeight = 0;
   let xrOrientationMismatch = false;
-  const tabletUiPreviewParam =
-    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tabletUi') === '1';
+  const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const tabletUiPreviewParam = urlParams?.get('tabletUi') === '1';
+  const iosPreviewParam = urlParams?.get('iosPreview') === '1';
   let desktopInteractive = false;
   let arNestPlaced = false;
   let heldItem: HeldItem = null;
@@ -378,8 +384,8 @@ async function bootstrap(): Promise<void> {
       let spawnX = nestPos.x;
       let spawnZ = nestPos.z;
       const spawnY = roomWorld.playArea.floorY;
-      if (isArActive && Math.hypot(playerHeadWorld.x - nestPos.x, playerHeadWorld.z - nestPos.z) > 1.8) {
-        const cam = renderer.xr.getCamera();
+      if ((isArActive || isCameraArActive) && Math.hypot(playerHeadWorld.x - nestPos.x, playerHeadWorld.z - nestPos.z) > 1.8) {
+        const cam = isArActive ? renderer.xr.getCamera() : camera;
         cam.getWorldDirection(scratchDir);
         const hLen = Math.hypot(scratchDir.x, scratchDir.z);
         const fx = hLen > 0.05 ? scratchDir.x / hLen : 0;
@@ -616,18 +622,19 @@ async function bootstrap(): Promise<void> {
     await renderer.xr.setSession(session);
     overlay.enterArMode();
 
-    if (tabletOverlayActive) {
-      tabletHud.setActiveSpecies(roster.activeSpeciesId);
-      tabletHud.setActiveTool('hand');
-      tabletHud.setMuted(audio.isMuted());
-      tabletHud.setScreenPerchActive(false);
-      tabletHud.syncProfileUnlocks(brain.profile);
-      tabletHud.setPlacementMode(tabletPlacingNest, false);
-      tabletHud.show(true);
-      updateTabletHint();
-    } else {
-      tabletHud.show(false);
-    }
+      if (tabletOverlayActive) {
+        tabletHud.setModeConfig({ showMoveNest: true, showRoomScan: true });
+        tabletHud.setActiveSpecies(roster.activeSpeciesId);
+        tabletHud.setActiveTool('hand');
+        tabletHud.setMuted(audio.isMuted());
+        tabletHud.setScreenPerchActive(false);
+        tabletHud.syncProfileUnlocks(brain.profile);
+        tabletHud.setPlacementMode(tabletPlacingNest, false);
+        tabletHud.show(true);
+        updateTabletHint();
+      } else {
+        tabletHud.show(false);
+      }
 
     session.addEventListener('end', () => {
       if (activeXrSession === session) {
@@ -662,6 +669,117 @@ async function bootstrap(): Promise<void> {
     });
   };
 
+  const stopCameraArSession = (): void => {
+    cameraAr.stop();
+    isCameraArActive = false;
+    isTouchLivingRoom = false;
+    desktopInteractive = false;
+    tabletOverlayActive = false;
+    tabletPlacingNest = false;
+    tabletScreenPerchOffered = false;
+    roomWorld.setManualReticlePosition(0, 0, 0, false);
+    arRightPerchRing.visible = false;
+    arLeftPerchRing.visible = false;
+    toys.setFireflyActive(false);
+    tabletHud.show(false);
+    scene.background = desktopBg;
+    controls.enabled = true;
+    camera.fov = 52;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.position.set(0.0, 0.92, 1.56);
+    camera.updateProjectionMatrix();
+    controls.target.set(0, 0.24, 0);
+    controls.update();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    roomWorld.configureDesktopPlayArea();
+    nestPos.x = 0;
+    nestPos.y = 0;
+    nestPos.z = 0;
+    eggNest.setPosition(0, 0, 0);
+    brain.setNestPosition(0, 0, 0);
+    overlay.showMenu();
+  };
+
+  const startCameraArSession = async (): Promise<void> => {
+    audio.unlock();
+    await cameraAr.start();
+    isCameraArActive = true;
+    isTouchLivingRoom = false;
+    isArActive = false;
+    isHandheldAr = false;
+    desktopInteractive = false;
+    tabletOverlayActive = true;
+    tabletPlacingNest = true;
+    tabletScreenPerchOffered = false;
+    arNestPlaced = false;
+    heldItem = null;
+    toys.setFireflyActive(false);
+    scene.background = null; // Transparent canvas over live rear camera video!
+    controls.enabled = false;
+
+    camera.fov = 58;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.position.set(0, cameraAr.getEyeHeight(), 0);
+    camera.updateProjectionMatrix();
+
+    nestPos.x = 0;
+    nestPos.y = 0;
+    nestPos.z = -1.35;
+    roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
+    eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+    brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
+
+    overlay.enterArMode();
+    tabletHud.setModeConfig({ showMoveNest: true, showRoomScan: false });
+    tabletHud.setActiveSpecies(roster.activeSpeciesId);
+    tabletHud.setActiveTool('hand');
+    tabletHud.setMuted(audio.isMuted());
+    tabletHud.setScreenPerchActive(false);
+    tabletHud.syncProfileUnlocks(brain.profile);
+    tabletHud.setPlacementMode(true, true);
+    tabletHud.show(true);
+    updateTabletHint();
+  };
+
+  const enterTouchLivingRoom = (): void => {
+    audio.unlock();
+    if (isCameraArActive) {
+      cameraAr.stop();
+      isCameraArActive = false;
+    }
+    desktopInteractive = true;
+    isTouchLivingRoom = true;
+    tabletOverlayActive = true;
+    tabletPlacingNest = false;
+    tabletScreenPerchOffered = false;
+    scene.background = desktopBg;
+    roomWorld.configureDesktopPlayArea();
+    nestPos.x = 0;
+    nestPos.y = 0;
+    nestPos.z = 0;
+    eggNest.setPosition(0, 0, 0);
+    brain.setNestPosition(0, 0, 0);
+    controls.enabled = true;
+    camera.fov = 52;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.position.set(0.0, 0.92, 1.56);
+    camera.updateProjectionMatrix();
+    controls.target.set(0, 0.24, 0);
+    controls.update();
+
+    overlay.enterArMode();
+    tabletHud.setModeConfig({ showMoveNest: false, showRoomScan: true });
+    tabletHud.setActiveSpecies(roster.activeSpeciesId);
+    tabletHud.setActiveTool('hand');
+    tabletHud.setMuted(audio.isMuted());
+    tabletHud.setScreenPerchActive(false);
+    tabletHud.syncProfileUnlocks(brain.profile);
+    tabletHud.setPlacementMode(false, false);
+    tabletHud.show(true);
+    updateTabletHint();
+  };
+
   const overlay = new EntryOverlay(container, roster.activeSpeciesId, {
     onSelectSpecies: async (speciesId) => {
       audio.unlock();
@@ -692,29 +810,26 @@ async function bootstrap(): Promise<void> {
     onEnterAr: async () => {
       await startArSession(false);
     },
+    onEnterCameraAr: async () => {
+      await startCameraArSession();
+    },
+    onEnterTouchRoom: () => {
+      enterTouchLivingRoom();
+    },
     onEnterDesktop: () => {
+      if (tabletUiPreviewParam) {
+        enterTouchLivingRoom();
+        return;
+      }
       audio.unlock();
       desktopInteractive = true;
+      isTouchLivingRoom = false;
       scene.background = desktopBg;
       roomWorld.configureDesktopPlayArea();
       controls.enabled = true;
-      if (tabletUiPreviewParam) {
-        overlay.enterArMode();
-        tabletOverlayActive = true;
-        tabletPlacingNest = false;
-        tabletHud.setActiveSpecies(roster.activeSpeciesId);
-        tabletHud.setActiveTool('hand');
-        tabletHud.setMuted(audio.isMuted());
-        tabletHud.setScreenPerchActive(false);
-        tabletHud.syncProfileUnlocks(brain.profile);
-        tabletHud.setPlacementMode(false, false);
-        tabletHud.show(true);
-        updateTabletHint();
-      } else {
-        tabletHud.show(false);
-        overlay.enterDesktopMode();
-        updateHintForState();
-      }
+      tabletHud.show(false);
+      overlay.enterDesktopMode();
+      updateHintForState();
     },
     onResetEgg: () => {
       audio.unlock();
@@ -843,7 +958,11 @@ async function bootstrap(): Promise<void> {
       return;
     }
     if (tabletPlacingNest) {
-      tabletHud.setHint('🎯 Point at the floor and tap to place your nest!');
+      tabletHud.setHint(
+        isCameraArActive
+          ? '🎯 Aim your camera at the floor & tap to place your nest!'
+          : '🎯 Point at the floor and tap to place your nest!',
+      );
       return;
     }
     if (snap.state === 'EGG_IDLE') {
@@ -879,6 +998,8 @@ async function bootstrap(): Promise<void> {
       tabletHud.setHint('🌶️ Wait for it… ACHOO!!');
     } else if (snap.state === 'SLEEPING') {
       tabletHud.setHint('😴 Shhh… taking a cozy nap!');
+    } else if (isTouchLivingRoom) {
+      tabletHud.setHint('🤚 Rub dino to pet • Tap floor to call • Drag room to look around!');
     } else {
       tabletHud.setHint('🤚 Rub dino to pet • Tap floor to call over!');
     }
@@ -886,20 +1007,26 @@ async function bootstrap(): Promise<void> {
 
   const confirmTabletNestPlacement = (): void => {
     audio.unlock();
-    if (isArActive && roomWorld.getReticlePosition(scratchReticle)) {
+    if ((isArActive || isCameraArActive) && roomWorld.getReticlePosition(scratchReticle)) {
       nestPos.x = scratchReticle.x;
       nestPos.y = scratchReticle.y;
       nestPos.z = scratchReticle.z;
     } else {
       getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-      const fallback = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, isArActive ? 0 : nestPos.y, 1.15);
+      const fallback = computeForwardFloorSpot(
+        scratchCamPos,
+        scratchCamFwd,
+        isArActive || isCameraArActive ? 0 : nestPos.y,
+        1.25,
+      );
       nestPos.x = fallback.x;
       nestPos.y = fallback.y;
       nestPos.z = fallback.z;
     }
     arNestPlaced = true;
     tabletPlacingNest = false;
-    if (isArActive) {
+    roomWorld.setManualReticlePosition(0, 0, 0, false);
+    if (isArActive || isCameraArActive) {
       roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
     }
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
@@ -1049,7 +1176,11 @@ async function bootstrap(): Promise<void> {
     onStartMoveNest: () => {
       audio.unlock();
       tabletPlacingNest = !tabletPlacingNest;
-      tabletHud.setPlacementMode(tabletPlacingNest, false);
+      if (isCameraArActive) {
+        if (tabletPlacingNest) cameraAr.recenterYaw();
+        else roomWorld.setManualReticlePosition(0, 0, 0, false);
+      }
+      tabletHud.setPlacementMode(tabletPlacingNest, isCameraArActive && tabletPlacingNest);
       updateTabletHint();
     },
     onConfirmPlaceNest: () => {
@@ -1079,8 +1210,11 @@ async function bootstrap(): Promise<void> {
     onExitAr: () => {
       if (activeXrSession) {
         void activeXrSession.end();
+      } else if (isCameraArActive) {
+        stopCameraArSession();
       } else {
         desktopInteractive = false;
+        isTouchLivingRoom = false;
         tabletOverlayActive = false;
         tabletHud.show(false);
         overlay.showMenu();
@@ -1088,7 +1222,19 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  const capabilities = await probeXrCapabilities();
+  const probedCapabilities = await probeXrCapabilities();
+  const capabilities = iosPreviewParam
+    ? {
+        ...probedCapabilities,
+        isAppleMobile: true,
+        isHandheldLikely: true,
+        arSupported: false,
+        cameraArSupported: probedCapabilities.isSecureContext,
+        reason: probedCapabilities.isSecureContext
+          ? 'iPhone & iPad Preview: Camera AR & Touch 3D Living Room ready!'
+          : 'iPhone & iPad Preview: Touch 3D Living Room ready (open via HTTPS for Camera AR).',
+      }
+    : probedCapabilities;
   overlay.setCapabilities(capabilities);
 
   // ---- Desktop Keyboard Shortcuts (1-7, H=Right Hand, L=Left Hand, C=Clap Recall, T=Thermal, F=Fly, M=Room Mesh) ----
@@ -1413,6 +1559,35 @@ async function bootstrap(): Promise<void> {
   let tabletPettingActive = false;
   let lastTabletPetMs = 0;
   let twoFingerThermalFired = false;
+  let tabletTouchOrbiting = false;
+  let lastPinchDist = 0;
+  let lastPinchMidX = 0;
+  let lastPinchMidY = 0;
+  const touchOrbitSpherical = new THREE.Spherical();
+  const touchOrbitOffset = new THREE.Vector3();
+  const cameraArCenterNdc = new THREE.Vector2(0, 0);
+
+  const orbitTouchLivingRoomCamera = (dxPx: number, dyPx: number, pinchScale = 1.0): void => {
+    const minDim = Math.min(window.innerWidth || 400, window.innerHeight || 400);
+    touchOrbitOffset.subVectors(camera.position, controls.target);
+    touchOrbitSpherical.setFromVector3(touchOrbitOffset);
+    const next = applyTouchOrbitDelta(
+      {
+        theta: touchOrbitSpherical.theta,
+        phi: touchOrbitSpherical.phi,
+        radius: touchOrbitSpherical.radius,
+      },
+      dxPx,
+      dyPx,
+      pinchScale,
+      minDim,
+    );
+    touchOrbitSpherical.set(next.radius, next.phi, next.theta);
+    touchOrbitOffset.setFromSpherical(touchOrbitSpherical);
+    camera.position.copy(controls.target).add(touchOrbitOffset);
+    camera.lookAt(controls.target);
+    controls.update();
+  };
 
   const setRayFromTabletScreen = (clientX: number, clientY: number): void => {
     const rect = tabletHud.overlayRoot.getBoundingClientRect();
@@ -1486,6 +1661,14 @@ async function bootstrap(): Promise<void> {
     });
     if (tabletTouches.size === 1) {
       twoFingerThermalFired = false;
+      tabletTouchOrbiting = false;
+      lastPinchDist = 0;
+    } else if (tabletTouches.size === 2) {
+      const pts = Array.from(tabletTouches.values());
+      lastPinchDist = Math.hypot(pts[1].lastX - pts[0].lastX, pts[1].lastY - pts[0].lastY);
+      lastPinchMidX = (pts[0].lastX + pts[1].lastX) * 0.5;
+      lastPinchMidY = (pts[0].lastY + pts[1].lastY) * 0.5;
+      tabletPettingActive = false;
     }
 
     if (tabletPlacingNest || !brain.isHatchedAndReady()) return;
@@ -1519,6 +1702,8 @@ async function bootstrap(): Promise<void> {
     if (!tabletOverlayActive) return;
     const rec = tabletTouches.get(e.pointerId);
     if (!rec) return;
+    const prevX = rec.lastX;
+    const prevY = rec.lastY;
     rec.lastX = e.clientX;
     rec.lastY = e.clientY;
 
@@ -1532,7 +1717,7 @@ async function bootstrap(): Promise<void> {
     ) {
       let allUp = true;
       for (const t of tabletTouches.values()) {
-        if (t.lastY - t.startY > -55) {
+        if (t.lastY - t.startY > -55 || Math.abs(t.lastX - t.startX) > 48) {
           allUp = false;
           break;
         }
@@ -1544,9 +1729,45 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    if (tabletPlacingNest || !brain.isHatchedAndReady()) return;
+    // 2-finger pinch-zoom + orbit in Touch 3D Living Room (iPhone/iPad)
+    if (tabletTouches.size === 2 && isTouchLivingRoom) {
+      const pts = Array.from(tabletTouches.values());
+      const curDist = Math.hypot(pts[1].lastX - pts[0].lastX, pts[1].lastY - pts[0].lastY);
+      const midX = (pts[0].lastX + pts[1].lastX) * 0.5;
+      const midY = (pts[0].lastY + pts[1].lastY) * 0.5;
+      const pinchScale = lastPinchDist > 12 ? curDist / lastPinchDist : 1.0;
+      const midDx = midX - lastPinchMidX;
+      const midDy = midY - lastPinchMidY;
+      if (Math.abs(curDist - lastPinchDist) > 1.5 || Math.hypot(midDx, midDy) > 1.5) {
+        tabletTouchOrbiting = true;
+        orbitTouchLivingRoomCamera(midDx * 0.75, midDy * 0.75, pinchScale);
+      }
+      lastPinchDist = curDist;
+      lastPinchMidX = midX;
+      lastPinchMidY = midY;
+      return;
+    }
 
     const tool = tabletHud.getActiveTool();
+
+    // 1-finger background drag orbits the 3D Living Room (or pans fallback Camera AR when gyro is unavailable)
+    if (tabletTouches.size === 1 && !tabletPettingActive && !tabletPlacingNest && tool === 'hand') {
+      const totalDrag = Math.hypot(rec.lastX - rec.startX, rec.lastY - rec.startY);
+      if (isTouchLivingRoom && (tabletTouchOrbiting || totalDrag > 10)) {
+        tabletTouchOrbiting = true;
+        orbitTouchLivingRoomCamera(rec.lastX - prevX, rec.lastY - prevY, 1.0);
+        return;
+      }
+      if (isCameraArActive && !cameraAr.isGyroActive() && (tabletTouchOrbiting || totalDrag > 10)) {
+        tabletTouchOrbiting = true;
+        const minDim = Math.min(window.innerWidth || 400, window.innerHeight || 400);
+        cameraAr.applyTouchLook(rec.lastX - prevX, rec.lastY - prevY, minDim);
+        return;
+      }
+    }
+
+    if (tabletPlacingNest || !brain.isHatchedAndReady()) return;
+
     if (tool === 'firefly' && toys.isFireflyActive()) {
       setRayFromTabletScreen(e.clientX, e.clientY);
       const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
@@ -1573,10 +1794,13 @@ async function bootstrap(): Promise<void> {
     const rec = tabletTouches.get(e.pointerId);
     tabletTouches.delete(e.pointerId);
     const wasPetting = tabletPettingActive;
+    const wasOrbiting = tabletTouchOrbiting;
     if (tabletTouches.size === 0) {
       tabletPettingActive = false;
+      tabletTouchOrbiting = false;
+      lastPinchDist = 0;
     }
-    if (!tabletOverlayActive || cancelled || !rec) return;
+    if (!tabletOverlayActive || cancelled || !rec || wasOrbiting) return;
 
     const dx = e.clientX - rec.startX;
     const dy = e.clientY - rec.startY;
@@ -2364,6 +2588,49 @@ async function bootstrap(): Promise<void> {
           processXrInteractions(xrFrame, refSpace, dt);
         }
       }
+    } else if (isCameraArActive) {
+      cameraAr.updateCamera(camera, dt);
+      camera.getWorldPosition(playerHeadWorld);
+      roomWorld.syncFloorHitPlaneCenter(playerHeadWorld.x, playerHeadWorld.z);
+
+      if (tabletPlacingNest) {
+        raycaster.setFromCamera(cameraArCenterNdc, camera);
+        const hits = raycaster.intersectObject(roomWorld.floorHitPlane, false);
+        const pt = resolveTabletFloorPoint(hits, scratchReticle, 3.2);
+        const dx = pt.x - playerHeadWorld.x;
+        const dz = pt.z - playerHeadWorld.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.65 && dist > 1e-4) {
+          pt.x = playerHeadWorld.x + (dx / dist) * 0.65;
+          pt.z = playerHeadWorld.z + (dz / dist) * 0.65;
+        }
+        roomWorld.setManualReticlePosition(pt.x, 0.004, pt.z, true);
+        tabletHud.setPlacementMode(true, true);
+      } else {
+        roomWorld.setManualReticlePosition(0, 0, 0, false);
+      }
+
+      const canPerchCameraAr = getSpeciesConfig(brain.profile.speciesId).canPerchOnHand;
+      if (canPerchCameraAr && tabletScreenPerchOffered && !tabletPlacingNest && brain.isHatchedAndReady()) {
+        getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+        const perchPose = computeScreenPerchPose(scratchCamPos, scratchCamFwd, scratchCamUp, nestPos.y);
+        tabletPerchStim.x = perchPose.x;
+        tabletPerchStim.y = perchPose.y;
+        tabletPerchStim.z = perchPose.z;
+        tabletPerchStim.facingYaw = perchPose.facingYaw;
+        brain.setHandPerchOffers(null, tabletPerchStim);
+        arRightPerchRing.visible = !brain.perchedOnHand;
+        if (arRightPerchRing.visible) {
+          arRightPerchRing.position.set(perchPose.x, perchPose.y + 0.005, perchPose.z);
+        }
+      } else {
+        brain.setHandPerchOffers(null, null);
+        arRightPerchRing.visible = false;
+      }
+      arLeftPerchRing.visible = false;
+      desktopRightHand.group.visible = false;
+      desktopLeftHand.group.visible = false;
+      quickRing.setTargetPose(false);
     } else {
       controls.update();
       camera.getWorldPosition(playerHeadWorld);

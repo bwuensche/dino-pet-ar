@@ -3,7 +3,7 @@
 > **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · **Architecture** · [Asset Pipeline](./ASSET_PIPELINE.md)
 >
 > **Runtime (v1):** WebXR (`immersive-ar`) + Three.js (`r170`) + TypeScript + Vite (Local Wi-Fi HTTPS)
-> **Supported Targets:** Meta Quest 3 (World-Space AR), Android Tablet / Phone Chrome + ARCore (Screen-Space Handheld AR), Desktop Preview Mode
+> **Supported Targets:** Meta Quest 3 (World-Space AR), Android Tablet / Phone Chrome + ARCore (Screen-Space Handheld AR), iPhone & iPad Safari (Touch 3D Living Room + 3DoF Camera AR), Desktop Preview Mode
 > **Future Portability Target:** Godot 4 + OpenXR (standalone Meta Quest 3 APK)
 
 ---
@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3 and Android Tablets over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions, moods, Bond XP, behavior state machine (`PetBrain`), spatial navigation (`roomGraph.ts`), handheld gesture math (`tabletGestures.ts`), height-field obstacle clustering (`depthObstacles.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports**. Every pure-TS module is unit-tested in Vitest (`34/34` passing tests) and maps cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions, moods, Bond XP, behavior state machine (`PetBrain`), spatial navigation (`roomGraph.ts`), handheld gesture math (`tabletGestures.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), height-field obstacle clustering (`depthObstacles.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports**. Every pure-TS module is unit-tested in Vitest (`46/46` passing tests) and maps cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact sculpted `.glb` models (`≤ 20k` tris, `≤ 32` bones), and projected contact shadows instead of full-room shadow maps.
 
@@ -61,9 +61,11 @@ ar-dino-pet/
 │   │   ├── roomGraph.ts             # BlockedGrid, A* pathfinder, stepFloorSafe, HopSurface, HighRoost, WallCling
 │   │   ├── depthObstacles.ts        # DepthObstacleMap height-field filter & surface cluster extractor
 │   │   ├── tabletGestures.ts        # Upward flick detection, cozy launch velocities & Screen-Perch pose math
+│   │   ├── cameraArMath.ts          # iPhone/iPad detection, 3DoF DeviceOrientation quaternion & touch-orbit math
 │   │   └── saveStore.ts             # v2 multi-species PetRosterSave persistence (with lossless v1 migration)
 │   ├── xr/                          # WebXR session, spatial room mapping & unified XR input
-│   │   ├── xrSession.ts             # Capability probing, requestArSession(), headset vs handheld detection
+│   │   ├── xrSession.ts             # Capability probing, requestArSession(), headset/handheld/iOS detection
+│   │   ├── cameraArSession.ts       # iPhone/iPad rear-camera <video> + 3DoF DeviceOrientation AR session
 │   │   ├── roomWorld.ts             # 3-tier spatial room, Quest 3 global-mesh slicing, ARCore handheld scan, Mock Room
 │   │   └── inputAdapter.ts          # Quest 3 Hand Tracking (pinch/palm-up/perch/clap/updraft) + Touch Plus haptics
 │   ├── render/                      # Three.js presentation layer

@@ -1493,6 +1493,18 @@ export class RoomWorld {
     return false;
   }
 
+  /**
+   * Positions the floor placement reticle manually (used by iOS/iPadOS Camera AR mode
+   * where `reticle.matrixAutoUpdate` is false).
+   */
+  public setManualReticlePosition(x: number, y: number, z: number, visible: boolean): void {
+    this.reticle.visible = visible;
+    this.lastReticleValid = visible;
+    if (visible) {
+      this.reticle.matrix.makeTranslation(x, y, z);
+    }
+  }
+
   public getReticlePosition(out: THREE.Vector3): boolean {
     if (!this.lastReticleValid) return false;
     out.setFromMatrixPosition(this.reticle.matrix);
