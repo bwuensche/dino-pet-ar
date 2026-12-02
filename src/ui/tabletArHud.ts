@@ -20,6 +20,8 @@ export interface TabletArHudCallbacks {
   onSpawnHoops: () => void;
   onGroomPreen: () => void;
   onCommandTakeoff: () => void;
+  onPlaySpar: () => void;
+  onSpawnMelonBowling: () => void;
   onToggleNap: () => void;
   onHappyHop: () => void;
   onStartMoveNest: () => void;
@@ -35,6 +37,7 @@ interface ToolDef {
   emoji: string;
   label: string;
   flyerOnly?: boolean;
+  trikeOnly?: boolean;
 }
 
 const TABLET_TOOLS: ToolDef[] = [
@@ -46,6 +49,8 @@ const TABLET_TOOLS: ToolDef[] = [
   { id: 'firefly', emoji: '✨', label: 'Firefly' },
   { id: 'fish', emoji: '🐟', label: 'Fish', flyerOnly: true },
   { id: 'amber', emoji: '💎', label: 'Amber', flyerOnly: true },
+  { id: 'fern', emoji: '🌿', label: 'Fern', trikeOnly: true },
+  { id: 'melon', emoji: '🍈', label: 'Melon', trikeOnly: true },
 ];
 
 const TRICK_EMOJI: Record<TrickId, string> = {
@@ -91,6 +96,7 @@ export class TabletArHud {
   private readonly funDrawer: HTMLDivElement;
   private readonly funToggleBtn: HTMLButtonElement;
   private readonly aerialRow: HTMLDivElement;
+  private readonly trikeRow: HTMLDivElement;
   private readonly muteBtn: HTMLButtonElement;
   private readonly moveNestBtn: HTMLButtonElement;
   private readonly perchBtn: HTMLButtonElement;
@@ -137,14 +143,14 @@ export class TabletArHud {
 
     const speciesHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
-      const emoji = sid === 'ptero_mini' ? '🦅' : '🦖';
-      const label = sid === 'ptero_mini' ? 'Ptero' : 'T-Rex';
+      const emoji = sid === 'ptero_mini' ? '🦅' : sid === 'trike_baby' ? '🦕' : '🦖';
+      const label = sid === 'ptero_mini' ? 'Ptero' : sid === 'trike_baby' ? 'Trike' : 'T-Rex';
       return `<button type="button" class="tab-species-btn${sid === initialSpeciesId ? ' active' : ''}" data-tab-species="${sid}" aria-label="${cfg.shortName}"><span class="tab-emoji">${emoji}</span><span class="tab-label">${label}</span></button>`;
     }).join('');
 
     const toolsHtml = TABLET_TOOLS.map(
       (t) =>
-        `<button type="button" class="tab-tool-btn${t.id === 'hand' ? ' active' : ''}${t.flyerOnly ? ' hidden' : ''}" data-tab-tool="${t.id}" aria-label="${t.label}"><span class="tab-tool-emoji">${t.emoji}</span><span class="tab-tool-label">${t.label}</span></button>`,
+        `<button type="button" class="tab-tool-btn${t.id === 'hand' ? ' active' : ''}${t.flyerOnly || t.trikeOnly ? ' hidden' : ''}" data-tab-tool="${t.id}" aria-label="${t.label}"><span class="tab-tool-emoji">${t.emoji}</span><span class="tab-tool-label">${t.label}</span></button>`,
     ).join('');
 
     const tricksHtml = TRICK_CATALOG.map(
@@ -195,6 +201,15 @@ export class TabletArHud {
             </div>
           </div>
 
+          <div class="tab-drawer-section hidden" id="tab-trike-row">
+            <div class="tab-drawer-title">🦕 Triceratops Play</div>
+            <div class="tab-drawer-grid">
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-spar"><span>🛡️</span><span>Play-Spar</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-melon"><span>🎳</span><span>Melon Bowl</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-frill"><span>✨</span><span>Scratch Frill</span></button>
+            </div>
+          </div>
+
           <div class="tab-drawer-section">
             <div class="tab-drawer-title">🎭 Tricks &amp; Play</div>
             <div class="tab-drawer-grid">
@@ -238,6 +253,7 @@ export class TabletArHud {
     this.funDrawer = this.hudRoot.querySelector('#tab-fun-drawer') as HTMLDivElement;
     this.funToggleBtn = this.hudRoot.querySelector('#tab-fun-toggle') as HTMLButtonElement;
     this.aerialRow = this.hudRoot.querySelector('#tab-aerial-row') as HTMLDivElement;
+    this.trikeRow = this.hudRoot.querySelector('#tab-trike-row') as HTMLDivElement;
     this.muteBtn = this.hudRoot.querySelector('#tab-mute') as HTMLButtonElement;
     this.moveNestBtn = this.hudRoot.querySelector('#tab-move-nest') as HTMLButtonElement;
     this.perchBtn = this.hudRoot.querySelector('#tab-act-perch') as HTMLButtonElement;
@@ -367,6 +383,18 @@ export class TabletArHud {
       callbacks.onCommandTakeoff();
       this.setDrawerOpen(false);
     });
+    (this.hudRoot.querySelector('#tab-act-spar') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onPlaySpar();
+      this.setDrawerOpen(false);
+    });
+    (this.hudRoot.querySelector('#tab-act-melon') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onSpawnMelonBowling();
+      this.setDrawerOpen(false);
+    });
+    (this.hudRoot.querySelector('#tab-act-frill') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onGroomPreen();
+      this.setDrawerOpen(false);
+    });
     (this.hudRoot.querySelector('#tab-act-hop') as HTMLButtonElement).addEventListener('click', () => {
       callbacks.onHappyHop();
       this.setDrawerOpen(false);
@@ -442,18 +470,27 @@ export class TabletArHud {
     this.activeSpeciesId = speciesId;
     const cfg = getSpeciesConfig(speciesId);
     const isFlyer = cfg.locomotionMode === 'flying';
+    const isTrike = speciesId === 'trike_baby';
 
     for (const [sid, btn] of this.speciesButtons.entries()) {
       btn.classList.toggle('active', sid === speciesId);
     }
 
     this.aerialRow.classList.toggle('hidden', !isFlyer);
+    this.trikeRow.classList.toggle('hidden', !isTrike);
     const fishBtn = this.toolButtons.get('fish');
     if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
     const amberBtn = this.toolButtons.get('amber');
     if (amberBtn) amberBtn.classList.toggle('hidden', !isFlyer);
+    const fernBtn = this.toolButtons.get('fern');
+    if (fernBtn) fernBtn.classList.toggle('hidden', !isTrike);
+    const melonBtn = this.toolButtons.get('melon');
+    if (melonBtn) melonBtn.classList.toggle('hidden', !isTrike);
 
     if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
+      this.setActiveTool('hand');
+    }
+    if (!isTrike && (this.activeTool === 'fern' || this.activeTool === 'melon')) {
       this.setActiveTool('hand');
     }
   }

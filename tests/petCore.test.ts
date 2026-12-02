@@ -23,6 +23,7 @@ import {
 import { PetBrain } from '../src/core/petBrain.ts';
 import {
   clearPetProfile,
+  createInitialRoster,
   loadPetProfile,
   loadPetRoster,
   SAVE_STORAGE_KEY,
@@ -1136,5 +1137,104 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     const resKs = addBondXp(brain.profile, KEEPSAKE_STEP_XP);
     expect(resKs.keepsakeTierUp).toBe(1);
     expect(getBondProgress(brain.profile).keepsakeTier).toBe(1);
+  });
+
+  it('supports Sunset Terracotta Baby Triceratops (trike_baby) Play-Spar, Melon Bowling, Frill Grooming & Crunchy Fern', () => {
+    const trikeCfg = getSpeciesConfig('trike_baby');
+    expect(trikeCfg.locomotionMode).toBe('ground');
+    expect(trikeCfg.scaleByBondLevel[1]).toBe(0.82);
+    expect(trikeCfg.scaleByBondLevel[5]).toBe(1.14);
+
+    // Independent roster save/load round-trip preserves trike_baby
+    const mem = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mem.set(k, v);
+      },
+      removeItem: (k: string) => {
+        mem.delete(k);
+      },
+    };
+    const roster = createInitialRoster('trike_baby');
+    roster.profiles.trike_baby.hatched = true;
+    addBondXp(roster.profiles.trike_baby, 160);
+    savePetRoster(storage, roster);
+    const loaded = loadPetRoster(storage);
+    expect(loaded.activeSpeciesId).toBe('trike_baby');
+    expect(loaded.profiles.trike_baby.hatched).toBe(true);
+    expect(loaded.profiles.trike_baby.bondLevel).toBe(2);
+
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    const brain = new PetBrain(loaded.profiles.trike_baby, { x: 0, z: 0 }, 0, () => 0.5);
+    expect(brain.isTriceratops()).toBe(true);
+    brain.drainEvents();
+
+    // 1. Palm Play-Spar Boop: SPAR_PREP -> SPAR_CHARGE -> SPAR_BOOP!
+    expect(brain.triggerPlaySpar(0, 0.25, 0.85, 'right')).toBe(true);
+    expect(brain.state).toBe('SPAR_PREP');
+    expect(brain.getActiveClip()).toBe('spar_paw');
+    let sawPawScrape = false;
+    let sawBoopHit = false;
+    for (let i = 0; i < 80; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'spar_paw_scrape') sawPawScrape = true;
+        if (ev.type === 'spar_boop_hit') sawBoopHit = true;
+      }
+      if (sawBoopHit && brain.state === 'IDLE') break;
+    }
+    expect(sawPawScrape).toBe(true);
+    expect(sawBoopHit).toBe(true);
+
+    // 2. Prehistoric Melon Bowling: lines up behind melon, nudges toward blocks & celebrates Strike!
+    brain.setMelonStimulus({
+      active: true,
+      heldByUser: false,
+      x: 0.45,
+      y: 0.062,
+      z: 0.2,
+      moving: false,
+      targetBlockX: 1.25,
+      targetBlockZ: 0.2,
+    });
+    expect(brain.state).toBe('MELON_CHASE');
+    let nudgeDirX = 0;
+    for (let i = 0; i < 90; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+      const nudgeEv = brain.drainEvents().find((e) => e.type === 'melon_nudge');
+      if (nudgeEv && nudgeEv.type === 'melon_nudge') {
+        nudgeDirX = nudgeEv.dirX;
+        break;
+      }
+    }
+    expect(nudgeDirX).toBeGreaterThan(0.7);
+    const xpBeforeStrike = brain.profile.bondXp;
+    brain.notifyMelonStrike(3, 1.25, 0.08, 0.2);
+    expect(brain.profile.bondXp).toBeGreaterThan(xpBeforeStrike);
+    expect(brain.drainEvents().some((e) => e.type === 'melon_strike' && e.pinsKnocked === 3)).toBe(true);
+    brain.setMelonStimulus(null);
+    for (let i = 0; i < 30; i++) brain.update(0.05, area, { x: 0, z: 1.4 });
+    brain.drainEvents();
+
+    // 3. Frill & Horn-Base Scratching: enters GROOMING_PREEN with `frill_groom` clip!
+    brain.applyPetting('frill', 0.08);
+    expect(brain.state).toBe('GROOMING_PREEN');
+    expect(brain.getActiveClip()).toBe('frill_groom');
+    expect(brain.drainEvents().some((e) => e.type === 'groom_preen' && e.zone === 'frill')).toBe(true);
+
+    // 4. Crunchy Leafy Fern favorite treat: extra hunger relief & +16 base XP!
+    brain.moods.hunger = 0.85;
+    brain.setTreatStimulus({ type: 'fern', x: brain.x, y: 0.05, z: brain.z + 0.15, held: false });
+    let ateFern = false;
+    for (let i = 0; i < 20; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+      if (brain.drainEvents().some((e) => e.type === 'treat_consumed' && e.treat === 'fern')) {
+        ateFern = true;
+        break;
+      }
+    }
+    expect(ateFern).toBe(true);
+    expect(brain.moods.hunger).toBeLessThan(0.5);
   });
 });

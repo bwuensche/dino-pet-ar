@@ -259,6 +259,72 @@ def build_amber():
     return join_parts(parts, "toy_amber")
 
 
+def build_fern():
+    """Lush crunchy prehistoric emerald fern frond bundle (~10 cm) — Baby Triceratops favorite treat!"""
+    mat_stem = make_material("mat_fern_stem", "#2E7D3E", roughness=0.58)
+    mat_leaf = make_material("mat_fern_leaf", "#45B85A", roughness=0.46, emission_hex="#2E8B42", emission_strength=0.18)
+    mat_tip = make_material("mat_fern_tip", "#8CE06C", roughness=0.40, emission_hex="#68C24E", emission_strength=0.25)
+
+    parts = [
+        # Arched central rachis stem
+        make_ellipsoid("fe_stem_1", (0.0, 0.014, 0.0), (0.0045, 0.026, 0.0045), rot=(0.12, 0.0, 0.0), seg=10, rings=6, mat=mat_stem),
+        make_ellipsoid("fe_stem_2", (0.0, -0.016, 0.005), (0.0038, 0.026, 0.0038), rot=(-0.15, 0.0, 0.0), seg=10, rings=6, mat=mat_stem),
+        # Cute curled fiddlehead tip!
+        make_ellipsoid("fe_curl", (0.0, -0.044, 0.010), (0.009, 0.009, 0.009), seg=10, rings=8, mat=mat_tip),
+    ]
+    # 5 pairs of lush symmetric fern pinnae leaflets tapering toward the fiddlehead tip
+    leaflet_rows = [
+        (0.028, 0.020, 0.0065, 0.002),
+        (0.012, 0.026, 0.0072, 0.003),
+        (-0.004, 0.025, 0.0070, 0.005),
+        (-0.019, 0.020, 0.0060, 0.006),
+        (-0.032, 0.014, 0.0050, 0.008),
+    ]
+    for idx, (ly, lspan, lw, lz) in enumerate(leaflet_rows):
+        for s in (1.0, -1.0):
+            parts.append(
+                make_ellipsoid(
+                    f"fe_lf_{idx}_{'L' if s > 0 else 'R'}",
+                    (s * lspan * 0.72, ly - 0.004, lz),
+                    (lspan * 0.72, lw, 0.0028),
+                    rot=(0.08, s * -0.18, s * -0.32),
+                    seg=8,
+                    rings=5,
+                    mat=mat_tip if idx >= 3 else mat_leaf,
+                )
+            )
+    return join_parts(parts, "toy_fern")
+
+
+def build_melon():
+    """Plump striped prehistoric bowling gourd/melon (radius 0.062 m) for Baby Triceratops Melon Bowling!"""
+    mat_rind = make_material("mat_melon_rind", "#388E4A", roughness=0.34, emission_hex="#256834", emission_strength=0.14)
+    mat_stripe = make_material("mat_melon_stripe", "#A7E073", roughness=0.32, emission_hex="#7FC44E", emission_strength=0.22)
+    mat_stem = make_material("mat_melon_stem", "#6D4C2F", roughness=0.72)
+
+    parts = [
+        # Slightly plump oval prehistoric melon core
+        make_ellipsoid("me_body", (0.0, 0.0, 0.0), (0.062, 0.060, 0.060), seg=20, rings=14, mat=mat_rind),
+        # Cute curly vine stem stub on top
+        make_ellipsoid("me_stem", (0.0, 0.0, 0.064), (0.006, 0.006, 0.013), rot=(0.28, 0.22, 0.0), seg=8, rings=6, mat=mat_stem),
+    ]
+    # 6 bright sage-lime meridian ribs so rolling spin reads super clearly across your living room floor!
+    for i in range(6):
+        ang = (i / 6.0) * math.pi
+        parts.append(
+            make_ellipsoid(
+                f"me_stripe_{i}",
+                (0.0, 0.0, 0.0),
+                (0.0635, 0.013, 0.0615),
+                rot=(0.0, 0.0, ang),
+                seg=16,
+                rings=10,
+                mat=mat_stripe,
+            )
+        )
+    return join_parts(parts, "toy_melon")
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_berry()
@@ -268,6 +334,8 @@ def main():
     build_firefly()
     build_fish()
     build_amber()
+    build_fern()
+    build_melon()
 
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(

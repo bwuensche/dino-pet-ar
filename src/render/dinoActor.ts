@@ -21,6 +21,8 @@ const LOOPING_CLIPS = new Set<DinoClipName>([
   'fly_flap',
   'fly_glide',
   'hand_perch',
+  'spar_paw',
+  'frill_groom',
 ]);
 
 /**
@@ -297,9 +299,11 @@ export class DinoActor {
       this.root.getWorldQuaternion(rootQuat);
       restQuat.premultiply(rootQuat.invert());
       anchor.quaternion.copy(restQuat).invert();
-      // Scale wearables gently for smaller-headed species like ptero_mini
+      // Scale wearables cleanly per species skull/neck proportions
       if (this.currentSpeciesId === 'ptero_mini') {
         anchor.scale.setScalar(0.56);
+      } else if (this.currentSpeciesId === 'trike_baby') {
+        anchor.scale.setScalar(bone.name === 'socket_hat' ? 0.86 : 1.12);
       }
       bone.add(anchor);
       return anchor;
@@ -412,6 +416,25 @@ export class DinoActor {
       }
     }
 
+    if (this.currentSpeciesId === 'trike_baby' && this.headBone) {
+      // 1. Wide Scalloped Frill edge zone (above & behind head)
+      this.headBone.getWorldPosition(this.scratchZone);
+      this.scratchZone.y += 0.095 * scale;
+      this.scratchZone.x -= Math.sin(this.root.rotation.y) * 0.025 * scale;
+      this.scratchZone.z -= Math.cos(this.root.rotation.y) * 0.025 * scale;
+      if (worldPoint.distanceTo(this.scratchZone) < 0.14 * scale) {
+        return 'frill';
+      }
+      // 2. Brow Horn-Base zone (upper forehead & baby horns)
+      this.headBone.getWorldPosition(this.scratchZone);
+      this.scratchZone.y += 0.068 * scale;
+      this.scratchZone.x += Math.sin(this.root.rotation.y) * 0.072 * scale;
+      this.scratchZone.z += Math.cos(this.root.rotation.y) * 0.072 * scale;
+      if (worldPoint.distanceTo(this.scratchZone) < 0.105 * scale) {
+        return 'horns';
+      }
+    }
+
     // 1. Head pat zone (top/snout)
     if (this.headBone) {
       this.headBone.getWorldPosition(this.scratchZone);
@@ -462,6 +485,22 @@ export class DinoActor {
         this.scratchSphere.set(this.scratchZone, 0.105 * scale);
         if (ray.intersectsSphere(this.scratchSphere)) return 'wing';
       }
+    }
+
+    if (this.currentSpeciesId === 'trike_baby' && this.headBone) {
+      this.headBone.getWorldPosition(this.scratchZone);
+      this.scratchZone.y += 0.095 * scale;
+      this.scratchZone.x -= Math.sin(this.root.rotation.y) * 0.025 * scale;
+      this.scratchZone.z -= Math.cos(this.root.rotation.y) * 0.025 * scale;
+      this.scratchSphere.set(this.scratchZone, 0.13 * scale);
+      if (ray.intersectsSphere(this.scratchSphere)) return 'frill';
+
+      this.headBone.getWorldPosition(this.scratchZone);
+      this.scratchZone.y += 0.068 * scale;
+      this.scratchZone.x += Math.sin(this.root.rotation.y) * 0.072 * scale;
+      this.scratchZone.z += Math.cos(this.root.rotation.y) * 0.072 * scale;
+      this.scratchSphere.set(this.scratchZone, 0.095 * scale);
+      if (ray.intersectsSphere(this.scratchSphere)) return 'horns';
     }
 
     if (this.headBone) {

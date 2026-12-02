@@ -17,16 +17,16 @@ Designed for **zero text reading** and effortless natural gestures for both kids
   - **Direct Fingertip Touch:** Touch an icon with your right fingertip for **`160 ms`** (no pinch required!) to pick it up in **Carry Mode**. *(The Species Switch icon requires a longer **`380 ms`** dwell to prevent accidental switches!)*
 - **Close:** Simply lower or turn your left hand away.
 
-| Slot # | Baby T-Rex (`rex_baby`) | Mini Pterodactyl (`ptero_mini`) | Behavior on Select |
-| :---: | :--- | :--- | :--- |
-| **1** | **Prehistoric Berry** | **Prehistoric Berry** | Hold/carry treat to hand-feed or toss |
-| **2** | **Crunchy Dino-Biscuit** | **Silvery Prehistoric Fish** | Hand-feed/toss biscuit — or toss floaty fish high for mid-air catch! |
-| **3** | **Spicy Volcano Pepper** | **Floating Sky Hoop** | Hand-feed/toss spicy pepper — or place a glowing Sky Hoop in front of your hand (up to 3)! |
-| **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | Throw room-bouncing ball — or toss glinting Amber Gem for talon-fetch gift delivery! |
-| **5** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
-| **6** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
-| **7** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Bow Tie / Crown (and off) |
-| **8** | **2-Eggs Species Switch** | **2-Eggs Species Switch** | Switches between Baby T-Rex & Mini Pterodactyl (works even before hatching!) |
+| Slot # | Baby T-Rex (`rex_baby`) | Mini Pterodactyl (`ptero_mini`) | Baby Triceratops (`trike_baby`) | Behavior on Select |
+| :---: | :--- | :--- | :--- | :--- |
+| **1** | **Prehistoric Berry** | **Prehistoric Berry** | **Prehistoric Berry** | Hold/carry treat to hand-feed or toss |
+| **2** | **Crunchy Dino-Biscuit** | **Silvery Prehistoric Fish** | **Crunchy Leafy Fern** | Hand-feed/toss species treat (biscuit / floaty mid-air fish / herbivore fern!) |
+| **3** | **Spicy Volcano Pepper** | **Floating Sky Hoop** | **Spicy Volcano Pepper** | Hand-feed/toss spicy pepper — or place a glowing Sky Hoop in front of your hand! |
+| **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | Throw ball, toss talon-fetch Amber Gem, or spawn a Melon + 3 Soft Bowling Blocks! |
+| **5** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
+| **6** | **Tricks Star** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
+| **7** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Bow Tie / Crown (and off) |
+| **8** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | Cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops (works even before hatching!) |
 
 ### Holding, Hand-Feeding & Throwing (Smart Carry + Occlusion Grace)
 - **Pinch-Hold vs. Quick-Tap Carry:**
@@ -50,6 +50,8 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 | **Boomerang Launch** *(Ptero)* | While perched, briskly **flick your hand upward** (`velY > 0.72 m/s` or `speed > 1.25 m/s`) and keep palm offered | Pterodactyl launches into a room loop and boomerangs right back onto your palm! |
 | **Bare-Hand Clap Recall** *(Ptero)* | **Clap both open palms together** (`closingSpeed > 0.85 m/s`, separation `< 8.8 cm`, zero mic needed!) | Pterodactyl answers with a shriek and swoops straight back to you (or onto an offered hand)! |
 | **Thermal Updraft Swipe** *(Ptero)* | Sweep either **open upturned palm briskly upward** (`palmNormal.y > 0.35`, `velY > 0.85 m/s`, `1.8 s` cooldown) | Conjures a swirling rising Thermal Updraft column for spiral gliding & a 360° barrel roll! |
+| **Vertical Shield-Palm Play-Spar** *(Trike)* | Hold an open **vertical palm** steady in front of the Triceratops (`|palmNormal.y| < 0.48`, below headset, `0.28 s`) | Scrapes foot, lowers frill, mini-charges, and gently **boops** your palm with comic recoil & haptics! |
+| **Frill & Horn Scratching** *(Trike)* | Gently stroke its wide scalloped `frill` rim or brow `horns` base | Closes eyes, leans into your hand with warm low purr-rumbles (`frill_groom`)! |
 
 ---
 
@@ -130,12 +132,16 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`6`** | `Firefly` (Floating firefly chaser) | Both |
 | **`7`** | `Toss Fish` (High floaty arc for mid-air catch) | `ptero_mini` |
 | **`8`** | `Amber Gem` (Talon-fetch treasure gift) | `ptero_mini` |
+| **`9`** | `Leafy Fern` (Crunchy herbivore favorite treat) | `trike_baby` |
+| **`0`** | `Melon Bowl` (Roll Prehistoric Melon + 3 Soft Bowling Blocks) | `trike_baby` |
+| **`B`** | Trigger **Play-Spar Boop** (foot scrape, mini-charge & palm boop!) | `trike_baby` |
+| **`N`** | Spawn **Melon Bowling** lane right in front of the Triceratops | `trike_baby` |
 | **`H`** | Toggle **Right Hand Perch** offer (simulated palm) | `ptero_mini` |
 | **`L`** | Toggle **Left Hand Perch** offer (for Two-Hand Shuttle!) | `ptero_mini` |
 | **`C`** | Trigger **Clap Recall** (shriek & swoop back) | `ptero_mini` |
 | **`T`** | Spawn **Thermal Updraft** spiral column | `ptero_mini` |
 | **`G`** | Spawn 3-hoop **Sky Hoops** aerial course | `ptero_mini` |
-| **`P`** | Trigger **Groom Crest** preening animation | `ptero_mini` |
+| **`P`** | Trigger **Groom Crest** (`ptero_mini`) or **Scratch Frill** (`trike_baby`) | `ptero_mini`, `trike_baby` |
 | **`R`** | Command **High Roost** (fly to wall shelf / high perch) | `ptero_mini` |
 | **`W`** | Command **Wall Cling** (fly & cling to wall / window frame) | `ptero_mini` |
 | **`F`** | Command **Take Off / Fly** (launches off floor or hand) | `ptero_mini` |

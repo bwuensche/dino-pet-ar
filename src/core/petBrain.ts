@@ -76,7 +76,12 @@ export type BrainState =
   | 'FLY_TO_ROOST'
   | 'HIGH_ROOSTED'
   | 'FLY_TO_WALL'
-  | 'WALL_CLINGING';
+  | 'WALL_CLINGING'
+  | 'SPAR_PREP'
+  | 'SPAR_CHARGE'
+  | 'SPAR_BOOP'
+  | 'MELON_CHASE'
+  | 'MELON_NUDGE';
 
 export type DinoClipName =
   | 'idle'
@@ -104,11 +109,14 @@ export type DinoClipName =
   | 'fly_glide'
   | 'takeoff'
   | 'land'
-  | 'hand_perch';
+  | 'hand_perch'
+  | 'spar_paw'
+  | 'spar_boop'
+  | 'frill_groom';
 
-export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing';
-export type GroomZone = 'crest' | 'wing';
-export type TreatType = 'berry' | 'biscuit' | 'pepper' | 'fish';
+export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns';
+export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns';
+export type TreatType = 'berry' | 'biscuit' | 'pepper' | 'fish' | 'fern';
 export type HandPerchSide = 'left' | 'right';
 export type BondActivityCategory =
   | 'hatch'
@@ -120,6 +128,8 @@ export type BondActivityCategory =
   | 'explore'
   | 'flight'
   | 'falconry'
+  | 'spar'
+  | 'bowling'
   | 'rest'
   | 'visit';
 
@@ -198,6 +208,26 @@ export interface HandPerchStimulus {
   handVelY: number;
 }
 
+export interface SparOfferStimulus {
+  offered: boolean;
+  side?: HandPerchSide;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface MelonStimulus {
+  active: boolean;
+  heldByUser: boolean;
+  x: number;
+  y: number;
+  z: number;
+  moving: boolean;
+  /** Optional target center of standing Bowling Blocks so the Triceratops aims its head-nudge! */
+  targetBlockX?: number;
+  targetBlockZ?: number;
+}
+
 export type BrainEvent =
   | { type: 'egg_tap'; progress: number; taps: number; required: number }
   | { type: 'egg_hatch' }
@@ -248,7 +278,11 @@ export type BrainEvent =
   | { type: 'trick_start'; trick: TrickId }
   | { type: 'tummy_rumble' }
   | { type: 'welcome_back' }
-  | { type: 'sleep_zzz' };
+  | { type: 'sleep_zzz' }
+  | { type: 'spar_paw_scrape' }
+  | { type: 'spar_boop_hit'; side: HandPerchSide; x: number; y: number; z: number }
+  | { type: 'melon_nudge'; dirX: number; dirZ: number; x: number; y: number; z: number }
+  | { type: 'melon_strike'; pinsKnocked: number; x: number; y: number; z: number };
 
 export interface BrainSnapshot {
   state: BrainState;
@@ -402,6 +436,20 @@ export class PetBrain {
   private treasureDeliverCooldown = 0;
   private activeGroomZone: GroomZone | null = null;
 
+  // Baby Triceratops signature state: Palm Play-Spar Boop & Prehistoric Melon Bowling!
+  private sparTarget: WorldPoint3 = { x: 0, y: 0.3, z: 0 };
+  private sparSide: HandPerchSide = 'right';
+  private sparOneShot = false;
+  private sparOfferHeld = false;
+  private sparCooldown = 0;
+  private sparPawEventSent = false;
+  private sparBoopSent = false;
+  private activeMelon: MelonStimulus | null = null;
+  private melonNudgeCooldown = 0;
+  private melonNudgeSent = false;
+  private melonPushDirX = 0;
+  private melonPushDirZ = 1;
+
   // M2 interaction timers & active stimuli
   private petHoldTimer = 0;
   private petFeedbackCooldown = 0;
@@ -549,6 +597,14 @@ export class PetBrain {
     this.activeTreasure = null;
     this.treasureDeliverCooldown = 0;
     this.activeGroomZone = null;
+    this.sparOneShot = false;
+    this.sparOfferHeld = false;
+    this.sparCooldown = 0;
+    this.sparPawEventSent = false;
+    this.sparBoopSent = false;
+    this.activeMelon = null;
+    this.melonNudgeCooldown = 0;
+    this.melonNudgeSent = false;
     this.currentRoostId = null;
     this.targetRoost = null;
     this.activeWallCling = null;
@@ -578,6 +634,10 @@ export class PetBrain {
 
   public isFlyingSpecies(): boolean {
     return getSpeciesConfig(this.profile.speciesId).locomotionMode === 'flying';
+  }
+
+  public isTriceratops(): boolean {
+    return this.profile.speciesId === 'trike_baby';
   }
 
   public isFlyingState(): boolean {
@@ -1080,15 +1140,149 @@ export class PetBrain {
   }
 
   /**
-   * Direct one-click trigger for Wing-Stretch & Crest-Display Grooming (useful on Desktop or while hand-perched).
+   * Direct one-click trigger for species-specific grooming:
+   * - Mini Pterodactyl: Wing-Stretch & Crest-Display Grooming (`crest` / `wing`)
+   * - Baby Triceratops: Frill-Edge & Horn-Base Scratching (`frill` / `horns`)
    */
-  public triggerGroomPreen(zone: GroomZone = 'crest'): boolean {
-    if (!this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump() || this.isFlyingState()) {
+  public triggerGroomPreen(zone?: GroomZone): boolean {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingState()) {
       return false;
     }
-    this.applyPetting(zone, 0.08);
-    this.petHoldTimer = 1.65;
+    if (this.isFlyingSpecies()) {
+      const targetZone: GroomZone = zone === 'wing' ? 'wing' : 'crest';
+      this.applyPetting(targetZone, 0.08);
+      this.petHoldTimer = 1.65;
+      return true;
+    }
+    if (this.isTriceratops()) {
+      const targetZone: GroomZone = zone === 'horns' ? 'horns' : 'frill';
+      this.applyPetting(targetZone, 0.08);
+      this.petHoldTimer = 1.75;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Feeds a live Quest 3 open vertical "shield palm" offer to invite Baby Triceratops Play-Spar!
+   * Hold your flat vertical palm near the Triceratops -> it scrapes its foot, lowers its frill,
+   * charges playfully, and gently boops your palm with a comic recoil hop!
+   */
+  public setSparOfferStimulus(offer: SparOfferStimulus | null): void {
+    const valid = Boolean(
+      offer &&
+      offer.offered &&
+      Number.isFinite(offer.x) &&
+      Number.isFinite(offer.y) &&
+      Number.isFinite(offer.z),
+    );
+    this.sparOfferHeld = valid;
+    if (!valid || !offer) {
+      if (!this.sparOneShot && (this.state === 'SPAR_PREP' || this.state === 'SPAR_CHARGE')) {
+        this.state = 'IDLE';
+        this.stateTimer = 0;
+      }
+      return;
+    }
+    if (!this.isTriceratops() || !this.isHatchedAndReady() || this.isMidJump()) return;
+
+    this.sparTarget = { x: offer.x, y: offer.y, z: offer.z };
+    this.sparSide = offer.side ?? 'right';
+
+    if (
+      this.sparCooldown <= 0 &&
+      (this.state === 'IDLE' || this.state === 'WANDER' || this.state === 'APPROACH_PLAYER')
+    ) {
+      const dist = Math.hypot(offer.x - this.x, offer.z - this.z);
+      if (dist >= 0.25 && dist <= 2.2) {
+        this.beginPlaySpar(offer.x, offer.y, offer.z, this.sparSide, false);
+      }
+    }
+  }
+
+  /**
+   * One-tap trigger for Baby Triceratops Palm Play-Spar Boop (Android Tablet, iOS, or Desktop Preview!).
+   */
+  public triggerPlaySpar(
+    targetX: number,
+    targetY: number,
+    targetZ: number,
+    side: HandPerchSide = 'right',
+  ): boolean {
+    if (!this.isTriceratops() || !this.isHatchedAndReady() || this.isMidJump()) return false;
+    if (this.state === 'EATING' || this.state === 'SNEEZING') return false;
+    this.beginPlaySpar(targetX, targetY, targetZ, side, true);
     return true;
+  }
+
+  private beginPlaySpar(x: number, y: number, z: number, side: HandPerchSide, oneShot: boolean): void {
+    this.sparTarget = { x, y, z };
+    this.sparSide = side;
+    this.sparOneShot = oneShot;
+    this.sparPawEventSent = false;
+    this.sparBoopSent = false;
+    this.wantNap = false;
+    this.pathQueue = [];
+    this.pendingHopTarget = null;
+    this.state = 'SPAR_PREP';
+    this.stateTimer = 0;
+    this.clipNonce += 1;
+    this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+  }
+
+  /**
+   * Feeds the active Prehistoric Bowling Melon into the pure-TS brain.
+   * Baby Triceratops trots over, lowers its frill, and nudges the melon straight toward the Bowling Blocks!
+   */
+  public setMelonStimulus(melon: MelonStimulus | null): void {
+    this.activeMelon = melon;
+    if (!melon || !melon.active) {
+      if (this.state === 'MELON_CHASE' || this.state === 'MELON_NUDGE') {
+        this.state = 'IDLE';
+        this.stateTimer = 0;
+      }
+      return;
+    }
+    if (
+      !this.isTriceratops() ||
+      !this.isHatchedAndReady() ||
+      this.isMidJump() ||
+      melon.heldByUser ||
+      this.melonNudgeCooldown > 0
+    ) {
+      return;
+    }
+    if (
+      !melon.moving &&
+      (this.state === 'IDLE' ||
+        this.state === 'WANDER' ||
+        this.state === 'APPROACH_PLAYER' ||
+        this.state === 'HAPPY_HOP')
+    ) {
+      this.wantNap = false;
+      this.pathQueue = [];
+      this.pendingHopTarget = null;
+      this.melonNudgeSent = false;
+      this.state = 'MELON_CHASE';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
+    }
+  }
+
+  /**
+   * Called when the rolling Prehistoric Melon knocks over 1–3 Soft Bowling Blocks!
+   * Awards scaling bowling Bond XP (+14 / +20 / +28 XP!) and makes the Triceratops celebrate!
+   */
+  public notifyMelonStrike(pinsKnocked: number, x: number, y: number, z: number): void {
+    if (!this.isHatchedAndReady() || pinsKnocked <= 0) return;
+    const clamped = Math.min(3, Math.max(1, Math.round(pinsKnocked)));
+    const xp = clamped >= 3 ? 28 : clamped === 2 ? 20 : 14;
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.14 * clamped);
+    this.grantBond(xp, 'bowling');
+    this.pendingEvents.push({ type: 'melon_strike', pinsKnocked: clamped, x, y, z });
+    if (this.state === 'IDLE' || this.state === 'WANDER' || this.state === 'MELON_CHASE') {
+      this.celebrateHop();
+    }
   }
 
   public applyPetting(zone: PetZone, dt: number): void {
@@ -1097,10 +1291,13 @@ export class PetBrain {
 
     this.wantNap = false;
 
-    // #7 Wing-Stretch & Crest-Display Grooming for flying pterosaurs!
-    if (this.isFlyingSpecies() && (zone === 'crest' || zone === 'wing')) {
+    // #7 Species-Specific Grooming: Pterodactyl (`crest`/`wing`) OR Baby Triceratops (`frill`/`horns`)!
+    const isPteroGroom = this.isFlyingSpecies() && (zone === 'crest' || zone === 'wing');
+    const isTrikeGroom = this.isTriceratops() && (zone === 'frill' || zone === 'horns');
+    if (isPteroGroom || isTrikeGroom) {
+      const groomZone: GroomZone = zone;
       this.petHoldTimer = Math.max(this.petHoldTimer, 0.9);
-      this.activeGroomZone = zone;
+      this.activeGroomZone = groomZone;
       if (this.state !== 'GROOMING_PREEN') {
         this.state = 'GROOMING_PREEN';
         this.stateTimer = 0;
@@ -1108,13 +1305,13 @@ export class PetBrain {
         this.pendingHopTarget = null;
         this.petFeedbackCooldown = 0;
       }
-      this.moods.affection = Math.min(1, this.moods.affection + dt * 0.3);
+      this.moods.affection = Math.min(1, this.moods.affection + dt * 0.32);
       this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
       this.petFeedbackCooldown -= dt;
       if (this.petFeedbackCooldown <= 0) {
         this.petFeedbackCooldown = 0.65;
         this.grantBond(5, 'pet');
-        this.pendingEvents.push({ type: 'groom_preen', zone });
+        this.pendingEvents.push({ type: 'groom_preen', zone: groomZone });
       }
       return;
     }
@@ -1615,7 +1812,12 @@ export class PetBrain {
         return category === 'feed';
       case 'playful':
         return (
-          category === 'fetch' || category === 'firefly' || category === 'flight' || category === 'trick'
+          category === 'fetch' ||
+          category === 'firefly' ||
+          category === 'flight' ||
+          category === 'trick' ||
+          category === 'spar' ||
+          category === 'bowling'
         );
       case 'affectionate':
         return category === 'pet';
@@ -1778,6 +1980,8 @@ export class PetBrain {
     this.stateTimer += dt;
     if (this.pounceCooldown > 0) this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
     if (this.ballDropCooldown > 0) this.ballDropCooldown = Math.max(0, this.ballDropCooldown - dt);
+    if (this.sparCooldown > 0) this.sparCooldown = Math.max(0, this.sparCooldown - dt);
+    if (this.melonNudgeCooldown > 0) this.melonNudgeCooldown = Math.max(0, this.melonNudgeCooldown - dt);
     if (this.treatHoldGrace > 0) this.treatHoldGrace = Math.max(0, this.treatHoldGrace - dt);
     if (this.repathTimer > 0) this.repathTimer = Math.max(0, this.repathTimer - dt);
     if (this.tummyRumbleCooldown > 0) this.tummyRumbleCooldown = Math.max(0, this.tummyRumbleCooldown - dt);
@@ -1796,6 +2000,11 @@ export class PetBrain {
         this.state === 'FETCH_RETURN' ||
         this.state === 'FIREFLY_STALK' ||
         this.state === 'FIREFLY_POUNCE' ||
+        this.state === 'SPAR_PREP' ||
+        this.state === 'SPAR_CHARGE' ||
+        this.state === 'SPAR_BOOP' ||
+        this.state === 'MELON_CHASE' ||
+        this.state === 'MELON_NUDGE' ||
         this.state === 'TRICK' ||
         this.state === 'HOP_UP' ||
         this.isFlyingState();
@@ -2373,6 +2582,175 @@ export class PetBrain {
         break;
       }
 
+      case 'SPAR_PREP': {
+        // Baby Triceratops lowers its frill, faces your offered palm, and scrapes its front foot twice!
+        if (!this.sparOneShot && !this.sparOfferHeld) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        this.faceToward(this.sparTarget.x, this.sparTarget.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+        if (!this.sparPawEventSent && this.stateTimer >= 0.28) {
+          this.sparPawEventSent = true;
+          this.pendingEvents.push({ type: 'spar_paw_scrape' });
+        }
+        if (this.stateTimer >= 0.98) {
+          this.state = 'SPAR_CHARGE';
+          this.stateTimer = 0;
+          this.repathTimer = 0;
+        }
+        break;
+      }
+
+      case 'SPAR_CHARGE': {
+        if (!this.sparOneShot && !this.sparOfferHeld) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        const safeGoal = this.clampToCurrentSurface(area, this.sparTarget.x, this.sparTarget.z);
+        const dist = Math.hypot(safeGoal.x - this.x, safeGoal.z - this.z);
+        const stopDist = 0.28 * getPetScale(this.profile);
+        if (dist <= stopDist + 0.08 || this.stateTimer >= 2.2) {
+          this.faceToward(this.sparTarget.x, this.sparTarget.z, dt, cfg.turnSpeedRadPerSec * 2.5);
+          this.pathQueue = [];
+          this.sparBoopSent = false;
+          this.clipNonce += 1;
+          this.state = 'SPAR_BOOP';
+          this.stateTimer = 0;
+          break;
+        }
+        this.moveToward(area, safeGoal.x, safeGoal.z, cfg.runSpeedMps * 1.18, dt, true);
+        break;
+      }
+
+      case 'SPAR_BOOP': {
+        this.faceToward(this.sparTarget.x, this.sparTarget.z, dt, cfg.turnSpeedRadPerSec * 1.2);
+        if (!this.sparBoopSent && this.stateTimer >= 0.26) {
+          this.sparBoopSent = true;
+          this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.22);
+          this.moods.affection = Math.min(1, this.moods.affection + 0.12);
+          this.grantBond(18, 'spar');
+          const boopX = this.x + Math.sin(this.yaw) * 0.24 * getPetScale(this.profile);
+          const boopZ = this.z + Math.cos(this.yaw) * 0.24 * getPetScale(this.profile);
+          this.pendingEvents.push({
+            type: 'spar_boop_hit',
+            side: this.sparSide,
+            x: boopX,
+            y: this.y + 0.22 * getPetScale(this.profile),
+            z: boopZ,
+          });
+        }
+        // Gentle comic recoil hop backward right after booping the palm!
+        if (this.stateTimer >= 0.3 && this.stateTimer <= 0.65) {
+          const backX = this.x - Math.sin(this.yaw) * 0.26 * dt;
+          const backZ = this.z - Math.cos(this.yaw) * 0.26 * dt;
+          const safeBack =
+            this.currentSurfaceId === null
+              ? stepFloorSafe(area, this.x, this.z, backX, backZ)
+              : this.clampToCurrentSurface(area, backX, backZ);
+          this.x = safeBack.x;
+          this.z = safeBack.z;
+        }
+        if (this.stateTimer >= 1.1) {
+          this.sparOneShot = false;
+          this.sparCooldown = 2.4;
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay = 1.6 + this.rng() * 1.4;
+        }
+        break;
+      }
+
+      case 'MELON_CHASE': {
+        const melon = this.activeMelon;
+        if (!melon || !melon.active || melon.heldByUser) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        if (this.currentSurfaceId !== null && melon.y < this.y - 0.16) {
+          this.initiateHopDown(area, () => {
+            if (this.activeMelon?.active) {
+              this.state = 'MELON_CHASE';
+              this.stateTimer = 0;
+            }
+          });
+          break;
+        }
+
+        // Compute ideal bowling push direction: toward standing Bowling Blocks if present, else away from player!
+        let dirX = melon.x - this.x;
+        let dirZ = melon.z - this.z;
+        if (melon.targetBlockX !== undefined && melon.targetBlockZ !== undefined) {
+          dirX = melon.targetBlockX - melon.x;
+          dirZ = melon.targetBlockZ - melon.z;
+        } else {
+          dirX = melon.x - safePlayerPos.x;
+          dirZ = melon.z - safePlayerPos.z;
+        }
+        const dirLen = Math.hypot(dirX, dirZ);
+        if (dirLen > 0.05) {
+          dirX /= dirLen;
+          dirZ /= dirLen;
+        } else {
+          dirX = Math.sin(this.yaw);
+          dirZ = Math.cos(this.yaw);
+        }
+        this.melonPushDirX = dirX;
+        this.melonPushDirZ = dirZ;
+
+        // Approach the launch point neatly behind the melon so the Triceratops bowls it straight!
+        const behind = clampToPlayArea(area, melon.x - dirX * 0.28, melon.z - dirZ * 0.28);
+        const distToMelon = Math.hypot(melon.x - this.x, melon.z - this.z);
+        const distToBehind = Math.hypot(behind.x - this.x, behind.z - this.z);
+
+        if (distToBehind <= 0.18 || (distToMelon <= 0.34 && this.stateTimer > 1.2) || this.stateTimer > 5.0) {
+          this.pathQueue = [];
+          this.melonNudgeSent = false;
+          this.clipNonce += 1;
+          this.state = 'MELON_NUDGE';
+          this.stateTimer = 0;
+          break;
+        }
+        if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
+          this.repathTimer = 0.35;
+          this.pathQueue = findFloorPath(area, this.x, this.z, behind.x, behind.z);
+        }
+        this.followPath(area, cfg.runSpeedMps * 0.96, dt, true);
+        break;
+      }
+
+      case 'MELON_NUDGE': {
+        const melon = this.activeMelon;
+        if (!melon || !melon.active) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        this.faceToward(melon.x, melon.z, dt, cfg.turnSpeedRadPerSec * 2.2);
+        if (!this.melonNudgeSent && this.stateTimer >= 0.24) {
+          this.melonNudgeSent = true;
+          this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.18);
+          this.grantBond(12, 'bowling');
+          this.pendingEvents.push({
+            type: 'melon_nudge',
+            dirX: this.melonPushDirX,
+            dirZ: this.melonPushDirZ,
+            x: melon.x,
+            y: melon.y,
+            z: melon.z,
+          });
+        }
+        if (this.stateTimer >= 1.05) {
+          this.melonNudgeCooldown = 2.6;
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay = 1.6 + this.rng() * 1.4;
+        }
+        break;
+      }
+
       case 'FLY_TO_ROOST': {
         const roost = this.targetRoost;
         if (!roost) {
@@ -2662,8 +3040,9 @@ export class PetBrain {
           this.pathQueue = [];
           this.state = 'EATING';
           this.stateTimer = 0;
-          this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
-          this.grantBond(14, 'feed');
+          const isFavFern = this.isTriceratops() && this.eatingTreatType === 'fern';
+          this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavFern ? 0.45 : 0.35));
+          this.grantBond(isFavFern ? 16 : 14, 'feed');
           this.pendingEvents.push({ type: 'treat_consumed', treat: this.eatingTreatType });
           break;
         }
@@ -3271,8 +3650,17 @@ export class PetBrain {
       case 'TRICK':
         return this.activeTrick;
       case 'PETTED':
-      case 'GROOMING_PREEN':
         return 'pet_purr';
+      case 'GROOMING_PREEN':
+        return this.isTriceratops() ? 'frill_groom' : 'pet_purr';
+      case 'SPAR_PREP':
+        return 'spar_paw';
+      case 'SPAR_CHARGE':
+      case 'MELON_CHASE':
+        return 'run';
+      case 'SPAR_BOOP':
+      case 'MELON_NUDGE':
+        return 'spar_boop';
       case 'TICKLED':
         return 'tickle_squirm';
       case 'EATING':
@@ -3330,6 +3718,10 @@ export class PetBrain {
       if (targetHand?.offered) {
         lookAtWorldPoint = { x: targetHand.x, y: targetHand.y, z: targetHand.z };
       }
+    } else if (this.state === 'SPAR_PREP' || this.state === 'SPAR_CHARGE' || this.state === 'SPAR_BOOP') {
+      lookAtWorldPoint = { x: this.sparTarget.x, y: this.sparTarget.y, z: this.sparTarget.z };
+    } else if ((this.state === 'MELON_CHASE' || this.state === 'MELON_NUDGE') && this.activeMelon?.active) {
+      lookAtWorldPoint = { x: this.activeMelon.x, y: this.activeMelon.y, z: this.activeMelon.z };
     }
 
     const supportY = area ? this.getCurrentSupportY(area) : 0;

@@ -9,7 +9,15 @@ export interface Vec3Like {
   z: number;
 }
 
-export type TabletThrowableKind = 'ball' | 'fish' | 'amber' | 'berry' | 'biscuit' | 'pepper';
+export type TabletThrowableKind =
+  | 'ball'
+  | 'fish'
+  | 'amber'
+  | 'berry'
+  | 'biscuit'
+  | 'pepper'
+  | 'fern'
+  | 'melon';
 
 export interface FlickGestureInput {
   /** Horizontal swipe delta in CSS pixels (positive = right). */
@@ -89,8 +97,12 @@ export function computeFlickLaunchVelocity(
   } else if (kind === 'amber') {
     fwdSpeed = 1.35 + power * 1.45;
     upSpeed = 1.05 + power * 0.95;
+  } else if (kind === 'melon') {
+    // Low bowling roll across the floor into the Soft Bowling Blocks!
+    fwdSpeed = 1.45 + power * 1.35;
+    upSpeed = 0.65 + power * 0.45;
   } else {
-    // Berry / Biscuit / Spicy Pepper: friendly lob right in front of the dino
+    // Berry / Biscuit / Spicy Pepper / Crunchy Fern: friendly lob right in front of the dino
     fwdSpeed = 0.95 + power * 1.15;
     upSpeed = 0.85 + power * 0.72;
   }

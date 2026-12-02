@@ -1,7 +1,7 @@
-export type SpeciesId = 'rex_baby' | 'ptero_mini';
+export type SpeciesId = 'rex_baby' | 'ptero_mini' | 'trike_baby';
 export type LocomotionMode = 'ground' | 'flying';
 
-export const ALL_SPECIES_IDS: readonly SpeciesId[] = ['rex_baby', 'ptero_mini'] as const;
+export const ALL_SPECIES_IDS: readonly SpeciesId[] = ['rex_baby', 'ptero_mini', 'trike_baby'] as const;
 
 export interface SpeciesConfig {
   id: SpeciesId;
@@ -93,6 +93,38 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     happyHopDurationSec: 0.85,
     voicePitchMultiplier: 1.42,
     eggTintHex: 0xe6cfb2,
+  },
+  trike_baby: {
+    id: 'trike_baby',
+    displayName: 'Sunset Terracotta Baby Triceratops',
+    shortName: 'Baby Triceratops',
+    paletteName: 'Sunset Terracotta',
+    styleBadge: 'Cozy Semi-Realistic • Play-Spar & Bowling',
+    description:
+      'Sturdy baby Triceratops that play-spars your palm, bowls melons into blocks, and loves frill scratches.',
+    modelPath: 'assets/models/trike_baby.glb',
+    locomotionMode: 'ground',
+    canPerchOnHand: false,
+    baseHeightMeters: 0.34,
+    wingspanMeters: 0.0,
+    scaleByBondLevel: {
+      1: 0.82, // ~28 cm tall hatchling calf
+      2: 0.91, // ~31 cm
+      3: 1.0, // ~34 cm
+      4: 1.07, // ~36.5 cm
+      5: 1.14, // ~39 cm sturdy living-room companion
+    },
+    walkSpeedMps: 0.38,
+    runSpeedMps: 0.8,
+    flightSpeedMps: 0.0,
+    cruiseMinHeightM: 0.0,
+    cruiseMaxHeightM: 0.0,
+    turnSpeedRadPerSec: 4.2,
+    eggTapsToHatch: 4,
+    hatchAnimDurationSec: 1.65,
+    happyHopDurationSec: 0.92,
+    voicePitchMultiplier: 0.86,
+    eggTintHex: 0xf0c2a0,
   },
 };
 

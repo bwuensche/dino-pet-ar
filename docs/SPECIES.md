@@ -2,27 +2,27 @@
 
 > **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · **Species** · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
 
-AR Dino Pet currently ships with **two distinct, fully rigged dinosaur companions** backed by a multi-species registry ([`src/core/species.ts`](../src/core/species.ts)) and per-species save roster ([`src/core/saveStore.ts`](../src/core/saveStore.ts)). Each species has its own independent egg hatching state, Bond Level (1–5), unlocked tricks, equipped wearables, voice pitch, and locomotion style — and you can switch between them at any time in Quest 3 AR, Android Tablet AR, or Desktop Preview.
+AR Dino Pet currently ships with **three distinct, fully rigged dinosaur companions** backed by a multi-species registry ([`src/core/species.ts`](../src/core/species.ts)) and per-species save roster ([`src/core/saveStore.ts`](../src/core/saveStore.ts)). Each species has its own independent egg hatching state, Bond Level (1–5), unlocked tricks, equipped wearables, voice pitch, and locomotion style — and you can switch between them at any time in Quest 3 AR, Android/iOS AR, or Desktop Preview.
 
 ---
 
 ## Side-by-Side Comparison
 
-| Trait | Lagoon Teal Baby T-Rex (`rex_baby`) | Photorealistic Mini Pterodactyl (`ptero_mini`) |
-| :--- | :--- | :--- |
-| **Art Direction** | Stylized Pixar / Nintendo-cute | Photorealistic wildlife miniature |
-| **Color Palette** | Lagoon Teal (`#47B5A8`), pale-lemon belly, deep-teal stripes & head tuft, hazel-amber eyes | Weathered earth-olive & sandstone-cream, dusty keratin beak, terracotta-ochre crest, golden-amber eyes |
-| **Locomotion** | Ground runner + parabolic couch/table hopper | 3D room flyer + ground waddler + hand/shelf/wall percher |
-| **Base Height / Wingspan** | `0.40 m` tall (ground-standing) | `0.285 m` perched height · `0.687 m` wingspan |
-| **Bond Lv 1 → Lv 5 Scale** | `0.80×` (~32 cm) → `1.125×` (~45 cm) | `0.88×` (~25 cm / 60 cm span) → `1.12×` (~32 cm / 77 cm span) |
-| **Movement Speeds** | Walk `0.42 m/s` · Run `0.85 m/s` | Walk `0.34 m/s` · Run `0.72 m/s` · Flight `1.32 m/s` |
-| **Flight Cruise Band** | Ground & hop surfaces (`0.16–0.82 m`) | `0.82–1.68 m` cruise · High Roosts `0.72–2.28 m` · Vertical Walls |
-| **Hand Perching** | No | Yes (Left & Right palms + Two-Hand Shuttle + Screen Perch) |
-| **Touch Zones** | `head`, `chin`, `belly` | `head`, `chin`, `belly`, **`crest`**, **`wing`** |
-| **Voice Pitch Multiplier** | `1.00×` (warm playful chirps & purrs) | `1.42×` (crisp avian trills, shrieks & preen warbles) |
-| **Egg Appearance** | Classic warm speckled cream (`#FFFFFF` tint) | Warm ochre-sandstone tint (`#E6CFB2`), 4 taps to hatch |
-| **3D Asset Specs** | `17,322` tris · `27` bones · `21` NLA clips (`2.0 MB`) | `17,432` tris · `30` bones · `26` NLA clips (`3.8 MB`) |
-| **Concept Turnaround** | [`rex_baby_turnaround.png`](../assets/concept/rex_baby_turnaround.png) | [`ptero_mini_turnaround.png`](../assets/concept/ptero_mini_turnaround.png) |
+| Trait | Lagoon Teal Baby T-Rex (`rex_baby`) | Photorealistic Mini Pterodactyl (`ptero_mini`) | Sunset Terracotta Baby Triceratops (`trike_baby`) |
+| :--- | :--- | :--- | :--- |
+| **Art Direction** | Stylized Pixar / Nintendo-cute | Photorealistic wildlife miniature | Cozy Semi-Realistic handcrafted clay/leather |
+| **Color Palette** | Lagoon Teal (`#47B5A8`), pale-lemon belly, deep-teal stripes & head tuft, hazel-amber eyes | Weathered earth-olive & sandstone-cream, dusty keratin beak, terracotta-ochre crest, golden-amber eyes | Sunset Terracotta (`#C8643E`), buttercream belly, cinnamon-ochre frill spots, golden scalloped rim, ivory horns, dark-amber eyes |
+| **Locomotion** | Ground runner + parabolic couch/table hopper | 3D room flyer + ground waddler + hand/shelf/wall percher | Sturdy quadruped trotter + play-spar charger + couch/table hopper |
+| **Base Height / Span** | `0.40 m` tall (ground-standing) | `0.285 m` perched height · `0.687 m` wingspan | `0.339 m` tall to scalloped frill · `0.272 m` frill span |
+| **Bond Lv 1 → Lv 5 Scale** | `0.80×` (~32 cm) → `1.125×` (~45 cm) | `0.88×` (~25 cm / 60 cm span) → `1.12×` (~32 cm / 77 cm span) | `0.82×` (~28 cm) → `1.14×` (~39 cm) |
+| **Movement Speeds** | Walk `0.42 m/s` · Run `0.85 m/s` | Walk `0.34 m/s` · Run `0.72 m/s` · Flight `1.32 m/s` | Walk `0.38 m/s` · Run `0.80 m/s` |
+| **Flight Cruise Band** | Ground & hop surfaces (`0.16–0.82 m`) | `0.82–1.68 m` cruise · High Roosts `0.72–2.28 m` · Vertical Walls | Ground & hop surfaces (`0.16–0.82 m`) |
+| **Hand Perching / Spar** | No | Hand Perch (Left & Right palms + Shuttle + Screen Perch) | **Vertical Shield-Palm Play-Spar Boop** |
+| **Touch Zones** | `head`, `chin`, `belly` | `head`, `chin`, `belly`, **`crest`**, **`wing`** | `head`, `chin`, `belly`, **`frill`**, **`horns`** |
+| **Voice Pitch Multiplier** | `1.00×` (warm playful chirps & purrs) | `1.42×` (crisp avian trills, shrieks & preen warbles) | `0.86×` (cozy low calf-grunts & warm frill purr-rumbles) |
+| **Egg Appearance** | Classic warm speckled cream (`#FFFFFF` tint) | Warm ochre-sandstone tint (`#E6CFB2`), 4 taps to hatch | Warm terracotta-peach tint (`#F0C2A0`), 4 taps to hatch |
+| **3D Asset Specs** | `17,322` tris · `27` bones · `21` NLA clips (`2.0 MB`) | `17,432` tris · `30` bones · `26` NLA clips (`3.8 MB`) | `16,536` tris · `29` bones · `24` NLA clips |
+| **Concept Turnaround** | [`rex_baby_turnaround.png`](../assets/concept/rex_baby_turnaround.png) | [`ptero_mini_turnaround.png`](../assets/concept/ptero_mini_turnaround.png) | [`trike_baby_turnaround.png`](../assets/concept/trike_baby_turnaround.png) |
 
 ---
 
@@ -90,13 +90,43 @@ In addition to all shared interactions (petting, berries, firefly, tricks, weara
 
 ---
 
+## 3. Sunset Terracotta Baby Triceratops (`trike_baby`)
+
+*Cozy Semi-Realistic • Play-Spar & Melon Bowling*
+
+![Sunset Terracotta Baby Triceratops Turnaround](../assets/concept/trike_baby_turnaround.png)
+
+### Character & Visuals
+- **Silhouette:** Sturdy, chunky baby ceratopsian calf with a broad curved scalloped head frill ringed with golden-ivory epoccipital border knobs, three softly curved cream-ivory baby horns (two brow horns + one stubby nose horn), tiny cheek hornlets, smiling hooked keratin baby parrot beak, soulful glossy dark-amber eyes, buttercream belly, golden-tipped tail, and 4 padded quadruped feet with warm ivory toenails.
+- **Materials:** Seamless Voxel-Remeshed & Laplacian-Smoothed sculpt (`16,536` tris, `29` quadruped bones) with `1536×1536` Sunset Terracotta BaseColor, organic multi-angle pebbled leather Normal Map (`768²`), satin-matte Roughness (`512²`), and warm chestnut-amber eyes (`512²`).
+- **Wearables Fit:** Mounted wearables auto-scale (`0.86×` on `socket_hat` right between brow horns & frill; `1.12×` on `socket_neck` around its sturdy neck).
+
+### Scale Progression (Single Rig)
+| Bond Level | Title | Scale Multiplier | Frill-Top Height |
+| :---: | :--- | :---: | :---: |
+| **Lv 1** | Hatchling | `0.82×` | ~28 cm |
+| **Lv 2** | Curious Buddy | `0.91×` | ~31 cm |
+| **Lv 3** | Playful Pal | `1.00×` | ~34 cm |
+| **Lv 4** | Best Friend | `1.07×` | ~36.5 cm |
+| **Lv 5** | Living Room Legend | `1.14×` | ~39 cm |
+
+### Signature Quadruped & 4 Exclusive Baby Triceratops Traits
+In addition to all shared interactions (petting, berries, spicy pepper, fetch ball, firefly, couch hopping, tricks, wearables, cozy moods), `trike_baby` adds **3 dedicated Triceratops animations** (`spar_paw`, `spar_boop`, `frill_groom` — `24` NLA clips total!) plus **4 exclusive AR gimmicks**:
+
+1. **Palm Play-Spar Boop (`SPAR_PREP` → `SPAR_CHARGE` → `SPAR_BOOP`)** — Hold a flat vertical "shield palm" in front of it on Quest 3 (or tap **🛡️ Play-Spar** on Tablet/iOS, or `B` on Desktop) → it lowers its scalloped frill, scrapes its front right foot twice (`spar_paw`), mini-charges playfully, and gently **boops** your palm with a comic bouncy recoil hop, haptics & `+18 XP`!
+2. **Prehistoric Melon Bowling (`MELON_CHASE` → `MELON_NUDGE`)** — Spawn or roll the striped **Prehistoric Melon (`toy_melon`)** + a triangle of **3 Soft Prehistoric Bowling Blocks** → it trots behind the melon, aims toward the standing blocks, and nudges the melon rolling across your living room floor to scatter the blocks with wooden clatter SFX & Strike celebrations (`+14 / +20 / +28 XP`)!
+3. **Frill & Horn-Base Scratching (`GROOMING_PREEN` / `frill_groom`)** — Dedicated `frill` (scalloped rim) and `horns` (brow horn base) touch zones where it closes its eyes and leans blissfully into your hand with warm low purr-rumbles (`+5 XP` per `0.65 s` tick).
+4. **Crunchy Leafy Fern Treat (`toy_fern`)** — Herbivore favorite emerald frond bundle with crisp leafy crunch, green sparkles, extra hunger relief (`-0.45`), and `+16 XP`!
+
+---
+
 ## Switching Species & Roster Persistence
 
 - **How to Switch:**
-  - **Entry Menu:** Tap either species card before entering AR or Desktop Preview.
-  - **Meta Quest 3 AR:** Open the Palm-Up 3D Quick Ring → pinch (or dwell `380 ms`) on the **2-Eggs Species Switch** icon (works even while an unhatched egg is idle!).
-  - **Android Tablet AR:** Tap **🦖 T-Rex** or **🦅 Ptero** in the top-left bar.
-  - **Desktop Preview:** Click **Baby T-Rex** or **Mini Pterodactyl** in the top HUD bar.
+  - **Entry Menu:** Tap any of the 3 species cards before entering AR or Desktop Preview.
+  - **Meta Quest 3 AR:** Open the Palm-Up 3D Quick Ring → pinch (or dwell `380 ms`) on the **3-Eggs Species Switch** icon (cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops, even before hatching!).
+  - **Android Tablet / iOS AR:** Tap **🦖 T-Rex**, **🦅 Ptero**, or **🦕 Trike** in the top-left bar.
+  - **Desktop Preview:** Click **Baby T-Rex**, **Mini Pterodactyl**, or **Baby Triceratops** in the top HUD bar.
 - **Safe Atomic Loading:** `DinoActor.load()` finishes fetching the next `.glb` before disposing the current model, so a Wi-Fi hiccup never leaves you without a dino.
 - **Independent Progress:** Each species stores its own `hatched`, `bondXp`, `bondLevel`, `unlockedTricks`, `unlockedWearables`, `equippedHat`, and `equippedNeck` inside the v2 roster save (`ar_dino_pet.save.v1`, `schemaVersion: 2`).
 

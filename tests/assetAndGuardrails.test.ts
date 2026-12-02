@@ -115,6 +115,7 @@ const STANDARD_21_CLIPS = [
 ] as const;
 
 const FLYING_5_CLIPS = ['fly_flap', 'fly_glide', 'takeoff', 'land', 'hand_perch'] as const;
+const TRIKE_3_CLIPS = ['spar_paw', 'spar_boop', 'frill_groom'] as const;
 
 const MANDATORY_DINO_NODES = [
   'head',
@@ -159,14 +160,16 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       const requiredClips =
         config.locomotionMode === 'flying'
           ? [...STANDARD_21_CLIPS, ...FLYING_5_CLIPS]
-          : [...STANDARD_21_CLIPS];
+          : speciesId === 'trike_baby'
+            ? [...STANDARD_21_CLIPS, ...TRIKE_3_CLIPS]
+            : [...STANDARD_21_CLIPS];
       for (const clip of requiredClips) {
         expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
       }
     });
   }
 
-  it('toys.glb exports all 7 required interactive prop nodes', () => {
+  it('toys.glb exports all 9 required interactive prop nodes', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toys.glb'));
     const requiredToys = [
       'toy_berry',
@@ -174,6 +177,8 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'toy_pepper',
       'toy_fish',
       'toy_amber',
+      'toy_fern',
+      'toy_melon',
       'toy_ball',
       'toy_firefly',
     ];

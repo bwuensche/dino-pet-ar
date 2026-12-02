@@ -858,4 +858,152 @@ export class AudioEngine {
     thump.start(now);
     thump.stop(now + 0.09);
   }
+
+  /** Playful double foot-scrape & cozy calf-snort before Baby Triceratops play-spar charge! */
+  public playSparPawScrape(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const t = now + i * 0.24;
+      if (this.noiseBuffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(520 + i * 110, t);
+        bp.Q.value = 1.8;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        src.connect(bp).connect(g).connect(this.ctx.destination);
+        src.start(t);
+        src.stop(t + 0.15);
+      }
+      const grunt = this.ctx.createOscillator();
+      const gg = this.ctx.createGain();
+      grunt.type = 'triangle';
+      grunt.frequency.setValueAtTime(155 + i * 22, t + 0.02);
+      grunt.frequency.exponentialRampToValueAtTime(105, t + 0.13);
+      gg.gain.setValueAtTime(0.001, t + 0.02);
+      gg.gain.linearRampToValueAtTime(0.11, t + 0.045);
+      gg.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      grunt.connect(gg).connect(this.ctx.destination);
+      grunt.start(t + 0.02);
+      grunt.stop(t + 0.16);
+    }
+  }
+
+  /** Comedic soft palm-boop thump + delighted baby triceratops chirp! */
+  public playSparBoop(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bonk = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    bonk.type = 'sine';
+    bonk.frequency.setValueAtTime(240, now);
+    bonk.frequency.exponentialRampToValueAtTime(92, now + 0.11);
+    bg.gain.setValueAtTime(0.24, now);
+    bg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    bonk.connect(bg).connect(this.ctx.destination);
+    bonk.start(now);
+    bonk.stop(now + 0.14);
+
+    // Cute bouncy recoil boing overtone
+    const boing = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    boing.type = 'triangle';
+    boing.frequency.setValueAtTime(280, now + 0.06);
+    boing.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+    og.gain.setValueAtTime(0.001, now + 0.06);
+    og.gain.linearRampToValueAtTime(0.11, now + 0.085);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    boing.connect(og).connect(this.ctx.destination);
+    boing.start(now + 0.06);
+    boing.stop(now + 0.26);
+  }
+
+  /** Sturdy fruity thump when Baby Triceratops nudges the Prehistoric Melon rolling across the floor! */
+  public playMelonRollNudge(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(195, now);
+    osc.frequency.exponentialRampToValueAtTime(68, now + 0.14);
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  /** Wooden bowling block clatter + cheerful strike chord when Prehistoric Melon topples blocks! */
+  public playBowlingBlocksClatter(pinsKnocked: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const count = Math.max(1, Math.min(3, pinsKnocked));
+    for (let i = 0; i < count; i++) {
+      const t = now + i * 0.055;
+      const clack = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      clack.type = 'triangle';
+      clack.frequency.setValueAtTime(680 + i * 160, t);
+      clack.frequency.exponentialRampToValueAtTime(240 + i * 50, t + 0.07);
+      cg.gain.setValueAtTime(0.18, t);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      clack.connect(cg).connect(this.ctx.destination);
+      clack.start(t);
+      clack.stop(t + 0.1);
+    }
+    if (count >= 3) {
+      const strikeNotes = [523.25, 659.25, 783.99, 1046.5];
+      strikeNotes.forEach((f, idx) => {
+        if (!this.ctx) return;
+        const t = now + 0.12 + idx * 0.055;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.12, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.32);
+      });
+    }
+  }
+
+  /** Warm low bassy Triceratops purr-rumble when scratching its frill edge or horn bases! */
+  public playFrillPurrRumble(zone: 'frill' | 'horns'): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const carrier = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const outGain = this.ctx.createGain();
+
+    carrier.type = 'triangle';
+    const baseFreq = zone === 'horns' ? 148 : 122;
+    carrier.frequency.setValueAtTime(baseFreq, now);
+    carrier.frequency.exponentialRampToValueAtTime(baseFreq * 1.18, now + 0.24);
+    carrier.frequency.exponentialRampToValueAtTime(baseFreq * 0.94, now + 0.52);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(19, now);
+    lfoGain.gain.setValueAtTime(16, now);
+    lfo.connect(lfoGain).connect(carrier.frequency);
+
+    outGain.gain.setValueAtTime(0.001, now);
+    outGain.gain.linearRampToValueAtTime(0.13, now + 0.07);
+    outGain.gain.exponentialRampToValueAtTime(0.001, now + 0.54);
+
+    carrier.connect(outGain).connect(this.ctx.destination);
+    carrier.start(now);
+    lfo.start(now);
+    carrier.stop(now + 0.56);
+    lfo.stop(now + 0.56);
+  }
 }

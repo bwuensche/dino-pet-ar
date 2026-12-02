@@ -36,7 +36,7 @@ import { TabletArHud } from './ui/tabletArHud.ts';
 
 type HeldMode = 'pinch' | 'carry';
 type HeldItem = {
-  kind: 'berry' | 'biscuit' | 'pepper' | 'fish' | 'amber' | 'ball';
+  kind: 'berry' | 'biscuit' | 'pepper' | 'fish' | 'fern' | 'amber' | 'melon' | 'ball';
   side: HandSide;
   mode: HeldMode;
   heldElapsed: number;
@@ -211,6 +211,9 @@ async function bootstrap(): Promise<void> {
   toys.onAmberGlint = (pos) => {
     particles.burstSparkles(pos, [0xffd466, 0xf5a623, 0xffffff], 2);
   };
+  toys.onMelonBlockStrike = (pinsKnocked, pos) => {
+    brain.notifyMelonStrike(pinsKnocked, pos.x, pos.y, pos.z);
+  };
 
   // ---- Mode & Interaction State ----
   const cameraAr = new CameraArSession(container);
@@ -284,9 +287,18 @@ async function bootstrap(): Promise<void> {
       TREASURE_SWOOP: 'Spotted the glinting Amber Gem! Swooping in with talons outstretched!',
       TREASURE_RETURN: 'Carrying the shiny Amber Gem in its talons! Offer your hand to receive the gift!',
       GROOMING_PREEN:
-        snap.groomZone === 'wing'
-          ? 'Stretching its wings blissfully as you preen its wing shoulders!'
-          : 'Leaning its crest lovingly into your fingers with soft avian trills!',
+        snap.groomZone === 'frill'
+          ? 'Leaning its scalloped frill blissfully into your hand with cozy rumbles!'
+          : snap.groomZone === 'horns'
+            ? 'Pressing its tiny horns lovingly against your fingers for a scratch!'
+            : snap.groomZone === 'wing'
+              ? 'Stretching its wings blissfully as you preen its wing shoulders!'
+              : 'Leaning its crest lovingly into your fingers with soft avian trills!',
+      SPAR_PREP: 'Lowering its frill and scraping its foot — ready for a playful palm boop!',
+      SPAR_CHARGE: 'Here comes the adorable mini-charge!!',
+      SPAR_BOOP: 'BOOP!! Comic bouncy recoil & happy baby triceratops grin!',
+      MELON_CHASE: 'Trotting behind the Prehistoric Melon to line up a bowling strike!',
+      MELON_NUDGE: 'Nudging the Prehistoric Melon rolling straight into the blocks!',
       FLY_TO_ROOST: 'Soaring up to a high-altitude roost to survey the room!',
       HIGH_ROOSTED: `Perched high on the ${snap.roostLabel ?? 'shelf'}, surveying the room like a hawk!`,
       FLY_TO_WALL: 'Swooping toward the wall/window frame to hook its wing-wrist claws!',
@@ -303,17 +315,23 @@ async function bootstrap(): Promise<void> {
           ? 'Click anywhere in the room to toss a shimmering Fish high into the air for a mid-air catch!'
           : activeTool === 'amber'
             ? 'Click anywhere in the room to toss a glinting Amber Gem for talon-scavenger fetch!'
-            : activeTool === 'ball'
-              ? 'Click anywhere in the room to throw the Fetch Ball!'
-              : activeTool === 'pepper'
-                ? 'Click on the floor to toss a Spicy Volcano Pepper!'
-                : activeTool === 'berry' || activeTool === 'biscuit'
-                  ? `Click on the floor to toss a ${activeTool === 'berry' ? 'Prehistoric Berry' : 'Dino-Biscuit'}!`
-                  : cfg.canPerchOnHand
-                    ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber!'
-                    : snap.currentSurfaceId
-                      ? 'Perched up high! Click the floor to hop down, or pet & play up here!'
-                      : 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!';
+            : activeTool === 'fern'
+              ? 'Click on the floor to toss a Crunchy Leafy Fern — Baby Triceratops favorite!'
+              : activeTool === 'melon'
+                ? 'Click on the floor to roll a Prehistoric Melon & spawn 3 Soft Bowling Blocks!'
+                : activeTool === 'ball'
+                  ? 'Click anywhere in the room to throw the Fetch Ball!'
+                  : activeTool === 'pepper'
+                    ? 'Click on the floor to toss a Spicy Volcano Pepper!'
+                    : activeTool === 'berry' || activeTool === 'biscuit'
+                      ? `Click on the floor to toss a ${activeTool === 'berry' ? 'Prehistoric Berry' : 'Dino-Biscuit'}!`
+                      : cfg.canPerchOnHand
+                        ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber!'
+                        : brain.isTriceratops()
+                          ? 'B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon • Drag over frill or horns!'
+                          : snap.currentSurfaceId
+                            ? 'Perched up high! Click the floor to hop down, or pet & play up here!'
+                            : 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!';
 
     const surfaceTag = snap.isHandPerched
       ? ` • Perched on ${snap.perchedHandSide === 'left' ? 'Left' : 'Right'} Hand`
@@ -374,6 +392,7 @@ async function bootstrap(): Promise<void> {
       toys.clearThermal();
       toys.clearHoops();
       toys.hideTreasure();
+      toys.clearMelonBowling();
       heldItem = null;
       desktopRightHandOffered = false;
       desktopLeftHandOffered = false;
@@ -426,7 +445,11 @@ async function bootstrap(): Promise<void> {
       scratchPos.set(spawnX, spawnY + 0.28, spawnZ);
       particles.burstSparkles(
         scratchPos,
-        nextId === 'ptero_mini' ? [0xd69e2e, 0xc98b44, 0xffffff] : [0x45b7aa, 0xffe37d, 0xffffff],
+        nextId === 'ptero_mini'
+          ? [0xd69e2e, 0xc98b44, 0xffffff]
+          : nextId === 'trike_baby'
+            ? [0xd86e46, 0xf0c975, 0xffffff]
+            : [0x45b7aa, 0xffe37d, 0xffffff],
         24,
       );
       audio.playChirp(0.95);
@@ -472,6 +495,7 @@ async function bootstrap(): Promise<void> {
     toys.clearThermal();
     toys.clearHoops();
     toys.hideTreasure();
+    toys.clearMelonBowling();
     heldItem = null;
     desktopRightHandOffered = false;
     desktopLeftHandOffered = false;
@@ -558,11 +582,61 @@ async function bootstrap(): Promise<void> {
 
   const triggerDesktopGroom = (): void => {
     audio.unlock();
-    if (!brain.isFlyingSpecies() || !brain.isHatchedAndReady()) return;
-    const zone = groomToggleWing ? 'wing' : 'crest';
-    groomToggleWing = !groomToggleWing;
-    brain.triggerGroomPreen(zone);
+    if (!brain.isHatchedAndReady()) return;
+    if (brain.isFlyingSpecies()) {
+      const zone = groomToggleWing ? 'wing' : 'crest';
+      groomToggleWing = !groomToggleWing;
+      brain.triggerGroomPreen(zone);
+      updateHintForState();
+      return;
+    }
+    if (brain.isTriceratops()) {
+      const zone = groomToggleWing ? 'horns' : 'frill';
+      groomToggleWing = !groomToggleWing;
+      brain.triggerGroomPreen(zone);
+      updateHintForState();
+    }
+  };
+
+  const triggerPlaySparAction = (): void => {
+    audio.unlock();
+    if (!brain.isTriceratops() || !brain.isHatchedAndReady()) return;
+    dismissFetchBallIfActive();
+    toys.setFireflyActive(false);
+    // Position the virtual play-spar palm ~0.85m in front of the Triceratops toward the player!
+    const dx = playerHeadWorld.x - brain.x;
+    const dz = playerHeadWorld.z - brain.z;
+    const d = Math.hypot(dx, dz);
+    const nx = d > 0.05 ? dx / d : Math.sin(brain.yaw);
+    const nz = d > 0.05 ? dz / d : Math.cos(brain.yaw);
+    const sparDist = Math.min(0.95, Math.max(0.55, d * 0.65));
+    const tx = brain.x + nx * sparDist;
+    const tz = brain.z + nz * sparDist;
+    const ty = brain.y + 0.25;
+    if (brain.triggerPlaySpar(tx, ty, tz, 'right')) {
+      scratchPos.set(tx, ty, tz);
+      particles.burstSparkles(scratchPos, [0xf0c975, 0xd86e46, 0xffffff], 14);
+      updateHintForState();
+      if (tabletOverlayActive) updateTabletHint();
+    }
+  };
+
+  const spawnMelonBowlingAction = (): void => {
+    audio.unlock();
+    if (!brain.isTriceratops() || !brain.isHatchedAndReady()) return;
+    dismissFetchBallIfActive();
+    toys.setFireflyActive(false);
+    scratchPos.set(brain.x, brain.y, brain.z);
+    dinoActor.getForwardDirection(scratchDir);
+    toys.spawnMelonBowlingLane(scratchPos, scratchDir, roomWorld.playArea);
+    particles.burstSparkles(
+      scratchCarryPos.set(brain.x + scratchDir.x * 0.52, brain.y + 0.14, brain.z + scratchDir.z * 0.52),
+      [0x8ce076, 0xf0c975, 0xffffff],
+      14,
+    );
+    audio.playChirp(0.88);
     updateHintForState();
+    if (tabletOverlayActive) updateTabletHint();
   };
 
   const triggerDesktopHighRoost = (): void => {
@@ -821,6 +895,8 @@ async function bootstrap(): Promise<void> {
       brain.commandTakeoff(roomWorld.playArea);
       updateHintForState();
     },
+    onPlaySpar: () => triggerPlaySparAction(),
+    onSpawnMelonBowling: () => spawnMelonBowlingAction(),
     onEnterAr: async () => {
       await startArSession(false);
     },
@@ -998,6 +1074,10 @@ async function bootstrap(): Promise<void> {
       tabletHud.setHint('🐟 Flick up to toss a fish for a mid-air catch!');
     } else if (tool === 'amber') {
       tabletHud.setHint('💎 Flick up or tap floor to toss a shiny Amber Gem!');
+    } else if (tool === 'fern') {
+      tabletHud.setHint('🌿 Flick up or tap floor to toss a Crunchy Leafy Fern!');
+    } else if (tool === 'melon') {
+      tabletHud.setHint('🍈 Flick up or tap floor to roll a Melon & bowl blocks!');
     } else if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper') {
       tabletHud.setHint(
         tool === 'pepper'
@@ -1173,6 +1253,8 @@ async function bootstrap(): Promise<void> {
       brain.commandTakeoff(roomWorld.playArea);
       updateTabletHint();
     },
+    onPlaySpar: () => triggerPlaySparAction(),
+    onSpawnMelonBowling: () => spawnMelonBowlingAction(),
     onToggleNap: () => {
       audio.unlock();
       dismissFetchBallIfActive();
@@ -1304,6 +1386,14 @@ async function bootstrap(): Promise<void> {
       updateHintForState();
       return;
     }
+    if (e.key === 'b' || e.key === 'B') {
+      triggerPlaySparAction();
+      return;
+    }
+    if (e.key === 'n' || e.key === 'N') {
+      spawnMelonBowlingAction();
+      return;
+    }
     if (e.key === 'm' || e.key === 'M') {
       const next = !roomWorld.isDebugWireframeEnabled();
       roomWorld.setDebugWireframe(next);
@@ -1319,10 +1409,13 @@ async function bootstrap(): Promise<void> {
       '6': 'firefly',
       '7': 'fish',
       '8': 'amber',
+      '9': 'fern',
+      '0': 'melon',
     };
     const tool = keyMap[e.key];
     if (tool) {
       if ((tool === 'fish' || tool === 'amber') && !brain.isFlyingSpecies()) return;
+      if ((tool === 'fern' || tool === 'melon') && !brain.isTriceratops()) return;
       overlay.setActiveTool(tool);
       selectDesktopTool(tool);
     }
@@ -1488,11 +1581,38 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper') {
+    if (tool === 'melon') {
+      if (floorHits.length > 0) {
+        const pt = floorHits[0].point;
+        scratchPos.set(pt.x, nestPos.y + 0.08, pt.z);
+        scratchDir.set(pt.x - brain.x, 0, pt.z - brain.z);
+        if (scratchDir.lengthSq() < 0.04) scratchDir.set(Math.sin(brain.yaw), 0, Math.cos(brain.yaw));
+        scratchDir.normalize();
+        toys.spawnMelonBowlingLane(
+          scratchCarryPos.set(pt.x - scratchDir.x * 0.52, nestPos.y, pt.z - scratchDir.z * 0.52),
+          scratchDir,
+          roomWorld.playArea,
+        );
+        particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
+        audio.playChirp(0.88);
+        updateHintForState();
+      }
+      return;
+    }
+
+    if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper' || tool === 'fern') {
       if (floorHits.length > 0) {
         const pt = floorHits[0].point;
         toys.spawnTreatOnFloor(tool, pt.x, nestPos.y, pt.z);
-        particles.burstSparkles(pt, tool === 'pepper' ? [0xff5722, 0xffd166] : [0xffe37d, 0x62d9cb], 8);
+        particles.burstSparkles(
+          pt,
+          tool === 'pepper'
+            ? [0xff5722, 0xffd166]
+            : tool === 'fern'
+              ? [0x45b85a, 0x8ce06c, 0xffe37d]
+              : [0xffe37d, 0x62d9cb],
+          8,
+        );
         updateHintForState();
       }
       return;
@@ -1860,14 +1980,16 @@ async function bootstrap(): Promise<void> {
 
     const tool = tabletHud.getActiveTool();
 
-    // 3. Pokémon-GO-style Upward Flick Throws for Ball, Fish, Amber & Treats!
+    // 3. Pokémon-GO-style Upward Flick Throws for Ball, Fish, Amber, Melon & Treats!
     if (
       (tool === 'ball' ||
         tool === 'fish' ||
         tool === 'amber' ||
+        tool === 'melon' ||
         tool === 'berry' ||
         tool === 'biscuit' ||
-        tool === 'pepper') &&
+        tool === 'pepper' ||
+        tool === 'fern') &&
       isUpwardFlick(flickInput)
     ) {
       getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
@@ -1887,6 +2009,10 @@ async function bootstrap(): Promise<void> {
         toys.throwTreasure(scratchPos, scratchVel);
         particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 12);
         audio.playTreasureGlint();
+      } else if (tool === 'melon') {
+        toys.throwMelon(scratchPos, scratchVel, roomWorld.playArea);
+        particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 12);
+        audio.playMelonRollNudge();
       } else {
         toys.tossTreat(tool, scratchPos, scratchVel);
         particles.burstSparkles(
@@ -1895,7 +2021,9 @@ async function bootstrap(): Promise<void> {
             ? [0xa6f0ff, 0xe8fbff, 0x62d9cb]
             : tool === 'pepper'
               ? [0xff5722, 0xffd166]
-              : [0xffe37d, 0x62d9cb],
+              : tool === 'fern'
+                ? [0x45b85a, 0x8ce06c, 0xffe37d]
+                : [0xffe37d, 0x62d9cb],
           10,
         );
         audio.playChirp(0.85);
@@ -1942,11 +2070,36 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper') {
+    if (tool === 'melon') {
+      const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
+      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
+      scratchDir.set(pt.x - brain.x, 0, pt.z - brain.z);
+      if (scratchDir.lengthSq() < 0.04) scratchDir.set(Math.sin(brain.yaw), 0, Math.cos(brain.yaw));
+      scratchDir.normalize();
+      toys.spawnMelonBowlingLane(
+        scratchPos.set(pt.x - scratchDir.x * 0.52, nestPos.y, pt.z - scratchDir.z * 0.52),
+        scratchDir,
+        roomWorld.playArea,
+      );
+      particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
+      audio.playChirp(0.88);
+      updateTabletHint();
+      return;
+    }
+
+    if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper' || tool === 'fern') {
       const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
       roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
       toys.spawnTreatOnFloor(tool, pt.x, nestPos.y, pt.z);
-      particles.burstSparkles(pt, tool === 'pepper' ? [0xff5722, 0xffd166] : [0xffe37d, 0x62d9cb], 8);
+      particles.burstSparkles(
+        pt,
+        tool === 'pepper'
+          ? [0xff5722, 0xffd166]
+          : tool === 'fern'
+            ? [0x45b85a, 0x8ce06c, 0xffe37d]
+            : [0xffe37d, 0x62d9cb],
+        8,
+      );
       updateTabletHint();
       return;
     }
@@ -2106,6 +2259,10 @@ async function bootstrap(): Promise<void> {
       toys.holdTreasure(handPos);
       particles.burstSparkles(handPos, [0xffd466, 0xf5a623, 0xffffff], 10);
       audio.playTreasureGlint();
+    } else if (slot === 'melon') {
+      toys.setFireflyActive(false);
+      // Spawn Prehistoric Melon Bowling lane directly in front of the Triceratops!
+      spawnMelonBowlingAction();
     } else if (slot === 'ball') {
       toys.setFireflyActive(false);
       heldItem = { kind: 'ball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
@@ -2115,7 +2272,15 @@ async function bootstrap(): Promise<void> {
       toys.setFireflyActive(false);
       heldItem = { kind: slot, side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
       toys.holdTreat(slot, handPos);
-      particles.burstSparkles(handPos, slot === 'pepper' ? [0xff7043, 0xffd166] : [0xffe37d, 0x62d9cb], 8);
+      particles.burstSparkles(
+        handPos,
+        slot === 'pepper'
+          ? [0xff7043, 0xffd166]
+          : slot === 'fern'
+            ? [0x45b85a, 0x8ce06c, 0xffe37d]
+            : [0xffe37d, 0x62d9cb],
+        8,
+      );
     }
   };
 
@@ -2179,6 +2344,8 @@ async function bootstrap(): Promise<void> {
           } else if (heldItem.kind === 'amber') {
             toys.getTreasurePosition(scratchCarryPos);
             toys.throwTreasure(scratchCarryPos, scratchVel);
+          } else if (heldItem.kind === 'melon') {
+            toys.throwMelon(scratchCarryPos, scratchVel, roomWorld.playArea);
           } else {
             toys.getTreatPosition(scratchCarryPos);
             toys.tossTreat(heldItem.kind, scratchCarryPos, scratchVel);
@@ -2202,6 +2369,8 @@ async function bootstrap(): Promise<void> {
           toys.holdBall(scratchCarryPos, dt);
         } else if (heldItem.kind === 'amber') {
           toys.holdTreasure(scratchCarryPos, dt);
+        } else if (heldItem.kind === 'melon') {
+          toys.holdMelon(scratchCarryPos);
         } else {
           toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
         }
@@ -2240,6 +2409,8 @@ async function bootstrap(): Promise<void> {
           toys.holdBall(scratchCarryPos, dt);
         } else if (heldItem.kind === 'amber') {
           toys.holdTreasure(scratchCarryPos, dt);
+        } else if (heldItem.kind === 'melon') {
+          toys.holdMelon(scratchCarryPos);
         } else {
           toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
         }
@@ -2268,6 +2439,13 @@ async function bootstrap(): Promise<void> {
           scratchVel.y = Math.max(scratchVel.y, 0.82);
         }
         toys.throwTreasure(scratchCarryPos, scratchVel);
+        xrInput.pulseHaptics(heldItem.side, 0.45, 55);
+      } else if (heldItem.kind === 'melon') {
+        if (scratchVel.length() < 0.35) {
+          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.25);
+          scratchVel.y = Math.max(scratchVel.y, 0.45);
+        }
+        toys.throwMelon(scratchCarryPos, scratchVel, roomWorld.playArea);
         xrInput.pulseHaptics(heldItem.side, 0.45, 55);
       } else {
         if (scratchVel.length() < 0.35) {
@@ -2496,6 +2674,29 @@ async function bootstrap(): Promise<void> {
       brain.setHandPerchOffers(null, null);
       arRightPerchRing.visible = false;
       arLeftPerchRing.visible = false;
+    }
+
+    // 6B. Bare-Hand Vertical "Shield Palm" Play-Spar Offer for Baby Triceratops!
+    if (brain.isTriceratops() && !quickRing.isVisible() && !toys.isFireflyActive()) {
+      const sparHand =
+        rightHand.tracked && rightHand.sparOfferHeld
+          ? rightHand
+          : leftHand.tracked && leftHand.sparOfferHeld
+            ? leftHand
+            : null;
+      if (sparHand) {
+        brain.setSparOfferStimulus({
+          offered: true,
+          side: sparHand.side,
+          x: sparHand.palmPos.x,
+          y: sparHand.palmPos.y,
+          z: sparHand.palmPos.z,
+        });
+      } else {
+        brain.setSparOfferStimulus(null);
+      }
+    } else {
+      brain.setSparOfferStimulus(null);
     }
 
     // 7. Pinching toward floor, couch, high shelf, or vertical wall with empty hand beckons/roosts/wall-clings!
@@ -2730,13 +2931,14 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Sync toy, thermal, hoop & amber-treasure stimuli into pure-TS brain
+    // Sync toy, thermal, hoop, amber-treasure & Triceratops bowling melon stimuli into pure-TS brain
     brain.setTreatStimulus(toys.getTreatStimulus());
     brain.setThermalStimulus(toys.getThermalStimulus());
     brain.setHoopStimuli(toys.getHoopStimuli());
     brain.setTreasureStimulus(toys.getTreasureStimulus());
     brain.setBallStimulus(toys.getBallStimulus());
     brain.setFireflyStimulus(toys.getFireflyStimulus());
+    brain.setMelonStimulus(toys.getMelonStimulus());
 
     brain.update(dt, roomWorld.playArea, { x: playerHeadWorld.x, z: playerHeadWorld.z });
 
@@ -2812,11 +3014,55 @@ async function bootstrap(): Promise<void> {
         xrInput.pulseHaptics('right', 0.5, 75);
         persistActiveRoster();
       } else if (ev.type === 'groom_preen') {
-        audio.playAvianPreenTrill(ev.zone);
+        if (ev.zone === 'frill' || ev.zone === 'horns') {
+          audio.playFrillPurrRumble(ev.zone);
+        } else {
+          audio.playAvianPreenTrill(ev.zone);
+        }
         dinoActor.getHeadWorldPosition(scratchPos);
         scratchPos.y += 0.04;
-        particles.burstSparkles(scratchPos, [0xf4c97a, 0xffe49e, 0xffffff], 10);
+        particles.burstSparkles(
+          scratchPos,
+          ev.zone === 'frill' || ev.zone === 'horns'
+            ? [0xd86e46, 0xf0c975, 0xffffff]
+            : [0xf4c97a, 0xffe49e, 0xffffff],
+          10,
+        );
         particles.burstHearts(scratchPos, 4);
+        persistActiveRoster();
+      } else if (ev.type === 'spar_paw_scrape') {
+        audio.playSparPawScrape();
+        scratchPos.set(brain.x, brain.y + 0.04, brain.z);
+        particles.burstSparkles(scratchPos, [0xe6c391, 0xd86e46], 8);
+      } else if (ev.type === 'spar_boop_hit') {
+        audio.playSparBoop();
+        audio.playChirp(0.95);
+        xrInput.pulseHaptics(ev.side, 0.72, 95);
+        scratchPos.set(ev.x, ev.y, ev.z);
+        particles.burstSparkles(scratchPos, [0xf0c975, 0xd86e46, 0xffffff], 22);
+        particles.burstHearts(scratchPos, 5);
+        showBondToast('🛡️ BOOP! Play-Spar!', 1800);
+        persistActiveRoster();
+      } else if (ev.type === 'melon_nudge') {
+        toys.nudgeMelon(ev.dirX, ev.dirZ);
+        audio.playMelonRollNudge();
+        scratchPos.set(ev.x, ev.y + 0.06, ev.z);
+        particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 14);
+        persistActiveRoster();
+      } else if (ev.type === 'melon_strike') {
+        audio.playBowlingBlocksClatter(ev.pinsKnocked);
+        scratchPos.set(ev.x, ev.y + 0.1, ev.z);
+        particles.burstSparkles(
+          scratchPos,
+          ev.pinsKnocked >= 3 ? [0xffd84d, 0x8ce076, 0xd86e46, 0xffffff] : [0x8ce076, 0xf0c975],
+          ev.pinsKnocked >= 3 ? 28 : 16,
+        );
+        showBondToast(
+          ev.pinsKnocked >= 3
+            ? '🎳 STRIKE!! All 3 Blocks Down!'
+            : `🎳 Knocked ${ev.pinsKnocked} block${ev.pinsKnocked > 1 ? 's' : ''}!`,
+          2200,
+        );
         persistActiveRoster();
       } else if (ev.type === 'high_roost_land') {
         audio.playHighRoostLand();
@@ -2849,11 +3095,15 @@ async function bootstrap(): Promise<void> {
           heldItem = null;
         }
         if (!caughtFishMidAirThisFrame) {
-          audio.playChomp(ev.treat === 'biscuit');
+          audio.playChomp(ev.treat === 'biscuit' || ev.treat === 'fern');
           dinoActor.getMouthWorldPosition(scratchPos);
           particles.burstSparkles(
             scratchPos,
-            ev.treat === 'pepper' ? [0xff5722, 0xffd166] : [0xffe37d, 0x62d9cb, 0xff9ec4],
+            ev.treat === 'pepper'
+              ? [0xff5722, 0xffd166]
+              : ev.treat === 'fern'
+                ? [0x45b85a, 0x8ce06c, 0xffe37d]
+                : [0xffe37d, 0x62d9cb, 0xff9ec4],
             14,
           );
         }

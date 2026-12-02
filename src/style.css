@@ -141,6 +141,10 @@ canvas {
   background: linear-gradient(135deg, #b87a40 0%, #5a5944 60%, #d4b686 100%);
 }
 
+.species-swatch.trike {
+  background: linear-gradient(135deg, #d86e46 0%, #a84828 58%, #f0c975 100%);
+}
+
 .species-card-body {
   display: flex;
   flex-direction: column;
@@ -436,6 +440,10 @@ canvas {
   color: #ffffff;
   border-color: rgba(244, 238, 173, 0.65);
   box-shadow: 0 4px 14px rgba(55, 168, 156, 0.35);
+}
+
+.tool-btn.hidden {
+  display: none;
 }
 
 .tool-key {

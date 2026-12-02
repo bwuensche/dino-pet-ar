@@ -4,14 +4,24 @@ import type {
   BallStimulus,
   FireflyStimulus,
   HoopStimulus,
+  MelonStimulus,
   ThermalStimulus,
   TreasureStimulus,
   TreatStimulus,
   TreatType,
 } from '../core/petBrain.ts';
-import { isPointInBlockedGrid, type RoomPlayArea } from '../core/roomGraph.ts';
+import { clampToPlayArea, isPointInBlockedGrid, type RoomPlayArea } from '../core/roomGraph.ts';
 
-export type ToyIconKind = 'berry' | 'biscuit' | 'pepper' | 'fish' | 'amber' | 'ball' | 'firefly';
+export type ToyIconKind =
+  | 'berry'
+  | 'biscuit'
+  | 'pepper'
+  | 'fish'
+  | 'amber'
+  | 'fern'
+  | 'melon'
+  | 'ball'
+  | 'firefly';
 
 const NODE_BY_KIND: Record<ToyIconKind, string> = {
   berry: 'toy_berry',
@@ -19,6 +29,8 @@ const NODE_BY_KIND: Record<ToyIconKind, string> = {
   pepper: 'toy_pepper',
   fish: 'toy_fish',
   amber: 'toy_amber',
+  fern: 'toy_fern',
+  melon: 'toy_melon',
   ball: 'toy_ball',
   firefly: 'toy_firefly',
 };
@@ -30,6 +42,18 @@ const THERMAL_DURATION_SEC = 8.5;
 const THERMAL_RING_COUNT = 5;
 const MAX_SKY_HOOPS = 3;
 const SKY_HOOP_RADIUS = 0.34;
+const MAX_BOWLING_BLOCKS = 3;
+const MELON_RADIUS = 0.062;
+
+interface BowlingBlockSlot {
+  active: boolean;
+  knocked: boolean;
+  fadeTimer: number;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rotVel: THREE.Vector3;
+  mesh: THREE.Mesh;
+}
 
 interface SkyHoopSlot {
   id: number;
@@ -120,12 +144,25 @@ export class ToyManager {
   private amberVel = new THREE.Vector3();
   private amberGlintTimer = 0;
 
+  // Baby Triceratops Prehistoric Melon Bowling + 3 Soft Prehistoric Blocks (zero GC!)
+  private melonMesh: THREE.Object3D | null = null;
+  private melonActive = false;
+  private melonHeldByUser = false;
+  private melonPos = new THREE.Vector3();
+  private melonVel = new THREE.Vector3();
+  private melonIdleTimer = 0;
+  private readonly bowlingBlocks: BowlingBlockSlot[] = [];
+  private bowlingPendingKnocked = 0;
+  private bowlingStrikeBatchTimer = 0;
+  private readonly scratchBlockHitPos = new THREE.Vector3();
+
   // Callbacks
   public onBallBounce?: (intensity: number) => void;
   public onFireflyTrail?: (pos: THREE.Vector3) => void;
   public onFishTrail?: (pos: THREE.Vector3) => void;
   public onThermalMote?: (pos: THREE.Vector3) => void;
   public onAmberGlint?: (pos: THREE.Vector3) => void;
+  public onMelonBlockStrike?: (pinsKnocked: number, pos: THREE.Vector3) => void;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -200,6 +237,32 @@ export class ToyManager {
       this.thermalGroup.add(ring);
     }
     this.scene.add(this.thermalGroup);
+
+    // Build zero-GC pool of 3 Soft Prehistoric Wooden/Stone Bowling Blocks for Baby Triceratops!
+    const blockGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.145, 10);
+    const blockColors = [0xe8b96a, 0xd97a54, 0x89c47f];
+    for (let i = 0; i < MAX_BOWLING_BLOCKS; i++) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: blockColors[i % blockColors.length],
+        roughness: 0.56,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(blockGeo, mat);
+      mesh.name = `bowling_block_${i}`;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.bowlingBlocks.push({
+        active: false,
+        knocked: false,
+        fadeTimer: 0,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        rotVel: new THREE.Vector3(),
+        mesh,
+      });
+    }
   }
 
   public async load(url = 'assets/models/toys.glb'): Promise<void> {
@@ -213,7 +276,7 @@ export class ToyManager {
       }
     }
 
-    for (const t of ['berry', 'biscuit', 'pepper', 'fish'] as TreatType[]) {
+    for (const t of ['berry', 'biscuit', 'pepper', 'fish', 'fern'] as TreatType[]) {
       const proto = this.prototypes.get(t);
       if (proto) {
         const clone = proto.clone(true);
@@ -229,6 +292,14 @@ export class ToyManager {
         fallbackFish.visible = false;
         this.treatMeshes.set('fish', fallbackFish);
         this.treatGroup.add(fallbackFish);
+      } else if (t === 'fern') {
+        const fallbackFern = new THREE.Mesh(
+          new THREE.ConeGeometry(0.032, 0.085, 8),
+          new THREE.MeshStandardMaterial({ color: 0x45b85a, roughness: 0.45 }),
+        );
+        fallbackFern.visible = false;
+        this.treatMeshes.set('fern', fallbackFern);
+        this.treatGroup.add(fallbackFern);
       }
     }
 
@@ -264,6 +335,18 @@ export class ToyManager {
     }
     this.amberMesh.visible = false;
     this.scene.add(this.amberMesh);
+
+    const melonProto = this.prototypes.get('melon');
+    if (melonProto) {
+      this.melonMesh = melonProto.clone(true);
+    } else {
+      this.melonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(MELON_RADIUS, 16, 12),
+        new THREE.MeshStandardMaterial({ color: 0x388e4a, roughness: 0.36 }),
+      );
+    }
+    this.melonMesh.visible = false;
+    this.scene.add(this.melonMesh);
   }
 
   public cloneIcon(kind: ToyIconKind): THREE.Object3D {
@@ -756,6 +839,145 @@ export class ToyManager {
     return out.copy(this.fireflyPos);
   }
 
+  // ---- Baby Triceratops Prehistoric Melon Bowling & Soft Blocks ----
+  public holdMelon(worldPos: THREE.Vector3): void {
+    this.melonActive = true;
+    this.melonHeldByUser = true;
+    this.melonIdleTimer = 0;
+    this.melonPos.copy(worldPos);
+    this.melonVel.set(0, 0, 0);
+    if (this.melonMesh) {
+      this.melonMesh.visible = true;
+      this.melonMesh.position.copy(worldPos);
+    }
+  }
+
+  public throwMelon(origin: THREE.Vector3, velocity: THREE.Vector3, area: RoomPlayArea): void {
+    this.melonActive = true;
+    this.melonHeldByUser = false;
+    this.melonIdleTimer = 0;
+    this.melonPos.copy(origin);
+    this.melonVel.copy(velocity);
+    const speed = this.melonVel.length();
+    if (speed > 3.6) {
+      this.melonVel.multiplyScalar(3.6 / speed);
+    }
+    if (this.melonMesh) {
+      this.melonMesh.visible = true;
+      this.melonMesh.position.copy(origin);
+    }
+    // If no standing bowling blocks exist, set up a fresh triangle ~0.95m along the throw direction!
+    const hasStanding = this.bowlingBlocks.some((b) => b.active && !b.knocked);
+    if (!hasStanding) {
+      const hLen = Math.hypot(this.melonVel.x, this.melonVel.z);
+      const dx = hLen > 0.1 ? this.melonVel.x / hLen : 0;
+      const dz = hLen > 0.1 ? this.melonVel.z / hLen : -1;
+      const pinCenter = clampToPlayArea(area, origin.x + dx * 1.15, origin.z + dz * 1.15);
+      this.spawnBowlingBlocksAt(pinCenter.x, pinCenter.z, dx, dz, area.floorY);
+    }
+  }
+
+  public spawnMelonBowlingLane(dinoPos: THREE.Vector3, forwardDir: THREE.Vector3, area: RoomPlayArea): void {
+    const fLen = Math.hypot(forwardDir.x, forwardDir.z);
+    const dx = fLen > 0.05 ? forwardDir.x / fLen : 0;
+    const dz = fLen > 0.05 ? forwardDir.z / fLen : 1;
+
+    const melonPt = clampToPlayArea(area, dinoPos.x + dx * 0.52, dinoPos.z + dz * 0.52);
+    const pinsPt = clampToPlayArea(area, melonPt.x + dx * 0.92, melonPt.z + dz * 0.92);
+
+    this.melonActive = true;
+    this.melonHeldByUser = false;
+    this.melonIdleTimer = 0;
+    this.melonPos.set(melonPt.x, area.floorY + MELON_RADIUS, melonPt.z);
+    this.melonVel.set(0, 0, 0);
+    if (this.melonMesh) {
+      this.melonMesh.visible = true;
+      this.melonMesh.position.copy(this.melonPos);
+      this.melonMesh.rotation.set(0, 0, 0);
+    }
+    this.spawnBowlingBlocksAt(pinsPt.x, pinsPt.z, dx, dz, area.floorY);
+  }
+
+  private spawnBowlingBlocksAt(cx: number, cz: number, dirX: number, dirZ: number, floorY: number): void {
+    const rightX = -dirZ;
+    const rightZ = dirX;
+    // Neat 3-block bowling triangle (1 front pin + 2 back pins)
+    const offsets: Array<[number, number]> = [
+      [0, -0.09],
+      [-0.105, 0.09],
+      [0.105, 0.09],
+    ];
+    this.bowlingPendingKnocked = 0;
+    this.bowlingStrikeBatchTimer = 0;
+    for (let i = 0; i < this.bowlingBlocks.length; i++) {
+      const slot = this.bowlingBlocks[i];
+      const [ox, oz] = offsets[i];
+      slot.active = true;
+      slot.knocked = false;
+      slot.fadeTimer = 0;
+      slot.pos.set(cx + rightX * ox + dirX * oz, floorY + 0.0725, cz + rightZ * ox + dirZ * oz);
+      slot.vel.set(0, 0, 0);
+      slot.rotVel.set(0, 0, 0);
+      slot.mesh.position.copy(slot.pos);
+      slot.mesh.rotation.set(0, i * 0.4, 0);
+      slot.mesh.scale.setScalar(1);
+      (slot.mesh.material as THREE.MeshStandardMaterial).opacity = 1;
+      slot.mesh.visible = true;
+    }
+  }
+
+  public nudgeMelon(dirX: number, dirZ: number): void {
+    if (!this.melonActive || this.melonHeldByUser) return;
+    const len = Math.hypot(dirX, dirZ);
+    const nx = len > 1e-4 ? dirX / len : 0;
+    const nz = len > 1e-4 ? dirZ / len : 1;
+    this.melonVel.set(nx * 2.15, 0.28, nz * 2.15);
+    this.melonIdleTimer = 0;
+  }
+
+  public clearMelonBowling(): void {
+    this.melonActive = false;
+    this.melonHeldByUser = false;
+    this.melonVel.set(0, 0, 0);
+    if (this.melonMesh) this.melonMesh.visible = false;
+    this.bowlingPendingKnocked = 0;
+    this.bowlingStrikeBatchTimer = 0;
+    for (const slot of this.bowlingBlocks) {
+      slot.active = false;
+      slot.knocked = false;
+      slot.mesh.visible = false;
+    }
+  }
+
+  public isMelonActive(): boolean {
+    return this.melonActive;
+  }
+
+  public getMelonStimulus(): MelonStimulus | null {
+    if (!this.melonActive) return null;
+    let sumX = 0;
+    let sumZ = 0;
+    let standing = 0;
+    for (const slot of this.bowlingBlocks) {
+      if (slot.active && !slot.knocked) {
+        sumX += slot.pos.x;
+        sumZ += slot.pos.z;
+        standing += 1;
+      }
+    }
+    const speed = Math.hypot(this.melonVel.x, this.melonVel.z);
+    return {
+      active: true,
+      heldByUser: this.melonHeldByUser,
+      x: this.melonPos.x,
+      y: this.melonPos.y,
+      z: this.melonPos.z,
+      moving: speed > 0.22,
+      targetBlockX: standing > 0 ? sumX / standing : undefined,
+      targetBlockZ: standing > 0 ? sumZ / standing : undefined,
+    };
+  }
+
   public update(
     dt: number,
     area: RoomPlayArea,
@@ -951,6 +1173,109 @@ export class ToyManager {
       if (this.amberGlintTimer >= 0.42) {
         this.amberGlintTimer = 0;
         this.onAmberGlint?.(this.amberPos);
+      }
+    }
+
+    // 7. Update Baby Triceratops Prehistoric Bowling Melon & Soft Blocks!
+    if (this.melonActive && this.melonMesh && !this.melonHeldByUser) {
+      this.melonVel.y += GRAVITY * dt;
+      this.melonPos.addScaledVector(this.melonVel, dt);
+      const minY = area.floorY + MELON_RADIUS;
+      if (this.melonPos.y < minY) {
+        this.melonPos.y = minY;
+        const impact = Math.abs(this.melonVel.y);
+        if (impact > 0.35) {
+          this.melonVel.y = impact * 0.35;
+          this.onBallBounce?.(Math.min(0.8, impact / 3.5));
+        } else {
+          this.melonVel.y = 0;
+        }
+        // Cozy floor rolling friction
+        const rollDrag = Math.exp(-dt * 1.45);
+        this.melonVel.x *= rollDrag;
+        this.melonVel.z *= rollDrag;
+        if (Math.hypot(this.melonVel.x, this.melonVel.z) < 0.04) {
+          this.melonVel.x = 0;
+          this.melonVel.z = 0;
+        }
+      }
+      this.bounceAgainstRoomWalls(this.melonPos, this.melonVel, area, MELON_RADIUS, 0.58, true);
+      this.melonMesh.position.copy(this.melonPos);
+      // Roll visibly around horizontal axes perpendicular to velocity!
+      this.melonMesh.rotation.x += (this.melonVel.z * dt) / MELON_RADIUS;
+      this.melonMesh.rotation.z -= (this.melonVel.x * dt) / MELON_RADIUS;
+
+      // Collide rolling melon with standing Soft Bowling Blocks
+      const melonSpeed = Math.hypot(this.melonVel.x, this.melonVel.z);
+      if (melonSpeed > 0.18) {
+        for (const block of this.bowlingBlocks) {
+          if (!block.active || block.knocked) continue;
+          const dx = block.pos.x - this.melonPos.x;
+          const dz = block.pos.z - this.melonPos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < MELON_RADIUS + 0.068) {
+            block.knocked = true;
+            block.fadeTimer = 0;
+            const invD = 1 / Math.max(0.02, dist);
+            const pushSpeed = Math.max(1.1, melonSpeed * 0.95);
+            block.vel.set(
+              (dx * invD + this.melonVel.x * 0.25) * pushSpeed,
+              0.95 + Math.random() * 0.45,
+              (dz * invD + this.melonVel.z * 0.25) * pushSpeed,
+            );
+            block.rotVel.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9);
+            this.bowlingPendingKnocked += 1;
+            this.bowlingStrikeBatchTimer = 0.22;
+            this.scratchBlockHitPos.copy(block.pos);
+          }
+        }
+      }
+
+      // Gently auto-despawn resting melon if all blocks were cleared for > 5s
+      const anyStanding = this.bowlingBlocks.some((b) => b.active && !b.knocked);
+      if (!anyStanding && melonSpeed < 0.06) {
+        this.melonIdleTimer += dt;
+        if (this.melonIdleTimer > 5.0) {
+          this.clearMelonBowling();
+        }
+      } else {
+        this.melonIdleTimer = 0;
+      }
+    }
+
+    if (this.bowlingStrikeBatchTimer > 0) {
+      this.bowlingStrikeBatchTimer -= dt;
+      if (this.bowlingStrikeBatchTimer <= 0 && this.bowlingPendingKnocked > 0) {
+        const count = this.bowlingPendingKnocked;
+        this.bowlingPendingKnocked = 0;
+        this.onMelonBlockStrike?.(count, this.scratchBlockHitPos);
+      }
+    }
+
+    for (const block of this.bowlingBlocks) {
+      if (!block.active || !block.knocked) continue;
+      block.fadeTimer += dt;
+      block.vel.y += GRAVITY * dt;
+      block.pos.addScaledVector(block.vel, dt);
+      const minBlockY = area.floorY + 0.04;
+      if (block.pos.y < minBlockY) {
+        block.pos.y = minBlockY;
+        block.vel.y = Math.abs(block.vel.y) > 0.35 ? Math.abs(block.vel.y) * 0.35 : 0;
+        block.vel.x *= Math.exp(-dt * 4.0);
+        block.vel.z *= Math.exp(-dt * 4.0);
+        block.rotVel.multiplyScalar(Math.exp(-dt * 4.5));
+      }
+      block.mesh.position.copy(block.pos);
+      block.mesh.rotation.x += block.rotVel.x * dt;
+      block.mesh.rotation.y += block.rotVel.y * dt;
+      block.mesh.rotation.z += block.rotVel.z * dt;
+      if (block.fadeTimer > 2.6) {
+        const fade = Math.max(0, 1 - (block.fadeTimer - 2.6) / 0.8);
+        (block.mesh.material as THREE.MeshStandardMaterial).opacity = fade;
+        if (fade <= 0.01) {
+          block.active = false;
+          block.mesh.visible = false;
+        }
       }
     }
   }

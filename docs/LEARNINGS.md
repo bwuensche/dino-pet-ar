@@ -141,6 +141,12 @@
 - **Symptom:** Four subtle traps when bringing the shared web app to iPhone & iPad: (1) iPadOS 13+ Safari reports a `Macintosh` desktop UA (so UA-only checks miss iPads); (2) calling `DeviceOrientationEvent.requestPermission()` *after* `await getUserMedia()` loses iOS Safari's transient user gesture; (3) `roomWorld.reticle` has `matrixAutoUpdate = false` and `getReticlePosition()` checks `lastReticleValid`, so setting `reticle.position` directly fails to move/read the reticle in non-WebXR Camera AR; (4) on narrow `390px` iPhone portrait screens, placing `🎭 Fun` at the end of a scrolling `.tab-dock` pushes `🎭 Fun` offscreen until scrolled.
 - **Rule (Never Again):** Detect iPadOS via `Macintosh`/`MacIntel` + `maxTouchPoints > 1`, invoke `DeviceOrientationEvent.requestPermission()` synchronously *before* awaiting `getUserMedia()` (with `playsinline` + `muted` on the camera `<video>`), use `roomWorld.setManualReticlePosition()` for non-WebXR reticle placement, and keep `.tab-fun-btn` pinned with `position: sticky; right: 0;` + `100dvh` safe-area layout so `🎭 Fun` is always immediately accessible on iPhone portrait!
 
+### [2026-12-02] Quadruped `-Y` Axial Bones Need `align_up=(0, 0, -1)` + `.tool-btn.hidden` CSS Rule
+- **Area:** Blender 5.2 Rigging & Desktop HUD CSS (`trike_animations.py`, `build_trike_baby.py`, `style.css`)
+- **Symptom:** (1) On the quadruped `trike_baby` rig, setting `align_up=(0, 0, 1)` on `-Y`-facing axial bones (`hips`, `spine`, `chest`, `neck`, `head`) flipped local `+X` to world `-X`, causing `+rotX` in `spar_paw` to tilt the head UP toward the ceiling instead of bowing DOWN! (2) Toggling `.classList.toggle('hidden', ...)` on Desktop `.tool-btn` elements did not hide species-exclusive tools because `style.css` defined `.tab-tool-btn.hidden` and `.hud-btn.hidden` but omitted `.tool-btn.hidden { display: none; }`.
+- **Root Cause:** Same `-Y` bone roll sign flip as `jaw`/`eyelid_L/R` applies to any horizontal `-Y`-facing quadruped spine/neck/head chain; and `.tool-btn` had no `.hidden` utility rule in `style.css`.
+- **Rule (Never Again):** For ANY horizontal `-Y`-facing bone chain (`hips`..`head`, `jaw`, `eyelid_L/R`), use `align_up=(0, 0, -1)` AND assert both `jaw_open_z < jaw_rest_z - 0.02` and `head_bow_z < head_rest_z - 0.02` in `build_*.py`; and always verify species-filtered HUD buttons visually in Desktop Preview (keeping `.tool-btn.hidden { display: none; }` in `src/style.css`).
+
 ---
 
 ## Section 2: Pre-Seeded Preventive Watch-Outs *(Known Quest 3 WebXR & Blender Pitfalls)*

@@ -14,8 +14,9 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | :--- | :--- | :--- | :--- |
 | `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `2.0 MB` · `17,322` tris · `27` bones · `21` clips |
 | `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `3.8 MB` · `17,432` tris · `30` bones · `26` clips |
+| `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `16,536` tris · `29` bones · `24` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
-| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | `122 KB` · 7 interactive props |
+| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | **9** interactive props (incl. `toy_fern` & `toy_melon`) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | `135 KB` · 4 socket-mounted accessories |
 | `pnpm run assets:all` | Runs all 5 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 

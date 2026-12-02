@@ -21,6 +21,8 @@ export interface HandSnapshot {
   palmUpHeld: boolean;
   /** True when the player holds an open, relatively flat & steady hand up to invite a flying dino to land! */
   perchOfferHeld: boolean;
+  /** True when the player holds an open vertical "shield palm" out to invite Baby Triceratops Play-Spar! */
+  sparOfferHeld: boolean;
   /** One-frame impulse when an open palm sweeps briskly upward to conjure a Thermal Updraft! */
   updraftJustSwiped: boolean;
   menuButtonPressed: boolean;
@@ -39,6 +41,7 @@ class SideTracker {
   private velCount = 0;
   private palmUpTimer = 0;
   private perchOfferTimer = 0;
+  private sparOfferTimer = 0;
   private updraftCooldown = 0;
   private prevMenuBtn = false;
 
@@ -68,6 +71,7 @@ class SideTracker {
       speed: 0,
       palmUpHeld: false,
       perchOfferHeld: false,
+      sparOfferHeld: false,
       updraftJustSwiped: false,
       menuButtonPressed: false,
     };
@@ -217,6 +221,20 @@ class SideTracker {
       this.perchOfferTimer = Math.max(0, this.perchOfferTimer - dt * 2.4);
     }
     this.snapshot.perchOfferHeld = this.perchOfferTimer >= 0.3;
+
+    // Open vertical "shield palm" (palm normal mostly horizontal, not pinching, below headset) invites Triceratops Play-Spar!
+    const isVerticalShieldPose =
+      !this.snapshot.pinching &&
+      !isPalmUp &&
+      Math.abs(this.snapshot.palmNormal.y) < 0.48 &&
+      this.snapshot.palmPos.y < headWorld.y - 0.12 &&
+      this.snapshot.speed < 0.45;
+    if (isVerticalShieldPose) {
+      this.sparOfferTimer = Math.min(0.8, this.sparOfferTimer + dt);
+    } else {
+      this.sparOfferTimer = Math.max(0, this.sparOfferTimer - dt * 2.4);
+    }
+    this.snapshot.sparOfferHeld = this.sparOfferTimer >= 0.28;
   }
 
   public updateFromController(

@@ -18,10 +18,11 @@
     "check": "pnpm run lint && pnpm run format:check && pnpm test && pnpm run build",
     "assets:rex": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_rex_baby.py",
     "assets:ptero": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_ptero_mini.py",
+    "assets:trike": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_trike_baby.py",
     "assets:egg": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_egg_and_nest.py",
     "assets:toys": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_toys.py",
     "assets:wearables": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_wearables.py",
-    "assets:all": "pnpm run assets:rex && pnpm run assets:ptero && pnpm run assets:egg && pnpm run assets:toys && pnpm run assets:wearables"
+    "assets:all": "pnpm run assets:rex && pnpm run assets:ptero && pnpm run assets:trike && pnpm run assets:egg && pnpm run assets:toys && pnpm run assets:wearables"
   },
   "dependencies": {
     "three": "^0.170.0"

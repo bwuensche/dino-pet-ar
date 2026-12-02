@@ -11,7 +11,17 @@ import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/speci
 
 import type { HandPerchSide } from '../core/petBrain.ts';
 
-export type DesktopTool = 'hand' | 'berry' | 'biscuit' | 'pepper' | 'fish' | 'amber' | 'ball' | 'firefly';
+export type DesktopTool =
+  | 'hand'
+  | 'berry'
+  | 'biscuit'
+  | 'pepper'
+  | 'fish'
+  | 'amber'
+  | 'fern'
+  | 'melon'
+  | 'ball'
+  | 'firefly';
 
 export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;
@@ -30,6 +40,8 @@ export interface OverlayCallbacks {
   onHighRoost: () => void;
   onWallCling: () => void;
   onCommandTakeoff: () => void;
+  onPlaySpar: () => void;
+  onSpawnMelonBowling: () => void;
   onToggleRoomDebug: () => boolean;
   onToggleNap: () => void;
   onSelectTool: (tool: DesktopTool) => void;
@@ -48,6 +60,8 @@ const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
   { id: 'firefly', key: '6', label: 'Firefly' },
   { id: 'fish', key: '7', label: 'Toss Fish' },
   { id: 'amber', key: '8', label: 'Amber Gem' },
+  { id: 'fern', key: '9', label: 'Leafy Fern' },
+  { id: 'melon', key: '0', label: 'Melon Bowl' },
 ];
 
 export class EntryOverlay {
@@ -74,6 +88,8 @@ export class EntryOverlay {
   private readonly roostBtn: HTMLButtonElement;
   private readonly wallClingBtn: HTMLButtonElement;
   private readonly flyBtn: HTMLButtonElement;
+  private readonly sparBtn: HTMLButtonElement;
+  private readonly melonBtn: HTMLButtonElement;
   private readonly couchBtn: HTMLButtonElement;
   private readonly stateReadout: HTMLSpanElement;
   private readonly unlockStrip: HTMLDivElement;
@@ -91,7 +107,12 @@ export class EntryOverlay {
 
     const speciesCardsHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
-      const swatchClass = sid === 'ptero_mini' ? 'species-swatch ptero' : 'species-swatch rex';
+      const swatchClass =
+        sid === 'ptero_mini'
+          ? 'species-swatch ptero'
+          : sid === 'trike_baby'
+            ? 'species-swatch trike'
+            : 'species-swatch rex';
       return `
         <button class="species-card${sid === initialSpeciesId ? ' active' : ''}" data-species="${sid}" type="button">
           <span class="${swatchClass}"></span>
@@ -184,6 +205,8 @@ export class EntryOverlay {
           <button class="hud-btn hud-btn-flight hidden" id="hud-roost">High Roost (R)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-wall-cling">Wall Cling (W)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-fly">Fly (F)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-play-spar">Play-Spar (B)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-melon-bowl">Melon Bowl (N)</button>
           <button class="hud-btn" id="hud-couch">Hop Couch</button>
           <button class="hud-btn" id="hud-hop">Hop</button>
           <button class="hud-btn" id="hud-nap">Nap</button>
@@ -215,6 +238,8 @@ export class EntryOverlay {
     this.roostBtn = this.desktopHud.querySelector('#hud-roost') as HTMLButtonElement;
     this.wallClingBtn = this.desktopHud.querySelector('#hud-wall-cling') as HTMLButtonElement;
     this.flyBtn = this.desktopHud.querySelector('#hud-fly') as HTMLButtonElement;
+    this.sparBtn = this.desktopHud.querySelector('#hud-play-spar') as HTMLButtonElement;
+    this.melonBtn = this.desktopHud.querySelector('#hud-melon-bowl') as HTMLButtonElement;
     this.couchBtn = this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement;
     this.unlockStrip = this.desktopHud.querySelector('#unlock-strip') as HTMLDivElement;
 
@@ -351,6 +376,14 @@ export class EntryOverlay {
       callbacks.onCommandTakeoff();
     });
 
+    this.sparBtn.addEventListener('click', () => {
+      callbacks.onPlaySpar();
+    });
+
+    this.melonBtn.addEventListener('click', () => {
+      callbacks.onSpawnMelonBowling();
+    });
+
     this.couchBtn.addEventListener('click', () => {
       callbacks.onToggleCouchHop();
     });
@@ -399,22 +432,33 @@ export class EntryOverlay {
       btn.classList.toggle('active', sid === speciesId);
     }
     const isFlyer = cfg.locomotionMode === 'flying';
+    const isTrike = speciesId === 'trike_baby';
     this.rightPerchBtn.classList.toggle('hidden', !cfg.canPerchOnHand);
     this.leftPerchBtn.classList.toggle('hidden', !cfg.canPerchOnHand);
     this.clapBtn.classList.toggle('hidden', !isFlyer);
     this.thermalBtn.classList.toggle('hidden', !isFlyer);
     this.hoopsBtn.classList.toggle('hidden', !isFlyer);
-    this.groomBtn.classList.toggle('hidden', !isFlyer);
+    this.groomBtn.classList.toggle('hidden', !isFlyer && !isTrike);
+    this.groomBtn.textContent = isTrike ? 'Scratch Frill (P)' : 'Groom Crest (P)';
     this.roostBtn.classList.toggle('hidden', !isFlyer);
     this.wallClingBtn.classList.toggle('hidden', !isFlyer);
     this.flyBtn.classList.toggle('hidden', !isFlyer);
+    this.sparBtn.classList.toggle('hidden', !isTrike);
+    this.melonBtn.classList.toggle('hidden', !isTrike);
     this.couchBtn.textContent = isFlyer ? 'Perch Couch' : 'Hop Couch';
 
     const fishBtn = this.toolButtons.get('fish');
     if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
     const amberBtn = this.toolButtons.get('amber');
     if (amberBtn) amberBtn.classList.toggle('hidden', !isFlyer);
+    const fernBtn = this.toolButtons.get('fern');
+    if (fernBtn) fernBtn.classList.toggle('hidden', !isTrike);
+    const melonBtn = this.toolButtons.get('melon');
+    if (melonBtn) melonBtn.classList.toggle('hidden', !isTrike);
     if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
+      this.setActiveTool('hand');
+    }
+    if (!isTrike && (this.activeTool === 'fern' || this.activeTool === 'melon')) {
       this.setActiveTool('hand');
     }
   }
@@ -437,16 +481,21 @@ export class EntryOverlay {
     const tip = this.desktopHud.querySelector('#tool-tip');
     if (tip) {
       const isFlyer = getSpeciesConfig(this.activeSpeciesId).locomotionMode === 'flying';
+      const isTrike = this.activeSpeciesId === 'trike_baby';
       const tips: Record<DesktopTool, string> = {
         hand: isFlyer
           ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber'
-          : 'Drag over dino head to pet or belly to tickle • Click floor to call • Right-drag to orbit',
+          : isTrike
+            ? 'Drag over frill or horns to scratch! • B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon'
+            : 'Drag over dino head to pet or belly to tickle • Click floor to call • Right-drag to orbit',
         berry: 'Click anywhere on the floor to toss a sweet Prehistoric Berry!',
         biscuit: 'Click anywhere on the floor to toss a crunchy Dino-Biscuit!',
         pepper: 'Click anywhere on the floor to toss a Spicy Volcano Pepper (watch out for the sneeze!)',
         fish: 'Click anywhere in the room to toss a shimmering Fish high into the air for a mid-air swoop catch!',
         amber:
           'Click anywhere in the room to toss a glinting Amber Gem — watch it swoop with talons and gift it back!',
+        fern: 'Click anywhere on the floor to toss a Crunchy Leafy Fern — Baby Triceratops favorite!',
+        melon: 'Click anywhere on the floor to roll a Prehistoric Melon & spawn 3 Soft Bowling Blocks!',
         ball: 'Click anywhere in the room to throw the room-bouncing Fetch Ball!',
         firefly: 'Move your mouse across the floor to guide the glowing Firefly — watch your dino chase it!',
       };

@@ -147,7 +147,29 @@ All 7 traits below are exclusive to flying species (`ptero_mini`). See [CONTROLS
 
 ### #7 — Wing-Stretch & Crest-Display Grooming (`GROOMING_PREEN`)
 - **Touch Zones:** Two extra pterosaur-specific colliders on `DinoActor` — **`crest`** (behind the cranial crest) and **`wing`** (folded wing shoulders).
-- **Behavior:** Gently stroking either zone (on the floor, on a roost, or right on your perched hand/tablet screen!) blends in a procedural affectionate head-lean and graceful wing-shoulder stretch with soft avian preening trills (`playAvianPreenTrill`, **`+7 XP`** per `0.65 s` tick).
+- **Behavior:** Gently stroking either zone (on the floor, on a roost, or right on your perched hand/tablet screen!) blends in a procedural affectionate head-lean and graceful wing-shoulder stretch with soft avian preening trills (`playAvianPreenTrill`, **`+5 XP`** per `0.65 s` tick).
+
+---
+
+## 5B. Baby Triceratops-Exclusive AR Gimmicks (`4` Traits)
+
+All 4 traits below are exclusive to `trike_baby` (Sunset Terracotta Baby Triceratops):
+
+### #1 — Bare-Hand "Play-Spar" / Palm Boop (`SPAR_PREP` → `SPAR_CHARGE` → `SPAR_BOOP`)
+- **Trigger:** Hold an open vertical **"shield palm"** steady in front of the Baby Triceratops on Quest 3 (`sparOfferHeld`: `|palmNormal.y| < 0.48`, `speed < 0.45 m/s` for `0.28 s`), tap **🛡️ Play-Spar** in the Tablet/iOS Fun Drawer, or press `B` / click **Play-Spar (B)** on Desktop.
+- **Behavior:** Lowers its armored scalloped frill and scrapes its front right foot twice (`spar_paw`, `playSparPawScrape`), charges forward eagerly (`SPAR_CHARGE`), and gently **boops** your palm (`spar_boop`, `playSparBoop`) with a comic bouncy recoil hop, golden sparkles, haptic thump (`0.72` intensity), and **`+18 XP`** (`spar` category — matches `playful` Mood-Match `1.5×`!).
+
+### #2 — Prehistoric Melon Bowling (`MELON_CHASE` → `MELON_NUDGE`)
+- **Props:** Plump striped **Prehistoric Melon** (`toy_melon` in `toys.glb`, radius `6.2 cm`) + zero-GC pool of **3 Soft Prehistoric Bowling Blocks** arranged in a triangle on your floor.
+- **Behavior:** Baby Triceratops runs behind the melon, lines up a push vector aimed straight at the centroid of any standing Bowling Blocks, and head-nudges (`spar_boop` + `playMelonRollNudge`, **`+12 XP`**) the melon rolling across the floor! Knocking over 1 / 2 / 3 blocks scatters them with wooden clatter SFX (`playBowlingBlocksClatter`), strike confetti, a celebratory `Happy Hop`, and **`+14 / +20 / +28 XP`** (`bowling` category — matches `playful` Mood-Match `1.5×`!).
+
+### #3 — Frill & Horn-Base Scratching (`GROOMING_PREEN` / `frill_groom`)
+- **Touch Zones:** Two dedicated ceratopsian colliders on `DinoActor` — **`frill`** (wide scalloped frill rim) and **`horns`** (upper forehead & brow horn bases).
+- **Behavior:** Gently rubbing either zone plays the dedicated `frill_groom` clip with closed eyes, affectionate head-leaning, warm low Triceratops purr-rumbles (`playFrillPurrRumble`), terracotta-gold sparkles + hearts, and **`+5 XP`** per `0.65 s` tick.
+
+### #4 — Crunchy Leafy Fern Treat (`fern` / `toy_fern`)
+- **Prop:** Lush curling emerald **Prehistoric Fern Frond** (`toy_fern` in `toys.glb`).
+- **Behavior:** Baby Triceratops's favorite herbivore treat — crisp crunchy chomp SFX, emerald leaf sparkles, extra hunger relief (`-0.45` vs `-0.35`), and **`+16 XP`**!
 
 ---
 
@@ -155,11 +177,14 @@ All 7 traits below are exclusive to flying species (`ptero_mini`). See [CONTROLS
 
 | Action | Base Bond XP | Category / Notes |
 | :--- | :---: | :--- |
-| Hatch Egg (4th tap) | **+25 XP** | `hatch` (both species, bypasses modifiers) |
-| Daily Cozy Visit (new calendar day) | **+20 XP** | `visit` (both species, non-punishing, never resets) |
+| Hatch Egg (4th tap) | **+25 XP** | `hatch` (all species, bypasses modifiers) |
+| Melon Bowling Strike (1 / 2 / 3 Blocks) | **+14 / +20 / +28 XP** | `bowling` (`trike_baby`, plus `+12 XP` melon nudge) |
+| Daily Cozy Visit (new calendar day) | **+20 XP** | `visit` (all species, non-punishing, never resets) |
 | Mid-Air Fish Catch | **+20 XP** | `feed` (`ptero_mini`) |
+| Palm Play-Spar Boop | **+18 XP** | `spar` (`trike_baby`, `playful` Mood-Match!) |
 | Amber Gem Gift to Hand / Nest | **+20 / +16 XP** | `falconry` (`ptero_mini`) |
-| Fetch Ball Return Streak (1–3×) | **+16 to +24 XP** | `fetch` (both species, `+4 XP` per streak within `18 s`) |
+| Fetch Ball Return Streak (1–3×) | **+16 to +24 XP** | `fetch` (all species, `+4 XP` per streak within `18 s`) |
+| Crunchy Leafy Fern Treat | **+16 XP** | `feed` (`trike_baby` herbivore favorite, `-0.45` hunger) |
 | Sky Hoop Pass Combo | **+14 to +28 XP** | `flight` (`ptero_mini`, `14 + min(14, (combo - 1) × 3)`) |
 | Two-Hand Shuttle / Hand-Perch Landing | **+18 / +14 XP** | `falconry` (`ptero_mini`) |
 | Eat Treat (Berry / Biscuit / Pepper / Hand-Fed) | **+14 XP** | `feed` (both species) |
