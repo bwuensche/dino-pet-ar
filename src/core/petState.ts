@@ -1,6 +1,17 @@
 import { getSpeciesConfig, type SpeciesId } from './species.ts';
 
 export type PetMood = 'curious' | 'playful' | 'hungry' | 'sleepy' | 'affectionate';
+export type ThoughtBubbleKind =
+  | 'food_berry'
+  | 'food_fish'
+  | 'food_fern'
+  | 'play_ball'
+  | 'play_bubbles'
+  | 'play_melon'
+  | 'pet_heart'
+  | 'sleep_moon'
+  | 'curious_sparkle'
+  | 'buddy_hi';
 export type BondLevel = 1 | 2 | 3 | 4 | 5;
 export type TrickId =
   | 'curious_tilt'
@@ -410,6 +421,82 @@ export function getDominantMood(moods: MoodScores): PetMood {
   ];
   candidates.sort((a, b) => b[1] - a[1]);
   return candidates[0][0];
+}
+
+export function getMoodScore(moods: MoodScores, mood: PetMood): number {
+  switch (mood) {
+    case 'curious':
+      return moods.curiosity;
+    case 'playful':
+      return moods.playfulness;
+    case 'hungry':
+      return moods.hunger;
+    case 'sleepy':
+      return moods.sleepiness;
+    case 'affectionate':
+      return moods.affection;
+    default:
+      return moods.curiosity;
+  }
+}
+
+/**
+ * Maps a dino's dominant mood + species into a zero-text diegetic Thought Bubble icon
+ * so even young pre-readers immediately understand what their companion craves!
+ */
+export function getThoughtBubbleForMood(
+  mood: PetMood,
+  speciesId: SpeciesId,
+  preferBubblesForPlay = false,
+): ThoughtBubbleKind {
+  switch (mood) {
+    case 'hungry':
+      if (speciesId === 'ptero_mini') return 'food_fish';
+      if (speciesId === 'trike_baby') return 'food_fern';
+      return 'food_berry';
+    case 'playful':
+      if (preferBubblesForPlay || speciesId === 'ptero_mini') return 'play_bubbles';
+      if (speciesId === 'trike_baby') return 'play_melon';
+      return 'play_ball';
+    case 'affectionate':
+      return 'pet_heart';
+    case 'sleepy':
+      return 'sleep_moon';
+    case 'curious':
+    default:
+      return 'curious_sparkle';
+  }
+}
+
+export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: string): boolean {
+  switch (kind) {
+    case 'food_berry':
+    case 'food_fish':
+    case 'food_fern':
+      return category === 'feed';
+    case 'play_ball':
+    case 'play_bubbles':
+    case 'play_melon':
+      return (
+        category === 'fetch' ||
+        category === 'bubbles' ||
+        category === 'firefly' ||
+        category === 'trick' ||
+        category === 'flight' ||
+        category === 'spar' ||
+        category === 'bowling'
+      );
+    case 'pet_heart':
+      return category === 'pet';
+    case 'sleep_moon':
+      return category === 'rest' || category === 'pet';
+    case 'curious_sparkle':
+      return category === 'explore' || category === 'falconry' || category === 'firefly';
+    case 'buddy_hi':
+      return category === 'playdate';
+    default:
+      return false;
+  }
 }
 
 export function isReturningAfterBreak(profile: PetProfile, nowMs = Date.now()): boolean {

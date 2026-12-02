@@ -22,7 +22,8 @@ export type DesktopTool =
   | 'fern'
   | 'melon'
   | 'ball'
-  | 'firefly';
+  | 'firefly'
+  | 'bubbles';
 
 export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;
@@ -30,6 +31,8 @@ export interface OverlayCallbacks {
   onEnterTouchRoom: () => void;
   onEnterDesktop: () => void;
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
+  onTogglePlaydate: () => Promise<boolean>;
+  onTriggerPartyChorus: () => void;
   onShowcaseGreet: () => void;
   onResetEgg: () => void;
   onHappyHop: () => void;
@@ -60,6 +63,7 @@ const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
   { id: 'pepper', key: '4', label: 'Spicy Pepper' },
   { id: 'ball', key: '5', label: 'Fetch Ball' },
   { id: 'firefly', key: '6', label: 'Firefly' },
+  { id: 'bubbles', key: 'U', label: '🫧 Bubbles' },
   { id: 'fish', key: '7', label: 'Toss Fish' },
   { id: 'amber', key: '8', label: 'Amber Gem' },
   { id: 'fern', key: '9', label: 'Leafy Fern' },
@@ -107,6 +111,9 @@ export class EntryOverlay {
   private readonly sparBtn: HTMLButtonElement;
   private readonly melonBtn: HTMLButtonElement;
   private readonly couchBtn: HTMLButtonElement;
+  private readonly playdateEntryBtn: HTMLButtonElement;
+  private readonly playdateHudBtn: HTMLButtonElement;
+  private readonly partyHudBtn: HTMLButtonElement;
   private readonly stateReadout: HTMLSpanElement;
   private readonly unlockStrip: HTMLDivElement;
   private readonly entrySpeciesCards = new Map<SpeciesId, HTMLButtonElement>();
@@ -194,6 +201,11 @@ export class EntryOverlay {
           ${speciesCardsHtml}
         </div>
 
+        <button class="playdate-entry-btn" id="btn-entry-playdate" type="button">
+          <span class="playdate-emoji" aria-hidden="true">🐾</span>
+          <span class="playdate-text" id="entry-playdate-text">Playdate Mode: Off (Hatch 2+ eggs)</span>
+        </button>
+
         <div class="powers-panel" id="species-powers-panel">
           <div class="powers-label" id="species-powers-label">Signature Play</div>
           <div class="powers-grid" id="species-powers-grid"></div>
@@ -235,6 +247,7 @@ export class EntryOverlay {
     this.stageGreetBtn = this.backdrop.querySelector('#btn-stage-greet') as HTMLButtonElement;
     this.powersLabel = this.backdrop.querySelector('#species-powers-label') as HTMLDivElement;
     this.powersGrid = this.backdrop.querySelector('#species-powers-grid') as HTMLDivElement;
+    this.playdateEntryBtn = this.backdrop.querySelector('#btn-entry-playdate') as HTMLButtonElement;
 
     for (const sid of ALL_SPECIES_IDS) {
       const statusEl = this.backdrop.querySelector<HTMLSpanElement>(`[data-species-status="${sid}"]`);
@@ -273,6 +286,7 @@ export class EntryOverlay {
         <div class="hud-species-bar" id="hud-species-bar">
           <span class="hud-species-label">Active Dino:</span>
           ${hudSpeciesHtml}
+          <button class="species-pill playdate-pill" id="hud-playdate-btn" type="button">🐾 Playdate (V)</button>
         </div>
         <div class="unlock-strip hidden" id="unlock-strip">
           ${trickHtml}
@@ -302,6 +316,7 @@ export class EntryOverlay {
           <button class="hud-btn hud-btn-flight hidden" id="hud-fly">Fly (F)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-play-spar">Play-Spar (B)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-melon-bowl">Melon Bowl (N)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-party">🎉 Party Dance</button>
           <button class="hud-btn" id="hud-couch">Hop Couch</button>
           <button class="hud-btn" id="hud-hop">Hop</button>
           <button class="hud-btn" id="hud-nap">Nap</button>
@@ -336,6 +351,8 @@ export class EntryOverlay {
     this.sparBtn = this.desktopHud.querySelector('#hud-play-spar') as HTMLButtonElement;
     this.melonBtn = this.desktopHud.querySelector('#hud-melon-bowl') as HTMLButtonElement;
     this.couchBtn = this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement;
+    this.playdateHudBtn = this.desktopHud.querySelector('#hud-playdate-btn') as HTMLButtonElement;
+    this.partyHudBtn = this.desktopHud.querySelector('#hud-party') as HTMLButtonElement;
     this.unlockStrip = this.desktopHud.querySelector('#unlock-strip') as HTMLDivElement;
 
     const triggerSpeciesSelect = async (sid: SpeciesId): Promise<void> => {
@@ -515,6 +532,20 @@ export class EntryOverlay {
 
     this.couchBtn.addEventListener('click', () => {
       callbacks.onToggleCouchHop();
+    });
+
+    const handlePlaydateToggle = (): void => {
+      this.playdateEntryBtn.disabled = true;
+      this.playdateHudBtn.disabled = true;
+      void callbacks.onTogglePlaydate().finally(() => {
+        this.playdateEntryBtn.disabled = false;
+        this.playdateHudBtn.disabled = false;
+      });
+    };
+    this.playdateEntryBtn.addEventListener('click', handlePlaydateToggle);
+    this.playdateHudBtn.addEventListener('click', handlePlaydateToggle);
+    this.partyHudBtn.addEventListener('click', () => {
+      callbacks.onTriggerPartyChorus();
     });
 
     (this.desktopHud.querySelector('#hud-hop') as HTMLButtonElement).addEventListener('click', () => {
@@ -726,6 +757,8 @@ export class EntryOverlay {
         melon: 'Click anywhere on the floor to roll a Prehistoric Melon & spawn 3 Soft Bowling Blocks!',
         ball: 'Click anywhere in the room to throw the room-bouncing Fetch Ball!',
         firefly: 'Move your mouse across the floor to guide the glowing Firefly — watch your dino chase it!',
+        bubbles:
+          'Click or drag anywhere to blow floating rainbow Soap Bubbles! Click bubbles to pop them or watch your dinos jump & swoop!',
       };
       tip.textContent = tips[tool];
     }
@@ -822,6 +855,27 @@ export class EntryOverlay {
 
   public setRoomDebugLabel(enabled: boolean): void {
     this.debugBtn.textContent = enabled ? 'Room Mesh: On' : 'Room Mesh: Off';
+  }
+
+  public syncPlaydateState(active: boolean, hatchedCount: number): void {
+    const canPlaydate = hatchedCount >= 2;
+    this.playdateEntryBtn.classList.toggle('active', active);
+    this.playdateEntryBtn.classList.toggle('locked', !canPlaydate);
+    const entryText = this.playdateEntryBtn.querySelector('#entry-playdate-text');
+    if (entryText) {
+      entryText.textContent = !canPlaydate
+        ? `Playdate Mode (${hatchedCount}/3 hatched — hatch 2+ eggs!)`
+        : active
+          ? `Playdate Mode: ON (${hatchedCount} dinos together!)`
+          : `Playdate Mode: Off (${hatchedCount} dinos ready!)`;
+    }
+    this.playdateHudBtn.classList.toggle('active', active);
+    this.playdateHudBtn.textContent = active
+      ? `🐾 Playdate: On (${hatchedCount})`
+      : canPlaydate
+        ? '🐾 Playdate (V)'
+        : `🐾 Playdate (${hatchedCount}/3)`;
+    this.partyHudBtn.classList.toggle('hidden', !active);
   }
 
   public pulseBondBar(): void {

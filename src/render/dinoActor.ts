@@ -87,6 +87,11 @@ export class DinoActor {
   private readonly cheerHaloDuration = 0.72;
   private readonly cheerHaloMesh: THREE.Mesh;
   private readonly cheerHaloMat: THREE.MeshBasicMaterial;
+  private readonly focusRingMesh: THREE.Mesh;
+  private readonly focusRingMat: THREE.MeshBasicMaterial;
+  private focusRingTimer = 0;
+  private readonly focusRingDuration = 1.2;
+  private hiddenByRoster = false;
   private readonly unlockRevealGroup = new THREE.Group();
   private unlockRevealTimer = 0;
   private unlockRevealDuration = 3.0;
@@ -109,6 +114,21 @@ export class DinoActor {
     this.cheerHaloMesh.name = 'mood_cheer_halo_3d';
     this.cheerHaloMesh.visible = false;
     this.root.add(this.cheerHaloMesh);
+
+    const focusGeo = new THREE.RingGeometry(0.18, 0.23, 36);
+    focusGeo.rotateX(-Math.PI / 2);
+    this.focusRingMat = new THREE.MeshBasicMaterial({
+      color: 0x62d9cb,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.focusRingMesh = new THREE.Mesh(focusGeo, this.focusRingMat);
+    this.focusRingMesh.name = 'lead_dino_focus_ring_3d';
+    this.focusRingMesh.position.set(0, 0.008, 0);
+    this.focusRingMesh.visible = false;
+    this.root.add(this.focusRingMesh);
 
     this.unlockRevealGroup.name = 'bond_unlock_reveal_3d';
     this.unlockRevealGroup.visible = false;
@@ -280,6 +300,37 @@ export class DinoActor {
       this.wearablePrototypes.set(meta.id, node.clone(true));
     }
     this.mountWearablesFromPrototypes();
+  }
+
+  /** Shares already-loaded wearables.glb prototypes across Playdate Mode companions (zero extra fetches!). */
+  public shareWearablesFrom(other: DinoActor): void {
+    this.wearablePrototypes.clear();
+    for (const [id, proto] of other.wearablePrototypes.entries()) {
+      this.wearablePrototypes.set(id, proto);
+    }
+    this.mountWearablesFromPrototypes();
+  }
+
+  public hasWearablesLoaded(): boolean {
+    return this.wearablePrototypes.size > 0;
+  }
+
+  /** Briefly pulses a soft species-tinted floor halo (1.2s) when switching Lead Dino in Playdate Mode! */
+  public pulseLeadFocusHalo(accentHex: string): void {
+    this.focusRingMat.color.set(accentHex);
+    this.focusRingTimer = this.focusRingDuration;
+    this.focusRingMesh.visible = true;
+  }
+
+  public setHiddenByRoster(hidden: boolean): void {
+    this.hiddenByRoster = hidden;
+    if (hidden) {
+      this.root.visible = false;
+    }
+  }
+
+  public isLoadedForSpecies(speciesId: SpeciesId): boolean {
+    return this.modelRoot !== null && this.currentSpeciesId === speciesId;
   }
 
   private mountWearablesFromPrototypes(): void {
@@ -596,7 +647,7 @@ export class DinoActor {
   }
 
   public update(dt: number, snapshot: BrainSnapshot, playerHeadWorld: THREE.Vector3): void {
-    const isVisible = snapshot.state !== 'EGG_IDLE';
+    const isVisible = !this.hiddenByRoster && snapshot.state !== 'EGG_IDLE';
     this.root.visible = isVisible;
     if (!isVisible) return;
 
@@ -645,6 +696,17 @@ export class DinoActor {
     this.root.position.set(safeX, safeY + cheerLiftY, safeZ);
     this.root.rotation.set(safePitch, safeYaw, safeRoll + cheerRoll, 'YXZ');
     this.root.scale.set(baseScale * cheerScaleXZ, baseScale * cheerScaleY, baseScale * cheerScaleXZ);
+
+    if (this.focusRingTimer > 0) {
+      this.focusRingTimer = Math.max(0, this.focusRingTimer - dt);
+      const u = 1 - this.focusRingTimer / this.focusRingDuration;
+      const pulse = 0.92 + u * 0.22;
+      this.focusRingMesh.scale.set(pulse, 1, pulse);
+      this.focusRingMat.opacity = Math.sin(Math.min(1, u) * Math.PI) * 0.65;
+      this.focusRingMesh.visible = this.focusRingTimer > 0;
+    } else if (this.focusRingMesh.visible) {
+      this.focusRingMesh.visible = false;
+    }
 
     if (this.cheerHaloTimer > 0) {
       this.cheerHaloTimer = Math.max(0, this.cheerHaloTimer - dt);

@@ -26,7 +26,8 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 | **5** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
 | **6** | **Tricks Star** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
 | **7** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Bow Tie / Crown (and off) |
-| **8** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | Cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops (works even before hatching!) |
+| **8** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | Cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops → **Playdate (All Hatched)** (gold orbit ring when active!) |
+| **Center Hub** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | Quick-tap for a 5-bubble fountain right from your palm, or pinch-hold & wave as a magic **Bubble Wand**! |
 
 ### Holding, Hand-Feeding & Throwing (Smart Carry + Occlusion Grace)
 - **Pinch-Hold vs. Quick-Tap Carry:**
@@ -145,7 +146,9 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`R`** | Command **High Roost** (fly to wall shelf / high perch) | `ptero_mini` |
 | **`W`** | Command **Wall Cling** (fly & cling to wall / window frame) | `ptero_mini` |
 | **`F`** | Command **Take Off / Fly** (launches off floor or hand) | `ptero_mini` |
-| **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, high roosts & wall clings) | Both |
+| **`U`** | **`🫧 Bubbles`** tool (click/drag to blow shimmering Soap Bubbles; click bubbles to pop!) | All |
+| **`V`** | Toggle **🐾 Playdate Mode** (all hatched dinos roaming together!) | All (`2+` hatched) |
+| **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, high roosts & wall clings) | All |
 
 *(Additional HUD buttons: **Hop Couch / Perch Couch**, **Hop**, **Nap**, **Sound On/Off**, **Reset Egg**, **Menu**, plus top-bar Species Switcher and unlocked Tricks/Wearables strip.)*
 

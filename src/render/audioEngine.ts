@@ -9,10 +9,36 @@ export class AudioEngine {
   private muted = false;
   private voicePitch = 1.0;
   private isPterosaur = false;
+  private lastChirpTimeSec = -10;
 
   public setSpeciesVoice(pitchMultiplier: number, isPterosaur: boolean): void {
     this.voicePitch = Math.max(0.6, Math.min(2.2, pitchMultiplier));
     this.isPterosaur = isPterosaur;
+  }
+
+  /**
+   * Temporarily routes vocal pitch & timbre to a specific companion species during Playdate Mode
+   * so T-Rex (1.0x), Pterodactyl (1.42x), and Triceratops (0.86x) always sound like themselves!
+   */
+  public withSpeciesVoice(pitchMultiplier: number, isPterosaur: boolean, fn: () => void): void {
+    const prevPitch = this.voicePitch;
+    const prevPtero = this.isPterosaur;
+    this.setSpeciesVoice(pitchMultiplier, isPterosaur);
+    try {
+      fn();
+    } finally {
+      this.voicePitch = prevPitch;
+      this.isPterosaur = prevPtero;
+    }
+  }
+
+  /** Soft polyphony guard (~90 ms stagger) so simultaneous multi-dino chirps never clip. */
+  public canPlayBuddyChirp(): boolean {
+    if (!this.ctx) return true;
+    const now = this.ctx.currentTime;
+    if (now - this.lastChirpTimeSec < 0.09) return false;
+    this.lastChirpTimeSec = now;
+    return true;
   }
 
   private unlockedOnce = false;
@@ -1005,5 +1031,69 @@ export class AudioEngine {
     lfo.start(now);
     carrier.stop(now + 0.56);
     lfo.stop(now + 0.56);
+  }
+
+  /** Crisp, bubbly wet "bloop-pop!" note scaled by bubble size and ascending combo streak! */
+  public playBubblePop(sizeTier: 'small' | 'medium' | 'giant' = 'medium', streak = 1): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const baseFreq = sizeTier === 'giant' ? 320 : sizeTier === 'small' ? 560 : 440;
+    const streakBoost = Math.pow(1.12, Math.max(0, Math.min(5, streak - 1)));
+    const f0 = baseFreq * streakBoost;
+
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f0 * 0.72, now);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 1.95, now + 0.065);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.18, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  /** Soft airy shimmer when blowing a fresh fountain of rainbow soap bubbles! */
+  public playBubbleBlow(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.045;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.15, t + 0.08);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.07, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.12);
+    });
+  }
+
+  /** Warm celebratory chime when the player fulfills a dino's diegetic Thought Bubble! */
+  public playThoughtFulfilledChime(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 880, 1174.66];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.09, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
   }
 }

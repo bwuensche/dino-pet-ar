@@ -147,6 +147,11 @@
 - **Root Cause:** Same `-Y` bone roll sign flip as `jaw`/`eyelid_L/R` applies to any horizontal `-Y`-facing quadruped spine/neck/head chain; and `.tool-btn` had no `.hidden` utility rule in `style.css`.
 - **Rule (Never Again):** For ANY horizontal `-Y`-facing bone chain (`hips`..`head`, `jaw`, `eyelid_L/R`), use `align_up=(0, 0, -1)` AND assert both `jaw_open_z < jaw_rest_z - 0.02` and `head_bow_z < head_rest_z - 0.02` in `build_*.py`; and always verify species-filtered HUD buttons visually in Desktop Preview (keeping `.tool-btn.hidden { display: none; }` in `src/style.css`).
 
+### [2026-12-02] Quest 3 Stereo Soap Bubbles Must Avoid `transmission` & Multi-Dino Audio Needs Per-Call Voice Routing
+- **Area:** Three.js / Quest 3 Stereo Performance / Multi-Dino Playdate (`bubbleRenderer.ts`, `audioEngine.ts`, `dinoActor.ts`)
+- **Symptom:** (1) Rendering translucent soap bubbles with `MeshPhysicalMaterial({ transmission > 0 })` triggers an extra full-resolution scene transmission render pass in Three.js, slashing Meta Quest 3 stereo FPS. (2) Running 2–3 hatched species simultaneously in Playdate Mode while mutating a single global `AudioEngine.voicePitch` makes non-lead dinos sound like the lead species and causes overlapping chirps to clip; loading `wearables.glb` independently per `DinoActor` also wastes bandwidth & GPU memory.
+- **Rule (Never Again):** Render shimmering AR bubbles in a single `THREE.InstancedMesh` using a lightweight custom Fresnel `ShaderMaterial` (`transparent: true, depthWrite: false`, zero transmission pass); wrap multi-companion event audio in `audio.withSpeciesVoice(pitch, isPtero, fn)` with a `90 ms` polyphony stagger (`canPlayBuddyChirp()`); and share loaded `wearables.glb` prototypes across Playdate `DinoActor` instances via `shareWearablesFrom()`.
+
 ---
 
 ## Section 2: Pre-Seeded Preventive Watch-Outs *(Known Quest 3 WebXR & Blender Pitfalls)*

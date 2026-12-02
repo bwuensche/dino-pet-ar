@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ToyManager } from '../render/toys.ts';
 import type { DinoActor } from '../render/dinoActor.ts';
+import { BubbleRenderer } from '../render/bubbleRenderer.ts';
 import type { SpeciesId } from '../core/species.ts';
 
 export type QuickRingAction =
@@ -14,6 +15,7 @@ export type QuickRingAction =
   | 'amber'
   | 'ball'
   | 'firefly'
+  | 'bubbles'
   | 'trick'
   | 'wearable'
   | 'species';
@@ -62,6 +64,7 @@ export class QuickRing3D {
   private hoveredKind: QuickRingAction | null = null;
   private readonly bondHubBeads: THREE.Mesh[] = [];
   private lastBondHubKey = '';
+  private speciesOrbitMat: THREE.MeshBasicMaterial | null = null;
 
   constructor(scene: THREE.Scene, toys: ToyManager, dinoActor?: DinoActor) {
     this.root.name = 'palm_quick_ring_3d';
@@ -182,10 +185,13 @@ export class QuickRing3D {
           new THREE.MeshStandardMaterial({ color: 0xd96e46, roughness: 0.36 }),
         );
         trikeEgg.position.set(0, 0.009, -0.005);
-        const swapOrbit = new THREE.Mesh(
-          new THREE.TorusGeometry(0.02, 0.0018, 6, 24),
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 }),
-        );
+        const swapOrbitMat = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.72,
+        });
+        this.speciesOrbitMat = swapOrbitMat;
+        const swapOrbit = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0018, 6, 24), swapOrbitMat);
         swapOrbit.rotation.x = Math.PI * 0.35;
         switcher.add(rexEgg, pteroEgg, trikeEgg, swapOrbit);
         icon = switcher;
@@ -200,6 +206,8 @@ export class QuickRing3D {
         icon.scale.setScalar(0.65);
       } else if (kind === 'hoop') {
         icon = this.hoopIcon;
+      } else if (kind === 'bubbles') {
+        icon = BubbleRenderer.createQuickRingBubbleClusterIcon();
       } else {
         icon = toys.cloneIcon(kind);
         icon.scale.setScalar(0.64);
@@ -216,7 +224,36 @@ export class QuickRing3D {
       });
     });
 
+    // Center Hub Slot: Iridescent Floating Soap Bubble Cluster (11.4 cm clear of all 8 outer slots!)
+    const bubbleGroup = new THREE.Group();
+    bubbleGroup.position.set(0, 0.02, 0);
+    const bubbleHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.024, 12, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0x9bf6ff,
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false,
+      }),
+    );
+    const bubbleIcon = BubbleRenderer.createQuickRingBubbleClusterIcon();
+    bubbleGroup.add(bubbleHalo, bubbleIcon);
+    this.root.add(bubbleGroup);
+    this.slots.push({
+      kind: 'bubbles',
+      group: bubbleGroup,
+      halo: bubbleHalo,
+      icon: bubbleIcon,
+      baseLocalPos: new THREE.Vector3(0, 0.02, 0),
+    });
+
     scene.add(this.root);
+  }
+
+  public setPlaydateActive(active: boolean): void {
+    if (!this.speciesOrbitMat) return;
+    this.speciesOrbitMat.color.setHex(active ? 0xffd84d : 0xffffff);
+    this.speciesOrbitMat.opacity = active ? 0.96 : 0.72;
   }
 
   /**

@@ -111,6 +111,23 @@ Wearables live in `public/assets/models/wearables.glb` and mount onto **upright 
 - **Couch & Table Hopping:** Horizontal furniture surfaces `0.16–0.82 m` high and `≥ 0.25 m²` register as `HopSurface`s. `rex_baby` pathfinds to a perimeter launch point, plays `jump_up` along a parabolic arc (`+12 XP`), explores the couch top, and hops cleanly down (`jump_down`).
 - **Tricks:** Trigger any unlocked trick from the Quick Ring, Tablet Fun Drawer, or Desktop HUD (`+15 XP`). Tapping the dino directly triggers an excited `HAPPY_HOP` (`+10 XP`).
 
+### 4.6 Floating Soap Bubbles Toy (`BubbleSim` + `BUBBLE_CHASE` / `BUBBLE_POP`)
+- **Zero-GC Rainbow Bubble Pool:** Blows up to `16` simultaneous iridescent floating soap bubbles across 3 cozy size tiers (`small 3.8 cm`, `medium 5.4 cm`, `giant 7.5 cm`) with buoyant drift, sinusoidal sway, and direct player fingertip/tap popping (`playBubblePop`).
+- **Species-Specific Reactions:**
+  - `rex_baby` chases reachable low bubbles (`≤ 0.78 m`) and leaps up (`pounce`) to snap them!
+  - `ptero_mini` takes wing and swoops through high ceiling bubbles (`0.45–2.25 m`) in mid-air combos!
+  - `trike_baby` trots after low & giant bubbles (`≤ 0.64 m`) and gently **nose-horn boops** (`spar_boop`) them!
+- **Bond XP:** Base **`+8 XP`** (`bubbles` category — matches **`playful`** Mood-Match `1.5×` & triggers Variety Spark `+35%`) scaling up to **`+14 XP`** on rapid Bubble Streaks!
+
+### 4.7 Diegetic Zero-Text Thought Bubbles (`ThoughtBubble3D`)
+- While calm (`IDLE`, `WANDER`, `APPROACH_PLAYER`, `HIGH_ROOSTED`, `HAND_PERCHED`), dinos with a strong dominant mood (`≥ 0.56`) gently pulse a floating zero-text cartoon cloud (`4.2 s` on / `12–18 s` quiet) showing a crisp species-aware icon (`🫐`/`🐟`/`🌿` hungry, `⚾`/`🫧`/`🍈` playful, `💛` affectionate, `🌙` sleepy, `✨` curious, `🐾` buddy greeting).
+- Answering a dino's Thought Bubble triggers a celebratory **"Mood-Match Pop!"** burst of golden hearts, sparkles, and chimes.
+
+### 4.8 Multi-Dino Playdate Mode (`displayMode: 'all'` + `PlaydateDirector`)
+- Once **2 or more** species are hatched, toggling **🐾 Playdate Mode** lets all hatched dinos roam your living room together around the shared **Cozy Floor Nest** (unhatched species still hatch one-by-one when selected).
+- **Lead Dino Focus:** Petting, tapping, or switching to any hatched dino smoothly focuses it as your Lead Dino (pulsing a brief 1.2 s species-tinted floor ring), while shared toys attract everyone and species-exclusive gestures (Hand Perch, Thermal, Shield-Palm Play-Spar, Melon Bowling) auto-route to the matching species automatically.
+- **5 Buddy Chemistry Moments:** Soft personal-space separation (`0.44 m`), **Friendly Greetings / Nose-Boops** (`BUDDY_GREET`, `+6 XP`), **Playful Zoomie Tag** (`BUDDY_PLAY`), **Staggered 3-Voice Group Chorus** (`🎉 Party Dance` / `Tiny Rawr` across `1.0×`, `1.42×`, `0.86×` voice pitches), **Amber Buddy Gifting**, and **Cozy Cuddle-Pile Naps** around the nest.
+
 ---
 
 ## 5. Mini Pterodactyl-Exclusive Aerial & Falconry Gimmicks (`7` Traits)

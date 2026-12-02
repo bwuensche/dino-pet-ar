@@ -11,6 +11,8 @@ import type { DesktopTool } from './entryOverlay.ts';
 
 export interface TabletArHudCallbacks {
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
+  onTogglePlaydate: () => Promise<boolean>;
+  onTriggerPartyChorus: () => void;
   onSelectTool: (tool: DesktopTool) => void;
   onTriggerTrick: (trickId: TrickId) => void;
   onToggleWearable: (wearableId: WearableId) => void;
@@ -47,6 +49,7 @@ const TABLET_TOOLS: ToolDef[] = [
   { id: 'pepper', emoji: '🌶️', label: 'Spicy' },
   { id: 'ball', emoji: '⚾', label: 'Ball' },
   { id: 'firefly', emoji: '✨', label: 'Firefly' },
+  { id: 'bubbles', emoji: '🫧', label: 'Bubbles' },
   { id: 'fish', emoji: '🐟', label: 'Fish', flyerOnly: true },
   { id: 'amber', emoji: '💎', label: 'Amber', flyerOnly: true },
   { id: 'fern', emoji: '🌿', label: 'Fern', trikeOnly: true },
@@ -102,6 +105,8 @@ export class TabletArHud {
   private readonly perchBtn: HTMLButtonElement;
   private readonly scanBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
+  private readonly playdateBtn: HTMLButtonElement;
+  private readonly partyBtn: HTMLButtonElement;
   private readonly bondBadge: HTMLSpanElement;
   private readonly bondBadgeLabel: HTMLSpanElement;
   private readonly bondBarFill: HTMLDivElement;
@@ -125,6 +130,7 @@ export class TabletArHud {
   private lastReticleLocked: boolean | null = null;
   private lastHintText = '';
   private lastUnlocksKey = '';
+  private lastPlaydateKey = '';
 
   constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: TabletArHudCallbacks) {
     this.activeSpeciesId = initialSpeciesId;
@@ -166,7 +172,13 @@ export class TabletArHud {
     this.hudRoot.innerHTML = `
       <div class="tab-top-bar">
         <div class="tab-top-left">
-          <div class="tab-species-group">${speciesHtml}</div>
+          <div class="tab-species-group">
+            ${speciesHtml}
+            <button type="button" class="tab-species-btn tab-playdate-btn" id="tab-playdate-btn" aria-label="Playdate Mode">
+              <span class="tab-emoji">🐾</span>
+              <span class="tab-label">All</span>
+            </button>
+          </div>
           <span class="tab-bond-badge" id="tab-bond-badge">
             <span class="tab-bond-label" id="tab-bond-label">★ Lv 1</span>
             <span class="tab-bond-bar"><span class="tab-bond-bar-fill" id="tab-bond-bar-fill"></span></span>
@@ -213,6 +225,7 @@ export class TabletArHud {
           <div class="tab-drawer-section">
             <div class="tab-drawer-title">🎭 Tricks &amp; Play</div>
             <div class="tab-drawer-grid">
+              <button type="button" class="tab-chip-btn tab-chip-flight hidden" id="tab-act-party"><span>🎉</span><span>Party Dance</span></button>
               <button type="button" class="tab-chip-btn" id="tab-act-hop"><span>🦘</span><span>Happy Hop</span></button>
               <button type="button" class="tab-chip-btn" id="tab-act-nap"><span>😴</span><span>Cozy Nap</span></button>
               ${tricksHtml}
@@ -257,6 +270,8 @@ export class TabletArHud {
     this.muteBtn = this.hudRoot.querySelector('#tab-mute') as HTMLButtonElement;
     this.moveNestBtn = this.hudRoot.querySelector('#tab-move-nest') as HTMLButtonElement;
     this.perchBtn = this.hudRoot.querySelector('#tab-act-perch') as HTMLButtonElement;
+    this.playdateBtn = this.hudRoot.querySelector('#tab-playdate-btn') as HTMLButtonElement;
+    this.partyBtn = this.hudRoot.querySelector('#tab-act-party') as HTMLButtonElement;
     this.scanBtn = this.hudRoot.querySelector('#tab-act-scan') as HTMLButtonElement;
     this.resetBtn = this.hudRoot.querySelector('#tab-act-reset') as HTMLButtonElement;
     this.bondBadge = this.hudRoot.querySelector('#tab-bond-badge') as HTMLSpanElement;
@@ -329,6 +344,18 @@ export class TabletArHud {
 
     this.funToggleBtn.addEventListener('click', () => {
       this.setDrawerOpen(!this.drawerOpen);
+    });
+
+    this.playdateBtn.addEventListener('click', () => {
+      this.playdateBtn.disabled = true;
+      void callbacks.onTogglePlaydate().finally(() => {
+        this.playdateBtn.disabled = false;
+      });
+    });
+
+    this.partyBtn.addEventListener('click', () => {
+      callbacks.onTriggerPartyChorus();
+      this.setDrawerOpen(false);
     });
 
     this.dockToggleBtn.addEventListener('click', () => {
@@ -522,6 +549,15 @@ export class TabletArHud {
     this.scanBtn.innerHTML = enabled
       ? '<span>🔍</span><span>Room Scan: On</span>'
       : '<span>🔍</span><span>Room Scan: Off</span>';
+  }
+
+  public syncPlaydateState(active: boolean, hatchedCount: number): void {
+    const key = `${active ? 1 : 0}:${hatchedCount}`;
+    if (this.lastPlaydateKey === key) return;
+    this.lastPlaydateKey = key;
+    this.playdateBtn.classList.toggle('active', active);
+    this.playdateBtn.classList.toggle('locked', hatchedCount < 2);
+    this.partyBtn.classList.toggle('hidden', !active);
   }
 
   /**
