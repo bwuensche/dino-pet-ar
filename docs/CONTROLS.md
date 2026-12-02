@@ -1,0 +1,145 @@
+# AR Dino Pet — Controls & Gesture Reference
+
+> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · **Controls & Gestures** · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
+
+AR Dino Pet runs from a single URL across **four input modes** — **Meta Quest 3 Bare Hand Tracking**, **Meta Quest Touch Plus Controllers**, **Android Tablet / Phone Handheld AR**, and **Desktop Preview Mode** — unified behind clean gameplay intents in [`src/xr/inputAdapter.ts`](../src/xr/inputAdapter.ts), [`src/core/tabletGestures.ts`](../src/core/tabletGestures.ts), and [`src/main.ts`](../src/main.ts).
+
+---
+
+## 1. Meta Quest 3 — Bare Hand Tracking (Hand-Tracking First)
+
+Designed for **zero text reading** and effortless natural gestures for both kids and adults.
+
+### Palm-Up 3D Quick Ring (8 Species-Aware Slots)
+- **Open:** Hold your **left palm face-up toward your face** for **`0.25 s`** (`dot(palmNormal, toHead) > 0.62`, `palmNormal.y > 0.35`). A softly glowing ring (`11.4 cm` radius) of **8 miniature 3D icons** floats `~11 cm` above your palm.
+- **Select an Icon (2 Ways):**
+  - **Pinch-Grab:** Pinch thumb + index (`< 2.5 cm` start, `> 4.0 cm` hysteresis release) on any icon.
+  - **Direct Fingertip Touch:** Touch an icon with your right fingertip for **`160 ms`** (no pinch required!) to pick it up in **Carry Mode**. *(The Species Switch icon requires a longer **`380 ms`** dwell to prevent accidental switches!)*
+- **Close:** Simply lower or turn your left hand away.
+
+| Slot # | Baby T-Rex (`rex_baby`) | Mini Pterodactyl (`ptero_mini`) | Behavior on Select |
+| :---: | :--- | :--- | :--- |
+| **1** | **Prehistoric Berry** | **Prehistoric Berry** | Hold/carry treat to hand-feed or toss |
+| **2** | **Crunchy Dino-Biscuit** | **Silvery Prehistoric Fish** | Hand-feed/toss biscuit — or toss floaty fish high for mid-air catch! |
+| **3** | **Spicy Volcano Pepper** | **Floating Sky Hoop** | Hand-feed/toss spicy pepper — or place a glowing Sky Hoop in front of your hand (up to 3)! |
+| **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | Throw room-bouncing ball — or toss glinting Amber Gem for talon-fetch gift delivery! |
+| **5** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
+| **6** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
+| **7** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Bow Tie / Crown (and off) |
+| **8** | **2-Eggs Species Switch** | **2-Eggs Species Switch** | Switches between Baby T-Rex & Mini Pterodactyl (works even before hatching!) |
+
+### Holding, Hand-Feeding & Throwing (Smart Carry + Occlusion Grace)
+- **Pinch-Hold vs. Quick-Tap Carry:**
+  - Pinching an icon and holding keeps it glued to your fingertips; releasing throws it using a **5-frame rolling velocity average** (clamped to `4.4 m/s`).
+  - A **quick pinch-tap (`< 240 ms` with slow hand)** or **direct touch** automatically switches into **Carry Mode** (nestled comfortably in your palm so you don't drop it!).
+  - From Carry Mode, either **lower your hand to the dino's snout** to hand-feed, **pinch again** to aim and release-throw, or give a **brisk throwing flick** (`speed > 1.55 m/s` ball, `> 1.35 m/s` fish/amber) to launch directly!
+  - **280 ms Hand-Occlusion Grace:** Brief Quest 3 hand-over-hand tracking loss won't prematurely drop or fling your held item.
+- **3D Hand-Feeding:** Hold any treat at chest height and watch the dino trot over and look up politely; lower it into mouth reach (`treat.y <= dino.y + 0.44 × scale`, after `0.4 s` grace) for a fingertip chomp.
+- **Floor Item Re-Grab:** Pinch directly near a resting floor Fetch Ball (`< 22 cm`), Amber Gem (`< 20 cm`), or floor Treat (`< 18 cm`) — or **point-pinch from standing height** at the highlighted Fetch Ball — to pick it straight back up!
+
+### All Bare-Hand Gestures Summary
+| Gesture | How to Perform | Result |
+| :--- | :--- | :--- |
+| **Hatch Egg** | Tap the glowing egg with either hand (4 taps, `420 ms` debounce) | Wobbles, cracks, and hatches your dino |
+| **Open Quick Ring** | Turn **left palm face-up toward headset** (`0.25 s`) | Opens the 8-slot 3D Quick Ring |
+| **Pet / Tickle / Groom** | Move either hand gently through `head`, `chin`, `belly`, `crest`, or `wing` zones (`speed > 0.05 m/s` or pinching) | Purrs + hearts, belly giggles, or avian crest/wing preening |
+| **Aim Firefly** | Point right index finger at floor, couch, or table while Firefly is active | Firefly glides `15 cm` above the aimed surface |
+| **Beckon / Roost / Wall-Cling** | With empty right hand (Quick Ring closed), point at floor, couch, high shelf, or vertical wall and **pinch** | Calls dino to that surface (or sends `ptero_mini` to roost/wall-cling!) |
+| **Offer Hand Perch** *(Ptero)* | Hold **right palm** open, flat (`palmNormal.y > 0.55`), and steady (`speed < 0.38 m/s`) for `0.30 s` | Golden palm ring appears; pterodactyl swoops down and perches on your hand! |
+| **Two-Hand Shuttle** *(Ptero)* | While perched on one palm, hold your **other palm** flat outward (`≥ 32 cm` away; left palm tilted away from face so it doesn't open Quick Ring) | Pterodactyl hops & flies straight across onto your other hand! |
+| **Boomerang Launch** *(Ptero)* | While perched, briskly **flick your hand upward** (`velY > 0.72 m/s` or `speed > 1.25 m/s`) and keep palm offered | Pterodactyl launches into a room loop and boomerangs right back onto your palm! |
+| **Bare-Hand Clap Recall** *(Ptero)* | **Clap both open palms together** (`closingSpeed > 0.85 m/s`, separation `< 8.8 cm`, zero mic needed!) | Pterodactyl answers with a shriek and swoops straight back to you (or onto an offered hand)! |
+| **Thermal Updraft Swipe** *(Ptero)* | Sweep either **open upturned palm briskly upward** (`palmNormal.y > 0.35`, `velY > 0.85 m/s`, `1.8 s` cooldown) | Conjures a swirling rising Thermal Updraft column for spiral gliding & a 360° barrel roll! |
+
+---
+
+## 2. Meta Quest 3 — Touch Plus Controllers
+
+Touch Plus controllers seamlessly mirror bare-hand tracking and add **tactile haptic pulses** on hover, grabs, petting, petting zones, clap/updrafts, and throws:
+
+| Control | Action |
+| :--- | :--- |
+| **`Y` or `B` Button** | Toggle the floating 3D Quick Ring near your left controller |
+| **Trigger / Grip (`buttons[0]` or `buttons[1]`)** | Pinch-grab Quick Ring icons, pick up floor items, throw on release, tap egg, or beckon/roost/wall-cling along controller ray |
+| **Move Controller Through Dino Zones** | Pet head/chin, tickle belly, or groom crest/wing with gentle haptic pulses (`260 ms` rhythm) |
+| **Hold Right Controller Upright & Steady (`0.45 s`)** | Offer falconry perch (`palmNormal.y > 0.72`, `speed < 0.35 m/s`, trigger & grip released) for Mini Pterodactyl |
+| **Index / Controller Pointer Ray** | Guides the active Firefly across floors, couches, and tables |
+
+---
+
+## 3. Android Tablet / Phone — Handheld AR Mode (Chrome + ARCore)
+
+Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3). You can also preview this HUD on desktop by appending `?tabletUi=1` to the URL (e.g., `http://localhost:5175/?tabletUi=1`).
+
+### Touch Gestures (on the Full-Screen AR Stage)
+| Gesture | Active Tool / Context | Result |
+| :--- | :--- | :--- |
+| **Tap Floor** | Nest Placement Mode | Locks the Cozy Floor Nest at the glowing AR floor reticle |
+| **Tap Egg** | Unhatched (`EGG_IDLE`) | Generous kid-finger sphere hit test; 4 taps hatch the dino |
+| **Rub / Drag Finger on Dino** | `🤚 Pet` tool | Continuously pets head/chin, tickles belly, or grooms Pterodactyl crest/wings |
+| **Tap Dino** | `🤚 Pet` tool | Celebratory `Happy Hop` (`+10 XP`) |
+| **Tap Returned Fetch Ball** | `🤚 Pet` tool | Picks up the ball & switches to `⚾ Ball` tool ready to throw again |
+| **Tap Anywhere on Floor / Furniture / Wall** | `🤚 Pet` tool | Calls dino over (auto-expands the open AR playpen even when the dino was off-screen!) or sends `ptero_mini` to roost/wall-cling |
+| **Pokémon-GO Upward Flick** | `⚾ Ball`, `🐟 Fish`, `💎 Amber`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy` | Computes cozy 3D launch velocity (`computeFlickLaunchVelocity`) from swipe speed, height, and lateral aim |
+| **Single Tap** | Throwable / Treat tools | Tosses Fish high, places Amber/Treat on floor, or lobs Ball to tapped spot |
+| **Touch & Drag Finger** | `✨ Firefly` tool | Glides the glowing Firefly smoothly across floors and scanned furniture |
+| **Swipe Upward** | While Pterodactyl is on **Screen Perch** | Launches the pterodactyl back into 3D room flight! |
+| **Two-Finger Upward Swipe** | Any time with `ptero_mini` hatched (`≥ 55 px` upward) | Conjures a swirling **Thermal Updraft** right in front of you! |
+
+### Kid-Friendly Touch HUD Layout
+- **Top Bar:** Species switcher (`🦖 T-Rex` / `🦅 Ptero`), Bond badge (`★ Lv 1–5`), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
+- **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, plus species-filtered `🐟 Fish` & `💎 Amber`, and **`🎭 Fun`** drawer toggle.
+- **Expandable `🎭 Fun` Drawer:**
+  - *🦅 Sky & Flight* (`ptero_mini` only): **🖐️ Perch Close** (toggles close-up Screen Perch), **👏 Call Back** (Clap Recall), **🌪️ Wind Spiral** (Thermal Updraft), **⭕ Sky Hoops** (spawns 3-hoop course), **🪶 Groom Crest**, **🪽 Take Off**.
+  - *🎭 Tricks & Play:* **🦘 Happy Hop**, **😴 Cozy Nap**, and all **7 Tricks/Emotes** (showing lock level `🔒 Lv X` until unlocked).
+  - *👑 Dress-Up & Room:* All **4 Wearables**, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), and **🥚 New Egg** (2-tap safety guard so young kids never wipe their buddy by accident!).
+
+> **Note on Android Tablet Orientation:** Chrome Android's ARCore `SurfaceView` locks to the orientation active when you start AR. If you rotate mid-session, a friendly hint reminds you to rotate back (or tap **✖️** and restart AR in the new orientation). See [LEARNINGS.md](./LEARNINGS.md).
+
+---
+
+## 4. Desktop Preview Mode (Mac / PC Browser)
+
+Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mock living room (complete with couch, coffee table, wooden wall shelf, and sunlit window frame!).
+
+### Mouse & Camera Controls
+| Input | Action |
+| :--- | :--- |
+| **Right-Drag** (or Middle-Drag) | Orbit camera around the living room |
+| **Mouse Wheel** | Zoom in / out |
+| **Left-Drag over Dino** (`1 Pet / Call` tool) | Pet head/chin, tickle belly, or groom Pterodactyl crest/wings (camera auto-locks steady while petting) |
+| **Left-Click Dino** (`1 Pet / Call` tool) | Trigger celebratory `Happy Hop` |
+| **Left-Click Floor / Couch / Shelf / Wall** | Beckon dino, hop onto couch/table, or command Pterodactyl High Roost / Wall Cling |
+| **Left-Click Resting Fetch Ball** | Pick up ball and switch to `5 Fetch Ball` |
+| **Left-Click with Tools `2`–`8`** | Toss Berry/Biscuit/Pepper, launch Fetch Ball, aim Firefly (just move mouse!), toss high Fish arc, or place Amber Gem |
+
+### Keyboard Shortcuts
+| Key | Action | Species |
+| :---: | :--- | :--- |
+| **`1`** | `Pet / Call` (Hand tool) | Both |
+| **`2`** | `Berry` (Sweet treat) | Both |
+| **`3`** | `Biscuit` (Crunchy treat) | Both |
+| **`4`** | `Spicy Pepper` (Smoke-puff sneeze!) | Both |
+| **`5`** | `Fetch Ball` (Room-bouncing ball) | Both |
+| **`6`** | `Firefly` (Floating firefly chaser) | Both |
+| **`7`** | `Toss Fish` (High floaty arc for mid-air catch) | `ptero_mini` |
+| **`8`** | `Amber Gem` (Talon-fetch treasure gift) | `ptero_mini` |
+| **`H`** | Toggle **Right Hand Perch** offer (simulated palm) | `ptero_mini` |
+| **`L`** | Toggle **Left Hand Perch** offer (for Two-Hand Shuttle!) | `ptero_mini` |
+| **`C`** | Trigger **Clap Recall** (shriek & swoop back) | `ptero_mini` |
+| **`T`** | Spawn **Thermal Updraft** spiral column | `ptero_mini` |
+| **`G`** | Spawn 3-hoop **Sky Hoops** aerial course | `ptero_mini` |
+| **`P`** | Trigger **Groom Crest** preening animation | `ptero_mini` |
+| **`R`** | Command **High Roost** (fly to wall shelf / high perch) | `ptero_mini` |
+| **`W`** | Command **Wall Cling** (fly & cling to wall / window frame) | `ptero_mini` |
+| **`F`** | Command **Take Off / Fly** (launches off floor or hand) | `ptero_mini` |
+| **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, high roosts & wall clings) | Both |
+
+*(Additional HUD buttons: **Hop Couch / Perch Couch**, **Hop**, **Nap**, **Sound On/Off**, **Reset Egg**, **Menu**, plus top-bar Species Switcher and unlocked Tricks/Wearables strip.)*
+
+---
+
+## Related Docs
+- [INTERACTIONS.md](./INTERACTIONS.md) — Detailed mechanics & Bond XP values for every gimmick
+- [SPECIES.md](./SPECIES.md) — Baby T-Rex & Mini Pterodactyl profiles
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — `XrInputAdapter`, `tabletGestures.ts`, and `RoomWorld` raycasting

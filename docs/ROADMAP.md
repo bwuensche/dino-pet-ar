@@ -1,6 +1,8 @@
 # AR Dino Pet — Implementation Roadmap
 
-> **Purpose:** Keep multi-session development focused, testable, and incremental. Each milestone ends with a **working build** verifiable both in **Desktop Preview** and on **Meta Quest 3**.
+> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md) · **Roadmap**
+>
+> **Purpose:** Keep multi-session development focused, testable, and incremental. Each milestone ends with a **working build** verifiable across **Desktop Preview**, **Meta Quest 3**, and **Android Tablet AR**.
 > **Rule:** Update the status checkboxes here at the end of every session, and record every snag or surprise in [`docs/LEARNINGS.md`](./LEARNINGS.md).
 
 ---
@@ -80,14 +82,40 @@
 
 ---
 
-## Milestone 6 — New Dinosaur Species, Family Polish & Future Horizons *(Next Up 🚀)*
-### 6A — Create a Second Dinosaur Species *(Ready for Next Session — see `docs/ASSET_PIPELINE.md` Section 9!)*
-- [ ] Pick species & design concept variants + turnaround sheet (`assets/concept/<species_id>_turnaround.png`)
-- [ ] Build headless Blender Pixar sculpt, armature (`rex_animations.py` or quadruped rig preserving mandatory runtime bones/sockets + all 21 clip names), and `.glb` export
-- [ ] Wire multi-species registry (`src/core/species.ts`), dynamic `DinoActor` model loading/switching, species-flavored procedural audio, and egg/species selector UI
-- [ ] Decide single-pet switcher vs. multi-dino room playmates (two dinos playing together!)
+## Milestone 6 — New Dinosaur Species, Family Polish & Future Horizons *(In Progress 🚀)*
+### 6A — Second Dinosaur Species: Photorealistic Mini Pterodactyl (`ptero_mini`) *(Implemented ✅ — Ready for Quest 3 Playtest)*
+- [x] Generate photorealistic Mini Pterodactyl 3-view concept turnaround (`assets/concept/ptero_mini_turnaround.png`)
+- [x] Build headless Blender photorealistic sculpt (`blender/scripts/build_ptero_mini.py` + `blender/scripts/ptero_animations.py` → `public/assets/models/ptero_mini.glb`): `17,432` tris, 30-bone pterosaur armature (`≤ 32` budget), 26 NLA clips (all 21 standard clips + `fly_flap`, `fly_glide`, `takeoff`, `land`, `hand_perch`), 1536² BaseColor + Normal Map + Roughness PBR body, parametric cambered veined wing membranes, golden-amber raptorial eyes, and `RoomEnvironment` IBL reflections
+- [x] Implement 3D room flight (`TAKEOFF`, `FLY_PATROL`, `FLY_TO_TARGET`, `LANDING` with banking roll/pitch & wing-flap audio) and falconry hand-perching (`APPROACH_HAND_PERCH`, `HAND_PERCHED` on open steady right palm in Quest 3 AR or `Offer Hand (H)` in Desktop Preview, with petting/feeding on hand & upward-flick takeoff)
+- [x] Wire multi-species registry (`src/core/species.ts`), v2 per-species save roster (`src/core/saveStore.ts`, lossless v1 migration & future-ready `displayMode: 'single' | 'all'`), dynamic `DinoActor.reloadSpecies()`, species-flavored audio, Entry Card picker, Desktop HUD switcher, and Quest 3 Quick Ring species-switch slot (18/18 Vitest tests + live Desktop Preview verified!)
+- [ ] Playtest Mini Pterodactyl flight & bare-hand perching on physical Meta Quest 3 via local Wi-Fi HTTPS (`https://<mac-lan-ip>:5174`)
+- [ ] Optional next step: enable **"Show All Dinos"** multi-pet room mode (instantiating multiple `PetBrain` + `DinoActor` pairs simultaneously from the v2 roster!)
 
-### 6B — Polish & Future Horizons *(Backlog)*
+### 6B — Pterodactyl-Exclusive Aerial & Falconry Traits *(Implemented ✅)*
+- [x] **#1 Mid-Air Fish Catch:** Added shimmering iridescent Silvery Prehistoric Fish (`toy_fish` in `toys.glb`) with floaty-arc gravity (`-4.0 m/s²`), predictive 3D dive-intercept (`AIR_FISH_INTERCEPT`), mid-air beak-snap + water-splash sparkles, triumphant gliding swallow, Quest 3 Quick Ring species-aware slot (`biscuit` ↔ `fish`), and Desktop `7 Toss Fish`
+- [x] **#2 Bare-Hand Thermal Updrafts:** Swirling translucent 3D rising thermal column (`ToyManager.spawnThermal`), upward open-palm sweep detection in Quest 3 AR (`updraftJustSwiped`) + Desktop `Thermal (T)`, effortless `fly_glide` spiral climb (`THERMAL_SOAR`), and celebratory 360° barrel roll near the top (`thermal_barrel_roll`)
+- [x] **#3 Hand-Held / Floating Aerial Sky Hoops:** Zero-GC pool of 3 glowing golden-cyan Sky Hoops (`ToyManager.spawnHoop` / `spawnHoopCourse`), 2-stage normal alignment & glide-through combo chaining (`HOOP_RUN` → `hoop_pass` + ascending combo chimes), Quest 3 Quick Ring `hoop` placement slot, and Desktop `Sky Hoops (G)`
+- [x] **#4 Falconry Clap Recall, Two-Hand Shuttle & Boomerang:** Bare-hand clap detector in Quest 3 AR (zero mic permissions, `clapJustDetected`) + Desktop `Clap Recall (C)` with answering shriek (`CLAP_RECALL`), dual-hand perching (`setHandPerchOffers` left & right, anti-ping-pong shuttle guard) + Desktop `Right Hand (H)` / `Left Hand (L)` shuttle, and upward-flick boomerang return
+- [x] **#5 High-Altitude Roosting & Wing-Claw Wall Clinging:** Pure-TS `HighRoostSpot` (`0.72m–2.28m`) and `WallClingSpot` extraction in `roomGraph.ts` & `roomWorld.ts` (both Quest 3 spatial shelves/vertical walls AND Desktop wooden Wall Shelf + sunlit Window Frame + wireframe overlay markers), `FLY_TO_ROOST`/`HIGH_ROOSTED` & `FLY_TO_WALL`/`WALL_CLINGING` AI with procedural splayed wing-claw wall-cling pose in `dinoActor.ts`, autonomous hawk-like roost/wall selection, and Desktop `High Roost (R)` / `Wall Cling (W)` + direct wall/shelf click/pinch targeting
+- [x] **#6 Shiny Amber Treasure Scavenger:** Added glinting faceted Prehistoric Amber Stone (`toy_amber` in `toys.glb`) with warm glow + glint sparkles, swoop-and-talon carry (`TREASURE_SWOOP` → `TREASURE_RETURN` pinned to `DinoActor.getTalonWorldPosition`), smart gift delivery directly to an offered palm or Cozy Floor Nest (`treasure_deliver`), Quest 3 Quick Ring `amber` slot, and Desktop `8 Amber Gem`
+- [x] **#7 Wing-Stretch & Crest-Display Grooming:** Species-specific tactile touch zones behind cranial crest (`crest`) and along folded wing shoulders (`wing`) on `DinoActor`, procedural affectionate wing-stretch & crest-lean overlay (`GROOMING_PREEN`), soft avian preening trills (`playAvianPreenTrill`), works directly while hand-perched, plus Desktop `Groom Crest (P)` (all 7 pterodactyl traits complete — 25/25 Vitest tests + live Desktop Preview verified!)
+
+### 6C — Android Tablet Handheld AR Mode *(Completed ✅)*
+- [x] Auto-detect Handheld AR (`session.interactionMode === 'screen-space'` / `domOverlayState.type === 'screen'`) with optional `'dom-overlay'` in `xrSession.ts` (zero impact on Meta Quest 3 or Desktop Preview)
+- [x] Build kid-friendly, big-icon WebXR `dom-overlay` Touch HUD (`src/ui/tabletArHud.ts` + `src/style.css`): top species switcher (`T-Rex` ↔ `Ptero`), Bond badge, friendly visual hints, Move Nest / Mute / Exit controls, collapsible bottom icon dock, expandable Fun Drawer (Tricks, Dress-Up, Pterodactyl Sky & Flight actions, 2-tap New Egg safety guard), and `beforexrselect` isolation
+- [x] Implement pure-TS handheld gesture math (`src/core/tabletGestures.ts` + `tests/tabletGestures.test.ts`) and touch interactions in `src/main.ts`: floor reticle nest placement & re-centering, generous kid-finger egg hatching, direct finger petting/tickling/grooming, Pokémon-GO-style upward flick throws (Fetch Ball, Treats, Fish, Amber), finger-drag Firefly Chaser, 2-finger upward swipe Thermal Updraft, and close-up Pterodactyl **Screen-Perch** with swipe-up takeoff
+- [x] Add dual-sensor **Handheld Furniture & Obstacle Detection** (`src/core/depthObstacles.ts` + `RoomWorld.updateHandheldSpatialData()` + `🔍 Room Scan` Fun Drawer toggle): combines unlabeled ARCore `plane-detection` (elevated couches/tables as obstacles + hoppable surfaces, high roosts, vertical walls/clings, floor planes ignored as obstacles) with viewer `hit-test` obstacle sampling into `DepthObstacleMap` (clustering soft beds/sofas & curved furniture crash-free on Three.js r170, replacing `'depth-sensing'` per [`docs/LEARNINGS.md`](./LEARNINGS.md)) while preserving expandable off-screen beckoning (`34/34` Vitest passing!)
+- [x] Playtest on physical Android Tablet (Chrome + ARCore) via local Wi-Fi HTTPS (`https://<lan-ip>:5174`)
+
+### 6D — Open-Source Release, Polish & Future Horizons *(Active)*
+- [x] Full documentation refresh & cross-linking for open-source release (`README.md`, `AGENTS.md`, `SPECIES.md`, `INTERACTIONS.md`, `CONTROLS.md`, `DESIGN.md`, `ARCHITECTURE.md`, `ASSET_PIPELINE.md`)
+- [ ] Optional iPad / iOS touch support (touch-friendly 3D Living Room mode or native ARKit export)
 - [ ] Family playtest with kids and adults (tune height comfort, pinch sensitivity, throw speed clamp, audio loudness)
-- [ ] Optional static HTTPS hosting (GitHub Pages / Cloudflare Pages) for easy family/friend sharing
-- [ ] Optional clap/voice calling, AR Photo Mode, or porting `public/assets/models/` + `src/core/` to a native **Godot 4 OpenXR** standalone Quest APK
+- [x] Static HTTPS hosting setup (GitHub Pages `base: './'` relative asset paths + `.github/workflows/deploy.yml` + `MIT` license) for easy family/friend sharing
+- [ ] Optional AR Photo Mode or porting `public/assets/models/` + `src/core/` to a native **Godot 4 OpenXR** standalone Quest APK
+
+---
+
+## Related Docs
+- [LEARNINGS.md](./LEARNINGS.md) — Verified project learnings & mistake prevention log
+- [SPECIES.md](./SPECIES.md) · [INTERACTIONS.md](./INTERACTIONS.md) · [CONTROLS.md](./CONTROLS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)

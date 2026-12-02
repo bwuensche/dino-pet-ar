@@ -1,0 +1,173 @@
+# AR Dino Pet — Gameplay, Gimmicks & Bond Progression
+
+> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · **Interactions & Bond** · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
+
+This document is the complete, code-verified reference for every gameplay loop, gimmick, cozy mood rhythm, Bond XP reward, unlockable trick/emote, and wearable in **AR Dino Pet** (verified against [`src/core/petState.ts`](../src/core/petState.ts) and [`src/core/petBrain.ts`](../src/core/petBrain.ts)).
+
+---
+
+## 1. Opening Ritual: Egg Hatching → Cozy Floor Nest
+
+Every species starts as a warm speckled **Prehistoric Egg** (~22 cm tall) nestled inside a mossy ring on your floor:
+
+1. **Nest Placement:**
+   - **Meta Quest 3:** Automatically snaps to the detected floor (or tap/pinch a floor hit-test reticle in Tier 2 Playpen mode).
+   - **Android Tablet AR:** Aim the glowing floor reticle and tap the floor (or **📍 Place Nest Here!**) — and reposition anytime via **📍 Move Nest**.
+   - **Desktop Preview:** Starts centered in the mock living room.
+2. **4 Taps to Hatch:** Reach out and tap the egg with a bare hand, controller, finger, or mouse **4 times**. Each tap wobbles the egg with rising pitch chimes and glowing cracks (`progress = 0.25 → 1.0`).
+3. **The Hatch (`+25 XP`):** On tap 4, the upper shell bursts into sparkles (`hatch_pop`), revealing your newly hatched companion blinking up at your eyes with a joyful chirp.
+4. **Cozy Floor Nest:** The intact bottom eggshell becomes a persistent **Cozy Floor Nest** where your dino returns for autonomous naps (or receives delivered Amber Gems if your hands aren't held out).
+
+---
+
+## 2. Cozy, Non-Punishing Mood System
+
+Your dino shifts naturally among **5 moods** (`curious`, `playful`, `hungry`, `sleepy`, `affectionate`), driven by `stepCozyMoods()` in [`src/core/petState.ts`](../src/core/petState.ts). Scores stay gently clamped in `[0.05, 1.0]` with **zero punishing decay** — leaving for a week never hurts or saddens your pet!
+
+| Mood | Diegetic Cues | Autonomous Behavior |
+| :--- | :--- | :--- |
+| **Curious** | Head tilts (`curious_tilt`), attentive eye-tracking | Patrols the floor (or glides around the room), inspects furniture edges, watches your hands |
+| **Playful** | Bouncy posture, wagging tail, eager chirps | Performs celebratory hops, hops onto couches/tables (`rex_baby`), launches into aerial patrols (`ptero_mini`), triggers extra zoomies at Bond Lv 5 |
+| **Hungry** | Gentle tummy rumble SFX (`playTummyRumble`), glances toward your hands | Approaches you attentively; extra eager when treats appear |
+| **Sleepy** | Cozy stretches & yawns (`yawn_stretch`), slow waddle | Trots back to the **Cozy Floor Nest** (or a couch) and curls up (`sleep_loop`) with floating `zZz` particles while recharging energy |
+| **Affectionate** | Closed crescent eyes, warm purrs (`pet_purr`), leaning into your hand | Follows close by, loves head pats, belly tickles, and crest/wing grooming |
+
+> **Welcome-Back Greeting:** Returning after **5+ minutes away** triggers a joyful `welcome_back` + `happy_hop` celebration automatically when your hatched dino wakes up!
+
+---
+
+## 3. Bond Progression (Levels 1–5), Tricks & Wearables
+
+Positive interactions award **Bond XP** independently per species (`addBondXp()`). Crossing a level threshold fires a celebratory sparkle burst, fanfare (`playLevelUpFanfare`), subtle scale growth on the same rig (see [SPECIES.md](./SPECIES.md)), and automatic unlocks!
+
+### Level & Unlock Table
+
+| Bond Level | Title | Total XP Needed | Unlocked Tricks & Emotes | Unlocked Wearables | Bonus |
+| :---: | :--- | :---: | :--- | :--- | :--- |
+| **Lv 1** | Hatchling | `0 XP` | **Curious Tilt** (`curious_tilt`), **Yawn Stretch** (`yawn_stretch`), **Peek-a-Boo** (`shy_peek`) | — | Core toys & interactions |
+| **Lv 2** | Curious Buddy | `100 XP` | **Tiny Rawr** (`trick_rawr`), **Happy Dance** (`happy_dance`) | **Cozy Scarf** *(neck)* | Subtle growth |
+| **Lv 3** | Playful Pal | `260 XP` | **Happy Spin** (`trick_spin`) | **Explorer Hat** *(hat)* | Subtle growth |
+| **Lv 4** | Best Friend | `500 XP` | **High-Five** (`trick_highfive`) | **Bow Tie** *(neck)* | Subtle growth |
+| **Lv 5** | Living Room Legend | `850 XP` | *(all 7 unlocked)* | **Golden Crown** *(hat)* | Full size + extra-playful zoomies! |
+
+### Complete Tricks & Emotes Catalog (`7` Total)
+| Trick ID | Display Name | Unlock Lv | Duration | Animation & Audio Juice |
+| :--- | :--- | :---: | :---: | :--- |
+| `curious_tilt` | Curious Tilt | Lv 1 | `1.35s` | Puppy head tilt left → blink → curious tilt right (`playCuriousTilt`) |
+| `yawn_stretch` | Yawn Stretch | Lv 1 | `1.92s` | Cozy front bow stretch & wide open baby yawn (`playCozyYawn`) |
+| `shy_peek` | Peek-a-Boo | Lv 1 | `1.58s` | Ducks shyly behind arms/wings → joyful pop-out grin (`playPeekABoo`) |
+| `trick_rawr` | Tiny Rawr | Lv 2 | `1.35s` | Puffs chest, leans forward, dramatic squeaky mini-roar (`playTinyRawr`) |
+| `happy_dance` | Happy Dance | Lv 2 | `1.50s` | Bouncy left-right foot-tapping wiggle & arm/wing wave (`playDanceBeat`) |
+| `trick_spin` | Happy Spin | Lv 3 | `1.12s` | Joyful 360° tail-chasing spin (`playSpinWhoosh`) |
+| `trick_highfive` | High-Five | Lv 4 | `1.20s` | Balances tall and reaches up for a tiny high-five (`playHighFiveSlap`) |
+
+### Complete Wearables Catalog (`4` Total)
+Wearables live in `public/assets/models/wearables.glb` and mount onto **upright counter-rotated anchors** inside `socket_hat` or `socket_neck` so they stay perfectly upright across both species (`0.56×` auto-scale on `ptero_mini`). You can equip **one Hat + one Neck** accessory at the same time!
+
+| Wearable ID | Display Name | Slot | Unlock Lv | `.glb` Node Name |
+| :--- | :--- | :---: | :---: | :--- |
+| `cozy_scarf` | Cozy Scarf | `neck` | Lv 2 | `wearable_cozy_scarf` |
+| `explorer_hat` | Explorer Hat | `hat` | Lv 3 | `wearable_explorer_hat` |
+| `bow_tie` | Bow Tie | `neck` | Lv 4 | `wearable_bow_tie` |
+| `golden_crown` | Golden Crown | `hat` | Lv 5 | `wearable_golden_crown` |
+
+---
+
+## 4. Shared Core Interactions & Gimmicks (Both Species)
+
+### 4.1 Petting & Belly Tickling
+- **Touch Zones:** Lightweight bone-bound spherical colliders on `head` (**Head Pat**), `jaw` (**Chin Rub**), and `spine` (**Belly Tickle**).
+- **Feedback:**
+  - *Head / Chin:* Closes eyes into happy crescents (`pet_purr`), leans gently into your hand, emits floating heart particles, warm purr SFX, and gentle Touch Plus haptics (`+5 XP` per `0.7s` tick).
+  - *Belly:* Squirming giggle animation (`tickle_squirm`), playful giggle chirps, rapid hearts (`+5 XP` per `0.55s` tick).
+
+### 4.2 Feeding & Fun Treats (3D Hand-Feeding + Floor Toss)
+- **3D Mouth-Height Reach (Quest 3 AR):** Holding a treat at chest height makes the dino trot over and **wait politely looking up at your hand** (`0.4s` grab grace + vertical reach check `treat.y <= dino.y + 0.44 * scale`). Lower your hand to its snout so it chomps straight from your fingertips — or toss/drop it onto the floor!
+- **Treat Varieties:**
+  1. **Prehistoric Berry (`berry`):** Sweet favorite, happy chomp (`eat_chomp`), sparkles, reduces hunger by `0.35`, `+15 XP`.
+  2. **Crunchy Dino-Biscuit (`biscuit`):** Loud cartoon crunch SFX (`playChomp(true)`), sparkles, reduces hunger by `0.35`, `+15 XP`.
+  3. **Spicy Volcano Pepper (`pepper`):** Comedy gimmick! Dino chomps (`+15 XP`), freezes wide-eyed, inhales with arms raised (`sneeze_inhale`), and unleashes an adorable **ACHOO!** (`sneeze_puff`) with a cartoon smoke/ember cloud (`burstSneezePuff`) and tiny backward hop — zero harm, immediate playful shake-off!
+
+### 4.3 Room-Bouncing Fetch
+- **Physics:** Toss the **Glowing Soft-Ball** (`toy_ball`) with a cozy indoor speed cap (`4.4 m/s`). It bounces realistically off the floor, real Quest 3 room walls, `BlockedGrid` obstacles, and couch/table surfaces with impact-scaled bounce audio.
+- **Behavior:** Tracks the ball with its head → sprints to scoop it into `socket_mouth` (`FETCH_CHASE`) → trots proudly back to you (`FETCH_RETURN`) → drops it at your feet (`+20 XP`, `HAPPY_HOP`).
+- **Easy Re-Grab:** The resting dropped ball highlights when hovered and can be picked straight back up via direct reach, standing distance-pinch (Quest 3), tap (Tablet), or click (Desktop).
+
+### 4.4 Floating Firefly Chaser
+- **Behavior:** Summon a warm glowing **Prehistoric Firefly** (`toy_firefly`) with a golden point light and dust trail that hovers `~15 cm` above whatever real floor, couch, or coffee table your finger/cursor aims at.
+- **Pounce Loop:** The dino drops into a low cat-like stalking crouch (`stalk_crouch`), wiggles in anticipation, and springs into a playful pounce (`pounce`, `+12 XP`)! Leading the firefly onto a couch prompts `rex_baby` to hop up after it.
+
+### 4.5 Beckon, Tricks & Couch/Table Hopping
+- **Beckon:** Pinch/tap/click any reachable floor or elevated furniture spot to call your dino over (with sparkle target feedback).
+- **Couch & Table Hopping:** Horizontal furniture surfaces `0.16–0.82 m` high and `≥ 0.25 m²` register as `HopSurface`s. `rex_baby` pathfinds to a perimeter launch point, plays `jump_up` along a parabolic arc (`+12 XP`), explores the couch top, and hops cleanly down (`jump_down`).
+- **Tricks:** Trigger any unlocked trick from the Quick Ring, Tablet Fun Drawer, or Desktop HUD (`+15 XP`). Tapping the dino directly triggers an excited `HAPPY_HOP` (`+10 XP`).
+
+---
+
+## 5. Mini Pterodactyl-Exclusive Aerial & Falconry Gimmicks (`7` Traits)
+
+All 7 traits below are exclusive to flying species (`ptero_mini`). See [CONTROLS.md](./CONTROLS.md) for the exact gesture/button for each on Quest 3, Android Tablet, and Desktop!
+
+### #1 — Mid-Air Fish Catch (`AIR_FISH_INTERCEPT`)
+- **Prop:** Iridescent **Silvery Prehistoric Fish** (`toy_fish` in `toys.glb`) simulated with cinematic floaty gravity (`-4.0 m/s²` vs standard `-7.8 m/s²`) and shimmering water droplets.
+- **Behavior:** The moment a fish arcs through the air, the pterodactyl locks eyes on it, computes a **predictive lead-intercept vector**, dives at `1.82×` flight speed, snaps it cleanly mid-air with a splash burst (`playFishCatchSnap`), glides triumphantly while swallowing (`-0.42` hunger), and awards **`+25 XP`**. (If the fish hits the floor first, it still swoops down to eat it.)
+
+### #2 — Bare-Hand Thermal Updrafts (`THERMAL_SOAR`)
+- **Visual:** Conjures a swirling translucent 5-ring rising air column (`0.56 m` radius, `8.5 s` duration) with ascending golden-cyan sparkles and wind-whoosh audio (`playThermalWhoosh`).
+- **Behavior:** The pterodactyl banks into the column, locks its wings wide in `fly_glide`, spirals effortlessly skyward, and performs a celebratory **360° barrel roll** near the top (`playBarrelRollTrill`, **`+16 XP`**).
+
+### #3 — Floating Aerial Sky Hoops (`HOOP_RUN`)
+- **Visual:** Zero-GC pool of up to **3 glowing golden-cyan Sky Hoops** (`0.34 m` radius) placed individually in Quest 3 AR or as a 3-hoop aerial course on Tablet/Desktop.
+- **Behavior:** Uses a **2-stage flight path** (first aligns perpendicular to the hoop's entry normal, then threads cleanly through the center) and chains automatically into the next unpassed hoop!
+- **Combo Rewards:** Each pass fires ascending musical chimes (`playHoopWhooshChime(combo)`), bursts golden-cyan rings, extends a `6.5 s` combo timer, and awards **`18 + min(20, (combo - 1) × 5)` XP** (`18 → 23 → 28 → 33 → 38 XP`!).
+
+### #4 — Falconry Clap Recall, Two-Hand Shuttle & Boomerang
+- **Bare-Hand Clap Recall (`CLAP_RECALL`):** Clapping both open palms together in Quest 3 AR (detected purely via hand-tracking closing velocity `> 0.85 m/s` within `< 8.8 cm` — **zero microphone permissions needed!**) triggers an answering raptor shriek (`playClapRecallShriek`) and an urgent swoop straight back to your face (or directly onto an offered palm!).
+- **Dual-Hand Perching (`APPROACH_HAND_PERCH` → `HAND_PERCHED`):** Hold either open flat palm steady (`0.30 s`) to display a subtle golden invite ring. The pterodactyl flares its wings and lands talons-first on your hand (**`+18 XP`**). While perched, it tracks your eyes, accepts hand-fed treats from your other hand (`+15 XP`), and loves crest/wing grooming! *(On Android Tablet AR, tap **🖐️ Perch Close** to invite it onto a close-up **Screen Perch** right in front of the camera.)*
+- **Two-Hand Shuttle:** While perched on one hand, hold out your *other* palm `≥ 32 cm` away — it launches off and hops/flies straight across onto the second palm (**`+22 XP`**) with an anti-ping-pong latch so it won't bounce back until you lower and re-offer the first hand.
+- **Boomerang Launch:** Give your perched hand a crisp upward flick (`handVelY > 0.72 m/s` or `speed > 1.25 m/s`) while keeping your palm offered afterward — it rockets out for a joyful 1-waypoint room loop and **boomerangs right back onto your palm**!
+
+### #5 — High-Altitude Roosting & Wing-Claw Wall Clinging
+- **High-Altitude Roosting (`FLY_TO_ROOST` → `HIGH_ROOSTED`):** Detects elevated horizontal surfaces (`0.72–2.28 m`: wall shelves, tall furniture, cabinet tops, sofa backs, plus the Desktop wooden wall shelf). The pterodactyl swoops up to survey the room like a hawk (**`+15 XP`**, `playHighRoostLand`).
+- **Wing-Claw Wall Clinging (`FLY_TO_WALL` → `WALL_CLINGING`):** Detects vertical walls, window frames, and tall cabinets. The pterodactyl flies flush to the surface, faces outward along the wall normal, and activates a **procedural splayed wing-wrist claw pose** clinging right to your real wall or window (**`+18 XP`**, `playWallClawCling`)!
+- **Autonomous Variety:** After finishing a `FLY_PATROL`, the pterodactyl naturally picks between High Roost (`35%`), Wall Cling (`22%`), Couch/Table (`23%`), and Floor/Nest (`20%`).
+
+### #6 — Shiny Amber Treasure Scavenger (`TREASURE_SWOOP` → `TREASURE_RETURN`)
+- **Prop:** Glinting faceted **Prehistoric Amber Gem** (`toy_amber` in `toys.glb`) with warm amber point lighting and glint sparkles.
+- **Behavior:** Toss it anywhere in the room; the pterodactyl dives down, snatches it with its **talons** (`foot_L`/`foot_R` midpoint), carries it proudly through the air, and delivers it as a gift directly into your offered palm (**`+26 XP`**) or onto the Cozy Floor Nest (**`+22 XP`**) with a chime (`playTreasureDeliverChime`).
+
+### #7 — Wing-Stretch & Crest-Display Grooming (`GROOMING_PREEN`)
+- **Touch Zones:** Two extra pterosaur-specific colliders on `DinoActor` — **`crest`** (behind the cranial crest) and **`wing`** (folded wing shoulders).
+- **Behavior:** Gently stroking either zone (on the floor, on a roost, or right on your perched hand/tablet screen!) blends in a procedural affectionate head-lean and graceful wing-shoulder stretch with soft avian preening trills (`playAvianPreenTrill`, **`+7 XP`** per `0.65 s` tick).
+
+---
+
+## 6. Complete Bond XP Reference Table
+
+| Action | Bond XP | Notes / Species |
+| :--- | :---: | :--- |
+| Hatch Egg (4th tap) | **+25 XP** | Both species |
+| Mid-Air Fish Catch | **+25 XP** | `ptero_mini` |
+| Sky Hoop Pass (Combo) | **+18 to +38 XP** | `ptero_mini` (`18 + min(20, (combo - 1) × 5)`) |
+| Amber Gem Gift to Hand | **+26 XP** | `ptero_mini` (delivered to offered palm) |
+| Amber Gem Gift to Nest | **+22 XP** | `ptero_mini` (delivered to Cozy Floor Nest) |
+| Two-Hand Shuttle Landing | **+22 XP** | `ptero_mini` (Right ↔ Left palm hop) |
+| Fetch Ball Return & Drop | **+20 XP** | Both species |
+| Hand-Perch Landing | **+18 XP** | `ptero_mini` |
+| Wall-Claw Cling Grab | **+18 XP** | `ptero_mini` |
+| Thermal Updraft 360° Barrel Roll | **+16 XP** | `ptero_mini` |
+| Eat Treat (Berry / Biscuit / Pepper / Hand-Fed) | **+15 XP** | Both species |
+| Perform Unlocked Trick | **+15 XP** | Both species |
+| High-Altitude Roost Landing | **+15 XP** | `ptero_mini` |
+| Hop Up Onto Couch / Table | **+12 XP** | Ground / hop surfaces |
+| Firefly Pounce | **+12 XP** | Both species |
+| Tap Dino for Happy Hop | **+10 XP** | Both species |
+| Crest / Wing Grooming Tick | **+7 XP** | `ptero_mini` (every `0.65 s`) |
+| Head / Chin Pet or Belly Tickle Tick | **+5 XP** | Both species (every `0.55–0.70 s`) |
+
+---
+
+## Related Docs
+- [SPECIES.md](./SPECIES.md) — Profiles, visual styles, scale curves, and speeds for `rex_baby` & `ptero_mini`
+- [CONTROLS.md](./CONTROLS.md) — Exact Quest 3 hand gestures, Touch Plus controls, Android Tablet touch HUD, and Desktop shortcuts
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — `PetBrain` 37-state machine, spatial systems, and persistence

@@ -1,74 +1,94 @@
 # AR Dino Pet — Technical Architecture
 
-> **Runtime (v1):** WebXR (`immersive-ar`) + Three.js + TypeScript + Vite (Local Wi-Fi HTTPS)
+> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · **Architecture** · [Asset Pipeline](./ASSET_PIPELINE.md)
+>
+> **Runtime (v1):** WebXR (`immersive-ar`) + Three.js (`r170`) + TypeScript + Vite (Local Wi-Fi HTTPS)
+> **Supported Targets:** Meta Quest 3 (World-Space AR), Android Tablet / Phone Chrome + ARCore (Screen-Space Handheld AR), Desktop Preview Mode
 > **Future Portability Target:** Godot 4 + OpenXR (standalone Meta Quest 3 APK)
-> **Local Tools Verified on Dev Machine:** Node.js, Blender (`/Applications/Blender.app`), Godot (`/Applications/Godot.app`)
 
 ---
 
 ## 1. Architectural Principles
 
-1. **Fast Quest 3 Iteration First:** Save TypeScript/asset changes on Mac → hot-reload in Meta Quest Browser over local Wi-Fi HTTPS. No APK build loop during gameplay and feel prototyping.
-2. **Engine-Agnostic Core (`src/core/`):** Keep pet moods, bond progression, species config, behavior state transitions, and room-graph reasoning as pure TypeScript with **zero** Three.js or WebXR DOM imports. This makes unit testing trivial and keeps a future Godot 4 port clean.
-3. **Graceful Spatial Degradation:** Quest 3 room scans, hand tracking, and anchors are always requested as **optional** WebXR features so the app runs smoothly across:
-   - **Tier 1:** Quest 3 with Room Setup & Space Data granted (full furniture occlusion + couch hopping).
-   - **Tier 2:** Quest 3 without Room Setup (floor hit-test + virtual 3m playpen).
-   - **Tier 3:** Mac Desktop Browser (interactive 3D mock living room with floor, walls, couch, and coffee table for rapid development).
-4. **Strict 72–90 FPS Budget:** Quest 3 stereoscopic passthrough + WebXR overhead demands lean draw calls, compact textures, and zero per-frame garbage collection churn.
+1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3 and Android Tablets over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions, moods, Bond XP, behavior state machine (`PetBrain`), spatial navigation (`roomGraph.ts`), handheld gesture math (`tabletGestures.ts`), height-field obstacle clustering (`depthObstacles.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports**. Every pure-TS module is unit-tested in Vitest (`34/34` passing tests) and maps cleanly to a future Godot 4 port.
+3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, Floor Playpen fallback, and Desktop Mock Room.
+4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact sculpted `.glb` models (`≤ 20k` tris, `≤ 32` bones), and projected contact shadows instead of full-room shadow maps.
 
 ---
 
-## 2. Planned Repository Structure
+## 2. Repository Structure
 
 ```text
 ar-dino-pet/
-├── AGENTS.md                  # Multi-session AI handoff & workflow rules
-├── README.md                  # Quickstart for humans & Quest 3 testing
-├── docs/
-│   ├── DESIGN.md              # Character, mechanics, UX, mood & bond design
-│   ├── ARCHITECTURE.md        # This file: WebXR, RoomWorld, Input, Brain, Portability
-│   ├── ASSET_PIPELINE.md      # Concept art → Blender bpy → .glb contract
-│   ├── ROADMAP.md             # Phased milestones for multi-session delivery
-│   └── LEARNINGS.md           # Mistake & gotcha log (MUST read before coding)
+├── AGENTS.md                        # Multi-session AI handoff checklist & engineering guardrails
+├── README.md                        # Public landing page, quickstart & documentation hub
+├── index.html                       # App HTML shell
+├── package.json                     # pnpm scripts (dev, dev:http, build, test, assets:*)
+├── pnpm-workspace.yaml              # pnpm v12+ allowBuilds configuration
+├── vite.config.ts                   # Dual-mode HTTPS (5174) / HTTP (5175) Vite config
 ├── assets/
-│   └── concept/               # Generated concept sheets & orthographic turnarounds
+│   └── concept/                     # Concept sheets & orthographic turnarounds (rex_baby, ptero_mini)
 ├── blender/
-│   ├── scripts/               # Reproducible Blender Python (bpy) rig/mesh/export scripts
-│   └── work/                  # Local .blend working files (git-ignored if huge)
+│   ├── scripts/                     # Reproducible headless Blender 5.2 bpy sculpt/rig/export scripts
+│   │   ├── build_rex_baby.py        # Lagoon Teal Baby T-Rex hero sculpt + PBR bake → rex_baby.glb
+│   │   ├── rex_animations.py        # 27-bone armature + 21-clip NLA contract
+│   │   ├── build_ptero_mini.py      # Photorealistic Mini Pterodactyl sculpt + wing membranes → ptero_mini.glb
+│   │   ├── ptero_animations.py      # 30-bone pterosaur armature + 26-clip NLA contract
+│   │   ├── build_egg_and_nest.py    # Speckled egg + mossy Cozy Floor Nest → egg_and_nest.glb
+│   │   ├── build_toys.py            # 7 props (berry, biscuit, pepper, fish, amber, ball, firefly) → toys.glb
+│   │   └── build_wearables.py       # 4 wearables (scarf, hat, bow tie, crown) → wearables.glb
+│   └── work/                        # Local EEVEE verification renders (git-ignored)
+├── docs/
+│   ├── DESIGN.md                    # Vision, pillars, audio/juice & executive overview
+│   ├── SPECIES.md                   # Baby T-Rex & Mini Pterodactyl full species guide
+│   ├── INTERACTIONS.md              # All shared & Pterodactyl gimmicks, moods, Bond XP, tricks & wearables
+│   ├── CONTROLS.md                  # Complete Quest 3 Hands, Touch Plus, Android Tablet & Desktop reference
+│   ├── ARCHITECTURE.md              # This file: WebXR, RoomWorld, Input, Brain, Persistence & Godot portability
+│   ├── ASSET_PIPELINE.md            # Blender 5.2 bpy pipeline, glTF contracts & New Species Playbook
+│   ├── ROADMAP.md                   # Phased milestones & release checklist
+│   └── LEARNINGS.md                 # Verified mistake & gotcha prevention journal (MUST read first!)
 ├── public/
 │   └── assets/
-│       ├── models/            # Exported runtime .glb files (rex_baby.glb, egg.glb, toys, hats)
-│       └── audio/             # Optional future .ogg clips
-└── src/
-    ├── main.ts                # App bootstrap, WebXR/Desktop entry UI
-    ├── core/                  # Pure TS (NO Three.js/WebXR imports) — portable to Godot
-    │   ├── species.ts         # Species schema & rex_baby definition
-    │   ├── petState.ts        # Moods, Bond XP/levels, equipped wearables
-    │   ├── petBrain.ts        # Hierarchical Behavior State Machine
-    │   ├── roomGraph.ts       # 2D nav-grid + elevated hop-surface graph
-    │   └── saveStore.ts       # Versioned persistence schema
-    ├── xr/                    # WebXR & Quest 3 spatial integration
-    │   ├── xrSession.ts       # Session init, HTTPS checks, feature detection
-    │   ├── roomWorld.ts       # plane-detection, mesh-detection, occlusion, hit-test fallback
-    │   └── inputAdapter.ts    # Unified Hand Tracking + Touch Plus + Desktop input
-    ├── render/                # Three.js presentation layer
-    │   ├── sceneManager.ts    # Renderer, passthrough lighting, mock desktop room
-    │   ├── dinoActor.ts       # glTF loader, clip crossfading, procedural lookAt, sockets
-    │   ├── toys.ts            # Treats, bouncing fetch ball, firefly, egg & cozy nest
-    │   ├── particles.ts       # Instanced hearts, sparkles, sneeze smoke, zZz, firefly trail
-    │   └── audioEngine.ts     # Positional procedural Web Audio synthesizer
-    └── ui/
-        ├── quickRing.ts       # Palm-Up 3D Quick Ring (tactile 3D icons)
-        └── entryOverlay.ts    # Minimal pre-AR launch card + debug toggles
+│       └── models/                  # Exported runtime .glb files (rex_baby, ptero_mini, egg_and_nest, toys, wearables)
+├── src/
+│   ├── main.ts                      # App bootstrap, Three.js scene/IBL, XR/Tablet/Desktop wiring & render loop
+│   ├── style.css                    # Entry card, Desktop HUD & WebXR :xr-overlay Tablet Touch HUD styling
+│   ├── core/                        # Pure TypeScript (ZERO Three.js / WebXR DOM imports)
+│   │   ├── species.ts               # SpeciesId ('rex_baby' | 'ptero_mini') & SPECIES_REGISTRY
+│   │   ├── petState.ts              # Cozy moods, Bond XP/levels (1–5), 7 tricks, 4 wearables
+│   │   ├── petBrain.ts              # 37-state Hierarchical Behavior State Machine + pose self-healing
+│   │   ├── roomGraph.ts             # BlockedGrid, A* pathfinder, stepFloorSafe, HopSurface, HighRoost, WallCling
+│   │   ├── depthObstacles.ts        # DepthObstacleMap height-field filter & surface cluster extractor
+│   │   ├── tabletGestures.ts        # Upward flick detection, cozy launch velocities & Screen-Perch pose math
+│   │   └── saveStore.ts             # v2 multi-species PetRosterSave persistence (with lossless v1 migration)
+│   ├── xr/                          # WebXR session, spatial room mapping & unified XR input
+│   │   ├── xrSession.ts             # Capability probing, requestArSession(), headset vs handheld detection
+│   │   ├── roomWorld.ts             # 3-tier spatial room, Quest 3 global-mesh slicing, ARCore handheld scan, Mock Room
+│   │   └── inputAdapter.ts          # Quest 3 Hand Tracking (pinch/palm-up/perch/clap/updraft) + Touch Plus haptics
+│   ├── render/                      # Three.js presentation layer
+│   │   ├── dinoActor.ts             # Atomic glTF loader, clipNonce playback, upright sockets, lookAt, groom/wall overlays
+│   │   ├── eggNestActor.ts          # Speckled egg wobble/crack progression → Cozy Floor Nest
+│   │   ├── toys.ts                  # Treats, floaty fish, bouncing ball, firefly, thermal column, 3 Sky Hoops, amber gem
+│   │   ├── particles.ts             # Zero-GC instanced hearts, sparkles, sneeze smoke, zZz & trail bursts
+│   │   └── audioEngine.ts           # Procedural Web Audio synthesizer (30+ species-pitched cues)
+│   └── ui/
+│       ├── quickRing.ts             # Quest 3 Palm-Up 8-slot species-aware 3D Quick Ring
+│       ├── tabletArHud.ts           # Android Tablet WebXR dom-overlay Touch HUD + Fun Drawer
+│       └── entryOverlay.ts          # Pre-AR Species Picker launch card + Desktop Dev HUD
+└── tests/
+    ├── petCore.test.ts              # Species, Bond XP, v1→v2 save migration, A*, BlockedGrid & Pterodactyl AI tests
+    ├── depthObstacles.test.ts       # Height-field unprojection, exclusion radii & furniture cluster tests
+    └── tabletGestures.test.ts       # Upward flick detection, launch profiles & Screen-Perch pose tests
 ```
 
 ---
 
-## 3. WebXR Session & Local HTTPS Setup
+## 3. WebXR Session, Dual-Mode Server & Handheld Detection (`xrSession.ts`)
 
-### Session Request Configuration
+### Safe `requestArSession()` Configuration
 ```ts
-const sessionInit: XRSessionInit = {
+const sessionInit = {
   requiredFeatures: ['local-floor'],
   optionalFeatures: [
     'hand-tracking',
@@ -76,123 +96,108 @@ const sessionInit: XRSessionInit = {
     'plane-detection',
     'mesh-detection',
     'anchors',
-    'dom-overlay', // optional fallback for entry/debug controls
+    'dom-overlay', // requested only when domOverlayRoot is passed; retries cleanly without if rejected
   ],
+  domOverlay: { root: domOverlayRoot },
 };
 ```
-- **Why `optionalFeatures`?** If the user denies Quest 3 Space Data permission or opens the app in an emulator, putting `plane-detection` or `mesh-detection` in `requiredFeatures` causes `requestSession('immersive-ar')` to fail completely. Keeping them optional lets `RoomWorld` fall back cleanly to Tier 2 or Tier 3.
-- **Renderer Setup:**
-  - `THREE.WebGLRenderer({ antialias: true, alpha: true })`
-  - `renderer.setClearColor(0x000000, 0)` (transparent background so Quest 3 color passthrough shines through)
-  - `renderer.xr.enabled = true`
-  - `renderer.toneMapping = THREE.ACESFilmicToneMapping` (balanced warm colors under real room passthrough)
 
-### Local Wi-Fi HTTPS Workflow (Mac → Quest 3)
-WebXR (`navigator.xr`) is strictly gated to **Secure Contexts (HTTPS)**.
-- **Dev Server:** Vite configured with `host: true` (binds to LAN IP) + `@vitejs/plugin-basic-ssl` (or locally trusted `mkcert` certificate).
-- **Quest 3 Access:** Open Meta Quest Browser → navigate to `https://<mac-lan-ip>:5173` → accept the one-time local dev certificate warning → tap **Enter Living Room AR**.
-- **Desktop Dev Fallback:** Opening `https://localhost:5173` on Mac auto-detects lack of AR headset (or offers a "Desktop Preview" button) and boots the **Tier 3 Mock Living Room** with Orbit/WASD controls and simulated hand/tool keys `1–5`.
+> **Critical Three.js r170 Guardrail:** Never include `'depth-sensing'` in `requestSession()` with Three.js r170 — `WebXRManager.onAnimationFrame` unconditionally calls `glBinding.getDepthInformation(views[0])`, which throws `TypeError` / `InvalidStateError` on `XRWebGLLayer` or `cpu-optimized` sessions and freezes the XR loop. Instead, Android Handheld AR combines ARCore `plane-detection` + viewer `hit-test` obstacle sampling into `DepthObstacleMap` (see [`docs/LEARNINGS.md`](./LEARNINGS.md)).
 
----
-
-## 4. `RoomWorld`: Spatial Room Playground Architecture
-
-`RoomWorld` normalizes Quest 3 spatial data into a clean engine-agnostic representation consumed by `roomGraph.ts` and `toys.ts`:
-
-### Spatial Tiers
-| Tier | Data Source | Capabilities |
-| :--- | :--- | :--- |
-| **Tier 1: Quest Room Scan** | `frame.detectedPlanes` + `frame.detectedMeshes` (`semanticLabel`: `floor`, `wall face`, `couch`, `table`, `bed`, etc.) | Accurate floor bounds, wall/furniture obstacle avoidance, real furniture **depth-mask occlusion**, couch/table **hop surfaces**, realistic wall-bouncing fetch ball |
-| **Tier 2: Floor Playpen** | WebXR `hit-test` on floor (or `local-floor` `y = 0`) | Tap floor to place Nest; generates a circular/square ~3.0m walkable playpen with invisible soft bounce walls |
-| **Tier 3: Desktop Mock Room** | Procedural 4m × 4m living room (`floor`, 4 walls, 1 low `couch` at `y = 0.45m`, 1 `table` at `y = 0.50m`) | Tests **every** Tier 1 feature locally (nav-grid, occlusion, couch hopping, bouncing fetch ball) without putting on the headset |
-
-### Furniture Occlusion (Peek-a-Boo Magic)
-For every detected non-floor `XRMesh` (couch, table, walls, storage):
-- Create a Three.js `Mesh` from `xrMesh.vertices` / `xrMesh.indices`.
-- Assign an occlusion material:
-  ```ts
-  const occlusionMaterial = new THREE.MeshBasicMaterial({
-    colorWrite: false,
-    depthWrite: true,
-  });
-  ```
-- Set `mesh.renderOrder = -1` (rendered *before* the dino and toys, writing only to the depth buffer).
-- Result: when the Baby T-Rex trots behind your real sofa, the sofa naturally hides its body until it peeks its head around the corner!
-- Include a debug toggle to temporarily render room meshes as faint translucent wireframes so we can verify alignment in-headset.
-
-### Navigation & Hopping (`roomGraph.ts`)
-- **Floor Grid:** 2D occupancy grid (e.g., `0.15 m` cell resolution) derived from the floor polygon minus inflated footprints (~`0.22 m` radius) of obstacles/walls. Lightweight A* pathfinding steers the dino smoothly without getting stuck on table legs.
-- **Elevated Hop Surfaces:** Horizontal top surfaces with `0.20 m <= height <= 0.70 m` above floor and area `>= 0.25 m²` (e.g., `couch`, `bed`, `table`) register as **Hop Zones** with perimeter jump-launch points on the floor. When playful or chasing the firefly, the dino pathfinds to a launch point, plays `jump_up` along a parabolic arc, and roams the couch top!
+### Headset AR vs. Handheld Tablet AR Auto-Detection
+`isHandheldArSession(session)` routes a single URL cleanly across devices:
+- Checks `session.interactionMode === 'screen-space'` (handheld) vs `'world-space'` (Quest 3), then `session.domOverlayState?.type === 'screen'`, then user-agent / coarse-pointer fallback (explicitly excluding `OculusBrowser|Quest`).
+- **Renderer Setup:** `THREE.WebGLRenderer({ antialias: true, alpha: true })`, `renderer.setClearColor(0x000000, 0)` (transparent passthrough), `renderer.toneMapping = THREE.ACESFilmicToneMapping`, plus procedural `RoomEnvironment` IBL reflections for realistic eye/beak/amber specular highlights.
+- **Handheld Three.js Raycasting Fix:** Because Three.js r170 copies `cameraL.projectionMatrix` without refreshing `projectionMatrixInverse` in single-camera handheld AR, `main.ts` explicitly calls `subCam.projectionMatrixInverse.copy(subCam.projectionMatrix).invert()` before every `raycaster.setFromCamera()`.
+- **Dual-Mode Local Server (`vite.config.ts`):**
+  - `pnpm run dev` → HTTPS (`@vitejs/plugin-basic-ssl`) on port `5174` with `host: true` for Quest 3 & Android Tablets on LAN.
+  - `pnpm run dev:http` → HTTP (`VITE_NO_SSL=1`) on port `5175` for zero-cert-warning Desktop Preview and automated browser checks.
 
 ---
 
-## 5. Unified Input Abstraction (`InputAdapter`)
+## 4. `RoomWorld` & `roomGraph.ts`: 3-Tier Spatial Architecture
 
-All gameplay code listens to **abstract intents**, never raw XRHand or mouse events:
+`RoomWorld` (`src/xr/roomWorld.ts`) normalizes real-world spatial data into a pure-TS `RoomPlayArea` (`src/core/roomGraph.ts`):
 
-| Abstract Intent | Bare Hand Tracking (Quest 3) | Touch Plus Controllers | Desktop Dev Mode |
+| Tier | Mode / Device | Spatial Data Sources | Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Pet / Tickle** | Index/palm collider intersects dino head/chin/belly + lateral velocity | Controller tip intersects zone + light movement → triggers soft haptic pulse | Hold Left-Click & drag over dino |
-| **Open Quick Ring** | Non-dominant palm facing HMD (`dot(palmNormal, toHead) > 0.72`) for 0.35s | Hold `Y` / `B` (or left menu/grip toggle) | Keys `1`–`5` or `Tab` |
-| **Pinch / Grab Item** | Distance(`thumb-tip`, `index-tip`) `< 0.025 m` (hysteresis release `> 0.04 m`) | Trigger / Squeeze press | Left-Click hold |
-| **Throw Ball / Treat** | Rolling average of last 5 frames of hand velocity on pinch release (clamped to safe indoor speed) | Controller velocity on release + brief haptic snap | Click-aim launch arc |
-| **Aim Firefly** | Index finger pointing ray (projected onto nearest room surface + 0.12m hover) | Controller pointer ray | Mouse cursor raycast onto mock room |
-| **Beckon Dino** | Open palm oscillating near chest or floor-point pinch | Point at floor & tap Trigger | Right-Click on floor/couch |
+| **Tier 1 (`ar_room_scan`)** | Meta Quest 3 with Room Setup | Two-pass `frame.detectedPlanes` + `frame.detectedMeshes` (`'global mesh'`, `'floor'`, `'wall face'`, `'couch'`, `'table'`, `'bed'`, `'window frame'`, etc.) | 12 cm `BlockedGrid` obstacle slicing, furniture depth-mask occlusion, `HopSurface` couch/table hopping, `HighRoostSpot` shelves (`0.72–2.28 m`), `WallClingSpot` walls/windows, wall-bouncing fetch |
+| **Tier 2 (`ar_playpen`)** | Quest 3 without Room Setup **OR** Android Tablet ARCore | Floor `hit-test` nest placement + expandable playpen (`expandPlayAreaToInclude`); on Android ARCore, `updateHandheldSpatialData()` adds unlabeled plane height-classification + viewer hit-test `DepthObstacleMap` clustering | Unrestricted off-screen beckoning, real furniture obstacles & hop surfaces (even on soft beds/sofas via height-field clustering!), high roosts & vertical wall clings, toggleable `🔍 Room Scan` wireframe |
+| **Tier 3 (`desktop_mock_room`)** | Mac / PC Browser | Procedural 4 m × 4 m living room (`floor`, 4 walls, `couch`, `coffee table`, elevated wooden **Wall Shelf**, sunlit **Window Frame**) | 100% parity testing of nav-grid, occlusion, couch hopping, high roosting, wall clinging, sky hoops, and bouncing fetch without a headset |
+
+### Key Spatial Engineering Details
+- **Two-Pass Quest 3 Spatial Sync:** Pass 1 finalizes `floorY` from `'floor'` planes/meshes; Pass 2 slices **all** non-floor mesh triangles (including Quest 3's unified `'global mesh'`) and plane edges inside the collision height band `[floorY + 0.07, floorY + 0.58]` into a pure-TS 12 cm `BlockedGrid` inflated by dino radius (`~0.24 m`).
+- **Safe Occlusion Masking:** Furniture meshes use `MeshBasicMaterial({ colorWrite: false, depthWrite: true })` with `renderOrder = -1` so the dino naturally hides behind your real couch. Coarse shells (`'global mesh'`, `'wall'`, `'wall face'`, `'ceiling'`, `'door frame'`, `'window frame'`) are excluded from depth-mask occlusion (`NON_OCCLUSION_LABELS`) so inward-bulging scan geometry can never turn a flying or wall-clinging pterodactyl invisible, while still feeding `BlockedGrid` and debug wireframes.
+- **Safe A\* + Sliding Movement:** `findFloorPath()` runs 2D A\* with greedy line-of-sight smoothing; if a goal is walled off, it routes to the **closest reachable cell** (never `[goal]` through a wall). `stepFloorSafe()` slides cleanly along obstacle edges, and `isFiniteBox()` guards all XR `Box3` bounds against empty-mesh `Infinity`/`NaN` poisoning.
+- **Handheld `DepthObstacleMap` (`src/core/depthObstacles.ts`):** Accumulates height-band spatial samples (`0.10–0.92 m` above `floorY`) with dino (`0.34 m`) and nest (`0.28 m`) exclusion radii and 45 s TTL, then flood-fills adjacent cells into solid `RectObstacle` / `HopSurface` platforms so soft beds and sofas work even without flat ARCore planes.
 
 ---
 
-## 6. Pet Brain (`petBrain.ts`) & `DinoActor` Separation
+## 5. Unified Input Architecture (`inputAdapter.ts` & `tabletGestures.ts`)
 
-### Hierarchical Behavior State Machine
-`petBrain.ts` ticks at a fixed logic step (or clamped `dt <= 0.05s`) and owns:
-- **Current State:** `EGG_IDLE`, `EGG_HATCHING`, `IDLE`, `WANDER`, `INVESTIGATE`, `APPROACH_PLAYER`, `PETTED`, `EATING`, `SNEEZING`, `FETCH_CHASE`, `FETCH_RETURN`, `FIREFLY_STALK`, `FIREFLY_POUNCE`, `HOP_TO_SURFACE`, `TRICK`, `NAP_IN_NEST`.
-- **Mood Scores (0..1, cozy & non-punishing):** `curiosity`, `playfulness`, `hunger`, `sleepiness`, `affection`.
-- **Interrupt Priority:**
-  1. Direct touch/petting or active treat right in front of snout
-  2. Active toy stimulus (thrown fetch ball or active firefly)
-  3. Player beckon / trick command
-  4. Autonomous mood-driven behavior (wander, sniff furniture, hop onto couch, nap in nest)
-
-### `DinoActor` Presentation Layer
-Reads brain output and renders life-like motion:
-- Smoothly crossfades glTF `AnimationAction`s (`0.15s–0.25s` blend).
-- Applies additive procedural **head & eye `lookAt`** toward the current focus target (player's headset eyes, active hand, treat, ball, or firefly) with yaw/pitch clamping so the neck never twists unnaturally.
-- Drives subtle **contact shadow** scaling (shrinks/softens slightly when hopping).
-- Attaches held ball/treats to `socket_mouth` and unlocked wearables to `socket_hat` / `socket_neck`.
+All gameplay consumes clean intent signals rather than raw device APIs:
+- **Quest 3 Bare Hands & Touch Plus (`src/xr/inputAdapter.ts`):**
+  - Pinch hysteresis (`< 2.5 cm` start, `> 4.0 cm` release) + 5-frame rolling velocity smoothing (`4.4 m/s` cap).
+  - Left-hand Palm-Up (`0.25 s` facing HMD) opens `QuickRing3D`; flat outward palm (`0.30 s`, gated by `!isPalmUp` on left hand) sets `perchOfferHeld` on **both** hands for dual-hand falconry perching & Two-Hand Shuttle.
+  - Upward open-palm sweep (`palmNormal.y > 0.35`, `velY > 0.85 m/s`) fires `updraftJustSwiped`; two-hand closing speed (`> 0.85 m/s`, separation `< 8.8 cm`) fires `clapJustDetected` with zero microphone permissions.
+  - Touch Plus mirrors all actions and exposes `pulseHaptics(side, intensity, durationMs)`.
+- **Android Tablet Touch (`src/core/tabletGestures.ts` + `src/ui/tabletArHud.ts`):**
+  - Pure-TS `isUpwardFlick()`, `computeFlickLaunchVelocity()` (per-item arcs for `ball`, `fish`, `amber`, treats), and `computeScreenPerchPose()` (close-up camera perch for `ptero_mini`).
+  - Every `TabletArHud` control cancels `beforexrselect` and stops `pointerdown` propagation; interactive button DOM is diff-cached so `setAnimationLoop` never cancels mobile touch clicks.
 
 ---
 
-## 7. Persistence (`saveStore.ts`)
+## 6. `PetBrain` (37-State Machine) & `DinoActor` Separation
 
-- Stored in `localStorage` under key `ar_dino_pet.save.v1` (with `schemaVersion: 1` for safe future migrations).
-- Saved fields:
-  - `hatched: boolean`
-  - `speciesId: 'rex_baby'`
-  - `bondXp: number`, `bondLevel: 1..5`
-  - `unlockedTricks: string[]`, `unlockedWearables: string[]`
-  - `equippedHat: string | null`, `equippedNeck: string | null`
-  - `dominantHand: 'right' | 'left'`
-  - `lastSeenIso: string` (used **only** to trigger an excited "missed you!" greeting — never to penalize!)
+### Hierarchical Behavior State Machine (`src/core/petBrain.ts`)
+`PetBrain` ticks with clamped `dt <= 0.05s`, runs `sanitizePose()` self-healing every frame against non-finite inputs, and manages **37 states**:
+
+- **Lifecycle & Core Ground (`20`):** `EGG_IDLE`, `EGG_HATCHING`, `IDLE`, `WANDER`, `APPROACH_PLAYER`, `HAPPY_HOP`, `PETTED`, `TICKLED`, `SEEK_TREAT`, `EATING`, `SNEEZING`, `FETCH_CHASE`, `FETCH_RETURN`, `FIREFLY_STALK`, `FIREFLY_POUNCE`, `HOP_APPROACH`, `HOP_UP`, `HOP_DOWN`, `TRICK`, `SLEEPING`.
+- **3D Flight & Pterodactyl Falconry (`17`):** `TAKEOFF`, `FLY_PATROL`, `FLY_TO_TARGET`, `LANDING`, `APPROACH_HAND_PERCH`, `HAND_PERCHED`, `AIR_FISH_INTERCEPT`, `THERMAL_SOAR`, `CLAP_RECALL`, `HOOP_RUN`, `TREASURE_SWOOP`, `TREASURE_RETURN`, `GROOMING_PREEN`, `FLY_TO_ROOST`, `HIGH_ROOSTED`, `FLY_TO_WALL`, `WALL_CLINGING`.
+
+`BrainSnapshot` emits a monotonic `clipNonce` whenever a one-shot animation triggers so `DinoActor.playClip()` never restarts one-shot clips every frame yet cleanly replays repeated actions.
+
+### `DinoActor` Presentation Layer (`src/render/dinoActor.ts`)
+- **Atomic Species Loading (`reloadSpecies()`):** Awaits `GLTFLoader.loadAsync()` *before* disposing the previous model so transient Wi-Fi glitches never leave `modelRoot = null`.
+- **Drift-Free Procedural Overlays:** Snapshots rest quaternions for `neck`, `head`, `wing_upper_L/R`, and `wing_forearm_L/R` on load, restores them *before* `AnimationMixer.update(dt)`, then layers clamped additive `lookAt`, crest/wing grooming preen (`groomBlend`), and splayed wing-claw wall clinging (`wallClingBlend`).
+- **Upright Counter-Rotated Sockets:** Creates inverse-rest-quaternion child anchors under `socket_hat` and `socket_neck` (auto-scaled `0.56×` for `ptero_mini`) so wearables sit upright regardless of Blender bone roll.
+- **Bone-Bound Touch & Carrying Points:** Provides `hitTestPointZone()` / `raycastPetZone()` (`head`, `chin`, `belly`, `crest`, `wing`), `getMouthWorldPosition()` (`socket_mouth`), and `getTalonWorldPosition()` (`foot_L`/`foot_R` midpoint for Amber Gem carrying).
 
 ---
 
-## 8. Performance Budget (Meta Quest 3 WebXR)
+## 7. Multi-Species Roster Persistence (`saveStore.ts`)
 
-| Metric | Target Budget | Notes |
+- Stored in `localStorage` under key `ar_dino_pet.save.v1` using **`schemaVersion: 2`** (`RosterSaveEnvelopeV2`), with automatic lossless migration from legacy single-pet `schemaVersion: 1` saves.
+- Structure (`PetRosterSave`):
+  - `activeSpeciesId: 'rex_baby' | 'ptero_mini'`
+  - `displayMode: 'single' | 'all'` *(future-ready for simultaneous multi-pet rooms!)*
+  - `profiles: Record<SpeciesId, PetProfile>` — each species independently persists `hatched`, `bondXp`, `bondLevel (1..5)`, `unlockedTricks`, `unlockedWearables`, `equippedHat`, `equippedNeck`, `dominantHand`, and `lastSeenIso` (used solely to trigger a happy welcome-back greeting after 5+ minutes away).
+
+---
+
+## 8. Performance Budget (Meta Quest 3 Stereo WebXR)
+
+| Metric | Target Budget | Current Shipped Status |
 | :--- | :--- | :--- |
-| Frame Rate | **72–90 FPS** stereo | Never drop below 72 FPS in passthrough |
-| Dino Triangle Count | **≤ 20,000 tris** (v0.1: ~4k–8k) | Smooth deformation with clean edge loops |
-| Dino Textures | **1 packed PBR set** (`1024²` or `2048²`) | BaseColor + ORM (Occlusion/Roughness/Metallic) + optional Normal |
-| Skeleton Bones | **≤ 32 bones** | Keeps GPU skinning fast on mobile Snapdragon XR2 Gen 2 |
-| Shadows | **Soft blob / projected disc** | Avoid full-room real-time shadow maps in WebXR |
-| Scene Draw Calls | **< 50 total** | Instanced particles; merge static nest/props |
-| GC Pressure | **Zero per-frame allocations** | Reuse `THREE.Vector3`, `THREE.Quaternion`, `THREE.Ray` scratch objects in hot loops |
+| Frame Rate | **72–90 FPS** stereo | Locked via zero-GC loops & light shaders |
+| Dino Triangle Count | **≤ 20,000 tris** | `rex_baby`: `17,322` tris · `ptero_mini`: `17,432` tris |
+| Skeleton Bones | **≤ 32 bones** | `rex_baby`: `27` bones · `ptero_mini`: `30` bones |
+| Runtime `.glb` Size | Compact LAN / Pages load | `rex_baby.glb` `2.0 MB` · `ptero_mini.glb` `3.8 MB` · props/nest/wearables `< 165 KB` each |
+| Shadows | Soft projected blob disc | Dynamic altitude fade (zero real-time shadow maps) |
+| GC Pressure | Zero per-frame allocations | Module-level scratch vectors/quaternions + pre-allocated instanced particle & hoop pools |
 
 ---
 
 ## 9. Godot 4 OpenXR Portability Plan
 
-If we later decide to build a native standalone Quest 3 APK in **Godot 4 + OpenXR** (already installed locally):
-1. **3D Assets (`public/assets/models/*.glb`):** Zero rework — Godot 4 natively imports glTF 2.0 `.glb` with our exact bone hierarchy, PBR textures, sockets, and NLA animation clips (see `docs/ASSET_PIPELINE.md`).
-2. **Core Domain Logic (`src/core/`):** Pure TypeScript state machine, species data, mood math, and nav-grid rules map 1:1 to GDScript or C# without untangling rendering code.
-3. **What Changes in a Godot Port:** Only `src/xr/` (swap WebXR `RoomWorld`/`InputAdapter` for Godot OpenXR Meta Scene API + Depth Occlusion + OpenXR Hand Tracking) and `src/render/` (Three.js scene → Godot `Node3D`/`AnimationTree`).
+Because `public/assets/models/*.glb` strictly follow glTF 2.0 contracts and `src/core/` has zero Three.js/DOM dependencies, porting to a native standalone Quest 3 APK in **Godot 4 + OpenXR** requires:
+1. **3D Assets:** Drop `public/assets/models/*.glb` straight into Godot 4 (all bones, PBR maps, sockets, and NLA clips import natively).
+2. **Core Domain (`src/core/`):** Translate pure-TS `species.ts`, `petState.ts`, `petBrain.ts`, `roomGraph.ts`, `depthObstacles.ts`, and `saveStore.ts` 1:1 into GDScript or C#.
+3. **Engine Boundary:** Replace only `src/xr/` (Godot OpenXR Meta Scene API + Depth API + Hand Tracking) and `src/render/` (`Node3D` / `AnimationTree` / `AudioStreamPlayer3D`).
+
+---
+
+## Related Docs
+- [ASSET_PIPELINE.md](./ASSET_PIPELINE.md) — Blender 5.2 `bpy` sculpts, rigs, NLA contracts & New Species Playbook
+- [LEARNINGS.md](./LEARNINGS.md) — Real Quest 3, Android Chrome, Three.js r170, and Blender 5.2 pitfalls & guardrails
+- [SPECIES.md](./SPECIES.md) · [INTERACTIONS.md](./INTERACTIONS.md) · [CONTROLS.md](./CONTROLS.md)

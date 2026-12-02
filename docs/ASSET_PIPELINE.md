@@ -1,209 +1,217 @@
 # AR Dino Pet — 3D Asset & Blender Pipeline
 
-> **Strategy:** Hybrid Two-Stage Pipeline
-> 1. Lock character look via generated concept art (`assets/concept/`).
-> 2. Build a **clean stylized v0.1 rigged `.glb`** using reproducible Blender Python (`bpy`) scripts so Quest 3 AR development starts immediately with real animations.
-> 3. Upgrade the mesh to full Pixar sculptural polish via **Image-to-3D** (e.g., Tripo / Meshy / Rodin / Hunyuan3D) or **Blender sculpting**, transferring weights onto the **exact same Armature, Socket, and Animation contract** for a zero-code drop-in swap!
+> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · **Asset Pipeline**
+>
+> **Pipeline:** 100% Reproducible Headless **Blender 5.2.2 LTS (`bpy`)** Sculpting + Vectorized `numpy` Painterly/Photorealistic PBR Baking (`srgb_to_linear`) + Named NLA Track Export to glTF 2.0 (`.glb`).
 
 ---
 
-## 1. Local Environment & Headless Blender CLI
+## 1. Local Environment & Headless Build Commands
 
-Blender is installed locally at `/Applications/Blender.app`. All automated build/export scripts run headlessly via:
+Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/Blender --background --python <script.py>`. All runtime `.glb` files in `public/assets/models/` can be regenerated reproducibly with `pnpm`:
 
-```bash
-/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/<script>.py
-```
+| Command | Script | Output `.glb` | Size / Specs |
+| :--- | :--- | :--- | :--- |
+| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `2.0 MB` · `17,322` tris · `27` bones · `21` clips |
+| `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `3.8 MB` · `17,432` tris · `30` bones · `26` clips |
+| `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
+| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | `122 KB` · 7 interactive props |
+| `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | `135 KB` · 4 socket-mounted accessories |
+| `pnpm run assets:all` | Runs all 5 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
-This guarantees:
-- Reproducible asset builds tracked in Git.
-- Zero manual "forgot to check Apply Modifiers / Y-Up" export mistakes.
-- Identical export settings across v0.1 procedural models and future hero sculpted/Image-to-3D upgrades.
+Each character build script also renders EEVEE rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) so geometry, eye catchlights, jaw rotation direction, and wing folding are visually verified every build.
 
 ---
 
 ## 2. Stage 1 — Concept Art Workflow (`assets/concept/`)
 
-1. **Color & Vibe Exploration Sheet (`rex_baby_variants.png`):**
-   - Generate 3 Pixar/Nintendo-cute Baby T-Rex variants side-by-side (**Moss & Cream**, **Sunset Coral**, **Lagoon Teal**) on a clean neutral studio backdrop.
-   - Review with the user to pick a winner (or blend traits like Moss body + Sunset freckles).
-2. **Orthographic Turnaround Sheet (`rex_baby_turnaround.png`):**
-   - Once the look is locked, generate a clean **Front / Side / Back / 3/4 turnaround** in neutral A-pose / standing pose with even flat studio lighting (no harsh shadows, no props).
-   - Serves simultaneously as:
-     - Reference backdrops in Blender for proportions & silhouette validation.
-     - Clean input image if generating a hero mesh via an Image-to-3D tool.
+1. **Palette & Silhouette Exploration:** Generate side-by-side color variants (e.g., `assets/concept/rex_baby_variants.png` — Moss, Coral, Lagoon Teal) and lock a visual direction.
+2. **Orthographic Turnaround Sheet:** Generate a clean neutral-pose turnaround (`assets/concept/rex_baby_turnaround.png`, `assets/concept/ptero_mini_turnaround.png`) used to guide Blender proportions, color patterns, and any future Image-to-3D upgrades.
 
 ---
 
 ## 3. Strict glTF 2.0 Export Contract (Three.js + Godot 4 Compatible)
 
-**Every** character `.glb` exported to `public/assets/models/` MUST conform to this contract so both Three.js WebXR and a future Godot 4 OpenXR port consume it with zero code changes:
+Every character `.glb` exported to `public/assets/models/` MUST conform to this contract:
 
 | Rule | Standard | Why It Matters |
 | :--- | :--- | :--- |
-| **Units & Scale** | `1 unit = 1 meter`. Base neutral idle height of `rex_baby` = **`0.40 m`** (40 cm). | Real-world Quest 3 AR scale; runtime scales `0.80×` (32 cm hatchling) → `1.125×` (45 cm Lv 5). |
-| **Origin / Pivot** | Origin `(0, 0, 0)` directly **between the feet on the floor plane** (`Y = 0` in glTF / `Z = 0` in Blender). | Guarantees grounded placement on Quest 3 floor/couch planes with zero floating or sinking. |
-| **Forward Direction** | Model faces **`-Y` in Blender → `+Z` in exported glTF** (standard glTF exporter `+Y Up`). | Matches Three.js `Object3D.lookAt()` out of the box. *(Note: in a future Godot port, rotate root node `180°` around Y or use `look_at(..., use_model_front=true)`.)* |
-| **Transforms** | All object Location/Rotation/Scale **applied** (`Scale = 1, 1, 1`) before export. | Prevents broken skinning, inverted normals, or exploded attachments. |
-| **Materials** | Standard **Principled BSDF** (glTF PBR Metallic-Roughness). No Blender-only procedural shader nodes left unbaked! | Procedural Blender nodes do **not** export to `.glb` — bake to textures or use clean vertex colors / image textures. |
-| **Textures** | Embedded PNG/WebP inside `.glb`, max `1024×1024` (v0.1) or `2048×2048` (hero). | Fast WebXR load time and low VRAM on Quest 3. |
-| **Poly Budget** | v0.1 stylized mesh: `3,000–8,000 tris`. Hero upgrade: `≤ 20,000 tris`. | Keeps Quest 3 stereo passthrough locked at 72–90 FPS. |
+| **Units & Scale** | `1 unit = 1 meter`. `rex_baby` base = `0.40 m` tall; `ptero_mini` base = `0.285 m` perched (`0.687 m` wingspan). | Real-world AR scale; Bond Lv 1–5 scale curve multiplies cleanly on one rig. |
+| **Origin / Pivot** | Origin `(0, 0, 0)` directly **between the feet on the floor plane** (`Z = 0` in Blender → `Y = 0` in glTF). | Grounded placement on floors, couches, shelves, and outstretched palms. |
+| **Forward Direction** | Model faces **`-Y` in Blender → `+Z` in glTF** (`+Y Up`). | Matches Three.js `Object3D.lookAt()` out of the box. *(In Godot 4, rotate root `180°` around Y or use `use_model_front=true`.)* |
+| **Transforms** | All Location/Rotation/Scale applied (`Scale = 1, 1, 1`) before export. | Prevents broken skinning or tilted sockets. |
+| **Materials & Linear Pixels** | Standard **Principled BSDF** with baked/packed image textures (no unbaked procedural Blender shader nodes). Always convert `numpy` sRGB buffers with `srgb_to_linear` before writing `img.pixels`, and set `mat.diffuse_color` alongside BSDF color. | Blender's float `Image.pixels` expects linear light (glTF exporter encodes back to sRGB PNG); omitting `srgb_to_linear` washes out colors. |
+| **Blender 5.2 Slotted Actions** | Assign an `OBJECT` slot on new Blender 5.x `Action`s, push every action onto its own **NLA track**, and reset all `pose.bones` before post-export EEVEE renders. | Required for multi-clip glTF export and clean preview verification. |
+| **Poly & Bone Budgets** | **≤ 20,000 tris**, **≤ 32 bones**, embedded PNG textures (`512²–1536²`). | Keeps Meta Quest 3 stereo passthrough locked at `72–90 FPS`. |
 
 ---
 
-## 4. `rex_baby` Armature & Socket Contract
+## 4. `rex_baby` Armature, Hero Mesh & Socket Contract (`27 Bones`)
 
-### Bone Hierarchy (`24 bones` — clean, expressive, mobile-friendly)
+- **Shipped Hero Mesh (`blender/scripts/build_rex_baby.py`):** Unified seamless Voxel-Remeshed + Laplacian-Smoothed organic clay sculpt (`17,322` tris, `2.0 MB`), recessed eye sockets, hollow curved upper eyelid caps (`~2 mm` clearance), dimpled nostrils, articulated smiling lower jaw with recessed coral mouth interior, tongue & 4 baby teeth, 7-plume deep-teal head tuft, `1536×1536` painterly Lagoon Teal BaseColor + `512×512` Roughness, and `512×512` amber-honey Pixar eyes (`Roughness ≈ 0.14`, 3 catchlights + continuous swept lash-line arch).
+- **Verified Bone Rotation Signs:** `jaw` `+rotX` (`+18°..+44°`) opens downward; `eyelid_L/R` `+rotX` (`+55°..+68°`) closes downward.
+
+### Bone Hierarchy (`24` body/face + `3` socket bones = `27` total)
 ```text
 root
 └── hips
-    ├── spine
+    ├── spine                  [Belly tickle touch zone]
     │   └── chest
-    │       ├── neck
-    │       │   └── head
-    │       │       ├── jaw
-    │       │       ├── eye_L
-    │       │       ├── eye_R
-    │       │       ├── eyelid_L
-    │       │       ├── eyelid_R
-    │       │       ├── socket_mouth   (attachment bone/empty inside open mouth)
-    │       │       └── socket_hat     (attachment bone/empty on crown of head)
-    │       ├── socket_neck            (attachment bone/empty around collar for scarf/bow tie)
-    │       ├── arm_L
-    │       │   └── forearm_L
-    │       └── arm_R
-    │           └── forearm_R
-    ├── tail_01
-    │   └── tail_02
-    │       └── tail_03
-    ├── thigh_L
-    │   └── shin_L
-    │       └── foot_L
-    └── thigh_R
-        └── shin_R
-            └── foot_R
+    │       ├── neck           [Additive lookAt]
+    │       │   └── head       [Additive lookAt + Head pat touch zone]
+    │       │       ├── jaw    [Chin rub touch zone]
+    │       │       ├── eye_L / eye_R
+    │       │       ├── eyelid_L / eyelid_R
+    │       │       ├── socket_mouth   (Fetch Ball carry attachment)
+    │       │       └── socket_hat     (Explorer Hat / Golden Crown upright anchor)
+    │       ├── socket_neck            (Cozy Scarf / Bow Tie upright anchor)
+    │       ├── arm_L → forearm_L
+    │       └── arm_R → forearm_R
+    ├── tail_01 → tail_02 → tail_03
+    ├── thigh_L → shin_L → foot_L
+    └── thigh_R → shin_R → foot_R
 ```
 
-### Runtime Touch Zones (Bound to Bones)
-Runtime petting/tickling uses lightweight spherical colliders attached directly to bones (no heavy mesh raycasting every frame):
-- **Head pat zone:** attached to `head` (top/snout)
-- **Chin rub zone:** attached to `jaw` / underside of `head`
-- **Belly tickle zone:** attached to `spine` / `chest` (front/underside)
+---
 
-### Procedural Runtime Overrides
-- `neck` + `head` support additive runtime yaw/pitch clamping (`±45°` yaw, `±25°` pitch) for `lookAt` eye contact.
-- `eye_L` / `eye_R` subtle pupil/eyeball tracking toward close-up hands and treats.
+## 5. `ptero_mini` Armature, Hero Mesh & Socket Contract (`30 Bones`)
+
+- **Shipped Photorealistic Mesh (`blender/scripts/build_ptero_mini.py`):** Voxel-remeshed body & articulated lower mandible combined with dedicated **parametric cambered quad wing membranes** (outstretched in rest pose for artifact-free skinning and UV mapping, keeping total at `17,432` tris / `3.8 MB`!). Includes `1536×1536` photorealistic weathered earth-olive & sandstone-cream BaseColor + Normal Map + Roughness (pycnofiber fur & leg scales), hand-painted branching membrane veins, sculpted terracotta-ochre cranial crest, and golden-amber raptorial eyes.
+- **Verified Bone Roll Conventions (`blender/scripts/ptero_animations.py`):**
+  - `wing_upper/forearm/hand/tip_L/R` use `align_up=(0, 0, 1)` so `+rotX` = upstroke and `-rotX` = downstroke on **both** wings, while `+rotZ` (L) / `-rotZ` (R) folds wings cleanly backward.
+  - `-Y`-facing `jaw` and `eyelid_L/R` use **`align_up=(0, 0, -1)`** so `+rotX` opens the mandible downward and closes the reptilian upper eyelids downward (asserted programmatically via `jaw_open_z < jaw_rest_z - 0.02` during build!).
+
+### Bone Hierarchy (`27` body/wing/face + `3` socket bones = `30` total, `≤ 32` budget)
+```text
+root
+└── hips
+    ├── spine                  [Belly touch zone]
+    │   └── chest
+    │       ├── neck           [Additive lookAt]
+    │       │   └── head       [Additive lookAt + Head & Crest grooming zones]
+    │       │       ├── jaw    [Chin touch zone]
+    │       │       ├── eye_L / eye_R
+    │       │       ├── eyelid_L / eyelid_R
+    │       │       ├── socket_mouth   (Fish / Ball carry attachment)
+    │       │       └── socket_hat     (Wearables upright anchor, 0.56× scale)
+    │       ├── socket_neck            (Wearables upright anchor, 0.56× scale)
+    │       ├── wing_upper_L → wing_forearm_L → wing_hand_L → wing_tip_L   [Wing grooming + Wall-cling overlay]
+    │       └── wing_upper_R → wing_forearm_R → wing_hand_R → wing_tip_R   [Wing grooming + Wall-cling overlay]
+    ├── tail_01 → tail_02
+    ├── thigh_L → shin_L → foot_L   [Talon carry midpoint for Amber Gem]
+    └── thigh_R → shin_R → foot_R   [Talon carry midpoint for Amber Gem]
+```
 
 ---
 
-## 5. Required NLA Animation Clips (`rex_baby.glb`)
+## 6. NLA Animation Clip Contracts
 
-All animations MUST be exported as named glTF Animation Clips (pushed down to Blender **NLA tracks** so `gltf` exporter includes every clip cleanly!).
+### Standard 21 Clips (Required on **ALL** Species — `rex_baby.glb` & `ptero_mini.glb`)
 
-### Milestone 1 (Core Locomotion & Hatching)
-| Clip Name | Loop | Approx Duration | Description |
-| :--- | :---: | :---: | :--- |
-| `idle` | Yes | 2.4s | Gentle breathing, subtle tail sway, occasional blink |
-| `walk` | Yes | 0.9s | Bouncy puppy-like bipedal waddle, tail counter-sway |
-| `run` | Yes | 0.55s | Enthusiastic forward lean sprint, tiny arms tucked |
-| `happy_hop` | No | 0.8s | Joyful double-hop & tail wag (greeting / bond level-up) |
-| `hatch_pop` | No | 1.6s | Emerging from shell, blink, startled head-tilt up |
+| Category | Clip Name | Loop | Description |
+| :--- | :--- | :---: | :--- |
+| **Core Locomotion & Hatching (5)** | `idle` | Yes | Gentle breathing, subtle tail/wing sway, occasional blink |
+| | `walk` | Yes | Ground waddle / quadrupedal knuckle-walk |
+| | `run` | Yes | Enthusiastic sprint / bounding chase |
+| | `happy_hop` | No | Joyful celebratory hop & tail/wing flourish |
+| | `hatch_pop` | No | Emerging from shell, blink, curious head-tilt up |
+| **Interactions & Cozy Moods (7)** | `pet_purr` | Yes | Crescent closed eyes, leaning into hand |
+| | `tickle_squirm` | Yes | Playful side-to-side giggle wiggle |
+| | `eat_chomp` | No | Sniff forward, wide chomp-chomp, satisfied nod |
+| | `sneeze_puff` | No | Freeze wide-eyed → inhale → cartoon *ACHOO!* hop back |
+| | `stalk_crouch` | Yes | Low cat-like stalking crouch with anticipation wiggle |
+| | `pounce` | No | Spring forward into playful pounce landing |
+| | `sleep_loop` | Yes | Curled up in Cozy Nest / couch, slow deep breathing |
+| **Hopping & Bond Tricks (5)** | `jump_up` | No | Crouch anticipation → spring up onto couch/table |
+| | `jump_down` | No | Hop off furniture → soft cushioned landing |
+| | `trick_rawr` | No | Puff chest, lean forward, squeaky mini-roar / shriek |
+| | `trick_spin` | No | Joyful 360° celebratory spin |
+| | `trick_highfive` | No | Balance tall, raise right arm/wing for a high-five |
+| **Expressive Emotes (4)** | `curious_tilt` | No | Head tilt left → blink → curious tilt right |
+| | `yawn_stretch` | No | Cozy front bow stretch & wide open yawn |
+| | `happy_dance` | No | Bouncy foot-tapping wiggle & arm/wing wave |
+| | `shy_peek` | No | Shy peek-a-boo duck → joyful pop-out grin |
 
-### Milestone 2 (Interactions, Toys & Cozy Moods)
-| Clip Name | Loop | Approx Duration | Description |
-| :--- | :---: | :---: | :--- |
-| `pet_purr` | Yes | 1.4s | Crescent closed eyes, leaning into hand, happy tail wag |
-| `tickle_squirm` | Yes | 1.0s | Playful side-to-side giggle wiggle, stubby arms flapping |
-| `eat_chomp` | No | 1.1s | Sniff forward, wide happy chomp-chomp, satisfied nod |
-| `sneeze_puff` | No | 1.5s | Freeze wide-eyed → inhale arms up → cartoon *ACHOO!* hop back |
-| `stalk_crouch` | Yes | 1.0s | Low cat-like crouch with adorable butt-wiggle (firefly chase) |
-| `pounce` | No | 0.9s | Spring forward into playful pounce landing |
-| `sleep_loop` | Yes | 3.0s | Curled up in Cozy Nest / couch, slow deep belly breathing |
+### Extra Flight & Falconry Clips (`+5` on `ptero_mini.glb` → `26` Clips Total)
 
-### Milestone 3 (Room Hopping & Unlockable Tricks)
-| Clip Name | Loop | Approx Duration | Description |
-| :--- | :---: | :---: | :--- |
-| `jump_up` | No | 0.75s | Crouch anticipation → spring up onto couch/table |
-| `jump_down` | No | 0.65s | Hop off furniture → soft cushioned landing |
-| `trick_rawr` | No | 1.3s | Puff chest, lean forward, dramatic tiny squeaky roar |
-| `trick_spin` | No | 1.1s | Joyful 360° tail-chasing spin |
-| `trick_highfive` | No | 1.2s | Balance tall, raise tiny stubby right arm up for a high-five |
-
-### Cute Hero Polish (Extra Expressive Emotes & Dances — 21 Clips Total)
-| Clip Name | Loop | Approx Duration | Description |
-| :--- | :---: | :---: | :--- |
-| `curious_tilt` | No | 1.33s | Puppy-like head tilt left → cute blink → curious tilt right |
-| `yawn_stretch` | No | 1.92s | Cozy front bow stretch, wide open baby yawn (`jaw +44°`) & squinting eyes |
-| `happy_dance` | No | 1.50s | Bouncy left-right foot-tapping wiggle waving tiny arms with open smile |
-| `shy_peek` | No | 1.58s | Shy peek-a-boo ducking behind tiny stubby arms → joyful pop-out grin |
+| Clip Name | Loop | Description |
+| :--- | :---: | :--- |
+| `fly_flap` | Yes | Full rhythmic 4-segment cambered pterosaur wingbeat cycle |
+| `fly_glide` | Yes | Outstretched soaring glide with subtle wingtip feathering (used in cruise & Thermal Updrafts) |
+| `takeoff` | No | Crouch-vault launch spreading wings wide into climb |
+| `land` | No | Upward wing-flare air-brake pitching feet/talons forward onto palm, perch, or floor |
+| `hand_perch` | Yes | Alert folded-wing avian perch with gentle balance sway (also used on High Roosts & Wall Clings) |
 
 ---
 
-## 6. Stage 2 → Stage 3: Upgrading to the Hero Mesh (Drop-In Swap)
+## 7. Companion Props & Wearables (`.glb` Inventory)
 
-Once the v0.1 scripted `.glb` is walking, playing fetch, and hopping around your Quest 3 room, upgrading to Pixar-grade sculptural quality follows a clean, repeatable recipe:
+All supporting props are built via reproducible Blender scripts and kept ultra-light (`< 170 KB` each):
 
-1. **Generate or Sculpt Hero Mesh:**
-   - **Image-to-3D path:** Feed `assets/concept/rex_baby_turnaround.png` (or clean front/3-4 hero render) into Tripo / Meshy / Rodin / local Hunyuan3D to produce a high-detail textured mesh.
-   - **Manual Sculpt path:** Load orthographic turnarounds as Blender reference planes and sculpt directly.
-2. **Retopologize & Bake (in Blender):**
-   - Decimate/quad-remesh to `10,000–18,000 tris` with clean loops around jaw, eyes, hips, and knees.
-   - Bake high-poly color/normal details onto a single `1024²` or `2048²` PBR texture set.
-   - Separate glossy eyeballs (`eye_L`, `eye_R`) and eyelids (`eyelid_L`, `eyelid_R`) for crisp Pixar expression!
-3. **Bind to the Locked Armature:**
-   - Align the hero mesh to match the exact `0.40 m` height, `Y = 0` feet, and `-Y` Blender forward axis of `blender/scripts/build_rex_baby.py`.
-   - Parent to the **existing Armature** with Automatic Weights + quick weight-paint cleanup around jaw/arms/tail.
-4. **Re-Export via Standard Script:**
-   - Run the export script → overwrites `public/assets/models/rex_baby.glb`.
-   - **Zero TypeScript code changes required** — all animations, touch zones, sockets (hats/scarf/ball), and lookAt tracking immediately work on the upgraded Pixar hero model!
+- **`egg_and_nest.glb`** (`build_egg_and_nest.py`): Speckled prehistoric egg (top cracked cap + intact bottom Cozy Floor Nest + moss/leaf ring).
+- **`toys.glb`** (`build_toys.py` — **7 named nodes**):
+  - `toy_berry` — Prehistoric Berry (sweet treat)
+  - `toy_biscuit` — Crunchy Dino-Biscuit (savory treat)
+  - `toy_pepper` — Spicy Volcano Pepper (sneeze comedy treat)
+  - `toy_fish` — Iridescent Silvery Prehistoric Fish (Pterodactyl mid-air catch)
+  - `toy_amber` — Faceted Prehistoric Amber Gem (Pterodactyl talon scavenger treasure)
+  - `toy_ball` — Glowing Soft Fetch Ball
+  - `toy_firefly` — Glowing Prehistoric Firefly Orb
+- **`wearables.glb`** (`build_wearables.py` — **4 named nodes**):
+  - `wearable_cozy_scarf` (`socket_neck`, Lv 2)
+  - `wearable_explorer_hat` (`socket_hat`, Lv 3)
+  - `wearable_bow_tie` (`socket_neck`, Lv 4)
+  - `wearable_golden_crown` (`socket_hat`, Lv 5)
 
----
-
-## 7. Companion Props & Wearables (`.glb` List)
-
-All small props can be cleanly built in Blender via `bpy` scripts and kept ultra-light (`< 1,000 tris` each):
-- `egg_and_nest.glb` — Speckled prehistoric egg (top cracked shell + bottom nest base + moss ring)
-- `toys.glb` (or separate files) — Prehistoric Berry, Crunchy Dino-Biscuit, Spicy Volcano Pepper, Glowing Fetch Ball, Firefly Orb
-- `wearables.glb` — Cozy Scarf (`socket_neck`), Mini Explorer Hat (`socket_hat`), Dapper Bow Tie (`socket_neck`), Tiny Golden Crown (`socket_hat`)
+*(Note: Floating Sky Hoops and Thermal Updraft wind rings are built directly as zero-GC procedural Three.js torus pools in `src/render/toys.ts`.)*
 
 ---
 
 ## 8. Pre-Commit `.glb` Validation Checklist
 
-Before updating any model in `public/assets/models/`:
-- [ ] Feet sit flush at `Y = 0.0` (no floating shadow gap, no sunken toes).
-- [ ] Neutral height measures `~0.35–0.45 m` (`~0.40 m` for `rex_baby.glb`).
-- [ ] Dino faces `+Z` in glTF (`-Y` in Blender; looks straight at player in Three.js `lookAt`).
-- [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`) and sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist and follow Section 4.
-- [ ] All **21 required NLA animation clips** (`REQUIRED_CLIPS`) are present, bone axis signs verified via probe + mid-action EEVEE render, and tested in Desktop Preview.
-- [ ] Poly count `≤ 20,000` tris and compact file size (`~1.5–3.0 MB` for sculpted Pixar hero `.glb`).
+Before committing any updated model in `public/assets/models/`:
+- [ ] Feet/talons sit flush at `Y = 0.0` (zero floating gap, zero sunken toes).
+- [ ] Real-world neutral dimensions match `SPECIES_REGISTRY` (`~0.40 m` for `rex_baby`, `~0.285 m` perched / `0.687 m` span for `ptero_mini`).
+- [ ] Model faces `+Z` in glTF (`-Y` in Blender; `lookAt` faces player cleanly).
+- [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`; plus `wing_upper/forearm_L/R` & `foot_L/R` for flyers) and all 3 sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist.
+- [ ] All **21 required standard NLA clips** (plus **5 flight/perch clips** for flying species) are present, `jaw`/`eyelid` rotation signs verified via script assertion + mid-action EEVEE renders, and live-tested in Desktop Preview.
+- [ ] Poly count `≤ 20,000` tris and bone count `≤ 32`.
 
 ---
 
-## 9. Adding a New Dinosaur Species (New-Session Playbook)
+## 9. Optional Mesh Upgrade / External Sculpt Drop-In Path
 
-Follow this exact checklist when designing and shipping a 2nd+ species (e.g., Baby Triceratops `trike_baby`, Baby Stegosaurus `stego_baby`, Baby Brachiosaurus `brachio_baby`, or Baby Parasaurolophus `para_baby`):
+If swapping in an external manual sculpt or Image-to-3D mesh (Tripo / Meshy / Rodin / Hunyuan3D) in the future:
+1. Retopologize/decimate to `10,000–18,000` tris with clean deformation loops around jaw, eyes, hips, and wings/limbs.
+2. Bake BaseColor + ORM/Roughness + optional Normal into `1024²–2048²` textures; keep glossy eyeballs and hollow eyelids separate.
+3. Align feet to `Z = 0`, forward to `-Y`, bind to the **exact locked Armature** in `rex_animations.py` or `ptero_animations.py`, and re-export via the standard Blender script — **zero TypeScript changes required**.
 
-### Step 1 — Concept & Style Alignment (Feature Branch Recommended)
-1. Create a feature branch (e.g., `feat/species-<species_id>`) so you can iterate on silhouette, eyes, and animations until ready to merge.
-2. Generate a 3-variant concept sheet (`assets/concept/<species_id>_variants.png`) matching the same Pixar / Nintendo-cute puppy-sized aesthetic as `rex_baby_turnaround.png`.
-3. Once the user picks a palette/silhouette, generate an orthographic turnaround sheet (`assets/concept/<species_id>_turnaround.png`).
+---
 
-### Step 2 — Blender Sculpt, Rig & 21 NLA Clips
-1. Create `blender/scripts/build_<species_id>.py` exporting `public/assets/models/<species_id>.glb` (modeled after `blender/scripts/build_rex_baby.py` — Voxel Remesh + Laplacian Smooth + vectorized `numpy` painterly PBR bake with `srgb_to_linear` + 512×512 soulful Pixar eyes with smooth swept lash-line arch + dual rest & mid-action EEVEE previews).
+## 10. Adding a New Dinosaur Species (New-Session Playbook)
+
+Follow this proven checklist (used to ship `ptero_mini`) when adding a 3rd+ species (e.g., Baby Triceratops `trike_baby`, Baby Stegosaurus `stego_baby`, Baby Brachiosaurus `brachio_baby`):
+
+### Step 1 — Concept & Style Alignment
+1. Create a feature branch (`feat/species-<species_id>`).
+2. Generate a palette variant sheet (`assets/concept/<species_id>_variants.png`) and orthographic turnaround (`assets/concept/<species_id>_turnaround.png`).
+
+### Step 2 — Blender Sculpt, Rig & NLA Clips
+1. Create `blender/scripts/build_<species_id>.py` exporting `public/assets/models/<species_id>.glb` (using Voxel Remesh + Laplacian Smooth + `numpy` `srgb_to_linear` PBR textures + rest & mid-action EEVEE verification renders).
 2. **Choose Rigging Path:**
-   - **Bipedal species** (Raptor, Parasaurolophus, Spinosaurus): reuse `blender/scripts/rex_animations.py` directly (exact 27 bones + 21 NLA clips) or subclass/offset bone positions cleanly.
-   - **Quadruped species** (Triceratops, Stegosaurus, Brachiosaurus, Ankylosaurus): create `blender/scripts/<species_id>_animations.py` with a quadruped armature (`front_leg_L/R`, `hind_leg_L/R`, optional `frill`/`tail_spikes`) that **MUST still include**:
-     - Runtime bones used by `DinoActor`: `head`, `neck`, `jaw`, `spine` (for `lookAt` + head/chin/belly petting zones)
-     - Exact socket bones: `socket_mouth`, `socket_hat`, `socket_neck` (wearables auto-align via upright counter-rotated anchors!)
-     - All **21 exact clip names** from `REQUIRED_CLIPS` (`idle`, `walk`, `run`, `happy_hop`, `hatch_pop`, `pet_purr`, `tickle_squirm`, `eat_chomp`, `sneeze_puff`, `stalk_crouch`, `pounce`, `sleep_loop`, `jump_up`, `jump_down`, `trick_rawr`, `trick_spin`, `trick_highfive`, `curious_tilt`, `yawn_stretch`, `happy_dance`, `shy_peek`) — feel free to give species-authentic choreography for each clip (e.g., playful horn-charge bow for `trick_rawr` on Triceratops!).
-3. Verify `≤ 20,000` tris, `min_z == 0.0`, bone rotation signs (`jaw`, `eyelid_L/R`), and inspect both EEVEE renders before moving to TypeScript.
-4. Add an npm/pnpm convenience script in `package.json` (e.g. `"assets:<species_id>"`).
+   - **Bipedal species:** Reuse `blender/scripts/rex_animations.py` (`27` bones, `21` clips) or offset bone positions cleanly.
+   - **Quadruped or Flying species:** Create `blender/scripts/<species_id>_animations.py` (`≤ 32` bones) that **MUST** include `head`, `neck`, `jaw`, `spine`, `socket_mouth`, `socket_hat`, `socket_neck`, and all **21 `REQUIRED_CLIPS`** (plus the **5 flight/perch clips** if `locomotionMode === 'flying'`). Remember `align_up=(0, 0, -1)` on `-Y`-facing `jaw`/`eyelid_L/R` bones!
+3. Add `"assets:<species_id>"` to `package.json` and include it in `"assets:all"`.
 
-### Step 3 — App & Multi-Species Wiring
-1. **`src/core/species.ts`:** Add the new `<species_id>` to `SpeciesId` and `SPECIES_REGISTRY` (display name, palette, `modelPath`, base height, bond-level scale curve, walk/run speeds, optional species-specific egg tint & voice pitch).
-2. **`src/render/dinoActor.ts`:** Load `getSpeciesConfig(profile.speciesId).modelPath` dynamically and add a clean `reloadSpecies(speciesId)` helper (disposes previous model/mixer, loads new `.glb`, re-snapshots `neckRestQuat`/`headRestQuat`, and re-mounts `wearables.glb` onto the new `socket_hat`/`socket_neck` upright anchors).
-3. **`src/core/saveStore.ts` & `src/ui/entryOverlay.ts` (and/or Quick Ring):** Add a Species / Egg Selector on the entry card (and/or in-session species switcher) while preserving backward compatibility with existing `localStorage` saves (`speciesId: 'rex_baby'` default). *(Optional v2 stretch: allow multiple dinos roaming the room simultaneously by instantiating a second `PetBrain` + `DinoActor`!)*
-4. **`src/render/audioEngine.ts`:** Optional species voice pitch/timbre profile so each dinosaur sounds distinct and adorable.
-5. **`tests/petCore.test.ts`:** Add unit tests covering the new species registry entry, scaling curve, and save/load round-trip.
-6. Verify with `tsc --noEmit`, `vitest run`, `vite build`, and live Desktop Preview (`http://localhost:5175/`) + Quest 3 AR (`https://<mac-lan-ip>:5174/`).
+### Step 3 — TypeScript Multi-Species Wiring
+1. **`src/core/species.ts`:** Add `<species_id>` to `SpeciesId`, `ALL_SPECIES_IDS`, and `SPECIES_REGISTRY` (scale curve, speeds, locomotion mode, `voicePitchMultiplier`, `eggTintHex`).
+2. **`src/render/dinoActor.ts`:** Add any species-specific wearable scale factor or custom touch zones / procedural bone overlays if needed (`reloadSpecies()` already handles atomic loading and socket re-mounting automatically!).
+3. **`src/ui/entryOverlay.ts`, `src/ui/tabletArHud.ts`, `src/ui/quickRing.ts`:** Add any species swatch/emoji or species-tailored Quick Ring icons.
+4. **`tests/petCore.test.ts`:** Add unit tests covering the new species registry entry, scale curve, save/load round-trip, and any unique behaviors.
+5. **Docs:** Update [`docs/SPECIES.md`](./SPECIES.md), [`docs/INTERACTIONS.md`](./INTERACTIONS.md), [`docs/CONTROLS.md`](./CONTROLS.md), and [`README.md`](../README.md), then verify with `pnpm test && pnpm run build` + Desktop Preview + Quest 3 / Android Tablet AR.
+
+---
+
+## Related Docs
+- [LEARNINGS.md](./LEARNINGS.md) — Critical Blender 5.2 slotted action, `srgb_to_linear`, and `align_roll` guardrails
+- [SPECIES.md](./SPECIES.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
