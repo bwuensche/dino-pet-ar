@@ -2,12 +2,19 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
-import { PetBrain, type HandPerchSide, type HandPerchStimulus } from './core/petBrain.ts';
+import {
+  PetBrain,
+  type BrainSnapshot,
+  type DinoClipName,
+  type HandPerchSide,
+  type HandPerchStimulus,
+} from './core/petBrain.ts';
 import {
   createInitialProfileForSpecies,
   cycleUnlockedWearable,
   getBondProgress,
   getLevelUnlockDetails,
+  getPetScale,
   toggleEquipWearable,
   type TrickId,
   type WearableId,
@@ -232,12 +239,155 @@ async function bootstrap(): Promise<void> {
   const tabletUiPreviewParam = urlParams?.get('tabletUi') === '1';
   const iosPreviewParam = urlParams?.get('iosPreview') === '1';
   let desktopInteractive = false;
+  let menuShowcaseActive = true;
+  let lastMenuPortraitMode = false;
+  let showcaseEmoteClip: DinoClipName = 'idle';
+  let showcaseEmoteTimer = 0;
+  let showcaseClipNonce = 1;
+  let showcaseEmoteCursor = 0;
+  let showcaseAutoEmoteTimer = 3.8;
+  let showcaseHoverPhase = 0;
   let arNestPlaced = false;
   let heldItem: HeldItem = null;
   let desktopPettingActive = false;
   let desktopRightHandOffered = false;
   let desktopLeftHandOffered = false;
   let isSwitchingSpecies = false;
+
+  // Pre-allocated zero-GC snapshot for the live 3D menu showcase stage
+  const menuShowcaseSnap: BrainSnapshot = {
+    state: 'IDLE',
+    clip: 'idle',
+    clipNonce: 0,
+    mood: 'playful',
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0.24,
+    pitch: 0,
+    roll: 0,
+    scale: 1,
+    eggTapProgress: 0,
+    carryingBall: false,
+    carryingTreasure: false,
+    currentSurfaceId: null,
+    airborneHeight: 0,
+    isFlying: false,
+    isHandPerched: false,
+    perchedHandSide: null,
+    roostLabel: null,
+    isWallClinging: false,
+    wallNormalX: 0,
+    wallNormalZ: 1,
+    groomZone: null,
+    hoopCombo: 0,
+    lookAtPlayer: true,
+    lookAtWorldPoint: null,
+  };
+
+  const frameMenuShowcaseCamera = (): void => {
+    const isPortrait = window.innerWidth < 860 && window.innerHeight > 460;
+    lastMenuPortraitMode = isPortrait;
+    controls.enabled = true;
+    camera.fov = 50;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    if (isPortrait) {
+      // Frame the full-body live dinosaur cleanly in the open upper showcase window above the bottom launch sheet
+      controls.target.set(0.0, -0.09, 0.0);
+      camera.position.set(0.0, 0.56, 1.38);
+      eggNest.setPosition(-0.28, nestPos.y, -0.26);
+    } else {
+      // Shift OrbitControls target right so the dinosaur at x=0 sits cleanly in the left/center hero stage
+      controls.target.set(0.24, 0.22, 0.0);
+      camera.position.set(0.16, 0.54, 1.12);
+      eggNest.setPosition(-0.29, nestPos.y, -0.26);
+    }
+    controls.update();
+  };
+
+  const exitMenuShowcase = (restoreDesktopCamera: boolean): void => {
+    menuShowcaseActive = false;
+    showcaseEmoteTimer = 0;
+    showcaseEmoteClip = 'idle';
+    eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+    if (restoreDesktopCamera) {
+      camera.fov = 52;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.position.set(0.0, 0.92, 1.56);
+      camera.updateProjectionMatrix();
+      controls.target.set(0, 0.24, 0);
+      controls.update();
+    }
+  };
+
+  const triggerMenuShowcaseGreet = (withSound: boolean): void => {
+    if (!menuShowcaseActive) return;
+    if (withSound) audio.unlock();
+
+    const sid = roster.activeSpeciesId;
+    const emotes: readonly { clip: DinoClipName; dur: number }[] =
+      sid === 'ptero_mini'
+        ? [
+            { clip: 'happy_hop', dur: 1.05 },
+            { clip: 'fly_flap', dur: 1.45 },
+            { clip: 'trick_rawr', dur: 1.35 },
+            { clip: 'curious_tilt', dur: 1.25 },
+          ]
+        : sid === 'trike_baby'
+          ? [
+              { clip: 'spar_boop', dur: 1.15 },
+              { clip: 'happy_hop', dur: 1.05 },
+              { clip: 'spar_paw', dur: 1.25 },
+              { clip: 'trick_rawr', dur: 1.35 },
+            ]
+          : [
+              { clip: 'happy_hop', dur: 1.05 },
+              { clip: 'trick_rawr', dur: 1.35 },
+              { clip: 'happy_dance', dur: 1.55 },
+              { clip: 'curious_tilt', dur: 1.25 },
+            ];
+
+    const pick = emotes[showcaseEmoteCursor % emotes.length];
+    showcaseEmoteCursor += 1;
+    showcaseEmoteClip = pick.clip;
+    showcaseEmoteTimer = pick.dur;
+    showcaseClipNonce += 1;
+    showcaseAutoEmoteTimer = 4.6;
+    dinoActor.triggerMoodCheer();
+
+    if (withSound) {
+      if (pick.clip === 'trick_rawr') {
+        audio.playTinyRawr();
+      } else if (pick.clip === 'happy_dance') {
+        audio.playDanceBeat();
+      } else if (pick.clip === 'curious_tilt') {
+        audio.playCuriousTilt();
+      } else if (pick.clip === 'spar_boop') {
+        audio.playSparBoop();
+      } else if (pick.clip === 'spar_paw') {
+        audio.playSparPawScrape();
+      } else if (pick.clip === 'fly_flap') {
+        audio.playWingFlap(0.9);
+        audio.playChirp(0.95);
+      } else {
+        audio.playChirp(0.95);
+      }
+    }
+
+    dinoActor.getHeadWorldPosition(scratchPos);
+    scratchPos.y += 0.04;
+    particles.burstHearts(scratchPos, 5);
+    particles.burstSparkles(
+      scratchPos,
+      sid === 'ptero_mini'
+        ? [0xf4c97a, 0xffe37d, 0xffffff]
+        : sid === 'trike_baby'
+          ? [0xd86e46, 0xf0c975, 0xffffff]
+          : [0x45b7aa, 0xffe37d, 0xffffff],
+      16,
+    );
+  };
 
   const updateHintForState = (): void => {
     const cfg = getSpeciesConfig(brain.profile.speciesId);
@@ -433,6 +583,7 @@ async function bootstrap(): Promise<void> {
 
       brain = new PetBrain(nextProfile, { x: spawnX, z: spawnZ }, spawnY);
       overlay.setActiveSpecies(nextId);
+      overlay.syncRoster(roster);
       overlay.setHandPerchOffered('right', false);
       overlay.setHandPerchOffered('left', false);
       overlay.setActiveTool('hand');
@@ -442,17 +593,22 @@ async function bootstrap(): Promise<void> {
       tabletHud.setActiveTool('hand');
       persistActiveRoster();
 
-      scratchPos.set(spawnX, spawnY + 0.28, spawnZ);
-      particles.burstSparkles(
-        scratchPos,
-        nextId === 'ptero_mini'
-          ? [0xd69e2e, 0xc98b44, 0xffffff]
-          : nextId === 'trike_baby'
-            ? [0xd86e46, 0xf0c975, 0xffffff]
-            : [0x45b7aa, 0xffe37d, 0xffffff],
-        24,
-      );
-      audio.playChirp(0.95);
+      if (menuShowcaseActive) {
+        showcaseEmoteCursor = 0;
+        triggerMenuShowcaseGreet(true);
+      } else {
+        scratchPos.set(spawnX, spawnY + 0.28, spawnZ);
+        particles.burstSparkles(
+          scratchPos,
+          nextId === 'ptero_mini'
+            ? [0xd69e2e, 0xc98b44, 0xffffff]
+            : nextId === 'trike_baby'
+              ? [0xd86e46, 0xf0c975, 0xffffff]
+              : [0x45b7aa, 0xffe37d, 0xffffff],
+          24,
+        );
+        audio.playChirp(0.95);
+      }
       updateHintForState();
     } catch (err) {
       console.error('Failed to switch dinosaur species:', err);
@@ -507,6 +663,7 @@ async function bootstrap(): Promise<void> {
     eggNest.setHatchedImmediate(false);
     dinoActor.applyWearables(null, null);
     overlay.setActiveTool('hand');
+    overlay.syncRoster(roster);
     tabletScreenPerchOffered = false;
     tabletHud.setScreenPerchActive(false);
     tabletHud.setActiveTool('hand');
@@ -681,6 +838,7 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     const session = await requestArSession(tabletHud.overlayRoot);
     activeXrSession = session;
+    exitMenuShowcase(false);
     isArActive = true;
     isHandheldAr = isHandheldArSession(session);
     lastXrFbWidth = 0;
@@ -753,6 +911,9 @@ async function bootstrap(): Promise<void> {
       nestPos.z = 0;
       eggNest.setPosition(0, 0, 0);
       brain.setNestPosition(0, 0, 0);
+      menuShowcaseActive = true;
+      frameMenuShowcaseCamera();
+      overlay.syncRoster(roster);
       overlay.showMenu();
     });
   };
@@ -771,13 +932,6 @@ async function bootstrap(): Promise<void> {
     toys.setFireflyActive(false);
     tabletHud.show(false);
     scene.background = desktopBg;
-    controls.enabled = true;
-    camera.fov = 52;
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.position.set(0.0, 0.92, 1.56);
-    camera.updateProjectionMatrix();
-    controls.target.set(0, 0.24, 0);
-    controls.update();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     roomWorld.configureDesktopPlayArea();
@@ -786,12 +940,16 @@ async function bootstrap(): Promise<void> {
     nestPos.z = 0;
     eggNest.setPosition(0, 0, 0);
     brain.setNestPosition(0, 0, 0);
+    menuShowcaseActive = true;
+    frameMenuShowcaseCamera();
+    overlay.syncRoster(roster);
     overlay.showMenu();
   };
 
   const startCameraArSession = async (): Promise<void> => {
     audio.unlock();
     await cameraAr.start();
+    exitMenuShowcase(false);
     isCameraArActive = true;
     isTouchLivingRoom = false;
     isArActive = false;
@@ -836,6 +994,7 @@ async function bootstrap(): Promise<void> {
       cameraAr.stop();
       isCameraArActive = false;
     }
+    exitMenuShowcase(true);
     desktopInteractive = true;
     isTouchLivingRoom = true;
     tabletOverlayActive = true;
@@ -872,6 +1031,9 @@ async function bootstrap(): Promise<void> {
     onSelectSpecies: async (speciesId) => {
       audio.unlock();
       await switchSpecies(speciesId);
+    },
+    onShowcaseGreet: () => {
+      triggerMenuShowcaseGreet(true);
     },
     onToggleHandPerch: (side) => toggleDesktopHandPerch(side),
     onClapRecall: () => triggerDesktopClapRecall(),
@@ -912,6 +1074,7 @@ async function bootstrap(): Promise<void> {
         return;
       }
       audio.unlock();
+      exitMenuShowcase(true);
       desktopInteractive = true;
       isTouchLivingRoom = false;
       scene.background = desktopBg;
@@ -985,6 +1148,9 @@ async function bootstrap(): Promise<void> {
       desktopInteractive = false;
       tabletOverlayActive = false;
       tabletHud.show(false);
+      menuShowcaseActive = true;
+      frameMenuShowcaseCamera();
+      overlay.syncRoster(roster);
       overlay.showMenu();
     },
   });
@@ -1313,6 +1479,9 @@ async function bootstrap(): Promise<void> {
         isTouchLivingRoom = false;
         tabletOverlayActive = false;
         tabletHud.show(false);
+        menuShowcaseActive = true;
+        frameMenuShowcaseCamera();
+        overlay.syncRoster(roster);
         overlay.showMenu();
       }
     },
@@ -1331,7 +1500,9 @@ async function bootstrap(): Promise<void> {
           : 'iPhone & iPad Preview: Touch 3D Living Room ready (open via HTTPS for Camera AR).',
       }
     : probedCapabilities;
+  overlay.syncRoster(roster);
   overlay.setCapabilities(capabilities);
+  frameMenuShowcaseCamera();
 
   // ---- Desktop Keyboard Shortcuts (1-7, H=Right Hand, L=Left Hand, C=Clap Recall, T=Thermal, F=Fly, M=Room Mesh) ----
   window.addEventListener('keydown', (e) => {
@@ -1462,6 +1633,14 @@ async function bootstrap(): Promise<void> {
   };
 
   renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (menuShowcaseActive && !isArActive) {
+      if (e.button === 0) {
+        pointerDownX = e.clientX;
+        pointerDownY = e.clientY;
+        pointerIsDown = true;
+      }
+      return;
+    }
     if (!desktopInteractive || isArActive) return;
     if (e.button !== 0) return;
     pointerDownX = e.clientX;
@@ -1520,6 +1699,22 @@ async function bootstrap(): Promise<void> {
   });
 
   renderer.domElement.addEventListener('pointerup', (e) => {
+    if (menuShowcaseActive && !isArActive) {
+      if (pointerIsDown) {
+        pointerIsDown = false;
+        const dragDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+        if (dragDist <= 8) {
+          setRayFromPointer(e.clientX, e.clientY);
+          const hitDino =
+            raycaster.intersectObject(dinoActor.hitTarget, false).length > 0 ||
+            dinoActor.raycastPetZone(raycaster.ray) !== null;
+          if (hitDino) {
+            triggerMenuShowcaseGreet(true);
+          }
+        }
+      }
+      return;
+    }
     if (!desktopInteractive || isArActive) return;
     const wasPetting = desktopPettingActive;
     pointerIsDown = false;
@@ -2730,6 +2925,12 @@ async function bootstrap(): Promise<void> {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight, false);
+    if (menuShowcaseActive) {
+      const isPortraitNow = window.innerWidth < 860 && window.innerHeight > 460;
+      if (isPortraitNow !== lastMenuPortraitMode) {
+        frameMenuShowcaseCamera();
+      }
+    }
   };
   window.addEventListener('resize', handleViewportResize);
   window.screen?.orientation?.addEventListener?.('change', handleViewportResize);
@@ -2866,6 +3067,62 @@ async function bootstrap(): Promise<void> {
       desktopRightHand.group.visible = false;
       desktopLeftHand.group.visible = false;
       quickRing.setTargetPose(false);
+    } else if (menuShowcaseActive) {
+      controls.update();
+      camera.getWorldPosition(playerHeadWorld);
+      desktopRightHand.group.visible = false;
+      desktopLeftHand.group.visible = false;
+      arRightPerchRing.visible = false;
+      arLeftPerchRing.visible = false;
+      quickRing.setTargetPose(false);
+
+      if (showcaseEmoteTimer > 0) {
+        showcaseEmoteTimer = Math.max(0, showcaseEmoteTimer - dt);
+        if (showcaseEmoteTimer === 0) {
+          showcaseEmoteClip = 'idle';
+        }
+      } else {
+        showcaseAutoEmoteTimer -= dt;
+        if (showcaseAutoEmoteTimer <= 0) {
+          showcaseAutoEmoteTimer = 4.6 + Math.random() * 2.2;
+          const sid = roster.activeSpeciesId;
+          showcaseEmoteClip =
+            sid === 'trike_baby' ? 'spar_paw' : Math.random() < 0.55 ? 'curious_tilt' : 'happy_hop';
+          showcaseEmoteTimer = showcaseEmoteClip === 'happy_hop' ? 0.95 : 1.25;
+          showcaseClipNonce += 1;
+        }
+      }
+
+      const isPteroHover = roster.activeSpeciesId === 'ptero_mini' && showcaseEmoteClip === 'fly_flap';
+      if (isPteroHover) {
+        showcaseHoverPhase = Math.min(1, showcaseHoverPhase + dt * 3.8);
+      } else {
+        showcaseHoverPhase = Math.max(0, showcaseHoverPhase - dt * 3.2);
+      }
+      const hoverLift =
+        showcaseHoverPhase > 0.001
+          ? Math.sin(showcaseHoverPhase * Math.PI * 0.5) * (0.16 + Math.sin(performance.now() * 0.01) * 0.025)
+          : 0;
+
+      menuShowcaseSnap.clip = showcaseEmoteClip;
+      menuShowcaseSnap.clipNonce = showcaseClipNonce;
+      menuShowcaseSnap.x = 0;
+      menuShowcaseSnap.y = nestPos.y + hoverLift;
+      menuShowcaseSnap.z = 0;
+      menuShowcaseSnap.yaw = 0.22;
+      menuShowcaseSnap.pitch = isPteroHover ? -0.1 : 0;
+      menuShowcaseSnap.roll = 0;
+      menuShowcaseSnap.scale = getPetScale(brain.profile);
+      menuShowcaseSnap.airborneHeight = hoverLift;
+      menuShowcaseSnap.isFlying = isPteroHover;
+      menuShowcaseSnap.lookAtPlayer = true;
+
+      syncBondVisuals();
+      eggNest.update(dt);
+      dinoActor.update(dt, menuShowcaseSnap, playerHeadWorld);
+      particles.update(dt);
+      renderer.render(scene, camera);
+      return;
     } else {
       controls.update();
       camera.getWorldPosition(playerHeadWorld);

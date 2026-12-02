@@ -3,13 +3,23 @@ export type LocomotionMode = 'ground' | 'flying';
 
 export const ALL_SPECIES_IDS: readonly SpeciesId[] = ['rex_baby', 'ptero_mini', 'trike_baby'] as const;
 
+export interface SpeciesHighlight {
+  emoji: string;
+  label: string;
+}
+
 export interface SpeciesConfig {
   id: SpeciesId;
   displayName: string;
   shortName: string;
   paletteName: string;
   styleBadge: string;
+  tagline: string;
   description: string;
+  sizeLabel: string;
+  accentHex: string;
+  portraitPath: string;
+  highlights: readonly SpeciesHighlight[];
   modelPath: string;
   locomotionMode: LocomotionMode;
   canPerchOnHand: boolean;
@@ -37,7 +47,17 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     shortName: 'Baby T-Rex',
     paletteName: 'Lagoon Teal',
     styleBadge: 'Stylized Pixar • Ground Runner',
+    tagline: 'Bouncy puppy-sized hunter with huge curiosity',
     description: 'Playful puppy-sized T-Rex that waddles, plays fetch, and hops onto couches.',
+    sizeLabel: '32–45 cm tall',
+    accentHex: '#35a99c',
+    portraitPath: './assets/portraits/rex_baby.png',
+    highlights: [
+      { emoji: '🎾', label: 'Room Fetch' },
+      { emoji: '🌶️', label: 'Spicy Sneeze' },
+      { emoji: '🛋️', label: 'Couch Hop' },
+      { emoji: '✨', label: 'Firefly Chase' },
+    ],
     modelPath: 'assets/models/rex_baby.glb',
     locomotionMode: 'ground',
     canPerchOnHand: false,
@@ -68,8 +88,18 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     shortName: 'Mini Pterodactyl',
     paletteName: 'Weathered Ochre & Slate',
     styleBadge: 'Photorealistic • Flyer & Hand Perch',
+    tagline: 'Hawk-sized sky flyer that lands right on your palm',
     description:
       'Lifelike hawk-sized pterosaur that soars around your room and lands right on your outstretched hand.',
+    sizeLabel: '60–77 cm wingspan',
+    accentHex: '#c9853b',
+    portraitPath: './assets/portraits/ptero_mini.png',
+    highlights: [
+      { emoji: '🦅', label: 'Room Flight' },
+      { emoji: '✋', label: 'Hand Perch' },
+      { emoji: '🐟', label: 'Mid-Air Fish' },
+      { emoji: '🌀', label: 'Sky Thermals' },
+    ],
     modelPath: 'assets/models/ptero_mini.glb',
     locomotionMode: 'flying',
     canPerchOnHand: true,
@@ -100,8 +130,18 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     shortName: 'Baby Triceratops',
     paletteName: 'Sunset Terracotta',
     styleBadge: 'Cozy Semi-Realistic • Play-Spar & Bowling',
+    tagline: 'Sturdy gentle calf that play-spars & bowls melons',
     description:
       'Sturdy baby Triceratops that play-spars your palm, bowls melons into blocks, and loves frill scratches.',
+    sizeLabel: '28–39 cm tall',
+    accentHex: '#d4633c',
+    portraitPath: './assets/portraits/trike_baby.png',
+    highlights: [
+      { emoji: '🛡️', label: 'Palm Play-Spar' },
+      { emoji: '🎳', label: 'Melon Bowling' },
+      { emoji: '🌿', label: 'Leafy Fern' },
+      { emoji: '💛', label: 'Frill Scratches' },
+    ],
     modelPath: 'assets/models/trike_baby.glb',
     locomotionMode: 'ground',
     canPerchOnHand: false,
