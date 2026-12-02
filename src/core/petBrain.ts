@@ -14,19 +14,25 @@ import {
   type TrickId,
 } from './petState.ts';
 import {
+  clampToHighRoost,
   clampToHopSurface,
   clampToPlayArea,
   findFloorPath,
+  findHighRoostAt,
   findHopSurfaceAt,
+  findNearestWallCling,
+  getHighRoostById,
   getHopSurfaceById,
   hasClearFloorLine,
   nearestLaunchPoint,
   sampleHopSurfacePoint,
   sampleWanderPoint,
   stepFloorSafe,
+  type HighRoostSpot,
   type HopSurface,
   type RoomPlayArea,
   type Vec2,
+  type WallClingSpot,
 } from './roomGraph.ts';
 
 export type BrainState =
@@ -49,7 +55,24 @@ export type BrainState =
   | 'HOP_UP'
   | 'HOP_DOWN'
   | 'TRICK'
-  | 'SLEEPING';
+  | 'SLEEPING'
+  | 'TAKEOFF'
+  | 'FLY_PATROL'
+  | 'FLY_TO_TARGET'
+  | 'LANDING'
+  | 'APPROACH_HAND_PERCH'
+  | 'HAND_PERCHED'
+  | 'AIR_FISH_INTERCEPT'
+  | 'THERMAL_SOAR'
+  | 'CLAP_RECALL'
+  | 'HOOP_RUN'
+  | 'TREASURE_SWOOP'
+  | 'TREASURE_RETURN'
+  | 'GROOMING_PREEN'
+  | 'FLY_TO_ROOST'
+  | 'HIGH_ROOSTED'
+  | 'FLY_TO_WALL'
+  | 'WALL_CLINGING';
 
 export type DinoClipName =
   | 'idle'
@@ -72,10 +95,17 @@ export type DinoClipName =
   | 'curious_tilt'
   | 'yawn_stretch'
   | 'happy_dance'
-  | 'shy_peek';
+  | 'shy_peek'
+  | 'fly_flap'
+  | 'fly_glide'
+  | 'takeoff'
+  | 'land'
+  | 'hand_perch';
 
-export type PetZone = 'head' | 'chin' | 'belly';
-export type TreatType = 'berry' | 'biscuit' | 'pepper';
+export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing';
+export type GroomZone = 'crest' | 'wing';
+export type TreatType = 'berry' | 'biscuit' | 'pepper' | 'fish';
+export type HandPerchSide = 'left' | 'right';
 
 export interface WorldPoint3 {
   x: number;
@@ -89,6 +119,41 @@ export interface TreatStimulus {
   y: number;
   z: number;
   held: boolean;
+  /** True while tossed through the air (enables Pterodactyl mid-air swoop-catch!). */
+  airborne?: boolean;
+  vx?: number;
+  vy?: number;
+  vz?: number;
+}
+
+export interface ThermalStimulus {
+  active: boolean;
+  x: number;
+  z: number;
+  baseY: number;
+  topY: number;
+  radius: number;
+}
+
+export interface HoopStimulus {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  radius: number;
+  passed: boolean;
+}
+
+export interface TreasureStimulus {
+  active: boolean;
+  carriedByTalons: boolean;
+  heldByUser: boolean;
+  x: number;
+  y: number;
+  z: number;
 }
 
 export interface BallStimulus {
@@ -106,12 +171,37 @@ export interface FireflyStimulus {
   z: number;
 }
 
+export interface HandPerchStimulus {
+  side?: HandPerchSide;
+  offered: boolean;
+  x: number;
+  y: number;
+  z: number;
+  facingYaw: number;
+  handSpeed: number;
+  handVelY: number;
+}
+
 export type BrainEvent =
   | { type: 'egg_tap'; progress: number; taps: number; required: number }
   | { type: 'egg_hatch' }
   | { type: 'chirp'; energy: number }
   | { type: 'happy_hop' }
   | { type: 'footstep' }
+  | { type: 'wing_flap'; intensity: number }
+  | { type: 'hand_perch_land'; side: HandPerchSide }
+  | { type: 'hand_shuttle_land'; side: HandPerchSide }
+  | { type: 'hand_perch_takeoff' }
+  | { type: 'air_fish_catch'; x: number; y: number; z: number }
+  | { type: 'thermal_barrel_roll' }
+  | { type: 'clap_recall_shriek' }
+  | { type: 'hoop_pass'; hoopId: number; combo: number; x: number; y: number; z: number }
+  | { type: 'treasure_pickup' }
+  | { type: 'treasure_deliver'; toHand: boolean; x: number; y: number; z: number }
+  | { type: 'groom_preen'; zone: GroomZone }
+  | { type: 'high_roost_land'; label: string }
+  | { type: 'wall_cling_grab'; label: string }
+  | { type: 'wall_cling_release' }
   | { type: 'bond_level_up'; level: number }
   | { type: 'pet_purr'; zone: PetZone }
   | { type: 'tickle_giggle' }
@@ -138,21 +228,60 @@ export interface BrainSnapshot {
   y: number;
   z: number;
   yaw: number;
+  /** Flight climb/dive pitch in radians (0 when grounded or perched). */
+  pitch: number;
+  /** Flight turn bank/roll in radians (0 when grounded or perched). */
+  roll: number;
   scale: number;
   eggTapProgress: number;
   carryingBall: boolean;
+  carryingTreasure: boolean;
   currentSurfaceId: string | null;
-  /** Height in meters above the supporting surface (used to soften contact shadow while leaping). */
+  /** Height in meters above the supporting surface (used to soften contact shadow while leaping/flying). */
   airborneHeight: number;
+  isFlying: boolean;
+  isHandPerched: boolean;
+  perchedHandSide: HandPerchSide | null;
+  roostLabel: string | null;
+  isWallClinging: boolean;
+  wallNormalX: number;
+  wallNormalZ: number;
+  groomZone: GroomZone | null;
+  hoopCombo: number;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
 }
 
 function normalizeAngle(rad: number): number {
+  if (!Number.isFinite(rad)) return 0;
   let a = rad;
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
   return a;
+}
+
+function isValidHandOffer(offer: HandPerchStimulus | null): offer is HandPerchStimulus {
+  return Boolean(
+    offer &&
+      Number.isFinite(offer.x) &&
+      Number.isFinite(offer.y) &&
+      Number.isFinite(offer.z) &&
+      Number.isFinite(offer.facingYaw) &&
+      Number.isFinite(offer.handSpeed) &&
+      Number.isFinite(offer.handVelY),
+  );
+}
+
+function isValidArea(area: RoomPlayArea): boolean {
+  return (
+    Number.isFinite(area.centerX) &&
+    Number.isFinite(area.centerZ) &&
+    Number.isFinite(area.halfWidth) &&
+    Number.isFinite(area.halfDepth) &&
+    Number.isFinite(area.floorY) &&
+    area.halfWidth > 0.2 &&
+    area.halfDepth > 0.2
+  );
 }
 
 export class PetBrain {
@@ -163,8 +292,13 @@ export class PetBrain {
   public y = 0;
   public z = 0;
   public yaw = 0;
+  public pitch = 0;
+  public roll = 0;
   public carryingBall = false;
+  public carryingTreasure = false;
   public currentSurfaceId: string | null = null;
+  public perchedOnHand = false;
+  public perchedHandSide: HandPerchSide | null = null;
 
   private nestX: number;
   private nestZ: number;
@@ -176,6 +310,65 @@ export class PetBrain {
   private isRunning = false;
   private pendingEvents: BrainEvent[] = [];
   private rng: () => number;
+
+  // Flight, Falconry Two-Hand Shuttle, Thermal Updrafts & Clap Recall state (flying species such as ptero_mini!)
+  private activeHandPerch: HandPerchStimulus | null = null;
+  private handOffers: { left: HandPerchStimulus | null; right: HandPerchStimulus | null } = {
+    left: null,
+    right: null,
+  };
+  private targetPerchSide: HandPerchSide = 'right';
+  private wasHandShuttle = false;
+  private shuttleCooldown = 0;
+  private otherHandOfferedOnLand = false;
+  private boomerangPending = false;
+  private activeThermal: ThermalStimulus | null = null;
+  private thermalAngle = 0;
+  private thermalBarrelRolled = false;
+  private thermalRollTimer = -1;
+  private clapRecallTarget: WorldPoint3 = { x: 0, y: 1.15, z: 0 };
+  private handPerchCooldown = 0;
+  private flyTarget: WorldPoint3 = { x: 0, y: 1.1, z: 0 };
+  private flyWaypointsLeft = 0;
+  private flyGlideMode = false;
+  private flyGlideTimer = 0;
+  private flapSoundTimer = 0;
+  private takeoffNextState:
+    | 'FLY_PATROL'
+    | 'FLY_TO_TARGET'
+    | 'APPROACH_HAND_PERCH'
+    | 'THERMAL_SOAR'
+    | 'CLAP_RECALL'
+    | 'HOOP_RUN'
+    | 'TREASURE_SWOOP'
+    | 'FLY_TO_ROOST'
+    | 'FLY_TO_WALL' = 'FLY_PATROL';
+  private takeoffStartY = 0;
+  private landStart: WorldPoint3 = { x: 0, y: 0, z: 0 };
+  private landEnd: WorldPoint3 = { x: 0, y: 0, z: 0 };
+  private landDestinationSurfaceId: string | null = null;
+  private landToHand = false;
+  private flyDestinationSurfaceId: string | null = null;
+  private seekingAirTreat = false;
+
+  // #5 High-Altitude Roosting & Wing-Claw Wall Clinging state
+  public currentRoostId: string | null = null;
+  private targetRoost: HighRoostSpot | null = null;
+  private roostCycleIdx = 0;
+  private activeWallCling: WallClingSpot | null = null;
+  private wallClingCycleIdx = 0;
+  private wallClingDuration = 6.5;
+
+  // #3 Sky Hoops, #6 Shiny Amber Scavenger & #7 Wing-Stretch/Crest Grooming state
+  private activeHoops: HoopStimulus[] = [];
+  private targetHoopId = -1;
+  private hoopPhase: 'align' | 'thread' = 'align';
+  private hoopSideSign = 1;
+  private hoopCombo = 0;
+  private hoopComboTimer = 0;
+  private activeTreasure: TreasureStimulus | null = null;
+  private treasureDeliverCooldown = 0;
+  private activeGroomZone: GroomZone | null = null;
 
   // M2 interaction timers & active stimuli
   private petHoldTimer = 0;
@@ -280,7 +473,35 @@ export class PetBrain {
     this.profile.hatched = false;
     this.eggTaps = 0;
     this.carryingBall = false;
+    this.carryingTreasure = false;
     this.currentSurfaceId = null;
+    this.perchedOnHand = false;
+    this.perchedHandSide = null;
+    this.activeHandPerch = null;
+    this.handOffers.left = null;
+    this.handOffers.right = null;
+    this.targetPerchSide = 'right';
+    this.wasHandShuttle = false;
+    this.shuttleCooldown = 0;
+    this.otherHandOfferedOnLand = false;
+    this.boomerangPending = false;
+    this.activeThermal = null;
+    this.thermalBarrelRolled = false;
+    this.thermalRollTimer = -1;
+    this.activeHoops = [];
+    this.targetHoopId = -1;
+    this.hoopCombo = 0;
+    this.hoopComboTimer = 0;
+    this.activeTreasure = null;
+    this.treasureDeliverCooldown = 0;
+    this.activeGroomZone = null;
+    this.currentRoostId = null;
+    this.targetRoost = null;
+    this.activeWallCling = null;
+    this.handPerchCooldown = 0;
+    this.seekingAirTreat = false;
+    this.pitch = 0;
+    this.roll = 0;
     this.activeTreat = null;
     this.activeBall = null;
     this.activeFirefly = null;
@@ -301,15 +522,547 @@ export class PetBrain {
     return this.state !== 'EGG_IDLE' && this.state !== 'EGG_HATCHING';
   }
 
+  public isFlyingSpecies(): boolean {
+    return getSpeciesConfig(this.profile.speciesId).locomotionMode === 'flying';
+  }
+
+  public isFlyingState(): boolean {
+    return (
+      this.state === 'TAKEOFF' ||
+      this.state === 'FLY_PATROL' ||
+      this.state === 'FLY_TO_TARGET' ||
+      this.state === 'APPROACH_HAND_PERCH' ||
+      this.state === 'LANDING' ||
+      this.state === 'AIR_FISH_INTERCEPT' ||
+      this.state === 'THERMAL_SOAR' ||
+      this.state === 'CLAP_RECALL' ||
+      this.state === 'HOOP_RUN' ||
+      this.state === 'TREASURE_SWOOP' ||
+      this.state === 'TREASURE_RETURN' ||
+      this.state === 'FLY_TO_ROOST' ||
+      this.state === 'FLY_TO_WALL'
+    );
+  }
+
   private isMidJump(): boolean {
     return this.state === 'HOP_UP' || this.state === 'HOP_DOWN';
   }
 
+  private getTargetHandOffer(): HandPerchStimulus | null {
+    const primary = this.handOffers[this.targetPerchSide];
+    if (primary?.offered) return primary;
+    const altSide: HandPerchSide = this.targetPerchSide === 'right' ? 'left' : 'right';
+    const alt = this.handOffers[altSide];
+    if (alt?.offered) {
+      this.targetPerchSide = altSide;
+      return alt;
+    }
+    return this.activeHandPerch?.offered ? this.activeHandPerch : null;
+  }
+
+  private getBestOfferedHand(): { side: HandPerchSide; offer: HandPerchStimulus } | null {
+    const left = this.handOffers.left?.offered ? this.handOffers.left : null;
+    const right = this.handOffers.right?.offered ? this.handOffers.right : null;
+    if (left && right) {
+      const dL = Math.hypot(left.x - this.x, left.y - this.y, left.z - this.z);
+      const dR = Math.hypot(right.x - this.x, right.y - this.y, right.z - this.z);
+      return dL + 0.04 < dR ? { side: 'left', offer: left } : { side: 'right', offer: right };
+    }
+    if (right) return { side: 'right', offer: right };
+    if (left) return { side: 'left', offer: left };
+    return null;
+  }
+
+  /**
+   * Feeds a single falconry hand-perch offer (backward-compatible wrapper around setHandPerchOffers).
+   */
+  public setHandPerchStimulus(perch: HandPerchStimulus | null): void {
+    const side: HandPerchSide = perch?.side ?? 'right';
+    if (side === 'left') {
+      this.setHandPerchOffers(perch, null);
+    } else {
+      this.setHandPerchOffers(null, perch);
+    }
+  }
+
+  /**
+   * Feeds BOTH left and right falconry hand-perch offers into the pure-TS brain.
+   * Supports landing on either hand AND Two-Hand Falconry Shuttling from one hand straight onto the other!
+   */
+  public setHandPerchOffers(left: HandPerchStimulus | null, right: HandPerchStimulus | null): void {
+    this.handOffers.left = isValidHandOffer(left) ? { ...left, side: 'left' } : null;
+    this.handOffers.right = isValidHandOffer(right) ? { ...right, side: 'right' } : null;
+    const best = this.getBestOfferedHand();
+    this.activeHandPerch = best ? best.offer : null;
+
+    const cfg = getSpeciesConfig(this.profile.speciesId);
+    if (!cfg.canPerchOnHand || !this.isHatchedAndReady()) return;
+
+    // Two-Hand Shuttle: when perched on one hand, holding out the OTHER hand >= 32cm away makes it hop-fly across!
+    if (this.perchedOnHand && this.perchedHandSide && this.state === 'HAND_PERCHED') {
+      const curSide = this.perchedHandSide;
+      const otherSide: HandPerchSide = curSide === 'right' ? 'left' : 'right';
+      const curOffer = this.handOffers[curSide];
+      const otherOffer = this.handOffers[otherSide];
+
+      if (!otherOffer?.offered) {
+        this.otherHandOfferedOnLand = false;
+      } else if (curOffer && this.shuttleCooldown <= 0 && !this.otherHandOfferedOnLand) {
+        const handDist = Math.hypot(
+          otherOffer.x - curOffer.x,
+          otherOffer.y - curOffer.y,
+          otherOffer.z - curOffer.z,
+        );
+        if (handDist >= 0.32) {
+          this.perchedOnHand = false;
+          this.perchedHandSide = null;
+          this.targetPerchSide = otherSide;
+          this.wasHandShuttle = true;
+          this.boomerangPending = false;
+          this.state = 'APPROACH_HAND_PERCH';
+          this.stateTimer = 0;
+          this.flapSoundTimer = 0.05;
+          this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+          this.pendingEvents.push({ type: 'wing_flap', intensity: 0.85 });
+          this.pendingEvents.push({ type: 'chirp', energy: 0.96 });
+          return;
+        }
+      }
+      return;
+    }
+
+    if (
+      best &&
+      !this.perchedOnHand &&
+      this.handPerchCooldown <= 0 &&
+      !this.isMidJump() &&
+      this.state !== 'APPROACH_HAND_PERCH' &&
+      this.state !== 'HAND_PERCHED' &&
+      this.state !== 'LANDING' &&
+      this.state !== 'AIR_FISH_INTERCEPT' &&
+      this.state !== 'HOOP_RUN' &&
+      this.state !== 'TREASURE_SWOOP' &&
+      this.state !== 'TREASURE_RETURN' &&
+      this.state !== 'GROOMING_PREEN' &&
+      this.state !== 'EATING' &&
+      this.state !== 'SNEEZING' &&
+      this.state !== 'PETTED' &&
+      this.state !== 'TICKLED' &&
+      this.state !== 'SEEK_TREAT' &&
+      this.state !== 'FETCH_CHASE' &&
+      this.state !== 'FETCH_RETURN'
+    ) {
+      this.targetPerchSide = best.side;
+      this.wasHandShuttle = false;
+      this.boomerangPending = false;
+      this.wantNap = false;
+      this.seekingAirTreat = false;
+      this.pathQueue = [];
+      this.pendingHopTarget = null;
+      if (this.isFlyingState()) {
+        this.state = 'APPROACH_HAND_PERCH';
+        this.stateTimer = 0;
+        this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+      } else {
+        this.startTakeoff('APPROACH_HAND_PERCH');
+      }
+    }
+  }
+
+  /**
+   * Feeds a live rising thermal air column (conjured via upward palm sweep in Quest 3 or Thermal button on Desktop).
+   * Flying species bank into the spiral, lock wings wide in fly_glide, soar upward, and do a 360° barrel roll!
+   */
+  public setThermalStimulus(thermal: ThermalStimulus | null): void {
+    const valid = Boolean(
+      thermal?.active &&
+        Number.isFinite(thermal.x) &&
+        Number.isFinite(thermal.z) &&
+        Number.isFinite(thermal.baseY) &&
+        Number.isFinite(thermal.topY) &&
+        Number.isFinite(thermal.radius),
+    );
+    this.activeThermal = valid ? thermal : null;
+    if (!this.activeThermal || !this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump()) return;
+
+    if (
+      this.state !== 'THERMAL_SOAR' &&
+      this.state !== 'AIR_FISH_INTERCEPT' &&
+      this.state !== 'APPROACH_HAND_PERCH' &&
+      this.state !== 'HAND_PERCHED' &&
+      this.state !== 'CLAP_RECALL' &&
+      this.state !== 'LANDING' &&
+      this.state !== 'EATING' &&
+      this.state !== 'SNEEZING' &&
+      this.state !== 'PETTED' &&
+      this.state !== 'TICKLED' &&
+      this.state !== 'SEEK_TREAT'
+    ) {
+      this.wantNap = false;
+      this.boomerangPending = false;
+      this.thermalAngle = Math.atan2(this.z - this.activeThermal.z, this.x - this.activeThermal.x);
+      this.thermalBarrelRolled = false;
+      this.thermalRollTimer = -1;
+      if (this.isFlyingState()) {
+        this.state = 'THERMAL_SOAR';
+        this.stateTimer = 0;
+        this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
+      } else {
+        this.startTakeoff('THERMAL_SOAR');
+      }
+    }
+  }
+
+  /**
+   * Falconry Clap Recall: triggers an answering raptor shriek and an urgent swoop back to the player
+   * (or straight onto an offered hand if one is held out!).
+   */
+  public triggerClapRecall(area: RoomPlayArea, playerPos: Vec2, playerEyeY?: number): boolean {
+    if (!this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump()) return false;
+    this.wantNap = false;
+    this.handPerchCooldown = 0;
+    this.boomerangPending = false;
+    this.seekingAirTreat = false;
+
+    if (this.perchedOnHand) {
+      // Already perched on the player's hand — respond with an enthusiastic shriek!
+      this.pendingEvents.push({ type: 'clap_recall_shriek' });
+      return true;
+    }
+
+    this.pendingEvents.push({ type: 'clap_recall_shriek' });
+    const bestHand = this.getBestOfferedHand();
+    if (bestHand) {
+      this.targetPerchSide = bestHand.side;
+      this.wasHandShuttle = false;
+      if (this.isFlyingState()) {
+        this.state = 'APPROACH_HAND_PERCH';
+        this.stateTimer = 0;
+      } else {
+        this.startTakeoff('APPROACH_HAND_PERCH');
+      }
+      return true;
+    }
+
+    const toDinoX = this.x - playerPos.x;
+    const toDinoZ = this.z - playerPos.z;
+    const dist = Math.hypot(toDinoX, toDinoZ);
+    const dirX = dist > 0.08 ? toDinoX / dist : 0;
+    const dirZ = dist > 0.08 ? toDinoZ / dist : -1;
+    const clamped = clampToPlayArea(area, playerPos.x + dirX * 0.58, playerPos.z + dirZ * 0.58);
+    const targetY = Math.min(
+      area.floorY + 1.38,
+      Math.max(area.floorY + 0.92, (playerEyeY ?? area.floorY + 1.45) - 0.30),
+    );
+    this.clapRecallTarget = { x: clamped.x, y: targetY, z: clamped.z };
+
+    if (this.isFlyingState()) {
+      this.state = 'CLAP_RECALL';
+      this.stateTimer = 0;
+    } else {
+      this.startTakeoff('CLAP_RECALL');
+    }
+    return true;
+  }
+
+  /**
+   * Commands a flying species to launch into graceful 3D room flight (or launch off the hand).
+   */
+  public commandTakeoff(area: RoomPlayArea): boolean {
+    if (!this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump()) return false;
+    if (this.state === 'FLY_PATROL' || this.state === 'TAKEOFF') return false;
+    const wasHand = this.perchedOnHand;
+    this.perchedOnHand = false;
+    this.perchedHandSide = null;
+    this.boomerangPending = false;
+    if (wasHand) {
+      this.handPerchCooldown = 2.4;
+      this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+    }
+    this.wantNap = false;
+    this.seekingAirTreat = false;
+    this.flyWaypointsLeft = 3 + Math.floor(this.rng() * 3);
+    this.flyTarget = this.sampleFlightPoint(area);
+    this.startTakeoff('FLY_PATROL');
+    return true;
+  }
+
+  private startTakeoff(
+    nextState:
+      | 'FLY_PATROL'
+      | 'FLY_TO_TARGET'
+      | 'APPROACH_HAND_PERCH'
+      | 'THERMAL_SOAR'
+      | 'CLAP_RECALL'
+      | 'HOOP_RUN'
+      | 'TREASURE_SWOOP'
+      | 'FLY_TO_ROOST'
+      | 'FLY_TO_WALL',
+  ): void {
+    this.currentSurfaceId = null;
+    this.currentRoostId = null;
+    this.activeWallCling = nextState === 'FLY_TO_WALL' ? this.activeWallCling : null;
+    this.perchedOnHand = false;
+    this.perchedHandSide = null;
+    this.pathQueue = [];
+    this.pendingHopTarget = null;
+    this.takeoffNextState = nextState;
+    this.takeoffStartY = this.y;
+    this.clipNonce += 1;
+    this.state = 'TAKEOFF';
+    this.stateTimer = 0;
+    this.flapSoundTimer = 0.08;
+    this.pendingEvents.push({ type: 'wing_flap', intensity: 0.95 });
+    this.pendingEvents.push({ type: 'chirp', energy: 0.85 });
+  }
+
+  /**
+   * #5 High-Altitude Roosting: commands a flying species to soar up and perch on a high wall shelf,
+   * cabinet, sofa back, or scanned Quest 3 tall furniture (> 0.72m) and survey the room like a hawk!
+   */
+  public commandHighRoost(area: RoomPlayArea, preferredRoostId?: string, desiredSpot?: Vec2): boolean {
+    if (!this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump()) return false;
+    if (area.highRoosts.length === 0) return false;
+
+    let roost = preferredRoostId ? getHighRoostById(area, preferredRoostId) : null;
+    if (!roost) {
+      roost = area.highRoosts[this.roostCycleIdx % area.highRoosts.length];
+      this.roostCycleIdx = (this.roostCycleIdx + 1) % area.highRoosts.length;
+    }
+
+    const spot = desiredSpot ? clampToHighRoost(roost, desiredSpot.x, desiredSpot.z) : { x: roost.x, z: roost.z };
+    this.targetRoost = { ...roost, x: spot.x, z: spot.z };
+    this.wantNap = false;
+    this.boomerangPending = false;
+    if (this.perchedOnHand) {
+      this.perchedOnHand = false;
+      this.perchedHandSide = null;
+      this.handPerchCooldown = 1.6;
+      this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+    }
+    if (this.state === 'WALL_CLINGING') {
+      this.pendingEvents.push({ type: 'wall_cling_release' });
+    }
+    this.activeWallCling = null;
+    this.currentRoostId = null;
+
+    if (this.isFlyingState()) {
+      this.state = 'FLY_TO_ROOST';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'chirp', energy: 0.88 });
+    } else {
+      this.startTakeoff('FLY_TO_ROOST');
+    }
+    return true;
+  }
+
+  /**
+   * #5 Wing-Claw Wall Clinging: commands a flying species to swoop over and hook its 3 wing-wrist claws
+   * briefly onto a vertical wall or window frame, surveying the room from up high!
+   */
+  public commandWallCling(area: RoomPlayArea, preferredSpot?: WallClingSpot): boolean {
+    if (!this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump()) return false;
+    if (!preferredSpot && area.wallClings.length === 0) return false;
+
+    const spot = preferredSpot ?? area.wallClings[this.wallClingCycleIdx % area.wallClings.length];
+    if (!preferredSpot) {
+      this.wallClingCycleIdx = (this.wallClingCycleIdx + 1) % area.wallClings.length;
+    }
+
+    this.activeWallCling = spot;
+    this.wallClingDuration = 5.5 + this.rng() * 2.5;
+    this.wantNap = false;
+    this.boomerangPending = false;
+    if (this.perchedOnHand) {
+      this.perchedOnHand = false;
+      this.perchedHandSide = null;
+      this.handPerchCooldown = 1.6;
+      this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+    }
+    this.currentRoostId = null;
+
+    if (this.isFlyingState()) {
+      this.state = 'FLY_TO_WALL';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+    } else {
+      this.startTakeoff('FLY_TO_WALL');
+    }
+    return true;
+  }
+
+  private startLanding(target: WorldPoint3, destSurfaceId: string | null, toHand: boolean): void {
+    this.landStart = { x: this.x, y: this.y, z: this.z };
+    this.landEnd = { x: target.x, y: target.y, z: target.z };
+    this.landDestinationSurfaceId = destSurfaceId;
+    this.landToHand = toHand;
+    this.clipNonce += 1;
+    this.state = 'LANDING';
+    this.stateTimer = 0;
+    this.pendingEvents.push({ type: 'wing_flap', intensity: 0.72 });
+  }
+
+  private sampleFlightPoint(area: RoomPlayArea): WorldPoint3 {
+    const cfg = getSpeciesConfig(this.profile.speciesId);
+    const pad = Math.max(area.margin, 0.36);
+    const spanX = Math.max(0.25, area.halfWidth - pad);
+    const spanZ = Math.max(0.25, area.halfDepth - pad);
+    const minX = area.centerX - spanX;
+    const maxX = area.centerX + spanX;
+    const minZ = area.centerZ - spanZ;
+    const maxZ = area.centerZ + spanZ;
+
+    let bestX = area.centerX + (this.x >= area.centerX ? -spanX * 0.65 : spanX * 0.65);
+    let bestZ = area.centerZ + (this.z >= area.centerZ ? -spanZ * 0.65 : spanZ * 0.65);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const cx = minX + this.rng() * (maxX - minX);
+      const cz = minZ + this.rng() * (maxZ - minZ);
+      if (Math.hypot(cx - this.x, cz - this.z) >= 0.75) {
+        bestX = cx;
+        bestZ = cz;
+        break;
+      }
+    }
+    const minY = area.floorY + cfg.cruiseMinHeightM;
+    const maxY = area.floorY + cfg.cruiseMaxHeightM;
+    const cy = minY + this.rng() * Math.max(0.1, maxY - minY);
+    return { x: bestX, y: cy, z: bestZ };
+  }
+
+  /**
+   * Feeds active floating Sky Hoops into the pure-TS brain.
+   * Flying species automatically align and glide through unpassed hoops in combos!
+   */
+  public setHoopStimuli(hoops: HoopStimulus[]): void {
+    this.activeHoops = hoops;
+    if (!this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump()) return;
+    const nextHoop = hoops.find((h) => !h.passed);
+    if (!nextHoop) return;
+
+    if (
+      this.state === 'IDLE' ||
+      this.state === 'WANDER' ||
+      this.state === 'FLY_PATROL' ||
+      this.state === 'FLY_TO_TARGET'
+    ) {
+      this.beginHoopApproach(nextHoop);
+      if (this.isFlyingState()) {
+        this.state = 'HOOP_RUN';
+        this.stateTimer = 0;
+        this.pendingEvents.push({ type: 'chirp', energy: 0.94 });
+      } else {
+        this.startTakeoff('HOOP_RUN');
+      }
+    }
+  }
+
+  private beginHoopApproach(hoop: HoopStimulus): void {
+    this.targetHoopId = hoop.id;
+    this.hoopPhase = 'align';
+    const dot = (this.x - hoop.x) * hoop.nx + (this.y - hoop.y) * hoop.ny + (this.z - hoop.z) * hoop.nz;
+    this.hoopSideSign = dot >= 0 ? 1 : -1;
+    this.wantNap = false;
+    this.boomerangPending = false;
+  }
+
+  /**
+   * Feeds a Glinting Prehistoric Amber Stone into the pure-TS brain.
+   * Flying species swoop down, snatch it in their talons, and deliver it straight to an offered palm or Cozy Nest!
+   */
+  public setTreasureStimulus(treasure: TreasureStimulus | null): void {
+    this.activeTreasure = treasure;
+    if (!treasure || !treasure.active) {
+      this.carryingTreasure = false;
+      if (this.state === 'TREASURE_SWOOP' || this.state === 'TREASURE_RETURN') {
+        this.state = this.isFlyingSpecies() ? 'FLY_PATROL' : 'IDLE';
+        this.stateTimer = 0;
+      }
+      return;
+    }
+
+    if (
+      !this.isFlyingSpecies() ||
+      !this.isHatchedAndReady() ||
+      this.isMidJump() ||
+      treasure.carriedByTalons ||
+      treasure.heldByUser ||
+      this.carryingTreasure ||
+      this.treasureDeliverCooldown > 0
+    ) {
+      return;
+    }
+
+    if (
+      this.state !== 'TREASURE_SWOOP' &&
+      this.state !== 'TREASURE_RETURN' &&
+      this.state !== 'AIR_FISH_INTERCEPT' &&
+      this.state !== 'HOOP_RUN' &&
+      this.state !== 'CLAP_RECALL' &&
+      this.state !== 'EATING' &&
+      this.state !== 'SNEEZING' &&
+      this.state !== 'PETTED' &&
+      this.state !== 'TICKLED' &&
+      this.state !== 'GROOMING_PREEN'
+    ) {
+      if (this.perchedOnHand) {
+        this.perchedOnHand = false;
+        this.perchedHandSide = null;
+        this.handPerchCooldown = 1.6;
+        this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+      }
+      this.wantNap = false;
+      this.boomerangPending = false;
+      if (this.isFlyingState()) {
+        this.state = 'TREASURE_SWOOP';
+        this.stateTimer = 0;
+        this.pendingEvents.push({ type: 'chirp', energy: 0.94 });
+      } else {
+        this.startTakeoff('TREASURE_SWOOP');
+      }
+    }
+  }
+
+  /**
+   * Direct one-click trigger for Wing-Stretch & Crest-Display Grooming (useful on Desktop or while hand-perched).
+   */
+  public triggerGroomPreen(zone: GroomZone = 'crest'): boolean {
+    if (!this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump() || this.isFlyingState()) {
+      return false;
+    }
+    this.applyPetting(zone, 0.08);
+    this.petHoldTimer = 1.65;
+    return true;
+  }
+
   public applyPetting(zone: PetZone, dt: number): void {
-    if (!this.isHatchedAndReady() || this.isMidJump()) return;
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingState()) return;
     if (this.state === 'EATING' || this.state === 'SNEEZING' || this.state === 'FIREFLY_POUNCE') return;
 
     this.wantNap = false;
+
+    // #7 Wing-Stretch & Crest-Display Grooming for flying pterosaurs!
+    if (this.isFlyingSpecies() && (zone === 'crest' || zone === 'wing')) {
+      this.petHoldTimer = Math.max(this.petHoldTimer, 0.9);
+      this.activeGroomZone = zone;
+      if (this.state !== 'GROOMING_PREEN') {
+        this.state = 'GROOMING_PREEN';
+        this.stateTimer = 0;
+        this.pathQueue = [];
+        this.pendingHopTarget = null;
+        this.petFeedbackCooldown = 0;
+      }
+      this.moods.affection = Math.min(1, this.moods.affection + dt * 0.3);
+      this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
+      this.petFeedbackCooldown -= dt;
+      if (this.petFeedbackCooldown <= 0) {
+        this.petFeedbackCooldown = 0.65;
+        this.grantBond(7);
+        this.pendingEvents.push({ type: 'groom_preen', zone });
+      }
+      return;
+    }
+
+    this.activeGroomZone = null;
     this.petHoldTimer = 0.65;
     const nextState: BrainState = zone === 'belly' ? 'TICKLED' : 'PETTED';
     if (this.state !== nextState) {
@@ -345,13 +1098,41 @@ export class PetBrain {
     this.activeTreat = treat;
     if (!treat) {
       this.waitingForHeldTreat = false;
+      this.seekingAirTreat = false;
     }
     if (treat && this.isHatchedAndReady() && !this.isMidJump() && this.state !== 'EATING' && this.state !== 'SNEEZING') {
       this.wantNap = false;
       if (this.carryingBall) {
         this.dropBallHere();
       }
-      if (this.state !== 'SEEK_TREAT' && this.state !== 'HOP_APPROACH') {
+      // Mid-Air Fish Catch: tossed airborne fish triggers instant predictive 3D dive-intercept for flying species!
+      if (this.isFlyingSpecies() && treat.type === 'fish' && treat.airborne && !treat.held) {
+        if (this.state !== 'AIR_FISH_INTERCEPT') {
+          if (this.perchedOnHand) {
+            this.perchedOnHand = false;
+            this.perchedHandSide = null;
+            this.handPerchCooldown = 1.6;
+            this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+          }
+          this.currentSurfaceId = null;
+          this.pathQueue = [];
+          this.pendingHopTarget = null;
+          this.seekingAirTreat = false;
+          this.waitingForHeldTreat = false;
+          this.boomerangPending = false;
+          this.state = 'AIR_FISH_INTERCEPT';
+          this.stateTimer = 0;
+          this.flapSoundTimer = 0.04;
+          this.pendingEvents.push({ type: 'wing_flap', intensity: 1.0 });
+          this.pendingEvents.push({ type: 'chirp', energy: 0.98 });
+        }
+        return;
+      }
+      if (this.perchedOnHand) {
+        // Stay perched on player's hand while accepting treats held near its beak!
+        return;
+      }
+      if (this.state !== 'SEEK_TREAT' && this.state !== 'HOP_APPROACH' && this.state !== 'AIR_FISH_INTERCEPT') {
         this.state = 'SEEK_TREAT';
         this.stateTimer = 0;
         this.waitingForHeldTreat = false;
@@ -384,6 +1165,12 @@ export class PetBrain {
       this.state !== 'SEEK_TREAT' &&
       this.state !== 'HOP_APPROACH'
     ) {
+      if (this.perchedOnHand) {
+        this.perchedOnHand = false;
+        this.perchedHandSide = null;
+        this.handPerchCooldown = 2.0;
+        this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+      }
       this.wantNap = false;
       this.state = 'FETCH_CHASE';
       this.stateTimer = 0;
@@ -411,7 +1198,8 @@ export class PetBrain {
       this.state !== 'FETCH_CHASE' &&
       this.state !== 'FETCH_RETURN' &&
       this.state !== 'FIREFLY_POUNCE' &&
-      this.state !== 'HOP_APPROACH'
+      this.state !== 'HOP_APPROACH' &&
+      !this.perchedOnHand
     ) {
       this.wantNap = false;
       if (this.state !== 'FIREFLY_STALK') {
@@ -433,6 +1221,25 @@ export class PetBrain {
     const landing = desiredLanding
       ? clampToHopSurface(surface, desiredLanding.x, desiredLanding.z)
       : sampleHopSurfacePoint(surface, this.rng);
+
+    // Flying species swoop gracefully straight up to perch on the couch/table!
+    if (this.isFlyingSpecies()) {
+      if (this.perchedOnHand) {
+        this.perchedOnHand = false;
+        this.perchedHandSide = null;
+        this.handPerchCooldown = 1.6;
+        this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+      }
+      this.flyTarget = { x: landing.x, y: surface.surfaceY, z: landing.z };
+      this.flyDestinationSurfaceId = surface.id;
+      if (this.isFlyingState()) {
+        this.state = 'FLY_TO_TARGET';
+        this.stateTimer = 0;
+      } else {
+        this.startTakeoff('FLY_TO_TARGET');
+      }
+      return true;
+    }
 
     // Already on this elevated surface: just walk right over to the landing point!
     if (this.currentSurfaceId === surface.id) {
@@ -568,6 +1375,23 @@ export class PetBrain {
     if (this.state === 'EATING' || this.state === 'SNEEZING') return;
     this.wantNap = false;
 
+    // Check if the user tapped on a High-Altitude Roost (wall shelf, sofa back, tall cabinet > 0.72m!)
+    if (this.isFlyingSpecies() && targetY !== undefined && targetY > area.floorY + 0.70) {
+      const highRoost = findHighRoostAt(area, targetX, targetY, targetZ, 0.16);
+      if (highRoost) {
+        this.commandHighRoost(area, highRoost.id, { x: targetX, z: targetZ });
+        return;
+      }
+      const nearWall = findNearestWallCling(area, targetX, targetY, targetZ, 0.95);
+      if (nearWall) {
+        this.commandWallCling(area, {
+          ...nearWall,
+          y: Math.max(area.floorY + 1.15, Math.min(area.floorY + 2.05, targetY)),
+        });
+        return;
+      }
+    }
+
     // Check if the user tapped on an elevated HopSurface (e.g. sofa or coffee table!)
     const elevatedClick = targetY !== undefined && targetY > area.floorY + 0.16;
     const hitSurface = elevatedClick ? findHopSurfaceAt(area, targetX, targetZ, 0.08) : null;
@@ -576,8 +1400,34 @@ export class PetBrain {
       return;
     }
 
-    // User tapped on the floor: if currently perched on couch/table, hop down first!
     const safeFloor = clampToPlayArea(area, targetX, targetZ);
+
+    // Flying species take wing and fly directly to beckoned spots (unless already right next to it on the floor)!
+    if (this.isFlyingSpecies()) {
+      const dist = Math.hypot(safeFloor.x - this.x, safeFloor.z - this.z);
+      if (dist < 0.24 && !this.isFlyingState() && !this.perchedOnHand && this.currentSurfaceId === null) {
+        this.celebrateHop();
+        return;
+      }
+      if (this.perchedOnHand) {
+        this.perchedOnHand = false;
+        this.perchedHandSide = null;
+        this.handPerchCooldown = 1.6;
+        this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+      }
+      this.flyTarget = { x: safeFloor.x, y: area.floorY, z: safeFloor.z };
+      this.flyDestinationSurfaceId = null;
+      if (this.isFlyingState()) {
+        this.state = 'FLY_TO_TARGET';
+        this.stateTimer = 0;
+        this.pendingEvents.push({ type: 'chirp', energy: 0.8 });
+      } else {
+        this.startTakeoff('FLY_TO_TARGET');
+      }
+      return;
+    }
+
+    // User tapped on the floor: if currently perched on couch/table, hop down first!
     if (this.currentSurfaceId !== null) {
       this.initiateHopDown(area, () => {
         this.beckonTo(area, safeFloor.x, safeFloor.z, area.floorY);
@@ -667,21 +1517,78 @@ export class PetBrain {
   }
 
   private getCurrentSupportY(area: RoomPlayArea): number {
+    const roost = getHighRoostById(area, this.currentRoostId);
+    if (roost) return roost.y;
     const surf = getHopSurfaceById(area, this.currentSurfaceId);
     return surf ? surf.surfaceY : area.floorY;
   }
 
   public update(dtRaw: number, area: RoomPlayArea, playerPos: Vec2): void {
-    const dt = Math.min(Math.max(dtRaw, 0), 0.05);
+    const dt = Number.isFinite(dtRaw) ? Math.min(Math.max(dtRaw, 0), 0.05) : 0;
+    if (!isValidArea(area)) {
+      this.sanitizePose(null);
+      return;
+    }
+    const safePlayerPos: Vec2 =
+      Number.isFinite(playerPos.x) && Number.isFinite(playerPos.z)
+        ? playerPos
+        : { x: area.centerX, z: area.centerZ + 1.2 };
     const cfg = getSpeciesConfig(this.profile.speciesId);
+    this.sanitizePose(area);
 
-    // If the elevated surface vanished (e.g. room scan updated), drop safely to floor
+    // If the elevated surface or high roost vanished (e.g. room scan updated), drop safely to floor
     if (this.currentSurfaceId !== null && !getHopSurfaceById(area, this.currentSurfaceId)) {
       this.currentSurfaceId = null;
     }
+    if (this.currentRoostId !== null && !getHighRoostById(area, this.currentRoostId)) {
+      this.currentRoostId = null;
+    }
 
-    if (!this.isMidJump()) {
+    if (this.handPerchCooldown > 0) this.handPerchCooldown = Math.max(0, this.handPerchCooldown - dt);
+    if (this.shuttleCooldown > 0) this.shuttleCooldown = Math.max(0, this.shuttleCooldown - dt);
+    if (this.treasureDeliverCooldown > 0) {
+      this.treasureDeliverCooldown = Math.max(0, this.treasureDeliverCooldown - dt);
+    }
+    if (this.hoopComboTimer > 0) {
+      this.hoopComboTimer = Math.max(0, this.hoopComboTimer - dt);
+      if (this.hoopComboTimer === 0) this.hoopCombo = 0;
+    }
+
+    // Keep perched flying dino glued smoothly to the player's moving hand, and launch on flick or hand-drop!
+    if (this.perchedOnHand) {
+      const perch = this.perchedHandSide ? this.handOffers[this.perchedHandSide] : this.activeHandPerch;
+      const flickedUp = Boolean(perch && (perch.handVelY > 0.72 || perch.handSpeed > 1.25));
+      const shouldLaunch = !perch || !perch.offered || flickedUp;
+
+      if (shouldLaunch) {
+        this.perchedOnHand = false;
+        this.perchedHandSide = null;
+        this.boomerangPending = flickedUp;
+        this.handPerchCooldown = flickedUp ? 1.55 : 2.0;
+        this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+        this.flyWaypointsLeft = flickedUp ? 1 : 2 + Math.floor(this.rng() * 3);
+        this.flyTarget = this.sampleFlightPoint(area);
+        this.startTakeoff('FLY_PATROL');
+      } else {
+        const followBlend = 1 - Math.exp(-dt * 18);
+        this.x += (perch.x - this.x) * followBlend;
+        this.y += (perch.y - this.y) * followBlend;
+        this.z += (perch.z - this.z) * followBlend;
+      }
+    } else if (
+      !this.isMidJump() &&
+      !this.isFlyingState() &&
+      !this.seekingAirTreat &&
+      this.state !== 'WALL_CLINGING'
+    ) {
       this.y = this.getCurrentSupportY(area);
+    }
+
+    // Decay flight pitch/roll back to level whenever grounded or perched (preserve wall-cling pitch!)
+    if (!this.isFlyingState() && !this.seekingAirTreat && this.state !== 'WALL_CLINGING') {
+      const levelBlend = 1 - Math.exp(-dt * 10);
+      this.pitch += (0 - this.pitch) * levelBlend;
+      this.roll += (0 - this.roll) * levelBlend;
     }
 
     this.stateTimer += dt;
@@ -698,7 +1605,8 @@ export class PetBrain {
         this.state === 'FIREFLY_STALK' ||
         this.state === 'FIREFLY_POUNCE' ||
         this.state === 'TRICK' ||
-        this.state === 'HOP_UP';
+        this.state === 'HOP_UP' ||
+        this.isFlyingState();
       stepCozyMoods(this.moods, dt, this.state === 'SLEEPING', activePlay);
     }
 
@@ -720,7 +1628,7 @@ export class PetBrain {
       case 'HAPPY_HOP':
         this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec);
         if (this.stateTimer >= cfg.happyHopDurationSec) {
-          this.state = 'IDLE';
+          this.state = this.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
           this.stateTimer = 0;
           this.nextActionDelay = 1.8 + this.rng() * 1.8;
         }
@@ -729,11 +1637,692 @@ export class PetBrain {
       case 'TRICK':
         this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 1.1);
         if (this.stateTimer >= this.activeTrickDuration) {
-          this.state = 'IDLE';
+          this.state = this.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
           this.stateTimer = 0;
           this.nextActionDelay = 1.8 + this.rng() * 1.5;
         }
         break;
+
+      case 'TAKEOFF': {
+        const dur = 0.68;
+        const u = Math.min(1, this.stateTimer / dur);
+        const eased = 1 - Math.pow(1 - u, 2);
+        const targetLiftY = Math.min(area.floorY + cfg.cruiseMaxHeightM, Math.max(this.takeoffStartY + 0.42, area.floorY + 0.65));
+        this.y = this.takeoffStartY + (targetLiftY - this.takeoffStartY) * eased;
+        this.pitch = -0.26 * (1 - u * 0.4);
+        this.roll *= Math.exp(-dt * 8);
+        const targetHand = this.getTargetHandOffer();
+        if (this.takeoffNextState === 'APPROACH_HAND_PERCH' && targetHand) {
+          this.faceToward(targetHand.x, targetHand.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+        } else if (this.takeoffNextState === 'FLY_TO_TARGET') {
+          this.faceToward(this.flyTarget.x, this.flyTarget.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+        } else if (this.takeoffNextState === 'CLAP_RECALL') {
+          this.faceToward(this.clapRecallTarget.x, this.clapRecallTarget.z, dt, cfg.turnSpeedRadPerSec * 1.5);
+        } else if (this.takeoffNextState === 'THERMAL_SOAR' && this.activeThermal?.active) {
+          this.faceToward(this.activeThermal.x, this.activeThermal.z, dt, cfg.turnSpeedRadPerSec * 1.3);
+        } else if (this.takeoffNextState === 'FLY_TO_ROOST' && this.targetRoost) {
+          this.faceToward(this.targetRoost.x, this.targetRoost.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+        } else if (this.takeoffNextState === 'FLY_TO_WALL' && this.activeWallCling) {
+          this.faceToward(this.activeWallCling.x, this.activeWallCling.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+        }
+        if (this.stateTimer >= dur) {
+          this.state = this.takeoffNextState;
+          this.stateTimer = 0;
+          this.flyGlideMode = false;
+          this.flyGlideTimer = 1.2 + this.rng() * 1.4;
+          if (this.state === 'FLY_PATROL' && this.flyWaypointsLeft <= 0) {
+            this.flyWaypointsLeft = 2 + Math.floor(this.rng() * 3);
+            this.flyTarget = this.sampleFlightPoint(area);
+          }
+        }
+        break;
+      }
+
+      case 'FLY_PATROL': {
+        const bestHand = this.getBestOfferedHand();
+        if (bestHand && cfg.canPerchOnHand && this.handPerchCooldown <= 0) {
+          this.targetPerchSide = bestHand.side;
+          this.wasHandShuttle = false;
+          this.boomerangPending = false;
+          this.state = 'APPROACH_HAND_PERCH';
+          this.stateTimer = 0;
+          break;
+        }
+        const reached = this.flyToward3D(area, this.flyTarget, cfg.flightSpeedMps, dt, true);
+        if (reached || this.stateTimer > 7.5) {
+          this.flyWaypointsLeft -= 1;
+          this.stateTimer = 0;
+          if (this.boomerangPending && bestHand && cfg.canPerchOnHand) {
+            // Boomerang return straight onto the player's still-offered palm after a joyful room loop!
+            this.boomerangPending = false;
+            this.handPerchCooldown = 0;
+            this.targetPerchSide = bestHand.side;
+            this.wasHandShuttle = false;
+            this.state = 'APPROACH_HAND_PERCH';
+            break;
+          }
+          if (this.flyWaypointsLeft <= 0) {
+            this.boomerangPending = false;
+            // Pick a natural hawk-like landing spot: High Roost (35%), Wall Cling (22%), Couch/Table (23%), or Floor/Nest (20%)!
+            const roll = this.rng();
+            if (area.highRoosts.length > 0 && roll < 0.35) {
+              const roost = area.highRoosts[Math.floor(this.rng() * area.highRoosts.length)];
+              this.targetRoost = roost;
+              this.state = 'FLY_TO_ROOST';
+              this.stateTimer = 0;
+            } else if (area.wallClings.length > 0 && roll < 0.57) {
+              this.activeWallCling = area.wallClings[Math.floor(this.rng() * area.wallClings.length)];
+              this.wallClingDuration = 5.5 + this.rng() * 2.5;
+              this.state = 'FLY_TO_WALL';
+              this.stateTimer = 0;
+            } else if (area.hopSurfaces.length > 0 && roll < 0.80) {
+              const surf = area.hopSurfaces[Math.floor(this.rng() * area.hopSurfaces.length)];
+              const pt = sampleHopSurfacePoint(surf, this.rng);
+              this.flyTarget = { x: pt.x, y: surf.surfaceY, z: pt.z };
+              this.flyDestinationSurfaceId = surf.id;
+              this.state = 'FLY_TO_TARGET';
+            } else {
+              const pt = sampleWanderPoint(area, this.nestX, this.nestZ, this.rng);
+              this.flyTarget = { x: pt.x, y: area.floorY, z: pt.z };
+              this.flyDestinationSurfaceId = null;
+              this.state = 'FLY_TO_TARGET';
+            }
+          } else {
+            this.flyTarget = this.sampleFlightPoint(area);
+          }
+        }
+        break;
+      }
+
+      case 'FLY_TO_TARGET': {
+        const bestHand = this.getBestOfferedHand();
+        if (bestHand && cfg.canPerchOnHand && this.handPerchCooldown <= 0) {
+          this.targetPerchSide = bestHand.side;
+          this.wasHandShuttle = false;
+          this.state = 'APPROACH_HAND_PERCH';
+          this.stateTimer = 0;
+          break;
+        }
+        const approachPt: WorldPoint3 = {
+          x: this.flyTarget.x,
+          y: this.flyTarget.y + 0.24,
+          z: this.flyTarget.z,
+        };
+        const arrived = this.flyToward3D(area, approachPt, cfg.flightSpeedMps * 1.05, dt, false);
+        if (arrived || this.stateTimer > 8.0) {
+          this.startLanding(this.flyTarget, this.flyDestinationSurfaceId, false);
+        }
+        break;
+      }
+
+      case 'APPROACH_HAND_PERCH': {
+        const perch = this.getTargetHandOffer();
+        if (!perch || !perch.offered) {
+          this.wasHandShuttle = false;
+          this.flyWaypointsLeft = 2;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        const approachPt: WorldPoint3 = {
+          x: perch.x,
+          y: perch.y + 0.16,
+          z: perch.z,
+        };
+        const dist3 = Math.hypot(approachPt.x - this.x, approachPt.y - this.y, approachPt.z - this.z);
+        const speed = dist3 < 0.45 ? cfg.flightSpeedMps * 0.72 : cfg.flightSpeedMps * 1.18;
+        const arrived = this.flyToward3D(area, approachPt, speed, dt, false);
+        if (arrived || dist3 < 0.16) {
+          this.startLanding({ x: perch.x, y: perch.y, z: perch.z }, null, true);
+        }
+        break;
+      }
+
+      case 'LANDING': {
+        const dur = 0.65;
+        const perch = this.landToHand ? this.getTargetHandOffer() : null;
+        // Track live hand position while flaring down onto the player's palm!
+        if (this.landToHand) {
+          if (!perch || !perch.offered) {
+            this.wasHandShuttle = false;
+            this.flyWaypointsLeft = 2;
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+            break;
+          }
+          this.landEnd.x = perch.x;
+          this.landEnd.y = perch.y;
+          this.landEnd.z = perch.z;
+        }
+
+        const u = Math.min(1, this.stateTimer / dur);
+        const eased = 1 - Math.pow(1 - u, 3);
+        this.x = this.landStart.x + (this.landEnd.x - this.landStart.x) * eased;
+        this.y = this.landStart.y + (this.landEnd.y - this.landStart.y) * eased;
+        this.z = this.landStart.z + (this.landEnd.z - this.landStart.z) * eased;
+        this.pitch = 0.20 * (1 - u);
+        this.roll *= Math.exp(-dt * 10);
+
+        if (this.landToHand && perch) {
+          const diff = normalizeAngle(perch.facingYaw - this.yaw);
+          const maxTurn = cfg.turnSpeedRadPerSec * 1.8 * dt;
+          this.yaw = normalizeAngle(this.yaw + Math.max(-maxTurn, Math.min(maxTurn, diff)));
+        }
+
+        if (this.stateTimer >= dur) {
+          this.x = this.landEnd.x;
+          this.y = this.landEnd.y;
+          this.z = this.landEnd.z;
+          this.pitch = 0;
+          this.roll = 0;
+          if (this.landToHand) {
+            const landedSide = this.targetPerchSide;
+            const otherSide: HandPerchSide = landedSide === 'right' ? 'left' : 'right';
+            this.perchedOnHand = true;
+            this.perchedHandSide = landedSide;
+            this.shuttleCooldown = 0.7;
+            this.otherHandOfferedOnLand = Boolean(this.handOffers[otherSide]?.offered);
+            this.currentSurfaceId = null;
+            this.state = 'HAND_PERCHED';
+            this.stateTimer = 0;
+            const didShuttle = this.wasHandShuttle;
+            this.wasHandShuttle = false;
+            this.grantBond(didShuttle ? 22 : 18);
+            this.pendingEvents.push({ type: 'hand_perch_land', side: landedSide });
+            if (didShuttle) {
+              this.pendingEvents.push({ type: 'hand_shuttle_land', side: landedSide });
+            }
+            this.pendingEvents.push({ type: 'chirp', energy: 0.96 });
+          } else {
+            this.perchedOnHand = false;
+            this.perchedHandSide = null;
+            this.currentSurfaceId = this.landDestinationSurfaceId;
+            this.elevatedWandersLeft = this.currentSurfaceId ? 1 : 0;
+            this.state = 'IDLE';
+            this.stateTimer = 0;
+            this.nextActionDelay = 2.0 + this.rng() * 2.2;
+            this.pendingEvents.push({ type: 'hop_land', direction: this.currentSurfaceId ? 'up' : 'down' });
+          }
+        }
+        break;
+      }
+
+      case 'AIR_FISH_INTERCEPT': {
+        const treat = this.activeTreat;
+        if (!treat || treat.type !== 'fish') {
+          this.flyWaypointsLeft = 2;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        if (!treat.airborne && this.y <= area.floorY + 0.34) {
+          this.state = 'SEEK_TREAT';
+          this.stateTimer = 0;
+          break;
+        }
+
+        const beakY = this.y + 0.14;
+        const actualDist = Math.hypot(treat.x - this.x, treat.y - beakY, treat.z - this.z);
+        const interceptSpeed = cfg.flightSpeedMps * 1.82;
+        const leadTime = treat.airborne ? Math.min(0.42, actualDist / Math.max(0.6, interceptSpeed)) : 0;
+        const aimPt: WorldPoint3 = {
+          x: treat.x + (treat.vx ?? 0) * leadTime,
+          y: Math.max(
+            area.floorY + 0.16,
+            treat.y + (treat.vy ?? 0) * leadTime - 0.5 * 4.0 * leadTime * leadTime - 0.10,
+          ),
+          z: treat.z + (treat.vz ?? 0) * leadTime,
+        };
+        this.flyToward3D(area, aimPt, interceptSpeed, dt, false);
+
+        const postDist = Math.hypot(treat.x - this.x, treat.y - (this.y + 0.14), treat.z - this.z);
+        if (postDist <= 0.42 || actualDist <= 0.42) {
+          const catchX = treat.x;
+          const catchY = treat.y;
+          const catchZ = treat.z;
+          this.activeTreat = null;
+          this.treatWasHeld = false;
+          this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.42);
+          this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.22);
+          this.grantBond(25);
+          this.pendingEvents.push({ type: 'air_fish_catch', x: catchX, y: catchY, z: catchZ });
+          this.pendingEvents.push({ type: 'treat_consumed', treat: 'fish' });
+          this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
+          this.flyWaypointsLeft = 2;
+          this.flyGlideMode = true;
+          this.flyGlideTimer = 2.0;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'THERMAL_SOAR': {
+        const thermal = this.activeThermal;
+        if (!thermal || !thermal.active) {
+          this.thermalRollTimer = -1;
+          this.flyWaypointsLeft = 2;
+          this.flyGlideMode = true;
+          this.flyGlideTimer = 1.6;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        const bestHand = this.getBestOfferedHand();
+        if (bestHand && cfg.canPerchOnHand && this.handPerchCooldown <= 0) {
+          this.thermalRollTimer = -1;
+          this.targetPerchSide = bestHand.side;
+          this.wasHandShuttle = false;
+          this.state = 'APPROACH_HAND_PERCH';
+          this.stateTimer = 0;
+          break;
+        }
+
+        const angularSpeed = 2.15;
+        this.thermalAngle += angularSpeed * dt;
+        const orbitR = Math.max(0.36, thermal.radius * 0.85);
+        const orbitX = thermal.x + Math.cos(this.thermalAngle) * orbitR;
+        const orbitZ = thermal.z + Math.sin(this.thermalAngle) * orbitR;
+
+        const pull = 1 - Math.exp(-dt * 4.5);
+        const nextX = this.x + (orbitX - this.x) * pull;
+        const nextZ = this.z + (orbitZ - this.z) * pull;
+        const wallPad = Math.max(area.margin, 0.28);
+        const spanX = Math.max(0.25, area.halfWidth - wallPad);
+        const spanZ = Math.max(0.25, area.halfDepth - wallPad);
+        this.x = Math.max(area.centerX - spanX, Math.min(area.centerX + spanX, nextX));
+        this.z = Math.max(area.centerZ - spanZ, Math.min(area.centerZ + spanZ, nextZ));
+
+        const ceilingY = Math.min(area.floorY + 2.15, thermal.topY);
+        if (this.y < ceilingY) {
+          this.y = Math.min(ceilingY, this.y + 0.38 * dt);
+        }
+
+        const tangentYaw = Math.atan2(-Math.sin(this.thermalAngle), Math.cos(this.thermalAngle));
+        const yawDiff = normalizeAngle(tangentYaw - this.yaw);
+        const maxTurn = cfg.turnSpeedRadPerSec * 1.45 * dt;
+        this.yaw = normalizeAngle(this.yaw + Math.max(-maxTurn, Math.min(maxTurn, yawDiff)));
+
+        // Celebratory 360° barrel roll near the top of the thermal updraft!
+        if (!this.thermalBarrelRolled && this.y >= ceilingY - 0.38 && this.stateTimer >= 1.0) {
+          this.thermalBarrelRolled = true;
+          this.thermalRollTimer = 0;
+          this.grantBond(16);
+          this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.18);
+          this.pendingEvents.push({ type: 'thermal_barrel_roll' });
+          this.pendingEvents.push({ type: 'chirp', energy: 0.98 });
+        }
+
+        const attBlend = 1 - Math.exp(-dt * 8);
+        this.pitch += (-0.15 - this.pitch) * attBlend;
+        if (this.thermalRollTimer >= 0) {
+          this.thermalRollTimer += dt;
+          const rollDur = 0.72;
+          const u = Math.min(1, this.thermalRollTimer / rollDur);
+          this.roll = -0.44 + u * Math.PI * 2;
+          if (u >= 1) {
+            this.thermalRollTimer = -1;
+            this.roll = -0.44;
+          }
+        } else {
+          this.roll += (-0.44 - this.roll) * attBlend;
+        }
+        break;
+      }
+
+      case 'CLAP_RECALL': {
+        const bestHand = this.getBestOfferedHand();
+        if (bestHand && cfg.canPerchOnHand) {
+          this.targetPerchSide = bestHand.side;
+          this.wasHandShuttle = false;
+          this.state = 'APPROACH_HAND_PERCH';
+          this.stateTimer = 0;
+          break;
+        }
+        const dist = Math.hypot(
+          this.clapRecallTarget.x - this.x,
+          this.clapRecallTarget.y - this.y,
+          this.clapRecallTarget.z - this.z,
+        );
+        if (dist > 0.22) {
+          this.flyToward3D(area, this.clapRecallTarget, cfg.flightSpeedMps * 1.48, dt, false);
+        } else {
+          // Hover eagerly right in front of the player waiting for an outstretched hand!
+          this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+          this.pitch += (0.06 - this.pitch) * (1 - Math.exp(-dt * 8));
+          this.roll *= Math.exp(-dt * 8);
+          this.y = this.clapRecallTarget.y + Math.sin(this.stateTimer * 5.2) * 0.035;
+          this.flapSoundTimer -= dt;
+          if (this.flapSoundTimer <= 0) {
+            this.flapSoundTimer = 0.48;
+            this.pendingEvents.push({ type: 'wing_flap', intensity: 0.72 });
+          }
+        }
+        if (this.stateTimer >= 4.5) {
+          this.flyWaypointsLeft = 2;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'HOOP_RUN': {
+        let hoop = this.activeHoops.find((h) => h.id === this.targetHoopId && !h.passed);
+        if (!hoop) {
+          hoop = this.activeHoops.find((h) => !h.passed);
+          if (hoop) {
+            this.beginHoopApproach(hoop);
+          } else {
+            this.flyWaypointsLeft = 2;
+            this.flyGlideMode = true;
+            this.flyGlideTimer = 1.6;
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+            break;
+          }
+        }
+
+        const entryPt: WorldPoint3 = {
+          x: hoop.x + hoop.nx * (0.48 * this.hoopSideSign),
+          y: Math.max(area.floorY + 0.35, hoop.y + hoop.ny * (0.48 * this.hoopSideSign)),
+          z: hoop.z + hoop.nz * (0.48 * this.hoopSideSign),
+        };
+        const exitPt: WorldPoint3 = {
+          x: hoop.x - hoop.nx * (0.48 * this.hoopSideSign),
+          y: Math.max(area.floorY + 0.35, hoop.y - hoop.ny * (0.48 * this.hoopSideSign)),
+          z: hoop.z - hoop.nz * (0.48 * this.hoopSideSign),
+        };
+
+        if (this.hoopPhase === 'align') {
+          const distEntry = Math.hypot(entryPt.x - this.x, entryPt.y - this.y, entryPt.z - this.z);
+          const arrivedEntry = this.flyToward3D(area, entryPt, cfg.flightSpeedMps * 1.35, dt, false);
+          if (arrivedEntry || distEntry <= 0.28 || this.stateTimer > 2.6) {
+            this.hoopPhase = 'thread';
+            this.stateTimer = 0;
+          }
+        } else {
+          this.flyGlideMode = true;
+          this.flyToward3D(area, exitPt, cfg.flightSpeedMps * 1.52, dt, false);
+          this.flyGlideMode = true;
+          const distCenter = Math.hypot(hoop.x - this.x, hoop.y - this.y, hoop.z - this.z);
+          const sideNow =
+            (this.x - hoop.x) * hoop.nx + (this.y - hoop.y) * hoop.ny + (this.z - hoop.z) * hoop.nz;
+          const crossedPlane = sideNow * this.hoopSideSign <= 0.04 && distCenter <= hoop.radius * 1.25;
+          if (distCenter <= Math.max(0.24, hoop.radius * 0.86) || crossedPlane || this.stateTimer > 2.2) {
+            this.hoopCombo += 1;
+            this.hoopComboTimer = 6.5;
+            this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
+            this.grantBond(18 + Math.min(20, (this.hoopCombo - 1) * 5));
+            this.pendingEvents.push({
+              type: 'hoop_pass',
+              hoopId: hoop.id,
+              combo: this.hoopCombo,
+              x: hoop.x,
+              y: hoop.y,
+              z: hoop.z,
+            });
+            this.pendingEvents.push({ type: 'chirp', energy: 0.98 });
+
+            const next = this.activeHoops.find((h) => !h.passed && h.id !== hoop.id);
+            if (next) {
+              this.beginHoopApproach(next);
+              this.stateTimer = 0;
+            } else {
+              this.targetHoopId = -1;
+              this.flyWaypointsLeft = 2;
+              this.flyGlideMode = true;
+              this.flyGlideTimer = 1.8;
+              this.flyTarget = this.sampleFlightPoint(area);
+              this.state = 'FLY_PATROL';
+              this.stateTimer = 0;
+            }
+          }
+        }
+        break;
+      }
+
+      case 'TREASURE_SWOOP': {
+        const treasure = this.activeTreasure;
+        if (!treasure || !treasure.active || treasure.heldByUser) {
+          this.flyWaypointsLeft = 2;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        const grabPt: WorldPoint3 = {
+          x: treasure.x,
+          y: Math.max(area.floorY + 0.16, treasure.y + 0.12),
+          z: treasure.z,
+        };
+        this.flyToward3D(area, grabPt, cfg.flightSpeedMps * 1.44, dt, false);
+        const dist = Math.hypot(grabPt.x - this.x, grabPt.y - this.y, grabPt.z - this.z);
+        if (dist <= 0.30 || this.stateTimer > 6.5) {
+          this.carryingTreasure = true;
+          this.state = 'TREASURE_RETURN';
+          this.stateTimer = 0;
+          this.pendingEvents.push({ type: 'treasure_pickup' });
+          this.pendingEvents.push({ type: 'wing_flap', intensity: 0.96 });
+          this.pendingEvents.push({ type: 'chirp', energy: 0.94 });
+        }
+        break;
+      }
+
+      case 'TREASURE_RETURN': {
+        if (!this.carryingTreasure) {
+          this.flyWaypointsLeft = 2;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        const bestHand = this.getBestOfferedHand();
+        const dropTarget: WorldPoint3 = bestHand
+          ? { x: bestHand.offer.x, y: bestHand.offer.y + 0.22, z: bestHand.offer.z }
+          : { x: this.nestX, y: area.floorY + 0.32, z: this.nestZ };
+        this.flyToward3D(area, dropTarget, cfg.flightSpeedMps * 1.24, dt, false);
+        const dist = Math.hypot(dropTarget.x - this.x, dropTarget.y - this.y, dropTarget.z - this.z);
+        if (dist <= 0.28 || this.stateTimer > 7.5) {
+          const toHand = Boolean(bestHand);
+          this.carryingTreasure = false;
+          this.treasureDeliverCooldown = 3.2;
+          this.moods.affection = Math.min(1, this.moods.affection + 0.22);
+          this.grantBond(toHand ? 26 : 22);
+          this.pendingEvents.push({
+            type: 'treasure_deliver',
+            toHand,
+            x: bestHand ? bestHand.offer.x : this.nestX,
+            y: bestHand ? bestHand.offer.y + 0.04 : area.floorY + 0.06,
+            z: bestHand ? bestHand.offer.z : this.nestZ,
+          });
+          this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
+          if (bestHand && cfg.canPerchOnHand) {
+            this.targetPerchSide = bestHand.side;
+            this.wasHandShuttle = false;
+            this.state = 'APPROACH_HAND_PERCH';
+            this.stateTimer = 0;
+          } else {
+            this.flyWaypointsLeft = 2;
+            this.flyGlideMode = true;
+            this.flyGlideTimer = 1.6;
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+          }
+        }
+        break;
+      }
+
+      case 'GROOMING_PREEN': {
+        this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 0.65);
+        this.petHoldTimer -= dt;
+        if (this.petHoldTimer <= 0) {
+          this.activeGroomZone = null;
+          this.state = this.perchedOnHand
+            ? 'HAND_PERCHED'
+            : this.currentRoostId
+              ? 'HIGH_ROOSTED'
+              : 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay = 2.0 + this.rng() * 1.6;
+        }
+        break;
+      }
+
+      case 'FLY_TO_ROOST': {
+        const roost = this.targetRoost;
+        if (!roost) {
+          this.flyWaypointsLeft = 2;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        const approachPt: WorldPoint3 = { x: roost.x, y: roost.y + 0.14, z: roost.z };
+        const arrived = this.flyToward3D(area, approachPt, cfg.flightSpeedMps * 1.18, dt, false, true);
+        const dist = Math.hypot(approachPt.x - this.x, approachPt.y - this.y, approachPt.z - this.z);
+        if (arrived || dist <= 0.18 || this.stateTimer > 6.5) {
+          this.x = roost.x;
+          this.y = roost.y;
+          this.z = roost.z;
+          this.pitch = 0;
+          this.roll = 0;
+          this.currentRoostId = roost.id;
+          this.currentSurfaceId = null;
+          this.state = 'HIGH_ROOSTED';
+          this.stateTimer = 0;
+          this.nextActionDelay = 5.5 + this.rng() * 3.5;
+          this.grantBond(15);
+          this.pendingEvents.push({ type: 'high_roost_land', label: roost.label });
+          this.pendingEvents.push({ type: 'chirp', energy: 0.88 });
+        }
+        break;
+      }
+
+      case 'HIGH_ROOSTED': {
+        // Survey the living room vigilantly like a perched hawk, looking toward the player!
+        this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 0.75);
+        const bestHand = this.getBestOfferedHand();
+        if (bestHand && cfg.canPerchOnHand && this.handPerchCooldown <= 0) {
+          this.targetPerchSide = bestHand.side;
+          this.wasHandShuttle = false;
+          this.startTakeoff('APPROACH_HAND_PERCH');
+          break;
+        }
+        if (this.stateTimer >= this.nextActionDelay) {
+          this.flyWaypointsLeft = 2 + Math.floor(this.rng() * 2);
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.startTakeoff('FLY_PATROL');
+        }
+        break;
+      }
+
+      case 'FLY_TO_WALL': {
+        const wc = this.activeWallCling;
+        if (!wc) {
+          this.flyWaypointsLeft = 2;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        const clingPt: WorldPoint3 = {
+          x: wc.x + wc.nx * 0.14,
+          y: wc.y - 0.04,
+          z: wc.z + wc.nz * 0.14,
+        };
+        const arrived = this.flyToward3D(area, clingPt, cfg.flightSpeedMps * 1.22, dt, false, true);
+        const dist = Math.hypot(clingPt.x - this.x, clingPt.y - this.y, clingPt.z - this.z);
+        if (arrived || dist <= 0.20 || this.stateTimer > 6.5) {
+          this.x = clingPt.x;
+          this.y = clingPt.y;
+          this.z = clingPt.z;
+          this.yaw = Math.atan2(wc.nx, wc.nz);
+          this.pitch = 0.14;
+          this.roll = 0;
+          this.currentSurfaceId = null;
+          this.currentRoostId = null;
+          this.state = 'WALL_CLINGING';
+          this.stateTimer = 0;
+          this.grantBond(18);
+          this.pendingEvents.push({ type: 'wall_cling_grab', label: wc.label });
+          this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+        }
+        break;
+      }
+
+      case 'WALL_CLINGING': {
+        const wc = this.activeWallCling;
+        if (!wc) {
+          this.flyWaypointsLeft = 2;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        // Keep snugly hooked onto the vertical wall / window frame while surveying the room!
+        this.x = wc.x + wc.nx * 0.14;
+        this.y = wc.y - 0.04;
+        this.z = wc.z + wc.nz * 0.14;
+        const targetYaw = Math.atan2(wc.nx, wc.nz);
+        const diff = normalizeAngle(targetYaw - this.yaw);
+        this.yaw = normalizeAngle(this.yaw + diff * (1 - Math.exp(-dt * 12)));
+        this.pitch = 0.14;
+        this.roll *= Math.exp(-dt * 10);
+
+        const bestHand = this.getBestOfferedHand();
+        if (bestHand && cfg.canPerchOnHand && this.handPerchCooldown <= 0) {
+          this.activeWallCling = null;
+          this.targetPerchSide = bestHand.side;
+          this.wasHandShuttle = false;
+          this.pendingEvents.push({ type: 'wall_cling_release' });
+          this.state = 'APPROACH_HAND_PERCH';
+          this.stateTimer = 0;
+          break;
+        }
+
+        if (this.stateTimer >= this.wallClingDuration) {
+          this.activeWallCling = null;
+          this.pendingEvents.push({ type: 'wall_cling_release' });
+          this.pendingEvents.push({ type: 'wing_flap', intensity: 0.85 });
+          this.flyWaypointsLeft = 2 + Math.floor(this.rng() * 2);
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'HAND_PERCHED': {
+        // Face player's eyes lovingly while perched on their outstretched hand!
+        this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 0.9);
+        // Accept a treat brought close to its beak with the player's other hand!
+        if (this.activeTreat && (!this.activeTreat.held || this.treatHoldGrace <= 0)) {
+          const dist3 = Math.hypot(
+            this.activeTreat.x - this.x,
+            this.activeTreat.y - (this.y + 0.20 * getPetScale(this.profile)),
+            this.activeTreat.z - this.z,
+          );
+          if (dist3 <= 0.28) {
+            this.eatingTreatType = this.activeTreat.type;
+            this.activeTreat = null;
+            this.treatWasHeld = false;
+            this.state = 'EATING';
+            this.stateTimer = 0;
+            this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
+            this.grantBond(15);
+            this.pendingEvents.push({ type: 'treat_consumed', treat: this.eatingTreatType });
+          }
+        }
+        break;
+      }
 
       case 'HOP_APPROACH': {
         if (!this.pendingHopTarget) {
@@ -791,7 +2380,7 @@ export class PetBrain {
         this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 0.7);
         this.petHoldTimer -= dt;
         if (this.petHoldTimer <= 0) {
-          this.state = 'IDLE';
+          this.state = this.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
           this.stateTimer = 0;
           this.nextActionDelay = 1.8 + this.rng() * 1.5;
         }
@@ -800,10 +2389,42 @@ export class PetBrain {
       case 'SEEK_TREAT': {
         if (!this.activeTreat) {
           this.waitingForHeldTreat = false;
-          this.state = 'IDLE';
+          this.seekingAirTreat = false;
+          this.state = this.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
           this.stateTimer = 0;
           break;
         }
+
+        // Flying species can fly right up in 3D to snatch a treat held up in your hand!
+        if (this.isFlyingSpecies() && this.activeTreat.held && this.activeTreat.y > area.floorY + 0.45 && !this.perchedOnHand) {
+          this.seekingAirTreat = true;
+          this.waitingForHeldTreat = false;
+          const hoverTarget: WorldPoint3 = {
+            x: this.activeTreat.x,
+            y: Math.max(area.floorY + 0.25, this.activeTreat.y - 0.16),
+            z: this.activeTreat.z,
+          };
+          this.flyToward3D(area, hoverTarget, cfg.flightSpeedMps * 1.1, dt, false);
+          const dist3 = Math.hypot(
+            this.activeTreat.x - this.x,
+            this.activeTreat.y - (this.y + 0.18 * getPetScale(this.profile)),
+            this.activeTreat.z - this.z,
+          );
+          if (dist3 <= 0.30 && this.treatHoldGrace <= 0) {
+            this.seekingAirTreat = false;
+            this.eatingTreatType = this.activeTreat.type;
+            this.activeTreat = null;
+            this.treatWasHeld = false;
+            this.state = 'EATING';
+            this.stateTimer = 0;
+            this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
+            this.grantBond(15);
+            this.pendingEvents.push({ type: 'treat_consumed', treat: this.eatingTreatType });
+          }
+          break;
+        }
+        this.seekingAirTreat = false;
+
         if (this.currentSurfaceId !== null && this.activeTreat.y < this.y - 0.18) {
           this.waitingForHeldTreat = false;
           this.initiateHopDown(area, () => {
@@ -1092,8 +2713,13 @@ export class PetBrain {
           break;
         }
         if (this.stateTimer >= this.nextActionDelay) {
-          // If perched on a couch/table: explore up top or playfully hop back down
-          if (this.currentSurfaceId !== null) {
+          // Flying species love taking off to soar gracefully around the living room!
+          if (this.isFlyingSpecies() && this.rng() < 0.62) {
+            this.flyWaypointsLeft = 2 + Math.floor(this.rng() * 3);
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.startTakeoff('FLY_PATROL');
+          } else if (this.currentSurfaceId !== null) {
+            // If perched on a couch/table: explore up top or playfully hop back down
             const surf = getHopSurfaceById(area, this.currentSurfaceId);
             if (!surf || this.elevatedWandersLeft <= 0) {
               this.initiateHopDown(area, null);
@@ -1156,6 +2782,45 @@ export class PetBrain {
         break;
       }
     }
+
+    this.sanitizePose(area);
+    // Keep reference to safePlayerPos so unused-var lint never trips
+    void safePlayerPos;
+  }
+
+  /**
+   * Self-healing pose invariant: guarantees the dino can NEVER get stuck at NaN/Infinity
+   * or vanish outside the room even if WebXR delivers a corrupted frame or empty mesh Box3.
+   */
+  private sanitizePose(area: RoomPlayArea | null): void {
+    const safeX = area ? area.centerX : this.nestX;
+    const safeZ = area ? area.centerZ : this.nestZ;
+    const safeFloorY = area ? area.floorY : 0;
+
+    const badPos =
+      !Number.isFinite(this.x) ||
+      !Number.isFinite(this.y) ||
+      !Number.isFinite(this.z) ||
+      Math.hypot(this.x - safeX, this.z - safeZ) > 6.0 ||
+      this.y < safeFloorY - 0.6 ||
+      this.y > safeFloorY + 3.4;
+
+    if (badPos) {
+      this.x = Number.isFinite(this.nestX) ? this.nestX : safeX;
+      this.z = Number.isFinite(this.nestZ) ? this.nestZ : safeZ;
+      this.y = this.isFlyingSpecies() ? safeFloorY + 0.95 : safeFloorY;
+      this.perchedOnHand = false;
+      this.perchedHandSide = null;
+      this.currentRoostId = null;
+      this.activeWallCling = null;
+      if (this.isHatchedAndReady()) {
+        this.state = this.isFlyingSpecies() ? 'FLY_PATROL' : 'IDLE';
+        this.stateTimer = 0;
+      }
+    }
+    if (!Number.isFinite(this.yaw)) this.yaw = 0;
+    if (!Number.isFinite(this.pitch)) this.pitch = 0;
+    if (!Number.isFinite(this.roll)) this.roll = 0;
   }
 
   private clampToCurrentSurface(area: RoomPlayArea, x: number, z: number): Vec2 {
@@ -1233,6 +2898,76 @@ export class PetBrain {
     }
   }
 
+  private flyToward3D(
+    area: RoomPlayArea,
+    target: WorldPoint3,
+    speed: number,
+    dt: number,
+    allowGlide: boolean,
+    allowWallEdge = false,
+  ): boolean {
+    const cfg = getSpeciesConfig(this.profile.speciesId);
+    const dx = target.x - this.x;
+    const dy = target.y - this.y;
+    const dz = target.z - this.z;
+    const horizDist = Math.hypot(dx, dz);
+    const dist3 = Math.hypot(dx, dy, dz);
+    if (dist3 <= 0.14) return true;
+
+    let yawDelta = 0;
+    if (horizDist > 0.04) {
+      const desiredYaw = Math.atan2(dx, dz);
+      const diff = normalizeAngle(desiredYaw - this.yaw);
+      const maxTurn = cfg.turnSpeedRadPerSec * 1.15 * dt;
+      yawDelta = Math.max(-maxTurn, Math.min(maxTurn, diff));
+      this.yaw = normalizeAngle(this.yaw + yawDelta);
+    }
+
+    const yawRate = dt > 1e-4 ? yawDelta / dt : 0;
+    const targetRoll = Math.max(-0.52, Math.min(0.52, -yawRate * 0.24));
+    const targetPitch = Math.max(-0.34, Math.min(0.34, -Math.atan2(dy, Math.max(0.15, horizDist)) * 0.55));
+    const attBlend = 1 - Math.exp(-dt * 8);
+    this.roll += (targetRoll - this.roll) * attBlend;
+    this.pitch += (targetPitch - this.pitch) * attBlend;
+
+    const step = Math.min(dist3, speed * dt);
+    const invD = 1 / Math.max(1e-4, dist3);
+    const nextX = this.x + dx * invD * step;
+    const nextY = this.y + dy * invD * step;
+    const nextZ = this.z + dz * invD * step;
+
+    const wallPad = Math.max(area.margin, 0.28);
+    const spanX = allowWallEdge ? area.halfWidth + 0.35 : Math.max(0.25, area.halfWidth - wallPad);
+    const spanZ = allowWallEdge ? area.halfDepth + 0.35 : Math.max(0.25, area.halfDepth - wallPad);
+    this.x = Math.max(area.centerX - spanX, Math.min(area.centerX + spanX, nextX));
+    this.z = Math.max(area.centerZ - spanZ, Math.min(area.centerZ + spanZ, nextZ));
+    this.y = Math.max(area.floorY + 0.14, Math.min(area.floorY + 2.35, nextY));
+
+    // Alternate natural soaring glides with rhythmic wingbeats during cruise flight
+    if (allowGlide) {
+      this.flyGlideTimer -= dt;
+      if (this.flyGlideTimer <= 0) {
+        this.flyGlideMode = !this.flyGlideMode && dy <= 0.12;
+        this.flyGlideTimer = this.flyGlideMode ? 1.1 + this.rng() * 1.1 : 1.5 + this.rng() * 1.4;
+      }
+      if (dy > 0.20) {
+        this.flyGlideMode = false;
+      }
+    } else {
+      this.flyGlideMode = false;
+    }
+
+    if (!this.flyGlideMode) {
+      this.flapSoundTimer -= dt;
+      if (this.flapSoundTimer <= 0) {
+        this.flapSoundTimer = 0.56;
+        this.pendingEvents.push({ type: 'wing_flap', intensity: dy > 0.15 ? 0.85 : 0.62 });
+      }
+    }
+
+    return Math.hypot(target.x - this.x, target.y - this.y, target.z - this.z) <= 0.15;
+  }
+
   private faceToward(targetX: number, targetZ: number, dt: number, turnSpeed: number): void {
     const desired = Math.atan2(targetX - this.x, targetZ - this.z);
     const diff = normalizeAngle(desired - this.yaw);
@@ -1250,9 +2985,33 @@ export class PetBrain {
         return 'jump_up';
       case 'HOP_DOWN':
         return 'jump_down';
+      case 'TAKEOFF':
+        return 'takeoff';
+      case 'LANDING':
+        return 'land';
+      case 'FLY_PATROL':
+        return this.flyGlideMode ? 'fly_glide' : 'fly_flap';
+      case 'THERMAL_SOAR':
+        return 'fly_glide';
+      case 'HOOP_RUN':
+        return this.hoopPhase === 'thread' ? 'fly_glide' : 'fly_flap';
+      case 'FLY_TO_TARGET':
+      case 'APPROACH_HAND_PERCH':
+      case 'AIR_FISH_INTERCEPT':
+      case 'CLAP_RECALL':
+      case 'TREASURE_SWOOP':
+      case 'TREASURE_RETURN':
+      case 'FLY_TO_ROOST':
+      case 'FLY_TO_WALL':
+        return 'fly_flap';
+      case 'HAND_PERCHED':
+      case 'HIGH_ROOSTED':
+      case 'WALL_CLINGING':
+        return 'hand_perch';
       case 'TRICK':
         return this.activeTrick;
       case 'PETTED':
+      case 'GROOMING_PREEN':
         return 'pet_purr';
       case 'TICKLED':
         return 'tickle_squirm';
@@ -1269,6 +3028,7 @@ export class PetBrain {
       case 'FETCH_CHASE':
         return 'run';
       case 'SEEK_TREAT':
+        if (this.seekingAirTreat) return 'fly_flap';
         return this.waitingForHeldTreat ? 'idle' : 'run';
       case 'FETCH_RETURN':
         return 'walk';
@@ -1286,16 +3046,34 @@ export class PetBrain {
   public getSnapshot(area?: RoomPlayArea): BrainSnapshot {
     const cfg = getSpeciesConfig(this.profile.speciesId);
     let lookAtWorldPoint: WorldPoint3 | null = null;
-    if ((this.state === 'SEEK_TREAT' || this.state === 'EATING') && this.activeTreat) {
+    if ((this.state === 'SEEK_TREAT' || this.state === 'EATING' || this.state === 'AIR_FISH_INTERCEPT') && this.activeTreat) {
       lookAtWorldPoint = { x: this.activeTreat.x, y: this.activeTreat.y, z: this.activeTreat.z };
     } else if (this.state === 'FETCH_CHASE' && this.activeBall?.active) {
       lookAtWorldPoint = { x: this.activeBall.x, y: this.activeBall.y, z: this.activeBall.z };
     } else if ((this.state === 'FIREFLY_STALK' || this.state === 'FIREFLY_POUNCE') && this.activeFirefly?.active) {
       lookAtWorldPoint = { x: this.activeFirefly.x, y: this.activeFirefly.y, z: this.activeFirefly.z };
+    } else if (this.state === 'TREASURE_SWOOP' && this.activeTreasure?.active) {
+      lookAtWorldPoint = { x: this.activeTreasure.x, y: this.activeTreasure.y, z: this.activeTreasure.z };
+    } else if (this.state === 'HOOP_RUN') {
+      const hoop = this.activeHoops.find((h) => h.id === this.targetHoopId);
+      if (hoop) {
+        lookAtWorldPoint = { x: hoop.x, y: hoop.y, z: hoop.z };
+      }
+    } else if (this.state === 'APPROACH_HAND_PERCH') {
+      const targetHand = this.getTargetHandOffer();
+      if (targetHand?.offered) {
+        lookAtWorldPoint = { x: targetHand.x, y: targetHand.y, z: targetHand.z };
+      }
     }
 
     const supportY = area ? this.getCurrentSupportY(area) : 0;
-    const airborneHeight = this.isMidJump() ? Math.max(0, this.y - Math.min(this.hopStart.y, this.hopEnd.y)) : Math.max(0, this.y - supportY);
+    const isWallClinging = this.state === 'WALL_CLINGING' && this.activeWallCling !== null;
+    const activeRoost = area ? getHighRoostById(area, this.currentRoostId) : null;
+    const airborneHeight = this.isMidJump()
+      ? Math.max(0, this.y - Math.min(this.hopStart.y, this.hopEnd.y))
+      : this.perchedOnHand || isWallClinging
+        ? 0
+        : Math.max(0, this.y - supportY);
 
     return {
       state: this.state,
@@ -1306,14 +3084,31 @@ export class PetBrain {
       y: this.y,
       z: this.z,
       yaw: this.yaw,
+      pitch: this.pitch,
+      roll: this.roll,
       scale: getPetScale(this.profile),
       eggTapProgress: Math.min(1, this.eggTaps / cfg.eggTapsToHatch),
       carryingBall: this.carryingBall,
+      carryingTreasure: this.carryingTreasure,
       currentSurfaceId: this.currentSurfaceId,
       airborneHeight,
+      isFlying: this.isFlyingState() || this.seekingAirTreat,
+      isHandPerched: this.perchedOnHand,
+      perchedHandSide: this.perchedHandSide,
+      roostLabel: activeRoost?.label ?? (isWallClinging ? this.activeWallCling?.label ?? 'wall' : null),
+      isWallClinging,
+      wallNormalX: isWallClinging ? this.activeWallCling!.nx : 0,
+      wallNormalZ: isWallClinging ? this.activeWallCling!.nz : 0,
+      groomZone: this.state === 'GROOMING_PREEN' ? this.activeGroomZone : null,
+      hoopCombo: this.hoopCombo,
       lookAtPlayer:
         lookAtWorldPoint === null &&
         (this.state === 'IDLE' ||
+          this.state === 'HAND_PERCHED' ||
+          this.state === 'HIGH_ROOSTED' ||
+          this.state === 'WALL_CLINGING' ||
+          this.state === 'CLAP_RECALL' ||
+          this.state === 'GROOMING_PREEN' ||
           this.state === 'EGG_HATCHING' ||
           this.state === 'HAPPY_HOP' ||
           this.state === 'TRICK' ||

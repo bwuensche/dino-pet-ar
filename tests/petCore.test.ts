@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   addBondXp,
   createInitialProfile,
+  createInitialProfileForSpecies,
   cycleUnlockedWearable,
   getPetScale,
   toggleEquipWearable,
 } from '../src/core/petState.ts';
+import { getSpeciesConfig } from '../src/core/species.ts';
 import {
   buildBlockedGridFromPoints,
   clampToPlayArea,
@@ -16,7 +18,15 @@ import {
   sampleWanderPoint,
 } from '../src/core/roomGraph.ts';
 import { PetBrain } from '../src/core/petBrain.ts';
-import { clearPetProfile, loadPetProfile, savePetProfile, type StorageLike } from '../src/core/saveStore.ts';
+import {
+  clearPetProfile,
+  loadPetProfile,
+  loadPetRoster,
+  SAVE_STORAGE_KEY,
+  savePetProfile,
+  savePetRoster,
+  type StorageLike,
+} from '../src/core/saveStore.ts';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();
@@ -445,5 +455,491 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
 
     clearPetProfile(storage);
     expect(loadPetProfile(storage).hatched).toBe(false);
+  });
+
+  it('migrates legacy v1 saves and preserves independent per-species profiles in the roster', () => {
+    const storage = createMemoryStorage();
+    const legacyRex = createInitialProfile();
+    legacyRex.hatched = true;
+    addBondXp(legacyRex, 150);
+    storage.setItem(SAVE_STORAGE_KEY, JSON.stringify({ schemaVersion: 1, profile: legacyRex }));
+
+    const migrated = loadPetRoster(storage);
+    expect(migrated.activeSpeciesId).toBe('rex_baby');
+    expect(migrated.profiles.rex_baby.hatched).toBe(true);
+    expect(migrated.profiles.rex_baby.bondLevel).toBe(2);
+    expect(migrated.profiles.ptero_mini.hatched).toBe(false);
+    expect(migrated.profiles.ptero_mini.speciesId).toBe('ptero_mini');
+
+    // Switch active species to ptero_mini and hatch it without affecting rex_baby!
+    migrated.activeSpeciesId = 'ptero_mini';
+    migrated.profiles.ptero_mini.hatched = true;
+    addBondXp(migrated.profiles.ptero_mini, 300);
+    savePetRoster(storage, migrated);
+
+    const reloaded = loadPetRoster(storage);
+    expect(reloaded.activeSpeciesId).toBe('ptero_mini');
+    expect(reloaded.profiles.ptero_mini.bondLevel).toBe(3);
+    expect(reloaded.profiles.rex_baby.bondLevel).toBe(2);
+    expect(getSpeciesConfig('ptero_mini').locomotionMode).toBe('flying');
+    expect(getSpeciesConfig('ptero_mini').canPerchOnHand).toBe(true);
+    expect(getPetScale(reloaded.profiles.ptero_mini)).toBeCloseTo(1.0);
+  });
+
+  it('lets the Mini Pterodactyl take off into 3D room flight, land on an offered hand, accept petting while perched, and launch on flick', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+    expect(brain.state).toBe('IDLE');
+
+    // 1. Command takeoff into 3D flight
+    expect(brain.commandTakeoff(area)).toBe(true);
+    expect(brain.state).toBe('TAKEOFF');
+    expect(brain.getActiveClip()).toBe('takeoff');
+
+    let sawFlying = false;
+    let sawWingFlap = false;
+    for (let i = 0; i < 40; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.state === 'FLY_PATROL') sawFlying = true;
+      if (brain.drainEvents().some((e) => e.type === 'wing_flap')) sawWingFlap = true;
+    }
+    expect(sawFlying).toBe(true);
+    expect(sawWingFlap).toBe(true);
+    expect(brain.y).toBeGreaterThan(0.5);
+
+    // 2. Offer an open steady hand at (0.2, 1.05, 0.6): pterodactyl swoops in and perches on the hand!
+    const offerHand = (x: number, y: number, z: number, velY = 0, speed = 0) => {
+      brain.setHandPerchStimulus({
+        offered: true,
+        x,
+        y,
+        z,
+        facingYaw: 0,
+        handSpeed: speed,
+        handVelY: velY,
+      });
+    };
+
+    let landedOnHand = false;
+    for (let i = 0; i < 120; i++) {
+      offerHand(0.2, 1.05, 0.6);
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.drainEvents().some((e) => e.type === 'hand_perch_land')) landedOnHand = true;
+      if (brain.state === 'HAND_PERCHED') break;
+    }
+    expect(landedOnHand).toBe(true);
+    expect(brain.state).toBe('HAND_PERCHED');
+    expect(brain.perchedOnHand).toBe(true);
+    expect(brain.getActiveClip()).toBe('hand_perch');
+    expect(brain.y).toBeCloseTo(1.05, 2);
+
+    // 3. Moving hand gently carries the perched pterodactyl along, and petting returns to HAND_PERCHED!
+    brain.applyPetting('head', 0.05);
+    expect(brain.state).toBe('PETTED');
+    for (let i = 0; i < 20; i++) {
+      offerHand(0.32, 1.12, 0.65);
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    expect(brain.state).toBe('HAND_PERCHED');
+    expect(brain.x).toBeCloseTo(0.32, 1);
+    expect(brain.y).toBeCloseTo(1.12, 1);
+
+    // 4. Upward falconry launch flick triggers takeoff right off the hand!
+    offerHand(0.32, 1.24, 0.65, 1.1, 1.3);
+    brain.update(0.05, area, { x: 0, z: 1.5 });
+    expect(brain.perchedOnHand).toBe(false);
+    expect(brain.state).toBe('TAKEOFF');
+    expect(brain.drainEvents().some((e) => e.type === 'hand_perch_takeoff')).toBe(true);
+  });
+
+  it('performs predictive 3D mid-air fish catch with Mini Pterodactyl and banks into a celebratory glide', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const brain = new PetBrain(profile, { x: -0.6, z: -0.4 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    const startXp = brain.profile.bondXp;
+    // Simulate a shimmering fish arcing through the air with floaty gravity (-4.0 m/s²)
+    let fx = 0.2;
+    let fy = 0.85;
+    let fz = 0.5;
+    let fvx = -0.25;
+    let fvy = 2.4;
+    let fvz = -0.35;
+
+    let sawIntercept = false;
+    let caughtMidAir = false;
+    let consumedFish = false;
+
+    for (let i = 0; i < 80; i++) {
+      const dt = 0.04;
+      fvy += -4.0 * dt;
+      fx += fvx * dt;
+      fy = Math.max(0.05, fy + fvy * dt);
+      fz += fvz * dt;
+      const airborne = fy > 0.12;
+      brain.setTreatStimulus({
+        type: 'fish',
+        x: fx,
+        y: fy,
+        z: fz,
+        held: false,
+        airborne,
+        vx: fvx,
+        vy: fvy,
+        vz: fvz,
+      });
+      if (brain.state === 'AIR_FISH_INTERCEPT') sawIntercept = true;
+      brain.update(dt, area, { x: 0, z: 1.5 });
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'air_fish_catch') caughtMidAir = true;
+        if (ev.type === 'treat_consumed' && ev.treat === 'fish') consumedFish = true;
+      }
+      if (caughtMidAir) break;
+    }
+
+    expect(sawIntercept).toBe(true);
+    expect(caughtMidAir).toBe(true);
+    expect(consumedFish).toBe(true);
+    expect(brain.state).toBe('FLY_PATROL');
+    expect(brain.getActiveClip()).toBe('fly_glide');
+    expect(brain.profile.bondXp).toBeGreaterThan(startXp);
+  });
+
+  it('soars upward in a Thermal Updraft with locked glide wings and executes a celebratory 360° barrel roll', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const brain = new PetBrain(profile, { x: 0.3, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    const thermal = { active: true, x: 0, z: 0, baseY: 0.1, topY: 1.95, radius: 0.56 };
+    brain.setThermalStimulus(thermal);
+
+    let sawSoar = false;
+    let sawGlideClip = false;
+    let sawBarrelRoll = false;
+    let maxY = 0;
+
+    for (let i = 0; i < 140; i++) {
+      brain.setThermalStimulus(thermal);
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      maxY = Math.max(maxY, brain.y);
+      if (brain.state === 'THERMAL_SOAR') {
+        sawSoar = true;
+        if (brain.getActiveClip() === 'fly_glide') sawGlideClip = true;
+      }
+      if (brain.drainEvents().some((e) => e.type === 'thermal_barrel_roll')) {
+        sawBarrelRoll = true;
+      }
+    }
+
+    expect(sawSoar).toBe(true);
+    expect(sawGlideClip).toBe(true);
+    expect(maxY).toBeGreaterThan(1.65);
+    expect(sawBarrelRoll).toBe(true);
+
+    // Thermal dissipates -> smoothly transitions back to cruise flight
+    brain.setThermalStimulus(null);
+    brain.update(0.05, area, { x: 0, z: 1.5 });
+    expect(brain.state).toBe('FLY_PATROL');
+  });
+
+  it('answers Falconry Clap Recall with a shriek and supports Left<->Right Two-Hand Shuttling without ping-pong', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const brain = new PetBrain(profile, { x: -1.1, z: -1.2 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    // 1. Clap recall emits shriek and launches urgent swoop toward player
+    expect(brain.triggerClapRecall(area, { x: 0, z: 1.4 }, 1.5)).toBe(true);
+    expect(brain.drainEvents().some((e) => e.type === 'clap_recall_shriek')).toBe(true);
+
+    let sawClapRecall = false;
+    for (let i = 0; i < 35; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+      if (brain.state === 'CLAP_RECALL') sawClapRecall = true;
+    }
+    expect(sawClapRecall).toBe(true);
+
+    // 2. Offer Right Hand -> swoops straight out of CLAP_RECALL and perches on Right Hand!
+    const rightOffer = { side: 'right' as const, offered: true, x: 0.38, y: 0.92, z: 0.5, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+    const leftOffer = { side: 'left' as const, offered: true, x: -0.42, y: 0.92, z: 0.5, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+
+    for (let i = 0; i < 120; i++) {
+      brain.setHandPerchOffers(null, rightOffer);
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+      if (brain.state === 'HAND_PERCHED') break;
+    }
+    expect(brain.state).toBe('HAND_PERCHED');
+    expect(brain.perchedHandSide).toBe('right');
+    brain.drainEvents();
+
+    // Let shuttle cooldown settle on Right Hand
+    for (let i = 0; i < 20; i++) {
+      brain.setHandPerchOffers(null, rightOffer);
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+    }
+
+    // 3. Hold out Left Hand 0.80m away -> Mini Pterodactyl shuttles across and lands on Left Hand!
+    let sawShuttleLand = false;
+    for (let i = 0; i < 120; i++) {
+      brain.setHandPerchOffers(leftOffer, rightOffer);
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'hand_shuttle_land' && ev.side === 'left') sawShuttleLand = true;
+      }
+      if (sawShuttleLand) break;
+    }
+    expect(sawShuttleLand).toBe(true);
+    expect(brain.state).toBe('HAND_PERCHED');
+    expect(brain.perchedHandSide).toBe('left');
+
+    // 4. Keeping both hands up after landing must NOT ping-pong back to Right Hand until Right Hand is lowered & re-offered!
+    for (let i = 0; i < 30; i++) {
+      brain.setHandPerchOffers(leftOffer, rightOffer);
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+    }
+    expect(brain.state).toBe('HAND_PERCHED');
+    expect(brain.perchedHandSide).toBe('left');
+  });
+
+  it('threads through a 3-ring floating Sky Hoop course in chained combos', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const brain = new PetBrain(profile, { x: 0, z: 0.4 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    const hoops = [
+      { id: 1, x: -0.75, y: 1.1, z: -0.25, nx: 0.5, ny: 0, nz: 0.866, radius: 0.34, passed: false },
+      { id: 2, x: 0.0, y: 1.32, z: -0.65, nx: 0, ny: 0, nz: 1, radius: 0.34, passed: false },
+      { id: 3, x: 0.75, y: 1.1, z: -0.25, nx: -0.5, ny: 0, nz: 0.866, radius: 0.34, passed: false },
+    ];
+
+    const passedIds: number[] = [];
+    let maxCombo = 0;
+    let sawGlideThrough = false;
+
+    for (let i = 0; i < 240; i++) {
+      brain.setHoopStimuli(hoops);
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.state === 'HOOP_RUN' && brain.getActiveClip() === 'fly_glide') sawGlideThrough = true;
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'hoop_pass') {
+          passedIds.push(ev.hoopId);
+          maxCombo = Math.max(maxCombo, ev.combo);
+          const h = hoops.find((x) => x.id === ev.hoopId);
+          if (h) h.passed = true;
+        }
+      }
+      if (passedIds.length === 3) break;
+    }
+
+    expect(passedIds).toEqual([1, 2, 3]);
+    expect(maxCombo).toBe(3);
+    expect(sawGlideThrough).toBe(true);
+    expect(brain.state).toBe('FLY_PATROL');
+  });
+
+  it('swoops down to snatch a glinting Amber Gem in its talons and delivers it right to an offered palm', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    let amber = { active: true, carriedByTalons: false, heldByUser: false, x: 0.85, y: 0.05, z: -0.65 };
+    const rightOffer = { side: 'right' as const, offered: true, x: 0.35, y: 0.95, z: 0.48, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+
+    let pickedUp = false;
+    let deliveredToHand = false;
+
+    for (let i = 0; i < 180; i++) {
+      brain.setTreasureStimulus(amber);
+      if (pickedUp) {
+        brain.setHandPerchOffers(null, rightOffer);
+      }
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'treasure_pickup') {
+          pickedUp = true;
+          amber = { ...amber, carriedByTalons: true, x: brain.x, y: brain.y, z: brain.z };
+        }
+        if (ev.type === 'treasure_deliver') {
+          deliveredToHand = ev.toHand;
+          amber = { ...amber, active: false, carriedByTalons: false };
+        }
+      }
+      if (deliveredToHand) break;
+    }
+
+    expect(pickedUp).toBe(true);
+    expect(deliveredToHand).toBe(true);
+    expect(brain.carryingTreasure).toBe(false);
+    expect(brain.state).toBe('APPROACH_HAND_PERCH');
+  });
+
+  it('enters Wing-Stretch & Crest-Display Grooming while perched on hand and returns cleanly to HAND_PERCHED', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    const rightOffer = { side: 'right' as const, offered: true, x: 0.35, y: 0.95, z: 0.48, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+    for (let i = 0; i < 120; i++) {
+      brain.setHandPerchOffers(null, rightOffer);
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.state === 'HAND_PERCHED') break;
+    }
+    expect(brain.state).toBe('HAND_PERCHED');
+    brain.drainEvents();
+
+    // Stroke behind cranial crest while perched on hand!
+    brain.applyPetting('crest', 0.05);
+    expect(brain.state).toBe('GROOMING_PREEN');
+    expect(brain.perchedOnHand).toBe(true);
+    expect(brain.getSnapshot(area).groomZone).toBe('crest');
+    expect(brain.drainEvents().some((e) => e.type === 'groom_preen' && e.zone === 'crest')).toBe(true);
+
+    // Stroke wing shoulder -> switches groomZone to 'wing' while remaining perched!
+    brain.applyPetting('wing', 0.05);
+    expect(brain.getSnapshot(area).groomZone).toBe('wing');
+
+    // Releases cleanly back to HAND_PERCHED once petting stops!
+    for (let i = 0; i < 25; i++) {
+      brain.setHandPerchOffers(null, rightOffer);
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    expect(brain.state).toBe('HAND_PERCHED');
+    expect(brain.perchedOnHand).toBe(true);
+    expect(brain.getSnapshot(area).groomZone).toBeNull();
+  });
+
+  it('roosts on high-altitude shelves (> 0.72m) and clings to vertical walls/windows with wing-wrist claws', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 1.95);
+    area.highRoosts.push({
+      id: 'wall_shelf',
+      label: 'wall shelf',
+      x: 0.0,
+      y: 1.50,
+      z: -2.01,
+      minX: -0.64,
+      maxX: 0.64,
+      minZ: -2.14,
+      maxZ: -1.90,
+    });
+    area.wallClings.push({
+      id: 'window_frame',
+      label: 'window frame',
+      x: -2.12,
+      y: 1.46,
+      z: -0.35,
+      nx: 1,
+      nz: 0,
+    });
+
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    // 1. Command high-altitude roosting on the 1.50m wall shelf!
+    expect(brain.commandHighRoost(area, 'wall_shelf')).toBe(true);
+    let landedOnRoost = false;
+    for (let i = 0; i < 160; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.drainEvents().some((e) => e.type === 'high_roost_land' && e.label === 'wall shelf')) {
+        landedOnRoost = true;
+      }
+      if (brain.state === 'HIGH_ROOSTED') break;
+    }
+    expect(landedOnRoost).toBe(true);
+    expect(brain.state).toBe('HIGH_ROOSTED');
+    expect(brain.y).toBeCloseTo(1.50, 2);
+    expect(brain.getSnapshot(area).roostLabel).toBe('wall shelf');
+    expect(brain.getSnapshot(area).lookAtPlayer).toBe(true);
+
+    // 2. Command Wing-Claw Wall Clinging on the vertical window frame!
+    expect(brain.commandWallCling(area)).toBe(true);
+    let grabbedWall = false;
+    for (let i = 0; i < 180; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.drainEvents().some((e) => e.type === 'wall_cling_grab' && e.label === 'window frame')) {
+        grabbedWall = true;
+      }
+      if (brain.state === 'WALL_CLINGING') break;
+    }
+    expect(grabbedWall).toBe(true);
+    expect(brain.state).toBe('WALL_CLINGING');
+    const clingSnap = brain.getSnapshot(area);
+    expect(clingSnap.isWallClinging).toBe(true);
+    expect(clingSnap.wallNormalX).toBe(1);
+    expect(clingSnap.roostLabel).toBe('window frame');
+    expect(clingSnap.lookAtPlayer).toBe(true);
+    expect(brain.x).toBeCloseTo(-2.03, 1);
+
+    // 3. After clinging briefly, pushes off gracefully back into FLY_PATROL!
+    let releasedWall = false;
+    for (let i = 0; i < 180; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.drainEvents().some((e) => e.type === 'wall_cling_release')) {
+        releasedWall = true;
+        break;
+      }
+    }
+    expect(releasedWall).toBe(true);
+    expect(brain.state).toBe('FLY_PATROL');
+  });
+
+  it('never becomes invisible (NaN / out-of-bounds pose) even if XR hand/room stimuli briefly deliver NaN or Infinity', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 1.95);
+    const brain = new PetBrain(profile, { x: 0, z: -1.15 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    // 1. Land on hand, then feed a corrupted NaN XR hand pose (simulating transient Quest tracking glitch)
+    const goodHand = { side: 'right' as const, offered: true, x: 0.2, y: 1.0, z: 0.4, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+    for (let i = 0; i < 120; i++) {
+      brain.setHandPerchOffers(null, goodHand);
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.state === 'HAND_PERCHED') break;
+    }
+    expect(brain.state).toBe('HAND_PERCHED');
+
+    brain.setHandPerchOffers(null, { ...goodHand, x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NaN });
+    brain.update(0.05, area, { x: 0, z: 1.5 });
+
+    // 2. Also feed a corrupted NaN area (simulating empty Quest 3 XRMesh boundingBox: +Inf + -Inf = NaN)
+    const badArea = { ...area, centerX: Number.NaN, halfWidth: Number.NaN, floorY: Number.POSITIVE_INFINITY };
+    brain.update(0.05, badArea, { x: 0, z: 1.5 });
+
+    // 3. Recover cleanly on normal frames — snapshot must remain 100% finite and inside the room!
+    brain.setHandPerchOffers(null, null);
+    brain.update(0.05, area, { x: 0, z: 1.5 });
+    const snap = brain.getSnapshot(area);
+    expect(Number.isFinite(snap.x)).toBe(true);
+    expect(Number.isFinite(snap.y)).toBe(true);
+    expect(Number.isFinite(snap.z)).toBe(true);
+    expect(Number.isFinite(snap.yaw)).toBe(true);
+    expect(Number.isFinite(snap.pitch)).toBe(true);
+    expect(Number.isFinite(snap.roll)).toBe(true);
+    expect(Math.hypot(snap.x - area.centerX, snap.z - area.centerZ)).toBeLessThan(4.0);
   });
 });

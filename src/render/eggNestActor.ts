@@ -14,6 +14,7 @@ export class EggNestActor {
   private eggCracks: THREE.Object3D | null = null;
   private eggGroup = new THREE.Group();
   private crackMaterial: THREE.MeshStandardMaterial | null = null;
+  private shellMaterials: THREE.MeshStandardMaterial[] = [];
 
   private wobbleTime = 0;
   private wobbleStrength = 0;
@@ -37,7 +38,7 @@ export class EggNestActor {
     scene.add(this.root);
   }
 
-  public async load(url = '/assets/models/egg_and_nest.glb'): Promise<void> {
+  public async load(url = 'assets/models/egg_and_nest.glb'): Promise<void> {
     const loader = new GLTFLoader();
     const gltf = await loader.loadAsync(url);
 
@@ -49,9 +50,19 @@ export class EggNestActor {
       } else if (child.name === 'egg_top') {
         this.eggTop = child;
         this.eggGroup.add(child);
+        child.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            this.shellMaterials.push(obj.material);
+          }
+        });
       } else if (child.name === 'egg_bottom') {
         this.eggBottom = child;
         this.eggGroup.add(child);
+        child.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            this.shellMaterials.push(obj.material);
+          }
+        });
       } else if (child.name === 'egg_cracks') {
         this.eggCracks = child;
         this.eggGroup.add(child);
@@ -72,6 +83,12 @@ export class EggNestActor {
 
   public setPosition(x: number, y: number, z: number): void {
     this.root.position.set(x, y, z);
+  }
+
+  public setSpeciesTint(hexColor: number): void {
+    for (const mat of this.shellMaterials) {
+      mat.color.setHex(hexColor);
+    }
   }
 
   public setHatchedImmediate(hatched: boolean): void {

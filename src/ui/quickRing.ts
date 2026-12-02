@@ -1,8 +1,20 @@
 import * as THREE from 'three';
 import type { ToyManager } from '../render/toys.ts';
 import type { DinoActor } from '../render/dinoActor.ts';
+import type { SpeciesId } from '../core/species.ts';
 
-export type QuickRingAction = 'berry' | 'biscuit' | 'pepper' | 'ball' | 'firefly' | 'trick' | 'wearable';
+export type QuickRingAction =
+  | 'berry'
+  | 'biscuit'
+  | 'pepper'
+  | 'fish'
+  | 'hoop'
+  | 'amber'
+  | 'ball'
+  | 'firefly'
+  | 'trick'
+  | 'wearable'
+  | 'species';
 
 interface RingSlot {
   kind: QuickRingAction;
@@ -12,18 +24,25 @@ interface RingSlot {
   baseLocalPos: THREE.Vector3;
 }
 
-const SLOT_ORDER: QuickRingAction[] = ['berry', 'biscuit', 'pepper', 'ball', 'firefly', 'trick', 'wearable'];
-const RING_RADIUS = 0.105;
+const SLOT_ORDER: QuickRingAction[] = ['berry', 'biscuit', 'pepper', 'ball', 'firefly', 'trick', 'wearable', 'species'];
+const RING_RADIUS = 0.114;
 
 /**
  * Palm-Up 3D Quick Ring for Meta Quest 3 AR (zero reading needed!).
- * Floats ~11cm above the user's upturned palm (or left controller) with 7 glowing
- * miniature 3D icons: Berry, Biscuit, Spicy Pepper, Fetch Ball, Firefly, Tricks Star, and Wearables Crown!
+ * Floats ~11cm above the user's upturned palm (or left controller) with 8 glowing
+ * miniature 3D icons: Berry, Biscuit (swaps to Silvery Fish for Mini Pterodactyl!),
+ * Spicy Pepper, Fetch Ball, Firefly, Tricks Star, Wearables Crown, and Species Switch!
  */
 export class QuickRing3D {
   public readonly root = new THREE.Group();
   private readonly slots: RingSlot[] = [];
   private readonly scratchWorld = new THREE.Vector3();
+  private readonly biscuitIcon: THREE.Object3D;
+  private readonly fishIcon: THREE.Object3D;
+  private readonly pepperIcon: THREE.Object3D;
+  private readonly hoopIcon: THREE.Object3D;
+  private readonly ballIcon: THREE.Object3D;
+  private readonly amberIcon: THREE.Object3D;
   private openAmount = 0;
   private isOpenTarget = false;
   private clock = 0;
@@ -32,6 +51,26 @@ export class QuickRing3D {
   constructor(scene: THREE.Scene, toys: ToyManager, dinoActor?: DinoActor) {
     this.root.name = 'palm_quick_ring_3d';
     this.root.visible = false;
+
+    this.biscuitIcon = toys.cloneIcon('biscuit');
+    this.biscuitIcon.scale.setScalar(0.64);
+    this.fishIcon = toys.cloneIcon('fish');
+    this.fishIcon.scale.setScalar(0.58);
+    this.pepperIcon = toys.cloneIcon('pepper');
+    this.pepperIcon.scale.setScalar(0.64);
+    this.hoopIcon = new THREE.Mesh(
+      new THREE.TorusGeometry(0.019, 0.004, 8, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0xe6b450,
+        emissive: 0x7ef2e4,
+        emissiveIntensity: 0.35,
+        roughness: 0.25,
+      }),
+    );
+    this.ballIcon = toys.cloneIcon('ball');
+    this.ballIcon.scale.setScalar(0.46);
+    this.amberIcon = toys.cloneIcon('amber');
+    this.amberIcon.scale.setScalar(0.62);
 
     const ringGeo = new THREE.TorusGeometry(RING_RADIUS, 0.0035, 10, 44);
     ringGeo.rotateX(Math.PI / 2);
@@ -59,7 +98,9 @@ export class QuickRing3D {
             ? 0xffe478
             : kind === 'wearable'
               ? 0xf4a261
-              : 0x7be6da;
+              : kind === 'species'
+                ? 0xc99654
+                : 0x7be6da;
 
       const haloMat = new THREE.MeshBasicMaterial({
         color: haloColor,
@@ -71,7 +112,13 @@ export class QuickRing3D {
       slotGroup.add(halo);
 
       let icon: THREE.Object3D;
-      if (kind === 'trick') {
+      if (kind === 'biscuit') {
+        icon = this.biscuitIcon;
+      } else if (kind === 'pepper') {
+        icon = this.pepperIcon;
+      } else if (kind === 'ball') {
+        icon = this.ballIcon;
+      } else if (kind === 'trick') {
         icon = new THREE.Mesh(
           new THREE.OctahedronGeometry(0.022, 0),
           new THREE.MeshStandardMaterial({
@@ -81,6 +128,27 @@ export class QuickRing3D {
             roughness: 0.25,
           }),
         );
+      } else if (kind === 'species') {
+        const switcher = new THREE.Group();
+        const eggGeo = new THREE.SphereGeometry(0.013, 12, 10);
+        eggGeo.scale(0.85, 1.2, 0.85);
+        const rexEgg = new THREE.Mesh(
+          eggGeo,
+          new THREE.MeshStandardMaterial({ color: 0x45b7aa, roughness: 0.35 }),
+        );
+        rexEgg.position.set(-0.009, 0, 0);
+        const pteroEgg = new THREE.Mesh(
+          eggGeo,
+          new THREE.MeshStandardMaterial({ color: 0xc98b44, roughness: 0.38 }),
+        );
+        pteroEgg.position.set(0.009, 0.003, 0);
+        const swapOrbit = new THREE.Mesh(
+          new THREE.TorusGeometry(0.019, 0.0018, 6, 24),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 }),
+        );
+        swapOrbit.rotation.x = Math.PI * 0.35;
+        switcher.add(rexEgg, pteroEgg, swapOrbit);
+        icon = switcher;
       } else if (kind === 'wearable') {
         const crown = dinoActor?.cloneWearableIcon('golden_crown');
         icon =
@@ -90,9 +158,11 @@ export class QuickRing3D {
             new THREE.MeshStandardMaterial({ color: 0xf7c948, roughness: 0.3 }),
           );
         icon.scale.setScalar(0.65);
+      } else if (kind === 'hoop') {
+        icon = this.hoopIcon;
       } else {
         icon = toys.cloneIcon(kind);
-        icon.scale.setScalar(kind === 'ball' ? 0.46 : 0.64);
+        icon.scale.setScalar(0.64);
       }
       slotGroup.add(icon);
 
@@ -107,6 +177,24 @@ export class QuickRing3D {
     });
 
     scene.add(this.root);
+  }
+
+  /** Swaps species-tailored Quick Ring slots: T-Rex (Biscuit/Pepper/Ball) vs Mini Pterodactyl (Fish/Sky Hoop/Amber Gem)! */
+  public setSpeciesMode(speciesId: SpeciesId): void {
+    const isPtero = speciesId === 'ptero_mini';
+    const swapSlot = (idx: number, kind: QuickRingAction, icon: THREE.Object3D, haloHex: number): void => {
+      const slot = this.slots[idx];
+      if (!slot || slot.kind === kind) return;
+      slot.group.remove(slot.icon);
+      slot.kind = kind;
+      slot.icon = icon;
+      slot.group.add(slot.icon);
+      (slot.halo.material as THREE.MeshBasicMaterial).color.setHex(haloHex);
+    };
+
+    swapSlot(1, isPtero ? 'fish' : 'biscuit', isPtero ? this.fishIcon : this.biscuitIcon, isPtero ? 0x7fd8ff : 0x7be6da);
+    swapSlot(2, isPtero ? 'hoop' : 'pepper', isPtero ? this.hoopIcon : this.pepperIcon, isPtero ? 0x8ef5e8 : 0xff7043);
+    swapSlot(3, isPtero ? 'amber' : 'ball', isPtero ? this.amberIcon : this.ballIcon, isPtero ? 0xffbf47 : 0x7be6da);
   }
 
   public setTargetPose(open: boolean, palmPos?: THREE.Vector3, lookAtPos?: THREE.Vector3): void {

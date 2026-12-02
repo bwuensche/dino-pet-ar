@@ -2,10 +2,16 @@ import * as THREE from 'three';
 import {
   buildBlockedGridFromPoints,
   createDefaultPlaypen,
+  expandPlayAreaToInclude,
+  MAX_HIGH_ROOST_HEIGHT,
+  MIN_HIGH_ROOST_HEIGHT,
   rebuildHopSurfaces,
+  type HighRoostSpot,
   type RectObstacle,
   type RoomPlayArea,
+  type WallClingSpot,
 } from '../core/roomGraph.ts';
+import { DepthObstacleMap } from '../core/depthObstacles.ts';
 
 export type RoomTier = 'ar_room_scan' | 'ar_playpen' | 'desktop_mock_room';
 
@@ -47,6 +53,36 @@ interface PlaneEntry {
 }
 
 const NON_OBSTACLE_LABELS = new Set(['floor', 'ceiling', 'rug', 'carpet']);
+/**
+ * Labels that must NEVER write invisible depth-mask occlusion over flying dinos
+ * (Quest 3's coarse 'global mesh', walls, and ceiling can bulge inward by 15–25cm and erase a flying pterodactyl!).
+ * They are still triangle-sliced into BlockedGrid for accurate floor/wall collision.
+ */
+const NON_OCCLUSION_LABELS = new Set([
+  'floor',
+  'ceiling',
+  'rug',
+  'carpet',
+  'global mesh',
+  'mesh',
+  'wall',
+  'wall face',
+  'invisible wall face',
+  'door frame',
+  'window frame',
+]);
+
+function isFiniteBox(box: THREE.Box3): boolean {
+  return (
+    !box.isEmpty() &&
+    Number.isFinite(box.min.x) &&
+    Number.isFinite(box.min.y) &&
+    Number.isFinite(box.min.z) &&
+    Number.isFinite(box.max.x) &&
+    Number.isFinite(box.max.y) &&
+    Number.isFinite(box.max.z)
+  );
+}
 const SLICE_ONLY_LABELS = new Set([
   'global mesh',
   'mesh',
@@ -58,6 +94,16 @@ const SLICE_ONLY_LABELS = new Set([
   'screen',
 ]);
 const HOPPABLE_LABELS = new Set(['couch', 'sofa', 'table', 'bed', 'desk', 'chair', 'ottoman', 'bench']);
+const WALL_CLING_LABELS = new Set([
+  'wall',
+  'wall face',
+  'window frame',
+  'door frame',
+  'storage',
+  'cabinet',
+  'screen',
+  'wall art',
+]);
 
 /**
  * Unified 3-tier spatial room abstraction:
@@ -78,12 +124,30 @@ export class RoomWorld {
   public playArea: RoomPlayArea;
 
   private readonly desktopHopMeshes: THREE.Mesh[] = [];
+  private readonly desktopRoostMeshes: THREE.Mesh[] = [];
+  private readonly desktopWallMeshes: THREE.Mesh[] = [];
+  private readonly handheldFurnitureRayMeshes: THREE.Mesh[] = [];
+  private readonly handheldFurnitureGroup = new THREE.Group();
+  private readonly handheldHitMat = new THREE.MeshBasicMaterial({ visible: false });
   private readonly xrMeshEntries = new Map<XRDetectedMesh, OcclusionMeshEntry>();
   private readonly xrPlaneEntries = new Map<XRDetectedPlane, PlaneEntry>();
+  private readonly depthObstacles = new DepthObstacleMap({
+    cellSize: 0.16,
+    minHitsToConfirm: 1,
+    ttlSec: 45.0,
+    minBandHeight: 0.10,
+    maxBandHeight: 0.92,
+  });
+  private lastDepthSampleMs = 0;
+  private lastDepthPruneMs = 0;
+  private lastHandheldRebuildMs = 0;
+  private handheldDepthActive = false;
+  private handheldPlanesActive = false;
   private readonly occlusionMaterial: THREE.MeshBasicMaterial;
   private readonly wireframeMaterial: THREE.MeshBasicMaterial;
 
   private hitTestSource: XRHitTestSource | null = null;
+  private readonly probeHitTestSources: XRHitTestSource[] = [];
   private hitTestRequested = false;
   private lastReticleValid = false;
   private debugWireframe = false;
@@ -117,7 +181,7 @@ export class RoomWorld {
       opacity: 0.45,
     });
 
-    const hitGeo = new THREE.PlaneGeometry(12, 12);
+    const hitGeo = new THREE.PlaneGeometry(60, 60);
     hitGeo.rotateX(-Math.PI / 2);
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     this.floorHitPlane = new THREE.Mesh(hitGeo, hitMat);
@@ -138,8 +202,10 @@ export class RoomWorld {
     scene.add(this.reticle);
 
     this.buildDesktopMockRoom();
+    this.handheldFurnitureGroup.name = 'handheld_furniture_raycast_group';
     scene.add(this.mockRoomGroup);
     scene.add(this.occlusionGroup);
+    scene.add(this.handheldFurnitureGroup);
     scene.add(this.debugOverlayGroup);
   }
 
@@ -158,20 +224,65 @@ export class RoomWorld {
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xebe6dd, roughness: 0.92 });
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.4, 0.08), wallMat);
     backWall.position.set(0, 1.2, -2.2);
+    backWall.name = 'wall_cling_back';
     this.mockRoomGroup.add(backWall);
+    this.desktopWallMeshes.push(backWall);
 
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), wallMat);
     leftWall.position.set(-2.2, 1.2, 0);
+    leftWall.name = 'wall_cling_left';
     this.mockRoomGroup.add(leftWall);
+    this.desktopWallMeshes.push(leftWall);
 
     const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), wallMat);
     rightWall.position.set(2.2, 1.2, 0);
+    rightWall.name = 'wall_cling_right';
     this.mockRoomGroup.add(rightWall);
+    this.desktopWallMeshes.push(rightWall);
 
     const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f0, roughness: 0.7 });
     const backTrim = new THREE.Mesh(new THREE.BoxGeometry(4.36, 0.10, 0.02), trimMat);
     backTrim.position.set(0, 0.05, -2.15);
     this.mockRoomGroup.add(backTrim);
+
+    // Framed sunlit living-room window on left wall (vertical Wing-Claw Wall Cling showcase!)
+    const windowGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.15, 0.98),
+      new THREE.MeshBasicMaterial({ color: 0xcbe8f5 }),
+    );
+    windowGlass.rotation.y = Math.PI * 0.5;
+    windowGlass.position.set(-2.15, 1.44, -0.35);
+    windowGlass.name = 'wall_cling_window';
+    this.mockRoomGroup.add(windowGlass);
+    this.desktopWallMeshes.push(windowGlass);
+
+    const winFrameMat = new THREE.MeshStandardMaterial({ color: 0xf7f3eb, roughness: 0.55 });
+    const winTop = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 1.26), winFrameMat);
+    winTop.position.set(-2.14, 1.94, -0.35);
+    const winBot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 1.28), winFrameMat);
+    winBot.position.set(-2.13, 0.94, -0.35);
+    const winL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.02, 0.06), winFrameMat);
+    winL.position.set(-2.14, 1.44, -0.95);
+    const winR = winL.clone();
+    winR.position.z = 0.25;
+    const winMidV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.98, 0.03), winFrameMat);
+    winMidV.position.set(-2.14, 1.44, -0.35);
+    this.mockRoomGroup.add(winTop, winBot, winL, winR, winMidV);
+
+    // High-altitude Floating Wooden Wall Shelf above the sofa (top at y = 1.50m — Pterodactyl High Roost!)
+    const shelfWoodMat = new THREE.MeshStandardMaterial({ color: 0x8d623f, roughness: 0.68 });
+    const wallShelf = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.045, 0.26), shelfWoodMat);
+    wallShelf.position.set(0, 1.478, -2.03);
+    wallShelf.name = 'high_roost_mock_wall_shelf';
+    this.mockRoomGroup.add(wallShelf);
+    this.desktopRoostMeshes.push(wallShelf);
+
+    const bracketMat = new THREE.MeshStandardMaterial({ color: 0x45494d, roughness: 0.5, metalness: 0.4 });
+    for (const bx of [-0.46, 0.46]) {
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.20), bracketMat);
+      br.position.set(bx, 1.39, -2.06);
+      this.mockRoomGroup.add(br);
+    }
 
     // Cozy terracotta sofa against back wall (cushion top at y = 0.43m — jumpable HopSurface!)
     const sofaGroup = new THREE.Group();
@@ -190,7 +301,9 @@ export class RoomWorld {
 
     const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.50, 0.20), sofaMat);
     sofaBack.position.set(0, 0.56, -1.96);
+    sofaBack.name = 'high_roost_mock_sofa_back';
     sofaGroup.add(sofaBack);
+    this.desktopRoostMeshes.push(sofaBack);
 
     const armL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.36, 0.80), sofaMat);
     armL.position.set(-0.92, 0.36, -1.65);
@@ -234,6 +347,59 @@ export class RoomWorld {
       { id: 'mock_sofa', label: 'couch', minX: -0.92, maxX: 0.92, minZ: -1.96, maxZ: -1.24, height: 0.43 },
       { id: 'mock_table', label: 'table', minX: 1.21, maxX: 1.83, minZ: -0.76, maxZ: -0.14, height: 0.46 },
     ];
+    this.playArea.highRoosts = [
+      {
+        id: 'mock_wall_shelf',
+        label: 'wall shelf',
+        x: 0.0,
+        y: 1.50,
+        z: -2.01,
+        minX: -0.64,
+        maxX: 0.64,
+        minZ: -2.14,
+        maxZ: -1.90,
+      },
+      {
+        id: 'mock_sofa_back',
+        label: 'sofa back',
+        x: 0.0,
+        y: 0.81,
+        z: -1.96,
+        minX: -0.86,
+        maxX: 0.86,
+        minZ: -2.05,
+        maxZ: -1.87,
+      },
+    ];
+    this.playArea.wallClings = [
+      {
+        id: 'mock_window_frame',
+        label: 'window frame',
+        x: -2.12,
+        y: 1.46,
+        z: -0.35,
+        nx: 1,
+        nz: 0,
+      },
+      {
+        id: 'mock_back_wall',
+        label: 'back wall',
+        x: -1.28,
+        y: 1.48,
+        z: -2.14,
+        nx: 0,
+        nz: 1,
+      },
+      {
+        id: 'mock_right_wall',
+        label: 'right wall',
+        x: 2.14,
+        y: 1.46,
+        z: -0.35,
+        nx: -1,
+        nz: 0,
+      },
+    ];
     rebuildHopSurfaces(this.playArea);
     this.floorHitPlane.position.y = 0;
     this.rebuildDebugOverlay();
@@ -243,10 +409,66 @@ export class RoomWorld {
     this.tier = 'ar_playpen';
     this.mockRoomGroup.visible = false;
     this.occlusionGroup.visible = true;
-    this.playArea = createDefaultPlaypen(nestCenterX, nestCenterZ, floorY, 1.75);
+    this.clearHandheldSpatialCache();
+    this.playArea = createDefaultPlaypen(nestCenterX, nestCenterZ, floorY, 2.2);
+    // Graceful Tier 2 fallback vertical clings around playpen perimeter until Quest 3 room scan loads real walls!
+    this.updatePlaypenFallbackWallClings();
     rebuildHopSurfaces(this.playArea);
-    this.floorHitPlane.position.y = floorY;
+    this.floorHitPlane.position.set(nestCenterX, floorY, nestCenterZ);
     this.rebuildDebugOverlay();
+  }
+
+  private clearHandheldSpatialCache(): void {
+    this.depthObstacles.clear();
+    this.handheldDepthActive = false;
+    this.handheldPlanesActive = false;
+    this.lastDepthSampleMs = 0;
+    this.lastDepthPruneMs = 0;
+    this.lastHandheldRebuildMs = 0;
+    this.clearHandheldFurnitureRayMeshes();
+  }
+
+  private clearHandheldFurnitureRayMeshes(): void {
+    while (this.handheldFurnitureRayMeshes.length > 0) {
+      const m = this.handheldFurnitureRayMeshes.pop()!;
+      this.handheldFurnitureGroup.remove(m);
+      m.geometry.dispose();
+    }
+  }
+
+  private updatePlaypenFallbackWallClings(): void {
+    const a = this.playArea;
+    const insetX = Math.max(0.4, a.halfWidth - 0.12);
+    const insetZ = Math.max(0.4, a.halfDepth - 0.12);
+    a.wallClings = [
+      { id: 'playpen_wall_back', label: 'wall', x: a.centerX, y: a.floorY + 1.45, z: a.centerZ - insetZ, nx: 0, nz: 1 },
+      { id: 'playpen_wall_left', label: 'wall', x: a.centerX - insetX, y: a.floorY + 1.45, z: a.centerZ, nx: 1, nz: 0 },
+      { id: 'playpen_wall_right', label: 'wall', x: a.centerX + insetX, y: a.floorY + 1.45, z: a.centerZ, nx: -1, nz: 0 },
+    ];
+  }
+
+  /** Keeps the invisible floor raycast plane centered beneath the player in large rooms. */
+  public syncFloorHitPlaneCenter(x: number, z: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    this.floorHitPlane.position.set(x, this.playArea.floorY, z);
+  }
+
+  /**
+   * Expands the open AR playpen whenever a tablet user walks or taps outside the initial nest area,
+   * so calling the dino from anywhere in the room always brings it straight into view!
+   */
+  public ensureArPlaypenIncludes(targetX: number, targetZ: number, dinoX?: number, dinoZ?: number): void {
+    if (this.tier !== 'ar_playpen') return;
+    let changed = expandPlayAreaToInclude(this.playArea, targetX, targetZ, 1.35, 12);
+    if (dinoX !== undefined && dinoZ !== undefined) {
+      changed = expandPlayAreaToInclude(this.playArea, dinoX, dinoZ, 0.85, 12) || changed;
+    }
+    if (changed) {
+      this.updatePlaypenFallbackWallClings();
+      if (this.debugWireframe) {
+        this.rebuildDebugOverlay();
+      }
+    }
   }
 
   public setDebugWireframe(enabled: boolean): void {
@@ -277,11 +499,34 @@ export class RoomWorld {
         arTargets.push(entry.occlusionMesh);
       }
     }
+    for (const mesh of this.handheldFurnitureRayMeshes) {
+      arTargets.push(mesh);
+    }
     arTargets.push(this.floorHitPlane);
     return arTargets;
   }
 
-  public async ensureHitTest(session: XRSession): Promise<void> {
+  /**
+   * Returns extended spatial raycast targets for flying species (includes high shelves, sofa backs & vertical walls/windows!).
+   */
+  public getAerialRaycastTargets(): THREE.Object3D[] {
+    if (this.tier === 'desktop_mock_room') {
+      return [...this.desktopRoostMeshes, ...this.desktopHopMeshes, ...this.desktopWallMeshes, this.floorHitPlane];
+    }
+    const arTargets: THREE.Object3D[] = [];
+    for (const entry of this.xrMeshEntries.values()) {
+      if (entry.label !== 'floor' && entry.label !== 'ceiling') {
+        arTargets.push(entry.occlusionMesh);
+      }
+    }
+    for (const mesh of this.handheldFurnitureRayMeshes) {
+      arTargets.push(mesh);
+    }
+    arTargets.push(this.floorHitPlane);
+    return arTargets;
+  }
+
+  public async ensureHitTest(session: XRSession, enableMultiRayProbes = false): Promise<void> {
     if (this.hitTestRequested) return;
     this.hitTestRequested = true;
     if (typeof session.requestHitTestSource !== 'function') return;
@@ -290,9 +535,39 @@ export class RoomWorld {
       const viewerSpace = await session.requestReferenceSpace('viewer');
       const source = await session.requestHitTestSource({ space: viewerSpace });
       this.hitTestSource = source ?? null;
+
+      // On handheld tablets, add a 6-ray fan around center so beds, sofas, tables, and steps
+      // anywhere on screen are detected automatically without staring dead-center at every edge!
+      if (enableMultiRayProbes && typeof XRRay === 'function') {
+        const fanDirs: Array<[number, number, number]> = [
+          [-0.32, 0.0, -1],
+          [0.32, 0.0, -1],
+          [0.0, -0.24, -1],
+          [-0.28, -0.22, -1],
+          [0.28, -0.22, -1],
+          [0.0, 0.16, -1],
+        ];
+        for (const [dx, dy, dz] of fanDirs) {
+          try {
+            const ray = new XRRay({ x: 0, y: 0, z: 0 }, { x: dx, y: dy, z: dz });
+            const probe = await session.requestHitTestSource({ space: viewerSpace, offsetRay: ray });
+            if (probe) this.probeHitTestSources.push(probe);
+          } catch {
+            // Device/browser may cap concurrent hit-test sources; gracefully keep whichever succeeded
+          }
+        }
+      }
+
       session.addEventListener('end', () => {
         this.hitTestSource?.cancel();
         this.hitTestSource = null;
+        while (this.probeHitTestSources.length > 0) {
+          try {
+            this.probeHitTestSources.pop()?.cancel();
+          } catch {
+            // ignore
+          }
+        }
         this.hitTestRequested = false;
         this.reticle.visible = false;
         this.clearXrMeshes();
@@ -310,6 +585,301 @@ export class RoomWorld {
     }
     this.xrMeshEntries.clear();
     this.xrPlaneEntries.clear();
+    this.clearHandheldSpatialCache();
+  }
+
+  /**
+   * Handheld Android Tablet spatial detection combining BOTH:
+   * 1. ARCore `plane-detection` (unlabeled horizontal furniture tops -> obstacles + hoppable couches/tables
+   *    + high roosts; vertical planes -> wall obstacles + Pterodactyl wall-clings; floor planes ignored as obstacles!)
+   * 2. ARCore `depth-sensing` (`cpu-optimized` `getDepthInMeters` 9×5 grid sampled ~4–5 Hz into multi-hit
+   *    `DepthObstacleMap` -> catches curved chairs, table legs, backpacks, and non-flat furniture!)
+   *
+   * Intentionally preserves `this.tier = 'ar_playpen'` so off-screen floor tapping still expands the play area freely.
+   */
+  public updateHandheldSpatialData(
+    frame: XRFrame,
+    refSpace: XRReferenceSpace,
+    dinoX: number,
+    dinoZ: number,
+    nestX: number,
+    nestZ: number,
+  ): void {
+    const xrFrame = frame as XRFrameWithSpatial;
+    const nowMs = performance.now();
+    const nowSec = nowMs * 0.001;
+    const floorY = this.playArea.floorY;
+
+    let spatialChanged = false;
+
+    // 1. Sync ARCore detectedPlanes (no semantic labels required!)
+    const planes = xrFrame.detectedPlanes;
+    if (planes) {
+      if (planes.size > 0) this.handheldPlanesActive = true;
+      for (const xrPlane of this.xrPlaneEntries.keys()) {
+        if (!planes.has(xrPlane)) {
+          this.xrPlaneEntries.delete(xrPlane);
+          spatialChanged = true;
+        }
+      }
+      for (const xrPlane of planes) {
+        if (xrPlane.polygon.length < 3) continue;
+        const pose = frame.getPose(xrPlane.planeSpace, refSpace);
+        if (!pose) continue;
+
+        let entry = this.xrPlaneEntries.get(xrPlane);
+        if (!entry || entry.lastChangedTime !== xrPlane.lastChangedTime) {
+          this.scratchMat.fromArray(pose.transform.matrix);
+          const worldPoints: THREE.Vector3[] = [];
+          const worldBox = new THREE.Box3();
+          for (const pt of xrPlane.polygon) {
+            const wp = new THREE.Vector3(pt.x, pt.y, pt.z).applyMatrix4(this.scratchMat);
+            worldPoints.push(wp);
+            worldBox.expandByPoint(wp);
+          }
+          entry = {
+            lastChangedTime: xrPlane.lastChangedTime,
+            label: (xrPlane.semanticLabel ?? 'furniture').toLowerCase().trim(),
+            orientation: xrPlane.orientation,
+            worldPoints,
+            worldBox,
+          };
+          this.xrPlaneEntries.set(xrPlane, entry);
+          spatialChanged = true;
+        }
+      }
+    }
+
+    // 2. Sample ALL ARCore viewer hit-test fan rays (~6 Hz) to catch beds, sofas, tables,
+    // steps & non-flat furniture anywhere on screen without triggering Three.js r170 depth crash!
+    if ((this.hitTestSource || this.probeHitTestSources.length > 0) && nowMs - this.lastDepthSampleMs >= 160) {
+      this.lastDepthSampleMs = nowMs;
+      const sampleSource = (src: XRHitTestSource): void => {
+        try {
+          const hitResults = frame.getHitTestResults(src);
+          for (let i = 0; i < Math.min(2, hitResults.length); i++) {
+            const hitPose = hitResults[i].getPose(refSpace);
+            if (!hitPose) continue;
+            const p = hitPose.transform.position;
+            if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) continue;
+            this.handheldDepthActive = true;
+            if (
+              this.depthObstacles.addSample(
+                p.x,
+                p.y,
+                p.z,
+                floorY,
+                nowSec,
+                dinoX,
+                dinoZ,
+                nestX,
+                nestZ,
+              )
+            ) {
+              spatialChanged = true;
+            }
+          }
+        } catch {
+          // Ignore transient hit-test frame errors
+        }
+      };
+
+      if (this.hitTestSource) sampleSource(this.hitTestSource);
+      for (const probe of this.probeHitTestSources) {
+        sampleSource(probe);
+      }
+    }
+
+    if (nowMs - this.lastDepthPruneMs >= 1100) {
+      this.lastDepthPruneMs = nowMs;
+      if (this.depthObstacles.prune(nowSec)) {
+        spatialChanged = true;
+      }
+    }
+
+    if (!spatialChanged || nowMs - this.lastHandheldRebuildMs < 240) return;
+    this.lastHandheldRebuildMs = nowMs;
+
+    // 3. Rebuild handheld obstacles, hoppable couches/tables, high roosts, wall clings & BlockedGrid!
+    const obstacles: RectObstacle[] = [];
+    const highRoosts: HighRoostSpot[] = [];
+    const wallClings: WallClingSpot[] = [];
+    const blockedPointsXZ: number[] = [];
+    this.clearHandheldFurnitureRayMeshes();
+    let idx = 0;
+
+    for (const pEntry of this.xrPlaneEntries.values()) {
+      if (!isFiniteBox(pEntry.worldBox)) continue;
+
+      if (pEntry.orientation === 'horizontal') {
+        const planeY = (pEntry.worldBox.min.y + pEntry.worldBox.max.y) * 0.5;
+        const height = planeY - floorY;
+        const w = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
+        const d = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
+
+        // Floor / rug plane: never an obstacle; gently expand playpen to cover scanned floor!
+        if (Math.abs(height) <= 0.14) {
+          expandPlayAreaToInclude(
+            this.playArea,
+            (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5,
+            (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5,
+            Math.max(1.2, Math.min(3.0, Math.max(w, d) * 0.5)),
+            12,
+          );
+          continue;
+        }
+
+        // High-altitude horizontal roost (counters, dining tables, shelves > 0.72m)
+        if (
+          height > MIN_HIGH_ROOST_HEIGHT &&
+          height <= MAX_HIGH_ROOST_HEIGHT &&
+          w >= 0.20 &&
+          d >= 0.16 &&
+          w < 3.4 &&
+          d < 3.4
+        ) {
+          highRoosts.push({
+            id: `arcore_roost_${idx++}`,
+            label: 'shelf',
+            x: (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5,
+            y: planeY,
+            z: (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5,
+            minX: pEntry.worldBox.min.x,
+            maxX: pEntry.worldBox.max.x,
+            minZ: pEntry.worldBox.min.z,
+            maxZ: pEntry.worldBox.max.z,
+          });
+          continue;
+        }
+
+        // Elevated furniture top (sofa, bed, coffee table, chair, ottoman: 0.16m..0.82m)
+        if (height >= 0.16 && height <= 0.82 && w >= 0.24 && d >= 0.22 && w < 3.8 && d < 3.8 && w * d >= 0.12) {
+          const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
+          const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
+          // Skip if it somehow overlaps the nest or current dino directly underneath
+          if (Math.hypot(cx - nestX, cz - nestZ) < 0.24) continue;
+
+          expandPlayAreaToInclude(this.playArea, cx, cz, Math.max(1.2, Math.max(w, d) * 0.5 + 0.65), 12);
+          obstacles.push({
+            id: `arcore_furn_${idx++}`,
+            label: height >= 0.50 ? 'bed' : 'couch',
+            minX: pEntry.worldBox.min.x,
+            maxX: pEntry.worldBox.max.x,
+            minZ: pEntry.worldBox.min.z,
+            maxZ: pEntry.worldBox.max.z,
+            height,
+          });
+          this.samplePolygonIntoBlockedPoints(pEntry.worldPoints, floorY, true, blockedPointsXZ);
+
+          // Lightweight invisible top plane so tapping your real bed/couch/table hops the dino right onto it!
+          const rayGeo = new THREE.PlaneGeometry(w, d);
+          rayGeo.rotateX(-Math.PI / 2);
+          const rayMesh = new THREE.Mesh(rayGeo, this.handheldHitMat);
+          rayMesh.position.set(cx, planeY, cz);
+          this.handheldFurnitureGroup.add(rayMesh);
+          this.handheldFurnitureRayMeshes.push(rayMesh);
+        }
+      } else {
+        // Vertical plane (real wall, sofa front, cabinet side, bed frame)
+        const spanX = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
+        const spanZ = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
+        const horizSpan = Math.hypot(spanX, spanZ);
+        if (horizSpan < 0.22) continue;
+
+        if (pEntry.worldBox.min.y <= floorY + 0.58 && pEntry.worldBox.max.y >= floorY + 0.10) {
+          const startLen = blockedPointsXZ.length;
+          this.samplePolygonIntoBlockedPoints(pEntry.worldPoints, floorY, false, blockedPointsXZ);
+          // Filter out any vertical sample right on top of the dino or nest so it never gets pinned
+          let writeIdx = startLen;
+          for (let i = startLen; i + 1 < blockedPointsXZ.length; i += 2) {
+            const px = blockedPointsXZ[i];
+            const pz = blockedPointsXZ[i + 1];
+            if (Math.hypot(px - dinoX, pz - dinoZ) < 0.34 || Math.hypot(px - nestX, pz - nestZ) < 0.28) {
+              continue;
+            }
+            blockedPointsXZ[writeIdx++] = px;
+            blockedPointsXZ[writeIdx++] = pz;
+          }
+          blockedPointsXZ.length = writeIdx;
+        }
+
+        const wallTop = pEntry.worldBox.max.y;
+        const wallBot = pEntry.worldBox.min.y;
+        if (wallTop >= floorY + 1.15 && wallBot <= floorY + 1.85 && horizSpan >= 0.35) {
+          const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
+          const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
+          const nx = this.playArea.centerX - cx;
+          const nz = this.playArea.centerZ - cz;
+          const nLen = Math.hypot(nx, nz);
+          if (nLen > 0.05) {
+            wallClings.push({
+              id: `arcore_wall_${idx++}`,
+              label: 'wall',
+              x: cx,
+              y: Math.min(wallTop - 0.22, Math.max(floorY + 1.28, (wallBot + wallTop) * 0.55)),
+              z: cz,
+              nx: nx / nLen,
+              nz: nz / nLen,
+            });
+          }
+        }
+      }
+    }
+
+    // Merge confirmed hit-scanned height-difference points into BlockedGrid AND cluster
+    // large elevated hit-clouds (like soft duvet beds or sofas without ARCore planes) into hoppable surfaces!
+    this.depthObstacles.appendConfirmedPoints(blockedPointsXZ);
+    const hitClusters = this.depthObstacles.extractSurfaceClusters(4, 0.16, 0.16, 0.82);
+    for (const cluster of hitClusters) {
+      const cx = (cluster.minX + cluster.maxX) * 0.5;
+      const cz = (cluster.minZ + cluster.maxZ) * 0.5;
+      // Skip duplicate if an ARCore plane obstacle already covers this footprint
+      const overlapsPlane = obstacles.some(
+        (o) => cx >= o.minX - 0.15 && cx <= o.maxX + 0.15 && cz >= o.minZ - 0.15 && cz <= o.maxZ + 0.15,
+      );
+      if (overlapsPlane) continue;
+
+      const w = cluster.maxX - cluster.minX;
+      const d = cluster.maxZ - cluster.minZ;
+      expandPlayAreaToInclude(this.playArea, cx, cz, Math.max(1.2, Math.max(w, d) * 0.5 + 0.65), 12);
+      obstacles.push(cluster);
+
+      const rayGeo = new THREE.PlaneGeometry(w, d);
+      rayGeo.rotateX(-Math.PI / 2);
+      const rayMesh = new THREE.Mesh(rayGeo, this.handheldHitMat);
+      rayMesh.position.set(cx, floorY + (cluster.height ?? 0.45), cz);
+      this.handheldFurnitureGroup.add(rayMesh);
+      this.handheldFurnitureRayMeshes.push(rayMesh);
+    }
+
+    this.playArea.obstacles = obstacles;
+    this.playArea.highRoosts = highRoosts;
+    if (wallClings.length > 0) {
+      this.playArea.wallClings = wallClings;
+    } else {
+      this.updatePlaypenFallbackWallClings();
+    }
+    this.playArea.blockedGrid = buildBlockedGridFromPoints(this.playArea, blockedPointsXZ, 0.14, 0.18);
+    rebuildHopSurfaces(this.playArea);
+
+    if (this.debugWireframe) {
+      this.rebuildDebugOverlay();
+    }
+  }
+
+  public getHandheldSpatialSummary(): string {
+    const mode =
+      this.handheldDepthActive && this.handheldPlanesActive
+        ? 'Planes + Hit-Scan'
+        : this.handheldPlanesActive
+          ? 'ARCore Planes'
+          : this.handheldDepthActive
+            ? 'Hit-Scan'
+            : 'Scanning… pan around furniture';
+    const hopCount = this.playArea.hopSurfaces.length;
+    const depthCells = this.depthObstacles.getConfirmedCount();
+    const obsCount = this.playArea.obstacles.length + depthCells;
+    return `${mode} • ${obsCount} obstacles • ${hopCount} hop surfaces`;
   }
 
   /**
@@ -451,7 +1021,7 @@ export class RoomWorld {
             const occ = new THREE.Mesh(geo, this.occlusionMaterial);
             occ.renderOrder = -1; // CRITICAL: write room depth BEFORE dino & toys!
             occ.matrixAutoUpdate = false;
-            occ.visible = label !== 'floor';
+            occ.visible = !NON_OCCLUSION_LABELS.has(label);
 
             const wire = new THREE.Mesh(geo, this.wireframeMaterial);
             wire.matrixAutoUpdate = false;
@@ -474,7 +1044,7 @@ export class RoomWorld {
             entry.wireframeMesh.geometry = geo;
             entry.lastChangedTime = xrMesh.lastChangedTime;
             entry.label = label;
-            entry.occlusionMesh.visible = label !== 'floor';
+            entry.occlusionMesh.visible = !NON_OCCLUSION_LABELS.has(label);
           }
           spatialChanged = true;
         }
@@ -535,6 +1105,7 @@ export class RoomWorld {
     let floorUpdated = false;
     for (const pEntry of this.xrPlaneEntries.values()) {
       if (pEntry.orientation !== 'horizontal' || pEntry.label !== 'floor') continue;
+      if (!isFiniteBox(pEntry.worldBox)) continue;
       const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
       const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
       const hw = Math.max(1.2, Math.min(4.5, (pEntry.worldBox.max.x - pEntry.worldBox.min.x) * 0.5));
@@ -551,6 +1122,7 @@ export class RoomWorld {
 
     for (const mEntry of this.xrMeshEntries.values()) {
       if (mEntry.label !== 'floor') continue;
+      if (!isFiniteBox(mEntry.worldBox)) continue;
       const cx = (mEntry.worldBox.min.x + mEntry.worldBox.max.x) * 0.5;
       const cz = (mEntry.worldBox.min.z + mEntry.worldBox.max.z) * 0.5;
       const hw = Math.max(1.2, Math.min(4.5, (mEntry.worldBox.max.x - mEntry.worldBox.min.x) * 0.5));
@@ -569,6 +1141,7 @@ export class RoomWorld {
     if (!floorUpdated) {
       for (const mEntry of this.xrMeshEntries.values()) {
         if (mEntry.label !== 'global mesh' && mEntry.label !== 'mesh') continue;
+        if (!isFiniteBox(mEntry.worldBox)) continue;
         const cx = (mEntry.worldBox.min.x + mEntry.worldBox.max.x) * 0.5;
         const cz = (mEntry.worldBox.min.z + mEntry.worldBox.max.z) * 0.5;
         const hw = Math.max(1.4, Math.min(4.5, (mEntry.worldBox.max.x - mEntry.worldBox.min.x) * 0.5));
@@ -581,20 +1154,46 @@ export class RoomWorld {
       }
     }
 
-    // 4. PASS 2: Extract furniture obstacles, HopSurfaces & exact triangle-sliced BlockedGrid!
+    // 4. PASS 2: Extract furniture obstacles, HopSurfaces, HighRoosts, WallClings & BlockedGrid!
     const floorY = this.playArea.floorY;
     const obstacles: RectObstacle[] = [];
+    const highRoosts: HighRoostSpot[] = [];
+    const wallClings: WallClingSpot[] = [];
     const blockedPointsXZ: number[] = [];
     let idx = 0;
 
     for (const mEntry of this.xrMeshEntries.values()) {
       if (NON_OBSTACLE_LABELS.has(mEntry.label)) continue;
+      if (!isFiniteBox(mEntry.worldBox)) continue;
 
       const boxMinY = mEntry.worldBox.min.y;
       const boxMaxY = mEntry.worldBox.max.y;
       const height = boxMaxY - floorY;
 
-      // Ignore ceiling/high wall-mounted objects well above the dino's head
+      // High-altitude roost perches (shelves, cabinets, tall tables, chair backs above T-Rex hop height!)
+      if (
+        !SLICE_ONLY_LABELS.has(mEntry.label) &&
+        height > MIN_HIGH_ROOST_HEIGHT &&
+        height <= MAX_HIGH_ROOST_HEIGHT
+      ) {
+        const w = mEntry.worldBox.max.x - mEntry.worldBox.min.x;
+        const d = mEntry.worldBox.max.z - mEntry.worldBox.min.z;
+        if (w >= 0.16 && d >= 0.14 && w < 3.4 && d < 3.4) {
+          highRoosts.push({
+            id: `xr_roost_${mEntry.label}_${idx++}`,
+            label: mEntry.label,
+            x: (mEntry.worldBox.min.x + mEntry.worldBox.max.x) * 0.5,
+            y: boxMaxY,
+            z: (mEntry.worldBox.min.z + mEntry.worldBox.max.z) * 0.5,
+            minX: mEntry.worldBox.min.x,
+            maxX: mEntry.worldBox.max.x,
+            minZ: mEntry.worldBox.min.z,
+            maxZ: mEntry.worldBox.max.z,
+          });
+        }
+      }
+
+      // Ignore ceiling/high wall-mounted objects well above the walking dino's head for floor obstacles
       if (boxMinY > floorY + 0.58 || height < 0.08) continue;
 
       // Slice actual triangles in dino height band into the crisp 2D BlockedGrid (catches global mesh,
@@ -624,18 +1223,35 @@ export class RoomWorld {
       }
     }
 
-    // Also incorporate non-floor Quest planes (horizontal tabletops/couches + vertical walls/barriers)
+    // Also incorporate non-floor Quest planes (horizontal tabletops/couches/high shelves + vertical walls/windows!)
     for (const pEntry of this.xrPlaneEntries.values()) {
       if (NON_OBSTACLE_LABELS.has(pEntry.label)) continue;
+      if (!isFiniteBox(pEntry.worldBox)) continue;
 
       if (pEntry.orientation === 'horizontal') {
         const planeY = (pEntry.worldBox.min.y + pEntry.worldBox.max.y) * 0.5;
         const height = planeY - floorY;
+        const w = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
+        const d = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
+
+        // High-altitude horizontal planes (wall shelves, tall desks, counters, chair backs > 0.72m!)
+        if (height > MIN_HIGH_ROOST_HEIGHT && height <= MAX_HIGH_ROOST_HEIGHT && w >= 0.18 && d >= 0.14 && w < 3.4 && d < 3.4) {
+          highRoosts.push({
+            id: `xr_plane_roost_${pEntry.label}_${idx++}`,
+            label: pEntry.label || 'high shelf',
+            x: (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5,
+            y: planeY,
+            z: (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5,
+            minX: pEntry.worldBox.min.x,
+            maxX: pEntry.worldBox.max.x,
+            minZ: pEntry.worldBox.min.z,
+            maxZ: pEntry.worldBox.max.z,
+          });
+        }
+
         if (height < 0.10 || height > 0.78) continue;
         this.samplePolygonIntoBlockedPoints(pEntry.worldPoints, floorY, true, blockedPointsXZ);
 
-        const w = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
-        const d = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
         if (w < 3.4 && d < 3.4 && w * d >= 0.08) {
           obstacles.push({
             id: `xr_plane_${pEntry.label}_${idx++}`,
@@ -648,14 +1264,70 @@ export class RoomWorld {
           });
         }
       } else {
-        // Vertical plane (wall, door, cabinet side) touching dino height band
+        // Vertical plane (wall, window frame, door frame, cabinet side)
         if (pEntry.worldBox.min.y <= floorY + 0.56 && pEntry.worldBox.max.y >= floorY + 0.08) {
           this.samplePolygonIntoBlockedPoints(pEntry.worldPoints, floorY, false, blockedPointsXZ);
+        }
+
+        // Extract Wing-Claw Wall Cling anchors on vertical walls & window frames in comfortable viewing band!
+        const wallTop = pEntry.worldBox.max.y;
+        const wallBot = pEntry.worldBox.min.y;
+        if (
+          wallTop >= floorY + 1.15 &&
+          wallBot <= floorY + 1.85 &&
+          (WALL_CLING_LABELS.has(pEntry.label) || pEntry.worldPoints.length >= 3)
+        ) {
+          const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
+          const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
+          const spanX = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
+          const spanZ = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
+          // Compute horizontal inward normal pointing toward room center
+          let nx = this.playArea.centerX - cx;
+          let nz = this.playArea.centerZ - cz;
+          if (pEntry.worldPoints.length >= 3) {
+            this.scratchEdgeA.subVectors(pEntry.worldPoints[1], pEntry.worldPoints[0]);
+            this.scratchEdgeB.subVectors(pEntry.worldPoints[2], pEntry.worldPoints[0]);
+            this.scratchNormal.crossVectors(this.scratchEdgeA, this.scratchEdgeB);
+            const hLen = Math.hypot(this.scratchNormal.x, this.scratchNormal.z);
+            if (hLen > 0.2) {
+              const candNx = this.scratchNormal.x / hLen;
+              const candNz = this.scratchNormal.z / hLen;
+              const dotCenter = candNx * nx + candNz * nz;
+              nx = dotCenter >= 0 ? candNx : -candNx;
+              nz = dotCenter >= 0 ? candNz : -candNz;
+            }
+          }
+          const nLen = Math.hypot(nx, nz);
+          const distFromRoomCenter = Math.hypot(cx - this.playArea.centerX, cz - this.playArea.centerZ);
+          if (nLen > 0.05 && Math.max(spanX, spanZ) >= 0.32 && distFromRoomCenter <= 3.6) {
+            const clingY = Math.min(wallTop - 0.22, Math.max(floorY + 1.28, (wallBot + wallTop) * 0.55));
+            wallClings.push({
+              id: `xr_wall_${pEntry.label}_${idx++}`,
+              label: pEntry.label || 'wall',
+              x: cx,
+              y: clingY,
+              z: cz,
+              nx: nx / nLen,
+              nz: nz / nLen,
+            });
+          }
         }
       }
     }
 
     this.playArea.obstacles = obstacles;
+    this.playArea.highRoosts = highRoosts;
+    // Keep perimeter fallback wall-clings if Quest scan only yielded global mesh without vertical planes
+    if (wallClings.length > 0) {
+      this.playArea.wallClings = wallClings;
+    } else if (this.playArea.wallClings.length === 0) {
+      const a = this.playArea;
+      this.playArea.wallClings = [
+        { id: 'room_wall_back', label: 'wall', x: a.centerX, y: floorY + 1.45, z: a.centerZ - a.halfDepth + 0.08, nx: 0, nz: 1 },
+        { id: 'room_wall_left', label: 'wall', x: a.centerX - a.halfWidth + 0.08, y: floorY + 1.45, z: a.centerZ, nx: 1, nz: 0 },
+        { id: 'room_wall_right', label: 'wall', x: a.centerX + a.halfWidth - 0.08, y: floorY + 1.45, z: a.centerZ, nx: -1, nz: 0 },
+      ];
+    }
     this.playArea.blockedGrid = buildBlockedGridFromPoints(this.playArea, blockedPointsXZ, 0.12, 0.20);
     rebuildHopSurfaces(this.playArea);
 
@@ -768,6 +1440,33 @@ export class RoomWorld {
         dot.position.set(lp.x, yFloor + 0.004, lp.z);
         this.debugOverlayGroup.add(dot);
       }
+    }
+
+    // 4. High-Altitude Roost Perches (warm gold rectangles > 0.72m!)
+    for (const roost of a.highRoosts) {
+      const ry = roost.y + 0.012;
+      const rPts = [
+        new THREE.Vector3(roost.minX + 0.04, ry, roost.minZ + 0.04),
+        new THREE.Vector3(roost.maxX - 0.04, ry, roost.minZ + 0.04),
+        new THREE.Vector3(roost.maxX - 0.04, ry, roost.maxZ - 0.04),
+        new THREE.Vector3(roost.minX + 0.04, ry, roost.maxZ - 0.04),
+      ];
+      const loop = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(rPts),
+        new THREE.LineBasicMaterial({ color: 0xfbbf24 }),
+      );
+      this.debugOverlayGroup.add(loop);
+    }
+
+    // 5. Vertical Wing-Claw Wall Cling anchors (magenta vertical rings!)
+    for (const wc of a.wallClings) {
+      const marker = new THREE.Mesh(
+        new THREE.RingGeometry(0.06, 0.095, 18),
+        new THREE.MeshBasicMaterial({ color: 0xe879f9, side: THREE.DoubleSide }),
+      );
+      marker.position.set(wc.x + wc.nx * 0.02, wc.y, wc.z + wc.nz * 0.02);
+      marker.rotation.y = Math.atan2(wc.nx, wc.nz);
+      this.debugOverlayGroup.add(marker);
     }
   }
 

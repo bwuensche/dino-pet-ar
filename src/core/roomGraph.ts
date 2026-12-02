@@ -27,6 +27,31 @@ export interface HopSurface {
   launchPoints: Vec2[];
 }
 
+/** High-altitude horizontal perch (wall shelf, cabinet top, sofa back, tall table > 0.72m) for flying species! */
+export interface HighRoostSpot {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  z: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** Vertical wall / window-frame cling anchor for pterodactyl wing-wrist claw clinging! */
+export interface WallClingSpot {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Horizontal unit normal pointing INTO the room away from the wall face. */
+  nx: number;
+  nz: number;
+}
+
 /**
  * Dense 2D floor occupancy grid rasterized from real-world Quest 3 `global mesh`
  * triangles, angled furniture, chair legs, and wall planes in the dino's collision height band.
@@ -58,10 +83,16 @@ export interface RoomPlayArea {
   blockedGrid?: BlockedGrid | null;
   /** Elevated horizontal surfaces (couches, tables, beds) the dino can hop onto! */
   hopSurfaces: HopSurface[];
+  /** High-altitude roost perches (shelves, chair/sofa backs, tall furniture > 0.72m) for flying dinos! */
+  highRoosts: HighRoostSpot[];
+  /** Vertical wall & window-frame anchors where flying dinos can cling with wing-wrist claws! */
+  wallClings: WallClingSpot[];
 }
 
-export const MIN_HOP_HEIGHT = 0.20;
-export const MAX_HOP_HEIGHT = 0.72;
+export const MIN_HOP_HEIGHT = 0.16;
+export const MAX_HOP_HEIGHT = 0.82;
+export const MIN_HIGH_ROOST_HEIGHT = 0.72;
+export const MAX_HIGH_ROOST_HEIGHT = 2.28;
 export const MIN_HOP_AREA_M2 = 0.25;
 const SURFACE_INSET = 0.14;
 
@@ -76,7 +107,65 @@ export function createDefaultPlaypen(centerX = 0, centerZ = 0, floorY = 0, radiu
     obstacles: [],
     blockedGrid: null,
     hopSurfaces: [],
+    highRoosts: [],
+    wallClings: [],
   };
+}
+
+/**
+ * Dynamically expands (or shifts, if very far) an open AR floor playpen so tapping or walking
+ * anywhere in a large room lets the dino run freely right into view instead of stopping at a
+ * tiny 1.75m invisible box around the original nest!
+ */
+export function expandPlayAreaToInclude(
+  area: RoomPlayArea,
+  targetX: number,
+  targetZ: number,
+  padding = 1.25,
+  maxHalfExtent = 12,
+): boolean {
+  if (!Number.isFinite(targetX) || !Number.isFinite(targetZ)) return false;
+
+  const curMinX = area.centerX - area.halfWidth;
+  const curMaxX = area.centerX + area.halfWidth;
+  const curMinZ = area.centerZ - area.halfDepth;
+  const curMaxZ = area.centerZ + area.halfDepth;
+
+  const needMinX = targetX - padding;
+  const needMaxX = targetX + padding;
+  const needMinZ = targetZ - padding;
+  const needMaxZ = targetZ + padding;
+
+  if (needMinX >= curMinX && needMaxX <= curMaxX && needMinZ >= curMinZ && needMaxZ <= curMaxZ) {
+    return false;
+  }
+
+  let newMinX = Math.min(curMinX, needMinX);
+  let newMaxX = Math.max(curMaxX, needMaxX);
+  let newMinZ = Math.min(curMinZ, needMinZ);
+  let newMaxZ = Math.max(curMaxZ, needMaxZ);
+
+  const maxSpan = maxHalfExtent * 2;
+  if (newMaxX - newMinX > maxSpan) {
+    if (targetX >= area.centerX) {
+      newMinX = newMaxX - maxSpan;
+    } else {
+      newMaxX = newMinX + maxSpan;
+    }
+  }
+  if (newMaxZ - newMinZ > maxSpan) {
+    if (targetZ >= area.centerZ) {
+      newMinZ = newMaxZ - maxSpan;
+    } else {
+      newMaxZ = newMinZ + maxSpan;
+    }
+  }
+
+  area.centerX = (newMinX + newMaxX) * 0.5;
+  area.centerZ = (newMinZ + newMaxZ) * 0.5;
+  area.halfWidth = Math.max(1.75, (newMaxX - newMinX) * 0.5);
+  area.halfDepth = Math.max(1.75, (newMaxZ - newMinZ) * 0.5);
+  return true;
 }
 
 /**
@@ -335,6 +424,62 @@ export function findHopSurfaceAt(area: RoomPlayArea, x: number, z: number, pad =
     }
   }
   return null;
+}
+
+export function getHighRoostById(area: RoomPlayArea, id: string | null): HighRoostSpot | null {
+  if (!id) return null;
+  return area.highRoosts.find((r) => r.id === id) ?? null;
+}
+
+export function findHighRoostAt(
+  area: RoomPlayArea,
+  x: number,
+  y: number,
+  z: number,
+  pad = 0.10,
+): HighRoostSpot | null {
+  for (const r of area.highRoosts) {
+    if (
+      x >= r.minX - pad &&
+      x <= r.maxX + pad &&
+      z >= r.minZ - pad &&
+      z <= r.maxZ + pad &&
+      Math.abs(y - r.y) <= 0.26
+    ) {
+      return r;
+    }
+  }
+  return null;
+}
+
+export function clampToHighRoost(roost: HighRoostSpot, x: number, z: number): Vec2 {
+  const halfW = (roost.maxX - roost.minX) * 0.5;
+  const halfD = (roost.maxZ - roost.minZ) * 0.5;
+  const insetX = Math.min(0.10, halfW * 0.45);
+  const insetZ = Math.min(0.06, halfD * 0.4);
+  return {
+    x: Math.max(roost.minX + insetX, Math.min(roost.maxX - insetX, x)),
+    z: Math.max(roost.minZ + insetZ, Math.min(roost.maxZ - insetZ, z)),
+  };
+}
+
+export function findNearestWallCling(
+  area: RoomPlayArea,
+  x: number,
+  y: number,
+  z: number,
+  maxDist = 1.15,
+): WallClingSpot | null {
+  let best: WallClingSpot | null = null;
+  let bestDist = maxDist;
+  for (const w of area.wallClings) {
+    const d = Math.hypot(w.x - x, w.y - y, w.z - z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = w;
+    }
+  }
+  return best;
 }
 
 export function clampToHopSurface(surface: HopSurface, x: number, z: number): Vec2 {

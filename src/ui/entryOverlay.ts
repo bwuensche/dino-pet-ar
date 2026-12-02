@@ -6,15 +6,27 @@ import {
   type TrickId,
   type WearableId,
 } from '../core/petState.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 
-export type DesktopTool = 'hand' | 'berry' | 'biscuit' | 'pepper' | 'ball' | 'firefly';
+import type { HandPerchSide } from '../core/petBrain.ts';
+
+export type DesktopTool = 'hand' | 'berry' | 'biscuit' | 'pepper' | 'fish' | 'amber' | 'ball' | 'firefly';
 
 export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;
   onEnterDesktop: () => void;
+  onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
   onResetEgg: () => void;
   onHappyHop: () => void;
   onToggleCouchHop: () => void;
+  onToggleHandPerch: (side: HandPerchSide) => boolean;
+  onClapRecall: () => void;
+  onSpawnThermal: () => void;
+  onSpawnHoops: () => void;
+  onGroomPreen: () => void;
+  onHighRoost: () => void;
+  onWallCling: () => void;
+  onCommandTakeoff: () => void;
   onToggleRoomDebug: () => boolean;
   onToggleNap: () => void;
   onSelectTool: (tool: DesktopTool) => void;
@@ -31,6 +43,8 @@ const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
   { id: 'pepper', key: '4', label: 'Spicy Pepper' },
   { id: 'ball', key: '5', label: 'Fetch Ball' },
   { id: 'firefly', key: '6', label: 'Firefly' },
+  { id: 'fish', key: '7', label: 'Toss Fish' },
+  { id: 'amber', key: '8', label: 'Amber Gem' },
 ];
 
 export class EntryOverlay {
@@ -41,25 +55,59 @@ export class EntryOverlay {
   private readonly hintBanner: HTMLDivElement;
   private readonly muteBtn: HTMLButtonElement;
   private readonly debugBtn: HTMLButtonElement;
+  private readonly rightPerchBtn: HTMLButtonElement;
+  private readonly leftPerchBtn: HTMLButtonElement;
+  private readonly clapBtn: HTMLButtonElement;
+  private readonly thermalBtn: HTMLButtonElement;
+  private readonly hoopsBtn: HTMLButtonElement;
+  private readonly groomBtn: HTMLButtonElement;
+  private readonly roostBtn: HTMLButtonElement;
+  private readonly wallClingBtn: HTMLButtonElement;
+  private readonly flyBtn: HTMLButtonElement;
+  private readonly couchBtn: HTMLButtonElement;
   private readonly stateReadout: HTMLSpanElement;
   private readonly unlockStrip: HTMLDivElement;
+  private readonly entrySpeciesCards = new Map<SpeciesId, HTMLButtonElement>();
+  private readonly hudSpeciesButtons = new Map<SpeciesId, HTMLButtonElement>();
   private readonly toolButtons = new Map<DesktopTool, HTMLButtonElement>();
   private readonly trickButtons = new Map<TrickId, HTMLButtonElement>();
   private readonly wearableButtons = new Map<WearableId, HTMLButtonElement>();
   private activeTool: DesktopTool = 'hand';
+  private activeSpeciesId: SpeciesId = 'rex_baby';
+  private isSwitchingSpecies = false;
 
-  constructor(container: HTMLElement, callbacks: OverlayCallbacks) {
+  constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: OverlayCallbacks) {
+    this.activeSpeciesId = initialSpeciesId;
+
+    const speciesCardsHtml = ALL_SPECIES_IDS.map((sid) => {
+      const cfg = getSpeciesConfig(sid);
+      const swatchClass = sid === 'ptero_mini' ? 'species-swatch ptero' : 'species-swatch rex';
+      return `
+        <button class="species-card${sid === initialSpeciesId ? ' active' : ''}" data-species="${sid}" type="button">
+          <span class="${swatchClass}"></span>
+          <span class="species-card-body">
+            <strong>${cfg.shortName}</strong>
+            <span class="species-badge">${cfg.styleBadge}</span>
+            <span class="species-desc">${cfg.description}</span>
+          </span>
+        </button>
+      `;
+    }).join('');
+
     this.backdrop = document.createElement('div');
     this.backdrop.className = 'overlay-backdrop';
     this.backdrop.innerHTML = `
       <div class="entry-card">
-        <div class="entry-badge">Milestone 5 • Pixar Hero Sculpt • Meta Quest 3 AR</div>
+        <div class="entry-badge">Multi-Species • Quest 3 &amp; Tablet AR</div>
         <h1>AR Dino Pet</h1>
-        <p>Hatch your Lagoon Teal Baby T-Rex, play with bare hands, hop onto furniture, and build your bond to unlock adorable tricks &amp; hats!</p>
+        <p>Choose your companion to hatch &amp; play in your room!</p>
+        <div class="species-picker" id="entry-species-picker">
+          ${speciesCardsHtml}
+        </div>
         <div class="btn-stack">
-          <button class="btn btn-primary" id="btn-enter-ar" disabled>Checking Quest 3 AR…</button>
+          <button class="btn btn-primary" id="btn-enter-ar" disabled>Checking AR…</button>
           <button class="btn btn-secondary" id="btn-enter-desktop">Open Desktop Preview Room</button>
-          <button class="btn btn-ghost" id="btn-reset-entry">Reset Egg &amp; Save Data</button>
+          <button class="btn btn-ghost" id="btn-reset-entry">Reset Active Dino Egg &amp; Save</button>
         </div>
         <p class="status-line" id="xr-status-line"></p>
       </div>
@@ -80,6 +128,11 @@ export class EntryOverlay {
         `<button class="tool-btn${t.id === 'hand' ? ' active' : ''}" data-tool="${t.id}"><span class="tool-key">${t.key}</span>${t.label}</button>`,
     ).join('');
 
+    const hudSpeciesHtml = ALL_SPECIES_IDS.map((sid) => {
+      const cfg = getSpeciesConfig(sid);
+      return `<button class="species-pill${sid === initialSpeciesId ? ' active' : ''}" data-hud-species="${sid}">${cfg.shortName}</button>`;
+    }).join('');
+
     const trickHtml = TRICK_CATALOG.map(
       (t) => `<button class="chip-btn" data-trick="${t.id}">${t.label}</button>`,
     ).join('');
@@ -91,6 +144,10 @@ export class EntryOverlay {
     this.desktopHud.className = 'desktop-hud hidden';
     this.desktopHud.innerHTML = `
       <div class="hud-top-row">
+        <div class="hud-species-bar" id="hud-species-bar">
+          <span class="hud-species-label">Active Dino:</span>
+          ${hudSpeciesHtml}
+        </div>
         <div class="unlock-strip hidden" id="unlock-strip">
           ${trickHtml}
           <span class="strip-sep"></span>
@@ -104,6 +161,15 @@ export class EntryOverlay {
           <span class="hud-sub" id="tool-tip">Drag gently over dino head/belly to pet &amp; tickle • Click floor to call • Right-drag to orbit</span>
         </div>
         <div class="hud-actions">
+          <button class="hud-btn hud-btn-flight hidden" id="hud-hand-perch">Right Hand (H)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-left-perch">Left Hand (L)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-clap">Clap Recall (C)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-thermal">Thermal (T)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-hoops">Sky Hoops (G)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-groom">Groom Crest (P)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-roost">High Roost (R)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-wall-cling">Wall Cling (W)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-fly">Fly (F)</button>
           <button class="hud-btn" id="hud-couch">Hop Couch</button>
           <button class="hud-btn" id="hud-hop">Hop</button>
           <button class="hud-btn" id="hud-nap">Nap</button>
@@ -119,7 +185,50 @@ export class EntryOverlay {
     this.stateReadout = this.desktopHud.querySelector('#dino-state-readout') as HTMLSpanElement;
     this.muteBtn = this.desktopHud.querySelector('#hud-mute') as HTMLButtonElement;
     this.debugBtn = this.desktopHud.querySelector('#hud-mesh') as HTMLButtonElement;
+    this.rightPerchBtn = this.desktopHud.querySelector('#hud-hand-perch') as HTMLButtonElement;
+    this.leftPerchBtn = this.desktopHud.querySelector('#hud-left-perch') as HTMLButtonElement;
+    this.clapBtn = this.desktopHud.querySelector('#hud-clap') as HTMLButtonElement;
+    this.thermalBtn = this.desktopHud.querySelector('#hud-thermal') as HTMLButtonElement;
+    this.hoopsBtn = this.desktopHud.querySelector('#hud-hoops') as HTMLButtonElement;
+    this.groomBtn = this.desktopHud.querySelector('#hud-groom') as HTMLButtonElement;
+    this.roostBtn = this.desktopHud.querySelector('#hud-roost') as HTMLButtonElement;
+    this.wallClingBtn = this.desktopHud.querySelector('#hud-wall-cling') as HTMLButtonElement;
+    this.flyBtn = this.desktopHud.querySelector('#hud-fly') as HTMLButtonElement;
+    this.couchBtn = this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement;
     this.unlockStrip = this.desktopHud.querySelector('#unlock-strip') as HTMLDivElement;
+
+    const triggerSpeciesSelect = async (sid: SpeciesId): Promise<void> => {
+      if (this.isSwitchingSpecies || sid === this.activeSpeciesId) return;
+      this.isSwitchingSpecies = true;
+      this.setSpeciesButtonsDisabled(true);
+      this.statusLine.textContent = `Loading ${getSpeciesConfig(sid).displayName}…`;
+      try {
+        await callbacks.onSelectSpecies(sid);
+        this.setActiveSpecies(sid);
+        this.statusLine.textContent = `${getSpeciesConfig(sid).displayName} ready!`;
+      } catch (err) {
+        this.statusLine.textContent = `Could not switch dino: ${err instanceof Error ? err.message : String(err)}`;
+      } finally {
+        this.isSwitchingSpecies = false;
+        this.setSpeciesButtonsDisabled(false);
+      }
+    };
+
+    for (const btn of this.backdrop.querySelectorAll<HTMLButtonElement>('[data-species]')) {
+      const sid = btn.dataset.species as SpeciesId;
+      this.entrySpeciesCards.set(sid, btn);
+      btn.addEventListener('click', () => {
+        void triggerSpeciesSelect(sid);
+      });
+    }
+
+    for (const btn of this.desktopHud.querySelectorAll<HTMLButtonElement>('[data-hud-species]')) {
+      const sid = btn.dataset.hudSpecies as SpeciesId;
+      this.hudSpeciesButtons.set(sid, btn);
+      btn.addEventListener('click', () => {
+        void triggerSpeciesSelect(sid);
+      });
+    }
 
     for (const btn of this.desktopHud.querySelectorAll<HTMLButtonElement>('.tool-btn')) {
       const tool = btn.dataset.tool as DesktopTool;
@@ -144,7 +253,7 @@ export class EntryOverlay {
 
     this.arBtn.addEventListener('click', async () => {
       this.arBtn.disabled = true;
-      this.statusLine.textContent = 'Starting Quest 3 Color Passthrough AR…';
+      this.statusLine.textContent = 'Starting Living Room AR…';
       try {
         await callbacks.onEnterAr();
       } catch (err) {
@@ -162,7 +271,45 @@ export class EntryOverlay {
       this.statusLine.textContent = 'Egg reset! Ready for a fresh hatch.';
     });
 
-    (this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement).addEventListener('click', () => {
+    this.rightPerchBtn.addEventListener('click', () => {
+      const offered = callbacks.onToggleHandPerch('right');
+      this.setHandPerchOffered('right', offered);
+    });
+
+    this.leftPerchBtn.addEventListener('click', () => {
+      const offered = callbacks.onToggleHandPerch('left');
+      this.setHandPerchOffered('left', offered);
+    });
+
+    this.clapBtn.addEventListener('click', () => {
+      callbacks.onClapRecall();
+    });
+
+    this.thermalBtn.addEventListener('click', () => {
+      callbacks.onSpawnThermal();
+    });
+
+    this.hoopsBtn.addEventListener('click', () => {
+      callbacks.onSpawnHoops();
+    });
+
+    this.groomBtn.addEventListener('click', () => {
+      callbacks.onGroomPreen();
+    });
+
+    this.roostBtn.addEventListener('click', () => {
+      callbacks.onHighRoost();
+    });
+
+    this.wallClingBtn.addEventListener('click', () => {
+      callbacks.onWallCling();
+    });
+
+    this.flyBtn.addEventListener('click', () => {
+      callbacks.onCommandTakeoff();
+    });
+
+    this.couchBtn.addEventListener('click', () => {
       callbacks.onToggleCouchHop();
     });
 
@@ -191,6 +338,53 @@ export class EntryOverlay {
     (this.desktopHud.querySelector('#hud-menu') as HTMLButtonElement).addEventListener('click', () => {
       callbacks.onShowMenu();
     });
+
+    this.setActiveSpecies(initialSpeciesId);
+  }
+
+  private setSpeciesButtonsDisabled(disabled: boolean): void {
+    for (const btn of this.entrySpeciesCards.values()) btn.disabled = disabled;
+    for (const btn of this.hudSpeciesButtons.values()) btn.disabled = disabled;
+  }
+
+  public setActiveSpecies(speciesId: SpeciesId): void {
+    this.activeSpeciesId = speciesId;
+    const cfg = getSpeciesConfig(speciesId);
+    for (const [sid, btn] of this.entrySpeciesCards.entries()) {
+      btn.classList.toggle('active', sid === speciesId);
+    }
+    for (const [sid, btn] of this.hudSpeciesButtons.entries()) {
+      btn.classList.toggle('active', sid === speciesId);
+    }
+    const isFlyer = cfg.locomotionMode === 'flying';
+    this.rightPerchBtn.classList.toggle('hidden', !cfg.canPerchOnHand);
+    this.leftPerchBtn.classList.toggle('hidden', !cfg.canPerchOnHand);
+    this.clapBtn.classList.toggle('hidden', !isFlyer);
+    this.thermalBtn.classList.toggle('hidden', !isFlyer);
+    this.hoopsBtn.classList.toggle('hidden', !isFlyer);
+    this.groomBtn.classList.toggle('hidden', !isFlyer);
+    this.roostBtn.classList.toggle('hidden', !isFlyer);
+    this.wallClingBtn.classList.toggle('hidden', !isFlyer);
+    this.flyBtn.classList.toggle('hidden', !isFlyer);
+    this.couchBtn.textContent = isFlyer ? 'Perch Couch' : 'Hop Couch';
+
+    const fishBtn = this.toolButtons.get('fish');
+    if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
+    const amberBtn = this.toolButtons.get('amber');
+    if (amberBtn) amberBtn.classList.toggle('hidden', !isFlyer);
+    if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
+      this.setActiveTool('hand');
+    }
+  }
+
+  public setHandPerchOffered(side: HandPerchSide, offered: boolean): void {
+    if (side === 'right') {
+      this.rightPerchBtn.classList.toggle('active', offered);
+      this.rightPerchBtn.textContent = offered ? 'Lower Right (H)' : 'Right Hand (H)';
+    } else {
+      this.leftPerchBtn.classList.toggle('active', offered);
+      this.leftPerchBtn.textContent = offered ? 'Lower Left (L)' : 'Left Hand (L)';
+    }
   }
 
   public setActiveTool(tool: DesktopTool): void {
@@ -200,13 +394,18 @@ export class EntryOverlay {
     }
     const tip = this.desktopHud.querySelector('#tool-tip');
     if (tip) {
+      const isFlyer = getSpeciesConfig(this.activeSpeciesId).locomotionMode === 'flying';
       const tips: Record<DesktopTool, string> = {
-        hand: 'Drag over dino head to pet or belly to tickle • Click floor to call • Right-drag to orbit',
+        hand: isFlyer
+          ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber'
+          : 'Drag over dino head to pet or belly to tickle • Click floor to call • Right-drag to orbit',
         berry: 'Click anywhere on the floor to toss a sweet Prehistoric Berry!',
         biscuit: 'Click anywhere on the floor to toss a crunchy Dino-Biscuit!',
         pepper: 'Click anywhere on the floor to toss a Spicy Volcano Pepper (watch out for the sneeze!)',
+        fish: 'Click anywhere in the room to toss a shimmering Fish high into the air for a mid-air swoop catch!',
+        amber: 'Click anywhere in the room to toss a glinting Amber Gem — watch it swoop with talons and gift it back!',
         ball: 'Click anywhere in the room to throw the room-bouncing Fetch Ball!',
-        firefly: 'Move your mouse across the floor to guide the glowing Firefly — watch the dino stalk & pounce!',
+        firefly: 'Move your mouse across the floor to guide the glowing Firefly — watch your dino chase it!',
       };
       tip.textContent = tips[tool];
     }
@@ -216,13 +415,21 @@ export class EntryOverlay {
     return this.activeTool;
   }
 
+  private arSupportedCached = false;
+
   public setCapabilities(report: XrCapabilityReport): void {
+    this.arSupportedCached = report.arSupported;
     this.arBtn.disabled = !report.arSupported;
-    this.arBtn.textContent = report.arSupported ? 'Enter Living Room AR' : 'AR Unavailable Here (Use Quest 3)';
+    this.arBtn.textContent = report.arSupported
+      ? report.isHandheldLikely
+        ? '🦖 Start Tablet AR'
+        : 'Enter Living Room AR'
+      : 'AR Unavailable Here (Use Quest 3 or Android Tablet)';
     this.statusLine.textContent = report.reason;
   }
 
   public showMenu(): void {
+    this.arBtn.disabled = !this.arSupportedCached;
     this.backdrop.classList.remove('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');

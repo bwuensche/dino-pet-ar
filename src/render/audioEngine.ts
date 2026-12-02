@@ -7,6 +7,13 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
+  private voicePitch = 1.0;
+  private isPterosaur = false;
+
+  public setSpeciesVoice(pitchMultiplier: number, isPterosaur: boolean): void {
+    this.voicePitch = Math.max(0.6, Math.min(2.2, pitchMultiplier));
+    this.isPterosaur = isPterosaur;
+  }
 
   public unlock(): void {
     if (typeof window === 'undefined') return;
@@ -111,19 +118,50 @@ export class AudioEngine {
     const gain = this.ctx.createGain();
 
     const jitter = 0.94 + Math.random() * 0.12;
-    const f0 = (440 + energy * 180) * jitter;
-    osc.type = 'sine';
+    const f0 = (440 + energy * 180) * jitter * this.voicePitch;
+    osc.type = this.isPterosaur ? 'triangle' : 'sine';
     osc.frequency.setValueAtTime(f0, now);
-    osc.frequency.exponentialRampToValueAtTime(f0 * (1.42 + energy * 0.22), now + 0.09);
-    osc.frequency.exponentialRampToValueAtTime(f0 * 1.12, now + 0.21);
+    if (this.isPterosaur) {
+      // Crisp hawk/pterosaur double-inflection trill!
+      osc.frequency.exponentialRampToValueAtTime(f0 * (1.52 + energy * 0.25), now + 0.065);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 0.92, now + 0.19);
+    } else {
+      osc.frequency.exponentialRampToValueAtTime(f0 * (1.42 + energy * 0.22), now + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 1.12, now + 0.21);
+    }
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+    gain.gain.linearRampToValueAtTime(0.13, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
 
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.25);
+    osc.stop(now + 0.24);
+  }
+
+  /** Realistic soft leathery aerodynamic wingbeat whoosh-thump for flying species! */
+  public playWingFlap(intensity = 0.7): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(1.6, now);
+      filter.frequency.setValueAtTime(340 + intensity * 180, now);
+      filter.frequency.exponentialRampToValueAtTime(135, now + 0.19);
+
+      const gain = this.ctx.createGain();
+      const peak = Math.min(0.20, 0.07 + intensity * 0.11);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+      src.connect(filter).connect(gain).connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + 0.24);
+    }
   }
 
   public playPurr(): void {
@@ -308,34 +346,41 @@ export class AudioEngine {
   public playTinyRawr(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    // Hilarious fierce-but-squeaky baby T-Rex mini roar!
+    // Pterosaur gets a keen, dramatic soaring raptor shriek; T-Rex gets its squeaky baby roar!
     const osc = this.ctx.createOscillator();
     const vibrato = this.ctx.createOscillator();
     const vibGain = this.ctx.createGain();
     const gain = this.ctx.createGain();
 
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(580, now + 0.16);
-    osc.frequency.exponentialRampToValueAtTime(260, now + 0.62);
-
-    vibrato.frequency.setValueAtTime(34, now);
-    vibGain.gain.setValueAtTime(24, now);
+    if (this.isPterosaur) {
+      osc.frequency.setValueAtTime(860, now);
+      osc.frequency.exponentialRampToValueAtTime(1480, now + 0.14);
+      osc.frequency.exponentialRampToValueAtTime(720, now + 0.56);
+      vibrato.frequency.setValueAtTime(46, now);
+      vibGain.gain.setValueAtTime(42, now);
+    } else {
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(580, now + 0.16);
+      osc.frequency.exponentialRampToValueAtTime(260, now + 0.62);
+      vibrato.frequency.setValueAtTime(34, now);
+      vibGain.gain.setValueAtTime(24, now);
+    }
     vibrato.connect(vibGain).connect(osc.frequency);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1400, now);
+    filter.frequency.setValueAtTime(this.isPterosaur ? 2600 : 1400, now);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    gain.gain.linearRampToValueAtTime(0.13, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.64);
 
     osc.connect(filter).connect(gain).connect(this.ctx.destination);
     osc.start(now);
     vibrato.start(now);
-    osc.stop(now + 0.7);
-    vibrato.stop(now + 0.7);
+    osc.stop(now + 0.66);
+    vibrato.stop(now + 0.66);
   }
 
   public playSpinWhoosh(): void {
@@ -491,5 +536,288 @@ export class AudioEngine {
     shy.stop(now + 0.30);
 
     setTimeout(() => this.playChirp(1.0), 820);
+  }
+
+  /** Crisp mid-air beak snap + watery sparkle chime when Mini Pterodactyl snatches a tossed fish! */
+  public playFishCatchSnap(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Crisp beak clack
+    const snapOsc = this.ctx.createOscillator();
+    const snapGain = this.ctx.createGain();
+    snapOsc.type = 'triangle';
+    snapOsc.frequency.setValueAtTime(620, now);
+    snapOsc.frequency.exponentialRampToValueAtTime(160, now + 0.055);
+    snapGain.gain.setValueAtTime(0.24, now);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    snapOsc.connect(snapGain).connect(this.ctx.destination);
+    snapOsc.start(now);
+    snapOsc.stop(now + 0.075);
+
+    // Bright silvery water-splash sparkle notes
+    const notes = [880, 1174.66, 1567.98];
+    notes.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const t = now + 0.03 + idx * 0.05;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.12, t + 0.14);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.1, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  }
+
+  /** Warm rising swirling air-current whoosh when conjuring a Thermal Updraft! */
+  public playThermalWhoosh(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(2.6, now);
+      filter.frequency.setValueAtTime(240, now);
+      filter.frequency.exponentialRampToValueAtTime(980, now + 0.36);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      src.connect(filter).connect(gain).connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + 0.44);
+    }
+    const chime = this.ctx.createOscillator();
+    const cg = this.ctx.createGain();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(392, now);
+    chime.frequency.exponentialRampToValueAtTime(784, now + 0.32);
+    cg.gain.setValueAtTime(0.001, now);
+    cg.gain.linearRampToValueAtTime(0.075, now + 0.08);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    chime.connect(cg).connect(this.ctx.destination);
+    chime.start(now);
+    chime.stop(now + 0.38);
+  }
+
+  /** Joyful soaring trill + air-roll whoosh for the 360° thermal barrel roll! */
+  public playBarrelRollTrill(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 880, 1108.73, 1318.51];
+    notes.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.065;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.09, t + 0.11);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  }
+
+  /** Crisp hand-clap sound cue for Falconry Clap Recall! */
+  public playClapSound(): void {
+    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const t = now + i * 0.018;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(1.4, t);
+      filter.frequency.setValueAtTime(1450 + i * 380, t);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.26, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+      src.connect(filter).connect(gain).connect(this.ctx.destination);
+      src.start(t);
+      src.stop(t + 0.095);
+    }
+  }
+
+  /** Eager answering falconry raptor shriek when recalled by a clap! */
+  public playClapRecallShriek(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime + 0.06;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    const base = 780 * this.voicePitch;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.65, now + 0.085);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.15, now + 0.22);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.48, now + 0.30);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.85, now + 0.44);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.48);
+  }
+
+  /** Ascending wind-ring whoosh + crystalline combo chime when threading through a Sky Hoop! */
+  public playHoopWhooshChime(combo = 1): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const semiBoost = Math.pow(2, Math.min(8, (combo - 1) * 2) / 12);
+
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(2.0, now);
+      filter.frequency.setValueAtTime(620, now);
+      filter.frequency.exponentialRampToValueAtTime(1600, now + 0.16);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      src.connect(filter).connect(gain).connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + 0.24);
+    }
+
+    const notes = [587.33 * semiBoost, 880 * semiBoost, 1174.66 * semiBoost];
+    notes.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.12, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
+  }
+
+  /** Crystalline amber-stone glint chime when spotting or snatching a Shiny Amber Gem! */
+  public playTreasureGlint(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [1046.5, 1318.51];
+    notes.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.1, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.22);
+    });
+  }
+
+  /** Warm rewarding gift-delivery fanfare when dropping the Shiny Amber into your palm or Cozy Nest! */
+  public playTreasureDeliverChime(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.065;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.12, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.30);
+    });
+  }
+
+  /** Soft low affectionate avian preening trill when stroking behind the cranial crest or along folded wings! */
+  public playAvianPreenTrill(zone: 'crest' | 'wing'): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const carrier = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const outGain = this.ctx.createGain();
+
+    carrier.type = 'sine';
+    const baseFreq = zone === 'crest' ? 310 : 255;
+    carrier.frequency.setValueAtTime(baseFreq, now);
+    carrier.frequency.exponentialRampToValueAtTime(baseFreq * 1.24, now + 0.22);
+    carrier.frequency.exponentialRampToValueAtTime(baseFreq * 0.94, now + 0.46);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(zone === 'crest' ? 28 : 22, now);
+    lfoGain.gain.setValueAtTime(24, now);
+    lfo.connect(lfoGain).connect(carrier.frequency);
+
+    outGain.gain.setValueAtTime(0.001, now);
+    outGain.gain.linearRampToValueAtTime(0.1, now + 0.06);
+    outGain.gain.exponentialRampToValueAtTime(0.001, now + 0.50);
+
+    carrier.connect(outGain).connect(this.ctx.destination);
+    carrier.start(now);
+    lfo.start(now);
+    carrier.stop(now + 0.52);
+    lfo.stop(now + 0.52);
+  }
+
+  /** Crisp triple wing-claw grip-click + brief leather rustle when hooking onto a vertical wall or window frame! */
+  public playWallClawCling(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // 3 quick tiny keratin claw taps as wing-wrist claws hook on
+    for (let i = 0; i < 3; i++) {
+      const t = now + i * 0.038;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1450 + i * 210, t);
+      osc.frequency.exponentialRampToValueAtTime(520, t + 0.025);
+      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.04);
+    }
+    this.playWingFlap(0.55);
+  }
+
+  /** Soft wooden/shelf talon perch touchdown + proud high-altitude hawk chirp! */
+  public playHighRoostLand(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const thump = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(175, now);
+    thump.frequency.exponentialRampToValueAtTime(72, now + 0.07);
+    tg.gain.setValueAtTime(0.12, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    thump.connect(tg).connect(this.ctx.destination);
+    thump.start(now);
+    thump.stop(now + 0.09);
   }
 }

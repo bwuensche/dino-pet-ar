@@ -8,6 +8,9 @@ export interface HandSnapshot {
   isController: boolean;
   tipPos: THREE.Vector3;
   palmPos: THREE.Vector3;
+  /** World-space perch landing point cleanly on top of the player's upturned palm/controller. */
+  perchPos: THREE.Vector3;
+  palmNormal: THREE.Vector3;
   rayOrigin: THREE.Vector3;
   rayDir: THREE.Vector3;
   pinching: boolean;
@@ -16,6 +19,10 @@ export interface HandSnapshot {
   velocity: THREE.Vector3;
   speed: number;
   palmUpHeld: boolean;
+  /** True when the player holds an open, relatively flat & steady hand up to invite a flying dino to land! */
+  perchOfferHeld: boolean;
+  /** One-frame impulse when an open palm sweeps briskly upward to conjure a Thermal Updraft! */
+  updraftJustSwiped: boolean;
   menuButtonPressed: boolean;
 }
 
@@ -31,6 +38,8 @@ class SideTracker {
   private velIndex = 0;
   private velCount = 0;
   private palmUpTimer = 0;
+  private perchOfferTimer = 0;
+  private updraftCooldown = 0;
   private prevMenuBtn = false;
 
   // Scratch vectors (zero GC)
@@ -48,6 +57,8 @@ class SideTracker {
       isController: false,
       tipPos: new THREE.Vector3(),
       palmPos: new THREE.Vector3(),
+      perchPos: new THREE.Vector3(),
+      palmNormal: new THREE.Vector3(0, 1, 0),
       rayOrigin: new THREE.Vector3(),
       rayDir: new THREE.Vector3(0, 0, -1),
       pinching: false,
@@ -56,6 +67,8 @@ class SideTracker {
       velocity: new THREE.Vector3(),
       speed: 0,
       palmUpHeld: false,
+      perchOfferHeld: false,
+      updraftJustSwiped: false,
       menuButtonPressed: false,
     };
     for (let i = 0; i < VELOCITY_WINDOW; i++) {
@@ -67,6 +80,7 @@ class SideTracker {
     this.snapshot.tracked = false;
     this.snapshot.pinchJustStarted = false;
     this.snapshot.pinchJustEnded = false;
+    this.snapshot.updraftJustSwiped = false;
     this.snapshot.menuButtonPressed = false;
   }
 
@@ -91,12 +105,19 @@ class SideTracker {
     const wristPose = frame.getJointPose(wrist, refSpace);
     if (!idxPose || !thumbPose || !wristPose) return;
 
-    this.snapshot.tracked = true;
-    this.snapshot.isController = false;
-
     const ip = idxPose.transform.position;
     const tp = thumbPose.transform.position;
     const wp = wristPose.transform.position;
+    if (
+      !Number.isFinite(ip.x) || !Number.isFinite(ip.y) || !Number.isFinite(ip.z) ||
+      !Number.isFinite(tp.x) || !Number.isFinite(tp.y) || !Number.isFinite(tp.z) ||
+      !Number.isFinite(wp.x) || !Number.isFinite(wp.y) || !Number.isFinite(wp.z)
+    ) {
+      return;
+    }
+
+    this.snapshot.tracked = true;
+    this.snapshot.isController = false;
 
     // Pinch point sits neatly midway between thumb and index tip
     this.snapshot.tipPos.set((ip.x + tp.x) * 0.5, (ip.y + tp.y) * 0.5, (ip.z + tp.z) * 0.5);
@@ -124,8 +145,9 @@ class SideTracker {
       this.snapshot.pinchJustEnded = true;
     }
 
-    // Palm-up detection (palm normal facing user's headset eyes)
+    // Palm-up detection (palm normal facing user's headset eyes) + Falconry flat-hand perch offer!
     let isPalmUp = false;
+    let isFlatPerchPose = false;
     const idxMPose = idxMeta ? frame.getJointPose(idxMeta, refSpace) : null;
     const pinkyMPose = pinkyMeta ? frame.getJointPose(pinkyMeta, refSpace) : null;
     if (idxMPose && pinkyMPose) {
@@ -139,9 +161,16 @@ class SideTracker {
       } else {
         this.vNormal.crossVectors(this.vA, this.vB).normalize();
       }
+      this.snapshot.palmNormal.copy(this.vNormal);
       this.vToHead.subVectors(headWorld, this.snapshot.palmPos).normalize();
       if (this.vNormal.dot(this.vToHead) > 0.62 && this.vNormal.y > 0.35) {
         isPalmUp = true;
+      }
+      // Open hand held flat/palm-up and not pinching invites landing!
+      // On left hand, keep palm-up facing headset dedicated to Quick Ring; holding left palm outward/flat enables Two-Hand Shuttle!
+      const leftMenuConflict = this.snapshot.side === 'left' && isPalmUp;
+      if (!this.snapshot.pinching && !leftMenuConflict && this.vNormal.y > 0.55) {
+        isFlatPerchPose = true;
       }
     }
 
@@ -153,6 +182,33 @@ class SideTracker {
     this.snapshot.palmUpHeld = this.palmUpTimer >= 0.25;
 
     this.pushVelocitySample(this.snapshot.tipPos, dt);
+
+    if (this.updraftCooldown > 0) this.updraftCooldown = Math.max(0, this.updraftCooldown - dt);
+    // Open palm sweeping briskly upward conjures a rising Thermal Updraft!
+    if (
+      !this.snapshot.pinching &&
+      this.snapshot.palmNormal.y > 0.35 &&
+      this.snapshot.velocity.y > 0.85 &&
+      this.updraftCooldown <= 0
+    ) {
+      this.snapshot.updraftJustSwiped = true;
+      this.updraftCooldown = 1.8;
+    }
+
+    // Perch spot sits neatly ~2.2cm above the open palm center so talons rest right on your hand
+    this.snapshot.perchPos.set(
+      this.snapshot.palmPos.x,
+      this.snapshot.palmPos.y + 0.022,
+      this.snapshot.palmPos.z,
+    );
+
+    const steadyEnough = this.snapshot.perchOfferHeld ? this.snapshot.speed < 0.95 : this.snapshot.speed < 0.38;
+    if (isFlatPerchPose && steadyEnough) {
+      this.perchOfferTimer = Math.min(0.8, this.perchOfferTimer + dt);
+    } else {
+      this.perchOfferTimer = Math.max(0, this.perchOfferTimer - dt * 2.4);
+    }
+    this.snapshot.perchOfferHeld = this.perchOfferTimer >= 0.30;
   }
 
   public updateFromController(
@@ -172,13 +228,16 @@ class SideTracker {
     const q = pose.transform.orientation;
     this.snapshot.tipPos.set(p.x, p.y, p.z);
     this.snapshot.palmPos.set(p.x, p.y, p.z);
+    this.snapshot.perchPos.set(p.x, p.y + 0.045, p.z);
     this.snapshot.rayOrigin.set(p.x, p.y, p.z);
 
     this.scratchQuat.set(q.x, q.y, q.z, q.w);
     this.snapshot.rayDir.set(0, 0, -1).applyQuaternion(this.scratchQuat).normalize();
+    this.snapshot.palmNormal.set(0, 1, 0).applyQuaternion(this.scratchQuat).normalize();
 
     const gp = source.gamepad;
     const triggerPressed = Boolean(gp?.buttons[0]?.pressed || gp?.buttons[1]?.pressed);
+    const gripPressed = Boolean(gp?.buttons[1]?.pressed);
     const wasPinching = this.snapshot.pinching;
     this.snapshot.pinching = triggerPressed;
     this.snapshot.pinchJustStarted = !wasPinching && triggerPressed;
@@ -191,6 +250,15 @@ class SideTracker {
     this.snapshot.palmUpHeld = false;
 
     this.pushVelocitySample(this.snapshot.tipPos, dt);
+
+    // Touch Plus controller perch offer: hold right controller upright & steady (not triggering)!
+    const controllerUpright = !triggerPressed && !gripPressed && this.snapshot.palmNormal.y > 0.72 && this.snapshot.speed < 0.35;
+    if (controllerUpright) {
+      this.perchOfferTimer = Math.min(0.8, this.perchOfferTimer + dt);
+    } else {
+      this.perchOfferTimer = Math.max(0, this.perchOfferTimer - dt * 2.2);
+    }
+    this.snapshot.perchOfferHeld = this.perchOfferTimer >= 0.45;
   }
 
   private pushVelocitySample(currentPos: THREE.Vector3, dt: number): void {
@@ -226,16 +294,22 @@ class SideTracker {
 export class XrInputAdapter {
   public readonly left = new SideTracker('left');
   public readonly right = new SideTracker('right');
+  /** One-frame impulse when the player claps both bare hands together (zero mic permissions!). */
+  public clapJustDetected = false;
 
   private leftSource: XRInputSource | null = null;
   private rightSource: XRInputSource | null = null;
   private controllerRingToggle = false;
+  private prevPalmDist = -1;
+  private clapCooldown = 0;
 
   public update(frame: XRFrame, refSpace: XRReferenceSpace, headWorld: THREE.Vector3, dt: number): void {
     this.left.beginFrame();
     this.right.beginFrame();
     this.leftSource = null;
     this.rightSource = null;
+    this.clapJustDetected = false;
+    if (this.clapCooldown > 0) this.clapCooldown = Math.max(0, this.clapCooldown - dt);
 
     for (const source of frame.session.inputSources) {
       const side: HandSide = source.handedness === 'left' ? 'left' : 'right';
@@ -248,6 +322,27 @@ export class XrInputAdapter {
       } else {
         tracker.updateFromController(source, frame, refSpace, dt);
       }
+    }
+
+    // Two-hand bare-palm clap detector (closing speed > 0.85 m/s into < 8.5cm separation)
+    if (this.left.snapshot.tracked && this.right.snapshot.tracked) {
+      const palmDist = this.left.snapshot.palmPos.distanceTo(this.right.snapshot.palmPos);
+      if (this.prevPalmDist > 0 && dt > 1e-4) {
+        const closingSpeed = (this.prevPalmDist - palmDist) / dt;
+        if (
+          closingSpeed > 0.85 &&
+          palmDist < 0.088 &&
+          !this.left.snapshot.pinching &&
+          !this.right.snapshot.pinching &&
+          this.clapCooldown <= 0
+        ) {
+          this.clapJustDetected = true;
+          this.clapCooldown = 1.0;
+        }
+      }
+      this.prevPalmDist = palmDist;
+    } else {
+      this.prevPalmDist = -1;
     }
 
     if (this.left.snapshot.menuButtonPressed || this.right.snapshot.menuButtonPressed) {

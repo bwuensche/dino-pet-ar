@@ -1,0 +1,510 @@
+import {
+  TRICK_CATALOG,
+  WEARABLE_CATALOG,
+  type PetProfile,
+  type TrickId,
+  type WearableId,
+} from '../core/petState.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import type { DesktopTool } from './entryOverlay.ts';
+
+export interface TabletArHudCallbacks {
+  onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
+  onSelectTool: (tool: DesktopTool) => void;
+  onTriggerTrick: (trickId: TrickId) => void;
+  onToggleWearable: (wearableId: WearableId) => void;
+  onToggleScreenPerch: () => boolean;
+  onClapRecall: () => void;
+  onSpawnThermal: () => void;
+  onSpawnHoops: () => void;
+  onGroomPreen: () => void;
+  onCommandTakeoff: () => void;
+  onToggleNap: () => void;
+  onHappyHop: () => void;
+  onStartMoveNest: () => void;
+  onConfirmPlaceNest: () => void;
+  onToggleMute: () => boolean;
+  onToggleRoomScan: () => boolean;
+  onResetEgg: () => void;
+  onExitAr: () => void;
+}
+
+interface ToolDef {
+  id: DesktopTool;
+  emoji: string;
+  label: string;
+  flyerOnly?: boolean;
+}
+
+const TABLET_TOOLS: ToolDef[] = [
+  { id: 'hand', emoji: '🤚', label: 'Pet' },
+  { id: 'berry', emoji: '🫐', label: 'Berry' },
+  { id: 'biscuit', emoji: '🦴', label: 'Biscuit' },
+  { id: 'pepper', emoji: '🌶️', label: 'Spicy' },
+  { id: 'ball', emoji: '⚾', label: 'Ball' },
+  { id: 'firefly', emoji: '✨', label: 'Firefly' },
+  { id: 'fish', emoji: '🐟', label: 'Fish', flyerOnly: true },
+  { id: 'amber', emoji: '💎', label: 'Amber', flyerOnly: true },
+];
+
+const TRICK_EMOJI: Record<TrickId, string> = {
+  trick_rawr: '🦁',
+  trick_spin: '🌀',
+  trick_highfive: '🙌',
+  curious_tilt: '🤔',
+  yawn_stretch: '🥱',
+  happy_dance: '💃',
+  shy_peek: '🙈',
+};
+
+const WEARABLE_EMOJI: Record<WearableId, string> = {
+  cozy_scarf: '🧣',
+  explorer_hat: '🤠',
+  bow_tie: '🎀',
+  golden_crown: '👑',
+};
+
+/**
+ * Kid-friendly, big-icon WebXR `dom-overlay` HUD for Android Tablet Handheld AR.
+ *
+ * Mounts a dedicated `#xr-dom-overlay` container that holds:
+ * 1. `.tablet-touch-stage`: transparent full-screen touch surface catching world taps,
+ *    finger petting drags, firefly glides, and upward flick throws.
+ * 2. `.tablet-ar-hud`: floating top bar + collapsible bottom icon dock + Fun Drawer.
+ *
+ * Every UI button cancels `beforexrselect` and stops pointer propagation so tapping
+ * controls never triggers 3D world interactions underneath.
+ */
+export class TabletArHud {
+  /** Pass this element as `domOverlay: { root }` to `requestArSession()`. */
+  public readonly overlayRoot: HTMLDivElement;
+  /** Attach world touch/pointer gesture listeners to this full-screen transparent layer. */
+  public readonly touchStage: HTMLDivElement;
+
+  private readonly hudRoot: HTMLDivElement;
+  private readonly hintPill: HTMLDivElement;
+  private readonly placeBanner: HTMLDivElement;
+  private readonly placeConfirmBtn: HTMLButtonElement;
+  private readonly dockWrap: HTMLDivElement;
+  private readonly dockToggleBtn: HTMLButtonElement;
+  private readonly funDrawer: HTMLDivElement;
+  private readonly funToggleBtn: HTMLButtonElement;
+  private readonly aerialRow: HTMLDivElement;
+  private readonly muteBtn: HTMLButtonElement;
+  private readonly moveNestBtn: HTMLButtonElement;
+  private readonly perchBtn: HTMLButtonElement;
+  private readonly scanBtn: HTMLButtonElement;
+  private readonly resetBtn: HTMLButtonElement;
+  private readonly bondBadge: HTMLSpanElement;
+
+  private readonly speciesButtons = new Map<SpeciesId, HTMLButtonElement>();
+  private readonly toolButtons = new Map<DesktopTool, HTMLButtonElement>();
+  private readonly trickButtons = new Map<TrickId, HTMLButtonElement>();
+  private readonly wearableButtons = new Map<WearableId, HTMLButtonElement>();
+
+  private activeTool: DesktopTool = 'hand';
+  private activeSpeciesId: SpeciesId = 'rex_baby';
+  private isSwitchingSpecies = false;
+  private drawerOpen = false;
+  private dockCollapsed = false;
+  private resetConfirmTimer: number | null = null;
+  private resetArmed = false;
+  private lastPlacementActive: boolean | null = null;
+  private lastReticleLocked: boolean | null = null;
+  private lastHintText = '';
+  private lastUnlocksKey = '';
+
+  constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: TabletArHudCallbacks) {
+    this.activeSpeciesId = initialSpeciesId;
+
+    this.overlayRoot = document.createElement('div');
+    this.overlayRoot.id = 'xr-dom-overlay';
+    this.overlayRoot.className = 'xr-dom-overlay hidden';
+
+    // Full-screen transparent touch layer underneath buttons for petting, flick-throws, firefly & floor taps
+    this.touchStage = document.createElement('div');
+    this.touchStage.className = 'tablet-touch-stage';
+    this.overlayRoot.appendChild(this.touchStage);
+
+    this.hudRoot = document.createElement('div');
+    this.hudRoot.className = 'tablet-ar-hud';
+
+    const speciesHtml = ALL_SPECIES_IDS.map((sid) => {
+      const cfg = getSpeciesConfig(sid);
+      const emoji = sid === 'ptero_mini' ? '🦅' : '🦖';
+      const label = sid === 'ptero_mini' ? 'Ptero' : 'T-Rex';
+      return `<button type="button" class="tab-species-btn${sid === initialSpeciesId ? ' active' : ''}" data-tab-species="${sid}" aria-label="${cfg.shortName}"><span class="tab-emoji">${emoji}</span><span class="tab-label">${label}</span></button>`;
+    }).join('');
+
+    const toolsHtml = TABLET_TOOLS.map(
+      (t) =>
+        `<button type="button" class="tab-tool-btn${t.id === 'hand' ? ' active' : ''}${t.flyerOnly ? ' hidden' : ''}" data-tab-tool="${t.id}" aria-label="${t.label}"><span class="tab-tool-emoji">${t.emoji}</span><span class="tab-tool-label">${t.label}</span></button>`,
+    ).join('');
+
+    const tricksHtml = TRICK_CATALOG.map(
+      (t) =>
+        `<button type="button" class="tab-chip-btn" data-tab-trick="${t.id}"><span class="tab-chip-emoji">${TRICK_EMOJI[t.id]}</span><span>${t.label}</span></button>`,
+    ).join('');
+
+    const wearablesHtml = WEARABLE_CATALOG.map(
+      (w) =>
+        `<button type="button" class="tab-chip-btn" data-tab-wearable="${w.id}"><span class="tab-chip-emoji">${WEARABLE_EMOJI[w.id]}</span><span>${w.label}</span></button>`,
+    ).join('');
+
+    this.hudRoot.innerHTML = `
+      <div class="tab-top-bar">
+        <div class="tab-top-left">
+          <div class="tab-species-group">${speciesHtml}</div>
+          <span class="tab-bond-badge" id="tab-bond-badge">★ Lv 1</span>
+        </div>
+        <div class="tab-hint-pill" id="tab-hint-pill">🎯 Point at floor &amp; tap to place egg!</div>
+        <div class="tab-top-right">
+          <button type="button" class="tab-icon-btn" id="tab-move-nest" title="Move Nest" aria-label="Move Nest">📍</button>
+          <button type="button" class="tab-icon-btn" id="tab-mute" title="Sound" aria-label="Toggle Sound">🔊</button>
+          <button type="button" class="tab-icon-btn tab-exit-btn" id="tab-exit" title="Exit AR" aria-label="Exit AR">✖️</button>
+        </div>
+      </div>
+
+      <div class="tab-place-banner hidden" id="tab-place-banner">
+        <span>🎯 Aim at a flat floor spot, then tap the floor or here:</span>
+        <button type="button" class="tab-place-btn" id="tab-place-confirm">📍 Place Nest Here</button>
+      </div>
+
+      <div class="tab-bottom-area">
+        <div class="tab-fun-drawer hidden" id="tab-fun-drawer">
+          <div class="tab-drawer-section hidden" id="tab-aerial-row">
+            <div class="tab-drawer-title">🦅 Sky &amp; Flight</div>
+            <div class="tab-drawer-grid">
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-perch"><span>🖐️</span><span>Perch Close</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-clap"><span>👏</span><span>Call Back</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-thermal"><span>🌪️</span><span>Wind Spiral</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-hoops"><span>⭕</span><span>Sky Hoops</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-groom"><span>🪶</span><span>Groom Crest</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-fly"><span>🪽</span><span>Take Off</span></button>
+            </div>
+          </div>
+
+          <div class="tab-drawer-section">
+            <div class="tab-drawer-title">🎭 Tricks &amp; Play</div>
+            <div class="tab-drawer-grid">
+              <button type="button" class="tab-chip-btn" id="tab-act-hop"><span>🦘</span><span>Happy Hop</span></button>
+              <button type="button" class="tab-chip-btn" id="tab-act-nap"><span>😴</span><span>Cozy Nap</span></button>
+              ${tricksHtml}
+            </div>
+          </div>
+
+          <div class="tab-drawer-section">
+            <div class="tab-drawer-title">👑 Dress-Up &amp; Room</div>
+            <div class="tab-drawer-grid">
+              ${wearablesHtml}
+              <button type="button" class="tab-chip-btn" id="tab-act-scan"><span>🔍</span><span>Room Scan: Off</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-danger" id="tab-act-reset"><span>🥚</span><span>New Egg</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-dock-row">
+          <div class="tab-dock" id="tab-dock">
+            ${toolsHtml}
+            <button type="button" class="tab-tool-btn tab-fun-btn" id="tab-fun-toggle" aria-label="Tricks and Hats">
+              <span class="tab-tool-emoji">🎭</span>
+              <span class="tab-tool-label">Fun</span>
+            </button>
+          </div>
+          <button type="button" class="tab-collapse-btn" id="tab-dock-toggle" title="Show/Hide Toys" aria-label="Toggle Dock">🐾</button>
+        </div>
+      </div>
+    `;
+
+    this.overlayRoot.appendChild(this.hudRoot);
+    container.appendChild(this.overlayRoot);
+
+    this.hintPill = this.hudRoot.querySelector('#tab-hint-pill') as HTMLDivElement;
+    this.placeBanner = this.hudRoot.querySelector('#tab-place-banner') as HTMLDivElement;
+    this.placeConfirmBtn = this.hudRoot.querySelector('#tab-place-confirm') as HTMLButtonElement;
+    this.dockWrap = this.hudRoot.querySelector('#tab-dock') as HTMLDivElement;
+    this.dockToggleBtn = this.hudRoot.querySelector('#tab-dock-toggle') as HTMLButtonElement;
+    this.funDrawer = this.hudRoot.querySelector('#tab-fun-drawer') as HTMLDivElement;
+    this.funToggleBtn = this.hudRoot.querySelector('#tab-fun-toggle') as HTMLButtonElement;
+    this.aerialRow = this.hudRoot.querySelector('#tab-aerial-row') as HTMLDivElement;
+    this.muteBtn = this.hudRoot.querySelector('#tab-mute') as HTMLButtonElement;
+    this.moveNestBtn = this.hudRoot.querySelector('#tab-move-nest') as HTMLButtonElement;
+    this.perchBtn = this.hudRoot.querySelector('#tab-act-perch') as HTMLButtonElement;
+    this.scanBtn = this.hudRoot.querySelector('#tab-act-scan') as HTMLButtonElement;
+    this.resetBtn = this.hudRoot.querySelector('#tab-act-reset') as HTMLButtonElement;
+    this.bondBadge = this.hudRoot.querySelector('#tab-bond-badge') as HTMLSpanElement;
+
+    // Prevent ANY touch on HUD bars/buttons from leaking into WebXR select or touchStage!
+    for (const el of this.hudRoot.querySelectorAll<HTMLElement>(
+      'button, .tab-top-bar, .tab-place-banner, .tab-fun-drawer, .tab-dock',
+    )) {
+      el.addEventListener('beforexrselect', (ev) => {
+        ev.preventDefault();
+      });
+      el.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+      });
+    }
+
+    // Species switcher
+    for (const btn of this.hudRoot.querySelectorAll<HTMLButtonElement>('[data-tab-species]')) {
+      const sid = btn.dataset.tabSpecies as SpeciesId;
+      this.speciesButtons.set(sid, btn);
+      btn.addEventListener('click', () => {
+        if (this.isSwitchingSpecies || sid === this.activeSpeciesId) return;
+        this.isSwitchingSpecies = true;
+        for (const b of this.speciesButtons.values()) b.disabled = true;
+        this.setHint(`✨ Loading ${getSpeciesConfig(sid).shortName}…`);
+        void callbacks
+          .onSelectSpecies(sid)
+          .then(() => {
+            this.setActiveSpecies(sid);
+          })
+          .finally(() => {
+            this.isSwitchingSpecies = false;
+            for (const b of this.speciesButtons.values()) b.disabled = false;
+          });
+      });
+    }
+
+    // Bottom tool dock
+    for (const btn of this.hudRoot.querySelectorAll<HTMLButtonElement>('[data-tab-tool]')) {
+      const tool = btn.dataset.tabTool as DesktopTool;
+      this.toolButtons.set(tool, btn);
+      btn.addEventListener('click', () => {
+        this.setDrawerOpen(false);
+        this.setActiveTool(tool);
+        callbacks.onSelectTool(tool);
+      });
+    }
+
+    // Tricks
+    for (const btn of this.hudRoot.querySelectorAll<HTMLButtonElement>('[data-tab-trick]')) {
+      const trickId = btn.dataset.tabTrick as TrickId;
+      this.trickButtons.set(trickId, btn);
+      btn.addEventListener('click', () => {
+        callbacks.onTriggerTrick(trickId);
+        this.setDrawerOpen(false);
+      });
+    }
+
+    // Wearables
+    for (const btn of this.hudRoot.querySelectorAll<HTMLButtonElement>('[data-tab-wearable]')) {
+      const wearableId = btn.dataset.tabWearable as WearableId;
+      this.wearableButtons.set(wearableId, btn);
+      btn.addEventListener('click', () => {
+        callbacks.onToggleWearable(wearableId);
+      });
+    }
+
+    this.funToggleBtn.addEventListener('click', () => {
+      this.setDrawerOpen(!this.drawerOpen);
+    });
+
+    this.dockToggleBtn.addEventListener('click', () => {
+      this.dockCollapsed = !this.dockCollapsed;
+      if (this.dockCollapsed) this.setDrawerOpen(false);
+      this.dockWrap.classList.toggle('collapsed', this.dockCollapsed);
+      this.dockToggleBtn.classList.toggle('active', this.dockCollapsed);
+    });
+
+    this.moveNestBtn.addEventListener('click', () => {
+      this.setDrawerOpen(false);
+      callbacks.onStartMoveNest();
+    });
+
+    this.placeConfirmBtn.addEventListener('click', () => {
+      callbacks.onConfirmPlaceNest();
+    });
+
+    this.muteBtn.addEventListener('click', () => {
+      const muted = callbacks.onToggleMute();
+      this.setMuted(muted);
+    });
+
+    (this.hudRoot.querySelector('#tab-exit') as HTMLButtonElement).addEventListener('click', () => {
+      this.setDrawerOpen(false);
+      callbacks.onExitAr();
+    });
+
+    this.perchBtn.addEventListener('click', () => {
+      const active = callbacks.onToggleScreenPerch();
+      this.setScreenPerchActive(active);
+      this.setDrawerOpen(false);
+    });
+
+    (this.hudRoot.querySelector('#tab-act-clap') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onClapRecall();
+      this.setDrawerOpen(false);
+    });
+    (this.hudRoot.querySelector('#tab-act-thermal') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onSpawnThermal();
+      this.setDrawerOpen(false);
+    });
+    (this.hudRoot.querySelector('#tab-act-hoops') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onSpawnHoops();
+      this.setDrawerOpen(false);
+    });
+    (this.hudRoot.querySelector('#tab-act-groom') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onGroomPreen();
+      this.setDrawerOpen(false);
+    });
+    (this.hudRoot.querySelector('#tab-act-fly') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onCommandTakeoff();
+      this.setDrawerOpen(false);
+    });
+    (this.hudRoot.querySelector('#tab-act-hop') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onHappyHop();
+      this.setDrawerOpen(false);
+    });
+    (this.hudRoot.querySelector('#tab-act-nap') as HTMLButtonElement).addEventListener('click', () => {
+      callbacks.onToggleNap();
+      this.setDrawerOpen(false);
+    });
+
+    this.scanBtn.addEventListener('click', () => {
+      const enabled = callbacks.onToggleRoomScan();
+      this.setRoomScanActive(enabled);
+    });
+
+    // Two-tap guard on New Egg so young kids don't accidentally wipe their hatched buddy!
+    this.resetBtn.addEventListener('click', () => {
+      if (!this.resetArmed) {
+        this.resetArmed = true;
+        this.resetBtn.innerHTML = '<span>⚠️</span><span>Tap Again?</span>';
+        this.resetBtn.classList.add('armed');
+        if (this.resetConfirmTimer !== null) window.clearTimeout(this.resetConfirmTimer);
+        this.resetConfirmTimer = window.setTimeout(() => {
+          this.disarmReset();
+        }, 3200);
+        return;
+      }
+      this.disarmReset();
+      this.setDrawerOpen(false);
+      callbacks.onResetEgg();
+    });
+
+    this.setActiveSpecies(initialSpeciesId);
+  }
+
+  private disarmReset(): void {
+    this.resetArmed = false;
+    this.resetBtn.innerHTML = '<span>🥚</span><span>New Egg</span>';
+    this.resetBtn.classList.remove('armed');
+    if (this.resetConfirmTimer !== null) {
+      window.clearTimeout(this.resetConfirmTimer);
+      this.resetConfirmTimer = null;
+    }
+  }
+
+  public show(visible: boolean): void {
+    this.overlayRoot.classList.toggle('hidden', !visible);
+    if (!visible) {
+      this.setDrawerOpen(false);
+      this.disarmReset();
+    }
+  }
+
+  public setDrawerOpen(open: boolean): void {
+    this.drawerOpen = open;
+    this.funDrawer.classList.toggle('hidden', !open);
+    this.funToggleBtn.classList.toggle('active', open);
+    if (!open) this.disarmReset();
+  }
+
+  public setPlacementMode(active: boolean, reticleLocked: boolean): void {
+    if (this.lastPlacementActive === active && this.lastReticleLocked === reticleLocked) return;
+    this.lastPlacementActive = active;
+    this.lastReticleLocked = reticleLocked;
+    this.placeBanner.classList.toggle('hidden', !active);
+    this.moveNestBtn.classList.toggle('active', active);
+    const nextLabel = reticleLocked ? '📍 Place Nest Here!' : '📍 Place In Front';
+    if (this.placeConfirmBtn.textContent !== nextLabel) {
+      this.placeConfirmBtn.textContent = nextLabel;
+    }
+  }
+
+  public setActiveSpecies(speciesId: SpeciesId): void {
+    this.activeSpeciesId = speciesId;
+    const cfg = getSpeciesConfig(speciesId);
+    const isFlyer = cfg.locomotionMode === 'flying';
+
+    for (const [sid, btn] of this.speciesButtons.entries()) {
+      btn.classList.toggle('active', sid === speciesId);
+    }
+
+    this.aerialRow.classList.toggle('hidden', !isFlyer);
+    const fishBtn = this.toolButtons.get('fish');
+    if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
+    const amberBtn = this.toolButtons.get('amber');
+    if (amberBtn) amberBtn.classList.toggle('hidden', !isFlyer);
+
+    if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
+      this.setActiveTool('hand');
+    }
+  }
+
+  public setActiveTool(tool: DesktopTool): void {
+    this.activeTool = tool;
+    for (const [id, btn] of this.toolButtons.entries()) {
+      btn.classList.toggle('active', id === tool);
+    }
+  }
+
+  public getActiveTool(): DesktopTool {
+    return this.activeTool;
+  }
+
+  public setScreenPerchActive(active: boolean): void {
+    this.perchBtn.classList.toggle('active', active);
+    this.perchBtn.innerHTML = active
+      ? '<span>🪽</span><span>Release Perch</span>'
+      : '<span>🖐️</span><span>Perch Close</span>';
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muteBtn.textContent = muted ? '🔇' : '🔊';
+  }
+
+  public setRoomScanActive(enabled: boolean): void {
+    this.scanBtn.classList.toggle('active', enabled);
+    this.scanBtn.innerHTML = enabled
+      ? '<span>🔍</span><span>Room Scan: On</span>'
+      : '<span>🔍</span><span>Room Scan: Off</span>';
+  }
+
+  public setHint(text: string): void {
+    if (this.lastHintText === text) return;
+    this.lastHintText = text;
+    this.hintPill.textContent = text;
+  }
+
+  public syncProfileUnlocks(profile: PetProfile): void {
+    const key = `${profile.hatched}:${profile.bondLevel}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
+    if (this.lastUnlocksKey === key) return;
+    this.lastUnlocksKey = key;
+    this.bondBadge.textContent = profile.hatched ? `★ Lv ${profile.bondLevel}` : '🥚 Egg';
+
+    for (const meta of TRICK_CATALOG) {
+      const btn = this.trickButtons.get(meta.id);
+      if (!btn) continue;
+      const unlocked = profile.hatched && profile.unlockedTricks.includes(meta.id);
+      btn.disabled = !unlocked;
+      btn.innerHTML = unlocked
+        ? `<span class="tab-chip-emoji">${TRICK_EMOJI[meta.id]}</span><span>${meta.label}</span>`
+        : `<span class="tab-chip-emoji">🔒</span><span>Lv ${meta.unlockLevel}</span>`;
+    }
+
+    for (const meta of WEARABLE_CATALOG) {
+      const btn = this.wearableButtons.get(meta.id);
+      if (!btn) continue;
+      const unlocked = profile.hatched && profile.unlockedWearables.includes(meta.id);
+      const equipped = profile.equippedHat === meta.id || profile.equippedNeck === meta.id;
+      btn.disabled = !unlocked;
+      btn.classList.toggle('equipped', equipped);
+      btn.innerHTML = unlocked
+        ? `<span class="tab-chip-emoji">${WEARABLE_EMOJI[meta.id]}</span><span>${meta.label}</span>`
+        : `<span class="tab-chip-emoji">🔒</span><span>Lv ${meta.unlockLevel}</span>`;
+    }
+  }
+}

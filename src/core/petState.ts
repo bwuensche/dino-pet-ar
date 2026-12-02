@@ -82,9 +82,14 @@ const LEVEL_UNLOCKS: Record<BondLevel, { tricks: TrickId[]; wearables: WearableI
   5: { tricks: [], wearables: ['golden_crown'] },
 };
 
-export function createInitialProfile(nowIso = new Date().toISOString()): PetProfile {
+export function createInitialProfile(
+  nowIsoOrSpecies: string = new Date().toISOString(),
+  speciesIdOverride?: SpeciesId,
+): PetProfile {
+  // Backward-compatible signature: createInitialProfile(nowIso) OR createInitialProfile(nowIso, 'ptero_mini')
+  const speciesId: SpeciesId = speciesIdOverride ?? 'rex_baby';
   return {
-    speciesId: 'rex_baby',
+    speciesId,
     hatched: false,
     bondXp: 0,
     bondLevel: 1,
@@ -93,8 +98,15 @@ export function createInitialProfile(nowIso = new Date().toISOString()): PetProf
     equippedHat: null,
     equippedNeck: null,
     dominantHand: 'right',
-    lastSeenIso: nowIso,
+    lastSeenIso: nowIsoOrSpecies,
   };
+}
+
+export function createInitialProfileForSpecies(
+  speciesId: SpeciesId,
+  nowIso = new Date().toISOString(),
+): PetProfile {
+  return createInitialProfile(nowIso, speciesId);
 }
 
 export function createInitialMoods(): MoodScores {

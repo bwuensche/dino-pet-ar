@@ -41,13 +41,14 @@ def hex_rgba(hex_str: str, alpha: float = 1.0):
     )
 
 
-def make_material(name, hex_color, roughness=0.45, emission_hex=None, emission_strength=0.0):
+def make_material(name, hex_color, roughness=0.45, emission_hex=None, emission_strength=0.0, metallic=0.0):
     mat = bpy.data.materials.new(name=name)
     rgba = hex_rgba(hex_color)
     mat.diffuse_color = rgba
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
     if emission_hex and "Emission Color" in bsdf.inputs:
         bsdf.inputs["Emission Color"].default_value = hex_rgba(emission_hex)
         bsdf.inputs["Emission Strength"].default_value = emission_strength
@@ -177,6 +178,87 @@ def build_firefly():
     return join_parts(parts, "toy_firefly")
 
 
+def build_fish():
+    """Sleek glistening silvery-blue prehistoric coastal fish (~10 cm) for Pterodactyl mid-air swoop-catch!"""
+    mat_silver = make_material(
+        "mat_fish_silver",
+        "#A9C7DC",
+        roughness=0.20,
+        metallic=0.68,
+        emission_hex="#4682A9",
+        emission_strength=0.14,
+    )
+    mat_dorsal = make_material("mat_fish_dorsal", "#2F5B78", roughness=0.26, metallic=0.45)
+    mat_fin = make_material("mat_fish_fin", "#7DA3BD", roughness=0.35, metallic=0.25)
+    mat_eye = make_material("mat_fish_eye", "#121619", roughness=0.06)
+
+    parts = [
+        # Streamlined metallic torso
+        make_ellipsoid("fi_body", (0.0, -0.002, 0.0), (0.014, 0.044, 0.020), seg=16, rings=10, mat=mat_silver),
+        # Darker blue-slate dorsal back stripe
+        make_ellipsoid("fi_back", (0.0, -0.004, 0.009), (0.011, 0.036, 0.011), seg=14, rings=8, mat=mat_dorsal),
+        # Tapered tail peduncle
+        make_ellipsoid("fi_tail_base", (0.0, 0.038, 0.0), (0.006, 0.016, 0.009), seg=10, rings=6, mat=mat_silver),
+        # Forked caudal tail fin (upper & lower lobes)
+        make_ellipsoid("fi_tail_top", (0.0, 0.056, 0.011), (0.0025, 0.016, 0.0075), rot=(0.55, 0.0, 0.0), seg=8, rings=6, mat=mat_fin),
+        make_ellipsoid("fi_tail_bot", (0.0, 0.056, -0.011), (0.0025, 0.016, 0.0075), rot=(-0.55, 0.0, 0.0), seg=8, rings=6, mat=mat_fin),
+        # Dorsal fin & side pectoral fins
+        make_ellipsoid("fi_dorsal_fin", (0.0, 0.006, 0.022), (0.0022, 0.015, 0.009), rot=(-0.38, 0.0, 0.0), seg=8, rings=6, mat=mat_fin),
+        make_ellipsoid("fi_pec_L", (0.014, -0.010, -0.005), (0.009, 0.007, 0.002), rot=(0.0, 0.35, -0.45), seg=8, rings=5, mat=mat_fin),
+        make_ellipsoid("fi_pec_R", (-0.014, -0.010, -0.005), (0.009, 0.007, 0.002), rot=(0.0, -0.35, 0.45), seg=8, rings=5, mat=mat_fin),
+        # Glossy eyes
+        make_ellipsoid("fi_eye_L", (0.0095, -0.028, 0.005), (0.0036, 0.0036, 0.0036), seg=8, rings=6, mat=mat_eye),
+        make_ellipsoid("fi_eye_R", (-0.0095, -0.028, 0.005), (0.0036, 0.0036, 0.0036), seg=8, rings=6, mat=mat_eye),
+    ]
+    return join_parts(parts, "toy_fish")
+
+
+def build_amber():
+    """Glinting faceted golden-honey prehistoric amber stone (~6 cm) for Pterodactyl talon-scavenger fetch!"""
+    mat_amber = make_material(
+        "mat_amber_gold",
+        "#F5A623",
+        roughness=0.14,
+        metallic=0.18,
+        emission_hex="#E88B14",
+        emission_strength=0.65,
+    )
+    mat_facet = make_material(
+        "mat_amber_facet",
+        "#FFD466",
+        roughness=0.10,
+        metallic=0.35,
+        emission_hex="#FFBE3B",
+        emission_strength=0.95,
+    )
+    mat_core = make_material("mat_amber_fossil", "#6E320C", roughness=0.45)
+
+    # Faceted organic gem crystal (low-segment icosphere-like pebble with crisp flat facets)
+    mesh = bpy.data.meshes.new("amber_shell")
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
+    for v in bm.verts:
+        v.co.x *= 0.032
+        v.co.y *= 0.025
+        v.co.z *= 0.036
+    for f in bm.faces:
+        f.smooth = False
+    bm.to_mesh(mesh)
+    bm.free()
+    shell = bpy.data.objects.new("amber_shell", mesh)
+    bpy.context.collection.objects.link(shell)
+    shell.data.materials.append(mat_amber)
+
+    parts = [
+        shell,
+        # Warm glowing gold rim facets & dark prehistoric fossil speck inside
+        make_ellipsoid("am_glint_1", (0.015, -0.010, 0.014), (0.014, 0.012, 0.016), rot=(0.4, 0.3, 0.2), seg=8, rings=6, mat=mat_facet),
+        make_ellipsoid("am_glint_2", (-0.014, 0.010, -0.012), (0.013, 0.011, 0.015), rot=(-0.3, -0.4, 0.5), seg=8, rings=6, mat=mat_facet),
+        make_ellipsoid("am_core", (0.0, 0.0, 0.002), (0.010, 0.008, 0.012), seg=8, rings=6, mat=mat_core),
+    ]
+    return join_parts(parts, "toy_amber")
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_berry()
@@ -184,6 +266,8 @@ def main():
     build_pepper()
     build_fetch_ball()
     build_firefly()
+    build_fish()
+    build_amber()
 
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(

@@ -1,20 +1,51 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { BallStimulus, FireflyStimulus, TreatStimulus, TreatType } from '../core/petBrain.ts';
+import type {
+  BallStimulus,
+  FireflyStimulus,
+  HoopStimulus,
+  ThermalStimulus,
+  TreasureStimulus,
+  TreatStimulus,
+  TreatType,
+} from '../core/petBrain.ts';
 import { isPointInBlockedGrid, type RoomPlayArea } from '../core/roomGraph.ts';
 
-export type ToyIconKind = 'berry' | 'biscuit' | 'pepper' | 'ball' | 'firefly';
+export type ToyIconKind = 'berry' | 'biscuit' | 'pepper' | 'fish' | 'amber' | 'ball' | 'firefly';
 
 const NODE_BY_KIND: Record<ToyIconKind, string> = {
   berry: 'toy_berry',
   biscuit: 'toy_biscuit',
   pepper: 'toy_pepper',
+  fish: 'toy_fish',
+  amber: 'toy_amber',
   ball: 'toy_ball',
   firefly: 'toy_firefly',
 };
 
 const MAX_INDOOR_THROW_SPEED = 4.4;
 const GRAVITY = -7.8;
+const FISH_GRAVITY = -4.0; // Floaty cinematic hangtime so Mini Pterodactyl can intercept mid-air!
+const THERMAL_DURATION_SEC = 8.5;
+const THERMAL_RING_COUNT = 5;
+const MAX_SKY_HOOPS = 3;
+const SKY_HOOP_RADIUS = 0.34;
+
+interface SkyHoopSlot {
+  id: number;
+  active: boolean;
+  passed: boolean;
+  passFade: number;
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  group: THREE.Group;
+  outerRing: THREE.Mesh;
+  innerRing: THREE.Mesh;
+}
 
 /**
  * Loads public/assets/models/toys.glb and simulates active treats, room-bouncing fetch ball,
@@ -29,9 +60,25 @@ export class ToyManager {
   private treatMeshes = new Map<TreatType, THREE.Object3D>();
   private treatActive = false;
   private treatHeld = false;
+  private treatAirborne = false;
   private treatType: TreatType = 'berry';
   private treatPos = new THREE.Vector3();
   private treatVel = new THREE.Vector3();
+  private fishTrailTimer = 0;
+
+  // Active rising Thermal Updraft column (for Mini Pterodactyl thermal soaring!)
+  private thermalGroup = new THREE.Group();
+  private thermalRings: THREE.Mesh[] = [];
+  private thermalActive = false;
+  private thermalTimer = 0;
+  private thermalClock = 0;
+  private thermalMoteTimer = 0;
+  private thermalX = 0;
+  private thermalZ = 0;
+  private thermalBaseY = 0;
+  private thermalTopY = 2.0;
+  private readonly thermalRadius = 0.56;
+  private readonly scratchThermalPos = new THREE.Vector3();
 
   // Active fetch ball instance
   private ballMesh: THREE.Object3D | null = null;
@@ -56,9 +103,29 @@ export class ToyManager {
   private fireflyClock = 0;
   private trailTimer = 0;
 
+  // #3 Floating Sky Hoops pool (zero GC!)
+  private readonly skyHoops: SkyHoopSlot[] = [];
+  private nextHoopId = 1;
+  private hoopClock = 0;
+  private readonly hoopStimBuf: HoopStimulus[] = [];
+
+  // #6 Glinting Prehistoric Amber Treasure Stone (talon-fetch!)
+  private amberMesh: THREE.Object3D | null = null;
+  private amberLight: THREE.PointLight;
+  private amberActive = false;
+  private amberFetchable = false;
+  private amberCarriedByTalons = false;
+  private amberHeldByUser = false;
+  private amberPos = new THREE.Vector3();
+  private amberVel = new THREE.Vector3();
+  private amberGlintTimer = 0;
+
   // Callbacks
   public onBallBounce?: (intensity: number) => void;
   public onFireflyTrail?: (pos: THREE.Vector3) => void;
+  public onFishTrail?: (pos: THREE.Vector3) => void;
+  public onThermalMote?: (pos: THREE.Vector3) => void;
+  public onAmberGlint?: (pos: THREE.Vector3) => void;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -68,9 +135,74 @@ export class ToyManager {
     this.fireflyLight = new THREE.PointLight(0xffe478, 0.9, 1.4, 2);
     this.fireflyLight.visible = false;
     this.scene.add(this.fireflyLight);
+
+    this.amberLight = new THREE.PointLight(0xffbf47, 0.85, 1.2, 2);
+    this.amberLight.visible = false;
+    this.scene.add(this.amberLight);
+
+    // Build zero-GC pool of 3 glowing Floating Sky Hoops
+    const hoopOuterGeo = new THREE.TorusGeometry(SKY_HOOP_RADIUS, 0.017, 10, 40);
+    const hoopInnerGeo = new THREE.TorusGeometry(SKY_HOOP_RADIUS - 0.032, 0.007, 8, 36);
+    for (let i = 0; i < MAX_SKY_HOOPS; i++) {
+      const group = new THREE.Group();
+      group.name = `sky_hoop_${i}`;
+      group.visible = false;
+      const outerMat = new THREE.MeshStandardMaterial({
+        color: 0xe6b450,
+        emissive: 0xc28a24,
+        emissiveIntensity: 0.42,
+        roughness: 0.32,
+        metalness: 0.35,
+        transparent: true,
+        opacity: 0.94,
+      });
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0x7ef2e4,
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+      });
+      const outerRing = new THREE.Mesh(hoopOuterGeo, outerMat);
+      const innerRing = new THREE.Mesh(hoopInnerGeo, innerMat);
+      group.add(outerRing, innerRing);
+      this.scene.add(group);
+      this.skyHoops.push({
+        id: 0,
+        active: false,
+        passed: false,
+        passFade: 0,
+        x: 0,
+        y: 1.2,
+        z: 0,
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        group,
+        outerRing,
+        innerRing,
+      });
+    }
+
+    // Build zero-GC swirling translucent Thermal Updraft wind rings
+    this.thermalGroup.name = 'thermal_updraft_column';
+    this.thermalGroup.visible = false;
+    const ringGeo = new THREE.TorusGeometry(this.thermalRadius, 0.011, 8, 40);
+    ringGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < THERMAL_RING_COUNT; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x8ef5e8 : 0xffe49e,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, mat);
+      this.thermalRings.push(ring);
+      this.thermalGroup.add(ring);
+    }
+    this.scene.add(this.thermalGroup);
   }
 
-  public async load(url = '/assets/models/toys.glb'): Promise<void> {
+  public async load(url = 'assets/models/toys.glb'): Promise<void> {
     const loader = new GLTFLoader();
     const gltf = await loader.loadAsync(url);
 
@@ -81,13 +213,22 @@ export class ToyManager {
       }
     }
 
-    for (const t of ['berry', 'biscuit', 'pepper'] as TreatType[]) {
+    for (const t of ['berry', 'biscuit', 'pepper', 'fish'] as TreatType[]) {
       const proto = this.prototypes.get(t);
       if (proto) {
         const clone = proto.clone(true);
         clone.visible = false;
         this.treatMeshes.set(t, clone);
         this.treatGroup.add(clone);
+      } else if (t === 'fish') {
+        const fallbackFish = new THREE.Mesh(
+          new THREE.SphereGeometry(0.036, 12, 8),
+          new THREE.MeshStandardMaterial({ color: 0xa6d8ee, metalness: 0.7, roughness: 0.2 }),
+        );
+        fallbackFish.scale.set(0.55, 0.72, 1.55);
+        fallbackFish.visible = false;
+        this.treatMeshes.set('fish', fallbackFish);
+        this.treatGroup.add(fallbackFish);
       }
     }
 
@@ -105,6 +246,24 @@ export class ToyManager {
       this.fireflyMesh.visible = false;
       this.scene.add(this.fireflyMesh);
     }
+
+    const amberProto = this.prototypes.get('amber');
+    if (amberProto) {
+      this.amberMesh = amberProto.clone(true);
+    } else {
+      this.amberMesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.032, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xf5a623,
+          emissive: 0xe88b14,
+          emissiveIntensity: 0.6,
+          roughness: 0.14,
+          metalness: 0.25,
+        }),
+      );
+    }
+    this.amberMesh.visible = false;
+    this.scene.add(this.amberMesh);
   }
 
   public cloneIcon(kind: ToyIconKind): THREE.Object3D {
@@ -118,12 +277,13 @@ export class ToyManager {
     );
   }
 
-  // ---- Treats (Berry, Dino-Biscuit, Spicy Volcano Pepper) ----
+  // ---- Treats (Berry, Dino-Biscuit, Spicy Volcano Pepper, Silvery Prehistoric Fish) ----
   public holdTreat(type: TreatType, worldPos: THREE.Vector3, dt = 0): void {
     const wasActiveAndSame = this.treatActive && this.treatType === type;
     this.treatType = type;
     this.treatActive = true;
     this.treatHeld = true;
+    this.treatAirborne = false;
     if (wasActiveAndSame && dt > 0 && this.treatPos.distanceTo(worldPos) > 0.025) {
       this.treatPos.lerp(worldPos, 1 - Math.exp(-dt * 24));
     } else {
@@ -153,11 +313,31 @@ export class ToyManager {
     this.treatType = type;
     this.treatActive = true;
     this.treatHeld = false;
+    this.treatAirborne = true;
     this.treatPos.copy(origin);
     this.treatVel.copy(velocity);
+    // Give tossed fish an extra graceful upward loft if barely moving so mid-air catches feel effortless!
+    if (type === 'fish' && this.treatVel.y < 1.55) {
+      this.treatVel.y = Math.max(1.85, this.treatVel.y + 1.1);
+    }
     if (this.treatVel.length() > MAX_INDOOR_THROW_SPEED) {
       this.treatVel.setLength(MAX_INDOOR_THROW_SPEED);
     }
+    this.syncTreatMeshVisibility();
+  }
+
+  /** Launches a shimmering fish in a high, floaty ~1.35s arc across the room for Mini Pterodactyl mid-air catch! */
+  public launchFishArc(origin: THREE.Vector3, target: THREE.Vector3): void {
+    const flightTime = 1.35;
+    const vx = Math.max(-2.2, Math.min(2.2, (target.x - origin.x) / flightTime));
+    const vz = Math.max(-2.2, Math.min(2.2, (target.z - origin.z) / flightTime));
+    const vy = Math.max(2.35, (target.y - origin.y - 0.5 * FISH_GRAVITY * flightTime * flightTime) / flightTime);
+    this.treatType = 'fish';
+    this.treatActive = true;
+    this.treatHeld = false;
+    this.treatAirborne = true;
+    this.treatPos.copy(origin);
+    this.treatVel.set(vx, Math.min(3.4, vy), vz);
     this.syncTreatMeshVisibility();
   }
 
@@ -166,14 +346,20 @@ export class ToyManager {
     this.treatType = type;
     this.treatActive = true;
     this.treatHeld = false;
-    this.treatPos.set(targetX, floorY + 0.42, targetZ);
-    this.treatVel.set((Math.random() - 0.5) * 0.25, 0.85, (Math.random() - 0.5) * 0.25);
+    this.treatAirborne = type === 'fish';
+    this.treatPos.set(targetX, floorY + (type === 'fish' ? 0.95 : 0.42), targetZ);
+    this.treatVel.set(
+      (Math.random() - 0.5) * 0.35,
+      type === 'fish' ? 2.15 : 0.85,
+      (Math.random() - 0.5) * 0.35,
+    );
     this.syncTreatMeshVisibility();
   }
 
   public consumeTreat(): void {
     this.treatActive = false;
     this.treatHeld = false;
+    this.treatAirborne = false;
     this.treatGroup.visible = false;
   }
 
@@ -193,6 +379,228 @@ export class ToyManager {
       y: this.treatPos.y,
       z: this.treatPos.z,
       held: this.treatHeld,
+      airborne: this.treatAirborne,
+      vx: this.treatVel.x,
+      vy: this.treatVel.y,
+      vz: this.treatVel.z,
+    };
+  }
+
+  // ---- Bare-Hand Swirling Thermal Updraft Column ----
+  public spawnThermal(x: number, z: number, floorY: number): void {
+    this.thermalActive = true;
+    this.thermalTimer = THERMAL_DURATION_SEC;
+    this.thermalClock = 0;
+    this.thermalMoteTimer = 0;
+    this.thermalX = x;
+    this.thermalZ = z;
+    this.thermalBaseY = floorY + 0.08;
+    this.thermalTopY = floorY + 2.02;
+    this.thermalGroup.position.set(x, floorY, z);
+    this.thermalGroup.visible = true;
+  }
+
+  public clearThermal(): void {
+    this.thermalActive = false;
+    this.thermalTimer = 0;
+    this.thermalGroup.visible = false;
+  }
+
+  public isThermalActive(): boolean {
+    return this.thermalActive;
+  }
+
+  public getThermalStimulus(): ThermalStimulus | null {
+    if (!this.thermalActive) return null;
+    return {
+      active: true,
+      x: this.thermalX,
+      z: this.thermalZ,
+      baseY: this.thermalBaseY,
+      topY: this.thermalTopY,
+      radius: this.thermalRadius,
+    };
+  }
+
+  // ---- #3 Floating Sky Hoops (Hand-Placed or 3-Ring Room Course!) ----
+  public spawnHoop(x: number, y: number, z: number, facingYaw: number): number {
+    // Pick an inactive slot, or recycle the oldest passed/active slot
+    let slot = this.skyHoops.find((s) => !s.active) ?? this.skyHoops.find((s) => s.passed) ?? this.skyHoops[0];
+    slot.id = this.nextHoopId++;
+    slot.active = true;
+    slot.passed = false;
+    slot.passFade = 0;
+    slot.x = x;
+    slot.y = y;
+    slot.z = z;
+    slot.nx = Math.sin(facingYaw);
+    slot.ny = 0;
+    slot.nz = Math.cos(facingYaw);
+    slot.group.position.set(x, y, z);
+    slot.group.rotation.set(0, facingYaw, 0);
+    slot.group.scale.setScalar(1);
+    slot.group.visible = true;
+    (slot.outerRing.material as THREE.MeshStandardMaterial).color.setHex(0xe6b450);
+    (slot.outerRing.material as THREE.MeshStandardMaterial).opacity = 0.94;
+    (slot.innerRing.material as THREE.MeshBasicMaterial).opacity = 0.52;
+    return slot.id;
+  }
+
+  /** Spawns a scenic 3-hoop aerial course across the living room for chained flight combos! */
+  public spawnHoopCourse(floorY: number): void {
+    this.clearHoops();
+    this.spawnHoop(-0.92, floorY + 1.12, -0.30, 0.52);
+    this.spawnHoop(0.02, floorY + 1.38, -0.78, 0.04);
+    this.spawnHoop(0.92, floorY + 1.10, -0.22, -0.58);
+  }
+
+  public markHoopPassed(id: number): void {
+    const slot = this.skyHoops.find((s) => s.active && s.id === id);
+    if (!slot || slot.passed) return;
+    slot.passed = true;
+    slot.passFade = 0;
+    (slot.outerRing.material as THREE.MeshStandardMaterial).color.setHex(0x8ef5e8);
+  }
+
+  public clearHoops(): void {
+    for (const s of this.skyHoops) {
+      s.active = false;
+      s.passed = false;
+      s.passFade = 0;
+      s.group.visible = false;
+    }
+  }
+
+  public hasActiveHoops(): boolean {
+    return this.skyHoops.some((s) => s.active && !s.passed);
+  }
+
+  public getHoopStimuli(): HoopStimulus[] {
+    this.hoopStimBuf.length = 0;
+    for (const s of this.skyHoops) {
+      if (!s.active) continue;
+      this.hoopStimBuf.push({
+        id: s.id,
+        x: s.x,
+        y: s.y,
+        z: s.z,
+        nx: s.nx,
+        ny: s.ny,
+        nz: s.nz,
+        radius: SKY_HOOP_RADIUS,
+        passed: s.passed,
+      });
+    }
+    return this.hoopStimBuf;
+  }
+
+  // ---- #6 Glinting Prehistoric Amber Treasure Stone (Talon Fetch!) ----
+  public holdTreasure(worldPos: THREE.Vector3, dt = 0): void {
+    const wasActive = this.amberActive;
+    this.amberActive = true;
+    this.amberFetchable = false;
+    this.amberCarriedByTalons = false;
+    this.amberHeldByUser = true;
+    if (wasActive && dt > 0 && this.amberPos.distanceTo(worldPos) > 0.025) {
+      this.amberPos.lerp(worldPos, 1 - Math.exp(-dt * 24));
+    } else {
+      this.amberPos.copy(worldPos);
+    }
+    this.amberVel.set(0, 0, 0);
+    if (this.amberMesh) {
+      this.amberMesh.visible = true;
+      this.amberMesh.position.copy(this.amberPos);
+    }
+    this.amberLight.visible = true;
+    this.amberLight.position.copy(this.amberPos);
+  }
+
+  public throwTreasure(origin: THREE.Vector3, velocity: THREE.Vector3): void {
+    this.amberActive = true;
+    this.amberFetchable = true;
+    this.amberCarriedByTalons = false;
+    this.amberHeldByUser = false;
+    this.amberPos.copy(origin);
+    this.amberVel.copy(velocity);
+    if (this.amberVel.length() > MAX_INDOOR_THROW_SPEED) {
+      this.amberVel.setLength(MAX_INDOOR_THROW_SPEED);
+    }
+    if (this.amberMesh) {
+      this.amberMesh.visible = true;
+      this.amberMesh.position.copy(this.amberPos);
+    }
+    this.amberLight.visible = true;
+    this.amberLight.position.copy(this.amberPos);
+  }
+
+  public spawnTreasureInRoom(x: number, floorY: number, z: number): void {
+    this.amberActive = true;
+    this.amberFetchable = true;
+    this.amberCarriedByTalons = false;
+    this.amberHeldByUser = false;
+    this.amberPos.set(x, floorY + 0.55, z);
+    this.amberVel.set((Math.random() - 0.5) * 0.4, 0.95, (Math.random() - 0.5) * 0.4);
+    if (this.amberMesh) {
+      this.amberMesh.visible = true;
+      this.amberMesh.position.copy(this.amberPos);
+    }
+    this.amberLight.visible = true;
+    this.amberLight.position.copy(this.amberPos);
+  }
+
+  public setTreasureCarriedByTalons(carried: boolean): void {
+    this.amberCarriedByTalons = carried;
+    if (carried) {
+      this.amberHeldByUser = false;
+      this.amberVel.set(0, 0, 0);
+    }
+  }
+
+  public deliverTreasureAt(x: number, y: number, z: number, toHand: boolean): void {
+    this.amberCarriedByTalons = false;
+    this.amberFetchable = false; // Delivered gift rests gleaming in your palm or nest until thrown again!
+    this.amberActive = true;
+    this.amberPos.set(x, y, z);
+    this.amberVel.set(0, toHand ? 0.15 : 0.32, 0);
+    if (this.amberMesh) {
+      this.amberMesh.visible = true;
+      this.amberMesh.position.copy(this.amberPos);
+    }
+    this.amberLight.visible = true;
+  }
+
+  public hideTreasure(): void {
+    this.amberActive = false;
+    this.amberFetchable = false;
+    this.amberCarriedByTalons = false;
+    this.amberHeldByUser = false;
+    if (this.amberMesh) this.amberMesh.visible = false;
+    this.amberLight.visible = false;
+  }
+
+  public isTreasureGrabbable(): boolean {
+    return this.amberActive && !this.amberCarriedByTalons && !this.amberHeldByUser;
+  }
+
+  public hitTestTreasurePoint(worldPoint: THREE.Vector3, radius = 0.20): boolean {
+    return this.isTreasureGrabbable() && worldPoint.distanceTo(this.amberPos) <= radius;
+  }
+
+  public getTreasurePosition(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.amberPos);
+  }
+
+  public getTreasureStimulus(): TreasureStimulus | null {
+    if (!this.amberActive || this.amberHeldByUser || (!this.amberFetchable && !this.amberCarriedByTalons)) {
+      return null;
+    }
+    return {
+      active: this.amberActive,
+      carriedByTalons: this.amberCarriedByTalons,
+      heldByUser: this.amberHeldByUser,
+      x: this.amberPos.x,
+      y: this.amberPos.y,
+      z: this.amberPos.z,
     };
   }
 
@@ -344,11 +752,17 @@ export class ToyManager {
     return out.copy(this.fireflyPos);
   }
 
-  public update(dt: number, area: RoomPlayArea, dinoMouthWorld: THREE.Vector3): void {
-    // 1. Update Treat physics
+  public update(
+    dt: number,
+    area: RoomPlayArea,
+    dinoMouthWorld: THREE.Vector3,
+    dinoTalonWorld?: THREE.Vector3,
+  ): void {
+    // 1. Update Treat physics (floaty-arc gravity + shimmering trail for tossed fish!)
     if (this.treatActive) {
       if (!this.treatHeld) {
-        this.treatVel.y += GRAVITY * dt;
+        const g = this.treatType === 'fish' ? FISH_GRAVITY : GRAVITY;
+        this.treatVel.y += g * dt;
         this.treatPos.addScaledVector(this.treatVel, dt);
         const minY = area.floorY + 0.032;
         if (this.treatPos.y < minY) {
@@ -359,12 +773,30 @@ export class ToyManager {
             this.treatVel.z *= 0.72;
           } else {
             this.treatVel.set(0, 0, 0);
+            this.treatAirborne = false;
           }
         }
+        if (this.treatPos.y <= minY + 0.04 && Math.abs(this.treatVel.y) <= 0.25) {
+          this.treatAirborne = false;
+        }
         this.bounceAgainstRoomWalls(this.treatPos, this.treatVel, area, 0.035, 0.5, false);
+
+        if (this.treatType === 'fish' && this.treatAirborne) {
+          this.fishTrailTimer += dt;
+          if (this.fishTrailTimer >= 0.065) {
+            this.fishTrailTimer = 0;
+            this.onFishTrail?.(this.treatPos);
+          }
+        }
       }
       this.treatGroup.position.copy(this.treatPos);
-      this.treatGroup.rotation.y += dt * 1.8;
+      if (this.treatType === 'fish' && this.treatAirborne) {
+        this.treatGroup.rotation.y += dt * 4.5;
+        this.treatGroup.rotation.x += dt * 3.8;
+      } else {
+        this.treatGroup.rotation.x *= Math.exp(-dt * 10);
+        this.treatGroup.rotation.y += dt * 1.8;
+      }
     }
 
     // 2. Update Fetch Ball physics (or lock to socket_mouth while carried!)
@@ -425,6 +857,96 @@ export class ToyManager {
       if (this.trailTimer >= 0.09) {
         this.trailTimer = 0;
         this.onFireflyTrail?.(this.fireflyMesh.position);
+      }
+    }
+
+    // 4. Update Swirling Thermal Updraft Column
+    if (this.thermalActive) {
+      this.thermalTimer -= dt;
+      this.thermalClock += dt;
+      if (this.thermalTimer <= 0) {
+        this.clearThermal();
+      } else {
+        const lifeFade = Math.min(1, this.thermalTimer / 1.1) * Math.min(1, this.thermalClock / 0.35);
+        const spanH = Math.max(0.6, this.thermalTopY - this.thermalBaseY);
+        for (let i = 0; i < this.thermalRings.length; i++) {
+          const ring = this.thermalRings[i];
+          const phase = (this.thermalClock * 0.55 + i / this.thermalRings.length) % 1;
+          ring.position.y = 0.08 + phase * spanH;
+          const radialPulse = 0.72 + phase * 0.42 + Math.sin(this.thermalClock * 3.4 + i) * 0.05;
+          ring.scale.set(radialPulse, 1, radialPulse);
+          ring.rotation.y = this.thermalClock * 2.4 + i * 1.1;
+          ring.rotation.z = Math.sin(this.thermalClock * 2.1 + i) * 0.08;
+          const edgeFade = Math.sin(phase * Math.PI);
+          (ring.material as THREE.MeshBasicMaterial).opacity = 0.38 * edgeFade * lifeFade;
+        }
+        this.thermalMoteTimer += dt;
+        if (this.thermalMoteTimer >= 0.14) {
+          this.thermalMoteTimer = 0;
+          const ang = this.thermalClock * 3.2;
+          const r = this.thermalRadius * (0.45 + Math.random() * 0.55);
+          this.scratchThermalPos.set(
+            this.thermalX + Math.cos(ang) * r,
+            this.thermalBaseY + Math.random() * (spanH * 0.75),
+            this.thermalZ + Math.sin(ang) * r,
+          );
+          this.onThermalMote?.(this.scratchThermalPos);
+        }
+      }
+    }
+
+    // 5. Update Floating Sky Hoops (gentle hover bob + pass-burst shrink fade)
+    this.hoopClock += dt;
+    for (let i = 0; i < this.skyHoops.length; i++) {
+      const s = this.skyHoops[i];
+      if (!s.active) continue;
+      if (s.passed) {
+        s.passFade += dt;
+        const t = Math.min(1, s.passFade / 0.55);
+        const popScale = 1 + Math.sin(t * Math.PI) * 0.24 - t * 0.95;
+        s.group.scale.setScalar(Math.max(0.01, popScale));
+        (s.outerRing.material as THREE.MeshStandardMaterial).opacity = Math.max(0, (1 - t) * 0.95);
+        (s.innerRing.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - t) * 0.7);
+        if (t >= 1) {
+          s.active = false;
+          s.group.visible = false;
+        }
+      } else {
+        s.group.position.y = s.y + Math.sin(this.hoopClock * 2.4 + i * 1.3) * 0.024;
+        s.innerRing.rotation.z = this.hoopClock * 2.2 + i;
+      }
+    }
+
+    // 6. Update Glinting Amber Treasure Stone (talon-carried or bouncing in the room!)
+    if (this.amberActive && this.amberMesh) {
+      if (this.amberCarriedByTalons && dinoTalonWorld) {
+        this.amberPos.copy(dinoTalonWorld);
+        this.amberMesh.position.copy(this.amberPos);
+        this.amberMesh.rotation.y += dt * 3.8;
+      } else if (!this.amberHeldByUser) {
+        this.amberVel.y += GRAVITY * dt;
+        this.amberPos.addScaledVector(this.amberVel, dt);
+        const minY = area.floorY + 0.036;
+        if (this.amberPos.y < minY) {
+          this.amberPos.y = minY;
+          const impact = Math.abs(this.amberVel.y);
+          if (impact > 0.35) {
+            this.amberVel.y = impact * 0.45;
+            this.amberVel.x *= 0.72;
+            this.amberVel.z *= 0.72;
+          } else {
+            this.amberVel.set(0, 0, 0);
+          }
+        }
+        this.bounceAgainstRoomWalls(this.amberPos, this.amberVel, area, 0.038, 0.55, false);
+        this.amberMesh.position.copy(this.amberPos);
+        this.amberMesh.rotation.y += dt * 2.1;
+      }
+      this.amberLight.position.copy(this.amberPos);
+      this.amberGlintTimer += dt;
+      if (this.amberGlintTimer >= 0.42) {
+        this.amberGlintTimer = 0;
+        this.onAmberGlint?.(this.amberPos);
       }
     }
   }
