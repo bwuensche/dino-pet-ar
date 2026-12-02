@@ -21,7 +21,8 @@ export class AudioEngine {
     if (typeof window === 'undefined') return;
     if (!this.ctx) {
       const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
         this.noiseBuffer = this.createNoiseBuffer(this.ctx);
@@ -87,7 +88,7 @@ export class AudioEngine {
     peep.frequency.setValueAtTime(startP, now + 0.06);
     peep.frequency.exponentialRampToValueAtTime(startP * 1.38, now + 0.18);
     peepGain.gain.setValueAtTime(0.001, now + 0.06);
-    peepGain.gain.linearRampToValueAtTime(0.09, now + 0.10);
+    peepGain.gain.linearRampToValueAtTime(0.09, now + 0.1);
     peepGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     peep.connect(peepGain).connect(this.ctx.destination);
     peep.start(now + 0.06);
@@ -122,7 +123,7 @@ export class AudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
       osc.connect(gain).connect(this.ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.30);
+      osc.stop(t + 0.3);
     });
 
     setTimeout(() => this.playChirp(0.95), 340);
@@ -170,7 +171,7 @@ export class AudioEngine {
       filter.frequency.exponentialRampToValueAtTime(135, now + 0.19);
 
       const gain = this.ctx.createGain();
-      const peak = Math.min(0.20, 0.07 + intensity * 0.11);
+      const peak = Math.min(0.2, 0.07 + intensity * 0.11);
       gain.gain.setValueAtTime(0.001, now);
       gain.gain.linearRampToValueAtTime(peak, now + 0.055);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
@@ -276,7 +277,7 @@ export class AudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.40);
+    osc.stop(now + 0.4);
   }
 
   public playSneezeBlast(): void {
@@ -296,7 +297,7 @@ export class AudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       src.connect(filter).connect(gain).connect(this.ctx.destination);
       src.start(now);
-      src.stop(now + 0.30);
+      src.stop(now + 0.3);
     }
 
     const squeak = this.ctx.createOscillator();
@@ -510,7 +511,7 @@ export class AudioEngine {
     osc.frequency.exponentialRampToValueAtTime(820, now + 0.28);
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.11, now + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.32);
@@ -552,7 +553,7 @@ export class AudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       osc.connect(gain).connect(this.ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.20);
+      osc.stop(t + 0.2);
     });
   }
 
@@ -570,7 +571,7 @@ export class AudioEngine {
     shyG.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
     shy.connect(shyG).connect(this.ctx.destination);
     shy.start(now + 0.08);
-    shy.stop(now + 0.30);
+    shy.stop(now + 0.3);
 
     setTimeout(() => this.playChirp(1.0), 820);
   }
@@ -698,7 +699,7 @@ export class AudioEngine {
     osc.frequency.setValueAtTime(base, now);
     osc.frequency.exponentialRampToValueAtTime(base * 1.65, now + 0.085);
     osc.frequency.exponentialRampToValueAtTime(base * 1.15, now + 0.22);
-    osc.frequency.exponentialRampToValueAtTime(base * 1.48, now + 0.30);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.48, now + 0.3);
     osc.frequency.exponentialRampToValueAtTime(base * 0.85, now + 0.44);
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.14, now + 0.03);
@@ -786,7 +787,7 @@ export class AudioEngine {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
       osc.connect(g).connect(this.ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.30);
+      osc.stop(t + 0.3);
     });
   }
 
@@ -812,7 +813,7 @@ export class AudioEngine {
 
     outGain.gain.setValueAtTime(0.001, now);
     outGain.gain.linearRampToValueAtTime(0.1, now + 0.06);
-    outGain.gain.exponentialRampToValueAtTime(0.001, now + 0.50);
+    outGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
 
     carrier.connect(outGain).connect(this.ctx.destination);
     carrier.start(now);

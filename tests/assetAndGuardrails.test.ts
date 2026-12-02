@@ -1,0 +1,231 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ALL_SPECIES_IDS, getSpeciesConfig } from '../src/core/species.ts';
+
+const REPO_ROOT = resolve(import.meta.dirname, '..');
+const PUBLIC_DIR = join(REPO_ROOT, 'public');
+
+interface GltfAccessor {
+  count: number;
+}
+
+interface GltfPrimitive {
+  mode?: number;
+  indices?: number;
+  attributes?: Record<string, number>;
+}
+
+interface GltfMesh {
+  primitives?: GltfPrimitive[];
+}
+
+interface GltfJson {
+  nodes?: Array<{ name?: string }>;
+  skins?: Array<{ joints?: number[] }>;
+  meshes?: GltfMesh[];
+  accessors?: GltfAccessor[];
+  animations?: Array<{ name?: string }>;
+}
+
+interface ParsedGlb {
+  version: number;
+  byteLength: number;
+  json: GltfJson;
+  triangleCount: number;
+  boneCount: number;
+  nodeNames: Set<string>;
+  clipNames: Set<string>;
+}
+
+const GLB_MAGIC = 0x46546c67; // "glTF"
+const CHUNK_JSON = 0x4e4f534a; // "JSON"
+
+function parseGlb(filePath: string): ParsedGlb {
+  const buf = readFileSync(filePath);
+  expect(buf.byteLength).toBeGreaterThanOrEqual(20);
+
+  const magic = buf.readUInt32LE(0);
+  const version = buf.readUInt32LE(4);
+  const byteLength = buf.readUInt32LE(8);
+  expect(magic).toBe(GLB_MAGIC);
+  expect(version).toBe(2);
+
+  const chunk0Length = buf.readUInt32LE(12);
+  const chunk0Type = buf.readUInt32LE(16);
+  expect(chunk0Type).toBe(CHUNK_JSON);
+
+  const jsonText = buf.subarray(20, 20 + chunk0Length).toString('utf8');
+  const json = JSON.parse(jsonText) as GltfJson;
+
+  const accessors = json.accessors ?? [];
+  let triangleCount = 0;
+  for (const mesh of json.meshes ?? []) {
+    for (const prim of mesh.primitives ?? []) {
+      const mode = prim.mode ?? 4; // 4 = TRIANGLES
+      const count =
+        prim.indices !== undefined
+          ? (accessors[prim.indices]?.count ?? 0)
+          : prim.attributes?.POSITION !== undefined
+            ? (accessors[prim.attributes.POSITION]?.count ?? 0)
+            : 0;
+      if (mode === 4) {
+        triangleCount += Math.floor(count / 3);
+      } else if ((mode === 5 || mode === 6) && count >= 3) {
+        triangleCount += count - 2;
+      }
+    }
+  }
+
+  const boneCount = (json.skins ?? []).reduce((max, skin) => Math.max(max, skin.joints?.length ?? 0), 0);
+  const nodeNames = new Set((json.nodes ?? []).map((n) => n.name).filter((n): n is string => Boolean(n)));
+  const clipNames = new Set(
+    (json.animations ?? []).map((a) => a.name).filter((n): n is string => Boolean(n)),
+  );
+
+  return { version, byteLength, json, triangleCount, boneCount, nodeNames, clipNames };
+}
+
+function stripJsComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+}
+
+const STANDARD_21_CLIPS = [
+  'idle',
+  'walk',
+  'run',
+  'happy_hop',
+  'hatch_pop',
+  'pet_purr',
+  'tickle_squirm',
+  'eat_chomp',
+  'sneeze_puff',
+  'stalk_crouch',
+  'pounce',
+  'sleep_loop',
+  'jump_up',
+  'jump_down',
+  'trick_rawr',
+  'trick_spin',
+  'trick_highfive',
+  'curious_tilt',
+  'yawn_stretch',
+  'happy_dance',
+  'shy_peek',
+] as const;
+
+const FLYING_5_CLIPS = ['fly_flap', 'fly_glide', 'takeoff', 'land', 'hand_perch'] as const;
+
+const MANDATORY_DINO_NODES = [
+  'head',
+  'neck',
+  'jaw',
+  'spine',
+  'foot_L',
+  'foot_R',
+  'socket_mouth',
+  'socket_hat',
+  'socket_neck',
+] as const;
+
+const MANDATORY_FLYER_NODES = ['wing_upper_L', 'wing_upper_R', 'wing_forearm_L', 'wing_forearm_R'] as const;
+
+describe('3D .glb Asset Pipeline Contracts', () => {
+  for (const speciesId of ALL_SPECIES_IDS) {
+    const config = getSpeciesConfig(speciesId);
+
+    it(`${speciesId} satisfies Quest 3 poly/bone budgets, sockets, and NLA clip contracts`, () => {
+      const modelFile = join(PUBLIC_DIR, config.modelPath);
+      expect(existsSync(modelFile), `Missing model file: ${modelFile}`).toBe(true);
+
+      const glb = parseGlb(modelFile);
+
+      // Performance budgets from AGENTS.md / docs/ASSET_PIPELINE.md
+      expect(glb.triangleCount).toBeGreaterThan(0);
+      expect(glb.triangleCount).toBeLessThanOrEqual(20_000);
+      expect(glb.boneCount).toBeGreaterThan(0);
+      expect(glb.boneCount).toBeLessThanOrEqual(32);
+
+      // Required runtime bones and wearable/carry sockets
+      const requiredNodes =
+        config.locomotionMode === 'flying'
+          ? [...MANDATORY_DINO_NODES, ...MANDATORY_FLYER_NODES]
+          : [...MANDATORY_DINO_NODES];
+      for (const nodeName of requiredNodes) {
+        expect(glb.nodeNames.has(nodeName), `${speciesId} missing mandatory node "${nodeName}"`).toBe(true);
+      }
+
+      // Required NLA animation clips
+      const requiredClips =
+        config.locomotionMode === 'flying'
+          ? [...STANDARD_21_CLIPS, ...FLYING_5_CLIPS]
+          : [...STANDARD_21_CLIPS];
+      for (const clip of requiredClips) {
+        expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
+      }
+    });
+  }
+
+  it('toys.glb exports all 7 required interactive prop nodes', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toys.glb'));
+    const requiredToys = [
+      'toy_berry',
+      'toy_biscuit',
+      'toy_pepper',
+      'toy_fish',
+      'toy_amber',
+      'toy_ball',
+      'toy_firefly',
+    ];
+    for (const toy of requiredToys) {
+      expect(glb.nodeNames.has(toy), `toys.glb missing node "${toy}"`).toBe(true);
+    }
+  });
+
+  it('wearables.glb exports all 4 required socket wearable nodes', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/wearables.glb'));
+    const requiredWearables = [
+      'wearable_cozy_scarf',
+      'wearable_explorer_hat',
+      'wearable_bow_tie',
+      'wearable_golden_crown',
+    ];
+    for (const wearable of requiredWearables) {
+      expect(glb.nodeNames.has(wearable), `wearables.glb missing node "${wearable}"`).toBe(true);
+    }
+  });
+
+  it('egg_and_nest.glb is a valid lightweight glTF 2.0 binary', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/egg_and_nest.glb'));
+    expect(glb.triangleCount).toBeGreaterThan(0);
+    expect(glb.triangleCount).toBeLessThanOrEqual(10_000);
+  });
+});
+
+describe('Architecture & LEARNINGS.md Guardrails', () => {
+  it('src/core/ stays 100% pure TypeScript (zero Three.js or DOM/WebXR dependencies)', () => {
+    const coreDir = join(REPO_ROOT, 'src/core');
+    const files = readdirSync(coreDir).filter((f) => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(0);
+
+    for (const file of files) {
+      const code = stripJsComments(readFileSync(join(coreDir, file), 'utf8'));
+      expect(code, `src/core/${file} must not import three`).not.toMatch(/from\s+['"]three(?:\/|['"])/);
+      expect(code, `src/core/${file} must not reference browser DOM globals`).not.toMatch(
+        /\b(?:window|document|navigator|localStorage|sessionStorage)\b/,
+      );
+    }
+  });
+
+  it('src/xr/xrSession.ts never requests depth-sensing and keeps only local-floor required', () => {
+    const code = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/xrSession.ts'), 'utf8'));
+    // Guardrail from docs/LEARNINGS.md: Three.js r170 WebXRManager crashes on cpu-optimized depth-sensing
+    expect(code).not.toContain('depth-sensing');
+    // Guardrail from docs/LEARNINGS.md: only 'local-floor' in requiredFeatures
+    const requiredMatches = [...code.matchAll(/requiredFeatures\s*:\s*\[([^\]]*)\]/g)];
+    expect(requiredMatches.length).toBeGreaterThan(0);
+    for (const match of requiredMatches) {
+      expect(match[1].trim()).toBe("'local-floor'");
+    }
+  });
+});

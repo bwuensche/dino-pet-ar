@@ -33,16 +33,28 @@ export const TRICK_CATALOG: readonly TrickMeta[] = [
   { id: 'yawn_stretch', label: 'Yawn Stretch', unlockLevel: 1, durationSec: 1.92 },
   { id: 'shy_peek', label: 'Peek-a-Boo', unlockLevel: 1, durationSec: 1.58 },
   { id: 'trick_rawr', label: 'Tiny Rawr', unlockLevel: 2, durationSec: 1.35 },
-  { id: 'happy_dance', label: 'Happy Dance', unlockLevel: 2, durationSec: 1.50 },
+  { id: 'happy_dance', label: 'Happy Dance', unlockLevel: 2, durationSec: 1.5 },
   { id: 'trick_spin', label: 'Happy Spin', unlockLevel: 3, durationSec: 1.12 },
-  { id: 'trick_highfive', label: 'High-Five', unlockLevel: 4, durationSec: 1.20 },
+  { id: 'trick_highfive', label: 'High-Five', unlockLevel: 4, durationSec: 1.2 },
 ] as const;
 
 export const WEARABLE_CATALOG: readonly WearableMeta[] = [
   { id: 'cozy_scarf', label: 'Cozy Scarf', slot: 'neck', unlockLevel: 2, nodeName: 'wearable_cozy_scarf' },
-  { id: 'explorer_hat', label: 'Explorer Hat', slot: 'hat', unlockLevel: 3, nodeName: 'wearable_explorer_hat' },
+  {
+    id: 'explorer_hat',
+    label: 'Explorer Hat',
+    slot: 'hat',
+    unlockLevel: 3,
+    nodeName: 'wearable_explorer_hat',
+  },
   { id: 'bow_tie', label: 'Bow Tie', slot: 'neck', unlockLevel: 4, nodeName: 'wearable_bow_tie' },
-  { id: 'golden_crown', label: 'Golden Crown', slot: 'hat', unlockLevel: 5, nodeName: 'wearable_golden_crown' },
+  {
+    id: 'golden_crown',
+    label: 'Golden Crown',
+    slot: 'hat',
+    unlockLevel: 5,
+    nodeName: 'wearable_golden_crown',
+  },
 ] as const;
 
 export interface MoodScores {
@@ -262,7 +274,7 @@ export function syncUnlocksForLevel(profile: PetProfile): void {
  * instead lifts bondXp to at least the floor of the saved Bond Level!
  */
 export function migrateProfileForBondThresholds(profile: PetProfile): void {
-  const rawLevel = Number(profile.bondLevel);
+  const rawLevel: number = profile.bondLevel;
   const clampedLevel: BondLevel =
     rawLevel >= 5 ? 5 : rawLevel >= 4 ? 4 : rawLevel >= 3 ? 3 : rawLevel >= 2 ? 2 : 1;
   const floorXp = BOND_XP_THRESHOLDS[clampedLevel];
@@ -376,9 +388,7 @@ export function cycleUnlockedWearable(profile: PetProfile): WearableId | null {
   }
   presets.push({ hat: null, neck: null, primary: null });
 
-  const idx = presets.findIndex(
-    (p) => p.hat === profile.equippedHat && p.neck === profile.equippedNeck,
-  );
+  const idx = presets.findIndex((p) => p.hat === profile.equippedHat && p.neck === profile.equippedNeck);
   const next = presets[(idx + 1) % presets.length];
   profile.equippedHat = next.hat;
   profile.equippedNeck = next.neck;
@@ -417,7 +427,12 @@ function clamp01(v: number): number {
  * Gentle, cozy, non-punishing mood drift during live play.
  * Never punishes or makes the dino sad; simply creates charming natural rhythms!
  */
-export function stepCozyMoods(moods: MoodScores, dt: number, isSleeping: boolean, isActivePlay: boolean): void {
+export function stepCozyMoods(
+  moods: MoodScores,
+  dt: number,
+  isSleeping: boolean,
+  isActivePlay: boolean,
+): void {
   if (isSleeping) {
     moods.sleepiness = clamp01(moods.sleepiness - dt * 0.08);
     moods.playfulness = clamp01(moods.playfulness + dt * 0.03);

@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import {
-  computeDeviceOrientationQuaternion,
-  computeYawAlignmentOffset,
-} from '../core/cameraArMath.ts';
+import { computeDeviceOrientationQuaternion, computeYawAlignmentOffset } from '../core/cameraArMath.ts';
 
 interface DeviceOrientationEventWithPermission {
   requestPermission?: () => Promise<'granted' | 'denied'>;

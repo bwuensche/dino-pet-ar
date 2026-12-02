@@ -344,7 +344,11 @@ export class DinoActor {
       this.sockets.mouth.getWorldPosition(out);
       return out;
     }
-    return out.set(this.root.position.x, this.root.position.y + 0.28 * this.root.scale.y, this.root.position.z);
+    return out.set(
+      this.root.position.x,
+      this.root.position.y + 0.28 * this.root.scale.y,
+      this.root.position.z,
+    );
   }
 
   public getHeadWorldPosition(out: THREE.Vector3): THREE.Vector3 {
@@ -352,7 +356,11 @@ export class DinoActor {
       this.headBone.getWorldPosition(out);
       return out;
     }
-    return out.set(this.root.position.x, this.root.position.y + 0.32 * this.root.scale.y, this.root.position.z);
+    return out.set(
+      this.root.position.x,
+      this.root.position.y + 0.32 * this.root.scale.y,
+      this.root.position.z,
+    );
   }
 
   /** World-space midpoint directly beneath grasping hind talons (used for Pterodactyl amber-stone carrying!). */
@@ -364,7 +372,11 @@ export class DinoActor {
       out.y -= 0.025 * this.root.scale.y;
       return out;
     }
-    return out.set(this.root.position.x, this.root.position.y + 0.04 * this.root.scale.y, this.root.position.z);
+    return out.set(
+      this.root.position.x,
+      this.root.position.y + 0.04 * this.root.scale.y,
+      this.root.position.z,
+    );
   }
 
   public getForwardDirection(out: THREE.Vector3): THREE.Vector3 {
@@ -412,7 +424,7 @@ export class DinoActor {
     // 2. Chin rub zone
     if (this.jawBone) {
       this.jawBone.getWorldPosition(this.scratchZone);
-      if (worldPoint.distanceTo(this.scratchZone) < 0.10 * scale) {
+      if (worldPoint.distanceTo(this.scratchZone) < 0.1 * scale) {
         return 'chin';
       }
     }
@@ -740,7 +752,7 @@ export class DinoActor {
         this.headBone.quaternion.multiply(this.scratchLookQuat);
       }
       // Graceful wing-shoulder flare & preening stretch!
-      const flare = (isWing ? 0.48 : 0.30) * g + breath * 0.07 * g;
+      const flare = (isWing ? 0.48 : 0.3) * g + breath * 0.07 * g;
       if (this.wingUpperL) {
         this.scratchLookEuler.set(flare * 0.72, 0, -flare * 0.68, 'XYZ');
         this.scratchLookQuat.setFromEuler(this.scratchLookEuler);

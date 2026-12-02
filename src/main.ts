@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
-import { PetBrain, type HandPerchSide, type HandPerchStimulus, type TreatType } from './core/petBrain.ts';
+import { PetBrain, type HandPerchSide, type HandPerchStimulus } from './core/petBrain.ts';
 import {
   createInitialProfileForSpecies,
   cycleUnlockedWearable,
@@ -19,7 +19,6 @@ import {
   computeForwardFloorSpot,
   computeScreenPerchPose,
   isUpwardFlick,
-  type TabletThrowableKind,
 } from './core/tabletGestures.ts';
 import { applyTouchOrbitDelta } from './core/cameraArMath.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
@@ -162,7 +161,12 @@ async function bootstrap(): Promise<void> {
   const arLeftPerchRing = makeArPerchRing();
 
   // Desktop Preview Virtual Falconry Hands (Right + Left for Two-Hand Shuttling!)
-  const makeDesktopPerchHand = (name: string, x: number, y: number, z: number): { group: THREE.Group; halo: THREE.Mesh } => {
+  const makeDesktopPerchHand = (
+    name: string,
+    x: number,
+    y: number,
+    z: number,
+  ): { group: THREE.Group; halo: THREE.Mesh } => {
     const group = new THREE.Group();
     group.name = name;
     const gloveMat = new THREE.MeshStandardMaterial({ color: 0x6b4b32, roughness: 0.72, metalness: 0.05 });
@@ -189,8 +193,8 @@ async function bootstrap(): Promise<void> {
     scene.add(group);
     return { group, halo };
   };
-  const desktopRightHand = makeDesktopPerchHand('desktop_virtual_perch_hand_right', 0.38, 0.90, 0.48);
-  const desktopLeftHand = makeDesktopPerchHand('desktop_virtual_perch_hand_left', -0.42, 0.90, 0.48);
+  const desktopRightHand = makeDesktopPerchHand('desktop_virtual_perch_hand_right', 0.38, 0.9, 0.48);
+  const desktopLeftHand = makeDesktopPerchHand('desktop_virtual_perch_hand_left', -0.42, 0.9, 0.48);
 
   toys.onBallBounce = (intensity) => {
     audio.playBallBounce(intensity);
@@ -237,7 +241,9 @@ async function bootstrap(): Promise<void> {
     const snap = brain.getSnapshot(roomWorld.playArea);
     if (snap.state === 'EGG_IDLE') {
       const tapsDone = Math.round(snap.eggTapProgress * cfg.eggTapsToHatch);
-      overlay.setHint(`Tap the speckled ${cfg.shortName} egg to hatch it! (${tapsDone}/${cfg.eggTapsToHatch})`);
+      overlay.setHint(
+        `Tap the speckled ${cfg.shortName} egg to hatch it! (${tapsDone}/${cfg.eggTapsToHatch})`,
+      );
       overlay.setStateReadout(`${cfg.shortName} Egg (${tapsDone}/${cfg.eggTapsToHatch} taps)`);
       overlay.syncProfileUnlocks(brain.profile);
       return;
@@ -247,7 +253,10 @@ async function bootstrap(): Promise<void> {
       EGG_HATCHING: `Welcome, ${cfg.displayName}!`,
       PETTED: 'Purring happily! Keep stroking its head or chin!',
       TICKLED: 'Hehe! Tickling makes it wiggle happily!',
-      SEEK_TREAT: cfg.locomotionMode === 'flying' ? 'Ooh, a treat! Swooping right over!' : 'Ooh, a treat! Running right over!',
+      SEEK_TREAT:
+        cfg.locomotionMode === 'flying'
+          ? 'Ooh, a treat! Swooping right over!'
+          : 'Ooh, a treat! Running right over!',
       EATING: 'Chomp chomp! Delicious!',
       SNEEZING: 'Whoa—Spicy Volcano Pepper! Wait for it... ACHOO!',
       FETCH_CHASE: 'Chasing after the glowing fetch ball!',
@@ -258,11 +267,13 @@ async function bootstrap(): Promise<void> {
       HOP_UP: 'Boing! Hopping up onto the furniture!',
       HOP_DOWN: 'Hopping smoothly back down to the floor!',
       TAKEOFF: 'Spreading wings and launching into flight!',
-      FLY_PATROL: 'Soaring gracefully around your living room! Press H/L to offer a hand, T for Thermal, or 7 to toss a Fish!',
+      FLY_PATROL:
+        'Soaring gracefully around your living room! Press H/L to offer a hand, T for Thermal, or 7 to toss a Fish!',
       FLY_TO_TARGET: 'Flying smoothly over to land!',
       LANDING: 'Flaring wings for a soft touchdown!',
       APPROACH_HAND_PERCH: 'Spotted your outstretched hand! Swooping in to land!',
-      HAND_PERCHED: 'Perched on your hand! Offer your other hand (L/H) to shuttle across, stroke to pet, or flick/F to launch!',
+      HAND_PERCHED:
+        'Perched on your hand! Offer your other hand (L/H) to shuttle across, stroke to pet, or flick/F to launch!',
       AIR_FISH_INTERCEPT: 'Eyes locked on the fish!! Diving for a mid-air snatch!',
       THERMAL_SOAR: 'Catching the rising thermal updraft! Spreading wings wide to spiral skyward!',
       CLAP_RECALL: 'Answered your clap! Swooping right back to you — offer a hand to land!',
@@ -384,7 +395,10 @@ async function bootstrap(): Promise<void> {
       let spawnX = nestPos.x;
       let spawnZ = nestPos.z;
       const spawnY = roomWorld.playArea.floorY;
-      if ((isArActive || isCameraArActive) && Math.hypot(playerHeadWorld.x - nestPos.x, playerHeadWorld.z - nestPos.z) > 1.8) {
+      if (
+        (isArActive || isCameraArActive) &&
+        Math.hypot(playerHeadWorld.x - nestPos.x, playerHeadWorld.z - nestPos.z) > 1.8
+      ) {
         const cam = isArActive ? renderer.xr.getCamera() : camera;
         cam.getWorldDirection(scratchDir);
         const hLen = Math.hypot(scratchDir.x, scratchDir.z);
@@ -622,19 +636,19 @@ async function bootstrap(): Promise<void> {
     await renderer.xr.setSession(session);
     overlay.enterArMode();
 
-      if (tabletOverlayActive) {
-        tabletHud.setModeConfig({ showMoveNest: true, showRoomScan: true });
-        tabletHud.setActiveSpecies(roster.activeSpeciesId);
-        tabletHud.setActiveTool('hand');
-        tabletHud.setMuted(audio.isMuted());
-        tabletHud.setScreenPerchActive(false);
-        tabletHud.syncProfileUnlocks(brain.profile);
-        tabletHud.setPlacementMode(tabletPlacingNest, false);
-        tabletHud.show(true);
-        updateTabletHint();
-      } else {
-        tabletHud.show(false);
-      }
+    if (tabletOverlayActive) {
+      tabletHud.setModeConfig({ showMoveNest: true, showRoomScan: true });
+      tabletHud.setActiveSpecies(roster.activeSpeciesId);
+      tabletHud.setActiveTool('hand');
+      tabletHud.setMuted(audio.isMuted());
+      tabletHud.setScreenPerchActive(false);
+      tabletHud.syncProfileUnlocks(brain.profile);
+      tabletHud.setPlacementMode(tabletPlacingNest, false);
+      tabletHud.show(true);
+      updateTabletHint();
+    } else {
+      tabletHud.show(false);
+    }
 
     session.addEventListener('end', () => {
       if (activeXrSession === session) {
@@ -922,7 +936,7 @@ async function bootstrap(): Promise<void> {
       const xrCam = renderer.xr.getCamera() as THREE.ArrayCamera;
       const subCam =
         xrCam.cameras && xrCam.cameras.length > 0
-          ? (xrCam.cameras[0] as THREE.PerspectiveCamera)
+          ? xrCam.cameras[0]
           : (xrCam as unknown as THREE.PerspectiveCamera);
       subCam.projectionMatrixInverse.copy(subCam.projectionMatrix).invert();
       return subCam;
@@ -1477,7 +1491,7 @@ async function bootstrap(): Promise<void> {
     if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper') {
       if (floorHits.length > 0) {
         const pt = floorHits[0].point;
-        toys.spawnTreatOnFloor(tool as TreatType, pt.x, nestPos.y, pt.z);
+        toys.spawnTreatOnFloor(tool, pt.x, nestPos.y, pt.z);
         particles.burstSparkles(pt, tool === 'pepper' ? [0xff5722, 0xffd166] : [0xffe37d, 0x62d9cb], 8);
         updateHintForState();
       }
@@ -1859,13 +1873,11 @@ async function bootstrap(): Promise<void> {
       getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
       const landingApprox = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, nestPos.y, 2.6);
       roomWorld.ensureArPlaypenIncludes(landingApprox.x, landingApprox.z, brain.x, brain.z);
-      scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.28).addScaledVector(scratchCamUp, -0.12);
-      const launch = computeFlickLaunchVelocity(
-        tool as TabletThrowableKind,
-        scratchCamFwd,
-        scratchCamRight,
-        flickInput,
-      );
+      scratchPos
+        .copy(scratchCamPos)
+        .addScaledVector(scratchCamFwd, 0.28)
+        .addScaledVector(scratchCamUp, -0.12);
+      const launch = computeFlickLaunchVelocity(tool, scratchCamFwd, scratchCamRight, flickInput);
       scratchVel.set(launch.x, launch.y, launch.z);
 
       if (tool === 'ball') {
@@ -1876,7 +1888,7 @@ async function bootstrap(): Promise<void> {
         particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 12);
         audio.playTreasureGlint();
       } else {
-        toys.tossTreat(tool as TreatType, scratchPos, scratchVel);
+        toys.tossTreat(tool, scratchPos, scratchVel);
         particles.burstSparkles(
           scratchPos,
           tool === 'fish'
@@ -1902,7 +1914,10 @@ async function bootstrap(): Promise<void> {
 
     if (tool === 'fish') {
       getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-      scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.25).addScaledVector(scratchCamUp, -0.14);
+      scratchPos
+        .copy(scratchCamPos)
+        .addScaledVector(scratchCamFwd, 0.25)
+        .addScaledVector(scratchCamUp, -0.14);
       if (surfaceHits.length > 0) {
         scratchCarryPos.copy(surfaceHits[0].point);
         scratchCarryPos.y = Math.max(nestPos.y + 0.95, scratchCarryPos.y + 0.85);
@@ -1930,7 +1945,7 @@ async function bootstrap(): Promise<void> {
     if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper') {
       const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
       roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      toys.spawnTreatOnFloor(tool as TreatType, pt.x, nestPos.y, pt.z);
+      toys.spawnTreatOnFloor(tool, pt.x, nestPos.y, pt.z);
       particles.burstSparkles(pt, tool === 'pepper' ? [0xff5722, 0xffd166] : [0xffe37d, 0x62d9cb], 8);
       updateTabletHint();
       return;
@@ -2125,7 +2140,11 @@ async function bootstrap(): Promise<void> {
       if (nowMs - lastHandEggTapMs >= 420) {
         for (const h of [rightHand, leftHand]) {
           if (!h.tracked) continue;
-          const dist = Math.hypot(h.tipPos.x - nestPos.x, h.tipPos.y - (nestPos.y + 0.13), h.tipPos.z - nestPos.z);
+          const dist = Math.hypot(
+            h.tipPos.x - nestPos.x,
+            h.tipPos.y - (nestPos.y + 0.13),
+            h.tipPos.z - nestPos.z,
+          );
           if (dist < 0.17) {
             lastHandEggTapMs = nowMs;
             xrInput.pulseHaptics(h.side, 0.4, 45);
@@ -2334,7 +2353,7 @@ async function bootstrap(): Promise<void> {
       }
 
       // Direct physical pickup of a delivered Amber Gem (to re-toss!)
-      if (h.pinchJustStarted && toys.hitTestTreasurePoint(h.tipPos, 0.20)) {
+      if (h.pinchJustStarted && toys.hitTestTreasurePoint(h.tipPos, 0.2)) {
         audio.unlock();
         toys.getTreasurePosition(scratchPos);
         particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 10);
@@ -2433,7 +2452,10 @@ async function bootstrap(): Promise<void> {
             x: rightHand.perchPos.x,
             y: rightHand.perchPos.y,
             z: rightHand.perchPos.z,
-            facingYaw: Math.atan2(playerHeadWorld.x - rightHand.perchPos.x, playerHeadWorld.z - rightHand.perchPos.z),
+            facingYaw: Math.atan2(
+              playerHeadWorld.x - rightHand.perchPos.x,
+              playerHeadWorld.z - rightHand.perchPos.z,
+            ),
             handSpeed: rightHand.speed,
             handVelY: rightHand.velocity.y,
           }
@@ -2446,7 +2468,10 @@ async function bootstrap(): Promise<void> {
             x: leftHand.perchPos.x,
             y: leftHand.perchPos.y,
             z: leftHand.perchPos.z,
-            facingYaw: Math.atan2(playerHeadWorld.x - leftHand.perchPos.x, playerHeadWorld.z - leftHand.perchPos.z),
+            facingYaw: Math.atan2(
+              playerHeadWorld.x - leftHand.perchPos.x,
+              playerHeadWorld.z - leftHand.perchPos.z,
+            ),
             handSpeed: leftHand.speed,
             handVelY: leftHand.velocity.y,
           }
@@ -2455,11 +2480,15 @@ async function bootstrap(): Promise<void> {
       brain.setHandPerchOffers(leftStim, rightStim);
 
       // Show subtle golden-amber invite ring on offered palm(s) EXCEPT the hand already being perched on!
-      arRightPerchRing.visible = Boolean(rightStim && !(brain.perchedOnHand && brain.perchedHandSide === 'right'));
+      arRightPerchRing.visible = Boolean(
+        rightStim && !(brain.perchedOnHand && brain.perchedHandSide === 'right'),
+      );
       if (arRightPerchRing.visible && rightStim) {
         arRightPerchRing.position.set(rightStim.x, rightStim.y + 0.005, rightStim.z);
       }
-      arLeftPerchRing.visible = Boolean(leftStim && !(brain.perchedOnHand && brain.perchedHandSide === 'left'));
+      arLeftPerchRing.visible = Boolean(
+        leftStim && !(brain.perchedOnHand && brain.perchedHandSide === 'left'),
+      );
       if (arLeftPerchRing.visible && leftStim) {
         arLeftPerchRing.position.set(leftStim.x, leftStim.y + 0.005, leftStim.z);
       }
@@ -2470,7 +2499,13 @@ async function bootstrap(): Promise<void> {
     }
 
     // 7. Pinching toward floor, couch, high shelf, or vertical wall with empty hand beckons/roosts/wall-clings!
-    if (rightHand.tracked && rightHand.pinchJustStarted && !quickRing.isVisible() && !toys.isFireflyActive() && !brain.perchedOnHand) {
+    if (
+      rightHand.tracked &&
+      rightHand.pinchJustStarted &&
+      !quickRing.isVisible() &&
+      !toys.isFireflyActive() &&
+      !brain.perchedOnHand
+    ) {
       raycaster.set(rightHand.rayOrigin, rightHand.rayDir);
       const targets = brain.isFlyingSpecies()
         ? roomWorld.getAerialRaycastTargets()
@@ -2511,8 +2546,9 @@ async function bootstrap(): Promise<void> {
           // Read true XR framebuffer dimensions from EITHER baseLayer (XRWebGLLayer) OR sub-camera viewport (XRProjectionLayer)!
           const baseLayer = xrFrame.session.renderState.baseLayer;
           const xrCamArr = renderer.xr.getCamera() as THREE.ArrayCamera;
-          const subVp = (xrCamArr.cameras?.[0] as (THREE.PerspectiveCamera & { viewport?: THREE.Vector4 }) | undefined)
-            ?.viewport;
+          const subVp = (
+            xrCamArr.cameras?.[0] as (THREE.PerspectiveCamera & { viewport?: THREE.Vector4 }) | undefined
+          )?.viewport;
           const fbW =
             baseLayer && baseLayer.framebufferWidth > 0
               ? baseLayer.framebufferWidth
@@ -2545,9 +2581,7 @@ async function bootstrap(): Promise<void> {
             const winW = tabletHud.overlayRoot.clientWidth || window.innerWidth;
             const winH = tabletHud.overlayRoot.clientHeight || window.innerHeight;
             const mismatchNow =
-              Math.abs(winW - winH) > 60 &&
-              Math.abs(fbW - fbH) > 60 &&
-              (winW > winH) !== (fbW > fbH);
+              Math.abs(winW - winH) > 60 && Math.abs(fbW - fbH) > 60 && winW > winH !== fbW > fbH;
             if (mismatchNow !== xrOrientationMismatch) {
               xrOrientationMismatch = mismatchNow;
               updateTabletHint();
@@ -2880,7 +2914,9 @@ async function bootstrap(): Promise<void> {
       } else if (ev.type === 'welcome_back') {
         dinoActor.getHeadWorldPosition(scratchPos);
         particles.burstHearts(scratchPos, 10);
-        overlay.setHint(`Welcome back! Your ${getSpeciesConfig(brain.profile.speciesId).displayName} missed you!`);
+        overlay.setHint(
+          `Welcome back! Your ${getSpeciesConfig(brain.profile.speciesId).displayName} missed you!`,
+        );
       } else if (ev.type === 'sleep_zzz') {
         dinoActor.getHeadWorldPosition(scratchPos);
         scratchPos.y += 0.05;

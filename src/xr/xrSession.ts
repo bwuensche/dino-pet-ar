@@ -57,7 +57,7 @@ export async function probeXrCapabilities(): Promise<XrCapabilityReport> {
   const cameraArSupported =
     isSecureContext &&
     typeof navigator !== 'undefined' &&
-    Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+    typeof navigator.mediaDevices?.getUserMedia === 'function';
 
   if (!isSecureContext) {
     return {
@@ -131,13 +131,7 @@ export async function requestArSession(domOverlayRoot?: HTMLElement): Promise<XR
 
   // Per docs/LEARNINGS.md: ONLY 'local-floor' in requiredFeatures so denied spatial
   // permissions never hard-crash the AR session on Quest 3 OR Android ARCore tablets.
-  const baseOptional = [
-    'hand-tracking',
-    'hit-test',
-    'plane-detection',
-    'mesh-detection',
-    'anchors',
-  ];
+  const baseOptional = ['hand-tracking', 'hit-test', 'plane-detection', 'mesh-detection', 'anchors'];
 
   if (domOverlayRoot) {
     // Note: Do NOT request 'depth-sensing' with Three.js r170 — WebXRManager unconditionally

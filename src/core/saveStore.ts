@@ -69,7 +69,7 @@ export function loadPetRoster(storage: StorageLike | null): PetRosterSave {
         const saved = parsed.roster.profiles?.[sid];
         const merged: PetProfile = {
           ...createInitialProfileForSpecies(sid),
-          ...(saved ?? {}),
+          ...saved,
           speciesId: sid,
         };
         migrateProfileForBondThresholds(merged);
@@ -79,7 +79,9 @@ export function loadPetRoster(storage: StorageLike | null): PetRosterSave {
     }
 
     if (parsed.schemaVersion === 1 && parsed.profile) {
-      const sid: SpeciesId = isValidSpeciesId(parsed.profile.speciesId) ? parsed.profile.speciesId : 'rex_baby';
+      const sid: SpeciesId = isValidSpeciesId(parsed.profile.speciesId)
+        ? parsed.profile.speciesId
+        : 'rex_baby';
       const migrated = createInitialRoster(sid);
       const merged: PetProfile = {
         ...createInitialProfileForSpecies(sid),

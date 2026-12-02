@@ -35,6 +35,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Lint TypeScript (Oxlint type-aware)
+        run: pnpm run lint
+
+      - name: Check formatting (oxfmt)
+        run: pnpm run format:check
+
       - name: Run unit tests
         run: pnpm test
 

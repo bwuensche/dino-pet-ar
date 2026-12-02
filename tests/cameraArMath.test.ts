@@ -12,7 +12,8 @@ describe('Platform detection (iPhone / iPad / Android / Quest 3 / Desktop)', () 
   it('detects iPhone and classic iPad user agents', () => {
     expect(
       isAppleMobilePlatform({
-        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
         platform: 'iPhone',
         maxTouchPoints: 5,
       }),
@@ -30,7 +31,8 @@ describe('Platform detection (iPhone / iPad / Android / Quest 3 / Desktop)', () 
   it('detects iPadOS desktop-class Safari via Macintosh UA + multi-touch points', () => {
     expect(
       isAppleMobilePlatform({
-        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
         platform: 'MacIntel',
         maxTouchPoints: 5,
       }),
@@ -39,7 +41,8 @@ describe('Platform detection (iPhone / iPad / Android / Quest 3 / Desktop)', () 
     // Real macOS desktop Safari/Chrome has 0 touch points
     expect(
       isAppleMobilePlatform({
-        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
         platform: 'MacIntel',
         maxTouchPoints: 0,
       }),
@@ -48,7 +51,8 @@ describe('Platform detection (iPhone / iPad / Android / Quest 3 / Desktop)', () 
 
   it('excludes Meta Quest 3 and Android from Apple mobile detection while preserving handheld detection', () => {
     const quest = {
-      userAgent: 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/35.0 Chrome/128.0 Safari/537.36',
+      userAgent:
+        'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/35.0 Chrome/128.0 Safari/537.36',
       platform: 'Linux armv8l',
       maxTouchPoints: 0,
       coarsePointer: true,
@@ -57,7 +61,8 @@ describe('Platform detection (iPhone / iPad / Android / Quest 3 / Desktop)', () 
     expect(isHandheldTouchDevice(quest)).toBe(false);
 
     const android = {
-      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel Tablet) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36',
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 14; Pixel Tablet) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36',
       platform: 'Linux armv8l',
       maxTouchPoints: 10,
       coarsePointer: true,

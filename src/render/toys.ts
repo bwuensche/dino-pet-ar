@@ -331,7 +331,10 @@ export class ToyManager {
     const flightTime = 1.35;
     const vx = Math.max(-2.2, Math.min(2.2, (target.x - origin.x) / flightTime));
     const vz = Math.max(-2.2, Math.min(2.2, (target.z - origin.z) / flightTime));
-    const vy = Math.max(2.35, (target.y - origin.y - 0.5 * FISH_GRAVITY * flightTime * flightTime) / flightTime);
+    const vy = Math.max(
+      2.35,
+      (target.y - origin.y - 0.5 * FISH_GRAVITY * flightTime * flightTime) / flightTime,
+    );
     this.treatType = 'fish';
     this.treatActive = true;
     this.treatHeld = false;
@@ -425,7 +428,8 @@ export class ToyManager {
   // ---- #3 Floating Sky Hoops (Hand-Placed or 3-Ring Room Course!) ----
   public spawnHoop(x: number, y: number, z: number, facingYaw: number): number {
     // Pick an inactive slot, or recycle the oldest passed/active slot
-    let slot = this.skyHoops.find((s) => !s.active) ?? this.skyHoops.find((s) => s.passed) ?? this.skyHoops[0];
+    let slot =
+      this.skyHoops.find((s) => !s.active) ?? this.skyHoops.find((s) => s.passed) ?? this.skyHoops[0];
     slot.id = this.nextHoopId++;
     slot.active = true;
     slot.passed = false;
@@ -449,9 +453,9 @@ export class ToyManager {
   /** Spawns a scenic 3-hoop aerial course across the living room for chained flight combos! */
   public spawnHoopCourse(floorY: number): void {
     this.clearHoops();
-    this.spawnHoop(-0.92, floorY + 1.12, -0.30, 0.52);
+    this.spawnHoop(-0.92, floorY + 1.12, -0.3, 0.52);
     this.spawnHoop(0.02, floorY + 1.38, -0.78, 0.04);
-    this.spawnHoop(0.92, floorY + 1.10, -0.22, -0.58);
+    this.spawnHoop(0.92, floorY + 1.1, -0.22, -0.58);
   }
 
   public markHoopPassed(id: number): void {
@@ -582,7 +586,7 @@ export class ToyManager {
     return this.amberActive && !this.amberCarriedByTalons && !this.amberHeldByUser;
   }
 
-  public hitTestTreasurePoint(worldPoint: THREE.Vector3, radius = 0.20): boolean {
+  public hitTestTreasurePoint(worldPoint: THREE.Vector3, radius = 0.2): boolean {
     return this.isTreasureGrabbable() && worldPoint.distanceTo(this.amberPos) <= radius;
   }
 

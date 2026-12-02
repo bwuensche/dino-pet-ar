@@ -91,10 +91,11 @@ A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest
    pnpm run dev:http
    ```
    Open `http://localhost:5175` (or `http://localhost:5175/?tabletUi=1` to preview the Tablet Touch HUD) and click **Open Desktop Preview Room**.
-4. **Run unit tests (`38` Vitest tests) & production build:**
+4. **Run lint, formatting, unit + `.glb` contract tests (`53` Vitest tests) & production build:**
    ```bash
-   pnpm test && pnpm run build
+   pnpm run check
    ```
+   *(And `pnpm run lint:py` to lint `blender/scripts/*.py` with Ruff, or `pnpm run format` to auto-format with `oxfmt`.)*
 5. **Rebuild all Blender `.glb` assets headlessly:**
    ```bash
    pnpm run assets:all

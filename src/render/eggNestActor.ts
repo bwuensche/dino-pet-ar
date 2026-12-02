@@ -110,7 +110,11 @@ export class EggNestActor {
     const centerGeo = new THREE.SphereGeometry(0.007, 6, 5);
     const coralMat = new THREE.MeshStandardMaterial({ color: 0xff8a7a, roughness: 0.5 });
     const buttercupMat = new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.45 });
-    const centerMat = new THREE.MeshStandardMaterial({ color: 0xfff6d6, emissive: 0xffd166, emissiveIntensity: 0.3 });
+    const centerMat = new THREE.MeshStandardMaterial({
+      color: 0xfff6d6,
+      emissive: 0xffd166,
+      emissiveIntensity: 0.3,
+    });
     for (let i = 0; i < 5; i++) {
       const ang = (i / 5) * Math.PI * 2 + 0.45;
       const flower = new THREE.Group();

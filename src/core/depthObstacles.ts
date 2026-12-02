@@ -89,7 +89,7 @@ export class DepthObstacleMap {
     this.cellSize = options.cellSize ?? 0.16;
     this.minHitsToConfirm = options.minHitsToConfirm ?? 1;
     this.ttlSec = options.ttlSec ?? 45.0;
-    this.minBandHeight = options.minBandHeight ?? 0.10;
+    this.minBandHeight = options.minBandHeight ?? 0.1;
     this.maxBandHeight = options.maxBandHeight ?? 0.92;
     this.maxCells = options.maxCells ?? 640;
   }
@@ -242,10 +242,10 @@ export class DepthObstacleMap {
         const avgH = sumH / count;
         const w = maxX - minX;
         const d = maxZ - minZ;
-        if (w >= 0.30 && d >= 0.30 && w <= 3.8 && d <= 3.8) {
+        if (w >= 0.3 && d >= 0.3 && w <= 3.8 && d <= 3.8) {
           results.push({
             id: `scan_surface_${clusterIdx++}`,
-            label: avgH >= 0.50 ? 'bed' : 'couch',
+            label: avgH >= 0.5 ? 'bed' : 'couch',
             minX,
             maxX,
             minZ,

@@ -347,7 +347,13 @@ export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 
  * Advances a floor movement step safely without ever clipping through obstacles:
  * tries full step -> X-only slide -> Z-only slide -> stays put (or ejects cleanly if starting overlapped).
  */
-export function stepFloorSafe(area: RoomPlayArea, fromX: number, fromZ: number, toX: number, toZ: number): Vec2 {
+export function stepFloorSafe(
+  area: RoomPlayArea,
+  fromX: number,
+  fromZ: number,
+  toX: number,
+  toZ: number,
+): Vec2 {
   if (isPointWalkable(area, toX, toZ) && hasClearFloorLine(area, fromX, fromZ, toX, toZ)) {
     return { x: toX, z: toZ };
   }
@@ -436,7 +442,7 @@ export function findHighRoostAt(
   x: number,
   y: number,
   z: number,
-  pad = 0.10,
+  pad = 0.1,
 ): HighRoostSpot | null {
   for (const r of area.highRoosts) {
     if (
@@ -455,7 +461,7 @@ export function findHighRoostAt(
 export function clampToHighRoost(roost: HighRoostSpot, x: number, z: number): Vec2 {
   const halfW = (roost.maxX - roost.minX) * 0.5;
   const halfD = (roost.maxZ - roost.minZ) * 0.5;
-  const insetX = Math.min(0.10, halfW * 0.45);
+  const insetX = Math.min(0.1, halfW * 0.45);
   const insetZ = Math.min(0.06, halfD * 0.4);
   return {
     x: Math.max(roost.minX + insetX, Math.min(roost.maxX - insetX, x)),
@@ -543,7 +549,13 @@ export function sampleWanderPoint(
 /**
  * Checks whether a straight line segment on the floor stays completely clear of obstacles & BlockedGrid.
  */
-export function hasClearFloorLine(area: RoomPlayArea, x0: number, z0: number, x1: number, z1: number): boolean {
+export function hasClearFloorLine(
+  area: RoomPlayArea,
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+): boolean {
   const dist = Math.hypot(x1 - x0, z1 - z0);
   if (dist < 1e-4) return isPointWalkable(area, x1, z1);
   const steps = Math.max(2, Math.ceil(dist / 0.08));
@@ -633,10 +645,10 @@ export function findFloorPath(
     [-1, 0, 1],
     [0, 1, 1],
     [0, -1, 1],
-    [1, 1, 1.4142],
-    [1, -1, 1.4142],
-    [-1, 1, 1.4142],
-    [-1, -1, 1.4142],
+    [1, 1, Math.SQRT2],
+    [1, -1, Math.SQRT2],
+    [-1, 1, Math.SQRT2],
+    [-1, -1, Math.SQRT2],
   ];
 
   let found = false;

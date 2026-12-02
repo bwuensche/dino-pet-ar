@@ -1,0 +1,84 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": {
+    "typeAware": true
+  },
+  "plugins": ["typescript", "vitest", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "eqeqeq": "error",
+    "no-console": "off",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "allowDefaultCaseForExhaustiveSwitch": true,
+        "considerDefaultExhaustiveForUnions": true
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/core/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "window",
+            "message": "src/core/ must stay DOM-free (Godot 4 portability)."
+          },
+          {
+            "name": "document",
+            "message": "src/core/ must stay DOM-free (Godot 4 portability)."
+          },
+          {
+            "name": "navigator",
+            "message": "src/core/ must stay DOM-free (Godot 4 portability)."
+          },
+          {
+            "name": "localStorage",
+            "message": "Inject StorageLike instead of accessing localStorage directly in src/core/."
+          },
+          {
+            "name": "sessionStorage",
+            "message": "src/core/ must stay DOM-free (Godot 4 portability)."
+          },
+          {
+            "name": "requestAnimationFrame",
+            "message": "src/core/ must stay DOM-free (Godot 4 portability)."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["tests/**/*.ts"],
+      "rules": {
+        "typescript/no-non-null-assertion": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["dist", "node_modules", "blender", "public"]
+}

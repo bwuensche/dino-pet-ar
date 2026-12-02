@@ -91,7 +91,11 @@ export class ParticlePool {
     return { index, slot: this.slots[index] };
   }
 
-  public burstSparkles(origin: THREE.Vector3, hexColors: number[] = [0xffe37d, 0x62d9cb, 0xfdf8d4], count = 14): void {
+  public burstSparkles(
+    origin: THREE.Vector3,
+    hexColors: number[] = [0xffe37d, 0x62d9cb, 0xfdf8d4],
+    count = 14,
+  ): void {
     for (let i = 0; i < count; i++) {
       const { index, slot } = this.allocSlot();
       const angle = Math.random() * Math.PI * 2;
@@ -254,7 +258,8 @@ export class ParticlePool {
       s.pz += s.vz * dt;
 
       const t = s.age / s.life;
-      const envelope = s.style === 'smoke' ? Math.sin(t * Math.PI) * (0.6 + t * 0.9) : Math.sin((1 - t) * Math.PI * 0.5);
+      const envelope =
+        s.style === 'smoke' ? Math.sin(t * Math.PI) * (0.6 + t * 0.9) : Math.sin((1 - t) * Math.PI * 0.5);
       const scale = Math.max(0.001, s.size * envelope);
 
       this.dummy.position.set(s.px, s.py, s.pz);

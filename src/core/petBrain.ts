@@ -295,12 +295,12 @@ function normalizeAngle(rad: number): number {
 function isValidHandOffer(offer: HandPerchStimulus | null): offer is HandPerchStimulus {
   return Boolean(
     offer &&
-      Number.isFinite(offer.x) &&
-      Number.isFinite(offer.y) &&
-      Number.isFinite(offer.z) &&
-      Number.isFinite(offer.facingYaw) &&
-      Number.isFinite(offer.handSpeed) &&
-      Number.isFinite(offer.handVelY),
+    Number.isFinite(offer.x) &&
+    Number.isFinite(offer.y) &&
+    Number.isFinite(offer.z) &&
+    Number.isFinite(offer.facingYaw) &&
+    Number.isFinite(offer.handSpeed) &&
+    Number.isFinite(offer.handVelY),
   );
 }
 
@@ -730,14 +730,15 @@ export class PetBrain {
   public setThermalStimulus(thermal: ThermalStimulus | null): void {
     const valid = Boolean(
       thermal?.active &&
-        Number.isFinite(thermal.x) &&
-        Number.isFinite(thermal.z) &&
-        Number.isFinite(thermal.baseY) &&
-        Number.isFinite(thermal.topY) &&
-        Number.isFinite(thermal.radius),
+      Number.isFinite(thermal.x) &&
+      Number.isFinite(thermal.z) &&
+      Number.isFinite(thermal.baseY) &&
+      Number.isFinite(thermal.topY) &&
+      Number.isFinite(thermal.radius),
     );
     this.activeThermal = valid ? thermal : null;
-    if (!this.activeThermal || !this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump()) return;
+    if (!this.activeThermal || !this.isFlyingSpecies() || !this.isHatchedAndReady() || this.isMidJump())
+      return;
 
     if (
       this.state !== 'THERMAL_SOAR' &&
@@ -806,7 +807,7 @@ export class PetBrain {
     const clamped = clampToPlayArea(area, playerPos.x + dirX * 0.58, playerPos.z + dirZ * 0.58);
     const targetY = Math.min(
       area.floorY + 1.38,
-      Math.max(area.floorY + 0.92, (playerEyeY ?? area.floorY + 1.45) - 0.30),
+      Math.max(area.floorY + 0.92, (playerEyeY ?? area.floorY + 1.45) - 0.3),
     );
     this.clapRecallTarget = { x: clamped.x, y: targetY, z: clamped.z };
 
@@ -884,7 +885,9 @@ export class PetBrain {
       this.roostCycleIdx = (this.roostCycleIdx + 1) % area.highRoosts.length;
     }
 
-    const spot = desiredSpot ? clampToHighRoost(roost, desiredSpot.x, desiredSpot.z) : { x: roost.x, z: roost.z };
+    const spot = desiredSpot
+      ? clampToHighRoost(roost, desiredSpot.x, desiredSpot.z)
+      : { x: roost.x, z: roost.z };
     this.targetRoost = { ...roost, x: spot.x, z: spot.z };
     this.wantNap = false;
     this.boomerangPending = false;
@@ -1154,7 +1157,13 @@ export class PetBrain {
       this.waitingForHeldTreat = false;
       this.seekingAirTreat = false;
     }
-    if (treat && this.isHatchedAndReady() && !this.isMidJump() && this.state !== 'EATING' && this.state !== 'SNEEZING') {
+    if (
+      treat &&
+      this.isHatchedAndReady() &&
+      !this.isMidJump() &&
+      this.state !== 'EATING' &&
+      this.state !== 'SNEEZING'
+    ) {
       this.wantNap = false;
       if (this.carryingBall) {
         this.dropBallHere();
@@ -1186,7 +1195,11 @@ export class PetBrain {
         // Stay perched on player's hand while accepting treats held near its beak!
         return;
       }
-      if (this.state !== 'SEEK_TREAT' && this.state !== 'HOP_APPROACH' && this.state !== 'AIR_FISH_INTERCEPT') {
+      if (
+        this.state !== 'SEEK_TREAT' &&
+        this.state !== 'HOP_APPROACH' &&
+        this.state !== 'AIR_FISH_INTERCEPT'
+      ) {
         this.state = 'SEEK_TREAT';
         this.stateTimer = 0;
         this.waitingForHeldTreat = false;
@@ -1430,7 +1443,7 @@ export class PetBrain {
     this.wantNap = false;
 
     // Check if the user tapped on a High-Altitude Roost (wall shelf, sofa back, tall cabinet > 0.72m!)
-    if (this.isFlyingSpecies() && targetY !== undefined && targetY > area.floorY + 0.70) {
+    if (this.isFlyingSpecies() && targetY !== undefined && targetY > area.floorY + 0.7) {
       const highRoost = findHighRoostAt(area, targetX, targetY, targetZ, 0.16);
       if (highRoost) {
         this.commandHighRoost(area, highRoost.id, { x: targetX, z: targetZ });
@@ -1572,7 +1585,9 @@ export class PetBrain {
   }
 
   public isAwaitingHighFive(): boolean {
-    return this.state === 'TRICK' && this.activeTrick === 'trick_highfive' && !this.highFiveConnectedThisTrick;
+    return (
+      this.state === 'TRICK' && this.activeTrick === 'trick_highfive' && !this.highFiveConnectedThisTrick
+    );
   }
 
   public cycleAndPerformTrick(): TrickId | null {
@@ -1599,7 +1614,9 @@ export class PetBrain {
       case 'hungry':
         return category === 'feed';
       case 'playful':
-        return category === 'fetch' || category === 'firefly' || category === 'flight' || category === 'trick';
+        return (
+          category === 'fetch' || category === 'firefly' || category === 'flight' || category === 'trick'
+        );
       case 'affectionate':
         return category === 'pet';
       case 'curious':
@@ -1828,7 +1845,10 @@ export class PetBrain {
         const dur = 0.68;
         const u = Math.min(1, this.stateTimer / dur);
         const eased = 1 - Math.pow(1 - u, 2);
-        const targetLiftY = Math.min(area.floorY + cfg.cruiseMaxHeightM, Math.max(this.takeoffStartY + 0.42, area.floorY + 0.65));
+        const targetLiftY = Math.min(
+          area.floorY + cfg.cruiseMaxHeightM,
+          Math.max(this.takeoffStartY + 0.42, area.floorY + 0.65),
+        );
         this.y = this.takeoffStartY + (targetLiftY - this.takeoffStartY) * eased;
         this.pitch = -0.26 * (1 - u * 0.4);
         this.roll *= Math.exp(-dt * 8);
@@ -1896,7 +1916,7 @@ export class PetBrain {
               this.wallClingDuration = 5.5 + this.rng() * 2.5;
               this.state = 'FLY_TO_WALL';
               this.stateTimer = 0;
-            } else if (area.hopSurfaces.length > 0 && roll < 0.80) {
+            } else if (area.hopSurfaces.length > 0 && roll < 0.8) {
               const surf = area.hopSurfaces[Math.floor(this.rng() * area.hopSurfaces.length)];
               const pt = sampleHopSurfacePoint(surf, this.rng);
               this.flyTarget = { x: pt.x, y: surf.surfaceY, z: pt.z };
@@ -1983,7 +2003,7 @@ export class PetBrain {
         this.x = this.landStart.x + (this.landEnd.x - this.landStart.x) * eased;
         this.y = this.landStart.y + (this.landEnd.y - this.landStart.y) * eased;
         this.z = this.landStart.z + (this.landEnd.z - this.landStart.z) * eased;
-        this.pitch = 0.20 * (1 - u);
+        this.pitch = 0.2 * (1 - u);
         this.roll *= Math.exp(-dt * 10);
 
         if (this.landToHand && perch) {
@@ -2053,7 +2073,7 @@ export class PetBrain {
           x: treat.x + (treat.vx ?? 0) * leadTime,
           y: Math.max(
             area.floorY + 0.16,
-            treat.y + (treat.vy ?? 0) * leadTime - 0.5 * 4.0 * leadTime * leadTime - 0.10,
+            treat.y + (treat.vy ?? 0) * leadTime - 0.5 * 4.0 * leadTime * leadTime - 0.1,
           ),
           z: treat.z + (treat.vz ?? 0) * leadTime,
         };
@@ -2285,7 +2305,7 @@ export class PetBrain {
         };
         this.flyToward3D(area, grabPt, cfg.flightSpeedMps * 1.44, dt, false);
         const dist = Math.hypot(grabPt.x - this.x, grabPt.y - this.y, grabPt.z - this.z);
-        if (dist <= 0.30 || this.stateTimer > 6.5) {
+        if (dist <= 0.3 || this.stateTimer > 6.5) {
           this.carryingTreasure = true;
           this.state = 'TREASURE_RETURN';
           this.stateTimer = 0;
@@ -2346,11 +2366,7 @@ export class PetBrain {
         this.petHoldTimer -= dt;
         if (this.petHoldTimer <= 0) {
           this.activeGroomZone = null;
-          this.state = this.perchedOnHand
-            ? 'HAND_PERCHED'
-            : this.currentRoostId
-              ? 'HIGH_ROOSTED'
-              : 'IDLE';
+          this.state = this.perchedOnHand ? 'HAND_PERCHED' : this.currentRoostId ? 'HIGH_ROOSTED' : 'IDLE';
           this.stateTimer = 0;
           this.nextActionDelay = 2.0 + this.rng() * 1.6;
         }
@@ -2421,7 +2437,7 @@ export class PetBrain {
         };
         const arrived = this.flyToward3D(area, clingPt, cfg.flightSpeedMps * 1.22, dt, false, true);
         const dist = Math.hypot(clingPt.x - this.x, clingPt.y - this.y, clingPt.z - this.z);
-        if (arrived || dist <= 0.20 || this.stateTimer > 6.5) {
+        if (arrived || dist <= 0.2 || this.stateTimer > 6.5) {
           this.x = clingPt.x;
           this.y = clingPt.y;
           this.z = clingPt.z;
@@ -2488,7 +2504,7 @@ export class PetBrain {
         if (this.activeTreat && (!this.activeTreat.held || this.treatHoldGrace <= 0)) {
           const dist3 = Math.hypot(
             this.activeTreat.x - this.x,
-            this.activeTreat.y - (this.y + 0.20 * getPetScale(this.profile)),
+            this.activeTreat.y - (this.y + 0.2 * getPetScale(this.profile)),
             this.activeTreat.z - this.z,
           );
           if (dist3 <= 0.28) {
@@ -2511,7 +2527,12 @@ export class PetBrain {
           this.stateTimer = 0;
           break;
         }
-        const reached = this.followPath(area, this.isRunning ? cfg.runSpeedMps : cfg.walkSpeedMps * 1.1, dt, this.isRunning);
+        const reached = this.followPath(
+          area,
+          this.isRunning ? cfg.runSpeedMps : cfg.walkSpeedMps * 1.1,
+          dt,
+          this.isRunning,
+        );
         if (reached || this.stateTimer > 8.0) {
           const destSurf = getHopSurfaceById(area, this.pendingHopTarget.surfaceId);
           const dir: 'up' | 'down' = destSurf ? 'up' : 'down';
@@ -2523,7 +2544,7 @@ export class PetBrain {
       case 'HOP_UP':
       case 'HOP_DOWN': {
         const crouchLead = 0.14;
-        const landTail = 0.10;
+        const landTail = 0.1;
         const flightDur = Math.max(0.15, this.hopDuration - crouchLead - landTail);
         const u = Math.max(0, Math.min(1, (this.stateTimer - crouchLead) / flightDur));
 
@@ -2577,7 +2598,12 @@ export class PetBrain {
         }
 
         // Flying species can fly right up in 3D to snatch a treat held up in your hand!
-        if (this.isFlyingSpecies() && this.activeTreat.held && this.activeTreat.y > area.floorY + 0.45 && !this.perchedOnHand) {
+        if (
+          this.isFlyingSpecies() &&
+          this.activeTreat.held &&
+          this.activeTreat.y > area.floorY + 0.45 &&
+          !this.perchedOnHand
+        ) {
           this.seekingAirTreat = true;
           this.waitingForHeldTreat = false;
           const hoverTarget: WorldPoint3 = {
@@ -2591,7 +2617,7 @@ export class PetBrain {
             this.activeTreat.y - (this.y + 0.18 * getPetScale(this.profile)),
             this.activeTreat.z - this.z,
           );
-          if (dist3 <= 0.30 && this.treatHoldGrace <= 0) {
+          if (dist3 <= 0.3 && this.treatHoldGrace <= 0) {
             this.seekingAirTreat = false;
             this.eatingTreatType = this.activeTreat.type;
             this.activeTreat = null;
@@ -2620,13 +2646,14 @@ export class PetBrain {
         const horizDist = Math.hypot(safeTreat.x - this.x, safeTreat.z - this.z);
         const scale = getPetScale(this.profile);
         const mouthReachMaxY = this.y + 0.44 * scale;
-        const withinVerticalReach = this.activeTreat.y <= mouthReachMaxY && this.activeTreat.y >= this.y - 0.14;
+        const withinVerticalReach =
+          this.activeTreat.y <= mouthReachMaxY && this.activeTreat.y >= this.y - 0.14;
         const canEatHeld = !this.activeTreat.held || this.treatHoldGrace <= 0;
 
         this.faceToward(this.activeTreat.x, this.activeTreat.z, dt, cfg.turnSpeedRadPerSec * 1.3);
 
         // Require true 3D mouth proximity so a treat held up at chest height is NEVER eaten telekinetically!
-        const eatHorizDist = this.activeTreat.held ? 0.30 : 0.34;
+        const eatHorizDist = this.activeTreat.held ? 0.3 : 0.34;
         if (horizDist <= eatHorizDist && withinVerticalReach && canEatHeld) {
           this.waitingForHeldTreat = false;
           this.eatingTreatType = this.activeTreat.type;
@@ -2684,7 +2711,7 @@ export class PetBrain {
           this.sneezeInhaled = true;
           this.pendingEvents.push({ type: 'sneeze_inhale' });
         }
-        if (!this.sneezeBlasted && this.stateTimer >= 0.90) {
+        if (!this.sneezeBlasted && this.stateTimer >= 0.9) {
           this.sneezeBlasted = true;
           this.pendingEvents.push({ type: 'sneeze_blast' });
           const back = this.clampToCurrentSurface(
@@ -2750,7 +2777,11 @@ export class PetBrain {
         const toDinoX = this.x - playerPos.x;
         const toDinoZ = this.z - playerPos.z;
         const len = Math.max(0.01, Math.hypot(toDinoX, toDinoZ));
-        const goal = clampToPlayArea(area, playerPos.x + (toDinoX / len) * 0.65, playerPos.z + (toDinoZ / len) * 0.65);
+        const goal = clampToPlayArea(
+          area,
+          playerPos.x + (toDinoX / len) * 0.65,
+          playerPos.z + (toDinoZ / len) * 0.65,
+        );
         const dist = Math.hypot(goal.x - this.x, goal.z - this.z);
 
         if (dist <= 0.22 || this.stateTimer > 8.0) {
@@ -2829,7 +2860,8 @@ export class PetBrain {
           this.pounceTargetZ = lungeGoal.z;
           this.pounceCooldown = 1.6;
           // Firefly Pounce streak (10 -> 14 -> 18 -> 22)
-          this.fireflyStreakCount = this.fireflyStreakTimer > 0 ? Math.min(4, this.fireflyStreakCount + 1) : 1;
+          this.fireflyStreakCount =
+            this.fireflyStreakTimer > 0 ? Math.min(4, this.fireflyStreakCount + 1) : 1;
           this.fireflyStreakTimer = 10.0;
           const pounceXp = 10 + (this.fireflyStreakCount - 1) * 4;
           this.grantBond(pounceXp, 'firefly');
@@ -2924,7 +2956,7 @@ export class PetBrain {
               this.state = 'WANDER';
               this.stateTimer = 0;
             }
-          } else if (area.hopSurfaces.length > 0 && this.rng() < 0.20) {
+          } else if (area.hopSurfaces.length > 0 && this.rng() < 0.2) {
             // Playfully hop onto a couch or table autonomously!
             const pick = area.hopSurfaces[Math.floor(this.rng() * area.hopSurfaces.length)];
             this.hopToSurface(area, pick.id);
@@ -2937,7 +2969,12 @@ export class PetBrain {
             if (distToPlayer < 2.2 && bondLv === 1 && this.rng() < 0.16) {
               // Bond Lv 1 (Shy Hatchling): adorable shy peek when you're close!
               this.performTrick('shy_peek', false);
-            } else if (distToPlayer < 2.3 && bondLv >= 3 && this.moods.playfulness >= 0.58 && this.rng() < 0.22) {
+            } else if (
+              distToPlayer < 2.3 &&
+              bondLv >= 3 &&
+              this.moods.playfulness >= 0.58 &&
+              this.rng() < 0.22
+            ) {
               // Bond Lv 3+ (Playful Pal): invites play with an excited spin or happy dance!
               this.performTrick(this.rng() < 0.55 ? 'trick_spin' : 'happy_dance', false);
             } else if (distToPlayer < 2.2 && bondLv >= 2 && this.rng() < 0.18) {
@@ -3082,7 +3119,14 @@ export class PetBrain {
     return true;
   }
 
-  private moveToward(area: RoomPlayArea, tx: number, tz: number, maxSpeed: number, dt: number, fast: boolean): void {
+  private moveToward(
+    area: RoomPlayArea,
+    tx: number,
+    tz: number,
+    maxSpeed: number,
+    dt: number,
+    fast: boolean,
+  ): void {
     const cfg = getSpeciesConfig(this.profile.speciesId);
     const dx = tx - this.x;
     const dz = tz - this.z;
@@ -3166,7 +3210,7 @@ export class PetBrain {
         this.flyGlideMode = !this.flyGlideMode && dy <= 0.12;
         this.flyGlideTimer = this.flyGlideMode ? 1.1 + this.rng() * 1.1 : 1.5 + this.rng() * 1.4;
       }
-      if (dy > 0.20) {
+      if (dy > 0.2) {
         this.flyGlideMode = false;
       }
     } else {
@@ -3262,11 +3306,17 @@ export class PetBrain {
   public getSnapshot(area?: RoomPlayArea): BrainSnapshot {
     const cfg = getSpeciesConfig(this.profile.speciesId);
     let lookAtWorldPoint: WorldPoint3 | null = null;
-    if ((this.state === 'SEEK_TREAT' || this.state === 'EATING' || this.state === 'AIR_FISH_INTERCEPT') && this.activeTreat) {
+    if (
+      (this.state === 'SEEK_TREAT' || this.state === 'EATING' || this.state === 'AIR_FISH_INTERCEPT') &&
+      this.activeTreat
+    ) {
       lookAtWorldPoint = { x: this.activeTreat.x, y: this.activeTreat.y, z: this.activeTreat.z };
     } else if (this.state === 'FETCH_CHASE' && this.activeBall?.active) {
       lookAtWorldPoint = { x: this.activeBall.x, y: this.activeBall.y, z: this.activeBall.z };
-    } else if ((this.state === 'FIREFLY_STALK' || this.state === 'FIREFLY_POUNCE') && this.activeFirefly?.active) {
+    } else if (
+      (this.state === 'FIREFLY_STALK' || this.state === 'FIREFLY_POUNCE') &&
+      this.activeFirefly?.active
+    ) {
       lookAtWorldPoint = { x: this.activeFirefly.x, y: this.activeFirefly.y, z: this.activeFirefly.z };
     } else if (this.state === 'TREASURE_SWOOP' && this.activeTreasure?.active) {
       lookAtWorldPoint = { x: this.activeTreasure.x, y: this.activeTreasure.y, z: this.activeTreasure.z };
@@ -3311,7 +3361,7 @@ export class PetBrain {
       isFlying: this.isFlyingState() || this.seekingAirTreat,
       isHandPerched: this.perchedOnHand,
       perchedHandSide: this.perchedHandSide,
-      roostLabel: activeRoost?.label ?? (isWallClinging ? this.activeWallCling?.label ?? 'wall' : null),
+      roostLabel: activeRoost?.label ?? (isWallClinging ? (this.activeWallCling?.label ?? 'wall') : null),
       isWallClinging,
       wallNormalX: isWallClinging ? this.activeWallCling!.nx : 0,
       wallNormalZ: isWallClinging ? this.activeWallCling!.nz : 0,

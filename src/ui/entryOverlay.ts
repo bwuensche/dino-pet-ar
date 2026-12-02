@@ -272,30 +272,32 @@ export class EntryOverlay {
       btn.addEventListener('click', () => callbacks.onToggleWearable(wearableId));
     }
 
-    this.arBtn.addEventListener('click', async () => {
-      if (this.primaryAction === 'touch_room') {
-        callbacks.onEnterTouchRoom();
-        return;
-      }
-      if (this.primaryAction === 'camera_ar') {
+    this.arBtn.addEventListener('click', () => {
+      void (async () => {
+        if (this.primaryAction === 'touch_room') {
+          callbacks.onEnterTouchRoom();
+          return;
+        }
+        if (this.primaryAction === 'camera_ar') {
+          this.arBtn.disabled = true;
+          this.statusLine.textContent = 'Starting Camera AR… (allow camera & motion access)';
+          try {
+            await callbacks.onEnterCameraAr();
+          } catch (err) {
+            this.statusLine.textContent = `Camera AR unavailable (${err instanceof Error ? err.message : String(err)}) — tap Play in 3D Living Room!`;
+            this.arBtn.disabled = false;
+          }
+          return;
+        }
         this.arBtn.disabled = true;
-        this.statusLine.textContent = 'Starting Camera AR… (allow camera & motion access)';
+        this.statusLine.textContent = 'Starting Living Room AR…';
         try {
-          await callbacks.onEnterCameraAr();
+          await callbacks.onEnterAr();
         } catch (err) {
-          this.statusLine.textContent = `Camera AR unavailable (${err instanceof Error ? err.message : String(err)}) — tap Play in 3D Living Room!`;
+          this.statusLine.textContent = `Could not start AR: ${err instanceof Error ? err.message : String(err)}`;
           this.arBtn.disabled = false;
         }
-        return;
-      }
-      this.arBtn.disabled = true;
-      this.statusLine.textContent = 'Starting Living Room AR…';
-      try {
-        await callbacks.onEnterAr();
-      } catch (err) {
-        this.statusLine.textContent = `Could not start AR: ${err instanceof Error ? err.message : String(err)}`;
-        this.arBtn.disabled = false;
-      }
+      })();
     });
 
     this.secondaryBtn.addEventListener('click', () => {
@@ -443,7 +445,8 @@ export class EntryOverlay {
         biscuit: 'Click anywhere on the floor to toss a crunchy Dino-Biscuit!',
         pepper: 'Click anywhere on the floor to toss a Spicy Volcano Pepper (watch out for the sneeze!)',
         fish: 'Click anywhere in the room to toss a shimmering Fish high into the air for a mid-air swoop catch!',
-        amber: 'Click anywhere in the room to toss a glinting Amber Gem — watch it swoop with talons and gift it back!',
+        amber:
+          'Click anywhere in the room to toss a glinting Amber Gem — watch it swoop with talons and gift it back!',
         ball: 'Click anywhere in the room to throw the room-bouncing Fetch Ball!',
         firefly: 'Move your mouse across the floor to guide the glowing Firefly — watch your dino chase it!',
       };

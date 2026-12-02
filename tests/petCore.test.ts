@@ -400,7 +400,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     for (let x = -0.6; x <= 0.6; x += 0.08) {
       pts.push(x, 0.0);
     }
-    area.blockedGrid = buildBlockedGridFromPoints(area, pts, 0.12, 0.20);
+    area.blockedGrid = buildBlockedGridFromPoints(area, pts, 0.12, 0.2);
     expect(area.blockedGrid).not.toBeNull();
     expect(isPointWalkable(area, 0, 0)).toBe(false);
 
@@ -416,7 +416,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
       fullWall.push(x, 0.0);
     }
     const walledArea = createDefaultPlaypen(0, 0, 0, 2.0);
-    walledArea.blockedGrid = buildBlockedGridFromPoints(walledArea, fullWall, 0.12, 0.20);
+    walledArea.blockedGrid = buildBlockedGridFromPoints(walledArea, fullWall, 0.12, 0.2);
     const blockedPath = findFloorPath(walledArea, 0, 1.0, 0, -1.0);
     for (const wp of blockedPath) {
       expect(wp.z).toBeGreaterThan(0.05);
@@ -433,7 +433,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
 
     // After a few steps, Quest room mesh reveals a center table/chair right ahead at z = 0
     for (let i = 0; i < 5; i++) brain.update(0.05, dynArea, { x: 0, z: 1.5 });
-    dynArea.blockedGrid = buildBlockedGridFromPoints(dynArea, pts, 0.12, 0.20);
+    dynArea.blockedGrid = buildBlockedGridFromPoints(dynArea, pts, 0.12, 0.2);
 
     for (let i = 0; i < 160; i++) {
       brain.update(0.05, dynArea, { x: 0, z: 1.5 });
@@ -675,8 +675,26 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(sawClapRecall).toBe(true);
 
     // 2. Offer Right Hand -> swoops straight out of CLAP_RECALL and perches on Right Hand!
-    const rightOffer = { side: 'right' as const, offered: true, x: 0.38, y: 0.92, z: 0.5, facingYaw: 0, handSpeed: 0, handVelY: 0 };
-    const leftOffer = { side: 'left' as const, offered: true, x: -0.42, y: 0.92, z: 0.5, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+    const rightOffer = {
+      side: 'right' as const,
+      offered: true,
+      x: 0.38,
+      y: 0.92,
+      z: 0.5,
+      facingYaw: 0,
+      handSpeed: 0,
+      handVelY: 0,
+    };
+    const leftOffer = {
+      side: 'left' as const,
+      offered: true,
+      x: -0.42,
+      y: 0.92,
+      z: 0.5,
+      facingYaw: 0,
+      handSpeed: 0,
+      handVelY: 0,
+    };
 
     for (let i = 0; i < 120; i++) {
       brain.setHandPerchOffers(null, rightOffer);
@@ -764,7 +782,16 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     brain.drainEvents();
 
     let amber = { active: true, carriedByTalons: false, heldByUser: false, x: 0.85, y: 0.05, z: -0.65 };
-    const rightOffer = { side: 'right' as const, offered: true, x: 0.35, y: 0.95, z: 0.48, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+    const rightOffer = {
+      side: 'right' as const,
+      offered: true,
+      x: 0.35,
+      y: 0.95,
+      z: 0.48,
+      facingYaw: 0,
+      handSpeed: 0,
+      handVelY: 0,
+    };
 
     let pickedUp = false;
     let deliveredToHand = false;
@@ -802,7 +829,16 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
     brain.drainEvents();
 
-    const rightOffer = { side: 'right' as const, offered: true, x: 0.35, y: 0.95, z: 0.48, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+    const rightOffer = {
+      side: 'right' as const,
+      offered: true,
+      x: 0.35,
+      y: 0.95,
+      z: 0.48,
+      facingYaw: 0,
+      handSpeed: 0,
+      handVelY: 0,
+    };
     for (let i = 0; i < 120; i++) {
       brain.setHandPerchOffers(null, rightOffer);
       brain.update(0.05, area, { x: 0, z: 1.5 });
@@ -840,12 +876,12 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
       id: 'wall_shelf',
       label: 'wall shelf',
       x: 0.0,
-      y: 1.50,
+      y: 1.5,
       z: -2.01,
       minX: -0.64,
       maxX: 0.64,
       minZ: -2.14,
-      maxZ: -1.90,
+      maxZ: -1.9,
     });
     area.wallClings.push({
       id: 'window_frame',
@@ -873,7 +909,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     }
     expect(landedOnRoost).toBe(true);
     expect(brain.state).toBe('HIGH_ROOSTED');
-    expect(brain.y).toBeCloseTo(1.50, 2);
+    expect(brain.y).toBeCloseTo(1.5, 2);
     expect(brain.getSnapshot(area).roostLabel).toBe('wall shelf');
     expect(brain.getSnapshot(area).lookAtPlayer).toBe(true);
 
@@ -918,7 +954,16 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     brain.drainEvents();
 
     // 1. Land on hand, then feed a corrupted NaN XR hand pose (simulating transient Quest tracking glitch)
-    const goodHand = { side: 'right' as const, offered: true, x: 0.2, y: 1.0, z: 0.4, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+    const goodHand = {
+      side: 'right' as const,
+      offered: true,
+      x: 0.2,
+      y: 1.0,
+      z: 0.4,
+      facingYaw: 0,
+      handSpeed: 0,
+      handVelY: 0,
+    };
     for (let i = 0; i < 120; i++) {
       brain.setHandPerchOffers(null, goodHand);
       brain.update(0.05, area, { x: 0, z: 1.5 });
@@ -926,7 +971,12 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     }
     expect(brain.state).toBe('HAND_PERCHED');
 
-    brain.setHandPerchOffers(null, { ...goodHand, x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NaN });
+    brain.setHandPerchOffers(null, {
+      ...goodHand,
+      x: Number.NaN,
+      y: Number.POSITIVE_INFINITY,
+      z: Number.NaN,
+    });
     brain.update(0.05, area, { x: 0, z: 1.5 });
 
     // 2. Also feed a corrupted NaN area (simulating empty Quest 3 XRMesh boundingBox: +Inf + -Inf = NaN)

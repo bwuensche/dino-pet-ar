@@ -27,7 +27,7 @@ export interface HandSnapshot {
 }
 
 const PINCH_START_DIST = 0.025; // Per docs/LEARNINGS.md hysteresis guardrail
-const PINCH_END_DIST = 0.040;
+const PINCH_END_DIST = 0.04;
 const VELOCITY_WINDOW = 5;
 
 class SideTracker {
@@ -109,9 +109,15 @@ class SideTracker {
     const tp = thumbPose.transform.position;
     const wp = wristPose.transform.position;
     if (
-      !Number.isFinite(ip.x) || !Number.isFinite(ip.y) || !Number.isFinite(ip.z) ||
-      !Number.isFinite(tp.x) || !Number.isFinite(tp.y) || !Number.isFinite(tp.z) ||
-      !Number.isFinite(wp.x) || !Number.isFinite(wp.y) || !Number.isFinite(wp.z)
+      !Number.isFinite(ip.x) ||
+      !Number.isFinite(ip.y) ||
+      !Number.isFinite(ip.z) ||
+      !Number.isFinite(tp.x) ||
+      !Number.isFinite(tp.y) ||
+      !Number.isFinite(tp.z) ||
+      !Number.isFinite(wp.x) ||
+      !Number.isFinite(wp.y) ||
+      !Number.isFinite(wp.z)
     ) {
       return;
     }
@@ -202,13 +208,15 @@ class SideTracker {
       this.snapshot.palmPos.z,
     );
 
-    const steadyEnough = this.snapshot.perchOfferHeld ? this.snapshot.speed < 0.95 : this.snapshot.speed < 0.38;
+    const steadyEnough = this.snapshot.perchOfferHeld
+      ? this.snapshot.speed < 0.95
+      : this.snapshot.speed < 0.38;
     if (isFlatPerchPose && steadyEnough) {
       this.perchOfferTimer = Math.min(0.8, this.perchOfferTimer + dt);
     } else {
       this.perchOfferTimer = Math.max(0, this.perchOfferTimer - dt * 2.4);
     }
-    this.snapshot.perchOfferHeld = this.perchOfferTimer >= 0.30;
+    this.snapshot.perchOfferHeld = this.perchOfferTimer >= 0.3;
   }
 
   public updateFromController(
@@ -252,7 +260,8 @@ class SideTracker {
     this.pushVelocitySample(this.snapshot.tipPos, dt);
 
     // Touch Plus controller perch offer: hold right controller upright & steady (not triggering)!
-    const controllerUpright = !triggerPressed && !gripPressed && this.snapshot.palmNormal.y > 0.72 && this.snapshot.speed < 0.35;
+    const controllerUpright =
+      !triggerPressed && !gripPressed && this.snapshot.palmNormal.y > 0.72 && this.snapshot.speed < 0.35;
     if (controllerUpright) {
       this.perchOfferTimer = Math.min(0.8, this.perchOfferTimer + dt);
     } else {

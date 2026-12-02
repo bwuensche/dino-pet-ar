@@ -9,8 +9,13 @@
     "dev:http": "VITE_NO_SSL=1 vite --host --port 5175",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
+    "lint": "oxlint --deny-warnings src tests",
+    "lint:py": "ruff check blender/scripts",
+    "format": "oxfmt src tests",
+    "format:check": "oxfmt --check src tests",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check": "pnpm run lint && pnpm run format:check && pnpm test && pnpm run build",
     "assets:rex": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_rex_baby.py",
     "assets:ptero": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_ptero_mini.py",
     "assets:egg": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_egg_and_nest.py",
@@ -22,8 +27,12 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.6",
     "@types/three": "^0.170.0",
     "@vitejs/plugin-basic-ssl": "^2.0.0",
+    "oxfmt": "^0.79.0",
+    "oxlint": "^1.94.0",
+    "oxlint-tsgolint": "^7.0.2007",
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
     "vitest": "^2.1.8"

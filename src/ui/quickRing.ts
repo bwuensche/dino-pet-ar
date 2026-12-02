@@ -24,7 +24,16 @@ interface RingSlot {
   baseLocalPos: THREE.Vector3;
 }
 
-const SLOT_ORDER: QuickRingAction[] = ['berry', 'biscuit', 'pepper', 'ball', 'firefly', 'trick', 'wearable', 'species'];
+const SLOT_ORDER: QuickRingAction[] = [
+  'berry',
+  'biscuit',
+  'pepper',
+  'ball',
+  'firefly',
+  'trick',
+  'wearable',
+  'species',
+];
 const RING_RADIUS = 0.114;
 
 /**
@@ -210,9 +219,24 @@ export class QuickRing3D {
       (slot.halo.material as THREE.MeshBasicMaterial).color.setHex(haloHex);
     };
 
-    swapSlot(1, isPtero ? 'fish' : 'biscuit', isPtero ? this.fishIcon : this.biscuitIcon, isPtero ? 0x7fd8ff : 0x7be6da);
-    swapSlot(2, isPtero ? 'hoop' : 'pepper', isPtero ? this.hoopIcon : this.pepperIcon, isPtero ? 0x8ef5e8 : 0xff7043);
-    swapSlot(3, isPtero ? 'amber' : 'ball', isPtero ? this.amberIcon : this.ballIcon, isPtero ? 0xffbf47 : 0x7be6da);
+    swapSlot(
+      1,
+      isPtero ? 'fish' : 'biscuit',
+      isPtero ? this.fishIcon : this.biscuitIcon,
+      isPtero ? 0x7fd8ff : 0x7be6da,
+    );
+    swapSlot(
+      2,
+      isPtero ? 'hoop' : 'pepper',
+      isPtero ? this.hoopIcon : this.pepperIcon,
+      isPtero ? 0x8ef5e8 : 0xff7043,
+    );
+    swapSlot(
+      3,
+      isPtero ? 'amber' : 'ball',
+      isPtero ? this.amberIcon : this.ballIcon,
+      isPtero ? 0xffbf47 : 0x7be6da,
+    );
   }
 
   public setBondProgress(bondLevel: number, progress01: number): void {
@@ -288,7 +312,10 @@ export class QuickRing3D {
       slot.icon.rotation.y = this.clock * 1.6 + i;
       slot.group.position.y = slot.baseLocalPos.y + Math.sin(this.clock * 3.2 + i) * 0.005;
       const targetScale = hovered ? 1.32 : 1.0;
-      slot.group.scale.lerp(this.scratchWorld.set(targetScale, targetScale, targetScale), 1 - Math.exp(-dt * 14));
+      slot.group.scale.lerp(
+        this.scratchWorld.set(targetScale, targetScale, targetScale),
+        1 - Math.exp(-dt * 14),
+      );
       const mat = slot.halo.material as THREE.MeshBasicMaterial;
       mat.opacity = hovered ? 0.5 : 0.2;
     }

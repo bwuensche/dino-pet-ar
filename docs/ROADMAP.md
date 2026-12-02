@@ -113,6 +113,7 @@
 - [x] **iPhone & iPad Support (Pure Web, Single Codebase):** Auto-detects iPhone & iPad (including iPadOS 13+ desktop UA via `maxTouchPoints > 1`) in `src/core/cameraArMath.ts` + `src/xr/xrSession.ts`, launches into shared `TabletArHud` with **Camera AR** (`src/xr/cameraArSession.ts`: rear camera + smoothed 3DoF gyro + center-ray floor reticle) and **Touch 3D Living Room** (1-finger room orbit, 2-finger pinch-zoom, petting, flick throws, Screen Perch), compact iPhone portrait/landscape CSS with sticky `🎭 Fun` button & safe-area insets, iOS WebKit audio unlock, PWA `manifest.webmanifest`, and `?iosPreview=1` desktop test flag (`46/46` Vitest passing!)
 - [ ] Family playtest with kids and adults (tune height comfort, pinch sensitivity, throw speed clamp, audio loudness)
 - [x] Static HTTPS hosting setup (GitHub Pages `base: './'` relative asset paths + `.github/workflows/deploy.yml` + `MIT` license) for easy family/friend sharing
+- [x] Automated CI quality gates (`.github/workflows/ci.yml` on PRs & pushes): type-aware **Oxlint** (incl. `src/core/` purity boundary), **oxfmt** formatting check, **Ruff** for `blender/scripts/*.py`, and **`.glb` asset contract & `LEARNINGS.md` guardrail tests** (`53/53` Vitest passing!)
 - [ ] Optional AR Photo Mode or porting `public/assets/models/` + `src/core/` to a native **Godot 4 OpenXR** standalone Quest APK
 
 ---

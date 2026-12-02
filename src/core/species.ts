@@ -41,12 +41,12 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     modelPath: 'assets/models/rex_baby.glb',
     locomotionMode: 'ground',
     canPerchOnHand: false,
-    baseHeightMeters: 0.40,
+    baseHeightMeters: 0.4,
     wingspanMeters: 0.0,
     scaleByBondLevel: {
-      1: 0.80, // ~32 cm hatchling
-      2: 0.90, // ~36 cm
-      3: 1.00, // ~40 cm
+      1: 0.8, // ~32 cm hatchling
+      2: 0.9, // ~36 cm
+      3: 1.0, // ~40 cm
       4: 1.075, // ~43 cm
       5: 1.125, // ~45 cm full puppy-sized companion
     },
@@ -58,7 +58,7 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     turnSpeedRadPerSec: 4.5,
     eggTapsToHatch: 4,
     hatchAnimDurationSec: 1.65,
-    happyHopDurationSec: 0.90,
+    happyHopDurationSec: 0.9,
     voicePitchMultiplier: 1.0,
     eggTintHex: 0xffffff,
   },
@@ -68,7 +68,8 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     shortName: 'Mini Pterodactyl',
     paletteName: 'Weathered Ochre & Slate',
     styleBadge: 'Photorealistic • Flyer & Hand Perch',
-    description: 'Lifelike hawk-sized pterosaur that soars around your room and lands right on your outstretched hand.',
+    description:
+      'Lifelike hawk-sized pterosaur that soars around your room and lands right on your outstretched hand.',
     modelPath: 'assets/models/ptero_mini.glb',
     locomotionMode: 'flying',
     canPerchOnHand: true,
@@ -77,7 +78,7 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     scaleByBondLevel: {
       1: 0.88, // ~25 cm perched, ~60 cm wingspan (fits neatly on a palm!)
       2: 0.94,
-      3: 1.00, // ~28.5 cm perched, ~68.7 cm wingspan
+      3: 1.0, // ~28.5 cm perched, ~68.7 cm wingspan
       4: 1.06,
       5: 1.12, // ~32 cm perched, ~77 cm wingspan
     },
@@ -88,7 +89,7 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     cruiseMaxHeightM: 1.68,
     turnSpeedRadPerSec: 4.2,
     eggTapsToHatch: 4,
-    hatchAnimDurationSec: 1.60,
+    hatchAnimDurationSec: 1.6,
     happyHopDurationSec: 0.85,
     voicePitchMultiplier: 1.42,
     eggTintHex: 0xe6cfb2,

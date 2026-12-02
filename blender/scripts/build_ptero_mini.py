@@ -405,9 +405,9 @@ def build_wing_membranes(mat_membrane):
                     f_bot = bm.faces.new((bot_grid[iu][iv], bot_grid[iu][iv + 1], bot_grid[iu + 1][iv + 1], bot_grid[iu + 1][iv]))
                     uvs_bot = ((u0, v0), (u0, v1), (u1, v1), (u1, v0))
 
-                for lp, uv in zip(f_top.loops, uvs_top):
+                for lp, uv in zip(f_top.loops, uvs_top, strict=True):
                     lp[uv_layer].uv = uv
-                for lp, uv in zip(f_bot.loops, uvs_bot):
+                for lp, uv in zip(f_bot.loops, uvs_bot, strict=True):
                     lp[uv_layer].uv = uv
 
         for iu in range(n_u):
@@ -1253,7 +1253,7 @@ def skin_ptero_body(body_obj):
 
 def skin_wing_membranes(mem_obj):
     def mem_weight_fn(co: Vector):
-        x, y, z = co.x, co.y, co.z
+        x, z = co.x, co.z
         side = "L" if x >= 0 else "R"
         ax = abs(x)
 

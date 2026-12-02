@@ -54,11 +54,8 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding:
-    max(16px, env(safe-area-inset-top))
-    max(16px, env(safe-area-inset-right))
-    max(16px, env(safe-area-inset-bottom))
-    max(16px, env(safe-area-inset-left));
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: radial-gradient(circle at 50% 30%, rgba(235, 248, 246, 0.72), rgba(20, 46, 48, 0.62));
   backdrop-filter: blur(8px);
   z-index: 20;
@@ -103,7 +100,11 @@ canvas {
   background: rgba(255, 255, 255, 0.78);
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    transform 0.1s ease,
+    box-shadow 0.15s ease;
 }
 
 .species-card:hover {
@@ -127,7 +128,9 @@ canvas {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  box-shadow: inset 0 1px 4px rgba(255, 255, 255, 0.45), 0 3px 8px rgba(0, 0, 0, 0.18);
+  box-shadow:
+    inset 0 1px 4px rgba(255, 255, 255, 0.45),
+    0 3px 8px rgba(0, 0, 0, 0.18);
 }
 
 .species-swatch.rex {
@@ -193,7 +196,9 @@ canvas {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
 }
 
 .species-pill:hover:not(:disabled) {
@@ -262,7 +267,10 @@ canvas {
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.15s ease, opacity 0.15s ease;
+  transition:
+    transform 0.12s ease,
+    background 0.15s ease,
+    opacity 0.15s ease;
 }
 
 .btn:active {
@@ -366,7 +374,10 @@ canvas {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    opacity 0.14s ease;
 }
 
 .chip-btn:hover:not(:disabled) {
@@ -410,7 +421,10 @@ canvas {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.14s ease, transform 0.1s ease, border-color 0.14s ease;
+  transition:
+    background 0.14s ease,
+    transform 0.1s ease,
+    border-color 0.14s ease;
 }
 
 .tool-btn:hover {
@@ -630,11 +644,8 @@ canvas {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding:
-    max(12px, env(safe-area-inset-top))
-    max(14px, env(safe-area-inset-right))
-    max(14px, env(safe-area-inset-bottom))
-    max(14px, env(safe-area-inset-left));
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   gap: 10px;
 }
 
@@ -679,7 +690,10 @@ canvas {
   font-size: 14px;
   font-weight: 800;
   cursor: pointer;
-  transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+  transition:
+    transform 0.1s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .tab-species-btn:active {
@@ -798,7 +812,10 @@ canvas {
   font-size: 21px;
   cursor: pointer;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
-  transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+  transition:
+    transform 0.1s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .tab-icon-btn:active {
@@ -913,7 +930,10 @@ canvas {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease;
+  transition:
+    transform 0.1s ease,
+    background 0.14s ease,
+    border-color 0.14s ease;
 }
 
 .tab-chip-btn:active:not(:disabled) {
@@ -1009,7 +1029,10 @@ canvas {
   background: rgba(255, 255, 255, 0.08);
   color: #eef9f8;
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  transition:
+    transform 0.12s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .tab-fun-btn {
@@ -1110,11 +1133,8 @@ canvas {
   }
 
   .tablet-ar-hud {
-    padding:
-      max(10px, env(safe-area-inset-top))
-      max(10px, env(safe-area-inset-right))
-      max(10px, env(safe-area-inset-bottom))
-      max(10px, env(safe-area-inset-left));
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     gap: 8px;
   }
 
@@ -1234,5 +1254,3 @@ canvas {
     padding: 10px 12px;
   }
 }
-
-

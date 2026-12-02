@@ -120,7 +120,8 @@ export function computeScreenPerchPose(
   const x = camPos.x + fwd.x * distance;
   const z = camPos.z + fwd.z * distance;
   // Slightly below camera center so the perched pterodactyl sits comfortably in the lower-middle frame
-  const rawY = camPos.y + clamp(camForward.y, -0.3, 0.3) * distance * 0.55 - Math.max(0.08, Math.abs(camUp.y) * 0.13);
+  const rawY =
+    camPos.y + clamp(camForward.y, -0.3, 0.3) * distance * 0.55 - Math.max(0.08, Math.abs(camUp.y) * 0.13);
   const y = Math.max(floorY + 0.34, rawY);
   const facingYaw = Math.atan2(camPos.x - x, camPos.z - z);
   return { x, y, z, facingYaw };

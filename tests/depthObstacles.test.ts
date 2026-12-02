@@ -4,19 +4,9 @@ import { DepthObstacleMap, unprojectDepthSampleToWorld } from '../src/core/depth
 describe('depthObstacles pure math & filtering', () => {
   it('unprojects normalized screen coordinates and depth into accurate 3D world space', () => {
     // 90-degree vertical/horizontal FOV perspective projection (P[0]=1, P[5]=1, P[8]=0, P[9]=0)
-    const proj = [
-      1, 0, 0, 0,
-      0, 1, 0, 0,
-      0, 0, -1, -1,
-      0, 0, -0.1, 0,
-    ];
+    const proj = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.1, 0];
     // Camera at world (1.0, 1.2, 2.0) looking straight along -Z (identity rotation)
-    const viewWorld = [
-      1, 0, 0, 0,
-      0, 1, 0, 0,
-      0, 0, 1, 0,
-      1.0, 1.2, 2.0, 1,
-    ];
+    const viewWorld = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.0, 1.2, 2.0, 1];
 
     // Center of screen at 2.0m depth -> (1.0, 1.2, 0.0)
     const center = unprojectDepthSampleToWorld(0.5, 0.5, 2.0, proj, viewWorld);
@@ -43,7 +33,7 @@ describe('depthObstacles pure math & filtering', () => {
     expect(map.addSample(1.0, 0.95, -1.0, 0, 1.0)).toBe(false);
 
     // Sample too close to the dino itself (dino at 0,0) is rejected
-    expect(map.addSample(0.1, 0.30, 0.1, 0, 1.0, 0, 0)).toBe(false);
+    expect(map.addSample(0.1, 0.3, 0.1, 0, 1.0, 0, 0)).toBe(false);
 
     // Single hit on a chair leg is not yet confirmed
     map.addSample(1.2, 0.32, -0.8, 0, 1.0, 0, 0);
@@ -69,7 +59,7 @@ describe('depthObstacles pure math & filtering', () => {
       cellSize: 0.16,
       minHitsToConfirm: 1,
       ttlSec: 45.0,
-      minBandHeight: 0.10,
+      minBandHeight: 0.1,
       maxBandHeight: 0.92,
     });
 
@@ -92,7 +82,7 @@ describe('depthObstacles pure math & filtering', () => {
     const clusters = map.extractSurfaceClusters(4, 0.16, 0.16, 0.82);
     expect(clusters.length).toBe(1);
     expect(clusters[0].label).toBe('bed');
-    expect(clusters[0].height).toBeGreaterThan(0.60);
+    expect(clusters[0].height).toBeGreaterThan(0.6);
     expect(clusters[0].maxX - clusters[0].minX).toBeGreaterThan(0.45);
     expect(clusters[0].maxZ - clusters[0].minZ).toBeGreaterThan(0.35);
   });

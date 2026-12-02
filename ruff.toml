@@ -1,0 +1,6 @@
+target-version = "py311"
+line-length = 120
+
+[lint]
+# Pyflakes (F), syntax errors (E9), flake8-bugbear (B), deprecated warnings (W6)
+select = ["F", "E9", "B", "W6"]
