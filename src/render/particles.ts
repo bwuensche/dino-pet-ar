@@ -115,7 +115,14 @@ export class ParticlePool {
   }
 
   public burstHearts(origin: THREE.Vector3, count = 6): void {
-    const palette = [0xff6b8b, 0xff8fa3, 0xffb3c1, 0xffe066];
+    this.burstHeartPalette(origin, count, [0xff6b8b, 0xff8fa3, 0xffb3c1, 0xffe066]);
+  }
+
+  public burstGoldenHearts(origin: THREE.Vector3, count = 8): void {
+    this.burstHeartPalette(origin, count, [0xffd84d, 0xffbe3b, 0xfff0a6, 0x62d9cb]);
+  }
+
+  private burstHeartPalette(origin: THREE.Vector3, count: number, palette: number[]): void {
     for (let i = 0; i < count; i++) {
       const { index, slot } = this.allocSlot();
       const angle = Math.random() * Math.PI * 2;

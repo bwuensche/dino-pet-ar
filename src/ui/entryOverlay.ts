@@ -1,5 +1,6 @@
 import type { XrCapabilityReport } from '../xr/xrSession.ts';
 import {
+  getBondProgress,
   TRICK_CATALOG,
   WEARABLE_CATALOG,
   type PetProfile,
@@ -53,6 +54,12 @@ export class EntryOverlay {
   private readonly statusLine: HTMLParagraphElement;
   private readonly desktopHud: HTMLDivElement;
   private readonly hintBanner: HTMLDivElement;
+  private readonly bondToast: HTMLDivElement;
+  private readonly bondBarWrap: HTMLDivElement;
+  private readonly bondBarFill: HTMLDivElement;
+  private readonly bondBarText: HTMLSpanElement;
+  private toastTimer: number | null = null;
+  private bondPulseTimer: number | null = null;
   private readonly muteBtn: HTMLButtonElement;
   private readonly debugBtn: HTMLButtonElement;
   private readonly rightPerchBtn: HTMLButtonElement;
@@ -158,6 +165,10 @@ export class EntryOverlay {
       <div class="hud-bottom-row">
         <div class="hud-pill">
           <strong id="dino-state-readout">Egg Ready</strong>
+          <div class="desktop-bond-row hidden" id="desktop-bond-row">
+            <div class="desktop-bond-bar"><div class="desktop-bond-fill" id="desktop-bond-fill"></div></div>
+            <span class="desktop-bond-text" id="desktop-bond-text">0 / 140 XP</span>
+          </div>
           <span class="hud-sub" id="tool-tip">Drag gently over dino head/belly to pet &amp; tickle • Click floor to call • Right-drag to orbit</span>
         </div>
         <div class="hud-actions">
@@ -183,6 +194,13 @@ export class EntryOverlay {
     container.appendChild(this.desktopHud);
 
     this.stateReadout = this.desktopHud.querySelector('#dino-state-readout') as HTMLSpanElement;
+    this.bondBarWrap = this.desktopHud.querySelector('#desktop-bond-row') as HTMLDivElement;
+    this.bondBarFill = this.desktopHud.querySelector('#desktop-bond-fill') as HTMLDivElement;
+    this.bondBarText = this.desktopHud.querySelector('#desktop-bond-text') as HTMLSpanElement;
+
+    this.bondToast = document.createElement('div');
+    this.bondToast.className = 'bond-toast hidden';
+    container.appendChild(this.bondToast);
     this.muteBtn = this.desktopHud.querySelector('#hud-mute') as HTMLButtonElement;
     this.debugBtn = this.desktopHud.querySelector('#hud-mesh') as HTMLButtonElement;
     this.rightPerchBtn = this.desktopHud.querySelector('#hud-hand-perch') as HTMLButtonElement;
@@ -459,8 +477,41 @@ export class EntryOverlay {
     this.debugBtn.textContent = enabled ? 'Room Mesh: On' : 'Room Mesh: Off';
   }
 
+  public pulseBondBar(): void {
+    this.bondBarWrap.classList.remove('bond-pulse');
+    void this.bondBarWrap.offsetWidth;
+    this.bondBarWrap.classList.add('bond-pulse');
+    if (this.bondPulseTimer !== null) window.clearTimeout(this.bondPulseTimer);
+    this.bondPulseTimer = window.setTimeout(() => {
+      this.bondBarWrap.classList.remove('bond-pulse');
+      this.bondPulseTimer = null;
+    }, 580);
+  }
+
+  public showCelebrationToast(text: string, durationMs = 3000): void {
+    this.bondToast.textContent = text;
+    this.bondToast.classList.remove('hidden');
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.bondToast.classList.add('hidden');
+      this.toastTimer = null;
+    }, durationMs);
+  }
+
   public syncProfileUnlocks(profile: PetProfile): void {
     this.unlockStrip.classList.toggle('hidden', !profile.hatched);
+    this.bondBarWrap.classList.toggle('hidden', !profile.hatched);
+
+    if (profile.hatched) {
+      const p = getBondProgress(profile);
+      this.bondBarFill.style.width = `${Math.round(p.progress01 * 100)}%`;
+      this.bondBarFill.classList.toggle('is-max', p.isMaxLevel);
+      this.bondBarText.textContent = p.isMaxLevel
+        ? p.keepsakeTier > 0
+          ? `Lv 5 ${p.title} • Keepsake ✦${p.keepsakeTier} (${p.xpInLevel}/${p.xpForNextLevel} XP)`
+          : `Lv 5 ${p.title} • Next Keepsake (${p.xpInLevel}/${p.xpForNextLevel} XP)`
+        : `Lv ${p.level} ${p.title} • ${p.xp} / ${p.nextLevelThreshold} XP`;
+    }
 
     for (const meta of TRICK_CATALOG) {
       const btn = this.trickButtons.get(meta.id);

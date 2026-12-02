@@ -91,7 +91,7 @@ A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest
    pnpm run dev:http
    ```
    Open `http://localhost:5175` (or `http://localhost:5175/?tabletUi=1` to preview the Tablet Touch HUD) and click **Open Desktop Preview Room**.
-4. **Run unit tests (`34` Vitest tests) & production build:**
+4. **Run unit tests (`38` Vitest tests) & production build:**
    ```bash
    pnpm test && pnpm run build
    ```
@@ -100,17 +100,6 @@ A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest
    pnpm run assets:all
    ```
    *(Or individually: `assets:rex`, `assets:ptero`, `assets:egg`, `assets:toys`, `assets:wearables`.)*
-
----
-
-## Deploying to GitHub Pages (Instant HTTPS for Quest 3 & Android Tablets)
-
-GitHub Pages automatically serves HTTPS — no local self-signed certificates needed!
-
-1. Push this repository to GitHub on the `main` branch.
-2. In your repository **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
-3. The included workflow ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)) automatically runs `pnpm test` + `pnpm run build` and publishes `dist/` with relative asset paths (`base: './'`) so `.glb` models load cleanly from `https://<your-username>.github.io/<repo-name>/`.
-4. Open the published HTTPS URL directly in **Meta Quest Browser**, **Android Chrome (ARCore)**, or any **Desktop Browser**!
 
 ---
 

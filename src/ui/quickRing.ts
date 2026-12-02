@@ -47,6 +47,8 @@ export class QuickRing3D {
   private isOpenTarget = false;
   private clock = 0;
   private hoveredKind: QuickRingAction | null = null;
+  private readonly bondHubBeads: THREE.Mesh[] = [];
+  private lastBondHubKey = '';
 
   constructor(scene: THREE.Scene, toys: ToyManager, dinoActor?: DinoActor) {
     this.root.name = 'palm_quick_ring_3d';
@@ -80,6 +82,22 @@ export class QuickRing3D {
       opacity: 0.65,
     });
     this.root.add(new THREE.Mesh(ringGeo, ringMat));
+
+    // Diegetic inner Bond progress ring (12 glowing beads, zero text clutter on Quest 3!)
+    const hubGeo = new THREE.SphereGeometry(0.0042, 7, 6);
+    const hubRadius = 0.044;
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 - Math.PI * 0.5;
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x3b5c58,
+        transparent: true,
+        opacity: 0.25,
+      });
+      const bead = new THREE.Mesh(hubGeo, mat);
+      bead.position.set(Math.cos(ang) * hubRadius, 0.006, Math.sin(ang) * hubRadius);
+      this.root.add(bead);
+      this.bondHubBeads.push(bead);
+    }
 
     const haloGeo = new THREE.SphereGeometry(0.028, 12, 10);
 
@@ -195,6 +213,22 @@ export class QuickRing3D {
     swapSlot(1, isPtero ? 'fish' : 'biscuit', isPtero ? this.fishIcon : this.biscuitIcon, isPtero ? 0x7fd8ff : 0x7be6da);
     swapSlot(2, isPtero ? 'hoop' : 'pepper', isPtero ? this.hoopIcon : this.pepperIcon, isPtero ? 0x8ef5e8 : 0xff7043);
     swapSlot(3, isPtero ? 'amber' : 'ball', isPtero ? this.amberIcon : this.ballIcon, isPtero ? 0xffbf47 : 0x7be6da);
+  }
+
+  public setBondProgress(bondLevel: number, progress01: number): void {
+    const litCount = Math.round(Math.max(0, Math.min(1, progress01)) * this.bondHubBeads.length);
+    const key = `${bondLevel}:${litCount}`;
+    if (this.lastBondHubKey === key) return;
+    this.lastBondHubKey = key;
+    const isMax = bondLevel >= 5;
+    const activeHex = isMax ? 0xffd84d : 0x62d9cb;
+    const dimHex = isMax ? 0x8a6d28 : 0x3b5c58;
+    for (let i = 0; i < this.bondHubBeads.length; i++) {
+      const mat = this.bondHubBeads[i].material as THREE.MeshBasicMaterial;
+      const lit = i < litCount || (isMax && litCount === 0 && i % 2 === 0);
+      mat.color.setHex(lit ? activeHex : dimHex);
+      mat.opacity = lit ? 0.92 : 0.22;
+    }
   }
 
   public setTargetPose(open: boolean, palmPos?: THREE.Vector3, lookAtPos?: THREE.Vector3): void {

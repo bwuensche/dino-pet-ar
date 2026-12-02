@@ -77,11 +77,40 @@ export class DinoActor {
   private groomClock = 0;
   private wallClingBlend = 0;
   private wallClingClock = 0;
+  private visualScale = -1;
+  private levelUpBounceTimer = 0;
+  private moodCheerTimer = 0;
+  private readonly moodCheerDuration = 0.62;
+  private cheerHaloTimer = 0;
+  private readonly cheerHaloDuration = 0.72;
+  private readonly cheerHaloMesh: THREE.Mesh;
+  private readonly cheerHaloMat: THREE.MeshBasicMaterial;
+  private readonly unlockRevealGroup = new THREE.Group();
+  private unlockRevealTimer = 0;
+  private unlockRevealDuration = 3.0;
+  private unlockRevealChild: THREE.Object3D | null = null;
 
   constructor(scene: THREE.Scene) {
     this.root.name = 'rex_baby_actor_root';
     this.shadowMesh = this.createContactShadow();
     this.root.add(this.shadowMesh);
+
+    const haloGeo = new THREE.TorusGeometry(0.11, 0.011, 10, 32);
+    haloGeo.rotateX(Math.PI / 2);
+    this.cheerHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xffe066,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    this.cheerHaloMesh = new THREE.Mesh(haloGeo, this.cheerHaloMat);
+    this.cheerHaloMesh.name = 'mood_cheer_halo_3d';
+    this.cheerHaloMesh.visible = false;
+    this.root.add(this.cheerHaloMesh);
+
+    this.unlockRevealGroup.name = 'bond_unlock_reveal_3d';
+    this.unlockRevealGroup.visible = false;
+    this.root.add(this.unlockRevealGroup);
 
     const hitGeo = new THREE.CapsuleGeometry(0.14, 0.24, 6, 12);
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -464,6 +493,57 @@ export class DinoActor {
     this.currentClipNonce = clipNonce;
   }
 
+  /**
+   * Plays an elastic growth pop and floats a spinning 3D preview of a newly unlocked
+   * wearable (or golden star) above the dino so Quest 3, Tablet, and Desktop players
+   * see their reward right in the 3D room!
+   */
+  public triggerLevelUpReveal(unlockedWearable?: WearableId): void {
+    this.levelUpBounceTimer = 0.85;
+    if (this.unlockRevealChild) {
+      this.unlockRevealGroup.remove(this.unlockRevealChild);
+      this.unlockRevealChild = null;
+    }
+    const preview = unlockedWearable ? this.cloneWearableIcon(unlockedWearable) : null;
+    if (preview) {
+      preview.scale.setScalar(1.35);
+      this.unlockRevealChild = preview;
+    } else {
+      const star = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.055, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xffd84d,
+          emissive: 0xd99b1e,
+          emissiveIntensity: 0.55,
+          roughness: 0.22,
+        }),
+      );
+      this.unlockRevealChild = star;
+    }
+    this.unlockRevealGroup.add(this.unlockRevealChild);
+    this.unlockRevealGroup.visible = true;
+    this.unlockRevealTimer = this.unlockRevealDuration;
+  }
+
+  /**
+   * Short (~0.62s) non-interrupting procedural cheer reaction for Mood-Match XP:
+   * squash-and-stretch mini-hop, playful 2-beat wiggle, Pterodactyl happy wing-flutter,
+   * and an expanding golden halo ring above the dino's head (zero text!).
+   */
+  public triggerMoodCheer(): void {
+    this.moodCheerTimer = this.moodCheerDuration;
+    this.cheerHaloTimer = this.cheerHaloDuration;
+    this.cheerHaloMesh.visible = true;
+  }
+
+  public resetVisualScale(): void {
+    this.visualScale = -1;
+    this.levelUpBounceTimer = 0;
+    this.moodCheerTimer = 0;
+    this.cheerHaloTimer = 0;
+    this.cheerHaloMesh.visible = false;
+  }
+
   public update(dt: number, snapshot: BrainSnapshot, playerHeadWorld: THREE.Vector3): void {
     const isVisible = snapshot.state !== 'EGG_IDLE';
     this.root.visible = isVisible;
@@ -478,9 +558,69 @@ export class DinoActor {
     const safeRoll = Number.isFinite(snapshot.roll) ? snapshot.roll : 0;
     const safeScale = Number.isFinite(snapshot.scale) && snapshot.scale > 0.1 ? snapshot.scale : 1;
 
-    this.root.position.set(safeX, safeY, safeZ);
-    this.root.rotation.set(safePitch, safeYaw, safeRoll, 'YXZ');
-    this.root.scale.setScalar(safeScale);
+    // Smooth scale growth lerp + joyful elastic bounce on Bond level-up!
+    if (this.visualScale <= 0) {
+      this.visualScale = safeScale;
+    } else {
+      this.visualScale += (safeScale - this.visualScale) * (1 - Math.exp(-dt * 4.5));
+    }
+    let bounceMult = 1;
+    if (this.levelUpBounceTimer > 0) {
+      this.levelUpBounceTimer = Math.max(0, this.levelUpBounceTimer - dt);
+      const u = 1 - this.levelUpBounceTimer / 0.85;
+      bounceMult = 1 + Math.sin(u * Math.PI * 2.5) * 0.12 * (1 - u);
+    }
+
+    // Crisp Mood-Match procedural cheer: squash-and-stretch mini-hop + playful 2-beat wiggle!
+    let cheerLiftY = 0;
+    let cheerRoll = 0;
+    let cheerScaleY = 1;
+    let cheerScaleXZ = 1;
+    let cheerPhase = 0;
+    let cheerEnv = 0;
+    if (this.moodCheerTimer > 0) {
+      this.moodCheerTimer = Math.max(0, this.moodCheerTimer - dt);
+      cheerPhase = 1 - this.moodCheerTimer / this.moodCheerDuration;
+      cheerEnv = Math.sin(cheerPhase * Math.PI); // Smooth 0 -> 1 -> 0 envelope
+      const hopArc = Math.sin(cheerPhase * Math.PI);
+      const canLift = !snapshot.isFlying && !snapshot.isHandPerched && !snapshot.isWallClinging;
+      cheerLiftY = canLift ? hopArc * 0.048 * this.visualScale : 0;
+      cheerRoll = Math.sin(cheerPhase * Math.PI * 4) * 0.11 * (1 - cheerPhase * 0.65);
+      cheerScaleY = 1 + Math.sin(cheerPhase * Math.PI * 2) * 0.12 * (1 - cheerPhase * 0.45);
+      cheerScaleXZ = 1 / Math.sqrt(Math.max(0.75, cheerScaleY));
+    }
+
+    const baseScale = this.visualScale * bounceMult;
+    this.root.position.set(safeX, safeY + cheerLiftY, safeZ);
+    this.root.rotation.set(safePitch, safeYaw, safeRoll + cheerRoll, 'YXZ');
+    this.root.scale.set(baseScale * cheerScaleXZ, baseScale * cheerScaleY, baseScale * cheerScaleXZ);
+
+    if (this.cheerHaloTimer > 0) {
+      this.cheerHaloTimer = Math.max(0, this.cheerHaloTimer - dt);
+      const t = 1 - this.cheerHaloTimer / this.cheerHaloDuration;
+      const baseH = this.currentSpeciesId === 'ptero_mini' ? 0.34 : 0.42;
+      this.cheerHaloMesh.position.set(0, baseH + t * 0.14, 0);
+      this.cheerHaloMesh.scale.setScalar(0.42 + t * 1.15);
+      this.cheerHaloMat.opacity = Math.sin(t * Math.PI) * 0.85;
+      if (this.cheerHaloTimer <= 0) {
+        this.cheerHaloMesh.visible = false;
+      }
+    }
+
+    if (this.unlockRevealTimer > 0) {
+      this.unlockRevealTimer = Math.max(0, this.unlockRevealTimer - dt);
+      const elapsed = this.unlockRevealDuration - this.unlockRevealTimer;
+      const fadeIn = Math.min(1, elapsed / 0.25);
+      const fadeOut = Math.min(1, this.unlockRevealTimer / 0.45);
+      const popScale = Math.max(0.001, fadeIn * fadeOut);
+      const baseH = this.currentSpeciesId === 'ptero_mini' ? 0.46 : 0.56;
+      this.unlockRevealGroup.position.set(0, baseH + Math.sin(elapsed * 4.2) * 0.025 + elapsed * 0.02, 0);
+      this.unlockRevealGroup.rotation.y = elapsed * 2.8;
+      this.unlockRevealGroup.scale.setScalar(popScale);
+      if (this.unlockRevealTimer <= 0) {
+        this.unlockRevealGroup.visible = false;
+      }
+    }
 
     const airborne =
       snapshot.isFlying ||
@@ -649,6 +789,34 @@ export class DinoActor {
         this.scratchLookEuler.set(0.32 * w, 0, 0.26 * w, 'XYZ');
         this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
         this.wingForearmR.quaternion.multiply(this.scratchLookQuat);
+      }
+    }
+
+    // Short celebratory head-bob + Pterodactyl happy wing-flutter during Mood-Match cheer!
+    if (cheerEnv > 0.01) {
+      const bob = Math.sin(cheerPhase * Math.PI * 4) * 0.16 * cheerEnv;
+      if (this.headBone) {
+        this.scratchLookEuler.set(-0.14 * cheerEnv + bob * 0.5, 0, bob, 'YXZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.headBone.quaternion.multiply(this.scratchLookQuat);
+      }
+      if (
+        this.currentSpeciesId === 'ptero_mini' &&
+        !snapshot.isFlying &&
+        !snapshot.isWallClinging &&
+        this.groomBlend < 0.2
+      ) {
+        const flutter = (0.26 + Math.sin(cheerPhase * Math.PI * 4) * 0.24) * cheerEnv;
+        if (this.wingUpperL) {
+          this.scratchLookEuler.set(flutter * 0.65, 0, -flutter * 0.72, 'XYZ');
+          this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+          this.wingUpperL.quaternion.multiply(this.scratchLookQuat);
+        }
+        if (this.wingUpperR) {
+          this.scratchLookEuler.set(flutter * 0.65, 0, flutter * 0.72, 'XYZ');
+          this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+          this.wingUpperR.quaternion.multiply(this.scratchLookQuat);
+        }
       }
     }
   }

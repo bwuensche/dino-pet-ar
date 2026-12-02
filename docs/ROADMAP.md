@@ -109,6 +109,7 @@
 
 ### 6D — Open-Source Release, Polish & Future Horizons *(Active)*
 - [x] Full documentation refresh & cross-linking for open-source release (`README.md`, `AGENTS.md`, `SPECIES.md`, `INTERACTIONS.md`, `CONTROLS.md`, `DESIGN.md`, `ARCHITECTURE.md`, `ASSET_PIPELINE.md`)
+- [x] **Bonding System v2 Upgrade:** Slower multi-session curve with quick Lv 2 win (`0 / 140 / 550 / 1,250 / 2,400 XP`, lossless no-downgrade migration), Mood-Match (`1.5×`) & Variety Spark (`+35%`) bonuses + gentle repeat taper, T-Rex Fetch/Firefly streaks, Lv 1–5 personality milestones (incl. interactive 3D High-Five & Lv 5 Spin→Rawr combo), smooth growth animation + 3D unlock reveal, evolving Cozy Floor Nest decor + diegetic Nest & Quick Ring progress arcs, post-Lv-5 Cozy Keepsakes (`+400 XP`/tier) + non-punishing daily visit counter, Tablet/Desktop XP progress bars & toasts, and Quest 3 Quick Ring wearable-cycle bugfix (`38/38` Vitest passing!)
 - [ ] Optional iPad / iOS touch support (touch-friendly 3D Living Room mode or native ARKit export)
 - [ ] Family playtest with kids and adults (tune height comfort, pinch sensitivity, throw speed clamp, audio loudness)
 - [x] Static HTTPS hosting setup (GitHub Pages `base: './'` relative asset paths + `.github/workflows/deploy.yml` + `MIT` license) for easy family/friend sharing

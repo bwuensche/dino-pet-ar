@@ -36,19 +36,28 @@ Your dino shifts naturally among **5 moods** (`curious`, `playful`, `hungry`, `s
 
 ---
 
-## 3. Bond Progression (Levels 1–5), Tricks & Wearables
+## 3. Bond Progression (Levels 1–5), Keepsakes, Tricks & Wearables
 
-Positive interactions award **Bond XP** independently per species (`addBondXp()`). Crossing a level threshold fires a celebratory sparkle burst, fanfare (`playLevelUpFanfare`), subtle scale growth on the same rig (see [SPECIES.md](./SPECIES.md)), and automatic unlocks!
+Positive interactions award **Bond XP** independently per species (`addBondXp()`), designed for **cozy multi-session progression** with a fast, rewarding **Level 2 early milestone** (`140 XP`, ~1.5–2.5 min) and gradual growth through **Level 5** (`2,400 XP`). Crossing a threshold triggers a smooth elastic scale growth animation, a 3D floating preview of the newly unlocked wearable above your dino, a celebratory sparkle burst, fanfare (`playLevelUpFanfare`), evolving **Cozy Floor Nest** decor, and automatic unlocks!
+
+### Dynamic Cozy XP Modifiers
+- **Mood-Match ("Attentive Care" `1.5×`):** Responding to your dino's current dominant mood (`hungry` → Feed, `playful` → Fetch/Firefly/Hoops/Tricks, `affectionate` → Pet/Groom, `curious` → Roost/Wall/Couch/Amber, `sleepy` → Gentle pet or Well-Rested nap wake-up) awards **1.5× XP** with golden hearts and a sparkle chime!
+- **Variety Spark (`+35%`):** Switching to a fresh activity category awards a `+35%` Variety Spark bonus.
+- **Gentle Repeat Taper (Anti-Spam, Never `0`):** Repeating the exact same activity category within `14 s` tapers softly (`100% → 65% → 40% → 25%`) so spamming one button can't bypass progression, while mixing activities stays super rewarding.
+- **T-Rex Parity Streaks:** Consecutive Fetch returns (`16 → 20 → 24 XP`) and Firefly pounces (`10 → 14 → 18 → 22 XP`) build combo streaks alongside Pterodactyl Sky Hoops.
+- **Non-Punishing Daily Cozy Visits (`+20 XP`):** Returning on a new calendar day increments your `visitDays` counter (never resets on missed days!) and awards a `+20 XP` welcome gift.
+- **Lossless Migration:** Existing saves are never downgraded — `loadPetRoster()` preserves saved Bond Levels & unlocks and lifts `bondXp` to at least the saved level's threshold.
 
 ### Level & Unlock Table
 
-| Bond Level | Title | Total XP Needed | Unlocked Tricks & Emotes | Unlocked Wearables | Bonus |
+| Bond Level | Title | Total XP Needed | Unlocked Tricks & Emotes | Unlocked Wearables | Evolving Nest Decor & Behavior Milestones |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| **Lv 1** | Hatchling | `0 XP` | **Curious Tilt** (`curious_tilt`), **Yawn Stretch** (`yawn_stretch`), **Peek-a-Boo** (`shy_peek`) | — | Core toys & interactions |
-| **Lv 2** | Curious Buddy | `100 XP` | **Tiny Rawr** (`trick_rawr`), **Happy Dance** (`happy_dance`) | **Cozy Scarf** *(neck)* | Subtle growth |
-| **Lv 3** | Playful Pal | `260 XP` | **Happy Spin** (`trick_spin`) | **Explorer Hat** *(hat)* | Subtle growth |
-| **Lv 4** | Best Friend | `500 XP` | **High-Five** (`trick_highfive`) | **Bow Tie** *(neck)* | Subtle growth |
-| **Lv 5** | Living Room Legend | `850 XP` | *(all 7 unlocked)* | **Golden Crown** *(hat)* | Full size + extra-playful zoomies! |
+| **Lv 1** | Hatchling | `0 XP` | **Curious Tilt** (`curious_tilt`), **Yawn Stretch** (`yawn_stretch`), **Peek-a-Boo** (`shy_peek`) | — | Mossy nest + diegetic progress arc; shy hatchling peeks |
+| **Lv 2** | Curious Buddy | `140 XP` | **Tiny Rawr** (`trick_rawr`), **Happy Dance** (`happy_dance`) | **Cozy Scarf** *(neck)* | Tiny fern fronds sprout on nest; eager autonomous dances |
+| **Lv 3** | Playful Pal | `550 XP` | **Happy Spin** (`trick_spin`) | **Explorer Hat** *(hat)* | Glowing lagoon-teal nest pebbles; `+8%` brisker recall & play-invite spins |
+| **Lv 4** | Best Friend | `1,250 XP` | **High-Five** (`trick_highfive`) | **Bow Tie** *(neck)* | Coral & buttercup nest blossoms; **Interactive 3D High-Five** (`+14 XP` connect bonus!) |
+| **Lv 5** | Living Room Legend | `2,400 XP` | *(all 7 unlocked)* | **Golden Crown** *(hat)* | Glowing amber nest crystals; `+15%` recall, zoomies & **Spin → Rawr combo!** |
+| **Lv 5+** | Cozy Keepsakes | `+400 XP` / tier | *(endless cozy milestones)* | — | Up to 5 golden keepsake firefly motes orbiting the Cozy Floor Nest! |
 
 ### Complete Tricks & Emotes Catalog (`7` Total)
 | Trick ID | Display Name | Unlock Lv | Duration | Animation & Audio Juice |
@@ -142,28 +151,28 @@ All 7 traits below are exclusive to flying species (`ptero_mini`). See [CONTROLS
 
 ---
 
-## 6. Complete Bond XP Reference Table
+## 6. Complete Bond XP Reference Table *(Base XP Before Mood-Match `1.5×` & Variety `+35%`)*
 
-| Action | Bond XP | Notes / Species |
+| Action | Base Bond XP | Category / Notes |
 | :--- | :---: | :--- |
-| Hatch Egg (4th tap) | **+25 XP** | Both species |
-| Mid-Air Fish Catch | **+25 XP** | `ptero_mini` |
-| Sky Hoop Pass (Combo) | **+18 to +38 XP** | `ptero_mini` (`18 + min(20, (combo - 1) × 5)`) |
-| Amber Gem Gift to Hand | **+26 XP** | `ptero_mini` (delivered to offered palm) |
-| Amber Gem Gift to Nest | **+22 XP** | `ptero_mini` (delivered to Cozy Floor Nest) |
-| Two-Hand Shuttle Landing | **+22 XP** | `ptero_mini` (Right ↔ Left palm hop) |
-| Fetch Ball Return & Drop | **+20 XP** | Both species |
-| Hand-Perch Landing | **+18 XP** | `ptero_mini` |
-| Wall-Claw Cling Grab | **+18 XP** | `ptero_mini` |
-| Thermal Updraft 360° Barrel Roll | **+16 XP** | `ptero_mini` |
-| Eat Treat (Berry / Biscuit / Pepper / Hand-Fed) | **+15 XP** | Both species |
-| Perform Unlocked Trick | **+15 XP** | Both species |
-| High-Altitude Roost Landing | **+15 XP** | `ptero_mini` |
-| Hop Up Onto Couch / Table | **+12 XP** | Ground / hop surfaces |
-| Firefly Pounce | **+12 XP** | Both species |
-| Tap Dino for Happy Hop | **+10 XP** | Both species |
-| Crest / Wing Grooming Tick | **+7 XP** | `ptero_mini` (every `0.65 s`) |
-| Head / Chin Pet or Belly Tickle Tick | **+5 XP** | Both species (every `0.55–0.70 s`) |
+| Hatch Egg (4th tap) | **+25 XP** | `hatch` (both species, bypasses modifiers) |
+| Daily Cozy Visit (new calendar day) | **+20 XP** | `visit` (both species, non-punishing, never resets) |
+| Mid-Air Fish Catch | **+20 XP** | `feed` (`ptero_mini`) |
+| Amber Gem Gift to Hand / Nest | **+20 / +16 XP** | `falconry` (`ptero_mini`) |
+| Fetch Ball Return Streak (1–3×) | **+16 to +24 XP** | `fetch` (both species, `+4 XP` per streak within `18 s`) |
+| Sky Hoop Pass Combo | **+14 to +28 XP** | `flight` (`ptero_mini`, `14 + min(14, (combo - 1) × 3)`) |
+| Two-Hand Shuttle / Hand-Perch Landing | **+18 / +14 XP** | `falconry` (`ptero_mini`) |
+| Eat Treat (Berry / Biscuit / Pepper / Hand-Fed) | **+14 XP** | `feed` (both species) |
+| Interactive High-Five Connect (Lv 4+) | **+14 XP** | `trick` (touch raised paw during `trick_highfive`) |
+| Thermal Updraft 360° Barrel Roll | **+14 XP** | `flight` (`ptero_mini`) |
+| Wall-Claw Cling Grab | **+14 XP** | `explore` (`ptero_mini`) |
+| Well-Rested Natural Nap Wake-Up | **+14 XP** | `rest` (both species) |
+| Perform Unlocked Trick | **+12 XP** | `trick` (both species) |
+| High-Altitude Roost / Couch Hop Up | **+12 XP** | `explore` |
+| Firefly Pounce Streak (1–4×) | **+10 to +22 XP** | `firefly` (both species, `+4 XP` per streak within `10 s`) |
+| Tap Dino for Happy Hop | **+8 XP** | `trick` (both species) |
+| Crest / Wing Grooming Tick | **+5 XP** | `pet` (`ptero_mini`, every `0.65 s`) |
+| Head / Chin Pet or Belly Tickle Tick | **+4 XP** | `pet` (both species, every `0.55–0.70 s`) |
 
 ---
 

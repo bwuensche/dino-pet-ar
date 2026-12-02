@@ -6,6 +6,8 @@ import { PetBrain, type HandPerchSide, type HandPerchStimulus, type TreatType } 
 import {
   createInitialProfileForSpecies,
   cycleUnlockedWearable,
+  getBondProgress,
+  getLevelUnlockDetails,
   toggleEquipWearable,
   type TrickId,
   type WearableId,
@@ -308,11 +310,33 @@ async function bootstrap(): Promise<void> {
               ? ` • On ${snap.currentSurfaceId.replace('mock_', '')}`
               : '';
     const moodLabel = snap.mood.charAt(0).toUpperCase() + snap.mood.slice(1);
+    const bondProg = getBondProgress(brain.profile);
     overlay.setHint(stateLabels[snap.state] ?? defaultHint);
     overlay.setStateReadout(
-      `${cfg.shortName} • Mood: ${moodLabel} • Bond Lv ${brain.profile.bondLevel} (${brain.profile.bondXp} XP)${surfaceTag} • ${snap.state}`,
+      `${cfg.shortName} • Mood: ${moodLabel} • Bond Lv ${bondProg.level} ${bondProg.title} (${bondProg.xp} XP)${surfaceTag} • ${snap.state}`,
     );
     overlay.syncProfileUnlocks(brain.profile);
+  };
+
+  let lastMoodMatchCueMs = 0;
+  const syncBondVisuals = (): void => {
+    const p = getBondProgress(brain.profile);
+    eggNest.setBondVisuals(brain.profile.hatched, p.level, p.progress01, p.keepsakeTier);
+    quickRing.setBondProgress(p.level, p.progress01);
+  };
+  const pulseBondBar = (): void => {
+    if (tabletOverlayActive) {
+      tabletHud.pulseBondBar();
+    } else if (desktopInteractive) {
+      overlay.pulseBondBar();
+    }
+  };
+  const showBondToast = (msg: string, durationMs = 3000): void => {
+    if (tabletOverlayActive) {
+      tabletHud.showCelebrationToast(msg, durationMs);
+    } else if (desktopInteractive) {
+      overlay.showCelebrationToast(msg, durationMs);
+    }
   };
 
   const switchSpecies = async (nextId: SpeciesId): Promise<void> => {
@@ -325,6 +349,7 @@ async function bootstrap(): Promise<void> {
 
       // Atomic load: load the new species BEFORE clearing toys or mutating activeSpeciesId/brain!
       await dinoActor.reloadSpecies(nextId, nextProfile.equippedHat, nextProfile.equippedNeck);
+      dinoActor.resetVisualScale();
 
       toys.consumeTreat();
       toys.hideBall();
@@ -1345,6 +1370,11 @@ async function bootstrap(): Promise<void> {
 
     const dinoHits = raycaster.intersectObject(dinoActor.hitTarget, false);
     if (dinoHits.length > 0) {
+      if (brain.tryCompleteHighFive()) {
+        persistActiveRoster();
+        updateHintForState();
+        return;
+      }
       brain.celebrateHop();
       persistActiveRoster();
       updateHintForState();
@@ -1711,6 +1741,11 @@ async function bootstrap(): Promise<void> {
 
     const dinoHits = raycaster.intersectObject(dinoActor.hitTarget, false);
     if (dinoHits.length > 0) {
+      if (brain.tryCompleteHighFive()) {
+        persistActiveRoster();
+        updateTabletHint();
+        return;
+      }
       brain.celebrateHop();
       persistActiveRoster();
       updateTabletHint();
@@ -2113,9 +2148,13 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // 6. Direct Hand / Controller Petting & Tickling on Head, Chin, and Belly Touch Zones!
+    // 6. Direct Hand / Controller Petting, Tickling & Bond Lv 4+ Interactive 3D High-Five!
     for (const h of [rightHand, leftHand]) {
       if (!h.tracked) continue;
+      if (brain.isAwaitingHighFive() && brain.tryCompleteHighFive(h.tipPos)) {
+        xrInput.pulseHaptics(h.side, 0.55, 60);
+        continue;
+      }
       const zone = dinoActor.hitTestPointZone(h.tipPos);
       if (zone && (h.speed > 0.05 || h.pinching)) {
         brain.applyPetting(zone, dt);
@@ -2579,15 +2618,64 @@ async function bootstrap(): Promise<void> {
         dinoActor.getHeadWorldPosition(scratchPos);
         scratchPos.y += 0.05;
         particles.spawnSleepZzz(scratchPos);
+      } else if (ev.type === 'bond_xp_gained') {
+        if (ev.moodMatch) {
+          const nowMs = performance.now();
+          if (nowMs - lastMoodMatchCueMs > 1800) {
+            lastMoodMatchCueMs = nowMs;
+            dinoActor.triggerMoodCheer();
+            audio.playMoodMatchChime();
+            audio.playChirp(0.92);
+            dinoActor.getHeadWorldPosition(scratchPos);
+            particles.burstGoldenHearts(scratchPos, 8);
+            particles.burstSparkles(scratchPos, [0xffd84d, 0xfff4b0, 0x62d9cb], 10);
+            pulseBondBar();
+          }
+        }
       } else if (ev.type === 'bond_level_up') {
         audio.playLevelUpFanfare();
         scratchPos.set(brain.x, brain.y + 0.35, brain.z);
-        particles.burstSparkles(scratchPos, [0xffd84d, 0x45b7aa, 0xffffff], 32);
+        particles.burstSparkles(scratchPos, [0xffd84d, 0x45b7aa, 0xffffff], 36);
+        particles.burstGoldenHearts(scratchPos, 10);
+        dinoActor.triggerLevelUpReveal(ev.unlockedWearables[0]);
+        pulseBondBar();
+        const details = getLevelUnlockDetails(ev.level);
+        const unlockedNames = [
+          ...details.wearables.map((w) => w.label),
+          ...details.tricks.map((t) => t.label),
+        ];
+        const unlockSuffix = unlockedNames.length > 0 ? ` Unlocked: ${unlockedNames.join(', ')}!` : '';
+        showBondToast(`★ Bond Lv ${ev.level} ${ev.title}!${unlockSuffix}`, 3600);
+        persistActiveRoster();
+      } else if (ev.type === 'keepsake_tier_up') {
+        audio.playLevelUpFanfare();
+        scratchPos.set(nestPos.x, nestPos.y + 0.22, nestPos.z);
+        particles.burstSparkles(scratchPos, [0xffd84d, 0xfff09e, 0x62d9cb], 28);
+        pulseBondBar();
+        showBondToast(`✦ Cozy Keepsake #${ev.tier}! A golden firefly joined your nest!`, 3400);
+        persistActiveRoster();
+      } else if (ev.type === 'high_five_connect') {
+        dinoActor.triggerMoodCheer();
+        audio.playHighFiveSlap();
+        audio.playMoodMatchChime();
+        scratchPos.set(ev.x, ev.y, ev.z);
+        particles.burstGoldenHearts(scratchPos, 12);
+        particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 18);
+        pulseBondBar();
+        persistActiveRoster();
+      } else if (ev.type === 'daily_visit_bonus') {
+        dinoActor.triggerMoodCheer();
+        audio.playMoodMatchChime();
+        dinoActor.getHeadWorldPosition(scratchPos);
+        particles.burstGoldenHearts(scratchPos, 10);
+        pulseBondBar();
+        showBondToast(`🌟 Day ${ev.visitDays} Together! Cozy Visit Bonus +${ev.bonusXp} XP!`, 3200);
         persistActiveRoster();
       }
     }
 
     const snap = brain.getSnapshot(roomWorld.playArea);
+    syncBondVisuals();
     eggNest.update(dt);
     dinoActor.update(dt, snap, playerHeadWorld);
     dinoActor.getMouthWorldPosition(scratchMouth);

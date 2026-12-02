@@ -3,15 +3,19 @@ import {
   addBondXp,
   createInitialMoods,
   getDominantMood,
+  getLevelUnlockDetails,
   getPetScale,
   isReturningAfterBreak,
+  recordDailyVisit,
   stepCozyMoods,
   syncUnlocksForLevel,
   TRICK_CATALOG,
+  type BondLevel,
   type MoodScores,
   type PetMood,
   type PetProfile,
   type TrickId,
+  type WearableId,
 } from './petState.ts';
 import {
   clampToHighRoost,
@@ -106,6 +110,18 @@ export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing';
 export type GroomZone = 'crest' | 'wing';
 export type TreatType = 'berry' | 'biscuit' | 'pepper' | 'fish';
 export type HandPerchSide = 'left' | 'right';
+export type BondActivityCategory =
+  | 'hatch'
+  | 'pet'
+  | 'feed'
+  | 'fetch'
+  | 'firefly'
+  | 'trick'
+  | 'explore'
+  | 'flight'
+  | 'falconry'
+  | 'rest'
+  | 'visit';
 
 export interface WorldPoint3 {
   x: number;
@@ -202,7 +218,23 @@ export type BrainEvent =
   | { type: 'high_roost_land'; label: string }
   | { type: 'wall_cling_grab'; label: string }
   | { type: 'wall_cling_release' }
-  | { type: 'bond_level_up'; level: number }
+  | {
+      type: 'bond_xp_gained';
+      amount: number;
+      category: BondActivityCategory;
+      moodMatch: boolean;
+      varietyBonus: boolean;
+    }
+  | {
+      type: 'bond_level_up';
+      level: BondLevel;
+      title: string;
+      unlockedTricks: TrickId[];
+      unlockedWearables: WearableId[];
+    }
+  | { type: 'keepsake_tier_up'; tier: number }
+  | { type: 'high_five_connect'; x: number; y: number; z: number }
+  | { type: 'daily_visit_bonus'; visitDays: number; bonusXp: number }
   | { type: 'pet_purr'; zone: PetZone }
   | { type: 'tickle_giggle' }
   | { type: 'treat_consumed'; treat: TreatType }
@@ -409,6 +441,18 @@ export class PetBrain {
   private clipNonce = 0;
   private tummyRumbleCooldown = 12;
 
+  // Bond v2 pacing, Mood-Match, Variety Spark, T-Rex streaks & Lv 1-5 milestones
+  private bondClockSec = 0;
+  private lastBondCategory: BondActivityCategory | null = null;
+  private lastBondCategoryTime = -999;
+  private sameCategoryRepeatCount = 0;
+  private fetchStreakCount = 0;
+  private fetchStreakTimer = 0;
+  private fireflyStreakCount = 0;
+  private fireflyStreakTimer = 0;
+  private highFiveConnectedThisTrick = false;
+  private queuedComboTrick: TrickId | null = null;
+
   constructor(
     profile: PetProfile,
     nestPos: Vec2 = { x: 0, z: 0 },
@@ -431,6 +475,15 @@ export class PetBrain {
       this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
       if (isReturningAfterBreak(profile, nowMs)) {
         this.pendingEvents.push({ type: 'welcome_back' });
+      }
+      const visit = recordDailyVisit(this.profile, new Date(nowMs));
+      if (visit.awardBonus) {
+        this.grantBond(20, 'visit', { bypassModifiers: true });
+        this.pendingEvents.push({
+          type: 'daily_visit_bonus',
+          visitDays: visit.visitDays,
+          bonusXp: 20,
+        });
       }
     }
   }
@@ -462,7 +515,8 @@ export class PetBrain {
       this.state = 'EGG_HATCHING';
       this.stateTimer = 0;
       this.profile.hatched = true;
-      this.grantBond(25);
+      recordDailyVisit(this.profile);
+      this.grantBond(25, 'hatch', { bypassModifiers: true });
       this.pendingEvents.push({ type: 'egg_hatch' });
       return true;
     }
@@ -1056,7 +1110,7 @@ export class PetBrain {
       this.petFeedbackCooldown -= dt;
       if (this.petFeedbackCooldown <= 0) {
         this.petFeedbackCooldown = 0.65;
-        this.grantBond(7);
+        this.grantBond(5, 'pet');
         this.pendingEvents.push({ type: 'groom_preen', zone });
       }
       return;
@@ -1079,7 +1133,7 @@ export class PetBrain {
     this.petFeedbackCooldown -= dt;
     if (this.petFeedbackCooldown <= 0) {
       this.petFeedbackCooldown = zone === 'belly' ? 0.55 : 0.7;
-      this.grantBond(5);
+      this.grantBond(4, 'pet');
       if (zone === 'belly') {
         this.pendingEvents.push({ type: 'tickle_giggle' });
       } else {
@@ -1454,7 +1508,7 @@ export class PetBrain {
     this.state = 'HAPPY_HOP';
     this.stateTimer = 0;
     this.pathQueue = [];
-    this.grantBond(10);
+    this.grantBond(8, 'trick');
     this.pendingEvents.push({ type: 'happy_hop' });
     this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
   }
@@ -1468,16 +1522,57 @@ export class PetBrain {
     this.wantNap = false;
     this.activeTrick = trickId;
     this.activeTrickDuration = meta.durationSec;
+    this.highFiveConnectedThisTrick = false;
+    // Bond Lv 5 signature combo celebration: Spin chains right into Tiny Rawr on ground dinos!
+    this.queuedComboTrick =
+      awardXp &&
+      this.profile.bondLevel >= 5 &&
+      trickId === 'trick_spin' &&
+      this.profile.unlockedTricks.includes('trick_rawr')
+        ? 'trick_rawr'
+        : null;
     this.clipNonce += 1;
     this.state = 'TRICK';
     this.stateTimer = 0;
     this.pathQueue = [];
     this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.15);
     if (awardXp) {
-      this.grantBond(15);
+      this.grantBond(12, 'trick');
     }
     this.pendingEvents.push({ type: 'trick_start', trick: trickId });
     return true;
+  }
+
+  /**
+   * Bond Lv 4+ Interactive 3D High-Five:
+   * While the dino is performing `trick_highfive`, touching near its raised paw/head
+   * completes the high-five with a celebratory slap, golden hearts, and bonus XP!
+   */
+  public tryCompleteHighFive(worldPoint?: WorldPoint3): boolean {
+    if (this.state !== 'TRICK' || this.activeTrick !== 'trick_highfive') return false;
+    if (this.highFiveConnectedThisTrick) return false;
+    if (worldPoint) {
+      const scale = getPetScale(this.profile);
+      const pawY = this.y + 0.24 * scale;
+      const dist = Math.hypot(worldPoint.x - this.x, worldPoint.y - pawY, worldPoint.z - this.z);
+      if (dist > 0.36 * Math.max(0.85, scale)) return false;
+    }
+    this.highFiveConnectedThisTrick = true;
+    this.moods.affection = Math.min(1, this.moods.affection + 0.22);
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
+    this.grantBond(14, 'trick', { bypassModifiers: true });
+    const scale = getPetScale(this.profile);
+    this.pendingEvents.push({
+      type: 'high_five_connect',
+      x: this.x + Math.sin(this.yaw) * 0.12 * scale,
+      y: this.y + 0.26 * scale,
+      z: this.z + Math.cos(this.yaw) * 0.12 * scale,
+    });
+    return true;
+  }
+
+  public isAwaitingHighFive(): boolean {
+    return this.state === 'TRICK' && this.activeTrick === 'trick_highfive' && !this.highFiveConnectedThisTrick;
   }
 
   public cycleAndPerformTrick(): TrickId | null {
@@ -1499,10 +1594,81 @@ export class PetBrain {
     return out;
   }
 
-  private grantBond(xp: number): void {
-    const res = addBondXp(this.profile, xp);
+  private doesCategoryMatchMood(category: BondActivityCategory, mood: PetMood): boolean {
+    switch (mood) {
+      case 'hungry':
+        return category === 'feed';
+      case 'playful':
+        return category === 'fetch' || category === 'firefly' || category === 'flight' || category === 'trick';
+      case 'affectionate':
+        return category === 'pet';
+      case 'curious':
+        return category === 'explore' || category === 'falconry';
+      case 'sleepy':
+        return category === 'rest' || category === 'pet';
+      default:
+        return false;
+    }
+  }
+
+  private grantBond(
+    baseXp: number,
+    category: BondActivityCategory,
+    opts?: { bypassModifiers?: boolean },
+  ): void {
+    const mood = getDominantMood(this.moods);
+    let finalXp = baseXp;
+    let moodMatch = false;
+    let varietyBonus = false;
+
+    if (!opts?.bypassModifiers) {
+      const withinRepeatWindow =
+        this.lastBondCategory === category && this.bondClockSec - this.lastBondCategoryTime <= 14.0;
+      if (withinRepeatWindow) {
+        this.sameCategoryRepeatCount += 1;
+      } else {
+        if (this.lastBondCategory !== null && this.lastBondCategory !== category) {
+          varietyBonus = true;
+        }
+        this.sameCategoryRepeatCount = 0;
+      }
+      this.lastBondCategory = category;
+      this.lastBondCategoryTime = this.bondClockSec;
+
+      // Gentle repeat taper (never 0, never punishing) so spamming one button can't rush Lv 5 in 2 minutes
+      const taperTable = [1.0, 0.65, 0.4, 0.25];
+      const taper = taperTable[Math.min(this.sameCategoryRepeatCount, taperTable.length - 1)];
+
+      // Attentive Care: 1.5x when matching the dino's current dominant mood!
+      moodMatch = this.doesCategoryMatchMood(category, mood);
+      const moodMult = moodMatch ? 1.5 : 1.0;
+
+      // Variety Spark: +35% when switching to a fresh activity category!
+      const varietyMult = varietyBonus ? 1.35 : 1.0;
+
+      finalXp = Math.max(1, Math.round(baseXp * taper * moodMult * varietyMult));
+    }
+
+    const res = addBondXp(this.profile, finalXp);
+    this.pendingEvents.push({
+      type: 'bond_xp_gained',
+      amount: finalXp,
+      category,
+      moodMatch,
+      varietyBonus,
+    });
     if (res.leveledUp) {
-      this.pendingEvents.push({ type: 'bond_level_up', level: res.newLevel });
+      const details = getLevelUnlockDetails(res.newLevel);
+      this.pendingEvents.push({
+        type: 'bond_level_up',
+        level: res.newLevel,
+        title: details.title,
+        unlockedTricks: details.tricks.map((t) => t.id),
+        unlockedWearables: details.wearables.map((w) => w.id),
+      });
+    }
+    if (res.keepsakeTierUp !== null) {
+      this.pendingEvents.push({ type: 'keepsake_tier_up', tier: res.keepsakeTierUp });
     }
   }
 
@@ -1591,12 +1757,21 @@ export class PetBrain {
       this.roll += (0 - this.roll) * levelBlend;
     }
 
+    this.bondClockSec += dt;
     this.stateTimer += dt;
     if (this.pounceCooldown > 0) this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
     if (this.ballDropCooldown > 0) this.ballDropCooldown = Math.max(0, this.ballDropCooldown - dt);
     if (this.treatHoldGrace > 0) this.treatHoldGrace = Math.max(0, this.treatHoldGrace - dt);
     if (this.repathTimer > 0) this.repathTimer = Math.max(0, this.repathTimer - dt);
     if (this.tummyRumbleCooldown > 0) this.tummyRumbleCooldown = Math.max(0, this.tummyRumbleCooldown - dt);
+    if (this.fetchStreakTimer > 0) {
+      this.fetchStreakTimer = Math.max(0, this.fetchStreakTimer - dt);
+      if (this.fetchStreakTimer === 0) this.fetchStreakCount = 0;
+    }
+    if (this.fireflyStreakTimer > 0) {
+      this.fireflyStreakTimer = Math.max(0, this.fireflyStreakTimer - dt);
+      if (this.fireflyStreakTimer === 0) this.fireflyStreakCount = 0;
+    }
 
     if (this.isHatchedAndReady()) {
       const activePlay =
@@ -1637,9 +1812,15 @@ export class PetBrain {
       case 'TRICK':
         this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 1.1);
         if (this.stateTimer >= this.activeTrickDuration) {
-          this.state = this.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
-          this.stateTimer = 0;
-          this.nextActionDelay = 1.8 + this.rng() * 1.5;
+          if (this.queuedComboTrick) {
+            const followUp = this.queuedComboTrick;
+            this.queuedComboTrick = null;
+            this.performTrick(followUp, false);
+          } else {
+            this.state = this.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
+            this.stateTimer = 0;
+            this.nextActionDelay = 1.8 + this.rng() * 1.5;
+          }
         }
         break;
 
@@ -1829,7 +2010,7 @@ export class PetBrain {
             this.stateTimer = 0;
             const didShuttle = this.wasHandShuttle;
             this.wasHandShuttle = false;
-            this.grantBond(didShuttle ? 22 : 18);
+            this.grantBond(didShuttle ? 18 : 14, 'falconry');
             this.pendingEvents.push({ type: 'hand_perch_land', side: landedSide });
             if (didShuttle) {
               this.pendingEvents.push({ type: 'hand_shuttle_land', side: landedSide });
@@ -1887,7 +2068,7 @@ export class PetBrain {
           this.treatWasHeld = false;
           this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.42);
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.22);
-          this.grantBond(25);
+          this.grantBond(20, 'feed');
           this.pendingEvents.push({ type: 'air_fish_catch', x: catchX, y: catchY, z: catchZ });
           this.pendingEvents.push({ type: 'treat_consumed', treat: 'fish' });
           this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
@@ -1952,7 +2133,7 @@ export class PetBrain {
         if (!this.thermalBarrelRolled && this.y >= ceilingY - 0.38 && this.stateTimer >= 1.0) {
           this.thermalBarrelRolled = true;
           this.thermalRollTimer = 0;
-          this.grantBond(16);
+          this.grantBond(14, 'flight');
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.18);
           this.pendingEvents.push({ type: 'thermal_barrel_roll' });
           this.pendingEvents.push({ type: 'chirp', energy: 0.98 });
@@ -2059,7 +2240,7 @@ export class PetBrain {
             this.hoopCombo += 1;
             this.hoopComboTimer = 6.5;
             this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
-            this.grantBond(18 + Math.min(20, (this.hoopCombo - 1) * 5));
+            this.grantBond(14 + Math.min(14, (this.hoopCombo - 1) * 3), 'flight');
             this.pendingEvents.push({
               type: 'hoop_pass',
               hoopId: hoop.id,
@@ -2134,7 +2315,7 @@ export class PetBrain {
           this.carryingTreasure = false;
           this.treasureDeliverCooldown = 3.2;
           this.moods.affection = Math.min(1, this.moods.affection + 0.22);
-          this.grantBond(toHand ? 26 : 22);
+          this.grantBond(toHand ? 20 : 16, 'falconry');
           this.pendingEvents.push({
             type: 'treasure_deliver',
             toHand,
@@ -2199,7 +2380,7 @@ export class PetBrain {
           this.state = 'HIGH_ROOSTED';
           this.stateTimer = 0;
           this.nextActionDelay = 5.5 + this.rng() * 3.5;
-          this.grantBond(15);
+          this.grantBond(12, 'explore');
           this.pendingEvents.push({ type: 'high_roost_land', label: roost.label });
           this.pendingEvents.push({ type: 'chirp', energy: 0.88 });
         }
@@ -2251,7 +2432,7 @@ export class PetBrain {
           this.currentRoostId = null;
           this.state = 'WALL_CLINGING';
           this.stateTimer = 0;
-          this.grantBond(18);
+          this.grantBond(14, 'explore');
           this.pendingEvents.push({ type: 'wall_cling_grab', label: wc.label });
           this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
         }
@@ -2317,7 +2498,7 @@ export class PetBrain {
             this.state = 'EATING';
             this.stateTimer = 0;
             this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
-            this.grantBond(15);
+            this.grantBond(14, 'feed');
             this.pendingEvents.push({ type: 'treat_consumed', treat: this.eatingTreatType });
           }
         }
@@ -2362,7 +2543,7 @@ export class PetBrain {
           this.elevatedWandersLeft = this.currentSurfaceId ? 2 : 0;
           this.pendingEvents.push({ type: 'hop_land', direction: dir });
           if (dir === 'up') {
-            this.grantBond(12);
+            this.grantBond(12, 'explore');
           }
 
           const cb = this.hopLandingAction;
@@ -2418,7 +2599,7 @@ export class PetBrain {
             this.state = 'EATING';
             this.stateTimer = 0;
             this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
-            this.grantBond(15);
+            this.grantBond(14, 'feed');
             this.pendingEvents.push({ type: 'treat_consumed', treat: this.eatingTreatType });
           }
           break;
@@ -2455,7 +2636,7 @@ export class PetBrain {
           this.state = 'EATING';
           this.stateTimer = 0;
           this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
-          this.grantBond(15);
+          this.grantBond(14, 'feed');
           this.pendingEvents.push({ type: 'treat_consumed', treat: this.eatingTreatType });
           break;
         }
@@ -2575,7 +2756,11 @@ export class PetBrain {
         if (dist <= 0.22 || this.stateTimer > 8.0) {
           this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 2);
           this.dropBallHere();
-          this.grantBond(20);
+          // Fetch return streak (gives ground dinos exciting combo progression alongside Pterodactyl Sky Hoops!)
+          this.fetchStreakCount = this.fetchStreakTimer > 0 ? Math.min(3, this.fetchStreakCount + 1) : 1;
+          this.fetchStreakTimer = 18.0;
+          const fetchBaseXp = 16 + (this.fetchStreakCount - 1) * 4; // 16 -> 20 -> 24
+          this.grantBond(fetchBaseXp, 'fetch');
           this.state = 'HAPPY_HOP';
           this.stateTimer = 0;
           this.pendingEvents.push({ type: 'happy_hop' });
@@ -2643,7 +2828,11 @@ export class PetBrain {
           this.pounceTargetX = lungeGoal.x;
           this.pounceTargetZ = lungeGoal.z;
           this.pounceCooldown = 1.6;
-          this.grantBond(12);
+          // Firefly Pounce streak (10 -> 14 -> 18 -> 22)
+          this.fireflyStreakCount = this.fireflyStreakTimer > 0 ? Math.min(4, this.fireflyStreakCount + 1) : 1;
+          this.fireflyStreakTimer = 10.0;
+          const pounceXp = 10 + (this.fireflyStreakCount - 1) * 4;
+          this.grantBond(pounceXp, 'firefly');
           this.pendingEvents.push({ type: 'firefly_pounce' });
           this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
         }
@@ -2674,6 +2863,11 @@ export class PetBrain {
         if (this.zzzTimer >= 1.8) {
           this.zzzTimer = 0;
           this.pendingEvents.push({ type: 'sleep_zzz' });
+        }
+        // Wake naturally once well rested, awarding a cozy "Well Rested" bond bonus!
+        if (this.moods.sleepiness <= 0.14 && this.stateTimer >= 8.0) {
+          this.grantBond(14, 'rest');
+          this.performTrick('yawn_stretch', false);
         }
         break;
       }
@@ -2737,16 +2931,29 @@ export class PetBrain {
           } else if (this.moods.sleepiness >= 0.58 && this.rng() < 0.35) {
             // Cozy sleepy stretch & big baby yawn!
             this.performTrick('yawn_stretch', false);
-          } else if (Math.hypot(playerPos.x - this.x, playerPos.z - this.z) < 2.2 && this.rng() < 0.26) {
-            // Adorable autonomous puppy head-tilt while looking at the player!
-            this.performTrick('curious_tilt', false);
           } else {
-            const pt = sampleWanderPoint(area, this.x, this.z, this.rng);
-            this.pathQueue = findFloorPath(area, this.x, this.z, pt.x, pt.z);
-            // Bond Level 5 occasional joyful zoomies burst!
-            this.isRunning = this.profile.bondLevel >= 5 && this.rng() < 0.35;
-            this.state = 'WANDER';
-            this.stateTimer = 0;
+            const distToPlayer = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
+            const bondLv = this.profile.bondLevel;
+            if (distToPlayer < 2.2 && bondLv === 1 && this.rng() < 0.16) {
+              // Bond Lv 1 (Shy Hatchling): adorable shy peek when you're close!
+              this.performTrick('shy_peek', false);
+            } else if (distToPlayer < 2.3 && bondLv >= 3 && this.moods.playfulness >= 0.58 && this.rng() < 0.22) {
+              // Bond Lv 3+ (Playful Pal): invites play with an excited spin or happy dance!
+              this.performTrick(this.rng() < 0.55 ? 'trick_spin' : 'happy_dance', false);
+            } else if (distToPlayer < 2.2 && bondLv >= 2 && this.rng() < 0.18) {
+              // Bond Lv 2+ (Curious Buddy): bursts into an eager little happy dance!
+              this.performTrick('happy_dance', false);
+            } else if (distToPlayer < 2.2 && this.rng() < 0.24) {
+              // Adorable autonomous puppy head-tilt while looking at the player!
+              this.performTrick('curious_tilt', false);
+            } else {
+              const pt = sampleWanderPoint(area, this.x, this.z, this.rng);
+              this.pathQueue = findFloorPath(area, this.x, this.z, pt.x, pt.z);
+              // Bond Level 5 occasional joyful zoomies burst!
+              this.isRunning = bondLv >= 5 && this.rng() < 0.35;
+              this.state = 'WANDER';
+              this.stateTimer = 0;
+            }
           }
         }
         break;
@@ -2760,7 +2967,16 @@ export class PetBrain {
           break;
         }
 
-        const speed = this.isRunning ? cfg.runSpeedMps : cfg.walkSpeedMps;
+        // Bond Lv 3+ brings noticeably brisker recall when running over to the player!
+        const recallMult =
+          this.state === 'APPROACH_PLAYER'
+            ? this.profile.bondLevel >= 5
+              ? 1.15
+              : this.profile.bondLevel >= 3
+                ? 1.08
+                : 1.0
+            : 1.0;
+        const speed = (this.isRunning ? cfg.runSpeedMps : cfg.walkSpeedMps) * recallMult;
         const arrived = this.followPath(area, speed, dt, this.isRunning);
         if (arrived || this.stateTimer > 12.0) {
           const wasApproach = this.state === 'APPROACH_PLAYER';

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   addBondXp,
+  BOND_XP_THRESHOLDS,
   createInitialProfile,
   createInitialProfileForSpecies,
   cycleUnlockedWearable,
+  getBondProgress,
   getPetScale,
+  KEEPSAKE_STEP_XP,
   toggleEquipWearable,
 } from '../src/core/petState.ts';
 import { getSpeciesConfig } from '../src/core/species.ts';
@@ -76,14 +79,14 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     const profile = createInitialProfile();
     expect(getPetScale(profile)).toBeCloseTo(0.8);
 
-    const res2 = addBondXp(profile, 110);
+    const res2 = addBondXp(profile, BOND_XP_THRESHOLDS[2]);
     expect(res2.leveledUp).toBe(true);
     expect(res2.newLevel).toBe(2);
     expect(profile.unlockedTricks).toContain('trick_rawr');
     expect(profile.unlockedWearables).toContain('cozy_scarf');
     expect(getPetScale(profile)).toBeCloseTo(0.9);
 
-    addBondXp(profile, 900);
+    addBondXp(profile, BOND_XP_THRESHOLDS[5]);
     expect(profile.bondLevel).toBe(5);
     expect(getPetScale(profile)).toBeCloseTo(1.125);
     expect(profile.unlockedWearables).toContain('golden_crown');
@@ -291,8 +294,8 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(brain.performTrick('trick_rawr')).toBe(false);
     expect(toggleEquipWearable(brain.profile, 'cozy_scarf')).toBe(false);
 
-    // Level up to Bond Level 5 -> unlocks all 3 tricks and all 4 wearables
-    addBondXp(brain.profile, 900);
+    // Level up to Bond Level 5 -> unlocks all tricks and all 4 wearables
+    addBondXp(brain.profile, BOND_XP_THRESHOLDS[5]);
     expect(brain.profile.bondLevel).toBe(5);
     expect(brain.performTrick('trick_rawr')).toBe(true);
     expect(brain.state).toBe('TRICK');
@@ -359,7 +362,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(brain.getActiveClip()).toBe('yawn_stretch');
 
     // Happy Dance unlocks at Bond Lv 2
-    addBondXp(brain.profile, 110);
+    addBondXp(brain.profile, BOND_XP_THRESHOLDS[2]);
     expect(brain.performTrick('happy_dance')).toBe(true);
     expect(brain.getActiveClip()).toBe('happy_dance');
   });
@@ -446,7 +449,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(initial.hatched).toBe(false);
 
     initial.hatched = true;
-    addBondXp(initial, 120);
+    addBondXp(initial, BOND_XP_THRESHOLDS[2] + 10);
     savePetProfile(storage, initial);
 
     const reloaded = loadPetProfile(storage);
@@ -461,7 +464,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     const storage = createMemoryStorage();
     const legacyRex = createInitialProfile();
     legacyRex.hatched = true;
-    addBondXp(legacyRex, 150);
+    addBondXp(legacyRex, BOND_XP_THRESHOLDS[2] + 10);
     storage.setItem(SAVE_STORAGE_KEY, JSON.stringify({ schemaVersion: 1, profile: legacyRex }));
 
     const migrated = loadPetRoster(storage);
@@ -474,7 +477,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     // Switch active species to ptero_mini and hatch it without affecting rex_baby!
     migrated.activeSpeciesId = 'ptero_mini';
     migrated.profiles.ptero_mini.hatched = true;
-    addBondXp(migrated.profiles.ptero_mini, 300);
+    addBondXp(migrated.profiles.ptero_mini, BOND_XP_THRESHOLDS[3] + 20);
     savePetRoster(storage, migrated);
 
     const reloaded = loadPetRoster(storage);
@@ -941,5 +944,147 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(Number.isFinite(snap.pitch)).toBe(true);
     expect(Number.isFinite(snap.roll)).toBe(true);
     expect(Math.hypot(snap.x - area.centerX, snap.z - area.centerZ)).toBeLessThan(4.0);
+  });
+
+  it('never downgrades existing saves when XP thresholds increase and lifts XP to the saved level floor', () => {
+    const storage = createMemoryStorage();
+    // Simulate an older save from the previous XP curve (Lv 4 at 520 XP, Lv 5 at 860 XP)
+    const oldSave = {
+      schemaVersion: 2,
+      roster: {
+        activeSpeciesId: 'rex_baby',
+        displayMode: 'single',
+        profiles: {
+          rex_baby: {
+            ...createInitialProfileForSpecies('rex_baby'),
+            hatched: true,
+            bondLevel: 4,
+            bondXp: 520,
+          },
+          ptero_mini: {
+            ...createInitialProfileForSpecies('ptero_mini'),
+            hatched: true,
+            bondLevel: 5,
+            bondXp: 860,
+          },
+        },
+      },
+    };
+    storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(oldSave));
+
+    const loaded = loadPetRoster(storage);
+    expect(loaded.profiles.rex_baby.bondLevel).toBe(4);
+    expect(loaded.profiles.rex_baby.bondXp).toBe(BOND_XP_THRESHOLDS[4]);
+    expect(loaded.profiles.rex_baby.unlockedTricks).toContain('trick_highfive');
+    expect(loaded.profiles.rex_baby.unlockedWearables).toContain('bow_tie');
+
+    expect(loaded.profiles.ptero_mini.bondLevel).toBe(5);
+    expect(loaded.profiles.ptero_mini.bondXp).toBe(BOND_XP_THRESHOLDS[5]);
+    expect(loaded.profiles.ptero_mini.unlockedWearables).toContain('golden_crown');
+  });
+
+  it('cycles Quest 3 Quick Ring wearables through every item, hat+neck combos, and clear without getting stuck', () => {
+    const profile = createInitialProfile();
+    addBondXp(profile, BOND_XP_THRESHOLDS[5]);
+    expect(profile.bondLevel).toBe(5);
+
+    const seenOutfits = new Set<string>();
+    let sawGoldenCrown = false;
+    let sawCombo = false;
+    let sawCleared = false;
+
+    for (let i = 0; i < 12; i++) {
+      cycleUnlockedWearable(profile);
+      const key = `${profile.equippedHat ?? 'none'}+${profile.equippedNeck ?? 'none'}`;
+      seenOutfits.add(key);
+      if (profile.equippedHat === 'golden_crown') sawGoldenCrown = true;
+      if (profile.equippedHat && profile.equippedNeck) sawCombo = true;
+      if (!profile.equippedHat && !profile.equippedNeck) {
+        sawCleared = true;
+        break;
+      }
+    }
+
+    expect(sawGoldenCrown).toBe(true);
+    expect(sawCombo).toBe(true);
+    expect(sawCleared).toBe(true);
+    expect(seenOutfits.size).toBeGreaterThanOrEqual(9); // 4 singles + 4 combos + clear
+  });
+
+  it('awards Mood-Match (1.5x) and Variety Spark (+35%) bonuses while gently tapering rapid same-category spam', () => {
+    const { brain } = makeHatchedIdleBrain();
+    // Force dominant mood to playful so tricks get Mood-Match 1.5x
+    brain.moods.playfulness = 0.95;
+    brain.moods.curiosity = 0.2;
+    brain.moods.affection = 0.2;
+    brain.moods.hunger = 0.2;
+    brain.moods.sleepiness = 0.1;
+
+    // 1st trick: base 12 * 1.0 (fresh) * 1.5 (Mood Match) = 18 XP
+    expect(brain.performTrick('curious_tilt')).toBe(true);
+    const ev1 = brain.drainEvents().find((e) => e.type === 'bond_xp_gained');
+    expect(ev1?.type === 'bond_xp_gained' && ev1.moodMatch).toBe(true);
+    const firstXp = ev1?.type === 'bond_xp_gained' ? ev1.amount : 0;
+    expect(firstXp).toBe(18);
+
+    // Rapid repeated trick spam tapers gently (never 0!)
+    expect(brain.performTrick('curious_tilt')).toBe(true);
+    const ev2 = brain.drainEvents().find((e) => e.type === 'bond_xp_gained');
+    const secondXp = ev2?.type === 'bond_xp_gained' ? ev2.amount : 0;
+    expect(secondXp).toBeGreaterThan(0);
+    expect(secondXp).toBeLessThan(firstXp);
+
+    // Switching category to petting triggers Variety Spark (+35%) + Mood Match (1.5x)!
+    brain.moods.playfulness = 0.3;
+    brain.moods.affection = 0.98;
+    brain.applyPetting('head', 0.05);
+    const evPet = brain.drainEvents().find((e) => e.type === 'bond_xp_gained');
+    expect(evPet?.type === 'bond_xp_gained' && evPet.varietyBonus).toBe(true);
+    expect(evPet?.type === 'bond_xp_gained' && evPet.moodMatch).toBe(true);
+  });
+
+  it('supports Bond Lv 4 Interactive High-Five, Bond Lv 5 Spin->Rawr combo, Keepsake tiers, and Daily Visit bonus', () => {
+    const profile = createInitialProfile();
+    profile.hatched = true;
+    profile.visitDays = 1;
+    profile.lastVisitDay = '2026-12-01';
+    addBondXp(profile, BOND_XP_THRESHOLDS[5]);
+
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    // Construct on a new calendar day -> fires non-punishing daily_visit_bonus!
+    const nextDayMs = new Date(2026, 11, 2, 12, 0, 0).getTime();
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.5, nextDayMs);
+    const initEvents = brain.drainEvents();
+    expect(initEvents.some((e) => e.type === 'daily_visit_bonus' && e.visitDays === 2)).toBe(true);
+    for (let i = 0; i < 25; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    // 1. Bond Lv 4+ Interactive 3D High-Five!
+    expect(brain.performTrick('trick_highfive')).toBe(true);
+    expect(brain.isAwaitingHighFive()).toBe(true);
+    const xpBefore = brain.profile.bondXp;
+    expect(brain.tryCompleteHighFive()).toBe(true);
+    expect(brain.tryCompleteHighFive()).toBe(false); // Only connects once per trick
+    expect(brain.profile.bondXp).toBeGreaterThan(xpBefore);
+    expect(brain.drainEvents().some((e) => e.type === 'high_five_connect')).toBe(true);
+    for (let i = 0; i < 30; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    // 2. Bond Lv 5 Spin -> Tiny Rawr combo celebration!
+    expect(brain.performTrick('trick_spin')).toBe(true);
+    let chainedRawr = false;
+    for (let i = 0; i < 40; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      if (brain.drainEvents().some((e) => e.type === 'trick_start' && e.trick === 'trick_rawr')) {
+        chainedRawr = true;
+        break;
+      }
+    }
+    expect(chainedRawr).toBe(true);
+
+    // 3. Post-Lv-5 Cozy Keepsake tier progress
+    const resKs = addBondXp(brain.profile, KEEPSAKE_STEP_XP);
+    expect(resKs.keepsakeTierUp).toBe(1);
+    expect(getBondProgress(brain.profile).keepsakeTier).toBe(1);
   });
 });

@@ -1,6 +1,7 @@
 import {
   createInitialProfile,
   createInitialProfileForSpecies,
+  migrateProfileForBondThresholds,
   type PetProfile,
 } from './petState.ts';
 import { ALL_SPECIES_IDS, isValidSpeciesId, type SpeciesId } from './species.ts';
@@ -66,11 +67,13 @@ export function loadPetRoster(storage: StorageLike | null): PetRosterSave {
       const profiles = {} as Record<SpeciesId, PetProfile>;
       for (const sid of ALL_SPECIES_IDS) {
         const saved = parsed.roster.profiles?.[sid];
-        profiles[sid] = {
+        const merged: PetProfile = {
           ...createInitialProfileForSpecies(sid),
           ...(saved ?? {}),
           speciesId: sid,
         };
+        migrateProfileForBondThresholds(merged);
+        profiles[sid] = merged;
       }
       return { activeSpeciesId, displayMode, profiles };
     }
@@ -78,11 +81,13 @@ export function loadPetRoster(storage: StorageLike | null): PetRosterSave {
     if (parsed.schemaVersion === 1 && parsed.profile) {
       const sid: SpeciesId = isValidSpeciesId(parsed.profile.speciesId) ? parsed.profile.speciesId : 'rex_baby';
       const migrated = createInitialRoster(sid);
-      migrated.profiles[sid] = {
+      const merged: PetProfile = {
         ...createInitialProfileForSpecies(sid),
         ...parsed.profile,
         speciesId: sid,
       };
+      migrateProfileForBondThresholds(merged);
+      migrated.profiles[sid] = merged;
       return migrated;
     }
 

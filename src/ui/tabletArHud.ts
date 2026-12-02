@@ -1,4 +1,5 @@
 import {
+  getBondProgress,
   TRICK_CATALOG,
   WEARABLE_CATALOG,
   type PetProfile,
@@ -96,6 +97,11 @@ export class TabletArHud {
   private readonly scanBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly bondBadge: HTMLSpanElement;
+  private readonly bondBadgeLabel: HTMLSpanElement;
+  private readonly bondBarFill: HTMLDivElement;
+  private readonly bondToast: HTMLDivElement;
+  private toastTimer: number | null = null;
+  private bondPulseTimer: number | null = null;
 
   private readonly speciesButtons = new Map<SpeciesId, HTMLButtonElement>();
   private readonly toolButtons = new Map<DesktopTool, HTMLButtonElement>();
@@ -155,7 +161,10 @@ export class TabletArHud {
       <div class="tab-top-bar">
         <div class="tab-top-left">
           <div class="tab-species-group">${speciesHtml}</div>
-          <span class="tab-bond-badge" id="tab-bond-badge">★ Lv 1</span>
+          <span class="tab-bond-badge" id="tab-bond-badge">
+            <span class="tab-bond-label" id="tab-bond-label">★ Lv 1</span>
+            <span class="tab-bond-bar"><span class="tab-bond-bar-fill" id="tab-bond-bar-fill"></span></span>
+          </span>
         </div>
         <div class="tab-hint-pill" id="tab-hint-pill">🎯 Point at floor &amp; tap to place egg!</div>
         <div class="tab-top-right">
@@ -164,6 +173,8 @@ export class TabletArHud {
           <button type="button" class="tab-icon-btn tab-exit-btn" id="tab-exit" title="Exit AR" aria-label="Exit AR">✖️</button>
         </div>
       </div>
+
+      <div class="tab-bond-toast hidden" id="tab-bond-toast"></div>
 
       <div class="tab-place-banner hidden" id="tab-place-banner">
         <span>🎯 Aim at a flat floor spot, then tap the floor or here:</span>
@@ -233,6 +244,9 @@ export class TabletArHud {
     this.scanBtn = this.hudRoot.querySelector('#tab-act-scan') as HTMLButtonElement;
     this.resetBtn = this.hudRoot.querySelector('#tab-act-reset') as HTMLButtonElement;
     this.bondBadge = this.hudRoot.querySelector('#tab-bond-badge') as HTMLSpanElement;
+    this.bondBadgeLabel = this.hudRoot.querySelector('#tab-bond-label') as HTMLSpanElement;
+    this.bondBarFill = this.hudRoot.querySelector('#tab-bond-bar-fill') as HTMLDivElement;
+    this.bondToast = this.hudRoot.querySelector('#tab-bond-toast') as HTMLDivElement;
 
     // Prevent ANY touch on HUD bars/buttons from leaking into WebXR select or touchStage!
     for (const el of this.hudRoot.querySelectorAll<HTMLElement>(
@@ -479,11 +493,40 @@ export class TabletArHud {
     this.hintPill.textContent = text;
   }
 
+  public pulseBondBar(): void {
+    this.bondBadge.classList.remove('bond-pulse');
+    void this.bondBadge.offsetWidth;
+    this.bondBadge.classList.add('bond-pulse');
+    if (this.bondPulseTimer !== null) window.clearTimeout(this.bondPulseTimer);
+    this.bondPulseTimer = window.setTimeout(() => {
+      this.bondBadge.classList.remove('bond-pulse');
+      this.bondPulseTimer = null;
+    }, 580);
+  }
+
+  public showCelebrationToast(text: string, durationMs = 3000): void {
+    this.bondToast.textContent = text;
+    this.bondToast.classList.remove('hidden');
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.bondToast.classList.add('hidden');
+      this.toastTimer = null;
+    }, durationMs);
+  }
+
   public syncProfileUnlocks(profile: PetProfile): void {
-    const key = `${profile.hatched}:${profile.bondLevel}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
+    const progress = getBondProgress(profile);
+    const pct = Math.round(progress.progress01 * 100);
+    const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
     if (this.lastUnlocksKey === key) return;
     this.lastUnlocksKey = key;
-    this.bondBadge.textContent = profile.hatched ? `★ Lv ${profile.bondLevel}` : '🥚 Egg';
+    this.bondBadgeLabel.textContent = !profile.hatched
+      ? '🥚 Egg'
+      : progress.keepsakeTier > 0
+        ? `★ Lv 5 • ✦${progress.keepsakeTier}`
+        : `★ Lv ${profile.bondLevel}`;
+    this.bondBarFill.style.width = `${profile.hatched ? pct : 0}%`;
+    this.bondBadge.classList.toggle('is-max', profile.hatched && progress.isMaxLevel);
 
     for (const meta of TRICK_CATALOG) {
       const btn = this.trickButtons.get(meta.id);
