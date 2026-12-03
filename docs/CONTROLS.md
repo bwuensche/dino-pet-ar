@@ -97,13 +97,14 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
   - **Meta Quest 3:** A gentle stereo-safe 3D peripheral portrait bubble floats at the edge of gaze (`> 38°` off-axis) and fades smoothly away as you turn toward your dino.
 
 ### Kid-Friendly Touch HUD Layout
+- **Main Menu Room Scan & Browser Save (Android WebXR):** Tap **`🔍 Scan Room & Play AR`** right below **`✨ Start Room AR`** on the Launch Deck to launch into a guided **Step 1: Scan Your Room First** phase (live wireframe overlay ON + obstacle/hop-surface counter, dino/nest hidden until ready). Tap **`✅ Done Scanning → Place Nest`** to pin all scanned furniture, place your nest without wiping the scan, and **automatically save the room layout in your browser (`localStorage`)** relative to your nest position & facing direction! On future visits, just tap **`✨ Start Room AR`** and place your nest in the same spot to reload your saved room automatically (or tap **`🔍 Re-Scan Room`** on the Main Menu / **`🗑️ Clear Saved Room`** in the `🎭 Fun` drawer whenever you switch rooms).
 - **Top Bar:** Species switcher (`🦖 T-Rex` / `🦅 Ptero`), Bond badge (`★ Lv 1–5`), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
 - **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, plus species-filtered `🐟 Fish` & `💎 Amber`, and **`🎭 Fun`** drawer toggle.
 - **Expandable `🎭 Fun` Drawer:**
-  - *🐾 Playdate Party* *(Playdate Mode only)*: **🧺 Picnic Snacks** (scatters Berry + Fish + Fern at once), **📸 Gather Pose** (lines up all hatched dinos for a group pose + **📷 Save Group Photo!** pill in Camera AR / 3D Room), **🎉 Party Dance**.
+  - *🐾 Playdate Party* *(Playdate Mode only)*: **🧺 Picnic Snacks** (scatters Berry + Fish + Fern at once), **📸 Gather Pose** (lines up all hatched dinos for a group pose), **🎉 Party Dance**.
   - *🦅 Sky & Flight* (`ptero_mini` only): **🖐️ Perch Close** (toggles close-up Screen Perch), **👏 Call Back** (Clap Recall), **🌪️ Wind Spiral** (Thermal Updraft), **⭕ Sky Hoops** (spawns 3-hoop course), **🪶 Groom Crest**, **🪽 Take Off**.
   - *🎭 Tricks & Play:* **🦘 Happy Hop**, **😴 Cozy Nap**, and all **7 Tricks/Emotes** (showing lock level `🔒 Lv X` until unlocked).
-  - *👑 Dress-Up & Room:* All **4 Wearables**, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), and **🥚 New Egg** (2-tap safety guard so young kids never wipe their buddy by accident!).
+  - *👑 Dress-Up & Room:* All **4 Wearables**, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), **🗑️ Clear Saved Room** (appears when a browser-saved room is stored), and **🥚 New Egg** (2-tap safety guard so young kids never wipe their buddy by accident!).
 
 > **Note on Android Tablet Orientation:** Chrome Android's ARCore `SurfaceView` locks to the orientation active when you start AR. If you rotate mid-session, a friendly hint reminds you to rotate back (or tap **✖️** and restart AR in the new orientation). See [LEARNINGS.md](./LEARNINGS.md).
 

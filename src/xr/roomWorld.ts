@@ -12,6 +12,18 @@ import {
   type WallClingSpot,
 } from '../core/roomGraph.ts';
 import { DepthObstacleMap } from '../core/depthObstacles.ts';
+import {
+  localCornersToWorldBoundsXZ,
+  nestLocalDirToWorldXZ,
+  nestLocalToWorldXZ,
+  worldDirToNestLocalXZ,
+  worldRectToLocalCornersXZ,
+  worldToNestLocalXZ,
+  type SavedLocalObstacle,
+  type SavedLocalRoost,
+  type SavedLocalWallCling,
+  type SavedRoomScan,
+} from '../core/roomScanStore.ts';
 
 export type RoomTier = 'ar_room_scan' | 'ar_playpen' | 'desktop_mock_room';
 
@@ -143,6 +155,13 @@ export class RoomWorld {
   private lastHandheldRebuildMs = 0;
   private handheldDepthActive = false;
   private handheldPlanesActive = false;
+  private savedRoomBaseline: {
+    scan: SavedRoomScan;
+    nestX: number;
+    floorY: number;
+    nestZ: number;
+    nestYaw: number;
+  } | null = null;
   private readonly occlusionMaterial: THREE.MeshBasicMaterial;
   private readonly wireframeMaterial: THREE.MeshBasicMaterial;
 
@@ -418,8 +437,166 @@ export class RoomWorld {
     this.rebuildDebugOverlay();
   }
 
+  /** Returns true when handheld ARCore plane or hit-test scanning has captured spatial data. */
+  public hasHandheldScanData(): boolean {
+    return (
+      this.xrPlaneEntries.size > 0 ||
+      this.depthObstacles.getConfirmedCount() > 0 ||
+      this.playArea.obstacles.length > 0
+    );
+  }
+
+  /** Pins all currently confirmed handheld hit-scan cells so they persist for the entire AR session. */
+  public pinHandheldScan(): number {
+    return this.depthObstacles.pinConfirmedCells();
+  }
+
+  /**
+   * Repositions the AR nest & floor baseline while PRESERVING all ARCore planes and hit-scanned
+   * furniture collected during an upfront Guided Room Scan (or earlier play in the session).
+   */
+  public recenterArNestPreservingScan(nestCenterX: number, nestCenterZ: number, floorY: number): void {
+    this.tier = 'ar_playpen';
+    this.mockRoomGroup.visible = false;
+    this.occlusionGroup.visible = true;
+
+    const prevFloorY = this.playArea.floorY;
+    if (Math.abs(floorY - prevFloorY) > 0.005) {
+      this.depthObstacles.rebaselineHeights(floorY - prevFloorY);
+      this.playArea.floorY = floorY;
+    }
+
+    // Keep the chosen nest area clear and lock scanned furniture for the rest of the session
+    this.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.34);
+    this.depthObstacles.pinConfirmedCells();
+
+    expandPlayAreaToInclude(this.playArea, nestCenterX, nestCenterZ, 2.2, 12);
+    this.floorHitPlane.position.set(nestCenterX, floorY, nestCenterZ);
+    this.rebuildHandheldSpatialState(floorY, undefined, undefined, nestCenterX, nestCenterZ);
+  }
+
+  /**
+   * Exports all currently mapped obstacles, hoppable furniture, high roosts, real wall clings,
+   * and confirmed hit-scanned obstacle cells in nest-local coordinates for browser persistence.
+   */
+  public exportLocalRoomScan(nestX: number, floorY: number, nestZ: number, nestYaw: number): SavedRoomScan {
+    const obstacles: SavedLocalObstacle[] = [];
+    for (const obs of this.playArea.obstacles) {
+      const h = obs.height ?? 0.5;
+      if (!Number.isFinite(h) || h < 0.08 || h > 2.2) continue;
+      obstacles.push({
+        label: obs.label || 'couch',
+        cornersXZ: worldRectToLocalCornersXZ(obs.minX, obs.maxX, obs.minZ, obs.maxZ, nestX, nestZ, nestYaw),
+        height: Math.round(h * 1000) / 1000,
+      });
+    }
+
+    const highRoosts: SavedLocalRoost[] = [];
+    for (const roost of this.playArea.highRoosts) {
+      const h = roost.y - floorY;
+      if (!Number.isFinite(h) || h < 0.65 || h > 2.6) continue;
+      highRoosts.push({
+        label: roost.label || 'shelf',
+        cornersXZ: worldRectToLocalCornersXZ(
+          roost.minX,
+          roost.maxX,
+          roost.minZ,
+          roost.maxZ,
+          nestX,
+          nestZ,
+          nestYaw,
+        ),
+        height: Math.round(h * 1000) / 1000,
+      });
+    }
+
+    const wallClings: SavedLocalWallCling[] = [];
+    for (const wc of this.playArea.wallClings) {
+      if (wc.id.startsWith('playpen_wall_')) continue;
+      const h = wc.y - floorY;
+      if (!Number.isFinite(h) || h < 0.6 || h > 2.8) continue;
+      const lp = worldToNestLocalXZ(wc.x, wc.z, nestX, nestZ, nestYaw);
+      const ln = worldDirToNestLocalXZ(wc.nx, wc.nz, nestYaw);
+      wallClings.push({
+        label: wc.label || 'wall',
+        x: lp.x,
+        z: lp.z,
+        height: Math.round(h * 1000) / 1000,
+        nx: ln.x,
+        nz: ln.z,
+      });
+    }
+
+    const depthCells: Array<[number, number, number]> = [];
+    for (const cell of this.depthObstacles.exportConfirmedCells()) {
+      const lp = worldToNestLocalXZ(cell.x, cell.z, nestX, nestZ, nestYaw);
+      depthCells.push([lp.x, Math.round(cell.height * 1000) / 1000, lp.z]);
+    }
+
+    return {
+      schemaVersion: 1,
+      savedAtIso: new Date().toISOString(),
+      halfWidth: Math.round(this.playArea.halfWidth * 1000) / 1000,
+      halfDepth: Math.round(this.playArea.halfDepth * 1000) / 1000,
+      obstacles,
+      highRoosts,
+      wallClings,
+      depthCells,
+    };
+  }
+
+  /**
+   * Restores a browser-saved room scan aligned to the newly placed nest `(nestX, floorY, nestZ)`
+   * and camera facing `nestYaw`. Live ARCore planes/hit-tests continue merging cleanly on top.
+   */
+  public importLocalRoomScan(
+    scan: SavedRoomScan,
+    nestX: number,
+    floorY: number,
+    nestZ: number,
+    nestYaw: number,
+  ): { obstacleCount: number; hopSurfaceCount: number } {
+    this.tier = 'ar_playpen';
+    this.mockRoomGroup.visible = false;
+    this.occlusionGroup.visible = true;
+    this.clearHandheldSpatialCache();
+
+    const baseHalf = Math.max(2.2, Math.min(8, Math.max(scan.halfWidth, scan.halfDepth)));
+    this.playArea = createDefaultPlaypen(nestX, nestZ, floorY, baseHalf);
+    this.floorHitPlane.position.set(nestX, floorY, nestZ);
+
+    this.savedRoomBaseline = { scan, nestX, floorY, nestZ, nestYaw };
+
+    const nowSec = performance.now() * 0.001;
+    let importedDepth = 0;
+    for (const [lx, h, lz] of scan.depthCells) {
+      const wp = nestLocalToWorldXZ(lx, lz, nestX, nestZ, nestYaw);
+      if (Math.hypot(wp.x - nestX, wp.z - nestZ) < 0.34) continue;
+      if (this.depthObstacles.importPinnedCell(wp.x, h, wp.z, nowSec)) {
+        importedDepth++;
+      }
+    }
+    if (importedDepth > 0) this.handheldDepthActive = true;
+    if (scan.obstacles.length > 0 || scan.highRoosts.length > 0) this.handheldPlanesActive = true;
+
+    this.rebuildHandheldSpatialState(floorY, undefined, undefined, nestX, nestZ);
+    const stats = this.getHandheldScanStats();
+    return { obstacleCount: stats.obstacleCount, hopSurfaceCount: stats.hopSurfaceCount };
+  }
+
+  /** Clears any imported saved-room baseline in the active session (e.g. when switching rooms). */
+  public clearSavedRoomBaseline(nestX: number, floorY: number, nestZ: number): void {
+    this.savedRoomBaseline = null;
+    if (this.tier === 'ar_playpen') {
+      this.depthObstacles.clear();
+      this.handheldDepthActive = false;
+      this.rebuildHandheldSpatialState(floorY, undefined, undefined, nestX, nestZ);
+    }
+  }
+
   private clearHandheldSpatialCache(): void {
     this.depthObstacles.clear();
+    this.savedRoomBaseline = null;
     this.handheldDepthActive = false;
     this.handheldPlanesActive = false;
     this.lastDepthSampleMs = 0;
@@ -629,15 +806,16 @@ export class RoomWorld {
   public updateHandheldSpatialData(
     frame: XRFrame,
     refSpace: XRReferenceSpace,
-    dinoX: number,
-    dinoZ: number,
-    nestX: number,
-    nestZ: number,
+    dinoX?: number,
+    dinoZ?: number,
+    nestX?: number,
+    nestZ?: number,
+    calibrateFloor = false,
   ): void {
     const xrFrame = frame as XRFrameWithSpatial;
     const nowMs = performance.now();
     const nowSec = nowMs * 0.001;
-    const floorY = this.playArea.floorY;
+    let floorY = this.playArea.floorY;
 
     let spatialChanged = false;
 
@@ -676,6 +854,28 @@ export class RoomWorld {
           this.xrPlaneEntries.set(xrPlane, entry);
           spatialChanged = true;
         }
+      }
+    }
+
+    // During upfront Guided Room Scan (before nest placement), gently calibrate floorY from the
+    // lowest large horizontal ARCore plane so furniture heights are accurate in real time!
+    if (calibrateFloor && this.xrPlaneEntries.size > 0) {
+      let lowestFloorY = Infinity;
+      for (const pEntry of this.xrPlaneEntries.values()) {
+        if (pEntry.orientation !== 'horizontal' || !isFiniteBox(pEntry.worldBox)) continue;
+        const w = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
+        const d = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
+        const py = (pEntry.worldBox.min.y + pEntry.worldBox.max.y) * 0.5;
+        if (w * d >= 0.25 && py >= -1.6 && py <= 0.6 && py < lowestFloorY) {
+          lowestFloorY = py;
+        }
+      }
+      if (Number.isFinite(lowestFloorY) && Math.abs(lowestFloorY - floorY) > 0.03) {
+        this.depthObstacles.rebaselineHeights(lowestFloorY - floorY);
+        floorY = lowestFloorY;
+        this.playArea.floorY = floorY;
+        this.floorHitPlane.position.y = floorY;
+        spatialChanged = true;
       }
     }
 
@@ -719,7 +919,16 @@ export class RoomWorld {
 
     if (!spatialChanged || nowMs - this.lastHandheldRebuildMs < 240) return;
     this.lastHandheldRebuildMs = nowMs;
+    this.rebuildHandheldSpatialState(floorY, dinoX, dinoZ, nestX, nestZ);
+  }
 
+  private rebuildHandheldSpatialState(
+    floorY: number,
+    dinoX?: number,
+    dinoZ?: number,
+    nestX?: number,
+    nestZ?: number,
+  ): void {
     // 3. Rebuild handheld obstacles, hoppable couches/tables, high roosts, wall clings & BlockedGrid!
     const obstacles: RectObstacle[] = [];
     const highRoosts: HighRoostSpot[] = [];
@@ -784,8 +993,10 @@ export class RoomWorld {
         ) {
           const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
           const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
-          // Skip if it somehow overlaps the nest or current dino directly underneath
-          if (Math.hypot(cx - nestX, cz - nestZ) < 0.24) continue;
+          // Skip if it somehow overlaps the nest directly underneath
+          if (nestX !== undefined && nestZ !== undefined && Math.hypot(cx - nestX, cz - nestZ) < 0.24) {
+            continue;
+          }
 
           expandPlayAreaToInclude(this.playArea, cx, cz, Math.max(1.2, Math.max(w, d) * 0.5 + 0.65), 12);
           obstacles.push({
@@ -822,7 +1033,11 @@ export class RoomWorld {
           for (let i = startLen; i + 1 < blockedPointsXZ.length; i += 2) {
             const px = blockedPointsXZ[i];
             const pz = blockedPointsXZ[i + 1];
-            if (Math.hypot(px - dinoX, pz - dinoZ) < 0.34 || Math.hypot(px - nestX, pz - nestZ) < 0.28) {
+            const nearDino =
+              dinoX !== undefined && dinoZ !== undefined && Math.hypot(px - dinoX, pz - dinoZ) < 0.34;
+            const nearNest =
+              nestX !== undefined && nestZ !== undefined && Math.hypot(px - nestX, pz - nestZ) < 0.28;
+            if (nearDino || nearNest) {
               continue;
             }
             blockedPointsXZ[writeIdx++] = px;
@@ -851,6 +1066,85 @@ export class RoomWorld {
             });
           }
         }
+      }
+    }
+
+    // 3b. Merge browser-saved room scan baseline (skips duplicates already covered by live ARCore planes)
+    if (this.savedRoomBaseline) {
+      const base = this.savedRoomBaseline;
+      for (const savedObs of base.scan.obstacles) {
+        const b = localCornersToWorldBoundsXZ(savedObs.cornersXZ, base.nestX, base.nestZ, base.nestYaw);
+        const cx = (b.minX + b.maxX) * 0.5;
+        const cz = (b.minZ + b.maxZ) * 0.5;
+        if (nestX !== undefined && nestZ !== undefined && Math.hypot(cx - nestX, cz - nestZ) < 0.24) {
+          continue;
+        }
+        const overlapsLive = obstacles.some(
+          (o) => cx >= o.minX - 0.18 && cx <= o.maxX + 0.18 && cz >= o.minZ - 0.18 && cz <= o.maxZ + 0.18,
+        );
+        if (overlapsLive) continue;
+
+        const w = b.maxX - b.minX;
+        const d = b.maxZ - b.minZ;
+        if (w < 0.16 || d < 0.16) continue;
+        expandPlayAreaToInclude(this.playArea, cx, cz, Math.max(1.2, Math.max(w, d) * 0.5 + 0.65), 12);
+        obstacles.push({
+          id: `saved_furn_${idx++}`,
+          label: savedObs.label,
+          minX: b.minX,
+          maxX: b.maxX,
+          minZ: b.minZ,
+          maxZ: b.maxZ,
+          height: savedObs.height,
+        });
+
+        // Sample all 4 oriented edges into BlockedGrid so rotated furniture stays crisp!
+        const poly = b.points.map((p) => new THREE.Vector3(p.x, floorY + savedObs.height, p.z));
+        this.samplePolygonIntoBlockedPoints(poly, floorY, true, blockedPointsXZ);
+
+        if (savedObs.height >= 0.16 && savedObs.height <= 0.82) {
+          const rayGeo = new THREE.PlaneGeometry(w, d);
+          rayGeo.rotateX(-Math.PI / 2);
+          const rayMesh = new THREE.Mesh(rayGeo, this.handheldHitMat);
+          rayMesh.position.set(cx, floorY + savedObs.height, cz);
+          this.handheldFurnitureGroup.add(rayMesh);
+          this.handheldFurnitureRayMeshes.push(rayMesh);
+        }
+      }
+
+      for (const savedRoost of base.scan.highRoosts) {
+        const b = localCornersToWorldBoundsXZ(savedRoost.cornersXZ, base.nestX, base.nestZ, base.nestYaw);
+        const cx = (b.minX + b.maxX) * 0.5;
+        const cz = (b.minZ + b.maxZ) * 0.5;
+        const overlapsLive = highRoosts.some(
+          (r) => cx >= r.minX - 0.18 && cx <= r.maxX + 0.18 && cz >= r.minZ - 0.18 && cz <= r.maxZ + 0.18,
+        );
+        if (overlapsLive) continue;
+        highRoosts.push({
+          id: `saved_roost_${idx++}`,
+          label: savedRoost.label,
+          x: cx,
+          y: floorY + savedRoost.height,
+          z: cz,
+          minX: b.minX,
+          maxX: b.maxX,
+          minZ: b.minZ,
+          maxZ: b.maxZ,
+        });
+      }
+
+      for (const savedWc of base.scan.wallClings) {
+        const wp = nestLocalToWorldXZ(savedWc.x, savedWc.z, base.nestX, base.nestZ, base.nestYaw);
+        const wn = nestLocalDirToWorldXZ(savedWc.nx, savedWc.nz, base.nestYaw);
+        wallClings.push({
+          id: `saved_wall_${idx++}`,
+          label: savedWc.label,
+          x: wp.x,
+          y: floorY + savedWc.height,
+          z: wp.z,
+          nx: wn.x,
+          nz: wn.z,
+        });
       }
     }
 
@@ -895,6 +1189,18 @@ export class RoomWorld {
     }
   }
 
+  public getHandheldScanStats(): { obstacleCount: number; hopSurfaceCount: number; hasData: boolean } {
+    const hopSurfaceCount = this.playArea.hopSurfaces.length;
+    const depthCells = this.depthObstacles.getConfirmedCount();
+    const obstacleCount = this.playArea.obstacles.length + depthCells;
+    return {
+      obstacleCount,
+      hopSurfaceCount,
+      hasData:
+        obstacleCount > 0 || hopSurfaceCount > 0 || this.handheldPlanesActive || this.handheldDepthActive,
+    };
+  }
+
   public getHandheldSpatialSummary(): string {
     const mode =
       this.handheldDepthActive && this.handheldPlanesActive
@@ -904,10 +1210,8 @@ export class RoomWorld {
           : this.handheldDepthActive
             ? 'Hit-Scan'
             : 'Scanning… pan around furniture';
-    const hopCount = this.playArea.hopSurfaces.length;
-    const depthCells = this.depthObstacles.getConfirmedCount();
-    const obsCount = this.playArea.obstacles.length + depthCells;
-    return `${mode} • ${obsCount} obstacles • ${hopCount} hop surfaces`;
+    const { obstacleCount, hopSurfaceCount } = this.getHandheldScanStats();
+    return `${mode} • ${obstacleCount} obstacles • ${hopSurfaceCount} hop surfaces`;
   }
 
   /**

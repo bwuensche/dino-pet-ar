@@ -59,6 +59,7 @@ interface DepthCellEntry {
   heightCount: number;
   hits: number;
   lastSeenSec: number;
+  pinned: boolean;
 }
 
 export interface DepthObstacleOptions {
@@ -152,14 +153,65 @@ export class DepthObstacleMap {
       heightCount: 1,
       hits: 1,
       lastSeenSec: nowSec,
+      pinned: false,
     });
     return this.minHitsToConfirm <= 1;
   }
 
-  /** Removes expired obstacle cells. Returns true if any confirmed cell was removed. */
+  /**
+   * Pins all currently confirmed obstacle cells so they stay remembered for the entire
+   * AR session instead of expiring after `ttlSec` (used after Guided Room Scan).
+   */
+  public pinConfirmedCells(): number {
+    let pinnedCount = 0;
+    for (const entry of this.cells.values()) {
+      if (entry.hits >= this.minHitsToConfirm) {
+        entry.pinned = true;
+        pinnedCount++;
+      }
+    }
+    return pinnedCount;
+  }
+
+  /**
+   * Removes any obstacle cells within `radius` meters of `(cx, cz)` (e.g., when placing the nest
+   * after an upfront room scan so the dino and nest always have clear floor space).
+   */
+  public removeNear(cx: number, cz: number, radius: number): boolean {
+    let removed = false;
+    for (const [key, entry] of this.cells.entries()) {
+      if (Math.hypot(entry.x - cx, entry.z - cz) < radius) {
+        this.cells.delete(key);
+        removed = true;
+      }
+    }
+    return removed;
+  }
+
+  /**
+   * Re-baselines stored cell heights if `floorY` shifts slightly when the user confirms
+   * nest placement (`deltaFloorY = newFloorY - oldFloorY`), dropping cells that now fall
+   * outside the obstacle height band.
+   */
+  public rebaselineHeights(deltaFloorY: number): boolean {
+    if (!Number.isFinite(deltaFloorY) || Math.abs(deltaFloorY) < 1e-4) return false;
+    let changed = false;
+    for (const [key, entry] of this.cells.entries()) {
+      entry.heightSum -= deltaFloorY * entry.heightCount;
+      const avgH = entry.heightSum / entry.heightCount;
+      if (avgH < this.minBandHeight || avgH > this.maxBandHeight) {
+        this.cells.delete(key);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /** Removes expired unpinned obstacle cells. Returns true if any confirmed cell was removed. */
   public prune(nowSec: number): boolean {
     let removedConfirmed = false;
     for (const [key, entry] of this.cells.entries()) {
+      if (entry.pinned) continue;
       if (nowSec - entry.lastSeenSec > this.ttlSec) {
         if (entry.hits >= this.minHitsToConfirm) removedConfirmed = true;
         this.cells.delete(key);
@@ -265,5 +317,43 @@ export class DepthObstacleMap {
       if (entry.hits >= this.minHitsToConfirm) count++;
     }
     return count;
+  }
+
+  /** Exports all confirmed obstacle cells as `{ x, height, z }` for browser room-scan persistence. */
+  public exportConfirmedCells(): Array<{ x: number; height: number; z: number }> {
+    const out: Array<{ x: number; height: number; z: number }> = [];
+    for (const entry of this.cells.values()) {
+      if (entry.hits >= this.minHitsToConfirm) {
+        out.push({
+          x: entry.x,
+          height: entry.heightSum / entry.heightCount,
+          z: entry.z,
+        });
+      }
+    }
+    return out;
+  }
+
+  /** Hydrates a saved obstacle cell directly as confirmed & pinned for the current AR session. */
+  public importPinnedCell(wx: number, heightAboveFloor: number, wz: number, nowSec: number): boolean {
+    if (heightAboveFloor < this.minBandHeight || heightAboveFloor > this.maxBandHeight) {
+      return false;
+    }
+    if (this.cells.size >= this.maxCells) return false;
+    const gx = Math.floor(wx / this.cellSize);
+    const gz = Math.floor(wz / this.cellSize);
+    const key = `${gx},${gz}`;
+    this.cells.set(key, {
+      gx,
+      gz,
+      x: (gx + 0.5) * this.cellSize,
+      z: (gz + 0.5) * this.cellSize,
+      heightSum: heightAboveFloor,
+      heightCount: 1,
+      hits: Math.max(2, this.minHitsToConfirm),
+      lastSeenSec: nowSec,
+      pinned: true,
+    });
+    return true;
   }
 }

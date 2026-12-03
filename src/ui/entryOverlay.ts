@@ -23,6 +23,7 @@ import {
   type ProfileAvatarId,
 } from '../core/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import { summarizeSavedRoom, type SavedRoomScan } from '../core/roomScanStore.ts';
 
 import type { HandPerchSide } from '../core/petBrain.ts';
 
@@ -41,6 +42,7 @@ export type DesktopTool =
 
 export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;
+  onEnterArWithRoomScan: () => Promise<void>;
   onEnterCameraAr: () => Promise<void>;
   onEnterTouchRoom: () => void;
   onEnterDesktop: () => void;
@@ -98,9 +100,12 @@ const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
 export class EntryOverlay {
   private readonly backdrop: HTMLDivElement;
   private readonly arBtn: HTMLButtonElement;
+  private readonly scanRoomArBtn: HTMLButtonElement;
   private readonly heroMainText: HTMLSpanElement;
   private readonly heroSubText: HTMLSpanElement;
   private readonly secondaryBtn: HTMLButtonElement;
+  private forceShowScanRoomBtn = false;
+  private savedRoomScan: SavedRoomScan | null = null;
   private readonly statusLine: HTMLParagraphElement;
   private readonly devicePill: HTMLDivElement;
   private readonly devicePillSm: HTMLSpanElement;
@@ -294,6 +299,9 @@ export class EntryOverlay {
             <span class="btn-hero-main" id="btn-hero-main">Checking AR…</span>
             <span class="btn-hero-sub" id="btn-hero-sub">Detecting your device…</span>
           </button>
+          <button class="btn btn-scan-ar hidden" id="btn-scan-room-ar" type="button">
+            🔍 Scan Room &amp; Play AR
+          </button>
           <button class="btn btn-secondary hidden" id="btn-enter-desktop" type="button">
             🏠 Play in 3D Living Room
           </button>
@@ -362,6 +370,7 @@ export class EntryOverlay {
     container.appendChild(this.backdrop);
 
     this.arBtn = this.backdrop.querySelector('#btn-enter-ar') as HTMLButtonElement;
+    this.scanRoomArBtn = this.backdrop.querySelector('#btn-scan-room-ar') as HTMLButtonElement;
     this.heroMainText = this.backdrop.querySelector('#btn-hero-main') as HTMLSpanElement;
     this.heroSubText = this.backdrop.querySelector('#btn-hero-sub') as HTMLSpanElement;
     this.secondaryBtn = this.backdrop.querySelector('#btn-enter-desktop') as HTMLButtonElement;
@@ -606,6 +615,22 @@ export class EntryOverlay {
         } catch (err) {
           this.statusLine.textContent = `Could not start AR: ${err instanceof Error ? err.message : String(err)}`;
           this.arBtn.disabled = false;
+        }
+      })();
+    });
+
+    this.scanRoomArBtn.addEventListener('click', () => {
+      this.disarmReset();
+      void (async () => {
+        this.arBtn.disabled = true;
+        this.scanRoomArBtn.disabled = true;
+        this.statusLine.textContent = 'Starting Room Scan AR…';
+        try {
+          await callbacks.onEnterArWithRoomScan();
+        } catch (err) {
+          this.statusLine.textContent = `Could not start Room Scan AR: ${err instanceof Error ? err.message : String(err)}`;
+          this.arBtn.disabled = false;
+          this.scanRoomArBtn.disabled = false;
         }
       })();
     });
@@ -1047,7 +1072,8 @@ export class EntryOverlay {
     if (this.primaryAction === 'webxr_ar') {
       const isTablet = Boolean(this.lastCapabilities?.isHandheldLikely);
       this.heroMainText.textContent = isTablet ? '✨ Start Room AR' : '✨ Enter Living Room AR';
-      this.heroSubText.textContent = bondTag;
+      this.heroSubText.textContent =
+        isTablet && this.savedRoomScan ? `${bondTag} • Saved room ready!` : bondTag;
     } else if (this.primaryAction === 'camera_ar') {
       this.heroMainText.textContent = '📷 Start Camera AR';
       this.heroSubText.textContent = bondTag;
@@ -1188,9 +1214,30 @@ export class EntryOverlay {
   private primaryAction: 'webxr_ar' | 'camera_ar' | 'touch_room' | 'desktop' = 'desktop';
   private secondaryAction: 'desktop' | 'touch_room' = 'desktop';
 
+  public setScanRoomPreviewEnabled(enabled: boolean): void {
+    this.forceShowScanRoomBtn = enabled;
+    const showScan =
+      Boolean(this.lastCapabilities?.arSupported && this.lastCapabilities?.isHandheldLikely) || enabled;
+    this.scanRoomArBtn.classList.toggle('hidden', !showScan);
+  }
+
+  public syncSavedRoom(scan: SavedRoomScan | null): void {
+    this.savedRoomScan = scan;
+    if (scan) {
+      const s = summarizeSavedRoom(scan);
+      this.scanRoomArBtn.textContent = `🔍 Re-Scan Room (Saved • ${s.obstacleCount} obs)`;
+    } else {
+      this.scanRoomArBtn.textContent = '🔍 Scan Room & Play AR';
+    }
+    this.refreshHeroCtaCopy();
+  }
+
   public setCapabilities(report: XrCapabilityReport): void {
     this.lastCapabilities = report;
     this.arBtn.disabled = false;
+    this.scanRoomArBtn.disabled = false;
+    const showScanBtn = (report.arSupported && report.isHandheldLikely) || this.forceShowScanRoomBtn;
+    this.scanRoomArBtn.classList.toggle('hidden', !showScanBtn);
 
     if (report.arSupported) {
       this.primaryAction = 'webxr_ar';
@@ -1242,6 +1289,7 @@ export class EntryOverlay {
   public showMenu(): void {
     this.disarmReset();
     this.arBtn.disabled = false;
+    this.scanRoomArBtn.disabled = false;
     this.backdrop.classList.remove('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');

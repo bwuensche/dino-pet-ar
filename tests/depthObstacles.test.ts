@@ -86,4 +86,35 @@ describe('depthObstacles pure math & filtering', () => {
     expect(clusters[0].maxX - clusters[0].minX).toBeGreaterThan(0.45);
     expect(clusters[0].maxZ - clusters[0].minZ).toBeGreaterThan(0.35);
   });
+
+  it('pins guided-scan cells against TTL pruning, clears cells near placed nest, and rebaselines floor height', () => {
+    const map = new DepthObstacleMap({
+      cellSize: 0.16,
+      minHitsToConfirm: 1,
+      ttlSec: 10.0,
+      minBandHeight: 0.1,
+      maxBandHeight: 0.92,
+    });
+
+    // Guided scan captures a sofa cell at (1.5, 0.45, -1.2) and a low rug edge at (0.05, 0.14, 0.05)
+    expect(map.addSample(1.5, 0.45, -1.2, 0, 1.0)).toBe(true);
+    expect(map.addSample(0.05, 0.14, 0.05, 0, 1.0)).toBe(true);
+    expect(map.pinConfirmedCells()).toBe(2);
+
+    // Later unpinned obstacle added during normal play at (-1.5, 0.35, -1.0)
+    expect(map.addSample(-1.5, 0.35, -1.0, 0, 2.0)).toBe(true);
+    expect(map.getConfirmedCount()).toBe(3);
+
+    // After 60 seconds, unpinned cell expires while pinned guided-scan cells persist!
+    expect(map.prune(60.0)).toBe(true);
+    expect(map.getConfirmedCount()).toBe(2);
+
+    // Placing nest at (0, 0) clears the nearby low rug edge cell within 0.34m
+    expect(map.removeNear(0, 0, 0.34)).toBe(true);
+    expect(map.getConfirmedCount()).toBe(1);
+
+    // Raising floorY by +0.40m drops the 0.45m sofa cell down to 0.05m (below minBandHeight=0.10)
+    expect(map.rebaselineHeights(0.4)).toBe(true);
+    expect(map.getConfirmedCount()).toBe(0);
+  });
 });

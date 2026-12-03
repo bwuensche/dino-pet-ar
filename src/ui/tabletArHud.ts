@@ -15,7 +15,6 @@ export interface TabletArHudCallbacks {
   onTriggerPartyChorus: () => void;
   onPicnicScatter: () => void;
   onGatherPose: () => void;
-  onCapturePhoto: () => void;
   onSelectTool: (tool: DesktopTool) => void;
   onTriggerTrick: (trickId: TrickId) => void;
   onToggleWearable: (wearableId: WearableId) => void;
@@ -31,8 +30,10 @@ export interface TabletArHudCallbacks {
   onHappyHop: () => void;
   onStartMoveNest: () => void;
   onConfirmPlaceNest: () => void;
+  onFinishRoomScan: () => void;
   onToggleMute: () => boolean;
   onToggleRoomScan: () => boolean;
+  onClearSavedRoom: () => void;
   onResetEgg: () => void;
   onExitAr: () => void;
 }
@@ -95,8 +96,12 @@ export class TabletArHud {
 
   private readonly hudRoot: HTMLDivElement;
   private readonly hintPill: HTMLDivElement;
+  private readonly scanBanner: HTMLDivElement;
+  private readonly scanStatusText: HTMLDivElement;
+  private readonly scanDoneBtn: HTMLButtonElement;
   private readonly placeBanner: HTMLDivElement;
   private readonly placeConfirmBtn: HTMLButtonElement;
+  private readonly bottomArea: HTMLDivElement;
   private readonly dockWrap: HTMLDivElement;
   private readonly dockToggleBtn: HTMLButtonElement;
   private readonly funDrawer: HTMLDivElement;
@@ -107,13 +112,13 @@ export class TabletArHud {
   private readonly moveNestBtn: HTMLButtonElement;
   private readonly perchBtn: HTMLButtonElement;
   private readonly scanBtn: HTMLButtonElement;
+  private readonly clearRoomBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly playdateBtn: HTMLButtonElement;
   private readonly playdateRow: HTMLDivElement;
   private readonly partyBtn: HTMLButtonElement;
   private readonly picnicBtn: HTMLButtonElement;
   private readonly gatherBtn: HTMLButtonElement;
-  private readonly photoPillBtn: HTMLButtonElement;
   private readonly bondBadge: HTMLSpanElement;
   private readonly bondBadgeLabel: HTMLSpanElement;
   private readonly bondBarFill: HTMLDivElement;
@@ -135,10 +140,13 @@ export class TabletArHud {
   private resetArmed = false;
   private lastPlacementActive: boolean | null = null;
   private lastReticleLocked: boolean | null = null;
+  private lastScanPhaseActive: boolean | null = null;
+  private lastScanStatusText = '';
   private lastHintText = '';
   private lastUnlocksKey = '';
   private lastPlaydateKey = '';
-  private lastPhotoPillVisible = false;
+  private showRoomScanControls = true;
+  private hasSavedRoom = false;
 
   constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: TabletArHudCallbacks) {
     this.activeSpeciesId = initialSpeciesId;
@@ -201,14 +209,19 @@ export class TabletArHud {
       </div>
 
       <div class="tab-bond-toast hidden" id="tab-bond-toast"></div>
-      <button type="button" class="tab-photo-pill hidden" id="tab-photo-pill">📷 Save Group Photo!</button>
+
+      <div class="tab-scan-banner hidden" id="tab-scan-banner">
+        <div class="tab-scan-title">🔍 Scan Your Room First</div>
+        <div class="tab-scan-sub" id="tab-scan-status">Slowly pan around the floor, couch &amp; tables…</div>
+        <button type="button" class="tab-place-btn" id="tab-scan-done">✅ Done Scanning → Place Nest</button>
+      </div>
 
       <div class="tab-place-banner hidden" id="tab-place-banner">
         <span>🎯 Aim at a flat floor spot, then tap the floor or here:</span>
         <button type="button" class="tab-place-btn" id="tab-place-confirm">📍 Place Nest Here</button>
       </div>
 
-      <div class="tab-bottom-area">
+      <div class="tab-bottom-area" id="tab-bottom-area">
         <div class="tab-fun-drawer hidden" id="tab-fun-drawer">
           <div class="tab-drawer-section hidden" id="tab-playdate-row">
             <div class="tab-drawer-title">🐾 Playdate Party</div>
@@ -254,6 +267,7 @@ export class TabletArHud {
             <div class="tab-drawer-grid">
               ${wearablesHtml}
               <button type="button" class="tab-chip-btn" id="tab-act-scan"><span>🔍</span><span>Room Scan: Off</span></button>
+              <button type="button" class="tab-chip-btn hidden" id="tab-act-clear-room"><span>🗑️</span><span>Clear Saved Room</span></button>
               <button type="button" class="tab-chip-btn tab-chip-danger" id="tab-act-reset"><span>🥚</span><span>New Egg</span></button>
             </div>
           </div>
@@ -276,8 +290,12 @@ export class TabletArHud {
     container.appendChild(this.overlayRoot);
 
     this.hintPill = this.hudRoot.querySelector('#tab-hint-pill') as HTMLDivElement;
+    this.scanBanner = this.hudRoot.querySelector('#tab-scan-banner') as HTMLDivElement;
+    this.scanStatusText = this.hudRoot.querySelector('#tab-scan-status') as HTMLDivElement;
+    this.scanDoneBtn = this.hudRoot.querySelector('#tab-scan-done') as HTMLButtonElement;
     this.placeBanner = this.hudRoot.querySelector('#tab-place-banner') as HTMLDivElement;
     this.placeConfirmBtn = this.hudRoot.querySelector('#tab-place-confirm') as HTMLButtonElement;
+    this.bottomArea = this.hudRoot.querySelector('#tab-bottom-area') as HTMLDivElement;
     this.dockWrap = this.hudRoot.querySelector('#tab-dock') as HTMLDivElement;
     this.dockToggleBtn = this.hudRoot.querySelector('#tab-dock-toggle') as HTMLButtonElement;
     this.funDrawer = this.hudRoot.querySelector('#tab-fun-drawer') as HTMLDivElement;
@@ -292,8 +310,8 @@ export class TabletArHud {
     this.partyBtn = this.hudRoot.querySelector('#tab-act-party') as HTMLButtonElement;
     this.picnicBtn = this.hudRoot.querySelector('#tab-act-picnic') as HTMLButtonElement;
     this.gatherBtn = this.hudRoot.querySelector('#tab-act-gather') as HTMLButtonElement;
-    this.photoPillBtn = this.hudRoot.querySelector('#tab-photo-pill') as HTMLButtonElement;
     this.scanBtn = this.hudRoot.querySelector('#tab-act-scan') as HTMLButtonElement;
+    this.clearRoomBtn = this.hudRoot.querySelector('#tab-act-clear-room') as HTMLButtonElement;
     this.resetBtn = this.hudRoot.querySelector('#tab-act-reset') as HTMLButtonElement;
     this.bondBadge = this.hudRoot.querySelector('#tab-bond-badge') as HTMLSpanElement;
     this.bondBadgeLabel = this.hudRoot.querySelector('#tab-bond-label') as HTMLSpanElement;
@@ -302,7 +320,7 @@ export class TabletArHud {
 
     // Prevent ANY touch on HUD bars/buttons from leaking into WebXR select or touchStage!
     for (const el of this.hudRoot.querySelectorAll<HTMLElement>(
-      'button, .tab-top-bar, .tab-place-banner, .tab-fun-drawer, .tab-dock',
+      'button, .tab-top-bar, .tab-scan-banner, .tab-place-banner, .tab-fun-drawer, .tab-dock',
     )) {
       el.addEventListener('beforexrselect', (ev) => {
         ev.preventDefault();
@@ -389,10 +407,6 @@ export class TabletArHud {
       this.setDrawerOpen(false);
     });
 
-    this.photoPillBtn.addEventListener('click', () => {
-      callbacks.onCapturePhoto();
-    });
-
     this.dockToggleBtn.addEventListener('click', () => {
       this.dockCollapsed = !this.dockCollapsed;
       if (this.dockCollapsed) this.setDrawerOpen(false);
@@ -466,9 +480,19 @@ export class TabletArHud {
       this.setDrawerOpen(false);
     });
 
+    this.scanDoneBtn.addEventListener('click', () => {
+      callbacks.onFinishRoomScan();
+    });
+
     this.scanBtn.addEventListener('click', () => {
       const enabled = callbacks.onToggleRoomScan();
       this.setRoomScanActive(enabled);
+    });
+
+    this.clearRoomBtn.addEventListener('click', () => {
+      callbacks.onClearSavedRoom();
+      this.setHasSavedRoom(false);
+      this.setDrawerOpen(false);
     });
 
     // Two-tap guard on New Egg so young kids don't accidentally wipe their hatched buddy!
@@ -505,6 +529,7 @@ export class TabletArHud {
     this.overlayRoot.classList.toggle('hidden', !visible);
     if (!visible) {
       this.setDrawerOpen(false);
+      this.setRoomScanPhase(false);
       this.disarmReset();
     }
   }
@@ -514,6 +539,23 @@ export class TabletArHud {
     this.funDrawer.classList.toggle('hidden', !open);
     this.funToggleBtn.classList.toggle('active', open);
     if (!open) this.disarmReset();
+  }
+
+  public setRoomScanPhase(active: boolean, statusText?: string): void {
+    if (this.lastScanPhaseActive !== active) {
+      this.lastScanPhaseActive = active;
+      this.scanBanner.classList.toggle('hidden', !active);
+      this.bottomArea.classList.toggle('hidden', active);
+      if (active) {
+        this.setDrawerOpen(false);
+        this.lastPlacementActive = false;
+        this.placeBanner.classList.add('hidden');
+      }
+    }
+    if (statusText !== undefined && this.lastScanStatusText !== statusText) {
+      this.lastScanStatusText = statusText;
+      this.scanStatusText.textContent = statusText;
+    }
   }
 
   public setPlacementMode(active: boolean, reticleLocked: boolean): void {
@@ -593,13 +635,11 @@ export class TabletArHud {
     this.playdateBtn.classList.toggle('active', active);
     this.playdateBtn.classList.toggle('locked', hatchedCount < 2);
     this.playdateRow.classList.toggle('hidden', !active);
-    if (!active) this.setGatherPhotoReady(false);
   }
 
-  public setGatherPhotoReady(visible: boolean): void {
-    if (this.lastPhotoPillVisible === visible) return;
-    this.lastPhotoPillVisible = visible;
-    this.photoPillBtn.classList.toggle('hidden', !visible);
+  public setHasSavedRoom(saved: boolean): void {
+    this.hasSavedRoom = saved;
+    this.clearRoomBtn.classList.toggle('hidden', !saved || !this.showRoomScanControls);
   }
 
   /**
@@ -607,8 +647,10 @@ export class TabletArHud {
    * iPhone/iPad Camera AR, and Touch 3D Living Room modes.
    */
   public setModeConfig(opts: { showMoveNest: boolean; showRoomScan: boolean }): void {
+    this.showRoomScanControls = opts.showRoomScan;
     this.moveNestBtn.classList.toggle('hidden', !opts.showMoveNest);
     this.scanBtn.classList.toggle('hidden', !opts.showRoomScan);
+    this.clearRoomBtn.classList.toggle('hidden', !this.hasSavedRoom || !opts.showRoomScan);
   }
 
   public setHint(text: string): void {

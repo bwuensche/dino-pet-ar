@@ -714,6 +714,24 @@ canvas {
   color: rgba(255, 255, 255, 0.9);
 }
 
+.btn-scan-ar {
+  background: linear-gradient(135deg, rgba(67, 194, 179, 0.16), rgba(35, 127, 135, 0.14));
+  color: #14494e;
+  border: 1.5px solid rgba(46, 158, 152, 0.42);
+  box-shadow: 0 4px 12px rgba(24, 114, 120, 0.1);
+}
+
+.btn-scan-ar:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(67, 194, 179, 0.25), rgba(35, 127, 135, 0.2));
+  border-color: rgba(46, 158, 152, 0.65);
+  transform: translateY(-1px);
+}
+
+.btn-scan-ar:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 .btn-secondary {
   background: rgba(20, 56, 60, 0.08);
   color: var(--ink);
@@ -1293,6 +1311,41 @@ canvas {
   border-color: rgba(255, 195, 195, 0.38);
 }
 
+.tab-scan-banner {
+  pointer-events: auto;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: min(440px, 92vw);
+  padding: 15px 20px;
+  border-radius: 22px;
+  background: rgba(14, 34, 38, 0.88);
+  backdrop-filter: blur(12px);
+  border: 2px solid rgba(56, 211, 180, 0.82);
+  color: #f3fbfa;
+  text-align: center;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+}
+
+.tab-scan-banner.hidden {
+  display: none;
+}
+
+.tab-scan-title {
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+
+.tab-scan-sub {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(226, 248, 245, 0.92);
+  line-height: 1.35;
+}
+
 .tab-place-banner {
   pointer-events: auto;
   align-self: center;
@@ -1337,6 +1390,10 @@ canvas {
   flex-direction: column;
   align-items: center;
   gap: 10px;
+}
+
+.tab-bottom-area.hidden {
+  display: none;
 }
 
 .tab-fun-drawer {
@@ -1763,6 +1820,7 @@ canvas {
     font-size: 11px;
   }
 
+  .btn-scan-ar,
   .btn-secondary {
     padding: 10px 14px;
     font-size: 13.5px;
@@ -1995,24 +2053,6 @@ canvas {
   color: #362100 !important;
   font-weight: 800;
   box-shadow: 0 4px 14px rgba(245, 166, 35, 0.42);
-}
-
-.tab-photo-pill {
-  position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 64px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 42;
-  pointer-events: auto;
-  padding: 10px 18px;
-  border-radius: 999px;
-  border: 2px solid #fff3c4;
-  background: linear-gradient(135deg, #ffe27a, #f5a623);
-  color: #352000;
-  font-size: 14px;
-  font-weight: 800;
-  box-shadow: 0 8px 24px rgba(245, 166, 35, 0.45);
-  cursor: pointer;
 }
 
 .photo-flash-overlay {

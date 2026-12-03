@@ -41,6 +41,13 @@ import {
   updatePlayerProfile,
   type ProfileAvatarId,
 } from './core/saveStore.ts';
+import {
+  clearSavedRoomScan,
+  hasSavedRoomContent,
+  loadSavedRoomScan,
+  saveSavedRoomScan,
+  type SavedRoomScan,
+} from './core/roomScanStore.ts';
 import type { CameraBasis, ViewportSafeInsets } from './core/offscreenIndicator.ts';
 import {
   computeFlickLaunchVelocity,
@@ -136,6 +143,7 @@ async function bootstrap(): Promise<void> {
   // ---- Core Multi-Kid Profiles, Multi-Species Roster, Brain, World, Actors & Toys ----
   const storage = typeof window !== 'undefined' ? window.localStorage : null;
   const profilesState = loadPlayerProfiles(storage);
+  let savedRoomScan: SavedRoomScan | null = loadSavedRoomScan(storage);
   let roster = getActivePlayerProfile(profilesState).roster;
   const initialSpeciesCfg = getSpeciesConfig(roster.activeSpeciesId);
   const roomWorld = new RoomWorld(scene);
@@ -292,6 +300,9 @@ async function bootstrap(): Promise<void> {
   let isCameraArActive = false;
   let isTouchLivingRoom = false;
   let tabletOverlayActive = false;
+  let tabletScanningRoom = false;
+  let hadInitialRoomScan = false;
+  let savedRoomAppliedInSession = false;
   let tabletPlacingNest = false;
   let tabletScreenPerchOffered = false;
   let activeXrSession: XRSession | null = null;
@@ -1449,7 +1460,7 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const startArSession = async (skipNestPlacement = false): Promise<void> => {
+  const startArSession = async (skipNestPlacement = false, startWithRoomScan = false): Promise<void> => {
     audio.unlock();
     const session = await requestArSession(tabletHud.overlayRoot);
     activeXrSession = session;
@@ -1463,10 +1474,13 @@ async function bootstrap(): Promise<void> {
       (session as XRSession & { domOverlayState?: { type?: string } | null }).domOverlayState,
     );
     tabletOverlayActive = isHandheldAr && hasDomOverlay;
-    tabletPlacingNest = isHandheldAr && !skipNestPlacement;
+    tabletScanningRoom = tabletOverlayActive && startWithRoomScan;
+    hadInitialRoomScan = tabletScanningRoom;
+    savedRoomAppliedInSession = false;
+    tabletPlacingNest = isHandheldAr && !skipNestPlacement && !tabletScanningRoom;
     tabletScreenPerchOffered = false;
     desktopInteractive = false;
-    arNestPlaced = skipNestPlacement;
+    arNestPlaced = skipNestPlacement && !tabletScanningRoom;
     heldItem = null;
     toys.setFireflyActive(false);
     scene.background = null; // Transparent AR passthrough!
@@ -1476,6 +1490,8 @@ async function bootstrap(): Promise<void> {
     nestPos.y = 0;
     nestPos.z = -1.15;
     roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
+    roomWorld.setDebugWireframe(tabletScanningRoom);
+    overlay.setRoomDebugLabel(tabletScanningRoom);
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
@@ -1497,8 +1513,15 @@ async function bootstrap(): Promise<void> {
       tabletHud.setActiveTool('hand');
       tabletHud.setMuted(audio.isMuted());
       tabletHud.setScreenPerchActive(false);
+      tabletHud.setRoomScanActive(tabletScanningRoom);
+      tabletHud.setHasSavedRoom(Boolean(savedRoomScan));
       tabletHud.syncProfileUnlocks(brain.profile);
-      tabletHud.setPlacementMode(tabletPlacingNest, false);
+      if (tabletScanningRoom) {
+        tabletHud.setRoomScanPhase(true, 'Slowly pan around the floor, couch & tables…');
+      } else {
+        tabletHud.setRoomScanPhase(false);
+        tabletHud.setPlacementMode(tabletPlacingNest, false);
+      }
       tabletHud.show(true);
       updateTabletHint();
     } else {
@@ -1512,6 +1535,9 @@ async function bootstrap(): Promise<void> {
       isArActive = false;
       isHandheldAr = false;
       tabletOverlayActive = false;
+      tabletScanningRoom = false;
+      hadInitialRoomScan = false;
+      savedRoomAppliedInSession = false;
       tabletPlacingNest = false;
       tabletScreenPerchOffered = false;
       lastXrFbWidth = 0;
@@ -1521,7 +1547,12 @@ async function bootstrap(): Promise<void> {
       quickRing.setTargetPose(false);
       arRightPerchRing.visible = false;
       arLeftPerchRing.visible = false;
+      roomWorld.setDebugWireframe(false);
+      overlay.setRoomDebugLabel(false);
+      tabletHud.setRoomScanActive(false);
+      tabletHud.setRoomScanPhase(false);
       tabletHud.show(false);
+      eggNest.root.visible = true;
       scene.background = desktopBg;
       controls.enabled = true;
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -1623,7 +1654,7 @@ async function bootstrap(): Promise<void> {
     updateTabletHint();
   };
 
-  const enterTouchLivingRoom = (): void => {
+  const enterTouchLivingRoom = (previewRoomScan = false): void => {
     audio.unlock();
     if (isCameraArActive) {
       cameraAr.stop();
@@ -1633,10 +1664,14 @@ async function bootstrap(): Promise<void> {
     desktopInteractive = true;
     isTouchLivingRoom = true;
     tabletOverlayActive = true;
+    tabletScanningRoom = previewRoomScan;
+    hadInitialRoomScan = previewRoomScan;
     tabletPlacingNest = false;
     tabletScreenPerchOffered = false;
     scene.background = desktopBg;
     roomWorld.configureDesktopPlayArea();
+    roomWorld.setDebugWireframe(previewRoomScan);
+    overlay.setRoomDebugLabel(previewRoomScan);
     nestPos.x = 0;
     nestPos.y = 0;
     nestPos.z = 0;
@@ -1651,13 +1686,24 @@ async function bootstrap(): Promise<void> {
     controls.update();
 
     overlay.enterArMode();
-    tabletHud.setModeConfig({ showMoveNest: false, showRoomScan: true });
+    tabletHud.setModeConfig({ showMoveNest: previewRoomScan, showRoomScan: true });
     tabletHud.setActiveSpecies(roster.activeSpeciesId);
     tabletHud.setActiveTool('hand');
     tabletHud.setMuted(audio.isMuted());
     tabletHud.setScreenPerchActive(false);
+    tabletHud.setRoomScanActive(previewRoomScan);
+    tabletHud.setHasSavedRoom(Boolean(savedRoomScan));
     tabletHud.syncProfileUnlocks(brain.profile);
-    tabletHud.setPlacementMode(false, false);
+    if (previewRoomScan) {
+      const stats = roomWorld.getHandheldScanStats();
+      tabletHud.setRoomScanPhase(
+        true,
+        `Mock Room Scan • ${stats.obstacleCount} obstacles • ${stats.hopSurfaceCount} hop surfaces found`,
+      );
+    } else {
+      tabletHud.setRoomScanPhase(false);
+      tabletHud.setPlacementMode(false, false);
+    }
     tabletHud.show(true);
     updateTabletHint();
   };
@@ -1713,7 +1759,14 @@ async function bootstrap(): Promise<void> {
     onPlaySpar: () => triggerPlaySparAction(),
     onSpawnMelonBowling: () => spawnMelonBowlingAction(),
     onEnterAr: async () => {
-      await startArSession(false);
+      await startArSession(false, false);
+    },
+    onEnterArWithRoomScan: async () => {
+      if (tabletUiPreviewParam && !capabilities.arSupported) {
+        enterTouchLivingRoom(true);
+        return;
+      }
+      await startArSession(false, true);
     },
     onEnterCameraAr: async () => {
       await startCameraArSession();
@@ -1889,6 +1942,14 @@ async function bootstrap(): Promise<void> {
       tabletHud.setHint('📱 Rotate back, or tap ✖️ & Start AR to switch orientation');
       return;
     }
+    if (tabletScanningRoom) {
+      tabletHud.setHint(
+        isHandheldAr
+          ? `🔍 ${roomWorld.getHandheldSpatialSummary()}`
+          : '🔍 Scanning room… tap Done Scanning to place your nest!',
+      );
+      return;
+    }
     if (isHandheldAr && roomWorld.isDebugWireframeEnabled()) {
       tabletHud.setHint(`🔍 ${roomWorld.getHandheldSpatialSummary()}`);
       return;
@@ -1947,14 +2008,32 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  const finishTabletRoomScan = (): void => {
+    audio.unlock();
+    tabletScanningRoom = false;
+    roomWorld.pinHandheldScan();
+    tabletPlacingNest = true;
+    tabletHud.setRoomScanPhase(false);
+    tabletHud.setPlacementMode(true, false);
+    audio.playChirp(1.06);
+    updateTabletHint();
+  };
+
   const confirmTabletNestPlacement = (): void => {
     audio.unlock();
+    getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+    const nestYaw =
+      Math.hypot(scratchCamFwd.x, scratchCamFwd.z) > 1e-3 ? Math.atan2(scratchCamFwd.x, scratchCamFwd.z) : 0;
+
     if ((isArActive || isCameraArActive) && roomWorld.getReticlePosition(scratchReticle)) {
       nestPos.x = scratchReticle.x;
       nestPos.y = scratchReticle.y;
       nestPos.z = scratchReticle.z;
+    } else if (isTouchLivingRoom) {
+      nestPos.x = 0;
+      nestPos.y = 0;
+      nestPos.z = 0;
     } else {
-      getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
       const fallback = computeForwardFloorSpot(
         scratchCamPos,
         scratchCamFwd,
@@ -1968,9 +2047,48 @@ async function bootstrap(): Promise<void> {
     arNestPlaced = true;
     tabletPlacingNest = false;
     roomWorld.setManualReticlePosition(0, 0, 0, false);
-    if (isArActive || isCameraArActive) {
+
+    const finishedInitialScan = hadInitialRoomScan;
+    let loadedSavedStats: { obstacleCount: number; hopSurfaceCount: number } | null = null;
+    if (isArActive) {
+      if (isHandheldAr && finishedInitialScan) {
+        roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
+      } else if (isHandheldAr && !savedRoomAppliedInSession && savedRoomScan) {
+        loadedSavedStats = roomWorld.importLocalRoomScan(
+          savedRoomScan,
+          nestPos.x,
+          nestPos.y,
+          nestPos.z,
+          nestYaw,
+        );
+        savedRoomAppliedInSession = true;
+      } else if (isHandheldAr && roomWorld.hasHandheldScanData()) {
+        roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
+      } else {
+        roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
+      }
+    } else if (isCameraArActive) {
       roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
     }
+
+    let didSaveRoom = false;
+    if (finishedInitialScan) {
+      hadInitialRoomScan = false;
+      roomWorld.setDebugWireframe(false);
+      tabletHud.setRoomScanActive(false);
+      overlay.setRoomDebugLabel(false);
+
+      const exported = roomWorld.exportLocalRoomScan(nestPos.x, nestPos.y, nestPos.z, nestYaw);
+      if (hasSavedRoomContent(exported) && saveSavedRoomScan(storage, exported)) {
+        savedRoomScan = exported;
+        savedRoomAppliedInSession = true;
+        didSaveRoom = true;
+        overlay.syncSavedRoom(savedRoomScan);
+        tabletHud.setHasSavedRoom(true);
+      }
+    }
+
+    eggNest.root.visible = true;
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
@@ -1985,6 +2103,27 @@ async function bootstrap(): Promise<void> {
     particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 16);
     audio.playChirp(0.88);
     tabletHud.setPlacementMode(false, false);
+    if (finishedInitialScan) {
+      const stats = roomWorld.getHandheldScanStats();
+      if (didSaveRoom) {
+        tabletHud.showCelebrationToast(
+          `💾 Room Saved! ${stats.obstacleCount} obstacles & ${stats.hopSurfaceCount} hop spots — ready for next time!`,
+          3600,
+        );
+      } else if (stats.obstacleCount > 0 || stats.hopSurfaceCount > 0) {
+        tabletHud.showCelebrationToast(
+          `🔍 Room Ready! ${stats.obstacleCount} obstacles & ${stats.hopSurfaceCount} hop spots mapped`,
+          3400,
+        );
+      } else {
+        tabletHud.showCelebrationToast('🔍 Room Ready! Live obstacle scanning stays active', 3000);
+      }
+    } else if (loadedSavedStats) {
+      tabletHud.showCelebrationToast(
+        `💾 Saved Room Loaded! (${loadedSavedStats.obstacleCount} obstacles • ${loadedSavedStats.hopSurfaceCount} hop spots)`,
+        3200,
+      );
+    }
     updateTabletHint();
   };
 
@@ -2052,9 +2191,6 @@ async function bootstrap(): Promise<void> {
     onGatherPose: () => {
       triggerGatherPose();
       updateTabletHint();
-    },
-    onCapturePhoto: () => {
-      captureGroupPhoto();
     },
     onSelectTool: (tool) => {
       audio.unlock();
@@ -2161,6 +2297,10 @@ async function bootstrap(): Promise<void> {
       updateTabletHint();
     },
     onStartMoveNest: () => {
+      if (tabletScanningRoom) {
+        finishTabletRoomScan();
+        return;
+      }
       audio.unlock();
       tabletPlacingNest = !tabletPlacingNest;
       if (isCameraArActive) {
@@ -2172,6 +2312,9 @@ async function bootstrap(): Promise<void> {
     },
     onConfirmPlaceNest: () => {
       confirmTabletNestPlacement();
+    },
+    onFinishRoomScan: () => {
+      finishTabletRoomScan();
     },
     onToggleMute: () => {
       audio.unlock();
@@ -2189,6 +2332,17 @@ async function bootstrap(): Promise<void> {
       }
       return next;
     },
+    onClearSavedRoom: () => {
+      audio.unlock();
+      clearSavedRoomScan(storage);
+      savedRoomScan = null;
+      savedRoomAppliedInSession = false;
+      roomWorld.clearSavedRoomBaseline(nestPos.x, nestPos.y, nestPos.z);
+      overlay.syncSavedRoom(null);
+      tabletHud.setHasSavedRoom(false);
+      tabletHud.showCelebrationToast('🗑️ Saved room cleared!', 2200);
+      updateTabletHint();
+    },
     onResetEgg: () => {
       audio.unlock();
       resetEgg();
@@ -2203,7 +2357,15 @@ async function bootstrap(): Promise<void> {
         desktopInteractive = false;
         isTouchLivingRoom = false;
         tabletOverlayActive = false;
+        tabletScanningRoom = false;
+        hadInitialRoomScan = false;
+        tabletPlacingNest = false;
+        roomWorld.setDebugWireframe(false);
+        overlay.setRoomDebugLabel(false);
+        tabletHud.setRoomScanActive(false);
+        tabletHud.setRoomScanPhase(false);
         tabletHud.show(false);
+        eggNest.root.visible = true;
         menuShowcaseActive = true;
         void syncActiveCompanions();
         frameMenuShowcaseCamera();
@@ -2283,6 +2445,8 @@ async function bootstrap(): Promise<void> {
   overlay.syncPlayerProfiles(profilesState);
   overlay.syncRoster(roster);
   overlay.setCapabilities(capabilities);
+  overlay.setScanRoomPreviewEnabled(tabletUiPreviewParam);
+  overlay.syncSavedRoom(savedRoomScan);
   frameMenuShowcaseCamera();
   syncPlaydateUi();
 
@@ -2871,7 +3035,7 @@ async function bootstrap(): Promise<void> {
       tabletPettingActive = false;
     }
 
-    if (tabletPlacingNest || !brain.isHatchedAndReady()) return;
+    if (tabletScanningRoom || tabletPlacingNest || !brain.isHatchedAndReady()) return;
 
     const tool = tabletHud.getActiveTool();
     if (tool === 'bubbles' && tabletTouches.size === 1) {
@@ -2936,6 +3100,7 @@ async function bootstrap(): Promise<void> {
     if (
       tabletTouches.size >= 2 &&
       !twoFingerThermalFired &&
+      !tabletScanningRoom &&
       !tabletPlacingNest &&
       brain.isFlyingSpecies() &&
       brain.isHatchedAndReady()
@@ -2991,7 +3156,7 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    if (tabletPlacingNest || !brain.isHatchedAndReady()) return;
+    if (tabletScanningRoom || tabletPlacingNest || !brain.isHatchedAndReady()) return;
 
     if (tool === 'bubbles' && tabletTouches.size === 1) {
       const nowMs = performance.now();
@@ -3049,7 +3214,12 @@ async function bootstrap(): Promise<void> {
     const viewportHeight = tabletHud.overlayRoot.clientHeight || window.innerHeight;
     const flickInput = { dxPx: dx, dyPx: dy, durationMs, viewportHeight };
 
-    // 0. Nest Placement Mode: tapping anywhere places the nest right on the floor reticle!
+    // 0. Guided Room Scan Mode: ignore world taps while panning around furniture
+    if (tabletScanningRoom) {
+      return;
+    }
+
+    // 0b. Nest Placement Mode: tapping anywhere places the nest right on the floor reticle!
     if (tabletPlacingNest) {
       if (dist <= 28) {
         confirmTabletNestPlacement();
@@ -4429,16 +4599,48 @@ async function bootstrap(): Promise<void> {
           }
 
           roomWorld.syncFloorHitPlaneCenter(playerHeadWorld.x, playerHeadWorld.z);
-          if (!tabletPlacingNest) {
-            roomWorld.updateHandheldSpatialData(xrFrame, refSpace, brain.x, brain.z, nestPos.x, nestPos.z);
-          }
-          const reticleLocked = roomWorld.updateArHitTest(xrFrame, refSpace, tabletPlacingNest);
-          if (tabletPlacingNest) {
-            tabletHud.setPlacementMode(true, reticleLocked);
+          if (tabletScanningRoom) {
+            roomWorld.updateHandheldSpatialData(
+              xrFrame,
+              refSpace,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              true,
+            );
+            const stats = roomWorld.getHandheldScanStats();
+            const scanText = stats.hasData
+              ? `Found ${stats.obstacleCount} obstacles • ${stats.hopSurfaceCount} hop surfaces — keep panning or tap Done!`
+              : 'Slowly pan around the floor, couch & tables…';
+            tabletHud.setRoomScanPhase(true, scanText);
+            roomWorld.updateArHitTest(xrFrame, refSpace, false);
+          } else {
+            if (!tabletPlacingNest) {
+              roomWorld.updateHandheldSpatialData(
+                xrFrame,
+                refSpace,
+                brain.x,
+                brain.z,
+                nestPos.x,
+                nestPos.z,
+                false,
+              );
+            }
+            const reticleLocked = roomWorld.updateArHitTest(xrFrame, refSpace, tabletPlacingNest);
+            if (tabletPlacingNest) {
+              tabletHud.setPlacementMode(true, reticleLocked);
+            }
           }
           // Close-up Screen-Perch for Mini Pterodactyl on Tablet AR (zero-GC reused stimulus)
           const canPerchTablet = getSpeciesConfig(brain.profile.speciesId).canPerchOnHand;
-          if (canPerchTablet && tabletScreenPerchOffered && !tabletPlacingNest && brain.isHatchedAndReady()) {
+          if (
+            canPerchTablet &&
+            tabletScreenPerchOffered &&
+            !tabletScanningRoom &&
+            !tabletPlacingNest &&
+            brain.isHatchedAndReady()
+          ) {
             getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
             const perchPose = computeScreenPerchPose(scratchCamPos, scratchCamFwd, scratchCamUp, nestPos.y);
             tabletPerchStim.x = perchPose.x;
@@ -4670,8 +4872,14 @@ async function bootstrap(): Promise<void> {
     let pteroTalonActor: DinoActor = dinoActor;
     let leadSnap: BrainSnapshot | null = null;
 
+    eggNest.root.visible = !tabletScanningRoom;
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
+      if (tabletScanningRoom) {
+        slot.actor.root.visible = false;
+        slot.thoughtBubble.update(dt, scratchHeadBubblePos, 1, null);
+        continue;
+      }
       const sb = slot.brain;
       const isPtero = slot.speciesId === 'ptero_mini';
       const isTrike = slot.speciesId === 'trike_baby';
@@ -4729,11 +4937,8 @@ async function bootstrap(): Promise<void> {
     if (desktopInteractive || tabletOverlayActive) {
       const poseReady = isPlaydateActive() && playdateDirector.isGatherPoseReady(activeMembers);
       overlay.setGatherPhotoReady(poseReady && !isArActive && !tabletOverlayActive);
-      tabletHud.setGatherPhotoReady(
-        poseReady && (isCameraArActive || isTouchLivingRoom || tabletUiPreviewParam) && !isArActive,
-      );
       const activeToolKey = tabletOverlayActive ? tabletHud.getActiveTool() : overlay.getActiveTool();
-      const key = `${brain.profile.speciesId}:${brain.profile.nickname ?? ''}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${desktopRightHandOffered}:${desktopLeftHandOffered}:${tabletScreenPerchOffered}:${tabletPlacingNest}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${activeToolKey}`;
+      const key = `${brain.profile.speciesId}:${brain.profile.nickname ?? ''}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${desktopRightHandOffered}:${desktopLeftHandOffered}:${tabletScreenPerchOffered}:${tabletScanningRoom}:${tabletPlacingNest}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${activeToolKey}`;
       if (key !== lastReadoutKey) {
         lastReadoutKey = key;
         if (tabletOverlayActive) {
@@ -4745,7 +4950,8 @@ async function bootstrap(): Promise<void> {
     }
 
     // ---- Cute Off-Screen Dino Indicator Bubbles (2D Screen Devices + Quest 3 Stereo 3D) ----
-    const show2dBubbles = !tabletPlacingNest && (desktopInteractive || tabletOverlayActive);
+    const show2dBubbles =
+      !tabletScanningRoom && !tabletPlacingNest && (desktopInteractive || tabletOverlayActive);
     const showQuest3dBubbles = isArActive && !isHandheldAr;
     if (show2dBubbles || showQuest3dBubbles) {
       offscreenActiveTargets.length = 0;
