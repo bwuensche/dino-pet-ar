@@ -89,6 +89,13 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 | **Swipe Upward** | While Pterodactyl is on **Screen Perch** | Launches the pterodactyl back into 3D room flight! |
 | **Two-Finger Upward Swipe** | Any time with `ptero_mini` hatched (`≥ 55 px` upward) | Conjures a swirling **Thermal Updraft** right in front of you! |
 
+### Kid-Friendly Entry Screen & Off-Screen "Peek-a-Boo" Bubbles (All Devices)
+- **Player Profiles (Entry Screen only):** Tap your avatar/color pill in the **"Who's Playing?"** strip above *Pick Your Dino* to switch players (up to 6 isolated 3-dino rosters), tap **`+ Add Player`** to create a profile (8 icons + 6 colors + optional name), or tap **`✏️ Edit Player`** (with a 2-tap delete safety guard).
+- **Optional Dino Nicknames:** Tap **`✏️`** on the Spotlight Card or **`✏️ Name Dino`** on the Entry Screen to pick a 1-tap cute preset (`Chompy`, `Sky`, `Bumpy`, etc.) or type a custom nickname.
+- **Cute Off-Screen Dino Indicator Bubbles:** Whenever a dino (or unhatched egg) moves out of view — including up to 3 dinos in Playdate Mode — a glossy portrait cloud-bubble with a rotating teardrop pointer tail and tiny activity charm (`💤`, `⚾`, `💎`, `🪽`, `❤️`, or `↩` when behind) appears smoothly along the edge.
+  - **Tablet / Phone / Desktop:** **Tap any off-screen bubble** to call that dino right over into view with a happy chirp!
+  - **Meta Quest 3:** A gentle stereo-safe 3D peripheral portrait bubble floats at the edge of gaze (`> 38°` off-axis) and fades smoothly away as you turn toward your dino.
+
 ### Kid-Friendly Touch HUD Layout
 - **Top Bar:** Species switcher (`🦖 T-Rex` / `🦅 Ptero`), Bond badge (`★ Lv 1–5`), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
 - **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, plus species-filtered `🐟 Fish` & `💎 Amber`, and **`🎭 Fun`** drawer toggle.

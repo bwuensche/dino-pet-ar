@@ -1,13 +1,27 @@
 import type { XrCapabilityReport } from '../xr/xrSession.ts';
 import {
   getBondProgress,
+  getPetDisplayName,
+  MAX_PET_NICKNAME_LENGTH,
+  PET_NICKNAME_PRESETS,
   TRICK_CATALOG,
   WEARABLE_CATALOG,
   type PetProfile,
   type TrickId,
   type WearableId,
 } from '../core/petState.ts';
-import type { PetRosterSave } from '../core/saveStore.ts';
+import {
+  getActivePlayerProfile,
+  getProfileAvatarEmoji,
+  MAX_PLAYER_NAME_LENGTH,
+  MAX_PLAYER_PROFILES,
+  PROFILE_AVATARS,
+  PROFILE_COLORS,
+  type PetRosterSave,
+  type PlayerProfile,
+  type PlayerProfilesSave,
+  type ProfileAvatarId,
+} from '../core/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 
 import type { HandPerchSide } from '../core/petBrain.ts';
@@ -31,6 +45,14 @@ export interface OverlayCallbacks {
   onEnterTouchRoom: () => void;
   onEnterDesktop: () => void;
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
+  onSelectProfile: (profileId: string) => Promise<void>;
+  onCreateProfile: (input: { name: string; avatar: ProfileAvatarId; colorHex: string }) => Promise<void>;
+  onUpdateProfile: (
+    profileId: string,
+    patch: { name: string; avatar: ProfileAvatarId; colorHex: string },
+  ) => void;
+  onDeleteProfile: (profileId: string) => Promise<boolean>;
+  onRenamePet: (speciesId: SpeciesId, nickname: string | null) => void;
   onTogglePlaydate: () => Promise<boolean>;
   onTriggerPartyChorus: () => void;
   onShowcaseGreet: () => void;
@@ -81,10 +103,28 @@ export class EntryOverlay {
   private readonly devicePillSm: HTMLSpanElement;
   private readonly spotlightKicker: HTMLSpanElement;
   private readonly spotlightName: HTMLElement;
+  private readonly spotlightRenameBtn: HTMLButtonElement;
   private readonly spotlightStats: HTMLSpanElement;
   private readonly stageGreetBtn: HTMLButtonElement;
   private readonly powersLabel: HTMLDivElement;
   private readonly powersGrid: HTMLDivElement;
+  private readonly kidStrip: HTMLDivElement;
+  private readonly editActiveKidBtn: HTMLButtonElement;
+  private readonly renameEntryBtn: HTMLButtonElement;
+  private readonly kidModal: HTMLDivElement;
+  private readonly kidModalTitle: HTMLElement;
+  private readonly kidNameInput: HTMLInputElement;
+  private readonly kidAvatarGrid: HTMLDivElement;
+  private readonly kidColorGrid: HTMLDivElement;
+  private readonly kidSaveBtn: HTMLButtonElement;
+  private readonly kidDeleteBtn: HTMLButtonElement;
+  private readonly nickModal: HTMLDivElement;
+  private readonly nickModalTitle: HTMLElement;
+  private readonly nickModalPortrait: HTMLImageElement;
+  private readonly nickInput: HTMLInputElement;
+  private readonly nickPresetsWrap: HTMLDivElement;
+  private readonly nickSaveBtn: HTMLButtonElement;
+  private readonly nickClearBtn: HTMLButtonElement;
   private readonly menuMuteBtn: HTMLButtonElement;
   private readonly resetEntryBtn: HTMLButtonElement;
   private readonly desktopHud: HTMLDivElement;
@@ -97,6 +137,15 @@ export class EntryOverlay {
   private bondPulseTimer: number | null = null;
   private resetArmTimer: number | null = null;
   private resetArmed = false;
+  private deleteKidArmTimer: number | null = null;
+  private deleteKidArmed = false;
+  private kidModalMode: 'create' | 'edit' = 'create';
+  private kidModalTargetId: string | null = null;
+  private kidModalAvatar: ProfileAvatarId = 'dino';
+  private kidModalColor: string = PROFILE_COLORS[0];
+  private latestProfiles: PlayerProfilesSave | null = null;
+  private isSwitchingProfile = false;
+  private readonly callbacks: OverlayCallbacks;
   private readonly muteBtn: HTMLButtonElement;
   private readonly debugBtn: HTMLButtonElement;
   private readonly rightPerchBtn: HTMLButtonElement;
@@ -117,6 +166,7 @@ export class EntryOverlay {
   private readonly stateReadout: HTMLSpanElement;
   private readonly unlockStrip: HTMLDivElement;
   private readonly entrySpeciesCards = new Map<SpeciesId, HTMLButtonElement>();
+  private readonly entrySpeciesName = new Map<SpeciesId, HTMLElement>();
   private readonly entrySpeciesStatus = new Map<SpeciesId, HTMLSpanElement>();
   private readonly entrySpeciesXpFill = new Map<SpeciesId, HTMLSpanElement>();
   private readonly entrySpeciesXpWrap = new Map<SpeciesId, HTMLSpanElement>();
@@ -133,6 +183,7 @@ export class EntryOverlay {
 
   constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: OverlayCallbacks) {
     this.activeSpeciesId = initialSpeciesId;
+    this.callbacks = callbacks;
 
     const speciesCardsHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
@@ -143,7 +194,7 @@ export class EntryOverlay {
           </span>
           <span class="species-card-body">
             <span class="species-card-top">
-              <strong>${cfg.shortName}</strong>
+              <strong data-species-name="${sid}">${cfg.shortName}</strong>
               <span class="species-status-pill" data-species-status="${sid}">🥚 Ready to Hatch</span>
             </span>
             <span class="species-tagline">${cfg.tagline}</span>
@@ -154,6 +205,16 @@ export class EntryOverlay {
         </button>
       `;
     }).join('');
+
+    const avatarButtonsHtml = PROFILE_AVATARS.map(
+      (a) =>
+        `<button type="button" class="kid-avatar-opt" data-avatar-opt="${a.id}" aria-label="${a.label}" title="${a.label}">${a.emoji}</button>`,
+    ).join('');
+
+    const colorSwatchesHtml = PROFILE_COLORS.map(
+      (hex) =>
+        `<button type="button" class="kid-color-opt" data-color-opt="${hex}" style="--swatch:${hex}" aria-label="Color ${hex}"></button>`,
+    ).join('');
 
     this.backdrop = document.createElement('div');
     this.backdrop.className = 'overlay-backdrop';
@@ -175,7 +236,10 @@ export class EntryOverlay {
           <div class="spotlight-card" id="stage-spotlight-card">
             <div class="spotlight-meta">
               <span class="spotlight-kicker" id="spotlight-kicker"></span>
-              <strong class="spotlight-name" id="spotlight-name"></strong>
+              <div class="spotlight-name-row">
+                <strong class="spotlight-name" id="spotlight-name"></strong>
+                <button class="spotlight-rename-btn" id="btn-spotlight-rename" type="button" title="Name this dino" aria-label="Name this dino">✏️</button>
+              </div>
               <span class="spotlight-stats" id="spotlight-stats"></span>
             </div>
             <button class="stage-greet-btn" id="btn-stage-greet" type="button">
@@ -187,11 +251,18 @@ export class EntryOverlay {
         </div>
       </div>
 
-      <aside class="launch-deck" aria-label="Choose dinosaur and play">
+      <aside class="launch-deck" aria-label="Choose player profile, dinosaur, and play">
         <div class="deck-header">
           <div class="deck-mobile-brand">
             <span class="brand-title-sm">🦖 AR Dino Pet</span>
             <span class="device-pill-sm" id="menu-device-pill-sm">Checking AR…</span>
+          </div>
+          <div class="kid-bar">
+            <div class="kid-bar-top">
+              <span class="kid-bar-label">Who's Playing?</span>
+              <button class="kid-edit-link" id="btn-edit-active-kid" type="button">✏️ Edit Player</button>
+            </div>
+            <div class="kid-profile-strip" id="kid-profile-strip"></div>
           </div>
           <h1>Pick Your Dino</h1>
           <p class="deck-lead">Hatch, pet, feed &amp; play right in your living room.</p>
@@ -224,11 +295,62 @@ export class EntryOverlay {
         <div class="deck-footer">
           <p class="status-line" id="xr-status-line"></p>
           <div class="deck-utils">
+            <button class="util-btn" id="btn-menu-rename" type="button">✏️ Name Dino</button>
             <button class="util-btn" id="btn-menu-mute" type="button">🔊 Sound: On</button>
             <button class="util-btn util-danger" id="btn-reset-entry" type="button">🥚 Reset Egg</button>
           </div>
         </div>
       </aside>
+
+      <div class="entry-modal-backdrop hidden" id="kid-profile-modal" role="dialog" aria-modal="true" aria-labelledby="kid-modal-title">
+        <div class="entry-modal-card">
+          <div class="entry-modal-head">
+            <h2 id="kid-modal-title">Add Player</h2>
+            <button type="button" class="modal-close-btn" id="btn-kid-modal-close" aria-label="Close">✖️</button>
+          </div>
+          <label class="modal-field-label" for="kid-name-input">Player's Name <span class="modal-optional">(optional)</span></label>
+          <input type="text" class="modal-text-input" id="kid-name-input" maxlength="${MAX_PLAYER_NAME_LENGTH}" placeholder="e.g. Mia or Leo" autocomplete="off" />
+
+          <div class="modal-field-label">Pick an Icon</div>
+          <div class="kid-avatar-grid" id="kid-avatar-grid">${avatarButtonsHtml}</div>
+
+          <div class="modal-field-label">Pick a Color</div>
+          <div class="kid-color-grid" id="kid-color-grid">${colorSwatchesHtml}</div>
+
+          <div class="entry-modal-actions">
+            <button type="button" class="modal-btn modal-btn-danger hidden" id="btn-kid-delete">🗑️ Delete</button>
+            <div class="entry-modal-actions-right">
+              <button type="button" class="modal-btn modal-btn-ghost" id="btn-kid-cancel">Cancel</button>
+              <button type="button" class="modal-btn modal-btn-primary" id="btn-kid-save">Save Player</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="entry-modal-backdrop hidden" id="pet-nickname-modal" role="dialog" aria-modal="true" aria-labelledby="nick-modal-title">
+        <div class="entry-modal-card">
+          <div class="entry-modal-head">
+            <div class="nick-modal-head-left">
+              <img class="nick-modal-portrait" id="nick-modal-portrait" src="" alt="" />
+              <h2 id="nick-modal-title">Name Your Dino</h2>
+            </div>
+            <button type="button" class="modal-close-btn" id="btn-nick-modal-close" aria-label="Close">✖️</button>
+          </div>
+          <label class="modal-field-label" for="pet-nick-input">Nickname <span class="modal-optional">(optional)</span></label>
+          <input type="text" class="modal-text-input" id="pet-nick-input" maxlength="${MAX_PET_NICKNAME_LENGTH}" placeholder="e.g. Chompy, Sky, Bumpy…" autocomplete="off" />
+
+          <div class="modal-field-label">Quick 1-Tap Ideas</div>
+          <div class="nick-presets-wrap" id="nick-presets-wrap"></div>
+
+          <div class="entry-modal-actions">
+            <button type="button" class="modal-btn modal-btn-ghost" id="btn-nick-clear">Use Default</button>
+            <div class="entry-modal-actions-right">
+              <button type="button" class="modal-btn modal-btn-ghost" id="btn-nick-cancel">Cancel</button>
+              <button type="button" class="modal-btn modal-btn-primary" id="btn-nick-save">Save Name</button>
+            </div>
+          </div>
+        </div>
+      </div>
     `;
     container.appendChild(this.backdrop);
 
@@ -237,19 +359,39 @@ export class EntryOverlay {
     this.heroSubText = this.backdrop.querySelector('#btn-hero-sub') as HTMLSpanElement;
     this.secondaryBtn = this.backdrop.querySelector('#btn-enter-desktop') as HTMLButtonElement;
     this.resetEntryBtn = this.backdrop.querySelector('#btn-reset-entry') as HTMLButtonElement;
+    this.renameEntryBtn = this.backdrop.querySelector('#btn-menu-rename') as HTMLButtonElement;
     this.menuMuteBtn = this.backdrop.querySelector('#btn-menu-mute') as HTMLButtonElement;
     this.statusLine = this.backdrop.querySelector('#xr-status-line') as HTMLParagraphElement;
     this.devicePill = this.backdrop.querySelector('#menu-device-pill') as HTMLDivElement;
     this.devicePillSm = this.backdrop.querySelector('#menu-device-pill-sm') as HTMLSpanElement;
     this.spotlightKicker = this.backdrop.querySelector('#spotlight-kicker') as HTMLSpanElement;
     this.spotlightName = this.backdrop.querySelector('#spotlight-name') as HTMLElement;
+    this.spotlightRenameBtn = this.backdrop.querySelector('#btn-spotlight-rename') as HTMLButtonElement;
     this.spotlightStats = this.backdrop.querySelector('#spotlight-stats') as HTMLSpanElement;
     this.stageGreetBtn = this.backdrop.querySelector('#btn-stage-greet') as HTMLButtonElement;
     this.powersLabel = this.backdrop.querySelector('#species-powers-label') as HTMLDivElement;
     this.powersGrid = this.backdrop.querySelector('#species-powers-grid') as HTMLDivElement;
     this.playdateEntryBtn = this.backdrop.querySelector('#btn-entry-playdate') as HTMLButtonElement;
+    this.kidStrip = this.backdrop.querySelector('#kid-profile-strip') as HTMLDivElement;
+    this.editActiveKidBtn = this.backdrop.querySelector('#btn-edit-active-kid') as HTMLButtonElement;
+    this.kidModal = this.backdrop.querySelector('#kid-profile-modal') as HTMLDivElement;
+    this.kidModalTitle = this.backdrop.querySelector('#kid-modal-title') as HTMLElement;
+    this.kidNameInput = this.backdrop.querySelector('#kid-name-input') as HTMLInputElement;
+    this.kidAvatarGrid = this.backdrop.querySelector('#kid-avatar-grid') as HTMLDivElement;
+    this.kidColorGrid = this.backdrop.querySelector('#kid-color-grid') as HTMLDivElement;
+    this.kidSaveBtn = this.backdrop.querySelector('#btn-kid-save') as HTMLButtonElement;
+    this.kidDeleteBtn = this.backdrop.querySelector('#btn-kid-delete') as HTMLButtonElement;
+    this.nickModal = this.backdrop.querySelector('#pet-nickname-modal') as HTMLDivElement;
+    this.nickModalTitle = this.backdrop.querySelector('#nick-modal-title') as HTMLElement;
+    this.nickModalPortrait = this.backdrop.querySelector('#nick-modal-portrait') as HTMLImageElement;
+    this.nickInput = this.backdrop.querySelector('#pet-nick-input') as HTMLInputElement;
+    this.nickPresetsWrap = this.backdrop.querySelector('#nick-presets-wrap') as HTMLDivElement;
+    this.nickSaveBtn = this.backdrop.querySelector('#btn-nick-save') as HTMLButtonElement;
+    this.nickClearBtn = this.backdrop.querySelector('#btn-nick-clear') as HTMLButtonElement;
 
     for (const sid of ALL_SPECIES_IDS) {
+      const nameEl = this.backdrop.querySelector<HTMLElement>(`[data-species-name="${sid}"]`);
+      if (nameEl) this.entrySpeciesName.set(sid, nameEl);
       const statusEl = this.backdrop.querySelector<HTMLSpanElement>(`[data-species-status="${sid}"]`);
       if (statusEl) this.entrySpeciesStatus.set(sid, statusEl);
       const xpWrap = this.backdrop.querySelector<HTMLSpanElement>(`[data-species-xp-wrap="${sid}"]`);
@@ -465,18 +607,129 @@ export class EntryOverlay {
     });
 
     this.resetEntryBtn.addEventListener('click', () => {
-      const cfg = getSpeciesConfig(this.activeSpeciesId);
+      const petName = getPetDisplayName(this.latestRoster?.profiles[this.activeSpeciesId], true);
       if (!this.resetArmed) {
         this.resetArmed = true;
         this.resetEntryBtn.classList.add('armed');
-        this.resetEntryBtn.textContent = `⚠️ Tap again to reset ${cfg.shortName}?`;
+        this.resetEntryBtn.textContent = `⚠️ Tap again to reset ${petName}?`;
         if (this.resetArmTimer !== null) window.clearTimeout(this.resetArmTimer);
         this.resetArmTimer = window.setTimeout(() => this.disarmReset(), 3600);
         return;
       }
       this.disarmReset();
       callbacks.onResetEgg();
-      this.statusLine.textContent = `${cfg.shortName} egg reset! Ready for a fresh hatch.`;
+      this.statusLine.textContent = `${petName} egg reset! Ready for a fresh hatch.`;
+    });
+
+    this.spotlightRenameBtn.addEventListener('click', () => {
+      this.openNicknameModal();
+    });
+
+    this.renameEntryBtn.addEventListener('click', () => {
+      this.openNicknameModal();
+    });
+
+    this.editActiveKidBtn.addEventListener('click', () => {
+      if (!this.latestProfiles) return;
+      const active = getActivePlayerProfile(this.latestProfiles);
+      this.openKidModal('edit', active);
+    });
+
+    // ---- Kid Profile Modal Listeners ----
+    for (const btn of this.kidAvatarGrid.querySelectorAll<HTMLButtonElement>('[data-avatar-opt]')) {
+      btn.addEventListener('click', () => {
+        const av = btn.dataset.avatarOpt as ProfileAvatarId;
+        this.kidModalAvatar = av;
+        this.syncKidModalSelections();
+      });
+    }
+    for (const btn of this.kidColorGrid.querySelectorAll<HTMLButtonElement>('[data-color-opt]')) {
+      btn.addEventListener('click', () => {
+        const col = btn.dataset.colorOpt;
+        if (col) {
+          this.kidModalColor = col;
+          this.syncKidModalSelections();
+        }
+      });
+    }
+    const closeKidModal = (): void => {
+      this.disarmDeleteKid();
+      this.kidModal.classList.add('hidden');
+    };
+    this.backdrop.querySelector('#btn-kid-modal-close')?.addEventListener('click', closeKidModal);
+    this.backdrop.querySelector('#btn-kid-cancel')?.addEventListener('click', closeKidModal);
+    this.kidModal.addEventListener('click', (ev) => {
+      if (ev.target === this.kidModal) closeKidModal();
+    });
+    this.kidNameInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        this.kidSaveBtn.click();
+      } else if (ev.key === 'Escape') {
+        closeKidModal();
+      }
+    });
+    this.kidSaveBtn.addEventListener('click', () => {
+      const name = this.kidNameInput.value;
+      const avatar = this.kidModalAvatar;
+      const colorHex = this.kidModalColor;
+      if (this.kidModalMode === 'create') {
+        this.kidSaveBtn.disabled = true;
+        void callbacks.onCreateProfile({ name, avatar, colorHex }).finally(() => {
+          this.kidSaveBtn.disabled = false;
+          closeKidModal();
+        });
+      } else if (this.kidModalTargetId) {
+        callbacks.onUpdateProfile(this.kidModalTargetId, { name, avatar, colorHex });
+        closeKidModal();
+      }
+    });
+    this.kidDeleteBtn.addEventListener('click', () => {
+      if (!this.kidModalTargetId || !this.latestProfiles || this.latestProfiles.profiles.length <= 1) return;
+      const target = this.latestProfiles.profiles.find((p) => p.id === this.kidModalTargetId);
+      const label = target?.name ?? 'this player';
+      if (!this.deleteKidArmed) {
+        this.deleteKidArmed = true;
+        this.kidDeleteBtn.classList.add('armed');
+        this.kidDeleteBtn.textContent = `⚠️ Delete ${label}'s dinos?`;
+        if (this.deleteKidArmTimer !== null) window.clearTimeout(this.deleteKidArmTimer);
+        this.deleteKidArmTimer = window.setTimeout(() => this.disarmDeleteKid(), 3600);
+        return;
+      }
+      const idToDelete = this.kidModalTargetId;
+      this.disarmDeleteKid();
+      this.kidDeleteBtn.disabled = true;
+      void callbacks.onDeleteProfile(idToDelete).finally(() => {
+        this.kidDeleteBtn.disabled = false;
+        closeKidModal();
+      });
+    });
+
+    // ---- Pet Nickname Modal Listeners ----
+    const closeNickModal = (): void => {
+      this.nickModal.classList.add('hidden');
+    };
+    this.backdrop.querySelector('#btn-nick-modal-close')?.addEventListener('click', closeNickModal);
+    this.backdrop.querySelector('#btn-nick-cancel')?.addEventListener('click', closeNickModal);
+    this.nickModal.addEventListener('click', (ev) => {
+      if (ev.target === this.nickModal) closeNickModal();
+    });
+    this.nickInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        this.nickSaveBtn.click();
+      } else if (ev.key === 'Escape') {
+        closeNickModal();
+      }
+    });
+    this.nickSaveBtn.addEventListener('click', () => {
+      const val = this.nickInput.value.trim();
+      callbacks.onRenamePet(this.activeSpeciesId, val || null);
+      closeNickModal();
+    });
+    this.nickClearBtn.addEventListener('click', () => {
+      callbacks.onRenamePet(this.activeSpeciesId, null);
+      closeNickModal();
     });
 
     this.menuMuteBtn.addEventListener('click', () => {
@@ -587,6 +840,134 @@ export class EntryOverlay {
     this.resetEntryBtn.textContent = '🥚 Reset Egg';
   }
 
+  private disarmDeleteKid(): void {
+    this.deleteKidArmed = false;
+    if (this.deleteKidArmTimer !== null) {
+      window.clearTimeout(this.deleteKidArmTimer);
+      this.deleteKidArmTimer = null;
+    }
+    this.kidDeleteBtn.classList.remove('armed');
+    this.kidDeleteBtn.textContent = '🗑️ Delete';
+  }
+
+  private syncKidModalSelections(): void {
+    for (const btn of this.kidAvatarGrid.querySelectorAll<HTMLButtonElement>('[data-avatar-opt]')) {
+      btn.classList.toggle('active', btn.dataset.avatarOpt === this.kidModalAvatar);
+    }
+    for (const btn of this.kidColorGrid.querySelectorAll<HTMLButtonElement>('[data-color-opt]')) {
+      btn.classList.toggle('active', btn.dataset.colorOpt === this.kidModalColor);
+    }
+  }
+
+  private openKidModal(mode: 'create' | 'edit', target?: PlayerProfile): void {
+    this.disarmDeleteKid();
+    this.kidModalMode = mode;
+    if (mode === 'edit' && target) {
+      this.kidModalTargetId = target.id;
+      this.kidModalTitle.textContent = `Edit ${target.name}`;
+      this.kidNameInput.value = target.name;
+      this.kidModalAvatar = target.avatar;
+      this.kidModalColor = target.colorHex;
+      this.kidSaveBtn.textContent = 'Save Changes';
+      const canDelete = (this.latestProfiles?.profiles.length ?? 1) > 1;
+      this.kidDeleteBtn.classList.toggle('hidden', !canDelete);
+    } else {
+      const nextIdx = this.latestProfiles?.profiles.length ?? 1;
+      this.kidModalTargetId = null;
+      this.kidModalTitle.textContent = 'Add Player';
+      this.kidNameInput.value = '';
+      this.kidNameInput.placeholder = `e.g. Mia or Leo (default: Player ${nextIdx + 1})`;
+      this.kidModalAvatar = PROFILE_AVATARS[nextIdx % PROFILE_AVATARS.length]?.id ?? 'rainbow';
+      this.kidModalColor = PROFILE_COLORS[nextIdx % PROFILE_COLORS.length] ?? PROFILE_COLORS[0];
+      this.kidSaveBtn.textContent = 'Add Player';
+      this.kidDeleteBtn.classList.add('hidden');
+    }
+    this.syncKidModalSelections();
+    this.kidModal.classList.remove('hidden');
+  }
+
+  private openNicknameModal(): void {
+    const cfg = getSpeciesConfig(this.activeSpeciesId);
+    const activePet = this.latestRoster?.profiles[this.activeSpeciesId] ?? null;
+    const currentNick = activePet?.nickname ?? '';
+    this.nickModalTitle.textContent = `Name ${cfg.shortName}`;
+    this.nickModalPortrait.src = cfg.portraitPath;
+    this.nickModalPortrait.alt = cfg.shortName;
+    this.nickInput.value = currentNick;
+    this.nickClearBtn.classList.toggle('hidden', !currentNick);
+
+    const presets = PET_NICKNAME_PRESETS[this.activeSpeciesId];
+    this.nickPresetsWrap.innerHTML = '';
+    for (const preset of presets) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `nick-preset-chip${currentNick === preset ? ' active' : ''}`;
+      chip.textContent = preset;
+      chip.addEventListener('click', () => {
+        this.nickInput.value = preset;
+        for (const c of this.nickPresetsWrap.querySelectorAll('.nick-preset-chip')) {
+          c.classList.toggle('active', c === chip);
+        }
+      });
+      this.nickPresetsWrap.appendChild(chip);
+    }
+    this.nickModal.classList.remove('hidden');
+  }
+
+  public syncPlayerProfiles(state: PlayerProfilesSave): void {
+    this.latestProfiles = state;
+    const active = getActivePlayerProfile(state);
+    this.kidStrip.innerHTML = '';
+
+    for (const kid of state.profiles) {
+      const isCurrent = kid.id === active.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `kid-pill${isCurrent ? ' active' : ''}`;
+      btn.style.setProperty('--kid-color', kid.colorHex);
+      btn.disabled = this.isSwitchingProfile;
+      btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+
+      const avSpan = document.createElement('span');
+      avSpan.className = 'kid-pill-avatar';
+      avSpan.setAttribute('aria-hidden', 'true');
+      avSpan.textContent = getProfileAvatarEmoji(kid.avatar);
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'kid-pill-name';
+      nameSpan.textContent = kid.name;
+
+      btn.append(avSpan, nameSpan);
+      btn.addEventListener('click', () => {
+        if (this.isSwitchingProfile) return;
+        if (kid.id === active.id) {
+          this.openKidModal('edit', kid);
+          return;
+        }
+        this.isSwitchingProfile = true;
+        this.disarmReset();
+        void this.callbacks.onSelectProfile(kid.id).finally(() => {
+          this.isSwitchingProfile = false;
+          if (this.latestProfiles) this.syncPlayerProfiles(this.latestProfiles);
+        });
+      });
+      this.kidStrip.appendChild(btn);
+    }
+
+    if (state.profiles.length < MAX_PLAYER_PROFILES) {
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'kid-pill kid-pill-add';
+      addBtn.id = 'btn-add-kid-profile';
+      addBtn.disabled = this.isSwitchingProfile;
+      addBtn.textContent = '+ Add Player';
+      addBtn.addEventListener('click', () => {
+        this.openKidModal('create');
+      });
+      this.kidStrip.appendChild(addBtn);
+    }
+  }
+
   public setMuted(muted: boolean): void {
     this.muteBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
     this.menuMuteBtn.textContent = muted ? '🔇 Sound: Off' : '🔊 Sound: On';
@@ -600,10 +981,14 @@ export class EntryOverlay {
   private refreshMenuShowcaseCopy(): void {
     const cfg = getSpeciesConfig(this.activeSpeciesId);
     const activeProfile = this.latestRoster?.profiles[this.activeSpeciesId] ?? null;
+    const petName = getPetDisplayName(activeProfile, false);
+    const shortPetName = getPetDisplayName(activeProfile, true);
 
     this.backdrop.dataset.species = this.activeSpeciesId;
-    this.spotlightKicker.textContent = cfg.styleBadge;
-    this.spotlightName.textContent = cfg.displayName;
+    this.spotlightKicker.textContent = activeProfile?.nickname
+      ? `${cfg.shortName} • ${cfg.styleBadge}`
+      : cfg.styleBadge;
+    this.spotlightName.textContent = petName;
 
     if (activeProfile && activeProfile.hatched) {
       const prog = getBondProgress(activeProfile);
@@ -613,7 +998,7 @@ export class EntryOverlay {
       this.spotlightStats.textContent = `🥚 Ready to Hatch • ${cfg.sizeLabel}`;
     }
 
-    this.powersLabel.textContent = `${cfg.shortName} Signature Play`;
+    this.powersLabel.textContent = `${shortPetName} Signature Play`;
     this.powersGrid.innerHTML = cfg.highlights
       .map(
         (h) =>
@@ -621,17 +1006,21 @@ export class EntryOverlay {
       )
       .join('');
 
+    this.renameEntryBtn.textContent = activeProfile?.nickname
+      ? `✏️ ${activeProfile.nickname}`
+      : '✏️ Name Dino';
+
     this.refreshHeroCtaCopy();
   }
 
   private refreshHeroCtaCopy(): void {
-    const cfg = getSpeciesConfig(this.activeSpeciesId);
     const activeProfile = this.latestRoster?.profiles[this.activeSpeciesId] ?? null;
+    const petShort = getPetDisplayName(activeProfile, true);
     const isHatched = Boolean(activeProfile?.hatched);
     const bondTag =
       isHatched && activeProfile
-        ? `Continue with Lv ${activeProfile.bondLevel} ${cfg.shortName}`
-        : `Tap to hatch ${cfg.shortName} in your room`;
+        ? `Continue with Lv ${activeProfile.bondLevel} ${petShort}`
+        : `Tap to hatch ${petShort} in your room`;
 
     if (this.primaryAction === 'webxr_ar') {
       const isTablet = Boolean(this.lastCapabilities?.isHandheldLikely);
@@ -641,12 +1030,12 @@ export class EntryOverlay {
       this.heroMainText.textContent = '📷 Start Camera AR';
       this.heroSubText.textContent = bondTag;
     } else if (this.primaryAction === 'touch_room') {
-      this.heroMainText.textContent = `▶ Play with ${cfg.shortName}`;
+      this.heroMainText.textContent = `▶ Play with ${petShort}`;
       this.heroSubText.textContent = isHatched
         ? `Continue with Lv ${activeProfile?.bondLevel ?? 1} companion in 3D Room`
         : 'Hatch & play in the interactive 3D Living Room';
     } else if (this.primaryAction === 'desktop') {
-      this.heroMainText.textContent = `▶ Play with ${cfg.shortName}`;
+      this.heroMainText.textContent = `▶ Play with ${petShort}`;
       this.heroSubText.textContent = isHatched
         ? `Continue Lv ${activeProfile?.bondLevel ?? 1} adventure in 3D Living Room`
         : 'Hatch & explore the interactive 3D Living Room';
@@ -657,10 +1046,16 @@ export class EntryOverlay {
     this.latestRoster = roster;
     for (const sid of ALL_SPECIES_IDS) {
       const profile = roster.profiles[sid];
+      const nameEl = this.entrySpeciesName.get(sid);
       const statusEl = this.entrySpeciesStatus.get(sid);
       const xpWrap = this.entrySpeciesXpWrap.get(sid);
       const xpFill = this.entrySpeciesXpFill.get(sid);
+      const hudBtn = this.hudSpeciesButtons.get(sid);
       if (!profile || !statusEl) continue;
+
+      const label = getPetDisplayName(profile, true);
+      if (nameEl) nameEl.textContent = label;
+      if (hudBtn) hudBtn.textContent = label;
 
       if (profile.hatched) {
         const prog = getBondProgress(profile);
@@ -833,6 +1228,9 @@ export class EntryOverlay {
 
   public enterDesktopMode(): void {
     this.disarmReset();
+    this.disarmDeleteKid();
+    this.kidModal.classList.add('hidden');
+    this.nickModal.classList.add('hidden');
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.remove('hidden');
     this.hintBanner.classList.remove('hidden');
@@ -840,6 +1238,9 @@ export class EntryOverlay {
 
   public enterArMode(): void {
     this.disarmReset();
+    this.disarmDeleteKid();
+    this.kidModal.classList.add('hidden');
+    this.nickModal.classList.add('hidden');
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');

@@ -62,7 +62,8 @@ ar-dino-pet/
 │   │   ├── depthObstacles.ts        # DepthObstacleMap height-field filter & surface cluster extractor
 │   │   ├── tabletGestures.ts        # Upward flick detection, cozy launch velocities & Screen-Perch pose math
 │   │   ├── cameraArMath.ts          # iPhone/iPad detection, 3DoF DeviceOrientation quaternion & touch-orbit math
-│   │   └── saveStore.ts             # v2 multi-species PetRosterSave persistence (with lossless v1 migration)
+│   │   ├── offscreenIndicator.ts    # Behind-camera-safe 3D→2D bubble clamping, Playdate separation & Quest 3 peripheral math
+│   │   └── saveStore.ts             # v3 multi-kid PlayerProfilesSave persistence (lossless v1/v2→v3 migration)
 │   ├── xr/                          # WebXR session, spatial room mapping & unified XR input
 │   │   ├── xrSession.ts             # Capability probing, requestArSession(), headset/handheld/iOS detection
 │   │   ├── cameraArSession.ts       # iPhone/iPad rear-camera <video> + 3DoF DeviceOrientation AR session
@@ -73,11 +74,13 @@ ar-dino-pet/
 │   │   ├── eggNestActor.ts          # Speckled egg wobble/crack progression → Cozy Floor Nest
 │   │   ├── toys.ts                  # Treats, floaty fish, bouncing ball, firefly, thermal column, 3 Sky Hoops, amber gem
 │   │   ├── particles.ts             # Zero-GC instanced hearts, sparkles, sneeze smoke, zZz & trail bursts
+│   │   ├── offscreenBubble3D.ts     # Stereo-safe 3-slot Quest 3 peripheral 3D portrait indicator bubbles
 │   │   └── audioEngine.ts           # Procedural Web Audio synthesizer (30+ species-pitched cues)
 │   └── ui/
 │       ├── quickRing.ts             # Quest 3 Palm-Up 8-slot species-aware 3D Quick Ring
 │       ├── tabletArHud.ts           # Android Tablet WebXR dom-overlay Touch HUD + Fun Drawer
-│       └── entryOverlay.ts          # Pre-AR Species Picker launch card + Desktop Dev HUD
+│       ├── offscreenBubbleHud.ts    # Zero-GC 3-slot glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles
+│       └── entryOverlay.ts          # Pre-AR Kid Profile switcher, Nickname editor, Species Picker & Desktop Dev HUD
 └── tests/
     ├── petCore.test.ts              # Species, Bond XP, v1→v2 save migration, A*, BlockedGrid & Pterodactyl AI tests
     ├── depthObstacles.test.ts       # Height-field unprojection, exclusion radii & furniture cluster tests
@@ -167,13 +170,15 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 
 ---
 
-## 7. Multi-Species Roster Persistence (`saveStore.ts`)
+## 7. Multi-Kid Profiles & Multi-Species Persistence (`saveStore.ts`)
 
-- Stored in `localStorage` under key `ar_dino_pet.save.v1` using **`schemaVersion: 2`** (`RosterSaveEnvelopeV2`), with automatic lossless migration from legacy single-pet `schemaVersion: 1` saves.
-- Structure (`PetRosterSave`):
-  - `activeSpeciesId: 'rex_baby' | 'ptero_mini'`
-  - `displayMode: 'single' | 'all'` *(future-ready for simultaneous multi-pet rooms!)*
-  - `profiles: Record<SpeciesId, PetProfile>` — each species independently persists `hatched`, `bondXp`, `bondLevel (1..5)`, `unlockedTricks`, `unlockedWearables`, `equippedHat`, `equippedNeck`, `dominantHand`, and `lastSeenIso` (used solely to trigger a happy welcome-back greeting after 5+ minutes away).
+- Stored in `localStorage` under key `ar_dino_pet.save.v1` using **`schemaVersion: 3`** (`ProfilesSaveEnvelopeV3`), with automatic lossless migration from legacy single-pet `schemaVersion: 1` and single-roster `schemaVersion: 2` saves into Profile #1.
+- Structure (`PlayerProfilesSave`):
+  - `activeProfileId: string`
+  - `profiles: PlayerProfile[]` (1..6 kid profiles), each with `id`, `name` (optional/auto-named), `avatar` (`ProfileAvatarId`), `colorHex`, `createdAtIso`, and an isolated `roster: PetRosterSave`:
+    - `activeSpeciesId: 'rex_baby' | 'ptero_mini' | 'trike_baby'`
+    - `displayMode: 'single' | 'all'` (Multi-Dino Playdate Mode)
+    - `profiles: Record<SpeciesId, PetProfile>` — each species independently persists `nickname`, `hatched`, `bondXp`, `bondLevel (1..5)`, `unlockedTricks`, `unlockedWearables`, `equippedHat`, `equippedNeck`, `dominantHand`, `visitDays`, and `lastSeenIso`.
 
 ---
 

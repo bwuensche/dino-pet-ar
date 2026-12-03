@@ -78,6 +78,8 @@ export interface MoodScores {
 
 export interface PetProfile {
   speciesId: SpeciesId;
+  /** Optional kid-chosen nickname (e.g. "Chompy", "Sky", "Bumpy"), null/undefined uses species name. */
+  nickname?: string | null;
   hatched: boolean;
   bondXp: number;
   bondLevel: BondLevel;
@@ -91,6 +93,31 @@ export interface PetProfile {
   visitDays: number;
   /** ISO calendar date (YYYY-MM-DD) of the most recent recorded visit. */
   lastVisitDay: string | null;
+}
+
+export const MAX_PET_NICKNAME_LENGTH = 16;
+
+export const PET_NICKNAME_PRESETS: Record<SpeciesId, readonly string[]> = {
+  rex_baby: ['Chompy', 'Pip', 'Rexy', 'Sprout', 'Mochi'],
+  ptero_mini: ['Sky', 'Zippy', 'Sunny', 'Cloud', 'Pebble'],
+  trike_baby: ['Bumpy', 'Taco', 'Cinnamon', 'Ziggy', 'Nugget'],
+};
+
+export function sanitizePetNickname(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return null;
+  return Array.from(cleaned).slice(0, MAX_PET_NICKNAME_LENGTH).join('');
+}
+
+export function getPetDisplayName(
+  profile: Pick<PetProfile, 'speciesId' | 'nickname'> | null | undefined,
+  preferShort = true,
+): string {
+  const nick = sanitizePetNickname(profile?.nickname);
+  if (nick) return nick;
+  const cfg = getSpeciesConfig(profile?.speciesId ?? 'rex_baby');
+  return preferShort ? cfg.shortName : cfg.displayName;
 }
 
 /**
@@ -163,6 +190,7 @@ export function createInitialProfile(
   const speciesId: SpeciesId = speciesIdOverride ?? 'rex_baby';
   return {
     speciesId,
+    nickname: null,
     hatched: false,
     bondXp: 0,
     bondLevel: 1,
@@ -299,6 +327,7 @@ export function migrateProfileForBondThresholds(profile: PetProfile): void {
   if (typeof profile.lastVisitDay !== 'string') {
     profile.lastVisitDay = null;
   }
+  profile.nickname = sanitizePetNickname(profile.nickname);
   syncUnlocksForLevel(profile);
 }
 

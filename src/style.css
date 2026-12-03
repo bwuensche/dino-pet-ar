@@ -1988,3 +1988,620 @@ canvas {
 .tab-playdate-btn.locked {
   opacity: 0.6;
 }
+
+/* =====================================================================
+   Kid Profiles Switcher, Profile Modal & Dino Nickname Editor (Entry)
+   ===================================================================== */
+.spotlight-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spotlight-rename-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    background 0.16s ease;
+}
+
+.spotlight-rename-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  transform: scale(1.08);
+}
+
+.kid-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border-radius: 18px;
+  background: rgba(242, 249, 248, 0.85);
+  border: 1.5px solid rgba(33, 102, 108, 0.14);
+}
+
+.kid-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kid-bar-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #2f6468;
+}
+
+.kid-edit-link {
+  border: none;
+  background: transparent;
+  color: #266c73;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 8px;
+  transition: background 0.15s ease;
+}
+
+.kid-edit-link:hover {
+  background: rgba(46, 168, 156, 0.14);
+}
+
+.kid-profile-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.kid-profile-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.kid-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 6px;
+  border-radius: 999px;
+  border: 2px solid rgba(33, 102, 108, 0.18);
+  background: #ffffff;
+  color: #17373b;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease;
+}
+
+.kid-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--kid-color, #35a99c);
+}
+
+.kid-pill.active {
+  background: color-mix(in srgb, var(--kid-color, #35a99c) 15%, #ffffff);
+  border-color: var(--kid-color, #35a99c);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--kid-color, #35a99c) 28%, transparent);
+}
+
+.kid-pill-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--kid-color, #35a99c);
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.55);
+}
+
+.kid-pill-name {
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kid-pill-add {
+  padding: 7px 11px;
+  border-style: dashed;
+  border-color: rgba(33, 102, 108, 0.36);
+  background: rgba(255, 255, 255, 0.72);
+  color: #21666c;
+}
+
+.kid-pill-add:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #2ea89c;
+}
+
+/* Entry Modals (Kid Profile + Dino Nickname) */
+.entry-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(11, 28, 32, 0.58);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.entry-modal-backdrop.hidden {
+  display: none;
+}
+
+.entry-modal-card {
+  width: min(392px, 100%);
+  background: #fafdfb;
+  border-radius: 24px;
+  padding: 20px 20px 18px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 24px 64px rgba(8, 24, 28, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  color: #132528;
+}
+
+.entry-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.entry-modal-head h2 {
+  font-family:
+    ui-rounded, 'SF Pro Rounded', 'Avenir Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+  font-size: 19px;
+  font-weight: 900;
+  color: #133236;
+}
+
+.nick-modal-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nick-modal-portrait {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2.5px solid var(--accent, #2ea89c);
+  background: #e9f4f2;
+}
+
+.modal-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(20, 52, 58, 0.08);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.modal-close-btn:hover {
+  background: rgba(20, 52, 58, 0.16);
+}
+
+.modal-field-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #366468;
+}
+
+.modal-optional {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #6a8a8e;
+}
+
+.modal-text-input {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 13px;
+  border: 2px solid rgba(33, 102, 108, 0.22);
+  background: #ffffff;
+  color: #132528;
+  font-size: 15px;
+  font-weight: 700;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.modal-text-input:focus {
+  border-color: #2ea89c;
+  box-shadow: 0 0 0 3px rgba(46, 168, 156, 0.18);
+}
+
+.kid-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.kid-avatar-opt {
+  height: 44px;
+  border-radius: 14px;
+  border: 2px solid rgba(33, 102, 108, 0.15);
+  background: #f2f8f7;
+  font-size: 22px;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.kid-avatar-opt:hover {
+  transform: scale(1.05);
+}
+
+.kid-avatar-opt.active {
+  background: #def6f2;
+  border-color: #2ea89c;
+  box-shadow: 0 4px 12px rgba(46, 168, 156, 0.26);
+  transform: scale(1.05);
+}
+
+.kid-color-grid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.kid-color-opt {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  background: var(--swatch, #35a99c);
+  box-shadow: 0 0 0 1.5px rgba(19, 37, 40, 0.2);
+  cursor: pointer;
+  transition: transform 0.13s ease;
+}
+
+.kid-color-opt.active {
+  transform: scale(1.16);
+  box-shadow:
+    0 0 0 3px var(--swatch, #35a99c),
+    0 4px 12px rgba(19, 37, 40, 0.25);
+}
+
+.nick-presets-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.nick-preset-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(33, 102, 108, 0.22);
+  background: #f0f8f7;
+  color: #194549;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.nick-preset-chip:hover {
+  background: #e2f5f2;
+  border-color: #2ea89c;
+}
+
+.nick-preset-chip.active {
+  background: linear-gradient(135deg, #37a89c, #21666c);
+  border-color: #21666c;
+  color: #ffffff;
+}
+
+.entry-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.entry-modal-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.modal-btn {
+  padding: 9px 14px;
+  border-radius: 13px;
+  border: 1.5px solid transparent;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    filter 0.15s ease;
+}
+
+.modal-btn:active {
+  transform: scale(0.96);
+}
+
+.modal-btn.hidden {
+  display: none;
+}
+
+.modal-btn-primary {
+  background: linear-gradient(135deg, #35a99c, #1f6b72);
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(33, 102, 108, 0.28);
+}
+
+.modal-btn-ghost {
+  background: rgba(20, 52, 58, 0.08);
+  color: #1c4448;
+}
+
+.modal-btn-danger {
+  background: rgba(217, 70, 62, 0.12);
+  color: #b43028;
+  border-color: rgba(217, 70, 62, 0.28);
+}
+
+.modal-btn-danger.armed {
+  background: #d9463e;
+  color: #ffffff;
+  border-color: #ffe89e;
+}
+
+/* =====================================================================
+   Cute Off-Screen Dino Indicator Bubbles ("Peek-a-Boo Bubbles")
+   ===================================================================== */
+.offscreen-bubble-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+  overflow: hidden;
+}
+
+.offscreen-dino-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  will-change: transform, opacity;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ob-tail-orbit {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ob-tail {
+  position: absolute;
+  right: -9px;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  transform: translateY(-50%) rotate(45deg);
+  border-radius: 50% 4px 50% 50%;
+  background: var(--ob-accent, #35a99c);
+  border: 2.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 3px 10px rgba(14, 34, 38, 0.28);
+}
+
+.ob-orb {
+  position: relative;
+  z-index: 2;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #fffef8 0%, #f4fafb 75%, #dceeed 100%);
+  border: 3.5px solid var(--ob-accent, #35a99c);
+  box-shadow:
+    0 0 0 2.5px rgba(255, 255, 255, 0.96),
+    0 9px 24px rgba(12, 34, 38, 0.34);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 0.22s ease;
+}
+
+.offscreen-dino-bubble:hover .ob-orb {
+  box-shadow:
+    0 0 0 3px #fff8cc,
+    0 11px 28px rgba(12, 34, 38, 0.42);
+}
+
+.offscreen-dino-bubble.ob-behind .ob-orb {
+  box-shadow:
+    0 0 0 2.5px #fff5b8,
+    0 0 18px color-mix(in srgb, var(--ob-accent, #35a99c) 65%, #ffe066),
+    0 9px 24px rgba(12, 34, 38, 0.34);
+}
+
+.ob-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.1);
+  pointer-events: none;
+}
+
+.ob-portrait.hidden {
+  display: none;
+}
+
+.ob-egg-icon {
+  font-size: 28px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.16));
+}
+
+.ob-egg-icon.hidden {
+  display: none;
+}
+
+.ob-gloss {
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  width: 24px;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.68);
+  transform: rotate(-22deg);
+  pointer-events: none;
+}
+
+.ob-charm {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 3;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #fffdf5;
+  border: 2px solid var(--ob-accent, #35a99c);
+  box-shadow: 0 3px 8px rgba(12, 34, 38, 0.25);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.ob-charm.hidden {
+  display: none;
+}
+
+.ob-nick {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 36, 40, 0.84);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  color: #fffdf5;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 10px rgba(10, 26, 30, 0.28);
+  pointer-events: none;
+}
+
+.ob-nick.hidden {
+  display: none;
+}
+
+@keyframes obTapPop {
+  0% {
+    filter: brightness(1);
+  }
+  40% {
+    filter: brightness(1.18);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+.offscreen-dino-bubble.ob-tapped .ob-orb {
+  animation: obTapPop 280ms ease-out;
+}
+
+@media (max-width: 520px) {
+  .offscreen-dino-bubble {
+    width: 54px;
+    height: 54px;
+  }
+
+  .ob-orb {
+    width: 48px;
+    height: 48px;
+    border-width: 3px;
+  }
+
+  .ob-tail {
+    width: 14px;
+    height: 14px;
+    right: -7px;
+  }
+
+  .ob-egg-icon {
+    font-size: 24px;
+  }
+
+  .kid-bar {
+    padding: 7px 9px;
+    margin-bottom: 6px;
+  }
+
+  .kid-pill {
+    padding: 4px 9px 4px 5px;
+    font-size: 12px;
+  }
+}

@@ -23,13 +23,25 @@ import {
   cycleUnlockedWearable,
   getBondProgress,
   getLevelUnlockDetails,
+  getPetDisplayName,
   getPetScale,
+  sanitizePetNickname,
   toggleEquipWearable,
   type TrickId,
   type WearableId,
 } from './core/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from './core/species.ts';
-import { loadPetRoster, savePetRoster } from './core/saveStore.ts';
+import {
+  createPlayerProfile,
+  deletePlayerProfile,
+  getActivePlayerProfile,
+  loadPlayerProfiles,
+  savePlayerProfiles,
+  setActivePlayerProfile,
+  updatePlayerProfile,
+  type ProfileAvatarId,
+} from './core/saveStore.ts';
+import type { CameraBasis, ViewportSafeInsets } from './core/offscreenIndicator.ts';
 import {
   computeFlickLaunchVelocity,
   computeForwardFloorSpot,
@@ -48,9 +60,11 @@ import { AudioEngine } from './render/audioEngine.ts';
 import { ToyManager } from './render/toys.ts';
 import { BubbleRenderer } from './render/bubbleRenderer.ts';
 import { ThoughtBubble3D } from './render/thoughtBubble.ts';
+import { OffscreenBubble3D } from './render/offscreenBubble3D.ts';
 import { QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
 import { EntryOverlay, type DesktopTool } from './ui/entryOverlay.ts';
 import { TabletArHud } from './ui/tabletArHud.ts';
+import { OffscreenBubbleHud, type OffscreenDinoTarget } from './ui/offscreenBubbleHud.ts';
 
 type HeldMode = 'pinch' | 'carry';
 type HeldItem = {
@@ -119,9 +133,10 @@ async function bootstrap(): Promise<void> {
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.update();
 
-  // ---- Core Multi-Species Roster, Brain, World, Actors & Toys ----
+  // ---- Core Multi-Kid Profiles, Multi-Species Roster, Brain, World, Actors & Toys ----
   const storage = typeof window !== 'undefined' ? window.localStorage : null;
-  const roster = loadPetRoster(storage);
+  const profilesState = loadPlayerProfiles(storage);
+  let roster = getActivePlayerProfile(profilesState).roster;
   const initialSpeciesCfg = getSpeciesConfig(roster.activeSpeciesId);
   const roomWorld = new RoomWorld(scene);
   const nestPos = { x: 0, y: 0, z: 0 };
@@ -150,7 +165,8 @@ async function bootstrap(): Promise<void> {
       roster.profiles[sid] = slot.brain.profile;
     }
     roster.profiles[roster.activeSpeciesId] = brain.profile;
-    savePetRoster(storage, roster);
+    getActivePlayerProfile(profilesState).roster = roster;
+    savePlayerProfiles(storage, profilesState);
   };
 
   const audio = new AudioEngine();
@@ -188,6 +204,7 @@ async function bootstrap(): Promise<void> {
 
   const quickRing = new QuickRing3D(scene, toys, dinoActor);
   quickRing.setSpeciesMode(roster.activeSpeciesId);
+  const offscreenBubble3D = new OffscreenBubble3D(scene);
 
   // Subtle diegetic Falconry Hand-Perch rings (left + right offered AR palms, fade away once perched!)
   const makeArPerchRing = (): THREE.Mesh => {
@@ -436,19 +453,18 @@ async function bootstrap(): Promise<void> {
 
   const updateHintForState = (): void => {
     const cfg = getSpeciesConfig(brain.profile.speciesId);
+    const petName = getPetDisplayName(brain.profile, true);
     const snap = brain.getSnapshot(roomWorld.playArea);
     if (snap.state === 'EGG_IDLE') {
       const tapsDone = Math.round(snap.eggTapProgress * cfg.eggTapsToHatch);
-      overlay.setHint(
-        `Tap the speckled ${cfg.shortName} egg to hatch it! (${tapsDone}/${cfg.eggTapsToHatch})`,
-      );
-      overlay.setStateReadout(`${cfg.shortName} Egg (${tapsDone}/${cfg.eggTapsToHatch} taps)`);
+      overlay.setHint(`Tap the speckled ${petName} egg to hatch it! (${tapsDone}/${cfg.eggTapsToHatch})`);
+      overlay.setStateReadout(`${petName} Egg (${tapsDone}/${cfg.eggTapsToHatch} taps)`);
       overlay.syncProfileUnlocks(brain.profile);
       return;
     }
 
     const stateLabels: Record<string, string> = {
-      EGG_HATCHING: `Welcome, ${cfg.displayName}!`,
+      EGG_HATCHING: `Welcome, ${getPetDisplayName(brain.profile, false)}!`,
       PETTED: 'Purring happily! Keep stroking its head or chin!',
       TICKLED: 'Hehe! Tickling makes it wiggle happily!',
       SEEK_TREAT:
@@ -939,6 +955,129 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  const applyActivePlayerProfile = async (): Promise<void> => {
+    toys.consumeTreat();
+    toys.hideBall();
+    toys.setFireflyActive(false);
+    toys.clearThermal();
+    toys.clearHoops();
+    toys.hideTreasure();
+    toys.clearMelonBowling();
+    bubbleSim.clear();
+    heldItem = null;
+    desktopRightHandOffered = false;
+    desktopLeftHandOffered = false;
+    desktopRightHand.group.visible = false;
+    desktopLeftHand.group.visible = false;
+    arRightPerchRing.visible = false;
+    arLeftPerchRing.visible = false;
+    tabletScreenPerchOffered = false;
+
+    const activeKid = getActivePlayerProfile(profilesState);
+    roster = activeKid.roster;
+
+    // Rebind every already-loaded companion slot to this kid's isolated PetProfile (reusing loaded 3D meshes!)
+    for (const [sid, slot] of companions.entries()) {
+      const kidPet = roster.profiles[sid] ?? createInitialProfileForSpecies(sid);
+      roster.profiles[sid] = kidPet;
+      slot.brain = new PetBrain(kidPet, { x: nestPos.x, z: nestPos.z }, roomWorld.playArea.floorY);
+      slot.lastSnapshot = null;
+      slot.thoughtBubble.root.visible = false;
+      slot.actor.resetVisualScale();
+      slot.actor.applyWearables(kidPet.equippedHat, kidPet.equippedNeck);
+    }
+
+    await ensureCompanionSlot(roster.activeSpeciesId);
+    await syncActiveCompanions();
+
+    overlay.setHandPerchOffered('right', false);
+    overlay.setHandPerchOffered('left', false);
+    overlay.setActiveTool('hand');
+    tabletHud.setScreenPerchActive(false);
+    tabletHud.setActiveTool('hand');
+    overlay.syncPlayerProfiles(profilesState);
+    overlay.syncRoster(roster);
+    syncPlaydateUi();
+    updateHintForState();
+
+    if (menuShowcaseActive) {
+      showcaseEmoteCursor = 0;
+      triggerMenuShowcaseGreet(true);
+    }
+  };
+
+  const switchPlayerProfile = async (profileId: string): Promise<void> => {
+    audio.unlock();
+    if (profileId === profilesState.activeProfileId) return;
+    persistActiveRoster();
+    if (!setActivePlayerProfile(profilesState, profileId)) return;
+    savePlayerProfiles(storage, profilesState);
+    await applyActivePlayerProfile();
+  };
+
+  const handleCreateProfile = async (input: {
+    name: string;
+    avatar: ProfileAvatarId;
+    colorHex: string;
+  }): Promise<void> => {
+    audio.unlock();
+    persistActiveRoster();
+    const created = createPlayerProfile(profilesState, input);
+    if (!created) return;
+    savePlayerProfiles(storage, profilesState);
+    await applyActivePlayerProfile();
+  };
+
+  const handleUpdateProfile = (
+    profileId: string,
+    patch: { name: string; avatar: ProfileAvatarId; colorHex: string },
+  ): void => {
+    audio.unlock();
+    if (!updatePlayerProfile(profilesState, profileId, patch)) return;
+    savePlayerProfiles(storage, profilesState);
+    overlay.syncPlayerProfiles(profilesState);
+  };
+
+  const handleDeleteProfile = async (profileId: string): Promise<boolean> => {
+    audio.unlock();
+    persistActiveRoster();
+    const wasActive = profileId === profilesState.activeProfileId;
+    const deleted = deletePlayerProfile(profilesState, profileId);
+    if (!deleted) return false;
+    savePlayerProfiles(storage, profilesState);
+    if (wasActive) {
+      await applyActivePlayerProfile();
+    } else {
+      overlay.syncPlayerProfiles(profilesState);
+    }
+    return true;
+  };
+
+  const handleRenamePet = (speciesId: SpeciesId, nickname: string | null): void => {
+    audio.unlock();
+    const clean = sanitizePetNickname(nickname);
+    const prof = roster.profiles[speciesId] ?? createInitialProfileForSpecies(speciesId);
+    prof.nickname = clean;
+    roster.profiles[speciesId] = prof;
+    const slot = companions.get(speciesId);
+    if (slot) {
+      slot.brain.profile.nickname = clean;
+    }
+    if (speciesId === roster.activeSpeciesId) {
+      brain.profile.nickname = clean;
+    }
+    persistActiveRoster();
+    overlay.syncRoster(roster);
+    updateHintForState();
+    const cfg = getSpeciesConfig(speciesId);
+    audio.withSpeciesVoice(cfg.voicePitchMultiplier, speciesId === 'ptero_mini', () => {
+      audio.playChirp(0.95);
+    });
+    if (menuShowcaseActive && speciesId === roster.activeSpeciesId) {
+      triggerMenuShowcaseGreet(false);
+    }
+  };
+
   const dismissFetchBallIfActive = (): void => {
     if (
       toys.isBallActive() ||
@@ -1380,6 +1519,19 @@ async function bootstrap(): Promise<void> {
     onSelectSpecies: async (speciesId) => {
       audio.unlock();
       await switchSpecies(speciesId);
+    },
+    onSelectProfile: async (profileId) => {
+      await switchPlayerProfile(profileId);
+    },
+    onCreateProfile: async (input) => {
+      await handleCreateProfile(input);
+    },
+    onUpdateProfile: (profileId, patch) => {
+      handleUpdateProfile(profileId, patch);
+    },
+    onDeleteProfile: async (profileId) => handleDeleteProfile(profileId),
+    onRenamePet: (speciesId, nickname) => {
+      handleRenamePet(speciesId, nickname);
     },
     onTogglePlaydate: async () => togglePlaydateMode(),
     onTriggerPartyChorus: () => triggerPartyChorus(),
@@ -1885,6 +2037,59 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  const callDinoFromOffscreenBubble = (sid: SpeciesId): void => {
+    audio.unlock();
+    const slot = getActiveSlotBySpecies(sid) ?? companions.get(sid);
+    if (!slot) return;
+    const sb = slot.brain;
+    const cfg = getSpeciesConfig(sid);
+    const petName = getPetDisplayName(sb.profile, true);
+
+    if (isPlaydateActive() && sb.isHatchedAndReady()) {
+      focusLeadSpecies(sid, true);
+    }
+
+    getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+    const floorY = roomWorld.playArea.floorY;
+    const front = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, floorY, 1.05);
+    roomWorld.ensureArPlaypenIncludes(front.x, front.z, sb.x, sb.z);
+
+    audio.withSpeciesVoice(cfg.voicePitchMultiplier, sid === 'ptero_mini', () => {
+      audio.playChirp(0.98);
+    });
+
+    if (sb.state === 'EGG_IDLE') {
+      if (isArActive || isCameraArActive) {
+        nestPos.x = front.x;
+        nestPos.y = floorY;
+        nestPos.z = front.z;
+        eggNest.setPosition(front.x, floorY, front.z);
+        sb.setNestPosition(front.x, floorY, front.z);
+      } else {
+        controls.target.set(nestPos.x, nestPos.y + 0.24, nestPos.z);
+      }
+      scratchPos.set(nestPos.x, nestPos.y + 0.24, nestPos.z);
+      particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
+      showBondToast(`🥚 Here's ${petName}'s egg! Tap to hatch!`, 2200);
+      return;
+    }
+
+    if (cfg.locomotionMode === 'flying') {
+      const hoverY = Math.max(floorY + 0.65, Math.min(floorY + 1.45, scratchCamPos.y - 0.12));
+      sb.triggerClapRecall(roomWorld.playArea, { x: front.x, z: front.z }, hoverY);
+    } else {
+      sb.beckonTo(roomWorld.playArea, front.x, front.z);
+    }
+
+    scratchPos.set(front.x, floorY + 0.18, front.z);
+    particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
+    showBondToast(`✨ Calling ${petName} over!`, 1800);
+  };
+
+  const offscreenBubbleHud = new OffscreenBubbleHud(container, (sid) => {
+    callDinoFromOffscreenBubble(sid);
+  });
+
   const probedCapabilities = await probeXrCapabilities();
   const capabilities = iosPreviewParam
     ? {
@@ -1898,6 +2103,7 @@ async function bootstrap(): Promise<void> {
           : 'iPhone & iPad Preview: Touch 3D Living Room ready (open via HTTPS for Camera AR).',
       }
     : probedCapabilities;
+  overlay.syncPlayerProfiles(profilesState);
   overlay.syncRoster(roster);
   overlay.setCapabilities(capabilities);
   frameMenuShowcaseCamera();
@@ -3818,7 +4024,7 @@ async function bootstrap(): Promise<void> {
           sActor.getHeadWorldPosition(scratchPos);
           particles.burstHearts(scratchPos, 10);
           if (isLead) {
-            overlay.setHint(`Welcome back! Your ${sCfg.displayName} missed you!`);
+            overlay.setHint(`Welcome back! ${getPetDisplayName(sBrain.profile, false)} missed you!`);
           }
         } else if (ev.type === 'sleep_zzz') {
           sActor.getHeadWorldPosition(scratchPos);
@@ -3851,7 +4057,10 @@ async function bootstrap(): Promise<void> {
             ...details.tricks.map((t) => t.label),
           ];
           const unlockSuffix = unlockedNames.length > 0 ? ` Unlocked: ${unlockedNames.join(', ')}!` : '';
-          showBondToast(`★ ${sCfg.shortName} Bond Lv ${ev.level} ${ev.title}!${unlockSuffix}`, 3600);
+          showBondToast(
+            `★ ${getPetDisplayName(sBrain.profile, true)} Bond Lv ${ev.level} ${ev.title}!${unlockSuffix}`,
+            3600,
+          );
           persistActiveRoster();
         } else if (ev.type === 'keepsake_tier_up') {
           audio.playLevelUpFanfare();
@@ -3881,6 +4090,37 @@ async function bootstrap(): Promise<void> {
       }
     });
   };
+
+  // Pre-allocated zero-GC buffers for Cute Off-Screen Dino Indicator Bubbles (2D + Quest 3 3D)
+  const offscreenTargetsPool: OffscreenDinoTarget[] = ALL_SPECIES_IDS.map((sid) => ({
+    speciesId: sid,
+    worldX: 0,
+    worldY: 0,
+    worldZ: 0,
+    hatched: false,
+    nickname: null,
+    charmEmoji: null,
+    lively: false,
+    suppressed: false,
+  }));
+  const offscreenActiveTargets: OffscreenDinoTarget[] = [];
+  const offscreenCamBasis: CameraBasis = {
+    pos: { x: 0, y: 0, z: 0 },
+    forward: { x: 0, y: 0, z: -1 },
+    right: { x: 1, y: 0, z: 0 },
+    up: { x: 0, y: 1, z: 0 },
+    tanHalfFovX: 0.72,
+    tanHalfFovY: 0.48,
+  };
+  const offscreenViewport: ViewportSafeInsets = {
+    width: 1280,
+    height: 720,
+    top: 86,
+    bottom: 108,
+    left: 48,
+    right: 48,
+  };
+  const scratchOffscreenHead = new THREE.Vector3();
 
   // ---- Main Render & Simulation Loop ----
   let lastReadoutKey = '';
@@ -4068,6 +4308,8 @@ async function bootstrap(): Promise<void> {
       eggNest.update(dt);
       dinoActor.update(dt, menuShowcaseSnap, playerHeadWorld);
       particles.update(dt);
+      offscreenBubbleHud.hideAll();
+      offscreenBubble3D.hideAll();
       renderer.render(scene, camera);
       return;
     } else {
@@ -4230,7 +4472,7 @@ async function bootstrap(): Promise<void> {
 
     if (desktopInteractive || tabletOverlayActive) {
       const activeToolKey = tabletOverlayActive ? tabletHud.getActiveTool() : overlay.getActiveTool();
-      const key = `${brain.profile.speciesId}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${desktopRightHandOffered}:${desktopLeftHandOffered}:${tabletScreenPerchOffered}:${tabletPlacingNest}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${activeToolKey}`;
+      const key = `${brain.profile.speciesId}:${brain.profile.nickname ?? ''}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${desktopRightHandOffered}:${desktopLeftHandOffered}:${tabletScreenPerchOffered}:${tabletPlacingNest}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${activeToolKey}`;
       if (key !== lastReadoutKey) {
         lastReadoutKey = key;
         if (tabletOverlayActive) {
@@ -4239,6 +4481,126 @@ async function bootstrap(): Promise<void> {
           updateHintForState();
         }
       }
+    }
+
+    // ---- Cute Off-Screen Dino Indicator Bubbles (2D Screen Devices + Quest 3 Stereo 3D) ----
+    const show2dBubbles = !tabletPlacingNest && (desktopInteractive || tabletOverlayActive);
+    const showQuest3dBubbles = isArActive && !isHandheldAr;
+    if (show2dBubbles || showQuest3dBubbles) {
+      offscreenActiveTargets.length = 0;
+      for (let i = 0; i < activeSlots.length && i < offscreenTargetsPool.length; i++) {
+        const slot = activeSlots[i];
+        const slotSnap = slot.lastSnapshot ?? slot.brain.getSnapshot(roomWorld.playArea);
+        const entry = offscreenTargetsPool[i];
+        entry.speciesId = slot.speciesId;
+        entry.hatched = slotSnap.state !== 'EGG_IDLE';
+        entry.nickname = slot.brain.profile.nickname ?? null;
+        entry.suppressed = slotSnap.isHandPerched;
+
+        if (!entry.hatched) {
+          entry.worldX = nestPos.x;
+          entry.worldY = nestPos.y + 0.22;
+          entry.worldZ = nestPos.z;
+          entry.charmEmoji = null;
+          entry.lively = false;
+        } else {
+          slot.actor.getHeadWorldPosition(scratchOffscreenHead);
+          entry.worldX = scratchOffscreenHead.x;
+          entry.worldY = scratchOffscreenHead.y;
+          entry.worldZ = scratchOffscreenHead.z;
+
+          if (slotSnap.state === 'SLEEPING') {
+            entry.charmEmoji = '💤';
+            entry.lively = false;
+          } else if (slotSnap.carryingBall) {
+            entry.charmEmoji = '⚾';
+            entry.lively = true;
+          } else if (slotSnap.carryingTreasure) {
+            entry.charmEmoji = '💎';
+            entry.lively = true;
+          } else if (slotSnap.isFlying || slotSnap.roostLabel !== null || slotSnap.isWallClinging) {
+            entry.charmEmoji = '🪽';
+            entry.lively = slotSnap.isFlying;
+          } else if (slotSnap.mood === 'affectionate') {
+            entry.charmEmoji = '❤️';
+            entry.lively = false;
+          } else {
+            entry.charmEmoji = null;
+            entry.lively =
+              slotSnap.state === 'HAPPY_HOP' ||
+              slotSnap.state === 'FETCH_CHASE' ||
+              slotSnap.state === 'BUDDY_PLAY' ||
+              slotSnap.state === 'BUBBLE_CHASE';
+          }
+        }
+        offscreenActiveTargets.push(entry);
+      }
+
+      if (show2dBubbles) {
+        offscreenBubbleHud.mountInto(tabletOverlayActive ? tabletHud.overlayRoot : container);
+        const activeCam = getActiveTabletCamera();
+        activeCam.getWorldPosition(scratchCamPos);
+        activeCam.getWorldDirection(scratchCamFwd);
+        scratchCamUp.set(0, 1, 0).applyQuaternion(activeCam.quaternion).normalize();
+        scratchCamRight.crossVectors(scratchCamFwd, scratchCamUp).normalize();
+        if (scratchCamRight.lengthSq() < 1e-4) scratchCamRight.set(1, 0, 0);
+
+        const m = activeCam.projectionMatrix.elements;
+        const m0 = Math.abs(m[0]);
+        const m5 = Math.abs(m[5]);
+        offscreenCamBasis.pos.x = scratchCamPos.x;
+        offscreenCamBasis.pos.y = scratchCamPos.y;
+        offscreenCamBasis.pos.z = scratchCamPos.z;
+        offscreenCamBasis.forward.x = scratchCamFwd.x;
+        offscreenCamBasis.forward.y = scratchCamFwd.y;
+        offscreenCamBasis.forward.z = scratchCamFwd.z;
+        offscreenCamBasis.right.x = scratchCamRight.x;
+        offscreenCamBasis.right.y = scratchCamRight.y;
+        offscreenCamBasis.right.z = scratchCamRight.z;
+        offscreenCamBasis.up.x = scratchCamUp.x;
+        offscreenCamBasis.up.y = scratchCamUp.y;
+        offscreenCamBasis.up.z = scratchCamUp.z;
+        offscreenCamBasis.tanHalfFovX = m0 > 1e-4 ? 1 / m0 : 0.72;
+        offscreenCamBasis.tanHalfFovY = m5 > 1e-4 ? 1 / m5 : 0.48;
+
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        offscreenViewport.width = vw;
+        offscreenViewport.height = vh;
+        offscreenViewport.top = tabletOverlayActive ? (vw < 520 ? 112 : 94) : 132;
+        offscreenViewport.bottom = tabletOverlayActive ? (vw < 520 ? 104 : 114) : 118;
+        offscreenViewport.left = vw < 520 ? 40 : 52;
+        offscreenViewport.right = vw < 520 ? 40 : 52;
+
+        offscreenBubbleHud.update(dt, true, offscreenActiveTargets, offscreenCamBasis, offscreenViewport);
+        offscreenBubble3D.hideAll();
+      } else {
+        const xrHeadCam = renderer.xr.getCamera();
+        xrHeadCam.getWorldPosition(scratchCamPos);
+        xrHeadCam.getWorldDirection(scratchCamFwd);
+        scratchCamUp.set(0, 1, 0).applyQuaternion(xrHeadCam.quaternion).normalize();
+        scratchCamRight.crossVectors(scratchCamFwd, scratchCamUp).normalize();
+        if (scratchCamRight.lengthSq() < 1e-4) scratchCamRight.set(1, 0, 0);
+
+        offscreenCamBasis.pos.x = scratchCamPos.x;
+        offscreenCamBasis.pos.y = scratchCamPos.y;
+        offscreenCamBasis.pos.z = scratchCamPos.z;
+        offscreenCamBasis.forward.x = scratchCamFwd.x;
+        offscreenCamBasis.forward.y = scratchCamFwd.y;
+        offscreenCamBasis.forward.z = scratchCamFwd.z;
+        offscreenCamBasis.right.x = scratchCamRight.x;
+        offscreenCamBasis.right.y = scratchCamRight.y;
+        offscreenCamBasis.right.z = scratchCamRight.z;
+        offscreenCamBasis.up.x = scratchCamUp.x;
+        offscreenCamBasis.up.y = scratchCamUp.y;
+        offscreenCamBasis.up.z = scratchCamUp.z;
+
+        offscreenBubble3D.update(dt, true, offscreenActiveTargets, offscreenCamBasis);
+        offscreenBubbleHud.hideAll();
+      }
+    } else {
+      offscreenBubbleHud.hideAll();
+      offscreenBubble3D.hideAll();
     }
 
     renderer.render(scene, camera);
