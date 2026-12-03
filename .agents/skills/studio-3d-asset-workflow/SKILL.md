@@ -1,0 +1,181 @@
+---
+name: studio-3d-asset-workflow
+description: >-
+  Studio-grade 7-stage workflow for creating, upgrading, retopologizing, baking,
+  rigging, animating, and QA-inspecting 3D character models, props, wearables,
+  and glTF (.glb) animations in headless Blender 5.2 for Three.js WebXR
+  (Meta Quest 3, Android/iOS AR, Desktop) and Godot 4 OpenXR. Use whenever
+  improving existing species models/animations, authoring a new dinosaur species
+  or prop, fixing UV/skinning/clipping defects, or auditing any .glb asset.
+---
+
+# Studio 3D Asset & Animation Workflow
+
+A repeatable, stage-gated production pipeline that turns concept sheets (or
+external sculpts) into Pixar-/AAA-polished, deformation-clean, 72–90 FPS `.glb`
+assets verified by automated visual contact sheets and JSON telemetry.
+
+> **Before starting any asset task:** Read `docs/LEARNINGS.md` and
+> `docs/ASSET_PIPELINE.md` so no previously solved Blender 5.2, Three.js r170,
+> or Quest 3 guardrail is violated.
+
+---
+
+## The 7-Stage Production Pipeline
+
+Advance to the next stage **only after passing the current stage's Quality Gate**.
+
+### Stage 1 — Brief, Concept & Proportion Lock
+1. Inspect `assets/concept/<species_id>_turnaround.png` (or generate palette
+   variants + orthographic turnaround first for new species).
+2. Extract numeric ratios before modeling: total height in meters, head-to-body
+   ratio, limb proportions, eye diameter/spacing, snout/beak/crest/frill angles.
+3. Lock target style (`stylized-pixar`, `cozy-semi-real`, or `photorealistic`),
+   locomotion mode (`ground` | `flying`), and strict budgets:
+   - **Triangles:** `≤ 20,000` (target `12,000–18,000` for hero characters)
+   - **Bones:** `≤ 32` (including `socket_mouth`, `socket_hat`, `socket_neck`)
+   - **Max influences/vertex:** `≤ 4`
+   - **Morph targets (optional):** `≤ 5` lightweight facial/corrective shape keys
+   - **File size:** target `≤ 4.0 MB` per hero `.glb` (`≤ 250 KB` props/wearables)
+
+**Gate 1:** Written proportion & budget checklist matching `SPECIES_REGISTRY`.
+
+---
+
+### Stage 2 — High-Res Sculpt (Dual Track)
+Read [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md) for
+full recipes. Choose the appropriate source track:
+- **Track A (Headless `bpy` Procedural Sculpt):** Build an `80k–180k` tri
+  high-res sculpt with deeply nestled eye sockets, continuous brow/cheek forms,
+  sculpted mouth cavity/palate/tongue/teeth, and anatomically embedded claws/toes
+  (never detached floating spheres or flat mouth slabs).
+- **Track B (External / Image-to-3D Drop-In):** Import external `.glb`/`.fbx`/`.obj`
+  high-poly mesh, orient front to `-Y` (`+Z` in glTF), ground feet to `Z = 0.0`,
+  scale to exact real-world meters, apply all transforms (`Scale = 1,1,1`), and
+  separate glossy eyeballs / hollow curved eyelids / tongue if monolithic.
+
+**Gate 2:** 4-view clay silhouette check (`Front / Side / Back / 3/4`) compared
+directly against `assets/concept/<species_id>_turnaround.png`. Fix silhouette
+and proportion drift **before** retopology or texturing.
+
+---
+
+### Stage 3 — Deformation-Ready Retopo & Clean UVs
+Read [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md) (Sections 3–4).
+1. Retopologize the high-res sculpt to `10k–18k` tris using **Quadriflow**
+   (`bpy.ops.object.quadriflow_remesh`) or structured quad grids (especially for
+   cambered wing membranes and limb joints) rather than raw collapse decimation
+   on heavy-bending regions.
+2. Unwrap with **intentional seam placement** (belly midline, inner limbs, under
+   jaw/tail) or clean non-overlapping UV islands with uniform texel density and
+   generous island margin (`>= 0.015`). Never leave overlapping islands or
+   sub-pixel sliver triangles that drop out during texture baking.
+
+**Gate 3:** Inspect `topology_uv_sheet.png` (wireframe + UV checkerboard) from
+the QA harness: clean edge flow at neck/hips/shoulders/wings, uniform checkers,
+zero visible face/back UV seams.
+
+---
+
+### Stage 4 — High-to-Low Cycles PBR Baking & Look-Dev
+Read [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md) (Sections 5–6).
+1. Run headless **Cycles High-to-Low Baking** (`use_selected_to_active=True`,
+   tuned `cage_extrusion`, `margin=16`, `margin_type='EXTEND'`):
+   - **Tangent-Space Normal Map** (MikkTSpace — never UV-space `np.gradient`
+     across rotated islands!)
+   - **Raytraced Ambient Occlusion (AO)** baked from high-res crevices
+   - **Curvature / Cavity & Thickness** masks for hand-painted warmth and thin-edge
+     backscatter feel (frill rim, wing membranes, snout tip)
+2. Author PBR maps respecting Blender 5.2 linear rules (`srgb_to_linear` for
+   `BaseColor`, `Non-Color` for Normal/ORM, `mat.diffuse_color` synced):
+   - Shift crevice AO toward **warm/cool shadowed hue** (never muddy gray).
+   - Pack **ORM** (`R = AO`, `G = Roughness`, `B = Metallic`) for compact glTF
+     memory & Godot 4 compatibility.
+   - Establish crisp **Roughness material separation**: glossy wet eyes
+     (`Roughness ≈ 0.14`, painted catchlights), damp nose/mouth (`0.28–0.38`),
+     satin keratin horns/beak/claws (`0.35–0.45`), velvety/pebbled skin (`0.58–0.78`).
+
+**Gate 4:** Inspect `turnaround_sheet.png` (Front, Side, Back, 3/4) + close-up
+head shot. Zero UV bleed patches, clean eye sockets, clear AO grounding in folds.
+
+---
+
+### Stage 5 — Rigging, Weighting, Optional Morphs & Pose Stress Test
+Read [references/rigging-skinning-qa.md](./references/rigging-skinning-qa.md).
+1. Build/reuse the locked Armature (`≤ 32` bones) with mandatory nodes (`head`,
+   `neck`, `jaw`, `spine`, `foot_L`, `foot_R`, `socket_mouth`, `socket_hat`,
+   `socket_neck`, plus `wing_upper/forearm_L/R` for flyers).
+2. Align `-Y`-facing axial, `jaw`, and `eyelid_L/R` bones with
+   `align_up=(0, 0, -1)` and run programmatic assertions (`jaw_open_z`, `head_bow_z`).
+3. Weight with clean anatomical masks (rigid skull/frill/horns/claws, smooth
+   joint falloffs), then enforce **≤ 4 influences/vertex**
+   (`vertex_group_limit_total(limit=4)`) + `vertex_group_normalize_all`.
+4. *(Optional)* Add `3–5` lightweight **Shape Keys** (`happy_smile`,
+   `blink_crescent`, `brow_curious`, `puff_cheeks`, `wing_fold_corrective`)
+   exported with `export_morph=True` for Pixar-grade expression and clean wing folds.
+
+**Gate 5:** Inspect `pose_stress_sheet.png` from the QA harness: wide roar,
+closed eyes, deep crouch/wing fold, and **live-mounted `wearables.glb` + fetch
+ball** (`socket_hat`, `socket_neck`, `socket_mouth`). Zero wing/chest
+self-intersection, zero floating eyelids, zero tilted wearables.
+
+---
+
+### Stage 6 — 12-Principles Animation Craft
+Read [references/animation-principles.md](./references/animation-principles.md).
+1. Author all required NLA clips (`21` standard + species specials) using
+   Blender 5.2 slotted `Action`s (`id_type="OBJECT"`) pushed onto named NLA tracks.
+2. Enforce studio motion quality on every clip:
+   - **IK-Baked Foot Locking:** Lock stance feet to `Z = 0` in `walk`, `run`,
+     `idle`, `happy_dance`, `spar_paw` so feet never clip below the floor or slide.
+   - **Overlap & Follow-Through:** Offset spine → chest → neck → head → tail (and
+     wing segments) by `1–4` frames so no two joints hit extremes on the same frame.
+   - **Anticipation, Snappy Beats & Damped Settle:** Use explicit Bezier easing
+     handles and asymmetric timing (`30%` windup / `15%` burst / `20%` hold / `35%` settle).
+   - **Seamless Cyclic Loops:** Match frame `1` and frame `N` pose **and**
+     wrap-around tangent slope so looping clips never hitch.
+   - **Living Idles:** Layer slow breath, subtle weight shift, micro tail flicks,
+     and brisk 3–4 frame blinks (including asymmetric double-blinks).
+
+**Gate 6:** Inspect multi-frame `anim_filmstrip_<clip>.png` contact sheets for
+`walk`, `run`, `idle`, hero action (`trick_rawr` / `fly_flap` / `spar_paw`), and
+verify zero loop continuity errors or floor-clipping warnings in `qa_report.json`.
+
+---
+
+### Stage 7 — Automated QA Harness & Runtime Verification
+Read [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md).
+1. Run the reusable headless Blender QA harness on the exported `.glb`:
+   ```bash
+   /Applications/Blender.app/Contents/MacOS/Blender --background \
+     --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py \
+     -- public/assets/models/<species_id>.glb \
+     --out-dir blender/work/qa_<species_id> \
+     --clips walk,run,idle,trick_rawr
+   ```
+   *(Add `--wearables public/assets/models/wearables.glb --toys public/assets/models/toys.glb` to auto-verify sockets!)*
+2. Visually inspect **every generated sheet** (`turnaround_sheet.png`,
+   `topology_uv_sheet.png`, `pose_stress_sheet.png`, `anim_filmstrip_*.png`)
+   and review `qa_report.json` until **all hard checks PASS** and warnings are
+   understood or resolved.
+3. Run repo verification:
+   ```bash
+   pnpm run lint:py
+   pnpm test
+   pnpm run build
+   ```
+4. Live-verify in **Desktop Preview** (`pnpm run dev:http`, both default view
+   and `?tabletUi=1`) checking Three.js `RoomEnvironment` IBL look-dev, `lookAt`,
+   crossfades, wearables, and zero console/WebGL errors.
+5. Sync `docs/ASSET_PIPELINE.md`, `docs/SPECIES.md`, and append any newly
+   discovered Blender/glTF/Three.js gotcha to `docs/LEARNINGS.md`.
+
+---
+
+## Reference Library & Tools
+
+- **Sculpt, Retopo, UV & Cycles PBR Baking:** [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md)
+- **Rigging, Weighting, Morph Targets & Pose QA:** [references/rigging-skinning-qa.md](./references/rigging-skinning-qa.md)
+- **12-Principles Animation & F-Curve Craft:** [references/animation-principles.md](./references/animation-principles.md)
+- **Three.js r170, Quest 3 & Godot 4 Contract:** [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md)
+- **Headless QA & Contact-Sheet Harness:** [scripts/qa_inspect_glb.py](./scripts/qa_inspect_glb.py)

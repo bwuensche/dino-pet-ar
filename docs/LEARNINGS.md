@@ -152,6 +152,11 @@
 - **Symptom:** (1) Rendering translucent soap bubbles with `MeshPhysicalMaterial({ transmission > 0 })` triggers an extra full-resolution scene transmission render pass in Three.js, slashing Meta Quest 3 stereo FPS. (2) Running 2–3 hatched species simultaneously in Playdate Mode while mutating a single global `AudioEngine.voicePitch` makes non-lead dinos sound like the lead species and causes overlapping chirps to clip; loading `wearables.glb` independently per `DinoActor` also wastes bandwidth & GPU memory.
 - **Rule (Never Again):** Render shimmering AR bubbles in a single `THREE.InstancedMesh` using a lightweight custom Fresnel `ShaderMaterial` (`transparent: true, depthWrite: false`, zero transmission pass); wrap multi-companion event audio in `audio.withSpeciesVoice(pitch, isPtero, fn)` with a `90 ms` polyphony stagger (`canPlayBuddyChirp()`); and share loaded `wearables.glb` prototypes across Playdate `DinoActor` instances via `shareWearablesFrom()`.
 
+### [2026-12-03] Blender 5.2 glTF Importer Helper `Icosphere`, Multi-Material Slot Swaps & Leaf-Bone Axis Probes
+- **Area:** Blender 5.2 / Asset QA Harness (`qa_inspect_glb.py`)
+- **Symptom:** (1) Iterating `bpy.data.objects` after `bpy.ops.import_scene.gltf()` picks up an unlinked `glTF_not_exported` 2 m bone-shape `Icosphere`, skewing triangle counts (`+80` tris), bounding boxes (`min_z = -1.0 m`), and auto-framed cameras. (2) Calling `mesh.materials.clear()` to render temporary clay/UV-checker overlays wipes per-polygon `material_index` assignments back to `0`. (3) glTF doesn't store leaf-bone tail lengths, so measuring `pb.tail.z` on an imported `jaw` bone gives smaller deltas than in the source `.blend`.
+- **Rule (Never Again):** Filter imported meshes to `bpy.context.scene.objects` excluding `hide_render` and `glTF_not_exported` collections; swap temporary inspection materials in-place on `mesh.materials[i]` (never `materials.clear()`); and probe imported bone axis signs using a fixed local `+Y` tip vector (`(arm.matrix_world @ pb.matrix) @ Vector((0, 0.06, 0))`).
+
 ---
 
 ## Section 2: Pre-Seeded Preventive Watch-Outs *(Known Quest 3 WebXR & Blender Pitfalls)*

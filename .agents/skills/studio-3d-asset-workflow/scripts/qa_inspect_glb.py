@@ -1,0 +1,1090 @@
+"""
+Headless Blender 5.2 Studio QA & Visual Contact-Sheet Harness for .glb Assets.
+
+Inspects any character, prop, or wearable .glb and outputs:
+  1. qa_report.json         — Quantitative geometry, UV, rig, weight, axis, and animation telemetry
+  2. turnaround_sheet.png   — 2x2 grid: FRONT, SIDE, BACK, 3/4 BEAUTY (for concept comparison)
+  3. topology_uv_sheet.png  — 1x2 grid: WIREFRAME TOPOLOGY + UV CHECKERBOARD
+  4. pose_stress_sheet.png  — 2x2 grid: MAX ROAR, EYES CLOSED, EXTREME BEND/FOLD, SOCKETS/WEARABLES
+  5. anim_filmstrip_<c>.png — 1xN horizontal filmstrip contact sheets for requested clips
+
+Usage:
+  /Applications/Blender.app/Contents/MacOS/Blender --background \
+    --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py \
+    -- public/assets/models/trike_baby.glb \
+    --out-dir blender/work/qa_trike_baby \
+    --clips walk,run,idle,trick_rawr \
+    --wearables public/assets/models/wearables.glb \
+    --toys public/assets/models/toys.glb
+"""
+
+import argparse
+import json
+import math
+import os
+import sys
+import tempfile
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+STANDARD_21_CLIPS = (
+    "idle",
+    "walk",
+    "run",
+    "happy_hop",
+    "hatch_pop",
+    "pet_purr",
+    "tickle_squirm",
+    "eat_chomp",
+    "sneeze_puff",
+    "stalk_crouch",
+    "pounce",
+    "sleep_loop",
+    "jump_up",
+    "jump_down",
+    "trick_rawr",
+    "trick_spin",
+    "trick_highfive",
+    "curious_tilt",
+    "yawn_stretch",
+    "happy_dance",
+    "shy_peek",
+)
+FLYING_5_CLIPS = ("fly_flap", "fly_glide", "takeoff", "land", "hand_perch")
+LOOPING_CLIPS = {
+    "idle",
+    "walk",
+    "run",
+    "pet_purr",
+    "tickle_squirm",
+    "stalk_crouch",
+    "sleep_loop",
+    "fly_flap",
+    "fly_glide",
+    "hand_perch",
+    "spar_paw",
+    "frill_groom",
+}
+GROUND_LOCO_CLIPS = {"walk", "run", "idle", "happy_dance", "stalk_crouch", "spar_paw"}
+MANDATORY_BONES = (
+    "head",
+    "neck",
+    "jaw",
+    "spine",
+    "foot_L",
+    "foot_R",
+    "socket_mouth",
+    "socket_hat",
+    "socket_neck",
+)
+MANDATORY_FLYER_BONES = ("wing_upper_L", "wing_upper_R", "wing_forearm_L", "wing_forearm_R")
+
+# Minimal 5x7 crisp bitmap font (top-to-bottom rows, 5 bits wide) for tile labels
+FONT_5X7 = {
+    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+    "C": ["01110", "10001", "10000", "10000", "10000", "10001", "01110"],
+    "D": ["11100", "10010", "10001", "10001", "10001", "10010", "11100"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+    "G": ["01110", "10001", "10000", "10111", "10001", "10001", "01110"],
+    "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "I": ["01110", "00100", "00100", "00100", "00100", "00100", "01110"],
+    "J": ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
+    "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+    "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+    "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+    "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+    "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+    "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+    "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "V": ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+    "W": ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
+    "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+    "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+    "Z": ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+    "0": ["01110", "10011", "10101", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["01110", "10000", "11110", "10001", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00001", "01110"],
+    "/": ["00001", "00010", "00010", "00100", "01000", "01000", "10000"],
+    "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
+    "_": ["00000", "00000", "00000", "00000", "00000", "00000", "11111"],
+    ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+    ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
+    "+": ["00000", "00100", "00100", "11111", "00100", "00100", "00000"],
+    "(": ["00010", "00100", "01000", "01000", "01000", "00100", "00010"],
+    ")": ["01000", "00100", "00010", "00010", "00010", "00100", "01000"],
+    " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+}
+
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description="Headless Blender 5.2 QA harness for .glb assets")
+    parser.add_argument("glb_path", help="Path to target .glb model")
+    parser.add_argument("--out-dir", default=None, help="Output directory for JSON + PNG sheets")
+    parser.add_argument(
+        "--clips",
+        default=None,
+        help="Comma-separated clip names for animation filmstrips (auto-selected if omitted)",
+    )
+    parser.add_argument("--wearables", default=None, help="Optional path to wearables.glb for socket fit check")
+    parser.add_argument("--toys", default=None, help="Optional path to toys.glb for mouth carry check")
+    parser.add_argument("--tile-size", type=int, default=480, help="Square resolution of each rendered panel")
+    parser.add_argument("--filmstrip-frames", type=int, default=6, help="Frames per animation filmstrip")
+    parser.add_argument("--skip-renders", action="store_true", help="Only run JSON telemetry without rendering PNGs")
+    return parser.parse_args(argv)
+
+
+def srgb_to_linear(c: float) -> float:
+    if c <= 0.04045:
+        return c / 12.92
+    return ((c + 0.055) / 1.055) ** 2.4
+
+
+def reset_armature_pose(arm_obj):
+    if arm_obj is not None:
+        if arm_obj.animation_data:
+            arm_obj.animation_data.action = None
+            for trk in arm_obj.animation_data.nla_tracks:
+                trk.mute = True
+        for pb in arm_obj.pose.bones:
+            pb.location = (0.0, 0.0, 0.0)
+            pb.rotation_euler = (0.0, 0.0, 0.0)
+            pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+            pb.scale = (1.0, 1.0, 1.0)
+    for sk in bpy.data.shape_keys:
+        if sk.animation_data:
+            sk.animation_data.action = None
+            for trk in sk.animation_data.nla_tracks:
+                trk.mute = True
+        for kb in sk.key_blocks[1:]:
+            kb.value = 0.0
+    bpy.context.view_layer.update()
+
+
+def activate_clip_at_frame(arm_obj, clip_name: str, frame: float):
+    """Mutes all tracks except clip_name (armature + shape keys), resets pose, and evaluates at exact frame."""
+    reset_armature_pose(arm_obj)
+    if arm_obj is None or not arm_obj.animation_data:
+        return False
+    found = False
+    for trk in arm_obj.animation_data.nla_tracks:
+        is_match = trk.name == clip_name or any(s.action and s.action.name == clip_name for s in trk.strips)
+        trk.mute = not is_match
+        if is_match:
+            found = True
+    for sk in bpy.data.shape_keys:
+        if sk.animation_data:
+            for trk in sk.animation_data.nla_tracks:
+                is_match = trk.name == clip_name or any(s.action and s.action.name == clip_name for s in trk.strips)
+                trk.mute = not is_match
+    if not found:
+        act = bpy.data.actions.get(clip_name)
+        if act is not None:
+            arm_obj.animation_data.action = act
+            found = True
+    if found:
+        frame_int = int(math.floor(frame))
+        subframe = float(frame - frame_int)
+        bpy.context.scene.frame_set(frame_int, subframe=subframe)
+        bpy.context.view_layer.update()
+    return found
+
+
+def get_clip_frame_range(arm_obj, clip_name: str):
+    if arm_obj and arm_obj.animation_data:
+        for trk in arm_obj.animation_data.nla_tracks:
+            for strip in trk.strips:
+                if trk.name == clip_name or (strip.action and strip.action.name == clip_name):
+                    return (float(strip.frame_start), float(strip.frame_end))
+    act = bpy.data.actions.get(clip_name)
+    if act is not None:
+        r0, r1 = act.frame_range
+        return (float(r0), float(r1))
+    return (1.0, 24.0)
+
+
+def list_clip_names(arm_obj):
+    names = []
+    seen = set()
+    if arm_obj and arm_obj.animation_data:
+        for trk in arm_obj.animation_data.nla_tracks:
+            cname = trk.name
+            if trk.strips and trk.strips[0].action:
+                cname = trk.strips[0].action.name
+            if cname not in seen:
+                seen.add(cname)
+                names.append(cname)
+    for act in bpy.data.actions:
+        if act.name not in seen:
+            seen.add(act.name)
+            names.append(act.name)
+    return names
+
+
+def compute_evaluated_bbox(mesh_objs):
+    deps = bpy.context.evaluated_depsgraph_get()
+    mins = Vector((1e9, 1e9, 1e9))
+    maxs = Vector((-1e9, -1e9, -1e9))
+    found_any = False
+    for obj in mesh_objs:
+        eval_obj = obj.evaluated_get(deps)
+        eval_mesh = eval_obj.to_mesh()
+        try:
+            mw = eval_obj.matrix_world
+            for v in eval_mesh.vertices:
+                p = mw @ v.co
+                found_any = True
+                mins.x = min(mins.x, p.x)
+                mins.y = min(mins.y, p.y)
+                mins.z = min(mins.z, p.z)
+                maxs.x = max(maxs.x, p.x)
+                maxs.y = max(maxs.y, p.y)
+                maxs.z = max(maxs.z, p.z)
+        finally:
+            eval_obj.to_mesh_clear()
+    if not found_any:
+        return Vector((0, 0, 0)), Vector((0.4, 0.4, 0.4))
+    return mins, maxs
+
+
+def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
+    file_size = os.path.getsize(glb_path)
+    tri_count = 0
+    vert_count = 0
+    non_finite = 0
+    degen_tris = 0
+    loose_verts = 0
+    uv_total_loops = 0
+    uv_oob_loops = 0
+    uv_zero_area_tris = 0
+    has_uvs = False
+    max_influences = 0
+    unweighted_verts = 0
+    unnormalized_verts = 0
+    morph_names = []
+
+    mat_names = []
+    seen_mats = set()
+    uses_transmission = False
+    tex_info = []
+    seen_imgs = set()
+
+    reset_armature_pose(arm_obj)
+    mins, maxs = compute_evaluated_bbox(mesh_objs)
+    size = maxs - mins
+
+    for obj in mesh_objs:
+        me = obj.data
+        vert_count += len(me.vertices)
+        me.calc_loop_triangles()
+        tri_count += len(me.loop_triangles)
+
+        # Geometry hygiene via bmesh
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        for v in bm.verts:
+            if not (math.isfinite(v.co.x) and math.isfinite(v.co.y) and math.isfinite(v.co.z)):
+                non_finite += 1
+            if len(v.link_faces) == 0:
+                loose_verts += 1
+        bm.free()
+
+        for tri in me.loop_triangles:
+            if tri.area < 1e-10:
+                degen_tris += 1
+
+        # Determine which material slots actually sample image textures
+        textured_mat_slots = set()
+        for slot_idx, mat in enumerate(me.materials):
+            if mat and mat.node_tree and any(n.type == "TEX_IMAGE" for n in mat.node_tree.nodes):
+                textured_mat_slots.add(slot_idx)
+
+        # UV hygiene (only flag zero-area UVs on textured material faces so flat-color nails/tongue don't false-positive)
+        if me.uv_layers and me.uv_layers.active:
+            has_uvs = True
+            uv_data = me.uv_layers.active.data
+            for tri in me.loop_triangles:
+                if textured_mat_slots and tri.material_index not in textured_mat_slots:
+                    continue
+                u0, u1, u2 = (uv_data[idx].uv for idx in tri.loops)
+                for u_pt in (u0, u1, u2):
+                    uv_total_loops += 1
+                    if u_pt.x < -0.002 or u_pt.x > 1.002 or u_pt.y < -0.002 or u_pt.y > 1.002:
+                        uv_oob_loops += 1
+                area2 = abs((u1.x - u0.x) * (u2.y - u0.y) - (u2.x - u0.x) * (u1.y - u0.y))
+                if area2 < 1e-10:
+                    uv_zero_area_tris += 1
+
+        # Skinning weights
+        if arm_obj is not None and len(obj.vertex_groups) > 0:
+            bone_set = {b.name for b in arm_obj.data.bones}
+            vg_is_bone = [vg.name in bone_set for vg in obj.vertex_groups]
+            for v in me.vertices:
+                w_list = [g.weight for g in v.groups if g.group < len(vg_is_bone) and vg_is_bone[g.group] and g.weight > 1e-5]
+                if len(w_list) > max_influences:
+                    max_influences = len(w_list)
+                if len(w_list) == 0:
+                    unweighted_verts += 1
+                else:
+                    w_sum = sum(w_list)
+                    if abs(w_sum - 1.0) > 0.025:
+                        unnormalized_verts += 1
+
+        # Morph targets (shape keys)
+        if me.shape_keys and len(me.shape_keys.key_blocks) > 1:
+            for kb in me.shape_keys.key_blocks[1:]:
+                if kb.name not in morph_names:
+                    morph_names.append(kb.name)
+
+        # Materials & embedded textures
+        for mat in me.materials:
+            if mat is None or mat.name in seen_mats:
+                continue
+            seen_mats.add(mat.name)
+            mat_names.append(mat.name)
+            if mat.node_tree:
+                for node in mat.node_tree.nodes:
+                    if node.type == "BSDF_PRINCIPLED":
+                        tr = node.inputs.get("Transmission Weight") or node.inputs.get("Transmission")
+                        if tr and tr.default_value > 0.01:
+                            uses_transmission = True
+                    elif node.type == "TEX_IMAGE" and node.image and node.image.name not in seen_imgs:
+                        seen_imgs.add(node.image.name)
+                        tex_info.append(
+                            {
+                                "name": node.image.name,
+                                "width": int(node.image.size[0]),
+                                "height": int(node.image.size[1]),
+                                "colorspace": node.image.colorspace_settings.name,
+                            }
+                        )
+
+    is_character = arm_obj is not None
+    bone_names = [b.name for b in arm_obj.data.bones] if arm_obj else []
+    bone_set = set(bone_names)
+    is_flyer = any(b.startswith("wing_") for b in bone_names)
+
+    missing_bones = []
+    if is_character:
+        req = list(MANDATORY_BONES) + (list(MANDATORY_FLYER_BONES) if is_flyer else [])
+        missing_bones = [b for b in req if b not in bone_set]
+
+    # Axis sign probes (use a fixed 0.06m tip along bone local +Y so glTF leaf-bone tail length never skews delta_z)
+    axis_probes = {}
+    if is_character:
+        reset_armature_pose(arm_obj)
+        probe_tip_local = Vector((0.0, 0.06, 0.0))
+        for probe_bone, deg, key in [
+            ("jaw", 32.0, "jaw_plus32x_delta_z"),
+            ("eyelid_L", 55.0, "eyelid_L_plus55x_delta_z"),
+            ("head", 24.0, "head_plus24x_delta_z"),
+        ]:
+            if probe_bone in arm_obj.pose.bones:
+                pb = arm_obj.pose.bones[probe_bone]
+                z0 = ((arm_obj.matrix_world @ pb.matrix) @ probe_tip_local).z
+                old_mode = pb.rotation_mode
+                pb.rotation_mode = "XYZ"
+                pb.rotation_euler = (math.radians(deg), 0.0, 0.0)
+                bpy.context.view_layer.update()
+                z1 = ((arm_obj.matrix_world @ pb.matrix) @ probe_tip_local).z
+                pb.rotation_euler = (0.0, 0.0, 0.0)
+                pb.rotation_mode = old_mode
+                bpy.context.view_layer.update()
+                axis_probes[key] = round(z1 - z0, 5)
+
+    # Animation audit
+    clip_names = list_clip_names(arm_obj) if is_character else []
+    missing_clips = []
+    clips_report = {}
+    if is_character:
+        req_clips = list(STANDARD_21_CLIPS) + (list(FLYING_5_CLIPS) if is_flyer else [])
+        clip_set = set(clip_names)
+        missing_clips = [c for c in req_clips if c not in clip_set]
+
+        for cname in clip_names:
+            f0, f1 = get_clip_frame_range(arm_obj, cname)
+            is_loop = cname in LOOPING_CLIPS
+            entry = {
+                "frame_start": round(f0, 2),
+                "frame_end": round(f1, 2),
+                "duration_frames": round(max(0.0, f1 - f0), 2),
+                "is_loop": is_loop,
+            }
+
+            if is_loop and f1 > f0:
+                activate_clip_at_frame(arm_obj, cname, f0)
+                start_mats = {pb.name: pb.matrix.copy() for pb in arm_obj.pose.bones}
+                activate_clip_at_frame(arm_obj, cname, f1)
+                max_pos_d = 0.0
+                max_rot_d = 0.0
+                for pb in arm_obj.pose.bones:
+                    m0 = start_mats[pb.name]
+                    m1 = pb.matrix
+                    pos_d = (m1.translation - m0.translation).length
+                    q0 = m0.to_quaternion()
+                    q1 = m1.to_quaternion()
+                    rot_d = math.degrees(q0.rotation_difference(q1).angle)
+                    max_pos_d = max(max_pos_d, pos_d)
+                    max_rot_d = max(max_rot_d, rot_d)
+                entry["loop_pos_delta_m"] = round(max_pos_d, 5)
+                entry["loop_rot_delta_deg"] = round(max_rot_d, 3)
+
+            if cname in GROUND_LOCO_CLIPS and f1 > f0:
+                min_clip_z = 1e9
+                sample_count = 6
+                for i in range(sample_count):
+                    fr = f0 + (f1 - f0) * (i / max(1, sample_count - 1))
+                    activate_clip_at_frame(arm_obj, cname, fr)
+                    bmin, _ = compute_evaluated_bbox(mesh_objs)
+                    min_clip_z = min(min_clip_z, bmin.z)
+                entry["min_mesh_z_m"] = round(min_clip_z, 5)
+
+            clips_report[cname] = entry
+
+        reset_armature_pose(arm_obj)
+
+    # Evaluate Hard Failures & Warnings
+    hard_failures = []
+    warnings = []
+
+    poly_budget = 20000 if is_character else 10000
+    if tri_count == 0 or tri_count > poly_budget:
+        hard_failures.append(f"Triangle count {tri_count} outside budget (1..{poly_budget})")
+    if non_finite > 0:
+        hard_failures.append(f"Found {non_finite} non-finite (NaN/Inf) vertices")
+    if uses_transmission:
+        hard_failures.append("Material uses transmission > 0 (banned on Quest 3 stereo passthrough)")
+
+    if is_character:
+        if len(bone_names) == 0 or len(bone_names) > 32:
+            hard_failures.append(f"Bone count {len(bone_names)} outside Quest 3 budget (1..32)")
+        if missing_bones:
+            hard_failures.append(f"Missing mandatory bones/sockets: {', '.join(missing_bones)}")
+        if missing_clips:
+            hard_failures.append(f"Missing required NLA clips: {', '.join(missing_clips)}")
+        if max_influences > 4:
+            hard_failures.append(f"Max bone influences/vertex is {max_influences} (must be <= 4 for WebGL/glTF)")
+        if abs(mins.z) > 0.004:
+            hard_failures.append(f"Rest pose feet not grounded at Z=0 (min_z={mins.z:.4f}m)")
+        if "jaw_plus32x_delta_z" in axis_probes and axis_probes["jaw_plus32x_delta_z"] >= -0.012:
+            hard_failures.append(f"Jaw +32deg X did not open downward (delta_z={axis_probes['jaw_plus32x_delta_z']}m)")
+        if len(morph_names) > 5:
+            warnings.append(f"{len(morph_names)} morph targets exceed recommended <= 5 Quest 3 budget")
+        if unweighted_verts > 0:
+            warnings.append(f"{unweighted_verts} vertices have zero bone weights")
+        if unnormalized_verts > 0:
+            warnings.append(f"{unnormalized_verts} vertices have unnormalized bone weights")
+
+    if file_size > 6 * 1024 * 1024:
+        hard_failures.append(f"GLB size {file_size / (1024 * 1024):.2f} MB exceeds 6.0 MB hard cap")
+    elif is_character and file_size > 4 * 1024 * 1024:
+        warnings.append(f"GLB size {file_size / (1024 * 1024):.2f} MB exceeds 4.0 MB hero target")
+
+    if degen_tris > 0:
+        warnings.append(f"{degen_tris} degenerate zero-area triangles detected")
+    if loose_verts > 0:
+        warnings.append(f"{loose_verts} loose unattached vertices detected")
+    if uv_total_loops > 0 and (uv_oob_loops / uv_total_loops) > 0.01:
+        warnings.append(f"{uv_oob_loops}/{uv_total_loops} UV loops fall outside [0, 1]")
+    if uv_zero_area_tris > 0:
+        warnings.append(f"{uv_zero_area_tris} zero-area UV triangles (can cause texture bleed/seams)")
+    if len(mat_names) > 6:
+        warnings.append(f"{len(mat_names)} materials (aim for <= 6 draw calls on Quest 3)")
+
+    for cname, cdata in clips_report.items():
+        if cdata.get("is_loop"):
+            if cdata.get("loop_pos_delta_m", 0.0) > 0.012 or cdata.get("loop_rot_delta_deg", 0.0) > 2.5:
+                warnings.append(
+                    f"Loop '{cname}' frame_start vs frame_end mismatch "
+                    f"(pos={cdata.get('loop_pos_delta_m')}m, rot={cdata.get('loop_rot_delta_deg')}deg)"
+                )
+        if "min_mesh_z_m" in cdata and cdata["min_mesh_z_m"] < -0.008:
+            warnings.append(
+                f"Clip '{cname}' dips below floor Z=0 (min_mesh_z={cdata['min_mesh_z_m']:.4f}m — add IK foot-plant lock)"
+            )
+
+    status = "FAIL" if hard_failures else ("WARN" if warnings else "PASS")
+
+    return {
+        "model": os.path.abspath(glb_path),
+        "is_character": is_character,
+        "is_flyer": is_flyer,
+        "status": status,
+        "hard_failures": hard_failures,
+        "warnings": warnings,
+        "budgets": {
+            "file_size_bytes": file_size,
+            "file_size_mb": round(file_size / (1024 * 1024), 3),
+            "mesh_count": len(mesh_objs),
+            "triangle_count": tri_count,
+            "triangle_budget": poly_budget,
+            "vertex_count": vert_count,
+            "bone_count": len(bone_names),
+            "bone_budget": 32 if is_character else 0,
+            "material_count": len(mat_names),
+            "morph_target_count": len(morph_names),
+            "max_bone_influences_per_vertex": max_influences,
+        },
+        "geometry": {
+            "bbox_min": [round(mins.x, 4), round(mins.y, 4), round(mins.z, 4)],
+            "bbox_max": [round(maxs.x, 4), round(maxs.y, 4), round(maxs.z, 4)],
+            "dimensions_m": {
+                "width_x": round(size.x, 4),
+                "length_y": round(size.y, 4),
+                "height_z": round(size.z, 4),
+            },
+            "rest_min_z_m": round(mins.z, 5),
+            "non_finite_vertices": non_finite,
+            "degenerate_triangles": degen_tris,
+            "loose_vertices": loose_verts,
+            "has_uvs": has_uvs,
+            "uv_oob_loops": uv_oob_loops,
+            "uv_zero_area_tris": uv_zero_area_tris,
+        },
+        "materials": {
+            "names": mat_names,
+            "uses_transmission": uses_transmission,
+            "textures": tex_info,
+        },
+        "rig": {
+            "bone_names": bone_names,
+            "missing_mandatory_bones": missing_bones,
+            "morph_target_names": morph_names,
+            "unweighted_vertices": unweighted_verts,
+            "unnormalized_vertices": unnormalized_verts,
+            "axis_probes": axis_probes,
+        },
+        "animations": {
+            "clip_count": len(clip_names),
+            "missing_required_clips": missing_clips,
+            "clips": clips_report,
+        },
+    }
+
+
+# ==============================================================================
+# STUDIO RENDERING & PURE-NUMPY CONTACT SHEET STITCHER
+# ==============================================================================
+def build_studio_stage(bbox_min: Vector, bbox_max: Vector):
+    """Creates studio EEVEE world, 3-point lighting, camera, and a Z=0 floor grid reference."""
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.film_transparent = False
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+
+    world = bpy.data.worlds.new("QAStudioWorld")
+    bg = world.node_tree.nodes.get("Background")
+    if bg:
+        bg.inputs["Color"].default_value = (0.72, 0.74, 0.76, 1.0)
+        bg.inputs["Strength"].default_value = 0.72
+    scene.world = world
+
+    center = (bbox_min + bbox_max) * 0.5
+    radius = max((bbox_max - bbox_min).length * 0.5, 0.15)
+
+    # Subtle matte floor grid at Z = 0.0 so foot grounding / penetration is immediately obvious
+    grid_res = 256
+    yy, xx = np.mgrid[0:grid_res, 0:grid_res]
+    gx = (xx % 32 == 0) | (yy % 32 == 0)
+    major = (xx % 128 == 0) | (yy % 128 == 0)
+    floor_arr = np.ones((grid_res, grid_res, 4), dtype=np.float32)
+    base_val = srgb_to_linear(0.76)
+    line_val = srgb_to_linear(0.60)
+    major_val = srgb_to_linear(0.42)
+    floor_arr[:, :, :3] = base_val
+    floor_arr[gx, :3] = line_val
+    floor_arr[major, :3] = major_val
+    floor_img = bpy.data.images.new("qa_floor_grid", width=grid_res, height=grid_res, alpha=False)
+    floor_img.pixels.foreach_set(floor_arr.ravel())
+    floor_img.pack()
+
+    floor_mat = bpy.data.materials.new("QAFloorMat")
+    floor_mat.diffuse_color = (base_val, base_val, base_val, 1.0)
+    nt = floor_mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Roughness"].default_value = 0.92
+    tex_node = nt.nodes.new("ShaderNodeTexImage")
+    tex_node.image = floor_img
+    nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+
+    bm = bmesh.new()
+    s = max(radius * 4.5, 0.8)
+    v0 = bm.verts.new((-s, -s, -0.0004))
+    v1 = bm.verts.new((s, -s, -0.0004))
+    v2 = bm.verts.new((s, s, -0.0004))
+    v3 = bm.verts.new((-s, s, -0.0004))
+    f = bm.faces.new((v0, v1, v2, v3))
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    reps = max(2.0, s * 2.5)  # ~10cm grid squares
+    for loop, uv in zip(f.loops, [(0, 0), (reps, 0), (reps, reps), (0, reps)], strict=True):
+        loop[uv_layer].uv = uv
+    floor_mesh = bpy.data.meshes.new("QAFloorGrid")
+    bm.to_mesh(floor_mesh)
+    bm.free()
+    floor_obj = bpy.data.objects.new("QAFloorGrid", floor_mesh)
+    floor_obj.data.materials.append(floor_mat)
+    bpy.context.collection.objects.link(floor_obj)
+
+    # 3-point soft area studio rig scaled to asset radius
+    lights = []
+    scale_e = (radius / 0.25) ** 2
+    for lname, offset, energy, color, lsize in [
+        ("QAKey", Vector((1.9, -2.4, 2.3)), 46.0 * scale_e, (1.0, 0.96, 0.90), radius * 2.2),
+        ("QAFill", Vector((-2.2, -1.6, 1.5)), 24.0 * scale_e, (0.86, 0.93, 1.0), radius * 3.0),
+        ("QARim", Vector((0.3, 2.5, 1.8)), 34.0 * scale_e, (1.0, 0.90, 0.76), radius * 2.4),
+    ]:
+        ldata = bpy.data.lights.new(lname, type="AREA")
+        ldata.shape = "DISK"
+        ldata.energy = energy
+        ldata.color = color
+        ldata.size = lsize
+        lobj = bpy.data.objects.new(lname, ldata)
+        bpy.context.collection.objects.link(lobj)
+        lobj.location = center + offset * radius
+        lobj.rotation_euler = (center - lobj.location).to_track_quat("-Z", "Y").to_euler()
+        lights.append(lobj)
+
+    cam_data = bpy.data.cameras.new("QACam")
+    cam_obj = bpy.data.objects.new("QACam", cam_data)
+    bpy.context.collection.objects.link(cam_obj)
+    scene.camera = cam_obj
+
+    return {"floor": floor_obj, "lights": lights, "camera": cam_obj, "cam_data": cam_data}
+
+
+def render_tile(cam_obj, cam_data, cam_pos: Vector, target: Vector, lens: float, size: int, tmp_path: str) -> np.ndarray:
+    scene = bpy.context.scene
+    scene.render.resolution_x = size
+    scene.render.resolution_y = size
+    cam_obj.location = cam_pos
+    cam_obj.rotation_euler = (target - cam_pos).to_track_quat("-Z", "Y").to_euler()
+    cam_data.lens = lens
+    scene.render.filepath = tmp_path
+    bpy.ops.render.render(write_still=True)
+
+    img = bpy.data.images.load(tmp_path)
+    img.colorspace_settings.name = "Non-Color"
+    buf = np.empty(size * size * 4, dtype=np.float32)
+    img.pixels.foreach_get(buf)
+    bpy.data.images.remove(img)
+    # Flip vertically so row 0 is TOP of image for intuitive drawing
+    return buf.reshape((size, size, 4))[::-1].copy()
+
+
+def draw_label_badge(tile: np.ndarray, text: str, bg_rgb=(0.10, 0.12, 0.15), fg_rgb=(0.96, 0.97, 0.98)):
+    """Draws a crisp top-left label pill onto a top-down float32 RGBA tile."""
+    label = text.upper()
+    scale = 2
+    char_w = 6 * scale
+    char_h = 7 * scale
+    pad_x = 10
+    pad_y = 6
+    box_w = min(tile.shape[1] - 12, len(label) * char_w + pad_x * 2)
+    box_h = char_h + pad_y * 2
+    y0, x0 = 8, 8
+
+    # Semi-opaque dark pill
+    alpha = 0.82
+    tile[y0 : y0 + box_h, x0 : x0 + box_w, 0] = tile[y0 : y0 + box_h, x0 : x0 + box_w, 0] * (1 - alpha) + bg_rgb[0] * alpha
+    tile[y0 : y0 + box_h, x0 : x0 + box_w, 1] = tile[y0 : y0 + box_h, x0 : x0 + box_w, 1] * (1 - alpha) + bg_rgb[1] * alpha
+    tile[y0 : y0 + box_h, x0 : x0 + box_w, 2] = tile[y0 : y0 + box_h, x0 : x0 + box_w, 2] * (1 - alpha) + bg_rgb[2] * alpha
+    tile[y0 : y0 + box_h, x0 : x0 + box_w, 3] = 1.0
+
+    cx = x0 + pad_x
+    cy = y0 + pad_y
+    for ch in label:
+        glyph = FONT_5X7.get(ch, FONT_5X7[" "])
+        if cx + 5 * scale >= tile.shape[1] - 8:
+            break
+        for r_idx, row_str in enumerate(glyph):
+            for c_idx, bit in enumerate(row_str):
+                if bit == "1":
+                    tile[
+                        cy + r_idx * scale : cy + (r_idx + 1) * scale,
+                        cx + c_idx * scale : cx + (c_idx + 1) * scale,
+                        :3,
+                    ] = fg_rgb
+        cx += char_w
+
+
+def save_contact_sheet(tiles: list, labels: list, cols: int, out_path: str, border: int = 4):
+    rows = math.ceil(len(tiles) / cols)
+    th, tw, _ = tiles[0].shape
+    out_h = rows * th + (rows + 1) * border
+    out_w = cols * tw + (cols + 1) * border
+    canvas = np.ones((out_h, out_w, 4), dtype=np.float32)
+    canvas[:, :, :3] = 0.14  # Clean dark charcoal grid divider
+
+    for idx, (tile, label) in enumerate(zip(tiles, labels, strict=True)):
+        t_copy = tile.copy()
+        draw_label_badge(t_copy, label)
+        r = idx // cols
+        c = idx % cols
+        y = border + r * (th + border)
+        x = border + c * (tw + border)
+        canvas[y : y + th, x : x + tw] = t_copy
+
+    # Flip back to Blender bottom-to-top image order and save raw Non-Color PNG (preserves exact render gamma)
+    img = bpy.data.images.new("qa_sheet_out", width=out_w, height=out_h, alpha=True)
+    img.colorspace_settings.name = "Non-Color"
+    img.pixels.foreach_set(canvas[::-1].ravel())
+    img.filepath_raw = out_path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
+def mount_socket_props_for_check(arm_obj, wearables_path: str | None, toys_path: str | None):
+    """Imports wearables & fetch ball onto upright counter-rotated sockets (mirroring DinoActor)."""
+    created_objs = []
+    if arm_obj is None:
+        return created_objs
+
+    def _import_named_node(glb_file: str, node_name: str):
+        if not glb_file or not os.path.exists(glb_file):
+            return None
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=glb_file)
+        imported = [o for o in bpy.data.objects if o not in before]
+        target = None
+        for o in imported:
+            if o.name == node_name or o.name.startswith(node_name + "."):
+                target = o
+                break
+        if target is None:
+            for o in imported:
+                bpy.data.objects.remove(o, do_unlink=True)
+            return None
+        # Keep target & its descendants, remove unrelated props
+        keep = {target}
+        stack = [target]
+        while stack:
+            cur = stack.pop()
+            for ch in cur.children:
+                keep.add(ch)
+                stack.append(ch)
+        for o in imported:
+            if o not in keep:
+                bpy.data.objects.remove(o, do_unlink=True)
+        return target, list(keep)
+
+    def _attach_to_socket(root_obj, socket_name: str, scale_mult: float = 1.0):
+        if socket_name not in arm_obj.pose.bones:
+            return
+        pb = arm_obj.pose.bones[socket_name]
+        # Place upright in world space at socket bone head (mirrors DinoActor upright counter-rotation!)
+        world_pos = arm_obj.matrix_world @ pb.head
+        root_obj.parent = None
+        root_obj.matrix_world = Matrix.Translation(world_pos) @ Matrix.Scale(scale_mult, 4)
+
+    # Slight species scale factor matching DinoActor (flyers wear smaller 0.56x hats/scarves)
+    is_flyer = any(b.name.startswith("wing_") for b in arm_obj.data.bones)
+    wearable_scale = 0.56 if is_flyer else 1.0
+
+    for glb_file, node_name, sock, sc in [
+        (wearables_path, "wearable_explorer_hat", "socket_hat", wearable_scale),
+        (wearables_path, "wearable_cozy_scarf", "socket_neck", wearable_scale),
+        (toys_path, "toy_ball", "socket_mouth", 0.9),
+    ]:
+        res = _import_named_node(glb_file, node_name)
+        if res is not None:
+            root_obj, kept = res
+            _attach_to_socket(root_obj, sock, sc)
+            created_objs.extend(kept)
+
+    bpy.context.view_layer.update()
+    return created_objs
+
+
+def generate_visual_sheets(args, mesh_objs, arm_obj, report, out_dir: str):
+    mins = Vector(report["geometry"]["bbox_min"])
+    maxs = Vector(report["geometry"]["bbox_max"])
+    center = (mins + maxs) * 0.5
+    size = maxs - mins
+    radius = max(size.length * 0.5, 0.14)
+    dist = radius * 3.15
+    tile_size = args.tile_size
+
+    stage = build_studio_stage(mins, maxs)
+    cam = stage["camera"]
+    cam_data = stage["cam_data"]
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_png = os.path.join(tmp_dir, "tile.png")
+
+        # ------------------------------------------------------------------
+        # 1. TURNAROUND SHEET (Front, Side, Back, 3/4 Beauty)
+        # ------------------------------------------------------------------
+        reset_armature_pose(arm_obj)
+        turnaround_views = [
+            ("FRONT", center + Vector((0.0, -dist, size.z * 0.05)), 72.0),
+            ("SIDE", center + Vector((dist, 0.0, size.z * 0.05)), 72.0),
+            ("BACK", center + Vector((0.0, dist, size.z * 0.05)), 72.0),
+            ("3/4 BEAUTY", center + Vector((dist * 0.62, -dist * 0.78, size.z * 0.24)), 62.0),
+        ]
+        t_tiles = [render_tile(cam, cam_data, pos, center, lens, tile_size, tmp_png) for _, pos, lens in turnaround_views]
+        t_labels = [lbl for lbl, _, _ in turnaround_views]
+        save_contact_sheet(t_tiles, t_labels, cols=2, out_path=os.path.join(out_dir, "turnaround_sheet.png"))
+
+        # ------------------------------------------------------------------
+        # 2. TOPOLOGY + UV CHECKER SHEET (1x2)
+        # ------------------------------------------------------------------
+        cam_34 = center + Vector((dist * 0.62, -dist * 0.78, size.z * 0.24))
+
+        # 2A. Clay + crisp Wireframe overlay (swap slot materials in-place so polygon material_index stays intact!)
+        orig_slot_mats = {}
+        clay_mat = bpy.data.materials.new("QAClayMat")
+        clay_mat.diffuse_color = (0.72, 0.74, 0.76, 1.0)
+        clay_mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = (0.72, 0.74, 0.76, 1.0)
+        clay_mat.node_tree.nodes.get("Principled BSDF").inputs["Roughness"].default_value = 0.62
+
+        wire_mat = bpy.data.materials.new("QAWireMat")
+        wire_mat.diffuse_color = (0.04, 0.06, 0.09, 1.0)
+        wire_mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = (0.04, 0.06, 0.09, 1.0)
+        wire_mat.node_tree.nodes.get("Principled BSDF").inputs["Roughness"].default_value = 0.9
+
+        wire_overlays = []
+        for obj in mesh_objs:
+            if len(obj.data.materials) == 0:
+                obj.data.materials.append(None)
+            orig_slot_mats[obj.name] = [m for m in obj.data.materials]
+            for idx in range(len(obj.data.materials)):
+                obj.data.materials[idx] = clay_mat
+
+            dup = obj.copy()
+            dup.data = obj.data.copy()
+            dup.data.materials.clear()
+            dup.data.materials.append(wire_mat)
+            bpy.context.collection.objects.link(dup)
+            wf = dup.modifiers.new("QAWire", type="WIREFRAME")
+            wf.thickness = max(0.00055, radius * 0.0022)
+            wf.offset = 0.25
+            wf.use_replace = True
+            wire_overlays.append(dup)
+
+        wire_tile = render_tile(cam, cam_data, cam_34, center, 62.0, tile_size, tmp_png)
+        for dup in wire_overlays:
+            bpy.data.objects.remove(dup, do_unlink=True)
+
+        # 2B. UV Checkerboard
+        uv_img = bpy.data.images.new("QAUVGrid", width=1024, height=1024)
+        uv_img.generated_type = "COLOR_GRID"
+        uv_mat = bpy.data.materials.new("QAUVMat")
+        nt = uv_mat.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        bsdf.inputs["Roughness"].default_value = 0.75
+        uv_tex = nt.nodes.new("ShaderNodeTexImage")
+        uv_tex.image = uv_img
+        nt.links.new(uv_tex.outputs["Color"], bsdf.inputs["Base Color"])
+
+        for obj in mesh_objs:
+            for idx in range(len(obj.data.materials)):
+                obj.data.materials[idx] = uv_mat
+
+        uv_tile = render_tile(cam, cam_data, cam_34, center, 62.0, tile_size, tmp_png)
+
+        # Restore original slot materials in-place (preserves 100% of multi-material face assignments!)
+        for obj in mesh_objs:
+            for idx, m in enumerate(orig_slot_mats[obj.name]):
+                obj.data.materials[idx] = m
+
+        save_contact_sheet(
+            [wire_tile, uv_tile],
+            [f"WIREFRAME ({report['budgets']['triangle_count']} TRIS)", "UV CHECKERBOARD"],
+            cols=2,
+            out_path=os.path.join(out_dir, "topology_uv_sheet.png"),
+        )
+
+        # ------------------------------------------------------------------
+        # 3. POSE STRESS & SOCKET FIT SHEET (2x2, characters only)
+        # ------------------------------------------------------------------
+        if arm_obj is not None:
+            clip_set = set(report["animations"]["clips"].keys())
+            head_target = center + Vector((0.0, -size.y * 0.16, size.z * 0.18))
+            if "head" in arm_obj.pose.bones:
+                head_target = (arm_obj.matrix_world @ arm_obj.pose.bones["head"].head).lerp(
+                    arm_obj.matrix_world @ arm_obj.pose.bones["head"].tail, 0.45
+                )
+            head_dist = radius * 1.95
+            head_cam = head_target + Vector((head_dist * 0.52, -head_dist * 0.85, head_dist * 0.14))
+
+            stress_tiles = []
+            stress_labels = []
+
+            # Panel 1: Wide Roar / Jaw Open
+            roar_clip = "trick_rawr" if "trick_rawr" in clip_set else ("yawn_stretch" if "yawn_stretch" in clip_set else None)
+            if roar_clip:
+                f0, f1 = get_clip_frame_range(arm_obj, roar_clip)
+                mid_f = round(f0 + (f1 - f0) * 0.52)
+                activate_clip_at_frame(arm_obj, roar_clip, mid_f)
+                stress_labels.append(f"JAW OPEN ({roar_clip} F{mid_f})")
+            else:
+                reset_armature_pose(arm_obj)
+                if "jaw" in arm_obj.pose.bones:
+                    arm_obj.pose.bones["jaw"].rotation_mode = "XYZ"
+                    arm_obj.pose.bones["jaw"].rotation_euler = (math.radians(34.0), 0.0, 0.0)
+                    bpy.context.view_layer.update()
+                stress_labels.append("JAW OPEN (+34X)")
+            stress_tiles.append(render_tile(cam, cam_data, head_cam, head_target, 68.0, tile_size, tmp_png))
+
+            # Panel 2: Eyes Closed
+            blink_clip = "pet_purr" if "pet_purr" in clip_set else ("sleep_loop" if "sleep_loop" in clip_set else None)
+            if blink_clip:
+                f0, f1 = get_clip_frame_range(arm_obj, blink_clip)
+                mid_f = round((f0 + f1) * 0.5)
+                activate_clip_at_frame(arm_obj, blink_clip, mid_f)
+                stress_labels.append(f"EYES CLOSED ({blink_clip} F{mid_f})")
+            else:
+                reset_armature_pose(arm_obj)
+                for ename in ("eyelid_L", "eyelid_R"):
+                    if ename in arm_obj.pose.bones:
+                        arm_obj.pose.bones[ename].rotation_mode = "XYZ"
+                        arm_obj.pose.bones[ename].rotation_euler = (math.radians(60.0), 0.0, 0.0)
+                bpy.context.view_layer.update()
+                stress_labels.append("EYES CLOSED (+60X)")
+            stress_tiles.append(render_tile(cam, cam_data, head_cam, head_target, 68.0, tile_size, tmp_png))
+
+            # Panel 3: Extreme Joint Bend / Wing Fold
+            bend_candidates = ["hand_perch", "spar_paw", "stalk_crouch", "happy_hop"]
+            bend_clip = next((c for c in bend_candidates if c in clip_set), None)
+            if bend_clip:
+                f0, f1 = get_clip_frame_range(arm_obj, bend_clip)
+                mid_f = round(f0 + (f1 - f0) * 0.35)
+                activate_clip_at_frame(arm_obj, bend_clip, mid_f)
+                stress_labels.append(f"BEND/FOLD ({bend_clip} F{mid_f})")
+            else:
+                reset_armature_pose(arm_obj)
+                stress_labels.append("REST POSE")
+            stress_tiles.append(render_tile(cam, cam_data, cam_34, center, 60.0, tile_size, tmp_png))
+
+            # Panel 4: Sockets & Wearables Fit Check
+            reset_armature_pose(arm_obj)
+            mounted = mount_socket_props_for_check(arm_obj, args.wearables, args.toys)
+            lbl4 = "SOCKETS + WEARABLES" if mounted else "REST CHECK (NO PROPS)"
+            stress_tiles.append(render_tile(cam, cam_data, cam_34, center + Vector((0, 0, size.z * 0.05)), 60.0, tile_size, tmp_png))
+            stress_labels.append(lbl4)
+            for obj in mounted:
+                if obj.name in bpy.data.objects:
+                    bpy.data.objects.remove(obj, do_unlink=True)
+
+            save_contact_sheet(stress_tiles, stress_labels, cols=2, out_path=os.path.join(out_dir, "pose_stress_sheet.png"))
+
+            # ------------------------------------------------------------------
+            # 4. ANIMATION FILMSTRIP CONTACT SHEETS
+            # ------------------------------------------------------------------
+            if args.clips:
+                target_clips = [c.strip() for c in args.clips.split(",") if c.strip()]
+            else:
+                auto_pool = ["walk", "run", "fly_flap", "idle", "trick_rawr", "spar_paw"]
+                target_clips = [c for c in auto_pool if c in clip_set][:4]
+
+            n_frames = max(2, args.filmstrip_frames)
+            strip_tile = max(256, int(tile_size * 0.72))
+            strip_cam = center + Vector((dist * 0.88, -dist * 0.56, size.z * 0.16))
+
+            for cname in target_clips:
+                if cname not in clip_set:
+                    print(f"[QA] Skipping requested clip '{cname}' (not found in .glb)")
+                    continue
+                f0, f1 = get_clip_frame_range(arm_obj, cname)
+                f_tiles = []
+                f_labels = []
+                for idx in range(n_frames):
+                    fr = f0 + (f1 - f0) * (idx / (n_frames - 1)) if f1 > f0 else f0
+                    activate_clip_at_frame(arm_obj, cname, fr)
+                    f_tiles.append(render_tile(cam, cam_data, strip_cam, center, 62.0, strip_tile, tmp_png))
+                    f_labels.append(f"{cname} F{int(round(fr)):02d}")
+                save_contact_sheet(
+                    f_tiles,
+                    f_labels,
+                    cols=n_frames,
+                    out_path=os.path.join(out_dir, f"anim_filmstrip_{cname}.png"),
+                )
+
+        reset_armature_pose(arm_obj)
+
+
+def main():
+    args = parse_args()
+    glb_path = os.path.abspath(args.glb_path)
+    if not os.path.exists(glb_path):
+        print(f"[QA] ERROR: File not found: {glb_path}", file=sys.stderr)
+        sys.exit(2)
+
+    stem = os.path.splitext(os.path.basename(glb_path))[0]
+    out_dir = os.path.abspath(args.out_dir) if args.out_dir else os.path.abspath(os.path.join("blender", "work", f"qa_{stem}"))
+    os.makedirs(out_dir, exist_ok=True)
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=glb_path)
+
+    # Filter out glTF importer helper objects (e.g. unlinked 'glTF_not_exported' bone-shape Icosphere)
+    def _is_exported_scene_mesh(obj) -> bool:
+        if obj.type != "MESH" or obj.hide_render:
+            return False
+        if not obj.users_collection:
+            return False
+        if any(col.name.startswith("glTF_not_exported") for col in obj.users_collection):
+            return False
+        return obj.name in bpy.context.view_layer.objects
+
+    mesh_objs = [o for o in bpy.context.scene.objects if _is_exported_scene_mesh(o)]
+    arm_objs = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+    arm_obj = arm_objs[0] if arm_objs else None
+
+    report = run_quantitative_audit(glb_path, mesh_objs, arm_obj)
+
+    report_path = os.path.join(out_dir, "qa_report.json")
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+
+    if not args.skip_renders:
+        generate_visual_sheets(args, mesh_objs, arm_obj, report, out_dir)
+
+    print(f"\n=== STUDIO 3D QA SUMMARY: {stem}.glb [{report['status']}] ===")
+    b = report["budgets"]
+    print(
+        f"  Tris: {b['triangle_count']}/{b['triangle_budget']} | "
+        f"Bones: {b['bone_count']}/{b['bone_budget']} | "
+        f"MaxWeights: {b['max_bone_influences_per_vertex']}/4 | "
+        f"Mats: {b['material_count']} | Morphs: {b['morph_target_count']} | "
+        f"Size: {b['file_size_mb']} MB"
+    )
+    dims = report["geometry"]["dimensions_m"]
+    print(
+        f"  Dims (WxLxH): {dims['width_x']}m x {dims['length_y']}m x {dims['height_z']}m | "
+        f"Rest min_z: {report['geometry']['rest_min_z_m']}m"
+    )
+    if report["hard_failures"]:
+        print("  HARD FAILURES:")
+        for item in report["hard_failures"]:
+            print(f"    [FAIL] {item}")
+    if report["warnings"]:
+        print("  WARNINGS:")
+        for item in report["warnings"]:
+            print(f"    [WARN] {item}")
+    print(f"  Report & Sheets written to: {out_dir}\n")
+
+    if report["status"] == "FAIL":
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

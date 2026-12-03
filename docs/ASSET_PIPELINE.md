@@ -13,7 +13,7 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | Command | Script | Output `.glb` | Size / Specs |
 | :--- | :--- | :--- | :--- |
 | `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `2.0 MB` · `17,322` tris · `27` bones · `21` clips |
-| `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `3.8 MB` · `17,432` tris · `30` bones · `26` clips |
+| `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `4.0 MB` · `18,982` tris · `30` bones · `3` morphs · `26` clips |
 | `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `16,536` tris · `29` bones · `24` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
 | `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | **9** interactive props (incl. `toy_fern` & `toy_melon`) |
@@ -77,7 +77,7 @@ root
 
 ## 5. `ptero_mini` Armature, Hero Mesh & Socket Contract (`30 Bones`)
 
-- **Shipped Photorealistic Mesh (`blender/scripts/build_ptero_mini.py`):** Voxel-remeshed body & articulated lower mandible combined with dedicated **parametric cambered quad wing membranes** (outstretched in rest pose for artifact-free skinning and UV mapping, keeping total at `17,432` tris / `3.8 MB`!). Includes `1536×1536` photorealistic weathered earth-olive & sandstone-cream BaseColor + Normal Map + Roughness (pycnofiber fur & leg scales), hand-painted branching membrane veins, sculpted terracotta-ochre cranial crest, and golden-amber raptorial eyes.
+- **Shipped Photorealistic Mesh (`blender/scripts/build_ptero_mini.py`):** High-to-low Cycles-baked wildlife sculpt (`18,982` tris, `6` materials, `4.0 MB`) combining a streamlined keeled torso, blade-like cranial crest, razor beak with recessed oral palate/nostrils, anatomical arched 4-toed talons, and **parametric cambered quad wing membranes** (outstretched in rest pose, zero degenerate tris). Includes `1280²` BaseColor with warm-umber hue-shifted Cycles raytraced AO, MikkTSpace Cycles Tangent Normal Map (with 3D object-space micro-scales & pycnofibers), packed **ORM** (`R=AO, G=Roughness, B=Metallic`), lateral-axis reptilian upper eyelid hoods, golden-amber raptorial eyes, and **3 lightweight glTF morph targets** (`wing_fold_drape`, `blink_crescent`, `brow_fierce`).
 - **Verified Bone Roll Conventions (`blender/scripts/ptero_animations.py`):**
   - `wing_upper/forearm/hand/tip_L/R` use `align_up=(0, 0, 1)` so `+rotX` = upstroke and `-rotX` = downstroke on **both** wings, while `+rotZ` (L) / `-rotZ` (R) folds wings cleanly backward.
   - `-Y`-facing `jaw` and `eyelid_L/R` use **`align_up=(0, 0, -1)`** so `+rotX` opens the mandible downward and closes the reptilian upper eyelids downward (asserted programmatically via `jaw_open_z < jaw_rest_z - 0.02` during build!).
@@ -168,14 +168,25 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
 
 ---
 
-## 8. Pre-Commit `.glb` Validation Checklist
+## 8. Pre-Commit `.glb` Validation Checklist & Studio QA Workflow
+
+For creating or upgrading any dinosaur model, prop, wearable, or animation, follow the **7-Stage Studio Pipeline** in [`.agents/skills/studio-3d-asset-workflow/SKILL.md`](../.agents/skills/studio-3d-asset-workflow/SKILL.md) and run the reusable headless Blender 5.2 QA & visual contact-sheet harness:
+
+```bash
+pnpm run assets:qa -- public/assets/models/<species_id>.glb \
+  --wearables public/assets/models/wearables.glb \
+  --toys public/assets/models/toys.glb
+```
+
+This generates `qa_report.json`, `turnaround_sheet.png`, `topology_uv_sheet.png`, `pose_stress_sheet.png`, and `anim_filmstrip_*.png` into `blender/work/qa_<species_id>/`.
 
 Before committing any updated model in `public/assets/models/`:
+- [ ] QA harness reports zero hard failures (`status: PASS` or understood `WARN`) and all generated visual sheets have been inspected.
 - [ ] Feet/talons sit flush at `Y = 0.0` (zero floating gap, zero sunken toes).
-- [ ] Real-world neutral dimensions match `SPECIES_REGISTRY` (`~0.40 m` for `rex_baby`, `~0.285 m` perched / `0.687 m` span for `ptero_mini`).
+- [ ] Real-world neutral dimensions match `SPECIES_REGISTRY` (`~0.40 m` for `rex_baby`, `~0.285 m` perched / `0.687 m` span for `ptero_mini`, `~0.34–0.36 m` for `trike_baby`).
 - [ ] Model faces `+Z` in glTF (`-Y` in Blender; `lookAt` faces player cleanly).
-- [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`; plus `wing_upper/forearm_L/R` & `foot_L/R` for flyers) and all 3 sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist.
-- [ ] All **21 required standard NLA clips** (plus **5 flight/perch clips** for flying species) are present, `jaw`/`eyelid` rotation signs verified via script assertion + mid-action EEVEE renders, and live-tested in Desktop Preview.
+- [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`; plus `wing_upper/forearm_L/R` & `foot_L/R` for flyers) and all 3 sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist, with `≤ 4` bone influences/vertex.
+- [ ] All **21 required standard NLA clips** (plus species specials) are present, `jaw`/`eyelid` rotation signs verified via script assertion + `pose_stress_sheet.png`, and live-tested in Desktop Preview.
 - [ ] Poly count `≤ 20,000` tris and bone count `≤ 32`.
 
 ---

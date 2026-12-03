@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "lint": "oxlint --deny-warnings src tests",
-    "lint:py": "ruff check blender/scripts",
+    "lint:py": "ruff check blender/scripts .agents/skills/studio-3d-asset-workflow/scripts",
     "format": "oxfmt src tests",
     "format:check": "oxfmt --check src tests",
     "test": "vitest run",
@@ -22,7 +22,8 @@
     "assets:egg": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_egg_and_nest.py",
     "assets:toys": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_toys.py",
     "assets:wearables": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_wearables.py",
-    "assets:all": "pnpm run assets:rex && pnpm run assets:ptero && pnpm run assets:trike && pnpm run assets:egg && pnpm run assets:toys && pnpm run assets:wearables"
+    "assets:all": "pnpm run assets:rex && pnpm run assets:ptero && pnpm run assets:trike && pnpm run assets:egg && pnpm run assets:toys && pnpm run assets:wearables",
+    "assets:qa": "/Applications/Blender.app/Contents/MacOS/Blender --background --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py --"
   },
   "dependencies": {
     "three": "^0.170.0"
