@@ -14,7 +14,7 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | :--- | :--- | :--- | :--- |
 | `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `3.1 MB` · `17,368` tris · `27` bones · `3` morphs · `21` clips |
 | `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `4.0 MB` · `18,982` tris · `30` bones · `3` morphs · `26` clips |
-| `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `16,536` tris · `29` bones · `24` clips |
+| `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `3.82 MB` · `16,738` tris · `29` bones · `3` morphs · `24` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
 | `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | **9** interactive props (incl. `toy_fern` & `toy_melon`) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | `135 KB` · 4 socket-mounted accessories |
@@ -102,6 +102,13 @@ root
     ├── thigh_L → shin_L → foot_L   [Talon carry midpoint for Amber Gem]
     └── thigh_R → shin_R → foot_R   [Talon carry midpoint for Amber Gem]
 ```
+
+---
+
+## 5b. `trike_baby` Armature, Hero Mesh & Socket Contract (`29 Bones`)
+
+- **Shipped Cozy Semi-Realistic Mesh (`blender/scripts/build_trike_baby.py`):** High-to-low Cycles-baked Sunset Terracotta baby calf sculpt (`16,738` tris, `6` materials, `3.82 MB`, zero degenerate/zero-area UV tris, QA **`[PASS]`**) featuring a watertight parametric curved scalloped frill dish with 11 distinct golden-ivory epoccipital rim knobs, three ridged keratin horns + tiny cheek hornlets, articulated smiling parrot beak with exploded-AO recessed coral oral cavity & grooved tongue, and 12 embedded hoof nails. Includes `1280²` Sunset Terracotta pebbled BaseColor (direct sRGB 8-bit buffer with pixel-aligned 3D Voronoi pebble-crevice shading + warm burnt-sienna hue-shifted Cycles raytraced AO), `768²` 3D object-space Voronoi pebbled MikkTSpace Tangent Normal Map, `512²` packed **ORM** (`R=AO, G=Roughness, B=Metallic`), `512²` warm golden-amber eyes (`Roughness ≈ 0.14`), strictly concentric eye-aligned upper eyelid hoods (`1.947 mm` clearance, `0` clip verts, `100.0%` upper-hemisphere coverage, `1.006×` lid-to-skin luminance parity), and **3 lightweight glTF morph targets** (`happy_smile`, `blink_crescent`, `brow_fierce`) synchronized with all 24 NLA clips.
+- **Verified Bone Rotation Signs & Grounding (`blender/scripts/trike_animations.py`):** Horizontal `-Y`-facing axial chain (`hips`..`head`), `jaw`, and eye-aligned `eyelid_L/R` use `align_up=(0, 0, -1)` so `+rotX` bows head, opens jaw, and closes eyelids downward; world-space `hips.location` offsets are transformed into bone-local space via `pb.bone.matrix_local.to_3x3().inverted()`, eliminating all floor dips across `walk`, `run`, `stalk_crouch`, `happy_dance`, and `spar_paw`. Extra species clips (`+3` → `24` total): `spar_paw`, `spar_boop`, and `frill_groom`.
 
 ---
 
