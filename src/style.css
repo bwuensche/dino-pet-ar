@@ -1989,6 +1989,47 @@ canvas {
   opacity: 0.6;
 }
 
+.hud-btn-photo {
+  background: linear-gradient(135deg, #ffe380, #f5a623) !important;
+  border-color: #d98212 !important;
+  color: #362100 !important;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(245, 166, 35, 0.42);
+}
+
+.tab-photo-pill {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  pointer-events: auto;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 2px solid #fff3c4;
+  background: linear-gradient(135deg, #ffe27a, #f5a623);
+  color: #352000;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(245, 166, 35, 0.45);
+  cursor: pointer;
+}
+
+.photo-flash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  pointer-events: none;
+  background: #ffffff;
+  opacity: 0;
+  transition: opacity 0.28s ease-out;
+}
+
+.photo-flash-overlay.flash {
+  opacity: 0.85;
+  transition: none;
+}
+
 /* =====================================================================
    Kid Profiles Switcher, Profile Modal & Dino Nickname Editor (Entry)
    ===================================================================== */

@@ -13,6 +13,9 @@ export interface TabletArHudCallbacks {
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
   onTogglePlaydate: () => Promise<boolean>;
   onTriggerPartyChorus: () => void;
+  onPicnicScatter: () => void;
+  onGatherPose: () => void;
+  onCapturePhoto: () => void;
   onSelectTool: (tool: DesktopTool) => void;
   onTriggerTrick: (trickId: TrickId) => void;
   onToggleWearable: (wearableId: WearableId) => void;
@@ -106,7 +109,11 @@ export class TabletArHud {
   private readonly scanBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly playdateBtn: HTMLButtonElement;
+  private readonly playdateRow: HTMLDivElement;
   private readonly partyBtn: HTMLButtonElement;
+  private readonly picnicBtn: HTMLButtonElement;
+  private readonly gatherBtn: HTMLButtonElement;
+  private readonly photoPillBtn: HTMLButtonElement;
   private readonly bondBadge: HTMLSpanElement;
   private readonly bondBadgeLabel: HTMLSpanElement;
   private readonly bondBarFill: HTMLDivElement;
@@ -131,6 +138,7 @@ export class TabletArHud {
   private lastHintText = '';
   private lastUnlocksKey = '';
   private lastPlaydateKey = '';
+  private lastPhotoPillVisible = false;
 
   constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: TabletArHudCallbacks) {
     this.activeSpeciesId = initialSpeciesId;
@@ -193,6 +201,7 @@ export class TabletArHud {
       </div>
 
       <div class="tab-bond-toast hidden" id="tab-bond-toast"></div>
+      <button type="button" class="tab-photo-pill hidden" id="tab-photo-pill">📷 Save Group Photo!</button>
 
       <div class="tab-place-banner hidden" id="tab-place-banner">
         <span>🎯 Aim at a flat floor spot, then tap the floor or here:</span>
@@ -201,6 +210,15 @@ export class TabletArHud {
 
       <div class="tab-bottom-area">
         <div class="tab-fun-drawer hidden" id="tab-fun-drawer">
+          <div class="tab-drawer-section hidden" id="tab-playdate-row">
+            <div class="tab-drawer-title">🐾 Playdate Party</div>
+            <div class="tab-drawer-grid">
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-picnic"><span>🧺</span><span>Picnic Snacks</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-gather"><span>📸</span><span>Gather Pose</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-party"><span>🎉</span><span>Party Dance</span></button>
+            </div>
+          </div>
+
           <div class="tab-drawer-section hidden" id="tab-aerial-row">
             <div class="tab-drawer-title">🦅 Sky &amp; Flight</div>
             <div class="tab-drawer-grid">
@@ -225,7 +243,6 @@ export class TabletArHud {
           <div class="tab-drawer-section">
             <div class="tab-drawer-title">🎭 Tricks &amp; Play</div>
             <div class="tab-drawer-grid">
-              <button type="button" class="tab-chip-btn tab-chip-flight hidden" id="tab-act-party"><span>🎉</span><span>Party Dance</span></button>
               <button type="button" class="tab-chip-btn" id="tab-act-hop"><span>🦘</span><span>Happy Hop</span></button>
               <button type="button" class="tab-chip-btn" id="tab-act-nap"><span>😴</span><span>Cozy Nap</span></button>
               ${tricksHtml}
@@ -271,7 +288,11 @@ export class TabletArHud {
     this.moveNestBtn = this.hudRoot.querySelector('#tab-move-nest') as HTMLButtonElement;
     this.perchBtn = this.hudRoot.querySelector('#tab-act-perch') as HTMLButtonElement;
     this.playdateBtn = this.hudRoot.querySelector('#tab-playdate-btn') as HTMLButtonElement;
+    this.playdateRow = this.hudRoot.querySelector('#tab-playdate-row') as HTMLDivElement;
     this.partyBtn = this.hudRoot.querySelector('#tab-act-party') as HTMLButtonElement;
+    this.picnicBtn = this.hudRoot.querySelector('#tab-act-picnic') as HTMLButtonElement;
+    this.gatherBtn = this.hudRoot.querySelector('#tab-act-gather') as HTMLButtonElement;
+    this.photoPillBtn = this.hudRoot.querySelector('#tab-photo-pill') as HTMLButtonElement;
     this.scanBtn = this.hudRoot.querySelector('#tab-act-scan') as HTMLButtonElement;
     this.resetBtn = this.hudRoot.querySelector('#tab-act-reset') as HTMLButtonElement;
     this.bondBadge = this.hudRoot.querySelector('#tab-bond-badge') as HTMLSpanElement;
@@ -356,6 +377,20 @@ export class TabletArHud {
     this.partyBtn.addEventListener('click', () => {
       callbacks.onTriggerPartyChorus();
       this.setDrawerOpen(false);
+    });
+
+    this.picnicBtn.addEventListener('click', () => {
+      callbacks.onPicnicScatter();
+      this.setDrawerOpen(false);
+    });
+
+    this.gatherBtn.addEventListener('click', () => {
+      callbacks.onGatherPose();
+      this.setDrawerOpen(false);
+    });
+
+    this.photoPillBtn.addEventListener('click', () => {
+      callbacks.onCapturePhoto();
     });
 
     this.dockToggleBtn.addEventListener('click', () => {
@@ -557,7 +592,14 @@ export class TabletArHud {
     this.lastPlaydateKey = key;
     this.playdateBtn.classList.toggle('active', active);
     this.playdateBtn.classList.toggle('locked', hatchedCount < 2);
-    this.partyBtn.classList.toggle('hidden', !active);
+    this.playdateRow.classList.toggle('hidden', !active);
+    if (!active) this.setGatherPhotoReady(false);
+  }
+
+  public setGatherPhotoReady(visible: boolean): void {
+    if (this.lastPhotoPillVisible === visible) return;
+    this.lastPhotoPillVisible = visible;
+    this.photoPillBtn.classList.toggle('hidden', !visible);
   }
 
   /**

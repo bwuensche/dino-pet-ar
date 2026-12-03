@@ -1096,4 +1096,59 @@ export class AudioEngine {
       osc.stop(t + 0.24);
     });
   }
+
+  /** Bright ascending pop-marimba cascade when tossing a Playdate Picnic Snack Scatter! */
+  public playPicnicScatter(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.06, t + 0.09);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+  }
+
+  /** Crisp playful camera shutter click + happy sparkle chime for Playdate Group Photo! */
+  public playPhotoShutter(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      for (let i = 0; i < 2; i++) {
+        const t = now + i * 0.055;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.setValueAtTime(2200 + i * 600, t);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.22, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+        src.connect(filter).connect(g).connect(this.ctx.destination);
+        src.start(t);
+        src.stop(t + 0.048);
+      }
+    }
+    const chime = this.ctx.createOscillator();
+    const cg = this.ctx.createGain();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(1046.5, now + 0.09);
+    chime.frequency.exponentialRampToValueAtTime(1318.5, now + 0.24);
+    cg.gain.setValueAtTime(0.001, now + 0.09);
+    cg.gain.linearRampToValueAtTime(0.09, now + 0.11);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    chime.connect(cg).connect(this.ctx.destination);
+    chime.start(now + 0.09);
+    chime.stop(now + 0.32);
+  }
 }

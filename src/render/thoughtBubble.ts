@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ThoughtBubbleKind } from '../core/petState.ts';
 
-const ATLAS_COLS = 5;
+const ATLAS_COLS = 6;
 const ATLAS_ROWS = 2;
 const CELL_SIZE = 128;
 
@@ -16,6 +16,8 @@ const KIND_INDEX: Record<ThoughtBubbleKind, number> = {
   sleep_moon: 7,
   curious_sparkle: 8,
   buddy_hi: 9,
+  buddy_spar: 10,
+  buddy_party: 11,
 };
 
 let sharedAtlasTexture: THREE.CanvasTexture | null = null;
@@ -263,6 +265,53 @@ function drawIcon(ctx: CanvasRenderingContext2D, kind: ThoughtBubbleKind, cx: nu
       };
       drawPaw(-11, 4, '#3ab5a7', -0.22);
       drawPaw(12, -4, '#d96b43', 0.22);
+      break;
+    }
+    case 'buddy_spar': {
+      // Playful golden boop burst / friendly play-spar star!
+      ctx.fillStyle = '#ff9f43';
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const r = i % 2 === 0 ? 27 : 13;
+        const a = (i * Math.PI) / 6 - Math.PI / 2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffe66d';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? 15 : 7;
+        const a = (i * Math.PI) / 4;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'buddy_party': {
+      // Cheerful sparkle-heart / Playdate Picnic & Group Pose icon!
+      ctx.fillStyle = '#ff6b8b';
+      ctx.beginPath();
+      ctx.moveTo(0, 18);
+      ctx.bezierCurveTo(-24, 4, -24, -18, -10, -18);
+      ctx.bezierCurveTo(-2, -18, 0, -9, 0, -9);
+      ctx.bezierCurveTo(0, -9, 2, -18, 10, -18);
+      ctx.bezierCurveTo(24, -18, 24, 4, 0, 18);
+      ctx.fill();
+      // Golden celebration star sparkles around heart
+      ctx.fillStyle = '#ffd447';
+      for (const [sx, sy, sr] of [
+        [-20, -16, 5],
+        [20, -15, 5],
+        [0, -25, 4],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
       break;
     }
   }

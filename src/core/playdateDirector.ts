@@ -1,5 +1,6 @@
-import type { PetBrain } from './petBrain.ts';
-import type { RoomPlayArea } from './roomGraph.ts';
+import type { PetBrain, TreatType } from './petBrain.ts';
+import type { TrickId } from './petState.ts';
+import { clampToPlayArea, type RoomPlayArea } from './roomGraph.ts';
 import type { PetRosterSave } from './saveStore.ts';
 import { ALL_SPECIES_IDS, type SpeciesId } from './species.ts';
 
@@ -8,8 +9,29 @@ export interface PlaydateMember {
   brain: PetBrain;
 }
 
+export interface GroupPoseSlot {
+  speciesId: SpeciesId;
+  x: number;
+  y: number;
+  z: number;
+  faceX: number;
+  faceZ: number;
+}
+
 export interface PlaydateEvent {
-  type: 'buddy_greet' | 'buddy_tag' | 'chorus_started';
+  type:
+    | 'buddy_greet'
+    | 'buddy_tag'
+    | 'buddy_spar'
+    | 'buddy_flyby'
+    | 'buddy_cheer'
+    | 'buddy_parade'
+    | 'buddy_yawn'
+    | 'buddy_sneeze_startle'
+    | 'buddy_highfive'
+    | 'gather_pose_started'
+    | 'gather_pose_wave'
+    | 'chorus_started';
   a: SpeciesId;
   b?: SpeciesId;
   count?: number;
@@ -50,6 +72,13 @@ export function getActiveCompanionIds(roster: PetRosterSave): SpeciesId[] {
   return hatched;
 }
 
+/** Returns each species' favorite treat for Playdate Picnic Snack Scatter! */
+export function getFavoriteTreatForSpecies(speciesId: SpeciesId): TreatType {
+  if (speciesId === 'ptero_mini') return 'fish';
+  if (speciesId === 'trike_baby') return 'fern';
+  return 'berry';
+}
+
 /**
  * Computes neat cuddle-pile radial offsets around the shared Cozy Floor Nest so
  * 2 or 3 sleeping dinos curl up beside each other without overlapping.
@@ -67,14 +96,79 @@ export function computeCuddleNapOffset(index: number, total: number): { x: numbe
 }
 
 /**
+ * Computes a tiered photo semicircle in front of the player camera/headset for Gather & Group Pose:
+ * - Ground dinos (`rex_baby`, `trike_baby`) line up cleanly in front left/right (`±0.34m`).
+ * - Flying dino (`ptero_mini`) hovers centered slightly behind (`+0.24m`) at `floorY + 0.62m`.
+ */
+export function computeGroupPoseSlots(
+  members: readonly PlaydateMember[],
+  playerX: number,
+  playerZ: number,
+  forwardX: number,
+  forwardZ: number,
+  area: RoomPlayArea,
+): GroupPoseSlot[] {
+  const flen = Math.hypot(forwardX, forwardZ);
+  const fx = flen > 1e-4 ? forwardX / flen : 0;
+  const fz = flen > 1e-4 ? forwardZ / flen : -1;
+  // Lateral right vector perpendicular to forward on XZ plane
+  const rx = -fz;
+  const rz = fx;
+
+  const anchor = clampToPlayArea(area, playerX + fx * 1.32, playerZ + fz * 1.32);
+  const groundMembers = members.filter((m) => !m.brain.isFlyingSpecies() && m.brain.isHatchedAndReady());
+  const flyMembers = members.filter((m) => m.brain.isFlyingSpecies() && m.brain.isHatchedAndReady());
+
+  const slots: GroupPoseSlot[] = [];
+  const groundCount = groundMembers.length;
+  for (let i = 0; i < groundCount; i++) {
+    const lateral = groundCount === 1 ? 0 : (i - (groundCount - 1) * 0.5) * 0.66;
+    const rawX = anchor.x + rx * lateral;
+    const rawZ = anchor.z + rz * lateral;
+    const clamped = clampToPlayArea(area, rawX, rawZ);
+    slots.push({
+      speciesId: groundMembers[i].speciesId,
+      x: clamped.x,
+      y: area.floorY,
+      z: clamped.z,
+      faceX: playerX,
+      faceZ: playerZ,
+    });
+  }
+
+  for (let i = 0; i < flyMembers.length; i++) {
+    const lateral = flyMembers.length === 1 ? 0 : (i - (flyMembers.length - 1) * 0.5) * 0.6;
+    const rawX = anchor.x + fx * 0.24 + rx * lateral;
+    const rawZ = anchor.z + fz * 0.24 + rz * lateral;
+    const clamped = clampToPlayArea(area, rawX, rawZ);
+    slots.push({
+      speciesId: flyMembers[i].speciesId,
+      x: clamped.x,
+      y: area.floorY + 0.62,
+      z: clamped.z,
+      faceX: playerX,
+      faceZ: playerZ,
+    });
+  }
+
+  return slots;
+}
+
+/**
  * Pure-TypeScript Multi-Dino Playdate Coordinator (zero Three.js / WebXR imports).
- * Orchestrates dino-to-dino personal space separation, toy arbitration, friendly greetings,
- * playful zoomie tag, cuddle-pile nest offsets, and 3-part synchronized chorus dances!
+ * Orchestrates:
+ * - Soft personal-space separation & shared toy arbitration
+ * - Pillar 1: Species-Specific Trio Chemistry (T-Rex ↔ Trike Play-Spar, Ptero Low Flyby & Shadow Chase, Melon Bowling Cheer Squad)
+ * - Pillar 2: Contagious Moments (Follow-the-Leader Parade, Contagious Yawn → Cuddle-Pile Nap, Spicy Pepper Sneeze Chain, Copycat Tricks & Buddy High-Five)
+ * - Pillar 3: Playdate-Only Tools (Picnic Snack Scatter matching & Gather Herd / Group Pose formation)
  */
 export class PlaydateDirector {
   private greetCooldown = 6.0;
   private tagCooldown = 10.0;
+  private pairChemistryCooldown = 8.0;
+  private yawnChainCooldown = 0;
   private ballClaimedBy: SpeciesId | null = null;
+  private gatherPoseWavePending = false;
   private readonly rng: () => number;
 
   constructor(rng: () => number = Math.random) {
@@ -151,7 +245,6 @@ export class PlaydateDirector {
       }
     }
 
-    // If only flying species are present, fall back to the lead
     if (!bestId && members.length > 0) {
       bestId = leadSpeciesId;
     }
@@ -178,8 +271,14 @@ export class PlaydateDirector {
   /**
    * When one companion eats a shared treat, any nearby buddy that was racing for the same treat
    * gracefully clears its treat target and does an adorable curious head-tilt!
+   * (Skipped for buddies pursuing a *different* Picnic treat slot!)
    */
-  public notifyTreatEaten(members: readonly PlaydateMember[], eaterId: SpeciesId): void {
+  public notifyTreatEaten(
+    members: readonly PlaydateMember[],
+    eaterId: SpeciesId,
+    hasOtherActiveTreats = false,
+  ): void {
+    if (hasOtherActiveTreats) return;
     const eater = members.find((m) => m.speciesId === eaterId);
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
@@ -196,23 +295,261 @@ export class PlaydateDirector {
   }
 
   /**
-   * Triggers a staggered multi-dino Party Dance or Group Rawr harmony across all hatched companions!
+   * Pillar 1.3 — Melon Bowling Cheer Squad: when Baby Triceratops lines up a melon shot,
+   * nearby calm ground buddies turn to watch eagerly!
    */
-  public triggerGroupChorus(
+  public notifyMelonBowlingStart(
     members: readonly PlaydateMember[],
-    trickId: 'happy_dance' | 'trick_rawr',
-    leadSpeciesId: SpeciesId,
+    bowlerId: SpeciesId,
+    targetX: number,
+    targetZ: number,
   ): number {
+    let cheering = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === bowlerId || m.brain.isFlyingSpecies()) continue;
+      if (!m.brain.isCalmForPairChemistry()) continue;
+      const d = Math.hypot(m.brain.x - targetX, m.brain.z - targetZ);
+      if (d <= 3.0) {
+        if (m.brain.startBuddyCheer(targetX, targetZ, 4.5)) {
+          cheering++;
+        }
+      }
+    }
+    return cheering;
+  }
+
+  /**
+   * Pillar 1.3 — Melon Bowling Strike Celebration: watching buddies erupt into happy hops or spins!
+   */
+  public notifyMelonStrike(members: readonly PlaydateMember[], bowlerId: SpeciesId): number {
+    let celebrated = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === bowlerId) continue;
+      if (m.brain.state === 'BUDDY_CHEER' || m.brain.isCalmForPlaydate()) {
+        if (!m.brain.isFlyingState() && this.rng() < 0.45) {
+          m.brain.triggerChorusEmote('trick_spin', celebrated * 0.14);
+        } else {
+          m.brain.awardBuddyBonus(6, true);
+        }
+        celebrated++;
+      }
+    }
+    return celebrated;
+  }
+
+  /**
+   * Pillar 2.1 — Follow-the-Leader Parade: when the Lead Dino is beckoned or led across the room,
+   * calm buddies fall into a trailing conga line (and Ptero flies escort overhead)!
+   */
+  public notifyLeaderMove(
+    members: readonly PlaydateMember[],
+    leadId: SpeciesId,
+    destX: number,
+    destZ: number,
+    area: RoomPlayArea,
+  ): number {
+    const leader = members.find((m) => m.speciesId === leadId);
+    if (!leader || members.length < 2) return 0;
+    const travelDist = Math.hypot(destX - leader.brain.x, destZ - leader.brain.z);
+    if (travelDist < 0.85) return 0;
+
+    const dirX = (destX - leader.brain.x) / travelDist;
+    const dirZ = (destZ - leader.brain.z) / travelDist;
+    let joined = 0;
+    let groundRank = 1;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === leadId) continue;
+      if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand) continue;
+      if (m.brain.isFlyingSpecies()) {
+        if (m.brain.startBuddyParade(destX, destZ, area, 4.4)) {
+          joined++;
+        }
+      } else {
+        const trailX = destX - dirX * (0.58 * groundRank);
+        const trailZ = destZ - dirZ * (0.58 * groundRank);
+        if (m.brain.startBuddyParade(trailX, trailZ, area, 4.8)) {
+          groundRank++;
+          joined++;
+        }
+      }
+    }
+    return joined;
+  }
+
+  /**
+   * Pillar 2.2 — Contagious Yawn → Synchronized Cuddle-Pile Nap!
+   * When any dino yawns or heads to the nest to sleep, nearby calm buddies catch the yawn 1.0–1.8s later
+   * and (if headingToNap) trot over to curl up in their assigned Cozy Floor Nest cuddle-pile slots!
+   */
+  public notifyContagiousYawn(
+    members: readonly PlaydateMember[],
+    yawnerId: SpeciesId,
+    headingToNap: boolean,
+  ): number {
+    if (!headingToNap && this.yawnChainCooldown > 0) return 0;
+    const yawner = members.find((m) => m.speciesId === yawnerId);
+    if (!yawner || members.length < 2) return 0;
+    if (headingToNap) {
+      this.syncNapOffsets(members);
+    }
+    let caught = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === yawnerId) continue;
+      if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand) continue;
+      const dist = Math.hypot(m.brain.x - yawner.brain.x, m.brain.z - yawner.brain.z);
+      if (dist <= 3.4) {
+        const delay = 1.0 + caught * 0.45 + this.rng() * 0.35;
+        if (m.brain.queueDelayedReaction(headingToNap ? 'yawn_nap' : 'yawn', delay)) {
+          caught++;
+        }
+      }
+    }
+    if (caught > 0) {
+      this.yawnChainCooldown = 14.0;
+    }
+    return caught;
+  }
+
+  /**
+   * Pillar 2.3 — Spicy Pepper Sneeze Chain Reaction!
+   * Nearby buddies startle with `shy_peek` -> `curious_tilt` + giggles!
+   */
+  public notifyPepperSneeze(members: readonly PlaydateMember[], sneezerId: SpeciesId): number {
+    const sneezer = members.find((m) => m.speciesId === sneezerId);
+    if (!sneezer || members.length < 2) return 0;
+    let startled = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === sneezerId) continue;
+      if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand || m.brain.isFlyingState()) continue;
+      const dist = Math.hypot(m.brain.x - sneezer.brain.x, m.brain.z - sneezer.brain.z);
+      if (dist <= 2.5) {
+        const delay = 0.14 + startled * 0.14;
+        if (
+          m.brain.queueDelayedReaction('pepper_startle', delay, {
+            targetX: sneezer.brain.x,
+            targetZ: sneezer.brain.z,
+          })
+        ) {
+          startled++;
+        }
+      }
+    }
+    return startled;
+  }
+
+  /**
+   * Pillar 2.4 — Copycat Tricks & Buddy High-Five across all 7 tricks!
+   * When `trickId === 'trick_highfive'` and two ground dinos are close (`<= 1.6m`),
+   * they turn to face each other for a joyful Buddy High-Five connect burst!
+   */
+  public triggerCopycatTricks(
+    members: readonly PlaydateMember[],
+    trickId: TrickId,
+    leadSpeciesId: SpeciesId,
+  ): { joined: number; buddyHighFive: boolean } {
+    if (trickId === 'trick_highfive' && members.length >= 2) {
+      const lead = members.find((m) => m.speciesId === leadSpeciesId);
+      if (lead && !lead.brain.isFlyingSpecies()) {
+        // Find closest calm ground buddy within 1.6m for a face-to-face Buddy High-Five!
+        let partner: PlaydateMember | null = null;
+        let bestDist = 1.65;
+        for (let i = 0; i < members.length; i++) {
+          const m = members[i];
+          if (m.speciesId === leadSpeciesId || m.brain.isFlyingSpecies()) continue;
+          if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand) continue;
+          const d = Math.hypot(m.brain.x - lead.brain.x, m.brain.z - lead.brain.z);
+          if (d < bestDist) {
+            bestDist = d;
+            partner = m;
+          }
+        }
+        if (partner) {
+          let joined = 0;
+          if (lead.brain.triggerBuddyHighFive(partner.speciesId, partner.brain.x, partner.brain.z, 0)) {
+            joined++;
+          }
+          if (partner.brain.triggerBuddyHighFive(lead.speciesId, lead.brain.x, lead.brain.z, 0.12)) {
+            joined++;
+          }
+          // Any remaining 3rd companion (e.g. Ptero) copies along happily!
+          for (let i = 0; i < members.length; i++) {
+            const m = members[i];
+            if (m.speciesId === leadSpeciesId || m.speciesId === partner.speciesId) continue;
+            if (m.brain.triggerChorusEmote(trickId, 0.28)) {
+              joined++;
+            }
+          }
+          return { joined, buddyHighFive: true };
+        }
+      }
+    }
+
     let joined = 0;
     let buddyOrder = 1;
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
-      const delay = m.speciesId === leadSpeciesId ? 0 : buddyOrder++ * 0.16;
+      const delay = m.speciesId === leadSpeciesId ? 0 : 0.22 + (buddyOrder++ - 1) * 0.16;
       if (m.brain.triggerChorusEmote(trickId, delay)) {
         joined++;
       }
     }
-    return joined;
+    return { joined, buddyHighFive: false };
+  }
+
+  /**
+   * Triggers a staggered multi-dino Party Dance or Group Rawr harmony across all hatched companions!
+   */
+  public triggerGroupChorus(
+    members: readonly PlaydateMember[],
+    trickId: TrickId,
+    leadSpeciesId: SpeciesId,
+  ): number {
+    return this.triggerCopycatTricks(members, trickId, leadSpeciesId).joined;
+  }
+
+  /**
+   * Pillar 3.2 — Gather Herd & Group Pose Mode!
+   * Calls all hatched companions into a tiered semicircle facing the player/camera.
+   */
+  public triggerGatherPose(
+    members: readonly PlaydateMember[],
+    playerX: number,
+    playerZ: number,
+    forwardX: number,
+    forwardZ: number,
+    area: RoomPlayArea,
+    holdDurationSec = 6.8,
+  ): GroupPoseSlot[] {
+    const slots = computeGroupPoseSlots(members, playerX, playerZ, forwardX, forwardZ, area);
+    let started = 0;
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      const m = members.find((mem) => mem.speciesId === s.speciesId);
+      if (m && m.brain.startBuddyGatherPose(s.x, s.y, s.z, s.faceX, s.faceZ, area, holdDurationSec)) {
+        started++;
+      }
+    }
+    this.gatherPoseWavePending = started >= 2;
+    return slots;
+  }
+
+  public isGatherPoseActive(members: readonly PlaydateMember[]): boolean {
+    for (let i = 0; i < members.length; i++) {
+      if (members[i].brain.state === 'BUDDY_GATHER_POSE') return true;
+    }
+    return false;
+  }
+
+  public isGatherPoseReady(members: readonly PlaydateMember[]): boolean {
+    for (let i = 0; i < members.length; i++) {
+      if (members[i].brain.isGatherPoseArrived()) return true;
+    }
+    return false;
   }
 
   /**
@@ -235,7 +572,11 @@ export class PlaydateDirector {
   }
 
   /**
-   * Per-frame Playdate Mode tick: soft personal-space separation + emergent buddy greetings & zoomie tag!
+   * Per-frame Playdate Mode tick:
+   * 1. Soft personal-space separation
+   * 2. Live Ptero-flyby gaze tracking & Gather Pose synchronized wave
+   * 3. Species-specific Trio Chemistry (T-Rex ↔ Trike Play-Spar & Ptero Low Flyby)
+   * 4. Friendly Nose-Boop Greetings & Playful Zoomie Tag
    */
   public step(dtRaw: number, members: readonly PlaydateMember[], area: RoomPlayArea): PlaydateEvent | null {
     if (members.length < 2) return null;
@@ -243,6 +584,12 @@ export class PlaydateDirector {
 
     if (this.greetCooldown > 0) this.greetCooldown = Math.max(0, this.greetCooldown - dt);
     if (this.tagCooldown > 0) this.tagCooldown = Math.max(0, this.tagCooldown - dt);
+    if (this.pairChemistryCooldown > 0) {
+      this.pairChemistryCooldown = Math.max(0, this.pairChemistryCooldown - dt);
+    }
+    if (this.yawnChainCooldown > 0) {
+      this.yawnChainCooldown = Math.max(0, this.yawnChainCooldown - dt);
+    }
 
     // 1. Soft personal-space separation so grounded dinos never clip meshes into each other!
     const minSep = 0.44;
@@ -267,16 +614,124 @@ export class PlaydateDirector {
       }
     }
 
-    // 2. Friendly Greeting / Nose-Boop when two calm companions pass within 0.90m
+    // 2a. Keep shadow-chasing ground dinos looking up at a low-swooping Mini Pterodactyl!
+    const ptero = members.find((m) => m.speciesId === 'ptero_mini');
+    if (ptero && ptero.brain.state === 'BUDDY_FLYBY') {
+      for (let i = 0; i < members.length; i++) {
+        const m = members[i];
+        if (!m.brain.isFlyingSpecies() && m.brain.state === 'BUDDY_PLAY') {
+          m.brain.updateBuddyLookTarget(ptero.brain.x, ptero.brain.y, ptero.brain.z);
+        }
+      }
+    }
+
+    // 2b. Synchronized wave when all Gather Pose members have reached their photo spots!
+    if (this.gatherPoseWavePending) {
+      let posingCount = 0;
+      let arrivedCount = 0;
+      for (let i = 0; i < members.length; i++) {
+        if (members[i].brain.state === 'BUDDY_GATHER_POSE') {
+          posingCount++;
+          if (members[i].brain.isGatherPoseArrived()) arrivedCount++;
+        }
+      }
+      if (posingCount === 0) {
+        this.gatherPoseWavePending = false;
+      } else if (arrivedCount === posingCount) {
+        this.gatherPoseWavePending = false;
+        let idx = 0;
+        for (let i = 0; i < members.length; i++) {
+          if (members[i].brain.isGatherPoseArrived()) {
+            members[i].brain.triggerGatherPoseWave(
+              idx % 2 === 0 ? 'happy_dance' : 'curious_tilt',
+              idx * 0.14,
+            );
+            idx++;
+          }
+        }
+        return { type: 'gather_pose_wave', a: members[0].speciesId, count: arrivedCount };
+      }
+    }
+
+    // 3. Pillar 1 — Species-Specific Trio Chemistry (alternates cleanly between T-Rex↔Trike Play-Spar and Ptero Low Flyby!)
+    if (this.pairChemistryCooldown <= 0) {
+      const rex = members.find((m) => m.speciesId === 'rex_baby');
+      const trike = members.find((m) => m.speciesId === 'trike_baby');
+
+      // 3a. T-Rex ↔ Triceratops Friendly Play-Spar Duel!
+      if (
+        rex &&
+        trike &&
+        rex.brain.isCalmForPairChemistry() &&
+        trike.brain.isCalmForPairChemistry() &&
+        rex.brain.currentSurfaceId === null &&
+        trike.brain.currentSurfaceId === null
+      ) {
+        const d = Math.hypot(rex.brain.x - trike.brain.x, rex.brain.z - trike.brain.z);
+        if (d >= 0.58 && d <= 1.58 && this.rng() < 0.65) {
+          const okR = rex.brain.startBuddySpar('trike_baby', trike.brain.x, trike.brain.z, area);
+          const okT = trike.brain.startBuddySpar('rex_baby', rex.brain.x, rex.brain.z, area);
+          if (okR && okT) {
+            this.pairChemistryCooldown = 22.0 + this.rng() * 10.0;
+            this.greetCooldown = Math.max(this.greetCooldown, 10.0);
+            return { type: 'buddy_spar', a: 'rex_baby', b: 'trike_baby' };
+          }
+        }
+      }
+
+      // 3b. Mini Pterodactyl Low Flyby & "Chase My Shadow"!
+      if (
+        ptero &&
+        !ptero.brain.perchedOnHand &&
+        (ptero.brain.state === 'FLY_PATROL' || ptero.brain.isCalmForPairChemistry())
+      ) {
+        for (let i = 0; i < members.length; i++) {
+          const ground = members[i];
+          if (ground.brain.isFlyingSpecies() || !ground.brain.isCalmForPairChemistry()) continue;
+          if (ground.brain.currentSurfaceId !== null) continue;
+          const dx = ground.brain.x - ptero.brain.x;
+          const dz = ground.brain.z - ptero.brain.z;
+          const d = Math.hypot(dx, dz);
+          if (d >= 0.45 && d <= 2.65) {
+            const nx = d > 1e-4 ? dx / d : 1;
+            const nz = d > 1e-4 ? dz / d : 0;
+            const exit = clampToPlayArea(area, ground.brain.x + nx * 1.35, ground.brain.z + nz * 1.35);
+            const okP = ptero.brain.startBuddyFlyby(
+              ground.speciesId,
+              ground.brain.x,
+              ground.brain.z,
+              exit.x,
+              exit.z,
+              area,
+            );
+            const okG = ground.brain.startBuddyShadowChase(
+              'ptero_mini',
+              exit.x,
+              exit.z,
+              area.floorY + 0.78,
+              area,
+              3.2,
+            );
+            if (okP && okG) {
+              this.pairChemistryCooldown = 20.0 + this.rng() * 10.0;
+              this.tagCooldown = Math.max(this.tagCooldown, 10.0);
+              return { type: 'buddy_flyby', a: 'ptero_mini', b: ground.speciesId };
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Friendly Greeting / Nose-Boop when two calm companions pass within 0.92m
     if (this.greetCooldown <= 0) {
       for (let i = 0; i < members.length; i++) {
         const a = members[i];
-        if (!a.brain.isCalmForPlaydate() || a.brain.isFlyingState() || a.brain.perchedOnHand) {
+        if (!a.brain.isCalmForPairChemistry() || a.brain.isFlyingState() || a.brain.perchedOnHand) {
           continue;
         }
         for (let j = i + 1; j < members.length; j++) {
           const b = members[j];
-          if (!b.brain.isCalmForPlaydate() || b.brain.isFlyingState() || b.brain.perchedOnHand) {
+          if (!b.brain.isCalmForPairChemistry() || b.brain.isFlyingState() || b.brain.perchedOnHand) {
             continue;
           }
           if (Math.abs(a.brain.y - b.brain.y) > 0.28) continue;
@@ -293,7 +748,7 @@ export class PlaydateDirector {
       }
     }
 
-    // 3. Playful Zoomie Tag: when one ground dino runs happily, a calm ground buddy trots along!
+    // 5. Playful Zoomie Tag: when one ground dino runs happily, a calm ground buddy trots along!
     if (this.tagCooldown <= 0) {
       for (let i = 0; i < members.length; i++) {
         const runner = members[i];
@@ -308,7 +763,7 @@ export class PlaydateDirector {
         for (let j = 0; j < members.length; j++) {
           if (i === j) continue;
           const buddy = members[j];
-          if (buddy.brain.isFlyingSpecies() || !buddy.brain.isCalmForPlaydate()) continue;
+          if (buddy.brain.isFlyingSpecies() || !buddy.brain.isCalmForPairChemistry()) continue;
           const dist = Math.hypot(runner.brain.x - buddy.brain.x, runner.brain.z - buddy.brain.z);
           if (dist >= 0.55 && dist <= 1.85) {
             if (buddy.brain.startBuddyPlay(runner.brain.x, runner.brain.z, area, 2.6)) {

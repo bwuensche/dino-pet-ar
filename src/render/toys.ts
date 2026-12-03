@@ -11,6 +11,8 @@ import type {
   TreatType,
 } from '../core/petBrain.ts';
 import { clampToPlayArea, isPointInBlockedGrid, type RoomPlayArea } from '../core/roomGraph.ts';
+import type { SpeciesId } from '../core/species.ts';
+import { getFavoriteTreatForSpecies } from '../core/playdateDirector.ts';
 
 export type ToyIconKind =
   | 'berry'
@@ -43,7 +45,23 @@ const THERMAL_RING_COUNT = 5;
 const MAX_SKY_HOOPS = 3;
 const SKY_HOOP_RADIUS = 0.34;
 const MAX_BOWLING_BLOCKS = 3;
+const MAX_ACTIVE_TREATS = 3;
 const MELON_RADIUS = 0.062;
+
+interface TreatSlot {
+  id: number;
+  active: boolean;
+  held: boolean;
+  airborne: boolean;
+  type: TreatType;
+  preferredSpeciesId: SpeciesId | null;
+  preferredTimer: number;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  fishTrailTimer: number;
+  group: THREE.Group;
+  meshes: Map<TreatType, THREE.Object3D>;
+}
 
 interface BowlingBlockSlot {
   active: boolean;
@@ -79,16 +97,9 @@ export class ToyManager {
   private readonly scene: THREE.Scene;
   private readonly prototypes = new Map<ToyIconKind, THREE.Object3D>();
 
-  // Active treat instance
-  private treatGroup = new THREE.Group();
-  private treatMeshes = new Map<TreatType, THREE.Object3D>();
-  private treatActive = false;
-  private treatHeld = false;
-  private treatAirborne = false;
-  private treatType: TreatType = 'berry';
-  private treatPos = new THREE.Vector3();
-  private treatVel = new THREE.Vector3();
-  private fishTrailTimer = 0;
+  // Active treats pool (zero-GC 3-slot pool: slot 0 backs single treats, slots 0..2 power Playdate Picnic Scatter!)
+  private readonly treatSlots: TreatSlot[] = [];
+  private nextTreatId = 1;
 
   // Active rising Thermal Updraft column (for Mini Pterodactyl thermal soaring!)
   private thermalGroup = new THREE.Group();
@@ -166,8 +177,26 @@ export class ToyManager {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
-    this.treatGroup.visible = false;
-    this.scene.add(this.treatGroup);
+    for (let i = 0; i < MAX_ACTIVE_TREATS; i++) {
+      const group = new THREE.Group();
+      group.name = `treat_slot_${i}`;
+      group.visible = false;
+      this.scene.add(group);
+      this.treatSlots.push({
+        id: 0,
+        active: false,
+        held: false,
+        airborne: false,
+        type: 'berry',
+        preferredSpeciesId: null,
+        preferredTimer: 0,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        fishTrailTimer: 0,
+        group,
+        meshes: new Map<TreatType, THREE.Object3D>(),
+      });
+    }
 
     this.fireflyLight = new THREE.PointLight(0xffe478, 0.9, 1.4, 2);
     this.fireflyLight.visible = false;
@@ -276,30 +305,33 @@ export class ToyManager {
       }
     }
 
-    for (const t of ['berry', 'biscuit', 'pepper', 'fish', 'fern'] as TreatType[]) {
-      const proto = this.prototypes.get(t);
-      if (proto) {
-        const clone = proto.clone(true);
-        clone.visible = false;
-        this.treatMeshes.set(t, clone);
-        this.treatGroup.add(clone);
-      } else if (t === 'fish') {
-        const fallbackFish = new THREE.Mesh(
-          new THREE.SphereGeometry(0.036, 12, 8),
-          new THREE.MeshStandardMaterial({ color: 0xa6d8ee, metalness: 0.7, roughness: 0.2 }),
-        );
-        fallbackFish.scale.set(0.55, 0.72, 1.55);
-        fallbackFish.visible = false;
-        this.treatMeshes.set('fish', fallbackFish);
-        this.treatGroup.add(fallbackFish);
-      } else if (t === 'fern') {
-        const fallbackFern = new THREE.Mesh(
-          new THREE.ConeGeometry(0.032, 0.085, 8),
-          new THREE.MeshStandardMaterial({ color: 0x45b85a, roughness: 0.45 }),
-        );
-        fallbackFern.visible = false;
-        this.treatMeshes.set('fern', fallbackFern);
-        this.treatGroup.add(fallbackFern);
+    for (let s = 0; s < this.treatSlots.length; s++) {
+      const slot = this.treatSlots[s];
+      for (const t of ['berry', 'biscuit', 'pepper', 'fish', 'fern'] as TreatType[]) {
+        const proto = this.prototypes.get(t);
+        if (proto) {
+          const clone = proto.clone(true);
+          clone.visible = false;
+          slot.meshes.set(t, clone);
+          slot.group.add(clone);
+        } else if (t === 'fish') {
+          const fallbackFish = new THREE.Mesh(
+            new THREE.SphereGeometry(0.036, 12, 8),
+            new THREE.MeshStandardMaterial({ color: 0xa6d8ee, metalness: 0.7, roughness: 0.2 }),
+          );
+          fallbackFish.scale.set(0.55, 0.72, 1.55);
+          fallbackFish.visible = false;
+          slot.meshes.set('fish', fallbackFish);
+          slot.group.add(fallbackFish);
+        } else if (t === 'fern') {
+          const fallbackFern = new THREE.Mesh(
+            new THREE.ConeGeometry(0.032, 0.085, 8),
+            new THREE.MeshStandardMaterial({ color: 0x45b85a, roughness: 0.45 }),
+          );
+          fallbackFern.visible = false;
+          slot.meshes.set('fern', fallbackFern);
+          slot.group.add(fallbackFern);
+        }
       }
     }
 
@@ -360,57 +392,83 @@ export class ToyManager {
     );
   }
 
-  // ---- Treats (Berry, Dino-Biscuit, Spicy Volcano Pepper, Silvery Prehistoric Fish) ----
-  public holdTreat(type: TreatType, worldPos: THREE.Vector3, dt = 0): void {
-    const wasActiveAndSame = this.treatActive && this.treatType === type;
-    this.treatType = type;
-    this.treatActive = true;
-    this.treatHeld = true;
-    this.treatAirborne = false;
-    if (wasActiveAndSame && dt > 0 && this.treatPos.distanceTo(worldPos) > 0.025) {
-      this.treatPos.lerp(worldPos, 1 - Math.exp(-dt * 24));
-    } else {
-      this.treatPos.copy(worldPos);
+  // ---- Treats (Zero-GC 3-Slot Pool: Single Treats + Playdate Picnic Snack Scatter!) ----
+  private clearExtraTreatSlots(): void {
+    for (let i = 1; i < this.treatSlots.length; i++) {
+      const s = this.treatSlots[i];
+      s.active = false;
+      s.held = false;
+      s.airborne = false;
+      s.preferredSpeciesId = null;
+      s.preferredTimer = 0;
+      s.group.visible = false;
     }
-    this.treatVel.set(0, 0, 0);
-    this.syncTreatMeshVisibility();
+  }
+
+  public holdTreat(type: TreatType, worldPos: THREE.Vector3, dt = 0): void {
+    this.clearExtraTreatSlots();
+    const slot = this.treatSlots[0];
+    const wasActiveAndSame = slot.active && slot.type === type;
+    if (!wasActiveAndSame) slot.id = this.nextTreatId++;
+    slot.type = type;
+    slot.active = true;
+    slot.held = true;
+    slot.airborne = false;
+    slot.preferredSpeciesId = null;
+    slot.preferredTimer = 0;
+    if (wasActiveAndSame && dt > 0 && slot.pos.distanceTo(worldPos) > 0.025) {
+      slot.pos.lerp(worldPos, 1 - Math.exp(-dt * 24));
+    } else {
+      slot.pos.copy(worldPos);
+    }
+    slot.vel.set(0, 0, 0);
+    this.syncTreatSlotVisibility(slot);
   }
 
   public isTreatGrabbable(): boolean {
-    return this.treatActive && !this.treatHeld;
+    const slot = this.treatSlots[0];
+    return slot.active && !slot.held;
   }
 
   public getActiveTreatType(): TreatType {
-    return this.treatType;
+    return this.treatSlots[0].type;
   }
 
   public getTreatPosition(out: THREE.Vector3): THREE.Vector3 {
-    return out.copy(this.treatPos);
+    return out.copy(this.treatSlots[0].pos);
   }
 
   public hitTestTreatPoint(worldPoint: THREE.Vector3, radius = 0.18): boolean {
-    return this.isTreatGrabbable() && worldPoint.distanceTo(this.treatPos) <= radius;
+    const slot = this.treatSlots[0];
+    return slot.active && !slot.held && worldPoint.distanceTo(slot.pos) <= radius;
   }
 
   public tossTreat(type: TreatType, origin: THREE.Vector3, velocity: THREE.Vector3): void {
-    this.treatType = type;
-    this.treatActive = true;
-    this.treatHeld = false;
-    this.treatAirborne = true;
-    this.treatPos.copy(origin);
-    this.treatVel.copy(velocity);
+    this.clearExtraTreatSlots();
+    const slot = this.treatSlots[0];
+    slot.id = this.nextTreatId++;
+    slot.type = type;
+    slot.active = true;
+    slot.held = false;
+    slot.airborne = true;
+    slot.preferredSpeciesId = null;
+    slot.preferredTimer = 0;
+    slot.pos.copy(origin);
+    slot.vel.copy(velocity);
     // Give tossed fish an extra graceful upward loft if barely moving so mid-air catches feel effortless!
-    if (type === 'fish' && this.treatVel.y < 1.55) {
-      this.treatVel.y = Math.max(1.85, this.treatVel.y + 1.1);
+    if (type === 'fish' && slot.vel.y < 1.55) {
+      slot.vel.y = Math.max(1.85, slot.vel.y + 1.1);
     }
-    if (this.treatVel.length() > MAX_INDOOR_THROW_SPEED) {
-      this.treatVel.setLength(MAX_INDOOR_THROW_SPEED);
+    if (slot.vel.length() > MAX_INDOOR_THROW_SPEED) {
+      slot.vel.setLength(MAX_INDOOR_THROW_SPEED);
     }
-    this.syncTreatMeshVisibility();
+    this.syncTreatSlotVisibility(slot);
   }
 
   /** Launches a shimmering fish in a high, floaty ~1.35s arc across the room for Mini Pterodactyl mid-air catch! */
   public launchFishArc(origin: THREE.Vector3, target: THREE.Vector3): void {
+    this.clearExtraTreatSlots();
+    const slot = this.treatSlots[0];
     const flightTime = 1.35;
     const vx = Math.max(-2.2, Math.min(2.2, (target.x - origin.x) / flightTime));
     const vz = Math.max(-2.2, Math.min(2.2, (target.z - origin.z) / flightTime));
@@ -418,58 +476,187 @@ export class ToyManager {
       2.35,
       (target.y - origin.y - 0.5 * FISH_GRAVITY * flightTime * flightTime) / flightTime,
     );
-    this.treatType = 'fish';
-    this.treatActive = true;
-    this.treatHeld = false;
-    this.treatAirborne = true;
-    this.treatPos.copy(origin);
-    this.treatVel.set(vx, Math.min(3.4, vy), vz);
-    this.syncTreatMeshVisibility();
+    slot.id = this.nextTreatId++;
+    slot.type = 'fish';
+    slot.active = true;
+    slot.held = false;
+    slot.airborne = true;
+    slot.preferredSpeciesId = null;
+    slot.preferredTimer = 0;
+    slot.pos.copy(origin);
+    slot.vel.set(vx, Math.min(3.4, vy), vz);
+    this.syncTreatSlotVisibility(slot);
   }
 
   public spawnTreatOnFloor(type: TreatType, targetX: number, floorY: number, targetZ: number): void {
-    // Toss in a cute short arc from slightly above the target spot so it bounces happily onto the floor
-    this.treatType = type;
-    this.treatActive = true;
-    this.treatHeld = false;
-    this.treatAirborne = type === 'fish';
-    this.treatPos.set(targetX, floorY + (type === 'fish' ? 0.95 : 0.42), targetZ);
-    this.treatVel.set(
-      (Math.random() - 0.5) * 0.35,
-      type === 'fish' ? 2.15 : 0.85,
-      (Math.random() - 0.5) * 0.35,
-    );
-    this.syncTreatMeshVisibility();
+    this.clearExtraTreatSlots();
+    const slot = this.treatSlots[0];
+    slot.id = this.nextTreatId++;
+    slot.type = type;
+    slot.active = true;
+    slot.held = false;
+    slot.airborne = type === 'fish';
+    slot.preferredSpeciesId = null;
+    slot.preferredTimer = 0;
+    slot.pos.set(targetX, floorY + (type === 'fish' ? 0.95 : 0.42), targetZ);
+    slot.vel.set((Math.random() - 0.5) * 0.35, type === 'fish' ? 2.15 : 0.85, (Math.random() - 0.5) * 0.35);
+    this.syncTreatSlotVisibility(slot);
   }
 
-  public consumeTreat(): void {
-    this.treatActive = false;
-    this.treatHeld = false;
-    this.treatAirborne = false;
-    this.treatGroup.visible = false;
-  }
+  /**
+   * Playdate Mode Picnic Snack Scatter: fans out one favorite treat per hatched species at once!
+   * - `rex_baby` -> Prehistoric Berry (left ground arc)
+   * - `ptero_mini` -> Silvery Fish (high floaty mid-air arc!)
+   * - `trike_baby` -> Crunchy Leafy Fern (right ground arc)
+   */
+  public spawnPicnicScatter(
+    origin: THREE.Vector3,
+    forwardXZ: THREE.Vector3,
+    speciesIds: readonly SpeciesId[],
+    area: RoomPlayArea,
+  ): number {
+    const flen = Math.hypot(forwardXZ.x, forwardXZ.z);
+    const fx = flen > 1e-4 ? forwardXZ.x / flen : 0;
+    const fz = flen > 1e-4 ? forwardXZ.z / flen : -1;
+    const rx = -fz;
+    const rz = fx;
 
-  private syncTreatMeshVisibility(): void {
-    this.treatGroup.visible = this.treatActive;
-    for (const [t, mesh] of this.treatMeshes.entries()) {
-      mesh.visible = t === this.treatType;
+    const count = Math.min(this.treatSlots.length, speciesIds.length);
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      const slot = this.treatSlots[i];
+      if (i >= count) {
+        slot.active = false;
+        slot.held = false;
+        slot.airborne = false;
+        slot.preferredSpeciesId = null;
+        slot.preferredTimer = 0;
+        slot.group.visible = false;
+        continue;
+      }
+      const sid = speciesIds[i];
+      const treatType = getFavoriteTreatForSpecies(sid);
+      const fan = count === 1 ? 0 : (i - (count - 1) * 0.5) * 0.56;
+      const landing = clampToPlayArea(area, origin.x + fx * 1.15 + rx * fan, origin.z + fz * 1.15 + rz * fan);
+      slot.id = this.nextTreatId++;
+      slot.type = treatType;
+      slot.active = true;
+      slot.held = false;
+      slot.airborne = true;
+      slot.preferredSpeciesId = sid;
+      slot.preferredTimer = 4.6;
+      slot.fishTrailTimer = 0;
+      slot.pos.set(origin.x, Math.max(area.floorY + 0.55, origin.y), origin.z);
+
+      if (treatType === 'fish') {
+        const flightTime = 1.38;
+        const vx = Math.max(-2.1, Math.min(2.1, (landing.x - slot.pos.x) / flightTime));
+        const vz = Math.max(-2.1, Math.min(2.1, (landing.z - slot.pos.z) / flightTime));
+        const targetPeakY = area.floorY + 1.18;
+        const vy = Math.max(
+          2.35,
+          (targetPeakY - slot.pos.y - 0.5 * FISH_GRAVITY * flightTime * flightTime) / flightTime,
+        );
+        slot.vel.set(vx, Math.min(3.35, vy), vz);
+      } else {
+        const flightTime = 0.68;
+        const vx = Math.max(-2.4, Math.min(2.4, (landing.x - slot.pos.x) / flightTime));
+        const vz = Math.max(-2.4, Math.min(2.4, (landing.z - slot.pos.z) / flightTime));
+        const vy = Math.max(
+          1.35,
+          (area.floorY + 0.04 - slot.pos.y - 0.5 * GRAVITY * flightTime * flightTime) / flightTime,
+        );
+        slot.vel.set(vx, Math.min(2.8, vy), vz);
+      }
+      this.syncTreatSlotVisibility(slot);
     }
-    this.treatGroup.position.copy(this.treatPos);
+    return count;
+  }
+
+  public consumeTreat(treatId?: number): void {
+    if (treatId !== undefined) {
+      for (let i = 0; i < this.treatSlots.length; i++) {
+        const slot = this.treatSlots[i];
+        if (slot.active && slot.id === treatId) {
+          slot.active = false;
+          slot.held = false;
+          slot.airborne = false;
+          slot.preferredSpeciesId = null;
+          slot.preferredTimer = 0;
+          slot.group.visible = false;
+          return;
+        }
+      }
+      return;
+    }
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      const slot = this.treatSlots[i];
+      slot.active = false;
+      slot.held = false;
+      slot.airborne = false;
+      slot.preferredSpeciesId = null;
+      slot.preferredTimer = 0;
+      slot.group.visible = false;
+    }
+  }
+
+  public getActiveTreatCount(): number {
+    let n = 0;
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      if (this.treatSlots[i].active) n++;
+    }
+    return n;
+  }
+
+  private syncTreatSlotVisibility(slot: TreatSlot): void {
+    slot.group.visible = slot.active;
+    for (const [t, mesh] of slot.meshes.entries()) {
+      mesh.visible = t === slot.type;
+    }
+    slot.group.position.copy(slot.pos);
+  }
+
+  private buildTreatStimulus(slot: TreatSlot): TreatStimulus {
+    return {
+      id: slot.id,
+      type: slot.type,
+      x: slot.pos.x,
+      y: slot.pos.y,
+      z: slot.pos.z,
+      held: slot.held,
+      airborne: slot.airborne,
+      vx: slot.vel.x,
+      vy: slot.vel.y,
+      vz: slot.vel.z,
+    };
   }
 
   public getTreatStimulus(): TreatStimulus | null {
-    if (!this.treatActive) return null;
-    return {
-      type: this.treatType,
-      x: this.treatPos.x,
-      y: this.treatPos.y,
-      z: this.treatPos.z,
-      held: this.treatHeld,
-      airborne: this.treatAirborne,
-      vx: this.treatVel.x,
-      vy: this.treatVel.y,
-      vz: this.treatVel.z,
-    };
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      if (this.treatSlots[i].active) {
+        return this.buildTreatStimulus(this.treatSlots[i]);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Playdate-aware treat selector: routes each dino to its own favorite Picnic treat first,
+   * falling back to any unreserved (single or expired-reservation) active treat!
+   */
+  public getTreatStimulusForSpecies(speciesId: SpeciesId): TreatStimulus | null {
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      const slot = this.treatSlots[i];
+      if (slot.active && slot.preferredSpeciesId === speciesId) {
+        return this.buildTreatStimulus(slot);
+      }
+    }
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      const slot = this.treatSlots[i];
+      if (slot.active && (slot.preferredSpeciesId === null || slot.preferredTimer <= 0)) {
+        return this.buildTreatStimulus(slot);
+      }
+    }
+    return null;
   }
 
   // ---- Bare-Hand Swirling Thermal Updraft Column ----
@@ -984,44 +1171,49 @@ export class ToyManager {
     dinoMouthWorld: THREE.Vector3,
     dinoTalonWorld?: THREE.Vector3,
   ): void {
-    // 1. Update Treat physics (floaty-arc gravity + shimmering trail for tossed fish!)
-    if (this.treatActive) {
-      if (!this.treatHeld) {
-        const g = this.treatType === 'fish' ? FISH_GRAVITY : GRAVITY;
-        this.treatVel.y += g * dt;
-        this.treatPos.addScaledVector(this.treatVel, dt);
+    // 1. Update Treat pool physics (up to 3 simultaneous Picnic Scatter treats, floaty-arc gravity for fish!)
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      const slot = this.treatSlots[i];
+      if (!slot.active) continue;
+      if (slot.preferredTimer > 0) {
+        slot.preferredTimer = Math.max(0, slot.preferredTimer - dt);
+      }
+      if (!slot.held) {
+        const g = slot.type === 'fish' ? FISH_GRAVITY : GRAVITY;
+        slot.vel.y += g * dt;
+        slot.pos.addScaledVector(slot.vel, dt);
         const minY = area.floorY + 0.032;
-        if (this.treatPos.y < minY) {
-          this.treatPos.y = minY;
-          if (Math.abs(this.treatVel.y) > 0.35) {
-            this.treatVel.y = -this.treatVel.y * 0.42;
-            this.treatVel.x *= 0.72;
-            this.treatVel.z *= 0.72;
+        if (slot.pos.y < minY) {
+          slot.pos.y = minY;
+          if (Math.abs(slot.vel.y) > 0.35) {
+            slot.vel.y = -slot.vel.y * 0.42;
+            slot.vel.x *= 0.72;
+            slot.vel.z *= 0.72;
           } else {
-            this.treatVel.set(0, 0, 0);
-            this.treatAirborne = false;
+            slot.vel.set(0, 0, 0);
+            slot.airborne = false;
           }
         }
-        if (this.treatPos.y <= minY + 0.04 && Math.abs(this.treatVel.y) <= 0.25) {
-          this.treatAirborne = false;
+        if (slot.pos.y <= minY + 0.04 && Math.abs(slot.vel.y) <= 0.25) {
+          slot.airborne = false;
         }
-        this.bounceAgainstRoomWalls(this.treatPos, this.treatVel, area, 0.035, 0.5, false);
+        this.bounceAgainstRoomWalls(slot.pos, slot.vel, area, 0.035, 0.5, false);
 
-        if (this.treatType === 'fish' && this.treatAirborne) {
-          this.fishTrailTimer += dt;
-          if (this.fishTrailTimer >= 0.065) {
-            this.fishTrailTimer = 0;
-            this.onFishTrail?.(this.treatPos);
+        if (slot.type === 'fish' && slot.airborne) {
+          slot.fishTrailTimer += dt;
+          if (slot.fishTrailTimer >= 0.065) {
+            slot.fishTrailTimer = 0;
+            this.onFishTrail?.(slot.pos);
           }
         }
       }
-      this.treatGroup.position.copy(this.treatPos);
-      if (this.treatType === 'fish' && this.treatAirborne) {
-        this.treatGroup.rotation.y += dt * 4.5;
-        this.treatGroup.rotation.x += dt * 3.8;
+      slot.group.position.copy(slot.pos);
+      if (slot.type === 'fish' && slot.airborne) {
+        slot.group.rotation.y += dt * 4.5;
+        slot.group.rotation.x += dt * 3.8;
       } else {
-        this.treatGroup.rotation.x *= Math.exp(-dt * 10);
-        this.treatGroup.rotation.y += dt * 1.8;
+        slot.group.rotation.x *= Math.exp(-dt * 10);
+        slot.group.rotation.y += dt * 1.8;
       }
     }
 

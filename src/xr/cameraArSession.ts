@@ -155,6 +155,10 @@ export class CameraArSession {
     return { gyroActive: motionGranted };
   }
 
+  public getVideoElement(): HTMLVideoElement | null {
+    return this.videoEl;
+  }
+
   public stop(): void {
     if (this.gyroListening && typeof window !== 'undefined') {
       window.removeEventListener('deviceorientation', this.onDeviceOrientation, true);

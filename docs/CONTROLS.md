@@ -19,7 +19,7 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 
 | Slot # | Baby T-Rex (`rex_baby`) | Mini Pterodactyl (`ptero_mini`) | Baby Triceratops (`trike_baby`) | Behavior on Select |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | **Prehistoric Berry** | **Prehistoric Berry** | **Prehistoric Berry** | Hold/carry treat to hand-feed or toss |
+| **1** | **Prehistoric Berry** *(or **🧺 Picnic Trio** in Playdate)* | **Prehistoric Berry** *(or **🧺 Picnic Trio**)* | **Prehistoric Berry** *(or **🧺 Picnic Trio**)* | Hold/carry Berry — or scatter Berry + Fish + Fern for everyone at once in Playdate Mode! |
 | **2** | **Crunchy Dino-Biscuit** | **Silvery Prehistoric Fish** | **Crunchy Leafy Fern** | Hand-feed/toss species treat (biscuit / floaty mid-air fish / herbivore fern!) |
 | **3** | **Spicy Volcano Pepper** | **Floating Sky Hoop** | **Spicy Volcano Pepper** | Hand-feed/toss spicy pepper — or place a glowing Sky Hoop in front of your hand! |
 | **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | Throw ball, toss talon-fetch Amber Gem, or spawn a Melon + 3 Soft Bowling Blocks! |
@@ -49,7 +49,7 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 | **Offer Hand Perch** *(Ptero)* | Hold **right palm** open, flat (`palmNormal.y > 0.55`), and steady (`speed < 0.38 m/s`) for `0.30 s` | Golden palm ring appears; pterodactyl swoops down and perches on your hand! |
 | **Two-Hand Shuttle** *(Ptero)* | While perched on one palm, hold your **other palm** flat outward (`≥ 32 cm` away; left palm tilted away from face so it doesn't open Quick Ring) | Pterodactyl hops & flies straight across onto your other hand! |
 | **Boomerang Launch** *(Ptero)* | While perched, briskly **flick your hand upward** (`velY > 0.72 m/s` or `speed > 1.25 m/s`) and keep palm offered | Pterodactyl launches into a room loop and boomerangs right back onto your palm! |
-| **Bare-Hand Clap Recall** *(Ptero)* | **Clap both open palms together** (`closingSpeed > 0.85 m/s`, separation `< 8.8 cm`, zero mic needed!) | Pterodactyl answers with a shriek and swoops straight back to you (or onto an offered hand)! |
+| **Bare-Hand Clap Recall / Gather Pose** | **Clap both open palms together** (`closingSpeed > 0.85 m/s`, separation `< 8.8 cm`, zero mic needed!) | Recalls `ptero_mini` in Single Mode — or calls **all hatched dinos** into a tiered **Gather & Group Pose** semicircle in Playdate Mode! |
 | **Thermal Updraft Swipe** *(Ptero)* | Sweep either **open upturned palm briskly upward** (`palmNormal.y > 0.35`, `velY > 0.85 m/s`, `1.8 s` cooldown) | Conjures a swirling rising Thermal Updraft column for spiral gliding & a 360° barrel roll! |
 | **Vertical Shield-Palm Play-Spar** *(Trike)* | Hold an open **vertical palm** steady in front of the Triceratops (`|palmNormal.y| < 0.48`, below headset, `0.28 s`) | Scrapes foot, lowers frill, mini-charges, and gently **boops** your palm with comic recoil & haptics! |
 | **Frill & Horn Scratching** *(Trike)* | Gently stroke its wide scalloped `frill` rim or brow `horns` base | Closes eyes, leans into your hand with warm low purr-rumbles (`frill_groom`)! |
@@ -100,6 +100,7 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 - **Top Bar:** Species switcher (`🦖 T-Rex` / `🦅 Ptero`), Bond badge (`★ Lv 1–5`), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
 - **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, plus species-filtered `🐟 Fish` & `💎 Amber`, and **`🎭 Fun`** drawer toggle.
 - **Expandable `🎭 Fun` Drawer:**
+  - *🐾 Playdate Party* *(Playdate Mode only)*: **🧺 Picnic Snacks** (scatters Berry + Fish + Fern at once), **📸 Gather Pose** (lines up all hatched dinos for a group pose + **📷 Save Group Photo!** pill in Camera AR / 3D Room), **🎉 Party Dance**.
   - *🦅 Sky & Flight* (`ptero_mini` only): **🖐️ Perch Close** (toggles close-up Screen Perch), **👏 Call Back** (Clap Recall), **🌪️ Wind Spiral** (Thermal Updraft), **⭕ Sky Hoops** (spawns 3-hoop course), **🪶 Groom Crest**, **🪽 Take Off**.
   - *🎭 Tricks & Play:* **🦘 Happy Hop**, **😴 Cozy Nap**, and all **7 Tricks/Emotes** (showing lock level `🔒 Lv X` until unlocked).
   - *👑 Dress-Up & Room:* All **4 Wearables**, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), and **🥚 New Egg** (2-tap safety guard so young kids never wipe their buddy by accident!).
@@ -155,6 +156,8 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`F`** | Command **Take Off / Fly** (launches off floor or hand) | `ptero_mini` |
 | **`U`** | **`🫧 Bubbles`** tool (click/drag to blow shimmering Soap Bubbles; click bubbles to pop!) | All |
 | **`V`** | Toggle **🐾 Playdate Mode** (all hatched dinos roaming together!) | All (`2+` hatched) |
+| **`K`** | **🧺 Picnic Snack Scatter** (tosses Berry + Fish + Fern for all hatched dinos!) | Playdate Mode |
+| **`J`** | **📸 Gather Herd & Group Pose** (tiered photo formation + **📷 Save Photo**!) | Playdate Mode |
 | **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, high roosts & wall clings) | All |
 
 *(Additional HUD buttons: **Hop Couch / Perch Couch**, **Hop**, **Nap**, **Sound On/Off**, **Reset Egg**, **Menu**, plus top-bar Species Switcher and unlocked Tricks/Wearables strip.)*

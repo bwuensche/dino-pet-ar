@@ -280,6 +280,9 @@ async function bootstrap(): Promise<void> {
   toys.onMelonBlockStrike = (pinsKnocked, pos) => {
     const trikeSlot = getActiveSlotBySpecies('trike_baby');
     (trikeSlot?.brain ?? brain).notifyMelonStrike(pinsKnocked, pos.x, pos.y, pos.z);
+    if (isPlaydateActive()) {
+      playdateDirector.notifyMelonStrike(activeMembers, 'trike_baby');
+    }
   };
 
   // ---- Mode & Interaction State ----
@@ -519,6 +522,11 @@ async function bootstrap(): Promise<void> {
       BUBBLE_POP: 'POP!! Rainbow soap bubble burst!',
       BUDDY_GREET: 'Saying hi to a dino buddy with happy chirps & hearts!',
       BUDDY_PLAY: 'Playdate zoomie tag across the living room!',
+      BUDDY_SPAR: 'T-Rex & Triceratops playful boop duel!!',
+      BUDDY_FLYBY: 'Mini Pterodactyl swooping low over a buddy — chase my shadow!',
+      BUDDY_CHEER: 'Cheering on Baby Triceratops at Melon Bowling!',
+      BUDDY_PARADE: 'Follow-the-leader dino parade across the living room!',
+      BUDDY_GATHER_POSE: 'Group Pose ready! Everyone say rawr for the camera!',
       FLY_TO_ROOST: 'Soaring up to a high-altitude roost to survey the room!',
       HIGH_ROOSTED: `Perched high on the ${snap.roostLabel ?? 'shelf'}, surveying the room like a hawk!`,
       FLY_TO_WALL: 'Swooping toward the wall/window frame to hook its wing-wrist claws!',
@@ -802,6 +810,11 @@ async function bootstrap(): Promise<void> {
     return null;
   };
 
+  const photoFlashEl = document.createElement('div');
+  photoFlashEl.className = 'photo-flash-overlay';
+  container.appendChild(photoFlashEl);
+  let photoFlashTimer: number | null = null;
+
   const triggerPartyChorus = (): void => {
     audio.unlock();
     if (!isPlaydateActive()) {
@@ -812,6 +825,125 @@ async function bootstrap(): Promise<void> {
     if (joined > 0) {
       showBondToast(`🎉 Party Dance! All ${joined} dinos dancing together!`, 2400);
       persistActiveRoster();
+    }
+  };
+
+  const triggerPicnicScatter = (originOverride?: THREE.Vector3): void => {
+    audio.unlock();
+    if (!isPlaydateActive()) return;
+    dismissFetchBallIfActive();
+    toys.setFireflyActive(false);
+
+    const activeCam = getActiveTabletCamera();
+    if (originOverride) {
+      scratchPos.copy(originOverride);
+    } else {
+      activeCam.getWorldPosition(scratchPos);
+      scratchPos.y = Math.max(roomWorld.playArea.floorY + 0.85, scratchPos.y - 0.15);
+    }
+    activeCam.getWorldDirection(scratchDir);
+    scratchDir.y = 0;
+    if (scratchDir.lengthSq() < 1e-4) scratchDir.set(0, 0, -1);
+    else scratchDir.normalize();
+
+    const activeIds = activeSlots.filter((s) => s.brain.isHatchedAndReady()).map((s) => s.speciesId);
+    const spawned = toys.spawnPicnicScatter(scratchPos, scratchDir, activeIds, roomWorld.playArea);
+    if (spawned > 0) {
+      audio.playPicnicScatter();
+      particles.burstSparkles(scratchPos, [0xffe37d, 0x7ef2e4, 0x8ce076, 0xff9ec4], 20);
+      showBondToast(`🧺 Picnic Time! Favorite snacks scattered for all ${spawned} dinos!`, 2600);
+      updateHintForState();
+      if (tabletOverlayActive) updateTabletHint();
+    }
+  };
+
+  const triggerGatherPose = (): void => {
+    audio.unlock();
+    if (!isPlaydateActive()) return;
+    dismissFetchBallIfActive();
+    toys.setFireflyActive(false);
+
+    const activeCam = getActiveTabletCamera();
+    activeCam.getWorldPosition(scratchPos);
+    activeCam.getWorldDirection(scratchDir);
+    scratchDir.y = 0;
+    if (scratchDir.lengthSq() < 1e-4) scratchDir.set(0, 0, -1);
+    else scratchDir.normalize();
+
+    const slots = playdateDirector.triggerGatherPose(
+      activeMembers,
+      scratchPos.x,
+      scratchPos.z,
+      scratchDir.x,
+      scratchDir.z,
+      roomWorld.playArea,
+      7.2,
+    );
+    if (slots.length > 0) {
+      audio.playClapSound();
+      const midX = slots.reduce((acc, s) => acc + s.x, 0) / slots.length;
+      const midZ = slots.reduce((acc, s) => acc + s.z, 0) / slots.length;
+      scratchCarryPos.set(midX, roomWorld.playArea.floorY + 0.35, midZ);
+      particles.burstSparkles(scratchCarryPos, [0xffd84d, 0x9bf6ff, 0xff9ec4, 0xffffff], 22);
+      showBondToast(`📸 Gather Pose! Calling all ${slots.length} dinos for a group photo!`, 2600);
+      updateHintForState();
+      if (tabletOverlayActive) updateTabletHint();
+    }
+  };
+
+  const captureGroupPhoto = (): void => {
+    audio.unlock();
+    audio.playPhotoShutter();
+
+    // Crisp white flash animation
+    photoFlashEl.classList.add('flash');
+    void photoFlashEl.offsetWidth;
+    if (photoFlashTimer !== null) window.clearTimeout(photoFlashTimer);
+    photoFlashTimer = window.setTimeout(() => {
+      photoFlashEl.classList.remove('flash');
+      photoFlashTimer = null;
+    }, 60);
+
+    try {
+      const activeCam = getActiveTabletCamera();
+      renderer.render(scene, activeCam);
+      const glCanvas = renderer.domElement;
+      const outW = glCanvas.width || window.innerWidth;
+      const outH = glCanvas.height || window.innerHeight;
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const ctx = outCanvas.getContext('2d');
+      if (!ctx) return;
+
+      // Composite live rear camera video underneath when in iPhone/iPad Camera AR mode!
+      const camVideo = isCameraArActive ? cameraAr.getVideoElement() : null;
+      if (camVideo && camVideo.videoWidth > 0 && camVideo.videoHeight > 0) {
+        const vw = camVideo.videoWidth;
+        const vh = camVideo.videoHeight;
+        const scale = Math.max(outW / vw, outH / vh);
+        const dw = vw * scale;
+        const dh = vh * scale;
+        ctx.drawImage(camVideo, (outW - dw) * 0.5, (outH - dh) * 0.5, dw, dh);
+      }
+      ctx.drawImage(glCanvas, 0, 0, outW, outH);
+
+      outCanvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        a.href = url;
+        a.download = `ar-dino-playdate-${ts}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showBondToast('📷 Group Photo saved!!', 2200);
+      }, 'image/png');
+    } catch {
+      showBondToast('📷 Say cheese!!', 1800);
     }
   };
 
@@ -1248,14 +1380,29 @@ async function bootstrap(): Promise<void> {
 
   const spawnMelonBowlingAction = (): void => {
     audio.unlock();
-    if (!brain.isTriceratops() || !brain.isHatchedAndReady()) return;
+    const trikeSlot = getActiveSlotBySpecies('trike_baby');
+    const bowlerBrain = trikeSlot?.brain ?? brain;
+    const bowlerActor = trikeSlot?.actor ?? dinoActor;
+    if (!bowlerBrain.isTriceratops() || !bowlerBrain.isHatchedAndReady()) return;
     dismissFetchBallIfActive();
     toys.setFireflyActive(false);
-    scratchPos.set(brain.x, brain.y, brain.z);
-    dinoActor.getForwardDirection(scratchDir);
+    scratchPos.set(bowlerBrain.x, bowlerBrain.y, bowlerBrain.z);
+    bowlerActor.getForwardDirection(scratchDir);
     toys.spawnMelonBowlingLane(scratchPos, scratchDir, roomWorld.playArea);
+    if (isPlaydateActive()) {
+      playdateDirector.notifyMelonBowlingStart(
+        activeMembers,
+        'trike_baby',
+        bowlerBrain.x + scratchDir.x * 0.72,
+        bowlerBrain.z + scratchDir.z * 0.72,
+      );
+    }
     particles.burstSparkles(
-      scratchCarryPos.set(brain.x + scratchDir.x * 0.52, brain.y + 0.14, brain.z + scratchDir.z * 0.52),
+      scratchCarryPos.set(
+        bowlerBrain.x + scratchDir.x * 0.52,
+        bowlerBrain.y + 0.14,
+        bowlerBrain.z + scratchDir.z * 0.52,
+      ),
       [0x8ce076, 0xf0c975, 0xffffff],
       14,
     );
@@ -1535,6 +1682,9 @@ async function bootstrap(): Promise<void> {
     },
     onTogglePlaydate: async () => togglePlaydateMode(),
     onTriggerPartyChorus: () => triggerPartyChorus(),
+    onPicnicScatter: () => triggerPicnicScatter(),
+    onGatherPose: () => triggerGatherPose(),
+    onCapturePhoto: () => captureGroupPhoto(),
     onShowcaseGreet: () => {
       triggerMenuShowcaseGreet(true);
     },
@@ -1617,8 +1767,18 @@ async function bootstrap(): Promise<void> {
       toys.setFireflyActive(false);
       if (overlay.getActiveTool() === 'firefly') overlay.setActiveTool('hand');
       if (isPlaydateActive()) {
-        for (let i = 0; i < activeSlots.length; i++) {
-          activeSlots[i].brain.toggleNap(roomWorld.playArea);
+        brain.toggleNap(roomWorld.playArea);
+        if (brain.state === 'WANDER' || brain.state === 'HOP_APPROACH' || brain.state === 'SLEEPING') {
+          playdateDirector.notifyContagiousYawn(activeMembers, roster.activeSpeciesId, true);
+        } else {
+          for (let i = 0; i < activeSlots.length; i++) {
+            if (
+              activeSlots[i].speciesId !== roster.activeSpeciesId &&
+              activeSlots[i].brain.state === 'SLEEPING'
+            ) {
+              activeSlots[i].brain.toggleNap(roomWorld.playArea);
+            }
+          }
         }
       } else {
         brain.toggleNap(roomWorld.playArea);
@@ -1631,8 +1791,11 @@ async function bootstrap(): Promise<void> {
     onTriggerTrick: (trickId: TrickId) => {
       audio.unlock();
       dismissFetchBallIfActive();
-      if (isPlaydateActive() && (trickId === 'happy_dance' || trickId === 'trick_rawr')) {
-        playdateDirector.triggerGroupChorus(activeMembers, trickId, roster.activeSpeciesId);
+      if (isPlaydateActive()) {
+        const res = playdateDirector.triggerCopycatTricks(activeMembers, trickId, roster.activeSpeciesId);
+        if (res.buddyHighFive) {
+          showBondToast('🙌 Buddy High-Five!!', 2000);
+        }
         persistActiveRoster();
         updateHintForState();
         return;
@@ -1882,6 +2045,17 @@ async function bootstrap(): Promise<void> {
       triggerPartyChorus();
       updateTabletHint();
     },
+    onPicnicScatter: () => {
+      triggerPicnicScatter();
+      updateTabletHint();
+    },
+    onGatherPose: () => {
+      triggerGatherPose();
+      updateTabletHint();
+    },
+    onCapturePhoto: () => {
+      captureGroupPhoto();
+    },
     onSelectTool: (tool) => {
       audio.unlock();
       if (tool !== 'ball' && tool !== 'hand') {
@@ -1899,8 +2073,11 @@ async function bootstrap(): Promise<void> {
     onTriggerTrick: (trickId) => {
       audio.unlock();
       dismissFetchBallIfActive();
-      if (isPlaydateActive() && (trickId === 'happy_dance' || trickId === 'trick_rawr')) {
-        playdateDirector.triggerGroupChorus(activeMembers, trickId, roster.activeSpeciesId);
+      if (isPlaydateActive()) {
+        const res = playdateDirector.triggerCopycatTricks(activeMembers, trickId, roster.activeSpeciesId);
+        if (res.buddyHighFive) {
+          showBondToast('🙌 Buddy High-Five!!', 2000);
+        }
         persistActiveRoster();
         updateTabletHint();
         return;
@@ -2177,6 +2354,14 @@ async function bootstrap(): Promise<void> {
     }
     if (e.key === 'v' || e.key === 'V') {
       void togglePlaydateMode();
+      return;
+    }
+    if (e.key === 'k' || e.key === 'K') {
+      if (isPlaydateActive()) triggerPicnicScatter();
+      return;
+    }
+    if (e.key === 'j' || e.key === 'J') {
+      if (isPlaydateActive()) triggerGatherPose();
       return;
     }
     if (e.key === 'm' || e.key === 'M') {
@@ -2536,6 +2721,15 @@ async function bootstrap(): Promise<void> {
     if (surfaceHits.length > 0) {
       const pt = surfaceHits[0].point;
       brain.beckonTo(roomWorld.playArea, pt.x, pt.z, pt.y);
+      if (isPlaydateActive()) {
+        playdateDirector.notifyLeaderMove(
+          activeMembers,
+          roster.activeSpeciesId,
+          pt.x,
+          pt.z,
+          roomWorld.playArea,
+        );
+      }
       particles.burstSparkles(pt, [0x62d9cb, 0xf4eead], 8);
       updateHintForState();
       return;
@@ -3092,6 +3286,15 @@ async function bootstrap(): Promise<void> {
     const targetPt = resolveTabletFloorPoint(surfaceHits, scratchCarryPos, 4.5);
     roomWorld.ensureArPlaypenIncludes(targetPt.x, targetPt.z, brain.x, brain.z);
     brain.beckonTo(roomWorld.playArea, targetPt.x, targetPt.z, targetPt.y);
+    if (isPlaydateActive()) {
+      playdateDirector.notifyLeaderMove(
+        activeMembers,
+        roster.activeSpeciesId,
+        targetPt.x,
+        targetPt.z,
+        roomWorld.playArea,
+      );
+    }
     particles.burstSparkles(targetPt, [0x62d9cb, 0xf4eead, 0xffffff], 12);
     tabletHud.setHint(brain.isFlyingSpecies() ? '🦅 Flying right over!' : '🐾 Running right over!');
   };
@@ -3153,9 +3356,11 @@ async function bootstrap(): Promise<void> {
       dismissFetchBallIfActive();
     }
 
-    if (slot === 'trick') {
+    if (slot === 'picnic') {
+      triggerPicnicScatter(handPos);
+    } else if (slot === 'trick') {
       if (isPlaydateActive()) {
-        playdateDirector.triggerGroupChorus(activeMembers, 'happy_dance', roster.activeSpeciesId);
+        playdateDirector.triggerCopycatTricks(activeMembers, 'happy_dance', roster.activeSpeciesId);
       } else {
         brain.cycleAndPerformTrick();
       }
@@ -3584,22 +3789,33 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // 6.4 Falconry Bare-Hand Clap Recall & Thermal Updraft Upward Palm Swipe (auto-routes to active Pterodactyl!)
+    // 6.4 Falconry Bare-Hand Clap Recall (or Playdate Gather & Group Pose when Playdate Mode is ON!)
+    if (xrInput.clapJustDetected && !heldItem && isPlaydateActive()) {
+      audio.unlock();
+      xrInput.pulseHaptics('left', 0.45, 50);
+      xrInput.pulseHaptics('right', 0.45, 50);
+      triggerGatherPose();
+    } else {
+      const activePteroSlot = getActiveSlotBySpecies('ptero_mini');
+      if (activePteroSlot && activePteroSlot.brain.isHatchedAndReady()) {
+        const pteroBrain = activePteroSlot.brain;
+        if (xrInput.clapJustDetected && !heldItem) {
+          audio.unlock();
+          audio.playClapSound();
+          xrInput.pulseHaptics('left', 0.45, 50);
+          xrInput.pulseHaptics('right', 0.45, 50);
+          pteroBrain.triggerClapRecall(
+            roomWorld.playArea,
+            { x: playerHeadWorld.x, z: playerHeadWorld.z },
+            playerHeadWorld.y,
+          );
+        }
+      }
+    }
+
     const activePteroSlot = getActiveSlotBySpecies('ptero_mini');
     if (activePteroSlot && activePteroSlot.brain.isHatchedAndReady()) {
       const pteroBrain = activePteroSlot.brain;
-      if (xrInput.clapJustDetected && !heldItem) {
-        audio.unlock();
-        audio.playClapSound();
-        xrInput.pulseHaptics('left', 0.45, 50);
-        xrInput.pulseHaptics('right', 0.45, 50);
-        pteroBrain.triggerClapRecall(
-          roomWorld.playArea,
-          { x: playerHeadWorld.x, z: playerHeadWorld.z },
-          playerHeadWorld.y,
-        );
-      }
-
       if (!heldItem && !pteroBrain.perchedOnHand && !quickRing.isVisible()) {
         const swipeHand = rightHand.updraftJustSwiped
           ? rightHand
@@ -3720,6 +3936,15 @@ async function bootstrap(): Promise<void> {
       if (hits.length > 0) {
         const pt = hits[0].point;
         brain.beckonTo(roomWorld.playArea, pt.x, pt.z, pt.y);
+        if (isPlaydateActive()) {
+          playdateDirector.notifyLeaderMove(
+            activeMembers,
+            roster.activeSpeciesId,
+            pt.x,
+            pt.z,
+            roomWorld.playArea,
+          );
+        }
         particles.burstSparkles(pt, [0x62d9cb, 0xfbbf24], 8);
       }
     }
@@ -3875,6 +4100,9 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'melon_nudge') {
           toys.nudgeMelon(ev.dirX, ev.dirZ);
           audio.playMelonRollNudge();
+          if (isPlaydateActive()) {
+            playdateDirector.notifyMelonBowlingStart(activeMembers, slot.speciesId, ev.x, ev.z);
+          }
           scratchPos.set(ev.x, ev.y + 0.06, ev.z);
           particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 14);
           persistActiveRoster();
@@ -3917,6 +4145,23 @@ async function bootstrap(): Promise<void> {
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstHearts(scratchPos, 5);
           particles.burstSparkles(scratchPos, [0xffd84d, 0x9bf6ff, 0xff9ec4], 8);
+        } else if (ev.type === 'buddy_spar_boop') {
+          audio.playSparBoop();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstGoldenHearts(scratchPos, 6);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0xd86e46, 0x62d9cb, 0xffffff], 18);
+          showBondToast('🛡️ T-Rex & Trike Play-Spar Boop!!', 2000);
+          persistActiveRoster();
+        } else if (ev.type === 'buddy_highfive_connect') {
+          audio.playHighFiveSlap();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstGoldenHearts(scratchPos, 7);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff5b8, 0x62d9cb, 0xffffff], 18);
+          persistActiveRoster();
+        } else if (ev.type === 'buddy_pose_ready') {
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0x9bf6ff, 0xff9ec4, 0xffffff], 14);
+          persistActiveRoster();
         } else if (ev.type === 'high_roost_land') {
           audio.playHighRoostLand();
           scratchPos.set(sBrain.x, sBrain.y + 0.04, sBrain.z);
@@ -3942,9 +4187,9 @@ async function bootstrap(): Promise<void> {
           particles.burstHearts(scratchPos, 6);
           persistActiveRoster();
         } else if (ev.type === 'treat_consumed') {
-          toys.consumeTreat();
+          toys.consumeTreat(ev.treatId);
           if (isPlaydateActive()) {
-            playdateDirector.notifyTreatEaten(activeMembers, slot.speciesId);
+            playdateDirector.notifyTreatEaten(activeMembers, slot.speciesId, toys.getActiveTreatCount() > 0);
           }
           if (heldItem && heldItem.kind !== 'ball' && heldItem.kind !== 'bubbles') {
             xrInput.pulseHaptics(heldItem.side, 0.42, 55);
@@ -3971,6 +4216,9 @@ async function bootstrap(): Promise<void> {
           sActor.getMouthWorldPosition(scratchPos);
           sActor.getForwardDirection(scratchDir);
           particles.burstSneezePuff(scratchPos, scratchDir);
+          if (isPlaydateActive()) {
+            playdateDirector.notifyPepperSneeze(activeMembers, slot.speciesId);
+          }
         } else if (ev.type === 'ball_pickup') {
           toys.setBallCarriedByDino(true);
         } else if (ev.type === 'ball_drop') {
@@ -4007,6 +4255,9 @@ async function bootstrap(): Promise<void> {
           } else if (ev.trick === 'yawn_stretch') {
             audio.playCozyYawn();
             particles.burstSparkles(scratchPos, [0xf4eead, 0xffe37d], 8);
+            if (isPlaydateActive()) {
+              playdateDirector.notifyContagiousYawn(activeMembers, slot.speciesId, false);
+            }
           } else if (ev.trick === 'happy_dance') {
             audio.playDanceBeat();
             particles.burstSparkles(scratchPos, [0x62d9cb, 0xffd166, 0xff9ec4, 0xffffff], 22);
@@ -4389,13 +4640,17 @@ async function bootstrap(): Promise<void> {
     }
     bubbleRenderer.sync(dt, bubbleSim.getSlots());
 
-    // Multi-Dino Playdate Mode: soft separation, buddy greetings & playful zoomie tag!
+    // Multi-Dino Playdate Mode: soft separation, species-specific trio chemistry, contagious chains & Gather Pose!
     if (activeMembers.length > 1) {
-      playdateDirector.step(dt, activeMembers, roomWorld.playArea);
+      const pdEvent = playdateDirector.step(dt, activeMembers, roomWorld.playArea);
+      if (pdEvent?.type === 'buddy_flyby') {
+        showBondToast('🦅 Low Flyby! Chasing Pterodactyl’s shadow!', 2100);
+      } else if (pdEvent?.type === 'gather_pose_wave') {
+        showBondToast('📸 Everyone’s ready! Say rawr!!', 2200);
+      }
     }
 
     // Arbitrate shared toys & route species-exclusive stimuli cleanly across all active companions!
-    const treatStim = toys.getTreatStimulus();
     const thermalStim = toys.getThermalStimulus();
     const hoopStims = toys.getHoopStimuli();
     const treasureStim = toys.getTreasureStimulus();
@@ -4421,7 +4676,8 @@ async function bootstrap(): Promise<void> {
       const isPtero = slot.speciesId === 'ptero_mini';
       const isTrike = slot.speciesId === 'trike_baby';
 
-      // Fish prioritizes Pterodactyl airborne; Fern gives Triceratops priority when close
+      // Playdate Picnic Scatter routes each species to its own favorite snack; single-treat fish still prioritizes Ptero!
+      const treatStim = toys.getTreatStimulusForSpecies(slot.speciesId);
       const allowTreat = !treatStim
         ? null
         : treatStim.type === 'fish' && treatStim.airborne && !isPtero && getActiveSlotBySpecies('ptero_mini')
@@ -4471,6 +4727,11 @@ async function bootstrap(): Promise<void> {
     particles.update(dt);
 
     if (desktopInteractive || tabletOverlayActive) {
+      const poseReady = isPlaydateActive() && playdateDirector.isGatherPoseReady(activeMembers);
+      overlay.setGatherPhotoReady(poseReady && !isArActive && !tabletOverlayActive);
+      tabletHud.setGatherPhotoReady(
+        poseReady && (isCameraArActive || isTouchLivingRoom || tabletUiPreviewParam) && !isArActive,
+      );
       const activeToolKey = tabletOverlayActive ? tabletHud.getActiveTool() : overlay.getActiveTool();
       const key = `${brain.profile.speciesId}:${brain.profile.nickname ?? ''}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${desktopRightHandOffered}:${desktopLeftHandOffered}:${tabletScreenPerchOffered}:${tabletPlacingNest}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${activeToolKey}`;
       if (key !== lastReadoutKey) {

@@ -126,7 +126,19 @@ Wearables live in `public/assets/models/wearables.glb` and mount onto **upright 
 ### 4.8 Multi-Dino Playdate Mode (`displayMode: 'all'` + `PlaydateDirector`)
 - Once **2 or more** species are hatched, toggling **🐾 Playdate Mode** lets all hatched dinos roam your living room together around the shared **Cozy Floor Nest** (unhatched species still hatch one-by-one when selected).
 - **Lead Dino Focus:** Petting, tapping, or switching to any hatched dino smoothly focuses it as your Lead Dino (pulsing a brief 1.2 s species-tinted floor ring), while shared toys attract everyone and species-exclusive gestures (Hand Perch, Thermal, Shield-Palm Play-Spar, Melon Bowling) auto-route to the matching species automatically.
-- **5 Buddy Chemistry Moments:** Soft personal-space separation (`0.44 m`), **Friendly Greetings / Nose-Boops** (`BUDDY_GREET`, `+6 XP`), **Playful Zoomie Tag** (`BUDDY_PLAY`), **Staggered 3-Voice Group Chorus** (`🎉 Party Dance` / `Tiny Rawr` across `1.0×`, `1.42×`, `0.86×` voice pitches), **Amber Buddy Gifting**, and **Cozy Cuddle-Pile Naps** around the nest.
+- **Species-Specific "Pixar Trio" Chemistry:**
+  - **T-Rex ↔ Triceratops Play-Spar Duel (`BUDDY_SPAR`):** Trike lowers its frill & scrapes its foot (`spar_paw`) while T-Rex crouches (`stalk_crouch`), then both dash to a mesh-safe midpoint for a gentle nose-boop (`spar_boop` / `trick_rawr`) + comic recoil & giggle hops (`+8 XP`).
+  - **Mini Pterodactyl Low Flyby & "Chase My Shadow" (`BUDDY_FLYBY`):** Ptero banks into a low swoop arc (`floorY + 0.72 m`) over a ground buddy while the ground dino gazes skyward and sprints underneath chasing Ptero's shadow (`+8 XP`).
+  - **Melon Bowling Cheer Squad (`BUDDY_CHEER`):** Nearby ground buddies turn to watch Triceratops line up a Melon Bowling shot and erupt into celebratory hops/spins on a Strike (`+6 XP`).
+- **Contagious Social Chains & Emergent Moments:**
+  - **Follow-the-Leader Parade (`BUDDY_PARADE`):** Beckoning the Lead Dino across the room causes calm ground buddies to fall into a trailing single-file waddle while Ptero flies escort overhead.
+  - **Contagious Yawn → Synchronized Cuddle-Pile Nap:** One dino's yawn (`yawn_stretch`) or Cozy Nest nap ripples to nearby buddies (`1.0–1.8 s` later, throttled against loops) so the whole crew curls up in their radial cuddle-pile nest offsets together.
+  - **Spicy Pepper Sneeze Chain Reaction:** A smoky pepper `ACHOO!` startles nearby buddies (`shy_peek` → `curious_tilt` + giggles).
+  - **Copycat Tricks & Buddy High-Five:** Triggering *any* of the 7 tricks ripples across nearby buddies (`0.22–0.38 s` stagger), and `trick_highfive` with two nearby ground dinos triggers a face-to-face **Buddy High-Five** (`+10 XP`)!
+  - **Foundational Chemistry:** Soft personal-space separation (`0.44 m`), Friendly Greetings / Nose-Boops (`BUDDY_GREET`, `+6 XP`), Playful Zoomie Tag (`BUDDY_PLAY`), Staggered 3-Voice Group Chorus (`🎉 Party Dance`), and Amber Buddy Gifting.
+- **Playdate-Only Player Tools:**
+  - **🧺 Picnic Snack Scatter:** Zero-GC 3-slot treat pool fans out **one favorite snack per hatched species** at once (Berry for T-Rex, floaty mid-air Fish for Pterodactyl, Crunchy Fern for Triceratops) with per-species treat matching so all 3 scramble, swoop, and chomp simultaneously!
+  - **📸 Gather Herd & Group Pose (`BUDDY_GATHER_POSE`):** Calls all hatched dinos into a tiered photo semicircle in front of the camera/headset (ground dinos front-left/right, Ptero hovering centered behind), holds a smiling group wave (`+10 XP`), and surfaces a clean **📷 Save Photo** snapshot button on Desktop Preview, Touch 3D Room, and iOS Camera AR (compositing rear camera video underneath!).
 
 ---
 

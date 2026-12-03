@@ -11,7 +11,9 @@ export type ThoughtBubbleKind =
   | 'pet_heart'
   | 'sleep_moon'
   | 'curious_sparkle'
-  | 'buddy_hi';
+  | 'buddy_hi'
+  | 'buddy_spar'
+  | 'buddy_party';
 export type BondLevel = 1 | 2 | 3 | 4 | 5;
 export type TrickId =
   | 'curious_tilt'
@@ -522,6 +524,8 @@ export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: 
     case 'curious_sparkle':
       return category === 'explore' || category === 'falconry' || category === 'firefly';
     case 'buddy_hi':
+    case 'buddy_spar':
+    case 'buddy_party':
       return category === 'playdate';
     default:
       return false;

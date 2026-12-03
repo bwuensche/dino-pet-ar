@@ -6,6 +6,7 @@ import type { SpeciesId } from '../core/species.ts';
 
 export type QuickRingAction =
   | 'berry'
+  | 'picnic'
   | 'biscuit'
   | 'pepper'
   | 'fish'
@@ -50,6 +51,8 @@ export class QuickRing3D {
   public readonly root = new THREE.Group();
   private readonly slots: RingSlot[] = [];
   private readonly scratchWorld = new THREE.Vector3();
+  private readonly berryIcon: THREE.Object3D;
+  private readonly picnicIcon: THREE.Group;
   private readonly biscuitIcon: THREE.Object3D;
   private readonly fishIcon: THREE.Object3D;
   private readonly fernIcon: THREE.Object3D;
@@ -69,6 +72,22 @@ export class QuickRing3D {
   constructor(scene: THREE.Scene, toys: ToyManager, dinoActor?: DinoActor) {
     this.root.name = 'palm_quick_ring_3d';
     this.root.visible = false;
+
+    this.berryIcon = toys.cloneIcon('berry');
+    this.berryIcon.scale.setScalar(0.64);
+    // Playdate Picnic Trio icon (Berry + Fish + Fern clustered neatly for Quest 3 Slot 0!)
+    this.picnicIcon = new THREE.Group();
+    const pBerry = toys.cloneIcon('berry');
+    pBerry.scale.setScalar(0.42);
+    pBerry.position.set(-0.011, -0.002, 0.006);
+    const pFish = toys.cloneIcon('fish');
+    pFish.scale.setScalar(0.38);
+    pFish.position.set(0.011, 0.004, -0.004);
+    pFish.rotation.y = 0.6;
+    const pFern = toys.cloneIcon('fern');
+    pFern.scale.setScalar(0.38);
+    pFern.position.set(0, -0.003, -0.01);
+    this.picnicIcon.add(pBerry, pFish, pFern);
 
     this.biscuitIcon = toys.cloneIcon('biscuit');
     this.biscuitIcon.scale.setScalar(0.64);
@@ -150,7 +169,11 @@ export class QuickRing3D {
       slotGroup.add(halo);
 
       let icon: THREE.Object3D;
-      if (kind === 'biscuit') {
+      if (kind === 'berry') {
+        icon = this.berryIcon;
+      } else if (kind === 'picnic') {
+        icon = this.picnicIcon;
+      } else if (kind === 'biscuit') {
         icon = this.biscuitIcon;
       } else if (kind === 'pepper') {
         icon = this.pepperIcon;
@@ -251,9 +274,21 @@ export class QuickRing3D {
   }
 
   public setPlaydateActive(active: boolean): void {
-    if (!this.speciesOrbitMat) return;
-    this.speciesOrbitMat.color.setHex(active ? 0xffd84d : 0xffffff);
-    this.speciesOrbitMat.opacity = active ? 0.96 : 0.72;
+    if (this.speciesOrbitMat) {
+      this.speciesOrbitMat.color.setHex(active ? 0xffd84d : 0xffffff);
+      this.speciesOrbitMat.opacity = active ? 0.96 : 0.72;
+    }
+    const slot0 = this.slots[0];
+    if (slot0) {
+      const targetKind: QuickRingAction = active ? 'picnic' : 'berry';
+      if (slot0.kind !== targetKind) {
+        slot0.group.remove(slot0.icon);
+        slot0.kind = targetKind;
+        slot0.icon = active ? this.picnicIcon : this.berryIcon;
+        slot0.group.add(slot0.icon);
+        (slot0.halo.material as THREE.MeshBasicMaterial).color.setHex(active ? 0xffd84d : 0x7be6da);
+      }
+    }
   }
 
   /**

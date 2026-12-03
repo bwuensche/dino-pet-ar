@@ -55,6 +55,9 @@ export interface OverlayCallbacks {
   onRenamePet: (speciesId: SpeciesId, nickname: string | null) => void;
   onTogglePlaydate: () => Promise<boolean>;
   onTriggerPartyChorus: () => void;
+  onPicnicScatter: () => void;
+  onGatherPose: () => void;
+  onCapturePhoto: () => void;
   onShowcaseGreet: () => void;
   onResetEgg: () => void;
   onHappyHop: () => void;
@@ -163,6 +166,10 @@ export class EntryOverlay {
   private readonly playdateEntryBtn: HTMLButtonElement;
   private readonly playdateHudBtn: HTMLButtonElement;
   private readonly partyHudBtn: HTMLButtonElement;
+  private readonly picnicHudBtn: HTMLButtonElement;
+  private readonly gatherHudBtn: HTMLButtonElement;
+  private readonly snapPhotoHudBtn: HTMLButtonElement;
+  private lastPhotoReady = false;
   private readonly stateReadout: HTMLSpanElement;
   private readonly unlockStrip: HTMLDivElement;
   private readonly entrySpeciesCards = new Map<SpeciesId, HTMLButtonElement>();
@@ -459,6 +466,9 @@ export class EntryOverlay {
           <button class="hud-btn hud-btn-flight hidden" id="hud-play-spar">Play-Spar (B)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-melon-bowl">Melon Bowl (N)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-party">🎉 Party Dance</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-picnic">🧺 Picnic (K)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-gather">📸 Gather Pose (J)</button>
+          <button class="hud-btn hud-btn-photo hidden" id="hud-snap-photo">📷 Save Photo</button>
           <button class="hud-btn" id="hud-couch">Hop Couch</button>
           <button class="hud-btn" id="hud-hop">Hop</button>
           <button class="hud-btn" id="hud-nap">Nap</button>
@@ -495,6 +505,9 @@ export class EntryOverlay {
     this.couchBtn = this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement;
     this.playdateHudBtn = this.desktopHud.querySelector('#hud-playdate-btn') as HTMLButtonElement;
     this.partyHudBtn = this.desktopHud.querySelector('#hud-party') as HTMLButtonElement;
+    this.picnicHudBtn = this.desktopHud.querySelector('#hud-picnic') as HTMLButtonElement;
+    this.gatherHudBtn = this.desktopHud.querySelector('#hud-gather') as HTMLButtonElement;
+    this.snapPhotoHudBtn = this.desktopHud.querySelector('#hud-snap-photo') as HTMLButtonElement;
     this.unlockStrip = this.desktopHud.querySelector('#unlock-strip') as HTMLDivElement;
 
     const triggerSpeciesSelect = async (sid: SpeciesId): Promise<void> => {
@@ -799,6 +812,15 @@ export class EntryOverlay {
     this.playdateHudBtn.addEventListener('click', handlePlaydateToggle);
     this.partyHudBtn.addEventListener('click', () => {
       callbacks.onTriggerPartyChorus();
+    });
+    this.picnicHudBtn.addEventListener('click', () => {
+      callbacks.onPicnicScatter();
+    });
+    this.gatherHudBtn.addEventListener('click', () => {
+      callbacks.onGatherPose();
+    });
+    this.snapPhotoHudBtn.addEventListener('click', () => {
+      callbacks.onCapturePhoto();
     });
 
     (this.desktopHud.querySelector('#hud-hop') as HTMLButtonElement).addEventListener('click', () => {
@@ -1277,6 +1299,15 @@ export class EntryOverlay {
         ? '🐾 Playdate (V)'
         : `🐾 Playdate (${hatchedCount}/3)`;
     this.partyHudBtn.classList.toggle('hidden', !active);
+    this.picnicHudBtn.classList.toggle('hidden', !active);
+    this.gatherHudBtn.classList.toggle('hidden', !active);
+    if (!active) this.setGatherPhotoReady(false);
+  }
+
+  public setGatherPhotoReady(ready: boolean): void {
+    if (this.lastPhotoReady === ready) return;
+    this.lastPhotoReady = ready;
+    this.snapPhotoHudBtn.classList.toggle('hidden', !ready);
   }
 
   public pulseBondBar(): void {
