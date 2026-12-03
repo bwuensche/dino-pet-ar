@@ -46,9 +46,13 @@ Advance to the next stage **only after passing the current stage's Quality Gate*
 Read [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md) for
 full recipes. Choose the appropriate source track:
 - **Track A (Headless `bpy` Procedural Sculpt):** Build an `80k–180k` tri
-  high-res sculpt with deeply nestled eye sockets, continuous brow/cheek forms,
-  sculpted mouth cavity/palate/tongue/teeth, and anatomically embedded claws/toes
-  (never detached floating spheres or flat mouth slabs).
+  high-res sculpt with deeply nestled eye sockets, continuous brow/cheek forms
+  (prefer smooth curved neck capsules over stacked spheres), sculpted mouth
+  cavity/palate/tongue/teeth, and anatomically embedded claws/toes (never
+  detached floating spheres or flat mouth slabs). Keep eyeballs and rotating
+  upper eyelids **strictly concentric circles in the `(Y, Z)` rotation plane**
+  (`≥ 1.6 mm` invariant radial clearance, hood extending to `y >= -0.82` inside
+  the brow) so closed lids never clip into the eyeball or expose top gaps.
 - **Track B (External / Image-to-3D Drop-In):** Import external `.glb`/`.fbx`/`.obj`
   high-poly mesh, orient front to `-Y` (`+Z` in glTF), ground feet to `Z = 0.0`,
   scale to exact real-world meters, apply all transforms (`Scale = 1,1,1`), and
@@ -68,8 +72,10 @@ Read [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md) (Sec
    on heavy-bending regions.
 2. Unwrap with **intentional seam placement** (belly midline, inner limbs, under
    jaw/tail) or clean non-overlapping UV islands with uniform texel density and
-   generous island margin (`>= 0.015`). Never leave overlapping islands or
-   sub-pixel sliver triangles that drop out during texture baking.
+   generous island margin (`>= 0.015`). Unwrap all custom `bmesh` details
+   (plumes, lashes, eyelids) before `join()` and compress planar eyeball UVs
+   smoothly with `math.tanh` + non-degenerate back projection for **`0` zero-area
+   UV triangles**.
 
 **Gate 3:** Inspect `topology_uv_sheet.png` (wireframe + UV checkerboard) from
 the QA harness: clean edge flow at neck/hips/shoulders/wings, uniform checkers,
@@ -94,6 +100,10 @@ Read [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md) (Sec
    - Establish crisp **Roughness material separation**: glossy wet eyes
      (`Roughness ≈ 0.14`, painted catchlights), damp nose/mouth (`0.28–0.38`),
      satin keratin horns/beak/claws (`0.35–0.45`), velvety/pebbled skin (`0.58–0.78`).
+   - Match flat-color eyelid materials to the **actual rendered linear tone** of
+     the AO-shaded brow skin (and matte clay roughness `0.60–0.68`) so closed
+     eyelids never glow lighter than the surrounding face or read like a pale
+     eyeball.
 
 **Gate 4:** Inspect `turnaround_sheet.png` (Front, Side, Back, 3/4) + close-up
 head shot. Zero UV bleed patches, clean eye sockets, clear AO grounding in folds.
@@ -105,19 +115,30 @@ Read [references/rigging-skinning-qa.md](./references/rigging-skinning-qa.md).
 1. Build/reuse the locked Armature (`≤ 32` bones) with mandatory nodes (`head`,
    `neck`, `jaw`, `spine`, `foot_L`, `foot_R`, `socket_mouth`, `socket_hat`,
    `socket_neck`, plus `wing_upper/forearm_L/R` for flyers).
-2. Align `-Y`-facing axial, `jaw`, and `eyelid_L/R` bones with
-   `align_up=(0, 0, -1)` and run programmatic assertions (`jaw_open_z`, `head_bow_z`).
+2. Align `-Y`-facing axial, `jaw`, and eye-directed `eyelid_L/R` bones with
+   `align_up=(0, 0, -1)` (and build eyelid geometry in a right-handed
+   `(x_axis, look_dir, z_down)` frame with `det == +1`), then run programmatic
+   assertions for `jaw_open_z`, `eyelid_close_z`, `head_bow_z`, and minimum
+   eyelid-over-eyeball radial clearance (`≥ 1.5 mm` across `0°..86°`).
 3. Weight with clean anatomical masks (rigid skull/frill/horns/claws, smooth
-   joint falloffs), then enforce **≤ 4 influences/vertex**
+   joint falloffs), **re-pin rigid distal attachment zones** (e.g., stubby
+   fingertips to `1.0 forearm`) after smoothing so claws never detach, shield
+   bipedal lower-front bellies onto `hips` so thighs never pinch the centerline,
+   then enforce **≤ 4 influences/vertex**
    (`vertex_group_limit_total(limit=4)`) + `vertex_group_normalize_all`.
 4. *(Optional)* Add `3–5` lightweight **Shape Keys** (`happy_smile`,
    `blink_crescent`, `brow_curious`, `puff_cheeks`, `wing_fold_corrective`)
-   exported with `export_morph=True` for Pixar-grade expression and clean wing folds.
+   exported with `export_morph=True` (and `export_morph_animation=True` via
+   matching `id_type="KEY"` NLA track names) for Pixar-grade expression and
+   clean wing folds.
 
-**Gate 5:** Inspect `pose_stress_sheet.png` from the QA harness: wide roar,
-closed eyes, deep crouch/wing fold, and **live-mounted `wearables.glb` + fetch
-ball** (`socket_hat`, `socket_neck`, `socket_mouth`). Zero wing/chest
-self-intersection, zero floating eyelids, zero tilted wearables.
+**Gate 5:** Inspect the **6-panel** `pose_stress_sheet.png` from the QA harness:
+wide roar, eye-level closed eyes, **Quest 3 high-angle `tickle_squirm` POV**,
+deep crouch/wing fold, stride belly/hip deformation, and **live-mounted
+`wearables.glb` + fetch ball** (`socket_hat`, `socket_neck`, `socket_mouth`),
+plus zero eyelid clipping/coverage failures in `qa_report.json`. Zero wing/chest
+self-intersection, zero floating claws, zero pale/clipping eyelids, zero tilted
+wearables.
 
 ---
 

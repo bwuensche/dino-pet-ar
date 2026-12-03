@@ -5,7 +5,7 @@ Inspects any character, prop, or wearable .glb and outputs:
   1. qa_report.json         — Quantitative geometry, UV, rig, weight, axis, and animation telemetry
   2. turnaround_sheet.png   — 2x2 grid: FRONT, SIDE, BACK, 3/4 BEAUTY (for concept comparison)
   3. topology_uv_sheet.png  — 1x2 grid: WIREFRAME TOPOLOGY + UV CHECKERBOARD
-  4. pose_stress_sheet.png  — 2x2 grid: MAX ROAR, EYES CLOSED, EXTREME BEND/FOLD, SOCKETS/WEARABLES
+  4. pose_stress_sheet.png  — 3x2 grid: JAW OPEN, EYES CLOSED, HIGH POV TICKLE, BEND/FOLD, STRIDE, SOCKETS/WEARABLES
   5. anim_filmstrip_<c>.png — 1xN horizontal filmstrip contact sheets for requested clips
 
 Usage:
@@ -29,6 +29,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 STANDARD_21_CLIPS = (
     "idle",
@@ -167,6 +168,7 @@ def reset_armature_pose(arm_obj):
             pb.rotation_euler = (0.0, 0.0, 0.0)
             pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
             pb.scale = (1.0, 1.0, 1.0)
+        arm_obj.update_tag(refresh={"DATA", "TIME"})
     for sk in bpy.data.shape_keys:
         if sk.animation_data:
             sk.animation_data.action = None
@@ -174,11 +176,12 @@ def reset_armature_pose(arm_obj):
                 trk.mute = True
         for kb in sk.key_blocks[1:]:
             kb.value = 0.0
+        sk.update_tag()
     bpy.context.view_layer.update()
 
 
 def activate_clip_at_frame(arm_obj, clip_name: str, frame: float):
-    """Mutes all tracks except clip_name (armature + shape keys), resets pose, and evaluates at exact frame."""
+    """Mutes all tracks except clip_name (armature + shape keys), resets pose, and flushes Blender 5.2 depsgraph."""
     reset_armature_pose(arm_obj)
     if arm_obj is None or not arm_obj.animation_data:
         return False
@@ -193,6 +196,7 @@ def activate_clip_at_frame(arm_obj, clip_name: str, frame: float):
             for trk in sk.animation_data.nla_tracks:
                 is_match = trk.name == clip_name or any(s.action and s.action.name == clip_name for s in trk.strips)
                 trk.mute = not is_match
+            sk.update_tag()
     if not found:
         act = bpy.data.actions.get(clip_name)
         if act is not None:
@@ -202,6 +206,8 @@ def activate_clip_at_frame(arm_obj, clip_name: str, frame: float):
         frame_int = int(math.floor(frame))
         subframe = float(frame - frame_int)
         bpy.context.scene.frame_set(frame_int, subframe=subframe)
+        # Blender 5.2 requires explicit armature update_tag() after toggling NLA track.mute so evaluated meshes flush!
+        arm_obj.update_tag(refresh={"DATA", "TIME"})
         bpy.context.view_layer.update()
     return found
 
@@ -235,6 +241,247 @@ def list_clip_names(arm_obj):
             seen.add(act.name)
             names.append(act.name)
     return names
+
+
+def audit_eyelid_geometry_and_color(mesh_objs, arm_obj, clip_names):
+    """
+    Audits eyelid-over-eyeball rotational clearance, closed-eye upper-hemisphere coverage,
+    and flat-eyelid vs. baked-skin luminance parity (catching Quest 3 clipping/pale-lid bugs).
+    """
+    result = {}
+    if arm_obj is None:
+        return result
+
+    clip_set = set(clip_names)
+    bone_set = {b.name for b in arm_obj.data.bones}
+
+    # 1. Flat eyelid material vs. textured skin luminance parity
+    eyelid_lum = None
+    skin_lums = []
+    for obj in mesh_objs:
+        for mat in obj.data.materials:
+            if not mat or not mat.node_tree:
+                continue
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if not bsdf:
+                continue
+            bc_inp = bsdf.inputs.get("Base Color")
+            has_tex = bc_inp is not None and bc_inp.is_linked
+            if "eyelid" in mat.name.lower() and not has_tex and bc_inp is not None:
+                c = bc_inp.default_value
+                eyelid_lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+            elif has_tex and "eye" not in mat.name.lower():
+                tex_n = next(
+                    (n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and n.image.colorspace_settings.name == "sRGB"),
+                    None,
+                )
+                if tex_n is not None:
+                    raw = np.empty(len(tex_n.image.pixels), dtype=np.float32)
+                    tex_n.image.pixels.foreach_get(raw)
+                    rgb = raw.reshape((-1, 4))[::16, :3]
+                    # Filter out bright pale cream/yellow bellies & near-black margins to estimate body skin tone
+                    non_belly = (rgb[:, 0] < 0.72) & ((rgb[:, 0] + rgb[:, 1] + rgb[:, 2]) > 0.12)
+                    if np.any(non_belly):
+                        lin = np.where(rgb[non_belly] <= 0.04045, rgb[non_belly] / 12.92, ((rgb[non_belly] + 0.055) / 1.055) ** 2.4)
+                        lum = 0.2126 * lin[:, 0] + 0.7152 * lin[:, 1] + 0.0722 * lin[:, 2]
+                        skin_lums.append(float(np.median(lum)))
+
+    if eyelid_lum is not None and skin_lums:
+        skin_med = float(np.median(skin_lums))
+        if skin_med > 1e-4:
+            result["eyelid_to_skin_lum_ratio"] = round(eyelid_lum / skin_med, 3)
+
+    # 2. Geometric BVH clearance & closed-eye upper-hemisphere coverage on L/R eye+eyelid pairs
+    pairs = [(s, f"eye_{s}", f"eyelid_{s}") for s in ("L", "R") if f"eye_{s}" in bone_set and f"eyelid_{s}" in bone_set]
+    if not pairs:
+        return result
+
+    # Identify static mesh vertex/triangle indices per eye and eyelid bone
+    part_map = {}
+    for side, eye_b, lid_b in pairs:
+        eye_entries = []
+        lid_entries = []
+        for obj in mesh_objs:
+            me = obj.data
+            me.calc_loop_triangles()
+            vg_eye = obj.vertex_groups.get(eye_b)
+            vg_lid = obj.vertex_groups.get(lid_b)
+            if vg_eye:
+                e_verts = {
+                    v.index for v in me.vertices if any(g.group == vg_eye.index and g.weight > 0.5 for g in v.groups)
+                }
+                e_tris = [
+                    tuple(tri.vertices) for tri in me.loop_triangles if all(vi in e_verts for vi in tri.vertices)
+                ]
+                if e_verts and e_tris:
+                    eye_entries.append((obj, e_verts, e_tris))
+            if vg_lid:
+                # Prefer eyelid skin material (exclude lash tubes if a dedicated eyelid material exists)
+                lid_mat_idxs = {
+                    i for i, m in enumerate(me.materials) if m and "eyelid" in m.name.lower()
+                }
+                l_verts = {
+                    v.index for v in me.vertices if any(g.group == vg_lid.index and g.weight > 0.5 for g in v.groups)
+                }
+                l_tris = [
+                    tuple(tri.vertices)
+                    for tri in me.loop_triangles
+                    if all(vi in l_verts for vi in tri.vertices)
+                    and (not lid_mat_idxs or tri.material_index in lid_mat_idxs)
+                ]
+                if lid_mat_idxs and l_tris:
+                    l_verts = {vi for tri in l_tris for vi in tri}
+                if l_verts and l_tris:
+                    lid_entries.append((obj, l_verts, l_tris))
+        if eye_entries and lid_entries:
+            part_map[side] = (eye_b, lid_b, eye_entries, lid_entries)
+
+    if not part_map:
+        return result
+
+    def _eval_side(side):
+        _, _, eye_entries, lid_entries = part_map[side]
+        deps = bpy.context.evaluated_depsgraph_get()
+        e_pts = []
+        e_polys = []
+        for obj, _, e_tris in eye_entries:
+            ev = obj.evaluated_get(deps)
+            em = ev.to_mesh()
+            mw = ev.matrix_world
+            v_map = {}
+            for a, b, c in e_tris:
+                tri_i = []
+                for vi in (a, b, c):
+                    if vi not in v_map:
+                        v_map[vi] = len(e_pts)
+                        e_pts.append(mw @ em.vertices[vi].co)
+                    tri_i.append(v_map[vi])
+                e_polys.append(tuple(tri_i))
+            ev.to_mesh_clear()
+
+        l_pts = []
+        l_polys = []
+        for obj, _, l_tris in lid_entries:
+            ev = obj.evaluated_get(deps)
+            em = ev.to_mesh()
+            mw = ev.matrix_world
+            v_map = {}
+            for a, b, c in l_tris:
+                tri_i = []
+                for vi in (a, b, c):
+                    if vi not in v_map:
+                        v_map[vi] = len(l_pts)
+                        l_pts.append(mw @ em.vertices[vi].co)
+                    tri_i.append(v_map[vi])
+                l_polys.append(tuple(tri_i))
+            ev.to_mesh_clear()
+
+        eye_center = sum(e_pts, Vector((0.0, 0.0, 0.0))) / max(1, len(e_pts))
+        # Ensure eye triangle winding faces outward from eye_center for accurate signed normal distance
+        fixed_e_polys = []
+        for a, b, c in e_polys:
+            va, vb, vc = e_pts[a], e_pts[b], e_pts[c]
+            n = (vb - va).cross(vc - va)
+            if n.dot(((va + vb + vc) / 3.0) - eye_center) < 0.0:
+                fixed_e_polys.append((a, c, b))
+            else:
+                fixed_e_polys.append((a, b, c))
+
+        eye_bvh = BVHTree.FromPolygons(e_pts, fixed_e_polys)
+        min_clr = 1e9
+        clip_cnt = 0
+        for p in l_pts:
+            hit_loc, hit_nrm, _, _ = eye_bvh.find_nearest(p)
+            if hit_loc is None or hit_nrm is None:
+                continue
+            signed_d = (p - hit_loc).dot(hit_nrm)
+            if signed_d < min_clr:
+                min_clr = signed_d
+            if signed_d < -0.00015:
+                clip_cnt += 1
+        return eye_center, e_pts, l_pts, l_polys, min_clr, clip_cnt
+
+    min_clearance_m = 1e9
+    max_clip_verts = 0
+    closed_upper_cov_min = None
+
+    # Pose list: rest + closed clips (pet_purr, tickle_squirm, sleep_loop)
+    poses_to_check = [("rest", None, 0.0, False)]
+    for cname, frac in (("pet_purr", 0.5), ("tickle_squirm", 0.3), ("sleep_loop", 0.5)):
+        if cname in clip_set:
+            f0, f1 = get_clip_frame_range(arm_obj, cname)
+            poses_to_check.append((cname, cname, round(f0 + (f1 - f0) * frac), True))
+
+    for _, cname, fr, check_cov in poses_to_check:
+        if cname is None:
+            reset_armature_pose(arm_obj)
+        else:
+            activate_clip_at_frame(arm_obj, cname, fr)
+        for side in part_map:
+            eye_b, _, _, _ = part_map[side]
+            eye_center, e_pts, l_pts, l_polys, clr, clips = _eval_side(side)
+            min_clearance_m = min(min_clearance_m, clr)
+            max_clip_verts = max(max_clip_verts, clips)
+
+            if check_cov and l_polys:
+                lid_bvh = BVHTree.FromPolygons(l_pts, l_polys)
+                # Read EVALUATED armature pose (Blender 5.2 NLA updates arm_eval.pose.bones, not unevaluated arm_obj!)
+                deps = bpy.context.evaluated_depsgraph_get()
+                arm_eval = arm_obj.evaluated_get(deps)
+                pb_eye = arm_eval.pose.bones[eye_b]
+                eye_rest_rot = (arm_eval.matrix_world @ pb_eye.bone.matrix_local).to_3x3()
+                eye_cur_rot = (arm_eval.matrix_world @ pb_eye.matrix).to_3x3()
+                eye_delta_rot = eye_cur_rot @ eye_rest_rot.inverted()
+                head_up = (eye_delta_rot @ Vector((0.0, 0.0, 1.0))).normalized()
+                # Outward gaze direction combines head forward (-Y) and lateral side (+/-X)
+                lat_x = 0.45 if side == "L" else -0.45
+                eye_fwd = (eye_delta_rot @ Vector((lat_x, -0.90, 0.0))).normalized()
+                # Check rays from eye_center through upper-front eyeball vertices (visible from standing Quest 3 POV!)
+                tested = 0
+                covered = 0
+                for ep in e_pts:
+                    ray_d = ep - eye_center
+                    rlen = ray_d.length
+                    if rlen < 1e-5:
+                        continue
+                    ray_u = ray_d / rlen
+                    # Front-upper hemisphere: facing outward along eye_fwd & above eye equator along head_up
+                    if ray_u.dot(eye_fwd) > 0.35 and ray_u.dot(head_up) > 0.15:
+                        tested += 1
+                        # Cast from outside inward along -ray_u (hits outward-facing front faces cleanly!)
+                        origin_out = eye_center + ray_u * (rlen * 2.2)
+                        loc_in, _, _, _ = lid_bvh.ray_cast(origin_out, -ray_u, rlen * 2.0)
+                        loc_out, _, _, _ = (
+                            (loc_in, None, None, None) if loc_in is not None else lid_bvh.ray_cast(eye_center, ray_u, rlen * 2.0)
+                        )
+                        if loc_in is not None or loc_out is not None:
+                            covered += 1
+                if tested >= 6:
+                    cov_pct = (covered / tested) * 100.0
+                    if closed_upper_cov_min is None or cov_pct < closed_upper_cov_min:
+                        closed_upper_cov_min = cov_pct
+
+    # Also sweep eyelid_L through +30, +60, +80 deg from rest to catch mid-blink ellipsoid clipping!
+    if "L" in part_map:
+        for deg in (30.0, 60.0, 80.0):
+            reset_armature_pose(arm_obj)
+            pb = arm_obj.pose.bones["eyelid_L"]
+            old_m = pb.rotation_mode
+            pb.rotation_mode = "XYZ"
+            pb.rotation_euler = (math.radians(deg), 0.0, 0.0)
+            bpy.context.view_layer.update()
+            _, _, _, _, clr, clips = _eval_side("L")
+            pb.rotation_mode = old_m
+            min_clearance_m = min(min_clearance_m, clr)
+            max_clip_verts = max(max_clip_verts, clips)
+
+    reset_armature_pose(arm_obj)
+    if min_clearance_m < 1e8:
+        result["min_clearance_mm"] = round(min_clearance_m * 1000.0, 3)
+        result["max_clipping_verts"] = max_clip_verts
+    if closed_upper_cov_min is not None:
+        result["closed_upper_hemisphere_coverage_pct"] = round(closed_upper_cov_min, 1)
+    return result
 
 
 def compute_evaluated_bbox(mesh_objs):
@@ -429,11 +676,13 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
 
             if is_loop and f1 > f0:
                 activate_clip_at_frame(arm_obj, cname, f0)
-                start_mats = {pb.name: pb.matrix.copy() for pb in arm_obj.pose.bones}
+                arm_ev0 = arm_obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                start_mats = {pb.name: pb.matrix.copy() for pb in arm_ev0.pose.bones}
                 activate_clip_at_frame(arm_obj, cname, f1)
+                arm_ev1 = arm_obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
                 max_pos_d = 0.0
                 max_rot_d = 0.0
-                for pb in arm_obj.pose.bones:
+                for pb in arm_ev1.pose.bones:
                     m0 = start_mats[pb.name]
                     m1 = pb.matrix
                     pos_d = (m1.translation - m0.translation).length
@@ -458,6 +707,8 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
             clips_report[cname] = entry
 
         reset_armature_pose(arm_obj)
+
+    eyelid_audit = audit_eyelid_geometry_and_color(mesh_objs, arm_obj, clip_names) if is_character else {}
 
     # Evaluate Hard Failures & Warnings
     hard_failures = []
@@ -484,6 +735,28 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
             hard_failures.append(f"Rest pose feet not grounded at Z=0 (min_z={mins.z:.4f}m)")
         if "jaw_plus32x_delta_z" in axis_probes and axis_probes["jaw_plus32x_delta_z"] >= -0.012:
             hard_failures.append(f"Jaw +32deg X did not open downward (delta_z={axis_probes['jaw_plus32x_delta_z']}m)")
+        if "eyelid_L_plus55x_delta_z" in axis_probes and axis_probes["eyelid_L_plus55x_delta_z"] >= -0.008:
+            hard_failures.append(
+                f"Eyelid +55deg X did not close downward (delta_z={axis_probes['eyelid_L_plus55x_delta_z']}m)"
+            )
+        if "min_clearance_mm" in eyelid_audit:
+            clr_mm = eyelid_audit["min_clearance_mm"]
+            if clr_mm < -0.2:
+                hard_failures.append(
+                    f"Eyelid clips INSIDE eyeball (min_clearance={clr_mm}mm, {eyelid_audit.get('max_clipping_verts', 0)} verts — causes 'partly transparent' lid on Quest 3!)"
+                )
+            elif clr_mm < 0.8:
+                warnings.append(
+                    f"Eyelid clearance over eyeball is tight ({clr_mm}mm < 0.8mm — risk of Quest 3 stereo z-fighting)"
+                )
+        if "closed_upper_hemisphere_coverage_pct" in eyelid_audit and eyelid_audit["closed_upper_hemisphere_coverage_pct"] < 85.0:
+            warnings.append(
+                f"Closed eyelid upper-hemisphere coverage is only {eyelid_audit['closed_upper_hemisphere_coverage_pct']}% (extend hood back into brow to prevent Quest 3 high-POV top gap)"
+            )
+        if "eyelid_to_skin_lum_ratio" in eyelid_audit and eyelid_audit["eyelid_to_skin_lum_ratio"] > 1.65:
+            warnings.append(
+                f"Flat eyelid material luminance is {eyelid_audit['eyelid_to_skin_lum_ratio']}x brighter than skin texture (closed lid may read like a pale eyeball)"
+            )
         if len(morph_names) > 5:
             warnings.append(f"{len(morph_names)} morph targets exceed recommended <= 5 Quest 3 budget")
         if unweighted_verts > 0:
@@ -569,6 +842,7 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
             "unweighted_vertices": unweighted_verts,
             "unnormalized_vertices": unnormalized_verts,
             "axis_probes": axis_probes,
+            "eyelid_audit": eyelid_audit,
         },
         "animations": {
             "clip_count": len(clip_names),
@@ -913,7 +1187,7 @@ def generate_visual_sheets(args, mesh_objs, arm_obj, report, out_dir: str):
         )
 
         # ------------------------------------------------------------------
-        # 3. POSE STRESS & SOCKET FIT SHEET (2x2, characters only)
+        # 3. POSE STRESS & SOCKET FIT SHEET (3x2 = 6 panels, characters only)
         # ------------------------------------------------------------------
         if arm_obj is not None:
             clip_set = set(report["animations"]["clips"].keys())
@@ -924,6 +1198,8 @@ def generate_visual_sheets(args, mesh_objs, arm_obj, report, out_dir: str):
                 )
             head_dist = radius * 1.95
             head_cam = head_target + Vector((head_dist * 0.52, -head_dist * 0.85, head_dist * 0.14))
+            # High standing Quest 3 POV looking DOWN at the head (catches eyelid top-gap & pale-lid illusion!)
+            high_pov_cam = head_target + Vector((head_dist * 0.34, -head_dist * 0.78, head_dist * 0.62))
 
             stress_tiles = []
             stress_labels = []
@@ -944,7 +1220,7 @@ def generate_visual_sheets(args, mesh_objs, arm_obj, report, out_dir: str):
                 stress_labels.append("JAW OPEN (+34X)")
             stress_tiles.append(render_tile(cam, cam_data, head_cam, head_target, 68.0, tile_size, tmp_png))
 
-            # Panel 2: Eyes Closed
+            # Panel 2: Eyes Closed (Eye-Level Close-Up)
             blink_clip = "pet_purr" if "pet_purr" in clip_set else ("sleep_loop" if "sleep_loop" in clip_set else None)
             if blink_clip:
                 f0, f1 = get_clip_frame_range(arm_obj, blink_clip)
@@ -961,7 +1237,19 @@ def generate_visual_sheets(args, mesh_objs, arm_obj, report, out_dir: str):
                 stress_labels.append("EYES CLOSED (+60X)")
             stress_tiles.append(render_tile(cam, cam_data, head_cam, head_target, 68.0, tile_size, tmp_png))
 
-            # Panel 3: Extreme Joint Bend / Wing Fold
+            # Panel 3: Standing Quest 3 High-Angle POV (tickle_squirm looking UP with closed eyes!)
+            high_clip = "tickle_squirm" if "tickle_squirm" in clip_set else blink_clip
+            if high_clip:
+                f0, f1 = get_clip_frame_range(arm_obj, high_clip)
+                mid_f = round(f0 + (f1 - f0) * 0.30)
+                activate_clip_at_frame(arm_obj, high_clip, mid_f)
+                stress_labels.append(f"HIGH POV ({high_clip} F{mid_f})")
+            else:
+                reset_armature_pose(arm_obj)
+                stress_labels.append("HIGH POV (REST)")
+            stress_tiles.append(render_tile(cam, cam_data, high_pov_cam, head_target, 66.0, tile_size, tmp_png))
+
+            # Panel 4: Extreme Joint Bend / Wing Fold
             bend_candidates = ["hand_perch", "spar_paw", "stalk_crouch", "happy_hop"]
             bend_clip = next((c for c in bend_candidates if c in clip_set), None)
             if bend_clip:
@@ -974,17 +1262,29 @@ def generate_visual_sheets(args, mesh_objs, arm_obj, report, out_dir: str):
                 stress_labels.append("REST POSE")
             stress_tiles.append(render_tile(cam, cam_data, cam_34, center, 60.0, tile_size, tmp_png))
 
-            # Panel 4: Sockets & Wearables Fit Check
+            # Panel 5: Stride Belly/Hip Stress (catches lower-belly centerline pinching!)
+            stride_clip = "run" if "run" in clip_set else ("walk" if "walk" in clip_set else None)
+            if stride_clip:
+                f0, f1 = get_clip_frame_range(arm_obj, stride_clip)
+                mid_f = round(f0 + (f1 - f0) * 0.25)
+                activate_clip_at_frame(arm_obj, stride_clip, mid_f)
+                stress_labels.append(f"STRIDE ({stride_clip} F{mid_f})")
+            else:
+                reset_armature_pose(arm_obj)
+                stress_labels.append("STRIDE (REST)")
+            stress_tiles.append(render_tile(cam, cam_data, cam_34, center, 60.0, tile_size, tmp_png))
+
+            # Panel 6: Sockets & Wearables Fit Check
             reset_armature_pose(arm_obj)
             mounted = mount_socket_props_for_check(arm_obj, args.wearables, args.toys)
-            lbl4 = "SOCKETS + WEARABLES" if mounted else "REST CHECK (NO PROPS)"
+            lbl6 = "SOCKETS + WEARABLES" if mounted else "REST CHECK (NO PROPS)"
             stress_tiles.append(render_tile(cam, cam_data, cam_34, center + Vector((0, 0, size.z * 0.05)), 60.0, tile_size, tmp_png))
-            stress_labels.append(lbl4)
+            stress_labels.append(lbl6)
             for obj in mounted:
                 if obj.name in bpy.data.objects:
                     bpy.data.objects.remove(obj, do_unlink=True)
 
-            save_contact_sheet(stress_tiles, stress_labels, cols=2, out_path=os.path.join(out_dir, "pose_stress_sheet.png"))
+            save_contact_sheet(stress_tiles, stress_labels, cols=3, out_path=os.path.join(out_dir, "pose_stress_sheet.png"))
 
             # ------------------------------------------------------------------
             # 4. ANIMATION FILMSTRIP CONTACT SHEETS
@@ -1072,6 +1372,17 @@ def main():
         f"  Dims (WxLxH): {dims['width_x']}m x {dims['length_y']}m x {dims['height_z']}m | "
         f"Rest min_z: {report['geometry']['rest_min_z_m']}m"
     )
+    ea = report["rig"].get("eyelid_audit", {})
+    if ea:
+        parts = []
+        if "min_clearance_mm" in ea:
+            parts.append(f"Clearance: {ea['min_clearance_mm']}mm ({ea.get('max_clipping_verts', 0)} clip verts)")
+        if "closed_upper_hemisphere_coverage_pct" in ea:
+            parts.append(f"UpperCov: {ea['closed_upper_hemisphere_coverage_pct']}%")
+        if "eyelid_to_skin_lum_ratio" in ea:
+            parts.append(f"Lid/Skin Lum: {ea['eyelid_to_skin_lum_ratio']}x")
+        if parts:
+            print(f"  Eyelid Audit: {' | '.join(parts)}")
     if report["hard_failures"]:
         print("  HARD FAILURES:")
         for item in report["hard_failures"]:

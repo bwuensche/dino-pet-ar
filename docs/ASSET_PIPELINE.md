@@ -12,7 +12,7 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 
 | Command | Script | Output `.glb` | Size / Specs |
 | :--- | :--- | :--- | :--- |
-| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `2.0 MB` · `17,322` tris · `27` bones · `21` clips |
+| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `3.1 MB` · `17,368` tris · `27` bones · `3` morphs · `21` clips |
 | `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `4.0 MB` · `18,982` tris · `30` bones · `3` morphs · `26` clips |
 | `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `16,536` tris · `29` bones · `24` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
@@ -49,8 +49,8 @@ Every character `.glb` exported to `public/assets/models/` MUST conform to this 
 
 ## 4. `rex_baby` Armature, Hero Mesh & Socket Contract (`27 Bones`)
 
-- **Shipped Hero Mesh (`blender/scripts/build_rex_baby.py`):** Unified seamless Voxel-Remeshed + Laplacian-Smoothed organic clay sculpt (`17,322` tris, `2.0 MB`), recessed eye sockets, hollow curved upper eyelid caps (`~2 mm` clearance), dimpled nostrils, articulated smiling lower jaw with recessed coral mouth interior, tongue & 4 baby teeth, 7-plume deep-teal head tuft, `1536×1536` painterly Lagoon Teal BaseColor + `512×512` Roughness, and `512×512` amber-honey Pixar eyes (`Roughness ≈ 0.14`, 3 catchlights + continuous swept lash-line arch).
-- **Verified Bone Rotation Signs:** `jaw` `+rotX` (`+18°..+44°`) opens downward; `eyelid_L/R` `+rotX` (`+55°..+68°`) closes downward.
+- **Shipped Hero Mesh (`blender/scripts/build_rex_baby.py`):** High-to-low Cycles-baked Pixar clay sculpt (`17,368` tris, `6` materials, `3.10 MB`, zero degenerate/zero-area UV tris) featuring a seamless curved baby neck, recessed Pixar eye sockets, eye-aligned full-hemisphere upper eyelid hoods + gently arched dark-teal lash lines, dimpled nostrils, articulated smiling lower jaw with recessed coral palate, plump tongue & 4 porcelain baby teeth, 7 curved tapered head feather-plumes, and 9 tapered dorsal ridges. Includes `1280²` Lagoon Teal BaseColor with cool marine-teal hue-shifted Cycles raytraced AO, `640²` MikkTSpace Cycles Tangent Normal Map (soft clay micro-grain), `512²` packed **ORM** (`R=AO, G=Roughness, B=Metallic`), `512²` amber-honey Pixar eyes (`Roughness ≈ 0.14`, 3 catchlights), and **3 lightweight glTF morph targets** (`happy_smile`, `blink_crescent`, `puff_cheeks`) synchronized with all 21 NLA clips.
+- **Verified Bone Rotation Signs:** `jaw` `+rotX` (`+18°..+44°`) opens downward (`align_up=(0, 0, -1)`); eye-aligned `eyelid_L/R` `+rotX` (`+80°..+86°` from `-62°` wide-eyed rest) seals 100% cleanly downward with zero upper gap from high standing Quest 3 POV. Distal finger vertices are strictly pinned to `forearm_L/R = 1.0` and the front lower belly is shielded to `hips` to prevent hand-claw detachment or crouch belly pinching.
 
 ### Bone Hierarchy (`24` body/face + `3` socket bones = `27` total)
 ```text

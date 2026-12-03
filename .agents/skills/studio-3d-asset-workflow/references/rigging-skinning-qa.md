@@ -32,14 +32,24 @@ From verified `docs/LEARNINGS.md` guardrails:
 2. **Limb bones** (quadruped/biped thighs, shins, front legs): use
    `align_up=(0.0, -1.0, 0.0)` so `+rotX` swings forward and `-rotX` swings back
    consistently on both `L` and `R`.
-3. **Wing chains** (`wing_upper/forearm/hand/tip_L/R`): use `align_up=(0.0, 0.0, 1.0)`
+3. **Right-Handed Eye-Aligned Eyelid Basis (`det == +1`):** For angled eyes,
+   point `eyelid_L/R` along each eye's exact `EYE_LOOK_L/R` vector with
+   `align_up=(0, 0, -1)` and build the eyelid dome in a right-handed basis
+   `x_axis = look_dir.cross((0, 0, -1))`, `z_down = x_axis.cross(look_dir)`,
+   `basis_rh = Matrix((x_axis, look_dir, z_down)).transposed()` (`det == +1` —
+   avoid left-handed `(x_axis, look_dir, true_up)` which flips rest-tilt signs!).
+4. **Wing chains** (`wing_upper/forearm/hand/tip_L/R`): use `align_up=(0.0, 0.0, 1.0)`
    so `+rotX` = upstroke and `-rotX` = downstroke on both wings, while `+rotZ` (L)
    / `-rotZ` (R) folds wings cleanly backward.
-4. **Mandatory Build-Time Assertions:** Every `build_*.py` MUST assert axis signs
-   before exporting (with all NLA tracks muted and `pose.bones` reset):
+5. **Mandatory Build-Time Assertions:** Every `build_*.py` MUST assert axis signs
+   **and** concentric eyelid clearance before exporting (with all NLA tracks
+   muted and `pose.bones` reset):
    ```python
    assert jaw_open_z < jaw_rest_z - 0.02, "jaw +X must open downward!"
+   assert lid_close_z < lid_rest_z - 0.012, "eyelid +X must close downward!"
    assert head_bow_z < head_rest_z - 0.02, "head +X must bow downward!"
+   # Sweep eyelid_L across 0..86 deg and verify >= 1.5mm clearance over eyeball!
+   assert min_eye_clr >= 0.0015, f"Eyelid clips into eyeball! min_clr={min_eye_clr}"
    ```
 
 ---
@@ -63,7 +73,16 @@ From verified `docs/LEARNINGS.md` guardrails:
    - Claws, hoof nails → `1.0` on their respective foot/hand bone
    - Smooth transitions ONLY across organic soft joints (neck, shoulders, hips,
      elbows, knees, ankles, tail segments).
-3. **Heat/Geodesic Blending + Anatomical Clamp:** Prefer smooth geodesic /
+3. **Post-Smooth Distal Pinning & Belly Centerline Shield:**
+   - **Never let `vertex_group_smooth` bleed torso weights into distal claw tips:**
+     After smoothing body weights, explicitly re-pin stubby finger/toe tips to
+     `1.0 forearm_L/R` or `1.0 foot_L/R` so separately weighted `1.0` claws
+     never separate and float in mid-air during `trick_rawr` or `happy_hop`.
+   - **Shield the front-center lower belly onto `hips`:** On bipedal rigs,
+     never assign `thigh_L` / `thigh_R` across the `x = 0` centerline of the
+     lower belly (`|x| < 0.044`, `y < -0.016`)—otherwise crouching or striding
+     yanks the left and right belly halves apart into a blocky pinch crease.
+4. **Heat/Geodesic Blending + Anatomical Clamp:** Prefer smooth geodesic /
    distance-to-bone-capsule falloffs rather than axis-aligned bounding boxes that
    create hard vertical creases across angled limbs or tails.
 
@@ -124,14 +143,21 @@ Keep morph targets to **3–5 sparse keys** on the hero mesh (`export_morph=True
 - **`socket_neck`:** Centered at the front throat/collar junction (`chest` parent)
   so Cozy Scarf and Bow Tie hug the neck cleanly without sinking into the chest.
 
-### Mandatory Extreme-Pose Stress Sheet (`pose_stress_sheet.png`)
+### Mandatory 6-Panel Extreme-Pose Stress Sheet (`pose_stress_sheet.png`)
 Run `scripts/qa_inspect_glb.py --wearables public/assets/models/wearables.glb --toys public/assets/models/toys.glb`
-and verify ALL 4 panels visually before moving to Stage 6:
+and verify ALL **6** panels + `qa_report.json` (`rig.eyelid_audit`) before moving to Stage 6:
 1. **Max Jaw Open (`trick_rawr` / `yawn_stretch`):** Clean oral cavity, teeth/tongue
-   seated inside jaw, no jaw/neck tearing.
+   seated inside jaw, zero detached floating hand claws, no jaw/neck tearing.
 2. **Closed Eyes (`pet_purr` / `sleep_loop`):** Eyelids cover eyeballs cleanly
-   with zero clipping sclera or detached forehead gaps.
-3. **Deepest Joint Bend (`stalk_crouch` / `hand_perch` / `spar_paw`):** No
-   shoulder/hip collapse, no wing-into-chest intersection, no detached toenails.
-4. **Sockets & Wearables Mounted:** Explorer Hat / Crown on `socket_hat`, Scarf
+   with exact brow-skin color match, zero clipping sclera, zero forehead gaps.
+3. **Quest 3 High-Angle Tickle POV (`tickle_squirm`):** Looking down from
+   standing player height while the dino tilts its head upward — verifies the
+   upper eyelid hood stays 100% buried in the brow with zero top gap or pale
+   "eyeball" illusion.
+4. **Deepest Joint Bend (`stalk_crouch` / `hand_perch` / `spar_paw`):** No
+   shoulder/hip collapse, no lower-belly pinch, no wing-into-chest intersection,
+   no detached toenails.
+5. **Stride Belly/Hip Stress (`walk` / `run`):** Front-3/4 stride verifying smooth
+   lower belly & hip deformation with grounded feet.
+6. **Sockets & Wearables Mounted:** Explorer Hat / Crown on `socket_hat`, Scarf
    on `socket_neck`, and Fetch Ball in `socket_mouth` sit upright and collision-free.

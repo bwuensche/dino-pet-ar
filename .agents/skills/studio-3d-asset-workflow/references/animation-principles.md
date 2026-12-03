@@ -23,6 +23,14 @@ Every animation clip MUST follow these Blender 5.2 rules (`docs/LEARNINGS.md`):
   `strip.action_frame_start = 1`, `strip.action_frame_end = frame_end`).
 - Clear `arm_obj.animation_data.action = None` and reset all `pose.bones`
   transforms before exporting and before **each** EEVEE preview render!
+- **World-to-Bone-Local `pb.location` Conversion:** Blender's `pose_bone.location`
+  is in **bone-local space** (`+Y` along bone head→tail!), NOT world space. On a
+  vertical `hips` bone (`local +Y ≈ world +Z`), assigning world `(0, 0, +0.07)`
+  directly to `pb.location` slides the character forward instead of hopping up!
+  Always convert world-space root/hip translations via:
+  ```python
+  pb.location = pb.bone.matrix_local.to_3x3().inverted() @ Vector(world_loc)
+  ```
 - Export with `export_animations=True, export_animation_mode="NLA_TRACKS",
   export_nla_strips=True, export_anim_slide_to_zero=True, export_force_sampling=True`.
   *(Using `export_force_sampling=True` guarantees custom Bezier handles, IK bakes,

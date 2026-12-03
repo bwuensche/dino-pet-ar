@@ -13,10 +13,24 @@ yielding `80k–180k` tris) and **preserve a duplicate (`high_obj`)** before
 retopologizing so Stage 4 can bake crisp micro-forms, cavity shading, and AO!
 
 ### Anatomical Integration Checklist (Avoid "Primitive Glue-On" Look)
-- **Eyes & Eyelids:** Carve deep orbital eye sockets into the high-res skull with
-  an organic fleshy brow ridge and lower cheek rim wrapping smoothly around the
-  eyeball. Keep glossy eyeballs and hollow curved upper/lower eyelid caps
-  separate (`~1.5–2.0 mm` radial clearance) with no flat internal disc geometry.
+- **Eyes & Concentric Eyelid Hoods (Critical Quest 3 Rule):** Carve deep orbital
+  eye sockets into the high-res skull with an organic fleshy brow ridge and
+  lower cheek rim wrapping smoothly around the eyeball. Keep glossy eyeballs and
+  hollow curved upper eyelid hoods separate with **zero internal flat disc** AND
+  enforce **strictly concentric circles in the `(Y, Z)` rotation plane** (e.g.,
+  eyeball `R_y = R_z = 19.8 mm`, eyelid `R_y = R_z = 21.8 mm` → invariant
+  `+2.0 mm` clearance at every `rotX` angle; achieve a tall-oval iris look via
+  UV stretch instead of scaling the 3D eyeball taller than the rotating eyelid!).
+  *Why:* An oval eyelid rotating around `X` over a taller oval eyeball swings
+  its short axis *inside* the eyeball top, causing sclera bleed-through that
+  reads as a "partly transparent" eyelid on Meta Quest 3. Also extend the upper
+  eyelid hood deep back into the brow (`y >= -0.82` in local eye space) so
+  looking down at an upward-tilted dino (`tickle_squirm`) never exposes an upper
+  eyeball gap.
+- **Organic Neck & Silhouettes:** Bridge chest-to-head with a single tapered
+  curved neck capsule rather than stacked spheres (avoids horizontal "collar
+  ring" bumps), and sculpt curved tapered feather-plumes / ridges rather than
+  jellybean blobs.
 - **Mouth Cavity:** Carve a genuine recessed oral cavity (upper palate + soft
   cheek commissures + gum ridge) into the upper skull and lower jaw so wide
   roars/yawns never look like a flat red polygon slab. Tuck sculpted teeth and a
@@ -109,8 +123,17 @@ gradients across arbitrarily rotated islands.
    `island_margin=0.02`, `area_weight=0.5`, **followed by Cycles baking** (never
    custom barycentric rasterization) with `bake.margin = 16` and
    `bake.margin_type = 'EXTEND'` so every mipmap level stays seam-free.
-3. **Verify on `topology_uv_sheet.png`:**
-   - Every UV coordinate lies in `[0, 1]`.
+3. **Zero-Area UV Hygiene (Eyeballs & Custom `bmesh` Details):**
+   - On planar-projected eyeballs, use smooth `math.tanh` border compression
+     (`u = 0.5 + 0.49 * math.tanh(lx * 1.12)`) rather than hard `clamp()` on
+     linear UVs (which collapses equator triangles onto the border), and assign
+     a small non-degenerate sclera patch (`u = 0.04 + lx * 0.025`) to back-facing
+     vertices instead of collapsing them to a single point.
+   - Always UV-unwrap custom procedural `bmesh` detail objects (feathers, tufts,
+     eyelids, lash arches) before `bpy.ops.object.join()` so every triangle has
+     valid non-zero UV area.
+4. **Verify on `topology_uv_sheet.png` & `qa_report.json`:**
+   - Every UV coordinate lies in `[0, 1]`, **`uv_zero_area_tris == 0`**.
    - Zero overlapping UV islands (unless intentionally mirrored and handled).
    - Checkerboard squares look roughly equal-sized on head, torso, and limbs.
 
@@ -209,6 +232,12 @@ Non-Color image (`orm_img`):
 
 ### Blender 5.2 Guardrails Reminder
 - Always apply `srgb_to_linear` before writing `numpy` sRGB arrays into `img.pixels`.
+- **Flat-Material vs. Baked-Skin Color Calibration:** When a separate flat-color
+  material (`mat_eyelid_*`) sits directly against a Cycles-baked `sRGB` skin
+  texture (which also carries baked AO), match the flat material's actual
+  rendered linear RGB & matte clay roughness (`0.60–0.68`) to the brow-socket
+  skin—otherwise the flat eyelid will render ~1.5–2× brighter than the brow and
+  read as a pale blank eyeball when closed!
 - Always set `mat.diffuse_color = rgba` alongside `Principled BSDF` Base Color.
 - Never set `mat.use_nodes = True` (deprecated in Blender 5.x/6.0).
 - Never use `transmission > 0` on Quest 3 stereo assets.
