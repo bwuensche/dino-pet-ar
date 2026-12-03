@@ -90,6 +90,13 @@ function stripJsComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 }
 
+function readPngDimensions(filePath: string): { width: number; height: number } {
+  const buf = readFileSync(filePath);
+  // PNG signature (8 bytes) + IHDR length (4) + "IHDR" (4) + width (4 BE) + height (4 BE)
+  expect(buf.readUInt32BE(0)).toBe(0x89504e47);
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
 const STANDARD_21_CLIPS = [
   'idle',
   'walk',
@@ -232,5 +239,53 @@ describe('Architecture & LEARNINGS.md Guardrails', () => {
     for (const match of requiredMatches) {
       expect(match[1].trim()).toBe("'local-floor'");
     }
+  });
+
+  it('PWA manifest, app icons, apple-touch-icon, and offline service worker meet Android/iOS/Quest contracts', () => {
+    const manifestPath = join(PUBLIC_DIR, 'manifest.webmanifest');
+    expect(existsSync(manifestPath), 'Missing public/manifest.webmanifest').toBe(true);
+    expect(existsSync(join(PUBLIC_DIR, 'sw.js')), 'Missing public/sw.js').toBe(true);
+
+    interface ManifestIcon {
+      src: string;
+      sizes: string;
+      type: string;
+      purpose?: string;
+    }
+    interface WebManifest {
+      name: string;
+      short_name: string;
+      start_url: string;
+      scope: string;
+      display: string;
+      icons?: ManifestIcon[];
+    }
+
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as WebManifest;
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.start_url).toBe('./');
+    expect(manifest.scope).toBe('./');
+
+    const icons = manifest.icons ?? [];
+    const has192Any = icons.some((i) => i.sizes === '192x192' && i.purpose === 'any');
+    const has512Any = icons.some((i) => i.sizes === '512x512' && i.purpose === 'any');
+    const has512Maskable = icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable');
+    expect(has192Any, 'manifest must include a 192x192 purpose="any" PNG icon').toBe(true);
+    expect(has512Any, 'manifest must include a 512x512 purpose="any" PNG icon').toBe(true);
+    expect(has512Maskable, 'manifest must include a 512x512 purpose="maskable" PNG icon').toBe(true);
+
+    for (const icon of icons) {
+      const rel = icon.src.replace(/^\.\//, '');
+      const fullPath = join(PUBLIC_DIR, rel);
+      expect(existsSync(fullPath), `Missing manifest icon file: ${fullPath}`).toBe(true);
+      const [expW, expH] = icon.sizes.split('x').map(Number);
+      const dims = readPngDimensions(fullPath);
+      expect(dims.width).toBe(expW);
+      expect(dims.height).toBe(expH);
+    }
+
+    const appleIconPath = join(PUBLIC_DIR, 'assets/icons/apple-touch-icon-180.png');
+    expect(existsSync(appleIconPath), 'Missing apple-touch-icon-180.png').toBe(true);
+    expect(readPngDimensions(appleIconPath)).toEqual({ width: 180, height: 180 });
   });
 });

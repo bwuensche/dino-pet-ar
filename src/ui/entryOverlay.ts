@@ -24,6 +24,8 @@ import {
 } from '../core/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 import { summarizeSavedRoom, type SavedRoomScan } from '../core/roomScanStore.ts';
+import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
+import type { NativeInstallOutcome } from './pwaController.ts';
 
 import type { HandPerchSide } from '../core/petBrain.ts';
 
@@ -81,6 +83,7 @@ export interface OverlayCallbacks {
   onToggleWearable: (wearableId: WearableId) => void;
   onToggleMute: () => boolean;
   onShowMenu: () => void;
+  onTriggerNativeInstall: () => Promise<NativeInstallOutcome>;
 }
 
 const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
@@ -133,6 +136,17 @@ export class EntryOverlay {
   private readonly nickPresetsWrap: HTMLDivElement;
   private readonly nickSaveBtn: HTMLButtonElement;
   private readonly nickClearBtn: HTMLButtonElement;
+  private readonly installAppBtn: HTMLButtonElement;
+  private readonly pwaModal: HTMLDivElement;
+  private readonly pwaBadge: HTMLSpanElement;
+  private readonly pwaTitle: HTMLElement;
+  private readonly pwaSubtitle: HTMLParagraphElement;
+  private readonly pwaStepsList: HTMLOListElement;
+  private readonly pwaTipBox: HTMLDivElement;
+  private readonly pwaNativeBtn: HTMLButtonElement;
+  private readonly pwaTabButtons = new Map<PwaGuideTab, HTMLButtonElement>();
+  private latestPwaState: PwaInstallUiState | null = null;
+  private activePwaTab: PwaGuideTab = 'android';
   private readonly menuMuteBtn: HTMLButtonElement;
   private readonly resetEntryBtn: HTMLButtonElement;
   private readonly desktopHud: HTMLDivElement;
@@ -310,12 +324,48 @@ export class EntryOverlay {
         <div class="deck-footer">
           <p class="status-line" id="xr-status-line"></p>
           <div class="deck-utils">
+            <button class="util-btn util-install" id="btn-install-app" type="button">📲 Save as App</button>
             <button class="util-btn" id="btn-menu-rename" type="button">✏️ Name Dino</button>
             <button class="util-btn" id="btn-menu-mute" type="button">🔊 Sound: On</button>
             <button class="util-btn util-danger" id="btn-reset-entry" type="button">🥚 Reset Egg</button>
           </div>
         </div>
       </aside>
+
+      <div class="entry-modal-backdrop hidden" id="pwa-install-modal" role="dialog" aria-modal="true" aria-labelledby="pwa-modal-title">
+        <div class="entry-modal-card pwa-modal-card">
+          <div class="entry-modal-head">
+            <div class="pwa-modal-head-left">
+              <img class="pwa-modal-icon" src="./assets/icons/icon-192.png" alt="AR Dino Pet App Icon" />
+              <div class="pwa-modal-head-text">
+                <span class="pwa-modal-badge" id="pwa-modal-badge">📱 Save as Web App</span>
+                <h2 id="pwa-modal-title">Save AR Dino Pet</h2>
+              </div>
+            </div>
+            <button type="button" class="modal-close-btn" id="btn-pwa-modal-close" aria-label="Close">✖️</button>
+          </div>
+
+          <div class="pwa-tab-strip" role="tablist" aria-label="Choose device">
+            <button type="button" class="pwa-tab-btn" data-pwa-tab="android" role="tab">📱 Android</button>
+            <button type="button" class="pwa-tab-btn" data-pwa-tab="ios" role="tab">🍎 iOS / iPad</button>
+            <button type="button" class="pwa-tab-btn" data-pwa-tab="meta_quest" role="tab">🥽 Quest</button>
+            <button type="button" class="pwa-tab-btn" data-pwa-tab="desktop" role="tab">💻 Desktop</button>
+          </div>
+
+          <p class="pwa-modal-sub" id="pwa-modal-sub"></p>
+
+          <ol class="pwa-step-list" id="pwa-step-list"></ol>
+
+          <div class="pwa-tip-box hidden" id="pwa-tip-box"></div>
+
+          <div class="entry-modal-actions">
+            <button type="button" class="modal-btn modal-btn-primary hidden" id="btn-pwa-native-install">📲 Install Now</button>
+            <div class="entry-modal-actions-right">
+              <button type="button" class="modal-btn modal-btn-ghost" id="btn-pwa-done">Got It!</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div class="entry-modal-backdrop hidden" id="kid-profile-modal" role="dialog" aria-modal="true" aria-labelledby="kid-modal-title">
         <div class="entry-modal-card">
@@ -404,6 +454,22 @@ export class EntryOverlay {
     this.nickPresetsWrap = this.backdrop.querySelector('#nick-presets-wrap') as HTMLDivElement;
     this.nickSaveBtn = this.backdrop.querySelector('#btn-nick-save') as HTMLButtonElement;
     this.nickClearBtn = this.backdrop.querySelector('#btn-nick-clear') as HTMLButtonElement;
+    this.installAppBtn = this.backdrop.querySelector('#btn-install-app') as HTMLButtonElement;
+    this.pwaModal = this.backdrop.querySelector('#pwa-install-modal') as HTMLDivElement;
+    this.pwaBadge = this.backdrop.querySelector('#pwa-modal-badge') as HTMLSpanElement;
+    this.pwaTitle = this.backdrop.querySelector('#pwa-modal-title') as HTMLElement;
+    this.pwaSubtitle = this.backdrop.querySelector('#pwa-modal-sub') as HTMLParagraphElement;
+    this.pwaStepsList = this.backdrop.querySelector('#pwa-step-list') as HTMLOListElement;
+    this.pwaTipBox = this.backdrop.querySelector('#pwa-tip-box') as HTMLDivElement;
+    this.pwaNativeBtn = this.backdrop.querySelector('#btn-pwa-native-install') as HTMLButtonElement;
+
+    for (const btn of this.pwaModal.querySelectorAll<HTMLButtonElement>('[data-pwa-tab]')) {
+      const tab = btn.dataset.pwaTab as PwaGuideTab;
+      this.pwaTabButtons.set(tab, btn);
+      btn.addEventListener('click', () => {
+        this.renderPwaGuideTab(tab);
+      });
+    }
 
     for (const sid of ALL_SPECIES_IDS) {
       const nameEl = this.backdrop.querySelector<HTMLElement>(`[data-species-name="${sid}"]`);
@@ -775,6 +841,44 @@ export class EntryOverlay {
       this.setMuted(muted);
     });
 
+    // ---- PWA "Save as Web App" Button & Install Guide Modal ----
+    const closePwaModal = (): void => {
+      this.pwaModal.classList.add('hidden');
+    };
+    this.backdrop.querySelector('#btn-pwa-modal-close')?.addEventListener('click', closePwaModal);
+    this.backdrop.querySelector('#btn-pwa-done')?.addEventListener('click', closePwaModal);
+    this.pwaModal.addEventListener('click', (ev) => {
+      if (ev.target === this.pwaModal) closePwaModal();
+    });
+    window.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && !this.pwaModal.classList.contains('hidden')) {
+        closePwaModal();
+      }
+    });
+
+    const runNativeInstall = async (): Promise<void> => {
+      const outcome = await callbacks.onTriggerNativeInstall();
+      if (outcome === 'accepted') {
+        closePwaModal();
+        this.showCelebrationToast('📲 AR Dino Pet saved to your device!', 3400);
+      } else if (outcome === 'unavailable') {
+        this.openPwaModal();
+      }
+    };
+
+    this.installAppBtn.addEventListener('click', () => {
+      this.disarmReset();
+      if (this.latestPwaState?.hasNativePrompt) {
+        void runNativeInstall();
+      } else {
+        this.openPwaModal();
+      }
+    });
+
+    this.pwaNativeBtn.addEventListener('click', () => {
+      void runNativeInstall();
+    });
+
     this.rightPerchBtn.addEventListener('click', () => {
       const offered = callbacks.onToggleHandPerch('right');
       this.setHandPerchOffered('right', offered);
@@ -959,6 +1063,82 @@ export class EntryOverlay {
       this.nickPresetsWrap.appendChild(chip);
     }
     this.nickModal.classList.remove('hidden');
+  }
+
+  public syncPwaInstallState(state: PwaInstallUiState): void {
+    this.latestPwaState = state;
+    this.installAppBtn.classList.toggle('hidden', !state.showInstallButton);
+    this.installAppBtn.classList.toggle('is-native-ready', state.hasNativePrompt);
+    this.installAppBtn.textContent = state.buttonLabel;
+    this.pwaNativeBtn.classList.toggle('hidden', !state.hasNativePrompt);
+    this.pwaNativeBtn.textContent =
+      state.platform === 'meta_quest' ? '📲 Install to Quest' : '📲 Install Now';
+
+    if (!this.pwaModal.classList.contains('hidden')) {
+      this.renderPwaGuideTab(this.activePwaTab);
+    }
+  }
+
+  private openPwaModal(tab?: PwaGuideTab): void {
+    const initialTab = tab ?? this.latestPwaState?.defaultTab ?? 'android';
+    this.renderPwaGuideTab(initialTab);
+    this.pwaModal.classList.remove('hidden');
+  }
+
+  private renderPwaGuideTab(tab: PwaGuideTab): void {
+    this.activePwaTab = tab;
+    for (const [id, btn] of this.pwaTabButtons.entries()) {
+      const active = id === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+
+    const pwa = this.latestPwaState;
+    const guide = getPwaInstallGuide(tab, {
+      isIosNonSafari: pwa?.isIosNonSafari ?? false,
+      isSecureContext: pwa?.isSecureContext ?? true,
+      isPrivateLanHost: pwa?.isPrivateLanHost ?? false,
+      hasNativePrompt: Boolean(pwa?.hasNativePrompt && pwa.defaultTab === tab),
+    });
+
+    this.pwaBadge.textContent = guide.badge;
+    this.pwaTitle.textContent = guide.title;
+    this.pwaSubtitle.textContent = guide.subtitle;
+
+    this.pwaStepsList.innerHTML = '';
+    guide.steps.forEach((step, idx) => {
+      const li = document.createElement('li');
+      li.className = 'pwa-step-item';
+
+      const num = document.createElement('span');
+      num.className = 'pwa-step-num';
+      num.setAttribute('aria-hidden', 'true');
+      num.textContent = `${idx + 1}`;
+
+      const body = document.createElement('div');
+      body.className = 'pwa-step-body';
+
+      const heading = document.createElement('strong');
+      heading.className = 'pwa-step-title';
+      heading.textContent = `${step.icon} ${step.title}`;
+
+      const detail = document.createElement('span');
+      detail.className = 'pwa-step-detail';
+      detail.textContent = step.detail;
+
+      body.append(heading, detail);
+      li.append(num, body);
+      this.pwaStepsList.appendChild(li);
+    });
+
+    if (guide.tip) {
+      this.pwaTipBox.textContent = guide.tip;
+      this.pwaTipBox.classList.remove('hidden');
+    } else {
+      this.pwaTipBox.classList.add('hidden');
+    }
+
+    this.pwaNativeBtn.classList.toggle('hidden', !(pwa?.hasNativePrompt && pwa.defaultTab === tab));
   }
 
   public syncPlayerProfiles(state: PlayerProfilesSave): void {
@@ -1301,6 +1481,7 @@ export class EntryOverlay {
     this.disarmDeleteKid();
     this.kidModal.classList.add('hidden');
     this.nickModal.classList.add('hidden');
+    this.pwaModal.classList.add('hidden');
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.remove('hidden');
     this.hintBanner.classList.remove('hidden');
@@ -1311,6 +1492,7 @@ export class EntryOverlay {
     this.disarmDeleteKid();
     this.kidModal.classList.add('hidden');
     this.nickModal.classList.add('hidden');
+    this.pwaModal.classList.add('hidden');
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');

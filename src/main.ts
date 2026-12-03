@@ -72,6 +72,7 @@ import { QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
 import { EntryOverlay, type DesktopTool } from './ui/entryOverlay.ts';
 import { TabletArHud } from './ui/tabletArHud.ts';
 import { OffscreenBubbleHud, type OffscreenDinoTarget } from './ui/offscreenBubbleHud.ts';
+import { PwaInstallController } from './ui/pwaController.ts';
 
 type HeldMode = 'pinch' | 'carry';
 type HeldItem = {
@@ -1708,6 +1709,8 @@ async function bootstrap(): Promise<void> {
     updateTabletHint();
   };
 
+  const pwaController = new PwaInstallController();
+
   const overlay = new EntryOverlay(container, roster.activeSpeciesId, {
     onSelectSpecies: async (speciesId) => {
       audio.unlock();
@@ -1886,6 +1889,11 @@ async function bootstrap(): Promise<void> {
       overlay.syncRoster(roster);
       overlay.showMenu();
     },
+    onTriggerNativeInstall: () => pwaController.triggerNativeInstall(),
+  });
+
+  pwaController.subscribe((pwaState) => {
+    overlay.syncPwaInstallState(pwaState);
   });
 
   // ---- Handheld Tablet AR DOM-Overlay HUD & Helpers ----

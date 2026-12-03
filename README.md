@@ -45,6 +45,13 @@ A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest
 | **Android Tablet / Phone** *(Chrome + ARCore)* | **Kid-Friendly `dom-overlay` Touch HUD:** Floor reticle placement, rub-to-pet, Pokémon-GO upward flick throws, 2-finger thermal swipe, close-up **Screen Perch**, expandable **🎭 Fun** drawer & ARCore Room Scan. | [`docs/CONTROLS.md#3-android-tablet--phone--handheld-ar-mode-chrome--arcore`](./docs/CONTROLS.md#3-android-tablet--phone--handheld-ar-mode-chrome--arcore) |
 | **Desktop Preview** *(Mac / PC Browser)* | **Interactive 3D Mock Living Room** (couch, table, wooden wall shelf, sunlit window frame) with mouse + keys `1–8`, `H/L/C/T/G/P/R/W/F/M`. Append `?tabletUi=1` to preview the Tablet HUD. | [`docs/CONTROLS.md#4-desktop-preview-mode-mac--pc-browser`](./docs/CONTROLS.md#4-desktop-preview-mode-mac--pc-browser) |
 
+### 📲 Save as a Web App (PWA)
+Open the hosted HTTPS URL (e.g. GitHub Pages) and tap **`📲 Save as App`** / **`📲 Install App`** on the Entry Screen:
+- **Android Phone / Tablet (Chrome):** Triggers 1-tap native install (or Chrome `⋮ → Install app`) with an adaptive Home Screen icon and offline-cached 3D models.
+- **iPhone / iPad (Safari):** Tap **Share ⬆️ → Add to Home Screen** for a full-screen standalone web app with custom Home Screen icon.
+- **Meta Quest 3 (Meta Quest Browser / Horizon OS):** On Horizon OS v74+, use **`Install to Quest`** / Meta Quest Browser's **Add to Library** (`•••` menu) to pin **Dino Pet** straight to your Quest App Library as a standalone tile! *(Developers can also package `manifest.webmanifest` as a Quest TWA via `bubblewrap init --manifest=<url>/manifest.webmanifest --metaquest`.)*
+- **Desktop (Chrome / Edge / Safari):** Install from the address bar (or Safari **File → Add to Dock…**).
+
 ---
 
 ## Documentation Hub
