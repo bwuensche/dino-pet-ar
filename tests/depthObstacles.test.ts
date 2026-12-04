@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DepthObstacleMap, unprojectDepthSampleToWorld } from '../src/core/depthObstacles.ts';
+import {
+  buildBlockedGridFromPoints,
+  createDefaultPlaypen,
+  isPointInBlockedGrid,
+  sampleFilledPolygonXZ,
+} from '../src/core/roomGraph.ts';
 
 describe('depthObstacles pure math & filtering', () => {
   it('unprojects normalized screen coordinates and depth into accurate 3D world space', () => {
@@ -116,5 +122,50 @@ describe('depthObstacles pure math & filtering', () => {
     // Raising floorY by +0.40m drops the 0.45m sofa cell down to 0.05m (below minBandHeight=0.10)
     expect(map.rebaselineHeights(0.4)).toBe(true);
     expect(map.getConfirmedCount()).toBe(0);
+  });
+
+  it('captures tall walls/counters up to 1.7m, tracks walkable floor tiles, and fills solid furniture interiors in BlockedGrid', () => {
+    const map = new DepthObstacleMap({ cellSize: 0.16, minHitsToConfirm: 1, maxBandHeight: 1.7 });
+
+    // Chest-height counter / tall shelf (~1.15m) is captured and clusters into a High Roost (not a low hop couch!)
+    const shelfPts: Array<[number, number, number]> = [
+      [1.0, 1.14, -1.2],
+      [1.18, 1.16, -1.2],
+      [1.36, 1.15, -1.2],
+      [1.18, 1.15, -1.36],
+    ];
+    for (const [x, y, z] of shelfPts) {
+      expect(map.addSample(x, y, z, 0, 1.0)).toBe(true);
+    }
+    expect(map.extractSurfaceClusters(4, 0.16, 0.16, 0.82).length).toBe(0);
+    const roosts = map.extractSurfaceClusters(3, 0.16, 0.75, 1.7);
+    expect(roosts.length).toBe(1);
+    expect(roosts[0].height).toBeGreaterThan(1.1);
+
+    // Floor tile tracker deduplicates within 28cm tiles and clears cleanly
+    expect(map.addFloorSample(0.1, 0.1)).toBe(true);
+    expect(map.addFloorSample(0.12, 0.12)).toBe(false);
+    expect(map.addFloorSample(0.6, 0.1)).toBe(true);
+    expect(map.getFloorTileCount()).toBe(2);
+    expect(map.exportFloorCells().length).toBe(2);
+    map.clear();
+    expect(map.getFloorTileCount()).toBe(0);
+
+    // Solid polygon interior fill guarantees the exact center of a wide 2.0m x 1.6m bed is blocked!
+    const bedCorners = [
+      { x: -1.0, z: -2.0 },
+      { x: 1.0, z: -2.0 },
+      { x: 1.0, z: -0.4 },
+      { x: -1.0, z: -0.4 },
+    ];
+    const ptsXZ: number[] = [];
+    sampleFilledPolygonXZ(bedCorners, ptsXZ, 0.12);
+    const area = createDefaultPlaypen(0, 0, 0, 3.0);
+    const grid = buildBlockedGridFromPoints(area, ptsXZ, 0.12, 0.18);
+    expect(grid).not.toBeNull();
+    // Exact center (0, -1.2) must be solidly blocked (not a hollow hole!)
+    expect(isPointInBlockedGrid(grid, 0.0, -1.2)).toBe(true);
+    // Open floor outside the bed remains walkable
+    expect(isPointInBlockedGrid(grid, 0.0, 1.2)).toBe(false);
   });
 });

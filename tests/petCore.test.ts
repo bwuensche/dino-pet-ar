@@ -1237,4 +1237,72 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(ateFern).toBe(true);
     expect(brain.moods.hunger).toBeLessThan(0.5);
   });
+
+  it('extracts under-table HideoutSpots (ignoring solid couches) and runs full Hide -> Peek -> Peek-a-Boo Pounce lifecycle', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 1.95);
+    area.obstacles = [
+      { id: 'mock_sofa', label: 'couch', minX: -0.92, maxX: 0.92, minZ: -1.96, maxZ: -1.24, height: 0.43 },
+      { id: 'mock_table', label: 'table', minX: 1.06, maxX: 1.82, minZ: -0.78, maxZ: -0.12, height: 0.48 },
+    ];
+    rebuildHopSurfaces(area);
+
+    // Only the open-underside table qualifies as a HideoutSpot (solid couch stays hop-on only!)
+    expect(area.hideouts?.length).toBe(1);
+    expect(area.hideouts![0].id).toBe('mock_table');
+    expect(area.hideouts![0].entryPoints.length).toBeGreaterThanOrEqual(2);
+
+    const profile = createInitialProfileForSpecies('rex_baby');
+    profile.hatched = true;
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.35);
+    const playerPos = { x: 0, z: 1.4 };
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, playerPos);
+    brain.drainEvents();
+
+    const xpBefore = brain.profile.bondXp;
+    expect(brain.hideUnderTable(area, playerPos)).toBe(true);
+    expect(brain.state).toBe('HIDE_APPROACH');
+
+    let duckedIn = false;
+    let reachedHide = false;
+    let peekedOut = false;
+    let maxCrouch = 0;
+
+    for (let i = 0; i < 240; i++) {
+      brain.update(0.05, area, playerPos);
+      const evs = brain.drainEvents();
+      if (evs.some((e) => e.type === 'hide_duck_in')) duckedIn = true;
+      if (evs.some((e) => e.type === 'hide_peek_out')) peekedOut = true;
+      const snap = brain.getSnapshot(area);
+      maxCrouch = Math.max(maxCrouch, snap.underTableCrouch);
+      if (brain.state === 'UNDER_HIDE') reachedHide = true;
+      if (brain.state === 'UNDER_PEEK') break;
+    }
+
+    expect(duckedIn).toBe(true);
+    expect(reachedHide).toBe(true);
+    expect(peekedOut).toBe(true);
+    expect(brain.state).toBe('UNDER_PEEK');
+    expect(maxCrouch).toBeGreaterThan(0.75);
+    const peekSnap = brain.getSnapshot(area);
+    expect(peekSnap.isUnderTable).toBe(true);
+    expect(peekSnap.lookAtPlayer).toBe(true);
+
+    // Tapping/calling while peeking triggers a joyful Peek-a-Boo pounce out onto walkable floor!
+    brain.celebrateHop();
+    expect(brain.state).toBe('HIDE_POUNCE_OUT');
+
+    let pouncedOut = false;
+    for (let i = 0; i < 30; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.drainEvents().some((e) => e.type === 'hide_peekaboo_pounce')) {
+        pouncedOut = true;
+        break;
+      }
+    }
+    expect(pouncedOut).toBe(true);
+    expect(brain.state).toBe('HAPPY_HOP');
+    expect(brain.activeHideoutId).toBeNull();
+    expect(isPointWalkable(area, brain.x, brain.z)).toBe(true);
+    expect(brain.profile.bondXp).toBeGreaterThanOrEqual(xpBefore + 15);
+  });
 });

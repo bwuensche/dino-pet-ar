@@ -66,6 +66,7 @@ export interface OverlayCallbacks {
   onResetEgg: () => void;
   onHappyHop: () => void;
   onToggleCouchHop: () => void;
+  onToggleTableHide: () => void;
   onToggleHandPerch: (side: HandPerchSide) => boolean;
   onClapRecall: () => void;
   onSpawnThermal: () => void;
@@ -182,6 +183,7 @@ export class EntryOverlay {
   private readonly sparBtn: HTMLButtonElement;
   private readonly melonBtn: HTMLButtonElement;
   private readonly couchBtn: HTMLButtonElement;
+  private readonly tableHideBtn: HTMLButtonElement;
   private readonly playdateEntryBtn: HTMLButtonElement;
   private readonly playdateHudBtn: HTMLButtonElement;
   private readonly partyHudBtn: HTMLButtonElement;
@@ -545,6 +547,7 @@ export class EntryOverlay {
           <button class="hud-btn hud-btn-flight hidden" id="hud-gather">📸 Gather Pose (J)</button>
           <button class="hud-btn hud-btn-photo hidden" id="hud-snap-photo">📷 Save Photo</button>
           <button class="hud-btn" id="hud-couch">Hop Couch</button>
+          <button class="hud-btn" id="hud-table-hide">🙈 Hide Table (X)</button>
           <button class="hud-btn" id="hud-hop">Hop</button>
           <button class="hud-btn" id="hud-nap">Nap</button>
           <button class="hud-btn" id="hud-mesh">Room Mesh: Off</button>
@@ -578,6 +581,7 @@ export class EntryOverlay {
     this.sparBtn = this.desktopHud.querySelector('#hud-play-spar') as HTMLButtonElement;
     this.melonBtn = this.desktopHud.querySelector('#hud-melon-bowl') as HTMLButtonElement;
     this.couchBtn = this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement;
+    this.tableHideBtn = this.desktopHud.querySelector('#hud-table-hide') as HTMLButtonElement;
     this.playdateHudBtn = this.desktopHud.querySelector('#hud-playdate-btn') as HTMLButtonElement;
     this.partyHudBtn = this.desktopHud.querySelector('#hud-party') as HTMLButtonElement;
     this.picnicHudBtn = this.desktopHud.querySelector('#hud-picnic') as HTMLButtonElement;
@@ -929,6 +933,10 @@ export class EntryOverlay {
       callbacks.onToggleCouchHop();
     });
 
+    this.tableHideBtn.addEventListener('click', () => {
+      callbacks.onToggleTableHide();
+    });
+
     const handlePlaydateToggle = (): void => {
       this.playdateEntryBtn.disabled = true;
       this.playdateHudBtn.disabled = true;
@@ -1252,8 +1260,7 @@ export class EntryOverlay {
     if (this.primaryAction === 'webxr_ar') {
       const isTablet = Boolean(this.lastCapabilities?.isHandheldLikely);
       this.heroMainText.textContent = isTablet ? '✨ Start Room AR' : '✨ Enter Living Room AR';
-      this.heroSubText.textContent =
-        isTablet && this.savedRoomScan ? `${bondTag} • Saved room ready!` : bondTag;
+      this.heroSubText.textContent = this.savedRoomScan ? `${bondTag} • Saved room ready!` : bondTag;
     } else if (this.primaryAction === 'camera_ar') {
       this.heroMainText.textContent = '📷 Start Camera AR';
       this.heroSubText.textContent = bondTag;
@@ -1326,6 +1333,7 @@ export class EntryOverlay {
     this.sparBtn.classList.toggle('hidden', !isTrike);
     this.melonBtn.classList.toggle('hidden', !isTrike);
     this.couchBtn.textContent = isFlyer ? 'Perch Couch' : 'Hop Couch';
+    this.tableHideBtn.classList.toggle('hidden', isFlyer);
 
     const fishBtn = this.toolButtons.get('fish');
     if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
@@ -1396,19 +1404,24 @@ export class EntryOverlay {
 
   public setScanRoomPreviewEnabled(enabled: boolean): void {
     this.forceShowScanRoomBtn = enabled;
-    const showScan =
-      Boolean(this.lastCapabilities?.arSupported && this.lastCapabilities?.isHandheldLikely) || enabled;
+    const showScan = Boolean(this.lastCapabilities?.arSupported) || enabled;
     this.scanRoomArBtn.classList.toggle('hidden', !showScan);
+    this.refreshScanBtnCopy();
+  }
+
+  private refreshScanBtnCopy(): void {
+    if (this.savedRoomScan) {
+      const s = summarizeSavedRoom(this.savedRoomScan);
+      this.scanRoomArBtn.textContent = `🔍 Re-Scan Room (Saved • ${s.obstacleCount} obs)`;
+      return;
+    }
+    const isQuest = Boolean(this.lastCapabilities?.arSupported && !this.lastCapabilities?.isHandheldLikely);
+    this.scanRoomArBtn.textContent = isQuest ? '🔍 Scan / Check Room & Play AR' : '🔍 Scan Room & Play AR';
   }
 
   public syncSavedRoom(scan: SavedRoomScan | null): void {
     this.savedRoomScan = scan;
-    if (scan) {
-      const s = summarizeSavedRoom(scan);
-      this.scanRoomArBtn.textContent = `🔍 Re-Scan Room (Saved • ${s.obstacleCount} obs)`;
-    } else {
-      this.scanRoomArBtn.textContent = '🔍 Scan Room & Play AR';
-    }
+    this.refreshScanBtnCopy();
     this.refreshHeroCtaCopy();
   }
 
@@ -1416,8 +1429,9 @@ export class EntryOverlay {
     this.lastCapabilities = report;
     this.arBtn.disabled = false;
     this.scanRoomArBtn.disabled = false;
-    const showScanBtn = (report.arSupported && report.isHandheldLikely) || this.forceShowScanRoomBtn;
+    const showScanBtn = report.arSupported || this.forceShowScanRoomBtn;
     this.scanRoomArBtn.classList.toggle('hidden', !showScanBtn);
+    this.refreshScanBtnCopy();
 
     if (report.arSupported) {
       this.primaryAction = 'webxr_ar';

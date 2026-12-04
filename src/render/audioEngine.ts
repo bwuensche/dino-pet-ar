@@ -1151,4 +1151,47 @@ export class AudioEngine {
     chime.start(now + 0.09);
     chime.stop(now + 0.32);
   }
+
+  /** Soft sneaky two-note giggle chirp when ducking underneath a table hideout! */
+  public playSneakyGiggle(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [520, 650];
+    notes.forEach((hz, i) => {
+      const t = now + i * 0.09;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz * this.voicePitch, t);
+      osc.frequency.exponentialRampToValueAtTime(hz * 1.18 * this.voicePitch, t + 0.07);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      osc.connect(g).connect(this.ctx!.destination);
+      osc.start(t);
+      osc.stop(t + 0.1);
+    });
+  }
+
+  /** Playful bouncy 3-note "Peek-a-BOO!" surprise fanfare when springing out from under a table! */
+  public playPeekabooPop(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 739.99, 1046.5];
+    const delays = [0, 0.07, 0.145];
+    notes.forEach((hz, i) => {
+      const t = now + delays[i];
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = i === 2 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(hz * this.voicePitch, t);
+      osc.frequency.exponentialRampToValueAtTime(hz * (i === 2 ? 1.14 : 1.06) * this.voicePitch, t + 0.11);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(i === 2 ? 0.14 : 0.09, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (i === 2 ? 0.24 : 0.11));
+      osc.connect(g).connect(this.ctx!.destination);
+      osc.start(t);
+      osc.stop(t + (i === 2 ? 0.26 : 0.12));
+    });
+  }
 }

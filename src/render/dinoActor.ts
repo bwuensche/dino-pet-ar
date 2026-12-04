@@ -693,9 +693,19 @@ export class DinoActor {
     }
 
     const baseScale = this.visualScale * bounceMult;
+    const hideCrouch = Number.isFinite(snapshot.underTableCrouch)
+      ? Math.max(0, Math.min(1, snapshot.underTableCrouch))
+      : 0;
+    // Gentle under-table crouch compression keeps even Bond Lv 5 dinos cleanly tucked under low tables!
+    const crouchScaleY = 1 - hideCrouch * 0.17;
+    const crouchScaleXZ = 1 + hideCrouch * 0.05;
     this.root.position.set(safeX, safeY + cheerLiftY, safeZ);
     this.root.rotation.set(safePitch, safeYaw, safeRoll + cheerRoll, 'YXZ');
-    this.root.scale.set(baseScale * cheerScaleXZ, baseScale * cheerScaleY, baseScale * cheerScaleXZ);
+    this.root.scale.set(
+      baseScale * cheerScaleXZ * crouchScaleXZ,
+      baseScale * cheerScaleY * crouchScaleY,
+      baseScale * cheerScaleXZ * crouchScaleXZ,
+    );
 
     if (this.focusRingTimer > 0) {
       this.focusRingTimer = Math.max(0, this.focusRingTimer - dt);

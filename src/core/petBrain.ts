@@ -30,13 +30,17 @@ import {
   findHighRoostAt,
   findHopSurfaceAt,
   findNearestWallCling,
+  getHideoutById,
   getHighRoostById,
   getHopSurfaceById,
   hasClearFloorLine,
   nearestLaunchPoint,
+  pickHideoutEntryFacing,
+  pickNearestHideoutEntry,
   sampleHopSurfacePoint,
   sampleWanderPoint,
   stepFloorSafe,
+  type HideoutSpot,
   type HighRoostSpot,
   type HopSurface,
   type RoomPlayArea,
@@ -63,6 +67,10 @@ export type BrainState =
   | 'HOP_APPROACH'
   | 'HOP_UP'
   | 'HOP_DOWN'
+  | 'HIDE_APPROACH'
+  | 'UNDER_HIDE'
+  | 'UNDER_PEEK'
+  | 'HIDE_POUNCE_OUT'
   | 'TRICK'
   | 'SLEEPING'
   | 'TAKEOFF'
@@ -293,6 +301,9 @@ export type BrainEvent =
   | { type: 'firefly_pounce' }
   | { type: 'hop_jump'; direction: 'up' | 'down'; surfaceLabel: string }
   | { type: 'hop_land'; direction: 'up' | 'down' }
+  | { type: 'hide_duck_in'; label: string; x: number; y: number; z: number }
+  | { type: 'hide_peek_out'; label: string; x: number; y: number; z: number }
+  | { type: 'hide_peekaboo_pounce'; x: number; y: number; z: number }
   | { type: 'trick_start'; trick: TrickId }
   | { type: 'tummy_rumble' }
   | { type: 'welcome_back' }
@@ -338,6 +349,11 @@ export interface BrainSnapshot {
   wallNormalZ: number;
   groomZone: GroomZone | null;
   hoopCombo: number;
+  /** True when tucked or peeking beneath a table/desk hideout. */
+  isUnderTable: boolean;
+  /** Smooth 0..1 crouch compression blend so the dino fits comfortably under low coffee tables! */
+  underTableCrouch: number;
+  hideoutLabel: string | null;
   /** Zero-text diegetic Thought Bubble icon currently pulsing above the dino's head (or null). */
   thoughtBubble: ThoughtBubbleKind | null;
   lookAtPlayer: boolean;
@@ -389,8 +405,24 @@ export class PetBrain {
   public carryingBall = false;
   public carryingTreasure = false;
   public currentSurfaceId: string | null = null;
+  public activeHideoutId: string | null = null;
   public perchedOnHand = false;
   public perchedHandSide: HandPerchSide | null = null;
+
+  // Under-Table Hide & Peek-a-Boo Lurk state (ground dinos ducking under tables & desks!)
+  private hideApproachPhase: 'to_entry' | 'duck_under' = 'to_entry';
+  private hideEntryOut: Vec2 = { x: 0, z: 0 };
+  private hidePeekPos: Vec2 = { x: 0, z: 0 };
+  private hideSpotPos: Vec2 = { x: 0, z: 0 };
+  private hideDuration = 3.0;
+  private hidePeekDuration = 5.5;
+  private hideCooldown = 0;
+  private hidePounceStart: Vec2 = { x: 0, z: 0 };
+  private hidePounceEnd: Vec2 = { x: 0, z: 0 };
+  private hidePounceProgress = 0;
+  private hideCrouchBlend = 0;
+  private hidePeekClip: DinoClipName = 'shy_peek';
+  private hidePeekSwapped = false;
 
   private nestX: number;
   private nestZ: number;
@@ -1410,6 +1442,11 @@ export class PetBrain {
     if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingState()) return;
     if (this.state === 'EATING' || this.state === 'SNEEZING' || this.state === 'FIREFLY_POUNCE') return;
 
+    if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') {
+      this.triggerPeekabooPounceOut();
+      return;
+    }
+
     this.wantNap = false;
 
     // #7 Species-Specific Grooming: Pterodactyl (`crest`/`wing`) OR Baby Triceratops (`frill`/`horns`)!
@@ -1761,10 +1798,94 @@ export class PetBrain {
     this.stateTimer = 0;
   }
 
+  public isUnderTableState(): boolean {
+    return (
+      this.state === 'UNDER_HIDE' ||
+      this.state === 'UNDER_PEEK' ||
+      this.state === 'HIDE_POUNCE_OUT' ||
+      (this.state === 'HIDE_APPROACH' && this.hideApproachPhase === 'duck_under')
+    );
+  }
+
+  /**
+   * Sends a ground dino to scamper under a table/desk hideout, disappear beneath the tabletop,
+   * and playfully lurk/peek out at you! Calling again while hidden triggers a joyful Peek-a-Boo pounce!
+   */
+  public hideUnderTable(area: RoomPlayArea, playerPos: Vec2, hideoutId?: string): boolean {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingSpecies()) return false;
+    if (this.state === 'EATING' || this.state === 'SNEEZING') return false;
+
+    if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') {
+      this.triggerPeekabooPounceOut(area);
+      return true;
+    }
+
+    const hideouts = area.hideouts ?? [];
+    if (hideouts.length === 0) return false;
+
+    let target: HideoutSpot | null = hideoutId ? getHideoutById(area, hideoutId) : null;
+    if (!target) {
+      let bestDist = Infinity;
+      for (const h of hideouts) {
+        const d = Math.hypot(h.hideX - this.x, h.hideZ - this.z);
+        if (d < bestDist) {
+          bestDist = d;
+          target = h;
+        }
+      }
+    }
+    if (!target || target.entryPoints.length === 0) return false;
+
+    this.wantNap = false;
+    if (this.currentSurfaceId !== null) {
+      const targetId = target.id;
+      this.initiateHopDown(area, () => {
+        this.hideUnderTable(area, playerPos, targetId);
+      });
+      return true;
+    }
+
+    const entry = pickNearestHideoutEntry(target, this.x, this.z);
+    this.activeHideoutId = target.id;
+    this.hideEntryOut = { x: entry.outX, z: entry.outZ };
+    this.hidePeekPos = { x: entry.peekX, z: entry.peekZ };
+    this.hideSpotPos = { x: target.hideX, z: target.hideZ };
+    this.hideApproachPhase = 'to_entry';
+    this.pathQueue = findFloorPath(area, this.x, this.z, entry.outX, entry.outZ);
+    this.isRunning = Math.hypot(entry.outX - this.x, entry.outZ - this.z) > 0.75;
+    this.state = 'HIDE_APPROACH';
+    this.stateTimer = 0;
+    this.pendingEvents.push({ type: 'chirp', energy: 0.78 });
+    return true;
+  }
+
+  /** Springs playfully out from beneath the table in a Peek-a-Boo ambush pounce! */
+  public triggerPeekabooPounceOut(area?: RoomPlayArea): boolean {
+    if (this.state !== 'UNDER_HIDE' && this.state !== 'UNDER_PEEK') return false;
+    const hideout = area ? getHideoutById(area, this.activeHideoutId) : null;
+    if (hideout && hideout.entryPoints.length > 0) {
+      const nearest = pickNearestHideoutEntry(hideout, this.x, this.z);
+      this.hideEntryOut = { x: nearest.outX, z: nearest.outZ };
+    }
+    this.hidePounceStart = { x: this.x, z: this.z };
+    this.hidePounceEnd = { x: this.hideEntryOut.x, z: this.hideEntryOut.z };
+    this.hidePounceProgress = 0;
+    this.clipNonce += 1;
+    this.state = 'HIDE_POUNCE_OUT';
+    this.stateTimer = 0;
+    this.pendingEvents.push({ type: 'chirp', energy: 0.96 });
+    return true;
+  }
+
   public beckonTo(area: RoomPlayArea, targetX: number, targetZ: number, targetY?: number): void {
     if (!this.isHatchedAndReady() || this.isMidJump()) return;
     if (this.state === 'EATING' || this.state === 'SNEEZING') return;
     this.wantNap = false;
+
+    if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') {
+      this.triggerPeekabooPounceOut(area);
+      return;
+    }
 
     // Check if the user tapped on a High-Altitude Roost (wall shelf, sofa back, tall cabinet > 0.72m!)
     if (this.isFlyingSpecies() && targetY !== undefined && targetY > area.floorY + 0.7) {
@@ -1840,6 +1961,10 @@ export class PetBrain {
 
   public celebrateHop(): void {
     if (!this.isHatchedAndReady() || this.isMidJump()) return;
+    if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') {
+      this.triggerPeekabooPounceOut();
+      return;
+    }
     this.wantNap = false;
     this.clipNonce += 1;
     this.state = 'HAPPY_HOP';
@@ -2666,7 +2791,8 @@ export class PetBrain {
       !this.isFlyingState() &&
       !this.seekingAirTreat &&
       this.state !== 'WALL_CLINGING' &&
-      this.state !== 'BUBBLE_POP'
+      this.state !== 'BUBBLE_POP' &&
+      this.state !== 'HIDE_POUNCE_OUT'
     ) {
       this.y = this.getCurrentSupportY(area);
     }
@@ -2681,6 +2807,14 @@ export class PetBrain {
     this.bondClockSec += dt;
     this.stateTimer += dt;
     if (this.pounceCooldown > 0) this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
+    if (this.hideCooldown > 0) this.hideCooldown = Math.max(0, this.hideCooldown - dt);
+    const targetCrouch =
+      this.state === 'UNDER_HIDE' ||
+      this.state === 'UNDER_PEEK' ||
+      (this.state === 'HIDE_APPROACH' && this.hideApproachPhase === 'duck_under')
+        ? 1.0
+        : 0.0;
+    this.hideCrouchBlend += (targetCrouch - this.hideCrouchBlend) * (1 - Math.exp(-dt * 8.5));
     if (this.ballDropCooldown > 0) this.ballDropCooldown = Math.max(0, this.ballDropCooldown - dt);
     if (this.sparCooldown > 0) this.sparCooldown = Math.max(0, this.sparCooldown - dt);
     if (this.melonNudgeCooldown > 0) this.melonNudgeCooldown = Math.max(0, this.melonNudgeCooldown - dt);
@@ -4103,6 +4237,164 @@ export class PetBrain {
         break;
       }
 
+      case 'HIDE_APPROACH': {
+        const hideout = getHideoutById(area, this.activeHideoutId);
+        if (!hideout) {
+          this.activeHideoutId = null;
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        if (this.hideApproachPhase === 'to_entry') {
+          const distEntry = Math.hypot(this.hideEntryOut.x - this.x, this.hideEntryOut.z - this.z);
+          const arrived =
+            distEntry <= 0.14 ||
+            this.pathQueue.length === 0 ||
+            this.followPath(
+              area,
+              this.isRunning ? cfg.runSpeedMps * 0.92 : cfg.walkSpeedMps * 1.05,
+              dt,
+              this.isRunning,
+            );
+          if (arrived || this.stateTimer > 5.0) {
+            this.pathQueue = [];
+            this.isRunning = false;
+            this.hideApproachPhase = 'duck_under';
+            this.stateTimer = 0;
+            this.pendingEvents.push({
+              type: 'hide_duck_in',
+              label: hideout.label,
+              x: hideout.hideX,
+              y: area.floorY,
+              z: hideout.hideZ,
+            });
+          }
+        } else {
+          // Duck directly beneath the tabletop toward the tucked-in center `(hideX, hideZ)`!
+          const dx = this.hideSpotPos.x - this.x;
+          const dz = this.hideSpotPos.z - this.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist <= 0.08 || this.stateTimer > 2.2) {
+            this.x = this.hideSpotPos.x;
+            this.z = this.hideSpotPos.z;
+            this.state = 'UNDER_HIDE';
+            this.stateTimer = 0;
+            this.hideDuration = 2.0 + this.rng() * 2.2;
+          } else {
+            const step = Math.min(dist, cfg.walkSpeedMps * 0.9 * dt);
+            this.x += (dx / dist) * step;
+            this.z += (dz / dist) * step;
+            this.faceToward(this.hideSpotPos.x, this.hideSpotPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+          }
+        }
+        break;
+      }
+
+      case 'UNDER_HIDE': {
+        const hideout = getHideoutById(area, this.activeHideoutId);
+        if (!hideout) {
+          this.triggerPeekabooPounceOut(area);
+          break;
+        }
+        // Tucked completely beneath the tabletop — face gently toward the player's side!
+        this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 0.85);
+
+        // If user tosses a ball, treat, firefly, or melon, spring out playfully!
+        if (
+          this.activeTreat ||
+          (this.activeBall?.active && !this.activeBall.carried && this.ballDropCooldown <= 0) ||
+          this.activeFirefly?.active ||
+          this.activeMelon?.active
+        ) {
+          this.triggerPeekabooPounceOut(area);
+          break;
+        }
+
+        if (this.stateTimer >= this.hideDuration) {
+          const peekEdge = pickHideoutEntryFacing(hideout, safePlayerPos.x, safePlayerPos.z);
+          this.hideEntryOut = { x: peekEdge.outX, z: peekEdge.outZ };
+          this.hidePeekPos = { x: peekEdge.peekX, z: peekEdge.peekZ };
+          this.hidePeekDuration = 4.2 + this.rng() * 2.8;
+          this.hidePeekClip = this.rng() < 0.6 ? 'shy_peek' : 'stalk_crouch';
+          this.hidePeekSwapped = false;
+          this.clipNonce += 1;
+          this.state = 'UNDER_PEEK';
+          this.stateTimer = 0;
+          this.pendingEvents.push({
+            type: 'hide_peek_out',
+            label: hideout.label,
+            x: peekEdge.peekX,
+            y: area.floorY + 0.16,
+            z: peekEdge.peekZ,
+          });
+        }
+        break;
+      }
+
+      case 'UNDER_PEEK': {
+        const hideout = getHideoutById(area, this.activeHideoutId);
+        if (!hideout) {
+          this.triggerPeekabooPounceOut(area);
+          break;
+        }
+        // Scoot smoothly right up to the front edge beneath the tabletop and lurk/peek at the player!
+        const dx = this.hidePeekPos.x - this.x;
+        const dz = this.hidePeekPos.z - this.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.025) {
+          const step = Math.min(dist, cfg.walkSpeedMps * 0.55 * dt);
+          this.x += (dx / dist) * step;
+          this.z += (dz / dist) * step;
+        }
+        this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.15);
+
+        if (!this.hidePeekSwapped && this.stateTimer >= 2.2) {
+          this.hidePeekSwapped = true;
+          this.hidePeekClip = this.hidePeekClip === 'shy_peek' ? 'curious_tilt' : 'shy_peek';
+          this.clipNonce += 1;
+        }
+
+        const lureActive = Boolean(
+          this.activeTreat ||
+          (this.activeBall?.active && !this.activeBall.carried && this.ballDropCooldown <= 0) ||
+          this.activeFirefly?.active ||
+          this.activeMelon?.active,
+        );
+        if (lureActive || this.stateTimer >= this.hidePeekDuration) {
+          this.triggerPeekabooPounceOut(area);
+        }
+        break;
+      }
+
+      case 'HIDE_POUNCE_OUT': {
+        const pounceDuration = 0.52;
+        this.hidePounceProgress = Math.min(1, this.hidePounceProgress + dt / pounceDuration);
+        const t = this.hidePounceProgress;
+        const ease = 1 - (1 - t) * (1 - t);
+        this.x = this.hidePounceStart.x + (this.hidePounceEnd.x - this.hidePounceStart.x) * ease;
+        this.z = this.hidePounceStart.z + (this.hidePounceEnd.z - this.hidePounceStart.z) * ease;
+        // Gentle low pounce arc (0.10m) so the dino clears the table edge cleanly without bonking the tabletop!
+        this.y = area.floorY + Math.sin(t * Math.PI) * 0.1;
+        this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 2.0);
+
+        if (t >= 1) {
+          this.y = area.floorY;
+          this.activeHideoutId = null;
+          this.hideCooldown = 26 + this.rng() * 18;
+          this.grantBond(15, 'explore');
+          this.pendingEvents.push({
+            type: 'hide_peekaboo_pounce',
+            x: this.x,
+            y: this.y + 0.18,
+            z: this.z,
+          });
+          this.clipNonce += 1;
+          this.state = 'HAPPY_HOP';
+          this.stateTimer = 0;
+        }
+        break;
+      }
+
       case 'IDLE':
         if (this.activeTreat) {
           this.state = 'SEEK_TREAT';
@@ -4159,6 +4451,14 @@ export class PetBrain {
             // Playfully hop onto a couch or table autonomously!
             const pick = area.hopSurfaces[Math.floor(this.rng() * area.hopSurfaces.length)];
             this.hopToSurface(area, pick.id);
+          } else if (
+            !this.isFlyingSpecies() &&
+            (area.hideouts?.length ?? 0) > 0 &&
+            this.hideCooldown <= 0 &&
+            this.rng() < (this.moods.playfulness >= 0.52 ? 0.24 : 0.14)
+          ) {
+            // Adorable autonomous under-table hideout & Peek-a-Boo lurking!
+            this.hideUnderTable(area, safePlayerPos);
           } else if (this.moods.sleepiness >= 0.58 && this.rng() < 0.35) {
             // Cozy sleepy stretch & big baby yawn!
             this.performTrick('yawn_stretch', false);
@@ -4911,6 +5211,14 @@ export class PetBrain {
         return this.waitingForHeldTreat ? 'idle' : 'run';
       case 'FETCH_RETURN':
         return 'walk';
+      case 'HIDE_APPROACH':
+        return this.hideApproachPhase === 'duck_under' ? 'stalk_crouch' : this.isRunning ? 'run' : 'walk';
+      case 'UNDER_HIDE':
+        return 'stalk_crouch';
+      case 'UNDER_PEEK':
+        return this.hidePeekClip;
+      case 'HIDE_POUNCE_OUT':
+        return 'pounce';
       case 'HOP_APPROACH':
       case 'WANDER':
       case 'APPROACH_PLAYER':
@@ -4982,6 +5290,9 @@ export class PetBrain {
         ? 0
         : Math.max(0, this.y - supportY);
 
+    const activeHideout = area ? getHideoutById(area, this.activeHideoutId) : null;
+    const isUnderTable = this.isUnderTableState();
+
     return {
       state: this.state,
       clip: this.getActiveClip(),
@@ -5008,6 +5319,9 @@ export class PetBrain {
       wallNormalZ: isWallClinging ? this.activeWallCling!.nz : 0,
       groomZone: this.state === 'GROOMING_PREEN' ? this.activeGroomZone : null,
       hoopCombo: this.hoopCombo,
+      isUnderTable,
+      underTableCrouch: this.hideCrouchBlend,
+      hideoutLabel: activeHideout?.label ?? null,
       thoughtBubble: this.activeThought,
       lookAtPlayer:
         lookAtWorldPoint === null &&
@@ -5023,6 +5337,9 @@ export class PetBrain {
           this.state === 'PETTED' ||
           this.state === 'TICKLED' ||
           this.state === 'FETCH_RETURN' ||
+          this.state === 'UNDER_HIDE' ||
+          this.state === 'UNDER_PEEK' ||
+          this.state === 'HIDE_POUNCE_OUT' ||
           this.state === 'BUDDY_GATHER_POSE'),
       lookAtWorldPoint,
     };

@@ -52,6 +52,34 @@ export interface WallClingSpot {
   nz: number;
 }
 
+export interface HideoutEntry {
+  /** Walkable floor spot just outside the table edge (entry & pounce-out landing). */
+  outX: number;
+  outZ: number;
+  /** Sneaky peeking spot tucked right beneath the table edge so eyes/snout peek out! */
+  peekX: number;
+  peekZ: number;
+  /** Facing yaw looking outward from beneath the table. */
+  outYaw: number;
+}
+
+/** Covered under-table / under-desk hideout where dinos disappear beneath the top and lurk/peek out! */
+export interface HideoutSpot {
+  id: string;
+  label: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** World Y height of the tabletop underside clearance. */
+  ceilingY: number;
+  /** Tucked-in hiding center completely underneath the tabletop. */
+  hideX: number;
+  hideZ: number;
+  /** Candidate entry/peek edges around the table perimeter. */
+  entryPoints: HideoutEntry[];
+}
+
 /**
  * Dense 2D floor occupancy grid rasterized from real-world Quest 3 `global mesh`
  * triangles, angled furniture, chair legs, and wall planes in the dino's collision height band.
@@ -87,6 +115,8 @@ export interface RoomPlayArea {
   highRoosts: HighRoostSpot[];
   /** Vertical wall & window-frame anchors where flying dinos can cling with wing-wrist claws! */
   wallClings: WallClingSpot[];
+  /** Covered under-table / under-desk hideouts where dinos can hide beneath and peek out! */
+  hideouts?: HideoutSpot[];
 }
 
 export const MIN_HOP_HEIGHT = 0.16;
@@ -94,6 +124,8 @@ export const MAX_HOP_HEIGHT = 0.82;
 export const MIN_HIGH_ROOST_HEIGHT = 0.72;
 export const MAX_HIGH_ROOST_HEIGHT = 2.28;
 export const MIN_HOP_AREA_M2 = 0.25;
+export const MIN_HIDEOUT_HEIGHT = 0.34;
+export const MAX_HIDEOUT_HEIGHT = 1.05;
 const SURFACE_INSET = 0.14;
 
 export function createDefaultPlaypen(centerX = 0, centerZ = 0, floorY = 0, radius = 1.65): RoomPlayArea {
@@ -109,6 +141,7 @@ export function createDefaultPlaypen(centerX = 0, centerZ = 0, floorY = 0, radiu
     hopSurfaces: [],
     highRoosts: [],
     wallClings: [],
+    hideouts: [],
   };
 }
 
@@ -231,6 +264,65 @@ export function buildBlockedGridFromPoints(
   }
 
   return { originX, originZ, cellSize: effCell, cols, rows, cells };
+}
+
+/**
+ * Samples BOTH the perimeter edges AND the solid interior of a 2D XZ polygon into `outPointsXZ`
+ * at `step` spacing so wide sofas, beds, and dining tables are completely solid inside `BlockedGrid`
+ * (preventing hollow centers where a dino could glitch inside a bed or couch!).
+ */
+export function sampleFilledPolygonXZ(
+  points: ReadonlyArray<{ x: number; z: number }>,
+  outPointsXZ: number[],
+  step = 0.12,
+): void {
+  const n = points.length;
+  if (n < 2) return;
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+
+  for (let i = 0; i < n; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % n];
+    if (a.x < minX) minX = a.x;
+    if (a.x > maxX) maxX = a.x;
+    if (a.z < minZ) minZ = a.z;
+    if (a.z > maxZ) maxZ = a.z;
+
+    const dist = Math.hypot(b.x - a.x, b.z - a.z);
+    const segSteps = Math.max(1, Math.min(28, Math.ceil(dist / step)));
+    for (let s = 0; s <= segSteps; s++) {
+      const t = s / segSteps;
+      outPointsXZ.push(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+    }
+  }
+
+  if (n < 3) return;
+  const spanX = maxX - minX;
+  const spanZ = maxZ - minZ;
+  if (spanX < step * 1.2 || spanZ < step * 1.2 || spanX > 5.0 || spanZ > 5.0) return;
+
+  const effStep = Math.max(step, Math.max(spanX, spanZ) / 22);
+  for (let z = minZ + effStep * 0.5; z < maxZ; z += effStep) {
+    for (let x = minX + effStep * 0.5; x < maxX; x += effStep) {
+      // Standard even-odd ray-cast point-in-polygon check
+      let inside = false;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const xi = points[i].x;
+        const zi = points[i].z;
+        const xj = points[j].x;
+        const zj = points[j].z;
+        const intersects = zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-12) + xi;
+        if (intersects) inside = !inside;
+      }
+      if (inside) {
+        outPointsXZ.push(x, z);
+      }
+    }
+  }
 }
 
 export function isPointInBlockedGrid(grid: BlockedGrid | null | undefined, x: number, z: number): boolean {
@@ -416,6 +508,124 @@ export function rebuildHopSurfaces(area: RoomPlayArea): void {
   }
 
   area.hopSurfaces = surfaces;
+  rebuildHideoutSpots(area);
+}
+
+const SOLID_BASE_LABELS = new Set(['couch', 'sofa', 'ottoman', 'bench', 'storage', 'cabinet', 'box']);
+const TABLE_HIDEOUT_LABELS = new Set([
+  'table',
+  'desk',
+  'coffee table',
+  'dining table',
+  'side table',
+  'nightstand',
+  'bed',
+]);
+
+/**
+ * Extracts covered under-table / under-desk `HideoutSpot`s from room obstacles so dinos can
+ * scamper underneath tables, disappear beneath the tabletop, lurk/peek out at the player,
+ * and playfully pounce out!
+ */
+export function rebuildHideoutSpots(area: RoomPlayArea): void {
+  const hideouts: HideoutSpot[] = [];
+  const outOffset = area.margin + 0.16;
+
+  for (const obs of area.obstacles) {
+    const h = obs.height ?? 0;
+    if (h < MIN_HIDEOUT_HEIGHT || h > MAX_HIDEOUT_HEIGHT) continue;
+    const label = (obs.label ?? '').toLowerCase().trim();
+    if (SOLID_BASE_LABELS.has(label)) continue;
+    // Allow explicit tables/desks/beds OR tall table-height scanned surfaces (>= 0.52m)
+    const isTableLike = TABLE_HIDEOUT_LABELS.has(label) || (h >= 0.52 && h <= MAX_HIDEOUT_HEIGHT);
+    if (!isTableLike) continue;
+
+    const w = obs.maxX - obs.minX;
+    const d = obs.maxZ - obs.minZ;
+    if (w < 0.44 || d < 0.44 || w * d < 0.24) continue;
+
+    const midX = (obs.minX + obs.maxX) * 0.5;
+    const midZ = (obs.minZ + obs.maxZ) * 0.5;
+    const peekInsetX = Math.min(0.16, w * 0.24);
+    const peekInsetZ = Math.min(0.16, d * 0.24);
+
+    const candidates: HideoutEntry[] = [
+      // +Z front edge
+      {
+        outX: midX,
+        outZ: obs.maxZ + outOffset,
+        peekX: midX,
+        peekZ: obs.maxZ - peekInsetZ,
+        outYaw: 0,
+      },
+      // -Z back edge
+      {
+        outX: midX,
+        outZ: obs.minZ - outOffset,
+        peekX: midX,
+        peekZ: obs.minZ + peekInsetZ,
+        outYaw: Math.PI,
+      },
+      // -X left edge
+      {
+        outX: obs.minX - outOffset,
+        outZ: midZ,
+        peekX: obs.minX + peekInsetX,
+        peekZ: midZ,
+        outYaw: -Math.PI * 0.5,
+      },
+      // +X right edge
+      {
+        outX: obs.maxX + outOffset,
+        outZ: midZ,
+        peekX: obs.maxX - peekInsetX,
+        peekZ: midZ,
+        outYaw: Math.PI * 0.5,
+      },
+    ];
+
+    const entryPoints = candidates.filter((c) => isPointWalkable(area, c.outX, c.outZ));
+    if (entryPoints.length === 0) continue;
+
+    hideouts.push({
+      id: obs.id,
+      label: obs.label ?? 'table',
+      minX: obs.minX,
+      maxX: obs.maxX,
+      minZ: obs.minZ,
+      maxZ: obs.maxZ,
+      ceilingY: area.floorY + Math.max(0.28, h - 0.05),
+      hideX: midX,
+      hideZ: midZ,
+      entryPoints,
+    });
+  }
+
+  area.hideouts = hideouts;
+}
+
+export function getHideoutById(area: RoomPlayArea, id: string | null): HideoutSpot | null {
+  if (!id || !area.hideouts) return null;
+  return area.hideouts.find((h) => h.id === id) ?? null;
+}
+
+/** Picks the under-table entry/peek edge that faces closest to the player so the dino peeks right at YOU! */
+export function pickHideoutEntryFacing(hideout: HideoutSpot, targetX: number, targetZ: number): HideoutEntry {
+  let best = hideout.entryPoints[0];
+  let bestDist = Infinity;
+  for (const ep of hideout.entryPoints) {
+    const d = Math.hypot(ep.outX - targetX, ep.outZ - targetZ);
+    if (d < bestDist) {
+      bestDist = d;
+      best = ep;
+    }
+  }
+  return best;
+}
+
+/** Picks the closest entry point to a starting floor position (for entering under the table). */
+export function pickNearestHideoutEntry(hideout: HideoutSpot, fromX: number, fromZ: number): HideoutEntry {
+  return pickHideoutEntryFacing(hideout, fromX, fromZ);
 }
 
 export function getHopSurfaceById(area: RoomPlayArea, id: string | null): HopSurface | null {

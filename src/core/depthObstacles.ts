@@ -85,18 +85,47 @@ export class DepthObstacleMap {
   private readonly maxBandHeight: number;
   private readonly maxCells: number;
   private readonly cells = new Map<string, DepthCellEntry>();
+  private readonly floorCells = new Map<string, { x: number; z: number }>();
 
   constructor(options: DepthObstacleOptions = {}) {
     this.cellSize = options.cellSize ?? 0.16;
     this.minHitsToConfirm = options.minHitsToConfirm ?? 1;
     this.ttlSec = options.ttlSec ?? 45.0;
     this.minBandHeight = options.minBandHeight ?? 0.1;
-    this.maxBandHeight = options.maxBandHeight ?? 0.92;
+    this.maxBandHeight = options.maxBandHeight ?? 1.7;
     this.maxCells = options.maxCells ?? 640;
   }
 
   public clear(): void {
     this.cells.clear();
+    this.floorCells.clear();
+  }
+
+  /**
+   * Records a walkable floor hit cell for live emerald floor-grid painting during Guided Room Scan.
+   * Returns true when a brand-new floor tile is added.
+   */
+  public addFloorSample(wx: number, wz: number, maxFloorCells = 280): boolean {
+    if (!Number.isFinite(wx) || !Number.isFinite(wz)) return false;
+    const tileStep = 0.28;
+    const gx = Math.floor(wx / tileStep);
+    const gz = Math.floor(wz / tileStep);
+    const key = `${gx},${gz}`;
+    if (this.floorCells.has(key)) return false;
+    if (this.floorCells.size >= maxFloorCells) return false;
+    this.floorCells.set(key, {
+      x: (gx + 0.5) * tileStep,
+      z: (gz + 0.5) * tileStep,
+    });
+    return true;
+  }
+
+  public getFloorTileCount(): number {
+    return this.floorCells.size;
+  }
+
+  public exportFloorCells(): Array<{ x: number; z: number }> {
+    return Array.from(this.floorCells.values());
   }
 
   /**

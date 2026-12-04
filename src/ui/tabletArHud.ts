@@ -28,6 +28,7 @@ export interface TabletArHudCallbacks {
   onSpawnMelonBowling: () => void;
   onToggleNap: () => void;
   onHappyHop: () => void;
+  onToggleTableHide: () => void;
   onStartMoveNest: () => void;
   onConfirmPlaceNest: () => void;
   onFinishRoomScan: () => void;
@@ -100,6 +101,7 @@ export class TabletArHud {
   private readonly scanStatusText: HTMLDivElement;
   private readonly scanDoneBtn: HTMLButtonElement;
   private readonly placeBanner: HTMLDivElement;
+  private readonly placePromptSpan: HTMLSpanElement;
   private readonly placeConfirmBtn: HTMLButtonElement;
   private readonly bottomArea: HTMLDivElement;
   private readonly dockWrap: HTMLDivElement;
@@ -111,6 +113,7 @@ export class TabletArHud {
   private readonly muteBtn: HTMLButtonElement;
   private readonly moveNestBtn: HTMLButtonElement;
   private readonly perchBtn: HTMLButtonElement;
+  private readonly tableHideBtn: HTMLButtonElement;
   private readonly scanBtn: HTMLButtonElement;
   private readonly clearRoomBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
@@ -140,6 +143,7 @@ export class TabletArHud {
   private resetArmed = false;
   private lastPlacementActive: boolean | null = null;
   private lastReticleLocked: boolean | null = null;
+  private lastPlacementVariant: 'place' | 'lock_floor_for_scan' | 'align_saved_room' | null = null;
   private lastScanPhaseActive: boolean | null = null;
   private lastScanStatusText = '';
   private lastHintText = '';
@@ -211,13 +215,13 @@ export class TabletArHud {
       <div class="tab-bond-toast hidden" id="tab-bond-toast"></div>
 
       <div class="tab-scan-banner hidden" id="tab-scan-banner">
-        <div class="tab-scan-title">🔍 Scan Your Room First</div>
-        <div class="tab-scan-sub" id="tab-scan-status">Slowly pan around the floor, couch &amp; tables…</div>
-        <button type="button" class="tab-place-btn" id="tab-scan-done">✅ Done Scanning → Place Nest</button>
+        <div class="tab-scan-title">🔍 Step 2/2: Scan Your Room</div>
+        <div class="tab-scan-sub" id="tab-scan-status">Slowly pan around couches, tables &amp; walls…</div>
+        <button type="button" class="tab-place-btn" id="tab-scan-done">✅ Done Scanning &amp; Save Room</button>
       </div>
 
       <div class="tab-place-banner hidden" id="tab-place-banner">
-        <span>🎯 Aim at a flat floor spot, then tap the floor or here:</span>
+        <span id="tab-place-prompt">🎯 Aim at a flat floor spot, then tap the floor or here:</span>
         <button type="button" class="tab-place-btn" id="tab-place-confirm">📍 Place Nest Here</button>
       </div>
 
@@ -258,6 +262,7 @@ export class TabletArHud {
             <div class="tab-drawer-grid">
               <button type="button" class="tab-chip-btn" id="tab-act-hop"><span>🦘</span><span>Happy Hop</span></button>
               <button type="button" class="tab-chip-btn" id="tab-act-nap"><span>😴</span><span>Cozy Nap</span></button>
+              <button type="button" class="tab-chip-btn" id="tab-act-hide"><span>🙈</span><span>Table Hide</span></button>
               ${tricksHtml}
             </div>
           </div>
@@ -294,6 +299,7 @@ export class TabletArHud {
     this.scanStatusText = this.hudRoot.querySelector('#tab-scan-status') as HTMLDivElement;
     this.scanDoneBtn = this.hudRoot.querySelector('#tab-scan-done') as HTMLButtonElement;
     this.placeBanner = this.hudRoot.querySelector('#tab-place-banner') as HTMLDivElement;
+    this.placePromptSpan = this.hudRoot.querySelector('#tab-place-prompt') as HTMLSpanElement;
     this.placeConfirmBtn = this.hudRoot.querySelector('#tab-place-confirm') as HTMLButtonElement;
     this.bottomArea = this.hudRoot.querySelector('#tab-bottom-area') as HTMLDivElement;
     this.dockWrap = this.hudRoot.querySelector('#tab-dock') as HTMLDivElement;
@@ -305,6 +311,7 @@ export class TabletArHud {
     this.muteBtn = this.hudRoot.querySelector('#tab-mute') as HTMLButtonElement;
     this.moveNestBtn = this.hudRoot.querySelector('#tab-move-nest') as HTMLButtonElement;
     this.perchBtn = this.hudRoot.querySelector('#tab-act-perch') as HTMLButtonElement;
+    this.tableHideBtn = this.hudRoot.querySelector('#tab-act-hide') as HTMLButtonElement;
     this.playdateBtn = this.hudRoot.querySelector('#tab-playdate-btn') as HTMLButtonElement;
     this.playdateRow = this.hudRoot.querySelector('#tab-playdate-row') as HTMLDivElement;
     this.partyBtn = this.hudRoot.querySelector('#tab-act-party') as HTMLButtonElement;
@@ -479,6 +486,10 @@ export class TabletArHud {
       callbacks.onToggleNap();
       this.setDrawerOpen(false);
     });
+    this.tableHideBtn.addEventListener('click', () => {
+      callbacks.onToggleTableHide();
+      this.setDrawerOpen(false);
+    });
 
     this.scanDoneBtn.addEventListener('click', () => {
       callbacks.onFinishRoomScan();
@@ -558,13 +569,39 @@ export class TabletArHud {
     }
   }
 
-  public setPlacementMode(active: boolean, reticleLocked: boolean): void {
-    if (this.lastPlacementActive === active && this.lastReticleLocked === reticleLocked) return;
+  public setPlacementMode(
+    active: boolean,
+    reticleLocked: boolean,
+    variant: 'place' | 'lock_floor_for_scan' | 'align_saved_room' = 'place',
+  ): void {
+    if (
+      this.lastPlacementActive === active &&
+      this.lastReticleLocked === reticleLocked &&
+      this.lastPlacementVariant === variant
+    ) {
+      return;
+    }
     this.lastPlacementActive = active;
     this.lastReticleLocked = reticleLocked;
+    this.lastPlacementVariant = variant;
     this.placeBanner.classList.toggle('hidden', !active);
     this.moveNestBtn.classList.toggle('active', active);
-    const nextLabel = reticleLocked ? '📍 Place Nest Here!' : '📍 Place In Front';
+    if (!this.lastScanPhaseActive) {
+      this.bottomArea.classList.toggle('hidden', active && variant === 'lock_floor_for_scan');
+    }
+
+    let nextPrompt = '🎯 Aim at a flat floor spot, then tap the floor or here:';
+    let nextLabel = reticleLocked ? '📍 Place Nest Here!' : '📍 Place In Front';
+    if (variant === 'lock_floor_for_scan') {
+      nextPrompt = '🎯 Step 1/2: Aim at the floor & tap to lock exact floor height!';
+      nextLabel = reticleLocked ? '📍 Lock Floor & Start Scan!' : '📍 Start Scan Here';
+    } else if (variant === 'align_saved_room') {
+      nextPrompt = '💾 Line up the glowing room outline with your furniture, then tap:';
+      nextLabel = reticleLocked ? '📍 Align & Place Nest!' : '📍 Place & Load Room';
+    }
+    if (this.placePromptSpan.textContent !== nextPrompt) {
+      this.placePromptSpan.textContent = nextPrompt;
+    }
     if (this.placeConfirmBtn.textContent !== nextLabel) {
       this.placeConfirmBtn.textContent = nextLabel;
     }
@@ -582,6 +619,7 @@ export class TabletArHud {
 
     this.aerialRow.classList.toggle('hidden', !isFlyer);
     this.trikeRow.classList.toggle('hidden', !isTrike);
+    this.tableHideBtn.classList.toggle('hidden', isFlyer);
     const fishBtn = this.toolButtons.get('fish');
     if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
     const amberBtn = this.toolButtons.get('amber');

@@ -168,6 +168,12 @@
 - **Root Cause:** Blender 5.2 8-bit sRGB `Image.pixels` buffers store sRGB-encoded values (unlike float buffers), Cycles traces AO rays against all render-visible meshes (both high and low), and axis-aligned capsule `up_ref` cross products flip orientation as rays sweep from vertical (`+Z`) to horizontal (`±X`).
 - **Rule (Never Again):** Write direct sRGB `[0..1]` values into 8-bit sRGB `bpy.data.images.new` buffers (so warm palettes stay hue-accurate and flat `hex_rgba` eyelids hit `~1.0×` luminance parity naturally); perform exploded-isolation Cycles AO bakes by setting `hide_render = True` on **both** non-active high AND non-active low meshes during each part's bake; build wide thin crests/frills as smooth watertight parametric polar quad shells instead of radiating capsules, and call `mesh.data.validate(verbose=False)` before glTF export.
 
+### [2026-12-04] Handheld & Quest 3 Room Scan Gaps (`maxBandHeight`, Floor-First Calibration, Solid Fill & Quest `'global mesh'` Surfaces)
+- **Area:** Spatial AR / Android ARCore / Meta Quest 3 (`roomWorld.ts`, `depthObstacles.ts`, `roomGraph.ts`, `roomScanPanel3D.ts`)
+- **Symptom:** Guided Room Scan only partially detected real furniture on Android tablets (missing walls/counters, misclassifying floor ripples before floor lock, leaving hollow interiors in wide beds/sofas) and Quest 3 rooms with only a unified `'global mesh'` (no manually labeled couch/table boxes in Quest Space Setup) produced `0` hoppable surfaces or high roosts.
+- **Root Cause:** (1) `DepthObstacleMap` capped `maxBandHeight` at `0.92 m`, silently dropping chest-height tablet rays hitting walls/tables/sofa backs; (2) scanning before locking exact `floorY` relied on ARCore's uncalibrated `local-floor` `y = 0`; (3) `samplePolygonIntoBlockedPoints` only sampled polygon perimeters, leaving hollow interiors on wide furniture; (4) Quest 3's `'global mesh'` was in `SLICE_ONLY_LABELS` and never clustered for horizontal surfaces.
+- **Rule (Never Again):** Lock exact `floorY` FIRST (Step 1/2) before scanning furniture (Step 2/2) with a `0.10–1.70 m` height band, 3×3 hit-test grid at `12 Hz`, live emerald floor tiles + 3D height pillars, and `sampleFilledPolygonXZ()` solid interior fill; extract flat upward-facing triangles (`normal.y > 0.85`) from Quest 3's `'global mesh'` into `HopSurfaces` and `HighRoosts`; and always provide a stereo 3D `RoomScanPanel3D` + hit-test fallback on Quest 3 when OS Space Setup is absent.
+
 ---
 
 ## Section 2: Pre-Seeded Preventive Watch-Outs *(Known Quest 3 WebXR & Blender Pitfalls)*
