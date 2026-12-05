@@ -2004,6 +2004,30 @@ async function bootstrap(): Promise<void> {
 
   // ---- Handheld Tablet AR DOM-Overlay HUD & Helpers ----
   const scratchCamPos = new THREE.Vector3();
+  // Zero-GC reusable exclusion circles so Playdate companions never get stamped into BlockedGrid
+  const spatialExcludePool = [
+    { x: 0, z: 0, radius: 0.42 },
+    { x: 0, z: 0, radius: 0.42 },
+    { x: 0, z: 0, radius: 0.42 },
+  ];
+  const spatialExcludeScratch: Array<{ x: number; z: number; radius: number }> = [];
+  const fillSpatialExcludes = (
+    skipSpeciesId?: SpeciesId,
+  ): Array<{ x: number; z: number; radius: number }> | undefined => {
+    spatialExcludeScratch.length = 0;
+    let poolIdx = 0;
+    for (let i = 0; i < activeMembers.length && poolIdx < spatialExcludePool.length; i++) {
+      const m = activeMembers[i];
+      if (skipSpeciesId && m.speciesId === skipSpeciesId) continue;
+      if (!m.brain.isHatchedAndReady()) continue;
+      const slot = spatialExcludePool[poolIdx++];
+      slot.x = m.brain.x;
+      slot.z = m.brain.z;
+      slot.radius = 0.42;
+      spatialExcludeScratch.push(slot);
+    }
+    return spatialExcludeScratch.length > 0 ? spatialExcludeScratch : undefined;
+  };
   const scratchCamFwd = new THREE.Vector3();
   const scratchCamRight = new THREE.Vector3();
   const scratchCamUp = new THREE.Vector3();
@@ -3048,7 +3072,7 @@ async function bootstrap(): Promise<void> {
     if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper' || tool === 'fern') {
       if (floorHits.length > 0) {
         const pt = floorHits[0].point;
-        toys.spawnTreatOnFloor(tool, pt.x, nestPos.y, pt.z);
+        toys.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
         particles.burstSparkles(
           pt,
           tool === 'pepper'
@@ -3604,7 +3628,7 @@ async function bootstrap(): Promise<void> {
     if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper' || tool === 'fern') {
       const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
       roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      toys.spawnTreatOnFloor(tool, pt.x, nestPos.y, pt.z);
+      toys.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
       particles.burstSparkles(
         pt,
         tool === 'pepper'
@@ -3780,6 +3804,7 @@ async function bootstrap(): Promise<void> {
   let ringTouchSlot: QuickRingAction | null = null;
   let ringTouchDwell = 0;
   let lastRingTriggerMs = 0;
+  let dropRegrabCooldown = 0;
 
   const activateQuickRingSlot = (slot: QuickRingAction, handPos: THREE.Vector3, mode: HeldMode): void => {
     audio.unlock();
@@ -4003,6 +4028,7 @@ async function bootstrap(): Promise<void> {
             toys.tossTreat(heldItem.kind, scratchCarryPos, scratchVel);
           }
           heldItem = null;
+          dropRegrabCooldown = 0.35;
         }
         return;
       }
@@ -4051,6 +4077,7 @@ async function bootstrap(): Promise<void> {
           }
           xrInput.pulseHaptics(heldItem.side, 0.5, 65);
           heldItem = null;
+          dropRegrabCooldown = 0.35;
         }
         return;
       }
@@ -4109,6 +4136,7 @@ async function bootstrap(): Promise<void> {
         xrInput.pulseHaptics(heldItem.side, 0.3, 40);
       }
       heldItem = null;
+      dropRegrabCooldown = 0.35;
       return;
     }
 
@@ -4155,6 +4183,9 @@ async function bootstrap(): Promise<void> {
     }
 
     // 4. Floor Ball & Floor Treat Pickup (either hand: direct physical grab OR standing distance-pinch!)
+    if (dropRegrabCooldown > 0) {
+      dropRegrabCooldown = Math.max(0, dropRegrabCooldown - dt);
+    }
     let ballHovered = false;
     for (const h of [rightHand, leftHand]) {
       if (!h.tracked) continue;
@@ -4164,6 +4195,8 @@ async function bootstrap(): Promise<void> {
       if (nearBall || aimedBall) {
         ballHovered = true;
       }
+
+      if (dropRegrabCooldown > 0) continue;
 
       const wantGrabBall =
         (nearBall || aimedBall) &&
@@ -4691,7 +4724,7 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'ball_pickup') {
           toys.setBallCarriedByDino(true);
         } else if (ev.type === 'ball_drop') {
-          toys.dropBallAt(ev.x, nestPos.y, ev.z);
+          toys.dropBallAt(ev.x, roomWorld.playArea.floorY, ev.z);
           if (isPlaydateActive()) {
             playdateDirector.notifyBallReturned(activeMembers, slot.speciesId);
           }
@@ -5012,6 +5045,7 @@ async function bootstrap(): Promise<void> {
                 nestPos.z,
                 false,
                 false,
+                fillSpatialExcludes(roster.activeSpeciesId),
               );
               roomWorld.clearSavedRoomPreview();
             }
@@ -5083,7 +5117,12 @@ async function bootstrap(): Promise<void> {
         } else {
           // Meta Quest 3 Headset AR: consume Quest OS Room Mesh & Planes (incl. global mesh surface extraction!)
           questSessionElapsed += dt;
-          roomWorld.updateArSpatialData(xrFrame, refSpace);
+          const questDinoExcludes = fillSpatialExcludes();
+          roomWorld.updateArSpatialData(xrFrame, refSpace, questDinoExcludes);
+          if (arNestPlaced && Math.abs(roomWorld.playArea.floorY - nestPos.y) > 0.005) {
+            nestPos.y = roomWorld.playArea.floorY;
+            eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+          }
           const hasQuestNative = roomWorld.hasQuestNativeSpatialData();
 
           // Automatic fallback hit-test scanner + saved room reload on Quest 3 when Space Setup is missing!
@@ -5111,6 +5150,7 @@ async function bootstrap(): Promise<void> {
               nestPos.z,
               false,
               questScanningRoom,
+              questScanningRoom ? undefined : questDinoExcludes,
             );
           }
 

@@ -34,9 +34,17 @@ export const FLAG_FLOOR_SEEN = 4;
 export const FLAG_OBSERVED = 8;
 export const FLAG_SEMANTIC_OPEN_UNDER = 16;
 
+export interface ExclusionCircleXZ {
+  x: number;
+  z: number;
+  radius: number;
+}
+
 export interface StrataGridBakeResult {
   /** Crisp un-dilated floor obstacle mask (1 = blocked, 0 = walkable). */
   blockedMask: Uint8Array;
+  /** Upper-air obstacle mask (0.56–2.40 m walls, pillars & tall shelves) for flying species! */
+  airBlockedMask: Uint8Array;
   /** Covered under-table / under-desk hideout cells (1 = walkable hideout roof overhead). */
   hideoutMask: Uint8Array;
   /** Hoppable horizontal surface cells (0.16–0.85 m). */
@@ -61,6 +69,8 @@ export class StrataOccupancyGrid {
   public readonly originX: number;
   public readonly originZ: number;
   public floorAnchorY = 0;
+  /** True once the user/device has explicitly locked the real floor height (prevents furniture planes from sinking floorY!). */
+  public floorAnchorLocked = false;
 
   // Flat zero-GC storage (all Ymm heights stored in millimeters relative to floorAnchorY)
   public readonly logOdds: Int8Array;
@@ -71,6 +81,7 @@ export class StrataOccupancyGrid {
 
   // Baked output masks (reused every bake() call — zero GC)
   public readonly blockedMask: Uint8Array;
+  public readonly airBlockedMask: Uint8Array;
   public readonly hideoutMask: Uint8Array;
   public readonly hopMask: Uint8Array;
   public readonly highPerchMask: Uint8Array;
@@ -82,6 +93,7 @@ export class StrataOccupancyGrid {
   private readonly ringCnt: Uint8Array;
   private readonly scratch5 = new Int16Array(5);
   private readonly rawBlockedTmp: Uint8Array;
+  private readonly rawAirTmp: Uint8Array;
 
   constructor(worldSizeM = 10.0, resM = 0.05) {
     this.res = resM;
@@ -96,6 +108,7 @@ export class StrataOccupancyGrid {
     this.highYmm = new Int16Array(cells);
     this.flags = new Uint8Array(cells);
     this.blockedMask = new Uint8Array(cells);
+    this.airBlockedMask = new Uint8Array(cells);
     this.hideoutMask = new Uint8Array(cells);
     this.hopMask = new Uint8Array(cells);
     this.highPerchMask = new Uint8Array(cells);
@@ -104,6 +117,7 @@ export class StrataOccupancyGrid {
     this.ringPtr = new Uint8Array(cells);
     this.ringCnt = new Uint8Array(cells);
     this.rawBlockedTmp = new Uint8Array(cells);
+    this.rawAirTmp = new Uint8Array(cells);
   }
 
   public clear(): void {
@@ -113,6 +127,7 @@ export class StrataOccupancyGrid {
     this.highYmm.fill(0);
     this.flags.fill(0);
     this.blockedMask.fill(0);
+    this.airBlockedMask.fill(0);
     this.hideoutMask.fill(0);
     this.hopMask.fill(0);
     this.highPerchMask.fill(0);
@@ -121,6 +136,7 @@ export class StrataOccupancyGrid {
     this.ringPtr.fill(0);
     this.ringCnt.fill(0);
     this.floorAnchorY = 0;
+    this.floorAnchorLocked = false;
   }
 
   /** Maps relative height above `floorAnchorY` to vertical stratum index `[0..11]`, or `-1` if out of range. */
@@ -178,6 +194,7 @@ export class StrataOccupancyGrid {
     excludeX?: number,
     excludeZ?: number,
     excludeRadius = 0,
+    extraExcludes?: ReadonlyArray<ExclusionCircleXZ>,
   ): void {
     const n = this.n;
     const cells = n * n;
@@ -258,6 +275,14 @@ export class StrataOccupancyGrid {
       Math.hypot(hx - excludeX, hz - excludeZ) < excludeRadius
     ) {
       return;
+    }
+    if (extraExcludes && extraExcludes.length > 0) {
+      for (let i = 0; i < extraExcludes.length; i++) {
+        const ex = extraExcludes[i];
+        if (Math.hypot(hx - ex.x, hz - ex.z) < ex.radius) {
+          return;
+        }
+      }
     }
 
     const hgx = Math.floor((hx - ox) * invRes);
@@ -555,14 +580,18 @@ export class StrataOccupancyGrid {
     const lo = this.logOdds;
     const flags = this.flags;
     const rawBlocked = this.rawBlockedTmp;
+    const rawAir = this.rawAirTmp;
     const blocked = this.blockedMask;
+    const airBlocked = this.airBlockedMask;
     const hideout = this.hideoutMask;
     const hopMask = this.hopMask;
     const highMask = this.highPerchMask;
     const obsMask = this.observedMask;
 
     rawBlocked.fill(0);
+    rawAir.fill(0);
     blocked.fill(0);
+    airBlocked.fill(0);
     hideout.fill(0);
     hopMask.fill(0);
     highMask.fill(0);
@@ -688,6 +717,12 @@ export class StrataOccupancyGrid {
           }
         }
       }
+
+      // Upper-air flight obstacle candidate (0.92–2.40 m: walls, pillars & tall cabinets — flies freely OVER couches & dining tables!)
+      const maxUpperAir = Math.max(pairBoost(l8, l9), pairBoost(l9, l10), pairBoost(l10, l11));
+      if (maxUpperAir >= BLOCK_ON_Q) {
+        rawAir[cIdx] = 1;
+      }
     }
 
     // Leg-preserving isolated-speckle filter:
@@ -699,6 +734,22 @@ export class StrataOccupancyGrid {
       for (let gx = 0; gx < n; gx++) {
         const cIdx = gz * n + gx;
         if (hideout[cIdx]) hideoutCount++;
+        if (rawAir[cIdx]) {
+          let airN = 0;
+          for (let dz = -1; dz <= 1; dz++) {
+            const nz = gz + dz;
+            if (nz < 0 || nz >= n) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dz === 0) continue;
+              const nx = gx + dx;
+              if (nx < 0 || nx >= n) continue;
+              if (rawAir[nz * n + nx]) airN++;
+            }
+          }
+          if (airN >= 2) {
+            airBlocked[cIdx] = 1;
+          }
+        }
         if (!rawBlocked[cIdx]) {
           flags[cIdx] &= ~FLAG_HYST_BLOCKED;
           continue;
@@ -775,6 +826,7 @@ export class StrataOccupancyGrid {
 
     return {
       blockedMask: blocked,
+      airBlockedMask: airBlocked,
       hideoutMask: hideout,
       hopMask,
       highPerchMask: highMask,

@@ -7,6 +7,7 @@ import {
 } from '../core/roomGraph.ts';
 import { DepthObstacleMap } from '../core/depthObstacles.ts';
 import { SpatialMapper } from '../core/spatial/spatialMapper.ts';
+import type { ExclusionCircleXZ } from '../core/spatial/strataGrid.ts';
 import {
   createIdentityMat4,
   matrix4ToPose,
@@ -74,26 +75,11 @@ interface PlaneEntry {
   worldBox: THREE.Box3;
 }
 
-const NON_OCCLUSION_LABELS = new Set([
-  'floor',
-  'ceiling',
-  'rug',
-  'carpet',
-  'global mesh',
-  'mesh',
-  'wall',
-  'wall face',
-  'invisible wall face',
-  'door frame',
-  'window frame',
-  // Tables & desks use tabletop-only depth slabs (`tabletopOcclusionGroup`) so dinos
-  // disappear under the tabletop from above while remaining visible peeking underneath from the side!
-  'table',
-  'desk',
-  'coffee table',
-  'dining table',
-  'side table',
-]);
+// Strict allowlist for Quest 3 depth-mask occlusion: ONLY confirmed solid furniture writes depth!
+// Excludes 'global mesh', 'other', 'floor', 'wall', 'ceiling', and open-underneath tables/desks
+// (tables use inset tabletop-only slabs in `tabletopOcclusionGroup`) so stray/floor scan triangles
+// can NEVER slice a dino in half on the floor!
+const SOLID_OCCLUSION_LABELS = new Set(['couch', 'sofa', 'bed', 'storage', 'cabinet', 'ottoman', 'bench']);
 
 function isFiniteBox(box: THREE.Box3): boolean {
   return (
@@ -455,6 +441,7 @@ export class RoomWorld {
     this.clearHandheldSpatialCache();
     // Anchor the 12-strata grid directly to the locked AR floor height so floor samples never turn into phantom obstacles!
     this.spatialMapper.grid.floorAnchorY = floorY;
+    this.spatialMapper.grid.floorAnchorLocked = true;
     this.playArea = createDefaultPlaypen(nestCenterX, nestCenterZ, floorY, 2.2);
     // Graceful Tier 2 fallback vertical clings around playpen perimeter until Quest 3 room scan loads real walls!
     this.updatePlaypenFallbackWallClings();
@@ -481,7 +468,7 @@ export class RoomWorld {
    * `HideoutSpot` in AR mode so dinos genuinely disappear beneath real tables when viewed from
    * above while remaining visible lurking/peeking out from underneath the table edge!
    */
-  private rebuildTabletopOcclusionSlabs(): void {
+  private rebuildTabletopOcclusionSlabs(dinoX?: number, dinoZ?: number): void {
     while (this.tabletopOcclusionGroup.children.length > 0) {
       const child = this.tabletopOcclusionGroup.children.pop()!;
       if (child instanceof THREE.Mesh) {
@@ -489,15 +476,16 @@ export class RoomWorld {
       }
     }
     if (this.tier === 'desktop_mock_room') return;
-    // 1. Inset oriented tabletop slabs for every HideoutSpot (-3cm horizontal, -2cm vertical so perched pets never self-occlude!)
+    // 1. Inset oriented tabletop slabs for verified HideoutSpots (strictly >= 32cm above floor so open-floor dinos are NEVER sliced in half!)
     if (this.playArea.hideouts) {
       for (const h of this.playArea.hideouts) {
-        if (h.obb && isPointInOBB(h.obb, this.nestAnchorX, this.nestAnchorZ, 0.24)) continue;
+        if (h.ceilingY < this.playArea.floorY + 0.32) continue;
+        if (h.obb && isPointInOBB(h.obb, this.nestAnchorX, this.nestAnchorZ, 0.28)) continue;
         const rawW = h.obb ? h.obb.hx * 2 : h.maxX - h.minX;
         const rawD = h.obb ? h.obb.hz * 2 : h.maxZ - h.minZ;
-        const w = Math.max(0.16, rawW - 0.06);
-        const d = Math.max(0.16, rawD - 0.06);
-        const slabThickness = 0.05;
+        const w = Math.max(0.16, rawW - 0.08);
+        const d = Math.max(0.16, rawD - 0.08);
+        const slabThickness = 0.04;
         const slabGeo = new THREE.BoxGeometry(w, slabThickness, d);
         const slab = new THREE.Mesh(slabGeo, this.occlusionMaterial);
         slab.renderOrder = -1; // CRITICAL: write tabletop depth BEFORE dino renders underneath!
@@ -506,15 +494,21 @@ export class RoomWorld {
         this.tabletopOcclusionGroup.add(slab);
       }
     }
-    // 2. Inset clean geometric OBB occluders for solid couches/ottomans in handheld AR (non-destructive!)
+    // 2. Inset clean geometric OBB occluders ONLY for substantial solid furniture in handheld AR
+    //    (height >= 0.34m & footprint >= 0.36 m² — never noisy low floor ripples, and never overlapping the nest or active dino!)
     if (this.tier === 'ar_playpen') {
       for (const obs of this.playArea.obstacles) {
         if (obs.openUnderneath || !obs.obb) continue;
-        // Never wrap the placed Egg/Nest in an invisible depth-mask box!
-        if (isPointInOBB(obs.obb, this.nestAnchorX, this.nestAnchorZ, 0.36)) continue;
-        const h = Math.max(0.12, (obs.height ?? 0.45) - 0.02);
-        const w = Math.max(0.14, obs.obb.hx * 2 - 0.06);
-        const d = Math.max(0.14, obs.obb.hz * 2 - 0.06);
+        const rawH = obs.height ?? 0;
+        const areaM2 = obs.obb.hx * 2 * (obs.obb.hz * 2);
+        if (rawH < 0.34 || areaM2 < 0.36) continue;
+        if (isPointInOBB(obs.obb, this.nestAnchorX, this.nestAnchorZ, 0.4)) continue;
+        if (dinoX !== undefined && dinoZ !== undefined && isPointInOBB(obs.obb, dinoX, dinoZ, 0.42)) {
+          continue;
+        }
+        const h = Math.max(0.24, rawH - 0.04);
+        const w = Math.max(0.16, obs.obb.hx * 2 - 0.08);
+        const d = Math.max(0.16, obs.obb.hz * 2 - 0.08);
         const prism = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.occlusionMaterial);
         prism.renderOrder = -1;
         prism.position.set(obs.obb.cx, this.playArea.floorY + h * 0.5, obs.obb.cz);
@@ -569,6 +563,7 @@ export class RoomWorld {
     this.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.36);
     this.depthObstacles.pinConfirmedCells();
     this.spatialMapper.grid.floorAnchorY = floorY;
+    this.spatialMapper.grid.floorAnchorLocked = true;
     this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.36);
 
     expandPlayAreaToInclude(this.playArea, nestCenterX, nestCenterZ, 2.2, 12);
@@ -676,6 +671,7 @@ export class RoomWorld {
     this.nestAnchorZ = nestZ;
     this.clearHandheldSpatialCache();
     this.spatialMapper.grid.floorAnchorY = floorY;
+    this.spatialMapper.grid.floorAnchorLocked = true;
 
     const baseHalf = Math.max(2.2, Math.min(8, Math.max(scan.halfWidth, scan.halfDepth)));
     this.playArea = createDefaultPlaypen(nestX, nestZ, floorY, baseHalf);
@@ -1064,6 +1060,7 @@ export class RoomWorld {
     nestZ?: number,
     calibrateFloor = false,
     fastScan = false,
+    extraExcludes?: ReadonlyArray<ExclusionCircleXZ>,
   ): void {
     const xrFrame = frame as XRFrameWithSpatial;
     const nowMs = performance.now();
@@ -1259,7 +1256,7 @@ export class RoomWorld {
         hits: frameHits,
         cpuDepth,
       };
-      this.spatialMapper.ingestFrame(sensorFrame, dinoX, dinoZ, 0.34);
+      this.spatialMapper.ingestFrame(sensorFrame, dinoX, dinoZ, 0.42, extraExcludes);
       if (this.traceRecorder.isRecording()) {
         if (this.traceRecorder.pushFrame(sensorFrame)) {
           void this.traceRecorder.stopAndExport();
@@ -1282,14 +1279,16 @@ export class RoomWorld {
 
   private rebuildHandheldSpatialState(
     floorY: number,
-    _dinoX?: number,
-    _dinoZ?: number,
+    dinoX?: number,
+    dinoZ?: number,
     nestX?: number,
     nestZ?: number,
   ): void {
     // 1. Bake 12-strata 2.5D grid -> crisp EDT BlockedGrid, Rotating Calipers OBBs, HopSurfaces, Hideouts & Roosts!
     this.spatialMapper.grid.rebaselineFloorY(floorY, 0.005, 1.0);
-    this.spatialMapper.bakeIntoPlayArea(this.playArea);
+    const seedX = nestX ?? this.nestAnchorX;
+    const seedZ = nestZ ?? this.nestAnchorZ;
+    this.spatialMapper.bakeIntoPlayArea(this.playArea, seedX, seedZ);
     this.clearHandheldFurnitureRayMeshes();
 
     // 2. Merge optional browser-saved room baseline (skipping duplicates already mapped live)
@@ -1387,7 +1386,7 @@ export class RoomWorld {
       this.updatePlaypenFallbackWallClings();
     }
 
-    this.rebuildTabletopOcclusionSlabs();
+    this.rebuildTabletopOcclusionSlabs(dinoX, dinoZ);
     if (this.debugWireframe) {
       this.rebuildDebugOverlay();
     }
@@ -1475,7 +1474,11 @@ export class RoomWorld {
    * - Semantic-first hierarchy (floor/wall planes mask global-mesh ripples; open-underneath tables stay walkable)
    * - Rotating Calipers OBBs + EDT navigation costmap + live DDA ray carving when chairs move!
    */
-  public updateArSpatialData(frame: XRFrame, refSpace: XRReferenceSpace): void {
+  public updateArSpatialData(
+    frame: XRFrame,
+    refSpace: XRReferenceSpace,
+    extraExcludes?: ReadonlyArray<ExclusionCircleXZ>,
+  ): void {
     const xrFrame = frame as XRFrameWithSpatial;
     const meshes = xrFrame.detectedMeshes;
     const planes = xrFrame.detectedPlanes;
@@ -1541,7 +1544,7 @@ export class RoomWorld {
             const occ = new THREE.Mesh(geo, this.occlusionMaterial);
             occ.renderOrder = -1; // CRITICAL: write room depth BEFORE dino & toys!
             occ.matrixAutoUpdate = false;
-            occ.visible = !NON_OCCLUSION_LABELS.has(label);
+            occ.visible = SOLID_OCCLUSION_LABELS.has(label);
 
             const wire = new THREE.Mesh(geo, this.wireframeMaterial);
             wire.matrixAutoUpdate = false;
@@ -1564,7 +1567,7 @@ export class RoomWorld {
             entry.wireframeMesh.geometry = geo;
             entry.lastChangedTime = xrMesh.lastChangedTime;
             entry.label = label;
-            entry.occlusionMesh.visible = !NON_OCCLUSION_LABELS.has(label);
+            entry.occlusionMesh.visible = SOLID_OCCLUSION_LABELS.has(label);
           }
 
           frameMeshes.push({
@@ -1722,6 +1725,8 @@ export class RoomWorld {
         Math.min(4.5, (pEntry.worldBox.max.z - pEntry.worldBox.min.z) * 0.5),
       );
       this.playArea.floorY = pEntry.worldBox.min.y;
+      this.spatialMapper.grid.floorAnchorY = this.playArea.floorY;
+      this.spatialMapper.grid.floorAnchorLocked = true;
       this.floorHitPlane.position.y = this.playArea.floorY;
       this.tier = 'ar_room_scan';
       floorUpdated = true;
@@ -1742,6 +1747,8 @@ export class RoomWorld {
         );
         if (mEntry.label === 'floor') {
           this.playArea.floorY = mEntry.worldBox.max.y;
+          this.spatialMapper.grid.floorAnchorY = this.playArea.floorY;
+          this.spatialMapper.grid.floorAnchorLocked = true;
           this.floorHitPlane.position.y = this.playArea.floorY;
         }
         this.tier = 'ar_room_scan';
@@ -1761,7 +1768,7 @@ export class RoomWorld {
       hits: frameHits,
       cpuDepth: null,
     };
-    this.spatialMapper.ingestFrame(sensorFrame);
+    this.spatialMapper.ingestFrame(sensorFrame, undefined, undefined, 0, extraExcludes);
     if (this.traceRecorder.isRecording()) {
       if (this.traceRecorder.pushFrame(sensorFrame)) {
         void this.traceRecorder.stopAndExport();
@@ -1773,7 +1780,7 @@ export class RoomWorld {
     if (!geometryDelta && nowMs - this.lastQuestBakeMs < 200) return;
     this.lastQuestBakeMs = nowMs;
 
-    this.spatialMapper.bakeIntoPlayArea(this.playArea);
+    this.spatialMapper.bakeIntoPlayArea(this.playArea, this.nestAnchorX, this.nestAnchorZ);
     if (this.playArea.wallClings.length === 0) {
       this.updatePlaypenFallbackWallClings();
     }

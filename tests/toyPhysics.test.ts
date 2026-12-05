@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+import { buildBlockedGridFromMask, createDefaultPlaypen, type RoomPlayArea } from '../src/core/roomGraph.ts';
+import { resolveToyRoomCollision, type ToyBounceResult } from '../src/core/toyPhysics.ts';
+
+function buildGridWithSolidWallAtX(wallX: number, inflateRadiusM = 0.22) {
+  const res = 0.06;
+  const cols = 60;
+  const rows = 60;
+  const originX = -1.8;
+  const originZ = -1.8;
+  const raw = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const wx = originX + (c + 0.5) * res;
+      if (wx >= wallX) {
+        raw[r * cols + c] = 1;
+      }
+    }
+  }
+  return buildBlockedGridFromMask(originX, originZ, cols, rows, res, raw, inflateRadiusM);
+}
+
+describe('Toy ground physics & anti-flicker stability', () => {
+  it('keeps an item rock-solid when placed in the dino-inflated BlockedGrid halo outside true solid geometry', () => {
+    const area: RoomPlayArea = createDefaultPlaypen(0, 0, 0, 1.8);
+    // True solid obstacle starts at x = 0.80m; dino-inflated BlockedGrid extends to x = 0.58m.
+    area.blockedGrid = buildGridWithSolidWallAtX(0.8, 0.22);
+
+    // Place a fetch ball at x = 0.66m (14cm from wall -> inside dino halo, well clear of solid wall)
+    const pos = { x: 0.66, y: 0.048, z: 0.0 };
+    const vel = { x: 0.015, y: 0, z: -0.01 };
+    const out: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+    const dt = 1 / 72;
+
+    let maxStepDelta = 0;
+    let signFlips = 0;
+    let prevVxSign = Math.sign(vel.x);
+
+    for (let f = 0; f < 120; f++) {
+      const prevX = pos.x;
+      const prevZ = pos.z;
+      const drag = Math.exp(-dt * 2.2);
+      vel.x *= drag;
+      vel.z *= drag;
+      if (Math.hypot(vel.x, vel.z) < 0.035) {
+        vel.x = 0;
+        vel.z = 0;
+      }
+      pos.x += vel.x * dt;
+      pos.z += vel.z * dt;
+      resolveToyRoomCollision(pos, vel, area, 0.048, 0.76, dt, out);
+
+      const stepDelta = Math.hypot(pos.x - prevX, pos.z - prevZ);
+      if (stepDelta > maxStepDelta) maxStepDelta = stepDelta;
+      const vxSign = Math.sign(vel.x);
+      if (vxSign !== 0 && prevVxSign !== 0 && vxSign !== prevVxSign) signFlips += 1;
+      if (vxSign !== 0) prevVxSign = vxSign;
+    }
+
+    expect(signFlips).toBe(0);
+    expect(maxStepDelta).toBeLessThan(0.002);
+    expect(pos.x).toBeCloseTo(0.66, 3);
+    expect(vel.x).toBe(0);
+    expect(vel.z).toBe(0);
+  });
+
+  it('bounces cleanly out of a true solid BlockedGrid cell and settles with zero 90Hz ping-pong flicker', () => {
+    const area: RoomPlayArea = createDefaultPlaypen(0, 0, 0, 1.8);
+    area.blockedGrid = buildGridWithSolidWallAtX(0.8, 0.22);
+
+    // Toss a treat right into the solid wall face at x = 0.78m
+    const pos = { x: 0.78, y: 0.036, z: 0.1 };
+    const vel = { x: 0.55, y: 0, z: 0.08 };
+    const out: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+    const dt = 1 / 90;
+
+    let lateMaxDelta = 0;
+    for (let f = 0; f < 180; f++) {
+      const prevX = pos.x;
+      const prevZ = pos.z;
+      const drag = Math.exp(-dt * 2.8);
+      vel.x *= drag;
+      vel.z *= drag;
+      if (Math.hypot(vel.x, vel.z) < 0.035) {
+        vel.x = 0;
+        vel.z = 0;
+      }
+      pos.x += vel.x * dt;
+      pos.z += vel.z * dt;
+      resolveToyRoomCollision(pos, vel, area, 0.036, 0.5, dt, out);
+
+      if (f >= 60) {
+        lateMaxDelta = Math.max(lateMaxDelta, Math.hypot(pos.x - prevX, pos.z - prevZ));
+      }
+    }
+
+    // Should have reflected away from wall (x < 0.78) and come to complete flicker-free rest!
+    expect(pos.x).toBeLessThan(0.76);
+    expect(lateMaxDelta).toBeLessThan(0.0005);
+    expect(vel.x).toBe(0);
+    expect(vel.z).toBe(0);
+  });
+
+  it('does not vibrate items resting inside a legacy BlockedGrid without edtDistSq', () => {
+    const area: RoomPlayArea = createDefaultPlaypen(0, 0, 0, 1.8);
+    const grid = buildGridWithSolidWallAtX(0.2, 0.22);
+    delete grid.edtDistSq;
+    area.blockedGrid = grid;
+
+    const pos = { x: 0.35, y: 0.048, z: 0.0 };
+    const vel = { x: 0.06, y: 0, z: -0.05 };
+    const out: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+
+    let maxStepDelta = 0;
+    for (let f = 0; f < 90; f++) {
+      const prevX = pos.x;
+      const prevZ = pos.z;
+      pos.x += vel.x * (1 / 72);
+      pos.z += vel.z * (1 / 72);
+      resolveToyRoomCollision(pos, vel, area, 0.048, 0.76, 1 / 72, out);
+      maxStepDelta = Math.max(maxStepDelta, Math.hypot(pos.x - prevX, pos.z - prevZ));
+    }
+
+    expect(vel.x).toBe(0);
+    expect(vel.z).toBe(0);
+    expect(maxStepDelta).toBeLessThan(0.002);
+  });
+
+  it('lets items rest calmly on top of a low sofa/table (< 0.58m) without BlockedGrid horizontal jitter', () => {
+    const area: RoomPlayArea = createDefaultPlaypen(0, 0, 0, 1.8);
+    area.obstacles = [
+      {
+        id: 'low_sofa',
+        label: 'couch',
+        minX: -0.5,
+        maxX: 0.5,
+        minZ: -1.2,
+        maxZ: -0.4,
+        height: 0.44,
+        obb: { cx: 0, cz: -0.8, hx: 0.5, hz: 0.4, yaw: 0, area: 0.8, fillRatio: 1 },
+      },
+    ];
+    // Mark the sofa footprint solid in BlockedGrid too (just like real Quest/ARCore scans)
+    const res = 0.06;
+    const cols = 60;
+    const rows = 60;
+    const originX = -1.8;
+    const originZ = -1.8;
+    const raw = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const wx = originX + (c + 0.5) * res;
+        const wz = originZ + (r + 0.5) * res;
+        if (wx >= -0.5 && wx <= 0.5 && wz >= -1.2 && wz <= -0.4) {
+          raw[r * cols + c] = 1;
+        }
+      }
+    }
+    area.blockedGrid = buildBlockedGridFromMask(originX, originZ, cols, rows, res, raw, 0.2);
+
+    const pos = { x: 0.0, y: 0.44 + 0.036, z: -0.8 };
+    const vel = { x: 0.12, y: -0.1, z: -0.05 };
+    const out: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+    const dt = 1 / 72;
+
+    let lateMaxDelta = 0;
+    for (let f = 0; f < 120; f++) {
+      const prevX = pos.x;
+      const prevY = pos.y;
+      const prevZ = pos.z;
+      vel.y += -7.8 * dt;
+      pos.x += vel.x * dt;
+      pos.y += vel.y * dt;
+      pos.z += vel.z * dt;
+      resolveToyRoomCollision(pos, vel, area, 0.036, 0.5, dt, out);
+      if (f >= 45) {
+        lateMaxDelta = Math.max(lateMaxDelta, Math.hypot(pos.x - prevX, pos.y - prevY, pos.z - prevZ));
+      }
+    }
+
+    expect(out.onSurfaceTop).toBe(true);
+    expect(pos.y).toBeCloseTo(0.44 + 0.036, 4);
+    expect(lateMaxDelta).toBeLessThan(0.0005);
+    expect(vel.x).toBe(0);
+    expect(vel.z).toBe(0);
+  });
+
+  it('allows items to rest and roll underneath an openUnderneath table without being ejected', () => {
+    const area: RoomPlayArea = createDefaultPlaypen(0, 0, 0, 1.8);
+    area.obstacles = [
+      {
+        id: 'coffee_table',
+        label: 'table',
+        minX: -0.45,
+        maxX: 0.45,
+        minZ: -0.35,
+        maxZ: 0.35,
+        height: 0.48,
+        openUnderneath: true,
+        obb: { cx: 0, cz: 0, hx: 0.45, hz: 0.35, yaw: 0, area: 0.63, fillRatio: 1 },
+      },
+    ];
+
+    const pos = { x: 0.05, y: 0.048, z: -0.02 };
+    const vel = { x: 0, y: 0, z: 0 };
+    const out: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+
+    for (let f = 0; f < 60; f++) {
+      resolveToyRoomCollision(pos, vel, area, 0.048, 0.76, 1 / 72, out);
+    }
+
+    expect(out.bounced).toBe(false);
+    expect(pos.x).toBeCloseTo(0.05, 5);
+    expect(pos.z).toBeCloseTo(-0.02, 5);
+  });
+
+  it('uses rotated OBB footprint instead of inflated AABB corners so items on open floor beside rotated furniture stay still', () => {
+    const area: RoomPlayArea = createDefaultPlaypen(0, 0, 0, 1.8);
+    const yaw = Math.PI / 4; // 45-degree rotated sofa
+    // Centered at (0, 0) with hx=0.7, hz=0.25; AABB spans ~[-0.67, 0.67] on both axes,
+    // so (0.55, -0.55) is INSIDE the AABB but well OUTSIDE the rotated OBB!
+    area.obstacles = [
+      {
+        id: 'rot_sofa',
+        label: 'couch',
+        minX: -0.68,
+        maxX: 0.68,
+        minZ: -0.68,
+        maxZ: 0.68,
+        height: 0.46,
+        obb: { cx: 0, cz: 0, hx: 0.7, hz: 0.25, yaw, area: 0.7, fillRatio: 1 },
+      },
+    ];
+
+    const pos = { x: 0.55, y: 0.036, z: -0.55 };
+    const vel = { x: 0, y: 0, z: 0 };
+    const out: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+
+    resolveToyRoomCollision(pos, vel, area, 0.036, 0.5, 1 / 72, out);
+    expect(out.bounced).toBe(false);
+    expect(pos.x).toBeCloseTo(0.55, 5);
+    expect(pos.z).toBeCloseTo(-0.55, 5);
+  });
+});

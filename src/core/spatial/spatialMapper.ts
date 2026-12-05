@@ -13,7 +13,9 @@
 
 import {
   buildBlockedGridFromMask,
+  computeReachableMask,
   expandPlayAreaToInclude,
+  isPointReachable,
   isPointWalkable,
   MAX_HIDEOUT_HEIGHT,
   MAX_HIGH_ROOST_HEIGHT,
@@ -28,8 +30,15 @@ import {
   type RectObstacle,
   type RoomPlayArea,
   type WallClingSpot,
+  type WallPlaneBound,
 } from '../roomGraph.ts';
-import { extractOrientedClusters, getOBBCornersXZ, isPointInOBB, type OBB2D } from './obb.ts';
+import {
+  computeSquaredEDT,
+  extractOrientedClusters,
+  getOBBCornersXZ,
+  isPointInOBB,
+  type OBB2D,
+} from './obb.ts';
 import {
   poseToMatrix4,
   type SpatialCpuDepthSample,
@@ -45,6 +54,7 @@ import {
   L_SOLID_PRIOR_Q,
   L_WALL_PRIOR_Q,
   StrataOccupancyGrid,
+  type ExclusionCircleXZ,
   type StrataGridBakeResult,
 } from './strataGrid.ts';
 
@@ -108,12 +118,22 @@ export interface SpatialMapperStats {
   lastBakeMs: number;
 }
 
+interface TrackedClusterId {
+  id: string;
+  cx: number;
+  cz: number;
+  height: number;
+}
+
 export class SpatialMapper {
   public readonly grid: StrataOccupancyGrid;
   public readonly petRadiusM: number;
   private readonly depthStrideX: number;
   private readonly depthStrideY: number;
   private readonly edtScratch: Float32Array;
+  private readonly airEdtScratch: Float32Array;
+  private readonly airBlockedCellsScratch: Uint8Array;
+  private readonly reachableMaskScratch: Uint8Array;
   private readonly meshMatScratch = new Float32Array(16);
 
   private readonly activePlanes = new Map<number, SpatialPlaneSample>();
@@ -122,6 +142,12 @@ export class SpatialMapper {
   private readonly motionWindow: MotionSample[] = [];
   private wallCaches: WallPlaneCache[] = [];
   private dominantRoomYawRad: number | null = null;
+
+  // Persistent cluster IDs across 5 Hz re-bakes so perched/hiding dinos never lose their surface ID!
+  private prevObstacleIds: TrackedClusterId[] = [];
+  private prevRoostIds: TrackedClusterId[] = [];
+  private prevHideoutIds: TrackedClusterId[] = [];
+  private nextStableClusterNum = 1;
 
   private framesIngested = 0;
   private raysIntegrated = 0;
@@ -138,7 +164,11 @@ export class SpatialMapper {
     this.petRadiusM = options.petRadiusM ?? 0.16;
     this.depthStrideX = options.depthStrideX ?? 1;
     this.depthStrideY = options.depthStrideY ?? 1;
-    this.edtScratch = new Float32Array(this.grid.n * this.grid.n);
+    const total = this.grid.n * this.grid.n;
+    this.edtScratch = new Float32Array(total);
+    this.airEdtScratch = new Float32Array(total);
+    this.airBlockedCellsScratch = new Uint8Array(total);
+    this.reachableMaskScratch = new Uint8Array(total);
   }
 
   public clear(): void {
@@ -149,9 +179,40 @@ export class SpatialMapper {
     this.motionWindow.length = 0;
     this.wallCaches = [];
     this.dominantRoomYawRad = null;
+    this.prevObstacleIds = [];
+    this.prevRoostIds = [];
+    this.prevHideoutIds = [];
+    this.nextStableClusterNum = 1;
     this.framesIngested = 0;
     this.raysIntegrated = 0;
     this.lastBakeResult = null;
+  }
+
+  private resolveStableClusterId(
+    prefix: string,
+    cx: number,
+    cz: number,
+    height: number,
+    prevList: readonly TrackedClusterId[],
+    usedPrev: Set<string>,
+  ): string {
+    let bestId: string | null = null;
+    let bestDist = 0.38;
+    for (let i = 0; i < prevList.length; i++) {
+      const p = prevList[i];
+      if (usedPrev.has(p.id)) continue;
+      if (Math.abs(p.height - height) > 0.16) continue;
+      const d = Math.hypot(p.cx - cx, p.cz - cz);
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = p.id;
+      }
+    }
+    if (bestId !== null) {
+      usedPrev.add(bestId);
+      return bestId;
+    }
+    return `${prefix}_${this.nextStableClusterNum++}`;
   }
 
   public getStats(): SpatialMapperStats {
@@ -180,6 +241,7 @@ export class SpatialMapper {
     excludeX?: number,
     excludeZ?: number,
     excludeRadius = 0,
+    extraExcludes?: ReadonlyArray<ExclusionCircleXZ>,
   ): void {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     this.framesIngested++;
@@ -291,6 +353,7 @@ export class SpatialMapper {
           excludeX,
           excludeZ,
           excludeRadius,
+          extraExcludes,
         );
         this.raysIntegrated++;
       } else {
@@ -307,6 +370,7 @@ export class SpatialMapper {
           excludeX,
           excludeZ,
           excludeRadius,
+          extraExcludes,
         );
         this.raysIntegrated++;
       }
@@ -317,7 +381,7 @@ export class SpatialMapper {
       // Smooth depth degrades during stationary stares or fast rotational blur -> gate by parallax!
       const allowDepth = frame.cpuDepth.isRaw ? angularSpeed < 2.2 : parallaxOk;
       if (allowDepth) {
-        this.ingestCpuDepth(frame.cpuDepth, excludeX, excludeZ, excludeRadius);
+        this.ingestCpuDepth(frame.cpuDepth, excludeX, excludeZ, excludeRadius, extraExcludes);
       }
     }
 
@@ -331,6 +395,7 @@ export class SpatialMapper {
     excludeX?: number,
     excludeZ?: number,
     excludeRadius = 0,
+    extraExcludes?: ReadonlyArray<ExclusionCircleXZ>,
   ): void {
     const w = depth.width;
     const h = depth.height;
@@ -402,6 +467,7 @@ export class SpatialMapper {
           excludeX,
           excludeZ,
           excludeRadius,
+          extraExcludes,
         );
         this.raysIntegrated++;
       }
@@ -432,9 +498,15 @@ export class SpatialMapper {
       const area = (maxX - minX) * (maxZ - minZ);
       const label = p.label.toLowerCase().trim();
       const isLabeledFloor = FLOOR_LABELS.has(label);
+      const maxUnlabeledDelta = this.grid.floorAnchorLocked ? 0.035 : 0.09;
+      const minUnlabeledArea = this.grid.floorAnchorLocked ? 1.0 : 0.6;
       const isPlausibleUnlabeledFloor =
-        !isLabeledFloor && area >= 0.6 && Math.abs(avgY - this.grid.floorAnchorY) <= 0.25;
-      if (isLabeledFloor || isPlausibleUnlabeledFloor) {
+        !isLabeledFloor &&
+        area >= minUnlabeledArea &&
+        Math.abs(avgY - this.grid.floorAnchorY) <= maxUnlabeledDelta;
+      const acceptLabeledFloor =
+        isLabeledFloor && (!this.grid.floorAnchorLocked || Math.abs(avgY - this.grid.floorAnchorY) <= 0.1);
+      if (acceptLabeledFloor || isPlausibleUnlabeledFloor) {
         floorCandidates.push({ y: avgY, weight: Math.max(0.2, area) * (isLabeledFloor ? 3 : 1) });
       }
     }
@@ -451,7 +523,7 @@ export class SpatialMapper {
         break;
       }
     }
-    this.grid.rebaselineFloorY(targetY, 0.025, 1.0);
+    this.grid.rebaselineFloorY(targetY, 0.025, this.grid.floorAnchorLocked ? 0.25 : 1.0);
   }
 
   private rebuildWallPlaneCaches(): void {
@@ -745,9 +817,14 @@ export class SpatialMapper {
 
   /**
    * Runs the 5–10 Hz bake pass and writes extracted OBB obstacles, EDT-inflated `BlockedGrid`,
-   * `HopSurface`s, `HighRoostSpot`s, `HideoutSpot`s, and `WallClingSpot`s into `targetArea`.
+   * verified `wallPlanes`, flood-filled `reachableMask`, upper-air `airBlockedCells`/`airEdtDistSq`,
+   * stable-ID `HopSurface`s, `HighRoostSpot`s, `HideoutSpot`s, and `WallClingSpot`s into `targetArea`.
    */
-  public bakeIntoPlayArea(targetArea: RoomPlayArea): StrataGridBakeResult {
+  public bakeIntoPlayArea(
+    targetArea: RoomPlayArea,
+    reachSeedX?: number,
+    reachSeedZ?: number,
+  ): StrataGridBakeResult {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     const baked = this.grid.bake();
     this.lastBakeResult = baked;
@@ -758,7 +835,7 @@ export class SpatialMapper {
     targetArea.margin = this.petRadiusM;
 
     // 1. Build exact EDT-inflated BlockedGrid from un-dilated blockedMask (keeps narrow aisles passable!)
-    targetArea.blockedGrid = buildBlockedGridFromMask(
+    const blockedGrid = buildBlockedGridFromMask(
       g.originX,
       g.originZ,
       g.n,
@@ -768,8 +845,42 @@ export class SpatialMapper {
       this.petRadiusM,
       this.edtScratch,
     );
+    blockedGrid.observedMask = baked.observedMask;
 
-    // 2. Extract tight oriented hoppable furniture clusters on un-dilated hopMask (4-CCL + height continuity)
+    // 1b. Build upper-air EDT & inflated flight obstacle mask (0.56–2.40 m walls/tall shelves) for flying species!
+    const airEdtDistSq = computeSquaredEDT(baked.airBlockedMask, g.n, g.n, g.res, this.airEdtScratch);
+    const airCells = this.airBlockedCellsScratch;
+    const airPadR = Math.max(0.24, this.petRadiusM + 0.08);
+    const airPadR2 = airPadR * airPadR;
+    for (let i = 0; i < airCells.length; i++) {
+      airCells[i] = airEdtDistSq[i] < airPadR2 ? 1 : 0;
+    }
+    blockedGrid.airBlockedCells = airCells;
+    blockedGrid.airEdtDistSq = airEdtDistSq;
+    targetArea.blockedGrid = blockedGrid;
+
+    // 2. Emit verified full-height vertical wall planes for wall-aware floor & flight steering
+    //    (exclude tiny <0.65m vertical planes like sofa sides/cabinet doors that could act as floor force-fields!)
+    const wallPlanes: WallPlaneBound[] = [];
+    for (let i = 0; i < this.wallCaches.length; i++) {
+      const w = this.wallCaches[i];
+      if (w.span < 0.65) continue;
+      const isTrueWall = WALL_LABELS.has(w.label) || (w.maxY - w.minY >= 1.1 && w.maxY >= floorY + 1.35);
+      if (!isTrueWall) continue;
+      wallPlanes.push({
+        nx: w.nx,
+        nz: w.nz,
+        offset: w.offset,
+        cx: w.cx,
+        cz: w.cz,
+        halfSpan: w.span * 0.5,
+        minY: w.minY,
+        maxY: w.maxY,
+      });
+    }
+    targetArea.wallPlanes = wallPlanes;
+
+    // 3. Extract tight oriented hoppable furniture clusters on un-dilated hopMask (4-CCL + height continuity)
     const hopClusters = extractOrientedClusters(baked.hopMask, g.n, g.originX, g.originZ, g.res, {
       minCells: Math.max(6, Math.round(0.14 / (g.res * g.res))),
       minAreaM2: 0.16,
@@ -780,7 +891,7 @@ export class SpatialMapper {
       splitNonConvex: true,
     });
 
-    // 3. Extract verified under-table hideout clusters on hideoutMask
+    // 4. Extract verified under-table hideout clusters on hideoutMask
     const hideoutClusters = extractOrientedClusters(baked.hideoutMask, g.n, g.originX, g.originZ, g.res, {
       minCells: Math.max(8, Math.round(0.16 / (g.res * g.res))),
       minAreaM2: 0.16,
@@ -793,7 +904,8 @@ export class SpatialMapper {
 
     const obstacles: RectObstacle[] = [];
     const hideouts: HideoutSpot[] = [];
-    let idx = 0;
+    const nextObstacleIds: TrackedClusterId[] = [];
+    const usedObsIds = new Set<string>();
 
     for (const cl of hopClusters) {
       const h = cl.medianHeightM;
@@ -808,8 +920,17 @@ export class SpatialMapper {
         Math.max(1.2, Math.max(cl.obb.hx, cl.obb.hz) + 0.8),
         12,
       );
+      const id = this.resolveStableClusterId(
+        'spatial_obb',
+        cl.obb.cx,
+        cl.obb.cz,
+        h,
+        this.prevObstacleIds,
+        usedObsIds,
+      );
+      nextObstacleIds.push({ id, cx: cl.obb.cx, cz: cl.obb.cz, height: h });
       obstacles.push({
-        id: `spatial_obb_${idx++}`,
+        id,
         label: isOpenTable ? 'table' : h >= 0.56 ? 'table' : 'couch',
         minX: aabb.minX,
         maxX: aabb.maxX,
@@ -820,8 +941,9 @@ export class SpatialMapper {
         openUnderneath: isOpenTable,
       });
     }
+    this.prevObstacleIds = nextObstacleIds;
 
-    // 4. Extract high-altitude perches (> 0.72 m) for flying species
+    // 5. Extract high-altitude perches (> 0.72 m) for flying species (with stable cluster IDs!)
     const perchClusters = extractOrientedClusters(baked.highPerchMask, g.n, g.originX, g.originZ, g.res, {
       minCells: Math.max(4, Math.round(0.08 / (g.res * g.res))),
       minAreaM2: 0.1,
@@ -833,12 +955,23 @@ export class SpatialMapper {
     });
 
     const highRoosts: HighRoostSpot[] = [];
+    const nextRoostIds: TrackedClusterId[] = [];
+    const usedRoostIds = new Set<string>();
     for (const cl of perchClusters) {
       const h = cl.medianHeightM;
       if (h <= MIN_HIGH_ROOST_HEIGHT || h > MAX_HIGH_ROOST_HEIGHT) continue;
       const aabb = obbToAABB(cl.obb);
+      const id = this.resolveStableClusterId(
+        'spatial_roost',
+        cl.obb.cx,
+        cl.obb.cz,
+        h,
+        this.prevRoostIds,
+        usedRoostIds,
+      );
+      nextRoostIds.push({ id, cx: cl.obb.cx, cz: cl.obb.cz, height: h });
       highRoosts.push({
-        id: `spatial_roost_${idx++}`,
+        id,
         label: 'shelf',
         x: cl.obb.cx,
         y: floorY + h,
@@ -850,14 +983,16 @@ export class SpatialMapper {
         obb: cl.obb,
       });
     }
+    this.prevRoostIds = nextRoostIds;
 
-    // 5. Build wall clings from verified vertical wall planes
+    // 6. Build wall clings from verified vertical wall planes
     const wallClings: WallClingSpot[] = [];
+    let wallIdx = 0;
     for (const w of this.wallCaches) {
       if (w.span < 0.5 || w.maxY < floorY + 1.4 || w.minY > floorY + 0.8) continue;
       const clingY = Math.min(w.maxY - 0.25, Math.max(floorY + 1.28, (w.minY + w.maxY) * 0.55));
       wallClings.push({
-        id: `spatial_wall_${idx++}`,
+        id: `spatial_wall_${wallIdx++}`,
         label: w.label || 'wall',
         x: w.cx,
         y: clingY,
@@ -873,11 +1008,20 @@ export class SpatialMapper {
       targetArea.wallClings = wallClings;
     }
 
-    // Rebuild HopSurfaces (also creates fallback table hideouts, which we then enrich with verified 2.5D hideouts)
+    // 7. Compute flood-filled connected walkable interior from nest/camera anchor so wandering,
+    //    hop launch points, and hideouts never pick cells behind walls or in sealed pockets!
+    const seedX = reachSeedX !== undefined && Number.isFinite(reachSeedX) ? reachSeedX : this.lastCameraX;
+    const seedZ = reachSeedZ !== undefined && Number.isFinite(reachSeedZ) ? reachSeedZ : this.lastCameraZ;
+    const reachRes = computeReachableMask(targetArea, seedX, seedZ, this.reachableMaskScratch);
+    blockedGrid.reachableMask = reachRes ? reachRes.mask : undefined;
+
+    // Rebuild HopSurfaces (uses reachableMask to drop wall-jammed launch points!)
     rebuildHopSurfaces(targetArea);
 
-    // 6. Emit verified 2.5D under-table HideoutSpots with oriented peek/entry edges!
+    // 8. Emit verified 2.5D under-table HideoutSpots with oriented peek/entry edges & stable IDs!
     const outOffset = targetArea.margin + 0.14;
+    const nextHideoutIds: TrackedClusterId[] = [];
+    const usedHideoutIds = new Set<string>();
     for (const hc of hideoutClusters) {
       const roofH = hc.medianHeightM;
       if (roofH < MIN_HIDEOUT_HEIGHT || roofH > MAX_HIDEOUT_HEIGHT) continue;
@@ -906,12 +1050,24 @@ export class SpatialMapper {
         },
       ];
 
-      const validEntries = candidates.filter((ep) => isPointWalkable(targetArea, ep.outX, ep.outZ));
-      if (validEntries.length === 0) continue; // Rejects closed hollow cabinets!
+      const validEntries = candidates.filter(
+        (ep) =>
+          isPointWalkable(targetArea, ep.outX, ep.outZ) && isPointReachable(targetArea, ep.outX, ep.outZ),
+      );
+      if (validEntries.length === 0) continue; // Rejects closed hollow cabinets & unreachable alcoves!
 
       const aabb = obbToAABB(obb);
+      const id = this.resolveStableClusterId(
+        'spatial_hideout',
+        obb.cx,
+        obb.cz,
+        roofH,
+        this.prevHideoutIds,
+        usedHideoutIds,
+      );
+      nextHideoutIds.push({ id, cx: obb.cx, cz: obb.cz, height: roofH });
       hideouts.push({
-        id: `spatial_hideout_${idx++}`,
+        id,
         label: 'table',
         minX: aabb.minX,
         maxX: aabb.maxX,
@@ -924,6 +1080,7 @@ export class SpatialMapper {
         obb,
       });
     }
+    this.prevHideoutIds = nextHideoutIds;
 
     if (hideouts.length > 0) {
       targetArea.hideouts = hideouts;

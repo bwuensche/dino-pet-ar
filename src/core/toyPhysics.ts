@@ -1,0 +1,328 @@
+import { isPointInBlockedGrid, type RoomPlayArea } from './roomGraph.ts';
+
+export interface ToyVec3Like {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface ToyBounceResult {
+  bounced: boolean;
+  impactSpeed: number;
+  onSurfaceTop: boolean;
+}
+
+/**
+ * Resolves ground-item collisions (treats, fetch ball, amber gem, bowling melon) against
+ * furniture OBBs/AABBs, verified vertical wall planes, true un-inflated `BlockedGrid` solid cells,
+ * and room bounds with zero per-frame allocations and zero frame-to-frame ping-pong flickering.
+ *
+ * Key invariants:
+ * - Never bounces small toys (`3.5–6.2 cm`) off the dino-inflated `BlockedGrid` halo (`18–22 cm`);
+ *   uses `edtDistSq` (un-inflated distance to true solid geometry) + outward EDT gradient normal.
+ * - Only reflects velocity when moving INTO a surface (`vn < 0`) and kills micro-bounces (`< 0.12 m/s`)
+ *   so resting items never flip velocity signs or oscillate ±2.7 cm at 72–90 Hz.
+ * - Respects `obs.obb` (rotated furniture), `obs.openUnderneath` (rolling/resting beneath open tables),
+ *   and skips `BlockedGrid` horizontal pushes while an item is peacefully resting on top of low furniture.
+ */
+export function resolveToyRoomCollision(
+  pos: ToyVec3Like,
+  vel: ToyVec3Like,
+  area: RoomPlayArea,
+  radius: number,
+  restitution: number,
+  dt: number,
+  out: ToyBounceResult,
+): ToyBounceResult {
+  out.bounced = false;
+  out.impactSpeed = 0;
+  out.onSurfaceTop = false;
+
+  const safeDt = Math.min(0.05, Math.max(0, dt));
+
+  // 1. Furniture obstacles (OBB-exact when available, AABB fallback):
+  //    bounce/settle on top cushion OR deflect horizontally off solid sides (skipping open under-table voids).
+  for (let i = 0; i < area.obstacles.length; i++) {
+    const obs = area.obstacles[i];
+    const obsTop = area.floorY + (obs.height ?? 0.6);
+
+    if (obs.obb) {
+      const obb = obs.obb;
+      const dx = pos.x - obb.cx;
+      const dz = pos.z - obb.cz;
+      const c = Math.cos(obb.yaw);
+      const s = Math.sin(obb.yaw);
+      const u = dx * c + dz * s;
+      const v = -dx * s + dz * c;
+      const ex = obb.hx + radius;
+      const ez = obb.hz + radius;
+
+      if (Math.abs(u) >= ex || Math.abs(v) >= ez) continue;
+
+      // Landing or resting on top of the furniture surface
+      if (pos.y - radius >= obsTop - 0.09 && pos.y - radius <= obsTop + 0.04 && vel.y <= 0) {
+        pos.y = obsTop + radius;
+        out.onSurfaceTop = true;
+        const impact = Math.abs(vel.y);
+        if (impact > 0.35) {
+          vel.y = impact * 0.62;
+          vel.x *= 0.85;
+          vel.z *= 0.85;
+          if (impact > out.impactSpeed) out.impactSpeed = impact;
+          out.bounced = true;
+        } else {
+          vel.y = 0;
+          const drag = Math.exp(-safeDt * 4.5);
+          vel.x *= drag;
+          vel.z *= drag;
+          if (vel.x * vel.x + vel.z * vel.z < 0.04 * 0.04) {
+            vel.x = 0;
+            vel.z = 0;
+          }
+        }
+        continue;
+      }
+
+      if (pos.y - radius > obsTop) continue;
+      // Open-underneath table: items roll and rest freely beneath the tabletop!
+      if (obs.openUnderneath && pos.y + radius < obsTop - 0.06) continue;
+
+      const penU = ex - Math.abs(u);
+      const penV = ez - Math.abs(v);
+      let nu = 0;
+      let nv = 0;
+      let pen = 0;
+      if (penU < penV) {
+        nu = u >= 0 ? 1 : -1;
+        pen = penU;
+      } else {
+        nv = v >= 0 ? 1 : -1;
+        pen = penV;
+      }
+      const nx = nu * c - nv * s;
+      const nz = nu * s + nv * c;
+      pos.x += nx * pen;
+      pos.z += nz * pen;
+
+      const vn = vel.x * nx + vel.z * nz;
+      if (vn < 0) {
+        const impact = -vn;
+        if (impact > out.impactSpeed) out.impactSpeed = impact;
+        const r = impact > 0.12 ? restitution : 0;
+        vel.x -= (1 + r) * vn * nx;
+        vel.z -= (1 + r) * vn * nz;
+        out.bounced = true;
+      }
+      continue;
+    }
+
+    // Legacy AABB obstacle path (Desktop mock room & non-OBB obstacles)
+    if (
+      pos.x > obs.minX - radius &&
+      pos.x < obs.maxX + radius &&
+      pos.z > obs.minZ - radius &&
+      pos.z < obs.maxZ + radius
+    ) {
+      if (pos.y - radius >= obsTop - 0.09 && pos.y - radius <= obsTop + 0.04 && vel.y <= 0) {
+        pos.y = obsTop + radius;
+        out.onSurfaceTop = true;
+        const impact = Math.abs(vel.y);
+        if (impact > 0.35) {
+          vel.y = impact * 0.62;
+          vel.x *= 0.85;
+          vel.z *= 0.85;
+          if (impact > out.impactSpeed) out.impactSpeed = impact;
+          out.bounced = true;
+        } else {
+          vel.y = 0;
+          const drag = Math.exp(-safeDt * 4.5);
+          vel.x *= drag;
+          vel.z *= drag;
+          if (vel.x * vel.x + vel.z * vel.z < 0.04 * 0.04) {
+            vel.x = 0;
+            vel.z = 0;
+          }
+        }
+        continue;
+      }
+
+      if (pos.y - radius > obsTop) continue;
+      if (obs.openUnderneath && pos.y + radius < obsTop - 0.06) continue;
+
+      const dLeft = Math.abs(pos.x - (obs.minX - radius));
+      const dRight = Math.abs(obs.maxX + radius - pos.x);
+      const dNear = Math.abs(pos.z - (obs.minZ - radius));
+      const dFar = Math.abs(obs.maxZ + radius - pos.z);
+      const m = Math.min(dLeft, dRight, dNear, dFar);
+      let nx = 0;
+      let nz = 0;
+      if (m === dLeft) {
+        pos.x = obs.minX - radius;
+        nx = -1;
+      } else if (m === dRight) {
+        pos.x = obs.maxX + radius;
+        nx = 1;
+      } else if (m === dNear) {
+        pos.z = obs.minZ - radius;
+        nz = -1;
+      } else {
+        pos.z = obs.maxZ + radius;
+        nz = 1;
+      }
+
+      const vn = vel.x * nx + vel.z * nz;
+      if (vn < 0) {
+        const impact = -vn;
+        if (impact > out.impactSpeed) out.impactSpeed = impact;
+        const r = impact > 0.12 ? restitution : 0;
+        vel.x -= (1 + r) * vn * nx;
+        vel.z -= (1 + r) * vn * nz;
+        out.bounced = true;
+      }
+    }
+  }
+
+  // 2. Verified full-height vertical wall planes (smooth inward-normal reflection, never oscillation!)
+  if (area.wallPlanes) {
+    for (let i = 0; i < area.wallPlanes.length; i++) {
+      const w = area.wallPlanes[i];
+      if (pos.y - radius > w.maxY || pos.y + radius < w.minY) continue;
+      const dx = pos.x - w.cx;
+      const dz = pos.z - w.cz;
+      const tangent = dx * -w.nz + dz * w.nx;
+      if (Math.abs(tangent) > w.halfSpan + radius) continue;
+
+      const signed = w.nx * pos.x + w.nz * pos.z - w.offset;
+      const minClear = radius + 0.015;
+      if (signed > -0.18 && signed < minClear) {
+        const pen = minClear - signed;
+        pos.x += w.nx * pen;
+        pos.z += w.nz * pen;
+        const vn = vel.x * w.nx + vel.z * w.nz;
+        if (vn < 0) {
+          const impact = -vn;
+          if (impact > out.impactSpeed) out.impactSpeed = impact;
+          const r = impact > 0.12 ? restitution : 0;
+          vel.x -= (1 + r) * vn * w.nx;
+          vel.z -= (1 + r) * vn * w.nz;
+          out.bounced = true;
+        }
+      }
+    }
+  }
+
+  // 3. BlockedGrid solid collision (ONLY true un-inflated solid geometry via EDT — never dino halo,
+  //    never while resting on top of a low table/sofa, and never sign-flipping at rest!)
+  if (!out.onSurfaceTop && area.blockedGrid && pos.y - radius < area.floorY + 0.58) {
+    const g = area.blockedGrid;
+    if (g.edtDistSq) {
+      const col = Math.floor((pos.x - g.originX) / g.cellSize);
+      const row = Math.floor((pos.z - g.originZ) / g.cellSize);
+      if (col >= 0 && col < g.cols && row >= 0 && row < g.rows) {
+        const dSq = g.edtDistSq[row * g.cols + col];
+        const hitThresh = radius + 0.015;
+        if (dSq < hitThresh * hitThresh) {
+          const dist = Math.sqrt(dSq);
+          const cL = Math.max(0, col - 1);
+          const cR = Math.min(g.cols - 1, col + 1);
+          const rD = Math.max(0, row - 1);
+          const rU = Math.min(g.rows - 1, row + 1);
+          const gx = Math.sqrt(g.edtDistSq[row * g.cols + cR]) - Math.sqrt(g.edtDistSq[row * g.cols + cL]);
+          const gz = Math.sqrt(g.edtDistSq[rU * g.cols + col]) - Math.sqrt(g.edtDistSq[rD * g.cols + col]);
+          const gLen = Math.hypot(gx, gz);
+          if (gLen > 1e-4) {
+            const nx = gx / gLen;
+            const nz = gz / gLen;
+            const pen = Math.min(g.cellSize * 0.6, hitThresh - dist);
+            if (pen > 0.002) {
+              pos.x += nx * pen;
+              pos.z += nz * pen;
+            }
+            const vn = vel.x * nx + vel.z * nz;
+            if (vn < 0) {
+              const impact = -vn;
+              if (impact > out.impactSpeed) out.impactSpeed = impact;
+              const r = impact > 0.14 ? restitution : 0;
+              vel.x -= (1 + r) * vn * nx;
+              vel.z -= (1 + r) * vn * nz;
+              out.bounced = true;
+            }
+          } else {
+            // Deep inside a solid cluster where local gradient is flat zero: damp cleanly to rest.
+            vel.x *= 0.5;
+            vel.z *= 0.5;
+            if (vel.x * vel.x + vel.z * vel.z < 0.05 * 0.05) {
+              vel.x = 0;
+              vel.z = 0;
+            }
+          }
+        }
+      }
+    } else if (isPointInBlockedGrid(g, pos.x, pos.z)) {
+      // Legacy BlockedGrid without EDT: reflect only genuine inward motion; never vibrate at rest!
+      const hSpeed = Math.hypot(vel.x, vel.z);
+      if (hSpeed > 0.14) {
+        const step = g.cellSize;
+        const hitX = isPointInBlockedGrid(g, pos.x + Math.sign(vel.x) * step, pos.z);
+        const hitZ = isPointInBlockedGrid(g, pos.x, pos.z + Math.sign(vel.z) * step);
+        if (hSpeed > out.impactSpeed) out.impactSpeed = hSpeed;
+        if (hitX && !hitZ) {
+          vel.x = -vel.x * restitution;
+        } else if (hitZ && !hitX) {
+          vel.z = -vel.z * restitution;
+        } else {
+          vel.x = -vel.x * restitution;
+          vel.z = -vel.z * restitution;
+        }
+        out.bounced = true;
+      } else {
+        vel.x = 0;
+        vel.z = 0;
+      }
+    }
+  }
+
+  // 4. Outer room play-area perimeter clamp (clamped last so nothing escapes; deadband prevents micro-bounces)
+  const minX = area.centerX - area.halfWidth + radius;
+  const maxX = area.centerX + area.halfWidth - radius;
+  const minZ = area.centerZ - area.halfDepth + radius;
+  const maxZ = area.centerZ + area.halfDepth - radius;
+
+  if (pos.x < minX) {
+    pos.x = minX;
+    if (vel.x < 0) {
+      const impact = -vel.x;
+      if (impact > out.impactSpeed) out.impactSpeed = impact;
+      vel.x = impact > 0.12 ? impact * restitution : 0;
+      out.bounced = true;
+    }
+  } else if (pos.x > maxX) {
+    pos.x = maxX;
+    if (vel.x > 0) {
+      const impact = vel.x;
+      if (impact > out.impactSpeed) out.impactSpeed = impact;
+      vel.x = impact > 0.12 ? -impact * restitution : 0;
+      out.bounced = true;
+    }
+  }
+
+  if (pos.z < minZ) {
+    pos.z = minZ;
+    if (vel.z < 0) {
+      const impact = -vel.z;
+      if (impact > out.impactSpeed) out.impactSpeed = impact;
+      vel.z = impact > 0.12 ? impact * restitution : 0;
+      out.bounced = true;
+    }
+  } else if (pos.z > maxZ) {
+    pos.z = maxZ;
+    if (vel.z > 0) {
+      const impact = vel.z;
+      if (impact > out.impactSpeed) out.impactSpeed = impact;
+      vel.z = impact > 0.12 ? -impact * restitution : 0;
+      out.bounced = true;
+    }
+  }
+
+  return out;
+}

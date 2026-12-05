@@ -10,7 +10,8 @@ import type {
   TreatStimulus,
   TreatType,
 } from '../core/petBrain.ts';
-import { clampToPlayArea, isPointInBlockedGrid, type RoomPlayArea } from '../core/roomGraph.ts';
+import { clampToPlayArea, type RoomPlayArea } from '../core/roomGraph.ts';
+import { resolveToyRoomCollision, type ToyBounceResult } from '../core/toyPhysics.ts';
 import type { SpeciesId } from '../core/species.ts';
 import { getFavoriteTreatForSpecies } from '../core/playdateDirector.ts';
 
@@ -128,6 +129,11 @@ export class ToyManager {
   private readonly ballRadius = 0.048;
   private readonly scratchRayDiff = new THREE.Vector3();
   private readonly scratchScale = new THREE.Vector3();
+  private readonly scratchBounce: ToyBounceResult = {
+    bounced: false,
+    impactSpeed: 0,
+    onSurfaceTop: false,
+  };
 
   // Active floating firefly instance
   private fireflyMesh: THREE.Object3D | null = null;
@@ -1102,7 +1108,7 @@ export class ToyManager {
       slot.active = true;
       slot.knocked = false;
       slot.fadeTimer = 0;
-      slot.pos.set(cx + rightX * ox + dirX * oz, floorY + 0.0725, cz + rightZ * ox + dirZ * oz);
+      slot.pos.set(cx + rightX * ox + dirX * oz, floorY + 0.0745, cz + rightZ * ox + dirZ * oz);
       slot.vel.set(0, 0, 0);
       slot.rotVel.set(0, 0, 0);
       slot.mesh.position.copy(slot.pos);
@@ -1182,7 +1188,7 @@ export class ToyManager {
         const g = slot.type === 'fish' ? FISH_GRAVITY : GRAVITY;
         slot.vel.y += g * dt;
         slot.pos.addScaledVector(slot.vel, dt);
-        const minY = area.floorY + 0.032;
+        const minY = area.floorY + 0.036;
         if (slot.pos.y < minY) {
           slot.pos.y = minY;
           if (Math.abs(slot.vel.y) > 0.35) {
@@ -1197,7 +1203,7 @@ export class ToyManager {
         if (slot.pos.y <= minY + 0.04 && Math.abs(slot.vel.y) <= 0.25) {
           slot.airborne = false;
         }
-        this.bounceAgainstRoomWalls(slot.pos, slot.vel, area, 0.035, 0.5, false);
+        this.bounceAgainstRoomWalls(slot.pos, slot.vel, area, 0.036, 0.5, false, dt);
 
         if (slot.type === 'fish' && slot.airborne) {
           slot.fishTrailTimer += dt;
@@ -1241,11 +1247,15 @@ export class ToyManager {
             const rollDrag = Math.exp(-dt * 2.2);
             this.ballVel.x *= rollDrag;
             this.ballVel.z *= rollDrag;
+            if (Math.hypot(this.ballVel.x, this.ballVel.z) < 0.035) {
+              this.ballVel.x = 0;
+              this.ballVel.z = 0;
+            }
           }
         }
 
         // Wall & obstacle bounce!
-        this.bounceAgainstRoomWalls(this.ballPos, this.ballVel, area, this.ballRadius, 0.76, true);
+        this.bounceAgainstRoomWalls(this.ballPos, this.ballVel, area, this.ballRadius, 0.76, true, dt);
 
         // Visual spin proportional to horizontal velocity
         this.ballMesh.rotation.x += this.ballVel.z * dt * 14;
@@ -1356,7 +1366,7 @@ export class ToyManager {
             this.amberVel.set(0, 0, 0);
           }
         }
-        this.bounceAgainstRoomWalls(this.amberPos, this.amberVel, area, 0.038, 0.55, false);
+        this.bounceAgainstRoomWalls(this.amberPos, this.amberVel, area, 0.038, 0.55, false, dt);
         this.amberMesh.position.copy(this.amberPos);
         this.amberMesh.rotation.y += dt * 2.1;
       }
@@ -1391,7 +1401,7 @@ export class ToyManager {
           this.melonVel.z = 0;
         }
       }
-      this.bounceAgainstRoomWalls(this.melonPos, this.melonVel, area, MELON_RADIUS, 0.58, true);
+      this.bounceAgainstRoomWalls(this.melonPos, this.melonVel, area, MELON_RADIUS, 0.58, true, dt);
       this.melonMesh.position.copy(this.melonPos);
       // Roll visibly around horizontal axes perpendicular to velocity!
       this.melonMesh.rotation.x += (this.melonVel.z * dt) / MELON_RADIUS;
@@ -1479,111 +1489,11 @@ export class ToyManager {
     radius: number,
     restitution: number,
     emitSound: boolean,
+    dt: number,
   ): void {
-    const minX = area.centerX - area.halfWidth + radius;
-    const maxX = area.centerX + area.halfWidth - radius;
-    const minZ = area.centerZ - area.halfDepth + radius;
-    const maxZ = area.centerZ + area.halfDepth - radius;
-
-    let bounced = false;
-    let speed = 0;
-
-    if (pos.x < minX) {
-      pos.x = minX;
-      speed = Math.max(speed, Math.abs(vel.x));
-      vel.x = Math.abs(vel.x) * restitution;
-      bounced = true;
-    } else if (pos.x > maxX) {
-      pos.x = maxX;
-      speed = Math.max(speed, Math.abs(vel.x));
-      vel.x = -Math.abs(vel.x) * restitution;
-      bounced = true;
-    }
-
-    if (pos.z < minZ) {
-      pos.z = minZ;
-      speed = Math.max(speed, Math.abs(vel.z));
-      vel.z = Math.abs(vel.z) * restitution;
-      bounced = true;
-    } else if (pos.z > maxZ) {
-      pos.z = maxZ;
-      speed = Math.max(speed, Math.abs(vel.z));
-      vel.z = -Math.abs(vel.z) * restitution;
-      bounced = true;
-    }
-
-    // Bounce off furniture AABBs (sofa, table): bounce vertically off top cushion OR horizontally off sides!
-    for (const obs of area.obstacles) {
-      const obsTop = area.floorY + (obs.height ?? 0.6);
-      if (
-        pos.x > obs.minX - radius &&
-        pos.x < obs.maxX + radius &&
-        pos.z > obs.minZ - radius &&
-        pos.z < obs.maxZ + radius
-      ) {
-        if (pos.y - radius >= obsTop - 0.09 && pos.y - radius <= obsTop + 0.04 && vel.y <= 0) {
-          pos.y = obsTop + radius;
-          const impact = Math.abs(vel.y);
-          if (impact > 0.35) {
-            vel.y = impact * 0.62;
-            speed = Math.max(speed, impact);
-            bounced = true;
-          } else {
-            vel.y = 0;
-          }
-          continue;
-        }
-        if (pos.y - radius > obsTop) continue;
-        const dLeft = Math.abs(pos.x - (obs.minX - radius));
-        const dRight = Math.abs(obs.maxX + radius - pos.x);
-        const dNear = Math.abs(pos.z - (obs.minZ - radius));
-        const dFar = Math.abs(obs.maxZ + radius - pos.z);
-        const m = Math.min(dLeft, dRight, dNear, dFar);
-        if (m === dLeft) {
-          pos.x = obs.minX - radius;
-          speed = Math.max(speed, Math.abs(vel.x));
-          vel.x = -Math.abs(vel.x) * restitution;
-        } else if (m === dRight) {
-          pos.x = obs.maxX + radius;
-          speed = Math.max(speed, Math.abs(vel.x));
-          vel.x = Math.abs(vel.x) * restitution;
-        } else if (m === dNear) {
-          pos.z = obs.minZ - radius;
-          speed = Math.max(speed, Math.abs(vel.z));
-          vel.z = -Math.abs(vel.z) * restitution;
-        } else {
-          pos.z = obs.maxZ + radius;
-          speed = Math.max(speed, Math.abs(vel.z));
-          vel.z = Math.abs(vel.z) * restitution;
-        }
-        bounced = true;
-      }
-    }
-
-    // Also bounce cleanly off Quest 3 BlockedGrid walls & furniture cells!
-    if (
-      area.blockedGrid &&
-      pos.y - radius < area.floorY + 0.58 &&
-      isPointInBlockedGrid(area.blockedGrid, pos.x, pos.z)
-    ) {
-      const g = area.blockedGrid;
-      const step = g.cellSize;
-      const hitX = isPointInBlockedGrid(g, pos.x + Math.sign(vel.x || 1) * step, pos.z);
-      const hitZ = isPointInBlockedGrid(g, pos.x, pos.z + Math.sign(vel.z || 1) * step);
-      speed = Math.max(speed, Math.hypot(vel.x, vel.z));
-      if (hitX || !hitZ) {
-        vel.x = -vel.x * restitution;
-        pos.x += Math.sign(vel.x) * step * 0.45;
-      }
-      if (hitZ || !hitX) {
-        vel.z = -vel.z * restitution;
-        pos.z += Math.sign(vel.z) * step * 0.45;
-      }
-      bounced = true;
-    }
-
-    if (bounced && emitSound && speed > 0.4) {
-      this.onBallBounce?.(Math.min(1, speed / 3.5));
+    const res = resolveToyRoomCollision(pos, vel, area, radius, restitution, dt, this.scratchBounce);
+    if (res.bounced && emitSound && res.impactSpeed > 0.4) {
+      this.onBallBounce?.(Math.min(1, res.impactSpeed / 3.5));
     }
   }
 }
