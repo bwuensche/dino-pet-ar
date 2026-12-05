@@ -514,12 +514,12 @@ export class TabletArHud {
     this.resetBtn.addEventListener('click', () => {
       if (!this.resetArmed) {
         this.resetArmed = true;
-        this.resetBtn.innerHTML = '<span>⚠️</span><span>Tap Again?</span>';
+        this.resetBtn.innerHTML = '<span>⚠️</span><span>Confirm Reset</span>';
         this.resetBtn.classList.add('armed');
         if (this.resetConfirmTimer !== null) window.clearTimeout(this.resetConfirmTimer);
         this.resetConfirmTimer = window.setTimeout(() => {
           this.disarmReset();
-        }, 3200);
+        }, 4500);
         return;
       }
       this.disarmReset();

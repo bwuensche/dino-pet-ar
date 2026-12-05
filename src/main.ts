@@ -1291,35 +1291,67 @@ async function bootstrap(): Promise<void> {
     updateHintForState();
   };
 
-  const resetEgg = (): void => {
-    const activeSid = roster.activeSpeciesId;
-    const fresh = createInitialProfileForSpecies(activeSid);
-    roster.profiles[activeSid] = fresh;
-    Object.assign(brain.profile, fresh);
+  const resetEgg = (targetSpeciesId?: SpeciesId): void => {
+    const targetSid = targetSpeciesId ?? roster.activeSpeciesId;
+    const isLeadTarget = targetSid === roster.activeSpeciesId;
+    const fresh = createInitialProfileForSpecies(targetSid);
+    roster.profiles[targetSid] = fresh;
+
+    const targetSlot = companions.get(targetSid);
+    if (targetSlot) {
+      Object.assign(targetSlot.brain.profile, fresh);
+      targetSlot.brain.resetToEgg({ x: nestPos.x, z: nestPos.z }, nestPos.y);
+      targetSlot.actor.applyWearables(null, null);
+      targetSlot.actor.resetVisualScale();
+      targetSlot.thoughtBubble.root.visible = false;
+      targetSlot.lastSnapshot = null;
+    }
+
+    if (isLeadTarget) {
+      Object.assign(brain.profile, fresh);
+      brain.resetToEgg({ x: nestPos.x, z: nestPos.z }, nestPos.y);
+      dinoActor.applyWearables(null, null);
+      dinoActor.resetVisualScale();
+      toys.consumeTreat();
+      toys.hideBall();
+      toys.setFireflyActive(false);
+      toys.clearThermal();
+      toys.clearHoops();
+      toys.hideTreasure();
+      toys.clearMelonBowling();
+      bubbleSim.clear();
+      playdateDirector.clearBallClaim();
+      heldItem = null;
+      desktopRightHandOffered = false;
+      desktopLeftHandOffered = false;
+      desktopRightHand.group.visible = false;
+      desktopLeftHand.group.visible = false;
+      overlay.setHandPerchOffered('right', false);
+      overlay.setHandPerchOffered('left', false);
+      eggNest.setHatchedImmediate(false);
+      overlay.setActiveTool('hand');
+      tabletScreenPerchOffered = false;
+      tabletHud.setScreenPerchActive(false);
+      tabletHud.setActiveTool('hand');
+    }
+
+    if (!canActivatePlaydate(roster)) {
+      roster.displayMode = 'single';
+    }
+
     persistActiveRoster();
-    toys.consumeTreat();
-    toys.hideBall();
-    toys.setFireflyActive(false);
-    toys.clearThermal();
-    toys.clearHoops();
-    toys.hideTreasure();
-    toys.clearMelonBowling();
-    heldItem = null;
-    desktopRightHandOffered = false;
-    desktopLeftHandOffered = false;
-    desktopRightHand.group.visible = false;
-    desktopLeftHand.group.visible = false;
-    overlay.setHandPerchOffered('right', false);
-    overlay.setHandPerchOffered('left', false);
-    brain.resetToEgg({ x: nestPos.x, z: nestPos.z }, nestPos.y);
-    eggNest.setHatchedImmediate(false);
-    dinoActor.applyWearables(null, null);
     void syncActiveCompanions();
-    overlay.setActiveTool('hand');
     overlay.syncRoster(roster);
-    tabletScreenPerchOffered = false;
-    tabletHud.setScreenPerchActive(false);
-    tabletHud.setActiveTool('hand');
+    syncPlaydateUi();
+    syncBondVisuals();
+
+    if (isLeadTarget) {
+      scratchPos.copy(eggNest.root.position);
+      scratchPos.y += 0.16;
+      particles.burstSparkles(scratchPos, [0xffe49e, 0x8ef5e8, 0xffffff], 18);
+      audio.playEggTap(0.2);
+    }
+
     updateHintForState();
   };
 
@@ -1536,6 +1568,7 @@ async function bootstrap(): Promise<void> {
     nestPos.x = 0;
     nestPos.y = 0;
     nestPos.z = -1.15;
+    roomWorld.resetReticleCache();
     roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
     roomWorld.clearSavedRoomPreview();
     roomWorld.setDebugWireframe(questScanningRoom);
@@ -1686,6 +1719,7 @@ async function bootstrap(): Promise<void> {
     nestPos.x = 0;
     nestPos.y = 0;
     nestPos.z = -1.35;
+    roomWorld.resetReticleCache();
     roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
     for (let i = 0; i < activeSlots.length; i++) {
@@ -1845,9 +1879,9 @@ async function bootstrap(): Promise<void> {
       overlay.enterDesktopMode();
       updateHintForState();
     },
-    onResetEgg: () => {
+    onResetEgg: (speciesId) => {
       audio.unlock();
-      resetEgg();
+      resetEgg(speciesId);
     },
     onHappyHop: () => {
       audio.unlock();
@@ -2159,6 +2193,7 @@ async function bootstrap(): Promise<void> {
     }
 
     eggNest.root.visible = true;
+    eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
@@ -2206,15 +2241,17 @@ async function bootstrap(): Promise<void> {
       nestPos.y = 0;
       nestPos.z = 0;
     } else {
-      const fallback = computeForwardFloorSpot(
-        scratchCamPos,
-        scratchCamFwd,
-        isArActive || isCameraArActive ? 0 : nestPos.y,
-        1.25,
-      );
+      const fallbackFloorY = isArActive || isCameraArActive ? roomWorld.playArea.floorY : nestPos.y;
+      const fallback = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, fallbackFloorY, 1.25);
       nestPos.x = fallback.x;
       nestPos.y = fallback.y;
       nestPos.z = fallback.z;
+    }
+    if (
+      (isArActive || isCameraArActive) &&
+      (!Number.isFinite(nestPos.y) || scratchCamPos.y - nestPos.y > 2.4 || nestPos.y > scratchCamPos.y - 0.1)
+    ) {
+      nestPos.y = roomWorld.playArea.floorY;
     }
 
     // Guided Room Scan Step 1/2 -> Lock exact real floorY & nest anchor, then begin Step 2/2 scanning!
@@ -2273,6 +2310,7 @@ async function bootstrap(): Promise<void> {
     }
 
     eggNest.root.visible = true;
+    eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
@@ -3692,12 +3730,31 @@ async function bootstrap(): Promise<void> {
       if (!arNestPlaced && roomWorld.getReticlePosition(scratchReticle)) {
         arNestPlaced = true;
         nestPos.x = scratchReticle.x;
-        nestPos.y = scratchReticle.y;
         nestPos.z = scratchReticle.z;
-        roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
+        if (roomWorld.hasQuestNativeSpatialData()) {
+          // Keep Quest 3 native Space Setup intact and never let a slightly noisy hit-test sink the egg below the floor plane!
+          const floorY = roomWorld.playArea.floorY;
+          nestPos.y =
+            Math.abs(scratchReticle.y - floorY) <= 0.25
+              ? Math.max(scratchReticle.y, floorY)
+              : scratchReticle.y;
+          roomWorld.setNestAnchorXZ(nestPos.x, nestPos.z);
+        } else {
+          nestPos.y = scratchReticle.y;
+          if (roomWorld.hasHandheldScanData()) {
+            roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
+          } else {
+            roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
+          }
+        }
+        eggNest.root.visible = true;
+        eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
         eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
-        brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
-        particles.burstSparkles(scratchReticle, [0x62d9cb, 0xffe37d], 10);
+        for (let slotIdx = 0; slotIdx < activeSlots.length; slotIdx++) {
+          activeSlots[slotIdx].brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
+        }
+        scratchPos.set(nestPos.x, nestPos.y + 0.08, nestPos.z);
+        particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
         return;
       }
 

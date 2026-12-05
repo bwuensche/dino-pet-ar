@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
 import {
   computeOBBIoU,
   computeSquaredEDT,
@@ -6,6 +7,7 @@ import {
   fitMinAreaOBB,
   type OBB2D,
 } from '../src/core/spatial/obb.ts';
+import { createIdentityMat4 } from '../src/core/spatial/sensorFrame.ts';
 import { SpatialMapper } from '../src/core/spatial/spatialMapper.ts';
 import { decodeTrace, encodeTrace } from '../src/core/spatial/traceCodec.ts';
 import { simulateRoomScan } from '../src/sim/sensorSim.ts';
@@ -179,5 +181,62 @@ describe('Local Spatial Test Ground — Automated Quantitative QA Gates', () => 
     expect(report.floorYErrorM).toBeLessThanOrEqual(0.025);
     expect(report.freeSpaceFpr).toBeLessThanOrEqual(0.035);
     expect(report.routePenetrations).toBe(0);
+  });
+
+  it('anchoring floorAnchorY to non-zero ARCore local-floor offsets (+0.30m / -0.35m) prevents phantom floor obstacles', () => {
+    for (const floorY of [0.3, -0.35]) {
+      const mapper = new SpatialMapper({ worldSizeM: 6.0, resM: 0.06, petRadiusM: 0.16 });
+      mapper.grid.floorAnchorY = floorY;
+      const playArea = createDefaultPlaypen(0, 0, floorY, 2.0);
+      const camMat = createIdentityMat4();
+      const projMat = createIdentityMat4();
+      camMat[13] = floorY + 1.35;
+
+      // Simulate 12 floor hit-test rays around the placed nest at the non-zero AR floor height
+      const hits = [];
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const hx = Math.cos(ang) * 0.85;
+        const hz = Math.sin(ang) * 0.85;
+        const dx = hx - 0;
+        const dy = floorY - (floorY + 1.35);
+        const dz = hz - 0;
+        const dist = Math.hypot(dx, dy, dz);
+        hits.push({
+          rayId: i,
+          entityType: 'plane' as const,
+          originX: 0,
+          originY: floorY + 1.35,
+          originZ: 0,
+          dirX: dx / dist,
+          dirY: dy / dist,
+          dirZ: dz / dist,
+          hitX: hx,
+          hitY: floorY,
+          hitZ: hz,
+          normalX: 0,
+          normalY: 1,
+          normalZ: 0,
+          distance: dist,
+        });
+      }
+
+      for (let f = 0; f < 5; f++) {
+        mapper.ingestFrame({
+          timestampMs: 1000 + f * 100,
+          cameraPose: { px: 0, py: floorY + 1.35, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 },
+          cameraMatrix: camMat,
+          projMatrix: projMat,
+          planes: [],
+          meshes: [],
+          hits,
+          cpuDepth: null,
+        });
+      }
+      mapper.bakeIntoPlayArea(playArea);
+
+      expect(playArea.floorY).toBeCloseTo(floorY, 3);
+      expect(playArea.obstacles.length).toBe(0);
+    }
   });
 });

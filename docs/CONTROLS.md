@@ -107,7 +107,7 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
   - *🦅 Sky & Flight* (`ptero_mini` only): **🖐️ Perch Close** (toggles close-up Screen Perch), **👏 Call Back** (Clap Recall), **🌪️ Wind Spiral** (Thermal Updraft), **⭕ Sky Hoops** (spawns 3-hoop course), **🪶 Groom Crest**, **🪽 Take Off**.
   - *🦕 Triceratops Play* (`trike_baby` only): **🛡️ Play-Spar** (Palm Play-Spar Boop), **🎳 Melon Bowl** (spawns Melon + 3 Soft Bowling Blocks), **✨ Scratch Frill**.
   - *🎭 Tricks & Play:* **🦘 Happy Hop**, **😴 Cozy Nap**, **🙈 Table Hide** (ground dinos duck underneath scanned tables/desks, disappear under the tabletop, peek out at you, and spring out in a Peek-a-Boo pounce!), and all **7 Tricks/Emotes** (showing lock level `🔒 Lv X` until unlocked).
-  - *👑 Dress-Up & Room:* All **4 Wearables**, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), **🗑️ Clear Saved Room** (appears when a browser-saved room is stored), and **🥚 New Egg** (2-tap safety guard so young kids never wipe their buddy by accident!).
+  - *👑 Dress-Up & Room:* All **4 Wearables**, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), **🗑️ Clear Saved Room** (appears when a browser-saved room is stored), and **🥚 New Egg** (2-tap **Confirm Reset** guard so young kids never wipe their buddy by accident!).
 
 > **Note on Android Tablet Orientation:** Chrome Android's ARCore `SurfaceView` locks to the orientation active when you start AR. If you rotate mid-session, a friendly hint reminds you to rotate back (or tap **✖️** and restart AR in the new orientation). See [LEARNINGS.md](./LEARNINGS.md).
 

@@ -1310,4 +1310,35 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(isPointWalkable(area, brain.x, brain.z)).toBe(true);
     expect(brain.profile.bondXp).toBeGreaterThanOrEqual(xpBefore + 15);
   });
+
+  it('resetToEgg cleanly clears active under-table hideout state and returns to EGG_IDLE', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 1.95);
+    area.obstacles = [
+      { id: 'mock_table', label: 'table', minX: 1.06, maxX: 1.82, minZ: -0.78, maxZ: -0.12, height: 0.48 },
+    ];
+    rebuildHopSurfaces(area);
+
+    const profile = createInitialProfileForSpecies('rex_baby');
+    profile.hatched = true;
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.35);
+    const playerPos = { x: 0, z: 1.4 };
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, playerPos);
+    expect(brain.hideUnderTable(area, playerPos)).toBe(true);
+    for (let i = 0; i < 160; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.state === 'UNDER_HIDE') break;
+    }
+    expect(brain.activeHideoutId).toBe('mock_table');
+
+    brain.resetToEgg({ x: 0.25, z: -0.15 }, 0);
+    const snap = brain.getSnapshot(area);
+    expect(brain.profile.hatched).toBe(false);
+    expect(brain.state).toBe('EGG_IDLE');
+    expect(brain.activeHideoutId).toBeNull();
+    expect(snap.isUnderTable).toBe(false);
+    expect(snap.underTableCrouch).toBe(0);
+    expect(snap.eggTapProgress).toBe(0);
+    expect(brain.x).toBeCloseTo(0.25, 4);
+    expect(brain.z).toBeCloseTo(-0.15, 4);
+  });
 });

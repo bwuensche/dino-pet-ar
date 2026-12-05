@@ -144,7 +144,7 @@ Once you have hatched **2 or 3 dinosaurs**, turn on **Playdate Mode**!
 - **Install as an App (PWA):** Tap **`📲 Save as App`** on the Entry Screen to pin **AR Dino Pet** to your Android Home Screen, iPhone/iPad Home Screen (*Share → Add to Home Screen*), Meta Quest App Library, or Desktop Dock with offline-cached 3D models.
 - **Better Room Awareness (Android & Quest 3):** If your dino walks into a couch or doesn't know where your table is, run **🔍 Scan Room & Play AR** from the Entry Screen — lock your floor first, slowly pan around furniture, and save! *(On Quest 3, running Quest OS Space Setup once gives even richer walls, couches, shelves, and windows.)*
 - **Android Tablet Screen Rotation:** Chrome Android locks its native AR camera view to the orientation active when you start AR. If you rotate mid-session, either rotate back or tap **`✖️`** and restart AR in the new orientation.
-- **Safe for Young Kids:** There is no fail state, no hunger death, no in-app purchases, and **🥚 New Egg** requires a **2-tap confirmation** so little fingers never reset a beloved buddy by accident.
+- **Safe for Young Kids:** There is no fail state, no hunger death, no in-app purchases, and resetting a dino back to an egg uses a **2-step confirmation** (the **🥚 Reset Dino to Egg** picker modal on the Entry Screen, and a 2-tap **🥚 New Egg → ⚠️ Confirm Reset** guard in the Tablet/iOS Touch HUD) so little fingers never reset a beloved buddy by accident.
 
 ---
 

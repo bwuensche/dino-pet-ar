@@ -854,6 +854,12 @@ export class PetBrain {
     this.wantNap = false;
     this.pendingHopTarget = null;
     this.hopLandingAction = null;
+    this.activeHideoutId = null;
+    this.hideApproachPhase = 'to_entry';
+    this.hideCooldown = 0;
+    this.hidePounceProgress = 0;
+    this.hideCrouchBlend = 0;
+    this.hidePeekSwapped = false;
     this.state = 'EGG_IDLE';
     this.stateTimer = 0;
     this.pathQueue = [];

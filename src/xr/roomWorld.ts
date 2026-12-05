@@ -15,7 +15,7 @@ import {
   type SpatialPlaneSample,
   type SpatialSensorFrame,
 } from '../core/spatial/sensorFrame.ts';
-import { getOBBCornersXZ } from '../core/spatial/obb.ts';
+import { getOBBCornersXZ, isPointInOBB } from '../core/spatial/obb.ts';
 import {
   localCornersToWorldBoundsXZ,
   nestLocalDirToWorldXZ,
@@ -183,6 +183,10 @@ export class RoomWorld {
     [];
   private hitTestRequested = false;
   private lastReticleValid = false;
+  private readonly lastGoodReticlePos = new THREE.Vector3();
+  private lastGoodReticleMs = -Infinity;
+  private nestAnchorX = 0;
+  private nestAnchorZ = 0;
   private debugWireframe = false;
 
   // Scratch math (zero per-frame GC)
@@ -446,7 +450,11 @@ export class RoomWorld {
     this.mockRoomGroup.visible = false;
     this.occlusionGroup.visible = true;
     this.tabletopOcclusionGroup.visible = true;
+    this.nestAnchorX = nestCenterX;
+    this.nestAnchorZ = nestCenterZ;
     this.clearHandheldSpatialCache();
+    // Anchor the 12-strata grid directly to the locked AR floor height so floor samples never turn into phantom obstacles!
+    this.spatialMapper.grid.floorAnchorY = floorY;
     this.playArea = createDefaultPlaypen(nestCenterX, nestCenterZ, floorY, 2.2);
     // Graceful Tier 2 fallback vertical clings around playpen perimeter until Quest 3 room scan loads real walls!
     this.updatePlaypenFallbackWallClings();
@@ -454,6 +462,18 @@ export class RoomWorld {
     this.rebuildTabletopOcclusionSlabs();
     this.floorHitPlane.position.set(nestCenterX, floorY, nestCenterZ);
     this.rebuildDebugOverlay();
+  }
+
+  /**
+   * Updates the protected Nest/Egg anchor (without wiping native Quest 3 Space Setup meshes)
+   * and clears any occluder or grid cells overlapping the nest so the egg is never hidden.
+   */
+  public setNestAnchorXZ(nestCenterX: number, nestCenterZ: number): void {
+    this.nestAnchorX = nestCenterX;
+    this.nestAnchorZ = nestCenterZ;
+    this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.36);
+    this.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.36);
+    this.rebuildTabletopOcclusionSlabs();
   }
 
   /**
@@ -472,6 +492,7 @@ export class RoomWorld {
     // 1. Inset oriented tabletop slabs for every HideoutSpot (-3cm horizontal, -2cm vertical so perched pets never self-occlude!)
     if (this.playArea.hideouts) {
       for (const h of this.playArea.hideouts) {
+        if (h.obb && isPointInOBB(h.obb, this.nestAnchorX, this.nestAnchorZ, 0.24)) continue;
         const rawW = h.obb ? h.obb.hx * 2 : h.maxX - h.minX;
         const rawD = h.obb ? h.obb.hz * 2 : h.maxZ - h.minZ;
         const w = Math.max(0.16, rawW - 0.06);
@@ -489,6 +510,8 @@ export class RoomWorld {
     if (this.tier === 'ar_playpen') {
       for (const obs of this.playArea.obstacles) {
         if (obs.openUnderneath || !obs.obb) continue;
+        // Never wrap the placed Egg/Nest in an invisible depth-mask box!
+        if (isPointInOBB(obs.obb, this.nestAnchorX, this.nestAnchorZ, 0.36)) continue;
         const h = Math.max(0.12, (obs.height ?? 0.45) - 0.02);
         const w = Math.max(0.14, obs.obb.hx * 2 - 0.06);
         const d = Math.max(0.14, obs.obb.hz * 2 - 0.06);
@@ -532,6 +555,9 @@ export class RoomWorld {
     this.tier = 'ar_playpen';
     this.mockRoomGroup.visible = false;
     this.occlusionGroup.visible = true;
+    this.tabletopOcclusionGroup.visible = true;
+    this.nestAnchorX = nestCenterX;
+    this.nestAnchorZ = nestCenterZ;
 
     const prevFloorY = this.playArea.floorY;
     if (Math.abs(floorY - prevFloorY) > 0.005) {
@@ -540,10 +566,10 @@ export class RoomWorld {
     }
 
     // Keep the chosen nest area clear and lock scanned furniture for the rest of the session
-    this.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.34);
+    this.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.36);
     this.depthObstacles.pinConfirmedCells();
-    this.spatialMapper.grid.rebaselineFloorY(floorY, 0.005, 1.0);
-    this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.34);
+    this.spatialMapper.grid.floorAnchorY = floorY;
+    this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.36);
 
     expandPlayAreaToInclude(this.playArea, nestCenterX, nestCenterZ, 2.2, 12);
     this.floorHitPlane.position.set(nestCenterX, floorY, nestCenterZ);
@@ -645,7 +671,11 @@ export class RoomWorld {
     this.tier = 'ar_playpen';
     this.mockRoomGroup.visible = false;
     this.occlusionGroup.visible = true;
+    this.tabletopOcclusionGroup.visible = true;
+    this.nestAnchorX = nestX;
+    this.nestAnchorZ = nestZ;
     this.clearHandheldSpatialCache();
+    this.spatialMapper.grid.floorAnchorY = floorY;
 
     const baseHalf = Math.max(2.2, Math.min(8, Math.max(scan.halfWidth, scan.halfDepth)));
     this.playArea = createDefaultPlaypen(nestX, nestZ, floorY, baseHalf);
@@ -1270,7 +1300,11 @@ export class RoomWorld {
         const b = localCornersToWorldBoundsXZ(savedObs.cornersXZ, base.nestX, base.nestZ, base.nestYaw);
         const cx = (b.minX + b.maxX) * 0.5;
         const cz = (b.minZ + b.maxZ) * 0.5;
-        if (nestX !== undefined && nestZ !== undefined && Math.hypot(cx - nestX, cz - nestZ) < 0.24) {
+        if (
+          nestX !== undefined &&
+          nestZ !== undefined &&
+          (Math.hypot(cx - nestX, cz - nestZ) < 0.24 || isPointInOBB(b.obb, nestX, nestZ, 0.32))
+        ) {
           continue;
         }
         const overlapsLive = this.playArea.obstacles.some(
@@ -1967,6 +2001,12 @@ export class RoomWorld {
     }
   }
 
+  public resetReticleCache(): void {
+    this.reticle.visible = false;
+    this.lastReticleValid = false;
+    this.lastGoodReticleMs = -Infinity;
+  }
+
   public updateArHitTest(frame: XRFrame, refSpace: XRReferenceSpace, showReticle: boolean): boolean {
     if (!this.hitTestSource || !showReticle) {
       this.reticle.visible = false;
@@ -1976,11 +2016,46 @@ export class RoomWorld {
 
     const results = frame.getHitTestResults(this.hitTestSource);
     if (results.length > 0) {
-      const pose = results[0].getPose(refSpace);
-      if (pose) {
+      const viewerPose = frame.getViewerPose(refSpace);
+      const camPos = viewerPose?.transform.position ?? null;
+
+      let chosenMatrix: Float32Array | null = null;
+      let fallbackMatrix: Float32Array | null = null;
+
+      for (let i = 0; i < results.length; i++) {
+        const pose = results[i].getPose(refSpace);
+        if (!pose) continue;
+        const m = pose.transform.matrix;
+        const hx = m[12];
+        const hy = m[13];
+        const hz = m[14];
+        if (!Number.isFinite(hx) || !Number.isFinite(hy) || !Number.isFinite(hz)) continue;
+
+        if (camPos) {
+          const dist = Math.hypot(hx - camPos.x, hy - camPos.y, hz - camPos.z);
+          if (dist < 0.22 || dist > 5.5) continue;
+          // Reject ceiling / above-eye hits when placing the floor nest
+          if (hy > camPos.y - 0.12) continue;
+        }
+
+        // Prefer flat upward-facing floor/horizontal planes (normal.y >= 0.72), rejecting vertical walls!
+        const normalY = m[5];
+        if (Number.isFinite(normalY) && normalY >= 0.72) {
+          chosenMatrix = m;
+          break;
+        }
+        if (!fallbackMatrix && (!Number.isFinite(normalY) || normalY >= 0.35)) {
+          fallbackMatrix = m;
+        }
+      }
+
+      const best = chosenMatrix ?? fallbackMatrix;
+      if (best) {
         this.reticle.visible = true;
-        this.reticle.matrix.fromArray(pose.transform.matrix);
+        this.reticle.matrix.fromArray(best);
         this.lastReticleValid = true;
+        this.lastGoodReticlePos.set(best[12], best[13], best[14]);
+        this.lastGoodReticleMs = performance.now();
         return true;
       }
     }
@@ -1999,12 +2074,21 @@ export class RoomWorld {
     this.lastReticleValid = visible;
     if (visible) {
       this.reticle.matrix.makeTranslation(x, y, z);
+      this.lastGoodReticlePos.set(x, y, z);
+      this.lastGoodReticleMs = performance.now();
     }
   }
 
   public getReticlePosition(out: THREE.Vector3): boolean {
-    if (!this.lastReticleValid) return false;
-    out.setFromMatrixPosition(this.reticle.matrix);
-    return true;
+    if (this.lastReticleValid) {
+      out.setFromMatrixPosition(this.reticle.matrix);
+      return true;
+    }
+    // 900 ms flicker grace so a single-frame phone jolt when tapping "Place Nest" never drops the locked floor height!
+    if (performance.now() - this.lastGoodReticleMs <= 900) {
+      out.copy(this.lastGoodReticlePos);
+      return true;
+    }
+    return false;
   }
 }

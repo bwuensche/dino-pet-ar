@@ -63,7 +63,7 @@ export interface OverlayCallbacks {
   onGatherPose: () => void;
   onCapturePhoto: () => void;
   onShowcaseGreet: () => void;
-  onResetEgg: () => void;
+  onResetEgg: (speciesId?: SpeciesId) => void;
   onHappyHop: () => void;
   onToggleCouchHop: () => void;
   onToggleTableHide: () => void;
@@ -151,6 +151,9 @@ export class EntryOverlay {
   private activePwaTab: PwaGuideTab = 'android';
   private readonly menuMuteBtn: HTMLButtonElement;
   private readonly resetEntryBtn: HTMLButtonElement;
+  private readonly resetModal: HTMLDivElement;
+  private readonly resetModalSub: HTMLParagraphElement;
+  private readonly resetDinoList: HTMLDivElement;
   private readonly desktopHud: HTMLDivElement;
   private readonly hintBanner: HTMLDivElement;
   private readonly bondToast: HTMLDivElement;
@@ -159,8 +162,6 @@ export class EntryOverlay {
   private readonly bondBarText: HTMLSpanElement;
   private toastTimer: number | null = null;
   private bondPulseTimer: number | null = null;
-  private resetArmTimer: number | null = null;
-  private resetArmed = false;
   private deleteKidArmTimer: number | null = null;
   private deleteKidArmed = false;
   private kidModalMode: 'create' | 'edit' = 'create';
@@ -419,6 +420,22 @@ export class EntryOverlay {
           </div>
         </div>
       </div>
+
+      <div class="entry-modal-backdrop hidden" id="reset-egg-modal" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
+        <div class="entry-modal-card reset-modal-card">
+          <div class="entry-modal-head">
+            <h2 id="reset-modal-title">🥚 Reset Dino to Egg</h2>
+            <button type="button" class="modal-close-btn" id="btn-reset-modal-close" aria-label="Close">✖️</button>
+          </div>
+          <p class="reset-modal-sub" id="reset-modal-sub">Tap a hatched dino below to reset it back to a fresh unhatched egg. Its Bond Level &amp; progress will start over.</p>
+          <div class="reset-dino-list" id="reset-dino-list"></div>
+          <div class="entry-modal-actions">
+            <div class="entry-modal-actions-right">
+              <button type="button" class="modal-btn modal-btn-ghost" id="btn-reset-cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
     `;
     container.appendChild(this.backdrop);
 
@@ -428,6 +445,9 @@ export class EntryOverlay {
     this.heroSubText = this.backdrop.querySelector('#btn-hero-sub') as HTMLSpanElement;
     this.secondaryBtn = this.backdrop.querySelector('#btn-enter-desktop') as HTMLButtonElement;
     this.resetEntryBtn = this.backdrop.querySelector('#btn-reset-entry') as HTMLButtonElement;
+    this.resetModal = this.backdrop.querySelector('#reset-egg-modal') as HTMLDivElement;
+    this.resetModalSub = this.backdrop.querySelector('#reset-modal-sub') as HTMLParagraphElement;
+    this.resetDinoList = this.backdrop.querySelector('#reset-dino-list') as HTMLDivElement;
     this.renameEntryBtn = this.backdrop.querySelector('#btn-menu-rename') as HTMLButtonElement;
     this.menuMuteBtn = this.backdrop.querySelector('#btn-menu-mute') as HTMLButtonElement;
     this.statusLine = this.backdrop.querySelector('#xr-status-line') as HTMLParagraphElement;
@@ -600,7 +620,6 @@ export class EntryOverlay {
     this.unlockStrip = this.desktopHud.querySelector('#unlock-strip') as HTMLDivElement;
 
     const triggerSpeciesSelect = async (sid: SpeciesId): Promise<void> => {
-      this.disarmReset();
       if (this.isSwitchingSpecies) return;
       if (sid === this.activeSpeciesId) {
         callbacks.onShowcaseGreet();
@@ -667,7 +686,6 @@ export class EntryOverlay {
     }
 
     this.arBtn.addEventListener('click', () => {
-      this.disarmReset();
       void (async () => {
         if (this.primaryAction === 'desktop') {
           callbacks.onEnterDesktop();
@@ -700,7 +718,6 @@ export class EntryOverlay {
     });
 
     this.scanRoomArBtn.addEventListener('click', () => {
-      this.disarmReset();
       void (async () => {
         this.arBtn.disabled = true;
         this.scanRoomArBtn.disabled = true;
@@ -716,7 +733,6 @@ export class EntryOverlay {
     });
 
     this.secondaryBtn.addEventListener('click', () => {
-      this.disarmReset();
       if (this.secondaryAction === 'touch_room') {
         callbacks.onEnterTouchRoom();
       } else {
@@ -724,19 +740,17 @@ export class EntryOverlay {
       }
     });
 
+    const closeResetModal = (): void => {
+      this.resetModal.classList.add('hidden');
+    };
+    this.backdrop.querySelector('#btn-reset-modal-close')?.addEventListener('click', closeResetModal);
+    this.backdrop.querySelector('#btn-reset-cancel')?.addEventListener('click', closeResetModal);
+    this.resetModal.addEventListener('click', (ev) => {
+      if (ev.target === this.resetModal) closeResetModal();
+    });
+
     this.resetEntryBtn.addEventListener('click', () => {
-      const petName = getPetDisplayName(this.latestRoster?.profiles[this.activeSpeciesId], true);
-      if (!this.resetArmed) {
-        this.resetArmed = true;
-        this.resetEntryBtn.classList.add('armed');
-        this.resetEntryBtn.textContent = `⚠️ Tap again to reset ${petName}?`;
-        if (this.resetArmTimer !== null) window.clearTimeout(this.resetArmTimer);
-        this.resetArmTimer = window.setTimeout(() => this.disarmReset(), 3600);
-        return;
-      }
-      this.disarmReset();
-      callbacks.onResetEgg();
-      this.statusLine.textContent = `${petName} egg reset! Ready for a fresh hatch.`;
+      this.openResetEggModal();
     });
 
     this.spotlightRenameBtn.addEventListener('click', () => {
@@ -865,8 +879,9 @@ export class EntryOverlay {
       if (ev.target === this.pwaModal) closePwaModal();
     });
     window.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape' && !this.pwaModal.classList.contains('hidden')) {
-        closePwaModal();
+      if (ev.key === 'Escape') {
+        if (!this.pwaModal.classList.contains('hidden')) closePwaModal();
+        if (!this.resetModal.classList.contains('hidden')) closeResetModal();
       }
     });
 
@@ -881,7 +896,6 @@ export class EntryOverlay {
     };
 
     this.installAppBtn.addEventListener('click', () => {
-      this.disarmReset();
       if (this.latestPwaState?.hasNativePrompt) {
         void runNativeInstall();
       } else {
@@ -999,14 +1013,71 @@ export class EntryOverlay {
     this.setActiveSpecies(initialSpeciesId);
   }
 
-  private disarmReset(): void {
-    this.resetArmed = false;
-    if (this.resetArmTimer !== null) {
-      window.clearTimeout(this.resetArmTimer);
-      this.resetArmTimer = null;
+  private openResetEggModal(): void {
+    this.resetDinoList.innerHTML = '';
+    let hatchedCount = 0;
+
+    for (const sid of ALL_SPECIES_IDS) {
+      const cfg = getSpeciesConfig(sid);
+      const profile = this.latestRoster?.profiles[sid] ?? null;
+      const isHatched = Boolean(profile?.hatched);
+      if (isHatched) hatchedCount += 1;
+
+      const petName = getPetDisplayName(profile, true);
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `reset-dino-row${isHatched ? ' is-hatched' : ' is-egg'}${sid === this.activeSpeciesId ? ' is-current' : ''}`;
+      row.dataset.resetSpecies = sid;
+      row.disabled = !isHatched;
+
+      const portrait = document.createElement('img');
+      portrait.className = 'reset-dino-portrait';
+      portrait.src = cfg.portraitPath;
+      portrait.alt = petName;
+
+      const meta = document.createElement('span');
+      meta.className = 'reset-dino-meta';
+
+      const nameEl = document.createElement('strong');
+      nameEl.className = 'reset-dino-name';
+      nameEl.textContent = petName;
+
+      const subEl = document.createElement('span');
+      subEl.className = 'reset-dino-status';
+      if (isHatched && profile) {
+        const prog = getBondProgress(profile);
+        subEl.textContent = prog.isMaxLevel
+          ? `★ Lv ${prog.level} ${prog.title} (Max)`
+          : `★ Lv ${prog.level} ${prog.title}`;
+      } else {
+        subEl.textContent = '🥚 Already an unhatched egg';
+      }
+      meta.append(nameEl, subEl);
+
+      const pill = document.createElement('span');
+      pill.className = `reset-dino-pill${isHatched ? ' is-danger' : ''}`;
+      pill.textContent = isHatched ? 'Reset Egg' : 'Egg';
+
+      row.append(portrait, meta, pill);
+
+      if (isHatched) {
+        row.addEventListener('click', () => {
+          this.resetModal.classList.add('hidden');
+          this.callbacks.onResetEgg(sid);
+          this.statusLine.textContent = `🥚 ${petName} reset to a fresh egg! Ready to hatch.`;
+          this.showCelebrationToast(`🥚 ${petName} reset to a fresh egg!`, 2800);
+        });
+      }
+
+      this.resetDinoList.appendChild(row);
     }
-    this.resetEntryBtn.classList.remove('armed');
-    this.resetEntryBtn.textContent = '🥚 Reset Egg';
+
+    this.resetModalSub.textContent =
+      hatchedCount > 0
+        ? 'Tap a hatched dino below to reset it back to a fresh unhatched egg. Its Bond Level & progress will start over.'
+        : 'All dinos are already fresh unhatched eggs! Pick a dino and play to hatch it.';
+
+    this.resetModal.classList.remove('hidden');
   }
 
   private disarmDeleteKid(): void {
@@ -1190,7 +1261,6 @@ export class EntryOverlay {
           return;
         }
         this.isSwitchingProfile = true;
-        this.disarmReset();
         void this.callbacks.onSelectProfile(kid.id).finally(() => {
           this.isSwitchingProfile = false;
           if (this.latestProfiles) this.syncPlayerProfiles(this.latestProfiles);
@@ -1289,6 +1359,7 @@ export class EntryOverlay {
 
   public syncRoster(roster: PetRosterSave): void {
     this.latestRoster = roster;
+    let hatchedCount = 0;
     for (const sid of ALL_SPECIES_IDS) {
       const profile = roster.profiles[sid];
       const nameEl = this.entrySpeciesName.get(sid);
@@ -1303,6 +1374,7 @@ export class EntryOverlay {
       if (hudBtn) hudBtn.textContent = label;
 
       if (profile.hatched) {
+        hatchedCount += 1;
         const prog = getBondProgress(profile);
         statusEl.textContent = prog.isMaxLevel ? `★ Lv ${prog.level} Max` : `★ Lv ${prog.level}`;
         statusEl.classList.add('is-hatched');
@@ -1316,6 +1388,9 @@ export class EntryOverlay {
         if (xpWrap) xpWrap.classList.add('hidden');
       }
     }
+    this.resetEntryBtn.disabled = hatchedCount === 0;
+    this.resetEntryBtn.title =
+      hatchedCount > 0 ? 'Reset a hatched dino back to an unhatched egg' : 'All dinos are already eggs';
     this.refreshMenuShowcaseCopy();
   }
 
@@ -1491,7 +1566,6 @@ export class EntryOverlay {
   }
 
   public showMenu(): void {
-    this.disarmReset();
     this.arBtn.disabled = false;
     this.scanRoomArBtn.disabled = false;
     this.backdrop.classList.remove('hidden');
@@ -1501,22 +1575,22 @@ export class EntryOverlay {
   }
 
   public enterDesktopMode(): void {
-    this.disarmReset();
     this.disarmDeleteKid();
     this.kidModal.classList.add('hidden');
     this.nickModal.classList.add('hidden');
     this.pwaModal.classList.add('hidden');
+    this.resetModal.classList.add('hidden');
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.remove('hidden');
     this.hintBanner.classList.remove('hidden');
   }
 
   public enterArMode(): void {
-    this.disarmReset();
     this.disarmDeleteKid();
     this.kidModal.classList.add('hidden');
     this.nickModal.classList.add('hidden');
     this.pwaModal.classList.add('hidden');
+    this.resetModal.classList.add('hidden');
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');

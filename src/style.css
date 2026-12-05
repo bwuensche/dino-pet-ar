@@ -810,9 +810,14 @@ canvas {
   color: #ffffff;
 }
 
-.util-btn:hover {
+.util-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.96);
   color: var(--ink);
+}
+
+.util-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .util-btn.util-danger.armed {
@@ -2503,6 +2508,115 @@ canvas {
   background: #d9463e;
   color: #ffffff;
   border-color: #ffe89e;
+}
+
+/* =====================================================================
+   Reset Egg Confirmation Modal
+   ===================================================================== */
+.reset-modal-card {
+  width: min(410px, 100%);
+}
+
+.reset-modal-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #466468;
+  font-weight: 600;
+}
+
+.reset-dino-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reset-dino-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 15px;
+  border: 1.5px solid rgba(33, 102, 108, 0.16);
+  background: #f4faf9;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.reset-dino-row.is-hatched:hover {
+  background: #fff4f3;
+  border-color: rgba(217, 70, 62, 0.55);
+  box-shadow: 0 6px 16px rgba(217, 70, 62, 0.14);
+  transform: translateY(-1px);
+}
+
+.reset-dino-row.is-hatched:active {
+  transform: scale(0.985);
+}
+
+.reset-dino-row.is-current.is-hatched {
+  border-color: rgba(217, 70, 62, 0.36);
+}
+
+.reset-dino-row.is-egg {
+  opacity: 0.58;
+  cursor: not-allowed;
+  background: rgba(236, 244, 243, 0.65);
+}
+
+.reset-dino-portrait {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 6px rgba(19, 37, 40, 0.14);
+}
+
+.reset-dino-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.reset-dino-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #16373b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reset-dino-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4f6f73;
+}
+
+.reset-dino-pill {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(20, 52, 58, 0.08);
+  color: #4c696d;
+}
+
+.reset-dino-pill.is-danger {
+  background: #d9463e;
+  color: #ffffff;
+  box-shadow: 0 3px 8px rgba(217, 70, 62, 0.28);
 }
 
 /* =====================================================================
