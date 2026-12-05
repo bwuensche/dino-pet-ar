@@ -1,3 +1,4 @@
+import { getHerdFamiliarityTier, getHerdPairKey, type HerdFamiliarityTier } from './bondingV3.ts';
 import type { PetBrain, TreatType } from './petBrain.ts';
 import type { TrickId } from './petState.ts';
 import { clampToPlayArea, type RoomPlayArea } from './roomGraph.ts';
@@ -48,6 +49,39 @@ export function getHatchedSpeciesIds(roster: PetRosterSave): SpeciesId[] {
     }
   }
   return out;
+}
+
+/**
+ * Records a synchronized Co-op Playdate moment between two species, advancing Pairwise Herd Familiarity
+ * (0-2 Curious Playmates -> 3-6 Best Buddies -> 7+ Pack Family) without passive solo XP farming!
+ */
+export function recordHerdCoopMoment(
+  roster: PetRosterSave,
+  a: SpeciesId,
+  b: SpeciesId,
+): { pairKey: string; count: number; tier: HerdFamiliarityTier; tierUp: boolean } {
+  if (a === b) {
+    return { pairKey: getHerdPairKey(a, b), count: 0, tier: 'curious_playmates', tierUp: false };
+  }
+  if (!roster.herdFamiliarity) {
+    roster.herdFamiliarity = {};
+  }
+  const pairKey = getHerdPairKey(a, b);
+  const prev = roster.herdFamiliarity[pairKey] ?? 0;
+  const prevTier = getHerdFamiliarityTier(prev);
+  const next = prev + 1;
+  roster.herdFamiliarity[pairKey] = next;
+  const nextTier = getHerdFamiliarityTier(next);
+  return { pairKey, count: next, tier: nextTier, tierUp: nextTier !== prevTier };
+}
+
+export function getHerdFamiliarityBetween(
+  roster: PetRosterSave,
+  a: SpeciesId,
+  b: SpeciesId,
+): { count: number; tier: HerdFamiliarityTier } {
+  const count = roster.herdFamiliarity?.[getHerdPairKey(a, b)] ?? 0;
+  return { count, tier: getHerdFamiliarityTier(count) };
 }
 
 /** Playdate Mode requires at least 2 hatched companions so dinos can actually play together! */

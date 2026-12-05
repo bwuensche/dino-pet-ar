@@ -1,3 +1,16 @@
+import {
+  BOND_V3_CONSTANTS,
+  createInitialBondV3State,
+  getMilestoneForLevel,
+  getMilestonesUpToLevel,
+  normalizeBondV3State,
+  syncKeepsakesCount,
+  type BondMilestoneId,
+  type BondMilestoneMeta,
+  type BondV3Category,
+  type BondV3State,
+  type KeepsakeMeta,
+} from './bondingV3.ts';
 import { getSpeciesConfig, type SpeciesId } from './species.ts';
 
 export type PetMood = 'curious' | 'playful' | 'hungry' | 'sleepy' | 'affectionate';
@@ -13,7 +26,9 @@ export type ThoughtBubbleKind =
   | 'curious_sparkle'
   | 'buddy_hi'
   | 'buddy_spar'
-  | 'buddy_party';
+  | 'buddy_party'
+  | 'trick_star'
+  | 'groom_brush';
 export type BondLevel = 1 | 2 | 3 | 4 | 5;
 export type TrickId =
   | 'curious_tilt'
@@ -95,6 +110,8 @@ export interface PetProfile {
   visitDays: number;
   /** ISO calendar date (YYYY-MM-DD) of the most recent recorded visit. */
   lastVisitDay: string | null;
+  /** Bonding System v3 state (Daily Golden Stamps, Reunion Spark, Satiation Buckets, Milestones, Keepsakes). */
+  bondV3: BondV3State;
 }
 
 export const MAX_PET_NICKNAME_LENGTH = 16;
@@ -123,36 +140,36 @@ export function getPetDisplayName(
 }
 
 /**
- * Slower multi-session Bond curve with a fast, rewarding Level 2 milestone:
- * - Lv 1 -> 2: 140 XP (~1.5-2.5 min for a quick early achievement!)
- * - Lv 2 -> 3: +410 XP (550 total)
- * - Lv 3 -> 4: +700 XP (1,250 total)
- * - Lv 4 -> 5: +1,150 XP (2,400 total; ~25-45 min varied play across cozy sessions)
+ * Bonding System v3 ("Heart Moments & Cozy Rhythm") Heart Stage thresholds:
+ * - Lv 1 -> 2: 160 BP (Day 1 cozy milestone: 5-15 min of varied play!)
+ * - Lv 2 -> 3: 550 BP (~2-3 days daily or Weekend 1-2)
+ * - Lv 3 -> 4: 1,250 BP (~4-5 days daily or Weekend 2-3)
+ * - Lv 4 -> 5: 2,400 BP (~8 days daily at 20m/day, ~12 days at 5m/day, or ~4 weekends with Reunion Spark!)
  */
 export const BOND_XP_THRESHOLDS: Record<BondLevel, number> = {
   1: 0,
-  2: 140,
+  2: 160,
   3: 550,
   4: 1250,
   5: 2400,
 };
 
-export const KEEPSAKE_STEP_XP = 400;
+export const KEEPSAKE_STEP_XP = BOND_V3_CONSTANTS.keepsakeStepBp;
 
 export const BOND_LEVEL_TITLES: Record<BondLevel, string> = {
-  1: 'Hatchling',
-  2: 'Curious Buddy',
-  3: 'Playful Pal',
-  4: 'Best Friend',
-  5: 'Living Room Legend',
+  1: 'Curious Hatchling',
+  2: 'Playful Pal',
+  3: 'Trusted Friend',
+  4: 'Close Companion',
+  5: 'Soul Dino',
 };
 
 export const BOND_LEVEL_BONUSES: Record<BondLevel, string> = {
-  1: 'Core toys & cozy nest',
-  2: 'Fern nest decor & eager dances',
-  3: 'Glowing pebbles, brisk recall & play invites',
-  4: 'Blossom nest & interactive High-Five!',
-  5: 'Amber crystal nest, zoomies & combo roars!',
+  1: 'Core toys, cozy nest & shy glances',
+  2: 'Fern nest decor, play-bows & eager dances',
+  3: 'Glowing pebbles, close orbit & trusting touch',
+  4: 'Blossom nest, near-play greetings & High-Five!',
+  5: 'Amber crystal nest, feet snuggles & combo roars!',
 };
 
 const LEVEL_UNLOCKS: Record<BondLevel, { tricks: TrickId[]; wearables: WearableId[] }> = {
@@ -174,6 +191,8 @@ export interface BondProgressInfo {
   progress01: number;
   isMaxLevel: boolean;
   keepsakeTier: number;
+  /** Non-null when BP is ready for the next level and waiting for its Guided First-Moment Milestone! */
+  pendingMilestone: BondMilestoneMeta | null;
 }
 
 export interface LevelUnlockDetails {
@@ -190,6 +209,8 @@ export function createInitialProfile(
 ): PetProfile {
   // Backward-compatible signature: createInitialProfile(nowIso) OR createInitialProfile(nowIso, 'ptero_mini')
   const speciesId: SpeciesId = speciesIdOverride ?? 'rex_baby';
+  const parsedMs = Date.parse(nowIsoOrSpecies);
+  const nowDate = Number.isNaN(parsedMs) ? new Date() : new Date(parsedMs);
   return {
     speciesId,
     nickname: null,
@@ -204,6 +225,7 @@ export function createInitialProfile(
     lastSeenIso: nowIsoOrSpecies,
     visitDays: 0,
     lastVisitDay: null,
+    bondV3: createInitialBondV3State(nowDate, false),
   };
 }
 
@@ -238,11 +260,21 @@ export function computeKeepsakeTier(xp: number): number {
   return Math.floor(excess / KEEPSAKE_STEP_XP);
 }
 
+export function getPendingMilestone(profile: PetProfile): BondMilestoneMeta | null {
+  if (!profile.hatched || profile.bondLevel >= 5) return null;
+  const nextLevel = (profile.bondLevel + 1) as BondLevel;
+  if (profile.bondXp < BOND_XP_THRESHOLDS[nextLevel]) return null;
+  const milestone = getMilestoneForLevel(nextLevel);
+  const completed = profile.bondV3?.completedMilestones ?? [];
+  return completed.includes(milestone.id) ? null : milestone;
+}
+
 export function getBondProgress(profile: PetProfile): BondProgressInfo {
   const level = profile.bondLevel;
   const xp = Math.max(0, Math.floor(profile.bondXp));
   const title = BOND_LEVEL_TITLES[level];
   const keepsakeTier = computeKeepsakeTier(xp);
+  const pendingMilestone = getPendingMilestone(profile);
 
   if (level >= 5) {
     const excess = Math.max(0, xp - BOND_XP_THRESHOLDS[5]);
@@ -258,6 +290,7 @@ export function getBondProgress(profile: PetProfile): BondProgressInfo {
       progress01: Math.min(1, inTier / KEEPSAKE_STEP_XP),
       isMaxLevel: true,
       keepsakeTier,
+      pendingMilestone: null,
     };
   }
 
@@ -277,6 +310,7 @@ export function getBondProgress(profile: PetProfile): BondProgressInfo {
     progress01: Math.max(0, Math.min(1, inLevel / span)),
     isMaxLevel: false,
     keepsakeTier: 0,
+    pendingMilestone,
   };
 }
 
@@ -310,16 +344,21 @@ export function syncUnlocksForLevel(profile: PetProfile): void {
 }
 
 /**
- * Lossless save migration when XP thresholds increase:
+ * Lossless save migration when XP thresholds increase (v1/v2 -> v3):
  * NEVER downgrades a saved Bond Level or removes unlocked tricks/wearables;
- * instead lifts bondXp to at least the floor of the saved Bond Level!
+ * bumps 140..159 Lv-2 saves safely to 160 BP, lifts bondXp to at least the saved level's floor,
+ * and retroactively grants completed milestones for already-reached Heart Stages!
  */
-export function migrateProfileForBondThresholds(profile: PetProfile): void {
+export function migrateProfileForBondThresholds(profile: PetProfile, now = new Date()): void {
   const rawLevel: number = profile.bondLevel;
   const clampedLevel: BondLevel =
     rawLevel >= 5 ? 5 : rawLevel >= 4 ? 4 : rawLevel >= 3 ? 3 : rawLevel >= 2 ? 2 : 1;
   const floorXp = BOND_XP_THRESHOLDS[clampedLevel];
-  const safeXp = Number.isFinite(profile.bondXp) ? Math.max(0, profile.bondXp) : 0;
+  let safeXp = Number.isFinite(profile.bondXp) ? Math.max(0, profile.bondXp) : 0;
+  // Smooth v2 -> v3 Level 2 migration: bump 140..159 up to 160 BP so nobody drops below Lv 2!
+  if (!profile.bondV3 && safeXp >= 140 && safeXp < BOND_XP_THRESHOLDS[2]) {
+    safeXp = BOND_XP_THRESHOLDS[2];
+  }
   profile.bondXp = Math.max(safeXp, floorXp);
   const computed = computeBondLevel(profile.bondXp);
   profile.bondLevel = computed > clampedLevel ? computed : clampedLevel;
@@ -330,6 +369,15 @@ export function migrateProfileForBondThresholds(profile: PetProfile): void {
     profile.lastVisitDay = null;
   }
   profile.nickname = sanitizePetNickname(profile.nickname);
+  const keepsakeCount = computeKeepsakeTier(profile.bondXp);
+  profile.bondV3 = normalizeBondV3State(
+    profile.bondV3,
+    profile.bondLevel,
+    profile.hatched,
+    profile.speciesId,
+    keepsakeCount,
+    now,
+  );
   syncUnlocksForLevel(profile);
 }
 
@@ -365,22 +413,115 @@ export function recordDailyVisit(
   };
 }
 
+function computeGatedBondLevel(profile: PetProfile, requireMilestones: boolean): BondLevel {
+  const rawTarget = computeBondLevel(profile.bondXp);
+  if (!requireMilestones) return rawTarget;
+  const completed = profile.bondV3?.completedMilestones ?? [];
+  let level: BondLevel = profile.bondLevel;
+  while (level < rawTarget) {
+    const next = (level + 1) as BondLevel;
+    const req = getMilestoneForLevel(next);
+    if (completed.includes(req.id)) {
+      level = next;
+    } else {
+      break;
+    }
+  }
+  return level;
+}
+
 export function addBondXp(
   profile: PetProfile,
   deltaXp: number,
-): { leveledUp: boolean; newLevel: BondLevel; keepsakeTierUp: number | null } {
+  opts?: { requireMilestones?: boolean },
+): {
+  leveledUp: boolean;
+  newLevel: BondLevel;
+  keepsakeTierUp: number | null;
+  newestKeepsake: KeepsakeMeta | null;
+  pendingMilestone: BondMilestoneMeta | null;
+} {
+  if (!profile.bondV3) {
+    profile.bondV3 = createInitialBondV3State(new Date(), profile.hatched);
+  }
   const prevLevel = profile.bondLevel;
   const prevKeepsake = computeKeepsakeTier(profile.bondXp);
-  profile.bondXp = Math.max(0, profile.bondXp + Math.max(0, Math.round(deltaXp)));
-  const computed = computeBondLevel(profile.bondXp);
+  const deltaSafe = Math.max(0, Math.round(deltaXp * 10) / 10);
+  profile.bondXp = Math.max(0, Math.round((profile.bondXp + deltaSafe) * 10) / 10);
+
+  const requireMilestones = opts?.requireMilestones === true;
+  const computed = computeGatedBondLevel(profile, requireMilestones);
   const nextLevel: BondLevel = computed > prevLevel ? computed : prevLevel;
   profile.bondLevel = nextLevel;
+
+  if (!requireMilestones) {
+    for (const m of getMilestonesUpToLevel(nextLevel, profile.hatched || nextLevel > 1)) {
+      if (!profile.bondV3.completedMilestones.includes(m)) {
+        profile.bondV3.completedMilestones.push(m);
+      }
+    }
+  }
+
   syncUnlocksForLevel(profile);
   const nextKeepsake = computeKeepsakeTier(profile.bondXp);
+  let newestKeepsake: KeepsakeMeta | null = null;
+  if (nextLevel >= 5 && nextKeepsake > prevKeepsake) {
+    newestKeepsake = syncKeepsakesCount(profile.bondV3, profile.speciesId, nextKeepsake);
+  }
+
   return {
     leveledUp: nextLevel > prevLevel,
     newLevel: nextLevel,
-    keepsakeTierUp: nextKeepsake > prevKeepsake ? nextKeepsake : null,
+    keepsakeTierUp: nextLevel >= 5 && nextKeepsake > prevKeepsake ? nextKeepsake : null,
+    newestKeepsake,
+    pendingMilestone: getPendingMilestone(profile),
+  };
+}
+
+/**
+ * Records a Shared Memory Milestone ("First Moment") and immediately advances any
+ * banked Heart Stage level-up waiting on that milestone!
+ */
+export function completeBondMilestone(
+  profile: PetProfile,
+  milestoneId: BondMilestoneId,
+): {
+  completedNew: boolean;
+  leveledUp: boolean;
+  newLevel: BondLevel;
+  keepsakeTierUp: number | null;
+  newestKeepsake: KeepsakeMeta | null;
+} {
+  if (!profile.bondV3) {
+    profile.bondV3 = createInitialBondV3State(new Date(), profile.hatched);
+  }
+  const completedNew = !profile.bondV3.completedMilestones.includes(milestoneId);
+  if (completedNew) {
+    profile.bondV3.completedMilestones.push(milestoneId);
+  }
+  const prevLevel = profile.bondLevel;
+  const prevKeepsakeCount = profile.bondV3.keepsakes.length;
+  const computed = computeGatedBondLevel(profile, true);
+  const nextLevel: BondLevel = computed > prevLevel ? computed : prevLevel;
+  profile.bondLevel = nextLevel;
+  syncUnlocksForLevel(profile);
+
+  let keepsakeTierUp: number | null = null;
+  let newestKeepsake: KeepsakeMeta | null = null;
+  if (nextLevel >= 5) {
+    const tier = computeKeepsakeTier(profile.bondXp);
+    if (tier > prevKeepsakeCount) {
+      newestKeepsake = syncKeepsakesCount(profile.bondV3, profile.speciesId, tier);
+      keepsakeTierUp = tier;
+    }
+  }
+
+  return {
+    completedNew,
+    leveledUp: nextLevel > prevLevel,
+    newLevel: nextLevel,
+    keepsakeTierUp,
+    newestKeepsake,
   };
 }
 
@@ -499,6 +640,59 @@ export function getThoughtBubbleForMood(
   }
 }
 
+export function getThoughtBubbleForDesire(category: BondV3Category, speciesId: SpeciesId): ThoughtBubbleKind {
+  switch (category) {
+    case 'feed':
+      if (speciesId === 'ptero_mini') return 'food_fish';
+      if (speciesId === 'trike_baby') return 'food_fern';
+      return 'food_berry';
+    case 'pet':
+      return 'pet_heart';
+    case 'groom':
+      return 'groom_brush';
+    case 'fetch':
+      return 'play_ball';
+    case 'bubbles':
+      return 'play_bubbles';
+    case 'fireflies':
+      return 'curious_sparkle';
+    case 'aerial_melon':
+      if (speciesId === 'trike_baby') return 'play_melon';
+      return 'curious_sparkle';
+    case 'hide_seek':
+      return 'curious_sparkle';
+    case 'trick':
+    case 'wearable':
+      return 'trick_star';
+    case 'rest':
+      return 'sleep_moon';
+    case 'playdate':
+      return 'buddy_party';
+    default:
+      return 'curious_sparkle';
+  }
+}
+
+export function getThoughtBubbleForMilestone(
+  milestoneId: BondMilestoneId,
+  speciesId: SpeciesId,
+): ThoughtBubbleKind {
+  switch (milestoneId) {
+    case 'first_play_or_feed':
+      return getThoughtBubbleForDesire('feed', speciesId);
+    case 'first_trust_touch':
+      return speciesId === 'rex_baby' ? 'pet_heart' : 'groom_brush';
+    case 'first_signature_triumph':
+      if (speciesId === 'trike_baby') return 'play_melon';
+      return 'trick_star';
+    case 'first_cozy_huddle':
+      return 'sleep_moon';
+    case 'first_hello':
+    default:
+      return 'curious_sparkle';
+  }
+}
+
 export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: string): boolean {
   switch (kind) {
     case 'food_berry':
@@ -512,17 +706,30 @@ export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: 
         category === 'fetch' ||
         category === 'bubbles' ||
         category === 'firefly' ||
+        category === 'fireflies' ||
         category === 'trick' ||
         category === 'flight' ||
         category === 'spar' ||
-        category === 'bowling'
+        category === 'bowling' ||
+        category === 'aerial_melon'
       );
     case 'pet_heart':
-      return category === 'pet';
+      return category === 'pet' || category === 'groom';
+    case 'groom_brush':
+      return category === 'groom' || category === 'pet';
+    case 'trick_star':
+      return category === 'trick' || category === 'wearable';
     case 'sleep_moon':
       return category === 'rest' || category === 'pet';
     case 'curious_sparkle':
-      return category === 'explore' || category === 'falconry' || category === 'firefly';
+      return (
+        category === 'explore' ||
+        category === 'falconry' ||
+        category === 'firefly' ||
+        category === 'fireflies' ||
+        category === 'aerial_melon' ||
+        category === 'hide_seek'
+      );
     case 'buddy_hi':
     case 'buddy_spar':
     case 'buddy_party':

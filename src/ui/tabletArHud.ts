@@ -37,6 +37,7 @@ export interface TabletArHudCallbacks {
   onClearSavedRoom: () => void;
   onResetEgg: () => void;
   onExitAr: () => void;
+  onOpenStampCard: () => void;
 }
 
 interface ToolDef {
@@ -122,7 +123,7 @@ export class TabletArHud {
   private readonly partyBtn: HTMLButtonElement;
   private readonly picnicBtn: HTMLButtonElement;
   private readonly gatherBtn: HTMLButtonElement;
-  private readonly bondBadge: HTMLSpanElement;
+  private readonly bondBadge: HTMLButtonElement;
   private readonly bondBadgeLabel: HTMLSpanElement;
   private readonly bondBarFill: HTMLDivElement;
   private readonly bondToast: HTMLDivElement;
@@ -199,10 +200,10 @@ export class TabletArHud {
               <span class="tab-label">All</span>
             </button>
           </div>
-          <span class="tab-bond-badge" id="tab-bond-badge">
-            <span class="tab-bond-label" id="tab-bond-label">★ Lv 1</span>
+          <button type="button" class="tab-bond-badge" id="tab-bond-badge" aria-label="Open Dino Stamp Card">
+            <span class="tab-bond-label" id="tab-bond-label">💛 Lv 1</span>
             <span class="tab-bond-bar"><span class="tab-bond-bar-fill" id="tab-bond-bar-fill"></span></span>
-          </span>
+          </button>
         </div>
         <div class="tab-hint-pill" id="tab-hint-pill">🎯 Point at floor &amp; tap to place egg!</div>
         <div class="tab-top-right">
@@ -320,10 +321,13 @@ export class TabletArHud {
     this.scanBtn = this.hudRoot.querySelector('#tab-act-scan') as HTMLButtonElement;
     this.clearRoomBtn = this.hudRoot.querySelector('#tab-act-clear-room') as HTMLButtonElement;
     this.resetBtn = this.hudRoot.querySelector('#tab-act-reset') as HTMLButtonElement;
-    this.bondBadge = this.hudRoot.querySelector('#tab-bond-badge') as HTMLSpanElement;
+    this.bondBadge = this.hudRoot.querySelector('#tab-bond-badge') as HTMLButtonElement;
     this.bondBadgeLabel = this.hudRoot.querySelector('#tab-bond-label') as HTMLSpanElement;
     this.bondBarFill = this.hudRoot.querySelector('#tab-bond-bar-fill') as HTMLDivElement;
     this.bondToast = this.hudRoot.querySelector('#tab-bond-toast') as HTMLDivElement;
+    this.bondBadge.addEventListener('click', () => {
+      callbacks.onOpenStampCard();
+    });
 
     // Prevent ANY touch on HUD bars/buttons from leaking into WebXR select or touchStage!
     for (const el of this.hudRoot.querySelectorAll<HTMLElement>(
@@ -721,16 +725,21 @@ export class TabletArHud {
   public syncProfileUnlocks(profile: PetProfile): void {
     const progress = getBondProgress(profile);
     const pct = Math.round(progress.progress01 * 100);
-    const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
+    const stampsCount = profile.bondV3?.stampsToday?.length ?? 0;
+    const hasPendingMs = Boolean(progress.pendingMilestone);
+    const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${stampsCount}:${hasPendingMs}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
     if (this.lastUnlocksKey === key) return;
     this.lastUnlocksKey = key;
     this.bondBadgeLabel.textContent = !profile.hatched
       ? '🥚 Egg'
-      : progress.keepsakeTier > 0
-        ? `★ Lv 5 • ✦${progress.keepsakeTier}`
-        : `★ Lv ${profile.bondLevel}`;
+      : hasPendingMs
+        ? `✨ Lv ${profile.bondLevel} • ${progress.pendingMilestone!.emoji}`
+        : progress.keepsakeTier > 0
+          ? `💛 Lv 5 • ✦${progress.keepsakeTier}`
+          : `💛 Lv ${profile.bondLevel} • ★${stampsCount}/5`;
     this.bondBarFill.style.width = `${profile.hatched ? pct : 0}%`;
     this.bondBadge.classList.toggle('is-max', profile.hatched && progress.isMaxLevel);
+    this.bondBadge.classList.toggle('milestone-ready', profile.hatched && hasPendingMs);
 
     for (const meta of TRICK_CATALOG) {
       const btn = this.trickButtons.get(meta.id);

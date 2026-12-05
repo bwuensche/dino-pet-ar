@@ -2880,3 +2880,388 @@ canvas {
     font-size: 12px;
   }
 }
+
+/* ============================================================================
+ * Bonding System v3 — Picture-Book Stamp Card & Interactive Bond Badges
+ * ============================================================================ */
+
+.desktop-bond-row {
+  cursor: pointer;
+}
+
+.tab-bond-badge {
+  cursor: pointer;
+  font: inherit;
+  min-height: 40px;
+}
+
+.tab-bond-badge.milestone-ready {
+  border-color: rgba(255, 216, 77, 0.95);
+  box-shadow: 0 0 14px rgba(255, 216, 77, 0.55);
+  animation: stamp-invite-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes stamp-invite-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.stamp-card-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  pointer-events: auto;
+}
+
+.stamp-card-modal.hidden {
+  display: none;
+}
+
+.stamp-card-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 22, 26, 0.58);
+  backdrop-filter: blur(6px);
+}
+
+.stamp-card-panel {
+  position: relative;
+  z-index: 1;
+  width: min(460px, 100%);
+  max-height: min(86dvh, 660px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 224, 130, 0.35) transparent;
+  border-radius: 26px;
+  background: linear-gradient(165deg, rgba(22, 46, 52, 0.96), rgba(14, 30, 36, 0.98));
+  border: 2px solid rgba(255, 224, 130, 0.45);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
+  color: #f4fbf9;
+  padding: 16px 18px 20px;
+}
+
+.stamp-card-panel::-webkit-scrollbar {
+  width: 6px;
+}
+
+.stamp-card-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.stamp-card-panel::-webkit-scrollbar-thumb {
+  background: rgba(255, 224, 130, 0.32);
+  border-radius: 999px;
+}
+
+.stamp-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.stamp-card-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.stamp-card-species-emoji {
+  font-size: 24px;
+}
+
+.stamp-card-quirk-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(98, 217, 203, 0.2);
+  border: 1px solid rgba(98, 217, 203, 0.5);
+  color: #b7fff5;
+}
+
+.stamp-card-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stamp-card-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 17px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stamp-card-icon-btn.active {
+  background: rgba(255, 216, 77, 0.28);
+  border-color: rgba(255, 216, 77, 0.8);
+}
+
+.stamp-stage-hero {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 18px;
+  padding: 12px 14px;
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.stamp-hearts-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.stamp-heart-gem {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  opacity: 0.45;
+}
+
+.stamp-heart-gem.lit {
+  opacity: 1;
+  background: radial-gradient(circle, rgba(255, 216, 77, 0.35), rgba(255, 168, 40, 0.14));
+  border-color: rgba(255, 216, 77, 0.85);
+  box-shadow: 0 0 12px rgba(255, 200, 64, 0.4);
+}
+
+.stamp-heart-gem.inviting {
+  opacity: 1;
+  border-color: #62d9cb;
+  animation: stamp-invite-pulse 1.5s ease-in-out infinite;
+}
+
+.stamp-stage-subtitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffe89e;
+  margin-bottom: 8px;
+}
+
+.stamp-progress-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.stamp-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #45c7b8, #ffd84d);
+  transition: width 0.35s ease;
+}
+
+.stamp-milestone-invite {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 216, 77, 0.24), rgba(98, 217, 203, 0.18));
+  border: 1.5px solid rgba(255, 216, 77, 0.72);
+  margin-bottom: 12px;
+}
+
+.stamp-milestone-invite-icon {
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.stamp-milestone-invite-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffe89e;
+}
+
+.stamp-milestone-invite-hint {
+  font-size: 12.5px;
+  color: #f4fbf9;
+}
+
+.stamp-reunion-banner {
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(98, 217, 203, 0.2);
+  border: 1px solid rgba(98, 217, 203, 0.55);
+  color: #c8fff7;
+  margin-bottom: 12px;
+}
+
+.stamp-section {
+  margin-bottom: 12px;
+}
+
+.stamp-section-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #bfe8e2;
+  margin-bottom: 8px;
+}
+
+.stamp-medallion-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.stamp-medallion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 9px 4px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  opacity: 0.55;
+}
+
+.stamp-medallion.reunion-ready {
+  opacity: 0.85;
+  border-color: rgba(98, 217, 203, 0.6);
+}
+
+.stamp-medallion.earned {
+  opacity: 1;
+  background: linear-gradient(145deg, rgba(255, 216, 77, 0.3), rgba(245, 158, 11, 0.18));
+  border-color: rgba(255, 216, 77, 0.9);
+  box-shadow: 0 4px 12px rgba(255, 200, 64, 0.25);
+}
+
+.stamp-medallion-emoji {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.stamp-medallion-dot {
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe37d;
+}
+
+.stamp-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 7px;
+}
+
+.stamp-sticker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11.5px;
+  color: rgba(244, 251, 249, 0.65);
+}
+
+.stamp-sticker.done {
+  background: rgba(98, 217, 203, 0.16);
+  border-color: rgba(98, 217, 203, 0.55);
+  color: #f4fbf9;
+  font-weight: 700;
+}
+
+.stamp-sticker.pending {
+  background: rgba(255, 216, 77, 0.18);
+  border-color: rgba(255, 216, 77, 0.75);
+  color: #fff3c4;
+  font-weight: 700;
+}
+
+.stamp-sticker-emoji {
+  font-size: 18px;
+}
+
+.stamp-keepsake-row,
+.stamp-herd-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stamp-keepsake-pill,
+.stamp-herd-chip {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 216, 77, 0.15);
+  border: 1px solid rgba(255, 216, 77, 0.45);
+  color: #fff2b2;
+}
+
+.stamp-herd-chip {
+  background: rgba(255, 122, 162, 0.16);
+  border-color: rgba(255, 122, 162, 0.45);
+  color: #ffd5e3;
+}
+
+.stamp-adult-stats {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11.5px;
+  color: #c9dedb;
+}
+
+.stamp-adult-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 6px;
+}
+
+.stamp-adult-charges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.stamp-stat-chip {
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #b5d8d3;
+}

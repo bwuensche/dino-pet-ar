@@ -1194,4 +1194,85 @@ export class AudioEngine {
       osc.stop(t + (i === 2 ? 0.26 : 0.12));
     });
   }
+
+  /** Warm, soft contented hum chime for Happy Satiation (never a negative buzz!). */
+  public playContentedHum(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [392.0, 493.88]; // Gentle G4 -> B4 cozy hum
+    notes.forEach((hz, i) => {
+      const t = now + i * 0.11;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      osc.frequency.exponentialRampToValueAtTime(hz * 1.02, t + 0.16);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.065, t + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(g).connect(this.ctx!.destination);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
+
+  /** Warm ascending marimba/kalimba chord celebrating a Daily Golden Heart Stamp! */
+  public playGoldenStampChime(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((hz, i) => {
+      const t = now + i * 0.068;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g).connect(this.ctx!.destination);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
+  /** Joyous homecoming sparkle flourish when returning with a Welcome-Back Reunion Spark! */
+  public playReunionSparkFanfare(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((hz, i) => {
+      const t = now + i * 0.075;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = i >= 3 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.1, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+      osc.connect(g).connect(this.ctx!.destination);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
+  }
+
+  /** Slower, blissful chewing rhythm on Treat #3 right before the dino's tummy is cozily full! */
+  public playSlowChew(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const t = now + i * 0.24;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(240 * this.voicePitch, t);
+      osc.frequency.exponentialRampToValueAtTime(160 * this.voicePitch, t + 0.14);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    }
+  }
 }

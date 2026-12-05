@@ -1062,36 +1062,37 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(seenOutfits.size).toBeGreaterThanOrEqual(9); // 4 singles + 4 combos + clear
   });
 
-  it('awards Mood-Match (1.5x) and Variety Spark (+35%) bonuses while gently tapering rapid same-category spam', () => {
-    const { brain } = makeHatchedIdleBrain();
-    // Force dominant mood to playful so tricks get Mood-Match 1.5x
-    brain.moods.playfulness = 0.95;
-    brain.moods.curiosity = 0.2;
-    brain.moods.affection = 0.2;
-    brain.moods.hunger = 0.2;
-    brain.moods.sleepiness = 0.1;
+  it('awards Bonding v3 Golden Heart Stamps, defeats rapid trick/pet spam with zero-floor satiation & bout gating', () => {
+    const { brain, area } = makeHatchedIdleBrain();
 
-    // 1st trick: base 12 * 1.0 (fresh) * 1.5 (Mood Match) = 18 XP
+    // 1st trick earns EXPRESS Daily Golden Stamp (+25) + fresh Action BP (+17.5) = +42.5 BP!
     expect(brain.performTrick('curious_tilt')).toBe(true);
     const ev1 = brain.drainEvents().find((e) => e.type === 'bond_xp_gained');
-    expect(ev1?.type === 'bond_xp_gained' && ev1.moodMatch).toBe(true);
+    expect(ev1?.type === 'bond_xp_gained' && ev1.earnedStamp).toBe(true);
     const firstXp = ev1?.type === 'bond_xp_gained' ? ev1.amount : 0;
-    expect(firstXp).toBe(18);
+    expect(firstXp).toBe(42.5);
 
-    // Rapid repeated trick spam tapers gently (never 0!)
+    // Immediate rapid trick spam within the 8s bout cooldown is silently ignored (0 BP!)
+    expect(brain.performTrick('curious_tilt')).toBe(true);
+    expect(brain.drainEvents().some((e) => e.type === 'bond_xp_gained')).toBe(false);
+
+    // After cooldown elapses, repeated tricks taper cleanly (2nd -> +8.4, 3rd -> +1.7, 4th -> Happy Satiated 0 BP!)
+    for (let s = 0; s < 200; s++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
     expect(brain.performTrick('curious_tilt')).toBe(true);
     const ev2 = brain.drainEvents().find((e) => e.type === 'bond_xp_gained');
     const secondXp = ev2?.type === 'bond_xp_gained' ? ev2.amount : 0;
     expect(secondXp).toBeGreaterThan(0);
     expect(secondXp).toBeLessThan(firstXp);
 
-    // Switching category to petting triggers Variety Spark (+35%) + Mood Match (1.5x)!
-    brain.moods.playfulness = 0.3;
-    brain.moods.affection = 0.98;
+    // Brief 0.05s petting tick gives purr feedback immediately without awarding instant tick-spam XP;
+    // completing a genuine >= 1.65s petting bout awards the CARE_TOUCH Golden Stamp + Action BP!
     brain.applyPetting('head', 0.05);
+    expect(brain.drainEvents().some((e) => e.type === 'bond_xp_gained')).toBe(false);
+    for (let i = 0; i < 36; i++) brain.applyPetting('head', 0.05, 0.01);
     const evPet = brain.drainEvents().find((e) => e.type === 'bond_xp_gained');
-    expect(evPet?.type === 'bond_xp_gained' && evPet.varietyBonus).toBe(true);
-    expect(evPet?.type === 'bond_xp_gained' && evPet.moodMatch).toBe(true);
+    expect(evPet?.type === 'bond_xp_gained' && evPet.earnedStamp).toBe(true);
+    expect(evPet?.type === 'bond_xp_gained' && evPet.pillar).toBe('CARE_TOUCH');
   });
 
   it('supports Bond Lv 4 Interactive High-Five, Bond Lv 5 Spin->Rawr combo, Keepsake tiers, and Daily Visit bonus', () => {
@@ -1186,6 +1187,10 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     }
     expect(sawPawScrape).toBe(true);
     expect(sawBoopHit).toBe(true);
+
+    // Let the 12s aerial_melon bout cooldown pass naturally before starting Melon Bowling!
+    for (let i = 0; i < 260; i++) brain.update(0.05, area, { x: 0, z: 1.4 });
+    brain.drainEvents();
 
     // 2. Prehistoric Melon Bowling: lines up behind melon, nudges toward blocks & celebrates Strike!
     brain.setMelonStimulus({

@@ -84,6 +84,7 @@ export interface OverlayCallbacks {
   onToggleWearable: (wearableId: WearableId) => void;
   onToggleMute: () => boolean;
   onShowMenu: () => void;
+  onOpenStampCard: () => void;
   onTriggerNativeInstall: () => Promise<NativeInstallOutcome>;
 }
 
@@ -524,9 +525,9 @@ export class EntryOverlay {
       <div class="hud-bottom-row">
         <div class="hud-pill">
           <strong id="dino-state-readout">Egg Ready</strong>
-          <div class="desktop-bond-row hidden" id="desktop-bond-row">
+          <div class="desktop-bond-row hidden" id="desktop-bond-row" role="button" tabindex="0" title="Click to open Stamp Card">
             <div class="desktop-bond-bar"><div class="desktop-bond-fill" id="desktop-bond-fill"></div></div>
-            <span class="desktop-bond-text" id="desktop-bond-text">0 / 140 XP</span>
+            <span class="desktop-bond-text" id="desktop-bond-text">0 / 160 BP</span>
           </div>
           <span class="hud-sub" id="tool-tip">Drag gently over dino head/belly to pet &amp; tickle • Click floor to call • Right-drag to orbit</span>
         </div>
@@ -546,6 +547,7 @@ export class EntryOverlay {
           <button class="hud-btn hud-btn-flight hidden" id="hud-picnic">🧺 Picnic (K)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-gather">📸 Gather Pose (J)</button>
           <button class="hud-btn hud-btn-photo hidden" id="hud-snap-photo">📷 Save Photo</button>
+          <button class="hud-btn" id="hud-stamp-card">📖 Stamps</button>
           <button class="hud-btn" id="hud-couch">Hop Couch</button>
           <button class="hud-btn" id="hud-table-hide">🙈 Hide Table (X)</button>
           <button class="hud-btn" id="hud-hop">Hop</button>
@@ -564,6 +566,13 @@ export class EntryOverlay {
     this.bondBarWrap = this.desktopHud.querySelector('#desktop-bond-row') as HTMLDivElement;
     this.bondBarFill = this.desktopHud.querySelector('#desktop-bond-fill') as HTMLDivElement;
     this.bondBarText = this.desktopHud.querySelector('#desktop-bond-text') as HTMLSpanElement;
+    this.bondBarWrap.addEventListener('click', () => {
+      callbacks.onOpenStampCard();
+    });
+    const stampCardBtn = this.desktopHud.querySelector<HTMLButtonElement>('#hud-stamp-card');
+    stampCardBtn?.addEventListener('click', () => {
+      callbacks.onOpenStampCard();
+    });
 
     this.bondToast = document.createElement('div');
     this.bondToast.className = 'bond-toast hidden';
@@ -1582,13 +1591,16 @@ export class EntryOverlay {
 
     if (profile.hatched) {
       const p = getBondProgress(profile);
+      const stampsCount = profile.bondV3?.stampsToday?.length ?? 0;
       this.bondBarFill.style.width = `${Math.round(p.progress01 * 100)}%`;
       this.bondBarFill.classList.toggle('is-max', p.isMaxLevel);
-      this.bondBarText.textContent = p.isMaxLevel
-        ? p.keepsakeTier > 0
-          ? `Lv 5 ${p.title} • Keepsake ✦${p.keepsakeTier} (${p.xpInLevel}/${p.xpForNextLevel} XP)`
-          : `Lv 5 ${p.title} • Next Keepsake (${p.xpInLevel}/${p.xpForNextLevel} XP)`
-        : `Lv ${p.level} ${p.title} • ${p.xp} / ${p.nextLevelThreshold} XP`;
+      this.bondBarText.textContent = p.pendingMilestone
+        ? `Lv ${p.level} • ✨ ${p.pendingMilestone.emoji} ${p.pendingMilestone.label}! (★${stampsCount}/5)`
+        : p.isMaxLevel
+          ? p.keepsakeTier > 0
+            ? `Lv 5 ${p.title} • ✦${p.keepsakeTier} • ★${stampsCount}/5`
+            : `Lv 5 ${p.title} • ★${stampsCount}/5 (${p.xpInLevel}/${p.xpForNextLevel})`
+          : `Lv ${p.level} ${p.title} • ★${stampsCount}/5 • ${p.xp}/${p.nextLevelThreshold} BP`;
     }
 
     for (const meta of TRICK_CATALOG) {

@@ -126,6 +126,74 @@ export class ParticlePool {
     this.burstHeartPalette(origin, count, [0xffd84d, 0xffbe3b, 0xfff0a6, 0x62d9cb]);
   }
 
+  /**
+   * Diegetic "Happy & Content" musical-note shimmer puffs (pastel lavender-blue,
+   * visually unmistakable from rosy-gold Bond Hearts — zero punishment!).
+   */
+  public burstMusicalNotes(origin: THREE.Vector3, count = 5): void {
+    const palette = [0xc4b5fd, 0x93c5fd, 0xe0e7ff, 0xd8b4fe];
+    for (let i = 0; i < count; i++) {
+      const { index, slot } = this.allocSlot();
+      const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.5;
+      slot.active = true;
+      slot.style = 'zzz';
+      slot.age = -i * 0.08;
+      slot.life = 1.05 + Math.random() * 0.35;
+      slot.px = origin.x + Math.cos(angle) * 0.07;
+      slot.py = origin.y + 0.04;
+      slot.pz = origin.z + Math.sin(angle) * 0.07;
+      slot.vx = Math.cos(angle) * 0.09;
+      slot.vy = 0.24 + Math.random() * 0.14;
+      slot.vz = Math.sin(angle) * 0.09;
+      slot.gravity = -0.06;
+      slot.size = 0.55 + Math.random() * 0.25;
+      slot.color.setHex(palette[i % palette.length]);
+      this.puffMesh.setColorAt(index, slot.color);
+    }
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * Launches rosy-gold Heart Sparks along a physical 3D parabolic arc from the dinosaur
+   * straight into the Cozy Floor Nest's Golden Stamp Medallion / Heart Stones!
+   */
+  public launchHeartSparkArc(
+    origin: { x: number; y: number; z: number },
+    target: { x: number; y: number; z: number },
+    count = 7,
+  ): void {
+    const palette = [0xffd84d, 0xff7aa2, 0xfff2a6, 0xffbe3b];
+    const gravity = 2.6;
+    for (let i = 0; i < count; i++) {
+      const { index, slot } = this.allocSlot();
+      const flightTime = 0.62 + i * 0.065;
+      const dx = target.x - origin.x;
+      const dy = target.y + 0.08 - origin.y;
+      const dz = target.z - origin.z;
+      slot.active = true;
+      slot.style = i % 2 === 0 ? 'sparkle' : 'heart';
+      slot.age = -i * 0.045;
+      slot.life = flightTime;
+      slot.px = origin.x + (Math.random() - 0.5) * 0.06;
+      slot.py = origin.y + 0.05;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.06;
+      // Exact ballistic arc arriving cleanly at `target` in `flightTime` seconds!
+      slot.vx = dx / flightTime + (Math.random() - 0.5) * 0.08;
+      slot.vz = dz / flightTime + (Math.random() - 0.5) * 0.08;
+      slot.vy = dy / flightTime + 0.5 * gravity * flightTime;
+      slot.gravity = gravity;
+      slot.size = 0.72 + Math.random() * 0.35;
+      slot.color.setHex(palette[i % palette.length]);
+      if (slot.style === 'sparkle') {
+        this.sparkleMesh.setColorAt(index, slot.color);
+      } else {
+        this.puffMesh.setColorAt(index, slot.color);
+      }
+    }
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
   private burstHeartPalette(origin: THREE.Vector3, count: number, palette: number[]): void {
     for (let i = 0; i < count; i++) {
       const { index, slot } = this.allocSlot();

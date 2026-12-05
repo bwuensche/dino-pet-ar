@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../core/bondingV3.ts';
 
 /**
  * Renders the Speckled Prehistoric Egg & Cozy Floor Nest (public/assets/models/egg_and_nest.glb).
@@ -23,9 +24,16 @@ export class EggNestActor {
   private topPopProgress = 0;
   private poppingTop = false;
 
-  // Diegetic Bond Progress Arc + Evolving Cozy Nest Decor (Lv 2..5 + Keepsakes)
+  // Diegetic Bond Progress Arc + Evolving Cozy Nest Decor (Lv 2..5 + Keepsakes + v3 Heart Stones & Daily Stamps)
   private readonly bondArcGroup = new THREE.Group();
   private readonly bondArcBeads: THREE.Mesh[] = [];
+  private readonly heartStonesGroup = new THREE.Group();
+  private readonly heartStoneMats: THREE.MeshStandardMaterial[] = [];
+  private readonly stampArchGroup = new THREE.Group();
+  private readonly stampDisks: THREE.Mesh[] = [];
+  private readonly stampMaterials: THREE.MeshStandardMaterial[] = [];
+  private readonly stampLitStates: boolean[] = [false, false, false, false, false];
+  private readonly stampPulseTimers: number[] = [0, 0, 0, 0, 0];
   private readonly lv2FernGroup = new THREE.Group();
   private readonly lv3PebbleGroup = new THREE.Group();
   private readonly lv4FlowerGroup = new THREE.Group();
@@ -33,6 +41,7 @@ export class EggNestActor {
   private readonly keepsakeOrbsGroup = new THREE.Group();
   private readonly keepsakeOrbs: THREE.Mesh[] = [];
   private activeKeepsakeCount = 0;
+  private hasReunionGlow = false;
   private lastBondVisualKey = '';
 
   constructor(scene: THREE.Scene) {
@@ -169,16 +178,100 @@ export class EggNestActor {
       this.keepsakeOrbs.push(orb);
     }
     this.root.add(this.keepsakeOrbsGroup);
+
+    // 7. Bonding v3: 5 Sculpted Amber Heart Stones around the front Nest rim (permanently lit for Lv 1..5!)
+    const stoneGeo = new THREE.OctahedronGeometry(0.017, 1);
+    for (let i = 0; i < 5; i++) {
+      const ang = -Math.PI * 0.34 + (i / 4) * Math.PI * 0.68 + Math.PI * 0.5;
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x5c6866,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        roughness: 0.45,
+        metalness: 0.12,
+      });
+      const stone = new THREE.Mesh(stoneGeo, mat);
+      stone.position.set(Math.cos(ang) * 0.275, 0.018, Math.sin(ang) * 0.275);
+      stone.scale.set(1.1, 0.72, 0.95);
+      stone.rotation.y = -ang;
+      this.heartStonesGroup.add(stone);
+      this.heartStoneMats.push(mat);
+    }
+    this.heartStonesGroup.visible = false;
+    this.root.add(this.heartStonesGroup);
+
+    // 8. Bonding v3: 5 Pictorial Daily Golden Stamp Medallions arching softly behind the Cozy Floor Nest!
+    const diskGeo = new THREE.CylinderGeometry(0.023, 0.025, 0.008, 16);
+    for (let i = 0; i < ALL_BOND_PILLARS.length; i++) {
+      const pillar = ALL_BOND_PILLARS[i];
+      const tex = this.createStampIconTexture(BOND_PILLAR_META[pillar].emoji);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x9aa8a4,
+        map: tex,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        roughness: 0.55,
+        metalness: 0.2,
+      });
+      const disk = new THREE.Mesh(diskGeo, mat);
+      // Gentle arch behind the nest (-Z side) angled softly upward so Quest 3 standing users read them effortlessly!
+      const t = (i - 2) / 2; // -1..+1
+      const ang = -Math.PI * 0.5 + t * 0.76;
+      disk.position.set(Math.cos(ang) * 0.285, 0.038 + (1 - t * t) * 0.028, Math.sin(ang) * 0.285);
+      disk.rotation.x = 0.65;
+      disk.rotation.y = -t * 0.25;
+      this.stampArchGroup.add(disk);
+      this.stampDisks.push(disk);
+      this.stampMaterials.push(mat);
+    }
+    this.stampArchGroup.visible = false;
+    this.root.add(this.stampArchGroup);
   }
 
-  public setBondVisuals(hatched: boolean, bondLevel: number, progress01: number, keepsakeTier = 0): void {
+  private createStampIconTexture(emoji: string): THREE.CanvasTexture | null {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#f8f5ec';
+    ctx.beginPath();
+    ctx.arc(48, 48, 46, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#d4b46a';
+    ctx.stroke();
+    ctx.font = '46px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(emoji, 48, 52);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  public setBondVisuals(
+    hatched: boolean,
+    bondLevel: number,
+    progress01: number,
+    keepsakeTier = 0,
+    stampsToday: readonly BondPillar[] = [],
+    hasReunionSpark = false,
+  ): void {
     const filledCount = Math.round(Math.max(0, Math.min(1, progress01)) * this.bondArcBeads.length);
     const clampedKeepsakes = Math.max(0, Math.min(this.keepsakeOrbs.length, keepsakeTier));
-    const key = `${hatched}:${bondLevel}:${filledCount}:${clampedKeepsakes}`;
+    const stampKey = ALL_BOND_PILLARS.map((p) => (stampsToday.includes(p) ? '1' : '0')).join('');
+    const key = `${hatched}:${bondLevel}:${filledCount}:${clampedKeepsakes}:${stampKey}:${hasReunionSpark}`;
     if (this.lastBondVisualKey === key) return;
     this.lastBondVisualKey = key;
 
     this.bondArcGroup.visible = hatched;
+    this.heartStonesGroup.visible = hatched;
+    this.stampArchGroup.visible = hatched;
+    this.hasReunionGlow = hatched && hasReunionSpark;
+
     const isMax = bondLevel >= 5;
     const activeColor = isMax ? 0xffd84d : 0x62d9cb;
     const dimColor = isMax ? 0x8a6d28 : 0x3b5c58;
@@ -187,6 +280,29 @@ export class EggNestActor {
       const lit = i < filledCount || (isMax && filledCount === 0 && i % 2 === 0);
       mat.color.setHex(lit ? activeColor : dimColor);
       mat.opacity = lit ? 0.88 : 0.2;
+    }
+
+    // 5 Sculpted Amber Heart Stones light up permanently for Bond Levels 1..5!
+    for (let i = 0; i < this.heartStoneMats.length; i++) {
+      const mat = this.heartStoneMats[i];
+      const lit = hatched && i < bondLevel;
+      mat.color.setHex(lit ? 0xffbe3b : 0x5c6866);
+      mat.emissive.setHex(lit ? 0xe07b10 : 0x000000);
+      mat.emissiveIntensity = lit ? 0.65 : 0;
+    }
+
+    // 5 Daily Golden Stamp Medallions flip to gleaming gold as each daily Care Pillar is celebrated!
+    for (let i = 0; i < ALL_BOND_PILLARS.length; i++) {
+      const pillar = ALL_BOND_PILLARS[i];
+      const lit = hatched && stampsToday.includes(pillar);
+      if (lit && !this.stampLitStates[i]) {
+        this.stampPulseTimers[i] = 0.65;
+      }
+      this.stampLitStates[i] = lit;
+      const mat = this.stampMaterials[i];
+      mat.color.setHex(lit ? 0xffe484 : hasReunionSpark ? 0xd8f3ec : 0x8d9996);
+      mat.emissive.setHex(lit ? 0xd99216 : hasReunionSpark ? 0x2ca89a : 0x000000);
+      mat.emissiveIntensity = lit ? 0.55 : hasReunionSpark ? 0.22 : 0;
     }
 
     this.lv2FernGroup.visible = hatched && bondLevel >= 2;
@@ -342,6 +458,22 @@ export class EggNestActor {
           0.09 + Math.sin(this.idleClock * 2.4 + i * 1.7) * 0.032,
           Math.sin(ang) * r,
         );
+      }
+    }
+
+    // Gentle celebratory bounce on newly earned Daily Golden Stamp Medallions & Reunion Spark shimmer!
+    if (this.stampArchGroup.visible) {
+      for (let i = 0; i < this.stampDisks.length; i++) {
+        const disk = this.stampDisks[i];
+        let s = 1.0;
+        if (this.stampPulseTimers[i] > 0) {
+          this.stampPulseTimers[i] = Math.max(0, this.stampPulseTimers[i] - dt);
+          const u = this.stampPulseTimers[i] / 0.65;
+          s = 1.0 + Math.sin(u * Math.PI) * 0.42;
+        } else if (this.hasReunionGlow && !this.stampLitStates[i]) {
+          s = 1.0 + Math.sin(this.idleClock * 3.4 + i * 0.7) * 0.07;
+        }
+        disk.scale.setScalar(s);
       }
     }
   }

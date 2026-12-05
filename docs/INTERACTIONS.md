@@ -36,28 +36,30 @@ Your dino shifts naturally among **5 moods** (`curious`, `playful`, `hungry`, `s
 
 ---
 
-## 3. Bond Progression (Levels 1–5), Keepsakes, Tricks & Wearables
+## 3. Bonding System v3 ("Heart Moments & Cozy Rhythm"), Keepsakes, Tricks & Wearables
 
-Positive interactions award **Bond XP** independently per species (`addBondXp()`), designed for **cozy multi-session progression** with a fast, rewarding **Level 2 early milestone** (`140 XP`, ~1.5–2.5 min) and gradual growth through **Level 5** (`2,400 XP`). Crossing a threshold triggers a smooth elastic scale growth animation, a 3D floating preview of the newly unlocked wearable above your dino, a celebratory sparkle burst, fanfare (`playLevelUpFanfare`), evolving **Cozy Floor Nest** decor, and automatic unlocks!
+Positive interactions build your bond independently per species through **Bonding System v3** ([`src/core/bondingV3.ts`](../src/core/bondingV3.ts) + [`src/core/petState.ts`](../src/core/petState.ts)), designed for **meaningful multi-session companionship** that stops button-mashing and A/B ping-pong exploits while staying **100% zero-guilt and joyful** for kids and adults!
 
-### Dynamic Cozy XP Modifiers
-- **Mood-Match ("Attentive Care" `1.5×`):** Responding to your dino's current dominant mood (`hungry` → Feed, `playful` → Fetch/Firefly/Hoops/Tricks, `affectionate` → Pet/Groom, `curious` → Roost/Wall/Couch/Amber, `sleepy` → Gentle pet or Well-Rested nap wake-up) awards **1.5× XP** with golden hearts and a sparkle chime!
-- **Variety Spark (`+35%`):** Switching to a fresh activity category awards a `+35%` Variety Spark bonus.
-- **Gentle Repeat Taper (Anti-Spam, Never `0`):** Repeating the exact same activity category within `14 s` tapers softly (`100% → 65% → 40% → 25%`) so spamming one button can't bypass progression, while mixing activities stays super rewarding.
-- **T-Rex Parity Streaks:** Consecutive Fetch returns (`16 → 20 → 24 XP`) and Firefly pounces (`10 → 14 → 18 → 22 XP`) build combo streaks alongside Pterodactyl Sky Hoops.
-- **Non-Punishing Daily Cozy Visits (`+20 XP`):** Returning on a new calendar day increments your `visitDays` counter (never resets on missed days!) and awards a `+20 XP` welcome gift.
-- **Lossless Migration:** Existing saves are never downgraded — `loadPetRoster()` preserves saved Bond Levels & unlocks and lifts `bondXp` to at least the saved level's threshold.
+### Four Additive Reward Channels (`325 BP/day` Normal Ceiling)
+1. **Daily Golden Heart Stamps (`125 BP/day` max):** All 12 activity categories map onto **5 Care Pillars** (`CARE_TOUCH`, `FEED`, `PLAY`, `EXPRESS`, `COZY_SOCIAL`). Your first completed bout in each pillar each local calendar day flips that pillar's pictorial **Golden Stamp Medallion** on the 3D Cozy Floor Nest (and Stamp Card) to gold for **`+25 BP`** unconditionally.
+2. **Welcome-Back Reunion Spark (`+125 BP` max catch-up bank):** Returning after `2+` calendar days away quietly banks `+25 BP` per missed day (up to `+125 BP`, zero decay!). Each earned Golden Stamp draws `+25 BP` from the bank — **doubling Golden Stamps to `+50 BP`** with homecoming sparkles so weekend-only kids and returning adults feel celebrated!
+3. **Expressive Desire Bubbles (`60 BP/day` max):** Every `3–4 min` (min `180 s`, max `4/day`), your dino displays a golden-haloed pictorial **Thought Bubble** craving a ready activity. Fulfilling it awards **`+15 BP` flat** (replacing multiplicative stacking).
+4. **Satiated Extended-Play Pool (`140 BP/day` soft cap):** Varied play draws from a soft daily pool (`1.00×` below `65 BP` → `0.50×` → `0.25×` → `0.00×` at `140 BP`), gated by three non-punishing anti-spam layers:
+   - **Rolling `W = 6` Category Ring Buffer:** Tracks your last 6 rewarded categories (`k=0: 1.25×`, `k=1: 1.00×`, `k=2: 0.40×`, `k≥3: 0.00×`), mathematically defeating A/B and A/B/C ping-pong farming.
+   - **Per-Category Satiation Token Buckets (Zero-Floor + Pokémon-Amie Synergies):** Each category holds `1–3` continuous charges (`1.00 → 0.60 → 0.30 → 0.00`) refilling lazily over `6–15 min`. Active `PLAY` gently digests `feed` (`+0.30` charge) and `rest` refreshes `PLAY` buckets (`+0.25` charge).
+   - **Input-Hygiene Bout Gating & Happy Satiation:** Requires genuine completed bouts (e.g., `≥ 1.5 s` / `18 cm` petting stroke, `≥ 3` popped soap bubbles, full treat swallow) with silent `6–20 s` cooldowns. When satiated (`0 BP`), toys remain **100% playable** with soft **pastel musical notes (`♪`)**, a warm hum chime, slow-chew on Treat `#3`, and an adorable full-tummy yawn on Treat `#4` — never a red X or lockout!
 
-### Level & Unlock Table
+### Guided Memory Milestones ("First Moments") & Level Table
+Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** (non-blocking: BP keeps banking safely with zero waste while your dino invites you with a golden Milestone Thought Bubble across Quest 3, Tablet/iOS, and Desktop!). Existing saves migrate losslessly (bumping `140–159` Lv-2 saves to `160 BP` with retroactive stickers).
 
-| Bond Level | Title | Total XP Needed | Unlocked Tricks & Emotes | Unlocked Wearables | Evolving Nest Decor & Behavior Milestones |
-| :---: | :--- | :---: | :--- | :--- | :--- |
-| **Lv 1** | Hatchling | `0 XP` | **Curious Tilt** (`curious_tilt`), **Yawn Stretch** (`yawn_stretch`), **Peek-a-Boo** (`shy_peek`) | — | Mossy nest + diegetic progress arc; shy hatchling peeks |
-| **Lv 2** | Curious Buddy | `140 XP` | **Tiny Rawr** (`trick_rawr`), **Happy Dance** (`happy_dance`) | **Cozy Scarf** *(neck)* | Tiny fern fronds sprout on nest; eager autonomous dances |
-| **Lv 3** | Playful Pal | `550 XP` | **Happy Spin** (`trick_spin`) | **Explorer Hat** *(hat)* | Glowing lagoon-teal nest pebbles; `+8%` brisker recall & play-invite spins |
-| **Lv 4** | Best Friend | `1,250 XP` | **High-Five** (`trick_highfive`) | **Bow Tie** *(neck)* | Coral & buttercup nest blossoms; **Interactive 3D High-Five** (`+14 XP` connect bonus!) |
-| **Lv 5** | Living Room Legend | `2,400 XP` | *(all 7 unlocked)* | **Golden Crown** *(hat)* | Glowing amber nest crystals; `+15%` recall, zoomies & **Spin → Rawr combo!** |
-| **Lv 5+** | Cozy Keepsakes | `+400 XP` / tier | *(endless cozy milestones)* | — | Up to 5 golden keepsake firefly motes orbiting the Cozy Floor Nest! |
+| Heart Stage | Title | Total BP Needed | First-Moment Milestone | Unlocked Tricks & Emotes | Unlocked Wearables | Evolving 3D Nest & AI Proxemics |
+| :---: | :--- | :---: | :--- | :--- | :--- | :--- |
+| **Lv 1** | Curious Hatchling | `0 BP` | Hatch & First Hello | **Curious Tilt**, **Yawn Stretch**, **Peek-a-Boo** | — | 5 Amber Heart Stones & 5 Daily Stamp Medallions; cautious `1.38 m` orbit & shy peeks |
+| **Lv 2** | Playful Pal | `160 BP` | First Snack or Game | **Tiny Rawr**, **Happy Dance** | **Cozy Scarf** *(neck)* | Lush fern fronds; warm `1.05 m` greeting trot & eager dances |
+| **Lv 3** | Trusted Friend | `550 BP` | First Trusting Touch | **Happy Spin** | **Explorer Hat** *(hat)* | Glowing teal pebbles; close `0.72 m` orbit, `+8%` recall & play-invite spins |
+| **Lv 4** | Close Companion | `1,250 BP` | Signature Triumph | **High-Five** | **Bow Tie** *(neck)* | Coral & buttercup blossoms; `0.52 m` near-play & **Interactive 3D High-Five** |
+| **Lv 5** | Soul Dino | `2,400 BP` | Cozy Nap or Playdate | *(all 7 unlocked)* | **Golden Crown** *(hat)* | Glowing amber crystals; `0.38 m` feet snuggles, `+15%` recall, zoomies & **Spin → Rawr combo!** |
+| **Lv 5+** | Cozy Keepsakes | `+250 BP` / tier | Endless Keepsake Ceremonies | *(12 named keepsakes / species)* | — | Collectible species Nest Keepsakes + orbiting golden firefly motes + emergent Personality Quirk! |
 
 ### Complete Tricks & Emotes Catalog (`7` Total)
 | Trick ID | Display Name | Unlock Lv | Duration | Animation & Audio Juice |

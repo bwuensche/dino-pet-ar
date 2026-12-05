@@ -1,12 +1,31 @@
 import { getSpeciesConfig, type SpeciesId } from './species.ts';
 import type { BubbleTarget } from './bubbles.ts';
 import {
+  BOND_V3_CONSTANTS,
+  evaluateBondBout,
+  getPersonalityQuirk,
+  getProxemicOrbitRadius,
+  mapLegacyBondCategory,
+  pickDesireCategory,
+  refillCharges,
+  syncBondV3CalendarAndOfflineRefill,
+  type BondMilestoneId,
+  type BondMilestoneMeta,
+  type BondPillar,
+  type BondV3Category,
+  type KeepsakeMeta,
+} from './bondingV3.ts';
+import {
   addBondXp,
+  completeBondMilestone,
   createInitialMoods,
   getDominantMood,
   getLevelUnlockDetails,
   getMoodScore,
+  getPendingMilestone,
   getPetScale,
+  getThoughtBubbleForDesire,
+  getThoughtBubbleForMilestone,
   getThoughtBubbleForMood,
   isReturningAfterBreak,
   isThoughtFulfilledByCategory,
@@ -143,16 +162,19 @@ export type HandPerchSide = 'left' | 'right';
 export type BondActivityCategory =
   | 'hatch'
   | 'pet'
+  | 'groom'
   | 'feed'
   | 'fetch'
   | 'firefly'
   | 'trick'
+  | 'wearable'
   | 'explore'
   | 'flight'
   | 'falconry'
   | 'spar'
   | 'bowling'
   | 'bubbles'
+  | 'hide_seek'
   | 'playdate'
   | 'rest'
   | 'visit';
@@ -280,6 +302,12 @@ export type BrainEvent =
       category: BondActivityCategory;
       moodMatch: boolean;
       varietyBonus: boolean;
+      earnedStamp?: boolean;
+      pillar?: BondPillar;
+      usedReunionSpark?: boolean;
+      reunionBp?: number;
+      fulfilledDesire?: boolean;
+      v3Category?: BondV3Category;
     }
   | {
       type: 'bond_level_up';
@@ -288,9 +316,15 @@ export type BrainEvent =
       unlockedTricks: TrickId[];
       unlockedWearables: WearableId[];
     }
-  | { type: 'keepsake_tier_up'; tier: number }
+  | { type: 'keepsake_tier_up'; tier: number; keepsake?: KeepsakeMeta | null }
+  | { type: 'happy_satiated'; category: BondV3Category; tummyFull?: boolean }
+  | { type: 'tummy_full_decline'; treat: TreatType; treatId?: number }
+  | { type: 'slow_chew_enjoy'; treat: TreatType }
+  | { type: 'reunion_spark_ready'; reunionBank: number; daysAway: number }
+  | { type: 'milestone_unlocked'; milestone: BondMilestoneMeta }
+  | { type: 'milestone_invitation'; milestone: BondMilestoneMeta }
   | { type: 'high_five_connect'; x: number; y: number; z: number }
-  | { type: 'daily_visit_bonus'; visitDays: number; bonusXp: number }
+  | { type: 'daily_visit_bonus'; visitDays: number; bonusXp: number; reunionBank?: number }
   | { type: 'pet_purr'; zone: PetZone }
   | { type: 'tickle_giggle' }
   | { type: 'treat_consumed'; treat: TreatType; treatId?: number }
@@ -356,6 +390,10 @@ export interface BrainSnapshot {
   hideoutLabel: string | null;
   /** Zero-text diegetic Thought Bubble icon currently pulsing above the dino's head (or null). */
   thoughtBubble: ThoughtBubbleKind | null;
+  /** True when the active Thought Bubble is an Expressive Desire or Guided Milestone Invitation! */
+  thoughtBubbleIsGolden: boolean;
+  /** Non-null when BP is ready for the next Heart Stage and awaiting its Guided First Moment. */
+  pendingMilestone: BondMilestoneMeta | null;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
 }
@@ -551,11 +589,22 @@ export class PetBrain {
   private clipNonce = 0;
   private tummyRumbleCooldown = 12;
 
-  // Bond v2 pacing, Mood-Match, Variety Spark, T-Rex streaks & Lv 1-5 milestones
+  // Bond v3 ("Heart Moments & Cozy Rhythm") monotonic clock, bout hygiene, desires & milestones
   private bondClockSec = 0;
-  private lastBondCategory: BondActivityCategory | null = null;
-  private lastBondCategoryTime = -999;
-  private sameCategoryRepeatCount = 0;
+  private lastCategoryBoutSec: Partial<Record<BondV3Category, number>> = {};
+  private petBoutSec = 0;
+  private petBoutTravelM = 0;
+  private petBoutIdleDecay = 0;
+  private groomBoutSec = 0;
+  private groomBoutIdleDecay = 0;
+  private bubbleBurstPopCount = 0;
+  private bubbleBurstResetTimer = 0;
+  private restPresenceSec = 0;
+  private restAwardedThisNap = false;
+  private activeDesireCategory: BondV3Category | null = null;
+  private desireCooldownTimer = 22.0; // First cozy Desire appears quickly (~22s), then every 180-240s!
+  private lastMilestonePrompted: BondMilestoneId | null = null;
+  private playdateActiveHint = false;
   private fetchStreakCount = 0;
   private fetchStreakTimer = 0;
   private fireflyStreakCount = 0;
@@ -649,15 +698,55 @@ export class PetBrain {
       if (isReturningAfterBreak(profile, nowMs)) {
         this.pendingEvents.push({ type: 'welcome_back' });
       }
-      const visit = recordDailyVisit(this.profile, new Date(nowMs));
+      const nowDate = new Date(nowMs);
+      const v3Sync = syncBondV3CalendarAndOfflineRefill(this.profile.bondV3, nowDate, true);
+      if (v3Sync.reunionAdded > 0 || (v3Sync.isNewDay && this.profile.bondV3.reunionBank > 0)) {
+        this.pendingEvents.push({
+          type: 'reunion_spark_ready',
+          reunionBank: this.profile.bondV3.reunionBank,
+          daysAway: Math.max(2, v3Sync.daysAway),
+        });
+      }
+      const visit = recordDailyVisit(this.profile, nowDate);
       if (visit.awardBonus) {
-        this.grantBond(20, 'visit', { bypassModifiers: true });
         this.pendingEvents.push({
           type: 'daily_visit_bonus',
           visitDays: visit.visitDays,
-          bonusXp: 20,
+          bonusXp: v3Sync.reunionAdded,
+          reunionBank: this.profile.bondV3.reunionBank,
         });
       }
+    }
+  }
+
+  /** Inform PetBrain whether Playdate Mode is currently active (for Desire Bubble category selection). */
+  public setPlaydateActiveHint(active: boolean): void {
+    this.playdateActiveHint = active;
+  }
+
+  /** Lazy calendar-day & offline charge sync (call on tab visibility resume). */
+  public syncCalendarNow(now = new Date()): void {
+    if (!this.profile.hatched) return;
+    const sync = syncBondV3CalendarAndOfflineRefill(this.profile.bondV3, now, true);
+    if (sync.reunionAdded > 0) {
+      this.pendingEvents.push({
+        type: 'reunion_spark_ready',
+        reunionBank: this.profile.bondV3.reunionBank,
+        daysAway: sync.daysAway,
+      });
+    }
+  }
+
+  /** Called when player equips a wearable — triggers proud twirl + Bonding v3 `wearable` bout (15m recharge). */
+  public notifyWearableEquipped(): void {
+    if (!this.isHatchedAndReady()) return;
+    this.grantBond(12, 'wearable');
+    if (this.state === 'IDLE' || this.state === 'WANDER' || this.state === 'HAND_PERCHED') {
+      this.clipNonce += 1;
+      this.state = 'HAPPY_HOP';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'happy_hop' });
+      this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
     }
   }
 
@@ -689,6 +778,8 @@ export class PetBrain {
       this.stateTimer = 0;
       this.profile.hatched = true;
       recordDailyVisit(this.profile);
+      syncBondV3CalendarAndOfflineRefill(this.profile.bondV3, new Date(), true);
+      completeBondMilestone(this.profile, 'first_hello');
       this.grantBond(25, 'hatch', { bypassModifiers: true });
       this.pendingEvents.push({ type: 'egg_hatch' });
       return true;
@@ -1438,12 +1529,28 @@ export class PetBrain {
     }
   }
 
-  public applyPetting(zone: PetZone, dt: number): void {
+  public applyPetting(zone: PetZone, dt: number, strokeTravelM = 0): void {
     if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingState()) return;
     if (this.state === 'EATING' || this.state === 'SNEEZING' || this.state === 'FIREFLY_POUNCE') return;
 
     if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') {
       this.triggerPeekabooPounceOut();
+      return;
+    }
+
+    // Gentle stroke while sleeping counts toward Cozy Rest presence instead of waking the dino!
+    if (this.state === 'SLEEPING') {
+      this.restPresenceSec += dt * 1.5;
+      this.moods.affection = Math.min(1, this.moods.affection + dt * 0.18);
+      this.petFeedbackCooldown -= dt;
+      if (this.petFeedbackCooldown <= 0) {
+        this.petFeedbackCooldown = 1.2;
+        this.pendingEvents.push({ type: 'pet_purr', zone: 'head' });
+      }
+      if (!this.restAwardedThisNap && this.restPresenceSec >= 5.0) {
+        this.restAwardedThisNap = true;
+        this.grantBond(16, 'rest', { milestoneTrigger: 'first_cozy_huddle' });
+      }
       return;
     }
 
@@ -1465,10 +1572,16 @@ export class PetBrain {
       }
       this.moods.affection = Math.min(1, this.moods.affection + dt * 0.32);
       this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
+      // Input-hygiene bout gating: instant warm animation/audio, BP awarded once continuous groom bout >= 1.8s!
+      this.groomBoutSec += dt;
+      this.groomBoutIdleDecay = 1.6;
+      if (this.groomBoutSec >= 1.8) {
+        this.groomBoutSec = 0;
+        this.grantBond(14, 'groom', { milestoneTrigger: 'first_trust_touch' });
+      }
       this.petFeedbackCooldown -= dt;
       if (this.petFeedbackCooldown <= 0) {
-        this.petFeedbackCooldown = 0.65;
-        this.grantBond(5, 'pet');
+        this.petFeedbackCooldown = 0.7;
         this.pendingEvents.push({ type: 'groom_preen', zone: groomZone });
       }
       return;
@@ -1488,10 +1601,24 @@ export class PetBrain {
     this.moods.affection = Math.min(1, this.moods.affection + dt * 0.25);
     this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
 
+    // Input-hygiene petting bout gating (defeats 0.55s tick-spam & Quest 3 static hand jitter):
+    // Requires >= 1.5s stroke with >= 0.18m travel (or >= 1.65s continuous touch/mouse rub).
+    this.petBoutSec += dt;
+    this.petBoutTravelM += Math.max(0, strokeTravelM);
+    this.petBoutIdleDecay = 1.4;
+    const completedPetBout =
+      (this.petBoutSec >= 1.5 && this.petBoutTravelM >= 0.18) || this.petBoutSec >= 1.65;
+    if (completedPetBout) {
+      this.petBoutSec = 0;
+      this.petBoutTravelM = 0;
+      this.grantBond(12, 'pet', {
+        milestoneTrigger: zone === 'belly' ? 'first_trust_touch' : undefined,
+      });
+    }
+
     this.petFeedbackCooldown -= dt;
     if (this.petFeedbackCooldown <= 0) {
-      this.petFeedbackCooldown = zone === 'belly' ? 0.55 : 0.7;
-      this.grantBond(4, 'pet');
+      this.petFeedbackCooldown = zone === 'belly' ? 0.6 : 0.72;
       if (zone === 'belly') {
         this.pendingEvents.push({ type: 'tickle_giggle' });
       } else {
@@ -1959,7 +2086,7 @@ export class PetBrain {
     this.pendingEvents.push({ type: 'chirp', energy: 0.75 });
   }
 
-  public celebrateHop(): void {
+  public celebrateHop(awardBond = true): void {
     if (!this.isHatchedAndReady() || this.isMidJump()) return;
     if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') {
       this.triggerPeekabooPounceOut();
@@ -1970,7 +2097,9 @@ export class PetBrain {
     this.state = 'HAPPY_HOP';
     this.stateTimer = 0;
     this.pathQueue = [];
-    this.grantBond(8, 'trick');
+    if (awardBond) {
+      this.grantBond(10, 'trick');
+    }
     this.pendingEvents.push({ type: 'happy_hop' });
     this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
   }
@@ -2022,7 +2151,7 @@ export class PetBrain {
     this.highFiveConnectedThisTrick = true;
     this.moods.affection = Math.min(1, this.moods.affection + 0.22);
     this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
-    this.grantBond(14, 'trick', { bypassModifiers: true });
+    this.grantBond(14, 'trick', { bypassModifiers: true, milestoneTrigger: 'first_signature_triumph' });
     const scale = getPetScale(this.profile);
     this.pendingEvents.push({
       type: 'high_five_connect',
@@ -2573,6 +2702,11 @@ export class PetBrain {
       }
     }
 
+    // Advance Expressive Desire cooldown timer monotonically (180..240s between Desires, max 4/day)
+    if (this.activeDesireCategory === null && this.desireCooldownTimer > 0) {
+      this.desireCooldownTimer = Math.max(0, this.desireCooldownTimer - dt);
+    }
+
     if (this.state === 'BUDDY_GREET') {
       if (this.thoughtVisibleTimer > 0) {
         this.thoughtVisibleTimer = Math.max(0, this.thoughtVisibleTimer - dt);
@@ -2597,13 +2731,46 @@ export class PetBrain {
         this.recentThoughtKind = this.activeThought;
         this.recentThoughtGraceTimer = 4.0;
         this.activeThought = null;
-        this.thoughtCooldownTimer = 12.0 + this.rng() * 6.0;
+        this.thoughtCooldownTimer = 10.0 + this.rng() * 5.0;
       }
       return;
     }
 
     this.thoughtCooldownTimer -= dt;
     if (this.thoughtCooldownTimer <= 0) {
+      // Priority 1: Guided Milestone Invitation when BP is ready for the next Heart Stage!
+      const pending = getPendingMilestone(this.profile);
+      if (pending) {
+        this.activeThought = getThoughtBubbleForMilestone(pending.id, this.profile.speciesId);
+        this.thoughtVisibleTimer = 5.5;
+        if (this.lastMilestonePrompted !== pending.id) {
+          this.lastMilestonePrompted = pending.id;
+          this.pendingEvents.push({ type: 'milestone_invitation', milestone: pending });
+        }
+        return;
+      }
+
+      // Priority 2: Expressive Desire Bubble (+15 BP flat, max 4/day, min 180s interval)
+      if (
+        this.activeDesireCategory === null &&
+        this.desireCooldownTimer <= 0 &&
+        this.profile.bondV3.desiresRewardedToday < BOND_V3_CONSTANTS.desireMaxPerDay
+      ) {
+        this.activeDesireCategory = pickDesireCategory(
+          this.profile.bondV3,
+          this.profile.speciesId,
+          this.rng,
+          this.playdateActiveHint,
+        );
+      }
+
+      if (this.activeDesireCategory !== null) {
+        this.activeThought = getThoughtBubbleForDesire(this.activeDesireCategory, this.profile.speciesId);
+        this.thoughtVisibleTimer = 5.2;
+        return;
+      }
+
+      // Priority 3: Cozy mood ambient thought bubble
       const dominant = getDominantMood(this.moods);
       const score = getMoodScore(this.moods, dominant);
       if (score >= 0.56) {
@@ -2620,101 +2787,228 @@ export class PetBrain {
     }
   }
 
-  private doesCategoryMatchMood(category: BondActivityCategory, mood: PetMood): boolean {
-    switch (mood) {
-      case 'hungry':
-        return category === 'feed';
-      case 'playful':
-        return (
-          category === 'fetch' ||
-          category === 'firefly' ||
-          category === 'flight' ||
-          category === 'trick' ||
-          category === 'spar' ||
-          category === 'bowling' ||
-          category === 'bubbles'
-        );
-      case 'affectionate':
-        return category === 'pet' || category === 'playdate';
-      case 'curious':
-        return category === 'explore' || category === 'falconry';
-      case 'sleepy':
-        return category === 'rest' || category === 'pet';
+  private inferMilestoneForCategory(
+    rawCategory: BondActivityCategory,
+    v3Category: BondV3Category,
+  ): BondMilestoneId | null {
+    switch (v3Category) {
+      case 'feed':
+      case 'fetch':
+      case 'bubbles':
+      case 'fireflies':
+        return 'first_play_or_feed';
+      case 'groom':
+        return 'first_trust_touch';
+      case 'aerial_melon':
+        if (rawCategory === 'falconry' || rawCategory === 'spar') {
+          // Falconry hand-perch & Trike Play-Spar satisfy both Trust Touch (Lv 3) & Signature Triumph (Lv 4)!
+          return this.profile.bondV3.completedMilestones.includes('first_trust_touch')
+            ? 'first_signature_triumph'
+            : 'first_trust_touch';
+        }
+        return this.profile.bondV3.completedMilestones.includes('first_play_or_feed')
+          ? 'first_signature_triumph'
+          : 'first_play_or_feed';
+      case 'hide_seek':
+        return 'first_signature_triumph';
+      case 'rest':
+      case 'playdate':
+        return 'first_cozy_huddle';
       default:
-        return false;
+        return null;
+    }
+  }
+
+  private emitMilestoneAndLevelEvents(
+    milestoneId: BondMilestoneId | null | undefined,
+    xpRes: ReturnType<typeof addBondXp>,
+  ): void {
+    let leveledUp = xpRes.leveledUp;
+    let newLevel = xpRes.newLevel;
+    let keepsakeTierUp = xpRes.keepsakeTierUp;
+    let newestKeepsake = xpRes.newestKeepsake;
+
+    if (milestoneId) {
+      const mRes = completeBondMilestone(this.profile, milestoneId);
+      if (mRes.completedNew) {
+        const meta = getPendingMilestone(this.profile);
+        void meta;
+        const completedMeta =
+          milestoneId === 'first_hello'
+            ? {
+                id: 'first_hello' as const,
+                level: 1 as const,
+                emoji: '🥚',
+                label: 'Hatch & First Hello',
+                hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
+              }
+            : milestoneId === 'first_play_or_feed'
+              ? {
+                  id: 'first_play_or_feed' as const,
+                  level: 2 as const,
+                  emoji: '🫐',
+                  label: 'First Snack or Game',
+                  hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
+                }
+              : milestoneId === 'first_trust_touch'
+                ? {
+                    id: 'first_trust_touch' as const,
+                    level: 3 as const,
+                    emoji: '💛',
+                    label: 'First Trusting Touch',
+                    hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
+                  }
+                : milestoneId === 'first_signature_triumph'
+                  ? {
+                      id: 'first_signature_triumph' as const,
+                      level: 4 as const,
+                      emoji: '🌟',
+                      label: 'Signature Triumph',
+                      hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
+                    }
+                  : {
+                      id: 'first_cozy_huddle' as const,
+                      level: 5 as const,
+                      emoji: '🌙',
+                      label: 'Cozy Nap or Playdate',
+                      hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
+                    };
+        this.pendingEvents.push({ type: 'milestone_unlocked', milestone: completedMeta });
+      }
+      if (mRes.leveledUp) {
+        leveledUp = true;
+        newLevel = mRes.newLevel;
+      }
+      if (mRes.keepsakeTierUp !== null) {
+        keepsakeTierUp = mRes.keepsakeTierUp;
+        newestKeepsake = mRes.newestKeepsake;
+      }
+    }
+
+    if (leveledUp) {
+      this.lastMilestonePrompted = null;
+      const details = getLevelUnlockDetails(newLevel);
+      this.pendingEvents.push({
+        type: 'bond_level_up',
+        level: newLevel,
+        title: details.title,
+        unlockedTricks: details.tricks.map((t) => t.id),
+        unlockedWearables: details.wearables.map((w) => w.id),
+      });
+    } else if (xpRes.pendingMilestone && this.lastMilestonePrompted !== xpRes.pendingMilestone.id) {
+      this.lastMilestonePrompted = xpRes.pendingMilestone.id;
+      this.pendingEvents.push({
+        type: 'milestone_invitation',
+        milestone: xpRes.pendingMilestone,
+      });
+    }
+
+    if (keepsakeTierUp !== null) {
+      this.pendingEvents.push({
+        type: 'keepsake_tier_up',
+        tier: keepsakeTierUp,
+        keepsake: newestKeepsake,
+      });
     }
   }
 
   private grantBond(
     baseXp: number,
     category: BondActivityCategory,
-    opts?: { bypassModifiers?: boolean },
+    opts?: { bypassModifiers?: boolean; milestoneTrigger?: BondMilestoneId },
   ): void {
-    const mood = getDominantMood(this.moods);
-    let finalXp = baseXp;
-    let moodMatch = false;
-    let varietyBonus = false;
+    const v3Category = mapLegacyBondCategory(category);
+    const inferredMilestone = opts?.milestoneTrigger ?? this.inferMilestoneForCategory(category, v3Category);
 
-    if (!opts?.bypassModifiers) {
-      const withinRepeatWindow =
-        this.lastBondCategory === category && this.bondClockSec - this.lastBondCategoryTime <= 14.0;
-      if (withinRepeatWindow) {
-        this.sameCategoryRepeatCount += 1;
-      } else {
-        if (this.lastBondCategory !== null && this.lastBondCategory !== category) {
-          varietyBonus = true;
-        }
-        this.sameCategoryRepeatCount = 0;
-      }
-      this.lastBondCategory = category;
-      this.lastBondCategoryTime = this.bondClockSec;
-
-      // Gentle repeat taper (never 0, never punishing) so spamming one button can't rush Lv 5 in 2 minutes
-      const taperTable = [1.0, 0.65, 0.4, 0.25];
-      const taper = taperTable[Math.min(this.sameCategoryRepeatCount, taperTable.length - 1)];
-
-      // Attentive Care: 1.5x when matching the dino's current dominant mood!
-      moodMatch = this.doesCategoryMatchMood(category, mood);
-      const moodMult = moodMatch ? 1.5 : 1.0;
-
-      // Variety Spark: +35% when switching to a fresh activity category!
-      const varietyMult = varietyBonus ? 1.35 : 1.0;
-
-      finalXp = Math.max(1, Math.round(baseXp * taper * moodMult * varietyMult));
+    if (opts?.bypassModifiers) {
+      const res = addBondXp(this.profile, baseXp, { requireMilestones: true });
+      this.pendingEvents.push({
+        type: 'bond_xp_gained',
+        amount: Math.round(baseXp),
+        category,
+        moodMatch: false,
+        varietyBonus: false,
+        v3Category,
+      });
+      this.emitMilestoneAndLevelEvents(inferredMilestone, res);
+      return;
     }
 
-    const res = addBondXp(this.profile, finalXp);
+    const matchesDesire = this.activeDesireCategory !== null && this.activeDesireCategory === v3Category;
+
+    const bout = evaluateBondBout(this.profile.bondV3, v3Category, {
+      monotonicNowSec: this.bondClockSec,
+      lastCategoryBoutSec: this.lastCategoryBoutSec,
+      matchesActiveDesire: matchesDesire,
+      now: new Date(),
+    });
+
+    if (bout.slowChewCue) {
+      this.pendingEvents.push({ type: 'slow_chew_enjoy', treat: this.eatingTreatType });
+    }
+
+    // Even if satiated or on cooldown, completing a Guided Memory Milestone still works seamlessly!
+    if (bout.onCooldown) {
+      if (inferredMilestone && !this.profile.bondV3.completedMilestones.includes(inferredMilestone)) {
+        const res = addBondXp(this.profile, 0, { requireMilestones: true });
+        this.emitMilestoneAndLevelEvents(inferredMilestone, res);
+      }
+      return;
+    }
+
+    if (bout.satiated || bout.totalBp <= 0) {
+      this.pendingEvents.push({
+        type: 'happy_satiated',
+        category: v3Category,
+        tummyFull: bout.tummyFullCue,
+      });
+      if (inferredMilestone && !this.profile.bondV3.completedMilestones.includes(inferredMilestone)) {
+        const res = addBondXp(this.profile, 0, { requireMilestones: true });
+        this.emitMilestoneAndLevelEvents(inferredMilestone, res);
+      }
+      return;
+    }
+
+    if (bout.fulfilledDesire) {
+      this.activeDesireCategory = null;
+      this.desireCooldownTimer =
+        BOND_V3_CONSTANTS.desireMinIntervalSec +
+        this.rng() * (BOND_V3_CONSTANTS.desireMaxIntervalSec - BOND_V3_CONSTANTS.desireMinIntervalSec);
+    }
+
+    const res = addBondXp(this.profile, bout.totalBp, { requireMilestones: true });
+
     // Celebrate whenever the player fulfills an active or freshly faded Thought Bubble!
     const currentThought =
       this.activeThought ?? (this.recentThoughtGraceTimer > 0 ? this.recentThoughtKind : null);
-    if (currentThought && isThoughtFulfilledByCategory(currentThought, category)) {
+    if (
+      bout.fulfilledDesire ||
+      (currentThought && isThoughtFulfilledByCategory(currentThought, v3Category))
+    ) {
+      const fulfilledKind = currentThought ?? getThoughtBubbleForDesire(v3Category, this.profile.speciesId);
       this.activeThought = null;
       this.thoughtVisibleTimer = 0;
       this.recentThoughtKind = null;
       this.recentThoughtGraceTimer = 0;
       this.thoughtCooldownTimer = 14 + this.rng() * 5;
-      this.pendingEvents.push({ type: 'thought_fulfilled', kind: currentThought });
+      this.pendingEvents.push({ type: 'thought_fulfilled', kind: fulfilledKind });
     }
+
     this.pendingEvents.push({
       type: 'bond_xp_gained',
-      amount: finalXp,
+      amount: bout.totalBp,
       category,
-      moodMatch,
-      varietyBonus,
+      moodMatch: bout.fulfilledDesire || bout.earnedStamp,
+      varietyBonus: bout.actionBp > 0 && !bout.earnedStamp,
+      earnedStamp: bout.earnedStamp,
+      pillar: bout.pillar,
+      usedReunionSpark: bout.usedReunionSpark,
+      reunionBp: bout.reunionBp,
+      fulfilledDesire: bout.fulfilledDesire,
+      v3Category,
     });
-    if (res.leveledUp) {
-      const details = getLevelUnlockDetails(res.newLevel);
-      this.pendingEvents.push({
-        type: 'bond_level_up',
-        level: res.newLevel,
-        title: details.title,
-        unlockedTricks: details.tricks.map((t) => t.id),
-        unlockedWearables: details.wearables.map((w) => w.id),
-      });
-    }
-    if (res.keepsakeTierUp !== null) {
-      this.pendingEvents.push({ type: 'keepsake_tier_up', tier: res.keepsakeTierUp });
-    }
+
+    this.emitMilestoneAndLevelEvents(inferredMilestone, res);
   }
 
   private dropBallHere(): void {
@@ -2805,6 +3099,32 @@ export class PetBrain {
     }
 
     this.bondClockSec += dt;
+    if (this.profile.hatched) {
+      refillCharges(this.profile.bondV3, dt);
+    }
+    if (this.petBoutIdleDecay > 0) {
+      this.petBoutIdleDecay = Math.max(0, this.petBoutIdleDecay - dt);
+      if (this.petBoutIdleDecay === 0) {
+        this.petBoutSec = 0;
+        this.petBoutTravelM = 0;
+      }
+    }
+    if (this.groomBoutIdleDecay > 0) {
+      this.groomBoutIdleDecay = Math.max(0, this.groomBoutIdleDecay - dt);
+      if (this.groomBoutIdleDecay === 0) {
+        this.groomBoutSec = 0;
+      }
+    }
+    if (this.bubbleBurstResetTimer > 0) {
+      this.bubbleBurstResetTimer = Math.max(0, this.bubbleBurstResetTimer - dt);
+      if (this.bubbleBurstResetTimer === 0) {
+        this.bubbleBurstPopCount = 0;
+      }
+    }
+    if (this.state !== 'SLEEPING') {
+      this.restPresenceSec = 0;
+      this.restAwardedThisNap = false;
+    }
     this.stateTimer += dt;
     if (this.pounceCooldown > 0) this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
     if (this.hideCooldown > 0) this.hideCooldown = Math.max(0, this.hideCooldown - dt);
@@ -3230,7 +3550,7 @@ export class PetBrain {
           this.treatWasHeld = false;
           this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.42);
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.22);
-          this.grantBond(20, 'feed');
+          this.grantBond(20, 'feed', { milestoneTrigger: 'first_signature_triumph' });
           this.pendingEvents.push({
             type: 'air_fish_catch',
             x: catchX,
@@ -3671,7 +3991,9 @@ export class PetBrain {
         if (!this.melonNudgeSent && this.stateTimer >= 0.24) {
           this.melonNudgeSent = true;
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.18);
-          this.grantBond(12, 'bowling');
+          if (melon.targetBlockX === undefined) {
+            this.grantBond(12, 'bowling');
+          }
           this.pendingEvents.push({
             type: 'melon_nudge',
             dirX: this.melonPushDirX,
@@ -3941,10 +4263,26 @@ export class PetBrain {
           );
           if (dist3 <= 0.3 && this.treatHoldGrace <= 0) {
             const consumedId = this.activeTreat.id;
+            const offeredType = this.activeTreat.type;
             this.seekingAirTreat = false;
-            this.eatingTreatType = this.activeTreat.type;
             this.activeTreat = null;
             this.treatWasHeld = false;
+            if (offeredType !== 'pepper' && this.profile.bondV3.charges.feed < 1.0 - 1e-6) {
+              this.pendingEvents.push({
+                type: 'tummy_full_decline',
+                treat: offeredType,
+                treatId: consumedId,
+              });
+              this.pendingEvents.push({
+                type: 'happy_satiated',
+                category: 'feed',
+                tummyFull: true,
+              });
+              this.state = 'IDLE';
+              this.stateTimer = 0;
+              break;
+            }
+            this.eatingTreatType = offeredType;
             this.state = 'EATING';
             this.stateTimer = 0;
             this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
@@ -3983,11 +4321,31 @@ export class PetBrain {
         const eatHorizDist = this.activeTreat.held ? 0.3 : 0.34;
         if (horizDist <= eatHorizDist && withinVerticalReach && canEatHeld) {
           const consumedId = this.activeTreat.id;
+          const offeredType = this.activeTreat.type;
           this.waitingForHeldTreat = false;
-          this.eatingTreatType = this.activeTreat.type;
           this.activeTreat = null;
           this.treatWasHeld = false;
           this.pathQueue = [];
+
+          // Happy Fullness diegetic satiation: after 3 treats (feed charge < 1.0), non-pepper snacks
+          // trigger an adorable full-tummy yawn & gentle nuzzle-away (zero sickness, zero penalty!).
+          const tummyFull = offeredType !== 'pepper' && this.profile.bondV3.charges.feed < 1.0 - 1e-6;
+          if (tummyFull) {
+            this.pendingEvents.push({
+              type: 'tummy_full_decline',
+              treat: offeredType,
+              treatId: consumedId,
+            });
+            this.pendingEvents.push({
+              type: 'happy_satiated',
+              category: 'feed',
+              tummyFull: true,
+            });
+            this.performTrick('yawn_stretch', false);
+            break;
+          }
+
+          this.eatingTreatType = offeredType;
           this.state = 'EATING';
           this.stateTimer = 0;
           const isFavFern = this.isTriceratops() && this.eatingTreatType === 'fern';
@@ -4229,9 +4587,21 @@ export class PetBrain {
           this.zzzTimer = 0;
           this.pendingEvents.push({ type: 'sleep_zzz' });
         }
-        // Wake naturally once well rested, awarding a cozy "Well Rested" bond bonus!
+        // Cozy Rest Presence: staying nearby (<= 2.2m) for >= 5s awards the Cozy Rest bout & Lv 5 milestone!
+        const distSleep = Math.hypot(safePlayerPos.x - this.x, safePlayerPos.z - this.z);
+        if (distSleep <= 2.4) {
+          this.restPresenceSec += dt;
+          if (!this.restAwardedThisNap && this.restPresenceSec >= 5.0) {
+            this.restAwardedThisNap = true;
+            this.grantBond(16, 'rest', { milestoneTrigger: 'first_cozy_huddle' });
+          }
+        }
+        // Wake naturally once well rested, awarding a cozy "Well Rested" bond bonus if not yet awarded!
         if (this.moods.sleepiness <= 0.14 && this.stateTimer >= 8.0) {
-          this.grantBond(14, 'rest');
+          if (!this.restAwardedThisNap) {
+            this.restAwardedThisNap = true;
+            this.grantBond(16, 'rest', { milestoneTrigger: 'first_cozy_huddle' });
+          }
           this.performTrick('yawn_stretch', false);
         }
         break;
@@ -4381,7 +4751,7 @@ export class PetBrain {
           this.y = area.floorY;
           this.activeHideoutId = null;
           this.hideCooldown = 26 + this.rng() * 18;
-          this.grantBond(15, 'explore');
+          this.grantBond(18, 'hide_seek', { milestoneTrigger: 'first_signature_triumph' });
           this.pendingEvents.push({
             type: 'hide_peekaboo_pounce',
             x: this.x,
@@ -4465,28 +4835,54 @@ export class PetBrain {
           } else {
             const distToPlayer = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
             const bondLv = this.profile.bondLevel;
-            if (distToPlayer < 2.2 && bondLv === 1 && this.rng() < 0.16) {
-              // Bond Lv 1 (Shy Hatchling): adorable shy peek when you're close!
+            const orbitRadius = getProxemicOrbitRadius(bondLv);
+            const quirk = getPersonalityQuirk(this.profile.bondV3);
+            const pendingMs = getPendingMilestone(this.profile);
+
+            // Progressive Lv 1->5 Proxemics: higher-bond dinos naturally close personal space to orbit near you
+            // (or trot closer to deliver a Guided Milestone Invitation!).
+            if (
+              distToPlayer > orbitRadius + 0.55 &&
+              distToPlayer < 3.4 &&
+              (pendingMs !== null || (bondLv >= 3 && this.rng() < (quirk === 'cuddlebug' ? 0.48 : 0.32)))
+            ) {
+              const ang = Math.atan2(this.z - safePlayerPos.z, this.x - safePlayerPos.x);
+              const targetX = safePlayerPos.x + Math.cos(ang) * orbitRadius;
+              const targetZ = safePlayerPos.z + Math.sin(ang) * orbitRadius;
+              const clamped = clampToPlayArea(area, targetX, targetZ);
+              this.pathQueue = findFloorPath(area, this.x, this.z, clamped.x, clamped.z);
+              this.isRunning = bondLv >= 4 && distToPlayer > 1.4;
+              this.state = 'WANDER';
+              this.stateTimer = 0;
+            } else if (distToPlayer < 2.2 && bondLv === 1 && this.rng() < 0.16) {
+              // Bond Lv 1 (Curious Hatchling): adorable shy peek when you're close!
               this.performTrick('shy_peek', false);
             } else if (
               distToPlayer < 2.3 &&
               bondLv >= 3 &&
-              this.moods.playfulness >= 0.58 &&
-              this.rng() < 0.22
+              (this.moods.playfulness >= 0.58 || quirk === 'spark_chaser') &&
+              this.rng() < 0.24
             ) {
-              // Bond Lv 3+ (Playful Pal): invites play with an excited spin or happy dance!
+              // Bond Lv 3+ (Trusted Friend): invites play with an excited spin or happy dance!
               this.performTrick(this.rng() < 0.55 ? 'trick_spin' : 'happy_dance', false);
-            } else if (distToPlayer < 2.2 && bondLv >= 2 && this.rng() < 0.18) {
-              // Bond Lv 2+ (Curious Buddy): bursts into an eager little happy dance!
+            } else if (
+              distToPlayer < 2.2 &&
+              bondLv >= 2 &&
+              this.rng() < (quirk === 'showoff' ? 0.28 : 0.18)
+            ) {
+              // Bond Lv 2+ (Playful Pal): bursts into an eager little happy dance!
               this.performTrick('happy_dance', false);
             } else if (distToPlayer < 2.2 && this.rng() < 0.24) {
               // Adorable autonomous puppy head-tilt while looking at the player!
               this.performTrick('curious_tilt', false);
             } else {
-              const pt = sampleWanderPoint(area, this.x, this.z, this.rng);
+              // Higher-bond dinos bias wandering closer to their proxemic comfort zone around the player!
+              const anchorX = bondLv >= 4 ? safePlayerPos.x : this.x;
+              const anchorZ = bondLv >= 4 ? safePlayerPos.z : this.z;
+              const pt = sampleWanderPoint(area, anchorX, anchorZ, this.rng);
               this.pathQueue = findFloorPath(area, this.x, this.z, pt.x, pt.z);
               // Bond Level 5 occasional joyful zoomies burst!
-              this.isRunning = bondLv >= 5 && this.rng() < 0.35;
+              this.isRunning = bondLv >= 5 && this.rng() < (quirk === 'spark_chaser' ? 0.45 : 0.35);
               this.state = 'WANDER';
               this.stateTimer = 0;
             }
@@ -4524,7 +4920,8 @@ export class PetBrain {
             this.stateTimer = 0;
             this.zzzTimer = 0.8;
           } else if (wasApproach) {
-            this.celebrateHop();
+            // Plain floor beckon arrival hops cheerfully without auto-farming trick XP!
+            this.celebrateHop(false);
           } else {
             this.state = 'IDLE';
             this.stateTimer = 0;
@@ -4558,9 +4955,14 @@ export class PetBrain {
           if (dist3 <= Math.max(0.28, bubble.radius + 0.22)) {
             this.bubbleStreakCount = Math.min(4, this.bubbleStreakCount + 1);
             this.bubbleStreakTimer = 8.0;
-            const xp = 8 + (this.bubbleStreakCount - 1) * 2;
             this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.14);
-            this.grantBond(xp, 'bubbles');
+            // Input-hygiene bout gating: require >= 3 bubbles popped in a burst to earn a Bubbles bout!
+            this.bubbleBurstPopCount += 1;
+            this.bubbleBurstResetTimer = 10.0;
+            if (this.bubbleBurstPopCount >= 3) {
+              this.bubbleBurstPopCount = 0;
+              this.grantBond(14, 'bubbles');
+            }
             this.pendingEvents.push({
               type: 'bubble_pop',
               bubbleId: bubble.id,
@@ -4641,9 +5043,14 @@ export class PetBrain {
           this.bubblePopDone = true;
           this.bubbleStreakCount = Math.min(4, this.bubbleStreakCount + 1);
           this.bubbleStreakTimer = 8.0;
-          const xp = 8 + (this.bubbleStreakCount - 1) * 2;
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.14);
-          this.grantBond(xp, 'bubbles');
+          // Input-hygiene bout gating: require >= 3 bubbles popped in a burst to earn a Bubbles bout!
+          this.bubbleBurstPopCount += 1;
+          this.bubbleBurstResetTimer = 10.0;
+          if (this.bubbleBurstPopCount >= 3) {
+            this.bubbleBurstPopCount = 0;
+            this.grantBond(14, 'bubbles');
+          }
           this.pendingEvents.push({
             type: 'bubble_pop',
             bubbleId: this.bubblePopId,
@@ -5323,6 +5730,10 @@ export class PetBrain {
       underTableCrouch: this.hideCrouchBlend,
       hideoutLabel: activeHideout?.label ?? null,
       thoughtBubble: this.activeThought,
+      thoughtBubbleIsGolden:
+        this.activeThought !== null &&
+        (getPendingMilestone(this.profile) !== null || this.activeDesireCategory !== null),
+      pendingMilestone: getPendingMilestone(this.profile),
       lookAtPlayer:
         lookAtWorldPoint === null &&
         (this.state === 'IDLE' ||

@@ -45,6 +45,8 @@ export interface PetRosterSave {
   /** Simultaneous multi-pet Playdate room mode ('all') or solo companion ('single'). */
   displayMode: RosterDisplayMode;
   profiles: Record<SpeciesId, PetProfile>;
+  /** Pairwise Herd Familiarity counts per canonical species pair (e.g. "ptero_mini+rex_baby"). */
+  herdFamiliarity?: Record<string, number>;
 }
 
 export interface PlayerProfile {
@@ -107,6 +109,7 @@ export function createInitialRoster(
     activeSpeciesId,
     displayMode: 'single',
     profiles,
+    herdFamiliarity: {},
   };
 }
 
@@ -118,15 +121,26 @@ function normalizeRoster(raw: Partial<PetRosterSave> | null | undefined, nowIso:
   const profiles = {} as Record<SpeciesId, PetProfile>;
   for (const sid of ALL_SPECIES_IDS) {
     const saved = raw?.profiles?.[sid];
+    const initial = createInitialProfileForSpecies(sid, nowIso);
     const merged: PetProfile = {
-      ...createInitialProfileForSpecies(sid, nowIso),
+      ...initial,
       ...saved,
       speciesId: sid,
+      // Keep bondV3 undefined when migrating legacy saves so v2 -> v3 migration runs cleanly!
+      bondV3: saved?.bondV3 as PetProfile['bondV3'],
     };
     migrateProfileForBondThresholds(merged);
     profiles[sid] = merged;
   }
-  return { activeSpeciesId, displayMode, profiles };
+  const herdFamiliarity: Record<string, number> = {};
+  if (raw?.herdFamiliarity && typeof raw.herdFamiliarity === 'object') {
+    for (const [key, val] of Object.entries(raw.herdFamiliarity)) {
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        herdFamiliarity[key] = Math.floor(val);
+      }
+    }
+  }
+  return { activeSpeciesId, displayMode, profiles, herdFamiliarity };
 }
 
 export function createDefaultPlayerProfile(

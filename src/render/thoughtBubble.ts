@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ThoughtBubbleKind } from '../core/petState.ts';
 
-const ATLAS_COLS = 6;
+const ATLAS_COLS = 7;
 const ATLAS_ROWS = 2;
 const CELL_SIZE = 128;
 
@@ -18,6 +18,8 @@ const KIND_INDEX: Record<ThoughtBubbleKind, number> = {
   buddy_hi: 9,
   buddy_spar: 10,
   buddy_party: 11,
+  trick_star: 12,
+  groom_brush: 13,
 };
 
 let sharedAtlasTexture: THREE.CanvasTexture | null = null;
@@ -314,6 +316,49 @@ function drawIcon(ctx: CanvasRenderingContext2D, kind: ThoughtBubbleKind, cx: nu
       }
       break;
     }
+    case 'trick_star': {
+      // Bright golden 5-point Trick Star with rosy sparkle dots!
+      ctx.fillStyle = '#ffbe2e';
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? 25 : 11;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fff5b8';
+      ctx.beginPath();
+      ctx.arc(-5, -6, 5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'groom_brush': {
+      // Cozy teal & honey feather/grooming brush with soft shine!
+      ctx.rotate(-0.55);
+      ctx.fillStyle = '#d98a4e';
+      ctx.beginPath();
+      ctx.roundRect(-5, 2, 10, 22, 5);
+      ctx.fill();
+      ctx.fillStyle = '#43bfa8';
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 14, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffe58f';
+      for (const [bx, by] of [
+        [-6, -15],
+        [0, -18],
+        [6, -15],
+        [-5, -7],
+        [5, -7],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
   }
   ctx.restore();
 }
@@ -436,6 +481,7 @@ export class ThoughtBubble3D {
     headWorldPos: THREE.Vector3,
     dinoScale: number,
     kind: ThoughtBubbleKind | null,
+    isGolden = false,
   ): void {
     this.clock += dt;
     this.setKind(kind);
@@ -454,7 +500,7 @@ export class ThoughtBubble3D {
     }
 
     this.root.visible = true;
-    const bob = Math.sin(this.clock * 3.1) * 0.012;
+    const bob = Math.sin(this.clock * (isGolden ? 4.0 : 3.1)) * (isGolden ? 0.015 : 0.012);
     this.root.position.set(
       headWorldPos.x,
       headWorldPos.y + 0.14 * Math.max(0.85, dinoScale) + bob,
@@ -470,12 +516,17 @@ export class ThoughtBubble3D {
     } else if (target === 1 && this.visibleAmount < 0.98) {
       // Gentle elastic overshoot on appear
       s = this.visibleAmount * (1 + Math.sin(this.visibleAmount * Math.PI) * 0.12);
+    } else if (isGolden) {
+      // Warm living shimmer pulse for Expressive Desire Bubbles & Guided Milestone Invitations!
+      s *= 1.05 + Math.sin(this.clock * 4.6) * 0.05;
     }
 
     const clampedScale = Math.max(0.01, s * Math.max(0.85, Math.min(1.2, dinoScale)));
     this.root.scale.setScalar(clampedScale);
-    this.spriteMat.opacity = Math.min(0.95, alpha * 0.95);
-    this.dotMat.opacity = Math.min(0.85, alpha * 0.85);
+    this.spriteMat.color.setHex(isGolden ? 0xfff2c2 : 0xffffff);
+    this.dotMat.color.setHex(isGolden ? 0xffe07a : 0xfffcf2);
+    this.spriteMat.opacity = Math.min(0.96, alpha * 0.96);
+    this.dotMat.opacity = Math.min(0.88, alpha * 0.88);
   }
 
   public dispose(): void {
