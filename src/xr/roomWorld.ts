@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 import {
-  buildBlockedGridFromPoints,
   createDefaultPlaypen,
   expandPlayAreaToInclude,
-  MAX_HIGH_ROOST_HEIGHT,
-  MIN_HIGH_ROOST_HEIGHT,
   rebuildHopSurfaces,
-  sampleFilledPolygonXZ,
-  type HighRoostSpot,
-  type RectObstacle,
   type RoomPlayArea,
-  type WallClingSpot,
 } from '../core/roomGraph.ts';
 import { DepthObstacleMap } from '../core/depthObstacles.ts';
+import { SpatialMapper } from '../core/spatial/spatialMapper.ts';
+import {
+  createIdentityMat4,
+  matrix4ToPose,
+  type SpatialHitSample,
+  type SpatialMeshSample,
+  type SpatialPlaneSample,
+  type SpatialSensorFrame,
+} from '../core/spatial/sensorFrame.ts';
+import { getOBBCornersXZ } from '../core/spatial/obb.ts';
 import {
   localCornersToWorldBoundsXZ,
   nestLocalDirToWorldXZ,
@@ -25,6 +28,12 @@ import {
   type SavedLocalWallCling,
   type SavedRoomScan,
 } from '../core/roomScanStore.ts';
+import {
+  AndroidCpuDepthSampler,
+  pauseDepthSensingSafely,
+  resumeDepthSensingSafely,
+} from './androidDepthSampler.ts';
+import { SpatialTraceRecorder } from './traceRecorder.ts';
 
 export type RoomTier = 'ar_room_scan' | 'ar_playpen' | 'desktop_mock_room';
 
@@ -65,12 +74,6 @@ interface PlaneEntry {
   worldBox: THREE.Box3;
 }
 
-const NON_OBSTACLE_LABELS = new Set(['floor', 'ceiling', 'rug', 'carpet']);
-/**
- * Labels that must NEVER write invisible depth-mask occlusion over flying dinos
- * (Quest 3's coarse 'global mesh', walls, and ceiling can bulge inward by 15–25cm and erase a flying pterodactyl!).
- * They are still triangle-sliced into BlockedGrid for accurate floor/wall collision.
- */
 const NON_OCCLUSION_LABELS = new Set([
   'floor',
   'ceiling',
@@ -103,27 +106,7 @@ function isFiniteBox(box: THREE.Box3): boolean {
     Number.isFinite(box.max.z)
   );
 }
-const SLICE_ONLY_LABELS = new Set([
-  'global mesh',
-  'mesh',
-  'wall',
-  'wall face',
-  'invisible wall face',
-  'door frame',
-  'window frame',
-  'screen',
-]);
 const HOPPABLE_LABELS = new Set(['couch', 'sofa', 'table', 'bed', 'desk', 'chair', 'ottoman', 'bench']);
-const WALL_CLING_LABELS = new Set([
-  'wall',
-  'wall face',
-  'window frame',
-  'door frame',
-  'storage',
-  'cabinet',
-  'screen',
-  'wall art',
-]);
 
 /**
  * Unified 3-tier spatial room abstraction:
@@ -153,18 +136,37 @@ export class RoomWorld {
   private readonly handheldHitMat = new THREE.MeshBasicMaterial({ visible: false });
   private readonly xrMeshEntries = new Map<XRDetectedMesh, OcclusionMeshEntry>();
   private readonly xrPlaneEntries = new Map<XRDetectedPlane, PlaneEntry>();
+  private readonly xrPlaneIds = new Map<XRDetectedPlane, number>();
+  private readonly xrMeshIds = new Map<XRDetectedMesh, number>();
+  private nextSpatialEntityId = 1;
+  /** Unified pure-TS 12-strata 2.5D Bayesian occupancy grid + DDA ray carving + Rotating Calipers OBB mapper. */
+  public readonly spatialMapper = new SpatialMapper({
+    worldSizeM: 10.0,
+    resM: 0.06,
+    petRadiusM: 0.18,
+    depthStrideX: 3,
+    depthStrideY: 3,
+  });
+  private readonly androidDepthSampler = new AndroidCpuDepthSampler();
+  public readonly traceRecorder = new SpatialTraceRecorder();
   private readonly depthObstacles = new DepthObstacleMap({
     cellSize: 0.16,
-    minHitsToConfirm: 1,
+    minHitsToConfirm: 2,
     ttlSec: 45.0,
     minBandHeight: 0.1,
     maxBandHeight: 1.7,
   });
+  private readonly identityMat4 = createIdentityMat4();
+  private readonly viewerMatScratch = new Float32Array(16);
+  private readonly viewerProjScratch = new Float32Array(16);
   private savedPreviewSource: SavedRoomScan | null = null;
   private lastDepthSampleMs = 0;
   private lastDepthPruneMs = 0;
   private lastHandheldRebuildMs = 0;
+  private lastQuestHitSampleMs = 0;
+  private lastQuestBakeMs = 0;
   private handheldDepthActive = false;
+  private handheldCpuDepthStreaming = false;
   private handheldPlanesActive = false;
   private savedRoomBaseline: {
     scan: SavedRoomScan;
@@ -177,7 +179,8 @@ export class RoomWorld {
   private readonly wireframeMaterial: THREE.MeshBasicMaterial;
 
   private hitTestSource: XRHitTestSource | null = null;
-  private readonly probeHitTestSources: XRHitTestSource[] = [];
+  private readonly probeHitTestSources: Array<{ source: XRHitTestSource; entityType: 'plane' | 'point' }> =
+    [];
   private hitTestRequested = false;
   private lastReticleValid = false;
   private debugWireframe = false;
@@ -186,10 +189,6 @@ export class RoomWorld {
   private readonly scratchMat = new THREE.Matrix4();
   private readonly scratchV0 = new THREE.Vector3();
   private readonly scratchV1 = new THREE.Vector3();
-  private readonly scratchV2 = new THREE.Vector3();
-  private readonly scratchEdgeA = new THREE.Vector3();
-  private readonly scratchEdgeB = new THREE.Vector3();
-  private readonly scratchNormal = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
     this.mockRoomGroup.name = 'desktop_mock_room';
@@ -469,17 +468,46 @@ export class RoomWorld {
         child.geometry.dispose();
       }
     }
-    if (this.tier === 'desktop_mock_room' || !this.playArea.hideouts) return;
-    for (const h of this.playArea.hideouts) {
-      const w = Math.max(0.2, h.maxX - h.minX);
-      const d = Math.max(0.2, h.maxZ - h.minZ);
-      const slabThickness = 0.055;
-      const slabGeo = new THREE.BoxGeometry(w, slabThickness, d);
-      const slab = new THREE.Mesh(slabGeo, this.occlusionMaterial);
-      slab.renderOrder = -1; // CRITICAL: write tabletop depth BEFORE dino renders underneath!
-      slab.position.set(h.hideX, h.ceilingY + slabThickness * 0.5, h.hideZ);
-      this.tabletopOcclusionGroup.add(slab);
+    if (this.tier === 'desktop_mock_room') return;
+    // 1. Inset oriented tabletop slabs for every HideoutSpot (-3cm horizontal, -2cm vertical so perched pets never self-occlude!)
+    if (this.playArea.hideouts) {
+      for (const h of this.playArea.hideouts) {
+        const rawW = h.obb ? h.obb.hx * 2 : h.maxX - h.minX;
+        const rawD = h.obb ? h.obb.hz * 2 : h.maxZ - h.minZ;
+        const w = Math.max(0.16, rawW - 0.06);
+        const d = Math.max(0.16, rawD - 0.06);
+        const slabThickness = 0.05;
+        const slabGeo = new THREE.BoxGeometry(w, slabThickness, d);
+        const slab = new THREE.Mesh(slabGeo, this.occlusionMaterial);
+        slab.renderOrder = -1; // CRITICAL: write tabletop depth BEFORE dino renders underneath!
+        slab.position.set(h.hideX, h.ceilingY - 0.02 + slabThickness * 0.5, h.hideZ);
+        if (h.obb) slab.rotation.y = -h.obb.yaw;
+        this.tabletopOcclusionGroup.add(slab);
+      }
     }
+    // 2. Inset clean geometric OBB occluders for solid couches/ottomans in handheld AR (non-destructive!)
+    if (this.tier === 'ar_playpen') {
+      for (const obs of this.playArea.obstacles) {
+        if (obs.openUnderneath || !obs.obb) continue;
+        const h = Math.max(0.12, (obs.height ?? 0.45) - 0.02);
+        const w = Math.max(0.14, obs.obb.hx * 2 - 0.06);
+        const d = Math.max(0.14, obs.obb.hz * 2 - 0.06);
+        const prism = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.occlusionMaterial);
+        prism.renderOrder = -1;
+        prism.position.set(obs.obb.cx, this.playArea.floorY + h * 0.5, obs.obb.cz);
+        prism.rotation.y = -obs.obb.yaw;
+        this.tabletopOcclusionGroup.add(prism);
+      }
+    }
+  }
+
+  /** Feature-detected Chrome 139+ pause/resume depth-sensing helpers for battery savings after scan converges. */
+  public pauseHandheldDepth(session: XRSession | null): boolean {
+    return pauseDepthSensingSafely(session);
+  }
+
+  public resumeHandheldDepth(session: XRSession | null): boolean {
+    return resumeDepthSensingSafely(session);
   }
 
   /** Returns true when handheld ARCore plane or hit-test scanning has captured spatial data. */
@@ -514,6 +542,8 @@ export class RoomWorld {
     // Keep the chosen nest area clear and lock scanned furniture for the rest of the session
     this.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.34);
     this.depthObstacles.pinConfirmedCells();
+    this.spatialMapper.grid.rebaselineFloorY(floorY, 0.005, 1.0);
+    this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.34);
 
     expandPlayAreaToInclude(this.playArea, nestCenterX, nestCenterZ, 2.2, 12);
     this.floorHitPlane.position.set(nestCenterX, floorY, nestCenterZ);
@@ -529,9 +559,20 @@ export class RoomWorld {
     for (const obs of this.playArea.obstacles) {
       const h = obs.height ?? 0.5;
       if (!Number.isFinite(h) || h < 0.08 || h > 2.2) continue;
+      let cornersXZ: [number, number, number, number, number, number, number, number];
+      if (obs.obb) {
+        const wc = getOBBCornersXZ(obs.obb);
+        const l0 = worldToNestLocalXZ(wc[0].x, wc[0].z, nestX, nestZ, nestYaw);
+        const l1 = worldToNestLocalXZ(wc[1].x, wc[1].z, nestX, nestZ, nestYaw);
+        const l2 = worldToNestLocalXZ(wc[2].x, wc[2].z, nestX, nestZ, nestYaw);
+        const l3 = worldToNestLocalXZ(wc[3].x, wc[3].z, nestX, nestZ, nestYaw);
+        cornersXZ = [l0.x, l0.z, l1.x, l1.z, l2.x, l2.z, l3.x, l3.z];
+      } else {
+        cornersXZ = worldRectToLocalCornersXZ(obs.minX, obs.maxX, obs.minZ, obs.maxZ, nestX, nestZ, nestYaw);
+      }
       obstacles.push({
         label: obs.label || 'couch',
-        cornersXZ: worldRectToLocalCornersXZ(obs.minX, obs.maxX, obs.minZ, obs.maxZ, nestX, nestZ, nestYaw),
+        cornersXZ,
         height: Math.round(h * 1000) / 1000,
       });
     }
@@ -753,12 +794,18 @@ export class RoomWorld {
 
   private clearHandheldSpatialCache(): void {
     this.depthObstacles.clear();
+    this.spatialMapper.clear();
+    this.xrPlaneIds.clear();
+    this.xrMeshIds.clear();
     this.savedRoomBaseline = null;
     this.handheldDepthActive = false;
+    this.handheldCpuDepthStreaming = false;
     this.handheldPlanesActive = false;
     this.lastDepthSampleMs = 0;
     this.lastDepthPruneMs = 0;
     this.lastHandheldRebuildMs = 0;
+    this.lastQuestHitSampleMs = 0;
+    this.lastQuestBakeMs = 0;
     this.clearHandheldFurnitureRayMeshes();
   }
 
@@ -896,11 +943,18 @@ export class RoomWorld {
 
     try {
       const viewerSpace = await session.requestReferenceSpace('viewer');
-      const source = await session.requestHitTestSource({ space: viewerSpace });
+      // Request explicit plane-only primary hit-test source first (separating verified planes from noisy points!)
+      let source: XRHitTestSource | undefined;
+      try {
+        source = await session.requestHitTestSource({ space: viewerSpace, entityTypes: ['plane'] });
+      } catch {
+        source = await session.requestHitTestSource({ space: viewerSpace });
+      }
       this.hitTestSource = source ?? null;
 
-      // Add a 3×3 multi-ray scanning grid around center so floors, beds, sofas, tables, and walls
-      // anywhere in view are captured automatically (gracefully capped by device hit-test limit)!
+      // Add a 3×3 multi-ray scanning grid around center split by entityTypes ('plane' vs 'point'):
+      // - Plane rays give high-confidence anchor hits & Quest 3 Depth-backed hit-test (Horizon Browser 40.4+)
+      // - Point rays serve as a lower-weighted fallback when Android CPU depth is unavailable!
       if (enableMultiRayProbes && typeof XRRay === 'function') {
         const fanDirs: Array<[number, number, number]> = [
           [-0.36, 0.0, -1],
@@ -912,13 +966,24 @@ export class RoomWorld {
           [-0.32, 0.16, -1],
           [0.32, 0.16, -1],
         ];
-        for (const [dx, dy, dz] of fanDirs) {
+        for (let i = 0; i < fanDirs.length; i++) {
+          const [dx, dy, dz] = fanDirs[i];
+          const ray = new XRRay({ x: 0, y: 0, z: 0 }, { x: dx, y: dy, z: dz });
+          const entityType: 'plane' | 'point' = i < 4 ? 'plane' : 'point';
           try {
-            const ray = new XRRay({ x: 0, y: 0, z: 0 }, { x: dx, y: dy, z: dz });
-            const probe = await session.requestHitTestSource({ space: viewerSpace, offsetRay: ray });
-            if (probe) this.probeHitTestSources.push(probe);
+            const probe = await session.requestHitTestSource({
+              space: viewerSpace,
+              offsetRay: ray,
+              entityTypes: [entityType],
+            });
+            if (probe) this.probeHitTestSources.push({ source: probe, entityType });
           } catch {
-            // Device/browser may cap concurrent hit-test sources; gracefully keep whichever succeeded
+            try {
+              const probe = await session.requestHitTestSource({ space: viewerSpace, offsetRay: ray });
+              if (probe) this.probeHitTestSources.push({ source: probe, entityType: 'plane' });
+            } catch {
+              // Device/browser may cap concurrent hit-test sources; gracefully keep whichever succeeded
+            }
           }
         }
       }
@@ -928,7 +993,7 @@ export class RoomWorld {
         this.hitTestSource = null;
         while (this.probeHitTestSources.length > 0) {
           try {
-            this.probeHitTestSources.pop()?.cancel();
+            this.probeHitTestSources.pop()?.source.cancel();
           } catch {
             // ignore
           }
@@ -954,13 +1019,11 @@ export class RoomWorld {
   }
 
   /**
-   * Handheld Android Tablet spatial detection combining BOTH:
-   * 1. ARCore `plane-detection` (unlabeled horizontal furniture tops -> obstacles + hoppable couches/tables
-   *    + high roosts; vertical planes -> wall obstacles + Pterodactyl wall-clings; floor planes ignored as obstacles!)
-   * 2. ARCore `depth-sensing` (`cpu-optimized` `getDepthInMeters` 9×5 grid sampled ~4–5 Hz into multi-hit
-   *    `DepthObstacleMap` -> catches curved chairs, table legs, backpacks, and non-flat furniture!)
-   *
-   * Intentionally preserves `this.tier = 'ar_playpen'` so off-screen floor tapping still expands the play area freely.
+   * Handheld Android Tablet spatial detection combining:
+   * 1. Android Chrome ARCore `depth-sensing` (`cpu-optimized` strided 10 Hz depth via `AndroidCpuDepthSampler`)
+   * 2. Chrome 147 `plane-detection` (with ARCore plane subsumption handling)
+   * 3. Split `hit-test` sources (`plane` vs `point`) with grazing-incidence & identity-normal filters
+   * All fused inside `SpatialMapper`'s 12-strata 2.5D Bayesian log-odds grid + DDA free-space carving + Rotating Calipers OBBs!
    */
   public updateHandheldSpatialData(
     frame: XRFrame,
@@ -977,15 +1040,32 @@ export class RoomWorld {
     const nowSec = nowMs * 0.001;
     let floorY = this.playArea.floorY;
 
+    const viewerPose = frame.getViewerPose(refSpace);
+    if (viewerPose && viewerPose.views.length > 0) {
+      this.viewerMatScratch.set(viewerPose.transform.matrix);
+      this.viewerProjScratch.set(viewerPose.views[0].projectionMatrix);
+    } else {
+      this.viewerMatScratch.set(this.identityMat4);
+      this.viewerProjScratch.set(this.identityMat4);
+    }
+    const camPose = matrix4ToPose(this.viewerMatScratch);
+    const framePlanes: SpatialPlaneSample[] = [];
+    const removedPlaneIds: number[] = [];
+    const frameHits: SpatialHitSample[] = [];
     let spatialChanged = false;
 
-    // 1. Sync ARCore detectedPlanes (no semantic labels required!)
+    // 1. Sync ARCore detectedPlanes (including subsumption removals & live pose updates!)
     const planes = xrFrame.detectedPlanes;
     if (planes) {
       if (planes.size > 0) this.handheldPlanesActive = true;
       for (const xrPlane of this.xrPlaneEntries.keys()) {
         if (!planes.has(xrPlane)) {
           this.xrPlaneEntries.delete(xrPlane);
+          const oldId = this.xrPlaneIds.get(xrPlane);
+          if (oldId !== undefined) {
+            removedPlaneIds.push(oldId);
+            this.xrPlaneIds.delete(xrPlane);
+          }
           spatialChanged = true;
         }
       }
@@ -994,31 +1074,50 @@ export class RoomWorld {
         const pose = frame.getPose(xrPlane.planeSpace, refSpace);
         if (!pose) continue;
 
+        let pId = this.xrPlaneIds.get(xrPlane);
+        if (pId === undefined) {
+          pId = this.nextSpatialEntityId++;
+          this.xrPlaneIds.set(xrPlane, pId);
+        }
+
         let entry = this.xrPlaneEntries.get(xrPlane);
-        if (!entry || entry.lastChangedTime !== xrPlane.lastChangedTime) {
+        const changed = !entry || entry.lastChangedTime !== xrPlane.lastChangedTime;
+        if (changed) {
           this.scratchMat.fromArray(pose.transform.matrix);
           const worldPoints: THREE.Vector3[] = [];
           const worldBox = new THREE.Box3();
-          for (const pt of xrPlane.polygon) {
+          const flatPoly = new Float32Array(xrPlane.polygon.length * 3);
+          for (let i = 0; i < xrPlane.polygon.length; i++) {
+            const pt = xrPlane.polygon[i];
             const wp = new THREE.Vector3(pt.x, pt.y, pt.z).applyMatrix4(this.scratchMat);
             worldPoints.push(wp);
             worldBox.expandByPoint(wp);
+            flatPoly[i * 3] = wp.x;
+            flatPoly[i * 3 + 1] = wp.y;
+            flatPoly[i * 3 + 2] = wp.z;
           }
           entry = {
             lastChangedTime: xrPlane.lastChangedTime,
-            label: (xrPlane.semanticLabel ?? 'furniture').toLowerCase().trim(),
+            label: (xrPlane.semanticLabel ?? 'other').toLowerCase().trim(),
             orientation: xrPlane.orientation,
             worldPoints,
             worldBox,
           };
           this.xrPlaneEntries.set(xrPlane, entry);
+          framePlanes.push({
+            id: pId,
+            orientation: xrPlane.orientation,
+            label: entry.label,
+            pose: matrix4ToPose(pose.transform.matrix),
+            worldPolygon: flatPoly,
+            lastChangedTime: xrPlane.lastChangedTime,
+          });
           spatialChanged = true;
         }
       }
     }
 
-    // During upfront Guided Room Scan (before floor lock), gently calibrate floorY from the
-    // lowest large horizontal ARCore plane so furniture heights are accurate in real time!
+    // Gentle upfront floor calibration if requested before floor lock
     if (calibrateFloor && this.xrPlaneEntries.size > 0) {
       let lowestFloorY = Infinity;
       for (const pEntry of this.xrPlaneEntries.values()) {
@@ -1032,6 +1131,7 @@ export class RoomWorld {
       }
       if (Number.isFinite(lowestFloorY) && Math.abs(lowestFloorY - floorY) > 0.03) {
         this.depthObstacles.rebaselineHeights(lowestFloorY - floorY);
+        this.spatialMapper.grid.rebaselineFloorY(lowestFloorY, 0.025, 1.0);
         floorY = lowestFloorY;
         this.playArea.floorY = floorY;
         this.floorHitPlane.position.y = floorY;
@@ -1039,41 +1139,101 @@ export class RoomWorld {
       }
     }
 
-    // 2. Sample ALL viewer hit-test 3×3 rays (~12 Hz during active Scan Mode, ~6 Hz during normal play)
-    // to capture floors, beds, sofas, tables, counters & walls without triggering Three.js r170 depth crash!
+    // 2. Sample Android CPU Depth (10 Hz) when Three.js r187+ cpu-optimized depth-sensing is active!
+    const cpuDepth = this.androidDepthSampler.sample(frame, refSpace, nowMs, fastScan ? 90 : 120);
+    if (cpuDepth) {
+      this.handheldDepthActive = true;
+      this.handheldCpuDepthStreaming = true;
+      spatialChanged = true;
+    }
+
+    // 3. Sample viewer hit-test sources (shrink to 1-3 plane rays once CPU depth is streaming; full fan otherwise!)
     const sampleIntervalMs = fastScan ? 80 : 160;
     if (
       (this.hitTestSource || this.probeHitTestSources.length > 0) &&
       nowMs - this.lastDepthSampleMs >= sampleIntervalMs
     ) {
       this.lastDepthSampleMs = nowMs;
-      const sampleSource = (src: XRHitTestSource): void => {
+      const sampleSource = (src: XRHitTestSource, rayId: number, entityType: 'plane' | 'point'): void => {
         try {
           const hitResults = frame.getHitTestResults(src);
-          for (let i = 0; i < Math.min(2, hitResults.length); i++) {
-            const hitPose = hitResults[i].getPose(refSpace);
-            if (!hitPose) continue;
-            const p = hitPose.transform.position;
-            if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) continue;
-            this.handheldDepthActive = true;
-            if (Math.abs(p.y - floorY) <= 0.09) {
-              if (this.depthObstacles.addFloorSample(p.x, p.z)) {
-                spatialChanged = true;
-              }
-            } else if (
-              this.depthObstacles.addSample(p.x, p.y, p.z, floorY, nowSec, dinoX, dinoZ, nestX, nestZ)
-            ) {
-              spatialChanged = true;
-            }
+          if (hitResults.length === 0) return;
+          const hitPose = hitResults[0].getPose(refSpace);
+          if (!hitPose) return;
+          const m = hitPose.transform.matrix;
+          const hx = m[12];
+          const hy = m[13];
+          const hz = m[14];
+          if (!Number.isFinite(hx) || !Number.isFinite(hy) || !Number.isFinite(hz)) return;
+
+          const rx = hx - camPose.px;
+          const ry = hy - camPose.py;
+          const rz = hz - camPose.pz;
+          const dist = Math.hypot(rx, ry, rz);
+          if (dist < 0.25 || dist > 4.5) return;
+
+          // Surface normal is +Y column of hitPose.transform.matrix
+          const nx = m[4];
+          const ny = m[5];
+          const nz = m[6];
+          frameHits.push({
+            rayId,
+            entityType,
+            originX: camPose.px,
+            originY: camPose.py,
+            originZ: camPose.pz,
+            dirX: rx / dist,
+            dirY: ry / dist,
+            dirZ: rz / dist,
+            hitX: hx,
+            hitY: hy,
+            hitZ: hz,
+            normalX: nx,
+            normalY: ny,
+            normalZ: nz,
+            distance: dist,
+          });
+          this.handheldDepthActive = true;
+          spatialChanged = true;
+
+          // Track emerald floor-grid visual feedback tiles during Guided Room Scan
+          if (Math.abs(hy - floorY) <= 0.09) {
+            this.depthObstacles.addFloorSample(hx, hz);
+          } else {
+            this.depthObstacles.addSample(hx, hy, hz, floorY, nowSec, dinoX, dinoZ, nestX, nestZ);
           }
         } catch {
           // Ignore transient hit-test frame errors
         }
       };
 
-      if (this.hitTestSource) sampleSource(this.hitTestSource);
-      for (const probe of this.probeHitTestSources) {
-        sampleSource(probe);
+      if (this.hitTestSource) sampleSource(this.hitTestSource, 0, 'plane');
+      const maxProbes = this.handheldCpuDepthStreaming ? 2 : this.probeHitTestSources.length;
+      for (let i = 0; i < Math.min(maxProbes, this.probeHitTestSources.length); i++) {
+        const probe = this.probeHitTestSources[i];
+        if (this.handheldCpuDepthStreaming && probe.entityType === 'point') continue;
+        sampleSource(probe.source, i + 1, probe.entityType);
+      }
+    }
+
+    // 4. Feed unified SpatialSensorFrame into our 12-strata 2.5D Bayesian SpatialMapper (and trace recorder!)
+    if (spatialChanged || this.traceRecorder.isRecording()) {
+      const sensorFrame: SpatialSensorFrame = {
+        timestampMs: nowMs,
+        cameraPose: camPose,
+        cameraMatrix: this.viewerMatScratch,
+        projMatrix: this.viewerProjScratch,
+        planes: framePlanes,
+        removedPlaneIds: removedPlaneIds.length > 0 ? removedPlaneIds : undefined,
+        meshes: [],
+        hits: frameHits,
+        cpuDepth,
+      };
+      this.spatialMapper.ingestFrame(sensorFrame, dinoX, dinoZ, 0.34);
+      if (this.traceRecorder.isRecording()) {
+        if (this.traceRecorder.pushFrame(sensorFrame)) {
+          void this.traceRecorder.stopAndExport();
+        }
       }
     }
 
@@ -1087,157 +1247,23 @@ export class RoomWorld {
     const rebuildIntervalMs = fastScan ? 160 : 240;
     if (!spatialChanged || nowMs - this.lastHandheldRebuildMs < rebuildIntervalMs) return;
     this.lastHandheldRebuildMs = nowMs;
-    this.rebuildHandheldSpatialState(floorY, dinoX, dinoZ, nestX, nestZ);
+    this.rebuildHandheldSpatialState(this.spatialMapper.grid.floorAnchorY, dinoX, dinoZ, nestX, nestZ);
   }
 
   private rebuildHandheldSpatialState(
     floorY: number,
-    dinoX?: number,
-    dinoZ?: number,
+    _dinoX?: number,
+    _dinoZ?: number,
     nestX?: number,
     nestZ?: number,
   ): void {
-    // 3. Rebuild handheld obstacles, hoppable couches/tables, high roosts, wall clings & BlockedGrid!
-    const obstacles: RectObstacle[] = [];
-    const highRoosts: HighRoostSpot[] = [];
-    const wallClings: WallClingSpot[] = [];
-    const blockedPointsXZ: number[] = [];
+    // 1. Bake 12-strata 2.5D grid -> crisp EDT BlockedGrid, Rotating Calipers OBBs, HopSurfaces, Hideouts & Roosts!
+    this.spatialMapper.grid.rebaselineFloorY(floorY, 0.005, 1.0);
+    this.spatialMapper.bakeIntoPlayArea(this.playArea);
     this.clearHandheldFurnitureRayMeshes();
-    let idx = 0;
 
-    for (const pEntry of this.xrPlaneEntries.values()) {
-      if (!isFiniteBox(pEntry.worldBox)) continue;
-
-      if (pEntry.orientation === 'horizontal') {
-        const planeY = (pEntry.worldBox.min.y + pEntry.worldBox.max.y) * 0.5;
-        const height = planeY - floorY;
-        const w = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
-        const d = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
-
-        // Floor / rug plane: never an obstacle; gently expand playpen to cover scanned floor!
-        if (Math.abs(height) <= 0.14) {
-          expandPlayAreaToInclude(
-            this.playArea,
-            (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5,
-            (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5,
-            Math.max(1.2, Math.min(3.0, Math.max(w, d) * 0.5)),
-            12,
-          );
-          continue;
-        }
-
-        // High-altitude horizontal roost (counters, dining tables, shelves > 0.72m)
-        if (
-          height > MIN_HIGH_ROOST_HEIGHT &&
-          height <= MAX_HIGH_ROOST_HEIGHT &&
-          w >= 0.2 &&
-          d >= 0.16 &&
-          w < 3.4 &&
-          d < 3.4
-        ) {
-          highRoosts.push({
-            id: `arcore_roost_${idx++}`,
-            label: 'shelf',
-            x: (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5,
-            y: planeY,
-            z: (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5,
-            minX: pEntry.worldBox.min.x,
-            maxX: pEntry.worldBox.max.x,
-            minZ: pEntry.worldBox.min.z,
-            maxZ: pEntry.worldBox.max.z,
-          });
-          continue;
-        }
-
-        // Elevated furniture top (sofa, bed, coffee table, chair, ottoman: 0.16m..0.82m)
-        if (
-          height >= 0.16 &&
-          height <= 0.82 &&
-          w >= 0.24 &&
-          d >= 0.22 &&
-          w < 3.8 &&
-          d < 3.8 &&
-          w * d >= 0.12
-        ) {
-          const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
-          const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
-          // Skip if it somehow overlaps the nest directly underneath
-          if (nestX !== undefined && nestZ !== undefined && Math.hypot(cx - nestX, cz - nestZ) < 0.24) {
-            continue;
-          }
-
-          expandPlayAreaToInclude(this.playArea, cx, cz, Math.max(1.2, Math.max(w, d) * 0.5 + 0.65), 12);
-          obstacles.push({
-            id: `arcore_furn_${idx++}`,
-            label: height >= 0.54 ? 'table' : 'couch',
-            minX: pEntry.worldBox.min.x,
-            maxX: pEntry.worldBox.max.x,
-            minZ: pEntry.worldBox.min.z,
-            maxZ: pEntry.worldBox.max.z,
-            height,
-          });
-          this.samplePolygonIntoBlockedPoints(pEntry.worldPoints, floorY, true, blockedPointsXZ);
-
-          // Lightweight invisible top plane so tapping your real bed/couch/table hops the dino right onto it!
-          const rayGeo = new THREE.PlaneGeometry(w, d);
-          rayGeo.rotateX(-Math.PI / 2);
-          const rayMesh = new THREE.Mesh(rayGeo, this.handheldHitMat);
-          rayMesh.position.set(cx, planeY, cz);
-          this.handheldFurnitureGroup.add(rayMesh);
-          this.handheldFurnitureRayMeshes.push(rayMesh);
-        }
-      } else {
-        // Vertical plane (real wall, sofa front, cabinet side, bed frame)
-        const spanX = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
-        const spanZ = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
-        const horizSpan = Math.hypot(spanX, spanZ);
-        if (horizSpan < 0.22) continue;
-
-        if (pEntry.worldBox.min.y <= floorY + 0.58 && pEntry.worldBox.max.y >= floorY + 0.1) {
-          const startLen = blockedPointsXZ.length;
-          this.samplePolygonIntoBlockedPoints(pEntry.worldPoints, floorY, false, blockedPointsXZ);
-          // Filter out any vertical sample right on top of the dino or nest so it never gets pinned
-          let writeIdx = startLen;
-          for (let i = startLen; i + 1 < blockedPointsXZ.length; i += 2) {
-            const px = blockedPointsXZ[i];
-            const pz = blockedPointsXZ[i + 1];
-            const nearDino =
-              dinoX !== undefined && dinoZ !== undefined && Math.hypot(px - dinoX, pz - dinoZ) < 0.34;
-            const nearNest =
-              nestX !== undefined && nestZ !== undefined && Math.hypot(px - nestX, pz - nestZ) < 0.28;
-            if (nearDino || nearNest) {
-              continue;
-            }
-            blockedPointsXZ[writeIdx++] = px;
-            blockedPointsXZ[writeIdx++] = pz;
-          }
-          blockedPointsXZ.length = writeIdx;
-        }
-
-        const wallTop = pEntry.worldBox.max.y;
-        const wallBot = pEntry.worldBox.min.y;
-        if (wallTop >= floorY + 1.15 && wallBot <= floorY + 1.85 && horizSpan >= 0.35) {
-          const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
-          const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
-          const nx = this.playArea.centerX - cx;
-          const nz = this.playArea.centerZ - cz;
-          const nLen = Math.hypot(nx, nz);
-          if (nLen > 0.05) {
-            wallClings.push({
-              id: `arcore_wall_${idx++}`,
-              label: 'wall',
-              x: cx,
-              y: Math.min(wallTop - 0.22, Math.max(floorY + 1.28, (wallBot + wallTop) * 0.55)),
-              z: cz,
-              nx: nx / nLen,
-              nz: nz / nLen,
-            });
-          }
-        }
-      }
-    }
-
-    // 3b. Merge browser-saved room scan baseline (skips duplicates already covered by live ARCore planes)
+    // 2. Merge optional browser-saved room baseline (skipping duplicates already mapped live)
+    let idx = this.playArea.obstacles.length + 1;
     if (this.savedRoomBaseline) {
       const base = this.savedRoomBaseline;
       for (const savedObs of base.scan.obstacles) {
@@ -1247,7 +1273,7 @@ export class RoomWorld {
         if (nestX !== undefined && nestZ !== undefined && Math.hypot(cx - nestX, cz - nestZ) < 0.24) {
           continue;
         }
-        const overlapsLive = obstacles.some(
+        const overlapsLive = this.playArea.obstacles.some(
           (o) => cx >= o.minX - 0.18 && cx <= o.maxX + 0.18 && cz >= o.minZ - 0.18 && cz <= o.maxZ + 0.18,
         );
         if (overlapsLive) continue;
@@ -1256,7 +1282,7 @@ export class RoomWorld {
         const d = b.maxZ - b.minZ;
         if (w < 0.16 || d < 0.16) continue;
         expandPlayAreaToInclude(this.playArea, cx, cz, Math.max(1.2, Math.max(w, d) * 0.5 + 0.65), 12);
-        obstacles.push({
+        this.playArea.obstacles.push({
           id: `saved_furn_${idx++}`,
           label: savedObs.label,
           minX: b.minX,
@@ -1264,31 +1290,19 @@ export class RoomWorld {
           minZ: b.minZ,
           maxZ: b.maxZ,
           height: savedObs.height,
+          obb: b.obb,
         });
-
-        // Sample all 4 oriented edges into BlockedGrid so rotated furniture stays crisp!
-        const poly = b.points.map((p) => new THREE.Vector3(p.x, floorY + savedObs.height, p.z));
-        this.samplePolygonIntoBlockedPoints(poly, floorY, true, blockedPointsXZ);
-
-        if (savedObs.height >= 0.16 && savedObs.height <= 0.82) {
-          const rayGeo = new THREE.PlaneGeometry(w, d);
-          rayGeo.rotateX(-Math.PI / 2);
-          const rayMesh = new THREE.Mesh(rayGeo, this.handheldHitMat);
-          rayMesh.position.set(cx, floorY + savedObs.height, cz);
-          this.handheldFurnitureGroup.add(rayMesh);
-          this.handheldFurnitureRayMeshes.push(rayMesh);
-        }
       }
 
       for (const savedRoost of base.scan.highRoosts) {
         const b = localCornersToWorldBoundsXZ(savedRoost.cornersXZ, base.nestX, base.nestZ, base.nestYaw);
         const cx = (b.minX + b.maxX) * 0.5;
         const cz = (b.minZ + b.maxZ) * 0.5;
-        const overlapsLive = highRoosts.some(
+        const overlapsLive = this.playArea.highRoosts.some(
           (r) => cx >= r.minX - 0.18 && cx <= r.maxX + 0.18 && cz >= r.minZ - 0.18 && cz <= r.maxZ + 0.18,
         );
         if (overlapsLive) continue;
-        highRoosts.push({
+        this.playArea.highRoosts.push({
           id: `saved_roost_${idx++}`,
           label: savedRoost.label,
           x: cx,
@@ -1298,13 +1312,14 @@ export class RoomWorld {
           maxX: b.maxX,
           minZ: b.minZ,
           maxZ: b.maxZ,
+          obb: b.obb,
         });
       }
 
       for (const savedWc of base.scan.wallClings) {
         const wp = nestLocalToWorldXZ(savedWc.x, savedWc.z, base.nestX, base.nestZ, base.nestYaw);
         const wn = nestLocalDirToWorldXZ(savedWc.nx, savedWc.nz, base.nestYaw);
-        wallClings.push({
+        this.playArea.wallClings.push({
           id: `saved_wall_${idx++}`,
           label: savedWc.label,
           x: wp.x,
@@ -1314,67 +1329,31 @@ export class RoomWorld {
           nz: wn.z,
         });
       }
+      rebuildHopSurfaces(this.playArea);
     }
 
-    // Merge confirmed hit-scanned height-difference points into BlockedGrid AND cluster
-    // large elevated hit-clouds (like soft duvet beds or sofas without ARCore planes) into hoppable surfaces!
-    this.depthObstacles.appendConfirmedPoints(blockedPointsXZ);
-    const hitClusters = this.depthObstacles.extractSurfaceClusters(4, 0.16, 0.16, 0.82);
-    for (const cluster of hitClusters) {
-      const cx = (cluster.minX + cluster.maxX) * 0.5;
-      const cz = (cluster.minZ + cluster.maxZ) * 0.5;
-      // Skip duplicate if an ARCore plane obstacle already covers this footprint
-      const overlapsPlane = obstacles.some(
-        (o) => cx >= o.minX - 0.15 && cx <= o.maxX + 0.15 && cz >= o.minZ - 0.15 && cz <= o.maxZ + 0.15,
-      );
-      if (overlapsPlane) continue;
-
-      const w = cluster.maxX - cluster.minX;
-      const d = cluster.maxZ - cluster.minZ;
-      expandPlayAreaToInclude(this.playArea, cx, cz, Math.max(1.2, Math.max(w, d) * 0.5 + 0.65), 12);
-      obstacles.push(cluster);
-
+    // 3. Build oriented invisible furniture raycast tops so tapping a rotated couch/table hops right onto it!
+    for (const obs of this.playArea.obstacles) {
+      const h = obs.height ?? 0.45;
+      if (h < 0.16 || h > 0.85) continue;
+      const w = obs.obb ? obs.obb.hx * 2 : obs.maxX - obs.minX;
+      const d = obs.obb ? obs.obb.hz * 2 : obs.maxZ - obs.minZ;
+      const cx = obs.obb ? obs.obb.cx : (obs.minX + obs.maxX) * 0.5;
+      const cz = obs.obb ? obs.obb.cz : (obs.minZ + obs.maxZ) * 0.5;
       const rayGeo = new THREE.PlaneGeometry(w, d);
       rayGeo.rotateX(-Math.PI / 2);
       const rayMesh = new THREE.Mesh(rayGeo, this.handheldHitMat);
-      rayMesh.position.set(cx, floorY + (cluster.height ?? 0.45), cz);
+      rayMesh.position.set(cx, this.playArea.floorY + h, cz);
+      if (obs.obb) rayMesh.rotation.y = -obs.obb.yaw;
       this.handheldFurnitureGroup.add(rayMesh);
       this.handheldFurnitureRayMeshes.push(rayMesh);
     }
 
-    // Also cluster taller hit-scanned surfaces (counters, desks, shelves: 0.75m..1.70m) into High Roosts!
-    const hitRoosts = this.depthObstacles.extractSurfaceClusters(3, 0.16, 0.75, 1.7);
-    for (const cluster of hitRoosts) {
-      const cx = (cluster.minX + cluster.maxX) * 0.5;
-      const cz = (cluster.minZ + cluster.maxZ) * 0.5;
-      const overlapsRoost = highRoosts.some(
-        (r) => cx >= r.minX - 0.18 && cx <= r.maxX + 0.18 && cz >= r.minZ - 0.18 && cz <= r.maxZ + 0.18,
-      );
-      if (overlapsRoost) continue;
-      highRoosts.push({
-        id: `scan_roost_${idx++}`,
-        label: 'shelf',
-        x: cx,
-        y: floorY + (cluster.height ?? 1.0),
-        z: cz,
-        minX: cluster.minX,
-        maxX: cluster.maxX,
-        minZ: cluster.minZ,
-        maxZ: cluster.maxZ,
-      });
-    }
-
-    this.playArea.obstacles = obstacles;
-    this.playArea.highRoosts = highRoosts;
-    if (wallClings.length > 0) {
-      this.playArea.wallClings = wallClings;
-    } else {
+    if (this.playArea.wallClings.length === 0) {
       this.updatePlaypenFallbackWallClings();
     }
-    this.playArea.blockedGrid = buildBlockedGridFromPoints(this.playArea, blockedPointsXZ, 0.14, 0.18);
-    rebuildHopSurfaces(this.playArea);
-    this.rebuildTabletopOcclusionSlabs();
 
+    this.rebuildTabletopOcclusionSlabs();
     if (this.debugWireframe) {
       this.rebuildDebugOverlay();
     }
@@ -1432,8 +1411,11 @@ export class RoomWorld {
       };
     }
     const stats = this.getHandheldScanStats();
-    const mode =
-      this.handheldDepthActive && this.handheldPlanesActive
+    const mode = this.handheldCpuDepthStreaming
+      ? this.handheldPlanesActive
+        ? 'CPU Depth + Planes'
+        : 'ARCore CPU Depth'
+      : this.handheldDepthActive && this.handheldPlanesActive
         ? 'Planes + Hit-Scan'
         : this.handheldPlanesActive
           ? 'ARCore Planes'
@@ -1453,156 +1435,11 @@ export class RoomWorld {
   }
 
   /**
-   * Samples every triangle of a Quest 3 room/furniture mesh that intersects the dino's
-   * collision height band `[floorY + 0.07, floorY + 0.58]` into flat `[x, z, ...]` points.
-   * Skips flat horizontal floor ripples (`|ny| > 0.88` near `floorY`) and sub-samples long edges
-   * every 9cm so sparse wall/couch triangles never leave pass-through gaps!
-   */
-  private sampleMeshIntoBlockedPoints(
-    geo: THREE.BufferGeometry,
-    worldMatrix: THREE.Matrix4,
-    floorY: number,
-    outPointsXZ: number[],
-  ): void {
-    const posAttr = geo.getAttribute('position');
-    if (!posAttr) return;
-    const indexAttr = geo.getIndex();
-    const bandMinY = floorY + 0.07;
-    const bandMaxY = floorY + 0.58;
-
-    const sampleEdge = (a: THREE.Vector3, b: THREE.Vector3): void => {
-      const minY = Math.min(a.y, b.y);
-      const maxY = Math.max(a.y, b.y);
-      if (maxY < bandMinY || minY > bandMaxY) return;
-      const dist = a.distanceTo(b);
-      const steps = Math.max(1, Math.min(24, Math.ceil(dist / 0.09)));
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        const sy = a.y + (b.y - a.y) * t;
-        if (sy >= bandMinY && sy <= bandMaxY) {
-          outPointsXZ.push(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
-        }
-      }
-    };
-
-    const triCount = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(posAttr.count / 3);
-    for (let t = 0; t < triCount; t++) {
-      const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
-      const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
-      const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
-
-      this.scratchV0.fromBufferAttribute(posAttr, i0).applyMatrix4(worldMatrix);
-      this.scratchV1.fromBufferAttribute(posAttr, i1).applyMatrix4(worldMatrix);
-      this.scratchV2.fromBufferAttribute(posAttr, i2).applyMatrix4(worldMatrix);
-
-      const minY = Math.min(this.scratchV0.y, this.scratchV1.y, this.scratchV2.y);
-      const maxY = Math.max(this.scratchV0.y, this.scratchV1.y, this.scratchV2.y);
-      if (maxY < bandMinY || minY > bandMaxY) continue;
-
-      // Ignore flat floor/rug ripples sitting near floorY
-      const avgY = (this.scratchV0.y + this.scratchV1.y + this.scratchV2.y) / 3;
-      this.scratchEdgeA.subVectors(this.scratchV1, this.scratchV0);
-      this.scratchEdgeB.subVectors(this.scratchV2, this.scratchV0);
-      this.scratchNormal.crossVectors(this.scratchEdgeA, this.scratchEdgeB);
-      const nLen = this.scratchNormal.length();
-      if (nLen > 1e-6 && Math.abs(this.scratchNormal.y) / nLen > 0.88 && avgY < floorY + 0.11) {
-        continue;
-      }
-
-      sampleEdge(this.scratchV0, this.scratchV1);
-      sampleEdge(this.scratchV1, this.scratchV2);
-      sampleEdge(this.scratchV2, this.scratchV0);
-
-      if (avgY >= bandMinY && avgY <= bandMaxY) {
-        outPointsXZ.push(
-          (this.scratchV0.x + this.scratchV1.x + this.scratchV2.x) / 3,
-          (this.scratchV0.z + this.scratchV1.z + this.scratchV2.z) / 3,
-        );
-      }
-    }
-  }
-
-  private samplePolygonIntoBlockedPoints(
-    points: THREE.Vector3[],
-    floorY: number,
-    isHorizontal: boolean,
-    outPointsXZ: number[],
-  ): void {
-    const n = points.length;
-    if (n < 2) return;
-    if (isHorizontal) {
-      // Fill BOTH perimeter AND solid interior so wide beds, sofas, and tables never have hollow centers!
-      sampleFilledPolygonXZ(points, outPointsXZ, 0.12);
-      return;
-    }
-    const bandMinY = floorY + 0.07;
-    const bandMaxY = floorY + 0.58;
-
-    for (let i = 0; i < n; i++) {
-      const a = points[i];
-      const b = points[(i + 1) % n];
-      const dist = a.distanceTo(b);
-      const steps = Math.max(1, Math.min(24, Math.ceil(dist / 0.09)));
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        const sy = a.y + (b.y - a.y) * t;
-        if (sy >= bandMinY && sy <= bandMaxY) {
-          outPointsXZ.push(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
-        }
-      }
-    }
-  }
-
-  /**
-   * Samples flat upward-facing horizontal triangles (`normal.y > 0.85`) from Quest 3's
-   * unified `'global mesh'` into a temporary `DepthObstacleMap` so couches, beds, coffee tables,
-   * and shelves are automatically discovered as HopSurfaces & HighRoosts even when the user
-   * never manually drew semantic furniture boxes in Quest Space Setup!
-   */
-  private sampleFlatSurfacesFromGlobalMesh(
-    geo: THREE.BufferGeometry,
-    worldMatrix: THREE.Matrix4,
-    floorY: number,
-    outSurfaceMap: DepthObstacleMap,
-  ): void {
-    const posAttr = geo.getAttribute('position');
-    if (!posAttr) return;
-    const indexAttr = geo.getIndex();
-    const triCount = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(posAttr.count / 3);
-    const minYBand = floorY + 0.16;
-    const maxYBand = floorY + 2.2;
-
-    for (let t = 0; t < triCount; t++) {
-      const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
-      const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
-      const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
-
-      this.scratchV0.fromBufferAttribute(posAttr, i0).applyMatrix4(worldMatrix);
-      this.scratchV1.fromBufferAttribute(posAttr, i1).applyMatrix4(worldMatrix);
-      this.scratchV2.fromBufferAttribute(posAttr, i2).applyMatrix4(worldMatrix);
-
-      const avgY = (this.scratchV0.y + this.scratchV1.y + this.scratchV2.y) / 3;
-      if (avgY < minYBand || avgY > maxYBand) continue;
-
-      this.scratchEdgeA.subVectors(this.scratchV1, this.scratchV0);
-      this.scratchEdgeB.subVectors(this.scratchV2, this.scratchV0);
-      this.scratchNormal.crossVectors(this.scratchEdgeA, this.scratchEdgeB);
-      const nLen = this.scratchNormal.length();
-      if (nLen < 1e-4) continue;
-      // Upward-facing horizontal cushion / tabletop / shelf surface
-      if (this.scratchNormal.y / nLen < 0.85) continue;
-
-      const cx = (this.scratchV0.x + this.scratchV1.x + this.scratchV2.x) / 3;
-      const cz = (this.scratchV0.z + this.scratchV1.z + this.scratchV2.z) / 3;
-      outSurfaceMap.addSample(cx, avgY, cz, floorY, 1.0);
-    }
-  }
-
-  /**
-   * Consumes Quest 3 WebXR `plane-detection` and `mesh-detection` every frame.
-   * Builds invisible depth-mask occlusion meshes (renderOrder = -1), extracts live floor bounds,
-   * discrete furniture obstacles & HopSurfaces, AND slices Quest 3's `global mesh` + walls + planes
-   * into a crisp 12cm 2D `BlockedGrid` so the dino never walks through real furniture or walls!
+   * Consumes Meta Quest 3 WebXR `plane-detection`, `mesh-detection` (semantic volumes + `'global mesh'`),
+   * AND live Horizon Browser 40.4+ depth-backed hit-test rays via our unified pure-TS `SpatialMapper`:
+   * - Analytical 2D barycentric triangle rasterization (100% tabletop coverage on sparse Space Setup meshes)
+   * - Semantic-first hierarchy (floor/wall planes mask global-mesh ripples; open-underneath tables stay walkable)
+   * - Rotating Calipers OBBs + EDT navigation costmap + live DDA ray carving when chairs move!
    */
   public updateArSpatialData(frame: XRFrame, refSpace: XRReferenceSpace): void {
     const xrFrame = frame as XRFrameWithSpatial;
@@ -1610,9 +1447,25 @@ export class RoomWorld {
     const planes = xrFrame.detectedPlanes;
     if ((!meshes || meshes.size === 0) && (!planes || planes.size === 0)) return;
 
+    const nowMs = performance.now();
+    const viewerPose = frame.getViewerPose(refSpace);
+    if (viewerPose && viewerPose.views.length > 0) {
+      this.viewerMatScratch.set(viewerPose.transform.matrix);
+      this.viewerProjScratch.set(viewerPose.views[0].projectionMatrix);
+    } else {
+      this.viewerMatScratch.set(this.identityMat4);
+      this.viewerProjScratch.set(this.identityMat4);
+    }
+    const camPose = matrix4ToPose(this.viewerMatScratch);
+
+    const frameMeshes: SpatialMeshSample[] = [];
+    const removedMeshIds: number[] = [];
+    const framePlanes: SpatialPlaneSample[] = [];
+    const removedPlaneIds: number[] = [];
+    const frameHits: SpatialHitSample[] = [];
     let spatialChanged = false;
 
-    // 1. Sync detected XR meshes (occlusion + world boxes)
+    // 1. Sync detected XR meshes (occlusion + world boxes + SpatialMeshSample deltas)
     if (meshes) {
       for (const [xrMesh, entry] of this.xrMeshEntries.entries()) {
         if (!meshes.has(xrMesh)) {
@@ -1620,6 +1473,11 @@ export class RoomWorld {
           this.occlusionGroup.remove(entry.wireframeMesh);
           entry.occlusionMesh.geometry.dispose();
           this.xrMeshEntries.delete(xrMesh);
+          const oldId = this.xrMeshIds.get(xrMesh);
+          if (oldId !== undefined) {
+            removedMeshIds.push(oldId);
+            this.xrMeshIds.delete(xrMesh);
+          }
           spatialChanged = true;
         }
       }
@@ -1628,13 +1486,21 @@ export class RoomWorld {
         const pose = frame.getPose(xrMesh.meshSpace, refSpace);
         if (!pose) continue;
 
+        let mId = this.xrMeshIds.get(xrMesh);
+        if (mId === undefined) {
+          mId = this.nextSpatialEntityId++;
+          this.xrMeshIds.set(xrMesh, mId);
+        }
+
         const label = (xrMesh.semanticLabel ?? 'other').toLowerCase().trim();
         let entry = this.xrMeshEntries.get(xrMesh);
 
         if (!entry || entry.lastChangedTime !== xrMesh.lastChangedTime) {
+          const vertsCopy = new Float32Array(xrMesh.vertices);
+          const indicesCopy = new Uint32Array(xrMesh.indices);
           const geo = new THREE.BufferGeometry();
-          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(xrMesh.vertices), 3));
-          geo.setIndex(new THREE.BufferAttribute(new Uint32Array(xrMesh.indices), 1));
+          geo.setAttribute('position', new THREE.BufferAttribute(vertsCopy, 3));
+          geo.setIndex(new THREE.BufferAttribute(indicesCopy, 1));
           geo.computeBoundingBox();
 
           if (!entry) {
@@ -1666,6 +1532,16 @@ export class RoomWorld {
             entry.label = label;
             entry.occlusionMesh.visible = !NON_OCCLUSION_LABELS.has(label);
           }
+
+          frameMeshes.push({
+            id: mId,
+            label,
+            isBounded: label !== 'global mesh' && label !== 'mesh',
+            pose: matrix4ToPose(pose.transform.matrix),
+            vertices: vertsCopy,
+            indices: indicesCopy,
+            lastChangedTime: xrMesh.lastChangedTime,
+          });
           spatialChanged = true;
         }
 
@@ -1681,11 +1557,16 @@ export class RoomWorld {
       }
     }
 
-    // 2. Sync detected XR planes independently (never gated on mesh changes!)
+    // 2. Sync detected XR planes independently
     if (planes) {
       for (const xrPlane of this.xrPlaneEntries.keys()) {
         if (!planes.has(xrPlane)) {
           this.xrPlaneEntries.delete(xrPlane);
+          const oldId = this.xrPlaneIds.get(xrPlane);
+          if (oldId !== undefined) {
+            removedPlaneIds.push(oldId);
+            this.xrPlaneIds.delete(xrPlane);
+          }
           spatialChanged = true;
         }
       }
@@ -1695,16 +1576,27 @@ export class RoomWorld {
         const pose = frame.getPose(xrPlane.planeSpace, refSpace);
         if (!pose) continue;
 
+        let pId = this.xrPlaneIds.get(xrPlane);
+        if (pId === undefined) {
+          pId = this.nextSpatialEntityId++;
+          this.xrPlaneIds.set(xrPlane, pId);
+        }
+
         const label = (xrPlane.semanticLabel ?? 'other').toLowerCase().trim();
         let entry = this.xrPlaneEntries.get(xrPlane);
         if (!entry || entry.lastChangedTime !== xrPlane.lastChangedTime) {
           this.scratchMat.fromArray(pose.transform.matrix);
           const worldPoints: THREE.Vector3[] = [];
           const worldBox = new THREE.Box3();
-          for (const pt of xrPlane.polygon) {
+          const flatPoly = new Float32Array(xrPlane.polygon.length * 3);
+          for (let i = 0; i < xrPlane.polygon.length; i++) {
+            const pt = xrPlane.polygon[i];
             const wp = new THREE.Vector3(pt.x, pt.y, pt.z).applyMatrix4(this.scratchMat);
             worldPoints.push(wp);
             worldBox.expandByPoint(wp);
+            flatPoly[i * 3] = wp.x;
+            flatPoly[i * 3 + 1] = wp.y;
+            flatPoly[i * 3 + 2] = wp.z;
           }
           entry = {
             lastChangedTime: xrPlane.lastChangedTime,
@@ -1714,335 +1606,149 @@ export class RoomWorld {
             worldBox,
           };
           this.xrPlaneEntries.set(xrPlane, entry);
+          framePlanes.push({
+            id: pId,
+            orientation: xrPlane.orientation,
+            label,
+            pose: matrix4ToPose(pose.transform.matrix),
+            worldPolygon: flatPoly,
+            lastChangedTime: xrPlane.lastChangedTime,
+          });
           spatialChanged = true;
         }
       }
     }
 
-    if (!spatialChanged) return;
+    // 3. Sample 6–9 live Horizon Browser 40.4+ depth-backed hit-test rays at ~10 Hz so moved chairs
+    //    and dynamic room obstacles carve/block cleanly on top of static Space Setup meshes!
+    if (
+      (this.hitTestSource || this.probeHitTestSources.length > 0) &&
+      nowMs - this.lastQuestHitSampleMs >= 100
+    ) {
+      this.lastQuestHitSampleMs = nowMs;
+      const sampleQuestRay = (src: XRHitTestSource, rayId: number): void => {
+        try {
+          const results = frame.getHitTestResults(src);
+          if (results.length === 0) return;
+          const hitPose = results[0].getPose(refSpace);
+          if (!hitPose) return;
+          const m = hitPose.transform.matrix;
+          const hx = m[12];
+          const hy = m[13];
+          const hz = m[14];
+          if (!Number.isFinite(hx) || !Number.isFinite(hy) || !Number.isFinite(hz)) return;
+          const rx = hx - camPose.px;
+          const ry = hy - camPose.py;
+          const rz = hz - camPose.pz;
+          const dist = Math.hypot(rx, ry, rz);
+          if (dist < 0.22 || dist > 4.5) return;
+          frameHits.push({
+            rayId,
+            entityType: 'mesh',
+            originX: camPose.px,
+            originY: camPose.py,
+            originZ: camPose.pz,
+            dirX: rx / dist,
+            dirY: ry / dist,
+            dirZ: rz / dist,
+            hitX: hx,
+            hitY: hy,
+            hitZ: hz,
+            normalX: m[4],
+            normalY: m[5],
+            normalZ: m[6],
+            distance: dist,
+          });
+          spatialChanged = true;
+        } catch {
+          // Ignore transient hit-test frame errors
+        }
+      };
+      if (this.hitTestSource) sampleQuestRay(this.hitTestSource, 0);
+      for (let i = 0; i < this.probeHitTestSources.length; i++) {
+        sampleQuestRay(this.probeHitTestSources[i].source, i + 1);
+      }
+    }
 
-    // 3. PASS 1: Finalize real floorY & room bounds from ALL floor planes & floor meshes FIRST
+    if (!spatialChanged && !this.traceRecorder.isRecording()) return;
+
+    // 4. Finalize room bounds from floor planes / global mesh before baking
     let floorUpdated = false;
     for (const pEntry of this.xrPlaneEntries.values()) {
       if (pEntry.orientation !== 'horizontal' || pEntry.label !== 'floor') continue;
       if (!isFiniteBox(pEntry.worldBox)) continue;
-      const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
-      const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
-      const hw = Math.max(1.2, Math.min(4.5, (pEntry.worldBox.max.x - pEntry.worldBox.min.x) * 0.5));
-      const hd = Math.max(1.2, Math.min(4.5, (pEntry.worldBox.max.z - pEntry.worldBox.min.z) * 0.5));
-      this.playArea.centerX = cx;
-      this.playArea.centerZ = cz;
-      this.playArea.halfWidth = hw;
-      this.playArea.halfDepth = hd;
+      this.playArea.centerX = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
+      this.playArea.centerZ = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
+      this.playArea.halfWidth = Math.max(
+        1.2,
+        Math.min(4.5, (pEntry.worldBox.max.x - pEntry.worldBox.min.x) * 0.5),
+      );
+      this.playArea.halfDepth = Math.max(
+        1.2,
+        Math.min(4.5, (pEntry.worldBox.max.z - pEntry.worldBox.min.z) * 0.5),
+      );
       this.playArea.floorY = pEntry.worldBox.min.y;
       this.floorHitPlane.position.y = this.playArea.floorY;
       this.tier = 'ar_room_scan';
       floorUpdated = true;
     }
-
-    for (const mEntry of this.xrMeshEntries.values()) {
-      if (mEntry.label !== 'floor') continue;
-      if (!isFiniteBox(mEntry.worldBox)) continue;
-      const cx = (mEntry.worldBox.min.x + mEntry.worldBox.max.x) * 0.5;
-      const cz = (mEntry.worldBox.min.z + mEntry.worldBox.max.z) * 0.5;
-      const hw = Math.max(1.2, Math.min(4.5, (mEntry.worldBox.max.x - mEntry.worldBox.min.x) * 0.5));
-      const hd = Math.max(1.2, Math.min(4.5, (mEntry.worldBox.max.z - mEntry.worldBox.min.z) * 0.5));
-      this.playArea.centerX = cx;
-      this.playArea.centerZ = cz;
-      this.playArea.halfWidth = hw;
-      this.playArea.halfDepth = hd;
-      this.playArea.floorY = mEntry.worldBox.max.y;
-      this.floorHitPlane.position.y = this.playArea.floorY;
-      this.tier = 'ar_room_scan';
-      floorUpdated = true;
-    }
-
-    // If Quest only provided a `global mesh` without a dedicated `floor` label, expand playArea to cover it!
     if (!floorUpdated) {
       for (const mEntry of this.xrMeshEntries.values()) {
-        if (mEntry.label !== 'global mesh' && mEntry.label !== 'mesh') continue;
+        if (mEntry.label !== 'floor' && mEntry.label !== 'global mesh' && mEntry.label !== 'mesh') continue;
         if (!isFiniteBox(mEntry.worldBox)) continue;
-        const cx = (mEntry.worldBox.min.x + mEntry.worldBox.max.x) * 0.5;
-        const cz = (mEntry.worldBox.min.z + mEntry.worldBox.max.z) * 0.5;
-        const hw = Math.max(1.4, Math.min(4.5, (mEntry.worldBox.max.x - mEntry.worldBox.min.x) * 0.5));
-        const hd = Math.max(1.4, Math.min(4.5, (mEntry.worldBox.max.z - mEntry.worldBox.min.z) * 0.5));
-        this.playArea.centerX = cx;
-        this.playArea.centerZ = cz;
-        this.playArea.halfWidth = hw;
-        this.playArea.halfDepth = hd;
+        this.playArea.centerX = (mEntry.worldBox.min.x + mEntry.worldBox.max.x) * 0.5;
+        this.playArea.centerZ = (mEntry.worldBox.min.z + mEntry.worldBox.max.z) * 0.5;
+        this.playArea.halfWidth = Math.max(
+          1.4,
+          Math.min(4.5, (mEntry.worldBox.max.x - mEntry.worldBox.min.x) * 0.5),
+        );
+        this.playArea.halfDepth = Math.max(
+          1.4,
+          Math.min(4.5, (mEntry.worldBox.max.z - mEntry.worldBox.min.z) * 0.5),
+        );
+        if (mEntry.label === 'floor') {
+          this.playArea.floorY = mEntry.worldBox.max.y;
+          this.floorHitPlane.position.y = this.playArea.floorY;
+        }
         this.tier = 'ar_room_scan';
       }
     }
 
-    // 4. PASS 2: Extract furniture obstacles, HopSurfaces, HighRoosts, WallClings & BlockedGrid!
-    const floorY = this.playArea.floorY;
-    const obstacles: RectObstacle[] = [];
-    const highRoosts: HighRoostSpot[] = [];
-    const wallClings: WallClingSpot[] = [];
-    const blockedPointsXZ: number[] = [];
-    let globalMeshSurfaceMap: DepthObstacleMap | null = null;
-    let idx = 0;
-
-    for (const mEntry of this.xrMeshEntries.values()) {
-      if (NON_OBSTACLE_LABELS.has(mEntry.label)) continue;
-      if (!isFiniteBox(mEntry.worldBox)) continue;
-
-      if (mEntry.label === 'global mesh' || mEntry.label === 'mesh') {
-        if (!globalMeshSurfaceMap) {
-          globalMeshSurfaceMap = new DepthObstacleMap({
-            cellSize: 0.18,
-            minHitsToConfirm: 1,
-            ttlSec: 9999,
-            minBandHeight: 0.16,
-            maxBandHeight: 2.2,
-            maxCells: 900,
-          });
-        }
-        this.sampleFlatSurfacesFromGlobalMesh(
-          mEntry.occlusionMesh.geometry,
-          mEntry.occlusionMesh.matrix,
-          floorY,
-          globalMeshSurfaceMap,
-        );
-      }
-
-      const boxMinY = mEntry.worldBox.min.y;
-      const boxMaxY = mEntry.worldBox.max.y;
-      const height = boxMaxY - floorY;
-
-      // High-altitude roost perches (shelves, cabinets, tall tables, chair backs above T-Rex hop height!)
-      if (
-        !SLICE_ONLY_LABELS.has(mEntry.label) &&
-        height > MIN_HIGH_ROOST_HEIGHT &&
-        height <= MAX_HIGH_ROOST_HEIGHT
-      ) {
-        const w = mEntry.worldBox.max.x - mEntry.worldBox.min.x;
-        const d = mEntry.worldBox.max.z - mEntry.worldBox.min.z;
-        if (w >= 0.16 && d >= 0.14 && w < 3.4 && d < 3.4) {
-          highRoosts.push({
-            id: `xr_roost_${mEntry.label}_${idx++}`,
-            label: mEntry.label,
-            x: (mEntry.worldBox.min.x + mEntry.worldBox.max.x) * 0.5,
-            y: boxMaxY,
-            z: (mEntry.worldBox.min.z + mEntry.worldBox.max.z) * 0.5,
-            minX: mEntry.worldBox.min.x,
-            maxX: mEntry.worldBox.max.x,
-            minZ: mEntry.worldBox.min.z,
-            maxZ: mEntry.worldBox.max.z,
-          });
-        }
-      }
-
-      // Ignore ceiling/high wall-mounted objects well above the walking dino's head for floor obstacles
-      if (boxMinY > floorY + 0.58 || height < 0.08) continue;
-
-      // Slice actual triangles in dino height band into the crisp 2D BlockedGrid (catches global mesh,
-      // angled couches, chair legs, boxes, walls, and unlabeled furniture!)
-      this.sampleMeshIntoBlockedPoints(
-        mEntry.occlusionMesh.geometry,
-        mEntry.occlusionMesh.matrix,
-        floorY,
-        blockedPointsXZ,
-      );
-
-      // Discrete non-wall furniture meshes also become structured RectObstacles (and HopSurfaces!)
-      if (!SLICE_ONLY_LABELS.has(mEntry.label)) {
-        const w = mEntry.worldBox.max.x - mEntry.worldBox.min.x;
-        const d = mEntry.worldBox.max.z - mEntry.worldBox.min.z;
-        if (w < 3.6 && d < 3.6 && w * d < 6.5 && height >= 0.12) {
-          obstacles.push({
-            id: `xr_${mEntry.label}_${idx++}`,
-            label: mEntry.label,
-            minX: mEntry.worldBox.min.x,
-            maxX: mEntry.worldBox.max.x,
-            minZ: mEntry.worldBox.min.z,
-            maxZ: mEntry.worldBox.max.z,
-            height,
-          });
-        }
+    // 5. Ingest into unified 12-strata SpatialMapper (and trace recorder if active)
+    const sensorFrame: SpatialSensorFrame = {
+      timestampMs: nowMs,
+      cameraPose: camPose,
+      cameraMatrix: this.viewerMatScratch,
+      projMatrix: this.viewerProjScratch,
+      planes: framePlanes,
+      removedPlaneIds: removedPlaneIds.length > 0 ? removedPlaneIds : undefined,
+      meshes: frameMeshes,
+      removedMeshIds: removedMeshIds.length > 0 ? removedMeshIds : undefined,
+      hits: frameHits,
+      cpuDepth: null,
+    };
+    this.spatialMapper.ingestFrame(sensorFrame);
+    if (this.traceRecorder.isRecording()) {
+      if (this.traceRecorder.pushFrame(sensorFrame)) {
+        void this.traceRecorder.stopAndExport();
       }
     }
 
-    // Also incorporate non-floor Quest planes (horizontal tabletops/couches/high shelves + vertical walls/windows!)
-    for (const pEntry of this.xrPlaneEntries.values()) {
-      if (NON_OBSTACLE_LABELS.has(pEntry.label)) continue;
-      if (!isFiniteBox(pEntry.worldBox)) continue;
+    // Bake at ~5 Hz (or immediately on plane/mesh geometry delta)
+    const geometryDelta = framePlanes.length > 0 || frameMeshes.length > 0 || removedMeshIds.length > 0;
+    if (!geometryDelta && nowMs - this.lastQuestBakeMs < 200) return;
+    this.lastQuestBakeMs = nowMs;
 
-      if (pEntry.orientation === 'horizontal') {
-        const planeY = (pEntry.worldBox.min.y + pEntry.worldBox.max.y) * 0.5;
-        const height = planeY - floorY;
-        const w = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
-        const d = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
-
-        // High-altitude horizontal planes (wall shelves, tall desks, counters, chair backs > 0.72m!)
-        if (
-          height > MIN_HIGH_ROOST_HEIGHT &&
-          height <= MAX_HIGH_ROOST_HEIGHT &&
-          w >= 0.18 &&
-          d >= 0.14 &&
-          w < 3.4 &&
-          d < 3.4
-        ) {
-          highRoosts.push({
-            id: `xr_plane_roost_${pEntry.label}_${idx++}`,
-            label: pEntry.label || 'high shelf',
-            x: (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5,
-            y: planeY,
-            z: (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5,
-            minX: pEntry.worldBox.min.x,
-            maxX: pEntry.worldBox.max.x,
-            minZ: pEntry.worldBox.min.z,
-            maxZ: pEntry.worldBox.max.z,
-          });
-        }
-
-        if (height < 0.1 || height > 0.78) continue;
-        this.samplePolygonIntoBlockedPoints(pEntry.worldPoints, floorY, true, blockedPointsXZ);
-
-        if (w < 3.4 && d < 3.4 && w * d >= 0.08) {
-          obstacles.push({
-            id: `xr_plane_${pEntry.label}_${idx++}`,
-            label: pEntry.label,
-            minX: pEntry.worldBox.min.x,
-            maxX: pEntry.worldBox.max.x,
-            minZ: pEntry.worldBox.min.z,
-            maxZ: pEntry.worldBox.max.z,
-            height,
-          });
-        }
-      } else {
-        // Vertical plane (wall, window frame, door frame, cabinet side)
-        if (pEntry.worldBox.min.y <= floorY + 0.56 && pEntry.worldBox.max.y >= floorY + 0.08) {
-          this.samplePolygonIntoBlockedPoints(pEntry.worldPoints, floorY, false, blockedPointsXZ);
-        }
-
-        // Extract Wing-Claw Wall Cling anchors on vertical walls & window frames in comfortable viewing band!
-        const wallTop = pEntry.worldBox.max.y;
-        const wallBot = pEntry.worldBox.min.y;
-        if (
-          wallTop >= floorY + 1.15 &&
-          wallBot <= floorY + 1.85 &&
-          (WALL_CLING_LABELS.has(pEntry.label) || pEntry.worldPoints.length >= 3)
-        ) {
-          const cx = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
-          const cz = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
-          const spanX = pEntry.worldBox.max.x - pEntry.worldBox.min.x;
-          const spanZ = pEntry.worldBox.max.z - pEntry.worldBox.min.z;
-          // Compute horizontal inward normal pointing toward room center
-          let nx = this.playArea.centerX - cx;
-          let nz = this.playArea.centerZ - cz;
-          if (pEntry.worldPoints.length >= 3) {
-            this.scratchEdgeA.subVectors(pEntry.worldPoints[1], pEntry.worldPoints[0]);
-            this.scratchEdgeB.subVectors(pEntry.worldPoints[2], pEntry.worldPoints[0]);
-            this.scratchNormal.crossVectors(this.scratchEdgeA, this.scratchEdgeB);
-            const hLen = Math.hypot(this.scratchNormal.x, this.scratchNormal.z);
-            if (hLen > 0.2) {
-              const candNx = this.scratchNormal.x / hLen;
-              const candNz = this.scratchNormal.z / hLen;
-              const dotCenter = candNx * nx + candNz * nz;
-              nx = dotCenter >= 0 ? candNx : -candNx;
-              nz = dotCenter >= 0 ? candNz : -candNz;
-            }
-          }
-          const nLen = Math.hypot(nx, nz);
-          const distFromRoomCenter = Math.hypot(cx - this.playArea.centerX, cz - this.playArea.centerZ);
-          if (nLen > 0.05 && Math.max(spanX, spanZ) >= 0.32 && distFromRoomCenter <= 3.6) {
-            const clingY = Math.min(wallTop - 0.22, Math.max(floorY + 1.28, (wallBot + wallTop) * 0.55));
-            wallClings.push({
-              id: `xr_wall_${pEntry.label}_${idx++}`,
-              label: pEntry.label || 'wall',
-              x: cx,
-              y: clingY,
-              z: cz,
-              nx: nx / nLen,
-              nz: nz / nLen,
-            });
-          }
-        }
-      }
+    this.spatialMapper.bakeIntoPlayArea(this.playArea);
+    if (this.playArea.wallClings.length === 0) {
+      this.updatePlaypenFallbackWallClings();
     }
-
-    // Extract hoppable couches/tables & high roosts directly from Quest 3's unified 'global mesh'
-    // (skipping footprints already covered by explicit labeled furniture meshes/planes!)
-    if (globalMeshSurfaceMap) {
-      const gmFurniture = globalMeshSurfaceMap.extractSurfaceClusters(4, 0.14, 0.16, 0.82);
-      for (const cluster of gmFurniture) {
-        const cx = (cluster.minX + cluster.maxX) * 0.5;
-        const cz = (cluster.minZ + cluster.maxZ) * 0.5;
-        const overlapsExisting = obstacles.some(
-          (o) => cx >= o.minX - 0.18 && cx <= o.maxX + 0.18 && cz >= o.minZ - 0.18 && cz <= o.maxZ + 0.18,
-        );
-        if (overlapsExisting) continue;
-        obstacles.push({
-          ...cluster,
-          id: `xr_gm_furn_${idx++}`,
-        });
-      }
-
-      const gmRoosts = globalMeshSurfaceMap.extractSurfaceClusters(3, 0.16, MIN_HIGH_ROOST_HEIGHT, 2.2);
-      for (const cluster of gmRoosts) {
-        const cx = (cluster.minX + cluster.maxX) * 0.5;
-        const cz = (cluster.minZ + cluster.maxZ) * 0.5;
-        const overlapsRoost = highRoosts.some(
-          (r) => cx >= r.minX - 0.18 && cx <= r.maxX + 0.18 && cz >= r.minZ - 0.18 && cz <= r.maxZ + 0.18,
-        );
-        if (overlapsRoost) continue;
-        highRoosts.push({
-          id: `xr_gm_roost_${idx++}`,
-          label: 'shelf',
-          x: cx,
-          y: floorY + (cluster.height ?? 1.1),
-          z: cz,
-          minX: cluster.minX,
-          maxX: cluster.maxX,
-          minZ: cluster.minZ,
-          maxZ: cluster.maxZ,
-        });
-      }
-    }
-
-    this.playArea.obstacles = obstacles;
-    this.playArea.highRoosts = highRoosts;
-    // Keep perimeter fallback wall-clings if Quest scan only yielded global mesh without vertical planes
-    if (wallClings.length > 0) {
-      this.playArea.wallClings = wallClings;
-    } else if (this.playArea.wallClings.length === 0) {
-      const a = this.playArea;
-      this.playArea.wallClings = [
-        {
-          id: 'room_wall_back',
-          label: 'wall',
-          x: a.centerX,
-          y: floorY + 1.45,
-          z: a.centerZ - a.halfDepth + 0.08,
-          nx: 0,
-          nz: 1,
-        },
-        {
-          id: 'room_wall_left',
-          label: 'wall',
-          x: a.centerX - a.halfWidth + 0.08,
-          y: floorY + 1.45,
-          z: a.centerZ,
-          nx: 1,
-          nz: 0,
-        },
-        {
-          id: 'room_wall_right',
-          label: 'wall',
-          x: a.centerX + a.halfWidth - 0.08,
-          y: floorY + 1.45,
-          z: a.centerZ,
-          nx: -1,
-          nz: 0,
-        },
-      ];
-    }
-    this.playArea.blockedGrid = buildBlockedGridFromPoints(this.playArea, blockedPointsXZ, 0.12, 0.2);
-    rebuildHopSurfaces(this.playArea);
     this.rebuildTabletopOcclusionSlabs();
 
-    if (this.tier !== 'ar_room_scan' && (obstacles.length > 0 || this.playArea.blockedGrid !== null)) {
+    if (
+      this.tier !== 'ar_room_scan' &&
+      (this.playArea.obstacles.length > 0 || this.playArea.blockedGrid !== null)
+    ) {
       this.tier = 'ar_room_scan';
     }
     if (this.debugWireframe) {
@@ -2124,16 +1830,24 @@ export class RoomWorld {
       this.debugOverlayGroup.add(pInst);
     }
 
-    // 2. Obstacle wireframe boxes (warm orange)
+    // 2. Obstacle wireframe boxes (warm orange — oriented along OBB yaw when available!)
     for (const obs of a.obstacles) {
-      const w = obs.maxX - obs.minX;
-      const d = obs.maxZ - obs.minZ;
+      const w = obs.obb ? obs.obb.hx * 2 : obs.maxX - obs.minX;
+      const d = obs.obb ? obs.obb.hz * 2 : obs.maxZ - obs.minZ;
       const h = obs.height ?? 0.5;
+      const cx = obs.obb ? obs.obb.cx : (obs.minX + obs.maxX) * 0.5;
+      const cz = obs.obb ? obs.obb.cz : (obs.minZ + obs.maxZ) * 0.5;
       const box = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshBasicMaterial({ color: 0xf97316, wireframe: true, transparent: true, opacity: 0.6 }),
+        new THREE.MeshBasicMaterial({
+          color: obs.openUnderneath ? 0xa78bfa : 0xf97316,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.6,
+        }),
       );
-      box.position.set((obs.minX + obs.maxX) * 0.5, a.floorY + h * 0.5, (obs.minZ + obs.maxZ) * 0.5);
+      box.position.set(cx, a.floorY + h * 0.5, cz);
+      if (obs.obb) box.rotation.y = -obs.obb.yaw;
       this.debugOverlayGroup.add(box);
     }
 

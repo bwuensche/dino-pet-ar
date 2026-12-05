@@ -2,7 +2,7 @@
 
 > **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · **Architecture** · [Asset Pipeline](./ASSET_PIPELINE.md)
 >
-> **Runtime (v1):** WebXR (`immersive-ar`) + Three.js (`r170`) + TypeScript + Vite (Local Wi-Fi HTTPS)
+> **Runtime (v1):** WebXR (`immersive-ar`) + Three.js (`r187`) + TypeScript + Vite (Local Wi-Fi HTTPS)
 > **Supported Targets:** Meta Quest 3 (World-Space AR), Android Tablet / Phone Chrome + ARCore (Screen-Space Handheld AR), iPhone & iPad Safari (Touch 3D Living Room + 3DoF Camera AR), Desktop Preview Mode
 > **Future Portability Target:** Godot 4 + OpenXR (standalone Meta Quest 3 APK)
 

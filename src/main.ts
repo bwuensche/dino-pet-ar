@@ -86,6 +86,13 @@ type HeldItem = {
 } | null;
 
 async function bootstrap(): Promise<void> {
+  const bootParams = new URLSearchParams(window.location.search);
+  if (bootParams.get('testground') === '1') {
+    const { launchSpatialTestGround } = await import('./ui/spatialTestGround.ts');
+    launchSpatialTestGround();
+    return;
+  }
+
   const container = document.getElementById('app');
   if (!container) throw new Error('Missing #app mount element.');
 
@@ -2098,6 +2105,8 @@ async function bootstrap(): Promise<void> {
 
     if (isArActive && isHandheldAr) {
       roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
+      // Feature-detected Chrome 139+ depth pause to save battery & thermals once room scan converges!
+      roomWorld.pauseHandheldDepth(renderer.xr.getSession());
     }
 
     roomWorld.clearSavedRoomPreview();
@@ -2186,6 +2195,7 @@ async function bootstrap(): Promise<void> {
       roomWorld.clearSavedRoomPreview();
 
       if (isArActive && isHandheldAr) {
+        roomWorld.resumeHandheldDepth(renderer.xr.getSession());
         roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
       }
       roomWorld.setDebugWireframe(true);

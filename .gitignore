@@ -1,5 +1,6 @@
 node_modules/
 dist/
+research/
 .DS_Store
 blender/work/
 __pycache__/

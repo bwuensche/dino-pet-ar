@@ -215,30 +215,48 @@ describe('3D .glb Asset Pipeline Contracts', () => {
 });
 
 describe('Architecture & LEARNINGS.md Guardrails', () => {
-  it('src/core/ stays 100% pure TypeScript (zero Three.js or DOM/WebXR dependencies)', () => {
+  it('src/core/ (including subdirectories) stays 100% pure TypeScript (zero Three.js or DOM/WebXR dependencies)', () => {
+    const walkTs = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkTs(full));
+        else if (entry.name.endsWith('.ts')) out.push(full);
+      }
+      return out;
+    };
     const coreDir = join(REPO_ROOT, 'src/core');
-    const files = readdirSync(coreDir).filter((f) => f.endsWith('.ts'));
+    const files = walkTs(coreDir);
     expect(files.length).toBeGreaterThan(0);
 
     for (const file of files) {
-      const code = stripJsComments(readFileSync(join(coreDir, file), 'utf8'));
-      expect(code, `src/core/${file} must not import three`).not.toMatch(/from\s+['"]three(?:\/|['"])/);
-      expect(code, `src/core/${file} must not reference browser DOM globals`).not.toMatch(
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} must not import three`).not.toMatch(/from\s+['"]three(?:\/|['"])/);
+      const codeWithoutStrings = code.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '""');
+      expect(codeWithoutStrings, `${file} must not reference browser DOM globals`).not.toMatch(
         /\b(?:window|document|navigator|localStorage|sessionStorage)\b/,
       );
     }
   });
 
-  it('src/xr/xrSession.ts never requests depth-sensing and keeps only local-floor required', () => {
+  it('src/xr/xrSession.ts keeps only local-floor required and uses valid W3C depthTypeRequest enum values', () => {
     const code = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/xrSession.ts'), 'utf8'));
-    // Guardrail from docs/LEARNINGS.md: Three.js r170 WebXRManager crashes on cpu-optimized depth-sensing
-    expect(code).not.toContain('depth-sensing');
     // Guardrail from docs/LEARNINGS.md: only 'local-floor' in requiredFeatures
     const requiredMatches = [...code.matchAll(/requiredFeatures\s*:\s*\[([^\]]*)\]/g)];
     expect(requiredMatches.length).toBeGreaterThan(0);
     for (const match of requiredMatches) {
       expect(match[1].trim()).toBe("'local-floor'");
     }
+    // W3C XRDepthType enum values are 'raw' and 'smooth' — never 'raw-depth' or 'smooth-depth'
+    expect(code).not.toContain('raw-depth');
+    expect(code).not.toContain('smooth-depth');
+    // Three.js must stay >= 0.186 so WebXRManager guards glBinding.getDepthInformation() on gpu-optimized
+    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>;
+    };
+    const threeVer = pkg.dependencies?.three ?? '';
+    const minorMatch = threeVer.match(/0\.(\d+)/);
+    expect(minorMatch ? Number(minorMatch[1]) : 0).toBeGreaterThanOrEqual(186);
   });
 
   it('PWA manifest, app icons, apple-touch-icon, and offline service worker meet Android/iOS/Quest contracts', () => {

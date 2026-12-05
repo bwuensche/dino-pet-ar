@@ -144,7 +144,7 @@ export function worldRectToLocalCornersXZ(
   return [c0.x, c0.z, c1.x, c1.z, c2.x, c2.z, c3.x, c3.z];
 }
 
-/** Transforms 4 nest-local XZ corners back into world space and returns both corners and bounding AABB. */
+/** Transforms 4 nest-local XZ corners back into world space and returns both corners, AABB, and tight OBB. */
 export function localCornersToWorldBoundsXZ(
   cornersXZ: LocalCornersXZ,
   nestX: number,
@@ -156,6 +156,7 @@ export function localCornersToWorldBoundsXZ(
   minZ: number;
   maxZ: number;
   points: Array<{ x: number; z: number }>;
+  obb: { cx: number; cz: number; hx: number; hz: number; yaw: number; area: number; fillRatio: number };
 } {
   let minX = Infinity;
   let maxX = -Infinity;
@@ -170,7 +171,25 @@ export function localCornersToWorldBoundsXZ(
     if (wp.z < minZ) minZ = wp.z;
     if (wp.z > maxZ) maxZ = wp.z;
   }
-  return { minX, maxX, minZ, maxZ, points };
+  const ex = points[1].x - points[0].x;
+  const ez = points[1].z - points[0].z;
+  const wEdge = Math.hypot(ex, ez);
+  const dx = points[3].x - points[0].x;
+  const dz = points[3].z - points[0].z;
+  const dEdge = Math.hypot(dx, dz);
+  const cx = (points[0].x + points[1].x + points[2].x + points[3].x) * 0.25;
+  const cz = (points[0].z + points[1].z + points[2].z + points[3].z) * 0.25;
+  const yaw = wEdge > 1e-4 ? Math.atan2(ez, ex) : 0;
+  const hx = Math.max(0.08, wEdge * 0.5);
+  const hz = Math.max(0.08, dEdge * 0.5);
+  return {
+    minX,
+    maxX,
+    minZ,
+    maxZ,
+    points,
+    obb: { cx, cz, hx, hz, yaw, area: 4 * hx * hz, fillRatio: 1 },
+  };
 }
 
 export function hasSavedRoomContent(scan: SavedRoomScan | null): boolean {
@@ -286,7 +305,7 @@ export function sanitizeSavedRoomScan(raw: unknown): SavedRoomScan | null {
         Math.abs(lx) > 15 ||
         Math.abs(lz) > 15 ||
         h < 0.08 ||
-        h > 1.2
+        h > 1.75
       ) {
         continue;
       }

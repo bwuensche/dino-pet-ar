@@ -26,11 +26,11 @@
     "assets:qa": "/Applications/Blender.app/Contents/MacOS/Blender --background --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py --"
   },
   "dependencies": {
-    "three": "^0.170.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "@types/three": "^0.170.0",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-basic-ssl": "^2.0.0",
     "oxfmt": "^0.79.0",
     "oxlint": "^1.94.0",

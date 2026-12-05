@@ -1,3 +1,5 @@
+import { computeSquaredEDT, isPointInOBB, type OBB2D } from './spatial/obb.ts';
+
 export interface Vec2 {
   x: number;
   z: number;
@@ -12,6 +14,10 @@ export interface RectObstacle {
   maxZ: number;
   /** Height in meters above floorY (e.g. 0.44m for a couch). */
   height?: number;
+  /** Optional tight Oriented Bounding Box (eliminates AABB overshoot on rotated rooms). */
+  obb?: OBB2D;
+  /** True for elevated tabletops with verified open clearance underneath (legs live in BlockedGrid). */
+  openUnderneath?: boolean;
 }
 
 export interface HopSurface {
@@ -25,6 +31,8 @@ export interface HopSurface {
   surfaceY: number;
   /** Walkable floor points right outside the perimeter where the dino launches/lands. */
   launchPoints: Vec2[];
+  /** Optional exact oriented footprint for rotated couches/tables. */
+  obb?: OBB2D;
 }
 
 /** High-altitude horizontal perch (wall shelf, cabinet top, sofa back, tall table > 0.72m) for flying species! */
@@ -38,6 +46,8 @@ export interface HighRoostSpot {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** Optional oriented footprint for rotated shelves. */
+  obb?: OBB2D;
 }
 
 /** Vertical wall / window-frame cling anchor for pterodactyl wing-wrist claw clinging! */
@@ -78,6 +88,8 @@ export interface HideoutSpot {
   hideZ: number;
   /** Candidate entry/peek edges around the table perimeter. */
   entryPoints: HideoutEntry[];
+  /** Optional oriented tabletop footprint for rotated tables & inset occlusion slabs. */
+  obb?: OBB2D;
 }
 
 /**
@@ -93,6 +105,8 @@ export interface BlockedGrid {
   rows: number;
   /** 1 = blocked (already inflated by dino safety margin), 0 = walkable */
   cells: Uint8Array;
+  /** Optional squared Euclidean Distance Transform (meters²) from un-dilated obstacles for aisle-safe A*. */
+  edtDistSq?: Float32Array;
 }
 
 export interface RoomPlayArea {
@@ -267,6 +281,33 @@ export function buildBlockedGridFromPoints(
 }
 
 /**
+ * Builds an exact pet-radius-inflated `BlockedGrid` from an un-dilated binary occupancy mask
+ * via the 2-pass 1D squared Euclidean Distance Transform (`computeSquaredEDT`).
+ * Preserves narrow 0.65m aisles accurately without distorting segmented furniture shapes!
+ */
+export function buildBlockedGridFromMask(
+  originX: number,
+  originZ: number,
+  cols: number,
+  rows: number,
+  cellSize: number,
+  unDilatedMask: Uint8Array,
+  petRadiusM = 0.16,
+  scratchEdt?: Float32Array,
+): BlockedGrid {
+  const edtDistSq = computeSquaredEDT(unDilatedMask, cols, rows, cellSize, scratchEdt);
+  const total = cols * rows;
+  const cells = new Uint8Array(total);
+  const r2 = petRadiusM * petRadiusM;
+  for (let i = 0; i < total; i++) {
+    if (edtDistSq[i] < r2) {
+      cells[i] = 1;
+    }
+  }
+  return { originX, originZ, cellSize, cols, rows, cells, edtDistSq };
+}
+
+/**
  * Samples BOTH the perimeter edges AND the solid interior of a 2D XZ polygon into `outPointsXZ`
  * at `step` spacing so wide sofas, beds, and dining tables are completely solid inside `BlockedGrid`
  * (preventing hollow centers where a dino could glitch inside a bed or couch!).
@@ -344,6 +385,13 @@ export function isPointWalkable(area: RoomPlayArea, x: number, z: number): boole
   }
 
   for (const obs of area.obstacles) {
+    if (obs.openUnderneath) continue;
+    if (obs.obb) {
+      if (isPointInOBB(obs.obb, x, z, area.margin)) {
+        return false;
+      }
+      continue;
+    }
     if (
       x >= obs.minX - area.margin &&
       x <= obs.maxX + area.margin &&
@@ -370,11 +418,48 @@ export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 
   let cx = Math.max(minX, Math.min(maxX, x));
   let cz = Math.max(minZ, Math.min(maxZ, z));
 
-  // Multi-pass AABB ejection so adjacent furniture boxes never push the dino into each other
+  // Multi-pass obstacle ejection (exact OBB local-edge ejection when `obs.obb` is set, else AABB)
   const eps = 1e-3;
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
     for (const obs of area.obstacles) {
+      if (obs.openUnderneath) continue;
+      if (obs.obb) {
+        const obb = obs.obb;
+        const padX = obb.hx + area.margin;
+        const padZ = obb.hz + area.margin;
+        const dx = cx - obb.cx;
+        const dz = cz - obb.cz;
+        const c = Math.cos(obb.yaw);
+        const s = Math.sin(obb.yaw);
+        const u = dx * c + dz * s;
+        const v = -dx * s + dz * c;
+        if (Math.abs(u) <= padX && Math.abs(v) <= padZ) {
+          const toWorld = (lu: number, lv: number) => ({
+            x: obb.cx + lu * c - lv * s,
+            z: obb.cz + lu * s + lv * c,
+          });
+          const rawCands = [
+            { ...toWorld(-padX - eps, v), dist: Math.abs(u + padX) },
+            { ...toWorld(padX + eps, v), dist: Math.abs(padX - u) },
+            { ...toWorld(u, -padZ - eps), dist: Math.abs(v + padZ) },
+            { ...toWorld(u, padZ + eps), dist: Math.abs(padZ - v) },
+          ]
+            .filter((pt) => pt.x >= minX && pt.x <= maxX && pt.z >= minZ && pt.z <= maxZ)
+            .map((pt) => ({ ...pt, walkable: isPointWalkable(area, pt.x, pt.z) }));
+          if (rawCands.length > 0) {
+            rawCands.sort((a, b) => {
+              if (a.walkable !== b.walkable) return a.walkable ? -1 : 1;
+              return a.dist - b.dist;
+            });
+            cx = rawCands[0].x;
+            cz = rawCands[0].z;
+            moved = true;
+          }
+        }
+        continue;
+      }
+
       const oMinX = obs.minX - area.margin;
       const oMaxX = obs.maxX + area.margin;
       const oMinZ = obs.minZ - area.margin;
@@ -473,24 +558,48 @@ export function rebuildHopSurfaces(area: RoomPlayArea): void {
   for (const obs of area.obstacles) {
     const h = obs.height ?? 0;
     if (h < MIN_HOP_HEIGHT || h > MAX_HOP_HEIGHT) continue;
-    const w = obs.maxX - obs.minX;
-    const d = obs.maxZ - obs.minZ;
+    const w = obs.obb ? obs.obb.hx * 2 : obs.maxX - obs.minX;
+    const d = obs.obb ? obs.obb.hz * 2 : obs.maxZ - obs.minZ;
     if (w * d < MIN_HOP_AREA_M2) continue;
 
-    // Sample candidate launch/landing spots along all 4 sides of the obstacle perimeter
+    // Sample candidate launch/landing spots along all 4 sides (oriented when `obs.obb` is present!)
     const launchPoints: Vec2[] = [];
-    const midX = (obs.minX + obs.maxX) * 0.5;
-    const midZ = (obs.minZ + obs.maxZ) * 0.5;
-    const xSamples = w > 1.0 ? [obs.minX + w * 0.25, midX, obs.maxX - w * 0.25] : [midX];
-    const zSamples = d > 1.0 ? [obs.minZ + d * 0.25, midZ, obs.maxZ - d * 0.25] : [midZ];
+    if (obs.obb) {
+      const obb = obs.obb;
+      const c = Math.cos(obb.yaw);
+      const s = Math.sin(obb.yaw);
+      const toW = (lu: number, lv: number) => ({
+        x: obb.cx + lu * c - lv * s,
+        z: obb.cz + lu * s + lv * c,
+      });
+      const uSamples = w > 1.0 ? [-obb.hx * 0.5, 0, obb.hx * 0.5] : [0];
+      const vSamples = d > 1.0 ? [-obb.hz * 0.5, 0, obb.hz * 0.5] : [0];
+      for (const su of uSamples) {
+        const p1 = toW(su, obb.hz + offset);
+        const p2 = toW(su, -obb.hz - offset);
+        if (isPointWalkable(area, p1.x, p1.z)) launchPoints.push(p1);
+        if (isPointWalkable(area, p2.x, p2.z)) launchPoints.push(p2);
+      }
+      for (const sv of vSamples) {
+        const p1 = toW(-obb.hx - offset, sv);
+        const p2 = toW(obb.hx + offset, sv);
+        if (isPointWalkable(area, p1.x, p1.z)) launchPoints.push(p1);
+        if (isPointWalkable(area, p2.x, p2.z)) launchPoints.push(p2);
+      }
+    } else {
+      const midX = (obs.minX + obs.maxX) * 0.5;
+      const midZ = (obs.minZ + obs.maxZ) * 0.5;
+      const xSamples = w > 1.0 ? [obs.minX + w * 0.25, midX, obs.maxX - w * 0.25] : [midX];
+      const zSamples = d > 1.0 ? [obs.minZ + d * 0.25, midZ, obs.maxZ - d * 0.25] : [midZ];
 
-    for (const sx of xSamples) {
-      if (isPointWalkable(area, sx, obs.maxZ + offset)) launchPoints.push({ x: sx, z: obs.maxZ + offset });
-      if (isPointWalkable(area, sx, obs.minZ - offset)) launchPoints.push({ x: sx, z: obs.minZ - offset });
-    }
-    for (const sz of zSamples) {
-      if (isPointWalkable(area, obs.minX - offset, sz)) launchPoints.push({ x: obs.minX - offset, z: sz });
-      if (isPointWalkable(area, obs.maxX + offset, sz)) launchPoints.push({ x: obs.maxX + offset, z: sz });
+      for (const sx of xSamples) {
+        if (isPointWalkable(area, sx, obs.maxZ + offset)) launchPoints.push({ x: sx, z: obs.maxZ + offset });
+        if (isPointWalkable(area, sx, obs.minZ - offset)) launchPoints.push({ x: sx, z: obs.minZ - offset });
+      }
+      for (const sz of zSamples) {
+        if (isPointWalkable(area, obs.minX - offset, sz)) launchPoints.push({ x: obs.minX - offset, z: sz });
+        if (isPointWalkable(area, obs.maxX + offset, sz)) launchPoints.push({ x: obs.maxX + offset, z: sz });
+      }
     }
 
     if (launchPoints.length === 0) continue;
@@ -504,6 +613,7 @@ export function rebuildHopSurfaces(area: RoomPlayArea): void {
       maxZ: obs.maxZ,
       surfaceY: area.floorY + h,
       launchPoints,
+      obb: obs.obb,
     });
   }
 
@@ -635,6 +745,10 @@ export function getHopSurfaceById(area: RoomPlayArea, id: string | null): HopSur
 
 export function findHopSurfaceAt(area: RoomPlayArea, x: number, z: number, pad = 0.05): HopSurface | null {
   for (const s of area.hopSurfaces) {
+    if (s.obb) {
+      if (isPointInOBB(s.obb, x, z, pad)) return s;
+      continue;
+    }
     if (x >= s.minX - pad && x <= s.maxX + pad && z >= s.minZ - pad && z <= s.maxZ + pad) {
       return s;
     }
@@ -699,6 +813,21 @@ export function findNearestWallCling(
 }
 
 export function clampToHopSurface(surface: HopSurface, x: number, z: number): Vec2 {
+  if (surface.obb) {
+    const obb = surface.obb;
+    const insetU = Math.min(SURFACE_INSET, obb.hx * 0.5);
+    const insetV = Math.min(SURFACE_INSET, obb.hz * 0.5);
+    const dx = x - obb.cx;
+    const dz = z - obb.cz;
+    const c = Math.cos(obb.yaw);
+    const s = Math.sin(obb.yaw);
+    const u = Math.max(-obb.hx + insetU, Math.min(obb.hx - insetU, dx * c + dz * s));
+    const v = Math.max(-obb.hz + insetV, Math.min(obb.hz - insetV, -dx * s + dz * c));
+    return {
+      x: obb.cx + u * c - v * s,
+      z: obb.cz + u * s + v * c,
+    };
+  }
   const halfW = (surface.maxX - surface.minX) * 0.5;
   const halfD = (surface.maxZ - surface.minZ) * 0.5;
   const insetX = Math.min(SURFACE_INSET, halfW * 0.5);
@@ -710,6 +839,19 @@ export function clampToHopSurface(surface: HopSurface, x: number, z: number): Ve
 }
 
 export function sampleHopSurfacePoint(surface: HopSurface, rng: () => number = Math.random): Vec2 {
+  if (surface.obb) {
+    const obb = surface.obb;
+    const insetU = Math.min(SURFACE_INSET, obb.hx * 0.5);
+    const insetV = Math.min(SURFACE_INSET, obb.hz * 0.5);
+    const u = -obb.hx + insetU + rng() * Math.max(0.01, (obb.hx - insetU) * 2);
+    const v = -obb.hz + insetV + rng() * Math.max(0.01, (obb.hz - insetV) * 2);
+    const c = Math.cos(obb.yaw);
+    const s = Math.sin(obb.yaw);
+    return {
+      x: obb.cx + u * c - v * s,
+      z: obb.cz + u * s + v * c,
+    };
+  }
   const halfW = (surface.maxX - surface.minX) * 0.5;
   const halfD = (surface.maxZ - surface.minZ) * 0.5;
   const insetX = Math.min(SURFACE_INSET, halfW * 0.5);
@@ -899,7 +1041,22 @@ export function findFloorPath(
         if (!walkable[cz * cols + nx] || !walkable[nz * cols + cx]) continue;
       }
 
-      const tentative = gScore[curr] + cost;
+      // Soft EDT clearance preference keeps the pet centered in narrow aisles without blocking them!
+      let clearancePenalty = 0;
+      const bg = area.blockedGrid;
+      if (bg?.edtDistSq) {
+        const wp = toWorld(nx, nz);
+        const bc = Math.floor((wp.x - bg.originX) / bg.cellSize);
+        const br = Math.floor((wp.z - bg.originZ) / bg.cellSize);
+        if (bc >= 0 && bc < bg.cols && br >= 0 && br < bg.rows) {
+          const d2 = bg.edtDistSq[br * bg.cols + bc];
+          if (d2 < 0.09) {
+            clearancePenalty = 0.25 * (1 - d2 / 0.09);
+          }
+        }
+      }
+
+      const tentative = gScore[curr] + cost + clearancePenalty;
       if (tentative < gScore[nIdx]) {
         cameFrom[nIdx] = curr;
         gScore[nIdx] = tentative;

@@ -551,6 +551,7 @@ export class EntryOverlay {
           <button class="hud-btn" id="hud-hop">Hop</button>
           <button class="hud-btn" id="hud-nap">Nap</button>
           <button class="hud-btn" id="hud-mesh">Room Mesh: Off</button>
+          <a class="hud-btn" id="hud-spatial-lab" href="?testground=1" style="text-decoration:none;display:inline-flex;align-items:center;">🧪 Spatial Lab</a>
           <button class="hud-btn" id="hud-mute">Sound: On</button>
           <button class="hud-btn" id="hud-reset">Reset Egg</button>
           <button class="hud-btn" id="hud-menu">Menu</button>
