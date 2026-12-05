@@ -1,8 +1,8 @@
 # AR Dino Pet — Dinosaur Species Guide
 
-> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · **Species** · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
+> **Navigation:** [README](../README.md) · [How to Play](./HOW_TO_PLAY.md) · [Design](./DESIGN.md) · **Species** · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
 
-AR Dino Pet currently ships with **three distinct, fully rigged dinosaur companions** backed by a multi-species registry ([`src/core/species.ts`](../src/core/species.ts)) and per-species save roster ([`src/core/saveStore.ts`](../src/core/saveStore.ts)). Each species has its own independent egg hatching state, Bond Level (1–5), unlocked tricks, equipped wearables, voice pitch, and locomotion style — and you can switch between them at any time in Quest 3 AR, Android/iOS AR, or Desktop Preview.
+AR Dino Pet currently ships with **three distinct, Cycles-PBR studio-rigged dinosaur companions** backed by a multi-species registry ([`src/core/species.ts`](../src/core/species.ts)) and v3 multi-player save roster ([`src/core/saveStore.ts`](../src/core/saveStore.ts)). Each species has its own independent egg hatching state, optional nickname, Heart Stage (Bond Lv 1–5 + Cozy Keepsakes), unlocked tricks, equipped wearables, voice pitch, and locomotion style — and you can switch between them anytime or play with all hatched dinos together in **Multi-Dino Playdate Mode** across Quest 3 AR, Android/iOS AR, and Desktop Preview.
 
 ---
 
@@ -21,7 +21,7 @@ AR Dino Pet currently ships with **three distinct, fully rigged dinosaur compani
 | **Touch Zones** | `head`, `chin`, `belly` | `head`, `chin`, `belly`, **`crest`**, **`wing`** | `head`, `chin`, `belly`, **`frill`**, **`horns`** |
 | **Voice Pitch Multiplier** | `1.00×` (warm playful chirps & purrs) | `1.42×` (crisp avian trills, shrieks & preen warbles) | `0.86×` (cozy low calf-grunts & warm frill purr-rumbles) |
 | **Egg Appearance** | Classic warm speckled cream (`#FFFFFF` tint) | Warm ochre-sandstone tint (`#E6CFB2`), 4 taps to hatch | Warm terracotta-peach tint (`#F0C2A0`), 4 taps to hatch |
-| **3D Asset Specs** | `17,322` tris · `27` bones · `21` NLA clips (`2.0 MB`) | `17,432` tris · `30` bones · `26` NLA clips (`3.8 MB`) | `16,536` tris · `29` bones · `24` NLA clips |
+| **3D Asset Specs** | `17,368` tris · `27` bones · `3` morphs · `21` NLA clips (`3.1 MB`) | `18,982` tris · `30` bones · `3` morphs · `26` NLA clips (`4.0 MB`) | `16,738` tris · `29` bones · `3` morphs · `24` NLA clips (`3.8 MB`) |
 | **Concept Turnaround** | [`rex_baby_turnaround.png`](../assets/concept/rex_baby_turnaround.png) | [`ptero_mini_turnaround.png`](../assets/concept/ptero_mini_turnaround.png) | [`trike_baby_turnaround.png`](../assets/concept/trike_baby_turnaround.png) |
 
 ---
@@ -34,22 +34,22 @@ AR Dino Pet currently ships with **three distinct, fully rigged dinosaur compani
 
 ### Character & Visuals
 - **Silhouette:** Slightly oversized expressive head (~30% of body length), glossy soulful amber-honey Pixar eyes with three painted catchlights and swept lash-line arches, chunky rounded torso, soft pale-lemon belly, stubby comedic arms, counter-balancing puppy-wag tail, rounded dorsal ridges, sculpted recessed coral mouth with tongue & 4 stubby baby teeth, and a 7-plume deep-teal head tuft.
-- **Materials:** Unified Voxel-Remeshed & Laplacian-Smoothed organic clay sculpt with `1536×1536` painterly BaseColor, `512×512` Roughness PBR map, rosy cheek blush, and freckles.
+- **Materials:** High-to-low Cycles-baked Pixar clay sculpt with `1280×1280` Lagoon Teal BaseColor + cool marine-teal Cycles AO, `640²` MikkTSpace Normal Map, `512²` packed ORM (`R=AO, G=Roughness, B=Metallic`), `512²` soulful amber-honey eyes, rosy cheek blush, freckles, and **3 glTF morph targets** (`happy_smile`, `blink_crescent`, `puff_cheeks`).
 
 ### Scale Progression (Single Rig)
-| Bond Level | Title | Scale Multiplier | Real-World Height |
+| Heart Stage | Title | Scale Multiplier | Real-World Height |
 | :---: | :--- | :---: | :---: |
-| **Lv 1** | Hatchling | `0.80×` | ~32 cm |
-| **Lv 2** | Curious Buddy | `0.90×` | ~36 cm |
-| **Lv 3** | Playful Pal | `1.00×` | ~40 cm |
-| **Lv 4** | Best Friend | `1.075×` | ~43 cm |
-| **Lv 5** | Living Room Legend | `1.125×` | ~45 cm |
+| **Lv 1** | Curious Hatchling | `0.80×` | ~32 cm |
+| **Lv 2** | Playful Pal | `0.90×` | ~36 cm |
+| **Lv 3** | Trusted Friend | `1.00×` | ~40 cm |
+| **Lv 4** | Close Companion | `1.075×` | ~43 cm |
+| **Lv 5** | Soul Dino | `1.125×` | ~45 cm |
 
 ### Signature Ground Behaviors
-- **Smart Living-Room Pathfinding:** Navigates around real Quest 3 `'global mesh'` furniture, chair legs, and walls using a 12 cm `BlockedGrid` and A\* with line-of-sight smoothing.
-- **Furniture Occlusion (Peek-a-Boo):** Disappears naturally behind your real sofa or table and peeks around the corner.
+- **Smart Living-Room Pathfinding:** Navigates around real furniture, rotated couches (OBBs), chair legs, and walls using our 12-strata 2.5D spatial map, 2-pass EDT costmap, and A\* with line-of-sight smoothing.
+- **Under-Table Hideout & Furniture Occlusion (Peek-a-Boo):** Disappears naturally behind your real sofa or ducks underneath real scanned tables/desks behind **tabletop-only depth occlusion slabs**, peeks out from the table edge facing you, and springs out in a joyful Peek-a-Boo pounce!
 - **Parabolic Couch & Table Hopping:** Launches from perimeter floor points onto detected couches, coffee tables, or beds (`0.16–0.82 m` tall) to explore, chase the firefly, or nap!
-- **Room-Bouncing Fetch & Treats:** Sprints clumsily after the glowing fetch ball, carries it in `socket_mouth`, drops it at your feet, waits politely looking up at chest-high held treats until lowered to mouth height, and performs the signature Spicy Volcano Pepper smoke-puff sneeze.
+- **Room-Bouncing Fetch, Soap Bubbles & Treats:** Sprints clumsily after the glowing fetch ball, leaps up to snap floating soap bubbles, waits politely looking up at chest-high held treats until lowered to mouth height, and performs the signature Spicy Volcano Pepper smoke-puff sneeze.
 
 For full interaction details see [INTERACTIONS.md](./INTERACTIONS.md); for technical rig & clip specs see [ASSET_PIPELINE.md](./ASSET_PIPELINE.md#4-rex_baby-armature-hero-mesh--socket-contract-27-bones).
 
@@ -63,17 +63,17 @@ For full interaction details see [INTERACTIONS.md](./INTERACTIONS.md); for techn
 
 ### Character & Visuals
 - **Silhouette:** Lifelike hawk-sized miniature pterosaur with an elongated keratin beak, sculpted backward-sweeping terracotta-ochre cranial crest, slender quadrupedal/avian perch posture on folded wing knuckles, compact tail, articulated raptorial talons, and cambered translucent veined patagium wing membranes.
-- **Materials:** `1536×1536` photorealistic PBR body (BaseColor + Normal Map + Roughness with pycnofiber fur micro-detail and leg scales), parametric quad wing membranes with hand-painted branching veins, golden-amber raptorial eyes, and `RoomEnvironment` IBL reflections.
+- **Materials:** High-to-low Cycles-baked photorealistic PBR body (`1280²` BaseColor + Cycles AO, MikkTSpace Tangent Normal Map with 3D micro-scales & pycnofibers, packed ORM), parametric quad wing membranes with hand-painted branching veins, golden-amber raptorial eyes, **3 glTF morph targets** (`wing_fold_drape`, `blink_crescent`, `brow_fierce`), and `RoomEnvironment` IBL reflections.
 - **Wearables Fit:** Mounted wearables (`socket_hat`, `socket_neck`) automatically scale to `0.56×` via upright counter-rotated anchors so hats, crowns, and scarves sit naturally on the smaller skull and neck.
 
 ### Scale Progression (Single Rig)
-| Bond Level | Title | Scale Multiplier | Perched Height | Wingspan |
+| Heart Stage | Title | Scale Multiplier | Perched Height | Wingspan |
 | :---: | :--- | :---: | :---: | :---: |
-| **Lv 1** | Hatchling | `0.88×` | ~25 cm | ~60 cm |
-| **Lv 2** | Curious Buddy | `0.94×` | ~27 cm | ~65 cm |
-| **Lv 3** | Playful Pal | `1.00×` | ~28.5 cm | ~69 cm |
-| **Lv 4** | Best Friend | `1.06×` | ~30 cm | ~73 cm |
-| **Lv 5** | Living Room Legend | `1.12×` | ~32 cm | ~77 cm |
+| **Lv 1** | Curious Hatchling | `0.88×` | ~25 cm | ~60 cm |
+| **Lv 2** | Playful Pal | `0.94×` | ~27 cm | ~65 cm |
+| **Lv 3** | Trusted Friend | `1.00×` | ~28.5 cm | ~69 cm |
+| **Lv 4** | Close Companion | `1.06×` | ~30 cm | ~73 cm |
+| **Lv 5** | Soul Dino | `1.12×` | ~32 cm | ~77 cm |
 
 ### Signature 3D Flight & 7 Exclusive Aerial / Falconry Traits
 In addition to all shared interactions (petting, berries, firefly, tricks, wearables, cozy moods), `ptero_mini` adds **5 dedicated flight/perch animations** (`fly_flap`, `fly_glide`, `takeoff`, `land`, `hand_perch`) with dynamic turn-banking roll & climb/dive pitch, plus **7 exclusive gameplay gimmicks**:
@@ -98,47 +98,48 @@ In addition to all shared interactions (petting, berries, firefly, tricks, weara
 
 ### Character & Visuals
 - **Silhouette:** Sturdy, chunky baby ceratopsian calf with a broad curved scalloped head frill ringed with golden-ivory epoccipital border knobs, three softly curved cream-ivory baby horns (two brow horns + one stubby nose horn), tiny cheek hornlets, smiling hooked keratin baby parrot beak, soulful glossy dark-amber eyes, buttercream belly, golden-tipped tail, and 4 padded quadruped feet with warm ivory toenails.
-- **Materials:** Seamless Voxel-Remeshed & Laplacian-Smoothed sculpt (`16,536` tris, `29` quadruped bones) with `1536×1536` Sunset Terracotta BaseColor, organic multi-angle pebbled leather Normal Map (`768²`), satin-matte Roughness (`512²`), and warm chestnut-amber eyes (`512²`).
+- **Materials:** High-to-low Cycles-baked sculpt (`16,738` tris, `29` quadruped bones) with a watertight parametric curved scalloped frill, `1280²` Sunset Terracotta pebbled BaseColor + burnt-sienna Cycles AO, `768²` 3D Voronoi pebbled MikkTSpace Normal Map, `512²` packed ORM, warm golden-amber eyes (`512²`), and **3 glTF morph targets** (`happy_smile`, `blink_crescent`, `brow_fierce`).
 - **Wearables Fit:** Mounted wearables auto-scale (`0.86×` on `socket_hat` right between brow horns & frill; `1.12×` on `socket_neck` around its sturdy neck).
 
 ### Scale Progression (Single Rig)
-| Bond Level | Title | Scale Multiplier | Frill-Top Height |
+| Heart Stage | Title | Scale Multiplier | Frill-Top Height |
 | :---: | :--- | :---: | :---: |
-| **Lv 1** | Hatchling | `0.82×` | ~28 cm |
-| **Lv 2** | Curious Buddy | `0.91×` | ~31 cm |
-| **Lv 3** | Playful Pal | `1.00×` | ~34 cm |
-| **Lv 4** | Best Friend | `1.07×` | ~36.5 cm |
-| **Lv 5** | Living Room Legend | `1.14×` | ~39 cm |
+| **Lv 1** | Curious Hatchling | `0.82×` | ~28 cm |
+| **Lv 2** | Playful Pal | `0.91×` | ~31 cm |
+| **Lv 3** | Trusted Friend | `1.00×` | ~34 cm |
+| **Lv 4** | Close Companion | `1.07×` | ~36.5 cm |
+| **Lv 5** | Soul Dino | `1.14×` | ~39 cm |
 
 ### Signature Quadruped & 4 Exclusive Baby Triceratops Traits
-In addition to all shared interactions (petting, berries, spicy pepper, fetch ball, firefly, couch hopping, tricks, wearables, cozy moods), `trike_baby` adds **3 dedicated Triceratops animations** (`spar_paw`, `spar_boop`, `frill_groom` — `24` NLA clips total!) plus **4 exclusive AR gimmicks**:
+In addition to all shared interactions (petting, berries, spicy pepper, fetch ball, firefly, soap bubbles, couch hopping, under-table hideout, tricks, wearables, cozy moods), `trike_baby` adds **3 dedicated Triceratops animations** (`spar_paw`, `spar_boop`, `frill_groom` — `24` NLA clips total!) plus **4 exclusive AR gimmicks**:
 
-1. **Palm Play-Spar Boop (`SPAR_PREP` → `SPAR_CHARGE` → `SPAR_BOOP`)** — Hold a flat vertical "shield palm" in front of it on Quest 3 (or tap **🛡️ Play-Spar** on Tablet/iOS, or `B` on Desktop) → it lowers its scalloped frill, scrapes its front right foot twice (`spar_paw`), mini-charges playfully, and gently **boops** your palm with a comic bouncy recoil hop, haptics & `+18 XP`!
-2. **Prehistoric Melon Bowling (`MELON_CHASE` → `MELON_NUDGE`)** — Spawn or roll the striped **Prehistoric Melon (`toy_melon`)** + a triangle of **3 Soft Prehistoric Bowling Blocks** → it trots behind the melon, aims toward the standing blocks, and nudges the melon rolling across your living room floor to scatter the blocks with wooden clatter SFX & Strike celebrations (`+14 / +20 / +28 XP`)!
-3. **Frill & Horn-Base Scratching (`GROOMING_PREEN` / `frill_groom`)** — Dedicated `frill` (scalloped rim) and `horns` (brow horn base) touch zones where it closes its eyes and leans blissfully into your hand with warm low purr-rumbles (`+5 XP` per `0.65 s` tick).
-4. **Crunchy Leafy Fern Treat (`toy_fern`)** — Herbivore favorite emerald frond bundle with crisp leafy crunch, green sparkles, extra hunger relief (`-0.45`), and `+16 XP`!
+1. **Palm Play-Spar Boop (`SPAR_PREP` → `SPAR_CHARGE` → `SPAR_BOOP`)** — Hold a flat vertical "shield palm" in front of it on Quest 3 (or tap **🛡️ Play-Spar** on Tablet/iOS, or `B` on Desktop) → it lowers its scalloped frill, scrapes its front right foot twice (`spar_paw`), mini-charges playfully, and gently **boops** your palm with a comic bouncy recoil hop & haptics!
+2. **Prehistoric Melon Bowling (`MELON_CHASE` → `MELON_NUDGE`)** — Spawn or roll the striped **Prehistoric Melon (`toy_melon`)** + a triangle of **3 Soft Prehistoric Bowling Blocks** → it trots behind the melon, aims toward the standing blocks, and nudges the melon rolling across your living room floor to scatter the blocks with wooden clatter SFX & Strike celebrations!
+3. **Frill & Horn-Base Scratching (`GROOMING_PREEN` / `frill_groom`)** — Dedicated `frill` (scalloped rim) and `horns` (brow horn base) touch zones where it closes its eyes and leans blissfully into your hand with warm low purr-rumbles.
+4. **Crunchy Leafy Fern Treat (`toy_fern`)** — Herbivore favorite emerald frond bundle with crisp leafy crunch, green sparkles, and extra hunger relief (`-0.45`).
 
 ---
 
-## Switching Species & Roster Persistence
+## Switching Species, Playdate Mode & Roster Persistence
 
-- **How to Switch:**
-  - **Entry Menu:** Tap any of the 3 species cards before entering AR or Desktop Preview.
-  - **Meta Quest 3 AR:** Open the Palm-Up 3D Quick Ring → pinch (or dwell `380 ms`) on the **3-Eggs Species Switch** icon (cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops, even before hatching!).
-  - **Android Tablet / iOS AR:** Tap **🦖 T-Rex**, **🦅 Ptero**, or **🦕 Trike** in the top-left bar.
-  - **Desktop Preview:** Click **Baby T-Rex**, **Mini Pterodactyl**, or **Baby Triceratops** in the top HUD bar.
+- **How to Switch (or Play with All Dinos Together):**
+  - **Entry Menu:** Pick a player profile, tap any of the 3 species cards on the live 3D showcase, and optionally set a nickname before entering AR or Desktop Preview.
+  - **Meta Quest 3 AR:** Open the Palm-Up 3D Quick Ring → pinch (or dwell `380 ms`) on the **3-Eggs Species Switch** icon (cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops → **Playdate Mode**, even before hatching!).
+  - **Android Tablet / iOS AR:** Tap **🦖 T-Rex**, **🦅 Ptero**, **🦕 Trike**, or **🐾 All** (Playdate Mode once 2+ dinos are hatched) in the top-left bar.
+  - **Desktop Preview:** Click **Baby T-Rex**, **Mini Pterodactyl**, **Baby Triceratops**, or **🐾 Playdate Mode (`V`)** in the top HUD bar.
 - **Safe Atomic Loading:** `DinoActor.load()` finishes fetching the next `.glb` before disposing the current model, so a Wi-Fi hiccup never leaves you without a dino.
-- **Independent Progress:** Each species stores its own `hatched`, `bondXp`, `bondLevel`, `unlockedTricks`, `unlockedWearables`, `equippedHat`, and `equippedNeck` inside the v2 roster save (`ar_dino_pet.save.v1`, `schemaVersion: 2`).
+- **Independent Progress:** Each player profile (up to 6 kids) stores its own independent 3-species roster (`nickname`, `hatched`, `bondXp`, `bondLevel`, `bondV3` daily stamps/milestones/keepsakes, `unlockedTricks`, `unlockedWearables`, `equippedHat`, `equippedNeck`) inside the `schemaVersion: 3` save (`ar_dino_pet.save.v1`, with lossless `v1/v2 → v3` migration).
 
 ---
 
-## Adding a 3rd+ Dinosaur Species
+## Adding a 4th+ Dinosaur Species
 
-The codebase is explicitly architected for additional species (e.g., Baby Triceratops, Baby Stegosaurus, Baby Brachiosaurus). Follow the complete end-to-end checklist in [ASSET_PIPELINE.md — Section 10: Adding a New Dinosaur Species](./ASSET_PIPELINE.md#10-adding-a-new-dinosaur-species-new-session-playbook).
+The codebase is explicitly architected for additional species (e.g., Baby Stegosaurus, Baby Brachiosaurus, Baby Ankylosaurus). Follow the complete end-to-end checklist in [ASSET_PIPELINE.md — Section 10: Adding a New Dinosaur Species](./ASSET_PIPELINE.md#10-adding-a-new-dinosaur-species-new-session-playbook).
 
 ---
 
 ## Related Docs
-- [INTERACTIONS.md](./INTERACTIONS.md) — Every shared & species-exclusive gimmick, mood rhythm, Bond XP table, tricks, and wearables
-- [CONTROLS.md](./CONTROLS.md) — Exact gestures, buttons, and keyboard shortcuts across Quest 3, Android Tablet, and Desktop
+- [HOW_TO_PLAY.md](./HOW_TO_PLAY.md) — Friendly walkthrough for kids & adults
+- [INTERACTIONS.md](./INTERACTIONS.md) — Every shared & species-exclusive gimmick, mood rhythm, Bonding System v3, tricks, and wearables
+- [CONTROLS.md](./CONTROLS.md) — Exact gestures, buttons, and keyboard shortcuts across Quest 3, Android/iOS, and Desktop
 - [ASSET_PIPELINE.md](./ASSET_PIPELINE.md) — Blender 5.2 `bpy` sculpts, bone hierarchies, and NLA animation clip contracts

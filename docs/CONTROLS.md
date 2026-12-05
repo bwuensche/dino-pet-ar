@@ -1,8 +1,8 @@
 # AR Dino Pet — Controls & Gesture Reference
 
-> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · **Controls & Gestures** · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
+> **Navigation:** [README](../README.md) · [How to Play](./HOW_TO_PLAY.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · **Controls & Gestures** · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
 
-AR Dino Pet runs from a single URL across **four input modes** — **Meta Quest 3 Bare Hand Tracking**, **Meta Quest Touch Plus Controllers**, **Android Tablet / Phone Handheld AR**, and **Desktop Preview Mode** — unified behind clean gameplay intents in [`src/xr/inputAdapter.ts`](../src/xr/inputAdapter.ts), [`src/core/tabletGestures.ts`](../src/core/tabletGestures.ts), and [`src/main.ts`](../src/main.ts).
+AR Dino Pet runs from a single URL across **five input modes** — **Meta Quest 3 Bare Hand Tracking**, **Meta Quest Touch Plus Controllers**, **Android Tablet / Phone Handheld AR**, **iPhone & iPad (Safari Camera AR & Touch 3D Room)**, and **Desktop Preview Mode** — unified behind clean gameplay intents in [`src/xr/inputAdapter.ts`](../src/xr/inputAdapter.ts), [`src/core/tabletGestures.ts`](../src/core/tabletGestures.ts), [`src/core/cameraArMath.ts`](../src/core/cameraArMath.ts), and [`src/main.ts`](../src/main.ts).
 
 ---
 
@@ -100,11 +100,12 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 - **Main Menu 2-Step Room Scan & Browser Save (Android WebXR & Meta Quest 3):**
   - **Android Tablet / Phone:** Tap **`🔍 Scan Room & Play AR`** on the Launch Deck for a guided 2-step flow: **Step 1/2** locks exact real floor height (`📍 Lock Floor & Start Scan!`) → **Step 2/2** pans around couches, tables, beds & walls with a `12 Hz` 3×3 ray grid painting live **emerald floor tiles** and **3D height pillars** (`0.10–1.70 m`) → tap **`✅ Done Scanning & Save Room`** to save the layout to your browser (`localStorage`). Next time you tap **`✨ Start Room AR`**, a live **translucent Ghost Room outline** appears on the floor reticle so you can line up your saved furniture in 2 seconds before tapping **`📍 Align & Place Nest!`** (or tap **`🔍 Re-Scan Room`** / **`🗑️ Clear Saved Room`** anytime you switch rooms).
   - **Meta Quest 3:** Tap **`🔍 Scan / Check Room & Play AR`** on the Launch Deck to open passthrough with your **3D Room Mesh, Cyan Hop Surfaces & Gold High Roosts** visible (now extracted automatically even from Quest 3's unified `'global mesh'`!) alongside a stereo floating 3D **`RoomScanPanel3D`** card — poke or ray-pinch **`✅ Done & Play`** (or **`💾 Save & Start Play`** when using automatic hit-test scanning in rooms without Quest Space Setup!).
-- **Top Bar:** Species switcher (`🦖 T-Rex` / `🦅 Ptero`), Bond badge (`★ Lv 1–5`), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
-- **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, plus species-filtered `🐟 Fish` & `💎 Amber`, and **`🎭 Fun`** drawer toggle.
+- **Top Bar:** Species switcher (**`🦖 T-Rex` / `🦅 Ptero` / `🦕 Trike`**) + **`🐾 All`** Playdate Mode toggle, tappable **💛 Lv 1–5** Bond badge (opens the **Picture-Book Stamp Card** modal with discreet adult `📊` details!), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
+- **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, `🫧 Bubbles`, plus species-filtered `🐟 Fish` & `💎 Amber` (`ptero_mini`) or `🌿 Fern` & `🍈 Melon` (`trike_baby`), and pinned **`🎭 Fun`** drawer toggle.
 - **Expandable `🎭 Fun` Drawer:**
-  - *🐾 Playdate Party* *(Playdate Mode only)*: **🧺 Picnic Snacks** (scatters Berry + Fish + Fern at once), **📸 Gather Pose** (lines up all hatched dinos for a group pose), **🎉 Party Dance**.
+  - *🐾 Playdate Party* *(Playdate Mode only)*: **🧺 Picnic Snacks** (scatters Berry + Fish + Fern at once), **📸 Gather Pose** (lines up all hatched dinos for a group pose + **📷 Save Photo** on iOS Camera AR / Touch 3D Room), **🎉 Party Dance**.
   - *🦅 Sky & Flight* (`ptero_mini` only): **🖐️ Perch Close** (toggles close-up Screen Perch), **👏 Call Back** (Clap Recall), **🌪️ Wind Spiral** (Thermal Updraft), **⭕ Sky Hoops** (spawns 3-hoop course), **🪶 Groom Crest**, **🪽 Take Off**.
+  - *🦕 Triceratops Play* (`trike_baby` only): **🛡️ Play-Spar** (Palm Play-Spar Boop), **🎳 Melon Bowl** (spawns Melon + 3 Soft Bowling Blocks), **✨ Scratch Frill**.
   - *🎭 Tricks & Play:* **🦘 Happy Hop**, **😴 Cozy Nap**, **🙈 Table Hide** (ground dinos duck underneath scanned tables/desks, disappear under the tabletop, peek out at you, and spring out in a Peek-a-Boo pounce!), and all **7 Tricks/Emotes** (showing lock level `🔒 Lv X` until unlocked).
   - *👑 Dress-Up & Room:* All **4 Wearables**, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), **🗑️ Clear Saved Room** (appears when a browser-saved room is stored), and **🥚 New Egg** (2-tap safety guard so young kids never wipe their buddy by accident!).
 
@@ -136,12 +137,12 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 ### Keyboard Shortcuts
 | Key | Action | Species |
 | :---: | :--- | :--- |
-| **`1`** | `Pet / Call` (Hand tool) | Both |
-| **`2`** | `Berry` (Sweet treat) | Both |
-| **`3`** | `Biscuit` (Crunchy treat) | Both |
-| **`4`** | `Spicy Pepper` (Smoke-puff sneeze!) | Both |
-| **`5`** | `Fetch Ball` (Room-bouncing ball) | Both |
-| **`6`** | `Firefly` (Floating firefly chaser) | Both |
+| **`1`** | `Pet / Call` (Hand tool) | All |
+| **`2`** | `Berry` (Sweet treat) | All |
+| **`3`** | `Biscuit` (Crunchy treat) | All |
+| **`4`** | `Spicy Pepper` (Smoke-puff sneeze!) | All |
+| **`5`** | `Fetch Ball` (Room-bouncing ball) | All |
+| **`6`** | `Firefly` (Floating firefly chaser) | All |
 | **`7`** | `Toss Fish` (High floaty arc for mid-air catch) | `ptero_mini` |
 | **`8`** | `Amber Gem` (Talon-fetch treasure gift) | `ptero_mini` |
 | **`9`** | `Leafy Fern` (Crunchy herbivore favorite treat) | `trike_baby` |
@@ -161,13 +162,21 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`V`** | Toggle **🐾 Playdate Mode** (all hatched dinos roaming together!) | All (`2+` hatched) |
 | **`K`** | **🧺 Picnic Snack Scatter** (tosses Berry + Fish + Fern for all hatched dinos!) | Playdate Mode |
 | **`J`** | **📸 Gather Herd & Group Pose** (tiered photo formation + **📷 Save Photo**!) | Playdate Mode |
-| **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, high roosts & wall clings) | All |
+| **`X`** | **🙈 Hide Under Table** (ground dinos duck underneath coffee table, peek out & Peek-a-Boo pounce!) | `rex_baby`, `trike_baby` |
+| **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, hideouts, high roosts & wall clings) | All |
 
-*(Additional HUD buttons: **Hop Couch / Perch Couch**, **Hop**, **Nap**, **Sound On/Off**, **Reset Egg**, **Menu**, plus top-bar Species Switcher and unlocked Tricks/Wearables strip.)*
+*(Additional HUD buttons: **💛 Stamp Card**, **Hop Couch / Perch Couch**, **Hide Table**, **Hop**, **Nap**, **Sound On/Off**, **Reset Egg**, **Menu**, plus top-bar Species Switcher and unlocked Tricks/Wearables strip.)*
+
+### Developer & QA URL Flags
+- `?tabletUi=1` — Preview the Android Tablet Touch HUD directly on Desktop.
+- `?iosPreview=1` — Preview the iPhone / iPad Safari Entry Card & Touch HUD on Desktop.
+- `?testground=1` — Open the interactive **Local Spatial Test Ground** (5 synthetic ground-truth rooms, ARCore/Quest 3 noise simulators, and `.ardtrace.gz` replay scrubber).
+- `?pwaPreview=android|ios|quest|desktop` — Preview platform-specific **Save as App (PWA)** install guide modals.
 
 ---
 
 ## Related Docs
-- [INTERACTIONS.md](./INTERACTIONS.md) — Detailed mechanics & Bond XP values for every gimmick
-- [SPECIES.md](./SPECIES.md) — Baby T-Rex & Mini Pterodactyl profiles
+- [HOW_TO_PLAY.md](./HOW_TO_PLAY.md) — Friendly Player's Guide & first 60 seconds
+- [INTERACTIONS.md](./INTERACTIONS.md) — Detailed mechanics & Bonding System v3 reference
+- [SPECIES.md](./SPECIES.md) — Baby T-Rex, Mini Pterodactyl & Baby Triceratops profiles
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — `XrInputAdapter`, `tabletGestures.ts`, and `RoomWorld` raycasting

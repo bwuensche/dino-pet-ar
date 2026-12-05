@@ -1,6 +1,6 @@
 # AR Dino Pet — Implementation Roadmap
 
-> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md) · **Roadmap**
+> **Navigation:** [README](../README.md) · [How to Play](./HOW_TO_PLAY.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md) · **Roadmap**
 >
 > **Purpose:** Keep multi-session development focused, testable, and incremental. Each milestone ends with a **working build** verifiable across **Desktop Preview**, **Meta Quest 3**, and **Android Tablet AR**.
 > **Rule:** Update the status checkboxes here at the end of every session, and record every snag or surprise in [`docs/LEARNINGS.md`](./LEARNINGS.md).
@@ -128,4 +128,4 @@
 
 ## Related Docs
 - [LEARNINGS.md](./LEARNINGS.md) — Verified project learnings & mistake prevention log
-- [SPECIES.md](./SPECIES.md) · [INTERACTIONS.md](./INTERACTIONS.md) · [CONTROLS.md](./CONTROLS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
+- [HOW_TO_PLAY.md](./HOW_TO_PLAY.md) · [SPECIES.md](./SPECIES.md) · [INTERACTIONS.md](./INTERACTIONS.md) · [CONTROLS.md](./CONTROLS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)

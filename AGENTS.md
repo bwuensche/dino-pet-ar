@@ -7,15 +7,16 @@ Welcome! This file gives any AI agent or contributor immediate context to pick u
 ## 1. Mandatory Session Startup Checklist
 
 Before modifying code, Blender scripts, or architecture:
-1. **Read [`docs/LEARNINGS.md`](./docs/LEARNINGS.md)** — never repeat a logged mistake or violate a preventive Quest 3 / Android ARCore / Three.js r170 / Blender 5.2 guardrail.
+1. **Read [`docs/LEARNINGS.md`](./docs/LEARNINGS.md)** — never repeat a logged mistake or violate a preventive Quest 3 / Android ARCore / iOS Safari / Three.js r187 / Blender 5.2 guardrail.
 2. **Read [`docs/ROADMAP.md`](./docs/ROADMAP.md)** — see which milestone and checklist items are active.
 3. Consult the authoritative spec for the area you're touching:
+   - Player walkthrough & mechanics → [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md)
    - Vision & overview → [`docs/DESIGN.md`](./docs/DESIGN.md)
-   - Species specs (`rex_baby` & `ptero_mini`) → [`docs/SPECIES.md`](./docs/SPECIES.md)
-   - Gameplay gimmicks, moods, Bond XP, tricks & wearables → [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md)
-   - Gestures, Quick Ring, Tablet Touch HUD & Desktop shortcuts → [`docs/CONTROLS.md`](./docs/CONTROLS.md)
-   - WebXR, `RoomWorld`, `InputAdapter`, `PetBrain`, persistence & Godot portability → [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
-   - Concept art, Blender 5.2 `bpy`, `.glb` bones/sockets/clips & New Species Playbook → [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md)
+   - Species specs (`rex_baby`, `ptero_mini`, `trike_baby`) → [`docs/SPECIES.md`](./docs/SPECIES.md)
+   - Gameplay gimmicks, moods, Bonding System v3, tricks & wearables → [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md)
+   - Gestures, Quick Ring, Tablet/iOS Touch HUD & Desktop shortcuts → [`docs/CONTROLS.md`](./docs/CONTROLS.md)
+   - WebXR (`r187`), 12-strata 2.5D spatial mapping, `RoomWorld`, `InputAdapter`, `PetBrain`, persistence & Godot portability → [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
+   - Concept art, Blender 5.2 Cycles PBR `bpy`, `.glb` bones/sockets/clips, QA harness & New Species Playbook → [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md)
 
 ---
 
@@ -24,23 +25,25 @@ Before modifying code, Blender scripts, or architecture:
 - **Target Devices:**
   1. **Meta Quest 3** (World-Space Color Passthrough AR — Hand-Tracking First + Touch Plus controllers with haptics)
   2. **Android Tablets & Phones** (Chrome WebXR + ARCore Screen-Space Handheld AR with kid-friendly `dom-overlay` Touch HUD)
-  3. **Desktop Preview Mode** (Mac / PC browser 3D mock living room, plus `?tabletUi=1` preview)
-- **Runtime (v1):** WebXR (`immersive-ar`) + Three.js (`r170`) + TypeScript + Vite (Local Wi-Fi HTTPS on port `5174`, HTTP desktop mode on `5175`).
-- **Portability:** Keep `src/core/` 100% pure TypeScript (zero Three.js / WebXR DOM imports, backed by `38` Vitest unit tests) and `.glb` assets strictly compliant with [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) so a future **Godot 4 OpenXR** port is seamless.
-- **Playable Species (Multi-Species Roster, `src/core/species.ts` + v2 `saveStore.ts`):**
-  - **Species #1 — Lagoon Teal Baby T-Rex (`rex_baby`):** Stylized Pixar / Nintendo-cute ground runner (`~32–45 cm` tall across Bond Lv 1–5 on one rig), `17,322` tris, **27-bone armature**, **21 NLA clips** (`blender/scripts/build_rex_baby.py` + `rex_animations.py`), turnaround in `assets/concept/rex_baby_turnaround.png`.
-  - **Species #2 — Photorealistic Mini Pterodactyl (`ptero_mini`):** Hawk-sized photorealistic 3D flyer & hand-percher (`~25–32 cm` perched, `~60–77 cm` wingspan across Bond Lv 1–5), `17,432` tris, **30-bone pterosaur armature**, **26 NLA clips** (all 21 standard + `fly_flap`, `fly_glide`, `takeoff`, `land`, `hand_perch`, in `blender/scripts/build_ptero_mini.py` + `ptero_animations.py`), turnaround in `assets/concept/ptero_mini_turnaround.png`.
-  - **Species #3 — Sunset Terracotta Baby Triceratops (`trike_baby`):** Cozy Semi-Realistic quadruped calf (`~28–39 cm` to scalloped frill across Bond Lv 1–5), `16,536` tris, **29-bone quadruped ceratopsian armature**, **24 NLA clips** (all 21 standard + `spar_paw`, `spar_boop`, `frill_groom`, in `blender/scripts/build_trike_baby.py` + `trike_animations.py`), turnaround in `assets/concept/trike_baby_turnaround.png`, featuring 4 exclusive AR gimmicks (Palm Play-Spar Boop, Prehistoric Melon Bowling, Frill & Horn-Base Scratching, Crunchy Leafy Fern Treat).
+  3. **iPhone & iPad** (Safari / Home Screen PWA — 3DoF Rear-Camera AR + zero-permission Touch 3D Living Room)
+  4. **Desktop Preview Mode** (Mac / PC browser 3D mock living room, plus `?tabletUi=1`, `?iosPreview=1`, `?testground=1`, `?pwaPreview=...`)
+- **Runtime (v1):** WebXR (`immersive-ar`) + **Three.js (`r187`)** + TypeScript + Vite (Local Wi-Fi HTTPS on port `5174`, HTTP desktop mode on `5175`) + Installable PWA (`public/manifest.webmanifest` + `public/sw.js`).
+- **Portability:** Keep `src/core/` (including `src/core/spatial/`) 100% pure TypeScript (zero Three.js / WebXR DOM imports, enforced by Oxlint and backed by `109+` Vitest tests) and `.glb` assets strictly compliant with [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) so a future **Godot 4 OpenXR** port is seamless.
+- **Playable Species (Multi-Species Roster, `src/core/species.ts` + v3 `saveStore.ts` with up to 6 Kid Profiles & Dino Nicknames):**
+  - **Species #1 — Lagoon Teal Baby T-Rex (`rex_baby`):** Stylized Pixar / Nintendo-cute ground runner (`~32–45 cm` tall across Heart Stages Lv 1–5 on one rig), `17,368` tris, **27-bone armature**, `3` morph targets, **21 NLA clips** (`blender/scripts/build_rex_baby.py` + `rex_animations.py`), turnaround in `assets/concept/rex_baby_turnaround.png`.
+  - **Species #2 — Photorealistic Mini Pterodactyl (`ptero_mini`):** Hawk-sized photorealistic 3D flyer & hand-percher (`~25–32 cm` perched, `~60–77 cm` wingspan across Lv 1–5), `18,982` tris, **30-bone pterosaur armature**, `3` morph targets, **26 NLA clips** (all 21 standard + `fly_flap`, `fly_glide`, `takeoff`, `land`, `hand_perch`, in `blender/scripts/build_ptero_mini.py` + `ptero_animations.py`), turnaround in `assets/concept/ptero_mini_turnaround.png`.
+  - **Species #3 — Sunset Terracotta Baby Triceratops (`trike_baby`):** Cozy Semi-Realistic quadruped calf (`~28–39 cm` to scalloped frill across Lv 1–5), `16,738` tris, **29-bone quadruped ceratopsian armature**, `3` morph targets, **24 NLA clips** (all 21 standard + `spar_paw`, `spar_boop`, `frill_groom`, in `blender/scripts/build_trike_baby.py` + `trike_animations.py`), turnaround in `assets/concept/trike_baby_turnaround.png`, featuring 4 exclusive AR gimmicks (Palm Play-Spar Boop, Prehistoric Melon Bowling, Frill & Horn-Base Scratching, Crunchy Leafy Fern Treat).
   - For adding a 4th+ dinosaur species, follow [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) (Section 10).
-- **3D Pipeline:** Headless Blender 5.2 `bpy` Voxel-Remesh sculpt + vectorized `numpy` PBR (`srgb_to_linear`) + EEVEE verification previews (and parametric cambered quad wing membranes for flyers).
-- **Spatial AR:**
-  - **Quest 3 (Tier 1):** Two-pass `plane-detection` + `mesh-detection` slicing `'global mesh'` + non-floor planes into a pure-TS 12 cm `BlockedGrid`, furniture depth-mask occlusion (excluding coarse global/wall/ceiling shells), `HopSurface` couch/table hopping, `HighRoostSpot` shelves (`0.72–2.28 m`), and `WallClingSpot` vertical walls/windows.
-  - **Android Tablet AR (Tier 2 Handheld):** Expandable floor playpen (`expandPlayAreaToInclude`), unlabeled ARCore plane height classification, and viewer `hit-test` sampling into `DepthObstacleMap` (never request `'depth-sensing'` with Three.js r170!).
-  - **Desktop Preview (Tier 3):** 4 m × 4 m mock living room with couch, coffee table, wooden wall shelf, and sunlit window frame.
+- **3D Pipeline:** Headless Blender 5.2 `bpy` Cycles High-to-Low PBR sculpt + MikkTSpace Tangent Normals + packed ORM + morph targets + automated visual QA harness (`pnpm run assets:qa`, `.agents/skills/studio-3d-asset-workflow/SKILL.md`).
+- **Spatial AR (12-Strata 2.5D Bayesian Mapping, `src/core/spatial/`):**
+  - **Core Engine:** Zero-GC 12-strata 2.5D log-odds `StrataOccupancyGrid` with Amanatides-Woo DDA ray carving, Rotating Calipers OBBs (with non-convex L-sectional splitting), 2-pass EDT navigation costmap, **tabletop-only depth-mask occlusion slabs** for `HideoutSpot` Under-Table Peek-a-Boo, plus deterministic **Local Spatial Test Ground** (`?testground=1`, `tests/spatialBenchmark.test.ts`).
+  - **Quest 3 (Tier 1):** `plane-detection` + `mesh-detection` (analytical 2D barycentric mesh rasterization + `'global mesh'` flat-triangle extraction) + optional `gpu-optimized` soft occlusion + stereo `RoomScanPanel3D` + hit-test browser-save fallback.
+  - **Android Tablet / Phone AR (Tier 2 Handheld):** 2-step Guided Room Scan (**Lock Floor → 12 Hz 3×3 hit-test + 10 Hz `cpu-optimized` depth + unlabeled planes**) with browser persistence (`roomScanStore.ts`), live Ghost Room alignment, and Chrome 147–148 `XRProjectionLayer` guard.
+  - **Desktop Preview (Tier 3):** 4 m × 4 m mock living room with couch, open-underside coffee table, wooden wall shelf, and sunlit window frame.
 - **Input & UX:**
-  - **Quest 3:** Zero cluttered 2D HUDs — **Cozy Floor Nest + Palm-Up 8-Slot Species-Aware 3D Quick Ring**, pinch-hold & fingertip-touch Carry Mode (`280 ms` occlusion grace), 3D mouth-height hand-feeding, floor-ball direct & standing grab, bare-hand clap recall, upward thermal swipe, and dual-palm falconry perching/shuttling/boomerang.
-  - **Android Tablet:** Kid-friendly big-icon WebXR `dom-overlay` Touch HUD (`TabletArHud`) with `beforexrselect` isolation, upward-flick throws, rub-to-pet, 2-finger thermal swipe, Screen Perch, and 2-tap New Egg guard.
-- **Core Loop & Gimmicks:** Cozy non-punishing moods + Bond Levels 1–5 (`0 / 140 / 550 / 1,250 / 2,400 XP` + post-Lv-5 Cozy Keepsakes every `+400 XP`, Mood-Match `1.5×`, Variety Spark `+35%`, **7 Tricks/Emotes**, **4 Wearables**, evolving Cozy Floor Nest decor) + shared interactions (**Petting/Tickling**, **Feeding/Spicy Pepper**, **Room-Bouncing Fetch**, **Beckon & Couch Hop**, **Floating Firefly Chaser**) + **7 Mini Pterodactyl aerial/falconry traits** (Mid-Air Fish Catch, Thermal Updrafts, Sky Hoops, Clap Recall / Two-Hand Shuttle / Boomerang, High Roost & Wall Cling, Amber Treasure Scavenger, Crest & Wing Grooming).
+  - **Quest 3:** Zero cluttered 2D HUDs — **Cozy Floor Nest** (5 Amber Heart Stones + 5 Daily Golden Stamp Medallions) + **Palm-Up 8-Slot Species-Aware 3D Quick Ring + Center Soap Bubble Hub**, pinch-hold & fingertip-touch Carry Mode (`280 ms` occlusion grace), 3D mouth-height hand-feeding, floor-ball grab, bare-hand clap recall / Playdate gather, upward thermal swipe, dual-palm falconry perching/shuttling/boomerang, vertical shield-palm Play-Spar, and stereo 3D peripheral off-screen bubbles.
+  - **Android / iOS Touch HUD:** Kid-friendly big-icon WebXR `dom-overlay` / Safari Touch HUD (`TabletArHud`) with `beforexrselect` isolation, upward-flick throws, rub-to-pet, 2-finger thermal swipe, Screen Perch, Picture-Book **Stamp Card** (`StampCardModal`), tappable off-screen Peek-a-Boo bubbles, sticky `🎭 Fun` button, and 2-tap New Egg guard.
+- **Core Loop & Gimmicks:** Cozy non-punishing moods + **Bonding System v3 ("Heart Moments & Cozy Rhythm")** (`src/core/bondingV3.ts`: 5 Daily Golden Stamps `25 BP` each, Welcome-Back Reunion Spark up to `+125 BP`, Expressive Desire Bubbles `+15 BP`, `140 BP/day` Satiated Extended-Play Pool with `W=6` rolling buffer & zero-floor satiation buckets, Guided First-Moment Milestones, Heart Stages Lv 1–5 `0 / 160 / 550 / 1,250 / 2,400 BP` + `+250 BP` Cozy Keepsakes, **7 Tricks/Emotes**, **4 Wearables**, evolving Cozy Nest, emergent Quirks) + shared interactions (**Petting/Tickling**, **Feeding/Spicy Pepper**, **Room-Bouncing Fetch**, **Firefly Chaser**, **Floating Soap Bubbles**, **Under-Table Hideout & Peek-a-Boo**, **Multi-Dino Playdate Mode** with Trio Chemistry, Contagious Chains, Picnic Scatter & Gather Pose) + **7 Pterodactyl aerial traits** + **4 Triceratops traits**.
 
 ---
 
@@ -52,10 +55,29 @@ Before modifying code, Blender scripts, or architecture:
 
 ---
 
-## 4. Non-Negotiable Quality & Session-End Rules
+## 4. Documentation-as-Part-of-Done (Mandatory Development Process)
 
-1. **Log Learnings Immediately:** Whenever you discover a non-obvious bug, WebXR quirk, Quest 3 / Android ARCore behavior, or Blender export issue, add a concise entry to [`docs/LEARNINGS.md`](./docs/LEARNINGS.md) (Section 1) before finishing the task.
-2. **Keep Docs & Roadmap in Sync:** Check off completed items in [`docs/ROADMAP.md`](./docs/ROADMAP.md) and update [`docs/SPECIES.md`](./docs/SPECIES.md) / [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md) / [`docs/CONTROLS.md`](./docs/CONTROLS.md) whenever adding gimmicks, gestures, tricks, wearables, or species.
-3. **Never Break Desktop Preview:** Every AR feature must remain testable in Tier 3 Desktop Preview on Mac as well as on Quest 3 and Android Tablets.
-4. **Respect Performance Budgets:** Zero per-frame allocations in render loops, keep every dino `≤ 20k tris` and `≤ 32 bones`, keep Quest 3 passthrough locked at `72–90 FPS`.
-5. **Preserve the Blender Contract:** Never rename mandatory bones (`head`, `neck`, `jaw`, `spine`, `wing_upper/forearm_L/R`, `foot_L/R`), sockets (`socket_mouth`, `socket_hat`, `socket_neck`), or NLA clip names (21 standard + 5 flight/perch) without updating both [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) and [`src/render/dinoActor.ts`](./src/render/dinoActor.ts).
+**Documentation is a first-class deliverable, never an afterthought.** A feature, fix, UX tweak, or refactor is **NOT done** until its matching docs are updated in the **same commit / PR** and `pnpm run check` (which runs automated doc-freshness & link guardrails in `tests/assetAndGuardrails.test.ts`) passes!
+
+### Change → Required Documentation Update Matrix
+
+| What You Changed | Docs You MUST Update in the Same Commit / PR |
+| :--- | :--- |
+| **New gameplay mechanic, toy, mood, Bonding rule, trick, or wearable** | [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md), [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md), [`README.md`](./README.md) (if user-visible highlight), [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
+| **New gesture, HUD button, Quick Ring slot, keyboard shortcut, or URL flag** | [`docs/CONTROLS.md`](./docs/CONTROLS.md) *(verified by CI for Desktop shortcuts!)*, [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md) |
+| **New dinosaur species or model/rig/prop/clip contract change** | [`docs/SPECIES.md`](./docs/SPECIES.md), [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md), [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md), [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md), [`docs/CONTROLS.md`](./docs/CONTROLS.md), [`README.md`](./README.md), [`AGENTS.md`](./AGENTS.md) |
+| **Architecture, module layout, spatial system, persistence schema, or dependency upgrade (e.g. Three.js)** | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md), [`README.md`](./README.md), [`AGENTS.md`](./AGENTS.md) |
+| **Any non-obvious bug, WebXR/Quest/ARCore/iOS quirk, or Blender pitfall** | [`docs/LEARNINGS.md`](./docs/LEARNINGS.md) (Section 1 — log immediately with a concrete **Rule (Never Again)**) |
+| **Any milestone item completed or new major phase started** | [`docs/ROADMAP.md`](./docs/ROADMAP.md), [`docs/DESIGN.md`](./docs/DESIGN.md) (if vision/pillars/horizons shift) |
+
+*(Contributors opening Pull Requests must also complete the **Documentation & Player Guide Checklist** in [`.github/pull_request_template.md`](./.github/pull_request_template.md).)*
+
+---
+
+## 5. Non-Negotiable Quality & Session-End Rules
+
+1. **Log Learnings Immediately:** Whenever you discover a non-obvious bug, WebXR quirk, Quest 3 / Android ARCore / iOS Safari behavior, or Blender export issue, add a concise entry to [`docs/LEARNINGS.md`](./docs/LEARNINGS.md) (Section 1) before finishing the task.
+2. **Update Docs Before Closing:** Apply the **Change → Required Documentation Update Matrix** (Section 4) before committing or replying "done", and run `pnpm run check` (`lint` + `format:check` + `test` + `build`).
+3. **Never Break Desktop Preview:** Every AR feature must remain testable in Tier 3 Desktop Preview on Mac as well as on Quest 3, Android Tablets/Phones, and iPhone/iPad.
+4. **Respect Performance Budgets:** Zero per-frame allocations in render loops, keep every dino `≤ 20k tris` and `≤ 32 bones`, avoid `transmission` shaders, and keep Quest 3 passthrough locked at `72–90 FPS`.
+5. **Preserve the Blender Contract:** Never rename mandatory bones (`head`, `neck`, `jaw`, `spine`, `wing_upper/forearm_L/R`, `foot_L/R`), sockets (`socket_mouth`, `socket_hat`, `socket_neck`), or NLA clip names (21 standard + 5 flight/perch + 3 Triceratops) without updating [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md), [`src/render/dinoActor.ts`](./src/render/dinoActor.ts), and [`tests/assetAndGuardrails.test.ts`](./tests/assetAndGuardrails.test.ts).

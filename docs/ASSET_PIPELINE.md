@@ -1,8 +1,8 @@
 # AR Dino Pet — 3D Asset & Blender Pipeline
 
-> **Navigation:** [README](../README.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · **Asset Pipeline**
+> **Navigation:** [README](../README.md) · [How to Play](./HOW_TO_PLAY.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · **Asset Pipeline**
 >
-> **Pipeline:** 100% Reproducible Headless **Blender 5.2.2 LTS (`bpy`)** Sculpting + Vectorized `numpy` Painterly/Photorealistic PBR Baking (`srgb_to_linear`) + Named NLA Track Export to glTF 2.0 (`.glb`).
+> **Pipeline:** 100% Reproducible Headless **Blender 5.2.2 LTS (`bpy`)** Sculpting + Cycles High-to-Low PBR Baking (BaseColor + MikkTSpace Tangent Normal + Packed ORM) + Named NLA Track Export to glTF 2.0 (`.glb`) + Automated QA Contact-Sheet Harness (`assets:qa`).
 
 ---
 
@@ -16,9 +16,9 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `4.0 MB` · `18,982` tris · `30` bones · `3` morphs · `26` clips |
 | `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `3.82 MB` · `16,738` tris · `29` bones · `3` morphs · `24` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
-| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | **9** interactive props (incl. `toy_fern` & `toy_melon`) |
+| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | `182 KB` · **9** interactive props (incl. `toy_fern` & `toy_melon`) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | `135 KB` · 4 socket-mounted accessories |
-| `pnpm run assets:all` | Runs all 5 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
+| `pnpm run assets:all` | Runs all 6 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
 Each character build script also renders EEVEE rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) so geometry, eye catchlights, jaw rotation direction, and wing folding are visually verified every build.
 
@@ -27,7 +27,7 @@ Each character build script also renders EEVEE rest-pose and mid-action verifica
 ## 2. Stage 1 — Concept Art Workflow (`assets/concept/`)
 
 1. **Palette & Silhouette Exploration:** Generate side-by-side color variants (e.g., `assets/concept/rex_baby_variants.png` — Moss, Coral, Lagoon Teal) and lock a visual direction.
-2. **Orthographic Turnaround Sheet:** Generate a clean neutral-pose turnaround (`assets/concept/rex_baby_turnaround.png`, `assets/concept/ptero_mini_turnaround.png`) used to guide Blender proportions, color patterns, and any future Image-to-3D upgrades.
+2. **Orthographic Turnaround Sheet:** Generate a clean neutral-pose turnaround (`assets/concept/rex_baby_turnaround.png`, `assets/concept/ptero_mini_turnaround.png`, `assets/concept/trike_baby_turnaround.png`) used to guide Blender proportions, color patterns, and any future Image-to-3D upgrades.
 
 ---
 
@@ -37,11 +37,11 @@ Every character `.glb` exported to `public/assets/models/` MUST conform to this 
 
 | Rule | Standard | Why It Matters |
 | :--- | :--- | :--- |
-| **Units & Scale** | `1 unit = 1 meter`. `rex_baby` base = `0.40 m` tall; `ptero_mini` base = `0.285 m` perched (`0.687 m` wingspan). | Real-world AR scale; Bond Lv 1–5 scale curve multiplies cleanly on one rig. |
+| **Units & Scale** | `1 unit = 1 meter`. `rex_baby` base = `0.40 m` tall; `ptero_mini` base = `0.285 m` perched (`0.687 m` wingspan); `trike_baby` base = `0.339 m` to scalloped frill. | Real-world AR scale; Bond Lv 1–5 scale curve multiplies cleanly on one rig. |
 | **Origin / Pivot** | Origin `(0, 0, 0)` directly **between the feet on the floor plane** (`Z = 0` in Blender → `Y = 0` in glTF). | Grounded placement on floors, couches, shelves, and outstretched palms. |
 | **Forward Direction** | Model faces **`-Y` in Blender → `+Z` in glTF** (`+Y Up`). | Matches Three.js `Object3D.lookAt()` out of the box. *(In Godot 4, rotate root `180°` around Y or use `use_model_front=true`.)* |
 | **Transforms** | All Location/Rotation/Scale applied (`Scale = 1, 1, 1`) before export. | Prevents broken skinning or tilted sockets. |
-| **Materials & Linear Pixels** | Standard **Principled BSDF** with baked/packed image textures (no unbaked procedural Blender shader nodes). Always convert `numpy` sRGB buffers with `srgb_to_linear` before writing `img.pixels`, and set `mat.diffuse_color` alongside BSDF color. | Blender's float `Image.pixels` expects linear light (glTF exporter encodes back to sRGB PNG); omitting `srgb_to_linear` washes out colors. |
+| **Materials & Image Color Space** | Standard **Principled BSDF** with baked/packed image textures (no unbaked procedural Blender shader nodes). Write linear values to float buffers (`float_buffer=True`) and direct sRGB `[0..1]` values to 8-bit `sRGB` buffers (`float_buffer=False`) — see `LEARNINGS.md` — and always set `mat.diffuse_color` alongside BSDF color. | Prevents washed-out or double-gamma-darkened skin tones and maintains eyelid-to-skin luminance parity. |
 | **Blender 5.2 Slotted Actions** | Assign an `OBJECT` slot on new Blender 5.x `Action`s, push every action onto its own **NLA track**, and reset all `pose.bones` before post-export EEVEE renders. | Required for multi-clip glTF export and clean preview verification. |
 | **Poly & Bone Budgets** | **≤ 20,000 tris**, **≤ 32 bones**, embedded PNG textures (`512²–1536²`). | Keeps Meta Quest 3 stereo passthrough locked at `72–90 FPS`. |
 
@@ -114,7 +114,7 @@ root
 
 ## 6. NLA Animation Clip Contracts
 
-### Standard 21 Clips (Required on **ALL** Species — `rex_baby.glb` & `ptero_mini.glb`)
+### Standard 21 Clips (Required on **ALL** Species — `rex_baby.glb`, `ptero_mini.glb`, `trike_baby.glb`)
 
 | Category | Clip Name | Loop | Description |
 | :--- | :--- | :---: | :--- |
@@ -150,19 +150,29 @@ root
 | `land` | No | Upward wing-flare air-brake pitching feet/talons forward onto palm, perch, or floor |
 | `hand_perch` | Yes | Alert folded-wing avian perch with gentle balance sway (also used on High Roosts & Wall Clings) |
 
+### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `24` Clips Total)
+
+| Clip Name | Loop | Description |
+| :--- | :---: | :--- |
+| `spar_paw` | Yes | Lowers scalloped frill and scrapes front right foot twice before charging |
+| `spar_boop` | No | Playful forward head-boop / melon nudge with bouncy comic recoil hop |
+| `frill_groom` | Yes | Closed eyes, blissful head-lean into frill & horn-base scratching |
+
 ---
 
 ## 7. Companion Props & Wearables (`.glb` Inventory)
 
-All supporting props are built via reproducible Blender scripts and kept ultra-light (`< 170 KB` each):
+All supporting props are built via reproducible Blender scripts and kept ultra-light (`< 190 KB` each):
 
 - **`egg_and_nest.glb`** (`build_egg_and_nest.py`): Speckled prehistoric egg (top cracked cap + intact bottom Cozy Floor Nest + moss/leaf ring).
-- **`toys.glb`** (`build_toys.py` — **7 named nodes**):
+- **`toys.glb`** (`build_toys.py` — **9 named nodes**):
   - `toy_berry` — Prehistoric Berry (sweet treat)
   - `toy_biscuit` — Crunchy Dino-Biscuit (savory treat)
   - `toy_pepper` — Spicy Volcano Pepper (sneeze comedy treat)
   - `toy_fish` — Iridescent Silvery Prehistoric Fish (Pterodactyl mid-air catch)
   - `toy_amber` — Faceted Prehistoric Amber Gem (Pterodactyl talon scavenger treasure)
+  - `toy_fern` — Crunchy Leafy Prehistoric Fern Frond (Triceratops herbivore favorite treat)
+  - `toy_melon` — Plump Striped Prehistoric Melon (Triceratops Melon Bowling ball)
   - `toy_ball` — Glowing Soft Fetch Ball
   - `toy_firefly` — Glowing Prehistoric Firefly Orb
 - **`wearables.glb`** (`build_wearables.py` — **4 named nodes**):
@@ -171,7 +181,7 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
   - `wearable_bow_tie` (`socket_neck`, Lv 4)
   - `wearable_golden_crown` (`socket_hat`, Lv 5)
 
-*(Note: Floating Sky Hoops and Thermal Updraft wind rings are built directly as zero-GC procedural Three.js torus pools in `src/render/toys.ts`.)*
+*(Note: Floating Sky Hoops, Thermal Updraft wind rings, 3 Soft Bowling Blocks, and 16 Instanced Fresnel Soap Bubbles are built directly as zero-GC procedural Three.js pools in `src/render/toys.ts` and `src/render/bubbleRenderer.ts`.)*
 
 ---
 
@@ -209,7 +219,7 @@ If swapping in an external manual sculpt or Image-to-3D mesh (Tripo / Meshy / Ro
 
 ## 10. Adding a New Dinosaur Species (New-Session Playbook)
 
-Follow this proven checklist (used to ship `ptero_mini`) when adding a 3rd+ species (e.g., Baby Triceratops `trike_baby`, Baby Stegosaurus `stego_baby`, Baby Brachiosaurus `brachio_baby`):
+Follow this proven checklist (used to ship `ptero_mini` and `trike_baby`) when adding a 4th+ species (e.g., Baby Stegosaurus `stego_baby`, Baby Brachiosaurus `brachio_baby`, Baby Ankylosaurus `anky_baby`):
 
 ### Step 1 — Concept & Style Alignment
 1. Create a feature branch (`feat/species-<species_id>`).
@@ -227,7 +237,7 @@ Follow this proven checklist (used to ship `ptero_mini`) when adding a 3rd+ spec
 2. **`src/render/dinoActor.ts`:** Add any species-specific wearable scale factor or custom touch zones / procedural bone overlays if needed (`reloadSpecies()` already handles atomic loading and socket re-mounting automatically!).
 3. **`src/ui/entryOverlay.ts`, `src/ui/tabletArHud.ts`, `src/ui/quickRing.ts`:** Add any species swatch/emoji or species-tailored Quick Ring icons.
 4. **`tests/petCore.test.ts`:** Add unit tests covering the new species registry entry, scale curve, save/load round-trip, and any unique behaviors.
-5. **Docs:** Update [`docs/SPECIES.md`](./SPECIES.md), [`docs/INTERACTIONS.md`](./INTERACTIONS.md), [`docs/CONTROLS.md`](./CONTROLS.md), and [`README.md`](../README.md), then verify with `pnpm test && pnpm run build` + Desktop Preview + Quest 3 / Android Tablet AR.
+5. **Docs (Mandatory Part of Done):** Update [`docs/HOW_TO_PLAY.md`](./HOW_TO_PLAY.md), [`docs/SPECIES.md`](./SPECIES.md), [`docs/INTERACTIONS.md`](./INTERACTIONS.md), [`docs/CONTROLS.md`](./CONTROLS.md), [`docs/ASSET_PIPELINE.md`](./ASSET_PIPELINE.md), [`docs/ROADMAP.md`](./ROADMAP.md), [`AGENTS.md`](../AGENTS.md), and [`README.md`](../README.md), run `pnpm run assets:qa` + `pnpm run check` (which verifies `.glb` contracts & doc freshness automatically!), and visually verify in Desktop Preview + Quest 3 / Android Tablet AR.
 
 ---
 

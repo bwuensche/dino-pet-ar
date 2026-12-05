@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALL_SPECIES_IDS, getSpeciesConfig } from '../src/core/species.ts';
 
@@ -305,5 +305,117 @@ describe('Architecture & LEARNINGS.md Guardrails', () => {
     const appleIconPath = join(PUBLIC_DIR, 'assets/icons/apple-touch-icon-180.png');
     expect(existsSync(appleIconPath), 'Missing apple-touch-icon-180.png').toBe(true);
     expect(readPngDimensions(appleIconPath)).toEqual({ width: 180, height: 180 });
+  });
+});
+
+describe('Documentation Freshness & Dev Process Guardrails', () => {
+  const REQUIRED_DOC_FILES = [
+    'README.md',
+    'AGENTS.md',
+    '.github/pull_request_template.md',
+    'docs/HOW_TO_PLAY.md',
+    'docs/DESIGN.md',
+    'docs/SPECIES.md',
+    'docs/INTERACTIONS.md',
+    'docs/CONTROLS.md',
+    'docs/ARCHITECTURE.md',
+    'docs/ASSET_PIPELINE.md',
+    'docs/ROADMAP.md',
+    'docs/LEARNINGS.md',
+  ] as const;
+
+  it('ships complete player, engineering, and PR process documentation', () => {
+    for (const relPath of REQUIRED_DOC_FILES) {
+      expect(existsSync(join(REPO_ROOT, relPath)), `Missing required doc file: ${relPath}`).toBe(true);
+    }
+  });
+
+  it('documents every registered dinosaur species across README, How to Play, Species, Interactions, Controls, and Asset Pipeline', () => {
+    const speciesDocs = [
+      'README.md',
+      'docs/HOW_TO_PLAY.md',
+      'docs/SPECIES.md',
+      'docs/INTERACTIONS.md',
+      'docs/CONTROLS.md',
+      'docs/ASSET_PIPELINE.md',
+    ];
+    for (const relPath of speciesDocs) {
+      const content = readFileSync(join(REPO_ROOT, relPath), 'utf8');
+      for (const speciesId of ALL_SPECIES_IDS) {
+        expect(content, `${relPath} must document species "${speciesId}"`).toContain(speciesId);
+      }
+    }
+  });
+
+  it('documents every Desktop keyboard shortcut from src/main.ts in docs/CONTROLS.md', () => {
+    const mainCode = readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8');
+    const keydownStart = mainCode.indexOf("window.addEventListener('keydown'");
+    expect(keydownStart).toBeGreaterThan(-1);
+    const keydownEnd = mainCode.indexOf('\n  });', keydownStart);
+    expect(keydownEnd).toBeGreaterThan(keydownStart);
+    const keydownBlock = mainCode.slice(keydownStart, keydownEnd);
+
+    const detectedKeys = new Set<string>();
+    for (const match of keydownBlock.matchAll(/e\.key\s*===\s*'([a-zA-Z0-9])'/g)) {
+      detectedKeys.add(match[1].toUpperCase());
+    }
+    for (const match of keydownBlock.matchAll(/'([0-9])'\s*:\s*'/g)) {
+      detectedKeys.add(match[1]);
+    }
+    expect(detectedKeys.size).toBeGreaterThanOrEqual(20);
+
+    const controlsDoc = readFileSync(join(REPO_ROOT, 'docs/CONTROLS.md'), 'utf8');
+    for (const key of detectedKeys) {
+      expect(controlsDoc, `docs/CONTROLS.md must document Desktop shortcut key "${key}"`).toContain(
+        `|\t**\`${key}\`**`.replace('\t', ' '),
+      );
+    }
+  });
+
+  it('keeps Three.js runtime version in README.md, AGENTS.md, and docs/ARCHITECTURE.md synced with package.json', () => {
+    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>;
+    };
+    const threeVer = pkg.dependencies?.three ?? '';
+    const minorMatch = threeVer.match(/0\.(\d+)/);
+    expect(minorMatch).not.toBeNull();
+    const expectedTag = `r${minorMatch![1]}`;
+
+    for (const relPath of ['README.md', 'AGENTS.md', 'docs/ARCHITECTURE.md']) {
+      const content = readFileSync(join(REPO_ROOT, relPath), 'utf8');
+      expect(content, `${relPath} must mention current Three.js version "${expectedTag}"`).toContain(
+        expectedTag,
+      );
+    }
+  });
+
+  it('keeps all relative markdown file links across README.md, AGENTS.md, and docs/*.md valid', () => {
+    const markdownFiles = REQUIRED_DOC_FILES.filter((f) => f.endsWith('.md'));
+    const linkPattern = /!?\[[^\]]*\]\(([^)]+)\)/g;
+
+    for (const relPath of markdownFiles) {
+      const absFile = join(REPO_ROOT, relPath);
+      const content = readFileSync(absFile, 'utf8').replace(/```[\s\S]*?```/g, '');
+      const baseDir = dirname(absFile);
+
+      for (const match of content.matchAll(linkPattern)) {
+        const rawTarget = match[1].trim();
+        if (
+          rawTarget.startsWith('http://') ||
+          rawTarget.startsWith('https://') ||
+          rawTarget.startsWith('#') ||
+          rawTarget.startsWith('mailto:')
+        ) {
+          continue;
+        }
+        const [pathWithoutAnchor] = rawTarget.split('#');
+        if (!pathWithoutAnchor) continue;
+        const resolvedTarget = resolve(baseDir, pathWithoutAnchor);
+        expect(
+          existsSync(resolvedTarget),
+          `Broken link "${rawTarget}" inside ${relPath} (resolved to ${resolvedTarget})`,
+        ).toBe(true);
+      }
+    }
   });
 });
