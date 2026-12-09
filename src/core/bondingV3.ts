@@ -947,6 +947,7 @@ export function mapLegacyBondCategory(raw: string): BondV3Category {
     case 'falconry':
     case 'spar':
     case 'bowling':
+    case 'snowball':
     case 'explore':
     case 'aerial_melon':
       return 'aerial_melon';

@@ -1275,4 +1275,156 @@ export class AudioEngine {
       osc.stop(t + 0.18);
     }
   }
+
+  /** Sparkling sleigh-bell jingle when equipping the Santa Hat or hopping in holiday style! */
+  public playSleighBellJingle(soft = false): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bellFreqs = soft ? [2349, 2793, 3520] : [2093, 2637, 3136, 3520, 4186];
+    const amp = soft ? 0.035 : 0.058;
+    bellFreqs.forEach((hz, i) => {
+      if (!this.ctx) return;
+      const t = now + i * (soft ? 0.032 : 0.042);
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      osc.frequency.exponentialRampToValueAtTime(hz * 1.015, t + 0.12);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(amp, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (soft ? 0.14 : 0.22));
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + (soft ? 0.16 : 0.24));
+    });
+  }
+
+  /** Soft powdery snow POOF impact sound (filtered crunch + plush low thump!). */
+  public playSnowPoof(big = false): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(1.2, now);
+      filter.frequency.setValueAtTime(big ? 1650 : 2100, now);
+      filter.frequency.exponentialRampToValueAtTime(420, now + (big ? 0.26 : 0.16));
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.linearRampToValueAtTime(big ? 0.22 : 0.15, now + 0.018);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + (big ? 0.28 : 0.18));
+      src.connect(filter).connect(ng).connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + (big ? 0.3 : 0.2));
+    }
+    const thump = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(big ? 155 : 195, now);
+    thump.frequency.exponentialRampToValueAtTime(62, now + (big ? 0.13 : 0.08));
+    tg.gain.setValueAtTime(big ? 0.18 : 0.11, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + (big ? 0.15 : 0.09));
+    thump.connect(tg).connect(this.ctx.destination);
+    thump.start(now);
+    thump.stop(now + (big ? 0.16 : 0.1));
+  }
+
+  /** Crisp snow-packing crunch as Triceratops rolls a growing giant snowball! */
+  public playSnowCrunchRoll(): void {
+    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(2400, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.065, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    src.connect(filter).connect(g).connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.1);
+  }
+
+  /** Hilarious cartoon cold brain-freeze shiver trill! */
+  public playBrainFreezeShiver(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520 * this.voicePitch, now);
+    osc.frequency.exponentialRampToValueAtTime(760 * this.voicePitch, now + 0.52);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(26, now);
+    lfoGain.gain.setValueAtTime(65, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+
+    lfo.connect(lfoGain).connect(osc.frequency);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + 0.58);
+    lfo.stop(now + 0.58);
+  }
+
+  /** Playful cartoon FWIP! whoosh when a dino kicks, flings, or drops a snowball back! */
+  public playSnowFling(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(840, now + 0.14);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.12, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  /** Magical ascending winter glockenspiel chime as snowballs stack into a Mini AR Snowman! */
+  public playSnowmanBuildChime(stage: 1 | 2 | 3): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const chord =
+      stage === 1
+        ? [587.33, 880]
+        : stage === 2
+          ? [659.25, 880, 1174.66]
+          : [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    chord.forEach((hz, i) => {
+      if (!this.ctx) return;
+      const t = now + i * 0.06;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.095, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
+  /** Epic powdery snow explosion + triumphant winter bell sparkle on Snowman Smash! */
+  public playSnowmanSmash(): void {
+    this.playSnowPoof(true);
+    this.playSleighBellJingle(false);
+    this.playGiggle();
+  }
 }

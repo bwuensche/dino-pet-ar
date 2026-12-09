@@ -24,7 +24,8 @@ export type ToyIconKind =
   | 'fern'
   | 'melon'
   | 'ball'
-  | 'firefly';
+  | 'firefly'
+  | 'snowball';
 
 const NODE_BY_KIND: Record<ToyIconKind, string> = {
   berry: 'toy_berry',
@@ -36,6 +37,7 @@ const NODE_BY_KIND: Record<ToyIconKind, string> = {
   melon: 'toy_melon',
   ball: 'toy_ball',
   firefly: 'toy_firefly',
+  snowball: 'toy_snowball',
 };
 
 const MAX_INDOOR_THROW_SPEED = 4.4;

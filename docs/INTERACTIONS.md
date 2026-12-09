@@ -54,7 +54,7 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 
 | Heart Stage | Title | Total BP Needed | First-Moment Milestone | Unlocked Tricks & Emotes | Unlocked Wearables | Evolving 3D Nest & AI Proxemics |
 | :---: | :--- | :---: | :--- | :--- | :--- | :--- |
-| **Lv 1** | Curious Hatchling | `0 BP` | Hatch & First Hello | **Curious Tilt**, **Yawn Stretch**, **Peek-a-Boo** | — | 5 Amber Heart Stones & 5 Daily Stamp Medallions; cautious `1.38 m` orbit & shy peeks |
+| **Lv 1** | Curious Hatchling | `0 BP` | Hatch & First Hello | **Curious Tilt**, **Yawn Stretch**, **Peek-a-Boo** | **Santa Hat** *(hat, Winter Season)* | 5 Amber Heart Stones & 5 Daily Stamp Medallions; cautious `1.38 m` orbit & shy peeks |
 | **Lv 2** | Playful Pal | `160 BP` | First Snack or Game | **Tiny Rawr**, **Happy Dance** | **Cozy Scarf** *(neck)* | Lush fern fronds; warm `1.05 m` greeting trot & eager dances |
 | **Lv 3** | Trusted Friend | `550 BP` | First Trusting Touch | **Happy Spin** | **Explorer Hat** *(hat)* | Glowing teal pebbles; close `0.72 m` orbit, `+8%` recall & play-invite spins |
 | **Lv 4** | Close Companion | `1,250 BP` | Signature Triumph | **High-Five** | **Bow Tie** *(neck)* | Coral & buttercup blossoms; `0.52 m` near-play & **Interactive 3D High-Five** |
@@ -72,15 +72,16 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 | `trick_spin` | Happy Spin | Lv 3 | `1.12s` | Joyful 360° tail-chasing spin (`playSpinWhoosh`) |
 | `trick_highfive` | High-Five | Lv 4 | `1.20s` | Balances tall and reaches up for a tiny high-five (`playHighFiveSlap`) |
 
-### Complete Wearables Catalog (`4` Total)
-Wearables live in `public/assets/models/wearables.glb` and mount onto **upright counter-rotated anchors** inside `socket_hat` or `socket_neck` so they stay perfectly upright across all three species (`1.00×` on `rex_baby`, `0.56×` auto-scale on `ptero_mini`, `0.86×` hat / `1.12×` neck on `trike_baby`). You can equip **one Hat + one Neck** accessory at the same time!
+### Complete Wearables Catalog (`5` Total)
+Wearables live in `public/assets/models/wearables.glb` and mount onto **upright counter-rotated anchors** inside `socket_hat` or `socket_neck` so they stay perfectly upright across all three species (`1.00×` on `rex_baby`, `0.56×` auto-scale on `ptero_mini`, `0.86×` hat / `1.12×` neck on `trike_baby`). You can equip **one Hat + one Neck** accessory at the same time (e.g., **Santa Hat + Cozy Scarf** in Winter!).
 
-| Wearable ID | Display Name | Slot | Unlock Lv | `.glb` Node Name |
-| :--- | :--- | :---: | :---: | :--- |
-| `cozy_scarf` | Cozy Scarf | `neck` | Lv 2 | `wearable_cozy_scarf` |
-| `explorer_hat` | Explorer Hat | `hat` | Lv 3 | `wearable_explorer_hat` |
-| `bow_tie` | Bow Tie | `neck` | Lv 4 | `wearable_bow_tie` |
-| `golden_crown` | Golden Crown | `hat` | Lv 5 | `wearable_golden_crown` |
+| Wearable ID | Display Name | Slot | Unlock Lv | `.glb` Node Name | Availability |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `santa_hat` | Santa Hat | `hat` | **Lv 1** | `wearable_santa_hat` | **Winter Season** (`Dec 1 – Feb 28/29`, `?winter=1`) — instant festive gift with springy pom-pom sway & sleigh-bell jingle! |
+| `cozy_scarf` | Cozy Scarf | `neck` | Lv 2 | `wearable_cozy_scarf` | Year-round |
+| `explorer_hat` | Explorer Hat | `hat` | Lv 3 | `wearable_explorer_hat` | Year-round |
+| `bow_tie` | Bow Tie | `neck` | Lv 4 | `wearable_bow_tie` | Year-round |
+| `golden_crown` | Golden Crown | `hat` | Lv 5 | `wearable_golden_crown` | Year-round |
 
 ### Picture-Book Stamp Card, Herd Familiarity & Emergent Quirks
 - **Picture-Book Stamp Card (`src/ui/stampCardModal.ts`):** Tapping the **💛 Lv badge** on Tablet/iOS/Desktop opens a zero-literacy illustrated card showing 5 Amber Heart Gems, Today's 5 Golden Stamp slots, active Milestone Invitation, collected First-Moment Stickers, Nest Keepsakes, and Pairwise Herd Familiarity — plus a discreet **`📊`** adult toggle for numeric BP, rolling buffer, and satiation bucket readouts.
@@ -151,6 +152,16 @@ Wearables live in `public/assets/models/wearables.glb` and mount onto **upright 
 - **Playdate-Only Player Tools:**
   - **🧺 Picnic Snack Scatter:** Zero-GC 3-slot treat pool fans out **one favorite snack per hatched species** at once (Berry for T-Rex, floaty mid-air Fish for Pterodactyl, Crunchy Fern for Triceratops) with per-species treat matching so all 3 scramble, swoop, and chomp simultaneously!
   - **📸 Gather Herd & Group Pose (`BUDDY_GATHER_POSE`):** Calls all hatched dinos into a tiered photo semicircle in front of the camera/headset (ground dinos front-left/right, Ptero hovering centered behind), holds a smiling group wave, and surfaces a clean **📷 Save Photo** snapshot button on Desktop Preview, Touch 3D Room, and iOS Camera AR (compositing rear camera video underneath!).
+
+### 4.10 Winter Season Gimmick: Snowball Fight & Build-a-Snowman (`SnowballSim` + `Santa Hat`, Dec 1 – Feb 28/29)
+Automatically active during **Winter Season** (`Dec 1 – Feb 28/29` local time, or testable year-round via `?winter=1` / `?winter=0` in `src/core/seasons.ts`), bringing a zero-GC 4-slot **Snowball** toy (`toy_snowball`) + melting floor frost patches + **Mini AR Snowman** (`src/core/snowballs.ts`, `src/render/snowballRenderer.ts`) alongside the Lv 1 **Santa Hat**:
+- **Soft Powdery POOF vs. Rolling Snowballs:** Fast throws burst into fluffy snow clouds & melting floor frost patches, while gentle floor throws roll across the room inviting each dino to react with its own signature comedy!
+- **🦖 Baby T-Rex (`rex_baby`):** Alternates hilarious **Brain-Freeze Chomp** (chomps a rolling snowball → shivering brain freeze → crystalline **frosty-mist ACHOO!**) and **Puppy Snow-Kick** (bats snowballs back at you!). A direct snow-boop sticks a cute **snow puff on its snout** until it tilts curiously and sneezes a snowball right back!
+- **🦕 Baby Triceratops (`trike_baby`):** Head-pushes rolling snowballs into a **Cartoon Growing Giant Snowball** (`4.4 cm → 15.5 cm`) with crunching snow trails until it explodes in a giant snow confetti burst! A direct snow-boop skewers a **Snowball Horn-Kebab** right onto its nose horn before it shakes its frill and **flings it flying back at you!**
+- **🦅 Mini Pterodactyl (`ptero_mini`):** Swoops to snatch snowballs in its talons as a cheeky **Snowball Bomber** (climbing overhead above you — or above a Playdate buddy! — to drop snow showers from the sky), OR slices high fast throws in a **Mid-Air Snow Shred** glittering snow curtain!
+- **Snowball Fight Frost Splash:** Whenever a dino kicks, flings, or bombs a snowball back near your camera/headset, cute brief **frosty edge snowflakes** sparkle for `1.5 s` before melting (zero vision blocking; 3D snow flurry on Quest 3).
+- **Build-a-Snowman & Dino SMASH (`SNOWMAN_SMASH`):** Tossing or rolling **3 snowballs** near the same spot (or letting Triceratops pop a giant snowball!) visibly stacks a 3-stage **Mini AR Snowman** (base mound → torso, buttons, twig arms & red scarf → smiling head with coal eyes & orange carrot nose). The moment it's complete, your dino locks on, crouches/paws, and **charges, pounces, or dive-bombs straight through it** in an epic snow explosion!
+- **Bonding v3:** Snowball reactions & Snowman Smashes route cleanly through the `PLAY` pillar (`aerial_melon` category) and celebrate with sleigh-bell & winter chimes.
 
 ---
 
@@ -230,7 +241,7 @@ Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pilla
 | `fetch` | `⚾ Playtime` | **16 BP** | `3` | `6 min` | `10 s` | Room-bouncing Fetch Ball return |
 | `bubbles` | `⚾ Playtime` | **14 BP** | `3` | `6 min` | `8 s` | Floating Soap Bubbles bout (`≥ 3` popped bubbles) |
 | `fireflies` | `⚾ Playtime` | **15 BP** | `3` | `6 min` | `10 s` | Floating Firefly stalk & pounce |
-| `aerial_melon` | `⚾ Playtime` | **18 BP** | `3` | `6 min` | `12 s` | Sky Hoops, Thermal Barrel Roll, Hand Perch / Shuttle, Amber Delivery, Play-Spar Boop, Melon Bowling Strike |
+| `aerial_melon` | `⚾ Playtime` | **18 BP** | `3` | `6 min` | `12 s` | Sky Hoops, Thermal Barrel Roll, Hand Perch / Shuttle, Amber Delivery, Play-Spar Boop, Melon Bowling Strike, Winter Snowball Fight & Snowman Smash |
 | `hide_seek` | `⚾ Playtime` | **18 BP** | `2` | `7 min` | `15 s` | Under-Table Hideout Peek-a-Boo pounce, Couch/Table Hop, High Roost, Wall Cling |
 | `trick` | `⭐ Tricks & Style` | **14 BP** | `3` | `6 min` | `8 s` | Any of the 7 unlocked Tricks/Emotes, Happy Hop, Interactive Lv 4+ High-Five |
 | `wearable` | `⭐ Tricks & Style` | **12 BP** | `1` | `15 min` | `15 s` | Equipping/changing a Hat or Neck wearable |

@@ -25,8 +25,9 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 | **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | Throw ball, toss talon-fetch Amber Gem, or spawn a Melon + 3 Soft Bowling Blocks! |
 | **5** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
 | **6** | **Tricks Star** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
-| **7** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Bow Tie / Crown (and off) |
+| **7** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Bow Tie / Crown (plus **Santa Hat** during Winter Season!) and off |
 | **8** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | Cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops → **Playdate (All Hatched)** (gold orbit ring when active!) |
+| **9 *(Winter)*** | **❄️ Winter Snowball** | **❄️ Winter Snowball** | **❄️ Winter Snowball** | *(Winter Season Dec–Feb only)* Grab/carry & throw Snowballs for Snowball Fights & Build-a-Snowman! |
 | **Center Hub** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | Quick-tap for a 5-bubble fountain right from your palm, or pinch-hold & wave as a magic **Bubble Wand**! |
 
 ### Holding, Hand-Feeding & Throwing (Smart Carry + Occlusion Grace)
@@ -101,13 +102,13 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
   - **Android Tablet / Phone:** Tap **`🔍 Scan Room & Play AR`** on the Launch Deck for a guided 2-step flow: **Step 1/2** locks exact real floor height (`📍 Lock Floor & Start Scan!`) → **Step 2/2** pans around couches, tables, beds & walls with a `12 Hz` 3×3 ray grid painting live **emerald floor tiles** and **3D height pillars** (`0.10–1.70 m`) → tap **`✅ Done Scanning & Save Room`** to save the layout to your browser (`localStorage`). Next time you tap **`✨ Start Room AR`**, a live **translucent Ghost Room outline** appears on the floor reticle so you can line up your saved furniture in 2 seconds before tapping **`📍 Align & Place Nest!`** (or tap **`🔍 Re-Scan Room`** / **`🗑️ Clear Saved Room`** anytime you switch rooms).
   - **Meta Quest 3:** Tap **`🔍 Scan / Check Room & Play AR`** on the Launch Deck to open passthrough with your **3D Room Mesh, Cyan Hop Surfaces & Gold High Roosts** visible (now extracted automatically even from Quest 3's unified `'global mesh'`!) alongside a stereo floating 3D **`RoomScanPanel3D`** card — poke or ray-pinch **`✅ Done & Play`** (or **`💾 Save & Start Play`** when using automatic hit-test scanning in rooms without Quest Space Setup!).
 - **Top Bar:** Species switcher (**`🦖 T-Rex` / `🦅 Ptero` / `🦕 Trike`**) + **`🐾 All`** Playdate Mode toggle, tappable **💛 Lv 1–5** Bond badge (opens the **Picture-Book Stamp Card** modal with discreet adult `📊` details!), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
-- **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, `🫧 Bubbles`, plus species-filtered `🐟 Fish` & `💎 Amber` (`ptero_mini`) or `🌿 Fern` & `🍈 Melon` (`trike_baby`), and pinned **`🎭 Fun`** drawer toggle.
+- **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, `🫧 Bubbles`, `❄️ Snow` *(Winter Season Dec–Feb)*, plus species-filtered `🐟 Fish` & `💎 Amber` (`ptero_mini`) or `🌿 Fern` & `🍈 Melon` (`trike_baby`), and pinned **`🎭 Fun`** drawer toggle.
 - **Expandable `🎭 Fun` Drawer:**
   - *🐾 Playdate Party* *(Playdate Mode only)*: **🧺 Picnic Snacks** (scatters Berry + Fish + Fern at once), **📸 Gather Pose** (lines up all hatched dinos for a group pose + **📷 Save Photo** on iOS Camera AR / Touch 3D Room), **🎉 Party Dance**.
   - *🦅 Sky & Flight* (`ptero_mini` only): **🖐️ Perch Close** (toggles close-up Screen Perch), **👏 Call Back** (Clap Recall), **🌪️ Wind Spiral** (Thermal Updraft), **⭕ Sky Hoops** (spawns 3-hoop course), **🪶 Groom Crest**, **🪽 Take Off**.
   - *🦕 Triceratops Play* (`trike_baby` only): **🛡️ Play-Spar** (Palm Play-Spar Boop), **🎳 Melon Bowl** (spawns Melon + 3 Soft Bowling Blocks), **✨ Scratch Frill**.
   - *🎭 Tricks & Play:* **🦘 Happy Hop**, **😴 Cozy Nap**, **🙈 Table Hide** (ground dinos duck underneath scanned tables/desks, disappear under the tabletop, peek out at you, and spring out in a Peek-a-Boo pounce!), and all **7 Tricks/Emotes** (showing lock level `🔒 Lv X` until unlocked).
-  - *👑 Dress-Up & Room:* All **4 Wearables**, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), **🗑️ Clear Saved Room** (appears when a browser-saved room is stored), and **🥚 New Egg** (2-tap **Confirm Reset** guard so young kids never wipe their buddy by accident!).
+  - *👑 Dress-Up & Room:* All **4 Year-Round Wearables** + **🎅 Santa Hat** *(Lv 1 Winter Season gift!)*, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), **🗑️ Clear Saved Room** (appears when a browser-saved room is stored), and **🥚 New Egg** (2-tap **Confirm Reset** guard so young kids never wipe their buddy by accident!).
 
 > **Note on Android Tablet Orientation:** Chrome Android's ARCore `SurfaceView` locks to the orientation active when you start AR. If you rotate mid-session, a friendly hint reminds you to rotate back (or tap **✖️** and restart AR in the new orientation). See [LEARNINGS.md](./LEARNINGS.md).
 
@@ -159,6 +160,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`W`** | Command **Wall Cling** (fly & cling to wall / window frame) | `ptero_mini` |
 | **`F`** | Command **Take Off / Fly** (launches off floor or hand) | `ptero_mini` |
 | **`U`** | **`🫧 Bubbles`** tool (click/drag to blow shimmering Soap Bubbles; click bubbles to pop!) | All |
+| **`O`** | **`❄️ Snowball`** tool *(Winter Season Dec–Feb / `?winter=1`)* — click dino to snow-boop, click floor to roll & build a Mini Snowman! | All *(Winter)* |
 | **`V`** | Toggle **🐾 Playdate Mode** (all hatched dinos roaming together!) | All (`2+` hatched) |
 | **`K`** | **🧺 Picnic Snack Scatter** (tosses Berry + Fish + Fern for all hatched dinos!) | Playdate Mode |
 | **`J`** | **📸 Gather Herd & Group Pose** (tiered photo formation + **📷 Save Photo**!) | Playdate Mode |
@@ -172,6 +174,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 - `?iosPreview=1` — Preview the iPhone / iPad Safari Entry Card & Touch HUD on Desktop.
 - `?testground=1` — Open the interactive **Local Spatial Test Ground** (5 synthetic ground-truth rooms, ARCore/Quest 3 noise simulators, and `.ardtrace.gz` replay scrubber).
 - `?pwaPreview=android|ios|quest|desktop|native|update` — Preview platform-specific **Save as App (PWA)** install guide modals or the Entry Screen **✨ New update ready!** refresh banner.
+- `?winter=1` / `?winter=0` (or `?season=winter` / `?season=off`) — Force **Winter Season** (`❄️ Snowball` gimmick & Lv 1 `🎅 Santa Hat`) on or off year-round for testing!
 
 ---
 

@@ -1,5 +1,6 @@
 import { getSpeciesConfig, type SpeciesId } from './species.ts';
 import type { BubbleTarget } from './bubbles.ts';
+import type { SnowballStimulus, SnowmanStimulus } from './snowballs.ts';
 import {
   BOND_V3_CONSTANTS,
   evaluateBondBout,
@@ -129,7 +130,12 @@ export type BrainState =
   | 'BUDDY_FLYBY'
   | 'BUDDY_CHEER'
   | 'BUDDY_PARADE'
-  | 'BUDDY_GATHER_POSE';
+  | 'BUDDY_GATHER_POSE'
+  | 'SNOW_CHASE'
+  | 'SNOW_REACT'
+  | 'SNOW_BOMBER_SWOOP'
+  | 'SNOW_BOMBER_FLY'
+  | 'SNOWMAN_SMASH';
 
 export type DinoClipName =
   | 'idle'
@@ -181,6 +187,7 @@ export type BondActivityCategory =
   | 'spar'
   | 'bowling'
   | 'bubbles'
+  | 'snowball'
   | 'hide_seek'
   | 'playdate'
   | 'rest'
@@ -358,7 +365,42 @@ export type BrainEvent =
   | { type: 'buddy_greet_chirp'; partnerId: SpeciesId; x: number; y: number; z: number }
   | { type: 'buddy_spar_boop'; partnerId: SpeciesId; x: number; y: number; z: number }
   | { type: 'buddy_highfive_connect'; partnerId: SpeciesId; x: number; y: number; z: number }
-  | { type: 'buddy_pose_ready'; x: number; y: number; z: number };
+  | { type: 'buddy_pose_ready'; x: number; y: number; z: number }
+  | { type: 'snow_brain_freeze'; snowballId: number; x: number; y: number; z: number }
+  | { type: 'snow_frost_sneeze'; x: number; y: number; z: number; flingBack: boolean }
+  | {
+      type: 'snow_kick';
+      snowballId: number;
+      x: number;
+      y: number;
+      z: number;
+      targetX: number;
+      targetY: number;
+      targetZ: number;
+    }
+  | {
+      type: 'snow_trike_push';
+      snowballId: number;
+      dirX: number;
+      dirZ: number;
+      x: number;
+      y: number;
+      z: number;
+    }
+  | {
+      type: 'snow_horn_fling';
+      x: number;
+      y: number;
+      z: number;
+      targetX: number;
+      targetY: number;
+      targetZ: number;
+    }
+  | { type: 'snow_bomber_grab'; snowballId: number; x: number; y: number; z: number }
+  | { type: 'snow_bomber_drop'; x: number; y: number; z: number; vx: number; vz: number }
+  | { type: 'snow_air_shred'; snowballId: number; x: number; y: number; z: number }
+  | { type: 'snowman_smash_impact'; x: number; y: number; z: number }
+  | { type: 'snow_buddy_shake'; x: number; y: number; z: number };
 
 export interface BrainSnapshot {
   state: BrainState;
@@ -378,6 +420,9 @@ export interface BrainSnapshot {
   eggTapProgress: number;
   carryingBall: boolean;
   carryingTreasure: boolean;
+  carryingSnowballInTalons: boolean;
+  snoutSnowVisible: boolean;
+  hornSnowVisible: boolean;
   currentSurfaceId: string | null;
   /** Height in meters above the supporting surface (used to soften contact shadow while leaping/flying). */
   airborneHeight: number;
@@ -515,7 +560,9 @@ export class PetBrain {
     | 'BUBBLE_CHASE'
     | 'BUDDY_FLYBY'
     | 'BUDDY_PARADE'
-    | 'BUDDY_GATHER_POSE' = 'FLY_PATROL';
+    | 'BUDDY_GATHER_POSE'
+    | 'SNOW_BOMBER_SWOOP'
+    | 'SNOWMAN_SMASH' = 'FLY_PATROL';
   private takeoffStartY = 0;
   private landStart: WorldPoint3 = { x: 0, y: 0, z: 0 };
   private landEnd: WorldPoint3 = { x: 0, y: 0, z: 0 };
@@ -556,6 +603,24 @@ export class PetBrain {
   private melonNudgeSent = false;
   private melonPushDirX = 0;
   private melonPushDirZ = 1;
+
+  // Winter Snowball & Mini AR Snowman gimmick state (all 3 species!)
+  public carryingSnowballInTalons = false;
+  private activeSnowball: SnowballStimulus | null = null;
+  private activeSnowman: SnowmanStimulus | null = null;
+  private snowBomberTarget: Vec2 | null = null;
+  private snowCooldown = 0;
+  private snowReactKind: 'brain_freeze' | 'nose_boop' | 'horn_kebab' | 'buddy_shake' = 'brain_freeze';
+  private snowReactPhase = 0;
+  private rexSnowToggle = false;
+  private snoutSnowVisible = false;
+  private hornSnowVisible = false;
+  private snowBomberDropTimer = 0;
+  private snowBomberDropped = false;
+  private snowmanSmashPhase: 'prep' | 'charge' | 'celebrate' = 'prep';
+  private snowmanSmashFlying = false;
+  private snowmanSmashTarget: WorldPoint3 = { x: 0, y: 0, z: 0 };
+  private snowmanSmashHitSent = false;
 
   // M2 interaction timers & active stimuli
   private petHoldTimer = 0;
@@ -860,6 +925,16 @@ export class PetBrain {
     this.activeMelon = null;
     this.melonNudgeCooldown = 0;
     this.melonNudgeSent = false;
+    this.carryingSnowballInTalons = false;
+    this.activeSnowball = null;
+    this.activeSnowman = null;
+    this.snowBomberTarget = null;
+    this.snowCooldown = 0;
+    this.snoutSnowVisible = false;
+    this.hornSnowVisible = false;
+    this.snowBomberDropped = false;
+    this.snowmanSmashFlying = false;
+    this.snowmanSmashHitSent = false;
     this.currentRoostId = null;
     this.targetRoost = null;
     this.activeWallCling = null;
@@ -944,7 +1019,10 @@ export class PetBrain {
       (this.state === 'BUBBLE_CHASE' && this.bubbleChaseFlying) ||
       this.state === 'BUDDY_FLYBY' ||
       (this.state === 'BUDDY_PARADE' && this.buddyParadeFlying) ||
-      (this.state === 'BUDDY_GATHER_POSE' && this.gatherFlying)
+      (this.state === 'BUDDY_GATHER_POSE' && this.gatherFlying) ||
+      this.state === 'SNOW_BOMBER_SWOOP' ||
+      this.state === 'SNOW_BOMBER_FLY' ||
+      (this.state === 'SNOWMAN_SMASH' && this.snowmanSmashFlying)
     );
   }
 
@@ -1206,7 +1284,9 @@ export class PetBrain {
       | 'BUBBLE_CHASE'
       | 'BUDDY_FLYBY'
       | 'BUDDY_PARADE'
-      | 'BUDDY_GATHER_POSE',
+      | 'BUDDY_GATHER_POSE'
+      | 'SNOW_BOMBER_SWOOP'
+      | 'SNOWMAN_SMASH',
   ): void {
     this.currentSurfaceId = null;
     this.currentRoostId = null;
@@ -1581,6 +1661,186 @@ export class PetBrain {
     if (this.state === 'IDLE' || this.state === 'WANDER' || this.state === 'MELON_CHASE') {
       this.celebrateHop();
     }
+  }
+
+  /**
+   * Feeds active Winter Snowball & Mini AR Snowman stimuli into the pure-TS brain.
+   * - Baby T-Rex: alternates Brain-Freeze Chomp (icy sneeze!) & Puppy Snow-Kick back!
+   * - Baby Triceratops: head-pushes snowballs into giant growing snow boulders!
+   * - Mini Pterodactyl: swoops to snatch snowballs in talons (Snowball Bomber!) or shreds high throws!
+   * - Any hatched dino: excitedly charges/pounces through a finished Stage-3 Mini AR Snowman!
+   */
+  public setSnowStimuli(
+    snowball: SnowballStimulus | null,
+    snowman: SnowmanStimulus | null,
+    bomberTarget: Vec2 | null = null,
+  ): void {
+    this.activeSnowball = snowball;
+    this.activeSnowman = snowman;
+    this.snowBomberTarget = bomberTarget;
+
+    if (!this.isHatchedAndReady() || this.isMidJump()) return;
+
+    // 1. Finished Stage-3 Mini AR Snowman takes joyous priority for a Snowman Smash!
+    if (
+      snowman?.active &&
+      snowman.readyToSmash &&
+      this.state !== 'SNOWMAN_SMASH' &&
+      this.state !== 'SNOW_REACT' &&
+      this.state !== 'SNOW_BOMBER_FLY' &&
+      this.state !== 'EATING' &&
+      this.state !== 'SNEEZING' &&
+      this.state !== 'PETTED' &&
+      this.state !== 'TICKLED' &&
+      this.state !== 'HAND_PERCHED'
+    ) {
+      this.wantNap = false;
+      this.pathQueue = [];
+      this.pendingHopTarget = null;
+      this.snowmanSmashTarget = { x: snowman.x, y: snowman.y, z: snowman.z };
+      this.snowmanSmashPhase = 'prep';
+      this.snowmanSmashHitSent = false;
+      this.clipNonce += 1;
+      if (this.isFlyingSpecies()) {
+        this.snowmanSmashFlying = true;
+        if (this.isFlyingState()) {
+          this.state = 'SNOWMAN_SMASH';
+          this.stateTimer = 0;
+        } else {
+          this.startTakeoff('SNOWMAN_SMASH');
+        }
+      } else {
+        this.snowmanSmashFlying = false;
+        this.state = 'SNOWMAN_SMASH';
+        this.stateTimer = 0;
+      }
+      this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
+      return;
+    }
+
+    if (!snowball) {
+      if (this.state === 'SNOW_CHASE' || this.state === 'SNOW_BOMBER_SWOOP') {
+        if (this.isFlyingSpecies() && this.isFlyingState()) {
+          this.state = 'FLY_PATROL';
+        } else {
+          this.state = 'IDLE';
+        }
+        this.stateTimer = 0;
+      }
+      return;
+    }
+
+    if (this.snowCooldown > 0) return;
+
+    const calmGround =
+      this.state === 'IDLE' ||
+      this.state === 'WANDER' ||
+      this.state === 'APPROACH_PLAYER' ||
+      this.state === 'HAPPY_HOP';
+    const calmAir =
+      this.state === 'FLY_PATROL' ||
+      this.state === 'HIGH_ROOSTED' ||
+      this.state === 'WALL_CLINGING' ||
+      calmGround;
+
+    if (this.isFlyingSpecies()) {
+      if (
+        calmAir &&
+        !this.carryingSnowballInTalons &&
+        snowball.mode !== 'held' &&
+        snowball.mode !== 'talon_carried'
+      ) {
+        this.wantNap = false;
+        this.pathQueue = [];
+        this.pendingHopTarget = null;
+        if (this.isFlyingState()) {
+          this.state = 'SNOW_BOMBER_SWOOP';
+          this.stateTimer = 0;
+          this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
+        } else {
+          this.startTakeoff('SNOW_BOMBER_SWOOP');
+        }
+      }
+      return;
+    }
+
+    // Ground species (Baby T-Rex & Baby Triceratops) chase rolling snowballs!
+    if (calmGround && snowball.mode === 'rolling' && !snowball.growing) {
+      this.wantNap = false;
+      this.pathQueue = [];
+      this.pendingHopTarget = null;
+      this.state = 'SNOW_CHASE';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+    }
+  }
+
+  /** Called when a thrown player snowball directly boops a dino! */
+  public onSnowballDirectHit(snowballId: number, highAirborne: boolean): void {
+    if (!this.isHatchedAndReady() || this.isMidJump()) return;
+    if (this.state === 'EATING' || this.state === 'SNEEZING' || this.state === 'SNOWMAN_SMASH') return;
+
+    this.wantNap = false;
+    this.pathQueue = [];
+    this.pendingHopTarget = null;
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
+    this.grantBond(16, 'snowball', { milestoneTrigger: 'first_play_or_feed' });
+
+    if (this.isFlyingSpecies()) {
+      // Mini Pterodactyl Mid-Air Snow Shred! Slices through the snowball in a glittering snow curtain!
+      this.snowCooldown = 1.4;
+      this.pendingEvents.push({
+        type: 'snow_air_shred',
+        snowballId,
+        x: this.x,
+        y: this.y + 0.12,
+        z: this.z,
+      });
+      this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
+      if (!this.isFlyingState() && !this.perchedOnHand && !highAirborne) {
+        this.celebrateHop();
+      }
+      return;
+    }
+
+    if (this.isTriceratops()) {
+      // Baby Triceratops Horn-Kebab Fling! Snowball sticks on nose horn -> tilt -> shake -> FLING back!
+      this.snowReactKind = 'horn_kebab';
+      this.snowReactPhase = 0;
+      this.hornSnowVisible = true;
+      this.snoutSnowVisible = false;
+      this.clipNonce += 1;
+      this.state = 'SNOW_REACT';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'chirp', energy: 0.85 });
+      return;
+    }
+
+    // Baby T-Rex Snow-on-the-Snoot! Puff of snow sticks on snout -> curious tilt -> frosty ACHOO + fling back!
+    this.snowReactKind = 'nose_boop';
+    this.snowReactPhase = 0;
+    this.snoutSnowVisible = true;
+    this.hornSnowVisible = false;
+    this.clipNonce += 1;
+    this.state = 'SNOW_REACT';
+    this.stateTimer = 0;
+    this.pendingEvents.push({ type: 'chirp', energy: 0.82 });
+  }
+
+  /** Called in Playdate Mode when a snowball / bomber drop splashes near a ground buddy! */
+  public onSnowBuddySplash(): void {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingState()) return;
+    if (this.state === 'SNOW_REACT' || this.state === 'SNOWMAN_SMASH' || this.state === 'EATING') return;
+    this.wantNap = false;
+    this.pathQueue = [];
+    this.snowReactKind = 'buddy_shake';
+    this.snowReactPhase = 0;
+    this.snoutSnowVisible = false;
+    this.hornSnowVisible = false;
+    this.clipNonce += 1;
+    this.state = 'SNOW_REACT';
+    this.stateTimer = 0;
+    this.pendingEvents.push({ type: 'snow_buddy_shake', x: this.x, y: this.y + 0.25, z: this.z });
   }
 
   public applyPetting(zone: PetZone, dt: number, strokeTravelM = 0): void {
@@ -3254,6 +3514,7 @@ export class PetBrain {
     if (this.treatGiveUpCooldown > 0) this.treatGiveUpCooldown = Math.max(0, this.treatGiveUpCooldown - dt);
     if (this.sparCooldown > 0) this.sparCooldown = Math.max(0, this.sparCooldown - dt);
     if (this.melonNudgeCooldown > 0) this.melonNudgeCooldown = Math.max(0, this.melonNudgeCooldown - dt);
+    if (this.snowCooldown > 0) this.snowCooldown = Math.max(0, this.snowCooldown - dt);
     if (this.treatHoldGrace > 0) this.treatHoldGrace = Math.max(0, this.treatHoldGrace - dt);
     if (this.repathTimer > 0) this.repathTimer = Math.max(0, this.repathTimer - dt);
     if (this.tummyRumbleCooldown > 0) this.tummyRumbleCooldown = Math.max(0, this.tummyRumbleCooldown - dt);
@@ -5534,6 +5795,363 @@ export class PetBrain {
         }
         break;
       }
+
+      case 'SNOW_CHASE': {
+        if (!this.activeSnowball || this.activeSnowball.mode === 'held') {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        if (this.currentSurfaceId !== null) {
+          this.initiateHopDown(area, null);
+          break;
+        }
+        const sb = this.activeSnowball;
+        const dist = Math.hypot(sb.x - this.x, sb.z - this.z);
+        const reach = this.isTriceratops() ? 0.34 : 0.32;
+        if (dist <= reach) {
+          this.pathQueue = [];
+          this.faceToward(sb.x, sb.z, dt, cfg.turnSpeedRadPerSec * 2.5);
+          this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
+          this.grantBond(16, 'snowball', { milestoneTrigger: 'first_play_or_feed' });
+
+          if (this.isTriceratops()) {
+            // Baby Triceratops: Bulldoze snowball into a Giant Growing Snowball!
+            // Aim toward an open room direction (or toward an existing partial Snowman mound!)
+            let dirX = sb.x - this.x;
+            let dirZ = sb.z - this.z;
+            if (this.activeSnowman?.active && !this.activeSnowman.readyToSmash) {
+              dirX = this.activeSnowman.x - sb.x;
+              dirZ = this.activeSnowman.z - sb.z;
+            }
+            const len = Math.hypot(dirX, dirZ) || 1;
+            this.pendingEvents.push({
+              type: 'snow_trike_push',
+              snowballId: sb.id,
+              dirX: dirX / len,
+              dirZ: dirZ / len,
+              x: sb.x,
+              y: sb.y,
+              z: sb.z,
+            });
+            this.snowCooldown = 2.4;
+            this.clipNonce += 1;
+            this.state = 'HAPPY_HOP';
+            this.stateTimer = 0;
+            this.pendingEvents.push({ type: 'happy_hop' });
+            break;
+          }
+
+          // Baby T-Rex alternates between hilarious Brain-Freeze Chomp & Puppy Kick-Back!
+          this.rexSnowToggle = !this.rexSnowToggle;
+          if (this.rexSnowToggle) {
+            this.snowReactKind = 'brain_freeze';
+            this.snowReactPhase = 0;
+            this.snoutSnowVisible = false;
+            this.clipNonce += 1;
+            this.state = 'SNOW_REACT';
+            this.stateTimer = 0;
+            this.pendingEvents.push({
+              type: 'snow_brain_freeze',
+              snowballId: sb.id,
+              x: sb.x,
+              y: sb.y,
+              z: sb.z,
+            });
+          } else {
+            // Puppy Snow-Kick back toward the player (Snowball Fight!)
+            this.pendingEvents.push({
+              type: 'snow_kick',
+              snowballId: sb.id,
+              x: sb.x,
+              y: sb.y,
+              z: sb.z,
+              targetX: safePlayerPos.x,
+              targetY: area.floorY + 1.05,
+              targetZ: safePlayerPos.z,
+            });
+            this.snowCooldown = 2.0;
+            this.clipNonce += 1;
+            this.state = 'HAPPY_HOP';
+            this.stateTimer = 0;
+            this.pendingEvents.push({ type: 'happy_hop' });
+          }
+          break;
+        }
+
+        const safeGoal = clampToPlayArea(area, sb.x, sb.z);
+        if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
+          this.repathTimer = 0.25;
+          this.pathQueue = findFloorPath(area, this.x, this.z, safeGoal.x, safeGoal.z);
+        }
+        const status = this.followPath(area, cfg.runSpeedMps * 1.08, dt, true);
+        if (status === 'stuck' || this.stateTimer > 5.0) {
+          this.snowCooldown = 1.6;
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'SNOW_REACT': {
+        this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+        if (this.snowReactKind === 'brain_freeze') {
+          // Phase 0 (0..0.55s): chomp snowball -> Phase 1 (0.55..1.35s): cold brain-freeze wiggle -> Phase 2 (1.35..2.15s): frosty ACHOO!
+          if (this.stateTimer >= 0.55 && this.snowReactPhase === 0) {
+            this.snowReactPhase = 1;
+            this.clipNonce += 1;
+            this.pendingEvents.push({ type: 'sneeze_inhale' });
+          } else if (this.stateTimer >= 1.35 && this.snowReactPhase === 1) {
+            this.snowReactPhase = 2;
+            this.clipNonce += 1;
+            this.pendingEvents.push({
+              type: 'snow_frost_sneeze',
+              x: this.x,
+              y: this.y + 0.28 * getPetScale(this.profile),
+              z: this.z,
+              flingBack: false,
+            });
+          } else if (this.stateTimer >= 2.15) {
+            this.snowCooldown = 1.8;
+            this.celebrateHop();
+          }
+        } else if (this.snowReactKind === 'nose_boop') {
+          // Snow puff stuck on T-Rex snout -> curious tilt -> frosty sneeze flinging snow back!
+          if (this.stateTimer >= 1.15 && this.snowReactPhase === 0) {
+            this.snowReactPhase = 1;
+            this.snoutSnowVisible = false;
+            this.clipNonce += 1;
+            this.pendingEvents.push({
+              type: 'snow_frost_sneeze',
+              x: this.x,
+              y: this.y + 0.28 * getPetScale(this.profile),
+              z: this.z,
+              flingBack: true,
+            });
+          } else if (this.stateTimer >= 1.95) {
+            this.snoutSnowVisible = false;
+            this.snowCooldown = 1.6;
+            this.celebrateHop();
+          }
+        } else if (this.snowReactKind === 'horn_kebab') {
+          // Snowball stuck on Trike's nose horn -> curious tilt (0..0.95s) -> frill paw shake (0.95..1.55s) -> FLING back!
+          if (this.stateTimer >= 0.95 && this.snowReactPhase === 0) {
+            this.snowReactPhase = 1;
+            this.clipNonce += 1;
+            this.pendingEvents.push({ type: 'spar_paw_scrape' });
+          } else if (this.stateTimer >= 1.55 && this.snowReactPhase === 1) {
+            this.snowReactPhase = 2;
+            this.hornSnowVisible = false;
+            this.clipNonce += 1;
+            this.pendingEvents.push({
+              type: 'snow_horn_fling',
+              x: this.x,
+              y: this.y + 0.28 * getPetScale(this.profile),
+              z: this.z,
+              targetX: safePlayerPos.x,
+              targetY: area.floorY + 1.1,
+              targetZ: safePlayerPos.z,
+            });
+          } else if (this.stateTimer >= 2.25) {
+            this.hornSnowVisible = false;
+            this.snowCooldown = 1.8;
+            this.celebrateHop();
+          }
+        } else {
+          // Playdate buddy snow shake-off!
+          if (this.stateTimer >= 1.05) {
+            this.snowCooldown = 1.2;
+            this.celebrateHop();
+          }
+        }
+        break;
+      }
+
+      case 'SNOW_BOMBER_SWOOP': {
+        if (!this.activeSnowball || this.activeSnowball.mode === 'held') {
+          this.flyWaypointsLeft = 1;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+          break;
+        }
+        const sb = this.activeSnowball;
+        const speedSb = Math.hypot(sb.vx, sb.vy, sb.vz);
+        const isHighFast = sb.mode === 'airborne' && sb.y > area.floorY + 0.52 && speedSb > 1.35;
+        const targetPt: WorldPoint3 = {
+          x: sb.x + (isHighFast ? sb.vx * 0.14 : 0),
+          y: Math.max(area.floorY + 0.16, sb.y + 0.08),
+          z: sb.z + (isHighFast ? sb.vz * 0.14 : 0),
+        };
+        this.flyToward3D(area, targetPt, cfg.flightSpeedMps * 1.45, dt, false);
+        const dist3 = Math.hypot(sb.x - this.x, sb.y - this.y, sb.z - this.z);
+        if (dist3 <= 0.34) {
+          this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.18);
+          this.grantBond(18, 'snowball', { milestoneTrigger: 'first_play_or_feed' });
+          if (isHighFast) {
+            // Mid-Air Snow Shred into glittering falling snow curtain!
+            this.pendingEvents.push({
+              type: 'snow_air_shred',
+              snowballId: sb.id,
+              x: sb.x,
+              y: sb.y,
+              z: sb.z,
+            });
+            this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
+            this.snowCooldown = 2.0;
+            this.flyWaypointsLeft = 1;
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+          } else {
+            // Snatch in talons -> Cheeky Snowball Bomber climb!
+            this.carryingSnowballInTalons = true;
+            this.snowBomberDropped = false;
+            this.snowBomberDropTimer = 0;
+            this.pendingEvents.push({
+              type: 'snow_bomber_grab',
+              snowballId: sb.id,
+              x: sb.x,
+              y: sb.y,
+              z: sb.z,
+            });
+            this.pendingEvents.push({ type: 'chirp', energy: 0.96 });
+            this.state = 'SNOW_BOMBER_FLY';
+            this.stateTimer = 0;
+          }
+          break;
+        }
+        if (this.stateTimer > 4.5) {
+          this.snowCooldown = 1.6;
+          this.flyWaypointsLeft = 1;
+          this.flyTarget = this.sampleFlightPoint(area);
+          this.state = 'FLY_PATROL';
+          this.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'SNOW_BOMBER_FLY': {
+        // Climb high right over a Playdate ground buddy (or in front of the player!) and drop the snowball!
+        const dropAimX = this.snowBomberTarget
+          ? this.snowBomberTarget.x
+          : safePlayerPos.x * 0.72 + area.centerX * 0.28;
+        const dropAimZ = this.snowBomberTarget
+          ? this.snowBomberTarget.z
+          : safePlayerPos.z * 0.72 + area.centerZ * 0.28;
+        const safeAim = clampToPlayArea(area, dropAimX, dropAimZ);
+        const dropTarget: WorldPoint3 = {
+          x: safeAim.x,
+          y: area.floorY + 1.38,
+          z: safeAim.z,
+        };
+        this.flyToward3D(area, dropTarget, cfg.flightSpeedMps * 1.18, dt, false);
+        const horiz = Math.hypot(dropTarget.x - this.x, dropTarget.z - this.z);
+        const highEnough = this.y >= area.floorY + 1.12;
+        if (!this.snowBomberDropped && ((horiz < 0.34 && highEnough) || this.stateTimer > 2.8)) {
+          this.snowBomberDropped = true;
+          this.carryingSnowballInTalons = false;
+          this.snowBomberDropTimer = 0.65;
+          this.pendingEvents.push({
+            type: 'snow_bomber_drop',
+            x: this.x,
+            y: this.y - 0.08,
+            z: this.z,
+            vx: (safeAim.x - this.x) * 0.8,
+            vz: (safeAim.z - this.z) * 0.8,
+          });
+          this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
+        }
+        if (this.snowBomberDropped) {
+          this.snowBomberDropTimer -= dt;
+          if (this.snowBomberDropTimer <= 0) {
+            this.snowCooldown = 2.6;
+            this.flyWaypointsLeft = 1;
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+          }
+        }
+        break;
+      }
+
+      case 'SNOWMAN_SMASH': {
+        if (!this.activeSnowman?.active && !this.snowmanSmashHitSent) {
+          this.state = this.snowmanSmashFlying ? 'FLY_PATROL' : 'IDLE';
+          this.snowmanSmashFlying = false;
+          this.stateTimer = 0;
+          break;
+        }
+        const tx = this.snowmanSmashTarget.x;
+        const ty = this.snowmanSmashTarget.y;
+        const tz = this.snowmanSmashTarget.z;
+        if (this.snowmanSmashFlying && this.isFlyingSpecies()) {
+          // Mini Pterodactyl dive-bombs straight through the Snowman!
+          const divePt: WorldPoint3 = { x: tx, y: ty + 0.24, z: tz };
+          this.flyToward3D(area, divePt, cfg.flightSpeedMps * 1.5, dt, false);
+          if (!this.snowmanSmashHitSent && Math.hypot(tx - this.x, ty + 0.22 - this.y, tz - this.z) < 0.38) {
+            this.snowmanSmashHitSent = true;
+            this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.24);
+            this.grantBond(20, 'snowball', { milestoneTrigger: 'first_play_or_feed' });
+            this.pendingEvents.push({ type: 'snowman_smash_impact', x: tx, y: ty + 0.2, z: tz });
+            this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
+            this.snowCooldown = 2.5;
+            this.snowmanSmashFlying = false;
+            this.flyWaypointsLeft = 1;
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+          } else if (this.stateTimer > 4.5) {
+            this.snowmanSmashFlying = false;
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+          }
+          break;
+        }
+
+        // Ground dinos: crouch/paw anticipation (0.65s) -> joyful sprint & pounce/charge straight through!
+        if (this.currentSurfaceId !== null) {
+          this.initiateHopDown(area, null);
+          break;
+        }
+        if (this.snowmanSmashPhase === 'prep') {
+          this.faceToward(tx, tz, dt, cfg.turnSpeedRadPerSec * 2.2);
+          if (this.stateTimer >= 0.65) {
+            this.snowmanSmashPhase = 'charge';
+            this.stateTimer = 0;
+            this.clipNonce += 1;
+            this.pathQueue = findFloorPath(area, this.x, this.z, tx, tz);
+            if (this.isTriceratops()) {
+              this.pendingEvents.push({ type: 'spar_paw_scrape' });
+            }
+          }
+        } else if (this.snowmanSmashPhase === 'charge') {
+          const dist = Math.hypot(tx - this.x, tz - this.z);
+          if (dist <= 0.36 && !this.snowmanSmashHitSent) {
+            this.snowmanSmashHitSent = true;
+            this.snowmanSmashPhase = 'celebrate';
+            this.stateTimer = 0;
+            this.clipNonce += 1;
+            this.pathQueue = [];
+            this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.25);
+            this.grantBond(20, 'snowball', { milestoneTrigger: 'first_play_or_feed' });
+            this.pendingEvents.push({ type: 'snowman_smash_impact', x: tx, y: ty + 0.2, z: tz });
+          } else {
+            const status = this.followPath(area, cfg.runSpeedMps * 1.24, dt, true);
+            if (status === 'stuck' || this.stateTimer > 4.0) {
+              this.state = 'IDLE';
+              this.stateTimer = 0;
+            }
+          }
+        } else {
+          // Smash pounce/boop impact follow-through -> triumphant Happy Hop!
+          if (this.stateTimer >= 0.62) {
+            this.snowCooldown = 2.4;
+            this.celebrateHop();
+          }
+        }
+        break;
+      }
     }
 
     this.sanitizePose(area);
@@ -5913,6 +6531,8 @@ export class PetBrain {
       case 'TREASURE_RETURN':
       case 'FLY_TO_ROOST':
       case 'FLY_TO_WALL':
+      case 'SNOW_BOMBER_SWOOP':
+      case 'SNOW_BOMBER_FLY':
         return 'fly_flap';
       case 'HAND_PERCHED':
       case 'HIGH_ROOSTED':
@@ -5935,6 +6555,30 @@ export class PetBrain {
       case 'BUBBLE_CHASE':
         return this.bubbleChaseFlying ? 'fly_flap' : 'run';
       case 'BUBBLE_POP':
+        return this.isTriceratops() ? 'spar_boop' : 'pounce';
+      case 'SNOW_CHASE':
+        return 'run';
+      case 'SNOW_REACT':
+        if (this.snowReactKind === 'brain_freeze') {
+          if (this.snowReactPhase === 0) return 'eat_chomp';
+          if (this.snowReactPhase === 1) return 'tickle_squirm';
+          return 'sneeze_puff';
+        }
+        if (this.snowReactKind === 'nose_boop') {
+          return this.snowReactPhase === 0 ? 'curious_tilt' : 'sneeze_puff';
+        }
+        if (this.snowReactKind === 'horn_kebab') {
+          if (this.snowReactPhase === 0) return 'curious_tilt';
+          if (this.snowReactPhase === 1) return 'spar_paw';
+          return 'spar_boop';
+        }
+        return 'tickle_squirm';
+      case 'SNOWMAN_SMASH':
+        if (this.snowmanSmashFlying) return 'fly_flap';
+        if (this.snowmanSmashPhase === 'prep') {
+          return this.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
+        }
+        if (this.snowmanSmashPhase === 'charge') return 'run';
         return this.isTriceratops() ? 'spar_boop' : 'pounce';
       case 'BUDDY_GREET':
         return this.buddyClip;
@@ -6033,6 +6677,14 @@ export class PetBrain {
       lookAtWorldPoint = { x: this.activeBubble.x, y: this.activeBubble.y, z: this.activeBubble.z };
     } else if (this.state === 'BUBBLE_POP') {
       lookAtWorldPoint = { x: this.bubblePopPos.x, y: this.bubblePopPos.y, z: this.bubblePopPos.z };
+    } else if ((this.state === 'SNOW_CHASE' || this.state === 'SNOW_BOMBER_SWOOP') && this.activeSnowball) {
+      lookAtWorldPoint = { x: this.activeSnowball.x, y: this.activeSnowball.y, z: this.activeSnowball.z };
+    } else if (this.state === 'SNOWMAN_SMASH') {
+      lookAtWorldPoint = {
+        x: this.snowmanSmashTarget.x,
+        y: this.snowmanSmashTarget.y + 0.2,
+        z: this.snowmanSmashTarget.z,
+      };
     } else if (this.state === 'BUDDY_GREET' || this.state === 'BUDDY_SPAR' || this.state === 'BUDDY_CHEER') {
       lookAtWorldPoint = this.buddyLookTarget ?? {
         x: this.buddyTargetX,
@@ -6076,6 +6728,9 @@ export class PetBrain {
       eggTapProgress: Math.min(1, this.eggTaps / cfg.eggTapsToHatch),
       carryingBall: this.carryingBall,
       carryingTreasure: this.carryingTreasure,
+      carryingSnowballInTalons: this.carryingSnowballInTalons,
+      snoutSnowVisible: this.snoutSnowVisible,
+      hornSnowVisible: this.hornSnowVisible,
       currentSurfaceId: this.currentSurfaceId,
       airborneHeight,
       isFlying: this.isFlyingState() || this.seekingAirTreat,

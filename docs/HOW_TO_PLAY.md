@@ -55,7 +55,7 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 ### Desktop Preview (Mac / PC Browser)
 - **Camera:** **Right-drag** (or Middle-drag) to orbit around the living room; **scroll wheel** to zoom.
 - **Play:** **Left-drag** over your dino to pet/tickle/groom, **left-click** floors/couches/shelves/walls to beckon or throw the active tool.
-- **Quick Keys:** `1–6` core tools (`Pet`, `Berry`, `Biscuit`, `Spicy`, `Ball`, `Firefly`), `U` Soap Bubbles, `X` Hide Under Table, `V` Playdate Mode, `K` Picnic Snacks, `J` Gather Pose, `M` Room Mesh debug view — plus Pterodactyl keys (`7`, `8`, `H`, `L`, `C`, `T`, `G`, `P`, `R`, `W`, `F`) and Triceratops keys (`9`, `0`, `B`, `N`, `P`).
+- **Quick Keys:** `1–6` core tools (`Pet`, `Berry`, `Biscuit`, `Spicy`, `Ball`, `Firefly`), `U` Soap Bubbles, `O` Winter Snowball *(Dec–Feb)*, `X` Hide Under Table, `V` Playdate Mode, `K` Picnic Snacks, `J` Gather Pose, `M` Room Mesh debug view — plus Pterodactyl keys (`7`, `8`, `H`, `L`, `C`, `T`, `G`, `P`, `R`, `W`, `F`) and Triceratops keys (`9`, `0`, `B`, `N`, `P`).
 
 > Want every single gesture, button, and shortcut in one table? See [`docs/CONTROLS.md`](./CONTROLS.md).
 
@@ -70,8 +70,9 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 | **Room-Bouncing Fetch** | Toss the **Glowing Fetch Ball** off real walls and furniture. Your dino sprints to scoop it up, trots back, and drops it at your feet. | Pick the dropped ball straight back up to keep playing (`Playtime` pillar). |
 | **Floating Firefly Chaser** | Guide a warm glowing **Firefly** across your floor and up onto couches — your dino drops into a stalking crouch, wiggles, and pounces! | Ground dinos even hop onto couches and tables to chase it! |
 | **Floating Soap Bubbles (`🫧`)** | Blow iridescent rainbow bubbles across your room. Pop them yourself or watch each species react differently! | **T-Rex** leaps to snap low bubbles, **Ptero** swoops through ceiling bubbles, **Trike** gently nose-horn boops them! |
+| **Winter Snowballs & Mini Snowman (`❄️`, Dec–Feb)** | *(Winter Season)* Toss snowballs at your dinos, roll them across the floor, or stack 3 snowballs in one spot to build a Mini AR Snowman for your dino to **SMASH!** | **T-Rex** gets cartoon brain-freeze & snout-snow sneezes, **Trike** rolls giant growing snowballs & flings horn-kebabs back, **Ptero** dive-bombs snow showers from above & shreds mid-air throws! |
 | **Under-Table Hideout & Peek-a-Boo** | Ground dinos (`rex_baby`, `trike_baby`) scamper underneath scanned tables/desks (or command **`🙈 Table Hide`** / `X`), vanish beneath the tabletop, scoot forward to **peek out at you**, and spring out in a joyful Peek-a-Boo pounce when you tap, call, or lure them! | Works with real tables/desks in AR (tabletop-only depth occlusion!) and the coffee table in Desktop Preview. |
-| **Tricks & Dress-Up** | Unlock **7 expressive Tricks** (`Curious Tilt`, `Yawn Stretch`, `Peek-a-Boo`, `Tiny Rawr`, `Happy Dance`, `Happy Spin`, `High-Five`) and **4 Wearables** (`Cozy Scarf`, `Explorer Hat`, `Bow Tie`, `Golden Crown`). Equip 1 Hat + 1 Neck item at the same time! | At Bond Lv 4+, touch your dino's raised paw during **High-Five** for an interactive 3D high-five! |
+| **Tricks & Dress-Up** | Unlock **7 expressive Tricks** (`Curious Tilt`, `Yawn Stretch`, `Peek-a-Boo`, `Tiny Rawr`, `Happy Dance`, `Happy Spin`, `High-Five`) and **4 Year-Round Wearables** (`Cozy Scarf`, `Explorer Hat`, `Bow Tie`, `Golden Crown`) — plus a **free Lv 1 `🎅 Santa Hat`** during Winter Season! Equip 1 Hat + 1 Neck item at the same time! | At Bond Lv 4+, touch your dino's raised paw during **High-Five** for an interactive 3D high-five — and in Winter, pair the **Santa Hat + Cozy Scarf** for sleigh-bell hops! |
 
 ---
 

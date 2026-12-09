@@ -7,6 +7,7 @@ import {
   type WearableId,
 } from '../core/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import { isWearableSeasonallyAvailable } from '../core/seasons.ts';
 import type { DesktopTool } from './entryOverlay.ts';
 
 export interface TabletArHudCallbacks {
@@ -46,6 +47,7 @@ interface ToolDef {
   label: string;
   flyerOnly?: boolean;
   trikeOnly?: boolean;
+  winterOnly?: boolean;
 }
 
 const TABLET_TOOLS: ToolDef[] = [
@@ -56,6 +58,7 @@ const TABLET_TOOLS: ToolDef[] = [
   { id: 'ball', emoji: '⚾', label: 'Ball' },
   { id: 'firefly', emoji: '✨', label: 'Firefly' },
   { id: 'bubbles', emoji: '🫧', label: 'Bubbles' },
+  { id: 'snowball', emoji: '❄️', label: 'Snow', winterOnly: true },
   { id: 'fish', emoji: '🐟', label: 'Fish', flyerOnly: true },
   { id: 'amber', emoji: '💎', label: 'Amber', flyerOnly: true },
   { id: 'fern', emoji: '🌿', label: 'Fern', trikeOnly: true },
@@ -73,6 +76,7 @@ const TRICK_EMOJI: Record<TrickId, string> = {
 };
 
 const WEARABLE_EMOJI: Record<WearableId, string> = {
+  santa_hat: '🎅',
   cozy_scarf: '🧣',
   explorer_hat: '🤠',
   bow_tie: '🎀',
@@ -137,6 +141,7 @@ export class TabletArHud {
 
   private activeTool: DesktopTool = 'hand';
   private activeSpeciesId: SpeciesId = 'rex_baby';
+  private winterSeasonActive = false;
   private isSwitchingSpecies = false;
   private drawerOpen = false;
   private dockCollapsed = false;
@@ -177,7 +182,7 @@ export class TabletArHud {
 
     const toolsHtml = TABLET_TOOLS.map(
       (t) =>
-        `<button type="button" class="tab-tool-btn${t.id === 'hand' ? ' active' : ''}${t.flyerOnly || t.trikeOnly ? ' hidden' : ''}" data-tab-tool="${t.id}" aria-label="${t.label}"><span class="tab-tool-emoji">${t.emoji}</span><span class="tab-tool-label">${t.label}</span></button>`,
+        `<button type="button" class="tab-tool-btn${t.id === 'hand' ? ' active' : ''}${t.flyerOnly || t.trikeOnly || t.winterOnly ? ' hidden' : ''}" data-tab-tool="${t.id}" aria-label="${t.label}"><span class="tab-tool-emoji">${t.emoji}</span><span class="tab-tool-label">${t.label}</span></button>`,
     ).join('');
 
     const tricksHtml = TRICK_CATALOG.map(
@@ -632,12 +637,32 @@ export class TabletArHud {
     if (fernBtn) fernBtn.classList.toggle('hidden', !isTrike);
     const melonBtn = this.toolButtons.get('melon');
     if (melonBtn) melonBtn.classList.toggle('hidden', !isTrike);
+    const snowBtn = this.toolButtons.get('snowball');
+    if (snowBtn) snowBtn.classList.toggle('hidden', !this.winterSeasonActive);
 
     if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
       this.setActiveTool('hand');
     }
     if (!isTrike && (this.activeTool === 'fern' || this.activeTool === 'melon')) {
       this.setActiveTool('hand');
+    }
+    if (!this.winterSeasonActive && this.activeTool === 'snowball') {
+      this.setActiveTool('hand');
+    }
+  }
+
+  public setWinterMode(active: boolean): void {
+    this.winterSeasonActive = active;
+    this.lastUnlocksKey = '';
+    const snowBtn = this.toolButtons.get('snowball');
+    if (snowBtn) snowBtn.classList.toggle('hidden', !active);
+    if (!active && this.activeTool === 'snowball') {
+      this.setActiveTool('hand');
+    }
+    for (const meta of WEARABLE_CATALOG) {
+      const btn = this.wearableButtons.get(meta.id);
+      if (!btn) continue;
+      btn.classList.toggle('hidden', !isWearableSeasonallyAvailable(meta.id, active));
     }
   }
 
@@ -754,6 +779,9 @@ export class TabletArHud {
     for (const meta of WEARABLE_CATALOG) {
       const btn = this.wearableButtons.get(meta.id);
       if (!btn) continue;
+      const available = isWearableSeasonallyAvailable(meta.id, this.winterSeasonActive);
+      btn.classList.toggle('hidden', !available);
+      if (!available) continue;
       const unlocked = profile.hatched && profile.unlockedWearables.includes(meta.id);
       const equipped = profile.equippedHat === meta.id || profile.equippedNeck === meta.id;
       btn.disabled = !unlocked;

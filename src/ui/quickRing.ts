@@ -17,6 +17,7 @@ export type QuickRingAction =
   | 'ball'
   | 'firefly'
   | 'bubbles'
+  | 'snowball'
   | 'trick'
   | 'wearable'
   | 'species';
@@ -61,6 +62,9 @@ export class QuickRing3D {
   private readonly ballIcon: THREE.Object3D;
   private readonly amberIcon: THREE.Object3D;
   private readonly melonIcon: THREE.Object3D;
+  private readonly snowballIcon: THREE.Object3D;
+  private readonly snowballSlot: RingSlot;
+  private winterActive = false;
   private openAmount = 0;
   private isOpenTarget = false;
   private clock = 0;
@@ -112,6 +116,8 @@ export class QuickRing3D {
     this.amberIcon.scale.setScalar(0.62);
     this.melonIcon = toys.cloneIcon('melon');
     this.melonIcon.scale.setScalar(0.36);
+    this.snowballIcon = toys.cloneIcon('snowball');
+    this.snowballIcon.scale.setScalar(0.5);
 
     const ringGeo = new THREE.TorusGeometry(RING_RADIUS, 0.0035, 10, 44);
     ringGeo.rotateX(Math.PI / 2);
@@ -247,7 +253,30 @@ export class QuickRing3D {
       });
     });
 
-    // Center Hub Slot: Iridescent Floating Soap Bubble Cluster (11.4 cm clear of all 8 outer slots!)
+    // Seasonal Winter Slot: Fluffy Snowball (inserted into the outer ring ONLY during Winter Season!)
+    const snowGroup = new THREE.Group();
+    snowGroup.visible = false;
+    const snowHalo = new THREE.Mesh(
+      haloGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xbfe7ff,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      }),
+    );
+    snowGroup.add(snowHalo, this.snowballIcon);
+    this.root.add(snowGroup);
+    this.snowballSlot = {
+      kind: 'snowball',
+      group: snowGroup,
+      halo: snowHalo,
+      icon: this.snowballIcon,
+      baseLocalPos: new THREE.Vector3(0, 0.012, 0),
+    };
+    this.slots.push(this.snowballSlot);
+
+    // Center Hub Slot: Iridescent Floating Soap Bubble Cluster (11.4 cm clear of all outer slots!)
     const bubbleGroup = new THREE.Group();
     bubbleGroup.position.set(0, 0.02, 0);
     const bubbleHalo = new THREE.Mesh(
@@ -271,6 +300,21 @@ export class QuickRing3D {
     });
 
     scene.add(this.root);
+  }
+
+  public setWinterMode(active: boolean): void {
+    this.winterActive = active;
+    this.snowballSlot.group.visible = active;
+    // Re-distribute outer ring slots evenly (8 slots normally, 9 slots in Winter Season!)
+    const outerSlots = this.slots.filter((s) => s.kind !== 'bubbles' && (active || s.kind !== 'snowball'));
+    const count = outerSlots.length;
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 - Math.PI * 0.5;
+      const lx = Math.cos(angle) * RING_RADIUS;
+      const lz = Math.sin(angle) * RING_RADIUS;
+      outerSlots[i].baseLocalPos.set(lx, 0.012, lz);
+      outerSlots[i].group.position.set(lx, 0.012, lz);
+    }
   }
 
   public setPlaydateActive(active: boolean): void {
@@ -368,6 +412,7 @@ export class QuickRing3D {
     let bestDist = 0.068;
 
     for (const slot of this.slots) {
+      if (slot.kind === 'snowball' && !this.winterActive) continue;
       slot.group.getWorldPosition(this.scratchWorld);
       const d = worldPoint.distanceTo(this.scratchWorld);
       if (d < bestDist) {
@@ -399,6 +444,7 @@ export class QuickRing3D {
 
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i];
+      if (slot.kind === 'snowball' && !this.winterActive) continue;
       const hovered = slot.kind === this.hoveredKind;
       slot.icon.rotation.y = this.clock * 1.6 + i;
       slot.group.position.y = slot.baseLocalPos.y + Math.sin(this.clock * 3.2 + i) * 0.005;

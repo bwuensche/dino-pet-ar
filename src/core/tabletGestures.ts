@@ -17,7 +17,8 @@ export type TabletThrowableKind =
   | 'biscuit'
   | 'pepper'
   | 'fern'
-  | 'melon';
+  | 'melon'
+  | 'snowball';
 
 export interface FlickGestureInput {
   /** Horizontal swipe delta in CSS pixels (positive = right). */
@@ -101,6 +102,10 @@ export function computeFlickLaunchVelocity(
     // Low bowling roll across the floor into the Soft Bowling Blocks!
     fwdSpeed = 1.45 + power * 1.35;
     upSpeed = 0.65 + power * 0.45;
+  } else if (kind === 'snowball') {
+    // Crisp, playful indoor snowball throw arc!
+    fwdSpeed = 1.55 + power * 1.85;
+    upSpeed = 1.05 + power * 1.05;
   } else {
     // Berry / Biscuit / Spicy Pepper / Crunchy Fern: friendly lob right in front of the dino
     fwdSpeed = 0.95 + power * 1.15;

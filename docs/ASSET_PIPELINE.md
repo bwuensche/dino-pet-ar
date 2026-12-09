@@ -16,8 +16,8 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `4.0 MB` · `18,982` tris · `30` bones · `3` morphs · `26` clips |
 | `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `3.82 MB` · `16,738` tris · `29` bones · `3` morphs · `24` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
-| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | `182 KB` · **9** interactive props (incl. `toy_fern` & `toy_melon`) |
-| `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | `135 KB` · 4 socket-mounted accessories |
+| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | **10** interactive props (incl. `toy_fern`, `toy_melon` & `toy_snowball`) |
+| `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | **5** socket-mounted accessories (incl. Winter `wearable_santa_hat`) |
 | `pnpm run assets:all` | Runs all 6 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
 Each character build script also renders EEVEE rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) so geometry, eye catchlights, jaw rotation direction, and wing folding are visually verified every build.
@@ -165,7 +165,7 @@ root
 All supporting props are built via reproducible Blender scripts and kept ultra-light (`< 190 KB` each):
 
 - **`egg_and_nest.glb`** (`build_egg_and_nest.py`): Speckled prehistoric egg (top cracked cap + intact bottom Cozy Floor Nest + moss/leaf ring).
-- **`toys.glb`** (`build_toys.py` — **9 named nodes**):
+- **`toys.glb`** (`build_toys.py` — **10 named nodes**):
   - `toy_berry` — Prehistoric Berry (sweet treat)
   - `toy_biscuit` — Crunchy Dino-Biscuit (savory treat)
   - `toy_pepper` — Spicy Volcano Pepper (sneeze comedy treat)
@@ -175,13 +175,15 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
   - `toy_melon` — Plump Striped Prehistoric Melon (Triceratops Melon Bowling ball)
   - `toy_ball` — Glowing Soft Fetch Ball
   - `toy_firefly` — Glowing Prehistoric Firefly Orb
-- **`wearables.glb`** (`build_wearables.py` — **4 named nodes**):
+  - `toy_snowball` — Hand-Packed Winter Snowball with crystalline frost flecks *(Winter Season)*
+- **`wearables.glb`** (`build_wearables.py` — **5 named nodes**):
+  - `wearable_santa_hat` (`socket_hat`, Lv 1 — *Winter Season*)
   - `wearable_cozy_scarf` (`socket_neck`, Lv 2)
   - `wearable_explorer_hat` (`socket_hat`, Lv 3)
   - `wearable_bow_tie` (`socket_neck`, Lv 4)
   - `wearable_golden_crown` (`socket_hat`, Lv 5)
 
-*(Note: Floating Sky Hoops, Thermal Updraft wind rings, 3 Soft Bowling Blocks, and 16 Instanced Fresnel Soap Bubbles are built directly as zero-GC procedural Three.js pools in `src/render/toys.ts` and `src/render/bubbleRenderer.ts`.)*
+*(Note: Floating Sky Hoops, Thermal Updraft wind rings, 3 Soft Bowling Blocks, 16 Instanced Fresnel Soap Bubbles, melting floor Frost Patches, and the 3-stage Mini AR Snowman are built directly as zero-GC procedural Three.js pools in `src/render/toys.ts`, `src/render/bubbleRenderer.ts`, and `src/render/snowballRenderer.ts`.)*
 
 ---
 

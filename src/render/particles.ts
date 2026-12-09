@@ -288,6 +288,134 @@ export class ParticlePool {
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
+  /** Fluffy snow POOF cloud + crystalline falling snowflakes on snowball impact or giant burst! */
+  public burstSnowFlurry(origin: THREE.Vector3, count = 16, big = false): void {
+    const snowPalette = [0xffffff, 0xe8f6ff, 0xbfe7ff, 0xd8f3ff];
+    const total = Math.min(34, count);
+    for (let i = 0; i < total; i++) {
+      const { index, slot } = this.allocSlot();
+      const isFlake = i % 2 === 0;
+      const angle = Math.random() * Math.PI * 2;
+      const spread = (big ? 0.55 : 0.32) + Math.random() * (big ? 0.85 : 0.55);
+      slot.active = true;
+      slot.style = isFlake ? 'sparkle' : 'smoke';
+      slot.age = 0;
+      slot.life = isFlake ? 0.85 + Math.random() * 0.65 : 0.55 + Math.random() * 0.35;
+      slot.px = origin.x + (Math.random() - 0.5) * (big ? 0.16 : 0.08);
+      slot.py = origin.y + (Math.random() - 0.3) * (big ? 0.14 : 0.08);
+      slot.pz = origin.z + (Math.random() - 0.5) * (big ? 0.16 : 0.08);
+      slot.vx = Math.cos(angle) * spread;
+      slot.vy = (big ? 0.65 : 0.35) + Math.random() * (big ? 0.95 : 0.55);
+      slot.vz = Math.sin(angle) * spread;
+      slot.gravity = isFlake ? 0.55 : 0.85; // Snowflakes drift slowly downward!
+      slot.size = isFlake
+        ? (big ? 0.72 : 0.52) + Math.random() * 0.55
+        : (big ? 1.35 : 0.85) + Math.random() * 0.65;
+      slot.color.setHex(snowPalette[i % snowPalette.length]);
+      if (isFlake) {
+        this.sparkleMesh.setColorAt(index, slot.color);
+      } else {
+        this.puffMesh.setColorAt(index, slot.color);
+      }
+    }
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Baby T-Rex Brain-Freeze icy-mist ACHOO! — frosty crystalline blast instead of spicy embers! */
+  public burstFrostSneeze(origin: THREE.Vector3, forwardDir: THREE.Vector3): void {
+    const frostColors = [0xffffff, 0xd8f3ff, 0x90e0ef, 0xcaf0f8, 0xe0fbff];
+    for (let i = 0; i < 20; i++) {
+      const { index, slot } = this.allocSlot();
+      const isCrystal = i % 2 === 0;
+      const spread = 0.42;
+      slot.active = true;
+      slot.style = isCrystal ? 'sparkle' : 'smoke';
+      slot.age = 0;
+      slot.life = isCrystal ? 0.75 + Math.random() * 0.45 : 0.85 + Math.random() * 0.4;
+      slot.px = origin.x + (Math.random() - 0.5) * 0.04;
+      slot.py = origin.y + (Math.random() - 0.5) * 0.03;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.04;
+      const fwdSpeed = isCrystal ? 0.85 + Math.random() * 0.65 : 0.45 + Math.random() * 0.48;
+      slot.vx = forwardDir.x * fwdSpeed + (Math.random() - 0.5) * spread;
+      slot.vy = 0.22 + Math.random() * 0.36;
+      slot.vz = forwardDir.z * fwdSpeed + (Math.random() - 0.5) * spread;
+      slot.gravity = isCrystal ? 0.65 : -0.14;
+      slot.size = isCrystal ? 0.75 + Math.random() * 0.45 : 1.0 + Math.random() * 0.8;
+      slot.color.setHex(frostColors[i % frostColors.length]);
+      if (isCrystal) {
+        this.sparkleMesh.setColorAt(index, slot.color);
+      } else {
+        this.puffMesh.setColorAt(index, slot.color);
+      }
+    }
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Mini Pterodactyl Mid-Air Snow Shred: glittering curtain of gently falling snowflakes! */
+  public burstSnowCurtain(origin: THREE.Vector3): void {
+    const palette = [0xffffff, 0xe0f7ff, 0x9ce0ff, 0xf5fbff];
+    for (let i = 0; i < 24; i++) {
+      const { index, slot } = this.allocSlot();
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 0.06 + Math.random() * 0.38;
+      slot.active = true;
+      slot.style = i % 3 === 0 ? 'smoke' : 'sparkle';
+      slot.age = -Math.random() * 0.14;
+      slot.life = 1.25 + Math.random() * 0.75;
+      slot.px = origin.x + Math.cos(angle) * dist;
+      slot.py = origin.y + (Math.random() - 0.3) * 0.18;
+      slot.pz = origin.z + Math.sin(angle) * dist;
+      slot.vx = Math.cos(angle) * (0.12 + Math.random() * 0.24);
+      slot.vy = -0.05 + Math.random() * 0.26;
+      slot.vz = Math.sin(angle) * (0.12 + Math.random() * 0.24);
+      slot.gravity = 0.38;
+      slot.size = slot.style === 'sparkle' ? 0.6 + Math.random() * 0.55 : 0.75 + Math.random() * 0.45;
+      slot.color.setHex(palette[i % palette.length]);
+      if (slot.style === 'sparkle') {
+        this.sparkleMesh.setColorAt(index, slot.color);
+      } else {
+        this.puffMesh.setColorAt(index, slot.color);
+      }
+    }
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Epic Mini AR Snowman Smash explosion: snow chunks + carrot orange + stick brown + icy stars! */
+  public burstSnowmanExplosion(origin: THREE.Vector3): void {
+    const colors = [0xffffff, 0xe8f7ff, 0xbfe7ff, 0xff7b29, 0x8b5a2b, 0xffd84d];
+    for (let i = 0; i < 30; i++) {
+      const { index, slot } = this.allocSlot();
+      const isChunk = i % 2 === 0;
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.55 + Math.random() * 1.15;
+      slot.active = true;
+      slot.style = isChunk ? 'smoke' : 'sparkle';
+      slot.age = 0;
+      slot.life = 0.85 + Math.random() * 0.65;
+      slot.px = origin.x + (Math.random() - 0.5) * 0.18;
+      slot.py = origin.y + Math.random() * 0.22;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.18;
+      slot.vx = Math.cos(angle) * speed;
+      slot.vy = 0.85 + Math.random() * 1.15;
+      slot.vz = Math.sin(angle) * speed;
+      slot.gravity = isChunk ? 1.65 : 0.75;
+      slot.size = isChunk ? 1.15 + Math.random() * 0.85 : 0.8 + Math.random() * 0.65;
+      // Mostly bright snow with pops of carrot orange, twig brown & star gold!
+      const colorHex = i < 22 ? colors[i % 3] : colors[3 + (i % 3)];
+      slot.color.setHex(colorHex);
+      if (isChunk) {
+        this.puffMesh.setColorAt(index, slot.color);
+      } else {
+        this.sparkleMesh.setColorAt(index, slot.color);
+      }
+    }
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
   public update(dt: number): void {
     let anySparkle = false;
     let anyPuff = false;

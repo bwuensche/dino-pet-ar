@@ -96,6 +96,9 @@ export class DinoActor {
   private unlockRevealTimer = 0;
   private unlockRevealDuration = 3.0;
   private unlockRevealChild: THREE.Object3D | null = null;
+  private santaHatClock = 0;
+  private snoutSnowMesh: THREE.Mesh | null = null;
+  private hornSnowMesh: THREE.Mesh | null = null;
 
   constructor(scene: THREE.Scene) {
     this.root.name = 'rex_baby_actor_root';
@@ -224,6 +227,9 @@ export class DinoActor {
       this.mountWearablesFromPrototypes();
     }
 
+    // Mount zero-GC winter comedy props: T-Rex snout snow puff & Trike horn snowball kebab!
+    this.mountWinterSnowProps();
+
     this.playClip('idle', 0);
   }
 
@@ -264,6 +270,8 @@ export class DinoActor {
     this.wallClingBlend = 0;
     this.sockets = { mouth: null, hat: null, neck: null };
     this.wearableMeshes.clear();
+    this.snoutSnowMesh = null;
+    this.hornSnowMesh = null;
     this.hasRestQuats = false;
 
     if (this.modelRoot) {
@@ -376,6 +384,59 @@ export class DinoActor {
         parent.add(mounted);
         this.wearableMeshes.set(meta.id, mounted);
       }
+    }
+  }
+
+  private mountWinterSnowProps(): void {
+    this.snoutSnowMesh = null;
+    this.hornSnowMesh = null;
+    if (!this.modelRoot) return;
+    this.root.updateMatrixWorld(true);
+
+    const snowMat = new THREE.MeshStandardMaterial({
+      color: 0xf4fbff,
+      emissive: 0xc2e9ff,
+      emissiveIntensity: 0.24,
+      roughness: 0.62,
+    });
+
+    if (this.sockets.mouth && this.currentSpeciesId === 'rex_baby') {
+      const anchor = new THREE.Group();
+      anchor.name = 'rex_snout_snow_anchor';
+      const restQuat = new THREE.Quaternion();
+      this.sockets.mouth.getWorldQuaternion(restQuat);
+      const rootQuat = new THREE.Quaternion();
+      this.root.getWorldQuaternion(rootQuat);
+      restQuat.premultiply(rootQuat.invert());
+      anchor.quaternion.copy(restQuat).invert();
+      this.sockets.mouth.add(anchor);
+
+      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 1), snowMat);
+      puff.name = 'rex_snout_snow_puff';
+      puff.position.set(0, 0.045, 0.032);
+      puff.scale.set(1.15, 0.85, 1.05);
+      puff.visible = false;
+      anchor.add(puff);
+      this.snoutSnowMesh = puff;
+    }
+
+    if (this.headBone && this.currentSpeciesId === 'trike_baby') {
+      const anchor = new THREE.Group();
+      anchor.name = 'trike_horn_snow_anchor';
+      const restQuat = new THREE.Quaternion();
+      this.headBone.getWorldQuaternion(restQuat);
+      const rootQuat = new THREE.Quaternion();
+      this.root.getWorldQuaternion(rootQuat);
+      restQuat.premultiply(rootQuat.invert());
+      anchor.quaternion.copy(restQuat).invert();
+      this.headBone.add(anchor);
+
+      const kebab = new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 1), snowMat);
+      kebab.name = 'trike_horn_snowball_kebab';
+      kebab.position.set(0, 0.025, 0.135);
+      kebab.visible = false;
+      anchor.add(kebab);
+      this.hornSnowMesh = kebab;
     }
   }
 
@@ -940,6 +1001,37 @@ export class DinoActor {
           this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
           this.wingUpperR.quaternion.multiply(this.scratchLookQuat);
         }
+      }
+    }
+
+    // Festive Santa Hat playful springy sway & pom-pom bounce!
+    const santaHat = this.wearableMeshes.get('santa_hat');
+    if (santaHat?.visible) {
+      this.santaHatClock += dt;
+      const lively =
+        snapshot.state === 'HAPPY_HOP' ||
+        snapshot.state === 'SNOW_CHASE' ||
+        snapshot.state === 'SNOW_REACT' ||
+        snapshot.state === 'SNOWMAN_SMASH' ||
+        snapshot.isFlying;
+      const amp = lively ? 0.11 : 0.032;
+      const freq = lively ? 11.5 : 3.2;
+      santaHat.rotation.z = Math.sin(this.santaHatClock * freq) * amp;
+      santaHat.rotation.x = Math.cos(this.santaHatClock * freq * 0.75) * amp * 0.65;
+    }
+
+    // Winter comedy snow attachments (T-Rex snout puff & Triceratops horn-kebab snowball!)
+    if (this.snoutSnowMesh) {
+      this.snoutSnowMesh.visible = snapshot.snoutSnowVisible;
+      if (this.snoutSnowMesh.visible) {
+        const pulse = 1 + Math.sin(this.santaHatClock * 9.0) * 0.06;
+        this.snoutSnowMesh.scale.set(1.15 * pulse, 0.85 * pulse, 1.05 * pulse);
+      }
+    }
+    if (this.hornSnowMesh) {
+      this.hornSnowMesh.visible = snapshot.hornSnowVisible;
+      if (this.hornSnowMesh.visible) {
+        this.hornSnowMesh.rotation.z = Math.sin(this.santaHatClock * 8.0) * 0.14;
       }
     }
   }

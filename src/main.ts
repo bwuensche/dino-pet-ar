@@ -11,6 +11,8 @@ import {
   type HandPerchStimulus,
 } from './core/petBrain.ts';
 import { BubbleSim, type BubblePopEvent } from './core/bubbles.ts';
+import { SnowballSim, type DinoColliderInfo, type SnowballEvent } from './core/snowballs.ts';
+import { getEffectiveEquippedHat, isWinterSeason } from './core/seasons.ts';
 import {
   canActivatePlaydate,
   getActiveCompanionIds,
@@ -68,6 +70,7 @@ import { ParticlePool } from './render/particles.ts';
 import { AudioEngine } from './render/audioEngine.ts';
 import { ToyManager } from './render/toys.ts';
 import { BubbleRenderer } from './render/bubbleRenderer.ts';
+import { SnowballRenderer } from './render/snowballRenderer.ts';
 import { ThoughtBubble3D } from './render/thoughtBubble.ts';
 import { OffscreenBubble3D } from './render/offscreenBubble3D.ts';
 import { QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
@@ -80,7 +83,17 @@ import { PwaInstallController } from './ui/pwaController.ts';
 
 type HeldMode = 'pinch' | 'carry';
 type HeldItem = {
-  kind: 'berry' | 'biscuit' | 'pepper' | 'fish' | 'fern' | 'amber' | 'melon' | 'ball' | 'bubbles';
+  kind:
+    | 'berry'
+    | 'biscuit'
+    | 'pepper'
+    | 'fish'
+    | 'fern'
+    | 'amber'
+    | 'melon'
+    | 'ball'
+    | 'bubbles'
+    | 'snowball';
   side: HandSide;
   mode: HeldMode;
   heldElapsed: number;
@@ -90,6 +103,7 @@ type HeldItem = {
 
 async function bootstrap(): Promise<void> {
   const bootParams = new URLSearchParams(window.location.search);
+  const winterSeasonActive = isWinterSeason(new Date(), window.location.search);
   if (bootParams.get('testground') === '1') {
     const { launchSpatialTestGround } = await import('./ui/spatialTestGround.ts');
     launchSpatialTestGround();
@@ -197,6 +211,17 @@ async function bootstrap(): Promise<void> {
   const initialThoughtBubble = new ThoughtBubble3D(scene);
   const bubbleRenderer = new BubbleRenderer(scene);
   const toys = new ToyManager(scene);
+  const snowballSim = new SnowballSim();
+  const snowDinoCollidersPool: DinoColliderInfo[] = ALL_SPECIES_IDS.map((sid) => ({
+    speciesId: sid,
+    x: 0,
+    y: 0,
+    z: 0,
+    scale: 1,
+    isFlying: false,
+    hatched: false,
+  }));
+  const snowActiveColliders: DinoColliderInfo[] = [];
   const xrInput = new XrInputAdapter();
 
   eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
@@ -206,8 +231,12 @@ async function bootstrap(): Promise<void> {
     dinoActor.load(initialSpeciesCfg.modelPath, roster.activeSpeciesId),
     toys.load(),
   ]);
+  const snowballRenderer = new SnowballRenderer(scene, toys);
   await dinoActor.loadWearables();
-  dinoActor.applyWearables(brain.profile.equippedHat, brain.profile.equippedNeck);
+  dinoActor.applyWearables(
+    getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
+    brain.profile.equippedNeck,
+  );
   const wearableSourceActor = dinoActor;
   const initialSlot: CompanionSlot = {
     speciesId: roster.activeSpeciesId,
@@ -224,6 +253,47 @@ async function bootstrap(): Promise<void> {
 
   const quickRing = new QuickRing3D(scene, toys, dinoActor);
   quickRing.setSpeciesMode(roster.activeSpeciesId);
+  quickRing.setWinterMode(winterSeasonActive);
+
+  // Cute brief Winter Snowball Fight Edge Frost Splash overlay (non-blocking, auto-melts in 1.5s!)
+  const frostSplashEl = document.createElement('div');
+  frostSplashEl.className = 'frost-splash-overlay';
+  frostSplashEl.setAttribute('aria-hidden', 'true');
+  container.appendChild(frostSplashEl);
+  let frostSplashTimer: number | null = null;
+  const triggerFrostEdgeSplash = (): void => {
+    if (isArActive && !isHandheldAr) {
+      // Meta Quest 3 stereo: sprinkle a cute 3D snowflake burst just in front of gaze (zero HUD blocking!)
+      getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+      scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.52).addScaledVector(scratchCamUp, 0.08);
+      particles.burstSnowFlurry(scratchPos, 18, false);
+      return;
+    }
+    const targetParent = tabletOverlayActive ? tabletHud.overlayRoot : container;
+    if (frostSplashEl.parentElement !== targetParent) {
+      targetParent.appendChild(frostSplashEl);
+    }
+    frostSplashEl.innerHTML = [
+      { left: '6%', top: '8%', delay: '0s' },
+      { left: '86%', top: '11%', delay: '0.06s' },
+      { left: '14%', top: '80%', delay: '0.09s' },
+      { left: '82%', top: '78%', delay: '0.04s' },
+      { left: '48%', top: '6%', delay: '0.12s' },
+      { left: '5%', top: '46%', delay: '0.08s' },
+      { left: '90%', top: '48%', delay: '0.1s' },
+    ]
+      .map(
+        (f) =>
+          `<span class="frost-splash-flake" style="left:${f.left};top:${f.top};animation-delay:${f.delay}">❄️</span>`,
+      )
+      .join('');
+    frostSplashEl.classList.add('active');
+    if (frostSplashTimer !== null) window.clearTimeout(frostSplashTimer);
+    frostSplashTimer = window.setTimeout(() => {
+      frostSplashEl.classList.remove('active');
+      frostSplashTimer = null;
+    }, 1500);
+  };
   const roomScanPanel3D = new RoomScanPanel3D(scene);
   const offscreenBubble3D = new OffscreenBubble3D(scene);
 
@@ -362,6 +432,9 @@ async function bootstrap(): Promise<void> {
     eggTapProgress: 0,
     carryingBall: false,
     carryingTreasure: false,
+    carryingSnowballInTalons: false,
+    snoutSnowVisible: false,
+    hornSnowVisible: false,
     currentSurfaceId: null,
     airborneHeight: 0,
     isFlying: false,
@@ -567,35 +640,42 @@ async function bootstrap(): Promise<void> {
       WALL_CLINGING: `Clinging to the ${snap.roostLabel ?? 'wall'} with its 3 hooked wing-wrist claws!`,
       TRICK: 'Look at that trick!!',
       SLEEPING: 'Curled up for a cozy nap (zZz)',
+      SNOW_CHASE: 'Sprinting after the winter snowball! ❄️',
+      SNOW_REACT: 'Brrr! Frosty snow giggles! ❄️',
+      SNOW_BOMBER_SWOOP: 'Swooping in to snatch that snowball! ❄️🦅',
+      SNOW_BOMBER_FLY: 'Watch out below — cheeky Snowball Bomber overhead! ❄️',
+      SNOWMAN_SMASH: 'Target locked — MINI SNOWMAN SMASH!! ☃️💥',
     };
 
     const activeTool = overlay.getActiveTool();
     const defaultHint =
-      activeTool === 'bubbles'
-        ? 'Click or drag anywhere to blow shimmering Soap Bubbles! Click bubbles to pop them!'
-        : activeTool === 'firefly'
-          ? 'Glide your mouse across the floor or sofa to lead the glowing Firefly!'
-          : activeTool === 'fish'
-            ? 'Click anywhere in the room to toss a shimmering Fish high into the air for a mid-air catch!'
-            : activeTool === 'amber'
-              ? 'Click anywhere in the room to toss a glinting Amber Gem for talon-scavenger fetch!'
-              : activeTool === 'fern'
-                ? 'Click on the floor to toss a Crunchy Leafy Fern — Baby Triceratops favorite!'
-                : activeTool === 'melon'
-                  ? 'Click on the floor to roll a Prehistoric Melon & spawn 3 Soft Bowling Blocks!'
-                  : activeTool === 'ball'
-                    ? 'Click anywhere in the room to throw the Fetch Ball!'
-                    : activeTool === 'pepper'
-                      ? 'Click on the floor to toss a Spicy Volcano Pepper!'
-                      : activeTool === 'berry' || activeTool === 'biscuit'
-                        ? `Click on the floor to toss a ${activeTool === 'berry' ? 'Prehistoric Berry' : 'Dino-Biscuit'}!`
-                        : cfg.canPerchOnHand
-                          ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber!'
-                          : brain.isTriceratops()
-                            ? 'B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon • Drag over frill or horns!'
-                            : snap.currentSurfaceId
-                              ? 'Perched up high! Click the floor to hop down, or pet & play up here!'
-                              : 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!';
+      activeTool === 'snowball'
+        ? '❄️ Click a dino to snow-boop it, click the floor to roll snowballs, or toss 3 in one spot to build & SMASH a Mini Snowman!'
+        : activeTool === 'bubbles'
+          ? 'Click or drag anywhere to blow shimmering Soap Bubbles! Click bubbles to pop them!'
+          : activeTool === 'firefly'
+            ? 'Glide your mouse across the floor or sofa to lead the glowing Firefly!'
+            : activeTool === 'fish'
+              ? 'Click anywhere in the room to toss a shimmering Fish high into the air for a mid-air catch!'
+              : activeTool === 'amber'
+                ? 'Click anywhere in the room to toss a glinting Amber Gem for talon-scavenger fetch!'
+                : activeTool === 'fern'
+                  ? 'Click on the floor to toss a Crunchy Leafy Fern — Baby Triceratops favorite!'
+                  : activeTool === 'melon'
+                    ? 'Click on the floor to roll a Prehistoric Melon & spawn 3 Soft Bowling Blocks!'
+                    : activeTool === 'ball'
+                      ? 'Click anywhere in the room to throw the Fetch Ball!'
+                      : activeTool === 'pepper'
+                        ? 'Click on the floor to toss a Spicy Volcano Pepper!'
+                        : activeTool === 'berry' || activeTool === 'biscuit'
+                          ? `Click on the floor to toss a ${activeTool === 'berry' ? 'Prehistoric Berry' : 'Dino-Biscuit'}!`
+                          : cfg.canPerchOnHand
+                            ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber!'
+                            : brain.isTriceratops()
+                              ? 'B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon • Drag over frill or horns!'
+                              : snap.currentSurfaceId
+                                ? 'Perched up high! Click the floor to hop down, or pet & play up here!'
+                                : 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!';
 
     const surfaceTag = snap.isHandPerched
       ? ` • Perched on ${snap.perchedHandSide === 'left' ? 'Left' : 'Right'} Hand`
@@ -720,19 +800,26 @@ async function bootstrap(): Promise<void> {
     const cfg = getSpeciesConfig(sid);
     if (existing) {
       if (!existing.actor.isLoadedForSpecies(sid)) {
-        await existing.actor.reloadSpecies(sid, prof.equippedHat, prof.equippedNeck);
+        await existing.actor.reloadSpecies(
+          sid,
+          getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive),
+          prof.equippedNeck,
+        );
       }
       if (!existing.actor.hasWearablesLoaded()) {
         existing.actor.shareWearablesFrom(wearableSourceActor);
       }
-      existing.actor.applyWearables(prof.equippedHat, prof.equippedNeck);
+      existing.actor.applyWearables(
+        getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive),
+        prof.equippedNeck,
+      );
       return existing;
     }
 
     const newActor = new DinoActor(scene);
     await newActor.load(cfg.modelPath, sid);
     newActor.shareWearablesFrom(wearableSourceActor);
-    newActor.applyWearables(prof.equippedHat, prof.equippedNeck);
+    newActor.applyWearables(getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive), prof.equippedNeck);
     const newThought = new ThoughtBubble3D(scene);
     const newBrain = new PetBrain(prof, { x: nestPos.x, z: nestPos.z }, roomWorld.playArea.floorY);
     const slot: CompanionSlot = {
@@ -1169,7 +1256,10 @@ async function bootstrap(): Promise<void> {
       slot.lastSnapshot = null;
       slot.thoughtBubble.root.visible = false;
       slot.actor.resetVisualScale();
-      slot.actor.applyWearables(kidPet.equippedHat, kidPet.equippedNeck);
+      slot.actor.applyWearables(
+        getEffectiveEquippedHat(kidPet.equippedHat, winterSeasonActive),
+        kidPet.equippedNeck,
+      );
     }
 
     await ensureCompanionSlot(roster.activeSpeciesId);
@@ -1961,10 +2051,20 @@ async function bootstrap(): Promise<void> {
     },
     onToggleWearable: (wearableId: WearableId) => {
       audio.unlock();
-      if (toggleEquipWearable(brain.profile, wearableId)) {
-        dinoActor.applyWearables(brain.profile.equippedHat, brain.profile.equippedNeck);
+      if (toggleEquipWearable(brain.profile, wearableId, winterSeasonActive)) {
+        dinoActor.applyWearables(
+          getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
+          brain.profile.equippedNeck,
+        );
         dinoActor.getHeadWorldPosition(scratchPos);
-        particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 14);
+        particles.burstSparkles(
+          scratchPos,
+          wearableId === 'santa_hat' ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
+          16,
+        );
+        if (wearableId === 'santa_hat' && brain.profile.equippedHat === 'santa_hat') {
+          audio.playSleighBellJingle(false);
+        }
         audio.playChirp(0.85);
         if (brain.profile.equippedHat === wearableId || brain.profile.equippedNeck === wearableId) {
           brain.notifyWearableEquipped();
@@ -2119,7 +2219,9 @@ async function bootstrap(): Promise<void> {
     }
 
     const tool = tabletHud.getActiveTool();
-    if (tool === 'bubbles') {
+    if (tool === 'snowball') {
+      tabletHud.setHint('❄️ Flick up or tap a dino/floor to throw snowballs & build a Snowman!');
+    } else if (tool === 'bubbles') {
       tabletHud.setHint('🫧 Tap or drag anywhere to blow shimmering Soap Bubbles!');
     } else if (tool === 'ball') {
       tabletHud.setHint('⚾ Flick up or tap the floor to throw the ball!');
@@ -2458,10 +2560,20 @@ async function bootstrap(): Promise<void> {
     },
     onToggleWearable: (wearableId) => {
       audio.unlock();
-      if (toggleEquipWearable(brain.profile, wearableId)) {
-        dinoActor.applyWearables(brain.profile.equippedHat, brain.profile.equippedNeck);
+      if (toggleEquipWearable(brain.profile, wearableId, winterSeasonActive)) {
+        dinoActor.applyWearables(
+          getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
+          brain.profile.equippedNeck,
+        );
         dinoActor.getHeadWorldPosition(scratchPos);
-        particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 14);
+        particles.burstSparkles(
+          scratchPos,
+          wearableId === 'santa_hat' ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
+          16,
+        );
+        if (wearableId === 'santa_hat' && brain.profile.equippedHat === 'santa_hat') {
+          audio.playSleighBellJingle(false);
+        }
         audio.playChirp(0.85);
         if (brain.profile.equippedHat === wearableId || brain.profile.equippedNeck === wearableId) {
           brain.notifyWearableEquipped();
@@ -2632,6 +2744,8 @@ async function bootstrap(): Promise<void> {
       }
     },
   });
+  overlay.setWinterMode(winterSeasonActive);
+  tabletHud.setWinterMode(winterSeasonActive);
 
   const callDinoFromOffscreenBubble = (sid: SpeciesId): void => {
     audio.unlock();
@@ -2771,6 +2885,13 @@ async function bootstrap(): Promise<void> {
     if (e.key === 'u' || e.key === 'U') {
       overlay.setActiveTool('bubbles');
       selectDesktopTool('bubbles');
+      return;
+    }
+    if (e.key === 'o' || e.key === 'O') {
+      if (winterSeasonActive) {
+        overlay.setActiveTool('snowball');
+        selectDesktopTool('snowball');
+      }
       return;
     }
     if (e.key === 'v' || e.key === 'V') {
@@ -3092,6 +3213,54 @@ async function bootstrap(): Promise<void> {
     if (tool === 'ball') {
       if (surfaceHits.length > 0) {
         launchDesktopBallToward(surfaceHits[0].point);
+        updateHintForState();
+      }
+      return;
+    }
+
+    if (tool === 'snowball' && winterSeasonActive) {
+      // Aim directly at a dino for a playful direct snow-boop, or at the floor to roll & build a Snowman!
+      const dinoTargets = activeSlots.map((s) => s.actor.hitTarget);
+      const dinoHits = raycaster.intersectObjects(dinoTargets, false);
+      scratchPos.copy(camera.position);
+      scratchPos.y -= 0.14;
+      if (dinoHits.length > 0) {
+        const hitPt = dinoHits[0].point;
+        scratchVel.subVectors(hitPt, scratchPos);
+        const dist = Math.max(0.45, scratchVel.length());
+        const ft = Math.min(0.58, Math.max(0.24, dist / 3.4));
+        scratchVel.x /= ft;
+        scratchVel.z /= ft;
+        scratchVel.y = (hitPt.y - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
+        snowballSim.throwSnowball(
+          scratchPos.x,
+          scratchPos.y,
+          scratchPos.z,
+          scratchVel.x,
+          scratchVel.y,
+          scratchVel.z,
+        );
+        audio.playSnowFling();
+        updateHintForState();
+        return;
+      }
+      if (surfaceHits.length > 0) {
+        const pt = surfaceHits[0].point;
+        scratchVel.subVectors(pt, scratchPos);
+        const dist = Math.max(0.45, Math.hypot(scratchVel.x, scratchVel.z));
+        const ft = Math.min(0.82, Math.max(0.36, dist / 2.6));
+        scratchVel.x /= ft;
+        scratchVel.z /= ft;
+        scratchVel.y = (pt.y + 0.06 - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
+        snowballSim.throwSnowball(
+          scratchPos.x,
+          scratchPos.y,
+          scratchPos.z,
+          scratchVel.x,
+          scratchVel.y,
+          scratchVel.z,
+        );
+        audio.playSnowFling();
         updateHintForState();
       }
       return;
@@ -3523,6 +3692,7 @@ async function bootstrap(): Promise<void> {
     // 3. Pokémon-GO-style Upward Flick Throws for Ball, Fish, Amber, Melon & Treats!
     if (
       (tool === 'ball' ||
+        tool === 'snowball' ||
         tool === 'fish' ||
         tool === 'amber' ||
         tool === 'melon' ||
@@ -3545,6 +3715,17 @@ async function bootstrap(): Promise<void> {
       if (tool === 'ball') {
         toys.throwBall(scratchPos, scratchVel);
         audio.playChirp(0.8);
+      } else if (tool === 'snowball') {
+        snowballSim.throwSnowball(
+          scratchPos.x,
+          scratchPos.y,
+          scratchPos.z,
+          scratchVel.x,
+          scratchVel.y,
+          scratchVel.z,
+        );
+        particles.burstSnowFlurry(scratchPos, 8, false);
+        audio.playSnowFling();
       } else if (tool === 'amber') {
         toys.throwTreasure(scratchPos, scratchVel);
         particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 12);
@@ -3647,6 +3828,55 @@ async function bootstrap(): Promise<void> {
     if (tool === 'ball') {
       const pt = resolveTabletFloorPoint(surfaceHits, scratchCarryPos, 4.2);
       launchTabletBallToward(pt);
+      updateTabletHint();
+      return;
+    }
+
+    if (tool === 'snowball' && winterSeasonActive) {
+      getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+      scratchPos
+        .copy(scratchCamPos)
+        .addScaledVector(scratchCamFwd, 0.25)
+        .addScaledVector(scratchCamUp, -0.12);
+      const dinoTargets = activeSlots.map((s) => s.actor.hitTarget);
+      const dinoHits = raycaster.intersectObjects(dinoTargets, false);
+      if (dinoHits.length > 0) {
+        const hitPt = dinoHits[0].point;
+        scratchVel.subVectors(hitPt, scratchPos);
+        const snowDist = Math.max(0.45, scratchVel.length());
+        const ft = Math.min(0.58, Math.max(0.24, snowDist / 3.4));
+        scratchVel.x /= ft;
+        scratchVel.z /= ft;
+        scratchVel.y = (hitPt.y - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
+        snowballSim.throwSnowball(
+          scratchPos.x,
+          scratchPos.y,
+          scratchPos.z,
+          scratchVel.x,
+          scratchVel.y,
+          scratchVel.z,
+        );
+        audio.playSnowFling();
+        updateTabletHint();
+        return;
+      }
+      const pt = resolveTabletFloorPoint(surfaceHits, scratchCarryPos, 4.2);
+      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
+      scratchVel.subVectors(pt, scratchPos);
+      const snowFloorDist = Math.max(0.45, Math.hypot(scratchVel.x, scratchVel.z));
+      const ft = Math.min(0.82, Math.max(0.36, snowFloorDist / 2.6));
+      scratchVel.x /= ft;
+      scratchVel.z /= ft;
+      scratchVel.y = (pt.y + 0.06 - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
+      snowballSim.throwSnowball(
+        scratchPos.x,
+        scratchPos.y,
+        scratchPos.z,
+        scratchVel.x,
+        scratchVel.y,
+        scratchVel.z,
+      );
+      audio.playSnowFling();
       updateTabletHint();
       return;
     }
@@ -3857,10 +4087,20 @@ async function bootstrap(): Promise<void> {
         void switchSpecies(nextId);
       }
     } else if (slot === 'wearable') {
-      const equippedId = cycleUnlockedWearable(brain.profile);
-      dinoActor.applyWearables(brain.profile.equippedHat, brain.profile.equippedNeck);
+      const equippedId = cycleUnlockedWearable(brain.profile, winterSeasonActive);
+      dinoActor.applyWearables(
+        getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
+        brain.profile.equippedNeck,
+      );
       dinoActor.getHeadWorldPosition(scratchPos);
-      particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 16);
+      particles.burstSparkles(
+        scratchPos,
+        equippedId === 'santa_hat' ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
+        16,
+      );
+      if (equippedId === 'santa_hat') {
+        audio.playSleighBellJingle(false);
+      }
       audio.playChirp(0.9);
       if (equippedId) {
         brain.notifyWearableEquipped();
@@ -3898,6 +4138,14 @@ async function bootstrap(): Promise<void> {
       heldItem = { kind: 'ball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
       toys.holdBall(handPos);
       particles.burstSparkles(handPos, [0x62d9cb, 0xffe37d], 8);
+    } else if (slot === 'snowball' && winterSeasonActive) {
+      toys.setFireflyActive(false);
+      heldItem = { kind: 'snowball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+      snowballSim.holdSnowball(handPos.x, handPos.y, handPos.z);
+      particles.burstSnowFlurry(handPos, 8, false);
+      audio.playSnowCrunchRoll();
+    } else if (slot === 'snowball') {
+      return;
     } else {
       toys.setFireflyActive(false);
       heldItem = { kind: slot, side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
@@ -4020,6 +4268,16 @@ async function bootstrap(): Promise<void> {
           if (heldItem.kind === 'ball') {
             toys.getBallPosition(scratchCarryPos);
             toys.throwBall(scratchCarryPos, scratchVel);
+          } else if (heldItem.kind === 'snowball') {
+            snowballSim.throwSnowball(
+              scratchCarryPos.x,
+              scratchCarryPos.y,
+              scratchCarryPos.z,
+              scratchVel.x,
+              scratchVel.y,
+              scratchVel.z,
+              { reuseHeld: true },
+            );
           } else if (heldItem.kind === 'amber') {
             toys.getTreasurePosition(scratchCarryPos);
             toys.throwTreasure(scratchCarryPos, scratchVel);
@@ -4047,6 +4305,8 @@ async function bootstrap(): Promise<void> {
       if (heldItem.mode === 'carry') {
         if (heldItem.kind === 'ball') {
           toys.holdBall(scratchCarryPos, dt);
+        } else if (heldItem.kind === 'snowball') {
+          snowballSim.holdSnowball(scratchCarryPos.x, scratchCarryPos.y, scratchCarryPos.z);
         } else if (heldItem.kind === 'amber') {
           toys.holdTreasure(scratchCarryPos, dt);
         } else if (heldItem.kind === 'melon') {
@@ -4063,15 +4323,29 @@ async function bootstrap(): Promise<void> {
           return;
         }
 
-        // Brisk throwing flick while carrying the ball, fish, or amber gem launches it directly!
+        // Brisk throwing flick while carrying the ball, snowball, fish, or amber gem launches it directly!
         if (
-          (heldItem.kind === 'ball' || heldItem.kind === 'fish' || heldItem.kind === 'amber') &&
+          (heldItem.kind === 'ball' ||
+            heldItem.kind === 'snowball' ||
+            heldItem.kind === 'fish' ||
+            heldItem.kind === 'amber') &&
           heldItem.heldElapsed > 0.35 &&
           activeHand.speed > (heldItem.kind === 'ball' ? 1.55 : 1.35)
         ) {
           scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
           if (heldItem.kind === 'ball') {
             toys.throwBall(scratchCarryPos, scratchVel);
+          } else if (heldItem.kind === 'snowball') {
+            snowballSim.throwSnowball(
+              scratchCarryPos.x,
+              scratchCarryPos.y,
+              scratchCarryPos.z,
+              scratchVel.x,
+              scratchVel.y,
+              scratchVel.z,
+              { reuseHeld: true },
+            );
+            audio.playSnowFling();
           } else if (heldItem.kind === 'amber') {
             toys.throwTreasure(scratchCarryPos, scratchVel);
           } else {
@@ -4088,6 +4362,8 @@ async function bootstrap(): Promise<void> {
       if (activeHand.pinching) {
         if (heldItem.kind === 'ball') {
           toys.holdBall(scratchCarryPos, dt);
+        } else if (heldItem.kind === 'snowball') {
+          snowballSim.holdSnowball(scratchCarryPos.x, scratchCarryPos.y, scratchCarryPos.z);
         } else if (heldItem.kind === 'amber') {
           toys.holdTreasure(scratchCarryPos, dt);
         } else if (heldItem.kind === 'melon') {
@@ -4114,6 +4390,22 @@ async function bootstrap(): Promise<void> {
         }
         toys.throwBall(scratchCarryPos, scratchVel);
         xrInput.pulseHaptics(heldItem.side, 0.5, 65);
+      } else if (heldItem.kind === 'snowball') {
+        if (scratchVel.length() < 0.35) {
+          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.55);
+          scratchVel.y = Math.max(scratchVel.y, 0.72);
+        }
+        snowballSim.throwSnowball(
+          scratchCarryPos.x,
+          scratchCarryPos.y,
+          scratchCarryPos.z,
+          scratchVel.x,
+          scratchVel.y,
+          scratchVel.z,
+          { reuseHeld: true },
+        );
+        audio.playSnowFling();
+        xrInput.pulseHaptics(heldItem.side, 0.45, 55);
       } else if (heldItem.kind === 'amber') {
         if (scratchVel.length() < 0.35) {
           scratchVel.copy(activeHand.rayDir).multiplyScalar(1.35);
@@ -4505,6 +4797,9 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'happy_hop') {
           scratchPos.set(sBrain.x, sBrain.y + 0.32, sBrain.z);
           particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 12);
+          if (winterSeasonActive && sBrain.profile.equippedHat === 'santa_hat') {
+            audio.playSleighBellJingle(true);
+          }
         } else if (ev.type === 'footstep') {
           if (isLead) audio.playFootstep();
         } else if (ev.type === 'wing_flap') {
@@ -4653,6 +4948,113 @@ async function bootstrap(): Promise<void> {
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstGoldenHearts(scratchPos, 6);
           particles.burstSparkles(scratchPos, [0xffd84d, 0xd86e46, 0x62d9cb, 0xffffff], 18);
+        } else if (ev.type === 'snow_brain_freeze') {
+          snowballSim.popSnowball(ev.snowballId, { big: false, floorY: roomWorld.playArea.floorY });
+          audio.playChomp(true);
+          audio.playBrainFreezeShiver();
+          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
+          particles.burstSnowFlurry(scratchPos, 14, false);
+          showBondToast('🥶 BRAIN FREEZE!!', 1900);
+          persistActiveRoster();
+        } else if (ev.type === 'snow_frost_sneeze') {
+          audio.playSneezeBlast();
+          audio.playSnowPoof(false);
+          sActor.getMouthWorldPosition(scratchPos);
+          sActor.getForwardDirection(scratchDir);
+          particles.burstFrostSneeze(scratchPos, scratchDir);
+          if (ev.flingBack) {
+            // T-Rex sneezes a playful snowball right back toward the player!
+            scratchVel.set(playerHeadWorld.x - scratchPos.x, 0, playerHeadWorld.z - scratchPos.z);
+            const dist = Math.max(0.6, Math.hypot(scratchVel.x, scratchVel.z));
+            const ft = Math.min(0.75, Math.max(0.38, dist / 2.6));
+            scratchVel.x /= ft;
+            scratchVel.z /= ft;
+            scratchVel.y = (playerHeadWorld.y - 0.1 - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
+            snowballSim.throwSnowball(
+              scratchPos.x,
+              scratchPos.y,
+              scratchPos.z,
+              scratchVel.x,
+              scratchVel.y,
+              scratchVel.z,
+              { owner: 'dino', sourceSpecies: slot.speciesId, canBuildSnowman: false },
+            );
+            audio.playSnowFling();
+          }
+          persistActiveRoster();
+        } else if (ev.type === 'snow_kick') {
+          snowballSim.kickSnowballToward(ev.snowballId, ev.targetX, ev.targetY, ev.targetZ, slot.speciesId);
+          audio.playSnowFling();
+          audio.playChirp(0.95);
+          scratchPos.set(ev.x, ev.y + 0.06, ev.z);
+          particles.burstSnowFlurry(scratchPos, 12, false);
+          showBondToast('❄️ Snowball Fight! Incoming!!', 1800);
+          persistActiveRoster();
+        } else if (ev.type === 'snow_trike_push') {
+          snowballSim.pushSnowballGrowing(ev.snowballId, ev.dirX, ev.dirZ, 1.72);
+          audio.playSparBoop();
+          audio.playSnowCrunchRoll();
+          scratchPos.set(ev.x, ev.y + 0.06, ev.z);
+          particles.burstSnowFlurry(scratchPos, 14, false);
+          showBondToast('🦕 Giant Growing Snowball Roll!!', 2000);
+          persistActiveRoster();
+        } else if (ev.type === 'snow_horn_fling') {
+          sActor.getHeadWorldPosition(scratchPos);
+          scratchVel.set(ev.targetX - scratchPos.x, 0, ev.targetZ - scratchPos.z);
+          const dist = Math.max(0.6, Math.hypot(scratchVel.x, scratchVel.z));
+          const ft = Math.min(0.75, Math.max(0.38, dist / 2.8));
+          scratchVel.x /= ft;
+          scratchVel.z /= ft;
+          scratchVel.y = (ev.targetY - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
+          snowballSim.throwSnowball(
+            scratchPos.x,
+            scratchPos.y + 0.08,
+            scratchPos.z,
+            scratchVel.x,
+            scratchVel.y,
+            scratchVel.z,
+            { owner: 'dino', sourceSpecies: slot.speciesId, canBuildSnowman: false },
+          );
+          audio.playSnowFling();
+          audio.playChirp(0.92);
+          particles.burstSnowFlurry(scratchPos, 14, false);
+          showBondToast('🦕 Horn-Kebab FLING!! ❄️', 1900);
+          persistActiveRoster();
+        } else if (ev.type === 'snow_bomber_grab') {
+          snowballSim.attachToTalons(ev.snowballId, slot.speciesId);
+          audio.playSnowCrunchRoll();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSnowFlurry(scratchPos, 10, false);
+          showBondToast('🦅 Snowball Bomber taking off!! ❄️', 2000);
+        } else if (ev.type === 'snow_bomber_drop') {
+          snowballSim.dropFromTalons(slot.speciesId, ev.vx, ev.vz);
+          audio.playSnowFling();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSnowFlurry(scratchPos, 12, false);
+          persistActiveRoster();
+        } else if (ev.type === 'snow_air_shred') {
+          snowballSim.popSnowball(ev.snowballId, {
+            big: true,
+            fromShred: true,
+            floorY: roomWorld.playArea.floorY,
+          });
+          audio.playSnowPoof(true);
+          audio.playSleighBellJingle(true);
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSnowCurtain(scratchPos);
+          showBondToast('🦅 Mid-Air Snow Shred!! ✨❄️', 2100);
+          persistActiveRoster();
+        } else if (ev.type === 'snowman_smash_impact') {
+          snowballSim.smashSnowman(slot.speciesId);
+          audio.playSnowmanSmash();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSnowmanExplosion(scratchPos);
+          showBondToast('☃️💥 SNOWMAN SMASH!!', 2400);
+          persistActiveRoster();
+        } else if (ev.type === 'snow_buddy_shake') {
+          audio.playGiggle();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSnowFlurry(scratchPos, 12, false);
           showBondToast('🛡️ T-Rex & Trike Play-Spar Boop!!', 2000);
           persistActiveRoster();
         } else if (ev.type === 'buddy_highfive_connect') {
@@ -4695,7 +5097,12 @@ async function bootstrap(): Promise<void> {
           if (isPlaydateActive()) {
             playdateDirector.notifyTreatEaten(activeMembers, slot.speciesId, toys.getActiveTreatCount() > 0);
           }
-          if (heldItem && heldItem.kind !== 'ball' && heldItem.kind !== 'bubbles') {
+          if (
+            heldItem &&
+            heldItem.kind !== 'ball' &&
+            heldItem.kind !== 'bubbles' &&
+            heldItem.kind !== 'snowball'
+          ) {
             xrInput.pulseHaptics(heldItem.side, 0.42, 55);
             heldItem = null;
           }
@@ -4839,7 +5246,12 @@ async function bootstrap(): Promise<void> {
           }
         } else if (ev.type === 'tummy_full_decline') {
           toys.consumeTreat(ev.treatId);
-          if (heldItem && heldItem.kind !== 'ball' && heldItem.kind !== 'bubbles') {
+          if (
+            heldItem &&
+            heldItem.kind !== 'ball' &&
+            heldItem.kind !== 'bubbles' &&
+            heldItem.kind !== 'snowball'
+          ) {
             xrInput.pulseHaptics(heldItem.side, 0.2, 35);
             heldItem = null;
           }
@@ -5418,6 +5830,21 @@ async function bootstrap(): Promise<void> {
           ? bubbleSim.findTargetForSpecies(slot.speciesId, sb.x, sb.y, sb.z, roomWorld.playArea.floorY)
           : null;
       sb.setBubbleStimulus(bubbleTarget);
+      if (winterSeasonActive) {
+        const snowStim = snowballSim.getBestSnowballForSpecies(slot.speciesId, sb.x, sb.z);
+        const snowmanStim = snowballSim.getSnowmanStimulus();
+        // In Playdate Mode, Ptero loves dive-bombing a ground buddy with snow showers!
+        let bomberTarget: { x: number; z: number } | null = null;
+        if (isPtero && isPlaydateActive()) {
+          const groundBuddy = activeSlots.find(
+            (s) => s.speciesId !== 'ptero_mini' && s.brain.isHatchedAndReady(),
+          );
+          if (groundBuddy) {
+            bomberTarget = { x: groundBuddy.brain.x, z: groundBuddy.brain.z };
+          }
+        }
+        sb.setSnowStimuli(snowStim, snowmanStim, bomberTarget);
+      }
       sb.setPlaydateActiveHint(isPlaydateActive());
 
       sb.update(dt, roomWorld.playArea, playerPos2);
@@ -5452,6 +5879,82 @@ async function bootstrap(): Promise<void> {
     ballCarrierActor.getMouthWorldPosition(scratchMouth);
     pteroTalonActor.getTalonWorldPosition(scratchTalon);
     toys.update(dt, roomWorld.playArea, scratchMouth, scratchTalon);
+
+    if (winterSeasonActive && (snowballSim.hasActiveSnow() || heldItem?.kind === 'snowball')) {
+      snowballSim.syncTalonCarried('ptero_mini', scratchTalon.x, scratchTalon.y, scratchTalon.z);
+      snowActiveColliders.length = 0;
+      for (let i = 0; i < activeSlots.length && i < snowDinoCollidersPool.length; i++) {
+        const s = activeSlots[i];
+        const c = snowDinoCollidersPool[i];
+        c.speciesId = s.speciesId;
+        c.x = s.brain.x;
+        c.y = s.brain.y;
+        c.z = s.brain.z;
+        c.scale = getPetScale(s.brain.profile);
+        c.isFlying = s.brain.isFlyingState();
+        c.hatched = s.brain.isHatchedAndReady();
+        snowActiveColliders.push(c);
+      }
+      const snowEvs: readonly SnowballEvent[] = snowballSim.step(
+        dt,
+        roomWorld.playArea,
+        snowActiveColliders,
+        playerHeadWorld,
+      );
+      for (let ei = 0; ei < snowEvs.length; ei++) {
+        const sev = snowEvs[ei];
+        if (sev.type === 'poof') {
+          scratchPos.set(sev.x, sev.y, sev.z);
+          if (sev.fromShred) {
+            particles.burstSnowCurtain(scratchPos);
+          } else {
+            particles.burstSnowFlurry(scratchPos, sev.big ? 22 : 14, sev.big);
+          }
+          audio.playSnowPoof(sev.big);
+        } else if (sev.type === 'player_splash') {
+          audio.playSnowPoof(false);
+          audio.playSleighBellJingle(true);
+          triggerFrostEdgeSplash();
+          showBondToast(sev.fromBomber ? '❄️🦅 Snowball Bomber got you!!' : '❄️ Snowball SPLASH!!', 1800);
+        } else if (sev.type === 'dino_direct_hit') {
+          const hitSlot = getActiveSlotBySpecies(sev.speciesId);
+          if (hitSlot) {
+            hitSlot.brain.onSnowballDirectHit(sev.snowballId, sev.highAirborne);
+          }
+        } else if (sev.type === 'giant_pop') {
+          scratchPos.set(sev.x, sev.y, sev.z);
+          particles.burstSnowFlurry(scratchPos, 30, true);
+          audio.playSnowPoof(true);
+          audio.playSleighBellJingle(true);
+          showBondToast('❄️💥 GIANT SNOWBALL POP!!', 2100);
+        } else if (sev.type === 'snowman_stack') {
+          audio.playSnowmanBuildChime(sev.stage);
+          scratchPos.set(sev.x, sev.y + 0.16, sev.z);
+          particles.burstSnowFlurry(scratchPos, sev.stage >= 3 ? 24 : 12, sev.stage >= 3);
+          showBondToast(
+            sev.stage === 1
+              ? '☃️ Snowman Base (1/3) — toss another snowball here!'
+              : sev.stage === 2
+                ? '☃️ Almost there (2/3) — 1 more snowball!'
+                : '☃️ Mini Snowman Built!! Watch out — DINO SMASH incoming!!',
+            2400,
+          );
+        } else if (sev.type === 'roll_trail') {
+          scratchPos.set(sev.x, sev.y, sev.z);
+          particles.burstSnowFlurry(scratchPos, 4, false);
+          audio.playSnowCrunchRoll();
+        } else if (sev.type === 'buddy_splash') {
+          const bSlot = getActiveSlotBySpecies(sev.speciesId);
+          if (bSlot) {
+            bSlot.brain.onSnowBuddySplash();
+          }
+        }
+      }
+      snowballRenderer.sync(snowballSim, dt);
+    } else {
+      snowballRenderer.sync(snowballSim, dt);
+    }
+
     quickRing.update(dt);
     particles.update(dt);
 

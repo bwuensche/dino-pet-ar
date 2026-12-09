@@ -23,6 +23,7 @@ import {
   type ProfileAvatarId,
 } from '../core/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import { isWearableSeasonallyAvailable } from '../core/seasons.ts';
 import { summarizeSavedRoom, type SavedRoomScan } from '../core/roomScanStore.ts';
 import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
@@ -40,7 +41,8 @@ export type DesktopTool =
   | 'melon'
   | 'ball'
   | 'firefly'
-  | 'bubbles';
+  | 'bubbles'
+  | 'snowball';
 
 export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;
@@ -97,6 +99,7 @@ const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
   { id: 'ball', key: '5', label: 'Fetch Ball' },
   { id: 'firefly', key: '6', label: 'Firefly' },
   { id: 'bubbles', key: 'U', label: '🫧 Bubbles' },
+  { id: 'snowball', key: 'O', label: '❄️ Snowball' },
   { id: 'fish', key: '7', label: 'Toss Fish' },
   { id: 'amber', key: '8', label: 'Amber Gem' },
   { id: 'fern', key: '9', label: 'Leafy Fern' },
@@ -211,6 +214,7 @@ export class EntryOverlay {
   private readonly wearableButtons = new Map<WearableId, HTMLButtonElement>();
   private activeTool: DesktopTool = 'hand';
   private activeSpeciesId: SpeciesId = 'rex_baby';
+  private winterSeasonActive = false;
   private isSwitchingSpecies = false;
   private latestRoster: PetRosterSave | null = null;
   private lastCapabilities: XrCapabilityReport | null = null;
@@ -1458,14 +1462,33 @@ export class EntryOverlay {
     if (fernBtn) fernBtn.classList.toggle('hidden', !isTrike);
     const melonBtn = this.toolButtons.get('melon');
     if (melonBtn) melonBtn.classList.toggle('hidden', !isTrike);
+    const snowBtn = this.toolButtons.get('snowball');
+    if (snowBtn) snowBtn.classList.toggle('hidden', !this.winterSeasonActive);
     if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
       this.setActiveTool('hand');
     }
     if (!isTrike && (this.activeTool === 'fern' || this.activeTool === 'melon')) {
       this.setActiveTool('hand');
     }
+    if (!this.winterSeasonActive && this.activeTool === 'snowball') {
+      this.setActiveTool('hand');
+    }
 
     this.refreshMenuShowcaseCopy();
+  }
+
+  public setWinterMode(active: boolean): void {
+    this.winterSeasonActive = active;
+    const snowBtn = this.toolButtons.get('snowball');
+    if (snowBtn) snowBtn.classList.toggle('hidden', !active);
+    if (!active && this.activeTool === 'snowball') {
+      this.setActiveTool('hand');
+    }
+    for (const meta of WEARABLE_CATALOG) {
+      const btn = this.wearableButtons.get(meta.id);
+      if (!btn) continue;
+      btn.classList.toggle('hidden', !isWearableSeasonallyAvailable(meta.id, active));
+    }
   }
 
   public setHandPerchOffered(side: HandPerchSide, offered: boolean): void {
@@ -1505,6 +1528,8 @@ export class EntryOverlay {
         firefly: 'Move your mouse across the floor to guide the glowing Firefly — watch your dino chase it!',
         bubbles:
           'Click or drag anywhere to blow floating rainbow Soap Bubbles! Click bubbles to pop them or watch your dinos jump & swoop!',
+        snowball:
+          'Click a dino for a playful snow boop (snout puff / horn kebab / mid-air shred!), click the floor to roll snowballs, or toss 3 in one spot to build & SMASH a Mini Snowman!',
       };
       tip.textContent = tips[tool];
     }
@@ -1718,6 +1743,9 @@ export class EntryOverlay {
     for (const meta of WEARABLE_CATALOG) {
       const btn = this.wearableButtons.get(meta.id);
       if (!btn) continue;
+      const available = isWearableSeasonallyAvailable(meta.id, this.winterSeasonActive);
+      btn.classList.toggle('hidden', !available);
+      if (!available) continue;
       const unlocked = profile.unlockedWearables.includes(meta.id);
       const equipped = profile.equippedHat === meta.id || profile.equippedNeck === meta.id;
       btn.disabled = !unlocked;

@@ -10,6 +10,7 @@ Named runtime nodes inside wearables.glb (meter scale, centered cleanly for sock
 - wearable_explorer_hat  : Classic tan safari explorer hat with leather band (attaches to socket_hat)
 - wearable_bow_tie       : Dapper crimson & gold bow tie (attaches to socket_neck)
 - wearable_golden_crown  : Tiny gleaming golden crown with teal/ruby gems (attaches to socket_hat)
+- wearable_santa_hat     : Festive plush red Santa hat with white fur brim & droopy pom-pom (attaches to socket_hat)
 """
 
 import math
@@ -203,12 +204,86 @@ def build_golden_crown():
     return join_parts(parts, "wearable_golden_crown")
 
 
+def build_santa_hat():
+    """Festive plush crimson Santa hat with fluffy white faux-fur brim & bouncy pom-pom (origin = socket_hat)."""
+    mat_red = make_material("mat_santa_red", "#D92332", roughness=0.68, emission_hex="#8A121C", emission_strength=0.10)
+    mat_fur = make_material("mat_santa_fur", "#F8FBFF", roughness=0.88, emission_hex="#DCEEFF", emission_strength=0.08)
+
+    parts = []
+    # Fluffy snow-white faux-fur brim encircling the base of the hat
+    brim_n = 16
+    brim_r = 0.044
+    for i in range(brim_n):
+        a = (i / brim_n) * math.pi * 2
+        wobble = 0.0022 if i % 2 == 0 else -0.0016
+        parts.append(
+            make_ellipsoid(
+                f"sh_fur_{i}",
+                (math.cos(a) * brim_r, math.sin(a) * brim_r, 0.011 + wobble),
+                (0.014, 0.014, 0.013),
+                seg=10,
+                rings=8,
+                mat=mat_fur,
+            )
+        )
+
+    # Soft curved crimson velvet cone leaning playfully backward (+Y) and slightly right (+X)
+    # (Blender forward is -Y, so +Y droops cozy over the back/side of the head!)
+    cone_segs = [
+        ((0.000, 0.000, 0.025), (0.042, 0.043, 0.022), (0.05, 0.02, 0.0)),
+        ((0.004, 0.007, 0.046), (0.036, 0.036, 0.022), (0.22, 0.12, 0.0)),
+        ((0.012, 0.018, 0.066), (0.028, 0.028, 0.020), (0.48, 0.24, 0.0)),
+        ((0.024, 0.033, 0.080), (0.020, 0.020, 0.018), (0.88, 0.36, 0.0)),
+        ((0.038, 0.050, 0.082), (0.013, 0.013, 0.016), (1.35, 0.45, 0.0)),
+        ((0.049, 0.062, 0.072), (0.009, 0.009, 0.012), (1.85, 0.52, 0.0)),
+    ]
+    for idx, (pos, rad, rot) in enumerate(cone_segs):
+        parts.append(
+            make_ellipsoid(
+                f"sh_cone_{idx}",
+                pos,
+                rad,
+                rot=rot,
+                seg=16,
+                rings=10,
+                mat=mat_red,
+            )
+        )
+
+    # Plump fluffy white pom-pom at the drooped tip
+    parts.append(
+        make_ellipsoid(
+            "sh_pompom",
+            (0.057, 0.072, 0.060),
+            (0.017, 0.017, 0.017),
+            seg=14,
+            rings=10,
+            mat=mat_fur,
+        )
+    )
+    # Extra micro-tufts around the pom-pom for cozy plush silhouette
+    for i in range(5):
+        a = (i / 5.0) * math.pi * 2
+        parts.append(
+            make_ellipsoid(
+                f"sh_pom_tuft_{i}",
+                (0.057 + math.cos(a) * 0.008, 0.072 + math.sin(a) * 0.008, 0.060 + (0.005 if i % 2 == 0 else -0.005)),
+                (0.010, 0.010, 0.010),
+                seg=8,
+                rings=6,
+                mat=mat_fur,
+            )
+        )
+    return join_parts(parts, "wearable_santa_hat")
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_cozy_scarf()
     build_explorer_hat()
     build_bow_tie()
     build_golden_crown()
+    build_santa_hat()
 
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(

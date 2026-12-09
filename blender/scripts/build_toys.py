@@ -11,6 +11,7 @@ Named runtime nodes inside toys.glb (each centered cleanly at origin, meter scal
 - toy_pepper   : Fiery red-orange spicy volcano pepper with curly green stem (~8 cm)
 - toy_ball     : Soft Lagoon-Teal & Golden-Stripe glowing fetch ball (radius 0.046 m)
 - toy_firefly  : Magical warm-gold prehistoric firefly orb with cute translucent wings (~5 cm)
+- toy_snowball : Hand-packed winter snowball with frosty ice-crystal flecks (radius 0.044 m)
 """
 
 import math
@@ -325,6 +326,73 @@ def build_melon():
     return join_parts(parts, "toy_melon")
 
 
+def build_snowball():
+    """Hand-packed winter snowball (radius 0.044 m) with subtle organic snow bumps & crystalline glints."""
+    mat_snow = make_material(
+        "mat_snowball_core",
+        "#F2F9FF",
+        roughness=0.68,
+        emission_hex="#C6E7FF",
+        emission_strength=0.22,
+    )
+    mat_frost = make_material(
+        "mat_snowball_frost",
+        "#D8F1FF",
+        roughness=0.32,
+        emission_hex="#9CE0FF",
+        emission_strength=0.45,
+    )
+    mat_glint = make_material(
+        "mat_snowball_glint",
+        "#FFFFFF",
+        roughness=0.14,
+        metallic=0.15,
+        emission_hex="#E0F7FF",
+        emission_strength=0.85,
+    )
+
+    # Organic hand-packed snow core with gentle uneven lumpiness
+    mesh = bpy.data.meshes.new("sb_core")
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=14, radius=0.044)
+    for v in bm.verts:
+        nx, ny, nz = v.co.normalized()
+        bump = 1.0 + 0.055 * math.sin(nx * 5.2 + ny * 3.7) * math.cos(nz * 4.8)
+        v.co *= bump
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(mesh)
+    bm.free()
+    core = bpy.data.objects.new("sb_core", mesh)
+    bpy.context.collection.objects.link(core)
+    core.data.materials.append(mat_snow)
+
+    parts = [core]
+    # Soft packed snow clumps & sparkling frost crystal highlights so rolling spin reads clearly!
+    clumps = [
+        ((0.022, 0.018, 0.020), (0.016, 0.015, 0.014), mat_snow),
+        ((-0.021, -0.016, 0.022), (0.015, 0.016, 0.014), mat_frost),
+        ((0.018, -0.024, -0.016), (0.015, 0.014, 0.015), mat_frost),
+        ((-0.019, 0.022, -0.018), (0.016, 0.014, 0.014), mat_snow),
+    ]
+    for i, (pos, rad, mat) in enumerate(clumps):
+        parts.append(make_ellipsoid(f"sb_clump_{i}", pos, rad, seg=10, rings=8, mat=mat))
+
+    # Tiny bright ice-crystal sparkles embedded on surface
+    glints = [
+        (0.036, 0.014, 0.018),
+        (-0.032, 0.024, 0.012),
+        (0.012, -0.038, 0.014),
+        (-0.016, -0.020, -0.034),
+        (0.020, 0.026, -0.026),
+        (0.000, 0.008, 0.042),
+    ]
+    for i, pos in enumerate(glints):
+        parts.append(make_ellipsoid(f"sb_glint_{i}", pos, (0.0055, 0.0055, 0.0055), seg=6, rings=5, mat=mat_glint))
+
+    return join_parts(parts, "toy_snowball")
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_berry()
@@ -336,6 +404,7 @@ def main():
     build_amber()
     build_fern()
     build_melon()
+    build_snowball()
 
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(
