@@ -86,6 +86,7 @@ export interface OverlayCallbacks {
   onShowMenu: () => void;
   onOpenStampCard: () => void;
   onTriggerNativeInstall: () => Promise<NativeInstallOutcome>;
+  onApplyPwaUpdate: () => void;
 }
 
 const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
@@ -139,6 +140,10 @@ export class EntryOverlay {
   private readonly nickSaveBtn: HTMLButtonElement;
   private readonly nickClearBtn: HTMLButtonElement;
   private readonly installAppBtn: HTMLButtonElement;
+  private readonly pwaUpdateBanner: HTMLDivElement;
+  private readonly pwaUpdateRefreshBtn: HTMLButtonElement;
+  private readonly pwaUpdateDismissBtn: HTMLButtonElement;
+  private pwaUpdateDismissed = false;
   private readonly pwaModal: HTMLDivElement;
   private readonly pwaBadge: HTMLSpanElement;
   private readonly pwaTitle: HTMLElement;
@@ -326,6 +331,13 @@ export class EntryOverlay {
         </div>
 
         <div class="deck-footer">
+          <div class="pwa-update-banner hidden" id="pwa-update-banner" role="status" aria-live="polite">
+            <span class="pwa-update-text">✨ New update ready!</span>
+            <div class="pwa-update-actions">
+              <button type="button" class="pwa-update-btn" id="btn-pwa-update-refresh">🔄 Refresh</button>
+              <button type="button" class="pwa-update-dismiss" id="btn-pwa-update-dismiss" aria-label="Dismiss update notice" title="Later">✕</button>
+            </div>
+          </div>
           <p class="status-line" id="xr-status-line"></p>
           <div class="deck-utils">
             <button class="util-btn util-install" id="btn-install-app" type="button">📲 Save as App</button>
@@ -478,6 +490,9 @@ export class EntryOverlay {
     this.nickSaveBtn = this.backdrop.querySelector('#btn-nick-save') as HTMLButtonElement;
     this.nickClearBtn = this.backdrop.querySelector('#btn-nick-clear') as HTMLButtonElement;
     this.installAppBtn = this.backdrop.querySelector('#btn-install-app') as HTMLButtonElement;
+    this.pwaUpdateBanner = this.backdrop.querySelector('#pwa-update-banner') as HTMLDivElement;
+    this.pwaUpdateRefreshBtn = this.backdrop.querySelector('#btn-pwa-update-refresh') as HTMLButtonElement;
+    this.pwaUpdateDismissBtn = this.backdrop.querySelector('#btn-pwa-update-dismiss') as HTMLButtonElement;
     this.pwaModal = this.backdrop.querySelector('#pwa-install-modal') as HTMLDivElement;
     this.pwaBadge = this.backdrop.querySelector('#pwa-modal-badge') as HTMLSpanElement;
     this.pwaTitle = this.backdrop.querySelector('#pwa-modal-title') as HTMLElement;
@@ -907,6 +922,15 @@ export class EntryOverlay {
       void runNativeInstall();
     });
 
+    this.pwaUpdateRefreshBtn.addEventListener('click', () => {
+      callbacks.onApplyPwaUpdate();
+    });
+
+    this.pwaUpdateDismissBtn.addEventListener('click', () => {
+      this.pwaUpdateDismissed = true;
+      this.pwaUpdateBanner.classList.add('hidden');
+    });
+
     this.rightPerchBtn.addEventListener('click', () => {
       const offered = callbacks.onToggleHandPerch('right');
       this.setHandPerchOffered('right', offered);
@@ -1162,6 +1186,12 @@ export class EntryOverlay {
     this.pwaNativeBtn.classList.toggle('hidden', !state.hasNativePrompt);
     this.pwaNativeBtn.textContent =
       state.platform === 'meta_quest' ? '📲 Install to Quest' : '📲 Install Now';
+
+    const showUpdateBanner = state.updateAvailable && !this.pwaUpdateDismissed;
+    this.pwaUpdateBanner.classList.toggle('hidden', !showUpdateBanner);
+    this.pwaUpdateRefreshBtn.disabled = state.updateApplying;
+    this.pwaUpdateRefreshBtn.textContent = state.updateApplying ? '⏳ Updating…' : '🔄 Refresh';
+    this.pwaUpdateDismissBtn.classList.toggle('hidden', state.updateApplying);
 
     if (!this.pwaModal.classList.contains('hidden')) {
       this.renderPwaGuideTab(this.activePwaTab);

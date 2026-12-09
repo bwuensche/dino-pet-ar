@@ -2620,8 +2620,89 @@ canvas {
 }
 
 /* =====================================================================
-   PWA "Save as Web App" Guide Modal
+   PWA Auto-Update Banner & "Save as Web App" Guide Modal
    ===================================================================== */
+.pwa-update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(42, 168, 152, 0.16), rgba(246, 198, 76, 0.2));
+  border: 1.5px solid rgba(42, 168, 152, 0.36);
+  box-shadow: 0 4px 14px rgba(17, 62, 68, 0.12);
+}
+
+.pwa-update-banner.hidden {
+  display: none;
+}
+
+.pwa-update-text {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #124448;
+  white-space: nowrap;
+}
+
+.pwa-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.pwa-update-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: linear-gradient(135deg, #2ca397, #1c6a71);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(24, 92, 98, 0.24);
+  transition:
+    transform 0.12s ease,
+    filter 0.12s ease;
+}
+
+.pwa-update-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.pwa-update-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.pwa-update-dismiss {
+  border: none;
+  background: rgba(18, 68, 72, 0.1);
+  color: #2c565a;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease;
+}
+
+.pwa-update-dismiss:hover {
+  background: rgba(18, 68, 72, 0.18);
+}
+
+.pwa-update-dismiss.hidden {
+  display: none;
+}
+
 .pwa-modal-card {
   width: min(440px, 100%);
   max-height: min(88dvh, 660px);

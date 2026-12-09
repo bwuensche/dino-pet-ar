@@ -1994,8 +1994,10 @@ async function bootstrap(): Promise<void> {
       syncPlaydateUi();
       overlay.syncRoster(roster);
       overlay.showMenu();
+      pwaController.checkForUpdate();
     },
     onTriggerNativeInstall: () => pwaController.triggerNativeInstall(),
+    onApplyPwaUpdate: () => pwaController.applyUpdate(),
   });
 
   pwaController.subscribe((pwaState) => {

@@ -56,7 +56,7 @@ ar-dino-pet/
 │   └── LEARNINGS.md                 # Verified mistake & gotcha prevention journal (MUST read first!)
 ├── public/
 │   ├── manifest.webmanifest         # Installable PWA manifest (Android, iOS, Meta Quest Horizon OS, Desktop)
-│   ├── sw.js                        # Subpath-safe offline-caching Service Worker
+│   ├── sw.js                        # Build-versioned (SHA-256 stamped), subpath-safe offline Service Worker with SKIP_WAITING auto-update
 │   └── assets/
 │       ├── icons/                   # PWA app icon suite (192², 512², 512² maskable, 180² Apple Touch, 32² favicon)
 │       └── models/                  # Exported runtime .glb files (rex_baby, ptero_mini, trike_baby, egg_and_nest, toys, wearables)
@@ -83,7 +83,7 @@ ar-dino-pet/
 │   │   ├── tabletGestures.ts        # Upward flick detection, cozy launch velocities & Screen-Perch pose math
 │   │   ├── cameraArMath.ts          # iPhone/iPad detection, 3DoF DeviceOrientation quaternion & touch-orbit math
 │   │   ├── offscreenIndicator.ts    # Behind-camera-safe 3D→2D bubble clamping, Playdate separation & Quest 3 peripheral math
-│   │   ├── pwaInstall.ts            # Cross-platform PWA installability detector & platform guide builder
+│   │   ├── pwaInstall.ts            # Cross-platform PWA installability detector, update check throttle & platform guide builder
 │   │   └── saveStore.ts             # v3 multi-kid PlayerProfilesSave persistence (lossless v1/v2→v3 + Bonding v3 migration)
 │   ├── sim/                         # Deterministic Spatial Benchmark & Synthetic Room Simulator (pure TS)
 │   │   ├── syntheticRooms.ts        # 5 ground-truth synthetic living rooms (rotated couches, L-sectionals, low coffee tables)

@@ -11,6 +11,13 @@ import { isAppleMobilePlatform } from './cameraArMath.ts';
 export type PwaPlatform = 'meta_quest' | 'android' | 'ios_safari' | 'ios_other' | 'desktop';
 export type PwaGuideTab = 'android' | 'ios' | 'meta_quest' | 'desktop';
 
+/** Placeholder token in public/sw.js stamped with a deterministic content hash during Vite build. */
+export const SW_BUILD_VERSION_PLACEHOLDER = '__AR_DINO_BUILD_VERSION__';
+/** Minimum interval between visibility/online Service Worker update checks (1 minute). */
+export const SW_UPDATE_CHECK_MIN_INTERVAL_MS = 60_000;
+/** Periodic background update check interval while the PWA stays open (30 minutes). */
+export const SW_UPDATE_POLL_INTERVAL_MS = 30 * 60_000;
+
 export interface PwaEnvironmentInput {
   userAgent: string;
   platform?: string;
@@ -21,6 +28,8 @@ export interface PwaEnvironmentInput {
   isSecureContext?: boolean;
   hostname?: string;
   hasNativePrompt?: boolean;
+  updateAvailable?: boolean;
+  updateApplying?: boolean;
 }
 
 export interface PwaInstallStep {
@@ -48,6 +57,8 @@ export interface PwaInstallUiState {
   isIosNonSafari: boolean;
   isSecureContext: boolean;
   isPrivateLanHost: boolean;
+  updateAvailable: boolean;
+  updateApplying: boolean;
 }
 
 export function detectPwaPlatform(input: PwaEnvironmentInput): PwaPlatform {
@@ -92,12 +103,26 @@ export function platformToGuideTab(platform: PwaPlatform): PwaGuideTab {
   return 'desktop';
 }
 
+export function shouldTriggerSwUpdateCheck(
+  nowMs: number,
+  lastCheckedMs: number,
+  isOnline: boolean,
+  minIntervalMs = SW_UPDATE_CHECK_MIN_INTERVAL_MS,
+): boolean {
+  if (!isOnline) return false;
+  if (!Number.isFinite(nowMs) || !Number.isFinite(lastCheckedMs)) return true;
+  if (lastCheckedMs <= 0) return true;
+  return nowMs - lastCheckedMs >= minIntervalMs;
+}
+
 export function computePwaInstallUiState(input: PwaEnvironmentInput): PwaInstallUiState {
   const platform = detectPwaPlatform(input);
   const isInstalled = isRunningAsInstalledApp(input);
   const hasNativePrompt = Boolean(input.hasNativePrompt) && !isInstalled;
   const isSecureContext = input.isSecureContext ?? true;
   const isPrivateLanHost = isPrivateLanHostname(input.hostname);
+  const updateAvailable = Boolean(input.updateAvailable);
+  const updateApplying = Boolean(input.updateApplying) && updateAvailable;
 
   const buttonLabel = hasNativePrompt
     ? platform === 'meta_quest'
@@ -115,6 +140,8 @@ export function computePwaInstallUiState(input: PwaEnvironmentInput): PwaInstall
     isIosNonSafari: platform === 'ios_other',
     isSecureContext,
     isPrivateLanHost,
+    updateAvailable,
+    updateApplying,
   };
 }
 

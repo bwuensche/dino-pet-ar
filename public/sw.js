@@ -1,8 +1,12 @@
-// AR Dino Pet — Lightweight Subpath-Safe PWA Service Worker
+// AR Dino Pet — Build-Versioned, Subpath-Safe PWA Service Worker
 // Works identically at root "/" (local HTTPS / preview) and under GitHub Pages subpaths ("/ar-dino-pet/").
+// During `vite build`, BUILD_VERSION below is stamped with a deterministic SHA-256 content hash
+// of the entire dist/ output (HTML, JS/CSS, .glb 3D models, icons, portraits, and manifest).
 
 const CACHE_PREFIX = 'ar-dino-pet-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const BUILD_VERSION = '__AR_DINO_BUILD_VERSION__';
+const IS_VERSIONED_BUILD = !BUILD_VERSION.startsWith('__');
+const CACHE_NAME = `${CACHE_PREFIX}${IS_VERSIONED_BUILD ? BUILD_VERSION : 'dev'}`;
 
 // Core app shell & lightweight visual assets resolved relative to registration.scope
 const PRECACHE_REL_PATHS = [
@@ -24,22 +28,27 @@ function resolveScopedUrl(relPath) {
 }
 
 function isCacheableResponse(response) {
-  return Boolean(response && response.ok && response.status === 200 && response.type === 'basic');
+  return Boolean(
+    response && response.ok && response.status === 200 && response.type === 'basic' && !response.redirected,
+  );
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) =>
-        Promise.allSettled(
-          PRECACHE_REL_PATHS.map((rel) =>
-            cache.add(new Request(resolveScopedUrl(rel), { cache: 'reload' })),
-          ),
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(
+        PRECACHE_REL_PATHS.map((rel) =>
+          cache.add(new Request(resolveScopedUrl(rel), { cache: 'reload' })),
         ),
-      )
-      .then(() => self.skipWaiting()),
+      ),
+    ),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    void self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -60,6 +69,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
+  if (request.headers.has('range')) return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
@@ -74,10 +84,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigations: Network-first so app updates arrive immediately, falling back to cached shell offline
+  // Navigations: Network-first with ETag revalidation so HTML updates bypass GitHub Pages max-age=600,
+  // while cleanly falling back to native redirect handling and offline cached shell.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
+        .then((response) => (response.redirected ? fetch(request) : response))
         .then((response) => {
           if (isCacheableResponse(response)) {
             const copy = response.clone();
@@ -99,11 +111,21 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Static app bundles, 3D .glb models, icons & portraits:
-  // Stale-while-revalidate for instant relaunch & full offline play, while silently updating when online.
+  // In versioned production builds, CACHE_NAME changes whenever ANY dist/ asset changes, so cached
+  // entries are immutable for this build (instant load, zero redundant 11 MB .glb re-downloads),
+  // while uncached entries revalidate via ETag (`cache: 'no-cache'`) so updated .glb files appear
+  // immediately on the very first load after updating.
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(request);
-      const networkPromise = fetch(request)
+      if (cached && IS_VERSIONED_BUILD) {
+        return cached;
+      }
+
+      const networkPromise = fetch(request.url, {
+        cache: 'no-cache',
+        credentials: 'same-origin',
+      })
         .then((response) => {
           if (isCacheableResponse(response)) {
             void cache.put(request, response.clone());

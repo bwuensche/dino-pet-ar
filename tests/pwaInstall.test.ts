@@ -5,6 +5,8 @@ import {
   getPwaInstallGuide,
   isPrivateLanHostname,
   isRunningAsInstalledApp,
+  shouldTriggerSwUpdateCheck,
+  SW_UPDATE_CHECK_MIN_INTERVAL_MS,
 } from '../src/core/pwaInstall.ts';
 
 describe('PWA Platform Detection & Install Guide', () => {
@@ -92,5 +94,40 @@ describe('PWA Platform Detection & Install Guide', () => {
       expect(guide.steps.length).toBeGreaterThanOrEqual(2);
       expect(guide.title.length).toBeGreaterThan(5);
     }
+  });
+
+  it('tracks PWA update availability, applying state, and throttled SW update checks', () => {
+    const idle = computePwaInstallUiState({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+      updateAvailable: false,
+      updateApplying: true,
+    });
+    expect(idle.updateAvailable).toBe(false);
+    expect(idle.updateApplying).toBe(false);
+
+    const ready = computePwaInstallUiState({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+      displayModeStandalone: true,
+      updateAvailable: true,
+      updateApplying: false,
+    });
+    expect(ready.updateAvailable).toBe(true);
+    expect(ready.updateApplying).toBe(false);
+
+    const applying = computePwaInstallUiState({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+      displayModeStandalone: true,
+      updateAvailable: true,
+      updateApplying: true,
+    });
+    expect(applying.updateAvailable).toBe(true);
+    expect(applying.updateApplying).toBe(true);
+
+    expect(shouldTriggerSwUpdateCheck(10_000, 0, false)).toBe(false);
+    expect(shouldTriggerSwUpdateCheck(10_000, 0, true)).toBe(true);
+    expect(shouldTriggerSwUpdateCheck(10_000 + SW_UPDATE_CHECK_MIN_INTERVAL_MS - 1, 10_000, true)).toBe(
+      false,
+    );
+    expect(shouldTriggerSwUpdateCheck(10_000 + SW_UPDATE_CHECK_MIN_INTERVAL_MS, 10_000, true)).toBe(true);
   });
 });

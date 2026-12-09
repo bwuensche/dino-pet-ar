@@ -171,7 +171,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 - `?tabletUi=1` — Preview the Android Tablet Touch HUD directly on Desktop.
 - `?iosPreview=1` — Preview the iPhone / iPad Safari Entry Card & Touch HUD on Desktop.
 - `?testground=1` — Open the interactive **Local Spatial Test Ground** (5 synthetic ground-truth rooms, ARCore/Quest 3 noise simulators, and `.ardtrace.gz` replay scrubber).
-- `?pwaPreview=android|ios|quest|desktop` — Preview platform-specific **Save as App (PWA)** install guide modals.
+- `?pwaPreview=android|ios|quest|desktop|native|update` — Preview platform-specific **Save as App (PWA)** install guide modals or the Entry Screen **✨ New update ready!** refresh banner.
 
 ---
 

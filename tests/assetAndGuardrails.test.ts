@@ -305,6 +305,18 @@ describe('Architecture & LEARNINGS.md Guardrails', () => {
     const appleIconPath = join(PUBLIC_DIR, 'assets/icons/apple-touch-icon-180.png');
     expect(existsSync(appleIconPath), 'Missing apple-touch-icon-180.png').toBe(true);
     expect(readPngDimensions(appleIconPath)).toEqual({ width: 180, height: 180 });
+
+    // Build-versioned cache busting & controlled SKIP_WAITING update contract
+    const swCode = readFileSync(join(PUBLIC_DIR, 'sw.js'), 'utf8');
+    expect(swCode).toContain('__AR_DINO_BUILD_VERSION__');
+    expect(swCode).toContain('SKIP_WAITING');
+    expect(swCode).toContain('caches.delete');
+
+    const pwaControllerCode = readFileSync(join(REPO_ROOT, 'src/ui/pwaController.ts'), 'utf8');
+    expect(pwaControllerCode).toContain("updateViaCache: 'none'");
+
+    const viteConfigCode = readFileSync(join(REPO_ROOT, 'vite.config.ts'), 'utf8');
+    expect(viteConfigCode).toContain('SW_BUILD_VERSION_PLACEHOLDER');
   });
 });
 
