@@ -18,6 +18,7 @@ export type QuickRingAction =
   | 'firefly'
   | 'bubbles'
   | 'snowball'
+  | 'xylophone'
   | 'trick'
   | 'wearable'
   | 'species';
@@ -64,7 +65,10 @@ export class QuickRing3D {
   private readonly melonIcon: THREE.Object3D;
   private readonly snowballIcon: THREE.Object3D;
   private readonly snowballSlot: RingSlot;
+  private readonly xylophoneIcon: THREE.Object3D;
+  private readonly xylophoneSlot: RingSlot;
   private winterActive = false;
+  private xylophoneUnlocked = false;
   private openAmount = 0;
   private isOpenTarget = false;
   private clock = 0;
@@ -118,6 +122,8 @@ export class QuickRing3D {
     this.melonIcon.scale.setScalar(0.36);
     this.snowballIcon = toys.cloneIcon('snowball');
     this.snowballIcon.scale.setScalar(0.5);
+    this.xylophoneIcon = toys.cloneIcon('xylophone');
+    this.xylophoneIcon.scale.setScalar(0.18);
 
     const ringGeo = new THREE.TorusGeometry(RING_RADIUS, 0.0035, 10, 44);
     ringGeo.rotateX(Math.PI / 2);
@@ -276,6 +282,29 @@ export class QuickRing3D {
     };
     this.slots.push(this.snowballSlot);
 
+    // Lv 8 Unlock Slot: Rainbow Floor Mini-Xylophone (inserted into outer ring once Lv 8 is unlocked!)
+    const xyloGroup = new THREE.Group();
+    xyloGroup.visible = false;
+    const xyloHalo = new THREE.Mesh(
+      haloGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xc084fc,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      }),
+    );
+    xyloGroup.add(xyloHalo, this.xylophoneIcon);
+    this.root.add(xyloGroup);
+    this.xylophoneSlot = {
+      kind: 'xylophone',
+      group: xyloGroup,
+      halo: xyloHalo,
+      icon: this.xylophoneIcon,
+      baseLocalPos: new THREE.Vector3(0, 0.012, 0),
+    };
+    this.slots.push(this.xylophoneSlot);
+
     // Center Hub Slot: Iridescent Floating Soap Bubble Cluster (11.4 cm clear of all outer slots!)
     const bubbleGroup = new THREE.Group();
     bubbleGroup.position.set(0, 0.02, 0);
@@ -305,8 +334,23 @@ export class QuickRing3D {
   public setWinterMode(active: boolean): void {
     this.winterActive = active;
     this.snowballSlot.group.visible = active;
-    // Re-distribute outer ring slots evenly (8 slots normally, 9 slots in Winter Season!)
-    const outerSlots = this.slots.filter((s) => s.kind !== 'bubbles' && (active || s.kind !== 'snowball'));
+    this.layoutOuterSlots();
+  }
+
+  public setXylophoneUnlocked(unlocked: boolean): void {
+    if (this.xylophoneUnlocked === unlocked) return;
+    this.xylophoneUnlocked = unlocked;
+    this.xylophoneSlot.group.visible = unlocked;
+    this.layoutOuterSlots();
+  }
+
+  private layoutOuterSlots(): void {
+    const outerSlots = this.slots.filter(
+      (s) =>
+        s.kind !== 'bubbles' &&
+        (this.winterActive || s.kind !== 'snowball') &&
+        (this.xylophoneUnlocked || s.kind !== 'xylophone'),
+    );
     const count = outerSlots.length;
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2 - Math.PI * 0.5;
@@ -379,9 +423,10 @@ export class QuickRing3D {
     const key = `${bondLevel}:${litCount}`;
     if (this.lastBondHubKey === key) return;
     this.lastBondHubKey = key;
-    const isMax = bondLevel >= 5;
-    const activeHex = isMax ? 0xffd84d : 0x62d9cb;
-    const dimHex = isMax ? 0x8a6d28 : 0x3b5c58;
+    const isMax = bondLevel >= 8;
+    const isStarlight = bondLevel >= 6;
+    const activeHex = isMax ? 0xc084fc : isStarlight ? 0x67e8f9 : bondLevel >= 5 ? 0xffd84d : 0x62d9cb;
+    const dimHex = isStarlight ? 0x4c3d75 : 0x3b5c58;
     for (let i = 0; i < this.bondHubBeads.length; i++) {
       const mat = this.bondHubBeads[i].material as THREE.MeshBasicMaterial;
       const lit = i < litCount || (isMax && litCount === 0 && i % 2 === 0);
@@ -413,6 +458,7 @@ export class QuickRing3D {
 
     for (const slot of this.slots) {
       if (slot.kind === 'snowball' && !this.winterActive) continue;
+      if (slot.kind === 'xylophone' && !this.xylophoneUnlocked) continue;
       slot.group.getWorldPosition(this.scratchWorld);
       const d = worldPoint.distanceTo(this.scratchWorld);
       if (d < bestDist) {
@@ -445,6 +491,7 @@ export class QuickRing3D {
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i];
       if (slot.kind === 'snowball' && !this.winterActive) continue;
+      if (slot.kind === 'xylophone' && !this.xylophoneUnlocked) continue;
       const hovered = slot.kind === this.hoveredKind;
       slot.icon.rotation.y = this.clock * 1.6 + i;
       slot.group.position.y = slot.baseLocalPos.y + Math.sin(this.clock * 3.2 + i) * 0.005;

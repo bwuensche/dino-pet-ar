@@ -9,6 +9,8 @@ import type {
   TreasureStimulus,
   TreatStimulus,
   TreatType,
+  WelcomeGiftKind,
+  XylophoneStimulus,
 } from '../core/petBrain.ts';
 import { clampToPlayArea, type RoomPlayArea } from '../core/roomGraph.ts';
 import { resolveToyRoomCollision, type ToyBounceResult } from '../core/toyPhysics.ts';
@@ -25,7 +27,8 @@ export type ToyIconKind =
   | 'melon'
   | 'ball'
   | 'firefly'
-  | 'snowball';
+  | 'snowball'
+  | 'xylophone';
 
 const NODE_BY_KIND: Record<ToyIconKind, string> = {
   berry: 'toy_berry',
@@ -38,6 +41,7 @@ const NODE_BY_KIND: Record<ToyIconKind, string> = {
   ball: 'toy_ball',
   firefly: 'toy_firefly',
   snowball: 'toy_snowball',
+  xylophone: 'toy_xylophone',
 };
 
 const MAX_INDOOR_THROW_SPEED = 4.4;
@@ -118,8 +122,18 @@ export class ToyManager {
   private readonly thermalRadius = 0.56;
   private readonly scratchThermalPos = new THREE.Vector3();
 
-  // Active fetch ball instance
+  // Active fetch ball instance (+ Lv 7 Musical Rainbow Fetch Ball mode!)
   private ballMesh: THREE.Object3D | null = null;
+  private ballCoreMat: THREE.MeshStandardMaterial | null = null;
+  private ballStripeMat: THREE.MeshStandardMaterial | null = null;
+  private readonly ballOrigCoreColor = new THREE.Color(0x3ac2b5);
+  private readonly ballOrigCoreEmissive = new THREE.Color(0x2d9b90);
+  private readonly ballOrigStripeColor = new THREE.Color(0xffe169);
+  private readonly ballOrigStripeEmissive = new THREE.Color(0xffd23f);
+  private ballRainbowMode = false;
+  private ballRainbowHue = 0;
+  private ballBounceNoteIdx = 0;
+  private readonly scratchRainbowColor = new THREE.Color();
   private ballBaseScale = new THREE.Vector3(1, 1, 1);
   private ballActive = false;
   private ballFetchable = false;
@@ -175,13 +189,49 @@ export class ToyManager {
   private bowlingStrikeBatchTimer = 0;
   private readonly scratchBlockHitPos = new THREE.Vector3();
 
+  // Lv 8 Floor Mini-Xylophone (zero GC, 6 interactive pentatonic rainbow bars!)
+  private xyloRoot: THREE.Object3D | null = null;
+  private readonly xyloBars: THREE.Mesh[] = [];
+  private readonly xyloBarMats: THREE.MeshStandardMaterial[] = [];
+  private readonly xyloBarBaseY: number[] = [0, 0, 0, 0, 0, 0];
+  private readonly xyloBarGlowTimers: number[] = [0, 0, 0, 0, 0, 0];
+  private readonly xyloBarCooldowns: number[] = [0, 0, 0, 0, 0, 0];
+  private xyloActive = false;
+  private readonly xyloPos = new THREE.Vector3();
+  private xyloYaw = 0;
+  private xyloIdleTimer = 0;
+  private readonly scratchXyloWorld = new THREE.Vector3();
+  private readonly scratchXyloHits: THREE.Intersection[] = [];
+
+  // Lv 7+ Welcome-Home Gift Bringer glowing floor/mouth keepsake gift!
+  private readonly welcomeGiftGroup = new THREE.Group();
+  private readonly welcomeGiftMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.72,
+    roughness: 0.2,
+    metalness: 0.25,
+  });
+  private readonly welcomeGiftHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffe882,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+  });
+  private welcomeGiftState: 'hidden' | 'carried' | 'floor' = 'hidden';
+  private welcomeGiftFloorTimer = 0;
+  private welcomeGiftClock = 0;
+  private readonly welcomeGiftPos = new THREE.Vector3();
+  private welcomeGiftCarrierIsFlying = false;
+
   // Callbacks
-  public onBallBounce?: (intensity: number) => void;
+  public onBallBounce?: (intensity: number, rainbowNoteIdx?: number, pos?: THREE.Vector3) => void;
   public onFireflyTrail?: (pos: THREE.Vector3) => void;
   public onFishTrail?: (pos: THREE.Vector3) => void;
   public onThermalMote?: (pos: THREE.Vector3) => void;
   public onAmberGlint?: (pos: THREE.Vector3) => void;
   public onMelonBlockStrike?: (pinsKnocked: number, pos: THREE.Vector3) => void;
+  public onXylophoneNote?: (barIndex: number, pos: THREE.Vector3) => void;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -300,6 +350,15 @@ export class ToyManager {
         mesh,
       });
     }
+
+    // Build zero-GC Welcome-Home Gift Bringer sparkling crystal/blossom prop
+    this.welcomeGiftGroup.name = 'welcome_home_gift';
+    this.welcomeGiftGroup.visible = false;
+    const giftCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), this.welcomeGiftMat);
+    const giftRing = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.004, 8, 24), this.welcomeGiftHaloMat);
+    giftRing.rotation.x = Math.PI * 0.5;
+    this.welcomeGiftGroup.add(giftCore, giftRing);
+    this.scene.add(this.welcomeGiftGroup);
   }
 
   public async load(url = 'assets/models/toys.glb'): Promise<void> {
@@ -348,7 +407,63 @@ export class ToyManager {
       this.ballMesh = ballProto.clone(true);
       this.ballBaseScale.copy(this.ballMesh.scale);
       this.ballMesh.visible = false;
+      this.ballCoreMat = null;
+      this.ballStripeMat = null;
+      this.ballMesh.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const cloned = mats.map((m) => (m instanceof THREE.MeshStandardMaterial ? m.clone() : m));
+        obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
+        for (const m of cloned) {
+          if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+          if (!this.ballCoreMat || m.name.includes('teal')) {
+            if (m.name.includes('gold') || m.name.includes('stripe')) {
+              this.ballStripeMat = m;
+              this.ballOrigStripeColor.copy(m.color);
+              this.ballOrigStripeEmissive.copy(m.emissive);
+            } else {
+              this.ballCoreMat = m;
+              this.ballOrigCoreColor.copy(m.color);
+              this.ballOrigCoreEmissive.copy(m.emissive);
+            }
+          } else if (!this.ballStripeMat) {
+            this.ballStripeMat = m;
+            this.ballOrigStripeColor.copy(m.color);
+            this.ballOrigStripeEmissive.copy(m.emissive);
+          }
+        }
+      });
       this.scene.add(this.ballMesh);
+    }
+
+    const xyloProto = this.prototypes.get('xylophone');
+    if (xyloProto) {
+      this.xyloRoot = xyloProto.clone(true);
+      this.xyloRoot.visible = false;
+      this.xyloBars.length = 0;
+      this.xyloBarMats.length = 0;
+      for (let i = 0; i < 6; i++) {
+        const barObj = this.xyloRoot.getObjectByName(`xylo_bar_${i}`);
+        if (barObj instanceof THREE.Mesh) {
+          if (barObj.material instanceof THREE.MeshStandardMaterial) {
+            barObj.material = barObj.material.clone();
+            this.xyloBarMats.push(barObj.material);
+          } else if (Array.isArray(barObj.material)) {
+            const clonedArr = barObj.material.map((m) =>
+              m instanceof THREE.MeshStandardMaterial ? m.clone() : m,
+            );
+            barObj.material = clonedArr;
+            const firstStd = clonedArr.find(
+              (m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial,
+            );
+            if (firstStd) this.xyloBarMats.push(firstStd);
+          }
+          barObj.userData.xyloBarIndex = i;
+          this.xyloBars.push(barObj);
+          this.xyloBarBaseY[i] = barObj.position.y;
+        }
+      }
+      this.scene.add(this.xyloRoot);
     }
 
     const flyProto = this.prototypes.get('firefly');
@@ -1148,6 +1263,156 @@ export class ToyManager {
     return this.melonActive;
   }
 
+  // ---- Lv 7 Musical Rainbow Fetch Ball ----
+  public setMusicalRainbowBallEnabled(enabled: boolean): void {
+    if (this.ballRainbowMode === enabled) return;
+    this.ballRainbowMode = enabled;
+    if (!enabled) {
+      if (this.ballCoreMat) {
+        this.ballCoreMat.color.copy(this.ballOrigCoreColor);
+        this.ballCoreMat.emissive.copy(this.ballOrigCoreEmissive);
+        this.ballCoreMat.emissiveIntensity = 0.25;
+      }
+      if (this.ballStripeMat) {
+        this.ballStripeMat.color.copy(this.ballOrigStripeColor);
+        this.ballStripeMat.emissive.copy(this.ballOrigStripeEmissive);
+        this.ballStripeMat.emissiveIntensity = 0.65;
+      }
+    }
+  }
+
+  public isMusicalRainbowBallEnabled(): boolean {
+    return this.ballRainbowMode;
+  }
+
+  // ---- Lv 8 Interactive Floor Mini-Xylophone ----
+  public placeXylophone(worldPos: THREE.Vector3, faceYaw: number, area: RoomPlayArea): void {
+    const clamped = clampToPlayArea(area, worldPos.x, worldPos.z);
+    this.xyloActive = true;
+    this.xyloIdleTimer = 0;
+    this.xyloPos.set(clamped.x, area.floorY + 0.002, clamped.z);
+    this.xyloYaw = faceYaw;
+    if (this.xyloRoot) {
+      this.xyloRoot.visible = true;
+      this.xyloRoot.position.copy(this.xyloPos);
+      this.xyloRoot.rotation.set(0, faceYaw, 0);
+    }
+  }
+
+  public clearXylophone(): void {
+    this.xyloActive = false;
+    this.xyloIdleTimer = 0;
+    if (this.xyloRoot) {
+      this.xyloRoot.visible = false;
+    }
+  }
+
+  public isXylophoneActive(): boolean {
+    return this.xyloActive;
+  }
+
+  public getXylophoneStimulus(): XylophoneStimulus | null {
+    if (!this.xyloActive) return null;
+    return {
+      active: true,
+      x: this.xyloPos.x,
+      y: this.xyloPos.y,
+      z: this.xyloPos.z,
+      yaw: this.xyloYaw,
+    };
+  }
+
+  public strikeXylophoneBar(barIndex: number): boolean {
+    if (!this.xyloActive) return false;
+    const idx = Math.max(0, Math.min(5, Math.floor(barIndex)));
+    if (this.xyloBarCooldowns[idx] > 0) return false;
+    this.xyloBarCooldowns[idx] = 0.14;
+    this.xyloBarGlowTimers[idx] = 0.42;
+    this.xyloIdleTimer = 0;
+    const bar = this.xyloBars[idx];
+    if (bar) {
+      bar.getWorldPosition(this.scratchXyloWorld);
+      this.scratchXyloWorld.y += 0.04;
+    } else {
+      this.scratchXyloWorld.copy(this.xyloPos);
+      this.scratchXyloWorld.y += 0.06;
+    }
+    this.onXylophoneNote?.(idx, this.scratchXyloWorld);
+    return true;
+  }
+
+  public hitTestXylophonePoint(worldPoint: THREE.Vector3): number | null {
+    if (!this.xyloActive || this.xyloBars.length === 0) return null;
+    let bestIdx = -1;
+    let bestDist = 0.075;
+    for (let i = 0; i < this.xyloBars.length; i++) {
+      this.xyloBars[i].getWorldPosition(this.scratchXyloWorld);
+      const d = worldPoint.distanceTo(this.scratchXyloWorld);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx >= 0 ? bestIdx : null;
+  }
+
+  public hitTestXylophoneRay(raycaster: THREE.Raycaster): number | null {
+    if (!this.xyloActive || this.xyloBars.length === 0) return null;
+    this.scratchXyloHits.length = 0;
+    raycaster.intersectObjects(this.xyloBars, false, this.scratchXyloHits);
+    if (this.scratchXyloHits.length === 0) return null;
+    const idx = this.scratchXyloHits[0].object.userData?.xyloBarIndex;
+    return typeof idx === 'number' ? idx : 0;
+  }
+
+  // ---- Lv 7+ Welcome-Home Gift Bringer Visual ----
+  public showWelcomeGiftCarried(kind: WelcomeGiftKind, isFlying: boolean): void {
+    this.welcomeGiftState = 'carried';
+    this.welcomeGiftCarrierIsFlying = isFlying;
+    this.welcomeGiftFloorTimer = 0;
+    const colorHex = kind === 'meadow_blossom' ? 0xf472b6 : kind === 'sky_feather' ? 0x67e8f9 : 0xfde047;
+    const emitHex = kind === 'meadow_blossom' ? 0xdb2777 : kind === 'sky_feather' ? 0x06b6d4 : 0xf59e0b;
+    this.welcomeGiftMat.color.setHex(colorHex);
+    this.welcomeGiftMat.emissive.setHex(emitHex);
+    this.welcomeGiftHaloMat.color.setHex(colorHex);
+    this.welcomeGiftGroup.scale.setScalar(1);
+    this.welcomeGiftGroup.visible = true;
+  }
+
+  public dropWelcomeGiftAt(x: number, y: number, z: number): void {
+    this.welcomeGiftState = 'floor';
+    this.welcomeGiftFloorTimer = 14.0;
+    this.welcomeGiftPos.set(x, y + 0.04, z);
+    this.welcomeGiftGroup.position.copy(this.welcomeGiftPos);
+    this.welcomeGiftGroup.visible = true;
+  }
+
+  public isWelcomeGiftOnFloor(): boolean {
+    return this.welcomeGiftState === 'floor';
+  }
+
+  public tryCollectWelcomeGiftPoint(worldPoint: THREE.Vector3, outPos?: THREE.Vector3): boolean {
+    if (this.welcomeGiftState !== 'floor') return false;
+    if (worldPoint.distanceTo(this.welcomeGiftPos) > 0.24) return false;
+    if (outPos) outPos.copy(this.welcomeGiftPos);
+    this.welcomeGiftState = 'hidden';
+    this.welcomeGiftGroup.visible = false;
+    return true;
+  }
+
+  public tryCollectWelcomeGiftRay(raycaster: THREE.Raycaster, outPos?: THREE.Vector3): boolean {
+    if (this.welcomeGiftState !== 'floor') return false;
+    this.scratchRayDiff.copy(this.welcomeGiftPos).sub(raycaster.ray.origin);
+    const along = this.scratchRayDiff.dot(raycaster.ray.direction);
+    if (along <= 0) return false;
+    const distSq = this.scratchRayDiff.lengthSq() - along * along;
+    if (distSq > 0.16 * 0.16) return false;
+    if (outPos) outPos.copy(this.welcomeGiftPos);
+    this.welcomeGiftState = 'hidden';
+    this.welcomeGiftGroup.visible = false;
+    return true;
+  }
+
   public getMelonStimulus(): MelonStimulus | null {
     if (!this.melonActive) return null;
     let sumX = 0;
@@ -1243,7 +1508,7 @@ export class ToyManager {
             this.ballVel.y = impact * 0.68;
             this.ballVel.x *= 0.88;
             this.ballVel.z *= 0.88;
-            this.onBallBounce?.(Math.min(1, impact / 3.5));
+            this.emitBallBounce(Math.min(1, impact / 3.5));
           } else {
             this.ballVel.y = 0;
             const rollDrag = Math.exp(-dt * 2.2);
@@ -1269,6 +1534,21 @@ export class ToyManager {
       const targetMul = this.ballHighlighted ? 1.15 : 1.0;
       this.scratchScale.copy(this.ballBaseScale).multiplyScalar(targetMul);
       this.ballMesh.scale.lerp(this.scratchScale, 1 - Math.exp(-dt * 14));
+
+      // Lv 7 Musical Rainbow Fetch Ball shimmering color cycle!
+      if (this.ballRainbowMode && this.ballCoreMat) {
+        this.ballRainbowHue = (this.ballRainbowHue + dt * 0.24) % 1.0;
+        this.scratchRainbowColor.setHSL(this.ballRainbowHue, 0.86, 0.56);
+        this.ballCoreMat.color.copy(this.scratchRainbowColor);
+        this.ballCoreMat.emissive.copy(this.scratchRainbowColor);
+        this.ballCoreMat.emissiveIntensity = 0.48;
+        if (this.ballStripeMat) {
+          this.scratchRainbowColor.setHSL((this.ballRainbowHue + 0.5) % 1.0, 0.92, 0.66);
+          this.ballStripeMat.color.copy(this.scratchRainbowColor);
+          this.ballStripeMat.emissive.copy(this.scratchRainbowColor);
+          this.ballStripeMat.emissiveIntensity = 0.85;
+        }
+      }
     }
 
     // 3. Update Floating Firefly
@@ -1482,6 +1762,70 @@ export class ToyManager {
         }
       }
     }
+
+    // 8. Update Lv 8 Interactive Floor Mini-Xylophone bar bounce & glow
+    if (this.xyloActive && this.xyloRoot) {
+      this.xyloIdleTimer += dt;
+      for (let i = 0; i < this.xyloBars.length; i++) {
+        if (this.xyloBarCooldowns[i] > 0) {
+          this.xyloBarCooldowns[i] = Math.max(0, this.xyloBarCooldowns[i] - dt);
+        }
+        const bar = this.xyloBars[i];
+        const mat = this.xyloBarMats[i];
+        if (this.xyloBarGlowTimers[i] > 0) {
+          this.xyloBarGlowTimers[i] = Math.max(0, this.xyloBarGlowTimers[i] - dt);
+          const u = this.xyloBarGlowTimers[i] / 0.42;
+          const bounce = Math.sin(u * Math.PI * 2) * 0.008 * u;
+          bar.position.y = this.xyloBarBaseY[i] + bounce;
+          bar.scale.setScalar(1 + Math.sin(u * Math.PI) * 0.12);
+          if (mat) mat.emissiveIntensity = 0.16 + u * 1.15;
+        } else {
+          bar.position.y = this.xyloBarBaseY[i];
+          bar.scale.setScalar(1);
+          if (mat) mat.emissiveIntensity = 0.16;
+        }
+      }
+      if (this.xyloIdleTimer > 45) {
+        this.clearXylophone();
+      }
+    }
+
+    // 9. Update Lv 7+ Welcome-Home Gift Bringer visual
+    if (this.welcomeGiftState !== 'hidden') {
+      this.welcomeGiftClock += dt;
+      if (this.welcomeGiftState === 'carried') {
+        const anchor = this.welcomeGiftCarrierIsFlying && dinoTalonWorld ? dinoTalonWorld : dinoMouthWorld;
+        this.welcomeGiftPos.copy(anchor);
+        this.welcomeGiftGroup.position.copy(this.welcomeGiftPos);
+        this.welcomeGiftGroup.rotation.y = this.welcomeGiftClock * 3.2;
+      } else {
+        this.welcomeGiftFloorTimer -= dt;
+        this.welcomeGiftGroup.position.set(
+          this.welcomeGiftPos.x,
+          this.welcomeGiftPos.y + Math.sin(this.welcomeGiftClock * 3.4) * 0.014,
+          this.welcomeGiftPos.z,
+        );
+        this.welcomeGiftGroup.rotation.y = this.welcomeGiftClock * 2.2;
+        if (this.welcomeGiftFloorTimer <= 1.2) {
+          const s = Math.max(0.01, this.welcomeGiftFloorTimer / 1.2);
+          this.welcomeGiftGroup.scale.setScalar(s);
+        }
+        if (this.welcomeGiftFloorTimer <= 0) {
+          this.welcomeGiftState = 'hidden';
+          this.welcomeGiftGroup.visible = false;
+        }
+      }
+    }
+  }
+
+  private emitBallBounce(intensity: number): void {
+    if (this.ballRainbowMode) {
+      const note = this.ballBounceNoteIdx++;
+      this.ballRainbowHue = (this.ballRainbowHue + 0.14) % 1.0;
+      this.onBallBounce?.(intensity, note, this.ballPos);
+    } else {
+      this.onBallBounce?.(intensity, undefined, this.ballPos);
+    }
   }
 
   private bounceAgainstRoomWalls(
@@ -1495,7 +1839,7 @@ export class ToyManager {
   ): void {
     const res = resolveToyRoomCollision(pos, vel, area, radius, restitution, dt, this.scratchBounce);
     if (res.bounced && emitSound && res.impactSpeed > 0.4) {
-      this.onBallBounce?.(Math.min(1, res.impactSpeed / 3.5));
+      this.emitBallBounce(Math.min(1, res.impactSpeed / 3.5));
     }
   }
 }

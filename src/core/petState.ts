@@ -3,14 +3,17 @@ import {
   createInitialBondV3State,
   getMilestoneForLevel,
   getMilestonesUpToLevel,
+  MAX_BOND_LEVEL,
   normalizeBondV3State,
   syncKeepsakesCount,
+  type BondLevel,
   type BondMilestoneId,
   type BondMilestoneMeta,
   type BondV3Category,
   type BondV3State,
   type KeepsakeMeta,
 } from './bondingV3.ts';
+export { MAX_BOND_LEVEL, type BondLevel };
 import { getSpeciesConfig, type SpeciesId } from './species.ts';
 import { isWearableSeasonallyAvailable, type SeasonalTag } from './seasons.ts';
 
@@ -30,7 +33,6 @@ export type ThoughtBubbleKind =
   | 'buddy_party'
   | 'trick_star'
   | 'groom_brush';
-export type BondLevel = 1 | 2 | 3 | 4 | 5;
 export type TrickId =
   | 'curious_tilt'
   | 'yawn_stretch'
@@ -38,9 +40,19 @@ export type TrickId =
   | 'trick_rawr'
   | 'happy_dance'
   | 'trick_spin'
-  | 'trick_highfive';
-export type WearableId = 'santa_hat' | 'cozy_scarf' | 'explorer_hat' | 'bow_tie' | 'golden_crown';
-export type WearableSlot = 'hat' | 'neck';
+  | 'trick_highfive'
+  | 'trick_serenade';
+export type WearableId =
+  | 'santa_hat'
+  | 'cozy_scarf'
+  | 'explorer_hat'
+  | 'bow_tie'
+  | 'golden_crown'
+  | 'star_shades'
+  | 'superhero_cape'
+  | 'wizard_hat'
+  | 'aviator_goggles';
+export type WearableSlot = 'hat' | 'neck' | 'face';
 
 export interface TrickMeta {
   id: TrickId;
@@ -66,6 +78,7 @@ export const TRICK_CATALOG: readonly TrickMeta[] = [
   { id: 'happy_dance', label: 'Happy Dance', unlockLevel: 2, durationSec: 1.5 },
   { id: 'trick_spin', label: 'Happy Spin', unlockLevel: 3, durationSec: 1.12 },
   { id: 'trick_highfive', label: 'High-Five', unlockLevel: 4, durationSec: 1.2 },
+  { id: 'trick_serenade', label: 'Sing-Along', unlockLevel: 6, durationSec: 2.35 },
 ] as const;
 
 export const WEARABLE_CATALOG: readonly WearableMeta[] = [
@@ -93,7 +106,51 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     unlockLevel: 5,
     nodeName: 'wearable_golden_crown',
   },
+  {
+    id: 'star_shades',
+    label: 'Star Shades',
+    slot: 'face',
+    unlockLevel: 6,
+    nodeName: 'wearable_star_shades',
+  },
+  {
+    id: 'superhero_cape',
+    label: 'Hero Cape',
+    slot: 'neck',
+    unlockLevel: 7,
+    nodeName: 'wearable_superhero_cape',
+  },
+  {
+    id: 'wizard_hat',
+    label: 'Wizard Hat',
+    slot: 'hat',
+    unlockLevel: 8,
+    nodeName: 'wearable_wizard_hat',
+  },
+  {
+    id: 'aviator_goggles',
+    label: 'Aviator Goggles',
+    slot: 'face',
+    unlockLevel: 8,
+    nodeName: 'wearable_aviator_goggles',
+  },
 ] as const;
+
+export function isMusicalRainbowBallUnlocked(bondLevel: BondLevel): boolean {
+  return bondLevel >= 7;
+}
+
+export function isGiftBringerUnlocked(bondLevel: BondLevel): boolean {
+  return bondLevel >= 7;
+}
+
+export function isXylophoneUnlocked(bondLevel: BondLevel): boolean {
+  return bondLevel >= 8;
+}
+
+export function isSparkleTrailUnlocked(bondLevel: BondLevel): boolean {
+  return bondLevel >= 8;
+}
 
 export function getVisibleWearables(winterActive: boolean): WearableMeta[] {
   return WEARABLE_CATALOG.filter((w) => isWearableSeasonallyAvailable(w.id, winterActive));
@@ -118,6 +175,7 @@ export interface PetProfile {
   unlockedWearables: string[];
   equippedHat: string | null;
   equippedNeck: string | null;
+  equippedFace: string | null;
   dominantHand: 'right' | 'left';
   lastSeenIso: string;
   /** Total unique calendar days visited with this dino (never resets on missed days!). */
@@ -154,11 +212,14 @@ export function getPetDisplayName(
 }
 
 /**
- * Bonding System v3 ("Heart Moments & Cozy Rhythm") Heart Stage thresholds:
+ * Bonding System v3 ("Heart Moments & Cozy Rhythm") Heart Stage thresholds (Lv 1..8):
  * - Lv 1 -> 2: 160 BP (Day 1 cozy milestone: 5-15 min of varied play!)
  * - Lv 2 -> 3: 550 BP (~2-3 days daily or Weekend 1-2)
  * - Lv 3 -> 4: 1,250 BP (~4-5 days daily or Weekend 2-3)
- * - Lv 4 -> 5: 2,400 BP (~8 days daily at 20m/day, ~12 days at 5m/day, or ~4 weekends with Reunion Spark!)
+ * - Lv 4 -> 5: 2,400 BP (~8-12 days daily, or ~4 weekends with Reunion Spark!)
+ * - Lv 5 -> 6: 3,800 BP (~2 weeks daily — Starlight Buddy: Star Shades 3rd slot, Sing-Along, Mushroom Nest!)
+ * - Lv 6 -> 7: 5,500 BP (~3 weeks daily — Harmony Pal: Hero Cape, Rainbow Ball, Gift Bringer, Pond Nest!)
+ * - Lv 7 -> 8: 7,500 BP (~4-5 weeks daily — Forever Legend: Mini-Xylophone, Wizard Hat, Goggles, Aurora Nest!)
  */
 export const BOND_XP_THRESHOLDS: Record<BondLevel, number> = {
   1: 0,
@@ -166,6 +227,9 @@ export const BOND_XP_THRESHOLDS: Record<BondLevel, number> = {
   3: 550,
   4: 1250,
   5: 2400,
+  6: 3800,
+  7: 5500,
+  8: 7500,
 };
 
 export const KEEPSAKE_STEP_XP = BOND_V3_CONSTANTS.keepsakeStepBp;
@@ -176,6 +240,9 @@ export const BOND_LEVEL_TITLES: Record<BondLevel, string> = {
   3: 'Trusted Friend',
   4: 'Close Companion',
   5: 'Soul Dino',
+  6: 'Starlight Buddy',
+  7: 'Harmony Pal',
+  8: 'Forever Legend',
 };
 
 export const BOND_LEVEL_BONUSES: Record<BondLevel, string> = {
@@ -184,6 +251,9 @@ export const BOND_LEVEL_BONUSES: Record<BondLevel, string> = {
   3: 'Glowing pebbles, close orbit & trusting touch',
   4: 'Blossom nest, near-play greetings & High-Five!',
   5: 'Amber crystal nest, feet snuggles & combo roars!',
+  6: 'Glowing mushrooms, Star Shades (3rd slot!) & Dino Sing-Along!',
+  7: 'Wishing pond, Hero Cape, Musical Rainbow Ball & Gift Bringer!',
+  8: 'Starlight Aurora Nest, Mini-Xylophone, Wizard Hat, Goggles & Sparkle Trail!',
 };
 
 const LEVEL_UNLOCKS: Record<BondLevel, { tricks: TrickId[]; wearables: WearableId[] }> = {
@@ -192,6 +262,9 @@ const LEVEL_UNLOCKS: Record<BondLevel, { tricks: TrickId[]; wearables: WearableI
   3: { tricks: ['trick_spin'], wearables: ['explorer_hat'] },
   4: { tricks: ['trick_highfive'], wearables: ['bow_tie'] },
   5: { tricks: [], wearables: ['golden_crown'] },
+  6: { tricks: ['trick_serenade'], wearables: ['star_shades'] },
+  7: { tricks: [], wearables: ['superhero_cape'] },
+  8: { tricks: [], wearables: ['wizard_hat', 'aviator_goggles'] },
 };
 
 export interface BondProgressInfo {
@@ -235,6 +308,7 @@ export function createInitialProfile(
     unlockedWearables: ['santa_hat'],
     equippedHat: null,
     equippedNeck: null,
+    equippedFace: null,
     dominantHand: 'right',
     lastSeenIso: nowIsoOrSpecies,
     visitDays: 0,
@@ -261,6 +335,9 @@ export function createInitialMoods(): MoodScores {
 }
 
 export function computeBondLevel(xp: number): BondLevel {
+  if (xp >= BOND_XP_THRESHOLDS[8]) return 8;
+  if (xp >= BOND_XP_THRESHOLDS[7]) return 7;
+  if (xp >= BOND_XP_THRESHOLDS[6]) return 6;
   if (xp >= BOND_XP_THRESHOLDS[5]) return 5;
   if (xp >= BOND_XP_THRESHOLDS[4]) return 4;
   if (xp >= BOND_XP_THRESHOLDS[3]) return 3;
@@ -275,7 +352,7 @@ export function computeKeepsakeTier(xp: number): number {
 }
 
 export function getPendingMilestone(profile: PetProfile): BondMilestoneMeta | null {
-  if (!profile.hatched || profile.bondLevel >= 5) return null;
+  if (!profile.hatched || profile.bondLevel >= MAX_BOND_LEVEL) return null;
   const nextLevel = (profile.bondLevel + 1) as BondLevel;
   if (profile.bondXp < BOND_XP_THRESHOLDS[nextLevel]) return null;
   const milestone = getMilestoneForLevel(nextLevel);
@@ -290,14 +367,14 @@ export function getBondProgress(profile: PetProfile): BondProgressInfo {
   const keepsakeTier = computeKeepsakeTier(xp);
   const pendingMilestone = getPendingMilestone(profile);
 
-  if (level >= 5) {
-    const excess = Math.max(0, xp - BOND_XP_THRESHOLDS[5]);
+  if (level >= MAX_BOND_LEVEL) {
+    const excess = Math.max(0, xp - BOND_XP_THRESHOLDS[MAX_BOND_LEVEL]);
     const inTier = excess % KEEPSAKE_STEP_XP;
     return {
       level,
       title,
       xp,
-      currentLevelFloor: BOND_XP_THRESHOLDS[5],
+      currentLevelFloor: BOND_XP_THRESHOLDS[MAX_BOND_LEVEL],
       nextLevelThreshold: null,
       xpInLevel: inTier,
       xpForNextLevel: KEEPSAKE_STEP_XP,
@@ -323,7 +400,7 @@ export function getBondProgress(profile: PetProfile): BondProgressInfo {
     xpForNextLevel: span,
     progress01: Math.max(0, Math.min(1, inLevel / span)),
     isMaxLevel: false,
-    keepsakeTier: 0,
+    keepsakeTier: level >= 5 ? keepsakeTier : 0,
     pendingMilestone,
   };
 }
@@ -366,7 +443,21 @@ export function syncUnlocksForLevel(profile: PetProfile): void {
 export function migrateProfileForBondThresholds(profile: PetProfile, now = new Date()): void {
   const rawLevel: number = profile.bondLevel;
   const clampedLevel: BondLevel =
-    rawLevel >= 5 ? 5 : rawLevel >= 4 ? 4 : rawLevel >= 3 ? 3 : rawLevel >= 2 ? 2 : 1;
+    rawLevel >= 8
+      ? 8
+      : rawLevel >= 7
+        ? 7
+        : rawLevel >= 6
+          ? 6
+          : rawLevel >= 5
+            ? 5
+            : rawLevel >= 4
+              ? 4
+              : rawLevel >= 3
+                ? 3
+                : rawLevel >= 2
+                  ? 2
+                  : 1;
   const floorXp = BOND_XP_THRESHOLDS[clampedLevel];
   let safeXp = Number.isFinite(profile.bondXp) ? Math.max(0, profile.bondXp) : 0;
   // Smooth v2 -> v3 Level 2 migration: bump 140..159 up to 160 BP so nobody drops below Lv 2!
@@ -376,6 +467,9 @@ export function migrateProfileForBondThresholds(profile: PetProfile, now = new D
   profile.bondXp = Math.max(safeXp, floorXp);
   const computed = computeBondLevel(profile.bondXp);
   profile.bondLevel = computed > clampedLevel ? computed : clampedLevel;
+  if (typeof profile.equippedFace !== 'string') {
+    profile.equippedFace = null;
+  }
   if (!Number.isFinite(profile.visitDays) || profile.visitDays < 0) {
     profile.visitDays = profile.hatched ? 1 : 0;
   }
@@ -547,6 +641,8 @@ export function toggleEquipWearable(profile: PetProfile, id: WearableId, winterA
 
   if (meta.slot === 'hat') {
     profile.equippedHat = profile.equippedHat === id ? null : id;
+  } else if (meta.slot === 'face') {
+    profile.equippedFace = profile.equippedFace === id ? null : id;
   } else {
     profile.equippedNeck = profile.equippedNeck === id ? null : id;
   }
@@ -556,13 +652,14 @@ export function toggleEquipWearable(profile: PetProfile, id: WearableId, winterA
 interface OutfitPreset {
   hat: WearableId | null;
   neck: WearableId | null;
+  face: WearableId | null;
   primary: WearableId | null;
 }
 
 /**
  * One-tap wearable outfit cycle for the Quest 3 Palm-Up 3D Quick Ring.
- * Cleanly visits every unlocked single wearable, every unlocked hat+neck combo,
- * and finally clears both slots without ever getting stuck on a single slot!
+ * Cleanly visits every unlocked single wearable, curated 2-slot and 3-slot (hat+neck+face) combos,
+ * and finally clears all three slots without ever getting stuck or exploding tap counts!
  */
 export function cycleUnlockedWearable(profile: PetProfile, winterActive = true): WearableId | null {
   const unlocked = WEARABLE_CATALOG.filter(
@@ -571,31 +668,67 @@ export function cycleUnlockedWearable(profile: PetProfile, winterActive = true):
   if (unlocked.length === 0) return null;
 
   const presets: OutfitPreset[] = [];
+  const seenKeys = new Set<string>();
+  const pushPreset = (p: OutfitPreset): void => {
+    const key = `${p.hat ?? ''}|${p.neck ?? ''}|${p.face ?? ''}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    presets.push(p);
+  };
+
   for (const w of unlocked) {
-    presets.push({
+    pushPreset({
       hat: w.slot === 'hat' ? w.id : null,
       neck: w.slot === 'neck' ? w.id : null,
+      face: w.slot === 'face' ? w.id : null,
       primary: w.id,
     });
   }
 
   const hats = unlocked.filter((w) => w.slot === 'hat');
   const necks = unlocked.filter((w) => w.slot === 'neck');
-  for (const h of hats) {
-    for (const n of necks) {
-      presets.push({ hat: h.id, neck: n.id, primary: h.id });
+  const faces = unlocked.filter((w) => w.slot === 'face');
+
+  if (faces.length === 0) {
+    // Lv 2..5 classic behavior: every hat + neck pair
+    for (const h of hats) {
+      for (const n of necks) {
+        pushPreset({ hat: h.id, neck: n.id, face: null, primary: h.id });
+      }
+    }
+  } else {
+    // Lv 6..8 with 3rd `face` slot: curated 2-slot & signature 3-slot combos so cycling stays snappy!
+    const topFace = faces[faces.length - 1];
+    const topNeck = necks[necks.length - 1];
+    const topHat = hats[hats.length - 1];
+    for (let i = 0; i < hats.length; i++) {
+      const h = hats[i];
+      const n = necks.length > 0 ? necks[i % necks.length] : null;
+      const f = faces[i % faces.length];
+      if (n) {
+        pushPreset({ hat: h.id, neck: n.id, face: null, primary: h.id });
+      }
+      pushPreset({ hat: h.id, neck: n?.id ?? null, face: f.id, primary: h.id });
+    }
+    if (topHat && topNeck && topFace) {
+      pushPreset({ hat: topHat.id, neck: topNeck.id, face: topFace.id, primary: topHat.id });
     }
   }
-  presets.push({ hat: null, neck: null, primary: null });
+
+  pushPreset({ hat: null, neck: null, face: null, primary: null });
 
   const effectiveHat =
     profile.equippedHat && isWearableSeasonallyAvailable(profile.equippedHat as WearableId, winterActive)
       ? profile.equippedHat
       : null;
-  const idx = presets.findIndex((p) => p.hat === effectiveHat && p.neck === profile.equippedNeck);
+  const effectiveFace = profile.equippedFace ?? null;
+  const idx = presets.findIndex(
+    (p) => p.hat === effectiveHat && p.neck === profile.equippedNeck && p.face === effectiveFace,
+  );
   const next = presets[(idx + 1) % presets.length];
   profile.equippedHat = next.hat;
   profile.equippedNeck = next.neck;
+  profile.equippedFace = next.face;
   return next.primary;
 }
 
@@ -708,6 +841,11 @@ export function getThoughtBubbleForMilestone(
       return 'trick_star';
     case 'first_cozy_huddle':
       return 'sleep_moon';
+    case 'first_musical_heartbeat':
+    case 'first_melody_maker':
+      return 'trick_star';
+    case 'first_golden_rhythm':
+      return 'play_ball';
     case 'first_hello':
     default:
       return 'curious_sparkle';

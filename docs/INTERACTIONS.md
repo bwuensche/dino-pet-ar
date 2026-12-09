@@ -52,16 +52,19 @@ Positive interactions build your bond independently per species through **Bondin
 ### Guided Memory Milestones ("First Moments") & Level Table
 Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** (non-blocking: BP keeps banking safely with zero waste while your dino invites you with a golden Milestone Thought Bubble across Quest 3, Tablet/iOS, and Desktop!). Existing saves migrate losslessly (bumping `140–159` Lv-2 saves to `160 BP` with retroactive stickers).
 
-| Heart Stage | Title | Total BP Needed | First-Moment Milestone | Unlocked Tricks & Emotes | Unlocked Wearables | Evolving 3D Nest & AI Proxemics |
+| Heart Stage | Title | Total BP Needed | First-Moment Milestone | Unlocked Tricks & Emotes | Unlocked Wearables *(3 Slots: `hat` + `neck` + `face`)* | Evolving 3D Nest, Toys & Deep-Bond AI |
 | :---: | :--- | :---: | :--- | :--- | :--- | :--- |
-| **Lv 1** | Curious Hatchling | `0 BP` | Hatch & First Hello | **Curious Tilt**, **Yawn Stretch**, **Peek-a-Boo** | **Santa Hat** *(hat, Winter Season)* | 5 Amber Heart Stones & 5 Daily Stamp Medallions; cautious `1.38 m` orbit & shy peeks |
+| **Lv 1** | Curious Hatchling | `0 BP` | Hatch & First Hello | **Curious Tilt**, **Yawn Stretch**, **Peek-a-Boo** | **Santa Hat** *(hat, Winter Season)* | 5 Amber + 3 Starlight Heart Stones & 5 Daily Stamp Medallions; cautious `1.38 m` orbit & shy peeks |
 | **Lv 2** | Playful Pal | `160 BP` | First Snack or Game | **Tiny Rawr**, **Happy Dance** | **Cozy Scarf** *(neck)* | Lush fern fronds; warm `1.05 m` greeting trot & eager dances |
 | **Lv 3** | Trusted Friend | `550 BP` | First Trusting Touch | **Happy Spin** | **Explorer Hat** *(hat)* | Glowing teal pebbles; close `0.72 m` orbit, `+8%` recall & play-invite spins |
 | **Lv 4** | Close Companion | `1,250 BP` | Signature Triumph | **High-Five** | **Bow Tie** *(neck)* | Coral & buttercup blossoms; `0.52 m` near-play & **Interactive 3D High-Five** |
-| **Lv 5** | Soul Dino | `2,400 BP` | Cozy Nap or Playdate | *(all 7 unlocked)* | **Golden Crown** *(hat)* | Glowing amber crystals; `0.38 m` feet snuggles, `+15%` recall, zoomies & **Spin → Rawr combo!** |
-| **Lv 5+** | Cozy Keepsakes | `+250 BP` / tier | Endless Keepsake Ceremonies | *(12 named keepsakes / species)* | — | Collectible species Nest Keepsakes + orbiting golden firefly motes + emergent Personality Quirk! |
+| **Lv 5** | Soul Dino | `2,400 BP` | Cozy Nap or Playdate | — | **Golden Crown** *(hat)* | Glowing amber crystals; `0.38 m` feet snuggles, `+15%` recall, zoomies & **Spin → Rawr combo!** (Collectible Nest Keepsakes begin every `+250 BP`!) |
+| **Lv 6** | Starlight Buddy | `3,800 BP` | Musical Heartbeat | **🎵 Sing-Along** *(3-part Playdate chorus!)* | **🕶️ Star Shades** *(NEW 3rd `face` slot!)* | **🍄 Glowing Fairy-Ring Mushrooms** around nest; rhythmic melodic serenade & `0.36 m` orbit |
+| **Lv 7** | Harmony Pal | `5,500 BP` | Melody Maker | — | **🦸 Hero Cape** *(neck, wind-billow!)* | **💧 Mini Crystal Wishing Pond** on nest + **🪩 Musical Rainbow Fetch Ball** + **🎁 Welcome-Home Gift Bringer**! |
+| **Lv 8** | Forever Legend | `7,500 BP` | Golden Rhythm | *(all 8 unlocked)* | **🧙 Wizard Hat** *(hat)* + **🥽 Aviator Goggles** *(face)* | **🌌 Floating Starlight Aurora Arch** on nest + **🎹 Floor Mini-Xylophone** + **🌈 Zoomie & Flight Sparkle Trail**! |
+| **Lv 5–8+** | Cozy Keepsakes | `+250 BP` / tier | Endless Keepsake Ceremonies | *(12 named keepsakes / species)* | — | Collectible species Nest Keepsakes + orbiting golden firefly motes + emergent Personality Quirk! |
 
-### Complete Tricks & Emotes Catalog (`7` Total)
+### Complete Tricks & Emotes Catalog (`8` Total)
 | Trick ID | Display Name | Unlock Lv | Duration | Animation & Audio Juice |
 | :--- | :--- | :---: | :---: | :--- |
 | `curious_tilt` | Curious Tilt | Lv 1 | `1.35s` | Puppy head tilt left → blink → curious tilt right (`playCuriousTilt`) |
@@ -71,9 +74,10 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 | `happy_dance` | Happy Dance | Lv 2 | `1.50s` | Bouncy left-right foot-tapping wiggle & arm/wing wave (`playDanceBeat`) |
 | `trick_spin` | Happy Spin | Lv 3 | `1.12s` | Joyful 360° tail-chasing spin (`playSpinWhoosh`) |
 | `trick_highfive` | High-Five | Lv 4 | `1.20s` | Balances tall and reaches up for a tiny high-five (`playHighFiveSlap`) |
+| `trick_serenade` | Sing-Along | Lv 6 | `2.35s` | Melodic 6-note species-voiced song with rhythmic singing head-sway, jaw pulses & floating rainbow notes (`playDinoSerenade`) — harmonizes in **3-part chorus** in Playdate Mode! |
 
-### Complete Wearables Catalog (`5` Total)
-Wearables live in `public/assets/models/wearables.glb` and mount onto **upright counter-rotated anchors** inside `socket_hat` or `socket_neck` so they stay perfectly upright across all three species (`1.00×` on `rex_baby`, `0.56×` auto-scale on `ptero_mini`, `0.86×` hat / `1.12×` neck on `trike_baby`). You can equip **one Hat + one Neck** accessory at the same time (e.g., **Santa Hat + Cozy Scarf** in Winter!).
+### Complete Wearables Catalog (`9` Total — 3 Mix-and-Match Slots!)
+Wearables live in `public/assets/models/wearables.glb` and mount onto **upright counter-rotated anchors** inside `socket_hat`, `socket_neck`, or the species-calibrated eye-bridge **`face`** anchor on `head` so they stay perfectly upright across all three species (`1.00×` on `rex_baby`, `0.56×`/`0.54×` on `ptero_mini`, `0.86×` hat / `1.12×` neck / `1.42×` face on `trike_baby`). You can equip **one Hat + one Neck + one Face** accessory at the same time (e.g., **Wizard Hat + Hero Cape + Star Shades**!).
 
 | Wearable ID | Display Name | Slot | Unlock Lv | `.glb` Node Name | Availability |
 | :--- | :--- | :---: | :---: | :--- | :--- |
@@ -82,6 +86,17 @@ Wearables live in `public/assets/models/wearables.glb` and mount onto **upright 
 | `explorer_hat` | Explorer Hat | `hat` | Lv 3 | `wearable_explorer_hat` | Year-round |
 | `bow_tie` | Bow Tie | `neck` | Lv 4 | `wearable_bow_tie` | Year-round |
 | `golden_crown` | Golden Crown | `hat` | Lv 5 | `wearable_golden_crown` | Year-round |
+| `star_shades` | Star Shades | `face` | **Lv 6** | `wearable_star_shades` | Year-round — unlocks the **3rd `face` wearable slot**! |
+| `superhero_cape` | Hero Cape | `neck` | **Lv 7** | `wearable_superhero_cape` | Year-round — crimson & gold cape with wind-billow animation during sprints & flight! |
+| `wizard_hat` | Wizard Hat | `hat` | **Lv 8** | `wearable_wizard_hat` | Year-round — midnight-indigo starry hat with golden moon & stars |
+| `aviator_goggles` | Aviator Goggles | `face` | **Lv 8** | `wearable_aviator_goggles` | Year-round — antique brass goggles with cyan lenses & leather strap |
+
+### High-Bond Starlight Harmony Unlocks (Lv 6–8)
+- **🎵 Dino Sing-Along / Serenade (Lv 6):** Trigger from the Tricks bar / Drawer / Quick Ring (`trick_serenade`). Your dino tilts its head up and sings a cute species-pitched pentatonic melody with vibrant rising musical notes — and in **Playdate Mode**, all hatched companions harmonize together in a **3-part chorus**!
+- **🪩 Musical Rainbow Fetch Ball (Lv 7):** Automatically upgrades your Fetch Ball to cycle smoothly through glowing rainbow hues and play ascending pentatonic marimba chimes (`playRainbowBallChime`) + rainbow sparkles on every floor, wall, and couch bounce!
+- **🎁 Welcome-Home Gift Bringer (Lv 7):** Returning after `5+ min` away prompts your Lv 7+ dino (`GIFT_BRING`) to trot or swoop over carrying a sparkling prehistoric gift (*Star Pebble*, *Meadow Blossom*, or *Sky Feather*) in its mouth or talons and drop it at your feet (`playWelcomeGiftDrop`). Tap or pinch the glowing floor gift to collect it for bonus golden hearts!
+- **🎹 Interactive Floor Mini-Xylophone (Lv 8):** Place a 6-bar rainbow pentatonic xylophone (`toy_xylophone` in `toys.glb`) anywhere on your floor via Quest 3 Quick Ring, Tablet/iOS **`🎹 Xylophone`**, or Desktop **`Y`**. Poke/click individual rainbow bars yourself — or watch your dinos trot/swoop over (`XYLOPHONE_APPROACH` → `XYLOPHONE_PLAY`) to boop and peck silly melodies with glowing bouncy bars!
+- **🌈 Zoomie & Flight Sparkle Trail (Lv 8):** Sprints, hops, dances, and aerial flights leave a gentle trail of shimmering rainbow-starlight motes behind your Forever Legend!
 
 ### Picture-Book Stamp Card, Herd Familiarity & Emergent Quirks
 - **Picture-Book Stamp Card (`src/ui/stampCardModal.ts`):** Tapping the **💛 Lv badge** on Tablet/iOS/Desktop opens a zero-literacy illustrated card showing 5 Amber Heart Gems, Today's 5 Golden Stamp slots, active Milestone Invitation, collected First-Moment Stickers, Nest Keepsakes, and Pairwise Herd Familiarity — plus a discreet **`📊`** adult toggle for numeric BP, rolling buffer, and satiation bucket readouts.

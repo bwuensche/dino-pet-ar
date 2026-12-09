@@ -33,7 +33,7 @@ A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest
 
 ## Highlights & Mechanics
 
-- **Bonding System v3 ("Heart Moments & Cozy Rhythm"):** Zero-guilt, spam-proof companionship featuring **5 Daily Golden Heart Stamps** (`25 BP` each across 5 Care Pillars), a **Welcome-Back Reunion Spark** (up to `+125 BP` doubling stamps for returning players — zero decay!), golden-haloed **Expressive Desire Bubbles**, Guided **First-Moment Memory Milestones**, **7 Unlockable Tricks** + **4 Year-Round Wearables** (+ free Lv 1 **🎅 Santa Hat** in Winter!), evolving **3D Cozy Floor Nest** decor + **12 Collectible Keepsakes per species**, and a zero-literacy **Picture-Book Stamp Card** modal (with discreet adult `📊` stats).
+- **Bonding System v3 ("Heart Moments & Cozy Rhythm", Lv 1–8 Starlight Harmony):** Zero-guilt, spam-proof companionship featuring **5 Daily Golden Heart Stamps** (`25 BP` each across 5 Care Pillars), a **Welcome-Back Reunion Spark** (up to `+125 BP` doubling stamps for returning players — zero decay!), golden-haloed **Expressive Desire Bubbles**, 8 Guided **First-Moment Memory Milestones**, **8 Unlockable Tricks** (incl. **🎵 Dino Sing-Along** with 3-part Playdate harmony!), **9 Wearables across 3 Mix-and-Match Slots (`Hat` + `Neck` + `Face`!)** (incl. Star Shades, Hero Cape, Wizard Hat, Aviator Goggles & free Lv 1 **🎅 Santa Hat** in Winter!), **🪩 Musical Rainbow Fetch Ball**, **🎁 Welcome-Home Gift Bringer**, **🎹 Interactive Floor Mini-Xylophone**, **🌈 Sparkle Trail**, evolving **3D Cozy Floor Nest** (Ferns → Pebbles → Blossoms → Amber Crystals → Glowing Mushrooms → Crystal Wishing Pond → Floating Starlight Aurora Arch) + **12 Collectible Keepsakes per species**, and a zero-literacy **Picture-Book Stamp Card** modal (with discreet adult `📊` stats).
 - **Shared Core Play (All 3 Species):**
   - **Petting, Tickling & Grooming:** Bone-bound `head`, `chin`, `belly`, plus species zones (`crest`/`wing` on Ptero, `frill`/`horns` on Trike) with purrs, giggles, hearts, and controller haptics.
   - **3D Hand-Feeding & Comedy Treats:** Hold treats at chest height so your dino looks up politely — lower to mouth height to feed Berries, Dino-Biscuits, Crunchy Ferns, or **Spicy Volcano Peppers** (cartoon smoke-puff *ACHOO!*).
@@ -71,7 +71,7 @@ Open the hosted HTTPS URL (e.g. GitHub Pages) and tap **`📲 Save as App`** / *
 | :--- | :--- |
 | [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md) | **Start Here!** First 60 seconds, per-device guide, all mechanics, Bonding v3 Stamp Cards & Playdate tips |
 | [`docs/SPECIES.md`](./docs/SPECIES.md) | Baby T-Rex, Mini Pterodactyl & Baby Triceratops profiles, scale curves, speeds, touch zones & roster switching |
-| [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md) | Complete technical reference for every shared & species gimmick, moods, Bonding System v3, 7 Tricks & 5 Wearables (incl. Winter Snowballs & Santa Hat) |
+| [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md) | Complete technical reference for every shared & species gimmick, moods, Bonding System v3 (Lv 1–8), 8 Tricks, 9 Wearables across 3 slots & musical toys |
 | [`docs/CONTROLS.md`](./docs/CONTROLS.md) | Full Quest 3 Bare-Hand, Touch Plus, Android/iOS Touch HUD, and Desktop keyboard/mouse reference |
 | [`docs/DESIGN.md`](./docs/DESIGN.md) | Vision, design pillars, audio/visual juice philosophy, and executive game design overview |
 

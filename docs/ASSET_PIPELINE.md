@@ -165,7 +165,7 @@ root
 All supporting props are built via reproducible Blender scripts and kept ultra-light (`< 190 KB` each):
 
 - **`egg_and_nest.glb`** (`build_egg_and_nest.py`): Speckled prehistoric egg (top cracked cap + intact bottom Cozy Floor Nest + moss/leaf ring).
-- **`toys.glb`** (`build_toys.py` — **10 named nodes**):
+- **`toys.glb`** (`build_toys.py` — **11 named nodes**):
   - `toy_berry` — Prehistoric Berry (sweet treat)
   - `toy_biscuit` — Crunchy Dino-Biscuit (savory treat)
   - `toy_pepper` — Spicy Volcano Pepper (sneeze comedy treat)
@@ -173,15 +173,20 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
   - `toy_amber` — Faceted Prehistoric Amber Gem (Pterodactyl talon scavenger treasure)
   - `toy_fern` — Crunchy Leafy Prehistoric Fern Frond (Triceratops herbivore favorite treat)
   - `toy_melon` — Plump Striped Prehistoric Melon (Triceratops Melon Bowling ball)
-  - `toy_ball` — Glowing Soft Fetch Ball
+  - `toy_ball` — Glowing Soft Fetch Ball (upgrades to **Musical Rainbow Fetch Ball** at Lv 7!)
   - `toy_firefly` — Glowing Prehistoric Firefly Orb
   - `toy_snowball` — Hand-Packed Winter Snowball with crystalline frost flecks *(Winter Season)*
-- **`wearables.glb`** (`build_wearables.py` — **5 named nodes**):
+  - `toy_xylophone` — 6-bar rainbow prehistoric **Floor Mini-Xylophone** (`xylo_frame` + individually animatable `xylo_bar_0..5` pentatonic keys, Lv 8 unlock!)
+- **`wearables.glb`** (`build_wearables.py` — **9 named nodes across 3 slots: `hat`, `neck`, `face`**):
   - `wearable_santa_hat` (`socket_hat`, Lv 1 — *Winter Season*)
   - `wearable_cozy_scarf` (`socket_neck`, Lv 2)
   - `wearable_explorer_hat` (`socket_hat`, Lv 3)
   - `wearable_bow_tie` (`socket_neck`, Lv 4)
   - `wearable_golden_crown` (`socket_hat`, Lv 5)
+  - `wearable_star_shades` (`face` anchor on `head`, Lv 6 — unlocks the 3rd wearable slot!)
+  - `wearable_superhero_cape` (`socket_neck`, Lv 7 — animated cape billow during runs & flight!)
+  - `wearable_wizard_hat` (`socket_hat`, Lv 8)
+  - `wearable_aviator_goggles` (`face` anchor on `head`, Lv 8)
 
 *(Note: Floating Sky Hoops, Thermal Updraft wind rings, 3 Soft Bowling Blocks, 16 Instanced Fresnel Soap Bubbles, melting floor Frost Patches, and the 3-stage Mini AR Snowman are built directly as zero-GC procedural Three.js pools in `src/render/toys.ts`, `src/render/bubbleRenderer.ts`, and `src/render/snowballRenderer.ts`.)*
 

@@ -176,7 +176,7 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     });
   }
 
-  it('toys.glb exports all 10 required interactive prop nodes', () => {
+  it('toys.glb exports all 11 required interactive prop nodes', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toys.glb'));
     const requiredToys = [
       'toy_berry',
@@ -189,13 +189,14 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'toy_ball',
       'toy_firefly',
       'toy_snowball',
+      'toy_xylophone',
     ];
     for (const toy of requiredToys) {
       expect(glb.nodeNames.has(toy), `toys.glb missing node "${toy}"`).toBe(true);
     }
   });
 
-  it('wearables.glb exports all 5 required socket wearable nodes', () => {
+  it('wearables.glb exports all 9 required socket wearable nodes', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/wearables.glb'));
     const requiredWearables = [
       'wearable_santa_hat',
@@ -203,6 +204,10 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'wearable_explorer_hat',
       'wearable_bow_tie',
       'wearable_golden_crown',
+      'wearable_star_shades',
+      'wearable_superhero_cape',
+      'wearable_wizard_hat',
+      'wearable_aviator_goggles',
     ];
     for (const wearable of requiredWearables) {
       expect(glb.nodeNames.has(wearable), `wearables.glb missing node "${wearable}"`).toBe(true);

@@ -16,12 +16,18 @@ export type BondV3Category =
   | 'rest'
   | 'playdate';
 
+export type BondLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export const MAX_BOND_LEVEL: BondLevel = 8;
+
 export type BondMilestoneId =
   | 'first_hello'
   | 'first_play_or_feed'
   | 'first_trust_touch'
   | 'first_signature_triumph'
-  | 'first_cozy_huddle';
+  | 'first_cozy_huddle'
+  | 'first_musical_heartbeat'
+  | 'first_melody_maker'
+  | 'first_golden_rhythm';
 
 export type PetPersonalityQuirk = 'cuddlebug' | 'spark_chaser' | 'foodie' | 'showoff' | 'pack_pal';
 
@@ -44,7 +50,7 @@ export interface BondPillarMeta {
 
 export interface BondMilestoneMeta {
   id: BondMilestoneId;
-  level: 1 | 2 | 3 | 4 | 5;
+  level: BondLevel;
   emoji: string;
   label: string;
   hintBySpecies: Record<SpeciesId, string>;
@@ -259,6 +265,39 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       trike_baby: 'Share a Cozy Nap or a Multi-Dino Playdate!',
     },
   },
+  {
+    id: 'first_musical_heartbeat',
+    level: 6,
+    emoji: '🎵',
+    label: 'Musical Heartbeat',
+    hintBySpecies: {
+      rex_baby: 'Earn 3 Daily Stamps or share a Trick & Snack!',
+      ptero_mini: 'Earn 3 Daily Stamps or share a Trick & Snack!',
+      trike_baby: 'Earn 3 Daily Stamps or share a Trick & Snack!',
+    },
+  },
+  {
+    id: 'first_melody_maker',
+    level: 7,
+    emoji: '🎶',
+    label: 'Melody Maker',
+    hintBySpecies: {
+      rex_baby: 'Perform a Dino Sing-Along or share a Playdate!',
+      ptero_mini: 'Perform a Dino Sing-Along or share a Playdate!',
+      trike_baby: 'Perform a Dino Sing-Along or share a Playdate!',
+    },
+  },
+  {
+    id: 'first_golden_rhythm',
+    level: 8,
+    emoji: '🌌',
+    label: 'Golden Rhythm',
+    hintBySpecies: {
+      rex_baby: 'Earn 4 Daily Stamps or play Musical Rainbow Fetch!',
+      ptero_mini: 'Earn 4 Daily Stamps or play Musical Rainbow Fetch!',
+      trike_baby: 'Earn 4 Daily Stamps or play Musical Rainbow Fetch!',
+    },
+  },
 ] as const;
 
 export const SPECIES_KEEPSAKES: Record<SpeciesId, readonly KeepsakeMeta[]> = {
@@ -424,7 +463,7 @@ export function createInitialBondV3State(now = new Date(), hatched = false): Bon
  */
 export function normalizeBondV3State(
   raw: Partial<BondV3State> | null | undefined,
-  savedLevel: 1 | 2 | 3 | 4 | 5,
+  savedLevel: BondLevel,
   hatched: boolean,
   speciesId: SpeciesId,
   keepsakeCountFromXp: number,
@@ -522,7 +561,7 @@ export function normalizeBondV3State(
   return normalized;
 }
 
-export function getMilestonesUpToLevel(level: 1 | 2 | 3 | 4 | 5, hatched: boolean): BondMilestoneId[] {
+export function getMilestonesUpToLevel(level: BondLevel, hatched: boolean): BondMilestoneId[] {
   if (!hatched) return [];
   const out: BondMilestoneId[] = [];
   for (const m of BOND_MILESTONES) {
@@ -531,7 +570,7 @@ export function getMilestonesUpToLevel(level: 1 | 2 | 3 | 4 | 5, hatched: boolea
   return out;
 }
 
-export function getMilestoneForLevel(level: 1 | 2 | 3 | 4 | 5): BondMilestoneMeta {
+export function getMilestoneForLevel(level: BondLevel): BondMilestoneMeta {
   return BOND_MILESTONES.find((m) => m.level === level) ?? BOND_MILESTONES[0];
 }
 
@@ -885,10 +924,10 @@ export function getPersonalityQuirkLabel(quirk: PetPersonalityQuirk | null): str
 }
 
 /**
- * Progressive proxemic orbit distance (meters) from Lv 1 (shy hatchling) -> Lv 5 (soul dino).
+ * Progressive proxemic orbit distance (meters) from Lv 1 (shy hatchling) -> Lv 8 (forever legend).
  * Directly informs how closely the dinosaur orbits and greets the player!
  */
-export function getProxemicOrbitRadius(level: 1 | 2 | 3 | 4 | 5): number {
+export function getProxemicOrbitRadius(level: BondLevel): number {
   switch (level) {
     case 1:
       return 1.38;
@@ -899,8 +938,14 @@ export function getProxemicOrbitRadius(level: 1 | 2 | 3 | 4 | 5): number {
     case 4:
       return 0.52;
     case 5:
-    default:
       return 0.38;
+    case 6:
+      return 0.36;
+    case 7:
+      return 0.34;
+    case 8:
+    default:
+      return 0.32;
   }
 }
 
@@ -954,7 +999,11 @@ export function mapLegacyBondCategory(raw: string): BondV3Category {
     case 'hide_seek':
       return 'hide_seek';
     case 'trick':
+    case 'serenade':
+    case 'xylophone':
       return 'trick';
+    case 'gift':
+      return 'pet';
     case 'wearable':
       return 'wearable';
     case 'rest':

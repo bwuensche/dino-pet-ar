@@ -23,14 +23,20 @@ import {
 } from './core/playdateDirector.ts';
 import { BOND_PILLAR_META } from './core/bondingV3.ts';
 import {
+  addBondXp,
+  BOND_XP_THRESHOLDS,
   createInitialProfileForSpecies,
   cycleUnlockedWearable,
   getBondProgress,
   getLevelUnlockDetails,
   getPetDisplayName,
   getPetScale,
+  isMusicalRainbowBallUnlocked,
+  isSparkleTrailUnlocked,
+  isXylophoneUnlocked,
   sanitizePetNickname,
   toggleEquipWearable,
+  type BondLevel,
   type TrickId,
   type WearableId,
 } from './core/petState.ts';
@@ -104,6 +110,9 @@ type HeldItem = {
 async function bootstrap(): Promise<void> {
   const bootParams = new URLSearchParams(window.location.search);
   const winterSeasonActive = isWinterSeason(new Date(), window.location.search);
+  const rawQaBond = Number(bootParams.get('bondLevel'));
+  const qaBondLevelOverride: BondLevel | null =
+    Number.isInteger(rawQaBond) && rawQaBond >= 1 && rawQaBond <= 8 ? (rawQaBond as BondLevel) : null;
   if (bootParams.get('testground') === '1') {
     const { launchSpatialTestGround } = await import('./ui/spatialTestGround.ts');
     launchSpatialTestGround();
@@ -171,6 +180,18 @@ async function bootstrap(): Promise<void> {
   const profilesState = loadPlayerProfiles(storage);
   let savedRoomScan: SavedRoomScan | null = loadSavedRoomScan(storage);
   let roster = getActivePlayerProfile(profilesState).roster;
+  if (qaBondLevelOverride !== null) {
+    // Non-destructive QA preview override (?bondLevel=6|7|8): never overwrites localStorage!
+    for (const sid of ALL_SPECIES_IDS) {
+      const p = roster.profiles[sid];
+      if (!p) continue;
+      p.hatched = true;
+      const targetXp = BOND_XP_THRESHOLDS[qaBondLevelOverride];
+      if (p.bondXp < targetXp) {
+        addBondXp(p, targetXp - p.bondXp);
+      }
+    }
+  }
   const initialSpeciesCfg = getSpeciesConfig(roster.activeSpeciesId);
   const roomWorld = new RoomWorld(scene);
   const nestPos = { x: 0, y: 0, z: 0 };
@@ -200,7 +221,9 @@ async function bootstrap(): Promise<void> {
     }
     roster.profiles[roster.activeSpeciesId] = brain.profile;
     getActivePlayerProfile(profilesState).roster = roster;
-    savePlayerProfiles(storage, profilesState);
+    if (qaBondLevelOverride === null) {
+      savePlayerProfiles(storage, profilesState);
+    }
   };
 
   const audio = new AudioEngine();
@@ -236,6 +259,7 @@ async function bootstrap(): Promise<void> {
   dinoActor.applyWearables(
     getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
     brain.profile.equippedNeck,
+    brain.profile.equippedFace,
   );
   const wearableSourceActor = dinoActor;
   const initialSlot: CompanionSlot = {
@@ -254,6 +278,8 @@ async function bootstrap(): Promise<void> {
   const quickRing = new QuickRing3D(scene, toys, dinoActor);
   quickRing.setSpeciesMode(roster.activeSpeciesId);
   quickRing.setWinterMode(winterSeasonActive);
+  quickRing.setXylophoneUnlocked(isXylophoneUnlocked(brain.profile.bondLevel));
+  toys.setMusicalRainbowBallEnabled(isMusicalRainbowBallUnlocked(brain.profile.bondLevel));
 
   // Cute brief Winter Snowball Fight Edge Frost Splash overlay (non-blocking, auto-melts in 1.5s!)
   const frostSplashEl = document.createElement('div');
@@ -353,8 +379,19 @@ async function bootstrap(): Promise<void> {
   const desktopRightHand = makeDesktopPerchHand('desktop_virtual_perch_hand_right', 0.38, 0.9, 0.48);
   const desktopLeftHand = makeDesktopPerchHand('desktop_virtual_perch_hand_left', -0.42, 0.9, 0.48);
 
-  toys.onBallBounce = (intensity) => {
-    audio.playBallBounce(intensity);
+  toys.onBallBounce = (intensity, rainbowNoteIdx, pos) => {
+    if (rainbowNoteIdx !== undefined) {
+      audio.playRainbowBallChime(rainbowNoteIdx, intensity);
+      if (pos) {
+        particles.burstSparkles(pos, [0xf05454, 0xff9a3c, 0xffe054, 0x4cc97a, 0x45b8e6, 0xa774f5], 8);
+      }
+    } else {
+      audio.playBallBounce(intensity);
+    }
+  };
+  toys.onXylophoneNote = (barIndex, pos) => {
+    audio.playXylophoneBar(barIndex);
+    particles.burstMusicalNotes(pos, 5, true);
   };
   toys.onFireflyTrail = (pos) => {
     particles.spawnFireflyMote(pos);
@@ -452,6 +489,7 @@ async function bootstrap(): Promise<void> {
     thoughtBubble: null,
     thoughtBubbleIsGolden: false,
     pendingMilestone: null,
+    activeTrick: null,
     lookAtPlayer: true,
     lookAtWorldPoint: null,
   };
@@ -742,6 +780,8 @@ async function bootstrap(): Promise<void> {
       (leadV3?.reunionBank ?? 0) > 0,
     );
     quickRing.setBondProgress(p.level, p.progress01);
+    quickRing.setXylophoneUnlocked(isXylophoneUnlocked(p.level));
+    toys.setMusicalRainbowBallEnabled(isMusicalRainbowBallUnlocked(p.level));
     stampCard.refreshIfOpen(brain.profile, roster);
   };
   const pulseBondBar = (): void => {
@@ -804,6 +844,7 @@ async function bootstrap(): Promise<void> {
           sid,
           getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive),
           prof.equippedNeck,
+          prof.equippedFace,
         );
       }
       if (!existing.actor.hasWearablesLoaded()) {
@@ -812,6 +853,7 @@ async function bootstrap(): Promise<void> {
       existing.actor.applyWearables(
         getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive),
         prof.equippedNeck,
+        prof.equippedFace,
       );
       return existing;
     }
@@ -819,7 +861,11 @@ async function bootstrap(): Promise<void> {
     const newActor = new DinoActor(scene);
     await newActor.load(cfg.modelPath, sid);
     newActor.shareWearablesFrom(wearableSourceActor);
-    newActor.applyWearables(getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive), prof.equippedNeck);
+    newActor.applyWearables(
+      getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive),
+      prof.equippedNeck,
+      prof.equippedFace,
+    );
     const newThought = new ThoughtBubble3D(scene);
     const newBrain = new PetBrain(prof, { x: nestPos.x, z: nestPos.z }, roomWorld.playArea.floorY);
     const slot: CompanionSlot = {
@@ -1259,6 +1305,7 @@ async function bootstrap(): Promise<void> {
       slot.actor.applyWearables(
         getEffectiveEquippedHat(kidPet.equippedHat, winterSeasonActive),
         kidPet.equippedNeck,
+        kidPet.equippedFace,
       );
     }
 
@@ -1391,7 +1438,7 @@ async function bootstrap(): Promise<void> {
     if (targetSlot) {
       Object.assign(targetSlot.brain.profile, fresh);
       targetSlot.brain.resetToEgg({ x: nestPos.x, z: nestPos.z }, nestPos.y);
-      targetSlot.actor.applyWearables(null, null);
+      targetSlot.actor.applyWearables(null, null, null);
       targetSlot.actor.resetVisualScale();
       targetSlot.thoughtBubble.root.visible = false;
       targetSlot.lastSnapshot = null;
@@ -1400,7 +1447,7 @@ async function bootstrap(): Promise<void> {
     if (isLeadTarget) {
       Object.assign(brain.profile, fresh);
       brain.resetToEgg({ x: nestPos.x, z: nestPos.z }, nestPos.y);
-      dinoActor.applyWearables(null, null);
+      dinoActor.applyWearables(null, null, null);
       dinoActor.resetVisualScale();
       toys.consumeTreat();
       toys.hideBall();
@@ -1409,6 +1456,7 @@ async function bootstrap(): Promise<void> {
       toys.clearHoops();
       toys.hideTreasure();
       toys.clearMelonBowling();
+      toys.clearXylophone();
       bubbleSim.clear();
       playdateDirector.clearBallClaim();
       heldItem = null;
@@ -2000,6 +2048,9 @@ async function bootstrap(): Promise<void> {
       }
       updateHintForState();
     },
+    onToggleXylophone: () => {
+      toggleXylophoneAction();
+    },
     onToggleRoomDebug: () => {
       const next = !roomWorld.isDebugWireframeEnabled();
       roomWorld.setDebugWireframe(next);
@@ -2055,6 +2106,7 @@ async function bootstrap(): Promise<void> {
         dinoActor.applyWearables(
           getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
           brain.profile.equippedNeck,
+          brain.profile.equippedFace,
         );
         dinoActor.getHeadWorldPosition(scratchPos);
         particles.burstSparkles(
@@ -2066,7 +2118,11 @@ async function bootstrap(): Promise<void> {
           audio.playSleighBellJingle(false);
         }
         audio.playChirp(0.85);
-        if (brain.profile.equippedHat === wearableId || brain.profile.equippedNeck === wearableId) {
+        if (
+          brain.profile.equippedHat === wearableId ||
+          brain.profile.equippedNeck === wearableId ||
+          brain.profile.equippedFace === wearableId
+        ) {
           brain.notifyWearableEquipped();
         }
         persistActiveRoster();
@@ -2565,6 +2621,7 @@ async function bootstrap(): Promise<void> {
         dinoActor.applyWearables(
           getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
           brain.profile.equippedNeck,
+          brain.profile.equippedFace,
         );
         dinoActor.getHeadWorldPosition(scratchPos);
         particles.burstSparkles(
@@ -2576,7 +2633,11 @@ async function bootstrap(): Promise<void> {
           audio.playSleighBellJingle(false);
         }
         audio.playChirp(0.85);
-        if (brain.profile.equippedHat === wearableId || brain.profile.equippedNeck === wearableId) {
+        if (
+          brain.profile.equippedHat === wearableId ||
+          brain.profile.equippedNeck === wearableId ||
+          brain.profile.equippedFace === wearableId
+        ) {
           brain.notifyWearableEquipped();
         }
         persistActiveRoster();
@@ -2659,6 +2720,9 @@ async function bootstrap(): Promise<void> {
         );
       }
       updateTabletHint();
+    },
+    onToggleXylophone: () => {
+      toggleXylophoneAction();
     },
     onStartMoveNest: () => {
       if (tabletScanningRoom) {
@@ -2822,6 +2886,48 @@ async function bootstrap(): Promise<void> {
   frameMenuShowcaseCamera();
   syncPlaydateUi();
 
+  const toggleXylophoneAction = (customPos?: THREE.Vector3): void => {
+    audio.unlock();
+    if (!brain.isHatchedAndReady() || !isXylophoneUnlocked(brain.profile.bondLevel)) {
+      showBondToast('🎹 Floor Mini-Xylophone unlocks at Bond Lv 8!', 2400);
+      return;
+    }
+    if (toys.isXylophoneActive() && !customPos) {
+      toys.clearXylophone();
+      showBondToast('🎹 Mini-Xylophone tucked away!', 1600);
+      return;
+    }
+    dismissFetchBallIfActive();
+    let placePos: THREE.Vector3;
+    let faceYaw: number;
+    if (customPos) {
+      placePos = customPos;
+      faceYaw = Math.atan2(playerHeadWorld.x - customPos.x, playerHeadWorld.z - customPos.z);
+    } else {
+      const dx = brain.x - playerHeadWorld.x;
+      const dz = brain.z - playerHeadWorld.z;
+      const len = Math.max(0.05, Math.hypot(dx, dz));
+      placePos = scratchPos.set(
+        brain.x - (dx / len) * 0.42,
+        roomWorld.playArea.floorY,
+        brain.z - (dz / len) * 0.42,
+      );
+      faceYaw = Math.atan2(dx, dz);
+    }
+    toys.placeXylophone(placePos, faceYaw, roomWorld.playArea);
+    particles.burstSparkles(placePos, [0xf05454, 0xffe054, 0x4cc97a, 0x45b8e6, 0xa774f5], 16);
+    audio.playXylophoneBar(0);
+    window.setTimeout(() => audio.playXylophoneBar(2), 90);
+    window.setTimeout(() => audio.playXylophoneBar(4), 180);
+    const xyloStim = toys.getXylophoneStimulus();
+    if (xyloStim) {
+      brain.inviteToXylophone(xyloStim, roomWorld.playArea);
+    }
+    showBondToast('🎹 Floor Mini-Xylophone ready! Tap keys or watch your dino jam!', 2600);
+    updateHintForState();
+    updateTabletHint();
+  };
+
   // ---- Desktop Keyboard Shortcuts (1-7, H=Right Hand, L=Left Hand, C=Clap Recall, T=Thermal, F=Fly, M=Room Mesh) ----
   window.addEventListener('keydown', (e) => {
     if (!desktopInteractive || isArActive) return;
@@ -2912,6 +3018,10 @@ async function bootstrap(): Promise<void> {
       dismissFetchBallIfActive();
       brain.hideUnderTable(roomWorld.playArea, { x: playerHeadWorld.x, z: playerHeadWorld.z });
       updateHintForState();
+      return;
+    }
+    if (e.key === 'y' || e.key === 'Y') {
+      toggleXylophoneAction();
       return;
     }
     if (e.key === 'm' || e.key === 'M') {
@@ -3277,7 +3387,25 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // Default 'hand' tool: pop any floating bubble, grab resting floor ball, tap ANY dino to focus/hop, or beckon!
+    // Default 'hand' tool: tap Floor Mini-Xylophone keys, collect Welcome Gift, pop bubble, grab ball, tap dino, or beckon!
+    const clickedXyloBar = toys.hitTestXylophoneRay(raycaster);
+    if (clickedXyloBar !== null) {
+      toys.strikeXylophoneBar(clickedXyloBar);
+      const xyloStim = toys.getXylophoneStimulus();
+      if (xyloStim && brain.state !== 'XYLOPHONE_PLAY' && brain.state !== 'XYLOPHONE_APPROACH') {
+        brain.inviteToXylophone(xyloStim, roomWorld.playArea);
+      }
+      return;
+    }
+
+    if (toys.tryCollectWelcomeGiftRay(raycaster, scratchPos)) {
+      particles.burstGoldenHearts(scratchPos, 10);
+      particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
+      audio.playWelcomeGiftDrop();
+      showBondToast('🎁 Collected your dino’s welcome gift! 💛', 2400);
+      return;
+    }
+
     const clickedBubbleId = bubbleRenderer.raycastBubbleId(
       raycaster.ray.origin,
       raycaster.ray.direction,
@@ -3895,7 +4023,25 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // Default 'hand' tool: pop any floating bubble, tap returned ball, tap ANY dino to focus/hop, or beckon!
+    // Default 'hand' tool: tap Floor Mini-Xylophone keys, collect Welcome Gift, pop bubble, grab ball, tap dino, or beckon!
+    const tapXyloBar = toys.hitTestXylophoneRay(raycaster);
+    if (tapXyloBar !== null) {
+      toys.strikeXylophoneBar(tapXyloBar);
+      const xyloStim = toys.getXylophoneStimulus();
+      if (xyloStim && brain.state !== 'XYLOPHONE_PLAY' && brain.state !== 'XYLOPHONE_APPROACH') {
+        brain.inviteToXylophone(xyloStim, roomWorld.playArea);
+      }
+      return;
+    }
+
+    if (toys.tryCollectWelcomeGiftRay(raycaster, scratchPos)) {
+      particles.burstGoldenHearts(scratchPos, 10);
+      particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
+      audio.playWelcomeGiftDrop();
+      showBondToast('🎁 Collected your dino’s welcome gift! 💛', 2400);
+      return;
+    }
+
     const tapBubbleId = bubbleRenderer.raycastBubbleId(
       raycaster.ray.origin,
       raycaster.ray.direction,
@@ -4092,6 +4238,7 @@ async function bootstrap(): Promise<void> {
       dinoActor.applyWearables(
         getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
         brain.profile.equippedNeck,
+        brain.profile.equippedFace,
       );
       dinoActor.getHeadWorldPosition(scratchPos);
       particles.burstSparkles(
@@ -4107,6 +4254,9 @@ async function bootstrap(): Promise<void> {
         brain.notifyWearableEquipped();
       }
       persistActiveRoster();
+    } else if (slot === 'xylophone') {
+      const placeAt = scratchPos.set(handPos.x, roomWorld.playArea.floorY, handPos.z);
+      toggleXylophoneAction(placeAt);
     } else if (slot === 'firefly') {
       const nextActive = !toys.isFireflyActive();
       toys.setFireflyActive(nextActive, handPos);
@@ -4484,6 +4634,21 @@ async function bootstrap(): Promise<void> {
     let ballHovered = false;
     for (const h of [rightHand, leftHand]) {
       if (!h.tracked) continue;
+      // Direct fingertip poke on Lv 8 Floor Mini-Xylophone keys or Welcome-Home Gift pickup!
+      const pokedBar = toys.hitTestXylophonePoint(h.tipPos);
+      if (pokedBar !== null) {
+        audio.unlock();
+        if (toys.strikeXylophoneBar(pokedBar)) {
+          xrInput.pulseHaptics(h.side, 0.35, 35);
+        }
+      }
+      if (toys.tryCollectWelcomeGiftPoint(h.tipPos, scratchPos)) {
+        audio.unlock();
+        particles.burstGoldenHearts(scratchPos, 10);
+        particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
+        audio.playWelcomeGiftDrop();
+        xrInput.pulseHaptics(h.side, 0.5, 55);
+      }
       raycaster.set(h.rayOrigin, h.rayDir);
       const nearBall = toys.hitTestBallPoint(h.tipPos, 0.22);
       const aimedBall = !quickRing.isVisible() && toys.hitTestBallRay(raycaster.ray, 0.18);
@@ -5190,10 +5355,37 @@ async function bootstrap(): Promise<void> {
           } else if (ev.trick === 'shy_peek') {
             audio.playPeekABoo();
             particles.burstHearts(scratchPos, 6);
+          } else if (ev.trick === 'trick_serenade') {
+            const partIdx = (activeSlots.findIndex((s) => s.speciesId === slot.speciesId) % 3) as 0 | 1 | 2;
+            audio.playDinoSerenade(partIdx);
+            particles.burstMusicalNotes(scratchPos, 8, true);
+            if (isLead) {
+              showBondToast(
+                isPlaydateActive()
+                  ? '🎵🎶 Dino 3-Part Harmony Chorus!!'
+                  : `🎵 ${getPetDisplayName(sBrain.profile, true)} is singing a serenade!`,
+                2400,
+              );
+            }
           } else {
             audio.playHighFiveSlap();
             particles.burstHearts(scratchPos, 7);
           }
+          persistActiveRoster();
+        } else if (ev.type === 'xylophone_note') {
+          toys.strikeXylophoneBar(ev.barIndex);
+        } else if (ev.type === 'welcome_gift_start') {
+          toys.showWelcomeGiftCarried(ev.giftKind, sBrain.isFlyingSpecies());
+        } else if (ev.type === 'welcome_gift_deliver') {
+          toys.dropWelcomeGiftAt(ev.x, ev.y, ev.z);
+          audio.playWelcomeGiftDrop();
+          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
+          particles.burstGoldenHearts(scratchPos, 10);
+          particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 18);
+          showBondToast(
+            `🎁 ${getPetDisplayName(sBrain.profile, true)} brought you a welcome-home gift!`,
+            3200,
+          );
           persistActiveRoster();
         } else if (ev.type === 'tummy_rumble') {
           audio.playTummyRumble();
@@ -5304,6 +5496,8 @@ async function bootstrap(): Promise<void> {
             ...details.wearables.map((w) => w.label),
             ...details.tricks.map((t) => t.label),
           ];
+          if (ev.level === 7) unlockedNames.push('Musical Rainbow Ball', 'Gift Bringer');
+          if (ev.level === 8) unlockedNames.push('Floor Mini-Xylophone', 'Sparkle Trail');
           const unlockSuffix = unlockedNames.length > 0 ? ` Unlocked: ${unlockedNames.join(', ')}!` : '';
           showBondToast(
             `💛 ${getPetDisplayName(sBrain.profile, true)} Heart Stage ${ev.level} · ${ev.title}!${unlockSuffix}`,
@@ -5825,6 +6019,7 @@ async function bootstrap(): Promise<void> {
       sb.setBallStimulus(ballStim && (!ballChaserId || ballChaserId === slot.speciesId) ? ballStim : null);
       sb.setFireflyStimulus(fireflyStim);
       sb.setMelonStimulus(isTrike ? melonStim : null);
+      sb.setXylophoneStimulus(toys.getXylophoneStimulus());
 
       const bubbleTarget =
         bubbleSim.getActiveCount() > 0
@@ -5858,6 +6053,18 @@ async function bootstrap(): Promise<void> {
       const slotSnap = sb.getSnapshot(roomWorld.playArea);
       slot.lastSnapshot = slotSnap;
       slot.actor.update(dt, slotSnap, playerHeadWorld);
+      // Lv 8 Forever Legend rainbow-starlight trail during sprints, hops, tricks & flights!
+      if (
+        isSparkleTrailUnlocked(sb.profile.bondLevel) &&
+        (slotSnap.isFlying ||
+          slotSnap.clip === 'run' ||
+          slotSnap.clip === 'happy_hop' ||
+          slotSnap.clip === 'jump_up' ||
+          slotSnap.clip === 'happy_dance') &&
+        Math.random() < dt * 13
+      ) {
+        particles.emitStarlightTrailMote(slotSnap);
+      }
       slot.actor.getHeadWorldPosition(scratchHeadBubblePos);
       slot.thoughtBubble.update(
         dt,

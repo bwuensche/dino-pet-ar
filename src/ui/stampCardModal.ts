@@ -135,12 +135,14 @@ export class StampCardModal {
       ${quirkLabel ? `<span class="stamp-card-quirk-pill">✨ ${quirkLabel}</span>` : ''}
     `;
 
-    // 1. 5 Glowing Amber Heart Gems (Heart Stages 1..5)
-    const heartGemsHtml = [1, 2, 3, 4, 5]
+    // 1. 5 Amber Heart Gems (Lv 1..5) + 3 Starlight Prism Gems (Lv 6..8)!
+    const heartGemsHtml = [1, 2, 3, 4, 5, 6, 7, 8]
       .map((lv) => {
         const lit = profile.hatched && lv <= info.level;
         const isPendingNext = info.pendingMilestone && lv === info.level + 1;
-        return `<div class="stamp-heart-gem${lit ? ' lit' : ''}${isPendingNext ? ' inviting' : ''}" title="Lv ${lv}">${lit ? '💛' : isPendingNext ? '✨' : '🤍'}</div>`;
+        const isStarlight = lv >= 6;
+        const icon = lit ? (isStarlight ? '🌟' : '💛') : isPendingNext ? '✨' : isStarlight ? '☆' : '🤍';
+        return `<div class="stamp-heart-gem${lit ? ' lit' : ''}${isStarlight ? ' starlight' : ''}${isPendingNext ? ' inviting' : ''}" title="Lv ${lv}">${icon}</div>`;
       })
       .join('');
 

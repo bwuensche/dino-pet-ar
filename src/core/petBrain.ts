@@ -2,6 +2,7 @@ import { getSpeciesConfig, type SpeciesId } from './species.ts';
 import type { BubbleTarget } from './bubbles.ts';
 import type { SnowballStimulus, SnowmanStimulus } from './snowballs.ts';
 import {
+  BOND_MILESTONES,
   BOND_V3_CONSTANTS,
   evaluateBondBout,
   getPersonalityQuirk,
@@ -28,6 +29,7 @@ import {
   getThoughtBubbleForDesire,
   getThoughtBubbleForMilestone,
   getThoughtBubbleForMood,
+  isGiftBringerUnlocked,
   isReturningAfterBreak,
   isThoughtFulfilledByCategory,
   recordDailyVisit,
@@ -136,7 +138,10 @@ export type BrainState =
   | 'SNOW_REACT'
   | 'SNOW_BOMBER_SWOOP'
   | 'SNOW_BOMBER_FLY'
-  | 'SNOWMAN_SMASH';
+  | 'SNOWMAN_SMASH'
+  | 'XYLOPHONE_APPROACH'
+  | 'XYLOPHONE_PLAY'
+  | 'GIFT_BRING';
 
 export type DinoClipName =
   | 'idle'
@@ -192,7 +197,20 @@ export type BondActivityCategory =
   | 'hide_seek'
   | 'playdate'
   | 'rest'
-  | 'visit';
+  | 'visit'
+  | 'serenade'
+  | 'xylophone'
+  | 'gift';
+
+export type WelcomeGiftKind = 'star_pebble' | 'meadow_blossom' | 'sky_feather';
+
+export interface XylophoneStimulus {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
 
 export interface WorldPoint3 {
   x: number;
@@ -401,7 +419,10 @@ export type BrainEvent =
   | { type: 'snow_bomber_drop'; x: number; y: number; z: number; vx: number; vz: number }
   | { type: 'snow_air_shred'; snowballId: number; x: number; y: number; z: number }
   | { type: 'snowman_smash_impact'; x: number; y: number; z: number }
-  | { type: 'snow_buddy_shake'; x: number; y: number; z: number };
+  | { type: 'snow_buddy_shake'; x: number; y: number; z: number }
+  | { type: 'xylophone_note'; barIndex: number; x: number; y: number; z: number }
+  | { type: 'welcome_gift_start'; giftKind: WelcomeGiftKind }
+  | { type: 'welcome_gift_deliver'; giftKind: WelcomeGiftKind; x: number; y: number; z: number };
 
 export interface BrainSnapshot {
   state: BrainState;
@@ -447,6 +468,8 @@ export interface BrainSnapshot {
   thoughtBubbleIsGolden: boolean;
   /** Non-null when BP is ready for the next Heart Stage and awaiting its Guided First Moment. */
   pendingMilestone: BondMilestoneMeta | null;
+  /** Currently performing trick ID when in TRICK state (e.g. 'trick_serenade' for procedural singing!). */
+  activeTrick: TrickId | null;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
 }
@@ -767,6 +790,17 @@ export class PetBrain {
   private napOffsetX = 0;
   private napOffsetZ = 0;
 
+  // Lv 7+ Welcome-Home Gift Bringer & Lv 8 Interactive Floor Mini-Xylophone state
+  private pendingWelcomeGift = false;
+  private welcomeGiftKind: WelcomeGiftKind = 'star_pebble';
+  private giftBringFlying = false;
+  private activeXylophone: XylophoneStimulus | null = null;
+  private xylophoneCooldown = 0;
+  private xyloNotesLeft = 0;
+  private xyloNoteTimer = 0;
+  private xyloMelodyStep = 0;
+  private xyloApproachFlying = false;
+
   constructor(
     profile: PetProfile,
     nestPos: Vec2 = { x: 0, z: 0 },
@@ -789,6 +823,10 @@ export class PetBrain {
       this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
       if (isReturningAfterBreak(profile, nowMs)) {
         this.pendingEvents.push({ type: 'welcome_back' });
+        if (isGiftBringerUnlocked(profile.bondLevel)) {
+          this.pendingWelcomeGift = true;
+          this.welcomeGiftKind = this.pickWelcomeGiftKind();
+        }
       }
       const nowDate = new Date(nowMs);
       const v3Sync = syncBondV3CalendarAndOfflineRefill(this.profile.bondV3, nowDate, true);
@@ -977,6 +1015,13 @@ export class PetBrain {
     this.highFiveBuddyPartnerId = null;
     this.chorusPendingTrick = null;
     this.chorusDelayTimer = 0;
+    this.pendingWelcomeGift = false;
+    this.giftBringFlying = false;
+    this.activeXylophone = null;
+    this.xylophoneCooldown = 0;
+    this.xyloNotesLeft = 0;
+    this.xyloNoteTimer = 0;
+    this.xyloApproachFlying = false;
     this.wantNap = false;
     this.pendingHopTarget = null;
     this.hopLandingAction = null;
@@ -1034,7 +1079,9 @@ export class PetBrain {
       (this.state === 'BUDDY_GATHER_POSE' && this.gatherFlying) ||
       this.state === 'SNOW_BOMBER_SWOOP' ||
       this.state === 'SNOW_BOMBER_FLY' ||
-      (this.state === 'SNOWMAN_SMASH' && this.snowmanSmashFlying)
+      (this.state === 'SNOWMAN_SMASH' && this.snowmanSmashFlying) ||
+      (this.state === 'GIFT_BRING' && this.giftBringFlying) ||
+      (this.state === 'XYLOPHONE_APPROACH' && this.xyloApproachFlying)
     );
   }
 
@@ -2534,9 +2581,80 @@ export class PetBrain {
     this.resetStuckTracker();
     this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.15);
     if (awardXp) {
-      this.grantBond(12, 'trick');
+      if (trickId === 'trick_serenade') {
+        this.grantBond(15, 'serenade', { milestoneTrigger: 'first_melody_maker' });
+      } else {
+        this.grantBond(12, 'trick');
+      }
     }
     this.pendingEvents.push({ type: 'trick_start', trick: trickId });
+    return true;
+  }
+
+  private pickWelcomeGiftKind(): WelcomeGiftKind {
+    if (this.profile.speciesId === 'ptero_mini') return 'sky_feather';
+    if (this.profile.speciesId === 'trike_baby') return 'meadow_blossom';
+    const roll = this.rng();
+    if (roll < 0.45) return 'star_pebble';
+    if (roll < 0.78) return 'meadow_blossom';
+    return 'sky_feather';
+  }
+
+  /**
+   * Triggers Lv 7+ Welcome-Home Gift Bringer delivery immediately (or queues if returning).
+   * The dino trots or swoops up to the player carrying a sparkling gift and drops it at their feet!
+   */
+  public triggerWelcomeGift(area?: RoomPlayArea, playerPos?: Vec2): boolean {
+    if (!this.isHatchedAndReady() || !isGiftBringerUnlocked(this.profile.bondLevel)) return false;
+    this.pendingWelcomeGift = false;
+    this.welcomeGiftKind = this.pickWelcomeGiftKind();
+    this.wantNap = false;
+    this.carryingBall = false;
+    this.carryingTreasure = false;
+    this.currentSurfaceId = null;
+    this.currentRoostId = null;
+    this.activeWallCling = null;
+    this.giftBringFlying = this.isFlyingSpecies();
+    this.state = 'GIFT_BRING';
+    this.stateTimer = 0;
+    this.pathQueue = [];
+    this.resetStuckTracker();
+    if (area && playerPos && !this.giftBringFlying) {
+      const target = clampToPlayArea(area, playerPos.x, playerPos.z);
+      this.pathQueue = findFloorPath(area, this.x, this.z, target.x, target.z);
+    }
+    this.pendingEvents.push({ type: 'welcome_gift_start', giftKind: this.welcomeGiftKind });
+    return true;
+  }
+
+  /** Feeds the active Lv 8 Floor Mini-Xylophone stimulus so calm dinos trot/swoop over to play! */
+  public setXylophoneStimulus(xylo: XylophoneStimulus | null): void {
+    this.activeXylophone = xylo && xylo.active ? xylo : null;
+  }
+
+  /** Directly invites this dino to trot or swoop over and play a melody on the Floor Mini-Xylophone! */
+  public inviteToXylophone(xylo: XylophoneStimulus, area: RoomPlayArea): boolean {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.perchedOnHand) return false;
+    if (
+      this.state === 'EATING' ||
+      this.state === 'SNEEZING' ||
+      this.state === 'SEEK_TREAT' ||
+      this.state === 'GIFT_BRING'
+    ) {
+      return false;
+    }
+    this.activeXylophone = xylo;
+    this.xylophoneCooldown = 0;
+    this.wantNap = false;
+    this.xyloApproachFlying = this.isFlyingSpecies();
+    this.state = 'XYLOPHONE_APPROACH';
+    this.stateTimer = 0;
+    this.resetStuckTracker();
+    const standDist = 0.28;
+    const standX = xylo.x + Math.sin(xylo.yaw) * standDist;
+    const standZ = xylo.z + Math.cos(xylo.yaw) * standDist;
+    const goal = clampToPlayArea(area, standX, standZ);
+    this.pathQueue = this.xyloApproachFlying ? [] : findFloorPath(area, this.x, this.z, goal.x, goal.z);
     return true;
   }
 
@@ -3198,6 +3316,33 @@ export class PetBrain {
     rawCategory: BondActivityCategory,
     v3Category: BondV3Category,
   ): BondMilestoneId | null {
+    const done = this.profile.bondV3.completedMilestones;
+    const stampsCount = this.profile.bondV3.stampsToday.length;
+    if (this.profile.bondLevel >= 7 && !done.includes('first_golden_rhythm')) {
+      if (
+        stampsCount >= 4 ||
+        rawCategory === 'fetch' ||
+        rawCategory === 'serenade' ||
+        rawCategory === 'xylophone'
+      ) {
+        return 'first_golden_rhythm';
+      }
+    }
+    if (this.profile.bondLevel >= 6 && !done.includes('first_melody_maker')) {
+      if (rawCategory === 'serenade' || rawCategory === 'xylophone' || v3Category === 'playdate') {
+        return 'first_melody_maker';
+      }
+    }
+    if (
+      this.profile.bondLevel >= 5 &&
+      done.includes('first_cozy_huddle') &&
+      !done.includes('first_musical_heartbeat')
+    ) {
+      if (stampsCount >= 3 || v3Category === 'trick' || v3Category === 'feed') {
+        return 'first_musical_heartbeat';
+      }
+    }
+
     switch (v3Category) {
       case 'feed':
       case 'fetch':
@@ -3209,13 +3354,9 @@ export class PetBrain {
       case 'aerial_melon':
         if (rawCategory === 'falconry' || rawCategory === 'spar') {
           // Falconry hand-perch & Trike Play-Spar satisfy both Trust Touch (Lv 3) & Signature Triumph (Lv 4)!
-          return this.profile.bondV3.completedMilestones.includes('first_trust_touch')
-            ? 'first_signature_triumph'
-            : 'first_trust_touch';
+          return done.includes('first_trust_touch') ? 'first_signature_triumph' : 'first_trust_touch';
         }
-        return this.profile.bondV3.completedMilestones.includes('first_play_or_feed')
-          ? 'first_signature_triumph'
-          : 'first_play_or_feed';
+        return done.includes('first_play_or_feed') ? 'first_signature_triumph' : 'first_play_or_feed';
       case 'hide_seek':
         return 'first_signature_triumph';
       case 'rest':
@@ -3238,49 +3379,8 @@ export class PetBrain {
     if (milestoneId) {
       const mRes = completeBondMilestone(this.profile, milestoneId);
       if (mRes.completedNew) {
-        const meta = getPendingMilestone(this.profile);
-        void meta;
-        const completedMeta =
-          milestoneId === 'first_hello'
-            ? {
-                id: 'first_hello' as const,
-                level: 1 as const,
-                emoji: '🥚',
-                label: 'Hatch & First Hello',
-                hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
-              }
-            : milestoneId === 'first_play_or_feed'
-              ? {
-                  id: 'first_play_or_feed' as const,
-                  level: 2 as const,
-                  emoji: '🫐',
-                  label: 'First Snack or Game',
-                  hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
-                }
-              : milestoneId === 'first_trust_touch'
-                ? {
-                    id: 'first_trust_touch' as const,
-                    level: 3 as const,
-                    emoji: '💛',
-                    label: 'First Trusting Touch',
-                    hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
-                  }
-                : milestoneId === 'first_signature_triumph'
-                  ? {
-                      id: 'first_signature_triumph' as const,
-                      level: 4 as const,
-                      emoji: '🌟',
-                      label: 'Signature Triumph',
-                      hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
-                    }
-                  : {
-                      id: 'first_cozy_huddle' as const,
-                      level: 5 as const,
-                      emoji: '🌙',
-                      label: 'Cozy Nap or Playdate',
-                      hintBySpecies: { rex_baby: '', ptero_mini: '', trike_baby: '' },
-                    };
-        this.pendingEvents.push({ type: 'milestone_unlocked', milestone: completedMeta });
+        const foundMeta = BOND_MILESTONES.find((m) => m.id === milestoneId) ?? BOND_MILESTONES[0];
+        this.pendingEvents.push({ type: 'milestone_unlocked', milestone: foundMeta });
       }
       if (mRes.leveledUp) {
         leveledUp = true;
@@ -3504,6 +3604,9 @@ export class PetBrain {
     if (this.shuttleCooldown > 0) this.shuttleCooldown = Math.max(0, this.shuttleCooldown - dt);
     if (this.treasureDeliverCooldown > 0) {
       this.treasureDeliverCooldown = Math.max(0, this.treasureDeliverCooldown - dt);
+    }
+    if (this.xylophoneCooldown > 0) {
+      this.xylophoneCooldown = Math.max(0, this.xylophoneCooldown - dt);
     }
     if (this.hoopComboTimer > 0) {
       this.hoopComboTimer = Math.max(0, this.hoopComboTimer - dt);
@@ -5399,6 +5502,10 @@ export class PetBrain {
       }
 
       case 'IDLE':
+        if (this.pendingWelcomeGift && isGiftBringerUnlocked(this.profile.bondLevel)) {
+          this.triggerWelcomeGift(area, safePlayerPos);
+          break;
+        }
         if (
           this.activeTreat &&
           (this.activeTreat.held || (this.treatGiveUpCooldown <= 0 && !this.isTreatIgnored(this.activeTreat)))
@@ -5422,6 +5529,10 @@ export class PetBrain {
         if (this.activeFirefly?.active) {
           this.state = 'FIREFLY_STALK';
           this.stateTimer = 0;
+          break;
+        }
+        if (this.activeXylophone?.active && this.xylophoneCooldown <= 0) {
+          this.inviteToXylophone(this.activeXylophone, area);
           break;
         }
         if (Math.hypot(playerPos.x - this.x, playerPos.z - this.z) < 2.2) {
@@ -6335,6 +6446,143 @@ export class PetBrain {
         }
         break;
       }
+
+      case 'GIFT_BRING': {
+        // Lv 7+ Welcome-Home Gift Bringer: trots or swoops up to the player & drops a sparkling gift at their feet!
+        const deliverDist = 0.62;
+        const dxP = safePlayerPos.x - this.x;
+        const dzP = safePlayerPos.z - this.z;
+        const distP = Math.hypot(dxP, dzP);
+        if (distP <= deliverDist + 0.16 || this.stateTimer >= 5.2) {
+          this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+          const dropX = this.x + Math.sin(this.yaw) * 0.24;
+          const dropZ = this.z + Math.cos(this.yaw) * 0.24;
+          this.y = this.getCurrentSupportY(area);
+          this.giftBringFlying = false;
+          this.pendingEvents.push({
+            type: 'welcome_gift_deliver',
+            giftKind: this.welcomeGiftKind,
+            x: dropX,
+            y: area.floorY,
+            z: dropZ,
+          });
+          this.grantBond(15, 'gift');
+          this.celebrateHop(false);
+          break;
+        }
+        const goalPt = clampToPlayArea(
+          area,
+          safePlayerPos.x - (dxP / Math.max(0.01, distP)) * deliverDist,
+          safePlayerPos.z - (dzP / Math.max(0.01, distP)) * deliverDist,
+        );
+        if (this.giftBringFlying) {
+          this.flyToward3D(
+            area,
+            { x: goalPt.x, y: area.floorY + 0.65, z: goalPt.z },
+            cfg.flightSpeedMps * 1.05,
+            dt,
+            false,
+          );
+        } else {
+          if (this.shouldReplanToward(goalPt.x, goalPt.z)) {
+            this.pathQueue = findFloorPath(area, this.x, this.z, goalPt.x, goalPt.z);
+            this.repathTimer = 0.4;
+          }
+          const status = this.followPath(area, cfg.runSpeedMps * 0.92, dt, true);
+          if (status === 'stuck') {
+            this.stateTimer = 5.2; // Deliver gracefully right here if blocked!
+          }
+        }
+        break;
+      }
+
+      case 'XYLOPHONE_APPROACH': {
+        if (!this.activeXylophone?.active) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        const xylo = this.activeXylophone;
+        const standX = xylo.x + Math.sin(xylo.yaw) * 0.28;
+        const standZ = xylo.z + Math.cos(xylo.yaw) * 0.28;
+        const goal = clampToPlayArea(area, standX, standZ);
+        const dist = Math.hypot(goal.x - this.x, goal.z - this.z);
+        if (dist <= 0.22 || this.stateTimer > 5.0) {
+          this.xyloApproachFlying = false;
+          this.y = area.floorY;
+          this.currentSurfaceId = null;
+          this.state = 'XYLOPHONE_PLAY';
+          this.stateTimer = 0;
+          this.xyloNotesLeft = 4 + Math.floor(this.rng() * 3); // 4..6 playful melody notes!
+          this.xyloNoteTimer = 0.25;
+          this.xyloMelodyStep = Math.floor(this.rng() * 3);
+          this.clipNonce += 1;
+          break;
+        }
+        if (this.xyloApproachFlying) {
+          const arrived = this.flyToward3D(
+            area,
+            { x: goal.x, y: area.floorY + 0.14, z: goal.z },
+            cfg.flightSpeedMps,
+            dt,
+            false,
+          );
+          if (arrived) {
+            this.xyloApproachFlying = false;
+            this.y = area.floorY;
+          }
+        } else {
+          if (this.shouldReplanToward(goal.x, goal.z)) {
+            this.pathQueue = findFloorPath(area, this.x, this.z, goal.x, goal.z);
+            this.repathTimer = 0.4;
+          }
+          const status = this.followPath(area, cfg.walkSpeedMps * 1.15, dt, false);
+          if (status === 'stuck') {
+            this.xylophoneCooldown = 10;
+            this.state = 'IDLE';
+            this.stateTimer = 0;
+          }
+        }
+        break;
+      }
+
+      case 'XYLOPHONE_PLAY': {
+        if (!this.activeXylophone?.active) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        const xylo = this.activeXylophone;
+        this.faceToward(xylo.x, xylo.z, dt, cfg.turnSpeedRadPerSec * 1.3);
+        this.xyloNoteTimer -= dt;
+        if (this.xyloNoteTimer <= 0) {
+          if (this.xyloNotesLeft > 0) {
+            const patterns = [
+              [0, 2, 4, 5, 4, 2],
+              [0, 1, 2, 4, 2, 5],
+              [5, 4, 2, 1, 0, 2],
+            ];
+            const pat = patterns[this.xyloMelodyStep % patterns.length];
+            const noteIdx = pat[(6 - this.xyloNotesLeft + pat.length) % pat.length];
+            this.xyloNotesLeft -= 1;
+            this.xyloNoteTimer = 0.38;
+            this.clipNonce += 1;
+            this.pendingEvents.push({
+              type: 'xylophone_note',
+              barIndex: noteIdx,
+              x: xylo.x,
+              y: xylo.y + 0.05,
+              z: xylo.z,
+            });
+          } else {
+            this.xylophoneCooldown = 12.0;
+            this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.2);
+            this.grantBond(16, 'xylophone');
+            this.celebrateHop(false);
+          }
+        }
+        break;
+      }
     }
 
     this.sanitizePose(area);
@@ -6858,7 +7106,13 @@ export class PetBrain {
       case 'WALL_CLINGING':
         return 'hand_perch';
       case 'TRICK':
-        return this.activeTrick;
+        return this.activeTrick === 'trick_serenade' ? 'happy_dance' : this.activeTrick;
+      case 'GIFT_BRING':
+        return this.giftBringFlying ? 'fly_flap' : 'run';
+      case 'XYLOPHONE_APPROACH':
+        return this.xyloApproachFlying ? 'fly_flap' : 'walk';
+      case 'XYLOPHONE_PLAY':
+        return this.isTriceratops() ? 'spar_boop' : 'curious_tilt';
       case 'PETTED':
         return 'pet_purr';
       case 'GROOMING_PREEN':
@@ -7018,6 +7272,15 @@ export class PetBrain {
         y: this.y + 0.28,
         z: this.highFiveBuddyTargetZ,
       };
+    } else if (
+      (this.state === 'XYLOPHONE_APPROACH' || this.state === 'XYLOPHONE_PLAY') &&
+      this.activeXylophone?.active
+    ) {
+      lookAtWorldPoint = {
+        x: this.activeXylophone.x,
+        y: this.activeXylophone.y + 0.05,
+        z: this.activeXylophone.z,
+      };
     }
 
     const supportY = area ? this.getCurrentSupportY(area) : 0;
@@ -7069,6 +7332,7 @@ export class PetBrain {
         this.activeThought !== null &&
         (getPendingMilestone(this.profile) !== null || this.activeDesireCategory !== null),
       pendingMilestone: getPendingMilestone(this.profile),
+      activeTrick: this.state === 'TRICK' ? this.activeTrick : null,
       lookAtPlayer:
         lookAtWorldPoint === null &&
         (this.state === 'IDLE' ||

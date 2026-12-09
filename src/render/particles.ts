@@ -130,8 +130,10 @@ export class ParticlePool {
    * Diegetic "Happy & Content" musical-note shimmer puffs (pastel lavender-blue,
    * visually unmistakable from rosy-gold Bond Hearts — zero punishment!).
    */
-  public burstMusicalNotes(origin: THREE.Vector3, count = 5): void {
-    const palette = [0xc4b5fd, 0x93c5fd, 0xe0e7ff, 0xd8b4fe];
+  public burstMusicalNotes(origin: THREE.Vector3, count = 5, vibrant = false): void {
+    const palette = vibrant
+      ? [0xf472b6, 0xfbbf24, 0x38bdf8, 0xa78bfa, 0x4ade80]
+      : [0xc4b5fd, 0x93c5fd, 0xe0e7ff, 0xd8b4fe];
     for (let i = 0; i < count; i++) {
       const { index, slot } = this.allocSlot();
       const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.5;
@@ -146,11 +148,32 @@ export class ParticlePool {
       slot.vy = 0.24 + Math.random() * 0.14;
       slot.vz = Math.sin(angle) * 0.09;
       slot.gravity = -0.06;
-      slot.size = 0.55 + Math.random() * 0.25;
+      slot.size = (vibrant ? 0.72 : 0.55) + Math.random() * 0.25;
       slot.color.setHex(palette[i % palette.length]);
       this.puffMesh.setColorAt(index, slot.color);
     }
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Soft rainbow-starlight trail motes for Lv 8 Forever Legend sprints, hops & flight dives! */
+  public emitStarlightTrailMote(origin: { x: number; y: number; z: number }): void {
+    const palette = [0xfde047, 0x67e8f9, 0xc084fc, 0xf472b6, 0x5eead4];
+    const { index, slot } = this.allocSlot();
+    slot.active = true;
+    slot.style = 'sparkle';
+    slot.age = 0;
+    slot.life = 0.52 + Math.random() * 0.28;
+    slot.px = origin.x + (Math.random() - 0.5) * 0.07;
+    slot.py = origin.y + 0.04 + Math.random() * 0.08;
+    slot.pz = origin.z + (Math.random() - 0.5) * 0.07;
+    slot.vx = (Math.random() - 0.5) * 0.16;
+    slot.vy = 0.18 + Math.random() * 0.22;
+    slot.vz = (Math.random() - 0.5) * 0.16;
+    slot.gravity = 0.35;
+    slot.size = 0.55 + Math.random() * 0.45;
+    slot.color.setHex(palette[Math.floor(Math.random() * palette.length)]);
+    this.sparkleMesh.setColorAt(index, slot.color);
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
   }
 
   /**

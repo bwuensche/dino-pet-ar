@@ -70,6 +70,8 @@ export class DinoActor {
   private readonly wingUpperRRestQuat = new THREE.Quaternion();
   private readonly wingForearmLRestQuat = new THREE.Quaternion();
   private readonly wingForearmRRestQuat = new THREE.Quaternion();
+  private readonly jawRestQuat = new THREE.Quaternion();
+  private serenadeClock = 0;
   private readonly scratchLookQuat = new THREE.Quaternion();
   private readonly scratchLookEuler = new THREE.Euler();
   private hasRestQuats = false;
@@ -205,6 +207,7 @@ export class DinoActor {
     // Capture exact rest-pose quaternions BEFORE playing animations so additive overlays never drift!
     if (this.neckBone) this.neckRestQuat.copy(this.neckBone.quaternion);
     if (this.headBone) this.headRestQuat.copy(this.headBone.quaternion);
+    if (this.jawBone) this.jawRestQuat.copy(this.jawBone.quaternion);
     if (this.wingUpperL) this.wingUpperLRestQuat.copy(this.wingUpperL.quaternion);
     if (this.wingUpperR) this.wingUpperRRestQuat.copy(this.wingUpperR.quaternion);
     if (this.wingForearmL) this.wingForearmLRestQuat.copy(this.wingForearmL.quaternion);
@@ -237,10 +240,11 @@ export class DinoActor {
     speciesId: SpeciesId,
     equippedHat: string | null,
     equippedNeck: string | null,
+    equippedFace: string | null = null,
   ): Promise<void> {
     const cfg = getSpeciesConfig(speciesId);
     await this.load(cfg.modelPath, speciesId);
-    this.applyWearables(equippedHat, equippedNeck);
+    this.applyWearables(equippedHat, equippedNeck, equippedFace);
   }
 
   public getSpeciesId(): SpeciesId {
@@ -371,6 +375,35 @@ export class DinoActor {
     const hatAnchor = mountSocketAnchor(this.sockets.hat);
     const neckAnchor = mountSocketAnchor(this.sockets.neck);
 
+    // 3rd wearable slot (`face`: Star Shades & Aviator Goggles) mounted on upright headBone anchor
+    // with exact species-calibrated eye-bridge offsets so eyewear never clips beaks, eyes, or wings!
+    let faceSlotGroup: THREE.Group | null = null;
+    if (this.headBone) {
+      const faceAnchor = new THREE.Group();
+      faceAnchor.name = 'head_face_upright_anchor';
+      const restQuat = new THREE.Quaternion();
+      this.headBone.getWorldQuaternion(restQuat);
+      const rootQuat = new THREE.Quaternion();
+      this.root.getWorldQuaternion(rootQuat);
+      restQuat.premultiply(rootQuat.invert());
+      faceAnchor.quaternion.copy(restQuat).invert();
+      this.headBone.add(faceAnchor);
+
+      faceSlotGroup = new THREE.Group();
+      faceSlotGroup.name = 'face_slot_offset';
+      if (this.currentSpeciesId === 'ptero_mini') {
+        faceSlotGroup.position.set(0, 0.011, 0.036);
+        faceSlotGroup.scale.setScalar(0.54);
+      } else if (this.currentSpeciesId === 'trike_baby') {
+        faceSlotGroup.position.set(0, 0.016, 0.072);
+        faceSlotGroup.scale.setScalar(1.42);
+      } else {
+        faceSlotGroup.position.set(0, 0.045, 0.068);
+        faceSlotGroup.scale.setScalar(1.22);
+      }
+      faceAnchor.add(faceSlotGroup);
+    }
+
     for (const meta of WEARABLE_CATALOG) {
       const proto = this.wearablePrototypes.get(meta.id);
       if (!proto) continue;
@@ -379,7 +412,7 @@ export class DinoActor {
         child.userData.isWearableInstance = true;
       });
       mounted.visible = false;
-      const parent = meta.slot === 'hat' ? hatAnchor : neckAnchor;
+      const parent = meta.slot === 'hat' ? hatAnchor : meta.slot === 'face' ? faceSlotGroup : neckAnchor;
       if (parent) {
         parent.add(mounted);
         this.wearableMeshes.set(meta.id, mounted);
@@ -440,9 +473,13 @@ export class DinoActor {
     }
   }
 
-  public applyWearables(equippedHat: string | null, equippedNeck: string | null): void {
+  public applyWearables(
+    equippedHat: string | null,
+    equippedNeck: string | null,
+    equippedFace: string | null = null,
+  ): void {
     for (const [id, mesh] of this.wearableMeshes.entries()) {
-      mesh.visible = id === equippedHat || id === equippedNeck;
+      mesh.visible = id === equippedHat || id === equippedNeck || id === equippedFace;
     }
   }
 
@@ -838,6 +875,7 @@ export class DinoActor {
     if (this.hasRestQuats) {
       if (this.neckBone) this.neckBone.quaternion.copy(this.neckRestQuat);
       if (this.headBone) this.headBone.quaternion.copy(this.headRestQuat);
+      if (this.jawBone) this.jawBone.quaternion.copy(this.jawRestQuat);
       if (this.wingUpperL) this.wingUpperL.quaternion.copy(this.wingUpperLRestQuat);
       if (this.wingUpperR) this.wingUpperR.quaternion.copy(this.wingUpperRRestQuat);
       if (this.wingForearmL) this.wingForearmL.quaternion.copy(this.wingForearmLRestQuat);
@@ -976,6 +1014,25 @@ export class DinoActor {
       }
     }
 
+    // Lv 6 Dino Sing-Along / Serenade rhythmic upward head-sway & melodic jaw singing pulse!
+    if (snapshot.activeTrick === 'trick_serenade') {
+      this.serenadeClock += dt;
+      const sway = Math.sin(this.serenadeClock * 5.2);
+      const mouthOpen = Math.max(0, Math.sin(this.serenadeClock * 11.2));
+      if (this.headBone) {
+        this.scratchLookEuler.set(-0.24 - mouthOpen * 0.08, sway * 0.16, sway * 0.18, 'YXZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
+      }
+      if (this.jawBone) {
+        this.scratchLookEuler.set(0.08 + mouthOpen * 0.38, 0, 0, 'XYZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.jawBone.quaternion.multiply(this.scratchLookQuat).normalize();
+      }
+    } else {
+      this.serenadeClock = 0;
+    }
+
     // Short celebratory head-bob + Pterodactyl happy wing-flutter during Mood-Match cheer!
     if (cheerEnv > 0.01) {
       const bob = Math.sin(cheerPhase * Math.PI * 4) * 0.16 * cheerEnv;
@@ -1018,6 +1075,30 @@ export class DinoActor {
       const freq = lively ? 11.5 : 3.2;
       santaHat.rotation.z = Math.sin(this.santaHatClock * freq) * amp;
       santaHat.rotation.x = Math.cos(this.santaHatClock * freq * 0.75) * amp * 0.65;
+    }
+
+    // Heroic Superhero Cape gentle wind-billow during zoomies, fetch sprints & flight!
+    const heroCape = this.wearableMeshes.get('superhero_cape');
+    if (heroCape?.visible) {
+      this.santaHatClock += dt;
+      const racing =
+        snapshot.isFlying ||
+        snapshot.state === 'FETCH_CHASE' ||
+        snapshot.state === 'FETCH_RETURN' ||
+        snapshot.state === 'HAPPY_HOP' ||
+        snapshot.state === 'TRICK';
+      const billow = racing ? 0.16 : 0.038;
+      const freq = racing ? 12.0 : 2.8;
+      heroCape.rotation.x = (racing ? 0.12 : 0.0) + Math.sin(this.santaHatClock * freq) * billow;
+      heroCape.rotation.z = Math.cos(this.santaHatClock * freq * 0.65) * billow * 0.4;
+    }
+
+    // Starry Wizard Hat gentle whimsical bob during tricks & serenade!
+    const wizardHat = this.wearableMeshes.get('wizard_hat');
+    if (wizardHat?.visible) {
+      this.santaHatClock += dt;
+      const amp = snapshot.state === 'TRICK' || snapshot.state === 'HAPPY_HOP' ? 0.08 : 0.022;
+      wizardHat.rotation.z = Math.sin(this.santaHatClock * 4.2) * amp;
     }
 
     // Winter comedy snow attachments (T-Rex snout puff & Triceratops horn-kebab snowball!)

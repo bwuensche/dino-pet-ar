@@ -1427,4 +1427,143 @@ export class AudioEngine {
     this.playSleighBellJingle(false);
     this.playGiggle();
   }
+
+  /**
+   * Lv 6 Dino Sing-Along / Serenade!
+   * Plays an expressive melodic species-voiced 6-note dino song (or 3-part Playdate harmony voice!).
+   */
+  public playDinoSerenade(harmonyPart: 0 | 1 | 2 = 0): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Playful pentatonic melody in C major (harmonyPart 1 = upper 3rd, harmonyPart 2 = warm 5th!)
+    const baseMelody = [523.25, 587.33, 659.25, 783.99, 659.25, 1046.5];
+    const ratio = harmonyPart === 1 ? 1.25 : harmonyPart === 2 ? 0.75 : 1.0;
+    const timbre: OscillatorType = this.isPterosaur ? 'sine' : 'triangle';
+    const voiceScale = Math.max(0.76, Math.min(1.38, this.voicePitch));
+    const stepSec = 0.27;
+
+    baseMelody.forEach((hz, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * stepSec;
+      const dur = idx === baseMelody.length - 1 ? 0.56 : 0.25;
+      const freq = hz * voiceScale * ratio;
+
+      const osc = this.ctx.createOscillator();
+      const vib = this.ctx.createOscillator();
+      const vibGain = this.ctx.createGain();
+      const g = this.ctx.createGain();
+
+      osc.type = timbre;
+      osc.frequency.setValueAtTime(freq * 0.96, t);
+      osc.frequency.exponentialRampToValueAtTime(freq, t + 0.05);
+
+      vib.type = 'sine';
+      vib.frequency.setValueAtTime(6.2, t);
+      vibGain.gain.setValueAtTime(freq * 0.018, t);
+      vib.connect(vibGain).connect(osc.frequency);
+
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(harmonyPart === 0 ? 0.115 : 0.075, t + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      vib.start(t);
+      osc.stop(t + dur + 0.03);
+      vib.stop(t + dur + 0.03);
+    });
+  }
+
+  /**
+   * Lv 7 Musical Rainbow Fetch Ball bounce chime!
+   * Plays an ascending pentatonic marimba note scaled by bounce intensity.
+   */
+  public playRainbowBallChime(noteIndex: number, intensity = 0.8): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+    const hz = scale[Math.abs(noteIndex) % scale.length];
+    const amp = Math.max(0.04, Math.min(0.15, intensity * 0.14));
+
+    const osc = this.ctx.createOscillator();
+    const overtone = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const og = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(hz, now);
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(hz * 2.0, now);
+
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(amp, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+    og.gain.setValueAtTime(0.001, now);
+    og.gain.linearRampToValueAtTime(amp * 0.28, now + 0.006);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    osc.connect(g).connect(this.ctx.destination);
+    overtone.connect(og).connect(this.ctx.destination);
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + 0.36);
+    overtone.stop(now + 0.14);
+  }
+
+  /**
+   * Lv 8 Floor Mini-Xylophone crisp resonant wooden/metal bar strike (6 pentatonic bars: C5..C6)!
+   */
+  public playXylophoneBar(barIndex: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const barFreqs = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const hz = barFreqs[Math.max(0, Math.min(barFreqs.length - 1, barIndex))];
+
+    const main = this.ctx.createOscillator();
+    const harmonic = this.ctx.createOscillator();
+    const mg = this.ctx.createGain();
+    const hg = this.ctx.createGain();
+
+    main.type = 'sine';
+    main.frequency.setValueAtTime(hz, now);
+    harmonic.type = 'sine';
+    harmonic.frequency.setValueAtTime(hz * 3.0, now); // Bright xylophone mallet overtone!
+
+    mg.gain.setValueAtTime(0.001, now);
+    mg.gain.linearRampToValueAtTime(0.16, now + 0.006);
+    mg.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+
+    hg.gain.setValueAtTime(0.001, now);
+    hg.gain.linearRampToValueAtTime(0.055, now + 0.004);
+    hg.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+    main.connect(mg).connect(this.ctx.destination);
+    harmonic.connect(hg).connect(this.ctx.destination);
+    main.start(now);
+    harmonic.start(now);
+    main.stop(now + 0.46);
+    harmonic.stop(now + 0.1);
+  }
+
+  /** Warm twinkling gift-drop fanfare for Lv 7+ Welcome-Home Gift Bringer! */
+  public playWelcomeGiftDrop(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 783.99, 987.77, 1174.66];
+    notes.forEach((hz, i) => {
+      if (!this.ctx) return;
+      const t = now + i * 0.075;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
 }

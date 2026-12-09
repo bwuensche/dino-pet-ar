@@ -165,9 +165,10 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`K`** | **🧺 Picnic Snack Scatter** (tosses Berry + Fish + Fern for all hatched dinos!) | Playdate Mode |
 | **`J`** | **📸 Gather Herd & Group Pose** (tiered photo formation + **📷 Save Photo**!) | Playdate Mode |
 | **`X`** | **🙈 Hide Under Table** (ground dinos duck underneath coffee table, peek out & Peek-a-Boo pounce!) | `rex_baby`, `trike_baby` |
+| **`Y`** | **🎹 Floor Mini-Xylophone** *(Bond Lv 8 unlock)* — place/hide the 6-bar rainbow xylophone; click bars yourself or watch your dino jam! | All (`Lv 8+`) |
 | **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, hideouts, high roosts & wall clings) | All |
 
-*(Additional HUD buttons: **💛 Stamp Card**, **Hop Couch / Perch Couch**, **Hide Table**, **Hop**, **Nap**, **Sound On/Off**, **Reset Egg**, **Menu**, plus top-bar Species Switcher and unlocked Tricks/Wearables strip.)*
+*(Additional HUD buttons: **💛 Stamp Card**, **Hop Couch / Perch Couch**, **Hide Table**, **🎹 Xylophone (Lv 8)**, **Hop**, **Nap**, **Sound On/Off**, **Reset Egg**, **Menu**, plus top-bar Species Switcher and unlocked Tricks/Wearables strip with 3-slot `hat` + `neck` + `face` Dress-Up.)*
 
 ### Developer & QA URL Flags
 - `?tabletUi=1` — Preview the Android Tablet Touch HUD directly on Desktop.
@@ -175,6 +176,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 - `?testground=1` — Open the interactive **Local Spatial Test Ground** (5 synthetic ground-truth rooms, ARCore/Quest 3 noise simulators, and `.ardtrace.gz` replay scrubber).
 - `?pwaPreview=android|ios|quest|desktop|native|update` — Preview platform-specific **Save as App (PWA)** install guide modals or the Entry Screen **✨ New update ready!** refresh banner.
 - `?winter=1` / `?winter=0` (or `?season=winter` / `?season=off`) — Force **Winter Season** (`❄️ Snowball` gimmick & Lv 1 `🎅 Santa Hat`) on or off year-round for testing!
+- `?bondLevel=1..8` — Non-destructive in-memory QA preview at any Bond Heart Stage (e.g. `?bondLevel=8` to test Starlight Harmony Nest upgrades, 3-slot Dress-Up, Sing-Along, Musical Rainbow Fetch Ball & Floor Mini-Xylophone without overwriting `localStorage`).
 
 ---
 

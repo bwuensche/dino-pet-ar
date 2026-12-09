@@ -10,8 +10,9 @@ Named runtime nodes inside toys.glb (each centered cleanly at origin, meter scal
 - toy_biscuit  : Crunchy golden bone-shaped dino biscuit (~8 cm)
 - toy_pepper   : Fiery red-orange spicy volcano pepper with curly green stem (~8 cm)
 - toy_ball     : Soft Lagoon-Teal & Golden-Stripe glowing fetch ball (radius 0.046 m)
-- toy_firefly  : Magical warm-gold prehistoric firefly orb with cute translucent wings (~5 cm)
-- toy_snowball : Hand-packed winter snowball with frosty ice-crystal flecks (radius 0.044 m)
+- toy_firefly   : Magical warm-gold prehistoric firefly orb with cute translucent wings (~5 cm)
+- toy_snowball  : Hand-packed winter snowball with frosty ice-crystal flecks (radius 0.044 m)
+- toy_xylophone : 6-bar rainbow prehistoric floor mini-xylophone with individual xylo_bar_0..5 keys (~28 cm wide)
 """
 
 import math
@@ -393,6 +394,87 @@ def build_snowball():
     return join_parts(parts, "toy_snowball")
 
 
+def make_rounded_box(name, center, half_extents, mat=None):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=2.0)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.18, segments=2, affect="EDGES")
+    cx, cy, cz = center
+    hx, hy, hz = half_extents
+    for v in bm.verts:
+        v.co.x = v.co.x * hx + cx
+        v.co.y = v.co.y * hy + cy
+        v.co.z = v.co.z * hz + cz
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if mat:
+        obj.data.materials.append(mat)
+    return obj
+
+
+def build_xylophone():
+    """6-bar rainbow prehistoric floor Mini-Xylophone (bottom at Z=0, children xylo_frame + xylo_bar_0..5)."""
+    mat_wood = make_material("mat_xylo_wood", "#C48A4E", roughness=0.58)
+    mat_wood_dark = make_material("mat_xylo_wood_dark", "#8B5A2B", roughness=0.65)
+    mat_pin = make_material("mat_xylo_pin", "#F5D76E", roughness=0.28, metallic=0.72)
+
+    bar_palette = [
+        ("mat_xylo_c5", "#F05454", "#C93232"),  # Coral Red (C5)
+        ("mat_xylo_d5", "#FF9A3C", "#D9741A"),  # Sunset Orange (D5)
+        ("mat_xylo_e5", "#FFE054", "#D9B31A"),  # Sunny Gold (E5)
+        ("mat_xylo_g5", "#4CC97A", "#2A9D56"),  # Meadow Emerald (G5)
+        ("mat_xylo_a5", "#45B8E6", "#238EC2"),  # Sky Cyan (A5)
+        ("mat_xylo_c6", "#A774F5", "#7B46D4"),  # Starlight Lavender (C6)
+    ]
+
+    root = bpy.data.objects.new("toy_xylophone", None)
+    bpy.context.collection.objects.link(root)
+
+    # Natural honey-oak tapered wooden base frame resting cleanly at Z=0
+    frame_parts = [
+        # Front & back wooden resonance rails
+        make_rounded_box("xy_rail_f", (0.0, -0.036, 0.017), (0.140, 0.012, 0.013), mat=mat_wood),
+        make_rounded_box("xy_rail_b", (0.0, 0.036, 0.017), (0.140, 0.012, 0.013), mat=mat_wood),
+        # Left & right end cheek blocks
+        make_rounded_box("xy_end_l", (-0.136, 0.0, 0.020), (0.014, 0.058, 0.016), mat=mat_wood_dark),
+        make_rounded_box("xy_end_r", (0.136, 0.0, 0.020), (0.014, 0.044, 0.016), mat=mat_wood_dark),
+        # 4 little rounded wooden feet touching Z=0
+        make_ellipsoid("xy_ft_1", (-0.128, -0.042, 0.006), (0.012, 0.012, 0.006), seg=10, rings=6, mat=mat_wood_dark),
+        make_ellipsoid("xy_ft_2", (-0.128, 0.042, 0.006), (0.012, 0.012, 0.006), seg=10, rings=6, mat=mat_wood_dark),
+        make_ellipsoid("xy_ft_3", (0.128, -0.036, 0.006), (0.012, 0.012, 0.006), seg=10, rings=6, mat=mat_wood_dark),
+        make_ellipsoid("xy_ft_4", (0.128, 0.036, 0.006), (0.012, 0.012, 0.006), seg=10, rings=6, mat=mat_wood_dark),
+    ]
+    frame = join_parts(frame_parts, "xylo_frame")
+    frame.parent = root
+
+    # 6 individually named rainbow pentatonic metal bars (xylo_bar_0 .. xylo_bar_5) so Three.js can bounce & glow each!
+    for i, (m_name, base_hex, emit_hex) in enumerate(bar_palette):
+        mat_bar = make_material(
+            m_name,
+            base_hex,
+            roughness=0.24,
+            metallic=0.35,
+            emission_hex=emit_hex,
+            emission_strength=0.16,
+        )
+        t = i / 5.0
+        bx = -0.102 + t * 0.204
+        half_len = 0.064 - t * 0.020  # Longer on low C5, shorter on high C6!
+        bar_parts = [
+            make_rounded_box(f"xy_key_{i}", (bx, 0.0, 0.035), (0.0165, half_len, 0.0065), mat=mat_bar),
+            make_ellipsoid(f"xy_pin_f_{i}", (bx, -half_len * 0.62, 0.042), (0.0038, 0.0038, 0.0025), seg=8, rings=5, mat=mat_pin),
+            make_ellipsoid(f"xy_pin_b_{i}", (bx, half_len * 0.62, 0.042), (0.0038, 0.0038, 0.0025), seg=8, rings=5, mat=mat_pin),
+        ]
+        bar_obj = join_parts(bar_parts, f"xylo_bar_{i}")
+        bar_obj.parent = root
+
+    return root
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_berry()
@@ -405,6 +487,7 @@ def main():
     build_fern()
     build_melon()
     build_snowball()
+    build_xylophone()
 
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(

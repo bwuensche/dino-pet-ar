@@ -2,6 +2,7 @@ import type { XrCapabilityReport } from '../xr/xrSession.ts';
 import {
   getBondProgress,
   getPetDisplayName,
+  isXylophoneUnlocked,
   MAX_PET_NICKNAME_LENGTH,
   PET_NICKNAME_PRESETS,
   TRICK_CATALOG,
@@ -69,6 +70,7 @@ export interface OverlayCallbacks {
   onHappyHop: () => void;
   onToggleCouchHop: () => void;
   onToggleTableHide: () => void;
+  onToggleXylophone: () => void;
   onToggleHandPerch: (side: HandPerchSide) => boolean;
   onClapRecall: () => void;
   onSpawnThermal: () => void;
@@ -194,6 +196,7 @@ export class EntryOverlay {
   private readonly melonBtn: HTMLButtonElement;
   private readonly couchBtn: HTMLButtonElement;
   private readonly tableHideBtn: HTMLButtonElement;
+  private readonly xylophoneBtn: HTMLButtonElement;
   private readonly playdateEntryBtn: HTMLButtonElement;
   private readonly playdateHudBtn: HTMLButtonElement;
   private readonly partyHudBtn: HTMLButtonElement;
@@ -589,6 +592,7 @@ export class EntryOverlay {
           <button class="hud-btn" id="hud-stamp-card">📖 Stamps</button>
           <button class="hud-btn" id="hud-couch">Hop Couch</button>
           <button class="hud-btn" id="hud-table-hide">🙈 Hide Table (X)</button>
+          <button class="hud-btn" id="hud-xylophone">🎹 Xylophone (Y)</button>
           <button class="hud-btn" id="hud-hop">Hop</button>
           <button class="hud-btn" id="hud-nap">Nap</button>
           <button class="hud-btn" id="hud-mesh">Room Mesh: Off</button>
@@ -631,6 +635,7 @@ export class EntryOverlay {
     this.melonBtn = this.desktopHud.querySelector('#hud-melon-bowl') as HTMLButtonElement;
     this.couchBtn = this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement;
     this.tableHideBtn = this.desktopHud.querySelector('#hud-table-hide') as HTMLButtonElement;
+    this.xylophoneBtn = this.desktopHud.querySelector('#hud-xylophone') as HTMLButtonElement;
     this.playdateHudBtn = this.desktopHud.querySelector('#hud-playdate-btn') as HTMLButtonElement;
     this.partyHudBtn = this.desktopHud.querySelector('#hud-party') as HTMLButtonElement;
     this.picnicHudBtn = this.desktopHud.querySelector('#hud-picnic') as HTMLButtonElement;
@@ -987,6 +992,9 @@ export class EntryOverlay {
 
     this.tableHideBtn.addEventListener('click', () => {
       callbacks.onToggleTableHide();
+    });
+    this.xylophoneBtn.addEventListener('click', () => {
+      callbacks.onToggleXylophone();
     });
 
     const handlePlaydateToggle = (): void => {
@@ -1727,10 +1735,14 @@ export class EntryOverlay {
         ? `Lv ${p.level} • ✨ ${p.pendingMilestone.emoji} ${p.pendingMilestone.label}! (★${stampsCount}/5)`
         : p.isMaxLevel
           ? p.keepsakeTier > 0
-            ? `Lv 5 ${p.title} • ✦${p.keepsakeTier} • ★${stampsCount}/5`
-            : `Lv 5 ${p.title} • ★${stampsCount}/5 (${p.xpInLevel}/${p.xpForNextLevel})`
+            ? `Lv ${p.level} ${p.title} • ✦${p.keepsakeTier} • ★${stampsCount}/5`
+            : `Lv ${p.level} ${p.title} • ★${stampsCount}/5 (${p.xpInLevel}/${p.xpForNextLevel})`
           : `Lv ${p.level} ${p.title} • ★${stampsCount}/5 • ${p.xp}/${p.nextLevelThreshold} BP`;
     }
+
+    const xyloUnlocked = profile.hatched && isXylophoneUnlocked(profile.bondLevel);
+    this.xylophoneBtn.disabled = !xyloUnlocked;
+    this.xylophoneBtn.textContent = xyloUnlocked ? '🎹 Xylophone (Y)' : '🎹 Xylophone (Lv 8)';
 
     for (const meta of TRICK_CATALOG) {
       const btn = this.trickButtons.get(meta.id);
@@ -1747,7 +1759,10 @@ export class EntryOverlay {
       btn.classList.toggle('hidden', !available);
       if (!available) continue;
       const unlocked = profile.unlockedWearables.includes(meta.id);
-      const equipped = profile.equippedHat === meta.id || profile.equippedNeck === meta.id;
+      const equipped =
+        profile.equippedHat === meta.id ||
+        profile.equippedNeck === meta.id ||
+        profile.equippedFace === meta.id;
       btn.disabled = !unlocked;
       btn.classList.toggle('equipped', equipped);
       btn.textContent = unlocked ? meta.label : `${meta.label} (Lv ${meta.unlockLevel})`;

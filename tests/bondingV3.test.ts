@@ -18,10 +18,18 @@ import {
   BOND_XP_THRESHOLDS,
   completeBondMilestone,
   createInitialProfileForSpecies,
+  cycleUnlockedWearable,
   getBondProgress,
   getPendingMilestone,
+  isGiftBringerUnlocked,
+  isMusicalRainbowBallUnlocked,
+  isSparkleTrailUnlocked,
+  isXylophoneUnlocked,
   KEEPSAKE_STEP_XP,
+  toggleEquipWearable,
 } from '../src/core/petState.ts';
+import { PetBrain } from '../src/core/petBrain.ts';
+import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
 import { loadPetRoster, SAVE_STORAGE_KEY, type StorageLike } from '../src/core/saveStore.ts';
 
 function createMemoryStorage(): StorageLike {
@@ -305,5 +313,120 @@ describe('Bonding System v3: Anti-Exploit Math, Pacing & Guided Milestones', () 
     expect(getHerdFamiliarityTier(0)).toBe('curious_playmates');
     expect(getHerdFamiliarityTier(3)).toBe('best_buddies');
     expect(getHerdFamiliarityTier(7)).toBe('pack_family');
+  });
+
+  it('unlocks Lv 6..8 Starlight Harmony stages, 3rd face wearable slot, Sing-Along, Rainbow Ball, Gift Bringer & Xylophone', () => {
+    const profile = createInitialProfileForSpecies('rex_baby');
+    profile.hatched = true;
+    profile.bondV3.completedMilestones = [
+      'first_hello',
+      'first_play_or_feed',
+      'first_trust_touch',
+      'first_signature_triumph',
+      'first_cozy_huddle',
+    ];
+
+    // Advance cleanly to Lv 6 -> unlocks Star Shades (face slot) & Dino Sing-Along!
+    addBondXp(profile, BOND_XP_THRESHOLDS[6], { requireMilestones: true });
+    expect(profile.bondLevel).toBe(5);
+    expect(getPendingMilestone(profile)?.id).toBe('first_musical_heartbeat');
+    completeBondMilestone(profile, 'first_musical_heartbeat');
+    expect(profile.bondLevel).toBe(6);
+    expect(profile.unlockedTricks).toContain('trick_serenade');
+    expect(profile.unlockedWearables).toContain('star_shades');
+    expect(isMusicalRainbowBallUnlocked(profile.bondLevel)).toBe(false);
+    expect(isGiftBringerUnlocked(profile.bondLevel)).toBe(false);
+
+    // Advance to Lv 7 -> Hero Cape, Musical Rainbow Ball & Welcome-Home Gift Bringer!
+    addBondXp(profile, BOND_XP_THRESHOLDS[7] - profile.bondXp, { requireMilestones: true });
+    expect(getPendingMilestone(profile)?.id).toBe('first_melody_maker');
+    completeBondMilestone(profile, 'first_melody_maker');
+    expect(profile.bondLevel).toBe(7);
+    expect(profile.unlockedWearables).toContain('superhero_cape');
+    expect(isMusicalRainbowBallUnlocked(profile.bondLevel)).toBe(true);
+    expect(isGiftBringerUnlocked(profile.bondLevel)).toBe(true);
+    expect(isXylophoneUnlocked(profile.bondLevel)).toBe(false);
+
+    // Advance to Lv 8 -> Wizard Hat, Aviator Goggles, Floor Mini-Xylophone & Sparkle Trail!
+    addBondXp(profile, BOND_XP_THRESHOLDS[8] - profile.bondXp, { requireMilestones: true });
+    expect(getPendingMilestone(profile)?.id).toBe('first_golden_rhythm');
+    completeBondMilestone(profile, 'first_golden_rhythm');
+    expect(profile.bondLevel).toBe(8);
+    expect(getBondProgress(profile).isMaxLevel).toBe(true);
+    expect(profile.unlockedWearables).toContain('wizard_hat');
+    expect(profile.unlockedWearables).toContain('aviator_goggles');
+    expect(isXylophoneUnlocked(profile.bondLevel)).toBe(true);
+    expect(isSparkleTrailUnlocked(profile.bondLevel)).toBe(true);
+    expect(getProxemicOrbitRadius(8)).toBeLessThan(getProxemicOrbitRadius(5));
+
+    // Equip all 3 wearable slots simultaneously (hat + neck + face)!
+    expect(toggleEquipWearable(profile, 'wizard_hat')).toBe(true);
+    expect(toggleEquipWearable(profile, 'superhero_cape')).toBe(true);
+    expect(toggleEquipWearable(profile, 'star_shades')).toBe(true);
+    expect(profile.equippedHat).toBe('wizard_hat');
+    expect(profile.equippedNeck).toBe('superhero_cape');
+    expect(profile.equippedFace).toBe('star_shades');
+
+    // Quick Ring cycler visits 3-slot combo and clears all three cleanly!
+    let sawTrio = false;
+    let sawClear = false;
+    for (let i = 0; i < 30; i++) {
+      cycleUnlockedWearable(profile, false);
+      if (profile.equippedHat && profile.equippedNeck && profile.equippedFace) sawTrio = true;
+      if (!profile.equippedHat && !profile.equippedNeck && !profile.equippedFace) {
+        sawClear = true;
+        break;
+      }
+    }
+    expect(sawTrio).toBe(true);
+    expect(sawClear).toBe(true);
+  });
+
+  it('runs Lv 7+ Welcome-Home Gift Bringer, Lv 6 Dino Sing-Along & Lv 8 Floor Mini-Xylophone in PetBrain', () => {
+    const area = createDefaultPlaypen();
+    const profile = createInitialProfileForSpecies('rex_baby');
+    profile.hatched = true;
+    addBondXp(profile, BOND_XP_THRESHOLDS[8]);
+    // Simulate returning after a 15-minute break
+    const nowMs = Date.now();
+    profile.lastSeenIso = new Date(nowMs - 15 * 60 * 1000).toISOString();
+
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.5, nowMs);
+    const bootEvs = brain.drainEvents();
+    expect(bootEvs.some((e) => e.type === 'welcome_back')).toBe(true);
+
+    // Step through initial greeting hop -> automatically enters GIFT_BRING and delivers gift!
+    let sawGiftStart = false;
+    let sawGiftDeliver = false;
+    for (let i = 0; i < 160; i++) {
+      brain.update(0.05, area, { x: 0.4, z: 0.8 });
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'welcome_gift_start') sawGiftStart = true;
+        if (ev.type === 'welcome_gift_deliver') sawGiftDeliver = true;
+      }
+      if (sawGiftDeliver) break;
+    }
+    expect(sawGiftStart).toBe(true);
+    expect(sawGiftDeliver).toBe(true);
+
+    // Perform Lv 6 Dino Sing-Along -> plays happy_dance clip & exposes activeTrick='trick_serenade'
+    expect(brain.performTrick('trick_serenade')).toBe(true);
+    const snap = brain.getSnapshot(area);
+    expect(snap.activeTrick).toBe('trick_serenade');
+    expect(snap.clip).toBe('happy_dance');
+
+    // Invite dino to Lv 8 Floor Mini-Xylophone -> plays pentatonic xylophone_note events!
+    brain.state = 'IDLE';
+    const xylo = { active: true, x: 0.3, y: 0, z: 0.4, yaw: 0 };
+    expect(brain.inviteToXylophone(xylo, area)).toBe(true);
+    let xyloNotes = 0;
+    for (let i = 0; i < 200; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'xylophone_note') xyloNotes++;
+      }
+      if (xyloNotes >= 4) break;
+    }
+    expect(xyloNotes).toBeGreaterThanOrEqual(4);
   });
 });

@@ -3223,19 +3223,20 @@ canvas {
 
 .stamp-hearts-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
+  gap: 7px;
   margin-bottom: 6px;
 }
 
 .stamp-heart-gem {
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: 19px;
   background: rgba(255, 255, 255, 0.08);
   border: 1.5px solid rgba(255, 255, 255, 0.16);
   opacity: 0.45;
@@ -3246,6 +3247,12 @@ canvas {
   background: radial-gradient(circle, rgba(255, 216, 77, 0.35), rgba(255, 168, 40, 0.14));
   border-color: rgba(255, 216, 77, 0.85);
   box-shadow: 0 0 12px rgba(255, 200, 64, 0.4);
+}
+
+.stamp-heart-gem.starlight.lit {
+  background: radial-gradient(circle, rgba(192, 132, 252, 0.42), rgba(103, 232, 249, 0.18));
+  border-color: rgba(196, 181, 253, 0.9);
+  box-shadow: 0 0 14px rgba(167, 139, 250, 0.55);
 }
 
 .stamp-heart-gem.inviting {

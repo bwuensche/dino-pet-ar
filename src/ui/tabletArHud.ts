@@ -1,5 +1,6 @@
 import {
   getBondProgress,
+  isXylophoneUnlocked,
   TRICK_CATALOG,
   WEARABLE_CATALOG,
   type PetProfile,
@@ -30,6 +31,7 @@ export interface TabletArHudCallbacks {
   onToggleNap: () => void;
   onHappyHop: () => void;
   onToggleTableHide: () => void;
+  onToggleXylophone: () => void;
   onStartMoveNest: () => void;
   onConfirmPlaceNest: () => void;
   onFinishRoomScan: () => void;
@@ -73,6 +75,7 @@ const TRICK_EMOJI: Record<TrickId, string> = {
   yawn_stretch: '🥱',
   happy_dance: '💃',
   shy_peek: '🙈',
+  trick_serenade: '🎵',
 };
 
 const WEARABLE_EMOJI: Record<WearableId, string> = {
@@ -81,6 +84,10 @@ const WEARABLE_EMOJI: Record<WearableId, string> = {
   explorer_hat: '🤠',
   bow_tie: '🎀',
   golden_crown: '👑',
+  star_shades: '🕶️',
+  superhero_cape: '🦸',
+  wizard_hat: '🧙',
+  aviator_goggles: '🥽',
 };
 
 /**
@@ -119,6 +126,7 @@ export class TabletArHud {
   private readonly moveNestBtn: HTMLButtonElement;
   private readonly perchBtn: HTMLButtonElement;
   private readonly tableHideBtn: HTMLButtonElement;
+  private readonly xylophoneBtn: HTMLButtonElement;
   private readonly scanBtn: HTMLButtonElement;
   private readonly clearRoomBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
@@ -269,6 +277,7 @@ export class TabletArHud {
               <button type="button" class="tab-chip-btn" id="tab-act-hop"><span>🦘</span><span>Happy Hop</span></button>
               <button type="button" class="tab-chip-btn" id="tab-act-nap"><span>😴</span><span>Cozy Nap</span></button>
               <button type="button" class="tab-chip-btn" id="tab-act-hide"><span>🙈</span><span>Table Hide</span></button>
+              <button type="button" class="tab-chip-btn" id="tab-act-xylo"><span>🎹</span><span>Xylophone</span></button>
               ${tricksHtml}
             </div>
           </div>
@@ -318,6 +327,7 @@ export class TabletArHud {
     this.moveNestBtn = this.hudRoot.querySelector('#tab-move-nest') as HTMLButtonElement;
     this.perchBtn = this.hudRoot.querySelector('#tab-act-perch') as HTMLButtonElement;
     this.tableHideBtn = this.hudRoot.querySelector('#tab-act-hide') as HTMLButtonElement;
+    this.xylophoneBtn = this.hudRoot.querySelector('#tab-act-xylo') as HTMLButtonElement;
     this.playdateBtn = this.hudRoot.querySelector('#tab-playdate-btn') as HTMLButtonElement;
     this.playdateRow = this.hudRoot.querySelector('#tab-playdate-row') as HTMLDivElement;
     this.partyBtn = this.hudRoot.querySelector('#tab-act-party') as HTMLButtonElement;
@@ -497,6 +507,10 @@ export class TabletArHud {
     });
     this.tableHideBtn.addEventListener('click', () => {
       callbacks.onToggleTableHide();
+      this.setDrawerOpen(false);
+    });
+    this.xylophoneBtn.addEventListener('click', () => {
+      callbacks.onToggleXylophone();
       this.setDrawerOpen(false);
     });
 
@@ -752,19 +766,25 @@ export class TabletArHud {
     const pct = Math.round(progress.progress01 * 100);
     const stampsCount = profile.bondV3?.stampsToday?.length ?? 0;
     const hasPendingMs = Boolean(progress.pendingMilestone);
-    const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${stampsCount}:${hasPendingMs}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
+    const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${stampsCount}:${hasPendingMs}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.equippedFace ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
     if (this.lastUnlocksKey === key) return;
     this.lastUnlocksKey = key;
     this.bondBadgeLabel.textContent = !profile.hatched
       ? '🥚 Egg'
       : hasPendingMs
         ? `✨ Lv ${profile.bondLevel} • ${progress.pendingMilestone!.emoji}`
-        : progress.keepsakeTier > 0
-          ? `💛 Lv 5 • ✦${progress.keepsakeTier}`
-          : `💛 Lv ${profile.bondLevel} • ★${stampsCount}/5`;
+        : progress.isMaxLevel && progress.keepsakeTier > 0
+          ? `🌟 Lv ${profile.bondLevel} • ✦${progress.keepsakeTier}`
+          : `${profile.bondLevel >= 6 ? '🌟' : '💛'} Lv ${profile.bondLevel} • ★${stampsCount}/5`;
     this.bondBarFill.style.width = `${profile.hatched ? pct : 0}%`;
     this.bondBadge.classList.toggle('is-max', profile.hatched && progress.isMaxLevel);
     this.bondBadge.classList.toggle('milestone-ready', profile.hatched && hasPendingMs);
+
+    const xyloUnlocked = profile.hatched && isXylophoneUnlocked(profile.bondLevel);
+    this.xylophoneBtn.disabled = !xyloUnlocked;
+    this.xylophoneBtn.innerHTML = xyloUnlocked
+      ? '<span class="tab-chip-emoji">🎹</span><span>Xylophone</span>'
+      : '<span class="tab-chip-emoji">🔒</span><span>Xylo Lv 8</span>';
 
     for (const meta of TRICK_CATALOG) {
       const btn = this.trickButtons.get(meta.id);
@@ -783,7 +803,10 @@ export class TabletArHud {
       btn.classList.toggle('hidden', !available);
       if (!available) continue;
       const unlocked = profile.hatched && profile.unlockedWearables.includes(meta.id);
-      const equipped = profile.equippedHat === meta.id || profile.equippedNeck === meta.id;
+      const equipped =
+        profile.equippedHat === meta.id ||
+        profile.equippedNeck === meta.id ||
+        profile.equippedFace === meta.id;
       btn.disabled = !unlocked;
       btn.classList.toggle('equipped', equipped);
       btn.innerHTML = unlocked

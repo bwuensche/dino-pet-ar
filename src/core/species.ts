@@ -25,8 +25,8 @@ export interface SpeciesConfig {
   canPerchOnHand: boolean;
   baseHeightMeters: number;
   wingspanMeters: number;
-  /** Scale multiplier applied to base rig per bond level (1..5). */
-  scaleByBondLevel: Record<1 | 2 | 3 | 4 | 5, number>;
+  /** Scale multiplier applied to base rig per bond level (1..8). */
+  scaleByBondLevel: Record<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, number>;
   walkSpeedMps: number;
   runSpeedMps: number;
   flightSpeedMps: number;
@@ -68,7 +68,10 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
       2: 0.9, // ~36 cm
       3: 1.0, // ~40 cm
       4: 1.075, // ~43 cm
-      5: 1.125, // ~45 cm full puppy-sized companion
+      5: 1.125, // ~45 cm puppy-sized companion
+      6: 1.145, // ~45.8 cm Starlight Buddy
+      7: 1.165, // ~46.6 cm Harmony Pal
+      8: 1.185, // ~47.4 cm Forever Legend (still fits under tables!)
     },
     walkSpeedMps: 0.42,
     runSpeedMps: 0.85,
@@ -111,6 +114,9 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
       3: 1.0, // ~28.5 cm perched, ~68.7 cm wingspan
       4: 1.06,
       5: 1.12, // ~32 cm perched, ~77 cm wingspan
+      6: 1.135, // ~78 cm wingspan (stays palm-friendly!)
+      7: 1.15,
+      8: 1.16, // ~79.7 cm wingspan max
     },
     walkSpeedMps: 0.34,
     runSpeedMps: 0.72,
@@ -153,6 +159,9 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
       3: 1.0, // ~34 cm
       4: 1.07, // ~36.5 cm
       5: 1.14, // ~39 cm sturdy living-room companion
+      6: 1.155,
+      7: 1.17,
+      8: 1.185, // ~40.3 cm Forever Legend (still fits under tables!)
     },
     walkSpeedMps: 0.38,
     runSpeedMps: 0.8,
