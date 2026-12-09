@@ -128,8 +128,11 @@ interface TrackedClusterId {
 export class SpatialMapper {
   public readonly grid: StrataOccupancyGrid;
   public readonly petRadiusM: number;
+  /** When true (e.g. after Guided Room Scan completes), ignores new floor-level depth/hit clutter during gameplay! */
+  public navigationLocked = false;
   private readonly depthStrideX: number;
   private readonly depthStrideY: number;
+  private readonly navMaskScratch: Uint8Array;
   private readonly edtScratch: Float32Array;
   private readonly airEdtScratch: Float32Array;
   private readonly airBlockedCellsScratch: Uint8Array;
@@ -165,6 +168,7 @@ export class SpatialMapper {
     this.depthStrideX = options.depthStrideX ?? 1;
     this.depthStrideY = options.depthStrideY ?? 1;
     const total = this.grid.n * this.grid.n;
+    this.navMaskScratch = new Uint8Array(total);
     this.edtScratch = new Float32Array(total);
     this.airEdtScratch = new Float32Array(total);
     this.airBlockedCellsScratch = new Uint8Array(total);
@@ -173,6 +177,7 @@ export class SpatialMapper {
 
   public clear(): void {
     this.grid.clear();
+    this.navigationLocked = false;
     this.activePlanes.clear();
     this.activeMeshes.clear();
     this.rasterizedMeshVersions.clear();
@@ -279,6 +284,15 @@ export class SpatialMapper {
     }
     const parallaxOk = lateralMotion > 0.08 && angularSpeed < 1.8;
 
+    // When navigationLocked is active (post-Guided Scan on Android/fallback), skip adding new floor clutter
+    // from live depth/hit-tests/unlabeled planes so moving feet, pets, or dropped toys never trap the dino!
+    if (this.navigationLocked) {
+      if (typeof performance !== 'undefined') {
+        this.lastIngestMs = performance.now() - t0;
+      }
+      return;
+    }
+
     // 2. Apply entity removals (ARCore plane subsumption / Quest drops)
     let planesChanged = false;
     if (frame.removedPlaneIds) {
@@ -315,12 +329,16 @@ export class SpatialMapper {
     }
 
     // 6. Pass 3 & 4: Semantic bounded meshes + global mesh analytical triangle rasterization (gated on lastChangedTime)
+    // Register all active meshes first so semantic-first global-mesh clutter filtering knows if labeled furniture exists!
     for (const m of frame.meshes) {
       this.activeMeshes.set(m.id, m);
+    }
+    const hasSemanticFurn = this.hasSemanticFurniture();
+    for (const m of frame.meshes) {
       const lastRaster = this.rasterizedMeshVersions.get(m.id);
       if (lastRaster !== m.lastChangedTime) {
         this.rasterizedMeshVersions.set(m.id, m.lastChangedTime);
-        this.ingestMesh(m);
+        this.ingestMesh(m, hasSemanticFurn);
       }
     }
 
@@ -698,7 +716,18 @@ export class SpatialMapper {
     return false;
   }
 
-  private ingestMesh(mesh: SpatialMeshSample): void {
+  private hasSemanticFurniture(): boolean {
+    for (const m of this.activeMeshes.values()) {
+      if (!m.isBounded) continue;
+      const lbl = m.label.toLowerCase().trim();
+      if ((SOLID_VOLUME_LABELS.has(lbl) && lbl !== 'other') || OPEN_UNDER_LABELS.has(lbl)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private ingestMesh(mesh: SpatialMeshSample, hasSemanticFurn = false): void {
     const label = mesh.label.toLowerCase().trim();
     if (FLOOR_LABELS.has(label) || label === 'ceiling') return;
 
@@ -712,7 +741,8 @@ export class SpatialMapper {
     // - Open-underneath bounded volumes (table, desk, chair): stamp ONLY top horizontal triangles
     //   so under-table clearance is decided by legs + live depth-backed hit-tests!
     // - Solid bounded volumes (couch, bed, storage): stamp moderate carveable prior across footprint.
-    // - 'global mesh': mask floor ripples (±0.08m) & wall planes (±0.10m), then analytically rasterize!
+    // - 'global mesh': mask floor ripples (±0.11m), wall planes (±0.10m), and low floor clutter (<0.30m)
+    //   when Quest Space Setup already provides semantic furniture volumes!
     const isGlobal = !mesh.isBounded || label === 'global mesh' || label === 'mesh';
     const isOpenUnder = mesh.isBounded && OPEN_UNDER_LABELS.has(label);
     const isSolidBounded = mesh.isBounded && SOLID_VOLUME_LABELS.has(label);
@@ -753,12 +783,17 @@ export class SpatialMapper {
       const relAvgY = avgY - floorY;
 
       if (isGlobal) {
-        // Mask out floor ripples (±0.08 m of floorAnchorY)
-        if (Math.abs(relAvgY) <= 0.085 && Math.abs(uny) > 0.75) continue;
-        // Mask out jagged global-mesh triangles duplicating verified wall planes (±0.10 m)
+        // Mask out floor ripples & flat clutter (rugs, cables, slippers <= 0.11 m)
+        if (Math.abs(relAvgY) <= 0.11 && Math.abs(uny) > 0.72) continue;
         const cx = (x0 + x1 + x2) / 3;
         const cz = (z0 + z1 + z2) / 3;
+        // Mask out jagged global-mesh triangles duplicating verified wall planes (±0.10 m)
         if (Math.abs(uny) <= 0.35 && this.isNearVerifiedWall(cx, cz)) continue;
+        // Semantic-first clutter rejection: when labeled furniture volumes exist, ignore low < 0.28 m
+        // global-mesh bumps (shoes, pillows, backpacks, laundry on the floor) away from walls!
+        if (hasSemanticFurn && relAvgY < 0.28 && !this.isNearVerifiedWall(cx, cz)) {
+          continue;
+        }
       }
 
       if (uny >= 0.85) {
@@ -816,7 +851,55 @@ export class SpatialMapper {
   }
 
   /**
-   * Runs the 5–10 Hz bake pass and writes extracted OBB obstacles, EDT-inflated `BlockedGrid`,
+   * Rasterizes a solid furniture OBB (inset slightly by `insetM`) into the unified navigation mask
+   * so OBB obstacle footprints and EDT gradients stay 100% aligned with zero concave V-notches!
+   */
+  private rasterizeSolidOBBIntoMask(mask: Uint8Array, obb: OBB2D, insetM = 0.015): void {
+    const g = this.grid;
+    const hx = Math.max(0.02, obb.hx - insetM);
+    const hz = Math.max(0.02, obb.hz - insetM);
+    const c = Math.cos(obb.yaw);
+    const s = Math.sin(obb.yaw);
+    const extX = Math.abs(c) * hx + Math.abs(s) * hz;
+    const extZ = Math.abs(s) * hx + Math.abs(c) * hz;
+    const gx0 = Math.max(0, Math.floor((obb.cx - extX - g.originX) * g.invRes));
+    const gx1 = Math.min(g.n - 1, Math.floor((obb.cx + extX - g.originX) * g.invRes));
+    const gz0 = Math.max(0, Math.floor((obb.cz - extZ - g.originZ) * g.invRes));
+    const gz1 = Math.min(g.n - 1, Math.floor((obb.cz + extZ - g.originZ) * g.invRes));
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const dz = g.cellCenterZ(gz) - obb.cz;
+      const rowOff = gz * g.n;
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const dx = g.cellCenterX(gx) - obb.cx;
+        const u = dx * c + dz * s;
+        const v = -dx * s + dz * c;
+        if (Math.abs(u) <= hx && Math.abs(v) <= hz) {
+          mask[rowOff + gx] = 1;
+        }
+      }
+    }
+  }
+
+  /** Rasterizes a verified vertical wall segment into the unified navigation mask. */
+  private rasterizeWallIntoMask(mask: Uint8Array, w: WallPlaneBound): void {
+    const g = this.grid;
+    const tx = -w.nz;
+    const tz = w.nx;
+    const steps = Math.max(2, Math.ceil((w.halfSpan * 2) / (g.res * 0.75)));
+    for (let s = 0; s <= steps; s++) {
+      const u = -w.halfSpan + (s / steps) * (w.halfSpan * 2);
+      const wx = w.cx + tx * u;
+      const wz = w.cz + tz * u;
+      const gx = g.worldToCellX(wx);
+      const gz = g.worldToCellZ(wz);
+      if (gx >= 0 && gx < g.n && gz >= 0 && gz < g.n) {
+        mask[gz * g.n + gx] = 1;
+      }
+    }
+  }
+
+  /**
+   * Runs the 5–10 Hz bake pass and writes extracted OBB obstacles, unified two-tier EDT `BlockedGrid`,
    * verified `wallPlanes`, flood-filled `reachableMask`, upper-air `airBlockedCells`/`airEdtDistSq`,
    * stable-ID `HopSurface`s, `HighRoostSpot`s, `HideoutSpot`s, and `WallClingSpot`s into `targetArea`.
    */
@@ -824,6 +907,8 @@ export class SpatialMapper {
     targetArea: RoomPlayArea,
     reachSeedX?: number,
     reachSeedZ?: number,
+    dinoSeedX?: number,
+    dinoSeedZ?: number,
   ): StrataGridBakeResult {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     const baked = this.grid.bake();
@@ -834,32 +919,7 @@ export class SpatialMapper {
     targetArea.floorY = floorY;
     targetArea.margin = this.petRadiusM;
 
-    // 1. Build exact EDT-inflated BlockedGrid from un-dilated blockedMask (keeps narrow aisles passable!)
-    const blockedGrid = buildBlockedGridFromMask(
-      g.originX,
-      g.originZ,
-      g.n,
-      g.n,
-      g.res,
-      baked.blockedMask,
-      this.petRadiusM,
-      this.edtScratch,
-    );
-    blockedGrid.observedMask = baked.observedMask;
-
-    // 1b. Build upper-air EDT & inflated flight obstacle mask (0.56–2.40 m walls/tall shelves) for flying species!
-    const airEdtDistSq = computeSquaredEDT(baked.airBlockedMask, g.n, g.n, g.res, this.airEdtScratch);
-    const airCells = this.airBlockedCellsScratch;
-    const airPadR = Math.max(0.24, this.petRadiusM + 0.08);
-    const airPadR2 = airPadR * airPadR;
-    for (let i = 0; i < airCells.length; i++) {
-      airCells[i] = airEdtDistSq[i] < airPadR2 ? 1 : 0;
-    }
-    blockedGrid.airBlockedCells = airCells;
-    blockedGrid.airEdtDistSq = airEdtDistSq;
-    targetArea.blockedGrid = blockedGrid;
-
-    // 2. Emit verified full-height vertical wall planes for wall-aware floor & flight steering
+    // 1. Emit verified full-height vertical wall planes for wall-aware floor & flight steering
     //    (exclude tiny <0.65m vertical planes like sofa sides/cabinet doors that could act as floor force-fields!)
     const wallPlanes: WallPlaneBound[] = [];
     for (let i = 0; i < this.wallCaches.length; i++) {
@@ -880,7 +940,7 @@ export class SpatialMapper {
     }
     targetArea.wallPlanes = wallPlanes;
 
-    // 3. Extract tight oriented hoppable furniture clusters on un-dilated hopMask (4-CCL + height continuity)
+    // 2. Extract tight oriented hoppable furniture clusters on un-dilated hopMask (4-CCL + height continuity)
     const hopClusters = extractOrientedClusters(baked.hopMask, g.n, g.originX, g.originZ, g.res, {
       minCells: Math.max(6, Math.round(0.14 / (g.res * g.res))),
       minAreaM2: 0.16,
@@ -891,7 +951,7 @@ export class SpatialMapper {
       splitNonConvex: true,
     });
 
-    // 4. Extract verified under-table hideout clusters on hideoutMask
+    // 3. Extract verified under-table hideout clusters on hideoutMask
     const hideoutClusters = extractOrientedClusters(baked.hideoutMask, g.n, g.originX, g.originZ, g.res, {
       minCells: Math.max(8, Math.round(0.16 / (g.res * g.res))),
       minAreaM2: 0.16,
@@ -942,6 +1002,47 @@ export class SpatialMapper {
       });
     }
     this.prevObstacleIds = nextObstacleIds;
+
+    // 4. Build ONE unified smooth navigation EDT from furniture-pruned `blockedMask` + solid furniture OBBs + walls
+    //    with two-tier clearance: tighter `hardRadiusM` core (keeps 35–45cm gaps passable!) + full `petRadiusM` soft buffer!
+    const navMask = this.navMaskScratch;
+    navMask.set(baked.blockedMask);
+    for (let i = 0; i < obstacles.length; i++) {
+      const obs = obstacles[i];
+      if (!obs.openUnderneath && obs.obb) {
+        this.rasterizeSolidOBBIntoMask(navMask, obs.obb, 0.015);
+      }
+    }
+    for (let i = 0; i < wallPlanes.length; i++) {
+      if (wallPlanes[i].minY <= floorY + 0.65) {
+        this.rasterizeWallIntoMask(navMask, wallPlanes[i]);
+      }
+    }
+    const hardRadiusM = Math.max(0.1, this.petRadiusM - 0.05);
+    const blockedGrid = buildBlockedGridFromMask(
+      g.originX,
+      g.originZ,
+      g.n,
+      g.n,
+      g.res,
+      navMask,
+      this.petRadiusM,
+      this.edtScratch,
+      hardRadiusM,
+    );
+    blockedGrid.observedMask = baked.observedMask;
+
+    // 4b. Build upper-air EDT & inflated flight obstacle mask (0.92–2.40 m walls/tall shelves) for flying species!
+    const airEdtDistSq = computeSquaredEDT(baked.airBlockedMask, g.n, g.n, g.res, this.airEdtScratch);
+    const airCells = this.airBlockedCellsScratch;
+    const airPadR = Math.max(0.24, this.petRadiusM + 0.08);
+    const airPadR2 = airPadR * airPadR;
+    for (let i = 0; i < airCells.length; i++) {
+      airCells[i] = airEdtDistSq[i] < airPadR2 ? 1 : 0;
+    }
+    blockedGrid.airBlockedCells = airCells;
+    blockedGrid.airEdtDistSq = airEdtDistSq;
+    targetArea.blockedGrid = blockedGrid;
 
     // 5. Extract high-altitude perches (> 0.72 m) for flying species (with stable cluster IDs!)
     const perchClusters = extractOrientedClusters(baked.highPerchMask, g.n, g.originX, g.originZ, g.res, {
@@ -1008,11 +1109,18 @@ export class SpatialMapper {
       targetArea.wallClings = wallClings;
     }
 
-    // 7. Compute flood-filled connected walkable interior from nest/camera anchor so wandering,
-    //    hop launch points, and hideouts never pick cells behind walls or in sealed pockets!
+    // 7. Compute flood-filled connected walkable interior anchored to the dino (falling back to nest/camera)
+    //    so wandering, hop launch points, and hideouts stay strictly inside the dino's reachable room!
     const seedX = reachSeedX !== undefined && Number.isFinite(reachSeedX) ? reachSeedX : this.lastCameraX;
     const seedZ = reachSeedZ !== undefined && Number.isFinite(reachSeedZ) ? reachSeedZ : this.lastCameraZ;
-    const reachRes = computeReachableMask(targetArea, seedX, seedZ, this.reachableMaskScratch);
+    const reachRes = computeReachableMask(
+      targetArea,
+      seedX,
+      seedZ,
+      this.reachableMaskScratch,
+      dinoSeedX,
+      dinoSeedZ,
+    );
     blockedGrid.reachableMask = reachRes ? reachRes.mask : undefined;
 
     // Rebuild HopSurfaces (uses reachableMask to drop wall-jammed launch points!)

@@ -58,6 +58,7 @@ import {
   getObstacleClearanceAndNormal,
   hasClearFloorLine,
   isAirspaceClear,
+  isPointOnHopSurface,
   isPointReachable,
   isPointWalkable,
   nearestLaunchPoint,
@@ -657,6 +658,13 @@ export class PetBrain {
   private stuckReplanCount = 0;
   private stuckAnchorX = 0;
   private stuckAnchorZ = 0;
+  private netWindowTimer = 0;
+  private netWindowAnchorX = 0;
+  private netWindowAnchorZ = 0;
+  private blockedPathStreak = 0;
+  private recentStuckSpot: { x: number; z: number; radius: number } | null = null;
+  private recentStuckTimer = 0;
+  private readonly lookaheadScratch: Vec2 = { x: 0, z: 0 };
   private lastTrackedState: BrainState = 'EGG_IDLE';
   private lastPathReachable = true;
   private treatGiveUpCooldown = 0;
@@ -851,6 +859,10 @@ export class PetBrain {
     this.stuckReplanCount = 0;
     this.stuckAnchorX = this.x;
     this.stuckAnchorZ = this.z;
+    this.netWindowTimer = 0;
+    this.netWindowAnchorX = this.x;
+    this.netWindowAnchorZ = this.z;
+    this.blockedPathStreak = 0;
     this.lastTrackedState = this.state;
     this.lastPathReachable = true;
   }
@@ -2176,28 +2188,71 @@ export class PetBrain {
     return true;
   }
 
-  private initiateHopDown(area: RoomPlayArea, onLanded: (() => void) | null): void {
+  /**
+   * Returns true when the dino is currently perched on an elevated furniture surface and a floor/off-surface
+   * target (`ball`, `treat`, `melon`, `firefly`, `bubble`, or `player`) requires hopping down first!
+   * Checks BOTH horizontal surface footprint AND vertical height so low ottomans (16–22 cm) and bouncing balls
+   * ALWAYS trigger a clean hop-down instead of pacing along the obstacle edge!
+   */
+  private shouldHopDownForTarget(area: RoomPlayArea, tx: number, ty: number, tz: number): boolean {
+    if (this.currentSurfaceId === null) return false;
+    const surf = getHopSurfaceById(area, this.currentSurfaceId);
+    if (!surf) return true;
+    if (!isPointOnHopSurface(surf, tx, tz, 0.14)) return true;
+    return ty < surf.surfaceY - 0.08;
+  }
+
+  private initiateHopDown(area: RoomPlayArea, onLanded: (() => void) | null, preferTarget?: Vec2): void {
     const surface = getHopSurfaceById(area, this.currentSurfaceId);
     if (!surface) {
-      this.currentSurfaceId = null;
-      this.y = area.floorY;
-      onLanded?.();
+      const safeLand = clampToPlayArea(
+        area,
+        preferTarget ? preferTarget.x : this.x,
+        preferTarget ? preferTarget.z : this.z,
+      );
+      if (this.y > area.floorY + 0.08) {
+        this.hopLandingAction = onLanded;
+        this.beginParabolicJump(area, null, safeLand, 'down');
+      } else {
+        this.currentSurfaceId = null;
+        this.y = area.floorY;
+        onLanded?.();
+      }
       return;
     }
 
-    const landingFloor = nearestLaunchPoint(surface, this.x, this.z);
-    // Walk to the couch edge closest to the floor landing spot, then jump down!
+    const landingFloor =
+      surface.launchPoints.length > 0
+        ? nearestLaunchPoint(
+            surface,
+            preferTarget ? preferTarget.x : this.x,
+            preferTarget ? preferTarget.z : this.z,
+          )
+        : clampToPlayArea(
+            area,
+            preferTarget ? preferTarget.x : this.x,
+            preferTarget ? preferTarget.z : this.z,
+          );
+    // Walk to the furniture edge closest to the chosen floor landing spot, then jump down!
     const edgePoint = clampToHopSurface(surface, landingFloor.x, landingFloor.z);
+    this.hopLandingAction = onLanded;
+
+    // If already near the jump-off edge, launch smoothly right away instead of stalling in HOP_APPROACH!
+    if (Math.hypot(edgePoint.x - this.x, edgePoint.z - this.z) <= 0.26) {
+      this.beginParabolicJump(area, null, landingFloor, 'down');
+      return;
+    }
+
     this.pendingHopTarget = {
       surfaceId: null,
       launchPoint: edgePoint,
       landingPoint: landingFloor,
     };
-    this.hopLandingAction = onLanded;
     this.pathQueue = [edgePoint];
     this.isRunning = false;
     this.state = 'HOP_APPROACH';
     this.stateTimer = 0;
+    this.resetStuckTracker();
   }
 
   private beginParabolicJump(
@@ -2408,11 +2463,15 @@ export class PetBrain {
       return;
     }
 
-    // User tapped on the floor: if currently perched on couch/table, hop down first!
+    // User tapped on the floor: if currently perched on couch/table, hop down on the side facing the tap!
     if (this.currentSurfaceId !== null) {
-      this.initiateHopDown(area, () => {
-        this.beckonTo(area, safeFloor.x, safeFloor.z, area.floorY);
-      });
+      this.initiateHopDown(
+        area,
+        () => {
+          this.beckonTo(area, safeFloor.x, safeFloor.z, area.floorY);
+        },
+        safeFloor,
+      );
       return;
     }
 
@@ -3394,7 +3453,8 @@ export class PetBrain {
     }
 
     // Gentle continuous self-extrication: if a live room scan overlaps the dino's current floor spot,
-    // glide smoothly at walking speed (~0.95 m/s) back onto walkable floor — NEVER warp across the room!
+    // glide smoothly at walking speed (~0.95 m/s) back onto walkable floor — NEVER warp across the room,
+    // and never freeze silently when deeper than 0.75 m inside an expanded scan!
     if (
       this.isHatchedAndReady() &&
       !this.isMidJump() &&
@@ -3409,16 +3469,32 @@ export class PetBrain {
       const exDx = freed.x - this.x;
       const exDz = freed.z - this.z;
       const exDist = Math.hypot(exDx, exDz);
-      if (exDist > 1e-4 && exDist <= 0.75) {
-        const slideStep = Math.min(exDist, 0.95 * dt);
+      if (exDist > 1e-4) {
+        const slideStep = Math.min(exDist, Math.min(0.035, 0.95 * dt));
         this.x += (exDx / exDist) * slideStep;
         this.z += (exDz / exDist) * slideStep;
+      } else {
+        const clr = getObstacleClearanceAndNormal(area, this.x, this.z, this.clrScratch);
+        if (clr.nx !== 0 || clr.nz !== 0) {
+          const slideStep = Math.min(0.035, 0.95 * dt);
+          this.x += clr.nx * slideStep;
+          this.z += clr.nz * slideStep;
+        }
       }
     }
 
-    // If the elevated surface or high roost vanished (e.g. room scan updated), drop safely to floor
+    // If the elevated surface ID shifted or vanished during a live room re-bake, re-adopt any overlapping
+    // HopSurface first; if truly gone, hop smoothly down to walkable floor instead of dropping inside a solid box!
     if (this.currentSurfaceId !== null && !getHopSurfaceById(area, this.currentSurfaceId)) {
-      this.currentSurfaceId = null;
+      const replacement = findHopSurfaceAt(area, this.x, this.z, 0.22);
+      if (replacement) {
+        this.currentSurfaceId = replacement.id;
+      } else if (this.isHatchedAndReady() && !this.isMidJump() && !this.isFlyingState()) {
+        const safeLand = clampToPlayArea(area, this.x, this.z);
+        this.beginParabolicJump(area, null, safeLand, 'down');
+      } else {
+        this.currentSurfaceId = null;
+      }
     }
     if (this.currentRoostId !== null && !getHighRoostById(area, this.currentRoostId)) {
       this.currentRoostId = null;
@@ -3517,6 +3593,12 @@ export class PetBrain {
     if (this.snowCooldown > 0) this.snowCooldown = Math.max(0, this.snowCooldown - dt);
     if (this.treatHoldGrace > 0) this.treatHoldGrace = Math.max(0, this.treatHoldGrace - dt);
     if (this.repathTimer > 0) this.repathTimer = Math.max(0, this.repathTimer - dt);
+    if (this.recentStuckTimer > 0) {
+      this.recentStuckTimer = Math.max(0, this.recentStuckTimer - dt);
+      if (this.recentStuckTimer === 0) {
+        this.recentStuckSpot = null;
+      }
+    }
     if (this.tummyRumbleCooldown > 0) this.tummyRumbleCooldown = Math.max(0, this.tummyRumbleCooldown - dt);
     if (this.fetchStreakTimer > 0) {
       this.fetchStreakTimer = Math.max(0, this.fetchStreakTimer - dt);
@@ -4309,13 +4391,17 @@ export class PetBrain {
           this.stateTimer = 0;
           break;
         }
-        if (this.currentSurfaceId !== null && melon.y < this.y - 0.16) {
-          this.initiateHopDown(area, () => {
-            if (this.activeMelon?.active) {
-              this.state = 'MELON_CHASE';
-              this.stateTimer = 0;
-            }
-          });
+        if (this.shouldHopDownForTarget(area, melon.x, melon.y, melon.z)) {
+          this.initiateHopDown(
+            area,
+            () => {
+              if (this.activeMelon?.active) {
+                this.state = 'MELON_CHASE';
+                this.stateTimer = 0;
+              }
+            },
+            { x: melon.x, z: melon.z },
+          );
           break;
         }
 
@@ -4353,11 +4439,25 @@ export class PetBrain {
           this.stateTimer = 0;
           break;
         }
-        if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
+        if (this.shouldReplanToward(behind.x, behind.z)) {
           this.repathTimer = 0.35;
           this.pathQueue = findFloorPath(area, this.x, this.z, behind.x, behind.z);
         }
-        this.followPath(area, cfg.runSpeedMps * 0.96, dt, true);
+        const melonStatus = this.followPath(area, cfg.runSpeedMps * 0.96, dt, true);
+        if (melonStatus === 'stuck') {
+          if (distToMelon <= 0.5) {
+            this.pathQueue = [];
+            this.melonNudgeSent = false;
+            this.clipNonce += 1;
+            this.state = 'MELON_NUDGE';
+            this.stateTimer = 0;
+          } else {
+            this.pathQueue = [];
+            this.state = 'IDLE';
+            this.stateTimer = 0;
+            this.nextActionDelay = 0.8;
+          }
+        }
         break;
       }
 
@@ -4562,8 +4662,9 @@ export class PetBrain {
           this.pendingHopTarget.launchPoint.x - this.x,
           this.pendingHopTarget.launchPoint.z - this.z,
         );
-        if (hopStatus === 'stuck' || (this.stateTimer > 6.5 && distLaunch > 0.5)) {
-          // Could not reach launch spot cleanly — abort hop instead of jumping through walls!
+        const isHoppingDown = this.pendingHopTarget.surfaceId === null;
+        if (!isHoppingDown && (hopStatus === 'stuck' || (this.stateTimer > 6.5 && distLaunch > 0.5))) {
+          // Could not reach floor launch spot cleanly — abort hop-up instead of jumping through walls!
           this.pendingHopTarget = null;
           this.hopLandingAction = null;
           this.pathQueue = [];
@@ -4573,10 +4674,23 @@ export class PetBrain {
           this.nextActionDelay = 0.6;
           break;
         }
-        if (hopStatus === 'arrived' || distLaunch <= 0.22 || this.stateTimer > 6.5) {
+        if (
+          hopStatus === 'arrived' ||
+          distLaunch <= 0.24 ||
+          (isHoppingDown && (hopStatus === 'stuck' || this.stateTimer > 2.4)) ||
+          this.stateTimer > 6.5
+        ) {
           const destSurf = getHopSurfaceById(area, this.pendingHopTarget.surfaceId);
           const dir: 'up' | 'down' = destSurf ? 'up' : 'down';
-          this.beginParabolicJump(area, destSurf, this.pendingHopTarget.landingPoint, dir);
+          const landPt =
+            dir === 'down'
+              ? clampToPlayArea(
+                  area,
+                  this.pendingHopTarget.landingPoint.x,
+                  this.pendingHopTarget.landingPoint.z,
+                )
+              : this.pendingHopTarget.landingPoint;
+          this.beginParabolicJump(area, destSurf, landPt, dir);
         }
         break;
       }
@@ -4693,14 +4807,18 @@ export class PetBrain {
         }
         this.seekingAirTreat = false;
 
-        if (this.currentSurfaceId !== null && this.activeTreat.y < this.y - 0.18) {
+        if (this.shouldHopDownForTarget(area, this.activeTreat.x, this.activeTreat.y, this.activeTreat.z)) {
           this.waitingForHeldTreat = false;
-          this.initiateHopDown(area, () => {
-            if (this.activeTreat) {
-              this.state = 'SEEK_TREAT';
-              this.stateTimer = 0;
-            }
-          });
+          this.initiateHopDown(
+            area,
+            () => {
+              if (this.activeTreat) {
+                this.state = 'SEEK_TREAT';
+                this.stateTimer = 0;
+              }
+            },
+            { x: this.activeTreat.x, z: this.activeTreat.z },
+          );
           break;
         }
         const safeTreat = this.clampToCurrentSurface(area, this.activeTreat.x, this.activeTreat.z);
@@ -4763,7 +4881,7 @@ export class PetBrain {
         }
 
         this.waitingForHeldTreat = false;
-        if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
+        if (this.shouldReplanToward(safeTreat.x, safeTreat.z)) {
           this.repathTimer = 0.35;
           if (this.currentSurfaceId === null) {
             const res = findFloorPathDetailed(area, this.x, this.z, safeTreat.x, safeTreat.z);
@@ -4776,21 +4894,40 @@ export class PetBrain {
         }
         const speed = horizDist > 0.85 ? cfg.runSpeedMps : cfg.walkSpeedMps * 1.15;
         const treatStatus = this.followPath(area, speed, dt, horizDist > 0.85);
-        // If a dropped floor treat is trapped behind a scanned wall/couch, remember its spot,
-        // do ONE curious head-tilt, and stop trying until the treat moves (zero spark spam!).
+        const realTreatDist = Math.hypot(this.activeTreat.x - this.x, this.activeTreat.z - this.z);
+        // Zero dead zone: if stuck/unreachable/timed-out, either eat within snout reach (<= 0.44m) or give up cleanly!
         if (
           !this.activeTreat.held &&
-          horizDist > 0.45 &&
           (treatStatus === 'stuck' ||
-            (treatStatus === 'arrived' && !this.lastPathReachable && this.stateTimer > 1.2) ||
+            (treatStatus === 'arrived' && (!this.lastPathReachable || realTreatDist > eatHorizDist)) ||
             this.stateTimer > 7.0)
         ) {
-          this.ignoredTreatPos = { x: this.activeTreat.x, z: this.activeTreat.z };
-          this.treatGiveUpCooldown = 3.5;
-          this.activeTreat = null;
-          this.pathQueue = [];
-          this.resetStuckTracker();
-          this.performTrick('curious_tilt', false);
+          if (realTreatDist <= 0.44 && withinVerticalReach && canEatHeld) {
+            const consumedId = this.activeTreat.id;
+            const offeredType = this.activeTreat.type;
+            this.waitingForHeldTreat = false;
+            this.activeTreat = null;
+            this.treatWasHeld = false;
+            this.pathQueue = [];
+            this.eatingTreatType = offeredType;
+            this.state = 'EATING';
+            this.stateTimer = 0;
+            const isFavFern = this.isTriceratops() && this.eatingTreatType === 'fern';
+            this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavFern ? 0.45 : 0.35));
+            this.grantBond(isFavFern ? 16 : 14, 'feed');
+            this.pendingEvents.push({
+              type: 'treat_consumed',
+              treat: this.eatingTreatType,
+              treatId: consumedId,
+            });
+          } else {
+            this.ignoredTreatPos = { x: this.activeTreat.x, z: this.activeTreat.z };
+            this.treatGiveUpCooldown = 3.5;
+            this.activeTreat = null;
+            this.pathQueue = [];
+            this.resetStuckTracker();
+            this.performTrick('curious_tilt', false);
+          }
         }
         break;
       }
@@ -4845,18 +4982,23 @@ export class PetBrain {
           this.stateTimer = 0;
           break;
         }
-        if (this.currentSurfaceId !== null && this.activeBall.y < this.y - 0.16) {
-          this.initiateHopDown(area, () => {
-            if (this.activeBall?.active && !this.activeBall.carried) {
-              this.state = 'FETCH_CHASE';
-              this.stateTimer = 0;
-            }
-          });
+        if (this.shouldHopDownForTarget(area, this.activeBall.x, this.activeBall.y, this.activeBall.z)) {
+          this.initiateHopDown(
+            area,
+            () => {
+              if (this.activeBall?.active && !this.activeBall.carried) {
+                this.state = 'FETCH_CHASE';
+                this.stateTimer = 0;
+              }
+            },
+            { x: this.activeBall.x, z: this.activeBall.z },
+          );
           break;
         }
         const safeBall = this.clampToCurrentSurface(area, this.activeBall.x, this.activeBall.z);
         const dist = Math.hypot(safeBall.x - this.x, safeBall.z - this.z);
-        if (dist <= 0.28 && Math.abs(this.activeBall.y - this.y) < 0.28) {
+        const realBallDist = Math.hypot(this.activeBall.x - this.x, this.activeBall.z - this.z);
+        if (realBallDist <= 0.32 && Math.abs(this.activeBall.y - this.y) < 0.3) {
           this.carryingBall = true;
           this.pathQueue = [];
           this.state = 'FETCH_RETURN';
@@ -4865,7 +5007,7 @@ export class PetBrain {
           this.pendingEvents.push({ type: 'chirp', energy: 0.8 });
           break;
         }
-        if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
+        if (this.shouldReplanToward(safeBall.x, safeBall.z)) {
           this.repathTimer = 0.25;
           if (this.currentSurfaceId === null) {
             const res = findFloorPathDetailed(area, this.x, this.z, safeBall.x, safeBall.z);
@@ -4877,19 +5019,27 @@ export class PetBrain {
           }
         }
         const ballStatus = this.followPath(area, cfg.runSpeedMps * 1.1, dt, true);
-        // If the ball rolled behind a scanned wall/couch where the dino can't physically reach it,
-        // remember its spot, do ONE curious head-tilt, and stop chasing until it moves (zero spark spam!).
+        // Zero dead zone: on stuck, unreachable edge, or timeout, grab if within snout reach (<= 0.44m)
+        // or give up cleanly with one curious head-tilt (never hang at 0.30–0.42 m!).
         if (
-          dist > 0.42 &&
-          (ballStatus === 'stuck' ||
-            (ballStatus === 'arrived' && !this.lastPathReachable && this.stateTimer > 1.2) ||
-            this.stateTimer > 7.5)
+          ballStatus === 'stuck' ||
+          (ballStatus === 'arrived' && (!this.lastPathReachable || (dist <= 0.2 && realBallDist > 0.32))) ||
+          this.stateTimer > 7.5
         ) {
-          this.ignoredBallPos = { x: this.activeBall.x, z: this.activeBall.z };
-          this.ballDropCooldown = 3.5;
-          this.pathQueue = [];
-          this.resetStuckTracker();
-          this.performTrick('curious_tilt', false);
+          if (realBallDist <= 0.44 && Math.abs(this.activeBall.y - this.y) < 0.32) {
+            this.carryingBall = true;
+            this.pathQueue = [];
+            this.state = 'FETCH_RETURN';
+            this.stateTimer = 0;
+            this.pendingEvents.push({ type: 'ball_pickup' });
+            this.pendingEvents.push({ type: 'chirp', energy: 0.8 });
+          } else {
+            this.ignoredBallPos = { x: this.activeBall.x, z: this.activeBall.z };
+            this.ballDropCooldown = 3.5;
+            this.pathQueue = [];
+            this.resetStuckTracker();
+            this.performTrick('curious_tilt', false);
+          }
         }
         break;
       }
@@ -4898,6 +5048,20 @@ export class PetBrain {
         if (!this.carryingBall) {
           this.state = 'IDLE';
           this.stateTimer = 0;
+          break;
+        }
+        // If dino picked up a ball on top of a couch/table, hop down toward the player to return it!
+        if (this.currentSurfaceId !== null) {
+          this.initiateHopDown(
+            area,
+            () => {
+              if (this.carryingBall) {
+                this.state = 'FETCH_RETURN';
+                this.stateTimer = 0;
+              }
+            },
+            safePlayerPos,
+          );
           break;
         }
         const toDinoX = this.x - playerPos.x;
@@ -4910,7 +5074,7 @@ export class PetBrain {
         );
         const dist = Math.hypot(goal.x - this.x, goal.z - this.z);
 
-        if (dist <= 0.22 || this.stateTimer > 8.0) {
+        const finishFetchReturn = (): void => {
           this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 2);
           this.dropBallHere();
           // Fetch return streak (gives ground dinos exciting combo progression alongside Pterodactyl Sky Hoops!)
@@ -4922,13 +5086,20 @@ export class PetBrain {
           this.stateTimer = 0;
           this.pendingEvents.push({ type: 'happy_hop' });
           this.pendingEvents.push({ type: 'chirp', energy: 1.0 });
+        };
+
+        if (dist <= 0.22 || this.stateTimer > 8.0) {
+          finishFetchReturn();
           break;
         }
-        if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
+        if (this.shouldReplanToward(goal.x, goal.z)) {
           this.repathTimer = 0.35;
           this.pathQueue = findFloorPath(area, this.x, this.z, goal.x, goal.z);
         }
-        this.followPath(area, cfg.walkSpeedMps * 1.25, dt, false);
+        const returnStatus = this.followPath(area, cfg.walkSpeedMps * 1.25, dt, false);
+        if (returnStatus === 'stuck') {
+          finishFetchReturn();
+        }
         break;
       }
 
@@ -4948,13 +5119,20 @@ export class PetBrain {
           this.hopToSurface(area, flySurf.id, { x: this.activeFirefly.x, z: this.activeFirefly.z });
           break;
         }
-        if (!flySurf && this.currentSurfaceId !== null && this.activeFirefly.y < this.y - 0.12) {
-          this.initiateHopDown(area, () => {
-            if (this.activeFirefly?.active) {
-              this.state = 'FIREFLY_STALK';
-              this.stateTimer = 0;
-            }
-          });
+        if (
+          !flySurf &&
+          this.shouldHopDownForTarget(area, this.activeFirefly.x, this.activeFirefly.y, this.activeFirefly.z)
+        ) {
+          this.initiateHopDown(
+            area,
+            () => {
+              if (this.activeFirefly?.active) {
+                this.state = 'FIREFLY_STALK';
+                this.stateTimer = 0;
+              }
+            },
+            { x: this.activeFirefly.x, z: this.activeFirefly.z },
+          );
           break;
         }
 
@@ -4963,14 +5141,18 @@ export class PetBrain {
         this.faceToward(this.activeFirefly.x, this.activeFirefly.z, dt, cfg.turnSpeedRadPerSec * 1.2);
 
         if (dist > 0.56) {
-          if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
+          if (this.shouldReplanToward(safeFly.x, safeFly.z)) {
             this.repathTimer = 0.3;
             this.pathQueue =
               this.currentSurfaceId === null
                 ? findFloorPath(area, this.x, this.z, safeFly.x, safeFly.z)
                 : [safeFly];
           }
-          this.followPath(area, cfg.walkSpeedMps * 0.55, dt, false);
+          const stalkStatus = this.followPath(area, cfg.walkSpeedMps * 0.55, dt, false);
+          if (stalkStatus === 'stuck') {
+            this.pathQueue = [];
+            this.performTrick('curious_tilt', false);
+          }
         } else if (this.stateTimer >= 0.95 && this.pounceCooldown <= 0) {
           this.state = 'FIREFLY_POUNCE';
           this.stateTimer = 0;
@@ -5340,7 +5522,7 @@ export class PetBrain {
               // Higher-bond dinos bias wandering closer to their proxemic comfort zone around the player!
               const anchorX = bondLv >= 4 ? safePlayerPos.x : this.x;
               const anchorZ = bondLv >= 4 ? safePlayerPos.z : this.z;
-              const pt = sampleWanderPoint(area, anchorX, anchorZ, this.rng);
+              const pt = sampleWanderPoint(area, anchorX, anchorZ, this.rng, this.recentStuckSpot);
               this.pathQueue = findFloorPath(area, this.x, this.z, pt.x, pt.z);
               // Bond Level 5 occasional joyful zoomies burst!
               this.isRunning = bondLv >= 5 && this.rng() < (quirk === 'spark_chaser' ? 0.45 : 0.35);
@@ -5452,8 +5634,8 @@ export class PetBrain {
         }
 
         // Ground species (Baby T-Rex leap-snap & Baby Triceratops horn-boop!)
-        if (this.currentSurfaceId !== null && bubble.y < this.y - 0.16) {
-          this.initiateHopDown(area, null);
+        if (this.shouldHopDownForTarget(area, bubble.x, bubble.y, bubble.z)) {
+          this.initiateHopDown(area, null, { x: bubble.x, z: bubble.z });
           break;
         }
         const safeGoal = this.clampToCurrentSurface(area, bubble.x, bubble.z);
@@ -5479,16 +5661,17 @@ export class PetBrain {
           this.faceToward(bubble.x, bubble.z, dt, cfg.turnSpeedRadPerSec * 2.5);
           break;
         }
-        if (this.repathTimer <= 0 || this.pathQueue.length === 0) {
+        if (this.shouldReplanToward(safeGoal.x, safeGoal.z)) {
           this.repathTimer = 0.25;
           this.pathQueue =
             this.currentSurfaceId === null
               ? findFloorPath(area, this.x, this.z, safeGoal.x, safeGoal.z)
               : [safeGoal];
         }
-        this.followPath(area, cfg.runSpeedMps * 1.04, dt, true);
-        if (this.stateTimer > 5.5) {
+        const bubbleStatus = this.followPath(area, cfg.runSpeedMps * 1.04, dt, true);
+        if (bubbleStatus === 'stuck' || this.stateTimer > 5.5) {
           this.activeBubble = null;
+          this.pathQueue = [];
           this.state = 'IDLE';
           this.stateTimer = 0;
         }
@@ -6202,13 +6385,101 @@ export class PetBrain {
     return clampToPlayArea(area, x, z);
   }
 
+  /**
+   * Only triggers a periodic chase replan when `pathQueue` is empty OR the moving target drifted
+   * `> 0.16 m` from our current final waypoint (prevents 4 Hz A* path resets from twitching around corners!).
+   */
+  private shouldReplanToward(goalX: number, goalZ: number): boolean {
+    if (this.pathQueue.length === 0) return true;
+    if (this.repathTimer > 0) return false;
+    const curLast = this.pathQueue[this.pathQueue.length - 1];
+    return Math.hypot(goalX - curLast.x, goalZ - curLast.z) > 0.16;
+  }
+
+  /**
+   * Pure-pursuit lookahead carrot along `this.pathQueue` (zero GC):
+   * prevents corner-waypoint orbiting while NEVER cutting across an obstacle corner (`hasClearFloorLine` guard)!
+   */
+  private computeLookaheadTarget(area: RoomPlayArea, lookaheadM = 0.26): Vec2 {
+    const q = this.pathQueue;
+    if (q.length === 1) {
+      this.lookaheadScratch.x = q[0].x;
+      this.lookaheadScratch.z = q[0].z;
+      return this.lookaheadScratch;
+    }
+
+    // Prune intermediate waypoint ONLY when close OR clearly passed with unobstructed line to next waypoint!
+    while (q.length > 1) {
+      const a = q[0];
+      const b = q[1];
+      const abx = b.x - a.x;
+      const abz = b.z - a.z;
+      const abLen2 = abx * abx + abz * abz;
+      if (abLen2 < 1e-4) {
+        q.shift();
+        continue;
+      }
+      const dToA = Math.hypot(a.x - this.x, a.z - this.z);
+      const proj = ((this.x - a.x) * abx + (this.z - a.z) * abz) / abLen2;
+      if (dToA <= 0.16 || (proj >= 0.2 && dToA <= 0.3 && hasClearFloorLine(area, this.x, this.z, b.x, b.z))) {
+        q.shift();
+        continue;
+      }
+      break;
+    }
+
+    if (q.length === 1) {
+      this.lookaheadScratch.x = q[0].x;
+      this.lookaheadScratch.z = q[0].z;
+      return this.lookaheadScratch;
+    }
+
+    // Walk `lookaheadM` forward along segments starting from current position -> q[0] -> q[1] ...
+    // If advancing past q[0] onto a turn would cut across an obstacle corner, aim directly at q[0]!
+    let rem = lookaheadM;
+    let px = this.x;
+    let pz = this.z;
+    for (let i = 0; i < q.length; i++) {
+      const wp = q[i];
+      const sx = wp.x - px;
+      const sz = wp.z - pz;
+      const segLen = Math.hypot(sx, sz);
+      if (segLen >= rem && segLen > 1e-4) {
+        const t = rem / segLen;
+        const candX = px + sx * t;
+        const candZ = pz + sz * t;
+        if (i === 0 || hasClearFloorLine(area, this.x, this.z, candX, candZ)) {
+          this.lookaheadScratch.x = candX;
+          this.lookaheadScratch.z = candZ;
+        } else {
+          this.lookaheadScratch.x = q[0].x;
+          this.lookaheadScratch.z = q[0].z;
+        }
+        return this.lookaheadScratch;
+      }
+      rem -= segLen;
+      px = wp.x;
+      pz = wp.z;
+    }
+
+    const last = q[q.length - 1];
+    if (hasClearFloorLine(area, this.x, this.z, last.x, last.z)) {
+      this.lookaheadScratch.x = last.x;
+      this.lookaheadScratch.z = last.z;
+    } else {
+      this.lookaheadScratch.x = q[0].x;
+      this.lookaheadScratch.z = q[0].z;
+    }
+    return this.lookaheadScratch;
+  }
+
   private followPath(
     area: RoomPlayArea,
     speed: number,
     dt: number,
     fast: boolean,
   ): 'moving' | 'arrived' | 'stuck' {
-    // Rolling no-progress stuck detector: resets immediately whenever the dino moves >= 5 cm!
+    // 1. Short-horizon no-progress stuck detector (5 cm displacement resets timer)
     if (Math.hypot(this.x - this.stuckAnchorX, this.z - this.stuckAnchorZ) >= 0.05) {
       this.stuckAnchorX = this.x;
       this.stuckAnchorZ = this.z;
@@ -6218,28 +6489,48 @@ export class PetBrain {
       this.stuckTimer += dt;
     }
 
+    // 2. Rolling net-displacement window (0.85s): catches ±5cm corner oscillation/jitter that would
+    //    otherwise keep resetting `stuckTimer` without making real forward progress!
+    let netProgressStalled = false;
+    if (this.pathQueue.length > 0 && dt > 0) {
+      this.netWindowTimer += dt;
+      if (this.netWindowTimer >= 0.85) {
+        const netMoved = Math.hypot(this.x - this.netWindowAnchorX, this.z - this.netWindowAnchorZ);
+        this.netWindowTimer = 0;
+        this.netWindowAnchorX = this.x;
+        this.netWindowAnchorZ = this.z;
+        if (netMoved < 0.11) {
+          netProgressStalled = true;
+        }
+      }
+    }
+
     while (this.pathQueue.length > 0) {
       const next = this.pathQueue[0];
       const dist = Math.hypot(next.x - this.x, next.z - this.z);
-      const tol = this.pathQueue.length > 1 ? 0.16 : 0.13;
+      const tol = this.pathQueue.length > 1 ? 0.17 : 0.13;
       if (dist <= tol) {
         this.pathQueue.shift();
         this.stuckTimer = 0;
+        this.blockedPathStreak = 0;
         continue;
       }
 
-      // Stuck / no-progress recovery: if wedged against a rotated corner or newly scanned obstacle for 0.50s,
+      // Stuck / no-progress recovery: if wedged against a rotated corner or oscillating in place,
       // gently ease toward walkable floor (zero warping!), force an immediate A* replan, or return 'stuck' cleanly!
-      if (this.currentSurfaceId === null && this.stuckTimer >= 0.5) {
+      if (this.currentSurfaceId === null && (this.stuckTimer >= 0.5 || netProgressStalled)) {
         this.stuckTimer = 0;
+        netProgressStalled = false;
         this.stuckReplanCount += 1;
+        this.recentStuckSpot = { x: this.x, z: this.z, radius: 0.65 };
+        this.recentStuckTimer = 5.0;
         if (!isPointWalkable(area, this.x, this.z)) {
           const freed = clampToPlayArea(area, this.x, this.z);
           const fdx = freed.x - this.x;
           const fdz = freed.z - this.z;
           const fd = Math.hypot(fdx, fdz);
-          if (fd > 1e-4 && fd <= 0.75) {
-            const stepOut = Math.min(fd, Math.max(0.03, 0.95 * dt));
+          if (fd > 1e-4) {
+            const stepOut = Math.min(fd, Math.min(0.035, Math.max(0.03, 0.95 * dt)));
             this.x += (fdx / fd) * stepOut;
             this.z += (fdz / fd) * stepOut;
           }
@@ -6253,9 +6544,10 @@ export class PetBrain {
         this.lastPathReachable = res.reachable;
         this.pathQueue = res.path;
         this.repathTimer = 0.35;
+        this.blockedPathStreak = 0;
         if (this.pathQueue.length === 0) return 'stuck';
         const lastWp = this.pathQueue[this.pathQueue.length - 1];
-        if (!res.reachable && Math.hypot(lastWp.x - this.x, lastWp.z - this.z) <= 0.2) {
+        if (!res.reachable && Math.hypot(lastWp.x - this.x, lastWp.z - this.z) <= 0.22) {
           this.pathQueue = [];
           return 'stuck';
         }
@@ -6264,33 +6556,40 @@ export class PetBrain {
           this.pathQueue.shift();
           continue;
         }
-        this.moveToward(area, freshNext.x, freshNext.z, speed, dt, fast);
+        const carrot = this.computeLookaheadTarget(area, 0.26);
+        this.moveToward(area, carrot.x, carrot.z, speed, dt, fast);
         return 'moving';
       }
 
-      // If Quest 3 / ARCore updated the room mesh mid-walk and an obstacle now blocks the active segment, replan!
-      if (
-        this.currentSurfaceId === null &&
-        this.repathTimer <= 0 &&
-        dist > 0.14 &&
-        !hasClearFloorLine(area, this.x, this.z, next.x, next.z)
-      ) {
-        this.repathTimer = 0.4;
-        const finalGoal = this.pathQueue[this.pathQueue.length - 1];
-        const res = findFloorPathDetailed(area, this.x, this.z, finalGoal.x, finalGoal.z);
-        this.lastPathReachable = res.reachable;
-        this.pathQueue = res.path;
-        if (this.pathQueue.length === 0) return 'arrived';
-        const freshNext = this.pathQueue[0];
-        if (Math.hypot(freshNext.x - this.x, freshNext.z - this.z) <= 0.13) {
-          this.pathQueue.shift();
-          continue;
+      // If Quest 3 / ARCore updated the room mesh mid-walk and an obstacle blocks the active segment,
+      // apply 2-tick hysteresis so 1-frame scan-edge jitter never causes left/right path flip-flopping!
+      if (this.currentSurfaceId === null && dist > 0.14) {
+        if (!hasClearFloorLine(area, this.x, this.z, next.x, next.z)) {
+          this.blockedPathStreak += 1;
+          if (this.repathTimer <= 0 && this.blockedPathStreak >= 2) {
+            this.repathTimer = 0.4;
+            this.blockedPathStreak = 0;
+            const finalGoal = this.pathQueue[this.pathQueue.length - 1];
+            const res = findFloorPathDetailed(area, this.x, this.z, finalGoal.x, finalGoal.z);
+            this.lastPathReachable = res.reachable;
+            this.pathQueue = res.path;
+            if (this.pathQueue.length === 0) return 'arrived';
+            const freshNext = this.pathQueue[0];
+            if (Math.hypot(freshNext.x - this.x, freshNext.z - this.z) <= 0.13) {
+              this.pathQueue.shift();
+              continue;
+            }
+            const carrot = this.computeLookaheadTarget(area, 0.26);
+            this.moveToward(area, carrot.x, carrot.z, speed, dt, fast);
+            return 'moving';
+          }
+        } else {
+          this.blockedPathStreak = 0;
         }
-        this.moveToward(area, freshNext.x, freshNext.z, speed, dt, fast);
-        return 'moving';
       }
 
-      this.moveToward(area, next.x, next.z, speed, dt, fast);
+      const carrot = this.currentSurfaceId === null ? this.computeLookaheadTarget(area, 0.26) : next;
+      this.moveToward(area, carrot.x, carrot.z, speed, dt, fast);
       return 'moving';
     }
     return 'arrived';
@@ -6313,14 +6612,14 @@ export class PetBrain {
     let steerX = dx / dist;
     let steerZ = dz / dist;
 
-    // Gentle wall-glancing steering: only nudge away when VERY close (< 9 cm) AND actively heading
-    // INTO the obstacle (`intoWall < -0.2`), so hallway/parallel walking never oscillates or stalls!
+    // Gentle wall-glancing steering: nudge away smoothly when close (< 11 cm) AND heading into the obstacle,
+    // breaking corner deadlocks without fighting parallel hallway walking!
     if (this.currentSurfaceId === null) {
       const clr = getObstacleClearanceAndNormal(area, this.x, this.z, this.clrScratch);
-      if (clr.clearance < 0.09 && (clr.nx !== 0 || clr.nz !== 0)) {
+      if (clr.clearance < 0.11 && (clr.nx !== 0 || clr.nz !== 0)) {
         const intoWall = steerX * clr.nx + steerZ * clr.nz;
-        if (intoWall < -0.2) {
-          const pushWeight = Math.min(0.32, ((0.09 - Math.max(-0.04, clr.clearance)) / 0.09) * 0.28);
+        if (intoWall < -0.15) {
+          const pushWeight = Math.min(0.45, ((0.11 - Math.max(-0.04, clr.clearance)) / 0.11) * 0.38);
           steerX += clr.nx * pushWeight;
           steerZ += clr.nz * pushWeight;
           const sLen = Math.hypot(steerX, steerZ);
@@ -6334,21 +6633,41 @@ export class PetBrain {
 
     const desiredYaw = Math.atan2(steerX, steerZ);
     const diff = normalizeAngle(desiredYaw - this.yaw);
-    const turnBoost = Math.abs(diff) > 0.9 ? 1.55 : 1.15;
-    const maxTurn = cfg.turnSpeedRadPerSec * (fast ? Math.max(1.4, turnBoost) : turnBoost) * dt;
+    const turnBoost = Math.abs(diff) > 0.85 ? 1.7 : 1.25;
+    const maxTurn = cfg.turnSpeedRadPerSec * (fast ? Math.max(1.45, turnBoost) : turnBoost) * dt;
     this.yaw = normalizeAngle(this.yaw + Math.max(-maxTurn, Math.min(maxTurn, diff)));
 
-    const alignFactor = Math.max(0.24, Math.cos(Math.min(Math.abs(diff), Math.PI * 0.5)));
+    // Blend movement direction toward `steer` (not purely lagged `this.yaw`) so tight corners never
+    // wedge the dino nose-first while `stepFloorSafe` slides sideways!
+    const alignFactor = Math.max(0.32, Math.cos(Math.min(Math.abs(diff), Math.PI * 0.5)));
     const step = Math.min(dist, maxSpeed * alignFactor * dt);
-    const candX = this.x + Math.sin(this.yaw) * step;
-    const candZ = this.z + Math.cos(this.yaw) * step;
+    const yawDirX = Math.sin(this.yaw);
+    const yawDirZ = Math.cos(this.yaw);
+    const moveDirX = yawDirX * 0.45 + steerX * 0.55;
+    const moveDirZ = yawDirZ * 0.45 + steerZ * 0.55;
+    const mdLen = Math.hypot(moveDirX, moveDirZ);
+    const dirX = mdLen > 1e-4 ? moveDirX / mdLen : steerX;
+    const dirZ = mdLen > 1e-4 ? moveDirZ / mdLen : steerZ;
+
+    const candX = this.x + dirX * step;
+    const candZ = this.z + dirZ * step;
     const nextPos =
       this.currentSurfaceId === null
         ? stepFloorSafe(area, this.x, this.z, candX, candZ)
         : this.clampToCurrentSurface(area, candX, candZ);
-    const moved = Math.hypot(nextPos.x - this.x, nextPos.z - this.z);
+    const actualDx = nextPos.x - this.x;
+    const actualDz = nextPos.z - this.z;
+    const moved = Math.hypot(actualDx, actualDz);
     this.x = nextPos.x;
     this.z = nextPos.z;
+
+    // Velocity-driven yaw alignment: when sliding along a rotated wall/corner, softly turn visual yaw
+    // toward actual travel direction so the dino smoothly curves around furniture instead of staring into it!
+    if (moved > 0.004 && this.currentSurfaceId === null) {
+      const actualYaw = Math.atan2(actualDx, actualDz);
+      const slideDiff = normalizeAngle(actualYaw - this.yaw);
+      this.yaw = normalizeAngle(this.yaw + Math.max(-maxTurn * 0.75, Math.min(maxTurn * 0.75, slideDiff)));
+    }
 
     this.stepAccum += moved;
     const stride = fast ? 0.22 : 0.18;

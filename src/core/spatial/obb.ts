@@ -400,7 +400,12 @@ export function extractOrientedClusters(
     let medianHeightM = 0.45;
     if (heights.length > 0) {
       heights.sort((a, b) => a - b);
-      medianHeightM = heights[heights.length >> 1] * 0.001;
+      // When clutter (mugs/books/bowls) sits atop a flat tabletop, upper quartiles skew upward;
+      // use the 35th percentile whenever IQR > 45mm so the surface stays locked to the actual furniture top!
+      const p25 = heights[heights.length >> 2];
+      const p75 = heights[(heights.length * 3) >> 2];
+      const idxH = p75 - p25 > 45 ? Math.floor(heights.length * 0.35) : heights.length >> 1;
+      medianHeightM = heights[idxH] * 0.001;
     }
 
     results.push({ obb, medianHeightM, cellCount: subLen });

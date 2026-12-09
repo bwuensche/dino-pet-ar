@@ -94,6 +94,9 @@ export class StrataOccupancyGrid {
   private readonly scratch5 = new Int16Array(5);
   private readonly rawBlockedTmp: Uint8Array;
   private readonly rawAirTmp: Uint8Array;
+  private readonly cclVisited: Uint8Array;
+  private readonly cclQueue: Int32Array;
+  private readonly cclCells: Int32Array;
 
   constructor(worldSizeM = 10.0, resM = 0.05) {
     this.res = resM;
@@ -118,6 +121,9 @@ export class StrataOccupancyGrid {
     this.ringCnt = new Uint8Array(cells);
     this.rawBlockedTmp = new Uint8Array(cells);
     this.rawAirTmp = new Uint8Array(cells);
+    this.cclVisited = new Uint8Array(cells);
+    this.cclQueue = new Int32Array(cells);
+    this.cclCells = new Int32Array(cells);
   }
 
   public clear(): void {
@@ -616,7 +622,9 @@ export class StrataOccupancyGrid {
       const l10 = lo[10 * cells + cIdx];
       const l11 = lo[11 * cells + cIdx];
 
-      const maxLow = Math.max(pairBoost(l1, l2), pairBoost(l2, l3));
+      // Ignore isolated floor-hugging clutter (Bin 1 only: 0.08–0.20 m — shoes, cables, slippers, flat toys)
+      // unless backed by Bin 2+ furniture mass (>= 0.20 m) so small ground items never block navigation!
+      const maxLow = Math.max(l2, l3, l2 > 0 ? pairBoost(l1, l2) : 0, pairBoost(l2, l3));
       const maxSeat = Math.max(pairBoost(l3, l4), pairBoost(l4, l5));
       const maxTable = Math.max(pairBoost(l5, l6), pairBoost(l6, l7), pairBoost(l7, l8));
       const maxMidRoof = Math.max(maxSeat, maxTable);
@@ -627,7 +635,7 @@ export class StrataOccupancyGrid {
       // while still requiring strong visual proof (direct floor ray OR >=2 carved low bins) so
       // solid couches/ottomans never lose recall!
       const isLowTableRoof = hopMmRaw >= 340 && hopMmRaw < 520;
-      const underBodyMax = isLowTableRoof ? pairBoost(l1, l2) : maxLow;
+      const underBodyMax = isLowTableRoof ? Math.max(l2, l2 > 0 ? pairBoost(l1, l2) : 0) : maxLow;
       let carvedLowBins = 0;
       if (l1 <= UNDER_CARVED_Q) carvedLowBins++;
       if (l2 <= UNDER_CARVED_Q) carvedLowBins++;
@@ -678,20 +686,23 @@ export class StrataOccupancyGrid {
           const hopAbove = hopBin < 8 ? lo[(hopBin + 1) * cells + cIdx] : 0;
           const hopEvidence = Math.max(pairBoost(hopBelow, hopSelf), pairBoost(hopSelf, hopAbove));
           if (hopEvidence >= LOW_BODY_OCC_Q) {
-            // Reject vertical walls / tall obstructions rising above the horizontal top:
-            // require >=2 occupied upper bins (or strong upper hit >= BLOCK_ON_Q) so real walls are
-            // rejected cleanly without trimming the back edge of a couch sitting 5cm from a wall!
+            // Reject vertical walls / tall obstructions rising high above the horizontal top while
+            // ignoring tabletop clutter (mugs, books, bowls <= ~28 cm tall sitting on a table!):
+            // require evidence reaching at least `hopBin + 3` (~32+ cm above surface) or 2+ upper bins
+            // extending into `hopBin + 3..11`.
             let upperHits = 0;
+            let reachedHigh = false;
             let wallAbove = false;
             for (let ub = hopBin + 2; ub < NBINS; ub++) {
               const v = lo[ub * cells + cIdx];
-              if (v >= BLOCK_ON_Q) {
+              if (ub >= hopBin + 3 && v >= BLOCK_ON_Q) {
                 wallAbove = true;
                 break;
               }
               if (v >= LOW_BODY_OCC_Q) {
                 upperHits++;
-                if (upperHits >= 2) {
+                if (ub >= hopBin + 3) reachedHigh = true;
+                if (upperHits >= 2 && reachedHigh) {
                   wallAbove = true;
                   break;
                 }
@@ -778,10 +789,11 @@ export class StrataOccupancyGrid {
       }
     }
 
-    // Interior 1-cell pinhole closing (>= 6 of 8 neighbors set): closes sparse-depth pinholes
-    // inside solid couches/ottomans WITHOUT ever expanding exterior edges or adding free-space FPs!
+    // Interior pinhole & tabletop-clutter hole closing:
+    // - blockedMask: closes 1-cell sparse-depth pinholes (>= 6 of 8 neighbors) without expanding edges
+    // - hopMask: 2-pass interior closing (>= 5 of 8 neighbors) heals small holes caused by mugs/books/bowls
+    //   sitting on a table and interpolates the lowest neighbor tabletop height!
     const hopCopy = this.rawBlockedTmp;
-    hopCopy.set(hopMask);
     for (let gz = 1; gz < n - 1; gz++) {
       for (let gx = 1; gx < n - 1; gx++) {
         const cIdx = gz * n + gx;
@@ -800,27 +812,136 @@ export class StrataOccupancyGrid {
             blockedCount++;
           }
         }
-        if (!hopCopy[cIdx]) {
-          const hN =
-            hopCopy[cIdx - n - 1] +
-            hopCopy[cIdx - n] +
-            hopCopy[cIdx - n + 1] +
-            hopCopy[cIdx - 1] +
-            hopCopy[cIdx + 1] +
-            hopCopy[cIdx + n - 1] +
-            hopCopy[cIdx + n] +
-            hopCopy[cIdx + n + 1];
-          if (hN >= 5) {
-            hopMask[cIdx] = 1;
-            if (this.hopTopYmm[cIdx] === 0) {
-              this.hopTopYmm[cIdx] =
-                this.hopTopYmm[cIdx - 1] ||
-                this.hopTopYmm[cIdx + 1] ||
-                this.hopTopYmm[cIdx - n] ||
-                this.hopTopYmm[cIdx + n];
+      }
+    }
+
+    for (let pass = 0; pass < 2; pass++) {
+      hopCopy.set(hopMask);
+      for (let gz = 1; gz < n - 1; gz++) {
+        for (let gx = 1; gx < n - 1; gx++) {
+          const cIdx = gz * n + gx;
+          if (!hopCopy[cIdx]) {
+            const hN =
+              hopCopy[cIdx - n - 1] +
+              hopCopy[cIdx - n] +
+              hopCopy[cIdx - n + 1] +
+              hopCopy[cIdx - 1] +
+              hopCopy[cIdx + 1] +
+              hopCopy[cIdx + n - 1] +
+              hopCopy[cIdx + n] +
+              hopCopy[cIdx + n + 1];
+            if (hN >= 5) {
+              hopMask[cIdx] = 1;
+              // Use the minimum positive neighbor height so tabletop clutter holes snap to the flat tabletop!
+              let minNeighborMm = 0;
+              const n0 = this.hopTopYmm[cIdx - 1];
+              const n1 = this.hopTopYmm[cIdx + 1];
+              const n2 = this.hopTopYmm[cIdx - n];
+              const n3 = this.hopTopYmm[cIdx + n];
+              if (n0 > 0 && (minNeighborMm === 0 || n0 < minNeighborMm)) minNeighborMm = n0;
+              if (n1 > 0 && (minNeighborMm === 0 || n1 < minNeighborMm)) minNeighborMm = n1;
+              if (n2 > 0 && (minNeighborMm === 0 || n2 < minNeighborMm)) minNeighborMm = n2;
+              if (n3 > 0 && (minNeighborMm === 0 || n3 < minNeighborMm)) minNeighborMm = n3;
+              if (
+                minNeighborMm > 0 &&
+                (this.hopTopYmm[cIdx] === 0 || this.hopTopYmm[cIdx] > minNeighborMm + 60)
+              ) {
+                this.hopTopYmm[cIdx] = minNeighborMm;
+              }
             }
           }
         }
+      }
+    }
+
+    // Furniture-Only 4-CCL Floor-Clutter Filter (zero GC):
+    // Drops small low floor clutter components (< 0.20 m² footprint AND < 0.44 m tall AND not supporting a
+    // tabletop/hideout roof — e.g. shoes, slippers, toys, backpacks, pillows, pet bowls) BEFORE EDT inflation
+    // so tiny items on the floor never inflate into 45–50 cm navigation craters!
+    const visited = this.cclVisited;
+    const queue = this.cclQueue;
+    const compCells = this.cclCells;
+    visited.fill(0);
+    const cellArea = this.res * this.res;
+
+    for (let start = 0; start < cells; start++) {
+      if (!blocked[start] || visited[start]) continue;
+      let qHead = 0;
+      let qTail = 0;
+      let compLen = 0;
+      let hasTall = false;
+      let nearTableRoof = false;
+      let maxTallQ = -127;
+
+      visited[start] = 1;
+      queue[qTail++] = start;
+
+      while (qHead < qTail) {
+        const cur = queue[qHead++];
+        compCells[compLen++] = cur;
+
+        if (!hasTall) {
+          for (let b = 4; b < NBINS; b++) {
+            const qv = lo[b * cells + cur];
+            if (qv > maxTallQ) maxTallQ = qv;
+            if (qv >= LOW_BODY_OCC_Q) {
+              hasTall = true;
+            }
+          }
+        }
+
+        const gz = (cur / n) | 0;
+        const gx = cur - gz * n;
+
+        if (!nearTableRoof) {
+          if (hideout[cur] || (hopMask[cur] && this.hopTopYmm[cur] >= 360)) {
+            nearTableRoof = true;
+          } else {
+            for (let dz = -1; dz <= 1 && !nearTableRoof; dz++) {
+              const nz = gz + dz;
+              if (nz < 0 || nz >= n) continue;
+              const rowOff = nz * n;
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = gx + dx;
+                if (nx < 0 || nx >= n) continue;
+                const nk = rowOff + nx;
+                if (hideout[nk] || (hopMask[nk] && this.hopTopYmm[nk] >= 360)) {
+                  nearTableRoof = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+
+        if (gx > 0 && blocked[cur - 1] && !visited[cur - 1]) {
+          visited[cur - 1] = 1;
+          queue[qTail++] = cur - 1;
+        }
+        if (gx + 1 < n && blocked[cur + 1] && !visited[cur + 1]) {
+          visited[cur + 1] = 1;
+          queue[qTail++] = cur + 1;
+        }
+        if (gz > 0 && blocked[cur - n] && !visited[cur - n]) {
+          visited[cur - n] = 1;
+          queue[qTail++] = cur - n;
+        }
+        if (gz + 1 < n && blocked[cur + n] && !visited[cur + n]) {
+          visited[cur + n] = 1;
+          queue[qTail++] = cur + n;
+        }
+      }
+
+      const areaM2 = compLen * cellArea;
+      const isSmallFloorClutter = areaM2 < 0.2 && !hasTall && !nearTableRoof;
+      const isWeakTinySpike = compLen <= 2 && !nearTableRoof && maxTallQ < LEG_PRESERVE_Q;
+      if (isSmallFloorClutter || isWeakTinySpike) {
+        for (let i = 0; i < compLen; i++) {
+          const ci = compCells[i];
+          blocked[ci] = 0;
+          flags[ci] &= ~FLAG_HYST_BLOCKED;
+        }
+        blockedCount -= compLen;
       }
     }
 

@@ -611,4 +611,248 @@ describe('Wayfinding, Wall-Awareness & Stuck-Recovery Regression Suite', () => {
     mapper.bakeIntoPlayArea(playArea, 0, 0);
     expect(playArea.floorY).toBeCloseTo(-0.85, 3);
   });
+
+  it('cluttered_living_room (ARCore Raw & Quest 3): ignores floor shoes/toys/pillows & tabletop mugs while keeping couch/table + tight 0.50m aisle passable', () => {
+    const room = createSyntheticRoom('cluttered_living_room');
+
+    for (const mode of ['arcore_raw', 'quest3_mesh_depth'] as const) {
+      const frames = simulateRoomScan(room, mode, { frameCount: 150, seed: 515 });
+      const mapper = new SpatialMapper({ worldSizeM: 8.0, resM: 0.05, petRadiusM: 0.16 });
+      const { report, area } = runSyntheticRoomEvaluation(room, mapper, frames);
+
+      // Floor clutter (shoes, toy box, floor pillow) must NOT inflate into walkable-floor FPs!
+      expect(report.freeSpaceFpr).toBeLessThanOrEqual(0.035);
+      // Real couch & cluttered coffee table must STILL be detected cleanly with accurate tabletop height!
+      expect(report.meanObbIoU).toBeGreaterThanOrEqual(0.72);
+      expect(report.hopTopRecall).toBeGreaterThanOrEqual(0.95);
+      expect(report.hopHeightMaeM).toBeLessThanOrEqual(0.07);
+      expect(report.hideoutRecall).toBeGreaterThanOrEqual(0.68);
+      // All 3 routes (including straight across floor clutter & through the tight 0.50m couch-table aisle) solve cleanly!
+      expect(report.routePenetrations).toBe(0);
+      expect(report.routesSolved).toBe(report.routesTotal);
+      expect(area.blockedGrid?.hardRadiusM).toBeLessThan(mapper.petRadiusM);
+    }
+  });
+
+  it('A* start-in-margin escape routes cleanly out of tight obstacle edges instead of dead-ending at [start]', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.4);
+    area.margin = 0.18;
+    const res = 0.06;
+    const n = 80;
+    const origin = -0.5 * n * res;
+    const mask = new Uint8Array(n * n);
+    // Solid couch spanning x in [-0.6, 0.6], z in [-1.2, -0.4]
+    for (let gz = 0; gz < n; gz++) {
+      const wz = origin + (gz + 0.5) * res;
+      if (wz < -1.2 || wz > -0.4) continue;
+      for (let gx = 0; gx < n; gx++) {
+        const wx = origin + (gx + 0.5) * res;
+        if (wx >= -0.6 && wx <= 0.6) {
+          mask[gz * n + gx] = 1;
+        }
+      }
+    }
+    area.blockedGrid = buildBlockedGridFromMask(origin, origin, n, n, res, mask, 0.18, undefined, 0.14);
+
+    // Place dino inside the hard margin (6 cm outside the couch edge -> !isPointWalkable, but outside solid core!)
+    const startX = 0;
+    const startZ = -0.34;
+    expect(isPointWalkable(area, startX, startZ)).toBe(false);
+
+    const resPath = findFloorPathDetailed(area, startX, startZ, 0.9, 0.9);
+    expect(resPath.reachable).toBe(true);
+    expect(resPath.path.length).toBeGreaterThanOrEqual(1);
+    const last = resPath.path[resPath.path.length - 1];
+    expect(Math.hypot(last.x - 0.9, last.z - 0.9)).toBeLessThan(0.18);
+  });
+
+  it('SpatialMapper.navigationLocked freezes floor obstacles after Guided Room Scan completes', () => {
+    const mapper = new SpatialMapper({ worldSizeM: 6.0, resM: 0.06, petRadiusM: 0.16 });
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    mapper.navigationLocked = true;
+
+    const camMat = createIdentityMat4();
+    camMat[13] = 1.3;
+    const projMat = createIdentityMat4();
+    // Inject 10 dense hits for a dropped box right in front of the camera while navigation is locked
+    const hits = [];
+    for (let i = 0; i < 10; i++) {
+      const hx = -0.2 + (i % 5) * 0.1;
+      const hz = -0.8 - Math.floor(i / 5) * 0.1;
+      const dx = hx;
+      const dy = 0.45 - 1.3;
+      const dz = hz;
+      const dist = Math.hypot(dx, dy, dz);
+      hits.push({
+        rayId: i,
+        entityType: 'plane' as const,
+        originX: 0,
+        originY: 1.3,
+        originZ: 0,
+        dirX: dx / dist,
+        dirY: dy / dist,
+        dirZ: dz / dist,
+        hitX: hx,
+        hitY: 0.45,
+        hitZ: hz,
+        normalX: 0,
+        normalY: 1,
+        normalZ: 0,
+        distance: dist,
+      });
+    }
+
+    for (let f = 0; f < 6; f++) {
+      mapper.ingestFrame({
+        timestampMs: 1000 + f * 100,
+        cameraPose: { px: 0, py: 1.3, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 },
+        cameraMatrix: camMat,
+        projMatrix: projMat,
+        planes: [],
+        meshes: [],
+        hits,
+        cpuDepth: null,
+      });
+    }
+    const baked = mapper.bakeIntoPlayArea(area, 0, 0);
+    expect(baked.blockedCount).toBe(0);
+    expect(area.obstacles.length).toBe(0);
+  });
+
+  it('30-second cluttered-room locomotion soak test: zero solid penetrations and smooth arrivals across tight aisles & clutter', () => {
+    const room = createSyntheticRoom('cluttered_living_room');
+    const frames = simulateRoomScan(room, 'arcore_raw', { frameCount: 150, seed: 515 });
+    const mapper = new SpatialMapper({ worldSizeM: 8.0, resM: 0.05, petRadiusM: 0.16 });
+    const { area } = runSyntheticRoomEvaluation(room, mapper, frames);
+    const solidBoxes = room.boxes.filter((b) => b.kind === 'solid');
+
+    const profile = createInitialProfile('rex_baby');
+    profile.hatched = true;
+    let seed = 9001;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const brain = new PetBrain(
+      profile,
+      { x: room.routes[0].startX, z: room.routes[0].startZ },
+      area.floorY,
+      rng,
+    );
+    brain.state = 'IDLE';
+
+    let penetrations = 0;
+    let arrivedCount = 0;
+    const waypoints = [
+      { x: room.routes[0].goalX, z: room.routes[0].goalZ },
+      { x: room.routes[1].startX, z: room.routes[1].startZ },
+      { x: room.routes[1].goalX, z: room.routes[1].goalZ },
+      { x: room.routes[0].startX, z: room.routes[0].startZ },
+    ];
+
+    for (const wp of waypoints) {
+      brain.beckonTo(area, wp.x, wp.z, area.floorY);
+      for (let step = 0; step < 225; step++) {
+        brain.update(1 / 30, area, { x: 0, z: 0.9 });
+        for (const sb of solidBoxes) {
+          if (isPointInOrientedBoxXZ(sb, brain.x, brain.z, 14.9, -0.02)) {
+            penetrations++;
+          }
+        }
+        if (Math.hypot(brain.x - wp.x, brain.z - wp.z) < 0.35) {
+          arrivedCount++;
+          break;
+        }
+      }
+    }
+
+    expect(penetrations).toBe(0);
+    expect(arrivedCount).toBe(waypoints.length);
+  });
+
+  it('perched dino ALWAYS jumps down from low (0.20m) or high (0.45m) obstacles when a ball or treat is placed on the ground (even while bouncing!)', () => {
+    for (const surfaceH of [0.2, 0.45]) {
+      const area = createDefaultPlaypen(0, 0, 0, 2.4);
+      area.margin = 0.16;
+      area.obstacles = [
+        {
+          id: 'test_ottoman',
+          label: 'couch',
+          minX: -0.6,
+          maxX: 0.6,
+          minZ: -0.9,
+          maxZ: -0.2,
+          height: surfaceH,
+        },
+      ];
+      // Build HopSurface launch points around the obstacle
+      area.hopSurfaces = [
+        {
+          id: 'test_ottoman',
+          label: 'couch',
+          minX: -0.6,
+          maxX: 0.6,
+          minZ: -0.9,
+          maxZ: -0.2,
+          surfaceY: surfaceH,
+          launchPoints: [
+            { x: 0, z: 0.1 },
+            { x: 0, z: -1.2 },
+            { x: 0.9, z: -0.55 },
+            { x: -0.9, z: -0.55 },
+          ],
+        },
+      ];
+
+      const profile = createInitialProfile('rex_baby');
+      profile.hatched = true;
+      const brain = new PetBrain(profile, { x: 0, z: -0.55 }, surfaceH, () => 0.5);
+      brain.state = 'IDLE';
+      brain.currentSurfaceId = 'test_ottoman';
+      brain.y = surfaceH;
+
+      // Place a ball on the ground (even starting slightly bouncing at y=0.14m on a 0.20m ottoman!)
+      let pickedUp = false;
+      let hoppedDown = false;
+      for (let step = 0; step < 240; step++) {
+        const ballY = step < 10 ? 0.14 : 0.06;
+        brain.setBallStimulus({ active: true, carried: false, x: 0.25, y: ballY, z: 1.0 });
+        brain.update(1 / 30, area, { x: 0, z: 1.4 });
+        if (brain.getSnapshot().state === 'HOP_DOWN') hoppedDown = true;
+        if (brain.drainEvents().some((e) => e.type === 'ball_pickup')) {
+          pickedUp = true;
+          break;
+        }
+      }
+      expect(hoppedDown).toBe(true);
+      expect(brain.currentSurfaceId).toBeNull();
+      expect(pickedUp).toBe(true);
+    }
+  });
+
+  it('ball resting in the 0.30–0.42m couch-edge band NEVER causes a permanent hang (grabs cleanly or exits)', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    area.margin = 0.18;
+    area.obstacles = [
+      { id: 'wall_couch', label: 'couch', minX: -0.8, maxX: 0.8, minZ: -1.2, maxZ: -0.3, height: 0.46 },
+    ];
+
+    const profile = createInitialProfile('rex_baby');
+    profile.hatched = true;
+    const brain = new PetBrain(profile, { x: 0, z: 0.6 }, 0, () => 0.5);
+    brain.state = 'IDLE';
+
+    // Ball wedged right at the front edge of the couch (z = -0.32 -> dino stops at z = -0.12, dist ~0.20..0.38m)
+    let resolved = false;
+    for (let step = 0; step < 270; step++) {
+      brain.setBallStimulus({ active: true, carried: false, x: 0, y: 0.06, z: -0.38 });
+      brain.update(1 / 30, area, { x: 0, z: 1.2 });
+      const st = brain.getSnapshot().state;
+      if (st === 'FETCH_RETURN' || st === 'TRICK' || st === 'IDLE') {
+        resolved = true;
+        break;
+      }
+    }
+    expect(resolved).toBe(true);
+  });
 });

@@ -536,8 +536,18 @@ export class RoomWorld {
     );
   }
 
+  /** Locks or unlocks live floor obstacle accumulation (locks after Guided Room Scan so feet/toys don't create mid-play craters). */
+  public setNavigationMapLocked(locked: boolean): void {
+    this.spatialMapper.navigationLocked = locked;
+  }
+
+  public isNavigationMapLocked(): boolean {
+    return this.spatialMapper.navigationLocked;
+  }
+
   /** Pins all currently confirmed handheld hit-scan cells so they persist for the entire AR session. */
   public pinHandheldScan(): number {
+    this.spatialMapper.navigationLocked = true;
     return this.depthObstacles.pinConfirmedCells();
   }
 
@@ -692,6 +702,10 @@ export class RoomWorld {
     if (scan.obstacles.length > 0 || scan.highRoosts.length > 0) this.handheldPlanesActive = true;
 
     this.rebuildHandheldSpatialState(floorY, undefined, undefined, nestX, nestZ);
+    // Lock live floor clutter ingestion once a saved room scan is restored (user can tap Scan Room anytime to refresh!)
+    if (scan.obstacles.length > 0 || importedDepth > 0) {
+      this.spatialMapper.navigationLocked = true;
+    }
     const stats = this.getHandheldScanStats();
     return { obstacleCount: stats.obstacleCount, hopSurfaceCount: stats.hopSurfaceCount };
   }
@@ -1288,7 +1302,7 @@ export class RoomWorld {
     this.spatialMapper.grid.rebaselineFloorY(floorY, 0.005, 1.0);
     const seedX = nestX ?? this.nestAnchorX;
     const seedZ = nestZ ?? this.nestAnchorZ;
-    this.spatialMapper.bakeIntoPlayArea(this.playArea, seedX, seedZ);
+    this.spatialMapper.bakeIntoPlayArea(this.playArea, seedX, seedZ, dinoX, dinoZ);
     this.clearHandheldFurnitureRayMeshes();
 
     // 2. Merge optional browser-saved room baseline (skipping duplicates already mapped live)
@@ -1478,6 +1492,8 @@ export class RoomWorld {
     frame: XRFrame,
     refSpace: XRReferenceSpace,
     extraExcludes?: ReadonlyArray<ExclusionCircleXZ>,
+    dinoX?: number,
+    dinoZ?: number,
   ): void {
     const xrFrame = frame as XRFrameWithSpatial;
     const meshes = xrFrame.detectedMeshes;
@@ -1780,7 +1796,7 @@ export class RoomWorld {
     if (!geometryDelta && nowMs - this.lastQuestBakeMs < 200) return;
     this.lastQuestBakeMs = nowMs;
 
-    this.spatialMapper.bakeIntoPlayArea(this.playArea, this.nestAnchorX, this.nestAnchorZ);
+    this.spatialMapper.bakeIntoPlayArea(this.playArea, this.nestAnchorX, this.nestAnchorZ, dinoX, dinoZ);
     if (this.playArea.wallClings.length === 0) {
       this.updatePlaypenFallbackWallClings();
     }

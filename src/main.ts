@@ -2299,6 +2299,7 @@ async function bootstrap(): Promise<void> {
 
     if (isArActive && isHandheldAr) {
       roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
+      roomWorld.setNavigationMapLocked(true);
       // Feature-detected Chrome 139+ depth pause to save battery & thermals once room scan converges!
       roomWorld.pauseHandheldDepth(renderer.xr.getSession());
     }
@@ -5532,7 +5533,7 @@ async function bootstrap(): Promise<void> {
           // Meta Quest 3 Headset AR: consume Quest OS Room Mesh & Planes (incl. global mesh surface extraction!)
           questSessionElapsed += dt;
           const questDinoExcludes = fillSpatialExcludes();
-          roomWorld.updateArSpatialData(xrFrame, refSpace, questDinoExcludes);
+          roomWorld.updateArSpatialData(xrFrame, refSpace, questDinoExcludes, brain.x, brain.z);
           if (arNestPlaced && Math.abs(roomWorld.playArea.floorY - nestPos.y) > 0.005) {
             nestPos.y = roomWorld.playArea.floorY;
             eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);

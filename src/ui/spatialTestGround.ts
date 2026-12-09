@@ -279,8 +279,11 @@ export function launchSpatialTestGround(): void {
                 ? 0xfbbf24
                 : b.kind === 'transient'
                   ? 0xf43f5e
-                  : 0x94a3b8;
-      const opacity = b.kind === 'wall' ? 0.14 : b.kind === 'transient' ? 0.55 : 0.22;
+                  : b.kind === 'clutter'
+                    ? 0x38bdf8
+                    : 0x94a3b8;
+      const opacity =
+        b.kind === 'wall' ? 0.14 : b.kind === 'transient' ? 0.55 : b.kind === 'clutter' ? 0.34 : 0.22;
       const mat = new THREE.MeshStandardMaterial({
         color,
         transparent: true,

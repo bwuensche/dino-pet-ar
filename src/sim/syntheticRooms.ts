@@ -10,7 +10,8 @@ export type SyntheticRoomId =
   | 'sectional_rotated_45'
   | 'chair_forest_dark'
   | 'dynamic_intruder'
-  | 'floor_drift_tilt';
+  | 'floor_drift_tilt'
+  | 'cluttered_living_room';
 
 export const ALL_SYNTHETIC_ROOM_IDS: readonly SyntheticRoomId[] = [
   'living_rotated_35',
@@ -18,9 +19,10 @@ export const ALL_SYNTHETIC_ROOM_IDS: readonly SyntheticRoomId[] = [
   'chair_forest_dark',
   'dynamic_intruder',
   'floor_drift_tilt',
+  'cluttered_living_room',
 ];
 
-export type BoxKind = 'floor' | 'wall' | 'solid' | 'tabletop' | 'leg' | 'perch' | 'transient';
+export type BoxKind = 'floor' | 'wall' | 'solid' | 'tabletop' | 'leg' | 'perch' | 'transient' | 'clutter';
 
 export interface OrientedBox3D {
   id: string;
@@ -539,6 +541,102 @@ export function createSyntheticRoom(id: SyntheticRoomId): SyntheticRoomSpec {
         routes: [
           makeRoute(yaw, 'open_aisle', -1.2, -0.8, 1.5, -0.8),
           makeRoute(yaw, 'under_drift_table', -0.4, 0.9, 0.85, 0.2),
+        ],
+      };
+    }
+
+    case 'cluttered_living_room': {
+      const yaw = (28 * Math.PI) / 180;
+      const halfW = 2.4;
+      const halfD = 2.2;
+      const boxes: OrientedBox3D[] = [
+        ...makePerimeterWalls(yaw, halfW, halfD),
+        // Real furniture: rotated couch (2.1 x 0.88 m) against back wall (maxZ = -1.21)
+        makeRoomBox(yaw, {
+          id: 'clutter_couch',
+          label: 'couch',
+          kind: 'solid',
+          lx: -0.25,
+          lz: -1.65,
+          w: 2.1,
+          d: 0.88,
+          minY: 0,
+          maxY: 0.45,
+        }),
+        // Real furniture: 4-legged coffee table (1.15 x 0.72 m, minZ = -0.71 -> tight 0.50 m aisle from couch!)
+        ...makeFourLegTable(yaw, 'clutter_coffee_table', 0.15, -0.35, 1.15, 0.72, 0.42, 0.46, 0.045),
+        // Floor clutter (should be IGNORED by furniture-only filter so dinos never snag on small floor items!)
+        makeRoomBox(yaw, {
+          id: 'floor_shoes',
+          label: 'shoes',
+          kind: 'clutter',
+          lx: -0.95,
+          lz: 0.45,
+          w: 0.28,
+          d: 0.16,
+          minY: 0,
+          maxY: 0.14,
+        }),
+        makeRoomBox(yaw, {
+          id: 'floor_toy_box',
+          label: 'toy_box',
+          kind: 'clutter',
+          lx: 0.05,
+          lz: 0.78,
+          w: 0.34,
+          d: 0.28,
+          minY: 0,
+          maxY: 0.24,
+        }),
+        makeRoomBox(yaw, {
+          id: 'floor_pillow',
+          label: 'pillow',
+          kind: 'clutter',
+          lx: 1.05,
+          lz: 0.52,
+          w: 0.36,
+          d: 0.32,
+          minY: 0,
+          maxY: 0.26,
+        }),
+        // Tabletop clutter (mug + book stack resting on top of the 0.46m coffee table — must NOT fracture hop surface!)
+        makeRoomBox(yaw, {
+          id: 'table_mug',
+          label: 'mug',
+          kind: 'clutter',
+          lx: 0.38,
+          lz: -0.28,
+          w: 0.1,
+          d: 0.1,
+          minY: 0.46,
+          maxY: 0.59,
+        }),
+        makeRoomBox(yaw, {
+          id: 'table_books',
+          label: 'books',
+          kind: 'clutter',
+          lx: -0.1,
+          lz: -0.42,
+          w: 0.24,
+          d: 0.18,
+          minY: 0.46,
+          maxY: 0.56,
+        }),
+      ];
+      return {
+        id,
+        title: 'Cluttered Living Room (Shoes, Toys & Mugs)',
+        description:
+          'Tests furniture-only filtering: shoes/toys/pillows on floor + mugs/books on a coffee table + tight 0.50m aisle.',
+        roomYaw: yaw,
+        halfWidth: halfW,
+        halfDepth: halfD,
+        floorY: 0,
+        boxes,
+        routes: [
+          makeRoute(yaw, 'through_floor_clutter', -1.45, 0.55, 1.45, 0.55),
+          makeRoute(yaw, 'tight_couch_table_aisle', -1.25, -0.96, 1.35, -0.96),
+          makeRoute(yaw, 'under_cluttered_table', -0.2, 1.15, 0.15, -0.35),
         ],
       };
     }

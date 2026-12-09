@@ -133,18 +133,26 @@ export interface BlockedGrid {
   cellSize: number;
   cols: number;
   rows: number;
-  /** 1 = blocked (already inflated by dino safety margin), 0 = walkable */
+  /** 1 = blocked (inflated by `hardRadiusM` / dino core radius), 0 = walkable */
   cells: Uint8Array;
+  /** Tight hard collision core radius (meters) used to build `cells` (soft aisle-centering stays in `edtDistSq`). */
+  hardRadiusM?: number;
   /** Optional squared Euclidean Distance Transform (meters²) from un-dilated obstacles for aisle-safe A*. */
   edtDistSq?: Float32Array;
   /** Optional observed cell mask (1 = seen by camera/planes/meshes). */
   observedMask?: Uint8Array;
-  /** Optional flood-filled connected walkable component from nest/pet anchor (1 = reachable inside room). */
+  /** Optional flood-filled connected walkable component from dino/nest anchor (1 = reachable inside room). */
   reachableMask?: Uint8Array;
-  /** Optional upper-air obstacle mask (0.56–2.40 m walls/tall shelves) for obstacle-aware flight! */
+  /** Optional upper-air obstacle mask (0.92–2.40 m walls/tall shelves) for obstacle-aware flight! */
   airBlockedCells?: Uint8Array;
   /** Optional squared EDT (meters²) for upper-air obstacles so flying species bank cleanly around walls! */
   airEdtDistSq?: Float32Array;
+}
+
+/** Returns the active hard collision radius (tight core when two-tier EDT is active, else `area.margin`). */
+export function getEffectiveHardMargin(area: RoomPlayArea): number {
+  const hr = area.blockedGrid?.hardRadiusM;
+  return hr !== undefined && hr > 0 ? Math.min(area.margin, hr) : area.margin;
 }
 
 export interface RoomPlayArea {
@@ -334,17 +342,19 @@ export function buildBlockedGridFromMask(
   unDilatedMask: Uint8Array,
   petRadiusM = 0.16,
   scratchEdt?: Float32Array,
+  hardRadiusM?: number,
 ): BlockedGrid {
   const edtDistSq = computeSquaredEDT(unDilatedMask, cols, rows, cellSize, scratchEdt);
   const total = cols * rows;
   const cells = new Uint8Array(total);
-  const r2 = petRadiusM * petRadiusM;
+  const effHard = hardRadiusM !== undefined && hardRadiusM > 0 ? hardRadiusM : petRadiusM;
+  const r2 = effHard * effHard;
   for (let i = 0; i < total; i++) {
     if (edtDistSq[i] < r2) {
       cells[i] = 1;
     }
   }
-  return { originX, originZ, cellSize, cols, rows, cells, edtDistSq };
+  return { originX, originZ, cellSize, cols, rows, cells, hardRadiusM, edtDistSq };
 }
 
 /**
@@ -465,6 +475,8 @@ export function computeReachableMask(
   seedX: number,
   seedZ: number,
   outMask?: Uint8Array,
+  preferredSeedX?: number,
+  preferredSeedZ?: number,
 ): { mask: Uint8Array; count: number } | null {
   const bg = area.blockedGrid;
   if (!bg) return null;
@@ -472,8 +484,16 @@ export function computeReachableMask(
   const mask = outMask && outMask.length === total ? outMask : new Uint8Array(total);
   mask.fill(0);
 
-  let sx = Math.floor((seedX - bg.originX) / bg.cellSize);
-  let sz = Math.floor((seedZ - bg.originZ) / bg.cellSize);
+  const usePreferred =
+    preferredSeedX !== undefined &&
+    preferredSeedZ !== undefined &&
+    Number.isFinite(preferredSeedX) &&
+    Number.isFinite(preferredSeedZ);
+  const primaryX = usePreferred ? preferredSeedX : seedX;
+  const primaryZ = usePreferred ? preferredSeedZ : seedZ;
+
+  let sx = Math.floor((primaryX - bg.originX) / bg.cellSize);
+  let sz = Math.floor((primaryZ - bg.originZ) / bg.cellSize);
   sx = Math.max(0, Math.min(bg.cols - 1, sx));
   sz = Math.max(0, Math.min(bg.rows - 1, sz));
 
@@ -484,27 +504,32 @@ export function computeReachableMask(
     return isPointWalkable(area, wx, wz);
   };
 
-  if (!isCellWalkable(sx, sz)) {
+  const findNearestSeed = (baseX: number, baseZ: number): [number, number] | null => {
+    let cx = Math.max(0, Math.min(bg.cols - 1, Math.floor((baseX - bg.originX) / bg.cellSize)));
+    let cz = Math.max(0, Math.min(bg.rows - 1, Math.floor((baseZ - bg.originZ) / bg.cellSize)));
+    if (isCellWalkable(cx, cz)) return [cx, cz];
     const maxRing = Math.min(28, Math.max(10, Math.ceil(1.6 / bg.cellSize)));
-    let found = false;
-    for (let ring = 1; ring <= maxRing && !found; ring++) {
-      for (let dz = -ring; dz <= ring && !found; dz++) {
+    for (let ring = 1; ring <= maxRing; ring++) {
+      for (let dz = -ring; dz <= ring; dz++) {
         for (let dx = -ring; dx <= ring; dx++) {
           if (Math.abs(dx) !== ring && Math.abs(dz) !== ring) continue;
-          const nc = sx + dx;
-          const nr = sz + dz;
+          const nc = cx + dx;
+          const nr = cz + dz;
           if (nc < 0 || nc >= bg.cols || nr < 0 || nr >= bg.rows) continue;
-          if (isCellWalkable(nc, nr)) {
-            sx = nc;
-            sz = nr;
-            found = true;
-            break;
-          }
+          if (isCellWalkable(nc, nr)) return [nc, nr];
         }
       }
     }
-    if (!found) return null;
+    return null;
+  };
+
+  let resolvedSeed = findNearestSeed(primaryX, primaryZ);
+  if (!resolvedSeed && usePreferred) {
+    resolvedSeed = findNearestSeed(seedX, seedZ);
   }
+  if (!resolvedSeed) return null;
+  sx = resolvedSeed[0];
+  sz = resolvedSeed[1];
 
   const queue = ensureBfsQueue(total);
   let head = 0;
@@ -567,10 +592,11 @@ function ensureBfsQueue(minLen: number): Int32Array {
 }
 
 export function isPointWalkable(area: RoomPlayArea, x: number, z: number): boolean {
-  const minX = area.centerX - area.halfWidth + area.margin;
-  const maxX = area.centerX + area.halfWidth - area.margin;
-  const minZ = area.centerZ - area.halfDepth + area.margin;
-  const maxZ = area.centerZ + area.halfDepth - area.margin;
+  const hardMargin = getEffectiveHardMargin(area);
+  const minX = area.centerX - area.halfWidth + hardMargin;
+  const maxX = area.centerX + area.halfWidth - hardMargin;
+  const minZ = area.centerZ - area.halfDepth + hardMargin;
+  const maxZ = area.centerZ + area.halfDepth - hardMargin;
 
   if (x < minX || x > maxX || z < minZ || z > maxZ) {
     return false;
@@ -579,16 +605,16 @@ export function isPointWalkable(area: RoomPlayArea, x: number, z: number): boole
   for (const obs of area.obstacles) {
     if (obs.openUnderneath) continue;
     if (obs.obb) {
-      if (isPointInOBB(obs.obb, x, z, area.margin)) {
+      if (isPointInOBB(obs.obb, x, z, hardMargin)) {
         return false;
       }
       continue;
     }
     if (
-      x >= obs.minX - area.margin &&
-      x <= obs.maxX + area.margin &&
-      z >= obs.minZ - area.margin &&
-      z <= obs.maxZ + area.margin
+      x >= obs.minX - hardMargin &&
+      x <= obs.maxX + hardMargin &&
+      z >= obs.minZ - hardMargin &&
+      z <= obs.maxZ + hardMargin
     ) {
       return false;
     }
@@ -598,10 +624,50 @@ export function isPointWalkable(area: RoomPlayArea, x: number, z: number): boole
     return false;
   }
 
-  if (isPointBlockedByWallPlanes(area, x, z, area.margin)) {
+  if (isPointBlockedByWallPlanes(area, x, z, hardMargin)) {
     return false;
   }
 
+  return true;
+}
+
+/**
+ * Checks whether `(x, z)` is strictly outside un-inflated solid furniture & walls (usable as a
+ * high-penalty escape-only margin cell when A* starts inside an obstacle safety buffer!).
+ */
+function isOutsideSolidCore(area: RoomPlayArea, x: number, z: number): boolean {
+  const corePad = 0.03;
+  const minX = area.centerX - area.halfWidth + corePad;
+  const maxX = area.centerX + area.halfWidth - corePad;
+  const minZ = area.centerZ - area.halfDepth + corePad;
+  const maxZ = area.centerZ + area.halfDepth - corePad;
+  if (x < minX || x > maxX || z < minZ || z > maxZ) return false;
+
+  for (let i = 0; i < area.obstacles.length; i++) {
+    const obs = area.obstacles[i];
+    if (obs.openUnderneath) continue;
+    if (obs.obb) {
+      if (isPointInOBB(obs.obb, x, z, corePad)) return false;
+    } else if (
+      x >= obs.minX - corePad &&
+      x <= obs.maxX + corePad &&
+      z >= obs.minZ - corePad &&
+      z <= obs.maxZ + corePad
+    ) {
+      return false;
+    }
+  }
+
+  const bg = area.blockedGrid;
+  if (bg?.edtDistSq) {
+    const c = Math.floor((x - bg.originX) / bg.cellSize);
+    const r = Math.floor((z - bg.originZ) / bg.cellSize);
+    if (c >= 0 && c < bg.cols && r >= 0 && r < bg.rows) {
+      if (bg.edtDistSq[r * bg.cols + c] < corePad * corePad) return false;
+    }
+  }
+
+  if (isPointBlockedByWallPlanes(area, x, z, corePad)) return false;
   return true;
 }
 
@@ -619,12 +685,13 @@ export function getObstacleClearanceAndNormal(
   let bestClearance = Infinity;
   let bestNx = 0;
   let bestNz = 0;
+  const hardMargin = getEffectiveHardMargin(area);
 
   // 1. Playpen bounding rectangle walls
-  const minX = area.centerX - area.halfWidth + area.margin;
-  const maxX = area.centerX + area.halfWidth - area.margin;
-  const minZ = area.centerZ - area.halfDepth + area.margin;
-  const maxZ = area.centerZ + area.halfDepth - area.margin;
+  const minX = area.centerX - area.halfWidth + hardMargin;
+  const maxX = area.centerX + area.halfWidth - hardMargin;
+  const minZ = area.centerZ - area.halfDepth + hardMargin;
+  const maxZ = area.centerZ + area.halfDepth - hardMargin;
 
   const dLeft = x - minX;
   if (dLeft < bestClearance) {
@@ -663,8 +730,8 @@ export function getObstacleClearanceAndNormal(
       const tang = Math.abs(-dx * w.nz + dz * w.nx);
       if (tang > w.halfSpan + area.margin + 0.25) continue;
       const norm = dx * w.nx + dz * w.nz;
-      if (norm < -(0.28 + area.margin)) continue;
-      const clr = norm - area.margin;
+      if (norm < -(0.28 + hardMargin)) continue;
+      const clr = norm - hardMargin;
       if (clr < bestClearance) {
         bestClearance = clr;
         bestNx = w.nx;
@@ -685,8 +752,8 @@ export function getObstacleClearanceAndNormal(
       const dz = z - obb.cz;
       const u = dx * c + dz * s;
       const v = -dx * s + dz * c;
-      const qu = Math.abs(u) - (obb.hx + area.margin);
-      const qv = Math.abs(v) - (obb.hz + area.margin);
+      const qu = Math.abs(u) - (obb.hx + hardMargin);
+      const qv = Math.abs(v) - (obb.hz + hardMargin);
       let clr: number;
       let lu = 0;
       let lv = 0;
@@ -716,8 +783,8 @@ export function getObstacleClearanceAndNormal(
     } else {
       const cx = (obs.minX + obs.maxX) * 0.5;
       const cz = (obs.minZ + obs.maxZ) * 0.5;
-      const hx = (obs.maxX - obs.minX) * 0.5 + area.margin;
-      const hz = (obs.maxZ - obs.minZ) * 0.5 + area.margin;
+      const hx = (obs.maxX - obs.minX) * 0.5 + hardMargin;
+      const hz = (obs.maxZ - obs.minZ) * 0.5 + hardMargin;
       const dx = x - cx;
       const dz = z - cz;
       const qx = Math.abs(dx) - hx;
@@ -756,7 +823,7 @@ export function getObstacleClearanceAndNormal(
     if (col >= 1 && col < bg.cols - 1 && row >= 1 && row < bg.rows - 1) {
       const idx = row * bg.cols + col;
       const dRaw = Math.sqrt(bg.edtDistSq[idx]);
-      const clr = dRaw - area.margin;
+      const clr = dRaw - hardMargin;
       if (clr < bestClearance) {
         const dR = Math.sqrt(bg.edtDistSq[idx + 1]);
         const dL = Math.sqrt(bg.edtDistSq[idx - 1]);
@@ -783,10 +850,11 @@ export function getObstacleClearanceAndNormal(
 }
 
 export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 {
-  const minX = area.centerX - area.halfWidth + area.margin;
-  const maxX = area.centerX + area.halfWidth - area.margin;
-  const minZ = area.centerZ - area.halfDepth + area.margin;
-  const maxZ = area.centerZ + area.halfDepth - area.margin;
+  const hardMargin = getEffectiveHardMargin(area);
+  const minX = area.centerX - area.halfWidth + hardMargin;
+  const maxX = area.centerX + area.halfWidth - hardMargin;
+  const minZ = area.centerZ - area.halfDepth + hardMargin;
+  const maxZ = area.centerZ + area.halfDepth - hardMargin;
 
   let cx = Math.max(minX, Math.min(maxX, x));
   let cz = Math.max(minZ, Math.min(maxZ, z));
@@ -802,10 +870,10 @@ export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 
       const dx = cx - w.cx;
       const dz = cz - w.cz;
       const tang = Math.abs(-dx * w.nz + dz * w.nx);
-      if (tang > w.halfSpan + area.margin * 0.5) continue;
+      if (tang > w.halfSpan + hardMargin * 0.5) continue;
       const norm = dx * w.nx + dz * w.nz;
-      if (norm < area.margin && norm > -(0.08 + area.margin)) {
-        const push = area.margin - norm + eps;
+      if (norm < hardMargin && norm > -(0.08 + hardMargin)) {
+        const push = hardMargin - norm + eps;
         cx = Math.max(minX, Math.min(maxX, cx + w.nx * push));
         cz = Math.max(minZ, Math.min(maxZ, cz + w.nz * push));
       }
@@ -819,8 +887,8 @@ export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 
       if (obs.openUnderneath) continue;
       if (obs.obb) {
         const obb = obs.obb;
-        const padX = obb.hx + area.margin;
-        const padZ = obb.hz + area.margin;
+        const padX = obb.hx + hardMargin;
+        const padZ = obb.hz + hardMargin;
         const dx = cx - obb.cx;
         const dz = cz - obb.cz;
         const c = Math.cos(obb.yaw);
@@ -859,10 +927,10 @@ export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 
         continue;
       }
 
-      const oMinX = obs.minX - area.margin;
-      const oMaxX = obs.maxX + area.margin;
-      const oMinZ = obs.minZ - area.margin;
-      const oMaxZ = obs.maxZ + area.margin;
+      const oMinX = obs.minX - hardMargin;
+      const oMaxX = obs.maxX + hardMargin;
+      const oMinZ = obs.minZ - hardMargin;
+      const oMaxZ = obs.maxZ + hardMargin;
       if (cx >= oMinX && cx <= oMaxX && cz >= oMinZ && cz <= oMaxZ) {
         const candidates: Array<{
           x: number;
@@ -958,7 +1026,16 @@ export function stepFloorSafe(
   toX: number,
   toZ: number,
 ): Vec2 {
-  if (isPointWalkable(area, toX, toZ) && hasClearFloorLine(area, fromX, fromZ, toX, toZ)) {
+  const stepDist = Math.hypot(toX - fromX, toZ - fromZ);
+  const canStepTo = (x: number, z: number): boolean => {
+    if (!isPointWalkable(area, x, z)) return false;
+    const d = Math.hypot(x - fromX, z - fromZ);
+    // For micro-steps (<= 4.5 cm, smaller than a grid cell), endpoint walkability suffices and avoids
+    // floating-point midpoint rejections on tight 6 cm grid cell corners!
+    return d <= 0.045 || hasClearFloorLine(area, fromX, fromZ, x, z);
+  };
+
+  if (canStepTo(toX, toZ)) {
     return { x: toX, z: toZ };
   }
   // If starting point was already inside a newly-scanned obstacle, glide smoothly toward safety
@@ -968,7 +1045,7 @@ export function stepFloorSafe(
     const fx = freed.x - fromX;
     const fz = freed.z - fromZ;
     const fDist = Math.hypot(fx, fz);
-    const maxSlide = Math.max(0.035, Math.hypot(toX - fromX, toZ - fromZ) * 1.6);
+    const maxSlide = Math.max(0.035, stepDist * 1.6);
     if (fDist <= maxSlide) {
       return freed;
     }
@@ -980,7 +1057,7 @@ export function stepFloorSafe(
 
   const moveX = toX - fromX;
   const moveZ = toZ - fromZ;
-  const moveLen = Math.hypot(moveX, moveZ);
+  const moveLen = stepDist;
 
   // 1. Exact tangent slide along rotated walls, OBB furniture, and curved EDT boundaries!
   if (moveLen > 1e-5) {
@@ -997,41 +1074,48 @@ export function stepFloorSafe(
       const tz = nx;
       const proj = moveX * tx + moveZ * tz;
       if (Math.abs(proj) > 1e-5) {
-        const pushOut = Math.min(0.006, moveLen * 0.25);
+        const pushOut = Math.min(0.008, moveLen * 0.3);
         const sx = fromX + tx * proj + nx * pushOut;
         const sz = fromZ + tz * proj + nz * pushOut;
-        if (isPointWalkable(area, sx, sz) && hasClearFloorLine(area, fromX, fromZ, sx, sz)) {
+        if (canStepTo(sx, sz)) {
           return { x: sx, z: sz };
         }
         const pureX = fromX + tx * proj;
         const pureZ = fromZ + tz * proj;
-        if (isPointWalkable(area, pureX, pureZ) && hasClearFloorLine(area, fromX, fromZ, pureX, pureZ)) {
+        if (canStepTo(pureX, pureZ)) {
           return { x: pureX, z: pureZ };
         }
       }
-      // Corner deflection: try ±40° and ±65° rotated steps so dinos glide cleanly around sharp corners
+      // Corner deflection fan: try ±26°..±95° at full & half step so dinos NEVER freeze dead on sharp L-corners!
       const baseAng = Math.atan2(moveZ, moveX);
-      const angles = [0.7, -0.7, 1.15, -1.15];
-      for (let i = 0; i < angles.length; i++) {
-        const a = baseAng + angles[i];
-        const dx = Math.cos(a) * moveLen * 0.85;
-        const dz = Math.sin(a) * moveLen * 0.85;
-        // Prefer directions that do not point deeper into the obstacle normal
-        if (dx * nx + dz * nz < -moveLen * 0.25) continue;
-        const cx = fromX + dx;
-        const cz = fromZ + dz;
-        if (isPointWalkable(area, cx, cz) && hasClearFloorLine(area, fromX, fromZ, cx, cz)) {
-          return { x: cx, z: cz };
+      const angles = [0.45, -0.45, 0.85, -0.85, 1.25, -1.25, 1.65, -1.65];
+      for (let scaleIdx = 0; scaleIdx < 2; scaleIdx++) {
+        const sc = scaleIdx === 0 ? 0.85 : 0.5;
+        for (let i = 0; i < angles.length; i++) {
+          const a = baseAng + angles[i];
+          const dx = Math.cos(a) * moveLen * sc;
+          const dz = Math.sin(a) * moveLen * sc;
+          const cx = fromX + dx;
+          const cz = fromZ + dz;
+          if (canStepTo(cx, cz)) {
+            return { x: cx, z: cz };
+          }
         }
+      }
+      // Un-pin micro-nudge outward along obstacle normal when wedged right against a 6cm grid tooth
+      const unpinX = fromX + nx * Math.min(0.015, moveLen * 0.45);
+      const unpinZ = fromZ + nz * Math.min(0.015, moveLen * 0.45);
+      if (canStepTo(unpinX, unpinZ)) {
+        return { x: unpinX, z: unpinZ };
       }
     }
   }
 
-  // 2. Fallback axis-aligned slides (with clear-line guard so thin barriers can't be jumped)
-  if (isPointWalkable(area, toX, fromZ) && hasClearFloorLine(area, fromX, fromZ, toX, fromZ)) {
+  // 2. Fallback axis-aligned slides
+  if (canStepTo(toX, fromZ)) {
     return { x: toX, z: fromZ };
   }
-  if (isPointWalkable(area, fromX, toZ) && hasClearFloorLine(area, fromX, fromZ, fromX, toZ)) {
+  if (canStepTo(fromX, toZ)) {
     return { x: fromX, z: toZ };
   }
   return { x: fromX, z: fromZ };
@@ -1042,7 +1126,9 @@ export function stepFloorSafe(
  */
 export function rebuildHopSurfaces(area: RoomPlayArea): void {
   const surfaces: HopSurface[] = [];
-  const offset = area.margin + 0.14;
+  const hardMargin = getEffectiveHardMargin(area);
+  const primaryOffset = hardMargin + 0.14;
+  const fallbackOffset = hardMargin + 0.08;
 
   for (const obs of area.obstacles) {
     const h = obs.height ?? 0;
@@ -1051,46 +1137,63 @@ export function rebuildHopSurfaces(area: RoomPlayArea): void {
     const d = obs.obb ? obs.obb.hz * 2 : obs.maxZ - obs.minZ;
     if (w * d < MIN_HOP_AREA_M2) continue;
 
-    // Sample candidate launch/landing spots along all 4 sides (oriented when `obs.obb` is present!)
-    const launchPoints: Vec2[] = [];
-    if (obs.obb) {
-      const obb = obs.obb;
-      const c = Math.cos(obb.yaw);
-      const s = Math.sin(obb.yaw);
-      const toW = (lu: number, lv: number) => ({
-        x: obb.cx + lu * c - lv * s,
-        z: obb.cz + lu * s + lv * c,
-      });
-      const uSamples = w > 1.0 ? [-obb.hx * 0.5, 0, obb.hx * 0.5] : [0];
-      const vSamples = d > 1.0 ? [-obb.hz * 0.5, 0, obb.hz * 0.5] : [0];
-      for (const su of uSamples) {
-        const p1 = toW(su, obb.hz + offset);
-        const p2 = toW(su, -obb.hz - offset);
-        if (isPointWalkable(area, p1.x, p1.z)) launchPoints.push(p1);
-        if (isPointWalkable(area, p2.x, p2.z)) launchPoints.push(p2);
-      }
-      for (const sv of vSamples) {
-        const p1 = toW(-obb.hx - offset, sv);
-        const p2 = toW(obb.hx + offset, sv);
-        if (isPointWalkable(area, p1.x, p1.z)) launchPoints.push(p1);
-        if (isPointWalkable(area, p2.x, p2.z)) launchPoints.push(p2);
-      }
-    } else {
-      const midX = (obs.minX + obs.maxX) * 0.5;
-      const midZ = (obs.minZ + obs.maxZ) * 0.5;
-      const xSamples = w > 1.0 ? [obs.minX + w * 0.25, midX, obs.maxX - w * 0.25] : [midX];
-      const zSamples = d > 1.0 ? [obs.minZ + d * 0.25, midZ, obs.maxZ - d * 0.25] : [midZ];
+    // Sample candidate launch/landing spots along all 4 sides (trying tighter offset if tight room!)
+    const sampleSides = (offset: number): Vec2[] => {
+      const pts: Vec2[] = [];
+      if (obs.obb) {
+        const obb = obs.obb;
+        const c = Math.cos(obb.yaw);
+        const s = Math.sin(obb.yaw);
+        const toW = (lu: number, lv: number) => ({
+          x: obb.cx + lu * c - lv * s,
+          z: obb.cz + lu * s + lv * c,
+        });
+        const uSamples =
+          w > 1.3
+            ? [-obb.hx * 0.72, -obb.hx * 0.36, 0, obb.hx * 0.36, obb.hx * 0.72]
+            : w > 0.7
+              ? [-obb.hx * 0.5, 0, obb.hx * 0.5]
+              : [0];
+        const vSamples =
+          d > 1.3
+            ? [-obb.hz * 0.72, -obb.hz * 0.36, 0, obb.hz * 0.36, obb.hz * 0.72]
+            : d > 0.7
+              ? [-obb.hz * 0.5, 0, obb.hz * 0.5]
+              : [0];
+        for (const su of uSamples) {
+          const p1 = toW(su, obb.hz + offset);
+          const p2 = toW(su, -obb.hz - offset);
+          if (isPointWalkable(area, p1.x, p1.z)) pts.push(p1);
+          if (isPointWalkable(area, p2.x, p2.z)) pts.push(p2);
+        }
+        for (const sv of vSamples) {
+          const p1 = toW(-obb.hx - offset, sv);
+          const p2 = toW(obb.hx + offset, sv);
+          if (isPointWalkable(area, p1.x, p1.z)) pts.push(p1);
+          if (isPointWalkable(area, p2.x, p2.z)) pts.push(p2);
+        }
+      } else {
+        const midX = (obs.minX + obs.maxX) * 0.5;
+        const midZ = (obs.minZ + obs.maxZ) * 0.5;
+        const xSamples = w > 1.0 ? [obs.minX + w * 0.25, midX, obs.maxX - w * 0.25] : [midX];
+        const zSamples = d > 1.0 ? [obs.minZ + d * 0.25, midZ, obs.maxZ - d * 0.25] : [midZ];
 
-      for (const sx of xSamples) {
-        if (isPointWalkable(area, sx, obs.maxZ + offset)) launchPoints.push({ x: sx, z: obs.maxZ + offset });
-        if (isPointWalkable(area, sx, obs.minZ - offset)) launchPoints.push({ x: sx, z: obs.minZ - offset });
+        for (const sx of xSamples) {
+          if (isPointWalkable(area, sx, obs.maxZ + offset)) pts.push({ x: sx, z: obs.maxZ + offset });
+          if (isPointWalkable(area, sx, obs.minZ - offset)) pts.push({ x: sx, z: obs.minZ - offset });
+        }
+        for (const sz of zSamples) {
+          if (isPointWalkable(area, obs.minX - offset, sz)) pts.push({ x: obs.minX - offset, z: sz });
+          if (isPointWalkable(area, obs.maxX + offset, sz)) pts.push({ x: obs.maxX + offset, z: sz });
+        }
       }
-      for (const sz of zSamples) {
-        if (isPointWalkable(area, obs.minX - offset, sz)) launchPoints.push({ x: obs.minX - offset, z: sz });
-        if (isPointWalkable(area, obs.maxX + offset, sz)) launchPoints.push({ x: obs.maxX + offset, z: sz });
-      }
+      return pts;
+    };
+
+    let launchPoints = sampleSides(primaryOffset);
+    if (launchPoints.length === 0) {
+      launchPoints = sampleSides(fallbackOffset);
     }
-
     if (launchPoints.length === 0) continue;
 
     // Prefer launch points verified reachable from the room floor (never trapped behind a couch against a wall!)
@@ -1238,15 +1341,18 @@ export function getHopSurfaceById(area: RoomPlayArea, id: string | null): HopSur
   return area.hopSurfaces.find((s) => s.id === id) ?? null;
 }
 
+export function isPointOnHopSurface(surface: HopSurface, x: number, z: number, pad = 0.05): boolean {
+  if (surface.obb) {
+    return isPointInOBB(surface.obb, x, z, pad);
+  }
+  return (
+    x >= surface.minX - pad && x <= surface.maxX + pad && z >= surface.minZ - pad && z <= surface.maxZ + pad
+  );
+}
+
 export function findHopSurfaceAt(area: RoomPlayArea, x: number, z: number, pad = 0.05): HopSurface | null {
   for (const s of area.hopSurfaces) {
-    if (s.obb) {
-      if (isPointInOBB(s.obb, x, z, pad)) return s;
-      continue;
-    }
-    if (x >= s.minX - pad && x <= s.maxX + pad && z >= s.minZ - pad && z <= s.maxZ + pad) {
-      return s;
-    }
+    if (isPointOnHopSurface(s, x, z, pad)) return s;
   }
   return null;
 }
@@ -1358,6 +1464,11 @@ export function sampleHopSurfacePoint(surface: HopSurface, rng: () => number = M
 }
 
 export function nearestLaunchPoint(surface: HopSurface, fromX: number, fromZ: number): Vec2 {
+  if (surface.launchPoints.length === 0) {
+    const cx = surface.obb ? surface.obb.cx : (surface.minX + surface.maxX) * 0.5;
+    const cz = surface.obb ? surface.obb.cz : (surface.minZ + surface.maxZ) * 0.5;
+    return { x: cx, z: cz };
+  }
   let best = surface.launchPoints[0];
   let bestDist = Infinity;
   for (const pt of surface.launchPoints) {
@@ -1377,11 +1488,13 @@ export function sampleWanderPoint(
   fromX: number,
   fromZ: number,
   rng: () => number = Math.random,
+  avoidSpot?: { x: number; z: number; radius: number } | null,
 ): Vec2 {
-  const minX = area.centerX - area.halfWidth + area.margin;
-  const maxX = area.centerX + area.halfWidth - area.margin;
-  const minZ = area.centerZ - area.halfDepth + area.margin;
-  const maxZ = area.centerZ + area.halfDepth - area.margin;
+  const hardMargin = getEffectiveHardMargin(area);
+  const minX = area.centerX - area.halfWidth + hardMargin;
+  const maxX = area.centerX + area.halfWidth - hardMargin;
+  const minZ = area.centerZ - area.halfDepth + hardMargin;
+  const maxZ = area.centerZ + area.halfDepth - hardMargin;
   const bg = area.blockedGrid;
   const hasObserved = Boolean(bg?.observedMask);
   const hasReachable = Boolean(bg?.reachableMask);
@@ -1410,6 +1523,9 @@ export function sampleWanderPoint(
 
     const dist = Math.hypot(rx - fromX, rz - fromZ);
     if (dist < 0.45 || dist > 2.4) continue;
+    if (avoidSpot && attempt < 30 && Math.hypot(rx - avoidSpot.x, rz - avoidSpot.z) < avoidSpot.radius) {
+      continue;
+    }
     if (!isPointWalkable(area, rx, rz)) continue;
     if (hasReachable && !isPointReachable(area, rx, rz)) continue;
     if (attempt < 24 && hasObserved && !isObservedFloor(rx, rz)) continue;
@@ -1552,7 +1668,9 @@ export function findFloorPathDetailed(
   goalZ: number,
   cellSize = 0.08,
 ): FloorPathResult {
-  const start = clampToPlayArea(area, startX, startZ);
+  const start = isOutsideSolidCore(area, startX, startZ)
+    ? { x: startX, z: startZ }
+    : clampToPlayArea(area, startX, startZ);
   const goal = clampToPlayArea(area, goalX, goalZ);
   const goalMovedFar = Math.hypot(goal.x - goalX, goal.z - goalZ) > 0.45;
 
@@ -1637,7 +1755,14 @@ export function findFloorPathDetailed(
     const rowOff = r * cols;
     for (let c = 0; c < cols; c++) {
       const wx = originX + (c + 0.5) * effCell;
-      walkable[rowOff + c] = isPointWalkable(area, wx, wz) ? 1 : 0;
+      // 1 = normal walkable floor, 2 = soft escape margin (outside solid core, usable ONLY to escape a blocked start!), 0 = solid core
+      if (isPointWalkable(area, wx, wz)) {
+        walkable[rowOff + c] = 1;
+      } else if (isOutsideSolidCore(area, wx, wz)) {
+        walkable[rowOff + c] = 2;
+      } else {
+        walkable[rowOff + c] = 0;
+      }
     }
   }
 
@@ -1648,7 +1773,9 @@ export function findFloorPathDetailed(
   const startIdx = sz * cols + sx;
   const goalIdx = gz * cols + gx;
 
-  walkable[startIdx] = 1;
+  if (walkable[startIdx] === 0) {
+    walkable[startIdx] = 2;
+  }
   if (isPointWalkable(area, goal.x, goal.z)) {
     walkable[goalIdx] = 1;
   }
@@ -1711,7 +1838,7 @@ export function findFloorPathDetailed(
   fScore[startIdx] = Math.hypot(gx - sx, gz - sz);
   heapPushOrUpdate(startIdx);
 
-  const safeR = area.margin + 0.2;
+  const safeR = area.margin + 0.22;
   const safeR2 = safeR * safeR;
   const invSafeR = 1 / safeR;
 
@@ -1738,8 +1865,9 @@ export function findFloorPathDetailed(
 
     const cx = curr % cols;
     const cz = (curr - cx) / cols;
+    const currState = walkable[curr];
     const hDist = Math.hypot(gx - cx, gz - cz);
-    if (hDist < bestVisitedDist) {
+    if (currState === 1 && hDist < bestVisitedDist) {
       bestVisitedDist = hDist;
       bestVisitedIdx = curr;
     }
@@ -1751,14 +1879,23 @@ export function findFloorPathDetailed(
       const nz = cz + dir[1];
       if (nx < 0 || nx >= cols || nz < 0 || nz >= rows) continue;
       const nIdx = nz * cols + nx;
-      if (closed[nIdx] || walkable[nIdx] === 0) continue;
+      const nState = walkable[nIdx];
+      if (closed[nIdx] || nState === 0) continue;
+      // Normal walkable cells NEVER enter soft-escape margin cells (`2`); only a margin-trapped start
+      // can traverse `2 -> 2` / `2 -> 1` (with heavy escape penalty) to climb cleanly back onto open floor!
+      if (currState === 1 && nState !== 1) continue;
       // Prevent diagonal corner cutting through obstacle corners
       if (dir[0] !== 0 && dir[1] !== 0) {
-        if (walkable[cz * cols + nx] === 0 || walkable[nz * cols + cx] === 0) continue;
+        if (currState === 1) {
+          if (walkable[cz * cols + nx] !== 1 || walkable[nz * cols + cx] !== 1) continue;
+        } else if (walkable[cz * cols + nx] === 0 || walkable[nz * cols + cx] === 0) {
+          continue;
+        }
       }
 
-      // Smooth squared-ratio EDT clearance preference keeps dinos centered in aisles & off wall edges!
-      let clearancePenalty = 0;
+      // Two-tier smooth EDT clearance preference: strongly centers dinos in wide aisles (`safeR`)
+      // while allowing tight gaps (`hardRadiusM`) without stalling, plus high penalty for margin escape!
+      let clearancePenalty = nState === 2 ? 8.0 : 0;
       if (bg?.edtDistSq) {
         const wx = originX + (nx + 0.5) * effCell;
         const wz = originZ + (nz + 0.5) * effCell;
@@ -1768,7 +1905,7 @@ export function findFloorPathDetailed(
           const d2 = bg.edtDistSq[br * bg.cols + bc];
           if (d2 < safeR2) {
             const ratio = 1 - Math.sqrt(d2) * invSafeR;
-            clearancePenalty = 0.85 * ratio * ratio;
+            clearancePenalty += 1.35 * ratio * ratio;
           }
         }
       }
