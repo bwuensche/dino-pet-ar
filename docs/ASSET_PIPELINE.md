@@ -12,9 +12,9 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 
 | Command | Script | Output `.glb` | Size / Specs |
 | :--- | :--- | :--- | :--- |
-| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `3.1 MB` · `17,368` tris · `27` bones · `3` morphs · `21` clips |
-| `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `4.0 MB` · `18,982` tris · `30` bones · `3` morphs · `26` clips |
-| `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `3.82 MB` · `16,738` tris · `29` bones · `3` morphs · `24` clips |
+| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `3.18 MB` · `17,368` tris · `27` bones · `3` morphs · `25` clips |
+| `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `4.09 MB` · `18,982` tris · `30` bones · `3` morphs · `30` clips |
+| `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `3.90 MB` · `16,738` tris · `29` bones · `3` morphs · `28` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
 | `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | **10** interactive props (incl. `toy_fern`, `toy_melon` & `toy_snowball`) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | **5** socket-mounted accessories (incl. Winter `wearable_santa_hat`) |
@@ -49,7 +49,7 @@ Every character `.glb` exported to `public/assets/models/` MUST conform to this 
 
 ## 4. `rex_baby` Armature, Hero Mesh & Socket Contract (`27 Bones`)
 
-- **Shipped Hero Mesh (`blender/scripts/build_rex_baby.py`):** High-to-low Cycles-baked Pixar clay sculpt (`17,368` tris, `6` materials, `3.10 MB`, zero degenerate/zero-area UV tris) featuring a seamless curved baby neck, recessed Pixar eye sockets, eye-aligned full-hemisphere upper eyelid hoods + gently arched dark-teal lash lines, dimpled nostrils, articulated smiling lower jaw with recessed coral palate, plump tongue & 4 porcelain baby teeth, 7 curved tapered head feather-plumes, and 9 tapered dorsal ridges. Includes `1280²` Lagoon Teal BaseColor with cool marine-teal hue-shifted Cycles raytraced AO, `640²` MikkTSpace Cycles Tangent Normal Map (soft clay micro-grain), `512²` packed **ORM** (`R=AO, G=Roughness, B=Metallic`), `512²` amber-honey Pixar eyes (`Roughness ≈ 0.14`, 3 catchlights), and **3 lightweight glTF morph targets** (`happy_smile`, `blink_crescent`, `puff_cheeks`) synchronized with all 21 NLA clips.
+- **Shipped Hero Mesh (`blender/scripts/build_rex_baby.py`):** High-to-low Cycles-baked Pixar clay sculpt (`17,368` tris, `6` materials, `3.10 MB`, zero degenerate/zero-area UV tris) featuring a seamless curved baby neck, recessed Pixar eye sockets, eye-aligned full-hemisphere upper eyelid hoods + gently arched dark-teal lash lines, dimpled nostrils, articulated smiling lower jaw with recessed coral palate, plump tongue & 4 porcelain baby teeth, 7 curved tapered head feather-plumes, and 9 tapered dorsal ridges. Includes `1280²` Lagoon Teal BaseColor with cool marine-teal hue-shifted Cycles raytraced AO, `640²` MikkTSpace Cycles Tangent Normal Map (soft clay micro-grain), `512²` packed **ORM** (`R=AO, G=Roughness, B=Metallic`), `512²` amber-honey Pixar eyes (`Roughness ≈ 0.14`, 3 catchlights), and **3 lightweight glTF morph targets** (`happy_smile`, `blink_crescent`, `puff_cheeks`) synchronized with all 25 NLA clips.
 - **Verified Bone Rotation Signs:** `jaw` `+rotX` (`+18°..+44°`) opens downward (`align_up=(0, 0, -1)`); eye-aligned `eyelid_L/R` `+rotX` (`+80°..+86°` from `-62°` wide-eyed rest) seals 100% cleanly downward with zero upper gap from high standing Quest 3 POV. Distal finger vertices are strictly pinned to `forearm_L/R = 1.0` and the front lower belly is shielded to `hips` to prevent hand-claw detachment or crouch belly pinching.
 
 ### Bone Hierarchy (`24` body/face + `3` socket bones = `27` total)
@@ -107,14 +107,14 @@ root
 
 ## 5b. `trike_baby` Armature, Hero Mesh & Socket Contract (`29 Bones`)
 
-- **Shipped Cozy Semi-Realistic Mesh (`blender/scripts/build_trike_baby.py`):** High-to-low Cycles-baked Sunset Terracotta baby calf sculpt (`16,738` tris, `6` materials, `3.82 MB`, zero degenerate/zero-area UV tris, QA **`[PASS]`**) featuring a watertight parametric curved scalloped frill dish with 11 distinct golden-ivory epoccipital rim knobs, three ridged keratin horns + tiny cheek hornlets, articulated smiling parrot beak with exploded-AO recessed coral oral cavity & grooved tongue, and 12 embedded hoof nails. Includes `1280²` Sunset Terracotta pebbled BaseColor (direct sRGB 8-bit buffer with pixel-aligned 3D Voronoi pebble-crevice shading + warm burnt-sienna hue-shifted Cycles raytraced AO), `768²` 3D object-space Voronoi pebbled MikkTSpace Tangent Normal Map, `512²` packed **ORM** (`R=AO, G=Roughness, B=Metallic`), `512²` warm golden-amber eyes (`Roughness ≈ 0.14`), strictly concentric eye-aligned upper eyelid hoods (`1.947 mm` clearance, `0` clip verts, `100.0%` upper-hemisphere coverage, `1.006×` lid-to-skin luminance parity), and **3 lightweight glTF morph targets** (`happy_smile`, `blink_crescent`, `brow_fierce`) synchronized with all 24 NLA clips.
-- **Verified Bone Rotation Signs & Grounding (`blender/scripts/trike_animations.py`):** Horizontal `-Y`-facing axial chain (`hips`..`head`), `jaw`, and eye-aligned `eyelid_L/R` use `align_up=(0, 0, -1)` so `+rotX` bows head, opens jaw, and closes eyelids downward; world-space `hips.location` offsets are transformed into bone-local space via `pb.bone.matrix_local.to_3x3().inverted()`, eliminating all floor dips across `walk`, `run`, `stalk_crouch`, `happy_dance`, and `spar_paw`. Extra species clips (`+3` → `24` total): `spar_paw`, `spar_boop`, and `frill_groom`.
+- **Shipped Cozy Semi-Realistic Mesh (`blender/scripts/build_trike_baby.py`):** High-to-low Cycles-baked Sunset Terracotta baby calf sculpt (`16,738` tris, `6` materials, `3.82 MB`, zero degenerate/zero-area UV tris, QA **`[PASS]`**) featuring a watertight parametric curved scalloped frill dish with 11 distinct golden-ivory epoccipital rim knobs, three ridged keratin horns + tiny cheek hornlets, articulated smiling parrot beak with exploded-AO recessed coral oral cavity & grooved tongue, and 12 embedded hoof nails. Includes `1280²` Sunset Terracotta pebbled BaseColor (direct sRGB 8-bit buffer with pixel-aligned 3D Voronoi pebble-crevice shading + warm burnt-sienna hue-shifted Cycles raytraced AO), `768²` 3D object-space Voronoi pebbled MikkTSpace Tangent Normal Map, `512²` packed **ORM** (`R=AO, G=Roughness, B=Metallic`), `512²` warm golden-amber eyes (`Roughness ≈ 0.14`), strictly concentric eye-aligned upper eyelid hoods (`1.947 mm` clearance, `0` clip verts, `100.0%` upper-hemisphere coverage, `1.006×` lid-to-skin luminance parity), and **3 lightweight glTF morph targets** (`happy_smile`, `blink_crescent`, `brow_fierce`) synchronized with all 28 NLA clips.
+- **Verified Bone Rotation Signs & Grounding (`blender/scripts/trike_animations.py`):** Horizontal `-Y`-facing axial chain (`hips`..`head`), `jaw`, and eye-aligned `eyelid_L/R` use `align_up=(0, 0, -1)` so `+rotX` bows head, opens jaw, and closes eyelids downward; world-space `hips.location` offsets are transformed into bone-local space via `pb.bone.matrix_local.to_3x3().inverted()`, eliminating all floor dips across `walk`, `run`, `stalk_crouch`, `happy_dance`, and `spar_paw`. Extra species clips (`+3` → `28` total): `spar_paw`, `spar_boop`, and `frill_groom`.
 
 ---
 
 ## 6. NLA Animation Clip Contracts
 
-### Standard 21 Clips (Required on **ALL** Species — `rex_baby.glb`, `ptero_mini.glb`, `trike_baby.glb`)
+### Standard 25 Clips (Required on **ALL** Species — `rex_baby.glb`, `ptero_mini.glb`, `trike_baby.glb`)
 
 | Category | Clip Name | Loop | Description |
 | :--- | :--- | :---: | :--- |
@@ -139,8 +139,12 @@ root
 | | `yawn_stretch` | No | Cozy front bow stretch & wide open yawn |
 | | `happy_dance` | No | Bouncy foot-tapping wiggle & arm/wing wave |
 | | `shy_peek` | No | Shy peek-a-boo duck → joyful pop-out grin |
+| **Rare Surprise Emotes (4)** | `wave_hello` | No | Grounded stance with 3 cheerful arm/wing/hoof waves & smile (`1.67 s`) |
+| | `silly_wiggle` | No | Goofy hip/tail/shoulder shimmy groove + cheeky pop-up grin (`1.83 s`) |
+| | `playful_bow` | No | Wide flourish into deep puppy/hawk play-bow + wagging tail (`1.75 s`) |
+| | `tail_chase` | No | Glances back at tail → level 360° circle chase (`root` `+Y`) → dizzy blink (`1.92 s`) |
 
-### Extra Flight & Falconry Clips (`+5` on `ptero_mini.glb` → `26` Clips Total)
+### Extra Flight & Falconry Clips (`+5` on `ptero_mini.glb` → `30` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -150,7 +154,7 @@ root
 | `land` | No | Upward wing-flare air-brake pitching feet/talons forward onto palm, perch, or floor |
 | `hand_perch` | Yes | Alert folded-wing avian perch with gentle balance sway (also used on High Roosts & Wall Clings) |
 
-### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `24` Clips Total)
+### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `28` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -210,7 +214,7 @@ Before committing any updated model in `public/assets/models/`:
 - [ ] Real-world neutral dimensions match `SPECIES_REGISTRY` (`~0.40 m` for `rex_baby`, `~0.285 m` perched / `0.687 m` span for `ptero_mini`, `~0.34–0.36 m` for `trike_baby`).
 - [ ] Model faces `+Z` in glTF (`-Y` in Blender; `lookAt` faces player cleanly).
 - [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`; plus `wing_upper/forearm_L/R` & `foot_L/R` for flyers) and all 3 sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist, with `≤ 4` bone influences/vertex.
-- [ ] All **21 required standard NLA clips** (plus species specials) are present, `jaw`/`eyelid` rotation signs verified via script assertion + `pose_stress_sheet.png`, and live-tested in Desktop Preview.
+- [ ] All **25 required standard NLA clips** (plus species specials) are present, `jaw`/`eyelid` rotation signs verified via script assertion + `pose_stress_sheet.png`, and live-tested in Desktop Preview.
 - [ ] Poly count `≤ 20,000` tris and bone count `≤ 32`.
 
 ---

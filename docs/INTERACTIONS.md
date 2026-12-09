@@ -33,6 +33,8 @@ Your dino shifts naturally among **5 moods** (`curious`, `playful`, `hungry`, `s
 | **Affectionate** | Closed crescent eyes, warm purrs (`pet_purr`), leaning into your hand | Follows close by, loves head pats, belly tickles, and crest/wing grooming |
 
 > **Welcome-Back Greeting:** Returning after **5+ minutes away** triggers a joyful `welcome_back` + `happy_hop` celebration automatically when your hatched dino wakes up!
+>
+> **Rare Surprise Moments (`SURPRISE_EMOTE`):** Every **~1 to 1.5 minutes** of calm idle or perched time (`48–90 s` cooldown with an organic `35–42%` chance and anti-repeat variety, after a `24–42 s` initial grace window), any hatched dino (Lv 1–8) may surprise kids with one of **4 spontaneous animations** — **Friendly Wave (`wave_hello`)**, **Silly Wiggle Dance (`silly_wiggle`)**, **Playful Bow (`playful_bow`)**, or **Silly Tail Chase (`tail_chase`, floor/couch only)** — complete with playful chirps/chimes and sparkle bursts! Surprises never interrupt active play and yield instantly if you pet, feed, or toss a toy.
 
 ---
 

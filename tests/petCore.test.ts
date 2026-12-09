@@ -20,7 +20,7 @@ import {
   rebuildHopSurfaces,
   sampleWanderPoint,
 } from '../src/core/roomGraph.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
+import { PetBrain, SURPRISE_EMOTE_CATALOG, SURPRISE_EMOTE_TIMING } from '../src/core/petBrain.ts';
 import {
   clearPetProfile,
   createInitialRoster,
@@ -1340,5 +1340,82 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(snap.eggTapProgress).toBe(0);
     expect(brain.x).toBeCloseTo(0.25, 4);
     expect(brain.z).toBeCloseTo(-0.15, 4);
+  });
+
+  it('plays rare spontaneous surprise animations (wave, wiggle, bow, tail-chase) with generous cooldowns and perched safety', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    const profile = createInitialProfileForSpecies('rex_baby');
+    profile.hatched = true;
+    // Deterministic rng returning 0.15 so organic roll (< 0.42) passes as soon as cooldown expires
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.15);
+    const playerPos = { x: 0, z: 1.4 };
+
+    // 1. Respects initial grace window (>= 24s) so surprises never spam right after hatching
+    expect(brain.getSurpriseCooldownRemaining()).toBeGreaterThanOrEqual(SURPRISE_EMOTE_TIMING.initialMinSec);
+    let earlySurprises = 0;
+    for (let i = 0; i < 360; i++) {
+      // 18 seconds simulated (< 24s initialMinSec)
+      brain.update(0.05, area, playerPos);
+      if (brain.drainEvents().some((e) => e.type === 'surprise_emote')) {
+        earlySurprises += 1;
+      }
+    }
+    expect(earlySurprises).toBe(0);
+
+    // 2. Once the initial grace elapses, a calm dino organically performs a surprise and sets a long 48-90s cooldown!
+    let firstSurprise: string | null = null;
+    for (let i = 0; i < 500; i++) {
+      brain.update(0.05, area, playerPos);
+      const ev = brain.drainEvents().find((e) => e.type === 'surprise_emote');
+      if (ev && ev.type === 'surprise_emote') {
+        firstSurprise = ev.emote;
+        break;
+      }
+    }
+    expect(firstSurprise).not.toBeNull();
+    expect(brain.state).toBe('SURPRISE_EMOTE');
+    const snap = brain.getSnapshot(area);
+    expect(snap.activeSurprise).toBe(firstSurprise);
+    expect(snap.clip).toBe(firstSurprise);
+    expect(brain.getSurpriseCooldownRemaining()).toBeGreaterThanOrEqual(SURPRISE_EMOTE_TIMING.cooldownMinSec);
+
+    // Finishes cleanly back to IDLE after duration
+    for (let i = 0; i < 45; i++) brain.update(0.05, area, playerPos);
+    expect(brain.state).toBe('IDLE');
+    expect(brain.getSnapshot(area).activeSurprise).toBeNull();
+
+    // Does NOT fire a second surprise within the next 40 seconds!
+    let tooSoon = false;
+    for (let i = 0; i < 800; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.drainEvents().some((e) => e.type === 'surprise_emote')) {
+        tooSoon = true;
+        break;
+      }
+    }
+    expect(tooSoon).toBe(false);
+
+    // 3. Anti-repeat & explicit trigger check across all 4 catalog emotes
+    expect(SURPRISE_EMOTE_CATALOG.map((m) => m.id)).toEqual([
+      'wave_hello',
+      'silly_wiggle',
+      'playful_bow',
+      'tail_chase',
+    ]);
+    expect(brain.triggerSurpriseEmote('wave_hello')).toBe(true);
+    brain.drainEvents();
+    // Next random pick avoids repeating wave_hello back-to-back
+    expect(brain.triggerSurpriseEmote()).toBe(true);
+    expect(brain.getSnapshot(area).activeSurprise).not.toBe('wave_hello');
+
+    // 4. Perched Pterodactyl never runs tail_chase (uses perched-safe wave/wiggle/bow subset)
+    const pteroProf = createInitialProfileForSpecies('ptero_mini');
+    pteroProf.hatched = true;
+    const pteroBrain = new PetBrain(pteroProf, { x: 0, z: 0 }, 0, () => 0.9);
+    for (let i = 0; i < 25; i++) pteroBrain.update(0.05, area, playerPos);
+    pteroBrain.perchedOnHand = true;
+    pteroBrain.state = 'HAND_PERCHED';
+    expect(pteroBrain.triggerSurpriseEmote('tail_chase')).toBe(true);
+    expect(pteroBrain.getSnapshot(area).activeSurprise).not.toBe('tail_chase');
   });
 });

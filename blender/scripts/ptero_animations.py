@@ -1,5 +1,5 @@
 """
-30-bone Pterosaur Armature & 26-clip Studio NLA Animation Contract for
+30-bone Pterosaur Armature & 30-clip Studio NLA Animation Contract for
 Photorealistic Mini Pterodactyl (ptero_mini).
 Strictly compliant with docs/ASSET_PIPELINE.md and studio-3d-asset-workflow
 (Three.js WebXR + Meta Quest 3 + Godot 4 OpenXR compatible).
@@ -42,6 +42,11 @@ REQUIRED_CLIPS = (
     "yawn_stretch",
     "happy_dance",
     "shy_peek",
+    # Rare spontaneous kid-delight surprise emotes:
+    "wave_hello",
+    "silly_wiggle",
+    "playful_bow",
+    "tail_chase",
     # Dedicated flight & falconry hand-perching clips:
     "fly_flap",
     "fly_glide",
@@ -931,6 +936,160 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         is_loop=False,
         mesh_obj=mesh_obj,
         morph_keys=[(1, fold_m(1.0)), (10, fold_m(0.0)), (28, fold_m(0.0)), (38, fold_m(1.0))],
+    )
+
+    # ==========================================================================
+    # RARE SPONTANEOUS SURPRISE EMOTES (+4 -> 30 Clips Total!)
+    # ==========================================================================
+
+    # 27. wave_hello (40f / 1.67s) — Lifts right wing high and gives 3 cheerful avian wing-waves!
+    _build_clip(
+        arm_obj,
+        "wave_hello",
+        40,
+        [
+            (1, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
+            (7, _merge(_folded_wings(0.96), {
+                "hips": {"loc": (0, 0, 0.010), "rot": (-6, 0, -6)},
+                "wing_upper_R": {"rot": (34, 10, 22)},
+                "wing_forearm_R": {"rot": (10, -10, 2)},
+                "wing_hand_R": {"rot": (20, 0, -86)},
+                "neck": {"rot": (-8, -6, -8)},
+                "head": {"rot": (-4, -10, -10)},
+                "jaw": {"rot": (16, 0, 0)},
+            })),
+            (13, _merge(_folded_wings(0.96), {
+                "hips": {"loc": (0, 0, 0.014), "rot": (-8, 0, -8)},
+                "wing_upper_R": {"rot": (54, 20, -4)},
+                "wing_forearm_R": {"rot": (26, -4, -22)},
+                "wing_hand_R": {"rot": (6, 0, -102)},
+                "neck": {"rot": (-10, -8, -12)},
+                "head": {"rot": (-6, -12, -14)},
+                "jaw": {"rot": (22, 0, 0)},
+            })),
+            (19, _merge(_folded_wings(0.96), {
+                "hips": {"loc": (0, 0, 0.008), "rot": (-6, 0, -4)},
+                "wing_upper_R": {"rot": (30, 8, 26)},
+                "wing_forearm_R": {"rot": (6, -12, 6)},
+                "wing_hand_R": {"rot": (22, 0, -82)},
+                "neck": {"rot": (-6, -4, 4)},
+                "head": {"rot": (-2, -6, 6)},
+                "jaw": {"rot": (12, 0, 0)},
+            })),
+            (25, _merge(_folded_wings(0.96), {
+                "hips": {"loc": (0, 0, 0.014), "rot": (-8, 0, -8)},
+                "wing_upper_R": {"rot": (56, 20, -6)},
+                "wing_forearm_R": {"rot": (28, -4, -24)},
+                "wing_hand_R": {"rot": (4, 0, -104)},
+                "neck": {"rot": (-10, -8, -12)},
+                "head": {"rot": (-6, -12, -14)},
+                "jaw": {"rot": (24, 0, 0)},
+            })),
+            (31, _merge(_folded_wings(0.96), {
+                "hips": {"loc": (0, 0, 0.006), "rot": (-4, 0, -4)},
+                "wing_upper_R": {"rot": (32, 10, 22)},
+                "wing_forearm_R": {"rot": (10, -10, 2)},
+                "wing_hand_R": {"rot": (18, 0, -88)},
+                "neck": {"rot": (-6, -4, -4)},
+                "head": {"rot": (-2, -6, -6)},
+                "jaw": {"rot": (10, 0, 0)},
+            })),
+            (40, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, fold_m(1.0)), (13, fold_m(0.45)), (25, fold_m(0.45)), (40, fold_m(1.0))],
+    )
+
+    # 28. silly_wiggle (44f / 1.83s) — Goofy cockatoo-style rhythmic crest bob & alternating wing-shoulder shimmy!
+    _build_clip(
+        arm_obj,
+        "silly_wiggle",
+        44,
+        [
+            (1, _merge(_folded_wings(0.94), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
+            (7, _merge(_folded_wings(0.84, droop=6), {
+                "hips": {"loc": (0.008, 0, 0.010), "rot": (8, -10, -14)},
+                "wing_upper_L": {"rot": (-18, 12, 14)},
+                "wing_upper_R": {"rot": (-58, -10, -24)},
+                "neck": {"rot": (-14, 12, 16)},
+                "head": {"rot": (-8, 16, 20)},
+                "jaw": {"rot": (16, 0, 0)},
+            })),
+            (13, _merge(_folded_wings(0.84, droop=6), {
+                "hips": {"loc": (-0.008, 0, 0.010), "rot": (8, 10, 14)},
+                "wing_upper_L": {"rot": (-58, 10, 24)},
+                "wing_upper_R": {"rot": (-18, -12, -14)},
+                "neck": {"rot": (-14, -12, -16)},
+                "head": {"rot": (-8, -16, -20)},
+                "jaw": {"rot": (20, 0, 0)},
+            })),
+            (19, _merge(_folded_wings(0.82, droop=6), {
+                "hips": {"loc": (0.010, 0, 0.012), "rot": (10, -12, -16)},
+                "wing_upper_L": {"rot": (-10, 14, 10)},
+                "wing_upper_R": {"rot": (-56, -12, -26)},
+                "neck": {"rot": (-16, 14, 18)},
+                "head": {"rot": (-10, 18, 22)},
+                "jaw": {"rot": (20, 0, 0)},
+            })),
+            (25, _merge(_folded_wings(0.82, droop=6), {
+                "hips": {"loc": (-0.010, 0, 0.012), "rot": (10, 12, 16)},
+                "wing_upper_L": {"rot": (-56, 12, 26)},
+                "wing_upper_R": {"rot": (-10, -14, -10)},
+                "neck": {"rot": (-16, -14, -18)},
+                "head": {"rot": (-10, -18, -22)},
+                "jaw": {"rot": (22, 0, 0)},
+            })),
+            (34, _merge(_wings_sym(upper_flap=24, upper_sweep=8, fore_flap=8, hand_sweep=22), {
+                "hips": {"loc": (0, 0, 0.024), "rot": (-8, 0, 0)},
+                "neck": {"rot": (-14, 0, 0)},
+                "head": {"rot": (-10, 0, 0)},
+                "jaw": {"rot": (26, 0, 0)},
+            })),
+            (44, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, fold_m(1.0)), (13, fold_m(0.55)), (25, fold_m(0.55)), (34, fold_m(0.1)), (44, fold_m(1.0))],
+    )
+
+    # 29. playful_bow (42f / 1.75s) — Royal cape-like wide wingspan flourish into a gallant avian bow!
+    _build_clip(
+        arm_obj,
+        "playful_bow",
+        42,
+        [
+            (1, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+            (8, _merge(_wings_sym(upper_flap=22, upper_sweep=-6, upper_twist=16, fore_flap=12, hand_sweep=8), {"hips": {"loc": (0, 0, 0.016), "rot": (-10, 0, 0)}, "neck": {"rot": (-12, 0, 0)}, "head": {"rot": (-8, 0, 0)}, "jaw": {"rot": (16, 0, 0)}})),
+            (17, _merge(_wings_sym(upper_flap=16, upper_sweep=24, upper_twist=-8, fore_flap=6, hand_sweep=18), {"hips": {"loc": (0, 0, -0.008), "rot": (28, 0, 0)}, "spine": {"rot": (14, 0, 0)}, "neck": {"rot": (8, 0, 0)}, "head": {"rot": (-22, 10, 10)}, "jaw": {"rot": (12, 0, 0)}})),
+            (23, _merge(_wings_sym(upper_flap=18, upper_sweep=26, upper_twist=-8, fore_flap=6, hand_sweep=18), {"hips": {"loc": (0, 0, -0.008), "rot": (30, 0, 0)}, "spine": {"rot": (14, 0, 0)}, "neck": {"rot": (8, 0, 0)}, "head": {"rot": (-22, -10, -10)}, "eyelid_L": {"rot": (66, 0, 0)}, "eyelid_R": {"rot": (66, 0, 0)}})),
+            (28, _merge(_wings_sym(upper_flap=16, upper_sweep=22, upper_twist=-6, fore_flap=6, hand_sweep=18), {"hips": {"loc": (0, 0, -0.006), "rot": (24, 0, 0)}, "spine": {"rot": (10, 0, 0)}, "head": {"rot": (-18, 6, 6)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+            (35, _merge(_wings_sym(upper_flap=28, upper_sweep=6, fore_flap=10, hand_sweep=16), {"hips": {"loc": (0, 0, 0.020), "rot": (-10, 0, 0)}, "neck": {"rot": (-12, 0, 0)}, "head": {"rot": (-8, 0, 0)}, "jaw": {"rot": (20, 0, 0)}})),
+            (42, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "spine": {"rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, fold_m(1.0)), (8, fold_m(0.0)), (23, {"wing_fold_drape": 0.0, "blink_crescent": 0.7}), (35, fold_m(0.0)), (42, fold_m(1.0))],
+    )
+
+    # 30. tail_chase (46f / 1.92s) — Spots own tail/wingtip -> upright fluttering 360-deg hop-twirl via root +Y -> dizzy blink!
+    _build_clip(
+        arm_obj,
+        "tail_chase",
+        46,
+        [
+            (1, _merge(_folded_wings(0.96), {"root": {"rot": (0, 0, 0)}, "hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+            (7, _merge(_folded_wings(0.84), {"root": {"rot": (0, 22, 0)}, "hips": {"loc": (0, 0, 0.008), "rot": (10, 0, 0)}, "neck": {"rot": (4, 18, 22)}, "head": {"rot": (10, 22, 26)}, "jaw": {"rot": (18, 0, 0)}})),
+            (15, _merge(_wings_sym(upper_flap=26, upper_sweep=8, fore_flap=10, hand_sweep=14), {"root": {"rot": (0, 120, 0)}, "hips": {"loc": (0, 0, 0.036), "rot": (12, 0, 0)}, "neck": {"rot": (4, 20, 22)}, "head": {"rot": (12, 24, 28)}, "jaw": {"rot": (24, 0, 0)}})),
+            (23, _merge(_wings_sym(upper_flap=-16, upper_sweep=12, fore_flap=-8, hand_sweep=22), {"root": {"rot": (0, 225, 0)}, "hips": {"loc": (0, 0, 0.044), "rot": (12, 0, 0)}, "neck": {"rot": (4, 20, 22)}, "head": {"rot": (12, 24, 28)}, "jaw": {"rot": (12, 0, 0)}})),
+            (31, _merge(_wings_sym(upper_flap=22, upper_sweep=10, fore_flap=8, hand_sweep=18), {"root": {"rot": (0, 325, 0)}, "hips": {"loc": (0, 0, 0.024), "rot": (8, 0, 0)}, "neck": {"rot": (2, 14, 16)}, "head": {"rot": (8, 18, 20)}, "jaw": {"rot": (20, 0, 0)}})),
+            (37, _merge(_folded_wings(0.94), {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-4, -10, -10)}, "head": {"rot": (2, -14, -14)}, "jaw": {"rot": (10, 0, 0)}, "eyelid_L": {"rot": (66, 0, 0)}, "eyelid_R": {"rot": (66, 0, 0)}})),
+            (41, _merge(_folded_wings(0.96), {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0.006), "rot": (0, 0, 0)}, "neck": {"rot": (-4, 10, 10)}, "head": {"rot": (2, 14, 14)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+            (46, _merge(_folded_wings(0.96), {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, fold_m(1.0)), (15, fold_m(0.0)), (31, fold_m(0.2)), (37, {"wing_fold_drape": 0.9, "blink_crescent": 0.8}), (46, fold_m(1.0))],
     )
 
     arm_obj.animation_data.action = None

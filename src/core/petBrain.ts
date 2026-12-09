@@ -141,7 +141,38 @@ export type BrainState =
   | 'SNOWMAN_SMASH'
   | 'XYLOPHONE_APPROACH'
   | 'XYLOPHONE_PLAY'
-  | 'GIFT_BRING';
+  | 'GIFT_BRING'
+  | 'SURPRISE_EMOTE';
+
+export type SurpriseEmoteId = 'wave_hello' | 'silly_wiggle' | 'playful_bow' | 'tail_chase';
+
+export interface SurpriseEmoteMeta {
+  id: SurpriseEmoteId;
+  durationSec: number;
+  allowWhilePerched: boolean;
+}
+
+/**
+ * Rare spontaneous kid-delight animations authored across all 3 species.
+ * Triggered organically on a generous cooldown (~48–90 s) during calm moments so each one feels like a happy surprise!
+ */
+export const SURPRISE_EMOTE_CATALOG: readonly SurpriseEmoteMeta[] = [
+  { id: 'wave_hello', durationSec: 1.67, allowWhilePerched: true },
+  { id: 'silly_wiggle', durationSec: 1.83, allowWhilePerched: true },
+  { id: 'playful_bow', durationSec: 1.75, allowWhilePerched: true },
+  { id: 'tail_chase', durationSec: 1.92, allowWhilePerched: false },
+] as const;
+
+export const SURPRISE_EMOTE_TIMING = {
+  initialMinSec: 24,
+  initialRangeSec: 18,
+  cooldownMinSec: 48,
+  cooldownRangeSec: 42,
+  missRetryMinSec: 8,
+  missRetryRangeSec: 10,
+  idleChance: 0.42,
+  perchChance: 0.35,
+} as const;
 
 export type DinoClipName =
   | 'idle'
@@ -165,6 +196,10 @@ export type DinoClipName =
   | 'yawn_stretch'
   | 'happy_dance'
   | 'shy_peek'
+  | 'wave_hello'
+  | 'silly_wiggle'
+  | 'playful_bow'
+  | 'tail_chase'
   | 'fly_flap'
   | 'fly_glide'
   | 'takeoff'
@@ -422,7 +457,8 @@ export type BrainEvent =
   | { type: 'snow_buddy_shake'; x: number; y: number; z: number }
   | { type: 'xylophone_note'; barIndex: number; x: number; y: number; z: number }
   | { type: 'welcome_gift_start'; giftKind: WelcomeGiftKind }
-  | { type: 'welcome_gift_deliver'; giftKind: WelcomeGiftKind; x: number; y: number; z: number };
+  | { type: 'welcome_gift_deliver'; giftKind: WelcomeGiftKind; x: number; y: number; z: number }
+  | { type: 'surprise_emote'; emote: SurpriseEmoteId };
 
 export interface BrainSnapshot {
   state: BrainState;
@@ -470,6 +506,8 @@ export interface BrainSnapshot {
   pendingMilestone: BondMilestoneMeta | null;
   /** Currently performing trick ID when in TRICK state (e.g. 'trick_serenade' for procedural singing!). */
   activeTrick: TrickId | null;
+  /** Currently performing rare spontaneous surprise emote (or null). */
+  activeSurprise: SurpriseEmoteId | null;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
 }
@@ -801,6 +839,12 @@ export class PetBrain {
   private xyloMelodyStep = 0;
   private xyloApproachFlying = false;
 
+  // Rare spontaneous kid-delight surprise animations (wave, wiggle dance, playful bow, tail chase!)
+  private activeSurprise: SurpriseEmoteId | null = null;
+  private activeSurpriseDuration = 1.75;
+  private lastSurpriseEmote: SurpriseEmoteId | null = null;
+  private surpriseCooldown = 30;
+
   constructor(
     profile: PetProfile,
     nestPos: Vec2 = { x: 0, z: 0 },
@@ -814,6 +858,8 @@ export class PetBrain {
     this.rng = rng;
     this.nestX = nestPos.x;
     this.nestZ = nestPos.z;
+    this.surpriseCooldown =
+      SURPRISE_EMOTE_TIMING.initialMinSec + this.rng() * SURPRISE_EMOTE_TIMING.initialRangeSec;
     this.x = nestPos.x;
     this.y = floorY;
     this.z = nestPos.z;
@@ -998,6 +1044,10 @@ export class PetBrain {
     this.activeBubble = null;
     this.bubblePopId = -1;
     this.bubbleChaseFlying = false;
+    this.activeSurprise = null;
+    this.lastSurpriseEmote = null;
+    this.surpriseCooldown =
+      SURPRISE_EMOTE_TIMING.initialMinSec + this.rng() * SURPRISE_EMOTE_TIMING.initialRangeSec;
     this.bubbleStreakCount = 0;
     this.bubbleStreakTimer = 0;
     this.activeThought = null;
@@ -1040,6 +1090,8 @@ export class PetBrain {
     this.approachGoalPos = null;
     this.nestX = nestPos.x;
     this.nestZ = nestPos.z;
+    this.surpriseCooldown =
+      SURPRISE_EMOTE_TIMING.initialMinSec + this.rng() * SURPRISE_EMOTE_TIMING.initialRangeSec;
     this.x = nestPos.x;
     this.y = floorY;
     this.z = nestPos.z;
@@ -2591,6 +2643,59 @@ export class PetBrain {
     return true;
   }
 
+  private pickSurpriseEmote(perched: boolean, distToPlayer: number): SurpriseEmoteId {
+    const allowed = SURPRISE_EMOTE_CATALOG.filter((m) => !perched || m.allowWhilePerched);
+    const nonRepeat = allowed.filter((m) => m.id !== this.lastSurpriseEmote);
+    const pool = nonRepeat.length > 0 ? nonRepeat : allowed;
+    // Gentle friendly boost to waving hello when standing close to the kid!
+    if (distToPlayer < 2.2 && pool.some((m) => m.id === 'wave_hello') && this.rng() < 0.36) {
+      return 'wave_hello';
+    }
+    return pool[Math.floor(this.rng() * pool.length)].id;
+  }
+
+  /**
+   * Plays one of the rare spontaneous surprise animations (friendly wave, goofy wiggle dance,
+   * playful bow, or tail chase). Resets the generous surprise cooldown so moments stay special!
+   */
+  public triggerSurpriseEmote(emoteOverride?: SurpriseEmoteId, distToPlayer = 1.6): boolean {
+    if (
+      !this.isHatchedAndReady() ||
+      this.isMidJump() ||
+      this.isFlyingState() ||
+      this.state === 'SLEEPING' ||
+      this.state === 'WALL_CLINGING'
+    ) {
+      return false;
+    }
+    const perched = this.perchedOnHand || this.currentRoostId !== null;
+    const chosenId = emoteOverride ?? this.pickSurpriseEmote(perched, distToPlayer);
+    const meta = SURPRISE_EMOTE_CATALOG.find((m) => m.id === chosenId);
+    if (!meta) return false;
+    if (perched && !meta.allowWhilePerched) {
+      const fallback = this.pickSurpriseEmote(true, distToPlayer);
+      return this.triggerSurpriseEmote(fallback, distToPlayer);
+    }
+
+    this.wantNap = false;
+    this.activeSurprise = meta.id;
+    this.lastSurpriseEmote = meta.id;
+    this.activeSurpriseDuration = meta.durationSec;
+    this.surpriseCooldown =
+      SURPRISE_EMOTE_TIMING.cooldownMinSec + this.rng() * SURPRISE_EMOTE_TIMING.cooldownRangeSec;
+    this.clipNonce += 1;
+    this.state = 'SURPRISE_EMOTE';
+    this.stateTimer = 0;
+    this.pathQueue = [];
+    this.resetStuckTracker();
+    this.pendingEvents.push({ type: 'surprise_emote', emote: meta.id });
+    return true;
+  }
+
+  public getSurpriseCooldownRemaining(): number {
+    return this.surpriseCooldown;
+  }
+
   private pickWelcomeGiftKind(): WelcomeGiftKind {
     if (this.profile.speciesId === 'ptero_mini') return 'sky_feather';
     if (this.profile.speciesId === 'trike_baby') return 'meadow_blossom';
@@ -2746,6 +2851,7 @@ export class PetBrain {
       this.state === 'BUBBLE_CHASE' ||
       this.state === 'BUBBLE_POP' ||
       this.state === 'TRICK' ||
+      this.state === 'SURPRISE_EMOTE' ||
       this.state === 'SLEEPING'
     ) {
       return;
@@ -3682,6 +3788,16 @@ export class PetBrain {
     this.stateTimer += dt;
     if (this.pounceCooldown > 0) this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
     if (this.hideCooldown > 0) this.hideCooldown = Math.max(0, this.hideCooldown - dt);
+    if (
+      this.surpriseCooldown > 0 &&
+      this.profile.hatched &&
+      this.state !== 'EGG_IDLE' &&
+      this.state !== 'EGG_HATCHING' &&
+      this.state !== 'SLEEPING' &&
+      this.state !== 'SURPRISE_EMOTE'
+    ) {
+      this.surpriseCooldown = Math.max(0, this.surpriseCooldown - dt);
+    }
     const targetCrouch =
       this.state === 'UNDER_HIDE' ||
       this.state === 'UNDER_PEEK' ||
@@ -3850,6 +3966,25 @@ export class PetBrain {
           }
         }
         break;
+
+      case 'SURPRISE_EMOTE': {
+        // Keep friendly eye-oriented waves/bows/wiggles aimed toward the kid (stay steady during tail_chase!).
+        if (this.activeSurprise !== 'tail_chase') {
+          this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 1.15);
+        }
+        if (this.stateTimer >= this.activeSurpriseDuration) {
+          this.activeSurprise = null;
+          this.state = this.perchedOnHand
+            ? 'HAND_PERCHED'
+            : this.currentRoostId !== null
+              ? 'HIGH_ROOSTED'
+              : 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay =
+            this.currentRoostId !== null ? 3.5 + this.rng() * 2.5 : 2.0 + this.rng() * 1.8;
+        }
+        break;
+      }
 
       case 'TAKEOFF': {
         const dur = 0.68;
@@ -4640,6 +4775,14 @@ export class PetBrain {
           this.flyWaypointsLeft = 2 + Math.floor(this.rng() * 2);
           this.flyTarget = this.sampleFlightPoint(area);
           this.startTakeoff('FLY_PATROL');
+        } else if (this.surpriseCooldown <= 0 && this.stateTimer >= 2.2) {
+          if (this.rng() < SURPRISE_EMOTE_TIMING.perchChance) {
+            const distToPlayer = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
+            this.triggerSurpriseEmote(undefined, distToPlayer);
+          } else {
+            this.surpriseCooldown =
+              SURPRISE_EMOTE_TIMING.missRetryMinSec + this.rng() * SURPRISE_EMOTE_TIMING.missRetryRangeSec;
+          }
         }
         break;
       }
@@ -4744,6 +4887,14 @@ export class PetBrain {
               treat: this.eatingTreatType,
               treatId: consumedId,
             });
+          }
+        } else if (this.surpriseCooldown <= 0 && this.stateTimer >= 2.4) {
+          // Rare adorable hand-perched surprise (e.g., cheeky wing-wave right on your palm!)
+          if (this.rng() < SURPRISE_EMOTE_TIMING.perchChance) {
+            this.triggerSurpriseEmote(undefined, 0.5);
+          } else {
+            this.surpriseCooldown =
+              SURPRISE_EMOTE_TIMING.missRetryMinSec + this.rng() * SURPRISE_EMOTE_TIMING.missRetryRangeSec;
           }
         }
         break;
@@ -5586,6 +5737,20 @@ export class PetBrain {
           } else if (this.moods.sleepiness >= 0.58 && this.rng() < 0.35) {
             // Cozy sleepy stretch & big baby yawn!
             this.performTrick('yawn_stretch', false);
+          } else if (this.surpriseCooldown <= 0 && this.moods.sleepiness < 0.72) {
+            // Rare spontaneous surprise moment (friendly wave, silly wiggle dance, playful bow, or tail chase!)
+            if (this.rng() < SURPRISE_EMOTE_TIMING.idleChance) {
+              const distToPlayer = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
+              this.triggerSurpriseEmote(undefined, distToPlayer);
+            } else {
+              this.surpriseCooldown =
+                SURPRISE_EMOTE_TIMING.missRetryMinSec + this.rng() * SURPRISE_EMOTE_TIMING.missRetryRangeSec;
+              const pt = sampleWanderPoint(area, this.x, this.z, this.rng, this.recentStuckSpot);
+              this.pathQueue = findFloorPath(area, this.x, this.z, pt.x, pt.z);
+              this.isRunning = false;
+              this.state = 'WANDER';
+              this.stateTimer = 0;
+            }
           } else {
             const distToPlayer = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
             const bondLv = this.profile.bondLevel;
@@ -7107,6 +7272,8 @@ export class PetBrain {
         return 'hand_perch';
       case 'TRICK':
         return this.activeTrick === 'trick_serenade' ? 'happy_dance' : this.activeTrick;
+      case 'SURPRISE_EMOTE':
+        return this.activeSurprise ?? 'wave_hello';
       case 'GIFT_BRING':
         return this.giftBringFlying ? 'fly_flap' : 'run';
       case 'XYLOPHONE_APPROACH':
@@ -7333,6 +7500,7 @@ export class PetBrain {
         (getPendingMilestone(this.profile) !== null || this.activeDesireCategory !== null),
       pendingMilestone: getPendingMilestone(this.profile),
       activeTrick: this.state === 'TRICK' ? this.activeTrick : null,
+      activeSurprise: this.state === 'SURPRISE_EMOTE' ? this.activeSurprise : null,
       lookAtPlayer:
         lookAtWorldPoint === null &&
         (this.state === 'IDLE' ||

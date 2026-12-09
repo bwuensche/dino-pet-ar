@@ -895,7 +895,8 @@ export class DinoActor {
         (hasWorldFocus || snapshot.lookAtPlayer) &&
         snapshot.state !== 'SNEEZING' &&
         snapshot.state !== 'SLEEPING' &&
-        snapshot.state !== 'TRICK';
+        snapshot.state !== 'TRICK' &&
+        snapshot.state !== 'SURPRISE_EMOTE';
 
       if (shouldLook) {
         this.headBone.getWorldPosition(this.scratchHeadWorld);
@@ -1086,7 +1087,8 @@ export class DinoActor {
         snapshot.state === 'FETCH_CHASE' ||
         snapshot.state === 'FETCH_RETURN' ||
         snapshot.state === 'HAPPY_HOP' ||
-        snapshot.state === 'TRICK';
+        snapshot.state === 'TRICK' ||
+        snapshot.state === 'SURPRISE_EMOTE';
       const billow = racing ? 0.16 : 0.038;
       const freq = racing ? 12.0 : 2.8;
       heroCape.rotation.x = (racing ? 0.12 : 0.0) + Math.sin(this.santaHatClock * freq) * billow;
@@ -1097,7 +1099,10 @@ export class DinoActor {
     const wizardHat = this.wearableMeshes.get('wizard_hat');
     if (wizardHat?.visible) {
       this.santaHatClock += dt;
-      const amp = snapshot.state === 'TRICK' || snapshot.state === 'HAPPY_HOP' ? 0.08 : 0.022;
+      const amp =
+        snapshot.state === 'TRICK' || snapshot.state === 'HAPPY_HOP' || snapshot.state === 'SURPRISE_EMOTE'
+          ? 0.08
+          : 0.022;
       wizardHat.rotation.z = Math.sin(this.santaHatClock * 4.2) * amp;
     }
 

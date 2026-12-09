@@ -490,6 +490,7 @@ async function bootstrap(): Promise<void> {
     thoughtBubbleIsGolden: false,
     pendingMilestone: null,
     activeTrick: null,
+    activeSurprise: null,
     lookAtPlayer: true,
     lookAtWorldPoint: null,
   };
@@ -5372,6 +5373,22 @@ async function bootstrap(): Promise<void> {
             particles.burstHearts(scratchPos, 7);
           }
           persistActiveRoster();
+        } else if (ev.type === 'surprise_emote') {
+          sActor.getHeadWorldPosition(scratchPos);
+          if (ev.emote === 'wave_hello') {
+            audio.playWaveHello();
+            particles.burstHearts(scratchPos, 6);
+            particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
+          } else if (ev.emote === 'silly_wiggle') {
+            audio.playSillyWiggle();
+            particles.burstSparkles(scratchPos, [0xff9ec4, 0xffd166, 0x62d9cb, 0xa78bfa], 18);
+          } else if (ev.emote === 'playful_bow') {
+            audio.playPlayfulBow();
+            particles.burstSparkles(scratchPos, [0xffe37d, 0xf4c97a, 0xffffff], 16);
+          } else {
+            audio.playTailChase();
+            particles.burstSparkles(scratchPos, [0x62d9cb, 0xffd166, 0xff9ec4], 15);
+          }
         } else if (ev.type === 'xylophone_note') {
           toys.strikeXylophoneBar(ev.barIndex);
         } else if (ev.type === 'welcome_gift_start') {
@@ -6060,7 +6077,8 @@ async function bootstrap(): Promise<void> {
           slotSnap.clip === 'run' ||
           slotSnap.clip === 'happy_hop' ||
           slotSnap.clip === 'jump_up' ||
-          slotSnap.clip === 'happy_dance') &&
+          slotSnap.clip === 'happy_dance' ||
+          slotSnap.state === 'SURPRISE_EMOTE') &&
         Math.random() < dt * 13
       ) {
         particles.emitStarlightTrailMote(slotSnap);

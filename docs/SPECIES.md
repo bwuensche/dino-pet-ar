@@ -21,7 +21,7 @@ AR Dino Pet currently ships with **three distinct, Cycles-PBR studio-rigged dino
 | **Touch Zones** | `head`, `chin`, `belly` | `head`, `chin`, `belly`, **`crest`**, **`wing`** | `head`, `chin`, `belly`, **`frill`**, **`horns`** |
 | **Voice Pitch Multiplier** | `1.00×` (warm playful chirps & purrs) | `1.42×` (crisp avian trills, shrieks & preen warbles) | `0.86×` (cozy low calf-grunts & warm frill purr-rumbles) |
 | **Egg Appearance** | Classic warm speckled cream (`#FFFFFF` tint) | Warm ochre-sandstone tint (`#E6CFB2`), 4 taps to hatch | Warm terracotta-peach tint (`#F0C2A0`), 4 taps to hatch |
-| **3D Asset Specs** | `17,368` tris · `27` bones · `3` morphs · `21` NLA clips (`3.1 MB`) | `18,982` tris · `30` bones · `3` morphs · `26` NLA clips (`4.0 MB`) | `16,738` tris · `29` bones · `3` morphs · `24` NLA clips (`3.8 MB`) |
+| **3D Asset Specs** | `17,368` tris · `27` bones · `3` morphs · `25` NLA clips (`3.2 MB`) | `18,982` tris · `30` bones · `3` morphs · `30` NLA clips (`4.1 MB`) | `16,738` tris · `29` bones · `3` morphs · `28` NLA clips (`3.9 MB`) |
 | **Concept Turnaround** | [`rex_baby_turnaround.png`](../assets/concept/rex_baby_turnaround.png) | [`ptero_mini_turnaround.png`](../assets/concept/ptero_mini_turnaround.png) | [`trike_baby_turnaround.png`](../assets/concept/trike_baby_turnaround.png) |
 
 ---
@@ -111,7 +111,7 @@ In addition to all shared interactions (petting, berries, firefly, tricks, weara
 | **Lv 5** | Soul Dino | `1.14×` | ~39 cm |
 
 ### Signature Quadruped & 4 Exclusive Baby Triceratops Traits
-In addition to all shared interactions (petting, berries, spicy pepper, fetch ball, firefly, soap bubbles, couch hopping, under-table hideout, tricks, wearables, cozy moods), `trike_baby` adds **3 dedicated Triceratops animations** (`spar_paw`, `spar_boop`, `frill_groom` — `24` NLA clips total!) plus **4 exclusive AR gimmicks**:
+In addition to all shared interactions (petting, berries, spicy pepper, fetch ball, firefly, soap bubbles, couch hopping, under-table hideout, tricks, wearables, cozy moods), `trike_baby` adds **3 dedicated Triceratops animations** (`spar_paw`, `spar_boop`, `frill_groom` — `28` NLA clips total!) plus **4 exclusive AR gimmicks**:
 
 1. **Palm Play-Spar Boop (`SPAR_PREP` → `SPAR_CHARGE` → `SPAR_BOOP`)** — Hold a flat vertical "shield palm" in front of it on Quest 3 (or tap **🛡️ Play-Spar** on Tablet/iOS, or `B` on Desktop) → it lowers its scalloped frill, scrapes its front right foot twice (`spar_paw`), mini-charges playfully, and gently **boops** your palm with a comic bouncy recoil hop & haptics!
 2. **Prehistoric Melon Bowling (`MELON_CHASE` → `MELON_NUDGE`)** — Spawn or roll the striped **Prehistoric Melon (`toy_melon`)** + a triangle of **3 Soft Prehistoric Bowling Blocks** → it trots behind the melon, aims toward the standing blocks, and nudges the melon rolling across your living room floor to scatter the blocks with wooden clatter SFX & Strike celebrations!

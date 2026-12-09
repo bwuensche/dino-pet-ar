@@ -97,7 +97,7 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
-const STANDARD_21_CLIPS = [
+const STANDARD_25_CLIPS = [
   'idle',
   'walk',
   'run',
@@ -119,6 +119,10 @@ const STANDARD_21_CLIPS = [
   'yawn_stretch',
   'happy_dance',
   'shy_peek',
+  'wave_hello',
+  'silly_wiggle',
+  'playful_bow',
+  'tail_chase',
 ] as const;
 
 const FLYING_5_CLIPS = ['fly_flap', 'fly_glide', 'takeoff', 'land', 'hand_perch'] as const;
@@ -166,10 +170,10 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       // Required NLA animation clips
       const requiredClips =
         config.locomotionMode === 'flying'
-          ? [...STANDARD_21_CLIPS, ...FLYING_5_CLIPS]
+          ? [...STANDARD_25_CLIPS, ...FLYING_5_CLIPS]
           : speciesId === 'trike_baby'
-            ? [...STANDARD_21_CLIPS, ...TRIKE_3_CLIPS]
-            : [...STANDARD_21_CLIPS];
+            ? [...STANDARD_25_CLIPS, ...TRIKE_3_CLIPS]
+            : [...STANDARD_25_CLIPS];
       for (const clip of requiredClips) {
         expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
       }

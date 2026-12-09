@@ -602,6 +602,124 @@ export class AudioEngine {
     setTimeout(() => this.playChirp(1.0), 820);
   }
 
+  /** Friendly 2-beat rising "hi-hi!" wave chirp + warm sparkle chime for rare wave_hello surprise! */
+  public playWaveHello(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = this.voicePitch;
+    const chirps = [
+      { offset: 0.14, f0: 520 * vp, f1: 860 * vp, dur: 0.16 },
+      { offset: 0.48, f0: 580 * vp, f1: 980 * vp, dur: 0.2 },
+    ];
+    for (const c of chirps) {
+      const t = now + c.offset;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(c.f0, t);
+      osc.frequency.exponentialRampToValueAtTime(c.f1, t + c.dur);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.11, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + c.dur + 0.04);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + c.dur + 0.06);
+    }
+    const bell = this.ctx.createOscillator();
+    const bellG = this.ctx.createGain();
+    bell.type = 'triangle';
+    bell.frequency.setValueAtTime(1046.5, now + 0.72);
+    bellG.gain.setValueAtTime(0.001, now + 0.72);
+    bellG.gain.linearRampToValueAtTime(0.065, now + 0.75);
+    bellG.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+    bell.connect(bellG).connect(this.ctx.destination);
+    bell.start(now + 0.72);
+    bell.stop(now + 1.08);
+  }
+
+  /** Bouncy goofy 5-beat marimba-boing wiggle groove for rare silly_wiggle surprise! */
+  public playSillyWiggle(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [440, 587.33, 493.88, 659.25, 880];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const t = now + 0.1 + idx * 0.23;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * 0.92, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.12, t + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(freq, t + 0.16);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.105, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.21);
+    });
+  }
+
+  /** Whimsical glockenspiel "ta-da!" flourish for rare playful_bow surprise! */
+  public playPlayfulBow(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const arpeggio = [
+      { t: 0.12, f: 523.25, dur: 0.18 },
+      { t: 0.26, f: 659.25, dur: 0.18 },
+      { t: 0.42, f: 783.99, dur: 0.24 },
+      { t: 1.08, f: 1046.5, dur: 0.32 },
+    ];
+    for (const n of arpeggio) {
+      const start = now + n.t;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.f, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.095, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + n.dur);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + n.dur + 0.03);
+    }
+  }
+
+  /** Playful rapid rising swirl + comical boing/giggle finish for rare tail_chase surprise! */
+  public playTailChase(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const swirl = [392, 466.16, 523.25, 622.25, 698.46, 783.99];
+    swirl.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const t = now + 0.18 + idx * 0.13;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.12, t + 0.09);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.085, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    });
+    // Comical dizzy stop boing + tiny giggle chirp
+    const boingT = now + 1.24;
+    const boing = this.ctx.createOscillator();
+    const boingG = this.ctx.createGain();
+    boing.type = 'sine';
+    boing.frequency.setValueAtTime(340, boingT);
+    boing.frequency.exponentialRampToValueAtTime(640, boingT + 0.16);
+    boingG.gain.setValueAtTime(0.001, boingT);
+    boingG.gain.linearRampToValueAtTime(0.11, boingT + 0.02);
+    boingG.gain.exponentialRampToValueAtTime(0.001, boingT + 0.22);
+    boing.connect(boingG).connect(this.ctx.destination);
+    boing.start(boingT);
+    boing.stop(boingT + 0.24);
+  }
+
   /** Crisp mid-air beak snap + watery sparkle chime when Mini Pterodactyl snatches a tossed fish! */
   public playFishCatchSnap(): void {
     if (this.muted || !this.ctx) return;
