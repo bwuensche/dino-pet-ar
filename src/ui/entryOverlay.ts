@@ -26,6 +26,7 @@ import {
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 import { isWearableSeasonallyAvailable } from '../core/seasons.ts';
 import { summarizeSavedRoom, type SavedRoomScan } from '../core/roomScanStore.ts';
+import { summarizePhotoRoom, type SavedPhotoRoom } from '../core/photoRoomStore.ts';
 import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
 
@@ -49,6 +50,7 @@ export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;
   onEnterArWithRoomScan: () => Promise<void>;
   onEnterCameraAr: () => Promise<void>;
+  onOpenPhotoPlayroom: () => void;
   onEnterTouchRoom: () => void;
   onEnterDesktop: () => void;
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
@@ -82,6 +84,7 @@ export interface OverlayCallbacks {
   onPlaySpar: () => void;
   onSpawnMelonBowling: () => void;
   onToggleRoomDebug: () => boolean;
+  onTogglePhotoBackdrop: () => boolean;
   onToggleNap: () => void;
   onSelectTool: (tool: DesktopTool) => void;
   onTriggerTrick: (trickId: TrickId) => void;
@@ -112,11 +115,14 @@ export class EntryOverlay {
   private readonly backdrop: HTMLDivElement;
   private readonly arBtn: HTMLButtonElement;
   private readonly scanRoomArBtn: HTMLButtonElement;
+  private readonly photoRoomBtn: HTMLButtonElement;
   private readonly heroMainText: HTMLSpanElement;
   private readonly heroSubText: HTMLSpanElement;
   private readonly secondaryBtn: HTMLButtonElement;
   private forceShowScanRoomBtn = false;
   private savedRoomScan: SavedRoomScan | null = null;
+  private savedPhotoRoom: SavedPhotoRoom | null = null;
+  private savedPhotoRoomCount = 0;
   private readonly statusLine: HTMLParagraphElement;
   private readonly devicePill: HTMLDivElement;
   private readonly devicePillSm: HTMLSpanElement;
@@ -183,6 +189,7 @@ export class EntryOverlay {
   private readonly callbacks: OverlayCallbacks;
   private readonly muteBtn: HTMLButtonElement;
   private readonly debugBtn: HTMLButtonElement;
+  private readonly photoBgBtn: HTMLButtonElement;
   private readonly rightPerchBtn: HTMLButtonElement;
   private readonly leftPerchBtn: HTMLButtonElement;
   private readonly clapBtn: HTMLButtonElement;
@@ -332,6 +339,9 @@ export class EntryOverlay {
           <button class="btn btn-scan-ar hidden" id="btn-scan-room-ar" type="button">
             🔍 Scan Room &amp; Play AR
           </button>
+          <button class="btn btn-photo-room" id="btn-photo-playroom" type="button">
+            🖼️ Photo Playroom • Lay Tablet Flat!
+          </button>
           <button class="btn btn-secondary hidden" id="btn-enter-desktop" type="button">
             🏠 Play in 3D Living Room
           </button>
@@ -460,6 +470,7 @@ export class EntryOverlay {
 
     this.arBtn = this.backdrop.querySelector('#btn-enter-ar') as HTMLButtonElement;
     this.scanRoomArBtn = this.backdrop.querySelector('#btn-scan-room-ar') as HTMLButtonElement;
+    this.photoRoomBtn = this.backdrop.querySelector('#btn-photo-playroom') as HTMLButtonElement;
     this.heroMainText = this.backdrop.querySelector('#btn-hero-main') as HTMLSpanElement;
     this.heroSubText = this.backdrop.querySelector('#btn-hero-sub') as HTMLSpanElement;
     this.secondaryBtn = this.backdrop.querySelector('#btn-enter-desktop') as HTMLButtonElement;
@@ -596,6 +607,7 @@ export class EntryOverlay {
           <button class="hud-btn" id="hud-hop">Hop</button>
           <button class="hud-btn" id="hud-nap">Nap</button>
           <button class="hud-btn" id="hud-mesh">Room Mesh: Off</button>
+          <button class="hud-btn" id="hud-photo-bg">🖼️ Room Photo</button>
           <a class="hud-btn" id="hud-spatial-lab" href="?testground=1" style="text-decoration:none;display:inline-flex;align-items:center;">🧪 Spatial Lab</a>
           <button class="hud-btn" id="hud-mute">Sound: On</button>
           <button class="hud-btn" id="hud-reset">Reset Egg</button>
@@ -622,6 +634,7 @@ export class EntryOverlay {
     container.appendChild(this.bondToast);
     this.muteBtn = this.desktopHud.querySelector('#hud-mute') as HTMLButtonElement;
     this.debugBtn = this.desktopHud.querySelector('#hud-mesh') as HTMLButtonElement;
+    this.photoBgBtn = this.desktopHud.querySelector('#hud-photo-bg') as HTMLButtonElement;
     this.rightPerchBtn = this.desktopHud.querySelector('#hud-hand-perch') as HTMLButtonElement;
     this.leftPerchBtn = this.desktopHud.querySelector('#hud-left-perch') as HTMLButtonElement;
     this.clapBtn = this.desktopHud.querySelector('#hud-clap') as HTMLButtonElement;
@@ -754,6 +767,10 @@ export class EntryOverlay {
           this.scanRoomArBtn.disabled = false;
         }
       })();
+    });
+
+    this.photoRoomBtn.addEventListener('click', () => {
+      callbacks.onOpenPhotoPlayroom();
     });
 
     this.secondaryBtn.addEventListener('click', () => {
@@ -1031,6 +1048,11 @@ export class EntryOverlay {
     this.debugBtn.addEventListener('click', () => {
       const enabled = callbacks.onToggleRoomDebug();
       this.setRoomDebugLabel(enabled);
+    });
+
+    this.photoBgBtn.addEventListener('click', () => {
+      const active = callbacks.onTogglePhotoBackdrop();
+      this.setPhotoBackdropState(Boolean(this.savedPhotoRoom), active);
     });
 
     this.muteBtn.addEventListener('click', () => {
@@ -1573,13 +1595,50 @@ export class EntryOverlay {
     this.refreshHeroCtaCopy();
   }
 
+  public syncSavedPhotoRoom(room: SavedPhotoRoom | null, totalCount = room ? 1 : 0): void {
+    this.savedPhotoRoom = room;
+    this.savedPhotoRoomCount = totalCount;
+    this.refreshPhotoRoomBtnCopy();
+    if (!room) {
+      this.setPhotoBackdropState(false, false);
+    }
+  }
+
+  public setPhotoBackdropState(hasSavedPhoto: boolean, active: boolean): void {
+    this.photoBgBtn.classList.toggle('active', hasSavedPhoto && active);
+    if (!hasSavedPhoto) {
+      this.photoBgBtn.textContent = '🖼️ Room Photo';
+    } else {
+      this.photoBgBtn.textContent = active ? '🖼️ Photo BG: On' : '🖼️ Photo BG: Off';
+    }
+  }
+
+  private refreshPhotoRoomBtnCopy(): void {
+    if (this.savedPhotoRoom) {
+      const s = summarizePhotoRoom(this.savedPhotoRoom);
+      const countSuffix =
+        this.savedPhotoRoomCount > 1
+          ? ` • ${this.savedPhotoRoomCount} rooms`
+          : s.zoneCount > 0
+            ? ` • ${s.zoneCount} spots`
+            : '';
+      this.photoRoomBtn.textContent = `🖼️ Photo Playroom (${this.savedPhotoRoom.name}${countSuffix})`;
+      return;
+    }
+    this.photoRoomBtn.textContent = '📸 Photo Playroom • Snap or Pick from Gallery!';
+  }
+
   public setCapabilities(report: XrCapabilityReport): void {
     this.lastCapabilities = report;
     this.arBtn.disabled = false;
     this.scanRoomArBtn.disabled = false;
     const showScanBtn = report.arSupported || this.forceShowScanRoomBtn;
     this.scanRoomArBtn.classList.toggle('hidden', !showScanBtn);
+    // Show Photo Playroom on Tablets, Phones, and Desktop (hide only on Meta Quest 3 headset!)
+    const isQuestHeadset = report.arSupported && !report.isHandheldLikely;
+    this.photoRoomBtn.classList.toggle('hidden', isQuestHeadset);
     this.refreshScanBtnCopy();
+    this.refreshPhotoRoomBtnCopy();
 
     if (report.arSupported) {
       this.primaryAction = 'webxr_ar';

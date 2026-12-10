@@ -16,8 +16,8 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
    - Tap **`✏️`** to give your buddy a custom name (or 1-tap presets like *Chompy*, *Sky*, or *Bumpy*).
 3. **Enter Your Room:**
    - **Meta Quest 3:** Tap **Enter Living Room AR** (or **🔍 Scan / Check Room & Play AR** to preview/save your scanned furniture & shelves first).
-   - **Android Tablet / Phone (Chrome + ARCore):** Tap **🔍 Scan Room & Play AR** the first time so your dinos know where your couches, tables, and walls are (saved in your browser!), or tap **✨ Start Room AR** and point at the floor to place the Nest.
-   - **iPhone / iPad (Safari):** Choose **📷 Camera AR** (uses rear camera + gyro) or **🏠 3D Living Room** (works anywhere with zero permissions!).
+   - **Android Tablet / Phone (Chrome + ARCore):** Tap **🔍 Scan Room & Play AR** the first time so your dinos know where your couches, tables, and walls are (saved in your browser!), tap **✨ Start Room AR** and point at the floor to place the Nest, OR tap **🖼️ Photo Playroom • Lay Tablet Flat!** to upload a photo of your room so kids with small hands can lay the tablet flat on a table and play comfortably with both hands!
+   - **iPhone / iPad (Safari):** Choose **📷 Camera AR** (uses rear camera + gyro), **🖼️ Photo Playroom** (upload a room photo & lay your iPad/iPhone flat on the table!), or **🏠 3D Living Room** (works anywhere with zero permissions!).
    - **Mac / PC Desktop:** Click **Open Desktop Preview Room** to play in an interactive 3D living room (couch, coffee table, wooden wall shelf, and sunlit window!).
 4. **Hatch Your Egg!**
    - Tap, poke, or click the glowing speckled egg **4 times**.
@@ -51,6 +51,7 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
   - **Drag your finger** with **`✨ Firefly`** or **`🫧 Bubbles`** to guide the firefly or blow shimmering rainbow bubbles (tap bubbles to pop them too!).
   - **Two-finger upward swipe** *(Ptero)* summons a swirling **Thermal Updraft**; tap **`🖐️ Perch Close`** in `🎭 Fun` to bring Pterodactyl right up to your screen (swipe up to launch it flying again!).
 - **Top Bar:** Switch species (**`🦖 T-Rex` / `🦅 Ptero` / `🦕 Trike`**), toggle **`🐾 All`** (Playdate Mode once 2+ dinos are hatched), tap your **💛 Lv badge** to open your **Picture-Book Stamp Card**, move the nest (**`📍`**), mute (**`🔊`**), or exit (**`✖️`**).
+- **Hands-Free Tabletop Mode (`🖼️ Photo Playroom`):** Perfect for kids with small hands! Tap **`📸 Photo Playroom • Snap or Pick from Gallery!`** on the Entry Screen, tap **`📸 Take Room Snapshot`** for the high-res live camera viewfinder OR **`🖼️ Choose from Gallery`** to pick any room photo from your tablet/phone's Photos/Albums (or try the Sample Room!), let the scanner map the 3D floor perspective, couches, open-underneath tables, and high shelves (with optional drag-to-adjust boxes, sliders, and room name), then tap **`🦖 Play in This Room!`**. Lay the tablet flat on the table and use both hands to pet, flick-throw, hide under the real table in the photo, and snap souvenir photos (**`📷 Save Photo`**)! Up to **3 scanned rooms** (e.g. *Living Room*, *Bedroom*, *Playroom*) auto-save locally on your device for instant reuse in future sessions, and your active room photo also appears right in the background of the **Entry Screen** and **3D Living Room** (with a 1-tap **`🖼️ Photo BG: On/Off`** / **`🏠 3D Mock Room`** toggle anytime). *(In live iPhone/iPad Camera AR, you can also tap **`📸 Snap Playroom`** in **`🎭 Fun`** to freeze & scan your live view straight into a saved tabletop playroom!)*
 
 ### Desktop Preview (Mac / PC Browser)
 - **Camera:** **Right-drag** (or Middle-drag) to orbit around the living room; **scroll wheel** to zoom.

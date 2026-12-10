@@ -38,6 +38,10 @@ export interface TabletArHudCallbacks {
   onToggleMute: () => boolean;
   onToggleRoomScan: () => boolean;
   onClearSavedRoom: () => void;
+  onEditPhotoRoom?: () => void;
+  onTogglePhotoBackdrop?: () => boolean;
+  onSnapCameraPlayroom?: () => void;
+  onCapturePhoto?: () => void;
   onResetEgg: () => void;
   onExitAr: () => void;
   onOpenStampCard: () => void;
@@ -129,6 +133,10 @@ export class TabletArHud {
   private readonly xylophoneBtn: HTMLButtonElement;
   private readonly scanBtn: HTMLButtonElement;
   private readonly clearRoomBtn: HTMLButtonElement;
+  private readonly editPhotoRoomBtn: HTMLButtonElement;
+  private readonly togglePhotoBgBtn: HTMLButtonElement;
+  private readonly snapPlayroomBtn: HTMLButtonElement;
+  private readonly snapPhotoBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly playdateBtn: HTMLButtonElement;
   private readonly playdateRow: HTMLDivElement;
@@ -157,7 +165,12 @@ export class TabletArHud {
   private resetArmed = false;
   private lastPlacementActive: boolean | null = null;
   private lastReticleLocked: boolean | null = null;
-  private lastPlacementVariant: 'place' | 'lock_floor_for_scan' | 'align_saved_room' | null = null;
+  private lastPlacementVariant:
+    | 'place'
+    | 'lock_floor_for_scan'
+    | 'align_saved_room'
+    | 'place_photo_nest'
+    | null = null;
   private lastScanPhaseActive: boolean | null = null;
   private lastScanStatusText = '';
   private lastHintText = '';
@@ -287,6 +300,10 @@ export class TabletArHud {
             <div class="tab-drawer-grid">
               ${wearablesHtml}
               <button type="button" class="tab-chip-btn" id="tab-act-scan"><span>🔍</span><span>Room Scan: Off</span></button>
+              <button type="button" class="tab-chip-btn hidden" id="tab-act-photo-room"><span>🖼️</span><span>Edit Room Photo</span></button>
+              <button type="button" class="tab-chip-btn hidden" id="tab-act-photo-toggle"><span>🏠</span><span>3D Mock Room</span></button>
+              <button type="button" class="tab-chip-btn hidden" id="tab-act-snap-playroom"><span>📸</span><span>Snap Playroom</span></button>
+              <button type="button" class="tab-chip-btn hidden" id="tab-act-snap-photo"><span>📷</span><span>Save Photo</span></button>
               <button type="button" class="tab-chip-btn hidden" id="tab-act-clear-room"><span>🗑️</span><span>Clear Saved Room</span></button>
               <button type="button" class="tab-chip-btn tab-chip-danger" id="tab-act-reset"><span>🥚</span><span>New Egg</span></button>
             </div>
@@ -334,6 +351,10 @@ export class TabletArHud {
     this.picnicBtn = this.hudRoot.querySelector('#tab-act-picnic') as HTMLButtonElement;
     this.gatherBtn = this.hudRoot.querySelector('#tab-act-gather') as HTMLButtonElement;
     this.scanBtn = this.hudRoot.querySelector('#tab-act-scan') as HTMLButtonElement;
+    this.editPhotoRoomBtn = this.hudRoot.querySelector('#tab-act-photo-room') as HTMLButtonElement;
+    this.togglePhotoBgBtn = this.hudRoot.querySelector('#tab-act-photo-toggle') as HTMLButtonElement;
+    this.snapPlayroomBtn = this.hudRoot.querySelector('#tab-act-snap-playroom') as HTMLButtonElement;
+    this.snapPhotoBtn = this.hudRoot.querySelector('#tab-act-snap-photo') as HTMLButtonElement;
     this.clearRoomBtn = this.hudRoot.querySelector('#tab-act-clear-room') as HTMLButtonElement;
     this.resetBtn = this.hudRoot.querySelector('#tab-act-reset') as HTMLButtonElement;
     this.bondBadge = this.hudRoot.querySelector('#tab-bond-badge') as HTMLButtonElement;
@@ -523,6 +544,26 @@ export class TabletArHud {
       this.setRoomScanActive(enabled);
     });
 
+    this.editPhotoRoomBtn.addEventListener('click', () => {
+      this.setDrawerOpen(false);
+      callbacks.onEditPhotoRoom?.();
+    });
+
+    this.togglePhotoBgBtn.addEventListener('click', () => {
+      this.setDrawerOpen(false);
+      callbacks.onTogglePhotoBackdrop?.();
+    });
+
+    this.snapPlayroomBtn.addEventListener('click', () => {
+      this.setDrawerOpen(false);
+      callbacks.onSnapCameraPlayroom?.();
+    });
+
+    this.snapPhotoBtn.addEventListener('click', () => {
+      this.setDrawerOpen(false);
+      callbacks.onCapturePhoto?.();
+    });
+
     this.clearRoomBtn.addEventListener('click', () => {
       callbacks.onClearSavedRoom();
       this.setHasSavedRoom(false);
@@ -595,7 +636,7 @@ export class TabletArHud {
   public setPlacementMode(
     active: boolean,
     reticleLocked: boolean,
-    variant: 'place' | 'lock_floor_for_scan' | 'align_saved_room' = 'place',
+    variant: 'place' | 'lock_floor_for_scan' | 'align_saved_room' | 'place_photo_nest' = 'place',
   ): void {
     if (
       this.lastPlacementActive === active &&
@@ -621,6 +662,9 @@ export class TabletArHud {
     } else if (variant === 'align_saved_room') {
       nextPrompt = '💾 Line up the glowing room outline with your furniture, then tap:';
       nextLabel = reticleLocked ? '📍 Align & Place Nest!' : '📍 Place & Load Room';
+    } else if (variant === 'place_photo_nest') {
+      nextPrompt = '📍 Tap any spot on your room floor to move the Cozy Nest!';
+      nextLabel = '✅ Keep Here';
     }
     if (this.placePromptSpan.textContent !== nextPrompt) {
       this.placePromptSpan.textContent = nextPrompt;
@@ -727,10 +771,28 @@ export class TabletArHud {
    * Adapts top-bar / Fun Drawer controls cleanly across Android WebXR AR,
    * iPhone/iPad Camera AR, and Touch 3D Living Room modes.
    */
-  public setModeConfig(opts: { showMoveNest: boolean; showRoomScan: boolean }): void {
+  public setModeConfig(opts: {
+    showMoveNest: boolean;
+    showRoomScan: boolean;
+    showEditPhotoRoom?: boolean;
+    showTogglePhotoBg?: boolean;
+    photoBgActive?: boolean;
+    showSnapPlayroom?: boolean;
+    showSavePhoto?: boolean;
+  }): void {
     this.showRoomScanControls = opts.showRoomScan;
     this.moveNestBtn.classList.toggle('hidden', !opts.showMoveNest);
     this.scanBtn.classList.toggle('hidden', !opts.showRoomScan);
+    this.editPhotoRoomBtn.classList.toggle('hidden', !opts.showEditPhotoRoom);
+    this.togglePhotoBgBtn.classList.toggle('hidden', !opts.showTogglePhotoBg);
+    this.snapPlayroomBtn.classList.toggle('hidden', !opts.showSnapPlayroom);
+    if (opts.showTogglePhotoBg) {
+      this.togglePhotoBgBtn.classList.toggle('active', Boolean(opts.photoBgActive));
+      this.togglePhotoBgBtn.innerHTML = opts.photoBgActive
+        ? '<span>🏠</span><span>3D Mock Room</span>'
+        : '<span>🖼️</span><span>Room Photo</span>';
+    }
+    this.snapPhotoBtn.classList.toggle('hidden', !opts.showSavePhoto);
     this.clearRoomBtn.classList.toggle('hidden', !this.hasSavedRoom || !opts.showRoomScan);
   }
 

@@ -74,6 +74,8 @@ ar-dino-pet/
 │   │   ├── roomGraph.ts             # BlockedGrid, binary-heap A*, EDT tangent wall-sliding, reachability BFS, airspace steering, Hop/Hideout/Roost/WallCling
 │   │   ├── depthObstacles.ts        # Height-field sample filter, polygon interior fill & furniture cluster extractor
 │   │   ├── roomScanStore.ts         # Browser-persisted room layout serialization & reticle alignment math
+│   │   ├── photoRoomScanner.ts      # Client-side CV room-photo scanner, perspective cover-fit camera math & 3D RoomPlayArea builder
+│   │   ├── photoRoomStore.ts        # Browser-persisted multi-room (up to 3) Photo Playroom snapshot + calibration library
 │   │   ├── spatial/                 # 12-Strata 2.5D Bayesian spatial mapping subsystem
 │   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + Amanatides-Woo DDA ray carving + 2-pass EDT costmap
 │   │   │   ├── obb.ts               # Rotating Calipers minimum-area OBBs & non-convex L-sectional splitting
@@ -92,6 +94,7 @@ ar-dino-pet/
 │   ├── xr/                          # WebXR session, spatial room mapping & unified XR input
 │   │   ├── xrSession.ts             # Capability probing, requestArSession() (r187 depth-sensing + Chrome 147–148 guard), device routing
 │   │   ├── cameraArSession.ts       # iPhone/iPad rear-camera <video> + 3DoF DeviceOrientation AR session
+│   │   ├── photoPlayroomSession.ts  # Full-bleed locked room-photo backdrop, cover-fit camera sync & EXIF-aware photo decoder/scanner
 │   │   ├── androidDepthSampler.ts   # 10 Hz Android ARCore CPU depth sampler (with Chrome 139+ pause/resume)
 │   │   ├── questSoftOcclusion.ts    # Meta Quest 3 GPU-optimized soft occlusion helper
 │   │   ├── roomWorld.ts             # 3-tier spatial room, SpatialMapper fusion, tabletop occlusion slabs, Ghost Room & Mock Room
@@ -108,7 +111,8 @@ ar-dino-pet/
 │   │   └── audioEngine.ts           # Procedural Web Audio synthesizer (35+ species-pitched cues + Playdate voice routing)
 │   └── ui/
 │       ├── quickRing.ts             # Quest 3 Palm-Up 8-slot species-aware 3D Quick Ring + Center Bubble Hub
-│       ├── tabletArHud.ts           # Android/iOS WebXR dom-overlay Touch HUD, 2-step Room Scan & Fun Drawer
+│       ├── tabletArHud.ts           # Android/iOS/Photo Playroom Touch HUD, 2-step Room Scan & Fun Drawer
+│       ├── photoPlayroomModal.ts    # Interactive Photo Playroom upload/scan/zone-tuning setup modal
 │       ├── stampCardModal.ts        # Zero-literacy Picture-Book Stamp Card modal (with discreet adult 📊 details toggle)
 │       ├── roomScanPanel3D.ts       # Meta Quest 3 stereo floating 3D Room Scan control card
 │       ├── offscreenBubbleHud.ts    # Zero-GC 3-slot glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles
@@ -148,6 +152,7 @@ ar-dino-pet/
 | :--- | :--- | :--- | :--- |
 | **Tier 1 (`ar_room_scan`)** | Meta Quest 3 with Room Setup / Scan | Two-pass `detectedPlanes` + `detectedMeshes` (`'global mesh'`, `'floor'`, `'wall face'`, `'couch'`, `'table'`, `'bed'`, `'window frame'`) + analytical 2D barycentric mesh rasterization + live depth/hit-test fusion | 12-strata 2.5D occupancy & 2-pass EDT costmap, Rotating Calipers OBBs (incl. L-sectional splitting), furniture & **tabletop-only depth-mask occlusion slabs**, `HopSurface`, `HideoutSpot`, `HighRoostSpot` (`0.72–2.28 m`), `WallClingSpot`, stereo `RoomScanPanel3D` |
 | **Tier 2 (`ar_playpen`)** | Quest 3 without Space Setup **OR** Android ARCore | 2-step Guided Room Scan (**Lock Floor → 12 Hz 3×3 hit-test + 10 Hz CPU depth + unlabeled planes**) + browser persistence (`roomScanStore.ts`) + Ghost Room reticle alignment + expandable open playpen | Unrestricted off-screen beckoning, real furniture OBBs, `HopSurface`s, **Under-Table `HideoutSpot`s** with tabletop occlusion slabs, high roosts & vertical wall clings, live emerald floor tiles + 3D height pillars during scan |
+| **Photo Playroom (`photo_playroom`)** | Tablets, Smartphones & Desktop (hands-free tabletop play!) | Client-side CV photo scanner (`photoRoomScanner.ts` + `photoRoomStore.ts`): horizon/floor-line estimation, couch/table/shelf zone detection, ambient lighting tint & interactive drag/slider tuning | Pixel-locked `object-fit: cover` perspective camera (zero gyro/orbit drift on flat tables!), real-photo depth-mask occlusion slabs for couches & under-table Peek-a-Boo, clickable furniture/shelves/walls, and photo-composited **📷 Save Photo** |
 | **Tier 3 (`desktop_mock_room` / iOS 3D Room)** | Mac / PC Browser & iPhone/iPad 3D Room | Procedural 4 m × 4 m living room (`floor`, 4 walls, `couch`, `coffee table` with open underside, elevated wooden **Wall Shelf**, sunlit **Window Frame**) | 100% parity testing of nav-grid, occlusion, couch hopping, under-table hideout, high roosting, wall clinging, sky hoops, and bouncing fetch without a headset |
 
 ### Key Spatial Engineering Details

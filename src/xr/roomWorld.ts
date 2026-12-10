@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import {
+  buildPlayAreaFromPhotoRoom,
+  type PhotoRoomBuildResult,
+  type PhotoRoomCalibration,
+} from '../core/photoRoomScanner.ts';
+import {
   createDefaultPlaypen,
   expandPlayAreaToInclude,
   rebuildHopSurfaces,
@@ -36,7 +41,7 @@ import {
 } from './androidDepthSampler.ts';
 import { SpatialTraceRecorder } from './traceRecorder.ts';
 
-export type RoomTier = 'ar_room_scan' | 'ar_playpen' | 'desktop_mock_room';
+export type RoomTier = 'ar_room_scan' | 'ar_playpen' | 'photo_playroom' | 'desktop_mock_room';
 
 interface XRDetectedPlane {
   planeSpace: XRSpace;
@@ -452,6 +457,64 @@ export class RoomWorld {
   }
 
   /**
+   * Configures Photo Playroom mode from a scanned/calibrated room photo:
+   * hides the mock 3D room, builds clickable invisible furniture/wall raycast volumes,
+   * enables tabletop & furniture depth-mask occlusion (`renderOrder = -1`) so dinos
+   * genuinely disappear behind couches & beneath tables in the real room photo,
+   * and returns the computed `RoomPlayArea` & `nestPos`.
+   */
+  public configurePhotoPlayroom(calibration: PhotoRoomCalibration): PhotoRoomBuildResult {
+    const built = buildPlayAreaFromPhotoRoom(calibration);
+    this.tier = 'photo_playroom';
+    this.mockRoomGroup.visible = false;
+    this.occlusionGroup.visible = false;
+    this.tabletopOcclusionGroup.visible = true;
+    this.reticle.visible = false;
+    this.clearHandheldSpatialCache();
+    this.clearSavedRoomPreview();
+
+    this.playArea = built.playArea;
+    this.nestAnchorX = built.nestPos.x;
+    this.nestAnchorZ = built.nestPos.z;
+    this.floorHitPlane.position.set(0, this.playArea.floorY, this.playArea.centerZ);
+
+    // Build invisible raycast meshes for scanned couches, tables, high shelves, and back/side walls
+    // so tapping directly on furniture in the photo commands couch-hops, high roosts, and wall clings!
+    for (const surf of this.playArea.hopSurfaces) {
+      const w = Math.max(0.24, surf.maxX - surf.minX);
+      const d = Math.max(0.24, surf.maxZ - surf.minZ);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), this.handheldHitMat);
+      mesh.position.set((surf.minX + surf.maxX) * 0.5, surf.surfaceY - 0.02, (surf.minZ + surf.maxZ) * 0.5);
+      mesh.name = `photo_hop_${surf.id}`;
+      this.handheldFurnitureGroup.add(mesh);
+      this.handheldFurnitureRayMeshes.push(mesh);
+    }
+
+    for (const roost of this.playArea.highRoosts) {
+      const w = Math.max(0.26, roost.maxX - roost.minX);
+      const d = Math.max(0.22, roost.maxZ - roost.minZ);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), this.handheldHitMat);
+      mesh.position.set(roost.x, roost.y - 0.02, roost.z);
+      mesh.name = `photo_roost_${roost.id}`;
+      this.handheldFurnitureGroup.add(mesh);
+      this.handheldFurnitureRayMeshes.push(mesh);
+    }
+
+    for (const wc of this.playArea.wallClings) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.06), this.handheldHitMat);
+      mesh.position.set(wc.x, wc.y, wc.z);
+      mesh.rotation.y = Math.atan2(wc.nx, wc.nz);
+      mesh.name = `photo_wall_${wc.id}`;
+      this.handheldFurnitureGroup.add(mesh);
+      this.handheldFurnitureRayMeshes.push(mesh);
+    }
+
+    this.rebuildTabletopOcclusionSlabs();
+    this.rebuildDebugOverlay();
+    return built;
+  }
+
+  /**
    * Updates the protected Nest/Egg anchor (without wiping native Quest 3 Space Setup meshes)
    * and clears any occluder or grid cells overlapping the nest so the egg is never hidden.
    */
@@ -523,7 +586,7 @@ export class RoomWorld {
     // 2. Inset clean geometric OBB occluders ONLY for substantial solid furniture in handheld AR
     //    (height >= 0.34m & footprint >= 0.36 m² — never noisy low floor ripples, never overlapping a
     //    tabletop hideout slab, and never overlapping the nest or active dino!)
-    if (this.tier === 'ar_playpen') {
+    if (this.tier === 'ar_playpen' || this.tier === 'photo_playroom') {
       for (const obs of this.playArea.obstacles) {
         if (obs.openUnderneath || !obs.obb) continue;
         if (coveredCenters.some((c) => Math.hypot(c.x - obs.obb!.cx, c.z - obs.obb!.cz) < 0.25)) continue;
@@ -741,7 +804,7 @@ export class RoomWorld {
   /** Clears any imported saved-room baseline in the active session (e.g. when switching rooms). */
   public clearSavedRoomBaseline(nestX: number, floorY: number, nestZ: number): void {
     this.savedRoomBaseline = null;
-    if (this.tier === 'ar_playpen') {
+    if (this.tier === 'ar_playpen' || this.tier === 'photo_playroom') {
       this.depthObstacles.clear();
       this.handheldDepthActive = false;
       this.rebuildHandheldSpatialState(floorY, undefined, undefined, nestX, nestZ);
@@ -1487,6 +1550,17 @@ export class RoomWorld {
     hasData: boolean;
     isQuestNative: boolean;
   } {
+    if (this.tier === 'photo_playroom') {
+      return {
+        mode: 'Photo Room Scan',
+        obstacleCount: this.playArea.obstacles.length,
+        hopSurfaceCount: this.playArea.hopSurfaces.length,
+        roostCount: this.playArea.highRoosts.length,
+        floorTileCount: 0,
+        hasData: true,
+        isQuestNative: false,
+      };
+    }
     if (this.hasQuestNativeSpatialData() && this.tier === 'ar_room_scan') {
       const hopSurfaceCount = this.playArea.hopSurfaces.length;
       const roostCount = this.playArea.highRoosts.length;

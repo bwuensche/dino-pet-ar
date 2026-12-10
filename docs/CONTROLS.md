@@ -112,6 +112,14 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 
 > **Note on Android Tablet Orientation:** Chrome Android's ARCore `SurfaceView` locks to the orientation active when you start AR. If you rotate mid-session, a friendly hint reminds you to rotate back (or tap **✖️** and restart AR in the new orientation). See [LEARNINGS.md](./LEARNINGS.md).
 
+### Photo Playroom Mode (Tabletop Two-Hand Mode — Tablets, Smartphones & Desktop)
+Designed especially for **kids with small hands** who find it hard to hold a tablet up while touching the screen:
+- **Live Snapshot, Gallery Picker & Multi-Room Library (`📸 Photo Playroom` on Entry Screen):** Tap **`📸 Take Room Snapshot`** for a high-resolution live in-app camera viewfinder (with framing guide, **`🔄 Flip`** rear/front camera toggle, and crisp high-res `ImageCapture` up to `2048px`!), **`🖼️ Choose from Gallery`** to pick an existing room photo straight from your phone/tablet's Photos/Albums (also available as **`🖼️ Gallery`** inside the viewfinder and editor, plus drag-and-drop on iPad/Desktop!), or **`✨ Try Sample Room`**. The built-in on-device room scanner automatically detects the **3D perspective floor grid**, **back-wall floor line**, **ambient room lighting**, and furniture spots (**🛋️ Couch** hop surfaces, **🪑 Table** open-underneath hideouts, and **📚 High Shelves** for Pterodactyl roosting), and **auto-saves up to 3 named rooms** locally in your browser so kids can reuse them across future sessions! *(In live iPhone/iPad Camera AR, **`📸 Snap Playroom`** inside **`🎭 Fun`** also captures, scans, and saves your live camera view in 1 tap!)*
+- **Optional Quick-Tune:** Name your room, switch between saved room thumbnails, drag the **🥚 Nest**, **⇕ Floor Line**, or furniture boxes/resize handles directly on the preview, add/remove spots (`+ 🛋️ Couch`, `+ 🪑 Table (Hide)`, `+ 📚 Shelf`), or nudge **Floor Tilt / Back Wall Line / Dino Size** sliders — every tweak auto-saves locally before you tap **🦖 Play in This Room!**.
+- **Hands-Free Tabletop Play:** Camera stays 100% steady and perspective-locked (zero gyro wobble or accidental background orbit) so kids can lay the tablet flat on a table and use both hands for petting, flick-throwing, Firefly/Bubble drawing, hopping onto the photo's couches, Under-Table Peek-a-Boo, and high shelf roosting!
+- **In-Play Controls:** Tap **`📍 Move Nest`** to tap a new floor spot right in the photo, or open **`🎭 Fun`** for **`🔍 Room Scan: On/Off`** (3D scanned zone overlay), **`🖼️ Edit Room Photo`**, **`🏠 3D Mock Room` / `🖼️ Room Photo`** toggle, and **`📷 Save Photo`** (composites your dinosaurs onto the room photo!).
+- **Entry Screen & 3D Living Room Background:** Once a room photo is saved, it automatically appears in the background of the **Entry Showcase** and **3D Living Room** (Desktop & Touch) too — use **`🖼️ Photo BG: On/Off`** (Desktop HUD) or **`🏠 3D Mock Room`** (`🎭 Fun` drawer) to flip back and forth anytime!
+
 ### iPhone & iPad Modes (Safari / Add to Home Screen PWA)
 Because iOS/iPadOS Safari does not expose WebXR `immersive-ar`, iPhone and iPad automatically reuse the exact same kid-friendly **Touch HUD** (`TabletArHud`, with compact iPhone portrait/landscape sizing and a sticky `🎭 Fun` button) across two seamless modes:
 - **📷 Camera AR (HTTPS):** Opens the rear camera (`getUserMedia`) behind the transparent 3D scene with smoothed 3DoF gyroscope look-around (`DeviceOrientationEvent`), center-ray floor reticle placement (`📍 Move Nest` also recenters yaw), and touch-pan fallback if motion access is declined.
@@ -173,6 +181,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 ### Developer & QA URL Flags
 - `?tabletUi=1` — Preview the Android Tablet Touch HUD directly on Desktop.
 - `?iosPreview=1` — Preview the iPhone / iPad Safari Entry Card & Touch HUD on Desktop.
+- `?photoRoom=1` — Open the **🖼️ Photo Playroom** room-photo scanner modal immediately on load for testing.
 - `?testground=1` — Open the interactive **Local Spatial Test Ground** (5 synthetic ground-truth rooms, ARCore/Quest 3 noise simulators, and `.ardtrace.gz` replay scrubber).
 - `?pwaPreview=android|ios|quest|desktop|native|update` — Preview platform-specific **Save as App (PWA)** install guide modals or the Entry Screen **✨ New update ready!** refresh banner.
 - `?winter=1` / `?winter=0` (or `?season=winter` / `?season=off`) — Force **Winter Season** (`❄️ Snowball` gimmick & Lv 1 `🎅 Santa Hat`) on or off year-round for testing!

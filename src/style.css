@@ -29,7 +29,8 @@ body,
   -webkit-touch-callout: none;
 }
 
-.camera-ar-video {
+.camera-ar-video,
+.photo-playroom-backdrop {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -37,6 +38,10 @@ body,
   object-fit: cover;
   z-index: 0;
   pointer-events: none;
+}
+
+.photo-playroom-backdrop.is-showcase {
+  filter: brightness(0.95) saturate(1.04);
 }
 
 canvas {
@@ -3509,5 +3514,564 @@ canvas {
   100% {
     transform: translateY(28px) scale(1.08) rotate(32deg);
     opacity: 0;
+  }
+}
+
+/* =====================================================================
+   Photo Playroom Button & Interactive Room Photo Scanner Modal
+   ===================================================================== */
+.btn-photo-room {
+  background: linear-gradient(135deg, rgba(246, 250, 255, 0.96), rgba(224, 245, 242, 0.96));
+  color: #154e55;
+  border: 1.5px solid rgba(46, 168, 156, 0.42);
+  box-shadow: 0 5px 14px rgba(20, 78, 85, 0.12);
+  font-size: 13.5px;
+  padding: 11px 16px;
+}
+
+.btn-photo-room:hover:not(:disabled) {
+  background: linear-gradient(135deg, #ffffff, #d7f3ef);
+  border-color: rgba(46, 168, 156, 0.72);
+}
+
+.photo-room-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(10, 24, 29, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.photo-room-modal-backdrop.hidden {
+  display: none;
+}
+
+.photo-room-modal-card {
+  width: min(760px, 100%);
+  max-height: min(92dvh, 820px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgba(249, 253, 252, 0.97), rgba(235, 246, 244, 0.96));
+  color: #132528;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 24px 64px rgba(7, 22, 26, 0.42);
+}
+
+.photo-room-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.photo-room-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(46, 168, 156, 0.14);
+  color: #1a666d;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  margin-bottom: 4px;
+}
+
+.photo-room-modal-head h2 {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #122b2f;
+}
+
+.photo-room-sub {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #466468;
+  font-weight: 600;
+}
+
+.photo-room-close {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(20, 52, 58, 0.09);
+  color: #183d42;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.photo-room-close:hover {
+  background: rgba(20, 52, 58, 0.16);
+}
+
+.photo-room-empty.hidden,
+.photo-room-camera.hidden,
+.photo-room-editor.hidden,
+.photo-saved-strip.hidden,
+.photo-camera-error.hidden,
+.photo-zone-pill.hidden,
+.photo-mini-btn.hidden {
+  display: none;
+}
+
+/* Visually hidden (not display:none) so iOS Safari / Android PWA native <label> gallery pickers never block! */
+.photo-file-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.photo-room-dropzone.is-dragover {
+  border-color: #2ea89c;
+  background: rgba(46, 168, 156, 0.12);
+}
+
+.photo-gallery-btn {
+  --accent: #3b82f6;
+  --accent-dark: #2563eb;
+  --accent-glow: rgba(59, 130, 246, 0.3);
+  min-width: 210px;
+  text-decoration: none;
+}
+
+.photo-camera-error {
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(217, 70, 62, 0.12);
+  color: #b43028 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.photo-room-camera {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.photo-camera-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(230px, 44dvh, 400px);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0b161b;
+  border: 1.5px solid rgba(46, 168, 156, 0.42);
+}
+
+.photo-camera-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-camera-guide {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: 12px;
+}
+
+.photo-camera-guide-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 56%;
+  border-top: 2px dashed rgba(98, 217, 203, 0.8);
+  display: flex;
+  justify-content: flex-start;
+  padding-left: 12px;
+}
+
+.photo-camera-guide-line span {
+  margin-top: -22px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(12, 32, 36, 0.78);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.photo-camera-guide-tip {
+  align-self: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(12, 32, 36, 0.74);
+  color: #f0fdfa;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.photo-camera-status {
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1c555a;
+}
+
+.photo-camera-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.photo-snap-shutter-btn {
+  --accent: #2ea89c;
+  --accent-dark: #1d6b72;
+  --accent-glow: rgba(46, 168, 156, 0.36);
+  min-width: 220px;
+}
+
+.photo-saved-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.photo-saved-strip-label {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #426468;
+}
+
+.photo-saved-strip-list {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.photo-saved-thumb-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(20, 56, 62, 0.16);
+  background: rgba(255, 255, 255, 0.85);
+  color: #173e42;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.photo-saved-thumb-btn.active {
+  border-color: #2ea89c;
+  background: rgba(46, 168, 156, 0.16);
+  color: #0f4d54;
+}
+
+.photo-saved-thumb-img {
+  width: 38px;
+  height: 26px;
+  border-radius: 7px;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-mini-accent {
+  background: rgba(46, 168, 156, 0.16);
+  border-color: rgba(46, 168, 156, 0.48);
+  color: #0f5258;
+}
+
+.photo-name-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(20, 56, 62, 0.18);
+}
+
+.photo-name-field input {
+  width: 116px;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 800;
+  color: #133135;
+  outline: none;
+}
+
+.photo-room-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 26px 18px;
+  border-radius: 20px;
+  border: 2px dashed rgba(46, 168, 156, 0.48);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.photo-drop-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.photo-room-dropzone h3 {
+  font-size: 17px;
+  font-weight: 800;
+  color: #123438;
+}
+
+.photo-room-dropzone p {
+  max-width: 460px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #486569;
+  font-weight: 600;
+}
+
+.photo-drop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+  width: 100%;
+}
+
+.photo-upload-btn {
+  --accent: #2ea89c;
+  --accent-dark: #1d6b72;
+  --accent-glow: rgba(46, 168, 156, 0.34);
+  min-width: 220px;
+}
+
+.photo-demo-btn {
+  background: rgba(20, 58, 64, 0.09);
+  color: #174348;
+  border: 1.5px solid rgba(20, 58, 64, 0.18);
+  padding: 13px 16px;
+}
+
+.photo-demo-btn:hover {
+  background: rgba(20, 58, 64, 0.15);
+}
+
+.photo-privacy-note {
+  margin-top: 4px;
+  font-size: 11.5px !important;
+  color: #557478 !important;
+}
+
+.photo-room-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.photo-scan-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.photo-scan-status {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #15595e;
+  background: rgba(46, 168, 156, 0.14);
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.photo-scan-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.photo-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(20, 56, 62, 0.18);
+  background: rgba(255, 255, 255, 0.85);
+  color: #1b4347;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.photo-mini-btn:hover {
+  background: #ffffff;
+}
+
+.photo-mini-danger {
+  color: #b43028;
+  border-color: rgba(217, 70, 62, 0.3);
+}
+
+.photo-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: clamp(210px, 38dvh, 360px);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0c161b;
+  border: 1.5px solid rgba(20, 56, 62, 0.2);
+}
+
+.photo-scan-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+.photo-scan-canvas:active {
+  cursor: grabbing;
+}
+
+.photo-zone-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.photo-toolbar-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #3f5e62;
+  margin-right: 2px;
+}
+
+.photo-zone-pill {
+  border: 1.5px solid transparent;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.photo-pill-couch {
+  background: rgba(34, 211, 238, 0.16);
+  border-color: rgba(14, 116, 144, 0.35);
+  color: #0c586c;
+}
+
+.photo-pill-table {
+  background: rgba(192, 132, 252, 0.18);
+  border-color: rgba(107, 33, 168, 0.35);
+  color: #581c87;
+}
+
+.photo-pill-shelf {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(146, 64, 14, 0.35);
+  color: #78350f;
+}
+
+.photo-pill-del {
+  background: rgba(217, 70, 62, 0.14);
+  border-color: rgba(217, 70, 62, 0.4);
+  color: #b43028;
+  margin-left: auto;
+}
+
+.photo-sliders-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(20, 56, 62, 0.12);
+}
+
+.photo-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2f5155;
+}
+
+.photo-slider-field input[type='range'] {
+  width: 100%;
+  accent-color: #2ea89c;
+}
+
+.photo-editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.photo-tip-inline {
+  flex: 1 1 220px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #466468;
+  font-weight: 600;
+}
+
+.photo-start-btn {
+  --accent: #2ea89c;
+  --accent-dark: #1d6b72;
+  --accent-glow: rgba(46, 168, 156, 0.36);
+  flex: 0 0 auto;
+  min-width: 220px;
+}
+
+@media (max-width: 600px) {
+  .photo-room-modal-card {
+    padding: 14px;
+    border-radius: 18px;
+  }
+  .photo-sliders-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .photo-start-btn {
+    width: 100%;
   }
 }

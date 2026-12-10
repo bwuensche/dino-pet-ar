@@ -24,9 +24,9 @@ Before modifying code, Blender scripts, or architecture:
 
 - **Target Devices:**
   1. **Meta Quest 3** (World-Space Color Passthrough AR — Hand-Tracking First + Touch Plus controllers with haptics)
-  2. **Android Tablets & Phones** (Chrome WebXR + ARCore Screen-Space Handheld AR with kid-friendly `dom-overlay` Touch HUD)
-  3. **iPhone & iPad** (Safari / Home Screen PWA — 3DoF Rear-Camera AR + zero-permission Touch 3D Living Room)
-  4. **Desktop Preview Mode** (Mac / PC browser 3D mock living room, plus `?tabletUi=1`, `?iosPreview=1`, `?testground=1`, `?pwaPreview=...`)
+  2. **Android Tablets & Phones** (Chrome WebXR + ARCore Screen-Space Handheld AR + **🖼️ Photo Playroom** hands-free tabletop mode with kid-friendly `dom-overlay` Touch HUD)
+  3. **iPhone & iPad** (Safari / Home Screen PWA — 3DoF Rear-Camera AR + **🖼️ Photo Playroom** hands-free tabletop mode + zero-permission Touch 3D Living Room)
+  4. **Desktop Preview Mode** (Mac / PC browser 3D mock living room, plus `?tabletUi=1`, `?iosPreview=1`, `?photoRoom=1`, `?testground=1`, `?pwaPreview=...`)
 - **Runtime (v1):** WebXR (`immersive-ar`) + **Three.js (`r187`)** + TypeScript + Vite (Local Wi-Fi HTTPS on port `5174`, HTTP desktop mode on `5175`) + Installable PWA (`public/manifest.webmanifest` + `public/sw.js`).
 - **Portability:** Keep `src/core/` (including `src/core/spatial/`) 100% pure TypeScript (zero Three.js / WebXR DOM imports, enforced by Oxlint and backed by `109+` Vitest tests) and `.glb` assets strictly compliant with [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) so a future **Godot 4 OpenXR** port is seamless.
 - **Playable Species (Multi-Species Roster, `src/core/species.ts` + v3 `saveStore.ts` with up to 6 Kid Profiles & Dino Nicknames):**
@@ -39,6 +39,7 @@ Before modifying code, Blender scripts, or architecture:
   - **Core Engine:** Zero-GC 12-strata 2.5D log-odds `StrataOccupancyGrid` with Amanatides-Woo DDA ray carving, Rotating Calipers OBBs (with non-convex L-sectional splitting), 2-pass EDT navigation costmap, **tabletop-only depth-mask occlusion slabs** for `HideoutSpot` Under-Table Peek-a-Boo, plus deterministic **Local Spatial Test Ground** (`?testground=1`, `tests/spatialBenchmark.test.ts`).
   - **Quest 3 (Tier 1):** `plane-detection` + `mesh-detection` (analytical 2D barycentric mesh rasterization + `'global mesh'` flat-triangle extraction) + optional `gpu-optimized` soft occlusion + stereo `RoomScanPanel3D` + hit-test browser-save fallback.
   - **Android Tablet / Phone AR (Tier 2 Handheld):** 2-step Guided Room Scan (**Lock Floor → 12 Hz 3×3 hit-test + 10 Hz `cpu-optimized` depth + unlabeled planes**) with browser persistence (`roomScanStore.ts`), live Ghost Room alignment, and Chrome 147–148 `XRProjectionLayer` guard.
+  - **Photo Playroom (`photo_playroom`, Tablets / Phones / Desktop):** 100% client-side CV room-photo scanner (`src/core/photoRoomScanner.ts`, `photoRoomStore.ts`, `photoPlayroomSession.ts`, `photoPlayroomModal.ts`) with high-res live camera snapshot viewfinder (`ImageCapture.takePhoto()` up to `2048px`), native Photos/Albums gallery picker, up to 3 auto-saved named rooms, Entry Screen & 3D Living Room photo backgrounds (with 1-tap toggle), and automatic floor horizon/couch/table/shelf/lighting extraction so kids with small hands can lay the tablet flat on a table and play with both hands.
   - **Desktop Preview (Tier 3):** 4 m × 4 m mock living room with couch, open-underside coffee table, wooden wall shelf, and sunlit window frame.
 - **Input & UX:**
   - **Quest 3:** Zero cluttered 2D HUDs — **Cozy Floor Nest** (5 Amber Heart Stones + 5 Daily Golden Stamp Medallions) + **Palm-Up 8-Slot Species-Aware 3D Quick Ring + Center Soap Bubble Hub**, pinch-hold & fingertip-touch Carry Mode (`280 ms` occlusion grace), 3D mouth-height hand-feeding, floor-ball grab, bare-hand clap recall / Playdate gather, upward thermal swipe, dual-palm falconry perching/shuttling/boomerang, vertical shield-palm Play-Spar, and stereo 3D peripheral off-screen bubbles.

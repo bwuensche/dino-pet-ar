@@ -58,6 +58,16 @@ import {
   saveSavedRoomScan,
   type SavedRoomScan,
 } from './core/roomScanStore.ts';
+import {
+  deleteSavedPhotoRoom,
+  getActivePhotoRoom,
+  loadPhotoRoomLibrary,
+  setActivePhotoRoomId,
+  upsertPhotoRoom,
+  type SavedPhotoRoom,
+  type SavedPhotoRoomLibrary,
+} from './core/photoRoomStore.ts';
+import { worldToPhotoUv, type PhotoRoomCalibration } from './core/photoRoomScanner.ts';
 import type { CameraBasis, ViewportSafeInsets } from './core/offscreenIndicator.ts';
 import {
   computeFlickLaunchVelocity,
@@ -68,6 +78,7 @@ import {
 import { applyTouchOrbitDelta } from './core/cameraArMath.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
 import { CameraArSession } from './xr/cameraArSession.ts';
+import { captureAndScanVideoFrame, PhotoPlayroomSession } from './xr/photoPlayroomSession.ts';
 import { RoomWorld } from './xr/roomWorld.ts';
 import { XrInputAdapter, type HandSide } from './xr/inputAdapter.ts';
 import { DinoActor } from './render/dinoActor.ts';
@@ -83,6 +94,7 @@ import { QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
 import { RoomScanPanel3D } from './ui/roomScanPanel3D.ts';
 import { EntryOverlay, type DesktopTool } from './ui/entryOverlay.ts';
 import { TabletArHud } from './ui/tabletArHud.ts';
+import { PhotoPlayroomModal } from './ui/photoPlayroomModal.ts';
 import { StampCardModal } from './ui/stampCardModal.ts';
 import { OffscreenBubbleHud, type OffscreenDinoTarget } from './ui/offscreenBubbleHud.ts';
 import { PwaInstallController } from './ui/pwaController.ts';
@@ -179,6 +191,8 @@ async function bootstrap(): Promise<void> {
   const storage = typeof window !== 'undefined' ? window.localStorage : null;
   const profilesState = loadPlayerProfiles(storage);
   let savedRoomScan: SavedRoomScan | null = loadSavedRoomScan(storage);
+  let photoRoomLibrary: SavedPhotoRoomLibrary = loadPhotoRoomLibrary(storage);
+  let savedPhotoRoom: SavedPhotoRoom | null = getActivePhotoRoom(photoRoomLibrary);
   let roster = getActivePlayerProfile(profilesState).roster;
   if (qaBondLevelOverride !== null) {
     // Non-destructive QA preview override (?bondLevel=6|7|8): never overwrites localStorage!
@@ -415,10 +429,14 @@ async function bootstrap(): Promise<void> {
 
   // ---- Mode & Interaction State ----
   const cameraAr = new CameraArSession(container);
+  const photoPlayroom = new PhotoPlayroomSession(container);
   let isArActive = false;
   let isHandheldAr = false;
   let isCameraArActive = false;
+  let isPhotoPlayroomActive = false;
   let isTouchLivingRoom = false;
+  let usePhotoBackdropIn3DRoom = true;
+  let desktopPhotoBackdropActive = false;
   let tabletOverlayActive = false;
   let tabletLockingFloorForScan = false;
   let tabletScanningRoom = false;
@@ -437,6 +455,7 @@ async function bootstrap(): Promise<void> {
   const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const tabletUiPreviewParam = urlParams?.get('tabletUi') === '1';
   const iosPreviewParam = urlParams?.get('iosPreview') === '1';
+  const photoRoomParam = urlParams?.get('photoRoom') === '1';
   let desktopInteractive = false;
   let menuShowcaseActive = true;
   let lastMenuPortraitMode = false;
@@ -1105,8 +1124,10 @@ async function bootstrap(): Promise<void> {
       const ctx = outCanvas.getContext('2d');
       if (!ctx) return;
 
-      // Composite live rear camera video underneath when in iPhone/iPad Camera AR mode!
+      // Composite live rear camera video OR Photo Playroom backdrop underneath the WebGL canvas!
       const camVideo = isCameraArActive ? cameraAr.getVideoElement() : null;
+      const roomImg =
+        isPhotoPlayroomActive || desktopPhotoBackdropActive ? photoPlayroom.getImageElement() : null;
       if (camVideo && camVideo.videoWidth > 0 && camVideo.videoHeight > 0) {
         const vw = camVideo.videoWidth;
         const vh = camVideo.videoHeight;
@@ -1114,6 +1135,13 @@ async function bootstrap(): Promise<void> {
         const dw = vw * scale;
         const dh = vh * scale;
         ctx.drawImage(camVideo, (outW - dw) * 0.5, (outH - dh) * 0.5, dw, dh);
+      } else if (roomImg && roomImg.naturalWidth > 0 && roomImg.naturalHeight > 0) {
+        const iw = roomImg.naturalWidth;
+        const ih = roomImg.naturalHeight;
+        const scale = Math.max(outW / iw, outH / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        ctx.drawImage(roomImg, (outW - dw) * 0.5, (outH - dh) * 0.5, dw, dh);
       }
       ctx.drawImage(glCanvas, 0, 0, outW, outH);
 
@@ -1678,6 +1706,10 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     const session = await requestArSession(tabletHud.overlayRoot);
     activeXrSession = session;
+    photoPlayroom.stop();
+    isPhotoPlayroomActive = false;
+    desktopPhotoBackdropActive = false;
+    restoreDefaultLighting();
     exitMenuShowcase(false);
     isArActive = true;
     isHandheldAr = isHandheldArSession(session);
@@ -1797,11 +1829,304 @@ async function bootstrap(): Promise<void> {
       menuShowcaseActive = true;
       void syncActiveCompanions();
       frameMenuShowcaseCamera();
+      syncMenuShowcaseBackdrop();
       syncPlaydateUi();
       overlay.syncRoster(roster);
       overlay.showMenu();
     });
   };
+
+  const applyPhotoRoomLighting = (cal: PhotoRoomCalibration): void => {
+    hemiLight.color.setHex(cal.lighting.hemiSkyHex);
+    hemiLight.groundColor.setHex(cal.lighting.hemiGroundHex);
+    keyLight.color.setHex(cal.lighting.keyHex);
+    renderer.toneMappingExposure = cal.lighting.exposure;
+  };
+
+  const restoreDefaultLighting = (): void => {
+    hemiLight.color.setHex(0xfffaf0);
+    hemiLight.groundColor.setHex(0x7b8f8c);
+    keyLight.color.setHex(0xfff4df);
+    renderer.toneMappingExposure = 1.08;
+  };
+
+  /**
+   * Shows the user's saved room photo behind the 3D Entry Showcase dino so kids immediately
+   * see their dinosaur inside their own living room (or gracefully falls back to the 3D mock room).
+   */
+  const syncMenuShowcaseBackdrop = (): void => {
+    if (!menuShowcaseActive) return;
+    if (savedPhotoRoom) {
+      photoPlayroom.showShowcaseBackdrop(savedPhotoRoom.imageDataUrl);
+      scene.background = null;
+      roomWorld.mockRoomGroup.visible = false;
+      applyPhotoRoomLighting(savedPhotoRoom.calibration);
+    } else {
+      photoPlayroom.stop();
+      restoreDefaultLighting();
+      scene.background = desktopBg;
+      roomWorld.mockRoomGroup.visible = true;
+    }
+  };
+
+  /**
+   * Switches Desktop 3D Living Room between the saved room photo background (perspective-locked
+   * to the scanned floor & furniture) and the orbitable 3D Mock Living Room.
+   */
+  const applyDesktopRoomBackdrop = (enablePhoto: boolean): boolean => {
+    if (enablePhoto && savedPhotoRoom) {
+      desktopPhotoBackdropActive = true;
+      usePhotoBackdropIn3DRoom = true;
+      scene.background = null;
+      controls.enabled = false;
+      photoPlayroom.start(savedPhotoRoom.imageDataUrl, savedPhotoRoom.calibration);
+      applyPhotoRoomLighting(savedPhotoRoom.calibration);
+      const built = roomWorld.configurePhotoPlayroom(savedPhotoRoom.calibration);
+      photoPlayroom.updateCamera(camera, window.innerWidth, window.innerHeight);
+
+      nestPos.x = built.nestPos.x;
+      nestPos.y = built.nestPos.y;
+      nestPos.z = built.nestPos.z;
+      eggNest.root.visible = true;
+      eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+      for (let i = 0; i < activeSlots.length; i++) {
+        const s = activeSlots[i];
+        s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
+        if (activeSlots.length > 1) {
+          const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
+          s.brain.x = nestPos.x + Math.cos(ang) * 0.4;
+          s.brain.z = nestPos.z + Math.sin(ang) * 0.4;
+        } else {
+          s.brain.x = nestPos.x;
+          s.brain.z = nestPos.z;
+        }
+        s.brain.y = nestPos.y;
+      }
+      overlay.setPhotoBackdropState(true, true);
+      return true;
+    }
+
+    desktopPhotoBackdropActive = false;
+    photoPlayroom.stop();
+    restoreDefaultLighting();
+    scene.background = desktopBg;
+    roomWorld.configureDesktopPlayArea();
+    nestPos.x = 0;
+    nestPos.y = 0;
+    nestPos.z = 0;
+    eggNest.setPosition(0, 0, 0);
+    for (let i = 0; i < activeSlots.length; i++) {
+      const s = activeSlots[i];
+      s.brain.setNestPosition(0, 0, 0);
+      if (activeSlots.length > 1) {
+        const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
+        s.brain.x = Math.cos(ang) * 0.42;
+        s.brain.z = Math.sin(ang) * 0.42;
+      } else {
+        s.brain.x = 0;
+        s.brain.z = 0;
+      }
+      s.brain.y = 0;
+    }
+    camera.fov = 52;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.position.set(0.0, 0.92, 1.56);
+    camera.updateProjectionMatrix();
+    controls.target.set(0, 0.24, 0);
+    controls.enabled = true;
+    controls.update();
+    overlay.setPhotoBackdropState(Boolean(savedPhotoRoom), false);
+    return false;
+  };
+
+  const stopPhotoPlayroomSession = (): void => {
+    photoPlayroom.stop();
+    isPhotoPlayroomActive = false;
+    desktopPhotoBackdropActive = false;
+    isTouchLivingRoom = false;
+    desktopInteractive = false;
+    tabletOverlayActive = false;
+    tabletPlacingNest = false;
+    tabletScreenPerchOffered = false;
+    roomWorld.setManualReticlePosition(0, 0, 0, false);
+    roomWorld.setDebugWireframe(false);
+    overlay.setRoomDebugLabel(false);
+    tabletHud.setRoomScanActive(false);
+    arRightPerchRing.visible = false;
+    arLeftPerchRing.visible = false;
+    toys.setFireflyActive(false);
+    tabletHud.show(false);
+    restoreDefaultLighting();
+    scene.background = desktopBg;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    camera.fov = 52;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    roomWorld.configureDesktopPlayArea();
+    nestPos.x = 0;
+    nestPos.y = 0;
+    nestPos.z = 0;
+    eggNest.setPosition(0, 0, 0);
+    for (let i = 0; i < activeSlots.length; i++) {
+      activeSlots[i].brain.setNestPosition(0, 0, 0);
+    }
+    controls.enabled = true;
+    menuShowcaseActive = true;
+    void syncActiveCompanions();
+    frameMenuShowcaseCamera();
+    syncMenuShowcaseBackdrop();
+    syncPlaydateUi();
+    overlay.syncRoster(roster);
+    overlay.showMenu();
+  };
+
+  const syncPhotoRoomLibraryState = (nextLib: SavedPhotoRoomLibrary): void => {
+    photoRoomLibrary = nextLib;
+    savedPhotoRoom = getActivePhotoRoom(nextLib);
+    overlay.syncSavedPhotoRoom(savedPhotoRoom, nextLib.rooms.length);
+  };
+
+  const startPhotoPlayroomSession = (
+    imageDataUrl: string,
+    calibration: PhotoRoomCalibration,
+    options?: { roomId?: string | null; name?: string },
+  ): void => {
+    audio.unlock();
+    if (isCameraArActive) {
+      cameraAr.stop();
+      isCameraArActive = false;
+    }
+
+    const persisted = upsertPhotoRoom(storage, imageDataUrl, calibration, {
+      roomId: options?.roomId ?? (savedPhotoRoom?.imageDataUrl === imageDataUrl ? savedPhotoRoom.id : null),
+      name: options?.name,
+    });
+    if (persisted) {
+      syncPhotoRoomLibraryState(persisted.library);
+    }
+
+    exitMenuShowcase(false);
+    isPhotoPlayroomActive = true;
+    desktopPhotoBackdropActive = false;
+    usePhotoBackdropIn3DRoom = true;
+    isTouchLivingRoom = false;
+    isArActive = false;
+    isHandheldAr = false;
+    desktopInteractive = false;
+    tabletOverlayActive = true;
+    tabletLockingFloorForScan = false;
+    tabletScanningRoom = false;
+    tabletPlacingNest = false;
+    tabletScreenPerchOffered = false;
+    arNestPlaced = true;
+    heldItem = null;
+    toys.setFireflyActive(false);
+    scene.background = null; // Transparent canvas over crisp scanned room photo!
+    controls.enabled = false;
+
+    photoPlayroom.start(imageDataUrl, calibration);
+    applyPhotoRoomLighting(calibration);
+    const built = roomWorld.configurePhotoPlayroom(calibration);
+    photoPlayroom.updateCamera(camera, window.innerWidth, window.innerHeight);
+
+    nestPos.x = built.nestPos.x;
+    nestPos.y = built.nestPos.y;
+    nestPos.z = built.nestPos.z;
+    eggNest.root.visible = true;
+    eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
+    eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+
+    for (let i = 0; i < activeSlots.length; i++) {
+      const s = activeSlots[i];
+      s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
+      if (activeSlots.length > 1) {
+        const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
+        s.brain.x = nestPos.x + Math.cos(ang) * 0.4;
+        s.brain.z = nestPos.z + Math.sin(ang) * 0.4;
+      } else {
+        s.brain.x = nestPos.x;
+        s.brain.z = nestPos.z;
+      }
+      s.brain.y = nestPos.y;
+    }
+
+    overlay.enterArMode();
+    tabletHud.setModeConfig({
+      showMoveNest: true,
+      showRoomScan: true,
+      showEditPhotoRoom: true,
+      showTogglePhotoBg: true,
+      photoBgActive: true,
+      showSavePhoto: true,
+    });
+    tabletHud.setActiveSpecies(roster.activeSpeciesId);
+    tabletHud.setActiveTool('hand');
+    tabletHud.setMuted(audio.isMuted());
+    tabletHud.setScreenPerchActive(false);
+    tabletHud.setRoomScanActive(false);
+    tabletHud.setHasSavedRoom(false);
+    tabletHud.syncProfileUnlocks(brain.profile);
+    tabletHud.setRoomScanPhase(false);
+    tabletHud.setPlacementMode(false, false, 'place');
+    tabletHud.show(true);
+
+    scratchPos.set(nestPos.x, nestPos.y + 0.16, nestPos.z);
+    particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
+    audio.playChirp(0.95);
+    tabletHud.showCelebrationToast('🖼️ Photo Playroom Ready! Lay tablet flat & play with both hands!', 3000);
+    updateTabletHint();
+  };
+
+  const photoPlayroomModal = new PhotoPlayroomModal(container, {
+    onPersistPhotoRoom: (imageDataUrl, calibration, options) => {
+      const persisted = upsertPhotoRoom(storage, imageDataUrl, calibration, options);
+      if (persisted) {
+        syncPhotoRoomLibraryState(persisted.library);
+        if (menuShowcaseActive) {
+          syncMenuShowcaseBackdrop();
+        }
+      }
+      return persisted;
+    },
+    onSelectSavedPhotoRoom: (roomId) => {
+      const nextLib = setActivePhotoRoomId(storage, roomId);
+      syncPhotoRoomLibraryState(nextLib);
+      if (menuShowcaseActive) {
+        syncMenuShowcaseBackdrop();
+      }
+      return nextLib;
+    },
+    onDeleteSavedPhotoRoom: (roomId) => {
+      const nextLib = deleteSavedPhotoRoom(storage, roomId);
+      syncPhotoRoomLibraryState(nextLib);
+      if (!savedPhotoRoom) {
+        if (isPhotoPlayroomActive) {
+          stopPhotoPlayroomSession();
+        } else if (desktopPhotoBackdropActive) {
+          applyDesktopRoomBackdrop(false);
+        } else if (menuShowcaseActive) {
+          syncMenuShowcaseBackdrop();
+        }
+      } else if (menuShowcaseActive) {
+        syncMenuShowcaseBackdrop();
+      }
+      return nextLib;
+    },
+    onStartPhotoPlayroom: (imageDataUrl, calibration, options) => {
+      if (desktopInteractive && !tabletOverlayActive) {
+        const persisted = upsertPhotoRoom(storage, imageDataUrl, calibration, options);
+        if (persisted) {
+          syncPhotoRoomLibraryState(persisted.library);
+        }
+        applyDesktopRoomBackdrop(true);
+        showBondToast('🖼️ Room Photo saved & active in background!', 2600);
+        updateHintForState();
+        return;
+      }
+      startPhotoPlayroomSession(imageDataUrl, calibration, options);
+    },
+  });
 
   const stopCameraArSession = (): void => {
     cameraAr.stop();
@@ -1828,6 +2153,7 @@ async function bootstrap(): Promise<void> {
     menuShowcaseActive = true;
     void syncActiveCompanions();
     frameMenuShowcaseCamera();
+    syncMenuShowcaseBackdrop();
     syncPlaydateUi();
     overlay.syncRoster(roster);
     overlay.showMenu();
@@ -1835,6 +2161,10 @@ async function bootstrap(): Promise<void> {
 
   const startCameraArSession = async (): Promise<void> => {
     audio.unlock();
+    photoPlayroom.stop();
+    isPhotoPlayroomActive = false;
+    desktopPhotoBackdropActive = false;
+    restoreDefaultLighting();
     await cameraAr.start();
     exitMenuShowcase(false);
     isCameraArActive = true;
@@ -1873,7 +2203,12 @@ async function bootstrap(): Promise<void> {
     }
 
     overlay.enterArMode();
-    tabletHud.setModeConfig({ showMoveNest: true, showRoomScan: false });
+    tabletHud.setModeConfig({
+      showMoveNest: true,
+      showRoomScan: false,
+      showSnapPlayroom: true,
+      showSavePhoto: true,
+    });
     tabletHud.setActiveSpecies(roster.activeSpeciesId);
     tabletHud.setActiveTool('hand');
     tabletHud.setMuted(audio.isMuted());
@@ -1886,10 +2221,18 @@ async function bootstrap(): Promise<void> {
 
   const enterTouchLivingRoom = (previewRoomScan = false): void => {
     audio.unlock();
+    if (!previewRoomScan && savedPhotoRoom && usePhotoBackdropIn3DRoom) {
+      startPhotoPlayroomSession(savedPhotoRoom.imageDataUrl, savedPhotoRoom.calibration);
+      return;
+    }
     if (isCameraArActive) {
       cameraAr.stop();
       isCameraArActive = false;
     }
+    photoPlayroom.stop();
+    isPhotoPlayroomActive = false;
+    desktopPhotoBackdropActive = false;
+    restoreDefaultLighting();
     exitMenuShowcase(true);
     desktopInteractive = true;
     isTouchLivingRoom = true;
@@ -1917,7 +2260,14 @@ async function bootstrap(): Promise<void> {
     controls.update();
 
     overlay.enterArMode();
-    tabletHud.setModeConfig({ showMoveNest: previewRoomScan, showRoomScan: true });
+    tabletHud.setModeConfig({
+      showMoveNest: previewRoomScan,
+      showRoomScan: true,
+      showEditPhotoRoom: Boolean(savedPhotoRoom),
+      showTogglePhotoBg: Boolean(savedPhotoRoom),
+      photoBgActive: false,
+      showSavePhoto: true,
+    });
     tabletHud.setActiveSpecies(roster.activeSpeciesId);
     tabletHud.setActiveTool('hand');
     tabletHud.setMuted(audio.isMuted());
@@ -2000,6 +2350,10 @@ async function bootstrap(): Promise<void> {
     onEnterCameraAr: async () => {
       await startCameraArSession();
     },
+    onOpenPhotoPlayroom: () => {
+      audio.unlock();
+      photoPlayroomModal.open(photoRoomLibrary);
+    },
     onEnterTouchRoom: () => {
       enterTouchLivingRoom();
     },
@@ -2012,11 +2366,9 @@ async function bootstrap(): Promise<void> {
       exitMenuShowcase(true);
       desktopInteractive = true;
       isTouchLivingRoom = false;
-      scene.background = desktopBg;
-      roomWorld.configureDesktopPlayArea();
-      controls.enabled = true;
       tabletHud.show(false);
       overlay.enterDesktopMode();
+      applyDesktopRoomBackdrop(Boolean(savedPhotoRoom && usePhotoBackdropIn3DRoom));
       updateHintForState();
     },
     onResetEgg: (speciesId) => {
@@ -2057,6 +2409,18 @@ async function bootstrap(): Promise<void> {
       const next = !roomWorld.isDebugWireframeEnabled();
       roomWorld.setDebugWireframe(next);
       return next;
+    },
+    onTogglePhotoBackdrop: () => {
+      audio.unlock();
+      if (!savedPhotoRoom) {
+        photoPlayroomModal.open(photoRoomLibrary);
+        return false;
+      }
+      const next = !desktopPhotoBackdropActive;
+      usePhotoBackdropIn3DRoom = next;
+      const active = applyDesktopRoomBackdrop(next);
+      updateHintForState();
+      return active;
     },
     onToggleNap: () => {
       audio.unlock();
@@ -2144,11 +2508,22 @@ async function bootstrap(): Promise<void> {
     onShowMenu: () => {
       stampCard.close();
       desktopInteractive = false;
+      desktopPhotoBackdropActive = false;
       tabletOverlayActive = false;
       tabletHud.show(false);
+      camera.fov = 52;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      controls.enabled = true;
+      roomWorld.configureDesktopPlayArea();
+      nestPos.x = 0;
+      nestPos.y = 0;
+      nestPos.z = 0;
+      eggNest.setPosition(0, 0, 0);
       menuShowcaseActive = true;
       void syncActiveCompanions();
       frameMenuShowcaseCamera();
+      syncMenuShowcaseBackdrop();
       syncPlaydateUi();
       overlay.syncRoster(roster);
       overlay.showMenu();
@@ -2258,11 +2633,13 @@ async function bootstrap(): Promise<void> {
     }
     if (tabletPlacingNest) {
       tabletHud.setHint(
-        isCameraArActive
-          ? '🎯 Aim your camera at the floor & tap to place your nest!'
-          : savedRoomScan && !savedRoomAppliedInSession
-            ? '💾 Line up the glowing room outline with your furniture & tap!'
-            : '🎯 Point at the floor and tap to place your nest!',
+        isPhotoPlayroomActive
+          ? '📍 Tap any floor spot in your room photo to move your Cozy Nest!'
+          : isCameraArActive
+            ? '🎯 Aim your camera at the floor & tap to place your nest!'
+            : savedRoomScan && !savedRoomAppliedInSession
+              ? '💾 Line up the glowing room outline with your furniture & tap!'
+              : '🎯 Point at the floor and tap to place your nest!',
       );
       return;
     }
@@ -2313,6 +2690,8 @@ async function bootstrap(): Promise<void> {
       tabletHud.setHint('🙈 Shhh… hiding under the table! Wait for it…');
     } else if (snap.state === 'UNDER_PEEK') {
       tabletHud.setHint('👀 Peek-a-boo! Lurking under the table — tap to make it pounce!');
+    } else if (isPhotoPlayroomActive) {
+      tabletHud.setHint('🖐️ Lay flat & play! Pet dino or tap floor!');
     } else if (isTouchLivingRoom) {
       tabletHud.setHint('🤚 Rub dino to pet • Tap floor to call • Drag room to look around!');
     } else {
@@ -2423,6 +2802,8 @@ async function bootstrap(): Promise<void> {
       nestPos.x = scratchReticle.x;
       nestPos.y = scratchReticle.y;
       nestPos.z = scratchReticle.z;
+    } else if (isPhotoPlayroomActive) {
+      tabletHud.setHint('🖐️ Lay flat & play! Pet dino or tap floor!');
     } else if (isTouchLivingRoom) {
       nestPos.x = 0;
       nestPos.y = 0;
@@ -2733,6 +3114,11 @@ async function bootstrap(): Promise<void> {
       }
       audio.unlock();
       tabletPlacingNest = !tabletPlacingNest;
+      if (isPhotoPlayroomActive) {
+        tabletHud.setPlacementMode(tabletPlacingNest, true, 'place_photo_nest');
+        updateTabletHint();
+        return;
+      }
       if (isCameraArActive) {
         if (tabletPlacingNest) cameraAr.recenterYaw();
         else roomWorld.setManualReticlePosition(0, 0, 0, false);
@@ -2741,6 +3127,12 @@ async function bootstrap(): Promise<void> {
       updateTabletHint();
     },
     onConfirmPlaceNest: () => {
+      if (isPhotoPlayroomActive) {
+        tabletPlacingNest = false;
+        tabletHud.setPlacementMode(false, false, 'place');
+        updateTabletHint();
+        return;
+      }
       confirmTabletNestPlacement();
     },
     onFinishRoomScan: () => {
@@ -2773,6 +3165,49 @@ async function bootstrap(): Promise<void> {
       tabletHud.showCelebrationToast('🗑️ Saved room cleared!', 2200);
       updateTabletHint();
     },
+    onEditPhotoRoom: () => {
+      audio.unlock();
+      photoPlayroomModal.open(photoRoomLibrary);
+    },
+    onTogglePhotoBackdrop: () => {
+      audio.unlock();
+      if (isPhotoPlayroomActive) {
+        usePhotoBackdropIn3DRoom = false;
+        enterTouchLivingRoom(false);
+        return false;
+      }
+      if (savedPhotoRoom) {
+        usePhotoBackdropIn3DRoom = true;
+        startPhotoPlayroomSession(savedPhotoRoom.imageDataUrl, savedPhotoRoom.calibration, {
+          roomId: savedPhotoRoom.id,
+          name: savedPhotoRoom.name,
+        });
+        return true;
+      }
+      photoPlayroomModal.open(photoRoomLibrary);
+      return false;
+    },
+    onSnapCameraPlayroom: () => {
+      audio.unlock();
+      const camVideo = cameraAr.getVideoElement();
+      if (!camVideo) {
+        photoPlayroomModal.open(photoRoomLibrary, true);
+        return;
+      }
+      try {
+        const snap = captureAndScanVideoFrame(camVideo);
+        startPhotoPlayroomSession(snap.imageDataUrl, snap.calibration);
+        tabletHud.showCelebrationToast(
+          '📸 Room Snapshot scanned & saved! Lay tablet flat & play anytime!',
+          3400,
+        );
+      } catch {
+        photoPlayroomModal.open(photoRoomLibrary, true);
+      }
+    },
+    onCapturePhoto: () => {
+      captureGroupPhoto();
+    },
     onResetEgg: () => {
       audio.unlock();
       resetEgg();
@@ -2786,6 +3221,8 @@ async function bootstrap(): Promise<void> {
       stampCard.close();
       if (activeXrSession) {
         void activeXrSession.end();
+      } else if (isPhotoPlayroomActive) {
+        stopPhotoPlayroomSession();
       } else if (isCameraArActive) {
         stopCameraArSession();
       } else {
@@ -2805,6 +3242,7 @@ async function bootstrap(): Promise<void> {
         menuShowcaseActive = true;
         void syncActiveCompanions();
         frameMenuShowcaseCamera();
+        syncMenuShowcaseBackdrop();
         syncPlaydateUi();
         overlay.syncRoster(roster);
         overlay.showMenu();
@@ -2885,8 +3323,13 @@ async function bootstrap(): Promise<void> {
   overlay.setCapabilities(capabilities);
   overlay.setScanRoomPreviewEnabled(tabletUiPreviewParam);
   overlay.syncSavedRoom(savedRoomScan);
+  overlay.syncSavedPhotoRoom(savedPhotoRoom, photoRoomLibrary.rooms.length);
   frameMenuShowcaseCamera();
+  syncMenuShowcaseBackdrop();
   syncPlaydateUi();
+  if (photoRoomParam) {
+    photoPlayroomModal.open(photoRoomLibrary);
+  }
 
   const toggleXylophoneAction = (customPos?: THREE.Vector3): void => {
     audio.unlock();
@@ -3228,7 +3671,7 @@ async function bootstrap(): Promise<void> {
     pointerIsDown = false;
     desktopPettingActive = false;
     desktopBubbleDragging = false;
-    controls.enabled = true;
+    controls.enabled = !desktopPhotoBackdropActive;
 
     if (wasBubbleDrag) return;
     const dragDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
@@ -3783,10 +4226,60 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // 0b. Nest Placement Mode: tapping anywhere places the nest right on the floor reticle!
+    // 0b. Nest Placement Mode: tapping anywhere places the nest right on the floor reticle (or tapped floor spot in Photo Playroom)!
     if (tabletPlacingNest) {
       if (dist <= 28) {
-        confirmTabletNestPlacement();
+        if (isPhotoPlayroomActive) {
+          setRayFromTabletScreen(e.clientX, e.clientY);
+          const hits = raycaster.intersectObject(roomWorld.floorHitPlane, false);
+          if (hits.length > 0) {
+            const pt = hits[0].point;
+            const a = roomWorld.playArea;
+            const nx = Math.max(
+              a.centerX - a.halfWidth + a.margin,
+              Math.min(a.centerX + a.halfWidth - a.margin, pt.x),
+            );
+            const nz = Math.max(
+              a.centerZ - a.halfDepth + a.margin,
+              Math.min(a.centerZ + a.halfDepth - a.margin, pt.z),
+            );
+            nestPos.x = nx;
+            nestPos.y = a.floorY;
+            nestPos.z = nz;
+            roomWorld.setNestAnchorXZ(nx, nz);
+            eggNest.setPosition(nx, a.floorY, nz);
+            for (let i = 0; i < activeSlots.length; i++) {
+              activeSlots[i].brain.setNestPosition(nx, a.floorY, nz);
+            }
+            const curCal = photoPlayroom.getCalibration();
+            const curImg = photoPlayroom.getImageDataUrl();
+            if (curCal && curImg) {
+              const uv = worldToPhotoUv(curCal, nx, a.floorY, nz);
+              if (uv.inFront) {
+                const updatedCal: PhotoRoomCalibration = { ...curCal, nestU: uv.u, nestV: uv.v };
+                photoPlayroom.updateCalibration(updatedCal);
+                const persisted = upsertPhotoRoom(storage, curImg, updatedCal, {
+                  roomId: savedPhotoRoom?.id ?? null,
+                  name: savedPhotoRoom?.name,
+                });
+                if (persisted) {
+                  syncPhotoRoomLibraryState(persisted.library);
+                }
+              }
+            }
+            particles.burstSparkles(
+              scratchPos.set(nx, a.floorY + 0.1, nz),
+              [0x62d9cb, 0xffe37d, 0xffffff],
+              14,
+            );
+            audio.playChirp(0.9);
+          }
+          tabletPlacingNest = false;
+          tabletHud.setPlacementMode(false, false, 'place');
+          updateTabletHint();
+        } else {
+          confirmTabletNestPlacement();
+        }
       }
       return;
     }
@@ -5845,6 +6338,31 @@ async function bootstrap(): Promise<void> {
       desktopRightHand.group.visible = false;
       desktopLeftHand.group.visible = false;
       quickRing.setTargetPose(false);
+    } else if (isPhotoPlayroomActive) {
+      photoPlayroom.updateCamera(camera, window.innerWidth, window.innerHeight);
+      camera.getWorldPosition(playerHeadWorld);
+
+      const canPerchPhoto = getSpeciesConfig(brain.profile.speciesId).canPerchOnHand;
+      if (canPerchPhoto && tabletScreenPerchOffered && !tabletPlacingNest && brain.isHatchedAndReady()) {
+        getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+        const perchPose = computeScreenPerchPose(scratchCamPos, scratchCamFwd, scratchCamUp, nestPos.y);
+        tabletPerchStim.x = perchPose.x;
+        tabletPerchStim.y = perchPose.y;
+        tabletPerchStim.z = perchPose.z;
+        tabletPerchStim.facingYaw = perchPose.facingYaw;
+        brain.setHandPerchOffers(null, tabletPerchStim);
+        arRightPerchRing.visible = !brain.perchedOnHand;
+        if (arRightPerchRing.visible) {
+          arRightPerchRing.position.set(perchPose.x, perchPose.y + 0.005, perchPose.z);
+        }
+      } else {
+        brain.setHandPerchOffers(null, null);
+        arRightPerchRing.visible = false;
+      }
+      arLeftPerchRing.visible = false;
+      desktopRightHand.group.visible = false;
+      desktopLeftHand.group.visible = false;
+      quickRing.setTargetPose(false);
     } else if (menuShowcaseActive) {
       controls.update();
       camera.getWorldPosition(playerHeadWorld);
@@ -5904,7 +6422,11 @@ async function bootstrap(): Promise<void> {
       renderer.render(scene, camera);
       return;
     } else {
-      controls.update();
+      if (desktopPhotoBackdropActive) {
+        photoPlayroom.updateCamera(camera, window.innerWidth, window.innerHeight);
+      } else {
+        controls.update();
+      }
       camera.getWorldPosition(playerHeadWorld);
       const canPerchDesktop = getSpeciesConfig(brain.profile.speciesId).canPerchOnHand;
       if (tabletOverlayActive && canPerchDesktop && tabletScreenPerchOffered && brain.isHatchedAndReady()) {
