@@ -485,6 +485,7 @@ async function bootstrap(): Promise<void> {
     hoopCombo: 0,
     isUnderTable: false,
     underTableCrouch: 0,
+    overheadCeilingY: null,
     hideoutLabel: null,
     thoughtBubble: null,
     thoughtBubbleIsGolden: false,

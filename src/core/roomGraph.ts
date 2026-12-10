@@ -1217,16 +1217,8 @@ export function rebuildHopSurfaces(area: RoomPlayArea): void {
   rebuildHideoutSpots(area);
 }
 
-const SOLID_BASE_LABELS = new Set(['couch', 'sofa', 'ottoman', 'bench', 'storage', 'cabinet', 'box']);
-const TABLE_HIDEOUT_LABELS = new Set([
-  'table',
-  'desk',
-  'coffee table',
-  'dining table',
-  'side table',
-  'nightstand',
-  'bed',
-]);
+const SOLID_BASE_LABELS = new Set(['couch', 'sofa', 'ottoman', 'bench', 'storage', 'cabinet', 'box', 'bed']);
+const TABLE_HIDEOUT_LABELS = new Set(['table', 'desk', 'coffee table', 'dining table', 'side table']);
 
 /**
  * Extracts covered under-table / under-desk `HideoutSpot`s from room obstacles so dinos can
@@ -1238,57 +1230,114 @@ export function rebuildHideoutSpots(area: RoomPlayArea): void {
   const outOffset = area.margin + 0.16;
 
   for (const obs of area.obstacles) {
+    if (obs.openUnderneath === false) continue;
     const h = obs.height ?? 0;
     if (h < MIN_HIDEOUT_HEIGHT || h > MAX_HIDEOUT_HEIGHT) continue;
     const label = (obs.label ?? '').toLowerCase().trim();
-    if (SOLID_BASE_LABELS.has(label)) continue;
-    // Allow explicit tables/desks/beds OR tall table-height scanned surfaces (>= 0.52m)
-    const isTableLike = TABLE_HIDEOUT_LABELS.has(label) || (h >= 0.52 && h <= MAX_HIDEOUT_HEIGHT);
+    if (SOLID_BASE_LABELS.has(label) && obs.openUnderneath !== true) continue;
+    // Allow explicitly open-underneath obstacles, labeled tables/desks, or table-height (>= 0.52m)
+    // non-solid obstacles (e.g. standing-height / saved room scans where undersides weren't knelt under)
+    const isTableLike =
+      obs.openUnderneath === true ||
+      TABLE_HIDEOUT_LABELS.has(label) ||
+      (obs.openUnderneath === undefined && h >= 0.52 && h <= MAX_HIDEOUT_HEIGHT);
     if (!isTableLike) continue;
 
-    const w = obs.maxX - obs.minX;
-    const d = obs.maxZ - obs.minZ;
+    const w = obs.obb ? obs.obb.hx * 2 : obs.maxX - obs.minX;
+    const d = obs.obb ? obs.obb.hz * 2 : obs.maxZ - obs.minZ;
     if (w < 0.44 || d < 0.44 || w * d < 0.24) continue;
 
-    const midX = (obs.minX + obs.maxX) * 0.5;
-    const midZ = (obs.minZ + obs.maxZ) * 0.5;
-    const peekInsetX = Math.min(0.16, w * 0.24);
-    const peekInsetZ = Math.min(0.16, d * 0.24);
+    const midX = obs.obb ? obs.obb.cx : (obs.minX + obs.maxX) * 0.5;
+    const midZ = obs.obb ? obs.obb.cz : (obs.minZ + obs.maxZ) * 0.5;
 
-    const candidates: HideoutEntry[] = [
-      // +Z front edge
-      {
-        outX: midX,
-        outZ: obs.maxZ + outOffset,
-        peekX: midX,
-        peekZ: obs.maxZ - peekInsetZ,
-        outYaw: 0,
-      },
-      // -Z back edge
-      {
-        outX: midX,
-        outZ: obs.minZ - outOffset,
-        peekX: midX,
-        peekZ: obs.minZ + peekInsetZ,
-        outYaw: Math.PI,
-      },
-      // -X left edge
-      {
-        outX: obs.minX - outOffset,
-        outZ: midZ,
-        peekX: obs.minX + peekInsetX,
-        peekZ: midZ,
-        outYaw: -Math.PI * 0.5,
-      },
-      // +X right edge
-      {
-        outX: obs.maxX + outOffset,
-        outZ: midZ,
-        peekX: obs.maxX - peekInsetX,
-        peekZ: midZ,
-        outYaw: Math.PI * 0.5,
-      },
-    ];
+    const peekInsetX = Math.min(0.2, Math.max(0.14, w * 0.28));
+    const peekInsetZ = Math.min(0.2, Math.max(0.14, d * 0.28));
+
+    let candidates: HideoutEntry[];
+    if (obs.obb) {
+      const obb = obs.obb;
+      const c = Math.cos(obb.yaw);
+      const s = Math.sin(obb.yaw);
+      const toW = (lu: number, lv: number) => ({
+        x: obb.cx + lu * c - lv * s,
+        z: obb.cz + lu * s + lv * c,
+      });
+      const inU = Math.min(peekInsetX, obb.hx * 0.55);
+      const inV = Math.min(peekInsetZ, obb.hz * 0.55);
+      const pPosVOut = toW(0, obb.hz + outOffset);
+      const pPosVPeek = toW(0, obb.hz - inV);
+      const pNegVOut = toW(0, -obb.hz - outOffset);
+      const pNegVPeek = toW(0, -obb.hz + inV);
+      const pPosUOut = toW(obb.hx + outOffset, 0);
+      const pPosUPeek = toW(obb.hx - inU, 0);
+      const pNegUOut = toW(-obb.hx - outOffset, 0);
+      const pNegUPeek = toW(-obb.hx + inU, 0);
+      candidates = [
+        {
+          outX: pPosVOut.x,
+          outZ: pPosVOut.z,
+          peekX: pPosVPeek.x,
+          peekZ: pPosVPeek.z,
+          outYaw: Math.atan2(-s, c),
+        },
+        {
+          outX: pNegVOut.x,
+          outZ: pNegVOut.z,
+          peekX: pNegVPeek.x,
+          peekZ: pNegVPeek.z,
+          outYaw: Math.atan2(s, -c),
+        },
+        {
+          outX: pPosUOut.x,
+          outZ: pPosUOut.z,
+          peekX: pPosUPeek.x,
+          peekZ: pPosUPeek.z,
+          outYaw: Math.atan2(c, s),
+        },
+        {
+          outX: pNegUOut.x,
+          outZ: pNegUOut.z,
+          peekX: pNegUPeek.x,
+          peekZ: pNegUPeek.z,
+          outYaw: Math.atan2(-c, -s),
+        },
+      ];
+    } else {
+      candidates = [
+        // +Z front edge
+        {
+          outX: midX,
+          outZ: obs.maxZ + outOffset,
+          peekX: midX,
+          peekZ: obs.maxZ - peekInsetZ,
+          outYaw: 0,
+        },
+        // -Z back edge
+        {
+          outX: midX,
+          outZ: obs.minZ - outOffset,
+          peekX: midX,
+          peekZ: obs.minZ + peekInsetZ,
+          outYaw: Math.PI,
+        },
+        // -X left edge
+        {
+          outX: obs.minX - outOffset,
+          outZ: midZ,
+          peekX: obs.minX + peekInsetX,
+          peekZ: midZ,
+          outYaw: -Math.PI * 0.5,
+        },
+        // +X right edge
+        {
+          outX: obs.maxX + outOffset,
+          outZ: midZ,
+          peekX: obs.maxX - peekInsetX,
+          peekZ: midZ,
+          outYaw: Math.PI * 0.5,
+        },
+      ];
+    }
 
     const entryPoints = candidates.filter(
       (c) => isPointWalkable(area, c.outX, c.outZ) && isPointReachable(area, c.outX, c.outZ),
@@ -1306,10 +1355,73 @@ export function rebuildHideoutSpots(area: RoomPlayArea): void {
       hideX: midX,
       hideZ: midZ,
       entryPoints,
+      obb: obs.obb,
     });
   }
 
   area.hideouts = hideouts;
+}
+
+/**
+ * Returns the lowest overhead furniture underside clearance Y (world meters) directly above `(x, z)`
+ * across all verified `HideoutSpot`s and `openUnderneath` furniture obstacles, or `null` in open space.
+ */
+export function getOverheadClearanceY(area: RoomPlayArea, x: number, z: number, padM = 0.04): number | null {
+  let lowest: number | null = null;
+
+  if (area.hideouts) {
+    for (let i = 0; i < area.hideouts.length; i++) {
+      const h = area.hideouts[i];
+      const inside = h.obb
+        ? isPointInOBB(h.obb, x, z, padM)
+        : x >= h.minX - padM && x <= h.maxX + padM && z >= h.minZ - padM && z <= h.maxZ + padM;
+      if (inside && (lowest === null || h.ceilingY < lowest)) {
+        lowest = h.ceilingY;
+      }
+    }
+  }
+
+  for (let i = 0; i < area.obstacles.length; i++) {
+    const obs = area.obstacles[i];
+    if (!obs.openUnderneath) continue;
+    const inside = obs.obb
+      ? isPointInOBB(obs.obb, x, z, padM)
+      : x >= obs.minX - padM && x <= obs.maxX + padM && z >= obs.minZ - padM && z <= obs.maxZ + padM;
+    if (!inside) continue;
+    const ceilY = area.floorY + Math.max(0.28, (obs.height ?? 0.45) - 0.05);
+    if (lowest === null || ceilY < lowest) {
+      lowest = ceilY;
+    }
+  }
+
+  return lowest;
+}
+
+/**
+ * Checks the dino's center, snout, and tail along its facing axis so it ducks smoothly BEFORE its
+ * head/hat enters under a tabletop edge and stays ducked until its tail clears the edge!
+ */
+export function getBodyOverheadClearanceY(
+  area: RoomPlayArea,
+  x: number,
+  z: number,
+  yaw: number,
+  frontExtentM: number,
+  backExtentM: number,
+  bodyPadM = 0.07,
+): number | null {
+  let lowest = getOverheadClearanceY(area, x, z, bodyPadM);
+  const sinY = Math.sin(yaw);
+  const cosY = Math.cos(yaw);
+  const frontCeil = getOverheadClearanceY(area, x + sinY * frontExtentM, z + cosY * frontExtentM, 0.04);
+  if (frontCeil !== null && (lowest === null || frontCeil < lowest)) {
+    lowest = frontCeil;
+  }
+  const backCeil = getOverheadClearanceY(area, x - sinY * backExtentM, z - cosY * backExtentM, 0.04);
+  if (backCeil !== null && (lowest === null || backCeil < lowest)) {
+    lowest = backCeil;
+  }
+  return lowest;
 }
 
 export function getHideoutById(area: RoomPlayArea, id: string | null): HideoutSpot | null {

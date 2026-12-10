@@ -54,6 +54,7 @@ import {
   findHopSurfaceAt,
   findNearestWallCling,
   getAirspaceSteerPush,
+  getBodyOverheadClearanceY,
   getHideoutById,
   getHighRoostById,
   getHopSurfaceById,
@@ -497,6 +498,8 @@ export interface BrainSnapshot {
   isUnderTable: boolean;
   /** Smooth 0..1 crouch compression blend so the dino fits comfortably under low coffee tables! */
   underTableCrouch: number;
+  /** World Y height of any overhead furniture underside directly above the dino (or null in open air). */
+  overheadCeilingY: number | null;
   hideoutLabel: string | null;
   /** Zero-text diegetic Thought Bubble icon currently pulsing above the dino's head (or null). */
   thoughtBubble: ThoughtBubbleKind | null;
@@ -510,6 +513,101 @@ export interface BrainSnapshot {
   activeSurprise: SurpriseEmoteId | null;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
+}
+
+export interface UnderFurnitureCrouchFit {
+  /** Horizontal (X/Z) scale multiplier relative to baseScale (includes uniform ducking when clearance is tight). */
+  scaleXZ: number;
+  /** Vertical (Y) scale multiplier relative to baseScale — keeps peak dino+hat height strictly below ceiling! */
+  scaleY: number;
+  /** Extra forward ducking pitch (radians, >= 0) to apply gently on neck/head under low furniture. */
+  headDuckPitchRad: number;
+  /** Maximum upward lookAt pitch (radians) so looking up at a standing player never tilts head/hat into a tabletop. */
+  maxLookUpPitchRad: number;
+  /** True when compressed beneath an overhead surface (suppresses vertical cheer hops & level-up bounce). */
+  suppressVerticalBounce: boolean;
+}
+
+/**
+ * Pure-TS vertical clearance solver ensuring NO part of the dino (skull, frill, animation hip-lift,
+ * or tall equipped hat like Wizard Hat / Santa Hat) can ever pop up through an overhead tabletop!
+ */
+export function computeUnderFurnitureCrouch(
+  speciesId: SpeciesId,
+  clip: DinoClipName,
+  baseScale: number,
+  crouchBlend: number,
+  overheadCeilingY: number | null,
+  footY: number,
+  equippedHatId: WearableId | null,
+  isHidingOrPeeking: boolean,
+): UnderFurnitureCrouchFit {
+  const blend = Number.isFinite(crouchBlend) ? Math.max(0, Math.min(1, crouchBlend)) : 0;
+  if (blend <= 0.001) {
+    return {
+      scaleXZ: 1,
+      scaleY: 1,
+      headDuckPitchRad: 0,
+      maxLookUpPitchRad: 0.48,
+      suppressVerticalBounce: false,
+    };
+  }
+
+  const safeScale = Number.isFinite(baseScale) && baseScale > 0.1 ? baseScale : 1;
+  const bareHeightLocal = speciesId === 'rex_baby' ? 0.415 : speciesId === 'trike_baby' ? 0.342 : 0.296;
+  const hatBaseY = speciesId === 'rex_baby' ? 0.376 : speciesId === 'trike_baby' ? 0.262 : 0.242;
+  const hatSocketScale = speciesId === 'rex_baby' ? 1.0 : speciesId === 'trike_baby' ? 0.86 : 0.56;
+  let hatExtra = 0;
+  if (equippedHatId === 'wizard_hat') hatExtra = 0.132;
+  else if (equippedHatId === 'santa_hat') hatExtra = 0.106;
+  else if (equippedHatId === 'explorer_hat') hatExtra = 0.062;
+  else if (equippedHatId === 'golden_crown') hatExtra = 0.054;
+  const bodyAndHatLocal = Math.max(bareHeightLocal, hatBaseY + hatExtra * hatSocketScale);
+
+  let animHeadroom = 0.022;
+  if (clip === 'shy_peek') animHeadroom = 0.056;
+  else if (
+    clip === 'pounce' ||
+    clip === 'happy_hop' ||
+    clip === 'trick_rawr' ||
+    clip === 'happy_dance' ||
+    clip === 'jump_up' ||
+    clip === 'jump_down'
+  ) {
+    animHeadroom = 0.065;
+  } else if (clip === 'stalk_crouch') {
+    animHeadroom = speciesId === 'trike_baby' ? 0.042 : 0.026;
+  } else if (clip === 'run') {
+    animHeadroom = 0.04;
+  }
+
+  const naturalPeakM = (bodyAndHatLocal + animHeadroom) * safeScale;
+  let targetTotalY = 0.83;
+  if (overheadCeilingY !== null && Number.isFinite(overheadCeilingY)) {
+    // Keep at least 2.5 cm clean air gap beneath the furniture underside!
+    const clearanceM = Math.max(0.16, overheadCeilingY - footY - 0.025);
+    const fitRatio = clearanceM / Math.max(0.15, naturalPeakM);
+    targetTotalY = isHidingOrPeeking ? Math.min(0.86, fitRatio) : Math.min(1.0, fitRatio);
+  }
+  targetTotalY = Math.max(0.42, Math.min(1.0, targetTotalY));
+
+  // Absorb up to 22% into a cute cozy crouch squat, then use proportional uniform scaling so
+  // even a Bond Lv 8 dino wearing a tall Wizard Hat stays adorable & proportional under low tables!
+  const squatY = Math.max(0.78, targetTotalY);
+  const squatXZ = 1 + (1 - squatY) * 0.22;
+  const uniform = targetTotalY / squatY;
+
+  const scaleY = 1 + (targetTotalY - 1) * blend;
+  const scaleXZ = 1 + (squatXZ * uniform - 1) * blend;
+  const compressAmt = Math.max(0, 1 - scaleY);
+
+  return {
+    scaleXZ,
+    scaleY,
+    headDuckPitchRad: compressAmt > 0.02 ? Math.min(0.22, compressAmt * 0.65) : 0,
+    maxLookUpPitchRad: compressAmt > 0.02 ? 0.48 - 0.36 * blend : 0.48,
+    suppressVerticalBounce: blend > 0.08 && targetTotalY < 0.98,
+  };
 }
 
 function normalizeAngle(rad: number): number {
@@ -572,7 +670,9 @@ export class PetBrain {
   private hidePounceStart: Vec2 = { x: 0, z: 0 };
   private hidePounceEnd: Vec2 = { x: 0, z: 0 };
   private hidePounceProgress = 0;
+  private hidePounceClearedEdge = false;
   private hideCrouchBlend = 0;
+  private lastOverheadCeilingY: number | null = null;
   private hidePeekClip: DinoClipName = 'shy_peek';
   private hidePeekSwapped = false;
 
@@ -1079,7 +1179,9 @@ export class PetBrain {
     this.hideApproachPhase = 'to_entry';
     this.hideCooldown = 0;
     this.hidePounceProgress = 0;
+    this.hidePounceClearedEdge = false;
     this.hideCrouchBlend = 0;
+    this.lastOverheadCeilingY = null;
     this.hidePeekSwapped = false;
     this.state = 'EGG_IDLE';
     this.stateTimer = 0;
@@ -2431,6 +2533,46 @@ export class PetBrain {
   }
 
   /**
+   * Checks whether any part of this grounded dino (center, snout, or tail) is currently beneath
+   * a verified `HideoutSpot` or `openUnderneath` furniture tabletop, returning the lowest underside Y.
+   */
+  private getDinoOverheadCeilingY(area: RoomPlayArea): number | null {
+    if (
+      !this.isHatchedAndReady() ||
+      this.isMidJump() ||
+      this.isFlyingState() ||
+      this.perchedOnHand ||
+      this.currentSurfaceId !== null ||
+      this.state === 'WALL_CLINGING'
+    ) {
+      return null;
+    }
+
+    const scale = getPetScale(this.profile);
+    // Add a directional forward lookahead so a walking/running dino finishes ducking BEFORE its snout/hat
+    // reaches a tabletop rim (while staying completely upright when walking parallel beside a table!).
+    const moveLookahead = this.isRunning ? 0.18 : 0.12;
+    const frontExtent =
+      (this.isTriceratops() ? 0.28 : this.isFlyingSpecies() ? 0.19 : 0.16) * scale + moveLookahead;
+    const backExtent = (this.isTriceratops() ? 0.31 : this.isFlyingSpecies() ? 0.14 : 0.24) * scale;
+    const bodyPad = (this.isTriceratops() ? 0.11 : 0.09) * scale;
+
+    let ceilY = getBodyOverheadClearanceY(area, this.x, this.z, this.yaw, frontExtent, backExtent, bodyPad);
+    if (
+      this.state === 'UNDER_HIDE' ||
+      this.state === 'UNDER_PEEK' ||
+      (this.state === 'HIDE_APPROACH' && this.hideApproachPhase === 'duck_under')
+    ) {
+      const activeHideout = getHideoutById(area, this.activeHideoutId);
+      if (activeHideout && (ceilY === null || activeHideout.ceilingY < ceilY)) {
+        ceilY = activeHideout.ceilingY;
+      }
+    }
+
+    return ceilY !== null && ceilY > this.y + 0.04 ? ceilY : null;
+  }
+
+  /**
    * Sends a ground dino to scamper under a table/desk hideout, disappear beneath the tabletop,
    * and playfully lurk/peek out at you! Calling again while hidden triggers a joyful Peek-a-Boo pounce!
    */
@@ -2493,6 +2635,7 @@ export class PetBrain {
     this.hidePounceStart = { x: this.x, z: this.z };
     this.hidePounceEnd = { x: this.hideEntryOut.x, z: this.hideEntryOut.z };
     this.hidePounceProgress = 0;
+    this.hidePounceClearedEdge = false;
     this.clipNonce += 1;
     this.state = 'HIDE_POUNCE_OUT';
     this.stateTimer = 0;
@@ -3798,13 +3941,17 @@ export class PetBrain {
     ) {
       this.surpriseCooldown = Math.max(0, this.surpriseCooldown - dt);
     }
-    const targetCrouch =
-      this.state === 'UNDER_HIDE' ||
-      this.state === 'UNDER_PEEK' ||
-      (this.state === 'HIDE_APPROACH' && this.hideApproachPhase === 'duck_under')
-        ? 1.0
-        : 0.0;
-    this.hideCrouchBlend += (targetCrouch - this.hideCrouchBlend) * (1 - Math.exp(-dt * 8.5));
+    const overheadCeil = this.getDinoOverheadCeilingY(area);
+    const targetCrouch = overheadCeil !== null ? 1.0 : 0.0;
+    if (overheadCeil !== null) {
+      this.lastOverheadCeilingY = overheadCeil;
+    }
+    const crouchRate = targetCrouch > this.hideCrouchBlend ? 18.0 : 8.5;
+    this.hideCrouchBlend += (targetCrouch - this.hideCrouchBlend) * (1 - Math.exp(-dt * crouchRate));
+    if (overheadCeil === null && this.hideCrouchBlend < 0.015) {
+      this.hideCrouchBlend = 0;
+      this.lastOverheadCeilingY = null;
+    }
     if (this.ballDropCooldown > 0) this.ballDropCooldown = Math.max(0, this.ballDropCooldown - dt);
     if (this.treatGiveUpCooldown > 0) this.treatGiveUpCooldown = Math.max(0, this.treatGiveUpCooldown - dt);
     if (this.sparCooldown > 0) this.sparCooldown = Math.max(0, this.sparCooldown - dt);
@@ -5503,8 +5650,8 @@ export class PetBrain {
                   dt,
                   this.isRunning,
                 );
-          if (hideStatus === 'stuck' || (this.stateTimer > 5.0 && distEntry > 0.45)) {
-            // Abort hideout cleanly instead of walking straight through walls in duck_under!
+          if (hideStatus === 'stuck' || (this.stateTimer > 5.0 && distEntry > 0.22)) {
+            // Abort hideout cleanly instead of cutting diagonally through table legs or walls in duck_under!
             this.activeHideoutId = null;
             this.pathQueue = [];
             this.isRunning = false;
@@ -5538,7 +5685,9 @@ export class PetBrain {
             this.stateTimer = 0;
             this.hideDuration = 2.0 + this.rng() * 2.2;
           } else {
-            const step = Math.min(dist, cfg.walkSpeedMps * 0.9 * dt);
+            // Let the dino finish ducking down before scooting under the rim so its head/hat never clips the edge!
+            const speedMult = this.hideCrouchBlend < 0.85 ? 0.35 : 0.9;
+            const step = Math.min(dist, cfg.walkSpeedMps * speedMult * dt);
             this.x += (dx / dist) * step;
             this.z += (dz / dist) * step;
             this.faceToward(this.hideSpotPos.x, this.hideSpotPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
@@ -5572,7 +5721,10 @@ export class PetBrain {
           this.hideEntryOut = { x: peekEdge.outX, z: peekEdge.outZ };
           this.hidePeekPos = { x: peekEdge.peekX, z: peekEdge.peekZ };
           this.hidePeekDuration = 4.2 + this.rng() * 2.8;
-          this.hidePeekClip = this.rng() < 0.6 ? 'shy_peek' : 'stalk_crouch';
+          const standingH = cfg.baseHeightMeters * getPetScale(this.profile);
+          const isLowTable = hideout.ceilingY - area.floorY < standingH + 0.12;
+          // Under low coffee tables, stay low with stalk_crouch/curious_tilt instead of rearing up in shy_peek!
+          this.hidePeekClip = isLowTable ? 'stalk_crouch' : this.rng() < 0.6 ? 'shy_peek' : 'stalk_crouch';
           this.hidePeekSwapped = false;
           this.clipNonce += 1;
           this.state = 'UNDER_PEEK';
@@ -5607,7 +5759,15 @@ export class PetBrain {
 
         if (!this.hidePeekSwapped && this.stateTimer >= 2.2) {
           this.hidePeekSwapped = true;
-          this.hidePeekClip = this.hidePeekClip === 'shy_peek' ? 'curious_tilt' : 'shy_peek';
+          const standingH = cfg.baseHeightMeters * getPetScale(this.profile);
+          const isLowTable = hideout.ceilingY - area.floorY < standingH + 0.12;
+          this.hidePeekClip = isLowTable
+            ? this.hidePeekClip === 'curious_tilt'
+              ? 'stalk_crouch'
+              : 'curious_tilt'
+            : this.hidePeekClip === 'shy_peek'
+              ? 'curious_tilt'
+              : 'shy_peek';
           this.clipNonce += 1;
         }
 
@@ -5624,19 +5784,31 @@ export class PetBrain {
       }
 
       case 'HIDE_POUNCE_OUT': {
-        const pounceDuration = 0.52;
+        const pounceDuration = 0.58;
         this.hidePounceProgress = Math.min(1, this.hidePounceProgress + dt / pounceDuration);
         const t = this.hidePounceProgress;
         const ease = 1 - (1 - t) * (1 - t);
         this.x = this.hidePounceStart.x + (this.hidePounceEnd.x - this.hidePounceStart.x) * ease;
         this.z = this.hidePounceStart.z + (this.hidePounceEnd.z - this.hidePounceStart.z) * ease;
-        // Gentle low pounce arc (0.10m) so the dino clears the table edge cleanly without bonking the tabletop!
-        this.y = area.floorY + Math.sin(t * Math.PI) * 0.1;
+        // Stay strictly on the floor & crouched while ANY part of the dino is still beneath the tabletop;
+        // ONLY spring into the joyful mini-hop arc AFTER clearing the table edge!
+        const stillUnderRoof = this.getDinoOverheadCeilingY(area) !== null;
+        if (!this.hidePounceClearedEdge && !stillUnderRoof && t >= 0.32) {
+          this.hidePounceClearedEdge = true;
+          this.clipNonce += 1;
+        }
+        if (stillUnderRoof || !this.hidePounceClearedEdge) {
+          this.y = area.floorY;
+        } else {
+          const liftT = Math.max(0, Math.min(1, (t - 0.45) / 0.55));
+          this.y = area.floorY + Math.sin(liftT * Math.PI) * 0.08;
+        }
         this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 2.0);
 
         if (t >= 1) {
           this.y = area.floorY;
           this.activeHideoutId = null;
+          this.hidePounceClearedEdge = false;
           this.hideCooldown = 26 + this.rng() * 18;
           this.grantBond(18, 'hide_seek', { milestoneTrigger: 'first_signature_triumph' });
           this.pendingEvents.push({
@@ -5958,10 +6130,11 @@ export class PetBrain {
         this.faceToward(this.bubblePopPos.x, this.bubblePopPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
         const dur = this.isTriceratops() ? 0.72 : 0.78;
         const popMoment = this.isTriceratops() ? 0.26 : 0.3;
-        // Cute upward leap arc for Baby T-Rex snapping a mid-low bubble!
+        // Cute upward leap arc for Baby T-Rex snapping a mid-low bubble (suppressed beneath overhead tables!)
         if (!this.isTriceratops()) {
           const u = Math.min(1, this.stateTimer / dur);
-          const hopH = Math.min(0.22, Math.max(0.08, this.bubblePopPos.y - this.bubblePopStartY - 0.22));
+          const rawHopH = Math.min(0.22, Math.max(0.08, this.bubblePopPos.y - this.bubblePopStartY - 0.22));
+          const hopH = overheadCeil !== null ? 0 : rawHopH;
           this.y = this.bubblePopStartY + 4 * hopH * u * (1 - u);
         }
         if (!this.bubblePopDone && this.stateTimer >= popMoment) {
@@ -7370,7 +7543,7 @@ export class PetBrain {
       case 'UNDER_PEEK':
         return this.hidePeekClip;
       case 'HIDE_POUNCE_OUT':
-        return 'pounce';
+        return this.hidePounceClearedEdge ? 'pounce' : 'stalk_crouch';
       case 'HOP_APPROACH':
       case 'WANDER':
       case 'APPROACH_PLAYER':
@@ -7461,6 +7634,9 @@ export class PetBrain {
 
     const activeHideout = area ? getHideoutById(area, this.activeHideoutId) : null;
     const isUnderTable = this.isUnderTableState();
+    const liveOverheadCeilingY = area ? this.getDinoOverheadCeilingY(area) : null;
+    const overheadCeilingY =
+      liveOverheadCeilingY ?? (this.hideCrouchBlend > 0.01 ? this.lastOverheadCeilingY : null);
 
     return {
       state: this.state,
@@ -7493,6 +7669,7 @@ export class PetBrain {
       hoopCombo: this.hoopCombo,
       isUnderTable,
       underTableCrouch: this.hideCrouchBlend,
+      overheadCeilingY,
       hideoutLabel: activeHideout?.label ?? null,
       thoughtBubble: this.activeThought,
       thoughtBubbleIsGolden:

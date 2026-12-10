@@ -476,29 +476,57 @@ export class RoomWorld {
       }
     }
     if (this.tier === 'desktop_mock_room') return;
-    // 1. Inset oriented tabletop slabs for verified HideoutSpots (strictly >= 32cm above floor so open-floor dinos are NEVER sliced in half!)
+    // 1. Tightly-fitted oriented tabletop slabs for verified HideoutSpots (strictly >= 27cm above floor so
+    //    open-floor dinos are NEVER sliced in half, aligned right below tabletop surface so dinos on top
+    //    never have their feet clipped while dinos underneath stay 100% occluded out to the rim!)
+    const coveredCenters: Array<{ x: number; z: number }> = [];
     if (this.playArea.hideouts) {
       for (const h of this.playArea.hideouts) {
-        if (h.ceilingY < this.playArea.floorY + 0.32) continue;
+        if (h.ceilingY < this.playArea.floorY + 0.27) continue;
         if (h.obb && isPointInOBB(h.obb, this.nestAnchorX, this.nestAnchorZ, 0.28)) continue;
         const rawW = h.obb ? h.obb.hx * 2 : h.maxX - h.minX;
         const rawD = h.obb ? h.obb.hz * 2 : h.maxZ - h.minZ;
-        const w = Math.max(0.16, rawW - 0.08);
-        const d = Math.max(0.16, rawD - 0.08);
-        const slabThickness = 0.04;
+        const w = Math.max(0.2, rawW - 0.02);
+        const d = Math.max(0.2, rawD - 0.02);
+        const slabThickness = 0.05;
         const slabGeo = new THREE.BoxGeometry(w, slabThickness, d);
         const slab = new THREE.Mesh(slabGeo, this.occlusionMaterial);
         slab.renderOrder = -1; // CRITICAL: write tabletop depth BEFORE dino renders underneath!
-        slab.position.set(h.hideX, h.ceilingY - 0.02 + slabThickness * 0.5, h.hideZ);
+        slab.position.set(h.hideX, h.ceilingY - 0.012 + slabThickness * 0.5, h.hideZ);
         if (h.obb) slab.rotation.y = -h.obb.yaw;
         this.tabletopOcclusionGroup.add(slab);
+        coveredCenters.push({ x: h.hideX, z: h.hideZ });
       }
     }
+    // 1b. Also cover any openUnderneath table obstacle not already matched by a HideoutSpot
+    //     so dinos casually walking underneath open tables stay occluded from above!
+    for (const obs of this.playArea.obstacles) {
+      if (!obs.openUnderneath) continue;
+      const rawH = obs.height ?? 0;
+      if (rawH < 0.34) continue;
+      const cx = obs.obb ? obs.obb.cx : (obs.minX + obs.maxX) * 0.5;
+      const cz = obs.obb ? obs.obb.cz : (obs.minZ + obs.maxZ) * 0.5;
+      if (coveredCenters.some((c) => Math.hypot(c.x - cx, c.z - cz) < 0.25)) continue;
+      if (obs.obb && isPointInOBB(obs.obb, this.nestAnchorX, this.nestAnchorZ, 0.28)) continue;
+      const rawW = obs.obb ? obs.obb.hx * 2 : obs.maxX - obs.minX;
+      const rawD = obs.obb ? obs.obb.hz * 2 : obs.maxZ - obs.minZ;
+      const w = Math.max(0.2, rawW - 0.02);
+      const d = Math.max(0.2, rawD - 0.02);
+      const ceilY = this.playArea.floorY + Math.max(0.28, rawH - 0.045);
+      const slabThickness = 0.05;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, slabThickness, d), this.occlusionMaterial);
+      slab.renderOrder = -1;
+      slab.position.set(cx, ceilY - 0.012 + slabThickness * 0.5, cz);
+      if (obs.obb) slab.rotation.y = -obs.obb.yaw;
+      this.tabletopOcclusionGroup.add(slab);
+    }
     // 2. Inset clean geometric OBB occluders ONLY for substantial solid furniture in handheld AR
-    //    (height >= 0.34m & footprint >= 0.36 m² — never noisy low floor ripples, and never overlapping the nest or active dino!)
+    //    (height >= 0.34m & footprint >= 0.36 m² — never noisy low floor ripples, never overlapping a
+    //    tabletop hideout slab, and never overlapping the nest or active dino!)
     if (this.tier === 'ar_playpen') {
       for (const obs of this.playArea.obstacles) {
         if (obs.openUnderneath || !obs.obb) continue;
+        if (coveredCenters.some((c) => Math.hypot(c.x - obs.obb!.cx, c.z - obs.obb!.cz) < 0.25)) continue;
         const rawH = obs.height ?? 0;
         const areaM2 = obs.obb.hx * 2 * (obs.obb.hz * 2);
         if (rawH < 0.34 || areaM2 < 0.36) continue;
@@ -1329,6 +1357,16 @@ export class RoomWorld {
         const d = b.maxZ - b.minZ;
         if (w < 0.16 || d < 0.16) continue;
         expandPlayAreaToInclude(this.playArea, cx, cz, Math.max(1.2, Math.max(w, d) * 0.5 + 0.65), 12);
+        const savedLbl = (savedObs.label ?? '').toLowerCase().trim();
+        const isSavedSolid =
+          savedLbl === 'couch' ||
+          savedLbl === 'sofa' ||
+          savedLbl === 'ottoman' ||
+          savedLbl === 'bench' ||
+          savedLbl === 'storage' ||
+          savedLbl === 'cabinet' ||
+          savedLbl === 'box' ||
+          savedLbl === 'bed';
         this.playArea.obstacles.push({
           id: `saved_furn_${idx++}`,
           label: savedObs.label,
@@ -1338,6 +1376,7 @@ export class RoomWorld {
           maxZ: b.maxZ,
           height: savedObs.height,
           obb: b.obb,
+          openUnderneath: isSavedSolid ? false : undefined,
         });
       }
 
@@ -1376,7 +1415,13 @@ export class RoomWorld {
           nz: wn.z,
         });
       }
+      // Preserve live verified 2.5D hideouts AND merge in saved-room table hideouts (never solid couches/cabinets!)
+      const liveHideouts = this.playArea.hideouts ?? [];
       rebuildHopSurfaces(this.playArea);
+      const savedHideouts = (this.playArea.hideouts ?? []).filter(
+        (sh) => !liveHideouts.some((lh) => Math.hypot(lh.hideX - sh.hideX, lh.hideZ - sh.hideZ) < 0.35),
+      );
+      this.playArea.hideouts = [...liveHideouts, ...savedHideouts];
     }
 
     // 3. Build oriented invisible furniture raycast tops so tapping a rotated couch/table hops right onto it!

@@ -16,11 +16,20 @@ import {
   clampToPlayArea,
   createDefaultPlaypen,
   findFloorPath,
+  getOverheadClearanceY,
   isPointWalkable,
   rebuildHopSurfaces,
   sampleWanderPoint,
 } from '../src/core/roomGraph.ts';
-import { PetBrain, SURPRISE_EMOTE_CATALOG, SURPRISE_EMOTE_TIMING } from '../src/core/petBrain.ts';
+import {
+  computeUnderFurnitureCrouch,
+  PetBrain,
+  SURPRISE_EMOTE_CATALOG,
+  SURPRISE_EMOTE_TIMING,
+  type DinoClipName,
+} from '../src/core/petBrain.ts';
+import { ALL_SPECIES_IDS } from '../src/core/species.ts';
+import type { WearableId } from '../src/core/petState.ts';
 import {
   clearPetProfile,
   createInitialRoster,
@@ -1340,6 +1349,163 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(snap.eggTapProgress).toBe(0);
     expect(brain.x).toBeCloseTo(0.25, 4);
     expect(brain.z).toBeCloseTo(-0.15, 4);
+  });
+
+  it('dynamically fits every species, bond level (1–8), hat, and clip strictly beneath low tables with zero pop-through', () => {
+    const hats: Array<WearableId | null> = [null, 'golden_crown', 'explorer_hat', 'santa_hat', 'wizard_hat'];
+    const clips: DinoClipName[] = ['stalk_crouch', 'shy_peek', 'curious_tilt', 'walk', 'run', 'pounce'];
+    const ceilings = [0.3, 0.36, 0.43, 0.7];
+
+    for (const speciesId of ALL_SPECIES_IDS) {
+      const cfg = getSpeciesConfig(speciesId);
+      const bareH = speciesId === 'rex_baby' ? 0.415 : speciesId === 'trike_baby' ? 0.342 : 0.296;
+      const hatBaseY = speciesId === 'rex_baby' ? 0.376 : speciesId === 'trike_baby' ? 0.262 : 0.242;
+      const hatSocketScale = speciesId === 'rex_baby' ? 1.0 : speciesId === 'trike_baby' ? 0.86 : 0.56;
+
+      for (const lv of [1, 3, 5, 8] as const) {
+        const scale = cfg.scaleByBondLevel[lv];
+        for (const hat of hats) {
+          const hatExtra =
+            hat === 'wizard_hat'
+              ? 0.132
+              : hat === 'santa_hat'
+                ? 0.106
+                : hat === 'explorer_hat'
+                  ? 0.062
+                  : hat === 'golden_crown'
+                    ? 0.054
+                    : 0;
+          const bodyAndHat = Math.max(bareH, hatBaseY + hatExtra * hatSocketScale);
+
+          for (const clip of clips) {
+            const animHeadroom =
+              clip === 'shy_peek'
+                ? 0.056
+                : clip === 'pounce'
+                  ? 0.065
+                  : clip === 'stalk_crouch'
+                    ? speciesId === 'trike_baby'
+                      ? 0.042
+                      : 0.026
+                    : clip === 'run'
+                      ? 0.04
+                      : 0.022;
+            const naturalPeak = (bodyAndHat + animHeadroom) * scale;
+
+            for (const ceilingY of ceilings) {
+              const fit = computeUnderFurnitureCrouch(speciesId, clip, scale, 1.0, ceilingY, 0, hat, true);
+              // Peak visual height after crouch compression MUST stay strictly below the tabletop underside!
+              expect(naturalPeak * fit.scaleY).toBeLessThanOrEqual(ceilingY - 0.008);
+              expect(fit.suppressVerticalBounce).toBe(true);
+              expect(fit.maxLookUpPitchRad).toBeLessThanOrEqual(0.15);
+            }
+          }
+        }
+      }
+    }
+
+    // Casually walking beneath a tall 0.75m dining table (ceiling 0.70m) does NOT compress unnecessarily!
+    const tallWalkFit = computeUnderFurnitureCrouch('rex_baby', 'walk', 1.0, 1.0, 0.7, 0, null, false);
+    expect(tallWalkFit.scaleY).toBe(1);
+    expect(tallWalkFit.scaleXZ).toBe(1);
+  });
+
+  it('crouches automatically when walking under openUnderneath tables, suppresses bubble leaps, and never jumps through tabletops during HIDE_POUNCE_OUT', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    area.obstacles = [
+      // Solid furniture (must NEVER generate a HideoutSpot!)
+      { id: 'solid_bed', label: 'bed', minX: -1.8, maxX: -0.8, minZ: -1.6, maxZ: -0.6, height: 0.56 },
+      {
+        id: 'solid_cabinet',
+        label: 'cabinet',
+        minX: -1.8,
+        maxX: -1.0,
+        minZ: 0.4,
+        maxZ: 1.2,
+        height: 0.68,
+        openUnderneath: false,
+      },
+      {
+        id: 'solid_table',
+        label: 'table',
+        minX: -0.5,
+        maxX: 0.3,
+        minZ: -1.6,
+        maxZ: -0.9,
+        height: 0.62,
+        openUnderneath: false,
+      },
+      // Verified open-underneath low coffee table
+      {
+        id: 'open_coffee_table',
+        label: 'table',
+        minX: 0.8,
+        maxX: 1.6,
+        minZ: -0.4,
+        maxZ: 0.4,
+        height: 0.42,
+        openUnderneath: true,
+      },
+    ];
+    rebuildHopSurfaces(area);
+
+    // ONLY the verified openUnderneath table becomes a HideoutSpot (solid bed/cabinet/table rejected!)
+    expect(area.hideouts?.map((h) => h.id)).toEqual(['open_coffee_table']);
+
+    const profile = createInitialProfileForSpecies('rex_baby');
+    profile.hatched = true;
+    profile.bondLevel = 8;
+    const brain = new PetBrain(profile, { x: 1.2, z: 0.0 }, 0, () => 0.35);
+    const playerPos = { x: 0, z: 1.4 };
+
+    // 1. Standing/walking casually underneath openUnderneath table activates underTableCrouch + overheadCeilingY!
+    for (let i = 0; i < 12; i++) brain.update(0.05, area, playerPos);
+    const underWalkSnap = brain.getSnapshot(area);
+    expect(underWalkSnap.overheadCeilingY).not.toBeNull();
+    expect(underWalkSnap.overheadCeilingY!).toBeLessThanOrEqual(0.38);
+    expect(underWalkSnap.underTableCrouch).toBeGreaterThan(0.85);
+
+    // 2. Popping a bubble while beneath the open table keeps Y grounded (zero upward leap through tabletop!)
+    brain.setBubbleStimulus({ id: 1, x: 1.2, y: 0.34, z: 0.0, radius: 0.05, sizeTier: 'medium' });
+    for (let i = 0; i < 18; i++) {
+      brain.update(0.05, area, playerPos);
+      expect(brain.y).toBeCloseTo(area.floorY, 5);
+    }
+    brain.setBubbleStimulus(null);
+
+    // 3. Full HIDE -> PEEK -> HIDE_POUNCE_OUT stays strictly on floor & crouched while still under tabletop!
+    brain.x = 0.0;
+    brain.z = 0.0;
+    brain.update(0.05, area, playerPos);
+    expect(brain.hideUnderTable(area, playerPos, 'open_coffee_table')).toBe(true);
+    for (let i = 0; i < 200; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.getSnapshot(area).state === 'UNDER_HIDE') break;
+    }
+    expect(brain.getSnapshot(area).state).toBe('UNDER_HIDE');
+    expect(brain.triggerPeekabooPounceOut(area)).toBe(true);
+    expect(brain.getSnapshot(area).state).toBe('HIDE_POUNCE_OUT');
+
+    let checkedUnderDuringPounce = false;
+    let maxYUnderDuringPounce = area.floorY;
+    let minCrouchUnderDuringPounce = 1;
+    for (let i = 0; i < 25; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.getSnapshot(area).state !== 'HIDE_POUNCE_OUT') break;
+      const underNow = getOverheadClearanceY(area, brain.x, brain.z, 0.04) !== null;
+      if (underNow) {
+        checkedUnderDuringPounce = true;
+        maxYUnderDuringPounce = Math.max(maxYUnderDuringPounce, brain.y);
+        minCrouchUnderDuringPounce = Math.min(
+          minCrouchUnderDuringPounce,
+          brain.getSnapshot(area).underTableCrouch,
+        );
+      }
+    }
+    expect(checkedUnderDuringPounce).toBe(true);
+    expect(maxYUnderDuringPounce).toBeCloseTo(area.floorY, 5);
+    expect(minCrouchUnderDuringPounce).toBeGreaterThan(0.85);
+    expect(brain.getSnapshot(area).state).toBe('HAPPY_HOP');
   });
 
   it('plays rare spontaneous surprise animations (wave, wiggle, bow, tail-chase) with generous cooldowns and perched safety', () => {

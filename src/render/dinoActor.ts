@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { BrainSnapshot, DinoClipName, PetZone } from '../core/petBrain.ts';
+import {
+  computeUnderFurnitureCrouch,
+  type BrainSnapshot,
+  type DinoClipName,
+  type PetZone,
+} from '../core/petBrain.ts';
 import { WEARABLE_CATALOG, type WearableId } from '../core/petState.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 
@@ -54,6 +59,7 @@ export class DinoActor {
   private sockets: DinoSockets = { mouth: null, hat: null, neck: null };
   private wearableMeshes = new Map<WearableId, THREE.Object3D>();
   private wearablePrototypes = new Map<WearableId, THREE.Object3D>();
+  private equippedHatId: WearableId | null = null;
   private currentSpeciesId: SpeciesId = 'rex_baby';
   private readonly loader = new GLTFLoader();
 
@@ -478,8 +484,13 @@ export class DinoActor {
     equippedNeck: string | null,
     equippedFace: string | null = null,
   ): void {
+    this.equippedHatId = null;
     for (const [id, mesh] of this.wearableMeshes.entries()) {
-      mesh.visible = id === equippedHat || id === equippedNeck || id === equippedFace;
+      const visible = id === equippedHat || id === equippedNeck || id === equippedFace;
+      mesh.visible = visible;
+      if (visible && id === equippedHat) {
+        this.equippedHatId = id;
+      }
     }
   }
 
@@ -790,19 +801,34 @@ export class DinoActor {
       cheerScaleXZ = 1 / Math.sqrt(Math.max(0.75, cheerScaleY));
     }
 
-    const baseScale = this.visualScale * bounceMult;
     const hideCrouch = Number.isFinite(snapshot.underTableCrouch)
       ? Math.max(0, Math.min(1, snapshot.underTableCrouch))
       : 0;
-    // Gentle under-table crouch compression keeps even Bond Lv 5 dinos cleanly tucked under low tables!
-    const crouchScaleY = 1 - hideCrouch * 0.17;
-    const crouchScaleXZ = 1 + hideCrouch * 0.05;
-    this.root.position.set(safeX, safeY + cheerLiftY, safeZ);
+    const isHidingOrPeeking =
+      snapshot.state === 'UNDER_HIDE' ||
+      snapshot.state === 'UNDER_PEEK' ||
+      snapshot.state === 'HIDE_APPROACH';
+    const crouchFit = computeUnderFurnitureCrouch(
+      this.currentSpeciesId,
+      snapshot.clip,
+      this.visualScale,
+      hideCrouch,
+      snapshot.overheadCeilingY,
+      safeY,
+      this.equippedHatId,
+      isHidingOrPeeking,
+    );
+    const effectiveBounce = crouchFit.suppressVerticalBounce ? 1 : bounceMult;
+    const effectiveCheerLiftY = crouchFit.suppressVerticalBounce ? 0 : cheerLiftY;
+    const effectiveCheerScaleY = crouchFit.suppressVerticalBounce ? 1 : cheerScaleY;
+    const effectiveCheerScaleXZ = crouchFit.suppressVerticalBounce ? 1 : cheerScaleXZ;
+    const baseScale = this.visualScale * effectiveBounce;
+    this.root.position.set(safeX, safeY + effectiveCheerLiftY, safeZ);
     this.root.rotation.set(safePitch, safeYaw, safeRoll + cheerRoll, 'YXZ');
     this.root.scale.set(
-      baseScale * cheerScaleXZ * crouchScaleXZ,
-      baseScale * cheerScaleY * crouchScaleY,
-      baseScale * cheerScaleXZ * crouchScaleXZ,
+      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ,
+      baseScale * effectiveCheerScaleY * crouchFit.scaleY,
+      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ,
     );
 
     if (this.focusRingTimer > 0) {
@@ -921,7 +947,7 @@ export class DinoActor {
 
           const relPitch = Math.atan2(this.scratchDir.y, horizDist);
           targetYaw = Math.max(-0.55, Math.min(0.55, relYaw));
-          targetPitch = Math.max(-0.22, Math.min(0.48, relPitch));
+          targetPitch = Math.max(-0.22, Math.min(crouchFit.maxLookUpPitchRad, relPitch));
         }
       }
 
@@ -931,12 +957,22 @@ export class DinoActor {
       this.lookYaw += (targetYaw - this.lookYaw) * blend;
       this.lookPitch += (targetPitch - this.lookPitch) * blend;
 
-      this.scratchLookEuler.set(-this.lookPitch * 0.65, this.lookYaw * 0.65, 0, 'YXZ');
+      this.scratchLookEuler.set(
+        -this.lookPitch * 0.65 + crouchFit.headDuckPitchRad * 0.55,
+        this.lookYaw * 0.65,
+        0,
+        'YXZ',
+      );
       this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
       this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
 
       if (this.neckBone) {
-        this.scratchLookEuler.set(-this.lookPitch * 0.35, this.lookYaw * 0.35, 0, 'YXZ');
+        this.scratchLookEuler.set(
+          -this.lookPitch * 0.35 + crouchFit.headDuckPitchRad * 0.45,
+          this.lookYaw * 0.35,
+          0,
+          'YXZ',
+        );
         this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
         this.neckBone.quaternion.multiply(this.scratchLookQuat).normalize();
       }

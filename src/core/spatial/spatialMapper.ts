@@ -69,7 +69,7 @@ const SOLID_VOLUME_LABELS = new Set([
   'box',
   'other',
 ]);
-const OPEN_UNDER_LABELS = new Set(['table', 'desk', 'chair', 'coffee table', 'dining table', 'side table']);
+const OPEN_UNDER_LABELS = new Set(['table', 'desk', 'coffee table', 'dining table', 'side table']);
 const WALL_LABELS = new Set([
   'wall',
   'wall_face',
@@ -899,6 +899,50 @@ export class SpatialMapper {
   }
 
   /**
+   * Returns true when the interior underneath an OBB (`0.20–0.32 m` bin 2, or bins 1+2 combined)
+   * has confirmed solid furniture mass (e.g. a Quest bounded cabinet/bed/couch or dense floor-to-top
+   * scan), distinguishing solid blocks from standing-height scanned tables whose undersides were
+   * simply unobserved (`logOdds <= 0`).
+   */
+  private hasSolidLowerCore(obb: OBB2D): boolean {
+    const g = this.grid;
+    const cells = g.n * g.n;
+    const lo = g.logOdds;
+    // Shrink inward slightly to skip outer table legs / skirt apron
+    const hx = Math.max(0.06, obb.hx - 0.1);
+    const hz = Math.max(0.06, obb.hz - 0.1);
+    const c = Math.cos(obb.yaw);
+    const s = Math.sin(obb.yaw);
+    const extX = Math.abs(c) * hx + Math.abs(s) * hz;
+    const extZ = Math.abs(s) * hx + Math.abs(c) * hz;
+    const gx0 = Math.max(0, Math.floor((obb.cx - extX - g.originX) * g.invRes));
+    const gx1 = Math.min(g.n - 1, Math.floor((obb.cx + extX - g.originX) * g.invRes));
+    const gz0 = Math.max(0, Math.floor((obb.cz - extZ - g.originZ) * g.invRes));
+    const gz1 = Math.min(g.n - 1, Math.floor((obb.cz + extZ - g.originZ) * g.invRes));
+
+    let total = 0;
+    let solid = 0;
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const dz = g.cellCenterZ(gz) - obb.cz;
+      const rowOff = gz * g.n;
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const dx = g.cellCenterX(gx) - obb.cx;
+        const u = dx * c + dz * s;
+        const v = -dx * s + dz * c;
+        if (Math.abs(u) > hx || Math.abs(v) > hz) continue;
+        total++;
+        const idx = rowOff + gx;
+        const l1 = lo[cells + idx];
+        const l2 = lo[2 * cells + idx];
+        if (l2 >= 15 || (l1 >= 15 && l2 > 0)) {
+          solid++;
+        }
+      }
+    }
+    return total > 0 && solid / total >= 0.45;
+  }
+
+  /**
    * Runs the 5–10 Hz bake pass and writes extracted OBB obstacles, unified two-tier EDT `BlockedGrid`,
    * verified `wallPlanes`, flood-filled `reachableMask`, upper-air `airBlockedCells`/`airEdtDistSq`,
    * stable-ID `HopSurface`s, `HighRoostSpot`s, `HideoutSpot`s, and `WallClingSpot`s into `targetArea`.
@@ -972,6 +1016,7 @@ export class SpatialMapper {
       if (h < MIN_HOP_HEIGHT || h > MAX_HOP_HEIGHT) continue;
       // Check if this hop surface overlaps a verified open-underneath hideout cluster
       const isOpenTable = hideoutClusters.some((hc) => isPointInOBB(hc.obb, cl.obb.cx, cl.obb.cz, 0.12));
+      const solidLower = !isOpenTable && this.hasSolidLowerCore(cl.obb);
       const aabb = obbToAABB(cl.obb);
       expandPlayAreaToInclude(
         targetArea,
@@ -991,7 +1036,7 @@ export class SpatialMapper {
       nextObstacleIds.push({ id, cx: cl.obb.cx, cz: cl.obb.cz, height: h });
       obstacles.push({
         id,
-        label: isOpenTable ? 'table' : h >= 0.56 ? 'table' : 'couch',
+        label: isOpenTable ? 'table' : h >= 0.52 && !solidLower ? 'table' : h >= 0.56 ? 'cabinet' : 'couch',
         minX: aabb.minX,
         maxX: aabb.maxX,
         minZ: aabb.minZ,
@@ -1126,22 +1171,28 @@ export class SpatialMapper {
     // Rebuild HopSurfaces (uses reachableMask to drop wall-jammed launch points!)
     rebuildHopSurfaces(targetArea);
 
-    // 8. Emit verified 2.5D under-table HideoutSpots with oriented peek/entry edges & stable IDs!
+    // 8. Emit under-table HideoutSpots with oriented peek/entry edges & stable IDs:
+    //    (a) Verified 2.5D carved/semantic open-underneath hideout clusters (includes low 0.34–0.52m coffee tables)
+    //    (b) Standing-height scanned table/desk surfaces (>= 0.52m) whose lower core is NOT solid (so normal
+    //        standing-height room scans on Android Tablet & Quest 3 still let dinos hide under real tables!)
     const outOffset = targetArea.margin + 0.14;
     const nextHideoutIds: TrackedClusterId[] = [];
     const usedHideoutIds = new Set<string>();
-    for (const hc of hideoutClusters) {
-      const roofH = hc.medianHeightM;
-      if (roofH < MIN_HIDEOUT_HEIGHT || roofH > MAX_HIDEOUT_HEIGHT) continue;
-      const obb = hc.obb;
+    const emitOrientedHideout = (obb: OBB2D, roofH: number): void => {
+      if (roofH < MIN_HIDEOUT_HEIGHT || roofH > MAX_HIDEOUT_HEIGHT) return;
+      if (obb.hx * 2 < 0.44 || obb.hz * 2 < 0.44) return;
+      if (hideouts.some((existing) => Math.hypot(existing.hideX - obb.cx, existing.hideZ - obb.cz) < 0.28)) {
+        return;
+      }
+
       const c = Math.cos(obb.yaw);
       const s = Math.sin(obb.yaw);
       const toW = (lu: number, lv: number) => ({
         x: obb.cx + lu * c - lv * s,
         z: obb.cz + lu * s + lv * c,
       });
-      const insetU = Math.min(0.16, obb.hx * 0.35);
-      const insetV = Math.min(0.16, obb.hz * 0.35);
+      const insetU = Math.min(0.2, Math.max(0.14, obb.hx * 0.48));
+      const insetV = Math.min(0.2, Math.max(0.14, obb.hz * 0.48));
 
       const candidates: HideoutEntry[] = [
         {
@@ -1158,11 +1209,13 @@ export class SpatialMapper {
         },
       ];
 
+      // Check exterior entry points only (NOT inflated blockedGrid on interior peekX/peekZ, which
+      // overlaps corner table-leg halos and standing-height table masks!)
       const validEntries = candidates.filter(
         (ep) =>
           isPointWalkable(targetArea, ep.outX, ep.outZ) && isPointReachable(targetArea, ep.outX, ep.outZ),
       );
-      if (validEntries.length === 0) continue; // Rejects closed hollow cabinets & unreachable alcoves!
+      if (validEntries.length === 0) return;
 
       const aabb = obbToAABB(obb);
       const id = this.resolveStableClusterId(
@@ -1181,18 +1234,29 @@ export class SpatialMapper {
         maxX: aabb.maxX,
         minZ: aabb.minZ,
         maxZ: aabb.maxZ,
-        ceilingY: floorY + Math.max(0.28, roofH - 0.04),
+        ceilingY: floorY + Math.max(0.28, roofH - 0.045),
         hideX: obb.cx,
         hideZ: obb.cz,
         entryPoints: validEntries,
         obb,
       });
+    };
+
+    for (const hc of hideoutClusters) {
+      emitOrientedHideout(hc.obb, hc.medianHeightM);
+    }
+    for (const obs of obstacles) {
+      if (obs.label !== 'table' || !obs.obb) continue;
+      const h = obs.height ?? 0;
+      if (h < 0.52 || h > MAX_HIDEOUT_HEIGHT) continue;
+      if (this.hasSolidLowerCore(obs.obb)) continue;
+      emitOrientedHideout(obs.obb, h);
     }
     this.prevHideoutIds = nextHideoutIds;
 
-    if (hideouts.length > 0) {
-      targetArea.hideouts = hideouts;
-    }
+    // Overwrite targetArea.hideouts with verified open-underneath + non-solid table hideouts
+    // (solid cabinets/couches/beds with solid lower cores never leak in!)
+    targetArea.hideouts = hideouts;
 
     if (typeof performance !== 'undefined') {
       this.lastBakeMs = performance.now() - t0;

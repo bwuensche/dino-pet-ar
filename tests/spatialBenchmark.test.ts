@@ -855,4 +855,50 @@ describe('Wayfinding, Wall-Awareness & Stuck-Recovery Regression Suite', () => {
     }
     expect(resolved).toBe(true);
   });
+
+  it('SpatialMapper NEVER leaks fake HideoutSpots for solid tall furniture when 0 open-underneath tables exist', () => {
+    const mapper = new SpatialMapper({ worldSizeM: 6.0, resM: 0.06, petRadiusM: 0.16 });
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+
+    // Stamp a solid 0.65m tall chest/cabinet (no carved underside!) directly into the 12-strata grid
+    const g = mapper.grid;
+    for (let gz = 0; gz < g.n; gz++) {
+      const wz = g.cellCenterZ(gz);
+      if (wz < -1.1 || wz > -0.3) continue;
+      for (let gx = 0; gx < g.n; gx++) {
+        const wx = g.cellCenterX(gx);
+        if (wx < -0.5 || wx > 0.5) continue;
+        g.stampColumnPrior(gx, gz, 0.1, 0.65, 36);
+        g.hopTopYmm[gz * g.n + gx] = 650;
+      }
+    }
+
+    mapper.bakeIntoPlayArea(area, 0, 0.6);
+    expect(area.obstacles.length).toBeGreaterThanOrEqual(1);
+    expect(area.obstacles.every((o) => !o.openUnderneath)).toBe(true);
+    expect(area.hideouts?.length ?? 0).toBe(0);
+  });
+
+  it('SpatialMapper still extracts HideoutSpots for standing-height scanned tables whose undersides were unobserved', () => {
+    const mapper = new SpatialMapper({ worldSizeM: 6.0, resM: 0.06, petRadiusM: 0.16 });
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+
+    // Stamp ONLY the elevated tabletop slab (0.66–0.74m, leaving bins 1–2 unobserved at 0!)
+    // mimicking a normal standing-height scan of a dining table or desk.
+    const g = mapper.grid;
+    for (let gz = 0; gz < g.n; gz++) {
+      const wz = g.cellCenterZ(gz);
+      if (wz < -1.1 || wz > -0.3) continue;
+      for (let gx = 0; gx < g.n; gx++) {
+        const wx = g.cellCenterX(gx);
+        if (wx < -0.5 || wx > 0.5) continue;
+        g.stampColumnPrior(gx, gz, 0.66, 0.74, 32);
+        g.hopTopYmm[gz * g.n + gx] = 720;
+      }
+    }
+
+    mapper.bakeIntoPlayArea(area, 0, 0.6);
+    expect(area.hideouts?.length ?? 0).toBeGreaterThanOrEqual(1);
+    expect(area.hideouts![0].entryPoints.length).toBeGreaterThanOrEqual(1);
+  });
 });
