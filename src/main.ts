@@ -107,6 +107,8 @@ type HeldItem = {
     | 'pepper'
     | 'fish'
     | 'fern'
+    | 'leaf_branch'
+    | 'flower_ring'
     | 'amber'
     | 'melon'
     | 'ball'
@@ -491,6 +493,8 @@ async function bootstrap(): Promise<void> {
     carryingSnowballInTalons: false,
     snoutSnowVisible: false,
     hornSnowVisible: false,
+    neckSnowVisible: false,
+    stackedRingsCount: 0,
     currentSurfaceId: null,
     airborneHeight: 0,
     isFlying: false,
@@ -572,12 +576,19 @@ async function bootstrap(): Promise<void> {
               { clip: 'spar_paw', dur: 1.25 },
               { clip: 'trick_rawr', dur: 1.35 },
             ]
-          : [
-              { clip: 'happy_hop', dur: 1.05 },
-              { clip: 'trick_rawr', dur: 1.35 },
-              { clip: 'happy_dance', dur: 1.55 },
-              { clip: 'curious_tilt', dur: 1.25 },
-            ];
+          : sid === 'brachio_baby'
+            ? [
+                { clip: 'neck_stretch', dur: 1.5 },
+                { clip: 'stomp_dance', dur: 1.45 },
+                { clip: 'ring_catch', dur: 1.3 },
+                { clip: 'curious_tilt', dur: 1.25 },
+              ]
+            : [
+                { clip: 'happy_hop', dur: 1.05 },
+                { clip: 'trick_rawr', dur: 1.35 },
+                { clip: 'happy_dance', dur: 1.55 },
+                { clip: 'curious_tilt', dur: 1.25 },
+              ];
 
     const pick = emotes[showcaseEmoteCursor % emotes.length];
     showcaseEmoteCursor += 1;
@@ -598,6 +609,10 @@ async function bootstrap(): Promise<void> {
         audio.playSparBoop();
       } else if (pick.clip === 'spar_paw') {
         audio.playSparPawScrape();
+      } else if (pick.clip === 'stomp_dance') {
+        audio.playBrachioStompBeat(1);
+      } else if (pick.clip === 'neck_stretch' || pick.clip === 'ring_catch') {
+        audio.playBrachioPeekOrPuff(false);
       } else if (pick.clip === 'fly_flap') {
         audio.playWingFlap(0.9);
         audio.playChirp(0.95);
@@ -615,7 +630,9 @@ async function bootstrap(): Promise<void> {
         ? [0xf4c97a, 0xffe37d, 0xffffff]
         : sid === 'trike_baby'
           ? [0xd86e46, 0xf0c975, 0xffffff]
-          : [0x45b7aa, 0xffe37d, 0xffffff],
+          : sid === 'brachio_baby'
+            ? [0x6da6f2, 0xa78bfa, 0xffe37d, 0xffffff]
+            : [0x45b7aa, 0xffe37d, 0xffffff],
       16,
     );
   };
@@ -671,9 +688,17 @@ async function bootstrap(): Promise<void> {
           ? 'Leaning its scalloped frill blissfully into your hand with cozy rumbles!'
           : snap.groomZone === 'horns'
             ? 'Pressing its tiny horns lovingly against your fingers for a scratch!'
-            : snap.groomZone === 'wing'
-              ? 'Stretching its wings blissfully as you preen its wing shoulders!'
-              : 'Leaning its crest lovingly into your fingers with soft avian trills!',
+            : snap.groomZone === 'dome' || snap.groomZone === 'long_neck'
+              ? 'Leaning its soft curving neck lovingly into your hand with warm bassy purr-hums!'
+              : snap.groomZone === 'wing'
+                ? 'Stretching its wings blissfully as you preen its wing shoulders!'
+                : 'Leaning its crest lovingly into your fingers with soft avian trills!',
+      TABLE_PEEK_APPROACH: 'Trotting beside the furniture to peek right over the edge!',
+      TABLE_PEEK: 'Peek-a-boo!! Craning its long neck over the edge to say hi!',
+      RING_TOSS_CHASE: 'Trotting eagerly to catch the glowing pastel Flower Ring!',
+      RING_TOSS_CATCH: 'RING CATCH!! Stacking glowing flower rings right around its long neck!',
+      NECK_HUG: 'Warm cozy Long-Neck Hug with happy gentle-giant purr-hums! 🤗',
+      STOMP_DANCE: 'Gentle-Giant Stomp Dance!! Rippling pastel starlight across the floor! 🥁',
       SPAR_PREP: 'Lowering its frill and scraping its foot — ready for a playful palm boop!',
       SPAR_CHARGE: 'Here comes the adorable mini-charge!!',
       SPAR_BOOP: 'BOOP!! Comic bouncy recoil & happy baby triceratops grin!',
@@ -684,7 +709,9 @@ async function bootstrap(): Promise<void> {
           ? 'Spotted floating Soap Bubbles! Swooping in to pop them mid-air!'
           : cfg.id === 'trike_baby'
             ? 'Trotting after a giant Soap Bubble for a gentle nose-horn boop!'
-            : 'Chasing floating rainbow Soap Bubbles to leap-snap!',
+            : cfg.id === 'brachio_baby'
+              ? 'Stretching tall to nose-pop floating Soap Bubbles & puff giant bubbles back!'
+              : 'Chasing floating rainbow Soap Bubbles to leap-snap!',
       BUBBLE_POP: 'POP!! Rainbow soap bubble burst!',
       BUDDY_GREET: 'Saying hi to a dino buddy with happy chirps & hearts!',
       BUDDY_PLAY: 'Playdate zoomie tag across the living room!',
@@ -722,19 +749,25 @@ async function bootstrap(): Promise<void> {
                   ? 'Click on the floor to toss a Crunchy Leafy Fern — Baby Triceratops favorite!'
                   : activeTool === 'melon'
                     ? 'Click on the floor to roll a Prehistoric Melon & spawn 3 Soft Bowling Blocks!'
-                    : activeTool === 'ball'
-                      ? 'Click anywhere in the room to throw the Fetch Ball!'
-                      : activeTool === 'pepper'
-                        ? 'Click on the floor to toss a Spicy Volcano Pepper!'
-                        : activeTool === 'berry' || activeTool === 'biscuit'
-                          ? `Click on the floor to toss a ${activeTool === 'berry' ? 'Prehistoric Berry' : 'Dino-Biscuit'}!`
-                          : cfg.canPerchOnHand
-                            ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber!'
-                            : brain.isTriceratops()
-                              ? 'B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon • Drag over frill or horns!'
-                              : snap.currentSurfaceId
-                                ? 'Perched up high! Click the floor to hop down, or pet & play up here!'
-                                : 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!';
+                    : activeTool === 'leaf_branch'
+                      ? 'Click anywhere to hold/toss a Treetop Leaf-Branch — watch Baby Brachio stretch high to nibble it!'
+                      : activeTool === 'flower_ring'
+                        ? 'Click to toss a glowing Flower Ring onto Baby Brachio’s long neck!'
+                        : activeTool === 'ball'
+                          ? 'Click anywhere in the room to throw the Fetch Ball!'
+                          : activeTool === 'pepper'
+                            ? 'Click on the floor to toss a Spicy Volcano Pepper!'
+                            : activeTool === 'berry' || activeTool === 'biscuit'
+                              ? `Click on the floor to toss a ${activeTool === 'berry' ? 'Prehistoric Berry' : 'Dino-Biscuit'}!`
+                              : cfg.canPerchOnHand
+                                ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber!'
+                                : brain.isTriceratops()
+                                  ? 'B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon • Drag over frill or horns!'
+                                  : brain.isBrachiosaurus()
+                                    ? 'A = Leaf Branch • D = Flower Ring • E = Peek Table • Q = Neck Hug • S = Stomp Dance • P = Rub Neck!'
+                                    : snap.currentSurfaceId
+                                      ? 'Perched up high! Click the floor to hop down, or pet & play up here!'
+                                      : 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!';
 
     const surfaceTag = snap.isHandPerched
       ? ` • Perched on ${snap.perchedHandSide === 'left' ? 'Left' : 'Right'} Hand`
@@ -1664,6 +1697,43 @@ async function bootstrap(): Promise<void> {
     if (tabletOverlayActive) updateTabletHint();
   };
 
+  const triggerBrachioTablePeekAction = (): void => {
+    audio.unlock();
+    const brachioSlot = getActiveSlotBySpecies('brachio_baby');
+    const bBrain = brachioSlot?.brain ?? brain;
+    if (!bBrain.isBrachiosaurus() || !bBrain.isHatchedAndReady()) return;
+    dismissFetchBallIfActive();
+    toys.setFireflyActive(false);
+    if (bBrain.peekOverTableOrCouch(roomWorld.playArea, { x: playerHeadWorld.x, z: playerHeadWorld.z })) {
+      updateHintForState();
+      if (tabletOverlayActive) updateTabletHint();
+    }
+  };
+
+  const triggerBrachioNeckHugAction = (): void => {
+    audio.unlock();
+    const brachioSlot = getActiveSlotBySpecies('brachio_baby');
+    const bBrain = brachioSlot?.brain ?? brain;
+    if (!bBrain.isBrachiosaurus() || !bBrain.isHatchedAndReady()) return;
+    dismissFetchBallIfActive();
+    if (bBrain.triggerNeckHug()) {
+      updateHintForState();
+      if (tabletOverlayActive) updateTabletHint();
+    }
+  };
+
+  const triggerBrachioStompDanceAction = (): void => {
+    audio.unlock();
+    const brachioSlot = getActiveSlotBySpecies('brachio_baby');
+    const bBrain = brachioSlot?.brain ?? brain;
+    if (!bBrain.isBrachiosaurus() || !bBrain.isHatchedAndReady()) return;
+    dismissFetchBallIfActive();
+    if (bBrain.triggerStompDance()) {
+      updateHintForState();
+      if (tabletOverlayActive) updateTabletHint();
+    }
+  };
+
   const triggerDesktopHighRoost = (): void => {
     audio.unlock();
     if (!brain.isFlyingSpecies() || !brain.isHatchedAndReady()) return;
@@ -2337,6 +2407,9 @@ async function bootstrap(): Promise<void> {
     },
     onPlaySpar: () => triggerPlaySparAction(),
     onSpawnMelonBowling: () => spawnMelonBowlingAction(),
+    onBrachioTablePeek: () => triggerBrachioTablePeekAction(),
+    onBrachioNeckHug: () => triggerBrachioNeckHugAction(),
+    onBrachioStompDance: () => triggerBrachioStompDanceAction(),
     onEnterAr: async () => {
       await startArSession(false, false);
     },
@@ -2670,6 +2743,10 @@ async function bootstrap(): Promise<void> {
       tabletHud.setHint('🌿 Flick up or tap floor to toss a Crunchy Leafy Fern!');
     } else if (tool === 'melon') {
       tabletHud.setHint('🍈 Flick up or tap floor to roll a Melon & bowl blocks!');
+    } else if (tool === 'leaf_branch') {
+      tabletHud.setHint('🌿 Flick up or tap to toss a Treetop Leaf-Branch for Baby Brachio!');
+    } else if (tool === 'flower_ring') {
+      tabletHud.setHint('🌸 Flick up or tap to toss a glowing Flower Ring onto Brachio’s long neck!');
     } else if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper') {
       tabletHud.setHint(
         tool === 'pepper'
@@ -3069,6 +3146,9 @@ async function bootstrap(): Promise<void> {
     },
     onPlaySpar: () => triggerPlaySparAction(),
     onSpawnMelonBowling: () => spawnMelonBowlingAction(),
+    onBrachioTablePeek: () => triggerBrachioTablePeekAction(),
+    onBrachioNeckHug: () => triggerBrachioNeckHugAction(),
+    onBrachioStompDance: () => triggerBrachioStompDanceAction(),
     onToggleNap: () => {
       audio.unlock();
       dismissFetchBallIfActive();
@@ -3434,6 +3514,32 @@ async function bootstrap(): Promise<void> {
       spawnMelonBowlingAction();
       return;
     }
+    if (e.key === 'a' || e.key === 'A') {
+      if (brain.isBrachiosaurus()) {
+        overlay.setActiveTool('leaf_branch');
+        selectDesktopTool('leaf_branch');
+      }
+      return;
+    }
+    if (e.key === 'd' || e.key === 'D') {
+      if (brain.isBrachiosaurus()) {
+        overlay.setActiveTool('flower_ring');
+        selectDesktopTool('flower_ring');
+      }
+      return;
+    }
+    if (e.key === 'e' || e.key === 'E') {
+      triggerBrachioTablePeekAction();
+      return;
+    }
+    if (e.key === 'q' || e.key === 'Q') {
+      triggerBrachioNeckHugAction();
+      return;
+    }
+    if (e.key === 's' || e.key === 'S') {
+      triggerBrachioStompDanceAction();
+      return;
+    }
     if (e.key === 'u' || e.key === 'U') {
       overlay.setActiveTool('bubbles');
       selectDesktopTool('bubbles');
@@ -3748,7 +3854,31 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper' || tool === 'fern') {
+    if (tool === 'flower_ring') {
+      const targetPt =
+        floorHits.length > 0 ? floorHits[0].point : scratchCarryPos.set(brain.x, nestPos.y, brain.z);
+      const brachioSlot = getActiveSlotBySpecies('brachio_baby');
+      const bBrain = brachioSlot?.brain ?? brain;
+      camera.getWorldPosition(scratchCamPos);
+      camera.getWorldDirection(scratchCamFwd);
+      scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.35);
+      scratchPos.y = Math.max(nestPos.y + 0.55, scratchPos.y - 0.12);
+      const aimX = bBrain.isBrachiosaurus() ? bBrain.x * 0.7 + targetPt.x * 0.3 : targetPt.x;
+      const aimZ = bBrain.isBrachiosaurus() ? bBrain.z * 0.7 + targetPt.z * 0.3 : targetPt.z;
+      toys.tossFlowerRingToward(scratchPos, aimX, nestPos.y + 0.42, aimZ);
+      particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
+      audio.playChirp(0.86);
+      updateHintForState();
+      return;
+    }
+
+    if (
+      tool === 'berry' ||
+      tool === 'biscuit' ||
+      tool === 'pepper' ||
+      tool === 'fern' ||
+      tool === 'leaf_branch'
+    ) {
       if (floorHits.length > 0) {
         const pt = floorHits[0].point;
         toys.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
@@ -3756,7 +3886,7 @@ async function bootstrap(): Promise<void> {
           pt,
           tool === 'pepper'
             ? [0xff5722, 0xffd166]
-            : tool === 'fern'
+            : tool === 'fern' || tool === 'leaf_branch'
               ? [0x45b85a, 0x8ce06c, 0xffe37d]
               : [0xffe37d, 0x62d9cb],
           8,
@@ -4323,7 +4453,9 @@ async function bootstrap(): Promise<void> {
         tool === 'berry' ||
         tool === 'biscuit' ||
         tool === 'pepper' ||
-        tool === 'fern') &&
+        tool === 'fern' ||
+        tool === 'leaf_branch' ||
+        tool === 'flower_ring') &&
       isUpwardFlick(flickInput)
     ) {
       getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
@@ -4358,6 +4490,10 @@ async function bootstrap(): Promise<void> {
         toys.throwMelon(scratchPos, scratchVel, roomWorld.playArea);
         particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 12);
         audio.playMelonRollNudge();
+      } else if (tool === 'flower_ring') {
+        toys.releaseFlowerRing(scratchPos, scratchVel);
+        particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
+        audio.playChirp(0.86);
       } else {
         toys.tossTreat(tool, scratchPos, scratchVel);
         particles.burstSparkles(
@@ -4366,7 +4502,7 @@ async function bootstrap(): Promise<void> {
             ? [0xa6f0ff, 0xe8fbff, 0x62d9cb]
             : tool === 'pepper'
               ? [0xff5722, 0xffd166]
-              : tool === 'fern'
+              : tool === 'fern' || tool === 'leaf_branch'
                 ? [0x45b85a, 0x8ce06c, 0xffe37d]
                 : [0xffe37d, 0x62d9cb],
           10,
@@ -4432,7 +4568,29 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper' || tool === 'fern') {
+    if (tool === 'flower_ring') {
+      const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
+      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
+      getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+      scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.28).addScaledVector(scratchCamUp, -0.1);
+      const brachioSlot = getActiveSlotBySpecies('brachio_baby');
+      const bBrain = brachioSlot?.brain ?? brain;
+      const aimX = bBrain.isBrachiosaurus() ? bBrain.x * 0.7 + pt.x * 0.3 : pt.x;
+      const aimZ = bBrain.isBrachiosaurus() ? bBrain.z * 0.7 + pt.z * 0.3 : pt.z;
+      toys.tossFlowerRingToward(scratchPos, aimX, nestPos.y + 0.42, aimZ);
+      particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
+      audio.playChirp(0.86);
+      updateTabletHint();
+      return;
+    }
+
+    if (
+      tool === 'berry' ||
+      tool === 'biscuit' ||
+      tool === 'pepper' ||
+      tool === 'fern' ||
+      tool === 'leaf_branch'
+    ) {
       const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
       roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
       toys.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
@@ -4440,7 +4598,7 @@ async function bootstrap(): Promise<void> {
         pt,
         tool === 'pepper'
           ? [0xff5722, 0xffd166]
-          : tool === 'fern'
+          : tool === 'fern' || tool === 'leaf_branch'
             ? [0x45b85a, 0x8ce06c, 0xffe37d]
             : [0xffe37d, 0x62d9cb],
         8,
@@ -4779,6 +4937,15 @@ async function bootstrap(): Promise<void> {
       toys.setFireflyActive(false);
       // Spawn Prehistoric Melon Bowling lane directly in front of the Triceratops!
       spawnMelonBowlingAction();
+    } else if (slot === 'flower_ring') {
+      toys.setFireflyActive(false);
+      heldItem = { kind: 'flower_ring', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+      toys.holdFlowerRing(handPos);
+      particles.burstSparkles(handPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 10);
+      audio.playChirp(0.86);
+    } else if (slot === 'stomp_dance') {
+      toys.setFireflyActive(false);
+      triggerBrachioStompDanceAction();
     } else if (slot === 'ball') {
       toys.setFireflyActive(false);
       heldItem = { kind: 'ball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
@@ -4929,6 +5096,8 @@ async function bootstrap(): Promise<void> {
             toys.throwTreasure(scratchCarryPos, scratchVel);
           } else if (heldItem.kind === 'melon') {
             toys.throwMelon(scratchCarryPos, scratchVel, roomWorld.playArea);
+          } else if (heldItem.kind === 'flower_ring') {
+            toys.releaseFlowerRing(scratchCarryPos, scratchVel);
           } else {
             toys.getTreatPosition(scratchCarryPos);
             toys.tossTreat(heldItem.kind, scratchCarryPos, scratchVel);
@@ -4957,6 +5126,8 @@ async function bootstrap(): Promise<void> {
           toys.holdTreasure(scratchCarryPos, dt);
         } else if (heldItem.kind === 'melon') {
           toys.holdMelon(scratchCarryPos);
+        } else if (heldItem.kind === 'flower_ring') {
+          toys.holdFlowerRing(scratchCarryPos);
         } else {
           toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
         }
@@ -5014,6 +5185,8 @@ async function bootstrap(): Promise<void> {
           toys.holdTreasure(scratchCarryPos, dt);
         } else if (heldItem.kind === 'melon') {
           toys.holdMelon(scratchCarryPos);
+        } else if (heldItem.kind === 'flower_ring') {
+          toys.holdFlowerRing(scratchCarryPos);
         } else {
           toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
         }
@@ -5065,6 +5238,13 @@ async function bootstrap(): Promise<void> {
           scratchVel.y = Math.max(scratchVel.y, 0.45);
         }
         toys.throwMelon(scratchCarryPos, scratchVel, roomWorld.playArea);
+        xrInput.pulseHaptics(heldItem.side, 0.45, 55);
+      } else if (heldItem.kind === 'flower_ring') {
+        if (scratchVel.length() < 0.35) {
+          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.45);
+          scratchVel.y = Math.max(scratchVel.y, 0.95);
+        }
+        toys.releaseFlowerRing(scratchCarryPos, scratchVel);
         xrInput.pulseHaptics(heldItem.side, 0.45, 55);
       } else {
         if (scratchVel.length() < 0.35) {
@@ -5526,6 +5706,8 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'groom_preen') {
           if (ev.zone === 'frill' || ev.zone === 'horns') {
             audio.playFrillPurrRumble(ev.zone);
+          } else if (ev.zone === 'dome' || ev.zone === 'long_neck') {
+            audio.playBrachioNeckHug();
           } else {
             audio.playAvianPreenTrill(ev.zone);
           }
@@ -5535,7 +5717,9 @@ async function bootstrap(): Promise<void> {
             scratchPos,
             ev.zone === 'frill' || ev.zone === 'horns'
               ? [0xd86e46, 0xf0c975, 0xffffff]
-              : [0xf4c97a, 0xffe49e, 0xffffff],
+              : ev.zone === 'dome' || ev.zone === 'long_neck'
+                ? [0x6da6f2, 0xa78bfa, 0xffe37d, 0xffffff]
+                : [0xf4c97a, 0xffe49e, 0xffffff],
             10,
           );
           particles.burstHearts(scratchPos, 4);
@@ -5898,6 +6082,54 @@ async function bootstrap(): Promise<void> {
             3200,
           );
           persistActiveRoster();
+        } else if (ev.type === 'brachio_table_peek') {
+          audio.playBrachioPeekOrPuff(false);
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSparkles(scratchPos, [0x6da6f2, 0xa78bfa, 0xffe37d], 14);
+        } else if (ev.type === 'brachio_ring_catch') {
+          toys.clearFlowerRing();
+          audio.playBrachioRingCatch(ev.stackCount);
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 16 + ev.stackCount * 4);
+          showBondToast(`🌸 Flower Ring Catch! (${ev.stackCount}/3 on long neck!)`, 2400);
+          persistActiveRoster();
+        } else if (ev.type === 'brachio_ring_shake') {
+          audio.playBrachioRingShake();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstGoldenHearts(scratchPos, 8);
+          particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b, 0xa78bfa], 24);
+          showBondToast(`🌈 3-Ring Shake Celebration!!`, 2600);
+        } else if (ev.type === 'brachio_neck_hug') {
+          audio.playBrachioNeckHug();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstHearts(scratchPos, 10);
+          particles.burstSparkles(scratchPos, [0x6da6f2, 0xa78bfa, 0xffffff], 14);
+        } else if (ev.type === 'brachio_stomp_beat') {
+          audio.playBrachioStompBeat(ev.beat);
+          toys.spawnStompRipple(ev.x, ev.y, ev.z);
+          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
+          particles.burstSparkles(scratchPos, [0x6da6f2, 0xa78bfa, 0xffe37d], 12);
+        } else if (ev.type === 'brachio_bubble_puff') {
+          audio.playBrachioPeekOrPuff(true);
+          for (let b = 0; b < 3; b++) {
+            const spread = (b - 1) * 0.24;
+            bubbleSim.spawnBubble(
+              ev.x + Math.cos(sBrain.yaw) * spread * 0.35,
+              ev.y + b * 0.04,
+              ev.z - Math.sin(sBrain.yaw) * spread * 0.35,
+              Math.sin(sBrain.yaw) * 0.42 + Math.cos(sBrain.yaw) * spread,
+              0.2 + b * 0.04,
+              Math.cos(sBrain.yaw) * 0.42 - Math.sin(sBrain.yaw) * spread,
+              'giant',
+            );
+          }
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSparkles(scratchPos, [0x7dc4ff, 0xe8fbff, 0xa78bfa], 12);
+        } else if (ev.type === 'snow_neck_shake') {
+          audio.playSnowPoof(true);
+          audio.playBrachioRingShake();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSnowFlurry(scratchPos, 24, false);
         } else if (ev.type === 'tummy_rumble') {
           audio.playTummyRumble();
         } else if (ev.type === 'welcome_back') {
@@ -6519,6 +6751,7 @@ async function bootstrap(): Promise<void> {
     const ballStim = toys.getBallStimulus();
     const fireflyStim = toys.getFireflyStimulus();
     const melonStim = toys.getMelonStimulus();
+    const flowerRingStim = toys.getFlowerRingStimulus();
     const ballChaserId =
       ballStim && ballStim.active
         ? playdateDirector.pickBallChaser(activeMembers, ballStim.x, ballStim.z, roster.activeSpeciesId)
@@ -6544,6 +6777,7 @@ async function bootstrap(): Promise<void> {
       const sb = slot.brain;
       const isPtero = slot.speciesId === 'ptero_mini';
       const isTrike = slot.speciesId === 'trike_baby';
+      const isBrachio = slot.speciesId === 'brachio_baby';
 
       // Playdate Picnic Scatter routes each species to its own favorite snack; single-treat fish still prioritizes Ptero!
       const treatStim = toys.getTreatStimulusForSpecies(slot.speciesId);
@@ -6559,6 +6793,7 @@ async function bootstrap(): Promise<void> {
       sb.setBallStimulus(ballStim && (!ballChaserId || ballChaserId === slot.speciesId) ? ballStim : null);
       sb.setFireflyStimulus(fireflyStim);
       sb.setMelonStimulus(isTrike ? melonStim : null);
+      sb.setFlowerRingStimulus(isBrachio ? flowerRingStim : null);
       sb.setXylophoneStimulus(toys.getXylophoneStimulus());
 
       const bubbleTarget =

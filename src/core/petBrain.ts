@@ -143,7 +143,13 @@ export type BrainState =
   | 'XYLOPHONE_APPROACH'
   | 'XYLOPHONE_PLAY'
   | 'GIFT_BRING'
-  | 'SURPRISE_EMOTE';
+  | 'SURPRISE_EMOTE'
+  | 'TABLE_PEEK_APPROACH'
+  | 'TABLE_PEEK'
+  | 'RING_TOSS_CHASE'
+  | 'RING_TOSS_CATCH'
+  | 'NECK_HUG'
+  | 'STOMP_DANCE';
 
 export type SurpriseEmoteId = 'wave_hello' | 'silly_wiggle' | 'playful_bow' | 'tail_chase';
 
@@ -208,11 +214,16 @@ export type DinoClipName =
   | 'hand_perch'
   | 'spar_paw'
   | 'spar_boop'
-  | 'frill_groom';
+  | 'frill_groom'
+  | 'neck_stretch'
+  | 'neck_hug'
+  | 'ring_catch'
+  | 'stomp_dance'
+  | 'table_peek';
 
-export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns';
-export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns';
-export type TreatType = 'berry' | 'biscuit' | 'pepper' | 'fish' | 'fern';
+export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
+export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
+export type TreatType = 'berry' | 'biscuit' | 'pepper' | 'fish' | 'fern' | 'leaf_branch';
 export type HandPerchSide = 'left' | 'right';
 export type BondActivityCategory =
   | 'hatch'
@@ -238,7 +249,16 @@ export type BondActivityCategory =
   | 'xylophone'
   | 'gift';
 
-export type WelcomeGiftKind = 'star_pebble' | 'meadow_blossom' | 'sky_feather';
+export type WelcomeGiftKind = 'star_pebble' | 'meadow_blossom' | 'sky_feather' | 'cloud_blossom';
+
+export interface FlowerRingStimulus {
+  id: number;
+  active: boolean;
+  heldByUser: boolean;
+  x: number;
+  y: number;
+  z: number;
+}
 
 export interface XylophoneStimulus {
   active: boolean;
@@ -459,7 +479,14 @@ export type BrainEvent =
   | { type: 'xylophone_note'; barIndex: number; x: number; y: number; z: number }
   | { type: 'welcome_gift_start'; giftKind: WelcomeGiftKind }
   | { type: 'welcome_gift_deliver'; giftKind: WelcomeGiftKind; x: number; y: number; z: number }
-  | { type: 'surprise_emote'; emote: SurpriseEmoteId };
+  | { type: 'surprise_emote'; emote: SurpriseEmoteId }
+  | { type: 'brachio_table_peek'; label: string; x: number; y: number; z: number }
+  | { type: 'brachio_ring_catch'; ringId: number; stackCount: number; x: number; y: number; z: number }
+  | { type: 'brachio_ring_shake'; count: number; x: number; y: number; z: number }
+  | { type: 'brachio_neck_hug'; x: number; y: number; z: number }
+  | { type: 'brachio_stomp_beat'; beat: number; x: number; y: number; z: number }
+  | { type: 'brachio_bubble_puff'; x: number; y: number; z: number }
+  | { type: 'snow_neck_shake'; x: number; y: number; z: number };
 
 export interface BrainSnapshot {
   state: BrainState;
@@ -482,6 +509,8 @@ export interface BrainSnapshot {
   carryingSnowballInTalons: boolean;
   snoutSnowVisible: boolean;
   hornSnowVisible: boolean;
+  neckSnowVisible: boolean;
+  stackedRingsCount: number;
   currentSurfaceId: string | null;
   /** Height in meters above the supporting surface (used to soften contact shadow while leaping/flying). */
   airborneHeight: number;
@@ -554,9 +583,30 @@ export function computeUnderFurnitureCrouch(
   }
 
   const safeScale = Number.isFinite(baseScale) && baseScale > 0.1 ? baseScale : 1;
-  const bareHeightLocal = speciesId === 'rex_baby' ? 0.415 : speciesId === 'trike_baby' ? 0.342 : 0.296;
-  const hatBaseY = speciesId === 'rex_baby' ? 0.376 : speciesId === 'trike_baby' ? 0.262 : 0.242;
-  const hatSocketScale = speciesId === 'rex_baby' ? 1.0 : speciesId === 'trike_baby' ? 0.86 : 0.56;
+  const bareHeightLocal =
+    speciesId === 'rex_baby'
+      ? 0.415
+      : speciesId === 'trike_baby'
+        ? 0.342
+        : speciesId === 'brachio_baby'
+          ? 0.465
+          : 0.296;
+  const hatBaseY =
+    speciesId === 'rex_baby'
+      ? 0.376
+      : speciesId === 'trike_baby'
+        ? 0.262
+        : speciesId === 'brachio_baby'
+          ? 0.454
+          : 0.242;
+  const hatSocketScale =
+    speciesId === 'rex_baby'
+      ? 1.0
+      : speciesId === 'trike_baby'
+        ? 0.86
+        : speciesId === 'brachio_baby'
+          ? 0.88
+          : 0.56;
   let hatExtra = 0;
   if (equippedHatId === 'wizard_hat') hatExtra = 0.132;
   else if (equippedHatId === 'santa_hat') hatExtra = 0.106;
@@ -589,7 +639,7 @@ export function computeUnderFurnitureCrouch(
     const fitRatio = clearanceM / Math.max(0.15, naturalPeakM);
     targetTotalY = isHidingOrPeeking ? Math.min(0.86, fitRatio) : Math.min(1.0, fitRatio);
   }
-  targetTotalY = Math.max(0.42, Math.min(1.0, targetTotalY));
+  targetTotalY = Math.max(0.35, Math.min(1.0, targetTotalY));
 
   // Absorb up to 22% into a cute cozy crouch squat, then use proportional uniform scaling so
   // even a Bond Lv 8 dino wearing a tall Wizard Hat stays adorable & proportional under low tables!
@@ -772,11 +822,28 @@ export class PetBrain {
   private activeSnowman: SnowmanStimulus | null = null;
   private snowBomberTarget: Vec2 | null = null;
   private snowCooldown = 0;
-  private snowReactKind: 'brain_freeze' | 'nose_boop' | 'horn_kebab' | 'buddy_shake' = 'brain_freeze';
+  private snowReactKind: 'brain_freeze' | 'nose_boop' | 'horn_kebab' | 'neck_snow_ring' | 'buddy_shake' =
+    'brain_freeze';
   private snowReactPhase = 0;
   private rexSnowToggle = false;
   private snoutSnowVisible = false;
   private hornSnowVisible = false;
+  private neckSnowVisible = false;
+
+  // Baby Brachiosaurus exclusive gimmicks: Over-Table Peek, Flower Ring-Toss, Neck Hug & Stomp Dance!
+  private tablePeekStandPos: Vec2 = { x: 0, z: 0 };
+  private tablePeekLookTarget: WorldPoint3 = { x: 0, y: 0.5, z: 0 };
+  private tablePeekLabel = 'table';
+  private activeFlowerRing: FlowerRingStimulus | null = null;
+  private stackedRingsCount = 0;
+  private ringCatchCooldown = 0;
+  private ringCatchSent = false;
+  private ringShakeSent = false;
+  private ringCatchId = 0;
+  private neckHugDuration = 2.4;
+  private neckHugHeartSent = false;
+  private stompBeatCount = 0;
+  private stompBeatTimer = 0;
   private snowBomberDropTimer = 0;
   private snowBomberDropped = false;
   private snowmanSmashPhase: 'prep' | 'charge' | 'celebrate' = 'prep';
@@ -1128,6 +1195,12 @@ export class PetBrain {
     this.snowCooldown = 0;
     this.snoutSnowVisible = false;
     this.hornSnowVisible = false;
+    this.neckSnowVisible = false;
+    this.activeFlowerRing = null;
+    this.stackedRingsCount = 0;
+    this.ringCatchCooldown = 0;
+    this.ringCatchSent = false;
+    this.ringShakeSent = false;
     this.snowBomberDropped = false;
     this.snowmanSmashFlying = false;
     this.snowmanSmashHitSent = false;
@@ -1210,6 +1283,10 @@ export class PetBrain {
 
   public isTriceratops(): boolean {
     return this.profile.speciesId === 'trike_baby';
+  }
+
+  public isBrachiosaurus(): boolean {
+    return this.profile.speciesId === 'brachio_baby';
   }
 
   public isFlyingState(): boolean {
@@ -1751,7 +1828,162 @@ export class PetBrain {
       this.petHoldTimer = 1.75;
       return true;
     }
+    if (this.isBrachiosaurus()) {
+      const targetZone: GroomZone = zone === 'dome' ? 'dome' : 'long_neck';
+      this.applyPetting(targetZone, 0.08);
+      this.petHoldTimer = 1.85;
+      return true;
+    }
     return false;
+  }
+
+  /**
+   * Baby Brachiosaurus Over-Table / Over-Couch Peek!
+   * Trots right beside a scanned coffee table or couch and cranes its long neck over the top edge to peek!
+   */
+  public peekOverTableOrCouch(area: RoomPlayArea, playerPos: Vec2, surfaceId?: string): boolean {
+    if (!this.isBrachiosaurus() || !this.isHatchedAndReady() || this.isMidJump()) return false;
+    if (this.state === 'EATING' || this.state === 'SNEEZING') return false;
+
+    if (this.state === 'TABLE_PEEK') {
+      this.celebrateHop();
+      return true;
+    }
+
+    const surfaces = area.hopSurfaces ?? [];
+    let chosen: HopSurface | null = surfaceId ? getHopSurfaceById(area, surfaceId) : null;
+    if (!chosen && surfaces.length > 0) {
+      let bestDist = Infinity;
+      for (const s of surfaces) {
+        if (s.launchPoints.length === 0) continue;
+        const lp = nearestLaunchPoint(s, this.x, this.z);
+        const d = Math.hypot(lp.x - this.x, lp.z - this.z);
+        if (d < bestDist) {
+          bestDist = d;
+          chosen = s;
+        }
+      }
+    }
+
+    if (chosen && chosen.launchPoints.length > 0) {
+      let bestLp = chosen.launchPoints[0];
+      let bestScore = Infinity;
+      for (const lp of chosen.launchPoints) {
+        const dMe = Math.hypot(lp.x - this.x, lp.z - this.z);
+        const dPlayer = Math.hypot(lp.x - playerPos.x, lp.z - playerPos.z);
+        const score = dMe - Math.min(1.2, dPlayer) * 0.35;
+        if (score < bestScore) {
+          bestScore = score;
+          bestLp = lp;
+        }
+      }
+      this.tablePeekStandPos = clampToPlayArea(area, bestLp.x, bestLp.z);
+      this.tablePeekLookTarget = {
+        x: (chosen.minX + chosen.maxX) * 0.5,
+        y: Math.max(area.floorY + 0.38, chosen.surfaceY + 0.14),
+        z: (chosen.minZ + chosen.maxZ) * 0.5,
+      };
+      this.tablePeekLabel = chosen.label || 'table';
+    } else {
+      const dx = playerPos.x - this.x;
+      const dz = playerPos.z - this.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const stand = clampToPlayArea(
+        area,
+        this.x + (dx / dist) * Math.min(0.45, dist * 0.35),
+        this.z + (dz / dist) * Math.min(0.45, dist * 0.35),
+      );
+      this.tablePeekStandPos = stand;
+      this.tablePeekLookTarget = { x: playerPos.x, y: area.floorY + 0.65, z: playerPos.z };
+      this.tablePeekLabel = 'room';
+    }
+
+    this.wantNap = false;
+    this.pathQueue = findFloorPath(area, this.x, this.z, this.tablePeekStandPos.x, this.tablePeekStandPos.z);
+    this.isRunning = Math.hypot(this.tablePeekStandPos.x - this.x, this.tablePeekStandPos.z - this.z) > 0.85;
+    this.state = 'TABLE_PEEK_APPROACH';
+    this.stateTimer = 0;
+    this.pendingEvents.push({ type: 'chirp', energy: 0.85 });
+    return true;
+  }
+
+  /**
+   * Feeds a tossed Pastel Flower Ring into Baby Brachiosaurus's Long-Neck Ring-Toss game!
+   * Brachio runs/leans in to catch & stack up to 3 glowing flower rings right around its long neck!
+   */
+  public setFlowerRingStimulus(ring: FlowerRingStimulus | null): void {
+    this.activeFlowerRing = ring;
+    if (!ring || !ring.active) {
+      if (this.state === 'RING_TOSS_CHASE') {
+        this.state = 'IDLE';
+        this.stateTimer = 0;
+      }
+      return;
+    }
+    if (
+      !this.isBrachiosaurus() ||
+      !this.isHatchedAndReady() ||
+      this.isMidJump() ||
+      ring.heldByUser ||
+      this.ringCatchCooldown > 0
+    ) {
+      return;
+    }
+    if (
+      this.state === 'IDLE' ||
+      this.state === 'WANDER' ||
+      this.state === 'APPROACH_PLAYER' ||
+      this.state === 'HAPPY_HOP' ||
+      this.state === 'TABLE_PEEK'
+    ) {
+      this.wantNap = false;
+      this.pathQueue = [];
+      this.ringCatchSent = false;
+      this.ringShakeSent = false;
+      this.ringCatchId = ring.id;
+      this.state = 'RING_TOSS_CHASE';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+    }
+  }
+
+  /** Cozy Long-Neck Hug! Brachio leans its curving soft neck lovingly into you with warm bassy purr-hums. */
+  public triggerNeckHug(): boolean {
+    if (!this.isBrachiosaurus() || !this.isHatchedAndReady() || this.isMidJump()) return false;
+    if (this.state === 'EATING' || this.state === 'SNEEZING') return false;
+    this.wantNap = false;
+    this.pathQueue = [];
+    this.neckHugDuration = 2.4;
+    this.neckHugHeartSent = false;
+    this.clipNonce += 1;
+    this.state = 'NECK_HUG';
+    this.stateTimer = 0;
+    this.moods.affection = Math.min(1, this.moods.affection + 0.24);
+    this.grantBond(14, 'groom', { milestoneTrigger: 'first_trust_touch' });
+    this.pendingEvents.push({
+      type: 'brachio_neck_hug',
+      x: this.x,
+      y: this.y + 0.34 * getPetScale(this.profile),
+      z: this.z,
+    });
+    return true;
+  }
+
+  /** Gentle-Giant Stomp Dance! Playful rhythmic alternating foot stomps rippling starlight floor rings! */
+  public triggerStompDance(): boolean {
+    if (!this.isBrachiosaurus() || !this.isHatchedAndReady() || this.isMidJump()) return false;
+    if (this.state === 'EATING' || this.state === 'SNEEZING') return false;
+    this.wantNap = false;
+    this.pathQueue = [];
+    this.stompBeatCount = 0;
+    this.stompBeatTimer = 0.22;
+    this.clipNonce += 1;
+    this.state = 'STOMP_DANCE';
+    this.stateTimer = 0;
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.22);
+    this.grantBond(16, 'trick', { milestoneTrigger: 'first_signature_triumph' });
+    this.pendingEvents.push({ type: 'chirp', energy: 0.96 });
+    return true;
   }
 
   /**
@@ -2016,6 +2248,20 @@ export class PetBrain {
       return;
     }
 
+    if (this.isBrachiosaurus()) {
+      // Baby Brachiosaurus Frosty Neck Snow-Ring! Catches snowball around long neck -> shakes snow shower!
+      this.snowReactKind = 'neck_snow_ring';
+      this.snowReactPhase = 0;
+      this.neckSnowVisible = true;
+      this.snoutSnowVisible = false;
+      this.hornSnowVisible = false;
+      this.clipNonce += 1;
+      this.state = 'SNOW_REACT';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'chirp', energy: 0.88 });
+      return;
+    }
+
     if (this.isTriceratops()) {
       // Baby Triceratops Horn-Kebab Fling! Snowball sticks on nose horn -> tilt -> shake -> FLING back!
       this.snowReactKind = 'horn_kebab';
@@ -2050,6 +2296,12 @@ export class PetBrain {
     this.snowReactPhase = 0;
     this.snoutSnowVisible = false;
     this.hornSnowVisible = false;
+    this.neckSnowVisible = false;
+    this.activeFlowerRing = null;
+    this.stackedRingsCount = 0;
+    this.ringCatchCooldown = 0;
+    this.ringCatchSent = false;
+    this.ringShakeSent = false;
     this.clipNonce += 1;
     this.state = 'SNOW_REACT';
     this.stateTimer = 0;
@@ -2062,6 +2314,11 @@ export class PetBrain {
 
     if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') {
       this.triggerPeekabooPounceOut();
+      return;
+    }
+
+    if (this.state === 'TABLE_PEEK') {
+      this.celebrateHop();
       return;
     }
 
@@ -2083,10 +2340,11 @@ export class PetBrain {
 
     this.wantNap = false;
 
-    // #7 Species-Specific Grooming: Pterodactyl (`crest`/`wing`) OR Baby Triceratops (`frill`/`horns`)!
+    // #7 Species-Specific Grooming: Pterodactyl (`crest`/`wing`), Triceratops (`frill`/`horns`), or Brachio (`dome`/`long_neck`)!
     const isPteroGroom = this.isFlyingSpecies() && (zone === 'crest' || zone === 'wing');
     const isTrikeGroom = this.isTriceratops() && (zone === 'frill' || zone === 'horns');
-    if (isPteroGroom || isTrikeGroom) {
+    const isBrachioGroom = this.isBrachiosaurus() && (zone === 'dome' || zone === 'long_neck');
+    if (isPteroGroom || isTrikeGroom || isBrachioGroom) {
       const groomZone: GroomZone = zone;
       this.petHoldTimer = Math.max(this.petHoldTimer, 0.9);
       this.activeGroomZone = groomZone;
@@ -2319,6 +2577,10 @@ export class PetBrain {
    */
   public hopToSurface(area: RoomPlayArea, surfaceId: string, desiredLanding?: Vec2): boolean {
     if (!this.isHatchedAndReady() || this.isMidJump()) return false;
+    // Grounded Gentle Giant: Baby Brachiosaurus stays on the floor and peeks OVER couches/tables instead!
+    if (this.isBrachiosaurus()) {
+      return this.peekOverTableOrCouch(area, { x: this.x, z: this.z + 1.0 }, surfaceId);
+    }
     const surface = getHopSurfaceById(area, surfaceId);
     if (!surface || surface.launchPoints.length === 0) return false;
 
@@ -2578,6 +2840,10 @@ export class PetBrain {
    */
   public hideUnderTable(area: RoomPlayArea, playerPos: Vec2, hideoutId?: string): boolean {
     if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingSpecies()) return false;
+    // Grounded Gentle Giant: Baby Brachiosaurus peeks OVER tables & couches instead of hiding underneath!
+    if (this.isBrachiosaurus()) {
+      return this.peekOverTableOrCouch(area, playerPos);
+    }
     if (this.state === 'EATING' || this.state === 'SNEEZING') return false;
 
     if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') {
@@ -2842,6 +3108,7 @@ export class PetBrain {
   private pickWelcomeGiftKind(): WelcomeGiftKind {
     if (this.profile.speciesId === 'ptero_mini') return 'sky_feather';
     if (this.profile.speciesId === 'trike_baby') return 'meadow_blossom';
+    if (this.profile.speciesId === 'brachio_baby') return 'cloud_blossom';
     const roll = this.rng();
     if (roll < 0.45) return 'star_pebble';
     if (roll < 0.78) return 'meadow_blossom';
@@ -3851,6 +4118,7 @@ export class PetBrain {
 
     if (this.handPerchCooldown > 0) this.handPerchCooldown = Math.max(0, this.handPerchCooldown - dt);
     if (this.shuttleCooldown > 0) this.shuttleCooldown = Math.max(0, this.shuttleCooldown - dt);
+    if (this.ringCatchCooldown > 0) this.ringCatchCooldown = Math.max(0, this.ringCatchCooldown - dt);
     if (this.treasureDeliverCooldown > 0) {
       this.treasureDeliverCooldown = Math.max(0, this.treasureDeliverCooldown - dt);
     }
@@ -5225,7 +5493,9 @@ export class PetBrain {
         const safeTreat = this.clampToCurrentSurface(area, this.activeTreat.x, this.activeTreat.z);
         const horizDist = Math.hypot(safeTreat.x - this.x, safeTreat.z - this.z);
         const scale = getPetScale(this.profile);
-        const mouthReachMaxY = this.y + 0.44 * scale;
+        const isBrachioHighLeaves = this.isBrachiosaurus() && this.activeTreat.type === 'leaf_branch';
+        const mouthReachMaxY =
+          this.y + (isBrachioHighLeaves ? 0.92 : this.isBrachiosaurus() ? 0.62 : 0.44) * scale;
         const withinVerticalReach =
           this.activeTreat.y <= mouthReachMaxY && this.activeTreat.y >= this.y - 0.14;
         const canEatHeld = !this.activeTreat.held || this.treatHoldGrace <= 0;
@@ -5263,9 +5533,11 @@ export class PetBrain {
           this.eatingTreatType = offeredType;
           this.state = 'EATING';
           this.stateTimer = 0;
-          const isFavFern = this.isTriceratops() && this.eatingTreatType === 'fern';
-          this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavFern ? 0.45 : 0.35));
-          this.grantBond(isFavFern ? 16 : 14, 'feed');
+          const isFavHerb =
+            (this.isTriceratops() && this.eatingTreatType === 'fern') ||
+            (this.isBrachiosaurus() && this.eatingTreatType === 'leaf_branch');
+          this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavHerb ? 0.45 : 0.35));
+          this.grantBond(isFavHerb ? 16 : 14, 'feed');
           this.pendingEvents.push({
             type: 'treat_consumed',
             treat: this.eatingTreatType,
@@ -5313,9 +5585,11 @@ export class PetBrain {
             this.eatingTreatType = offeredType;
             this.state = 'EATING';
             this.stateTimer = 0;
-            const isFavFern = this.isTriceratops() && this.eatingTreatType === 'fern';
-            this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavFern ? 0.45 : 0.35));
-            this.grantBond(isFavFern ? 16 : 14, 'feed');
+            const isFavHerb =
+              (this.isTriceratops() && this.eatingTreatType === 'fern') ||
+              (this.isBrachiosaurus() && this.eatingTreatType === 'leaf_branch');
+            this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavHerb ? 0.45 : 0.35));
+            this.grantBond(isFavHerb ? 16 : 14, 'feed');
             this.pendingEvents.push({
               type: 'treat_consumed',
               treat: this.eatingTreatType,
@@ -6088,7 +6362,7 @@ export class PetBrain {
         }
         const safeGoal = this.clampToCurrentSurface(area, bubble.x, bubble.z);
         const horizDist = Math.hypot(safeGoal.x - this.x, safeGoal.z - this.z);
-        const reachY = this.isTriceratops() ? 0.64 : 0.78;
+        const reachY = this.isTriceratops() ? 0.64 : this.isBrachiosaurus() ? 0.94 : 0.78;
         if (bubble.y > area.floorY + reachY + 0.12) {
           // Floated out of ground reach — gaze up with a cute chirp & return to idle!
           this.activeBubble = null;
@@ -6131,7 +6405,7 @@ export class PetBrain {
         const dur = this.isTriceratops() ? 0.72 : 0.78;
         const popMoment = this.isTriceratops() ? 0.26 : 0.3;
         // Cute upward leap arc for Baby T-Rex snapping a mid-low bubble (suppressed beneath overhead tables!)
-        if (!this.isTriceratops()) {
+        if (!this.isTriceratops() && !this.isBrachiosaurus()) {
           const u = Math.min(1, this.stateTimer / dur);
           const rawHopH = Math.min(0.22, Math.max(0.08, this.bubblePopPos.y - this.bubblePopStartY - 0.22));
           const hopH = overheadCeil !== null ? 0 : rawHopH;
@@ -6157,6 +6431,15 @@ export class PetBrain {
             y: this.bubblePopPos.y,
             z: this.bubblePopPos.z,
           });
+          // Extra-silly Baby Brachiosaurus comedy: puffs giant bubbles right back into the room!
+          if (this.isBrachiosaurus()) {
+            this.pendingEvents.push({
+              type: 'brachio_bubble_puff',
+              x: this.x + Math.sin(this.yaw) * 0.16,
+              y: this.y + 0.42 * getPetScale(this.profile),
+              z: this.z + Math.cos(this.yaw) * 0.16,
+            });
+          }
           this.pendingEvents.push({ type: 'chirp', energy: 0.94 });
           this.activeBubble = null;
         }
@@ -6447,6 +6730,26 @@ export class PetBrain {
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
           this.grantBond(16, 'snowball', { milestoneTrigger: 'first_play_or_feed' });
 
+          if (this.isBrachiosaurus()) {
+            // Baby Brachiosaurus scoops/catches the rolling snowball as a frosty Neck Snow-Ring & shakes snow shower!
+            this.snowReactKind = 'neck_snow_ring';
+            this.snowReactPhase = 0;
+            this.neckSnowVisible = true;
+            this.snoutSnowVisible = false;
+            this.hornSnowVisible = false;
+            this.clipNonce += 1;
+            this.state = 'SNOW_REACT';
+            this.stateTimer = 0;
+            this.pendingEvents.push({
+              type: 'snow_brain_freeze',
+              snowballId: sb.id,
+              x: sb.x,
+              y: sb.y,
+              z: sb.z,
+            });
+            break;
+          }
+
           if (this.isTriceratops()) {
             // Baby Triceratops: Bulldoze snowball into a Giant Growing Snowball!
             // Aim toward an open room direction (or toward an existing partial Snowman mound!)
@@ -6587,6 +6890,23 @@ export class PetBrain {
           } else if (this.stateTimer >= 2.25) {
             this.hornSnowVisible = false;
             this.snowCooldown = 1.8;
+            this.celebrateHop();
+          }
+        } else if (this.snowReactKind === 'neck_snow_ring') {
+          // Frosty snow ring caught around Brachio's long neck -> curious wiggle -> joyful snow shower shake!
+          if (this.stateTimer >= 1.1 && this.snowReactPhase === 0) {
+            this.snowReactPhase = 1;
+            this.neckSnowVisible = false;
+            this.clipNonce += 1;
+            this.pendingEvents.push({
+              type: 'snow_neck_shake',
+              x: this.x,
+              y: this.y + 0.34 * getPetScale(this.profile),
+              z: this.z,
+            });
+          } else if (this.stateTimer >= 2.05) {
+            this.neckSnowVisible = false;
+            this.snowCooldown = 1.7;
             this.celebrateHop();
           }
         } else {
@@ -6781,6 +7101,161 @@ export class PetBrain {
             this.snowCooldown = 2.4;
             this.celebrateHop();
           }
+        }
+        break;
+      }
+
+      case 'TABLE_PEEK_APPROACH': {
+        const dist = Math.hypot(this.tablePeekStandPos.x - this.x, this.tablePeekStandPos.z - this.z);
+        if (dist <= 0.24 || this.stateTimer > 4.8) {
+          this.pathQueue = [];
+          this.clipNonce += 1;
+          this.state = 'TABLE_PEEK';
+          this.stateTimer = 0;
+          this.moods.curiosity = Math.min(1, this.moods.curiosity + 0.16);
+          this.grantBond(18, 'hide_seek', { milestoneTrigger: 'first_signature_triumph' });
+          this.pendingEvents.push({
+            type: 'brachio_table_peek',
+            label: this.tablePeekLabel,
+            x: this.x,
+            y: this.y + 0.44 * getPetScale(this.profile),
+            z: this.z,
+          });
+          break;
+        }
+        const status = this.followPath(area, cfg.walkSpeedMps * 1.35, dt, this.isRunning);
+        if (status === 'stuck') {
+          this.pathQueue = [];
+          this.clipNonce += 1;
+          this.state = 'TABLE_PEEK';
+          this.stateTimer = 0;
+          this.grantBond(18, 'hide_seek', { milestoneTrigger: 'first_signature_triumph' });
+          this.pendingEvents.push({
+            type: 'brachio_table_peek',
+            label: this.tablePeekLabel,
+            x: this.x,
+            y: this.y + 0.44 * getPetScale(this.profile),
+            z: this.z,
+          });
+        }
+        break;
+      }
+
+      case 'TABLE_PEEK': {
+        this.faceToward(
+          this.tablePeekLookTarget.x,
+          this.tablePeekLookTarget.z,
+          dt,
+          cfg.turnSpeedRadPerSec * 1.4,
+        );
+        if (this.stateTimer >= 4.2) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay = 1.4 + this.rng() * 1.2;
+        }
+        break;
+      }
+
+      case 'RING_TOSS_CHASE': {
+        if (!this.activeFlowerRing || !this.activeFlowerRing.active || this.activeFlowerRing.heldByUser) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        const ring = this.activeFlowerRing;
+        const safeGoal = clampToPlayArea(area, ring.x, ring.z);
+        const dist = Math.hypot(safeGoal.x - this.x, safeGoal.z - this.z);
+        if (dist <= 0.42 || this.stateTimer > 4.2) {
+          this.pathQueue = [];
+          this.ringCatchId = ring.id;
+          this.ringCatchSent = false;
+          this.ringShakeSent = false;
+          this.clipNonce += 1;
+          this.state = 'RING_TOSS_CATCH';
+          this.stateTimer = 0;
+          this.faceToward(ring.x, ring.z, dt, cfg.turnSpeedRadPerSec * 2.2);
+          break;
+        }
+        if (this.shouldReplanToward(safeGoal.x, safeGoal.z)) {
+          this.repathTimer = 0.28;
+          this.pathQueue = findFloorPath(area, this.x, this.z, safeGoal.x, safeGoal.z);
+        }
+        const status = this.followPath(area, cfg.runSpeedMps * 1.05, dt, true);
+        if (status === 'stuck') {
+          this.ringCatchCooldown = 1.2;
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'RING_TOSS_CATCH': {
+        this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.3);
+        if (!this.ringCatchSent && this.stateTimer >= 0.32) {
+          this.ringCatchSent = true;
+          this.stackedRingsCount = Math.min(3, this.stackedRingsCount + 1);
+          this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.18);
+          this.grantBond(18, 'bowling', {
+            milestoneTrigger: this.stackedRingsCount >= 2 ? 'first_signature_triumph' : 'first_play_or_feed',
+          });
+          this.pendingEvents.push({
+            type: 'brachio_ring_catch',
+            ringId: this.ringCatchId,
+            stackCount: this.stackedRingsCount,
+            x: this.x,
+            y: this.y + 0.3 * getPetScale(this.profile),
+            z: this.z,
+          });
+        }
+        if (this.stackedRingsCount >= 3 && !this.ringShakeSent && this.stateTimer >= 1.15) {
+          this.ringShakeSent = true;
+          const popped = this.stackedRingsCount;
+          this.stackedRingsCount = 0;
+          this.pendingEvents.push({
+            type: 'brachio_ring_shake',
+            count: popped,
+            x: this.x,
+            y: this.y + 0.34 * getPetScale(this.profile),
+            z: this.z,
+          });
+        }
+        if (this.stateTimer >= (this.ringShakeSent ? 1.65 : 1.25)) {
+          this.ringCatchCooldown = 1.1;
+          this.celebrateHop();
+        }
+        break;
+      }
+
+      case 'NECK_HUG': {
+        this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+        if (!this.neckHugHeartSent && this.stateTimer >= 0.9) {
+          this.neckHugHeartSent = true;
+          this.pendingEvents.push({ type: 'pet_purr', zone: 'long_neck' });
+        }
+        if (this.stateTimer >= this.neckHugDuration) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay = 1.2;
+        }
+        break;
+      }
+
+      case 'STOMP_DANCE': {
+        this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.3);
+        this.stompBeatTimer -= dt;
+        if (this.stompBeatTimer <= 0 && this.stompBeatCount < 4) {
+          this.stompBeatCount += 1;
+          this.stompBeatTimer = 0.44;
+          this.pendingEvents.push({
+            type: 'brachio_stomp_beat',
+            beat: this.stompBeatCount,
+            x: this.x,
+            y: this.y,
+            z: this.z,
+          });
+        }
+        if (this.stateTimer >= 2.05) {
+          this.celebrateHop();
         }
         break;
       }
@@ -7456,7 +7931,18 @@ export class PetBrain {
       case 'PETTED':
         return 'pet_purr';
       case 'GROOMING_PREEN':
-        return this.isTriceratops() ? 'frill_groom' : 'pet_purr';
+        return this.isTriceratops() ? 'frill_groom' : this.isBrachiosaurus() ? 'neck_hug' : 'pet_purr';
+      case 'TABLE_PEEK_APPROACH':
+      case 'RING_TOSS_CHASE':
+        return this.isRunning ? 'run' : 'walk';
+      case 'TABLE_PEEK':
+        return 'table_peek';
+      case 'RING_TOSS_CATCH':
+        return 'ring_catch';
+      case 'NECK_HUG':
+        return 'neck_hug';
+      case 'STOMP_DANCE':
+        return 'stomp_dance';
       case 'SPAR_PREP':
         return 'spar_paw';
       case 'SPAR_CHARGE':
@@ -7468,7 +7954,7 @@ export class PetBrain {
       case 'BUBBLE_CHASE':
         return this.bubbleChaseFlying ? 'fly_flap' : 'run';
       case 'BUBBLE_POP':
-        return this.isTriceratops() ? 'spar_boop' : 'pounce';
+        return this.isTriceratops() ? 'spar_boop' : this.isBrachiosaurus() ? 'neck_stretch' : 'pounce';
       case 'SNOW_CHASE':
         return 'run';
       case 'SNOW_REACT':
@@ -7485,14 +7971,17 @@ export class PetBrain {
           if (this.snowReactPhase === 1) return 'spar_paw';
           return 'spar_boop';
         }
+        if (this.snowReactKind === 'neck_snow_ring') {
+          return this.snowReactPhase === 0 ? 'curious_tilt' : 'silly_wiggle';
+        }
         return 'tickle_squirm';
       case 'SNOWMAN_SMASH':
         if (this.snowmanSmashFlying) return 'fly_flap';
         if (this.snowmanSmashPhase === 'prep') {
-          return this.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
+          return this.isTriceratops() ? 'spar_paw' : this.isBrachiosaurus() ? 'stomp_dance' : 'stalk_crouch';
         }
         if (this.snowmanSmashPhase === 'charge') return 'run';
-        return this.isTriceratops() ? 'spar_boop' : 'pounce';
+        return this.isTriceratops() ? 'spar_boop' : this.isBrachiosaurus() ? 'stomp_dance' : 'pounce';
       case 'BUDDY_GREET':
         return this.buddyClip;
       case 'BUDDY_PLAY':
@@ -7520,7 +8009,9 @@ export class PetBrain {
       case 'TICKLED':
         return 'tickle_squirm';
       case 'EATING':
-        return 'eat_chomp';
+        return this.isBrachiosaurus() && this.eatingTreatType === 'leaf_branch'
+          ? 'neck_stretch'
+          : 'eat_chomp';
       case 'SNEEZING':
         return 'sneeze_puff';
       case 'FIREFLY_STALK':
@@ -7656,6 +8147,8 @@ export class PetBrain {
       carryingSnowballInTalons: this.carryingSnowballInTalons,
       snoutSnowVisible: this.snoutSnowVisible,
       hornSnowVisible: this.hornSnowVisible,
+      neckSnowVisible: this.neckSnowVisible,
+      stackedRingsCount: this.stackedRingsCount,
       currentSurfaceId: this.currentSurfaceId,
       airborneHeight,
       isFlying: this.isFlyingState() || this.seekingAirTreat,
@@ -7695,7 +8188,10 @@ export class PetBrain {
           this.state === 'UNDER_HIDE' ||
           this.state === 'UNDER_PEEK' ||
           this.state === 'HIDE_POUNCE_OUT' ||
-          this.state === 'BUDDY_GATHER_POSE'),
+          this.state === 'BUDDY_GATHER_POSE' ||
+          this.state === 'TABLE_PEEK' ||
+          this.state === 'NECK_HUG' ||
+          this.state === 'STOMP_DANCE'),
       lookAtWorldPoint,
     };
   }

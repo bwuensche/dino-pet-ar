@@ -2,7 +2,7 @@
 
 > **Navigation:** [README](../README.md) · [How to Play](./HOW_TO_PLAY.md) · **Design** · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
 >
-> **Status:** Active 3-Species Release (Milestones 0–6D Implemented)
+> **Status:** Active 4-Species Release (Milestones 0–6D Implemented)
 > **Platforms:** Meta Quest 3 (Color Passthrough AR), Android Tablet / Phone (Chrome WebXR + ARCore), iPhone & iPad (Safari Camera AR & Touch 3D Living Room), Desktop Preview Mode
 > **Audience:** Delightful, tactile, and intuitive for **both children and adults**
 
@@ -22,7 +22,7 @@ Bring living, charming miniature dinosaurs into your actual living room. Whether
 
 ## 2. Playable Species Overview
 
-AR Dino Pet ships with **three contrasting, Cycles-PBR studio-crafted species** behind an extensible multi-species registry (`src/core/species.ts`) with up to 6 isolated kid profiles (`src/core/saveStore.ts`):
+AR Dino Pet ships with **four contrasting, Cycles-PBR studio-crafted species** behind an extensible multi-species registry (`src/core/species.ts`) with up to 6 isolated kid profiles (`src/core/saveStore.ts`):
 
 1. **Lagoon Teal Baby T-Rex (`rex_baby`)** — *Stylized Pixar • Ground Runner*
    - Puppy-sized (`~32–45 cm` tall across Bond Lv 1–5), soulful amber-honey Pixar eyes, stubby comedic arms, tail-wagging energy, smart living-room pathfinding, parabolic couch/coffee-table hopping, and Under-Table Peek-a-Boo lurking.
@@ -33,6 +33,9 @@ AR Dino Pet ships with **three contrasting, Cycles-PBR studio-crafted species** 
 3. **Sunset Terracotta Baby Triceratops (`trike_baby`)** — *Cozy Semi-Realistic • Play-Spar & Melon Bowling*
    - Sturdy calf (`~28–39 cm` to scalloped frill across Bond Lv 1–5), parametric curved frill with golden rim knobs, pebbled terracotta leather PBR, and **4 exclusive quadruped gimmicks** (Vertical Shield-Palm Play-Spar Boop, Prehistoric Melon Bowling with 3 Soft Blocks, Frill & Horn-Base Scratching, and Crunchy Leafy Fern Treats) plus Under-Table Peek-a-Boo.
    - Reference art: [`assets/concept/trike_baby_turnaround.png`](../assets/concept/trike_baby_turnaround.png).
+4. **Sky Periwinkle Baby Brachiosaurus (`brachio_baby`)** — *Stylized Pixar • Grounded Gentle Giant*
+   - Tall friendly sauropod (`~38–55 cm` to smooth forehead dome across Bond Lv 1–8), graceful 3-segment curving neck, honey-amber Pixar eyes, Cycles PBR sky-periwinkle clay with lavender spots, and **5 exclusive gentle-giant gimmicks** (High-Reach Treetop Leaf-Branch, Over-Table & Over-Couch Peek, 3-Ring Stackable Long-Neck Flower Ring-Toss, Cozy Long-Neck Hug & Dome/Neck Grooming, and Starlight-Ripple Stomp Dance).
+   - Reference art: [`assets/concept/brachio_baby_variants.png`](../assets/concept/brachio_baby_variants.png) & [`assets/concept/brachio_baby_turnaround.png`](../assets/concept/brachio_baby_turnaround.png).
 
 > **Full Species Specs:** See [`docs/SPECIES.md`](./SPECIES.md) for scale curves, speeds, touch zones, and side-by-side comparisons.
 
@@ -80,7 +83,7 @@ Audio is half the magic of a virtual pet (`src/render/audioEngine.ts` + `src/ren
 
 Tracked in [`docs/ROADMAP.md`](./ROADMAP.md):
 - **Family Playtest Polish:** Tune kid/adult comfort heights, pinch sensitivity, throw speed clamp, and audio loudness from real living-room sessions.
-- **4th+ Dinosaur Species:** Baby Stegosaurus (`stego_baby`), Baby Brachiosaurus (`brachio_baby`), etc. (see [`docs/ASSET_PIPELINE.md`](./ASSET_PIPELINE.md#10-adding-a-new-dinosaur-species-new-session-playbook)).
+- **5th+ Dinosaur Species:** Baby Stegosaurus (`stego_baby`), Baby Ankylosaurus (`anky_baby`), etc. (see [`.agents/skills/new-dino-species/SKILL.md`](../.agents/skills/new-dino-species/SKILL.md) and [`docs/ASSET_PIPELINE.md`](./ASSET_PIPELINE.md#10-adding-a-new-dinosaur-species-new-session-playbook)).
 - **Optional Native Godot 4 OpenXR Port:** Standalone Meta Quest 3 APK reusing `public/assets/models/*.glb` and `src/core/` logic directly.
 
 ---

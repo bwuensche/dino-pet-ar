@@ -110,6 +110,7 @@ export function getActiveCompanionIds(roster: PetRosterSave): SpeciesId[] {
 export function getFavoriteTreatForSpecies(speciesId: SpeciesId): TreatType {
   if (speciesId === 'ptero_mini') return 'fish';
   if (speciesId === 'trike_baby') return 'fern';
+  if (speciesId === 'brachio_baby') return 'leaf_branch';
   return 'berry';
 }
 
@@ -153,15 +154,37 @@ export function computeGroupPoseSlots(
   const groundMembers = members.filter((m) => !m.brain.isFlyingSpecies() && m.brain.isHatchedAndReady());
   const flyMembers = members.filter((m) => m.brain.isFlyingSpecies() && m.brain.isHatchedAndReady());
 
+  // Put tall gentle Baby Brachiosaurus slightly behind the front row when 3+ ground dinos pose together!
+  const frontGround = groundMembers.filter(
+    (m) => !(groundMembers.length >= 3 && m.speciesId === 'brachio_baby'),
+  );
+  const backGround = groundMembers.filter((m) => groundMembers.length >= 3 && m.speciesId === 'brachio_baby');
+
   const slots: GroupPoseSlot[] = [];
-  const groundCount = groundMembers.length;
-  for (let i = 0; i < groundCount; i++) {
-    const lateral = groundCount === 1 ? 0 : (i - (groundCount - 1) * 0.5) * 0.66;
+  const frontCount = frontGround.length;
+  for (let i = 0; i < frontCount; i++) {
+    const spacing = frontCount >= 3 ? 0.54 : 0.66;
+    const lateral = frontCount === 1 ? 0 : (i - (frontCount - 1) * 0.5) * spacing;
     const rawX = anchor.x + rx * lateral;
     const rawZ = anchor.z + rz * lateral;
     const clamped = clampToPlayArea(area, rawX, rawZ);
     slots.push({
-      speciesId: groundMembers[i].speciesId,
+      speciesId: frontGround[i].speciesId,
+      x: clamped.x,
+      y: area.floorY,
+      z: clamped.z,
+      faceX: playerX,
+      faceZ: playerZ,
+    });
+  }
+
+  for (let i = 0; i < backGround.length; i++) {
+    const lateral = backGround.length === 1 ? 0 : (i - (backGround.length - 1) * 0.5) * 0.6;
+    const rawX = anchor.x + fx * 0.34 + rx * lateral;
+    const rawZ = anchor.z + fz * 0.34 + rz * lateral;
+    const clamped = clampToPlayArea(area, rawX, rawZ);
+    slots.push({
+      speciesId: backGround[i].speciesId,
       x: clamped.x,
       y: area.floorY,
       z: clamped.z,

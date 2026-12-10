@@ -15,10 +15,11 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `3.18 MB` · `17,368` tris · `27` bones · `3` morphs · `25` clips |
 | `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `4.09 MB` · `18,982` tris · `30` bones · `3` morphs · `30` clips |
 | `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `3.90 MB` · `16,738` tris · `29` bones · `3` morphs · `28` clips |
+| `pnpm run assets:brachio` | `blender/scripts/build_brachio_baby.py` + `brachio_animations.py` | `public/assets/models/brachio_baby.glb` | `3.89 MB` · `19,350` tris · `31` bones · `3` morphs · `30` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` | `public/assets/models/egg_and_nest.glb` | `163 KB` · Speckled egg + mossy Cozy Floor Nest |
-| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | **10** interactive props (incl. `toy_fern`, `toy_melon` & `toy_snowball`) |
-| `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | **5** socket-mounted accessories (incl. Winter `wearable_santa_hat`) |
-| `pnpm run assets:all` | Runs all 6 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
+| `pnpm run assets:toys` | `blender/scripts/build_toys.py` | `public/assets/models/toys.glb` | **13** interactive props (incl. `toy_fern`, `toy_melon`, `toy_snowball`, `toy_xylophone`, `toy_leaf_branch` & `toy_flower_ring`) |
+| `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` | `public/assets/models/wearables.glb` | **9** socket-mounted accessories across 3 slots (incl. Winter `wearable_santa_hat`) |
+| `pnpm run assets:all` | Runs all 7 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
 Each character build script also renders EEVEE rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) so geometry, eye catchlights, jaw rotation direction, and wing folding are visually verified every build.
 
@@ -27,7 +28,7 @@ Each character build script also renders EEVEE rest-pose and mid-action verifica
 ## 2. Stage 1 — Concept Art Workflow (`assets/concept/`)
 
 1. **Palette & Silhouette Exploration:** Generate side-by-side color variants (e.g., `assets/concept/rex_baby_variants.png` — Moss, Coral, Lagoon Teal) and lock a visual direction.
-2. **Orthographic Turnaround Sheet:** Generate a clean neutral-pose turnaround (`assets/concept/rex_baby_turnaround.png`, `assets/concept/ptero_mini_turnaround.png`, `assets/concept/trike_baby_turnaround.png`) used to guide Blender proportions, color patterns, and any future Image-to-3D upgrades.
+2. **Orthographic Turnaround Sheet:** Generate a clean neutral-pose turnaround (`assets/concept/rex_baby_turnaround.png`, `assets/concept/ptero_mini_turnaround.png`, `assets/concept/trike_baby_turnaround.png`, `assets/concept/brachio_baby_turnaround.png`) used to guide Blender proportions, color patterns, and any future Image-to-3D upgrades.
 
 ---
 
@@ -37,7 +38,7 @@ Every character `.glb` exported to `public/assets/models/` MUST conform to this 
 
 | Rule | Standard | Why It Matters |
 | :--- | :--- | :--- |
-| **Units & Scale** | `1 unit = 1 meter`. `rex_baby` base = `0.40 m` tall; `ptero_mini` base = `0.285 m` perched (`0.687 m` wingspan); `trike_baby` base = `0.339 m` to scalloped frill. | Real-world AR scale; Bond Lv 1–5 scale curve multiplies cleanly on one rig. |
+| **Units & Scale** | `1 unit = 1 meter`. `rex_baby` base = `0.40 m` tall; `ptero_mini` base = `0.285 m` perched (`0.687 m` wingspan); `trike_baby` base = `0.339 m` to scalloped frill; `brachio_baby` base = `0.465 m` to forehead dome. | Real-world AR scale; Bond Lv 1–8 scale curve multiplies cleanly on one rig. |
 | **Origin / Pivot** | Origin `(0, 0, 0)` directly **between the feet on the floor plane** (`Z = 0` in Blender → `Y = 0` in glTF). | Grounded placement on floors, couches, shelves, and outstretched palms. |
 | **Forward Direction** | Model faces **`-Y` in Blender → `+Z` in glTF** (`+Y Up`). | Matches Three.js `Object3D.lookAt()` out of the box. *(In Godot 4, rotate root `180°` around Y or use `use_model_front=true`.)* |
 | **Transforms** | All Location/Rotation/Scale applied (`Scale = 1, 1, 1`) before export. | Prevents broken skinning or tilted sockets. |
@@ -112,9 +113,16 @@ root
 
 ---
 
+## 5c. `brachio_baby` Armature, Hero Mesh & Socket Contract (`31 Bones`)
+
+- **Shipped Realistic-Cute Sauropod Mesh (`blender/scripts/build_brachio_baby.py`):** High-to-low Cycles-baked Sky Periwinkle baby Brachiosaurus sculpt (`19,350` tris, `6` materials, `3.89 MB`, zero degenerate/zero-area UV tris, QA **`[PASS]`**) featuring a gracefully curving 3-segment long neck, high Brachiosaurus nasal arch with sculpted nostrils & supraorbital brow ridges, 14 dorsal osteoderm ridge pebbles down the neck/spine/tail, neck & ankle skin folds, recessed Pixar eye sockets, strictly concentric eye-aligned upper eyelids (`2.051 mm` clearance, `0` clip verts, `100.0%` upper-hemisphere coverage), smiling snout with recessed coral oral cavity, tongue & 6 tiny herbivore peg-teeth, high-shouldered sloping sauropod torso, wagging tapered tail, and 4 flared elephantine padded feet with 12 arched keratin toenails. Includes `1024²` Sky Periwinkle pebbled hide BaseColor (multi-scale 3D Voronoi crevice shading, twilight-cobalt dorsal countershading, buttercream ventral scute bands, mottled indigo dappled rosettes & cool indigo Cycles raytraced AO), `768²` MikkTSpace Tangent Normal Map, `512²` packed **ORM**, `512²` multi-layered honey-amber eyes (`Roughness ≈ 0.11`, 3 catchlights), and **3 lightweight glTF morph targets** (`happy_smile`, `blink_crescent`, `puff_cheeks`) synchronized across all 30 NLA clips.
+- **Verified Bone Rotation Signs & 3-Segment Neck Rig (`blender/scripts/brachio_animations.py`):** `31`-bone quadruped sauropod armature (`neck_base` → `neck_mid` → `neck` → `head` chain + 4-leg `front_upper/lower/foot_L/R` & `thigh/shin/foot_L/R` + `tail_01..03` + `socket_mouth`/`socket_hat`/`socket_neck`); `-Y`-facing `jaw` and `eyelid_L/R` use `align_up=(0, 0, -1)` so `+rotX` opens jaw and closes eyelids downward. Extra species clips (`+5` → `30` total): `neck_stretch`, `neck_hug`, `ring_catch`, `stomp_dance`, and `table_peek`.
+
+---
+
 ## 6. NLA Animation Clip Contracts
 
-### Standard 25 Clips (Required on **ALL** Species — `rex_baby.glb`, `ptero_mini.glb`, `trike_baby.glb`)
+### Standard 25 Clips (Required on **ALL** Species — `rex_baby.glb`, `ptero_mini.glb`, `trike_baby.glb`, `brachio_baby.glb`)
 
 | Category | Clip Name | Loop | Description |
 | :--- | :--- | :---: | :--- |
@@ -162,6 +170,16 @@ root
 | `spar_boop` | No | Playful forward head-boop / melon nudge with bouncy comic recoil hop |
 | `frill_groom` | Yes | Closed eyes, blissful head-lean into frill & horn-base scratching |
 
+### Extra Brachiosaurus Clips (`+5` on `brachio_baby.glb` → `30` Clips Total)
+
+| Clip Name | Loop | Description |
+| :--- | :---: | :--- |
+| `neck_stretch` | No | Graceful high upward 3-segment neck stretch with eager chomp for treetop leaves & high bubbles |
+| `neck_hug` | Yes | Warm leaning curved-neck hug with crescent closed eyes and cozy baritone purr-sway |
+| `ring_catch` | No | Alert chin-dip & proud upright neck-lift catching a tossed pastel Flower Ring onto its neck |
+| `stomp_dance` | No | Playful alternating chubby-foot stomps sending pastel starlight ripple rings across the floor |
+| `table_peek` | Yes | Cranes long neck gracefully forward & over a scanned table/couch edge with a cheerful peek-wave |
+
 ---
 
 ## 7. Companion Props & Wearables (`.glb` Inventory)
@@ -169,7 +187,7 @@ root
 All supporting props are built via reproducible Blender scripts and kept ultra-light (`< 190 KB` each):
 
 - **`egg_and_nest.glb`** (`build_egg_and_nest.py`): Speckled prehistoric egg (top cracked cap + intact bottom Cozy Floor Nest + moss/leaf ring).
-- **`toys.glb`** (`build_toys.py` — **11 named nodes**):
+- **`toys.glb`** (`build_toys.py` — **13 named nodes**):
   - `toy_berry` — Prehistoric Berry (sweet treat)
   - `toy_biscuit` — Crunchy Dino-Biscuit (savory treat)
   - `toy_pepper` — Spicy Volcano Pepper (sneeze comedy treat)
@@ -177,6 +195,8 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
   - `toy_amber` — Faceted Prehistoric Amber Gem (Pterodactyl talon scavenger treasure)
   - `toy_fern` — Crunchy Leafy Prehistoric Fern Frond (Triceratops herbivore favorite treat)
   - `toy_melon` — Plump Striped Prehistoric Melon (Triceratops Melon Bowling ball)
+  - `toy_leaf_branch` — Lush Prehistoric Treetop Leaf-Branch (Brachiosaurus high-reach favorite treat)
+  - `toy_flower_ring` — Glowing Pastel Flower Ring (Brachiosaurus stackable Long-Neck Ring-Toss)
   - `toy_ball` — Glowing Soft Fetch Ball (upgrades to **Musical Rainbow Fetch Ball** at Lv 7!)
   - `toy_firefly` — Glowing Prehistoric Firefly Orb
   - `toy_snowball` — Hand-Packed Winter Snowball with crystalline frost flecks *(Winter Season)*
@@ -211,7 +231,7 @@ This generates `qa_report.json`, `turnaround_sheet.png`, `topology_uv_sheet.png`
 Before committing any updated model in `public/assets/models/`:
 - [ ] QA harness reports zero hard failures (`status: PASS` or understood `WARN`) and all generated visual sheets have been inspected.
 - [ ] Feet/talons sit flush at `Y = 0.0` (zero floating gap, zero sunken toes).
-- [ ] Real-world neutral dimensions match `SPECIES_REGISTRY` (`~0.40 m` for `rex_baby`, `~0.285 m` perched / `0.687 m` span for `ptero_mini`, `~0.34–0.36 m` for `trike_baby`).
+- [ ] Real-world neutral dimensions match `SPECIES_REGISTRY` (`~0.40 m` for `rex_baby`, `~0.285 m` perched / `0.687 m` span for `ptero_mini`, `~0.34–0.36 m` for `trike_baby`, `~0.465 m` for `brachio_baby`).
 - [ ] Model faces `+Z` in glTF (`-Y` in Blender; `lookAt` faces player cleanly).
 - [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`; plus `wing_upper/forearm_L/R` & `foot_L/R` for flyers) and all 3 sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist, with `≤ 4` bone influences/vertex.
 - [ ] All **25 required standard NLA clips** (plus species specials) are present, `jaw`/`eyelid` rotation signs verified via script assertion + `pose_stress_sheet.png`, and live-tested in Desktop Preview.
@@ -229,6 +249,8 @@ If swapping in an external manual sculpt or Image-to-3D mesh (Tripo / Meshy / Ro
 ---
 
 ## 10. Adding a New Dinosaur Species (New-Session Playbook)
+
+> **Interactive Design Interview Skill:** Use [`.agents/skills/new-dino-species/SKILL.md`](../.agents/skills/new-dino-species/SKILL.md) to run a guided 7-round design interview with visual proposal sheets (`image-generator`), lock proportions/gimmicks/wearables/Lv 1–8 unlocks, and drive full implementation + documentation end to end!
 
 Follow this proven checklist (used to ship `ptero_mini` and `trike_baby`) when adding a 4th+ species (e.g., Baby Stegosaurus `stego_baby`, Baby Brachiosaurus `brachio_baby`, Baby Ankylosaurus `anky_baby`):
 

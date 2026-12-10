@@ -92,6 +92,13 @@ canvas {
   --accent-soft: rgba(217, 100, 60, 0.14);
 }
 
+.overlay-backdrop[data-species='brachio_baby'] {
+  --accent: #5b97eb;
+  --accent-dark: #2c5fb0;
+  --accent-glow: rgba(91, 151, 235, 0.36);
+  --accent-soft: rgba(91, 151, 235, 0.15);
+}
+
 .overlay-backdrop.hidden {
   opacity: 0;
   pointer-events: none;

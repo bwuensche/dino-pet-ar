@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type {
   BallStimulus,
   FireflyStimulus,
+  FlowerRingStimulus,
   HoopStimulus,
   MelonStimulus,
   ThermalStimulus,
@@ -28,7 +29,9 @@ export type ToyIconKind =
   | 'ball'
   | 'firefly'
   | 'snowball'
-  | 'xylophone';
+  | 'xylophone'
+  | 'leaf_branch'
+  | 'flower_ring';
 
 const NODE_BY_KIND: Record<ToyIconKind, string> = {
   berry: 'toy_berry',
@@ -42,6 +45,8 @@ const NODE_BY_KIND: Record<ToyIconKind, string> = {
   firefly: 'toy_firefly',
   snowball: 'toy_snowball',
   xylophone: 'toy_xylophone',
+  leaf_branch: 'toy_leaf_branch',
+  flower_ring: 'toy_flower_ring',
 };
 
 const MAX_INDOOR_THROW_SPEED = 4.4;
@@ -52,7 +57,7 @@ const THERMAL_RING_COUNT = 5;
 const MAX_SKY_HOOPS = 3;
 const SKY_HOOP_RADIUS = 0.34;
 const MAX_BOWLING_BLOCKS = 3;
-const MAX_ACTIVE_TREATS = 3;
+const MAX_ACTIVE_TREATS = 4;
 const MELON_RADIUS = 0.062;
 
 interface TreatSlot {
@@ -224,6 +229,22 @@ export class ToyManager {
   private readonly welcomeGiftPos = new THREE.Vector3();
   private welcomeGiftCarrierIsFlying = false;
 
+  // Baby Brachiosaurus Long-Neck Flower Ring-Toss prop & Stomp Dance expanding floor ripples (zero-GC!)
+  private flowerRingMesh: THREE.Object3D | null = null;
+  private flowerRingActive = false;
+  private flowerRingHeld = false;
+  private flowerRingId = 0;
+  private nextFlowerRingId = 1;
+  private readonly flowerRingPos = new THREE.Vector3();
+  private readonly flowerRingVel = new THREE.Vector3();
+  private flowerRingAge = 0;
+  private readonly stompRipples: Array<{
+    active: boolean;
+    timer: number;
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+  }> = [];
+
   // Callbacks
   public onBallBounce?: (intensity: number, rainbowNoteIdx?: number, pos?: THREE.Vector3) => void;
   public onFireflyTrail?: (pos: THREE.Vector3) => void;
@@ -359,6 +380,24 @@ export class ToyManager {
     giftRing.rotation.x = Math.PI * 0.5;
     this.welcomeGiftGroup.add(giftCore, giftRing);
     this.scene.add(this.welcomeGiftGroup);
+
+    // Zero-GC pool of 4 expanding pastel starlight stomp-dance floor ripples!
+    const stompGeo = new THREE.RingGeometry(0.08, 0.13, 32);
+    stompGeo.rotateX(-Math.PI * 0.5);
+    const rippleColors = [0x7db3ff, 0xa78bfa, 0xfde047, 0xf472b6];
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: rippleColors[i % rippleColors.length],
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(stompGeo, mat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.stompRipples.push({ active: false, timer: 0, mesh, mat });
+    }
   }
 
   public async load(url = 'assets/models/toys.glb'): Promise<void> {
@@ -374,13 +413,21 @@ export class ToyManager {
 
     for (let s = 0; s < this.treatSlots.length; s++) {
       const slot = this.treatSlots[s];
-      for (const t of ['berry', 'biscuit', 'pepper', 'fish', 'fern'] as TreatType[]) {
+      for (const t of ['berry', 'biscuit', 'pepper', 'fish', 'fern', 'leaf_branch'] as TreatType[]) {
         const proto = this.prototypes.get(t);
         if (proto) {
           const clone = proto.clone(true);
           clone.visible = false;
           slot.meshes.set(t, clone);
           slot.group.add(clone);
+        } else if (t === 'leaf_branch') {
+          const fallbackBranch = new THREE.Mesh(
+            new THREE.ConeGeometry(0.036, 0.1, 8),
+            new THREE.MeshStandardMaterial({ color: 0x3fc76b, roughness: 0.44 }),
+          );
+          fallbackBranch.visible = false;
+          slot.meshes.set('leaf_branch', fallbackBranch);
+          slot.group.add(fallbackBranch);
         } else if (t === 'fish') {
           const fallbackFish = new THREE.Mesh(
             new THREE.SphereGeometry(0.036, 12, 8),
@@ -472,6 +519,24 @@ export class ToyManager {
       this.fireflyMesh.visible = false;
       this.scene.add(this.fireflyMesh);
     }
+
+    const ringProto = this.prototypes.get('flower_ring');
+    if (ringProto) {
+      this.flowerRingMesh = ringProto.clone(true);
+    } else {
+      this.flowerRingMesh = new THREE.Mesh(
+        new THREE.TorusGeometry(0.072, 0.012, 10, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0xff8ec4,
+          emissive: 0xff66ae,
+          emissiveIntensity: 0.35,
+          roughness: 0.32,
+        }),
+      );
+      this.flowerRingMesh.rotation.x = Math.PI * 0.5;
+    }
+    this.flowerRingMesh.visible = false;
+    this.scene.add(this.flowerRingMesh);
 
     const amberProto = this.prototypes.get('amber');
     if (amberProto) {
@@ -1370,8 +1435,22 @@ export class ToyManager {
     this.welcomeGiftState = 'carried';
     this.welcomeGiftCarrierIsFlying = isFlying;
     this.welcomeGiftFloorTimer = 0;
-    const colorHex = kind === 'meadow_blossom' ? 0xf472b6 : kind === 'sky_feather' ? 0x67e8f9 : 0xfde047;
-    const emitHex = kind === 'meadow_blossom' ? 0xdb2777 : kind === 'sky_feather' ? 0x06b6d4 : 0xf59e0b;
+    const colorHex =
+      kind === 'meadow_blossom'
+        ? 0xf472b6
+        : kind === 'sky_feather'
+          ? 0x67e8f9
+          : kind === 'cloud_blossom'
+            ? 0x7db3ff
+            : 0xfde047;
+    const emitHex =
+      kind === 'meadow_blossom'
+        ? 0xdb2777
+        : kind === 'sky_feather'
+          ? 0x06b6d4
+          : kind === 'cloud_blossom'
+            ? 0x4c82eb
+            : 0xf59e0b;
     this.welcomeGiftMat.color.setHex(colorHex);
     this.welcomeGiftMat.emissive.setHex(emitHex);
     this.welcomeGiftHaloMat.color.setHex(colorHex);
@@ -1398,6 +1477,80 @@ export class ToyManager {
     this.welcomeGiftState = 'hidden';
     this.welcomeGiftGroup.visible = false;
     return true;
+  }
+
+  // ---- Baby Brachiosaurus Long-Neck Flower Ring-Toss & Stomp Dance Ripples ----
+  public holdFlowerRing(pos: THREE.Vector3): void {
+    this.flowerRingId = this.nextFlowerRingId++;
+    this.flowerRingActive = true;
+    this.flowerRingHeld = true;
+    this.flowerRingAge = 0;
+    this.flowerRingPos.copy(pos);
+    this.flowerRingVel.set(0, 0, 0);
+    if (this.flowerRingMesh) {
+      this.flowerRingMesh.visible = true;
+      this.flowerRingMesh.position.copy(pos);
+    }
+  }
+
+  public releaseFlowerRing(pos: THREE.Vector3, velocity: THREE.Vector3): void {
+    this.flowerRingId = this.nextFlowerRingId++;
+    this.flowerRingActive = true;
+    this.flowerRingHeld = false;
+    this.flowerRingAge = 0;
+    this.flowerRingPos.copy(pos);
+    this.flowerRingVel.copy(velocity);
+    if (this.flowerRingVel.length() > MAX_INDOOR_THROW_SPEED) {
+      this.flowerRingVel.setLength(MAX_INDOOR_THROW_SPEED);
+    }
+    if (this.flowerRingMesh) {
+      this.flowerRingMesh.visible = true;
+      this.flowerRingMesh.position.copy(pos);
+    }
+  }
+
+  public tossFlowerRingToward(
+    origin: THREE.Vector3,
+    targetX: number,
+    targetY: number,
+    targetZ: number,
+  ): void {
+    const flightTime = 0.72;
+    const vx = Math.max(-2.6, Math.min(2.6, (targetX - origin.x) / flightTime));
+    const vz = Math.max(-2.6, Math.min(2.6, (targetZ - origin.z) / flightTime));
+    const vy = Math.max(
+      1.6,
+      Math.min(3.4, (targetY - origin.y - 0.5 * FISH_GRAVITY * flightTime * flightTime) / flightTime),
+    );
+    this.releaseFlowerRing(origin, new THREE.Vector3(vx, vy, vz));
+  }
+
+  public clearFlowerRing(): void {
+    this.flowerRingActive = false;
+    this.flowerRingHeld = false;
+    if (this.flowerRingMesh) this.flowerRingMesh.visible = false;
+  }
+
+  public getFlowerRingStimulus(): FlowerRingStimulus | null {
+    if (!this.flowerRingActive) return null;
+    return {
+      id: this.flowerRingId,
+      active: true,
+      heldByUser: this.flowerRingHeld,
+      x: this.flowerRingPos.x,
+      y: this.flowerRingPos.y,
+      z: this.flowerRingPos.z,
+    };
+  }
+
+  public spawnStompRipple(x: number, floorY: number, z: number): void {
+    const slot = this.stompRipples.find((r) => !r.active) ?? this.stompRipples[0];
+    slot.active = true;
+    slot.timer = 0.88;
+    slot.mesh.position.set(x, floorY + 0.012, z);
+    slot.mesh.scale.setScalar(0.6);
+    slot.mat.opacity = 0.82;
+    slot.mesh.visible = true;
   }
 
   public tryCollectWelcomeGiftRay(raycaster: THREE.Raycaster, outPos?: THREE.Vector3): boolean {
@@ -1815,6 +1968,44 @@ export class ToyManager {
           this.welcomeGiftGroup.visible = false;
         }
       }
+    }
+
+    // 10. Update Baby Brachiosaurus Flower Ring-Toss flight & spin
+    if (this.flowerRingActive && this.flowerRingMesh) {
+      if (!this.flowerRingHeld) {
+        this.flowerRingAge += dt;
+        this.flowerRingVel.y += FISH_GRAVITY * dt;
+        this.flowerRingPos.addScaledVector(this.flowerRingVel, dt);
+        const floorStopY = area.floorY + 0.025;
+        if (this.flowerRingPos.y <= floorStopY) {
+          this.flowerRingPos.y = floorStopY;
+          this.flowerRingVel.y = Math.abs(this.flowerRingVel.y) * 0.28;
+          this.flowerRingVel.x *= 0.68;
+          this.flowerRingVel.z *= 0.68;
+          if (Math.abs(this.flowerRingVel.y) < 0.14) this.flowerRingVel.y = 0;
+        }
+        this.bounceAgainstRoomWalls(this.flowerRingPos, this.flowerRingVel, area, 0.075, 0.55, false, dt);
+        this.flowerRingMesh.rotation.y += dt * 4.2;
+        if (this.flowerRingAge > 11.0) {
+          this.clearFlowerRing();
+        }
+      }
+      this.flowerRingMesh.position.copy(this.flowerRingPos);
+    }
+
+    // 11. Update Baby Brachiosaurus Stomp Dance pastel starlight floor ripples
+    for (let i = 0; i < this.stompRipples.length; i++) {
+      const r = this.stompRipples[i];
+      if (!r.active) continue;
+      r.timer -= dt;
+      if (r.timer <= 0) {
+        r.active = false;
+        r.mesh.visible = false;
+        continue;
+      }
+      const u = 1 - r.timer / 0.88;
+      r.mesh.scale.setScalar(0.6 + u * 5.2);
+      r.mat.opacity = (1 - u) * 0.78;
     }
   }
 

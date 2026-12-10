@@ -1,17 +1,17 @@
-# AR Dino Pet 🦖🦅🦕✨
+# AR Dino Pet 🦖🦅🦕🦒✨
 
-A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest 3**, **Android Tablets & Phones (Chrome + ARCore)**, **iPhone & iPad (Safari Camera AR & Touch 3D Room)**, and **Desktop Browsers** — where a stylized Pixar-cute **Baby T-Rex**, a photorealistic **Mini Pterodactyl**, and a cozy semi-realistic **Baby Triceratops** hatch from eggs on your floor, explore your real living room (even hiding underneath your tables!), interact with your bare hands, play together in **Multi-Dino Playdate Mode**, and grow with you over time.
+A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest 3**, **Android Tablets & Phones (Chrome + ARCore)**, **iPhone & iPad (Safari Camera AR & Touch 3D Room)**, and **Desktop Browsers** — where a stylized Pixar-cute **Baby T-Rex**, a photorealistic **Mini Pterodactyl**, a cozy semi-realistic **Baby Triceratops**, and a gentle-giant **Baby Brachiosaurus** hatch from eggs on your floor, explore your real living room (even hiding underneath or peeking over your tables!), interact with your bare hands, play together in **Multi-Dino Playdate Mode**, and grow with you over time.
 
-> **Current Status:** **Full 3-Species Release (Milestones 0–6D Implemented ✅)** — Three Cycles-PBR studio-upgraded species (`rex_baby`, `ptero_mini`, `trike_baby`), **Multi-Dino Playdate Mode** with Trio Chemistry & Contagious Chains, **Bonding System v3 ("Heart Moments & Cozy Rhythm", Lv 1–8)**, **12-Strata 2.5D Room Scanning & Under-Table Hideouts**, **🖼️ Photo Playroom Mode** (snap a high-res room photo or pick from your gallery to play hands-free on a flat table — saved for future sessions!), **Kid Profiles & Off-Screen Peek-a-Boo Bubbles**, **Installable PWA**, and 100% reproducible headless Blender 5.2 `.glb` scripts backed by `162` Vitest tests!
+> **Current Status:** **Full 4-Species Release (Milestones 0–6D Implemented ✅)** — Four Cycles-PBR studio-upgraded species (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`), **Multi-Dino Playdate Mode** with Trio Chemistry & Contagious Chains, **Bonding System v3 ("Heart Moments & Cozy Rhythm", Lv 1–8)**, **12-Strata 2.5D Room Scanning & Under-Table Hideouts**, **🖼️ Photo Playroom Mode** (snap a high-res room photo or pick from your gallery to play hands-free on a flat table — saved for future sessions!), **Kid Profiles & Off-Screen Peek-a-Boo Bubbles**, **Installable PWA**, and 100% reproducible headless Blender 5.2 `.glb` scripts backed by `164` Vitest tests!
 
 ---
 
 ## Meet Your Dinosaur Companions
 
-| Lagoon Teal Baby T-Rex (`rex_baby`) | Photorealistic Mini Pterodactyl (`ptero_mini`) | Sunset Terracotta Baby Triceratops (`trike_baby`) |
-| :---: | :---: | :---: |
-| ![Lagoon Teal Baby T-Rex](./assets/concept/rex_baby_turnaround.png) | ![Photorealistic Mini Pterodactyl](./assets/concept/ptero_mini_turnaround.png) | ![Sunset Terracotta Baby Triceratops](./assets/concept/trike_baby_turnaround.png) |
-| **Stylized Pixar • Ground Runner (`~32–45 cm`)**<br>Soulful amber-honey eyes, Cycles-baked PBR + morphs, **25 NLA animations** (incl. rare surprise waves, wiggles, bows & tail-chases!). Navigates real furniture, ducks underneath tables for **Peek-a-Boo**, hops onto couches, plays room-bouncing fetch, snaps soap bubbles, and sneezes cartoon smoke from Spicy Peppers! | **Photorealistic • 3D Flyer & Hand Perch (`~60–77 cm` span)**<br>Veined cambered wings, Cycles PBR + Normal/ORM, **30 NLA animations**. Soars around your room, perches on either bare palm, shuttles hand-to-hand, boomerangs back on a flick, catches tossed fish mid-air, rides thermal updrafts into 360° barrel rolls, threads Sky Hoops, clings to walls, and fetches Amber Gems! | **Cozy Semi-Realistic • Play-Spar & Bowling (`~28–39 cm`)**<br>Scalloped parametric frill, pebbled leather PBR + morphs, **28 NLA animations**. Challenges your vertical shield palm to a **Play-Spar Boop**, nudges striped **Prehistoric Melons** into Soft Bowling Blocks for strikes, loves **Frill & Horn-Base Scratching**, munches **Leafy Ferns**, and hides under tables! |
+| Lagoon Teal Baby T-Rex (`rex_baby`) | Photorealistic Mini Pterodactyl (`ptero_mini`) | Sunset Terracotta Baby Triceratops (`trike_baby`) | Sky Periwinkle Baby Brachiosaurus (`brachio_baby`) |
+| :---: | :---: | :---: | :---: |
+| ![Lagoon Teal Baby T-Rex](./assets/concept/rex_baby_turnaround.png) | ![Photorealistic Mini Pterodactyl](./assets/concept/ptero_mini_turnaround.png) | ![Sunset Terracotta Baby Triceratops](./assets/concept/trike_baby_turnaround.png) | ![Sky Periwinkle Baby Brachiosaurus](./assets/concept/brachio_baby_turnaround.png) |
+| **Stylized Pixar • Ground Runner (`~32–48 cm`)**<br>Soulful amber-honey eyes, Cycles-baked PBR + morphs, **25 NLA animations** (incl. rare surprise waves, wiggles, bows & tail-chases!). Navigates real furniture, ducks underneath tables for **Peek-a-Boo**, hops onto couches, plays room-bouncing fetch, snaps soap bubbles, and sneezes cartoon smoke from Spicy Peppers! | **Photorealistic • 3D Flyer & Hand Perch (`~60–77 cm` span)**<br>Veined cambered wings, Cycles PBR + Normal/ORM, **30 NLA animations**. Soars around your room, perches on either bare palm, shuttles hand-to-hand, boomerangs back on a flick, catches tossed fish mid-air, rides thermal updrafts into 360° barrel rolls, threads Sky Hoops, clings to walls, and fetches Amber Gems! | **Cozy Semi-Realistic • Play-Spar & Bowling (`~28–41 cm`)**<br>Scalloped parametric frill, pebbled leather PBR + morphs, **28 NLA animations**. Challenges your vertical shield palm to a **Play-Spar Boop**, nudges striped **Prehistoric Melons** into Soft Bowling Blocks for strikes, loves **Frill & Horn-Base Scratching**, munches **Leafy Ferns**, and hides under tables! | **Stylized Pixar • Grounded Gentle Giant (`~38–55 cm`)**<br>Graceful 3-segment long neck, smooth dome, Cycles PBR + morphs, **30 NLA animations**. Cranes high to nibble **Treetop Leaf-Branches**, **peeks over** scanned tables & couches, catches & stacks up to 3 **Flower Rings** around its neck, gives cozy **Long-Neck Hugs**, and ripples starlight floor rings with its **Stomp Dance!** |
 
 > Switch species anytime — or unleash all hatched buddies together in **🐾 Multi-Dino Playdate Mode** — with up to **6 isolated Kid Profiles** & custom dino nicknames saved locally. See [`docs/SPECIES.md`](./docs/SPECIES.md) for full specs.
 
@@ -27,21 +27,21 @@ A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest
 4. **Play, Care & Bond:**
    - **Meta Quest 3:** Turn your **left palm face-up** to summon the zero-text **8-Slot 3D Quick Ring** (plus center **🫧 Soap Bubble Hub**), pinch or touch icons to carry/throw, hand-feed at mouth height, clap both hands to recall or gather the herd, offer flat palms to perch Ptero, or hold a vertical shield palm to Play-Spar with Trike!
    - **Android / iPhone / iPad:** Use the big-icon **Touch HUD** — rub to pet/groom, flick upward to toss toys/treats, drag for Firefly or Soap Bubbles, 2-finger swipe up for Thermal Updrafts, and tap **`🎭 Fun`** for Tricks, Wearables, Table Hide, and Species Actions.
-   - **Desktop Preview:** **Right-drag** to orbit, **left-drag** on your dino to pet, **left-click** the room to call/throw, and use keys `1–0`, `U/V/K/J/X/M` plus species keys (`H/L/C/T/G/P/R/W/F` & `B/N`).
+   - **Desktop Preview:** **Right-drag** to orbit, **left-drag** on your dino to pet, **left-click** the room to call/throw, and use keys `1–0`, `U/O/V/K/J/X/Y/M` plus species keys (`H/L/C/T/G/P/R/W/F`, `B/N`, and `A/D/E/Q/S`).
 
 ---
 
 ## Highlights & Mechanics
 
 - **Bonding System v3 ("Heart Moments & Cozy Rhythm", Lv 1–8 Starlight Harmony):** Zero-guilt, spam-proof companionship featuring **5 Daily Golden Heart Stamps** (`25 BP` each across 5 Care Pillars), a **Welcome-Back Reunion Spark** (up to `+125 BP` doubling stamps for returning players — zero decay!), golden-haloed **Expressive Desire Bubbles**, 8 Guided **First-Moment Memory Milestones**, **8 Unlockable Tricks** (incl. **🎵 Dino Sing-Along** with 3-part Playdate harmony!), **9 Wearables across 3 Mix-and-Match Slots (`Hat` + `Neck` + `Face`!)** (incl. Star Shades, Hero Cape, Wizard Hat, Aviator Goggles & free Lv 1 **🎅 Santa Hat** in Winter!), **🪩 Musical Rainbow Fetch Ball**, **🎁 Welcome-Home Gift Bringer**, **🎹 Interactive Floor Mini-Xylophone**, **🌈 Sparkle Trail**, evolving **3D Cozy Floor Nest** (Ferns → Pebbles → Blossoms → Amber Crystals → Glowing Mushrooms → Crystal Wishing Pond → Floating Starlight Aurora Arch) + **12 Collectible Keepsakes per species**, and a zero-literacy **Picture-Book Stamp Card** modal (with discreet adult `📊` stats).
-- **Shared Core Play (All 3 Species):**
-  - **Petting, Tickling & Grooming:** Bone-bound `head`, `chin`, `belly`, plus species zones (`crest`/`wing` on Ptero, `frill`/`horns` on Trike) with purrs, giggles, hearts, and controller haptics.
-  - **3D Hand-Feeding & Comedy Treats:** Hold treats at chest height so your dino looks up politely — lower to mouth height to feed Berries, Dino-Biscuits, Crunchy Ferns, or **Spicy Volcano Peppers** (cartoon smoke-puff *ACHOO!*).
-  - **Room-Bouncing Fetch, Firefly Chaser & Soap Bubbles (`🫧`):** Toss a glowing ball off real walls & furniture, guide a glowing firefly onto couches, or blow up to 16 iridescent Fresnel soap bubbles with species-specific leap-snap, horn-boop, and mid-air pop reactions.
-  - **Winter Season Snowball Fight, Build-a-Snowman & Lv 1 Santa Hat (`❄️`/`🎅`, Dec–Feb):** Seasonal winter magic featuring Brain-Freeze Chomps, Snout-Snow Sneezes, Triceratops Growing Giant Snowballs & Horn-Kebab Flings, Pterodactyl Snowball Bomber drops & Mid-Air Snow Shreds, 3-Snowball Build-a-Snowman → Dino Smash explosions, and an instant Lv 1 Santa Hat with sleigh-bell jingles!
-  - **Under-Table Hideout & Peek-a-Boo Lurking:** Ground dinos (`rex_baby`, `trike_baby`) duck underneath real scanned tables/desks behind **tabletop-only depth-mask occlusion slabs**, scoot forward to peek out at you, and spring out in a joyful Peek-a-Boo pounce!
-- **Multi-Dino Playdate Mode (`🐾 All`):** Roam with 2–3 hatched dinos at once! Features **Trio Chemistry** (T-Rex ↔ Trike Play-Spar Duels, Ptero "Chase My Shadow" Low Flybys, Melon Bowling Cheer Squad), **Contagious Chains** (Follow-the-Leader Parades, Contagious Yawn → Cuddle-Pile Naps, Pepper Sneeze Startles, Copycat Tricks & Buddy High-Fives), **Pairwise Herd Familiarity**, **🧺 Picnic Snack Scatter**, and **📸 Gather Herd & Group Pose** (with **📷 Save Photo** PNG export on Desktop & iOS Camera AR).
-- **Species-Exclusive Signatures:** **7 Mini Pterodactyl aerial & falconry traits** (Mid-Air Fish Catch, Thermal Updrafts + 360° Barrel Roll, Floating Sky Hoops, Clap Recall / Dual-Hand Shuttle / Boomerang, High Roost & Wall-Claw Cling, Amber Gem Talon Scavenger, Crest/Wing Grooming) + **4 Baby Triceratops traits** (Shield-Palm Play-Spar Boop, Prehistoric Melon Bowling, Frill/Horn Scratching, Crunchy Leafy Fern).
+- **Shared Core Play (All 4 Species):**
+  - **Petting, Tickling & Grooming:** Bone-bound `head`, `chin`, `belly`, plus species zones (`crest`/`wing` on Ptero, `frill`/`horns` on Trike, `dome`/`long_neck` on Brachio) with purrs, giggles, hearts, and controller haptics.
+  - **3D Hand-Feeding & Comedy Treats:** Hold treats at chest height (or high overhead for Brachio!) so your dino looks up politely — feed Berries, Dino-Biscuits, Crunchy Ferns, Treetop Leaf-Branches, or **Spicy Volcano Peppers** (cartoon smoke-puff *ACHOO!*).
+  - **Room-Bouncing Fetch, Firefly Chaser & Soap Bubbles (`🫧`):** Toss a glowing ball off real walls & furniture, guide a glowing firefly onto couches, or blow up to 16 iridescent Fresnel soap bubbles with species-specific leap-snap, horn-boop, mid-air pop, and Brachio's 3-giant-bubble puff-back reactions.
+  - **Winter Season Snowball Fight, Build-a-Snowman & Lv 1 Santa Hat (`❄️`/`🎅`, Dec–Feb):** Seasonal winter magic featuring Brain-Freeze Chomps, Snout-Snow Sneezes, Triceratops Growing Giant Snowballs & Horn-Kebab Flings, Pterodactyl Snowball Bomber drops & Mid-Air Snow Shreds, Brachiosaurus Frosty Neck-Snow Rings & Snowman Stomp-Dance smashes, 3-Snowball Build-a-Snowman → Dino Smash explosions, and an instant Lv 1 Santa Hat with sleigh-bell jingles!
+  - **Under-Table Hideout & Over-Table Peek:** Smaller ground dinos (`rex_baby`, `trike_baby`) duck underneath real scanned tables/desks behind **tabletop-only depth-mask occlusion slabs** and spring out in a joyful Peek-a-Boo pounce, while tall `brachio_baby` cranes its long neck **over** scanned tables & couches to peek and wave!
+- **Multi-Dino Playdate Mode (`🐾 All`):** Roam with 2–4 hatched dinos at once! Features **Trio Chemistry** (T-Rex ↔ Trike Play-Spar Duels, Ptero "Chase My Shadow" Low Flybys, Melon Bowling Cheer Squad), **Contagious Chains** (Follow-the-Leader Parades, Contagious Yawn → Cuddle-Pile Naps, Pepper Sneeze Startles, Copycat Tricks & Buddy High-Fives), **Pairwise Herd Familiarity**, **🧺 Picnic Snack Scatter**, and **📸 Gather Herd & Group Pose** (with **📷 Save Photo** PNG export on Desktop & iOS Camera AR).
+- **Species-Exclusive Signatures:** **7 Mini Pterodactyl aerial & falconry traits** (Mid-Air Fish Catch, Thermal Updrafts + 360° Barrel Roll, Floating Sky Hoops, Clap Recall / Dual-Hand Shuttle / Boomerang, High Roost & Wall-Claw Cling, Amber Gem Talon Scavenger, Crest/Wing Grooming) + **4 Baby Triceratops traits** (Shield-Palm Play-Spar Boop, Prehistoric Melon Bowling, Frill/Horn Scratching, Crunchy Leafy Fern) + **5 Baby Brachiosaurus traits** (High-Reach Treetop Leaf-Branch, Over-Table/Over-Couch Peek, Stackable 3-Ring Flower Ring-Toss, Cozy Long-Neck Hug & Dome/Neck Grooming, Gentle-Giant Stomp Dance with pastel starlight floor ripples).
 - **Next-Gen Spatial AR & Audio:** **Three.js `r187`** + **12-Strata 2.5D Bayesian `StrataOccupancyGrid`** with Amanatides-Woo DDA ray carving, Rotating Calipers OBBs, platform-tailored optional `depth-sensing` (Android 10 Hz CPU depth + Quest 3 GPU soft occlusion + analytical mesh rasterization), browser-saved room scans, **Off-Screen "Peek-a-Boo" Indicator Bubbles**, a deterministic **Local Spatial Test Ground (`?testground=1`)**, and 30+ species-pitched procedural Web Audio cues.
 
 ---
@@ -70,7 +70,7 @@ Open the hosted HTTPS URL (e.g. GitHub Pages) and tap **`📲 Save as App`** / *
 | Document | What's Inside |
 | :--- | :--- |
 | [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md) | **Start Here!** First 60 seconds, per-device guide, all mechanics, Bonding v3 Stamp Cards & Playdate tips |
-| [`docs/SPECIES.md`](./docs/SPECIES.md) | Baby T-Rex, Mini Pterodactyl & Baby Triceratops profiles, scale curves, speeds, touch zones & roster switching |
+| [`docs/SPECIES.md`](./docs/SPECIES.md) | Baby T-Rex, Mini Pterodactyl, Baby Triceratops & Baby Brachiosaurus profiles, scale curves, speeds, touch zones & roster switching |
 | [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md) | Complete technical reference for every shared & species gimmick, moods, Bonding System v3 (Lv 1–8), 8 Tricks, 9 Wearables across 3 slots & musical toys |
 | [`docs/CONTROLS.md`](./docs/CONTROLS.md) | Full Quest 3 Bare-Hand, Touch Plus, Android/iOS Touch HUD, and Desktop keyboard/mouse reference |
 | [`docs/DESIGN.md`](./docs/DESIGN.md) | Vision, design pillars, audio/visual juice philosophy, and executive game design overview |
@@ -79,7 +79,7 @@ Open the hosted HTTPS URL (e.g. GitHub Pages) and tap **`📲 Save as App`** / *
 | Document | What's Inside |
 | :--- | :--- |
 | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Repo map, WebXR (`r187` depth + Quest/Android/iOS), 12-strata 2.5D spatial mapping, 55-state `PetBrain`, v3 persistence & Godot 4 portability |
-| [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) | Headless Blender 5.2 Cycles PBR pipeline, `rex_baby`/`ptero_mini`/`trike_baby` contracts, `assets:qa` harness & **New Species Playbook** |
+| [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) | Headless Blender 5.2 Cycles PBR pipeline, `rex_baby`/`ptero_mini`/`trike_baby`/`brachio_baby` contracts, `assets:qa` harness & **New Species Playbook** |
 | [`docs/ROADMAP.md`](./docs/ROADMAP.md) | Completed milestones (0–6D) and remaining polish/native backlog |
 | [`docs/LEARNINGS.md`](./docs/LEARNINGS.md) | Living journal of verified Quest 3, Android ARCore, iOS Safari, Three.js, and Blender 5.2 pitfalls & guardrails |
 | [`AGENTS.md`](./AGENTS.md) | AI agent & contributor startup checklist, locked decisions, and **Documentation-as-Part-of-Done** dev workflow |
@@ -110,7 +110,7 @@ Open the hosted HTTPS URL (e.g. GitHub Pages) and tap **`📲 Save as App`** / *
    pnpm run dev:http
    ```
    Open `http://localhost:5175` — or append `?tabletUi=1` (Tablet HUD), `?iosPreview=1` (iOS Entry Card), or `?testground=1` (Local Spatial Test Ground).
-4. **Run lint, formatting, unit + `.glb` contract + doc guardrail tests (`114` Vitest tests) & production build:**
+4. **Run lint, formatting, unit + `.glb` contract + doc guardrail tests (`164` Vitest tests) & production build:**
    ```bash
    pnpm run check
    ```
@@ -120,7 +120,7 @@ Open the hosted HTTPS URL (e.g. GitHub Pages) and tap **`📲 Save as App`** / *
    pnpm run assets:all
    pnpm run assets:qa -- public/assets/models/rex_baby.glb --wearables public/assets/models/wearables.glb --toys public/assets/models/toys.glb
    ```
-   *(Or individually: `assets:rex`, `assets:ptero`, `assets:trike`, `assets:egg`, `assets:toys`, `assets:wearables`.)*
+   *(Or individually: `assets:rex`, `assets:ptero`, `assets:trike`, `assets:brachio`, `assets:egg`, `assets:toys`, `assets:wearables`.)*
 
 ---
 

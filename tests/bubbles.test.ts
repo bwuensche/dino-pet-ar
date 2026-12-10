@@ -62,11 +62,13 @@ describe('Diegetic Thought Bubbles (Pure-TS Mood Mapping)', () => {
     expect(getThoughtBubbleForMood('hungry', 'rex_baby')).toBe('food_berry');
     expect(getThoughtBubbleForMood('hungry', 'ptero_mini')).toBe('food_fish');
     expect(getThoughtBubbleForMood('hungry', 'trike_baby')).toBe('food_fern');
+    expect(getThoughtBubbleForMood('hungry', 'brachio_baby')).toBe('food_leaves');
 
     expect(getThoughtBubbleForMood('playful', 'rex_baby')).toBe('play_ball');
     expect(getThoughtBubbleForMood('playful', 'rex_baby', true)).toBe('play_bubbles');
     expect(getThoughtBubbleForMood('playful', 'ptero_mini')).toBe('play_bubbles');
     expect(getThoughtBubbleForMood('playful', 'trike_baby')).toBe('play_melon');
+    expect(getThoughtBubbleForMood('playful', 'brachio_baby')).toBe('play_ring');
 
     expect(getThoughtBubbleForMood('affectionate', 'rex_baby')).toBe('pet_heart');
     expect(getThoughtBubbleForMood('sleepy', 'trike_baby')).toBe('sleep_moon');
@@ -75,6 +77,8 @@ describe('Diegetic Thought Bubbles (Pure-TS Mood Mapping)', () => {
 
   it('recognizes Mood-Match fulfillment categories for thought-bubble pop celebrations', () => {
     expect(isThoughtFulfilledByCategory('food_fern', 'feed')).toBe(true);
+    expect(isThoughtFulfilledByCategory('food_leaves', 'feed')).toBe(true);
+    expect(isThoughtFulfilledByCategory('play_ring', 'aerial_melon')).toBe(true);
     expect(isThoughtFulfilledByCategory('play_bubbles', 'bubbles')).toBe(true);
     expect(isThoughtFulfilledByCategory('pet_heart', 'pet')).toBe(true);
     expect(isThoughtFulfilledByCategory('sleep_moon', 'feed')).toBe(false);

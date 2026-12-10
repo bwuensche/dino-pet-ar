@@ -1,4 +1,4 @@
-# AR Dino Pet — How to Play & Mechanics Guide 🦖🦅🦕
+# AR Dino Pet — How to Play & Mechanics Guide 🦖🦅🦕🦒
 
 > **Navigation:** [README](../README.md) · **How to Play** · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
 
@@ -12,8 +12,8 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
    - On the Entry Screen, tap your avatar pill in **"Who's Playing?"** (up to **6 players** on one device, each with their own saved dinosaurs, outfits, and Bond progress).
    - Tap **`+ Add Player`** to create a profile with a fun icon and signature color ring.
 2. **Choose Your First Dinosaur (and Optional Nickname):**
-   - Pick **Lagoon Teal Baby T-Rex** (`rex_baby`), **Mini Pterodactyl** (`ptero_mini`), or **Baby Triceratops** (`trike_baby`) on the live 3D Showcase.
-   - Tap **`✏️`** to give your buddy a custom name (or 1-tap presets like *Chompy*, *Sky*, or *Bumpy*).
+   - Pick **Lagoon Teal Baby T-Rex** (`rex_baby`), **Mini Pterodactyl** (`ptero_mini`), **Baby Triceratops** (`trike_baby`), or **Sky Periwinkle Baby Brachiosaurus** (`brachio_baby`) on the live 3D Showcase.
+   - Tap **`✏️`** to give your buddy a custom name (or 1-tap presets like *Chompy*, *Sky*, *Bumpy*, or *Cloud*).
 3. **Enter Your Room:**
    - **Meta Quest 3:** Tap **Enter Living Room AR** (or **🔍 Scan / Check Room & Play AR** to preview/save your scanned furniture & shelves first).
    - **Android Tablet / Phone (Chrome + ARCore):** Tap **🔍 Scan Room & Play AR** the first time so your dinos know where your couches, tables, and walls are (saved in your browser!), tap **✨ Start Room AR** and point at the floor to place the Nest, OR tap **🖼️ Photo Playroom • Lay Tablet Flat!** to upload a photo of your room so kids with small hands can lay the tablet flat on a table and play comfortably with both hands!
@@ -35,28 +35,29 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 - **Hand-Feed at Mouth Height:** Hold a Berry, Biscuit, Fern, or Spicy Pepper at chest height — your dino trots over and looks up politely! Lower your hand to its mouth to feed from your fingertips, or toss it on the floor.
 - **Blow Magic Soap Bubbles:** Tap the **🫧 Center Hub** on the Quick Ring for a 5-bubble fountain, or pinch-hold & wave your hand like a bubble wand!
 - **Natural Bare-Hand Gestures (No Buttons Needed!):**
-  - **Pet / Tickle / Groom:** Move either hand gently over your dino's head, chin, belly, crest/wings (`ptero_mini`), or frill/horns (`trike_baby`).
-  - **Call Over / Roost / Wall-Cling:** With an empty hand, point at the floor, couch, shelf, or wall and **pinch**.
+  - **Pet / Tickle / Groom:** Move either hand gently over your dino's head, chin, belly, crest/wings (`ptero_mini`), frill/horns (`trike_baby`), or forehead dome/long neck (`brachio_baby`).
+  - **Call Over / Roost / Wall-Cling / Over-Table Peek:** With an empty hand, point at the floor, couch, shelf, table, or wall and **pinch**.
   - **Clap Both Hands Together:** Calls Mini Pterodactyl back with a raptor shriek — or in **Playdate Mode**, gathers *all* your dinos into a smiling group photo pose!
   - **Offer Flat Palm** *(Ptero)*: Hold either palm open and flat so Pterodactyl lands right on your hand! Offer your *other* palm to shuttle hand-to-hand, or flick upward for a boomerang loop.
   - **Sweep Palm Upward** *(Ptero)*: Conjures a swirling **Thermal Updraft** for gliding & a 360° barrel roll.
   - **Hold Vertical "Shield Palm"** *(Trike)*: Challenges Baby Triceratops to a gentle **Play-Spar Boop**!
+  - **Long-Neck Hug & High Leaf Feeding** *(Brachio)*: Hold a **🌿 Leaf-Branch** high in the air for Brachio to crane its long neck up and nibble, toss **🌸 Flower Rings** to stack up to 3 rings around its neck, or stroke along its tall neck and forehead dome!
 
 ### Android Tablet / Phone & iPhone / iPad (Kid-Friendly Touch HUD)
-- **Bottom Toy Dock:** Pick **`🤚 Pet`**, treats (**`🫐 Berry`**, **`🦴 Biscuit`**, **`🌶️ Spicy`**, plus **`🐟 Fish`** for Ptero or **`🌿 Fern`** for Trike), toys (**`⚾ Ball`**, **`✨ Firefly`**, **`🫧 Bubbles`**, plus **`💎 Amber`** for Ptero or **`🍈 Melon`** for Trike), and tap **`🎭 Fun`** (pinned on the right) for Tricks, Dress-Up, Species Actions, and Room Scan.
+- **Bottom Toy Dock:** Pick **`🤚 Pet`**, treats (**`🫐 Berry`**, **`🦴 Biscuit`**, **`🌶️ Spicy`**, plus **`🐟 Fish`** for Ptero, **`🌿 Fern`** for Trike, or **`🌿 Leaves`** for Brachio), toys (**`⚾ Ball`**, **`✨ Firefly`**, **`🫧 Bubbles`**, plus **`💎 Amber`** for Ptero, **`🍈 Melon`** for Trike, or **`🌸 Ring`** for Brachio), and tap **`🎭 Fun`** (pinned on the right) for Tricks, Dress-Up, Species Actions, and Room Scan.
 - **Natural Touch Gestures:**
   - **Rub your finger on the dino** (`🤚 Pet` selected) to pet, belly-tickle, or groom; **tap the dino** for a Happy Hop.
   - **Tap the floor, couch, or wall** (`🤚 Pet` selected) to beckon your dino over.
   - **Swipe / flick upward** (like throwing a ball!) to toss Fetch Balls, Treats, Fish, Amber, or Melons.
   - **Drag your finger** with **`✨ Firefly`** or **`🫧 Bubbles`** to guide the firefly or blow shimmering rainbow bubbles (tap bubbles to pop them too!).
   - **Two-finger upward swipe** *(Ptero)* summons a swirling **Thermal Updraft**; tap **`🖐️ Perch Close`** in `🎭 Fun` to bring Pterodactyl right up to your screen (swipe up to launch it flying again!).
-- **Top Bar:** Switch species (**`🦖 T-Rex` / `🦅 Ptero` / `🦕 Trike`**), toggle **`🐾 All`** (Playdate Mode once 2+ dinos are hatched), tap your **💛 Lv badge** to open your **Picture-Book Stamp Card**, move the nest (**`📍`**), mute (**`🔊`**), or exit (**`✖️`**).
+- **Top Bar:** Switch species (**`🦖 T-Rex` / `🦅 Ptero` / `🦕 Trike` / `🦒 Brachio`**), toggle **`🐾 All`** (Playdate Mode once 2+ dinos are hatched), tap your **💛 Lv badge** to open your **Picture-Book Stamp Card**, move the nest (**`📍`**), mute (**`🔊`**), or exit (**`✖️`**).
 - **Hands-Free Tabletop Mode (`🖼️ Photo Playroom`):** Perfect for kids with small hands! Tap **`📸 Photo Playroom • Snap or Pick from Gallery!`** on the Entry Screen, tap **`📸 Take Room Snapshot`** for the high-res live camera viewfinder OR **`🖼️ Choose from Gallery`** to pick any room photo from your tablet/phone's Photos/Albums (or try the Sample Room!), let the scanner map the 3D floor perspective, couches, open-underneath tables, and high shelves (with optional drag-to-adjust boxes, sliders, and room name), then tap **`🦖 Play in This Room!`**. Lay the tablet flat on the table and use both hands to pet, flick-throw, hide under the real table in the photo, and snap souvenir photos (**`📷 Save Photo`**)! Up to **3 scanned rooms** (e.g. *Living Room*, *Bedroom*, *Playroom*) auto-save locally on your device for instant reuse in future sessions, and your active room photo also appears right in the background of the **Entry Screen** and **3D Living Room** (with a 1-tap **`🖼️ Photo BG: On/Off`** / **`🏠 3D Mock Room`** toggle anytime). *(In live iPhone/iPad Camera AR, you can also tap **`📸 Snap Playroom`** in **`🎭 Fun`** to freeze & scan your live view straight into a saved tabletop playroom!)*
 
 ### Desktop Preview (Mac / PC Browser)
 - **Camera:** **Right-drag** (or Middle-drag) to orbit around the living room; **scroll wheel** to zoom.
 - **Play:** **Left-drag** over your dino to pet/tickle/groom, **left-click** floors/couches/shelves/walls to beckon or throw the active tool.
-- **Quick Keys:** `1–6` core tools (`Pet`, `Berry`, `Biscuit`, `Spicy`, `Ball`, `Firefly`), `U` Soap Bubbles, `O` Winter Snowball *(Dec–Feb)*, `X` Hide Under Table, `V` Playdate Mode, `K` Picnic Snacks, `J` Gather Pose, `M` Room Mesh debug view — plus Pterodactyl keys (`7`, `8`, `H`, `L`, `C`, `T`, `G`, `P`, `R`, `W`, `F`) and Triceratops keys (`9`, `0`, `B`, `N`, `P`).
+- **Quick Keys:** `1–6` core tools (`Pet`, `Berry`, `Biscuit`, `Spicy`, `Ball`, `Firefly`), `U` Soap Bubbles, `O` Winter Snowball *(Dec–Feb)*, `X` Hide Under Table, `V` Playdate Mode, `K` Picnic Snacks, `J` Gather Pose, `Y` Floor Mini-Xylophone *(Lv 8)*, `M` Room Mesh debug view — plus Pterodactyl keys (`7`, `8`, `H`, `L`, `C`, `T`, `G`, `P`, `R`, `W`, `F`), Triceratops keys (`9`, `0`, `B`, `N`, `P`), and Brachiosaurus keys (`A`, `D`, `E`, `Q`, `S`, `P`).
 
 > Want every single gesture, button, and shortcut in one table? See [`docs/CONTROLS.md`](./CONTROLS.md).
 
@@ -70,9 +71,9 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 | **Feeding & Spicy Pepper Comedy** | Hand-feed or toss **Berries**, crunchy **Dino-Biscuits**, or species favorites (**Fish** / **Fern**). Try a **Spicy Volcano Pepper** for a harmless cartoon smoke-puff *ACHOO!* | Fills the `Yummy Snack` pillar. Watch for a cute slow-chew on Snack #3 and a cozy full-tummy yawn on Snack #4 — your dino lets you know when it's happily full! |
 | **Room-Bouncing Fetch** | Toss the **Glowing Fetch Ball** off real walls and furniture. Your dino sprints to scoop it up, trots back, and drops it at your feet. | Pick the dropped ball straight back up to keep playing (`Playtime` pillar). |
 | **Floating Firefly Chaser** | Guide a warm glowing **Firefly** across your floor and up onto couches — your dino drops into a stalking crouch, wiggles, and pounces! | Ground dinos even hop onto couches and tables to chase it! |
-| **Floating Soap Bubbles (`🫧`)** | Blow iridescent rainbow bubbles across your room. Pop them yourself or watch each species react differently! | **T-Rex** leaps to snap low bubbles, **Ptero** swoops through ceiling bubbles, **Trike** gently nose-horn boops them! |
-| **Winter Snowballs & Mini Snowman (`❄️`, Dec–Feb)** | *(Winter Season)* Toss snowballs at your dinos, roll them across the floor, or stack 3 snowballs in one spot to build a Mini AR Snowman for your dino to **SMASH!** | **T-Rex** gets cartoon brain-freeze & snout-snow sneezes, **Trike** rolls giant growing snowballs & flings horn-kebabs back, **Ptero** dive-bombs snow showers from above & shreds mid-air throws! |
-| **Under-Table Hideout & Peek-a-Boo** | Ground dinos (`rex_baby`, `trike_baby`) scamper underneath scanned tables/desks (or command **`🙈 Table Hide`** / `X`), vanish beneath the tabletop, scoot forward to **peek out at you**, and spring out in a joyful Peek-a-Boo pounce when you tap, call, or lure them! | Works with real tables/desks in AR (tabletop-only depth occlusion!) and the coffee table in Desktop Preview. |
+| **Floating Soap Bubbles (`🫧`)** | Blow iridescent rainbow bubbles across your room. Pop them yourself or watch each species react differently! | **T-Rex** leaps to snap low bubbles, **Ptero** swoops through ceiling bubbles, **Trike** gently nose-horn boops them, and **Brachio** stretches tall to pop high bubbles AND puffs 3 giant shimmering bubbles right back! |
+| **Winter Snowballs & Mini Snowman (`❄️`, Dec–Feb)** | *(Winter Season)* Toss snowballs at your dinos, roll them across the floor, or stack 3 snowballs in one spot to build a Mini AR Snowman for your dino to **SMASH!** | **T-Rex** gets cartoon brain-freeze & snout-snow sneezes, **Trike** rolls giant growing snowballs & flings horn-kebabs back, **Ptero** dive-bombs snow showers from above & shreds mid-air throws, and **Brachio** catches a frosty snow-collar ring around its neck & flattens Snowmen with a **Stomp Dance!** |
+| **Under-Table Hideout & Over-Table Peek** | Ground dinos (`rex_baby`, `trike_baby`) scamper underneath scanned tables/desks (**`🙈 Table Hide`** / `X`) and spring out in a Peek-a-Boo pounce — while tall **`brachio_baby`** trots beside tables/couches and cranes its long neck **over the top edge** to peek & wave (**`👀 Peek Table`** / `E`)! | Works with real tables/desks in AR (tabletop-only depth occlusion!) and the coffee table in Desktop Preview. |
 | **Tricks & 3-Slot Dress-Up** | Unlock **8 expressive Tricks** (incl. Lv 6 **🎵 Sing-Along** with 3-part Playdate harmony!) and **9 Wearables across 3 slots (`Hat` + `Neck` + `Face`!)** — from Lv 1 Winter `🎅 Santa Hat` & `🧣 Cozy Scarf` up to `🕶️ Star Shades`, `🦸 Hero Cape`, `🧙 Wizard Hat`, and `🥽 Aviator Goggles`! | Combine all 3 slots at once (e.g., **Wizard Hat + Hero Cape + Star Shades**), touch your dino's raised paw at Lv 4+ for an interactive 3D High-Five, and watch your Lv 7+ dino bring sparkling **Welcome-Home Gifts**! |
 | **Rare Surprise Moments** | Just hang out and watch! Every minute or so while calm, your dinos will occasionally surprise kids with a **friendly wave hello**, a **goofy wiggle dance**, a **playful bow**, or a **silly tail chase** (even waving from your palm while hand-perched!). | Rare enough to stay a genuine happy surprise — and immediately yields whenever you pet, feed, or toss a toy! |
 | **Musical Toys (Lv 7–8)** | At **Lv 7**, your Fetch Ball upgrades into a glowing **🪩 Musical Rainbow Fetch Ball** playing marimba chimes on every bounce! At **Lv 8**, unlock the placeable **🎹 Floor Mini-Xylophone** (`Y` on Desktop / Tablet `🎭 Fun` / Quest 3 Quick Ring) — poke keys yourself or watch your dino jam melodies! | Tap the glowing **🎁 Welcome-Home Gift** your Lv 7+ dino drops at your feet when you return for a burst of golden hearts! |
@@ -103,6 +104,14 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
   3. **Frill & Horn-Base Scratching (`✨`):** Rub along its wide scalloped frill rim or brow horn bases for closed-eye leaning purr-rumbles.
   4. **Crunchy Leafy Fern Treat (`🌿`):** Favorite crisp herbivore snack with extra tummy satisfaction.
 
+### 🦒 Sky Periwinkle Baby Brachiosaurus (`brachio_baby`) — *Grounded Gentle Giant*
+- **5 Exclusive Long-Neck Traits:**
+  1. **Treetop Leaf-Branch (`🌿`):** Hold or toss a lush leaf branch high up — Brachio cranes its graceful long neck skyward to nibble straight from high hands!
+  2. **Over-Table & Over-Couch Peek (`👀`):** Stays grounded on your floor and trots beside scanned tables or couches to crane its long neck **over the top edge** and wave hello!
+  3. **Long-Neck Flower Ring-Toss (`🌸`):** Toss glowing pastel flower rings toward Brachio to watch it catch & **stack up to 3 rings right around its long neck**, then celebrate with a sparkling ring-shake!
+  4. **Cozy Long-Neck Hug & Dome/Neck Grooming (`🤗`):** Invite a warm leaning neck-hug or rub along its smooth forehead dome and tall curving neck for deep, cozy bass purr-hums.
+  5. **Gentle-Giant Stomp Dance (`🥁`):** Playful chubby-foot stomps that send pastel starlight ripple rings shimmering across your living room floor!
+
 ---
 
 ## 5. How Moods, Bonding v3 & Stamp Cards Work
@@ -132,13 +141,13 @@ Tap your **💛 Lv badge** on Tablet/iOS/Desktop (or look at your **3D Cozy Floo
 
 ## 6. Multi-Dino Playdate Mode (`🐾 All`)
 
-Once you have hatched **2 or 3 dinosaurs**, turn on **Playdate Mode**!
+Once you have hatched **2, 3, or all 4 dinosaurs**, turn on **Playdate Mode**!
 - **How to Toggle:** Tap **`🐾 All`** in the Tablet/iOS top bar, click **`🐾 Playdate Mode`** (or press **`V`**) on Desktop, or cycle the **3-Eggs Species icon** on the Quest 3 Quick Ring until its golden orbit ring lights up.
 - **What Happens Automatically:**
   - All hatched dinos roam your living room together, building **Pairwise Herd Familiarity** (*Curious Playmates → Best Buddies → Pack Family*)!
   - Watch for **Trio Chemistry**: T-Rex & Triceratops stage playful **Play-Spar Duels**, Pterodactyl swoops overhead for **"Chase My Shadow" flybys**, buddies cheer on Triceratops's **Melon Bowling strikes**, follow you in a **Follow-the-Leader Parade**, catch **contagious yawns** into a **cuddle-pile Nest nap**, get startled by **Spicy Pepper sneezes**, and copy each other's **Tricks & Buddy High-Fives**!
 - **Playdate-Only Tools:**
-  - **🧺 Picnic Snack Scatter** (`K` on Desktop / Quick Ring Slot 1 / Tablet `🎭 Fun`): Tosses everyone's favorite snack at once (Berry + mid-air Fish + Crunchy Fern) so all 3 scramble together!
+  - **🧺 Picnic Snack Scatter** (`K` on Desktop / Quick Ring Slot 1 / Tablet `🎭 Fun`): Tosses everyone's favorite snack at once (Berry + mid-air Fish + Crunchy Fern + Treetop Leaf-Branch) so all 4 scramble together!
   - **📸 Gather Herd & Group Pose** (`J` on Desktop / **Clap both hands** on Quest 3 / Tablet `🎭 Fun`): Calls the whole crew into a tiered smiling photo semicircle — and shows a **📷 Save Photo** button on Desktop, Touch 3D Room, and iOS Camera AR!
 
 ---
@@ -153,6 +162,6 @@ Once you have hatched **2 or 3 dinosaurs**, turn on **Playdate Mode**!
 ---
 
 ## Related Docs
-- [SPECIES.md](./SPECIES.md) — Detailed profiles, sizes, speeds & touch zones for all 3 dinosaurs
+- [SPECIES.md](./SPECIES.md) — Detailed profiles, sizes, speeds & touch zones for all 4 dinosaurs
 - [CONTROLS.md](./CONTROLS.md) — Complete gesture, button & keyboard shortcut reference
 - [INTERACTIONS.md](./INTERACTIONS.md) — Technical mechanics, Bonding v3 rules & state breakdown

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ThoughtBubbleKind } from '../core/petState.ts';
 
-const ATLAS_COLS = 7;
+const ATLAS_COLS = 8;
 const ATLAS_ROWS = 2;
 const CELL_SIZE = 128;
 
@@ -9,9 +9,11 @@ const KIND_INDEX: Record<ThoughtBubbleKind, number> = {
   food_berry: 0,
   food_fish: 1,
   food_fern: 2,
+  food_leaves: 14,
   play_ball: 3,
   play_bubbles: 4,
   play_melon: 5,
+  play_ring: 15,
   pet_heart: 6,
   sleep_moon: 7,
   curious_sparkle: 8,
@@ -124,6 +126,50 @@ function drawIcon(ctx: CanvasRenderingContext2D, kind: ThoughtBubbleKind, cx: nu
       for (const [lx, ly, lr, rot] of leaves) {
         ctx.beginPath();
         ctx.ellipse(lx, ly, lr, 5.5, rot, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'food_leaves': {
+      // Treetop Leaf-Branch with golden star-fruit buds!
+      ctx.strokeStyle = '#7a5230';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-22, 16);
+      ctx.quadraticCurveTo(0, 2, 22, -14);
+      ctx.stroke();
+      ctx.fillStyle = '#3fc76b';
+      for (const [lx, ly, rot] of [
+        [-10, 4, -0.7],
+        [4, 8, 0.5],
+        [6, -12, -0.6],
+        [18, -4, 0.35],
+      ]) {
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 12, 6.5, rot, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffd84d';
+      ctx.beginPath();
+      ctx.arc(-2, -3, 7, 0, Math.PI * 2);
+      ctx.arc(13, -15, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'play_ring': {
+      // Glowing pastel Flower Toss Ring!
+      ctx.strokeStyle = '#4ad078';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(0, 0, 19, 0, Math.PI * 2);
+      ctx.stroke();
+      const colors = ['#ff8ec4', '#7dc4ff', '#ffe46b'];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 19, Math.sin(a) * 19, 6.5, 0, Math.PI * 2);
         ctx.fill();
       }
       break;

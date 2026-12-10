@@ -31,18 +31,20 @@ ar-dino-pet/
 │   ├── pull_request_template.md     # PR checklist including Documentation & Player Guide updates
 │   └── workflows/                   # CI (Oxlint, oxfmt, Ruff, Vitest, build) & GitHub Pages deploy
 ├── assets/
-│   └── concept/                     # Concept sheets & orthographic turnarounds (rex_baby, ptero_mini, trike_baby)
+│   └── concept/                     # Concept sheets & orthographic turnarounds (rex_baby, ptero_mini, trike_baby, brachio_baby)
 ├── blender/
 │   ├── scripts/                     # Reproducible headless Blender 5.2 bpy Cycles-PBR sculpt/rig/export scripts
 │   │   ├── build_rex_baby.py        # Lagoon Teal Baby T-Rex Cycles PBR sculpt → rex_baby.glb
-│   │   ├── rex_animations.py        # 27-bone armature + 21-clip NLA contract
+│   │   ├── rex_animations.py        # 27-bone armature + 25-clip NLA contract
 │   │   ├── build_ptero_mini.py      # Photorealistic Mini Pterodactyl Cycles PBR sculpt → ptero_mini.glb
-│   │   ├── ptero_animations.py      # 30-bone pterosaur armature + 26-clip NLA contract
+│   │   ├── ptero_animations.py      # 30-bone pterosaur armature + 30-clip NLA contract
 │   │   ├── build_trike_baby.py      # Sunset Terracotta Baby Triceratops Cycles PBR sculpt → trike_baby.glb
-│   │   ├── trike_animations.py      # 29-bone quadruped ceratopsian armature + 24-clip NLA contract
+│   │   ├── trike_animations.py      # 29-bone quadruped ceratopsian armature + 28-clip NLA contract
+│   │   ├── build_brachio_baby.py    # Sky Periwinkle Baby Brachiosaurus Cycles PBR sculpt → brachio_baby.glb
+│   │   ├── brachio_animations.py    # 31-bone 3-segment long-neck armature + 30-clip NLA contract
 │   │   ├── build_egg_and_nest.py    # Speckled egg + mossy Cozy Floor Nest → egg_and_nest.glb
-│   │   ├── build_toys.py            # 9 props (berry, biscuit, pepper, fish, amber, fern, melon, ball, firefly) → toys.glb
-│   │   └── build_wearables.py       # 4 wearables (scarf, hat, bow tie, crown) → wearables.glb
+│   │   ├── build_toys.py            # 13 props (incl. leaf_branch, flower_ring, snowball, xylophone) → toys.glb
+│   │   └── build_wearables.py       # 9 wearables across 3 slots (hat, neck, face) → wearables.glb
 │   └── work/                        # Local EEVEE/QA verification contact sheets (git-ignored)
 ├── docs/
 │   ├── HOW_TO_PLAY.md               # Kid-and-adult-friendly Player's Guide & core mechanics walkthrough
@@ -59,12 +61,12 @@ ar-dino-pet/
 │   ├── sw.js                        # Build-versioned (SHA-256 stamped), subpath-safe offline Service Worker with SKIP_WAITING auto-update
 │   └── assets/
 │       ├── icons/                   # PWA app icon suite (192², 512², 512² maskable, 180² Apple Touch, 32² favicon)
-│       └── models/                  # Exported runtime .glb files (rex_baby, ptero_mini, trike_baby, egg_and_nest, toys, wearables)
+│       └── models/                  # Exported runtime .glb files (rex_baby, ptero_mini, trike_baby, brachio_baby, egg_and_nest, toys, wearables)
 ├── src/
 │   ├── main.ts                      # App bootstrap, Three.js r187 scene/IBL, XR/Tablet/iOS/Desktop wiring & render loop
 │   ├── style.css                    # Entry showcase, Stamp Card, Desktop HUD & WebXR :xr-overlay Touch HUD styling
 │   ├── core/                        # 100% Pure TypeScript (ZERO Three.js / WebXR DOM imports)
-│   │   ├── species.ts               # SpeciesId ('rex_baby' | 'ptero_mini' | 'trike_baby') & SPECIES_REGISTRY
+│   │   ├── species.ts               # SpeciesId ('rex_baby' | 'ptero_mini' | 'trike_baby' | 'brachio_baby') & SPECIES_REGISTRY
 │   │   ├── petState.ts              # Cozy moods, Heart Stages (Lv 1–5 + Keepsakes), 7 tricks, 4 wearables, Thought Bubbles
 │   │   ├── bondingV3.ts             # Bonding System v3 (5 Daily Golden Stamps, Reunion Spark, Desire Bubbles, W=6 buffer, satiation buckets, Milestones, Quirks, Herd Familiarity)
 │   │   ├── petBrain.ts              # 55-state Hierarchical Behavior State Machine + pose self-healing

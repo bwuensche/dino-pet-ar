@@ -11,6 +11,9 @@ export type QuickRingAction =
   | 'pepper'
   | 'fish'
   | 'fern'
+  | 'leaf_branch'
+  | 'flower_ring'
+  | 'stomp_dance'
   | 'melon'
   | 'hoop'
   | 'amber'
@@ -58,6 +61,9 @@ export class QuickRing3D {
   private readonly biscuitIcon: THREE.Object3D;
   private readonly fishIcon: THREE.Object3D;
   private readonly fernIcon: THREE.Object3D;
+  private readonly leafBranchIcon: THREE.Object3D;
+  private readonly flowerRingIcon: THREE.Object3D;
+  private readonly stompDanceIcon: THREE.Object3D;
   private readonly pepperIcon: THREE.Object3D;
   private readonly hoopIcon: THREE.Object3D;
   private readonly ballIcon: THREE.Object3D;
@@ -103,6 +109,20 @@ export class QuickRing3D {
     this.fishIcon.scale.setScalar(0.58);
     this.fernIcon = toys.cloneIcon('fern');
     this.fernIcon.scale.setScalar(0.56);
+    this.leafBranchIcon = toys.cloneIcon('leaf_branch');
+    this.leafBranchIcon.scale.setScalar(0.54);
+    this.flowerRingIcon = toys.cloneIcon('flower_ring');
+    this.flowerRingIcon.scale.setScalar(0.32);
+    this.stompDanceIcon = new THREE.Mesh(
+      new THREE.TorusGeometry(0.017, 0.0045, 8, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0x7db3ff,
+        emissive: 0xa78bfa,
+        emissiveIntensity: 0.42,
+        roughness: 0.25,
+      }),
+    );
+    this.stompDanceIcon.rotation.x = Math.PI * 0.5;
     this.pepperIcon = toys.cloneIcon('pepper');
     this.pepperIcon.scale.setScalar(0.64);
     this.hoopIcon = new THREE.Mesh(
@@ -241,6 +261,8 @@ export class QuickRing3D {
         icon.scale.setScalar(0.65);
       } else if (kind === 'hoop') {
         icon = this.hoopIcon;
+      } else if (kind === 'stomp_dance') {
+        icon = this.stompDanceIcon;
       } else if (kind === 'bubbles') {
         icon = BubbleRenderer.createQuickRingBubbleClusterIcon();
       } else {
@@ -388,6 +410,7 @@ export class QuickRing3D {
   public setSpeciesMode(speciesId: SpeciesId): void {
     const isPtero = speciesId === 'ptero_mini';
     const isTrike = speciesId === 'trike_baby';
+    const isBrachio = speciesId === 'brachio_baby';
     const swapSlot = (idx: number, kind: QuickRingAction, icon: THREE.Object3D, haloHex: number): void => {
       const slot = this.slots[idx];
       if (!slot || slot.kind === kind) return;
@@ -400,21 +423,21 @@ export class QuickRing3D {
 
     swapSlot(
       1,
-      isPtero ? 'fish' : isTrike ? 'fern' : 'biscuit',
-      isPtero ? this.fishIcon : isTrike ? this.fernIcon : this.biscuitIcon,
-      isPtero ? 0x7fd8ff : isTrike ? 0x76e088 : 0x7be6da,
+      isPtero ? 'fish' : isTrike ? 'fern' : isBrachio ? 'leaf_branch' : 'biscuit',
+      isPtero ? this.fishIcon : isTrike ? this.fernIcon : isBrachio ? this.leafBranchIcon : this.biscuitIcon,
+      isPtero ? 0x7fd8ff : isTrike ? 0x76e088 : isBrachio ? 0x5be38a : 0x7be6da,
     );
     swapSlot(
       2,
-      isPtero ? 'hoop' : 'pepper',
-      isPtero ? this.hoopIcon : this.pepperIcon,
-      isPtero ? 0x8ef5e8 : 0xff7043,
+      isPtero ? 'hoop' : isBrachio ? 'flower_ring' : 'pepper',
+      isPtero ? this.hoopIcon : isBrachio ? this.flowerRingIcon : this.pepperIcon,
+      isPtero ? 0x8ef5e8 : isBrachio ? 0xff8ec4 : 0xff7043,
     );
     swapSlot(
       3,
-      isPtero ? 'amber' : isTrike ? 'melon' : 'ball',
-      isPtero ? this.amberIcon : isTrike ? this.melonIcon : this.ballIcon,
-      isPtero ? 0xffbf47 : isTrike ? 0x8ce076 : 0x7be6da,
+      isPtero ? 'amber' : isTrike ? 'melon' : isBrachio ? 'stomp_dance' : 'ball',
+      isPtero ? this.amberIcon : isTrike ? this.melonIcon : isBrachio ? this.stompDanceIcon : this.ballIcon,
+      isPtero ? 0xffbf47 : isTrike ? 0x8ce076 : isBrachio ? 0x7db3ff : 0x7be6da,
     );
   }
 

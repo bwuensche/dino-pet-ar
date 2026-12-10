@@ -219,6 +219,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       rex_baby: 'Hatch your Baby T-Rex!',
       ptero_mini: 'Hatch your Mini Pterodactyl!',
       trike_baby: 'Hatch your Baby Triceratops!',
+      brachio_baby: 'Hatch your Baby Brachiosaurus!',
     },
   },
   {
@@ -230,6 +231,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       rex_baby: 'Share a snack or toss a toy together!',
       ptero_mini: 'Toss a fish/berry or play with bubbles!',
       trike_baby: 'Share a crunchy fern or roll a melon!',
+      brachio_baby: 'Share a Treetop Leaf-Branch or toss a Flower Ring!',
     },
   },
   {
@@ -241,6 +243,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       rex_baby: 'Give a cozy belly tickle or gentle head rub!',
       ptero_mini: 'Invite a hand/screen perch or groom its crest!',
       trike_baby: 'Scratch its frill/horns or do a palm Play-Spar!',
+      brachio_baby: 'Give a Cozy Neck Hug or rub its smooth head dome!',
     },
   },
   {
@@ -252,6 +255,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       rex_baby: 'Play Hide-and-Seek, Couch Hop, or Fetch together!',
       ptero_mini: 'Fly through a Sky Hoop, Thermal, or catch a Fish!',
       trike_baby: 'Knock down Melon Bowling pins or Play-Spar!',
+      brachio_baby: 'Catch Flower Rings, Peek Over a Table, or Stomp Dance!',
     },
   },
   {
@@ -263,6 +267,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       rex_baby: 'Share a Cozy Nap or a Multi-Dino Playdate!',
       ptero_mini: 'Share a Cozy Nap or a Multi-Dino Playdate!',
       trike_baby: 'Share a Cozy Nap or a Multi-Dino Playdate!',
+      brachio_baby: 'Share a Cozy Nap or a Multi-Dino Playdate!',
     },
   },
   {
@@ -274,6 +279,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       rex_baby: 'Earn 3 Daily Stamps or share a Trick & Snack!',
       ptero_mini: 'Earn 3 Daily Stamps or share a Trick & Snack!',
       trike_baby: 'Earn 3 Daily Stamps or share a Trick & Snack!',
+      brachio_baby: 'Earn 3 Daily Stamps or share a Trick & Snack!',
     },
   },
   {
@@ -285,6 +291,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       rex_baby: 'Perform a Dino Sing-Along or share a Playdate!',
       ptero_mini: 'Perform a Dino Sing-Along or share a Playdate!',
       trike_baby: 'Perform a Dino Sing-Along or share a Playdate!',
+      brachio_baby: 'Perform a Dino Sing-Along or share a Playdate!',
     },
   },
   {
@@ -296,6 +303,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
       rex_baby: 'Earn 4 Daily Stamps or play Musical Rainbow Fetch!',
       ptero_mini: 'Earn 4 Daily Stamps or play Musical Rainbow Fetch!',
       trike_baby: 'Earn 4 Daily Stamps or play Musical Rainbow Fetch!',
+      brachio_baby: 'Earn 4 Daily Stamps or play Musical Rainbow Fetch!',
     },
   },
 ] as const;
@@ -342,6 +350,20 @@ export const SPECIES_KEEPSAKES: Record<SpeciesId, readonly KeepsakeMeta[]> = {
     { id: 'trike_rainbow_quartz', emoji: '🔮', label: 'Playdate Rose Quartz', colorHex: 0xf472b6 },
     { id: 'trike_sun_medallion', emoji: '☀️', label: 'Desert Sun Medallion', colorHex: 0xfde047 },
     { id: 'trike_heart_fossil', emoji: '💛', label: 'Heart-Shaped Ammonite', colorHex: 0xfcd34d },
+  ],
+  brachio_baby: [
+    { id: 'brachio_starfruit_seed', emoji: '⭐', label: 'Starfruit Seed', colorHex: 0xfacc15 },
+    { id: 'brachio_periwinkle_pebble', emoji: '🩵', label: 'Periwinkle Pebble', colorHex: 0x60a5fa },
+    { id: 'brachio_flower_ring', emoji: '🌸', label: 'Woven Flower Ring', colorHex: 0xf472b6 },
+    { id: 'brachio_cloud_leaf', emoji: '🌿', label: 'Cloud-Top Leaf', colorHex: 0x4ade80 },
+    { id: 'brachio_lavender_dew', emoji: '💧', label: 'Lavender Dewdrop', colorHex: 0xa78bfa },
+    { id: 'brachio_stomp_charm', emoji: '🥁', label: 'Gentle Stomp Charm', colorHex: 0x818cf8 },
+    { id: 'brachio_buttercream_shell', emoji: '🐚', label: 'Buttercream Shell', colorHex: 0xfef08a },
+    { id: 'brachio_canopy_acorn', emoji: '🌰', label: 'Canopy Acorn', colorHex: 0xd97706 },
+    { id: 'brachio_bubble_gem', emoji: '🫧', label: 'Rainbow Bubble Gem', colorHex: 0x7dd3fc },
+    { id: 'brachio_hum_bell', emoji: '🔔', label: 'Starlight Hum Bell', colorHex: 0xfbbf24 },
+    { id: 'brachio_bluebell_ribbon', emoji: '🎀', label: 'Bluebell Ribbon', colorHex: 0x93c5fd },
+    { id: 'brachio_sky_ammonite', emoji: '🌌', label: 'Sky-Giant Ammonite', colorHex: 0xc4b5fd },
   ],
 };
 
@@ -858,7 +880,9 @@ export function pickDesireCategory(
       ? ['feed', 'pet', 'groom', 'bubbles', 'aerial_melon', 'fetch', 'trick', 'rest']
       : speciesId === 'trike_baby'
         ? ['feed', 'pet', 'groom', 'aerial_melon', 'bubbles', 'fetch', 'hide_seek', 'trick', 'rest']
-        : ['feed', 'pet', 'fetch', 'bubbles', 'fireflies', 'hide_seek', 'trick', 'rest'];
+        : speciesId === 'brachio_baby'
+          ? ['feed', 'pet', 'groom', 'aerial_melon', 'bubbles', 'hide_seek', 'trick', 'rest']
+          : ['feed', 'pet', 'fetch', 'bubbles', 'fireflies', 'hide_seek', 'trick', 'rest'];
 
   if (playdateActive) {
     speciesPool.push('playdate');

@@ -1,7 +1,12 @@
-export type SpeciesId = 'rex_baby' | 'ptero_mini' | 'trike_baby';
+export type SpeciesId = 'rex_baby' | 'ptero_mini' | 'trike_baby' | 'brachio_baby';
 export type LocomotionMode = 'ground' | 'flying';
 
-export const ALL_SPECIES_IDS: readonly SpeciesId[] = ['rex_baby', 'ptero_mini', 'trike_baby'] as const;
+export const ALL_SPECIES_IDS: readonly SpeciesId[] = [
+  'rex_baby',
+  'ptero_mini',
+  'trike_baby',
+  'brachio_baby',
+] as const;
 
 export interface SpeciesHighlight {
   emoji: string;
@@ -174,6 +179,51 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     happyHopDurationSec: 0.92,
     voicePitchMultiplier: 0.86,
     eggTintHex: 0xf0c2a0,
+  },
+  brachio_baby: {
+    id: 'brachio_baby',
+    displayName: 'Sky Periwinkle Baby Brachiosaurus',
+    shortName: 'Baby Brachio',
+    paletteName: 'Sky Periwinkle',
+    styleBadge: 'Stylized Pixar • Gentle Long-Neck',
+    tagline: 'Tall gentle long-neck that peeks over tables & catches flower rings',
+    description:
+      'Sweet sky-periwinkle baby Brachiosaurus that stretches high for treetop leaves, peeks over tables, catches flower rings on its neck, and loves cozy hugs.',
+    sizeLabel: '38–55 cm tall',
+    accentHex: '#5b97eb',
+    portraitPath: './assets/portraits/brachio_baby.png',
+    highlights: [
+      { emoji: '🌿', label: 'Treetop Leaves' },
+      { emoji: '🌸', label: 'Neck Ring-Toss' },
+      { emoji: '👀', label: 'Table Peek' },
+      { emoji: '🤗', label: 'Neck Hugs' },
+    ],
+    modelPath: 'assets/models/brachio_baby.glb',
+    locomotionMode: 'ground',
+    canPerchOnHand: false,
+    baseHeightMeters: 0.46,
+    wingspanMeters: 0.0,
+    scaleByBondLevel: {
+      1: 0.826, // ~38 cm hatchling
+      2: 0.913, // ~42 cm
+      3: 1.0, // ~46 cm
+      4: 1.065, // ~49 cm
+      5: 1.13, // ~52 cm gentle companion
+      6: 1.152, // ~53 cm Starlight Buddy
+      7: 1.174, // ~54 cm Harmony Pal
+      8: 1.196, // ~55 cm Forever Legend
+    },
+    walkSpeedMps: 0.34,
+    runSpeedMps: 0.74,
+    flightSpeedMps: 0.0,
+    cruiseMinHeightM: 0.0,
+    cruiseMaxHeightM: 0.0,
+    turnSpeedRadPerSec: 3.8,
+    eggTapsToHatch: 4,
+    hatchAnimDurationSec: 1.65,
+    happyHopDurationSec: 0.96,
+    voicePitchMultiplier: 0.74,
+    eggTintHex: 0xcfe2ff,
   },
 };
 

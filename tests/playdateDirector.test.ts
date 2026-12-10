@@ -273,6 +273,7 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     expect(getFavoriteTreatForSpecies('rex_baby')).toBe('berry');
     expect(getFavoriteTreatForSpecies('ptero_mini')).toBe('fish');
     expect(getFavoriteTreatForSpecies('trike_baby')).toBe('fern');
+    expect(getFavoriteTreatForSpecies('brachio_baby')).toBe('leaf_branch');
 
     // Buddy High-Five between nearby ground dinos!
     const hf = director.triggerCopycatTricks(members, 'trick_highfive', 'rex_baby');
@@ -313,5 +314,16 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     }
     expect(director.isGatherPoseReady(members)).toBe(true);
     expect(waveFired).toBe(true);
+
+    // 4-dino Gather & Group Pose places tall brachio_baby cleanly in the center-back slot
+    roster.profiles.brachio_baby.hatched = true;
+    const brachio = new PetBrain(roster.profiles.brachio_baby, { x: 0.1, z: -0.5 }, 0, () => 0.5);
+    brachio.state = 'IDLE';
+    const fourMembers = [...members, { speciesId: 'brachio_baby' as const, brain: brachio }];
+    const fourSlots = computeGroupPoseSlots(fourMembers, 0, 1.5, 0, -1, area);
+    expect(fourSlots).toHaveLength(4);
+    const brachioSlot = fourSlots.find((s) => s.speciesId === 'brachio_baby')!;
+    const rex4Slot = fourSlots.find((s) => s.speciesId === 'rex_baby')!;
+    expect(brachioSlot.z).toBeLessThan(rex4Slot.z);
   });
 });

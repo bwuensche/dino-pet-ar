@@ -19,6 +19,7 @@ import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/speci
 function speciesEmoji(sid: SpeciesId): string {
   if (sid === 'ptero_mini') return '🦅';
   if (sid === 'trike_baby') return '🦕';
+  if (sid === 'brachio_baby') return '🦒';
   return '🦖';
 }
 

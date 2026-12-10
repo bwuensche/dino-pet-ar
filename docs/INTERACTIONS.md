@@ -61,7 +61,7 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 | **Lv 3** | Trusted Friend | `550 BP` | First Trusting Touch | **Happy Spin** | **Explorer Hat** *(hat)* | Glowing teal pebbles; close `0.72 m` orbit, `+8%` recall & play-invite spins |
 | **Lv 4** | Close Companion | `1,250 BP` | Signature Triumph | **High-Five** | **Bow Tie** *(neck)* | Coral & buttercup blossoms; `0.52 m` near-play & **Interactive 3D High-Five** |
 | **Lv 5** | Soul Dino | `2,400 BP` | Cozy Nap or Playdate | — | **Golden Crown** *(hat)* | Glowing amber crystals; `0.38 m` feet snuggles, `+15%` recall, zoomies & **Spin → Rawr combo!** (Collectible Nest Keepsakes begin every `+250 BP`!) |
-| **Lv 6** | Starlight Buddy | `3,800 BP` | Musical Heartbeat | **🎵 Sing-Along** *(3-part Playdate chorus!)* | **🕶️ Star Shades** *(NEW 3rd `face` slot!)* | **🍄 Glowing Fairy-Ring Mushrooms** around nest; rhythmic melodic serenade & `0.36 m` orbit |
+| **Lv 6** | Starlight Buddy | `3,800 BP` | Musical Heartbeat | **🎵 Sing-Along** *(multi-part Playdate chorus!)* | **🕶️ Star Shades** *(NEW 3rd `face` slot!)* | **🍄 Glowing Fairy-Ring Mushrooms** around nest; rhythmic melodic serenade & `0.36 m` orbit |
 | **Lv 7** | Harmony Pal | `5,500 BP` | Melody Maker | — | **🦸 Hero Cape** *(neck, wind-billow!)* | **💧 Mini Crystal Wishing Pond** on nest + **🪩 Musical Rainbow Fetch Ball** + **🎁 Welcome-Home Gift Bringer**! |
 | **Lv 8** | Forever Legend | `7,500 BP` | Golden Rhythm | *(all 8 unlocked)* | **🧙 Wizard Hat** *(hat)* + **🥽 Aviator Goggles** *(face)* | **🌌 Floating Starlight Aurora Arch** on nest + **🎹 Floor Mini-Xylophone** + **🌈 Zoomie & Flight Sparkle Trail**! |
 | **Lv 5–8+** | Cozy Keepsakes | `+250 BP` / tier | Endless Keepsake Ceremonies | *(12 named keepsakes / species)* | — | Collectible species Nest Keepsakes + orbiting golden firefly motes + emergent Personality Quirk! |
@@ -79,7 +79,7 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 | `trick_serenade` | Sing-Along | Lv 6 | `2.35s` | Melodic 6-note species-voiced song with rhythmic singing head-sway, jaw pulses & floating rainbow notes (`playDinoSerenade`) — harmonizes in **3-part chorus** in Playdate Mode! |
 
 ### Complete Wearables Catalog (`9` Total — 3 Mix-and-Match Slots!)
-Wearables live in `public/assets/models/wearables.glb` and mount onto **upright counter-rotated anchors** inside `socket_hat`, `socket_neck`, or the species-calibrated eye-bridge **`face`** anchor on `head` so they stay perfectly upright across all three species (`1.00×` on `rex_baby`, `0.56×`/`0.54×` on `ptero_mini`, `0.86×` hat / `1.12×` neck / `1.42×` face on `trike_baby`). You can equip **one Hat + one Neck + one Face** accessory at the same time (e.g., **Wizard Hat + Hero Cape + Star Shades**!).
+Wearables live in `public/assets/models/wearables.glb` and mount onto **upright counter-rotated anchors** inside `socket_hat`, `socket_neck`, or the species-calibrated eye-bridge **`face`** anchor on `head` so they stay perfectly upright across all four species (`1.00×` on `rex_baby`, `0.56×`/`0.54×` on `ptero_mini`, `0.86×` hat / `1.12×` neck / `1.42×` face on `trike_baby`, `0.88×` hat / `0.96×` neck / `1.06×` face on `brachio_baby`). You can equip **one Hat + one Neck + one Face** accessory at the same time (e.g., **Wizard Hat + Hero Cape + Star Shades**!).
 
 | Wearable ID | Display Name | Slot | Unlock Lv | `.glb` Node Name | Availability |
 | :--- | :--- | :---: | :---: | :--- | :--- |
@@ -96,7 +96,7 @@ Wearables live in `public/assets/models/wearables.glb` and mount onto **upright 
 ### High-Bond Starlight Harmony Unlocks (Lv 6–8)
 - **🎵 Dino Sing-Along / Serenade (Lv 6):** Trigger from the Tricks bar / Drawer / Quick Ring (`trick_serenade`). Your dino tilts its head up and sings a cute species-pitched pentatonic melody with vibrant rising musical notes — and in **Playdate Mode**, all hatched companions harmonize together in a **3-part chorus**!
 - **🪩 Musical Rainbow Fetch Ball (Lv 7):** Automatically upgrades your Fetch Ball to cycle smoothly through glowing rainbow hues and play ascending pentatonic marimba chimes (`playRainbowBallChime`) + rainbow sparkles on every floor, wall, and couch bounce!
-- **🎁 Welcome-Home Gift Bringer (Lv 7):** Returning after `5+ min` away prompts your Lv 7+ dino (`GIFT_BRING`) to trot or swoop over carrying a sparkling prehistoric gift (*Star Pebble*, *Meadow Blossom*, or *Sky Feather*) in its mouth or talons and drop it at your feet (`playWelcomeGiftDrop`). Tap or pinch the glowing floor gift to collect it for bonus golden hearts!
+- **🎁 Welcome-Home Gift Bringer (Lv 7):** Returning after `5+ min` away prompts your Lv 7+ dino (`GIFT_BRING`) to trot or swoop over carrying a sparkling prehistoric gift (*Star Pebble*, *Meadow Blossom*, *Sky Feather*, or *Cloud Blossom* for `brachio_baby`) in its mouth or talons and drop it at your feet (`playWelcomeGiftDrop`). Tap or pinch the glowing floor gift to collect it for bonus golden hearts!
 - **🎹 Interactive Floor Mini-Xylophone (Lv 8):** Place a 6-bar rainbow pentatonic xylophone (`toy_xylophone` in `toys.glb`) anywhere on your floor via Quest 3 Quick Ring, Tablet/iOS **`🎹 Xylophone`**, or Desktop **`Y`**. Poke/click individual rainbow bars yourself — or watch your dinos trot/swoop over (`XYLOPHONE_APPROACH` → `XYLOPHONE_PLAY`) to boop and peck silly melodies with glowing bouncy bars!
 - **🌈 Zoomie & Flight Sparkle Trail (Lv 8):** Sprints, hops, dances, and aerial flights leave a gentle trail of shimmering rainbow-starlight motes behind your Forever Legend!
 
@@ -107,7 +107,7 @@ Wearables live in `public/assets/models/wearables.glb` and mount onto **upright 
 
 ---
 
-## 4. Shared Core Interactions & Gimmicks (All 3 Species)
+## 4. Shared Core Interactions & Gimmicks (All 4 Species)
 
 ### 4.1 Petting & Belly Tickling
 - **Touch Zones:** Lightweight bone-bound spherical colliders on `head` (**Head Pat**), `jaw` (**Chin Rub**), and `spine` (**Belly Tickle**).
@@ -142,16 +142,17 @@ Wearables live in `public/assets/models/wearables.glb` and mount onto **upright 
   - `rex_baby` chases reachable low bubbles (`≤ 0.78 m`) and leaps up (`pounce`) to snap them!
   - `ptero_mini` takes wing and swoops through high ceiling bubbles (`0.45–2.25 m`) in mid-air combos!
   - `trike_baby` trots after low & giant bubbles (`≤ 0.64 m`) and gently **nose-horn boops** (`spar_boop`) them!
+  - `brachio_baby` stretches its long neck tall (`≤ 0.94 m`, `neck_stretch`) to pop floating bubbles AND puffs **3 giant shimmering soap bubbles** right back into the room (`brachio_bubble_puff`)!
 - **Bonding v3:** Counts toward the `bubbles` category (`PLAY` pillar — requires a completed bout of `≥ 3` popped bubbles, awarding `14` base BP + `PLAY` digestion synergy for `feed`!).
 
 ### 4.7 Diegetic Zero-Text Thought Bubbles (`ThoughtBubble3D`)
-- While calm (`IDLE`, `WANDER`, `APPROACH_PLAYER`, `HIGH_ROOSTED`, `HAND_PERCHED`), dinos with a strong dominant mood (`≥ 0.56`) gently pulse a floating zero-text cartoon cloud (`4.2 s` on / `12–18 s` quiet) showing a crisp species-aware icon (`🫐`/`🐟`/`🌿` hungry, `⚾`/`🫧`/`🍈` playful, `💛` affectionate, `🌙` sleepy, `✨` curious, `🐾`/`🛡️`/`🎉` buddy & party, `⭐` trick, `🪶` groom).
+- While calm (`IDLE`, `WANDER`, `APPROACH_PLAYER`, `HIGH_ROOSTED`, `HAND_PERCHED`), dinos with a strong dominant mood (`≥ 0.56`) gently pulse a floating zero-text cartoon cloud (`4.2 s` on / `12–18 s` quiet) showing a crisp species-aware icon (`🫐`/`🐟`/`🌿` hungry, `⚾`/`🫧`/`🍈`/`🌸` playful, `💛` affectionate, `🌙` sleepy, `✨` curious, `🐾`/`🛡️`/`🎉` buddy & party, `⭐` trick, `🪶` groom).
 - **Golden-Haloed Desire & Milestone Bubbles:** Every `3–4 min` (max `4/day`), your dino displays a glowing **Desire Bubble** (`+15 BP` flat when fulfilled!). When ready for a Heart Stage milestone, a golden **Milestone Bubble** gently invites you to complete that First Moment!
 
 ### 4.8 Under-Table Hideout & Peek-a-Boo Lurking (`HIDE_APPROACH` → `UNDER_HIDE` → `UNDER_PEEK` → `HIDE_POUNCE_OUT`)
 - **Spatial Detection (`HideoutSpot`):** Our 12-strata 2.5D spatial mapper (`src/core/spatial/`) automatically identifies open clearance underneath real scanned tables and desks (`0.40–0.92 m` tabletops with clear under-space) — as well as the coffee table in Desktop Preview.
 - **Tabletop-Only Occlusion Slabs:** On Android ARCore & Meta Quest 3, each detected table mounts an invisible **tabletop-only depth-mask slab** (`renderOrder = -1`) so ground dinos (`rex_baby`, `trike_baby`) visibly vanish beneath the tabletop when viewed from above while remaining visible underneath from a crouched eye-level!
-- **Peek-a-Boo Loop:** Ground dinos either wander underneath autonomously or go on command (**`🙈 Table Hide`** in Tablet `🎭 Fun` / **`X`** on Desktop), crouch tucked inside (`UNDER_HIDE`), then scoot forward to **peek out from the table edge facing you** (`UNDER_PEEK`). Tapping, calling, petting, or luring them triggers a joyful **Peek-a-Boo pounce out** (`HIDE_POUNCE_OUT`, `hide_seek` category in the `PLAY` pillar!).
+- **Peek-a-Boo Loop:** Ground dinos (`rex_baby`, `trike_baby`) either wander underneath autonomously or go on command (**`🙈 Table Hide`** in Tablet `🎭 Fun` / **`X`** on Desktop), crouch tucked inside (`UNDER_HIDE`), then scoot forward to **peek out from the table edge facing you** (`UNDER_PEEK`). Tapping, calling, petting, or luring them triggers a joyful **Peek-a-Boo pounce out** (`HIDE_POUNCE_OUT`, `hide_seek` category in the `PLAY` pillar!). *(Tall `brachio_baby` stays grounded and redirects `hideUnderTable` to **Over-Table Peek**, craning its long neck over the tabletop instead!)*
 
 ### 4.9 Multi-Dino Playdate Mode (`displayMode: 'all'` + `PlaydateDirector`)
 - Once **2 or more** species are hatched, toggling **🐾 Playdate Mode** lets all hatched dinos roam your living room together around the shared **Cozy Floor Nest** (unhatched species still hatch one-by-one when selected).
@@ -167,8 +168,8 @@ Wearables live in `public/assets/models/wearables.glb` and mount onto **upright 
   - **Copycat Tricks & Buddy High-Five:** Triggering *any* of the 7 tricks ripples across nearby buddies (`0.22–0.38 s` stagger), and `trick_highfive` with two nearby ground dinos triggers a face-to-face **Buddy High-Five**!
   - **Foundational Chemistry:** Soft personal-space separation (`0.44 m`), Friendly Greetings / Nose-Boops (`BUDDY_GREET`), Playful Zoomie Tag (`BUDDY_PLAY`), Staggered 3-Voice Group Chorus (`🎉 Party Dance`), and Amber Buddy Gifting.
 - **Playdate-Only Player Tools:**
-  - **🧺 Picnic Snack Scatter:** Zero-GC 3-slot treat pool fans out **one favorite snack per hatched species** at once (Berry for T-Rex, floaty mid-air Fish for Pterodactyl, Crunchy Fern for Triceratops) with per-species treat matching so all 3 scramble, swoop, and chomp simultaneously!
-  - **📸 Gather Herd & Group Pose (`BUDDY_GATHER_POSE`):** Calls all hatched dinos into a tiered photo semicircle in front of the camera/headset (ground dinos front-left/right, Ptero hovering centered behind), holds a smiling group wave, and surfaces a clean **📷 Save Photo** snapshot button on Desktop Preview, Touch 3D Room, and iOS Camera AR (compositing rear camera video underneath!).
+  - **🧺 Picnic Snack Scatter:** Zero-GC 4-slot treat pool fans out **one favorite snack per hatched species** at once (Berry for T-Rex, floaty mid-air Fish for Pterodactyl, Crunchy Fern for Triceratops, Treetop Leaf-Branch for Brachiosaurus) with per-species treat matching so all 4 scramble, swoop, stretch, and chomp simultaneously!
+  - **📸 Gather Herd & Group Pose (`BUDDY_GATHER_POSE`):** Calls all hatched dinos into a tiered photo semicircle in front of the camera/headset (smaller ground dinos front-left/right, tall `brachio_baby` centered back, Ptero hovering overhead), holds a smiling group wave, and surfaces a clean **📷 Save Photo** snapshot button on Desktop Preview, Touch 3D Room, and iOS Camera AR (compositing rear camera video underneath!).
 
 ### 4.10 Winter Season Gimmick: Snowball Fight & Build-a-Snowman (`SnowballSim` + `Santa Hat`, Dec 1 – Feb 28/29)
 Automatically active during **Winter Season** (`Dec 1 – Feb 28/29` local time, or testable year-round via `?winter=1` / `?winter=0` in `src/core/seasons.ts`), bringing a zero-GC 4-slot **Snowball** toy (`toy_snowball`) + melting floor frost patches + **Mini AR Snowman** (`src/core/snowballs.ts`, `src/render/snowballRenderer.ts`) alongside the Lv 1 **Santa Hat**:
@@ -176,6 +177,7 @@ Automatically active during **Winter Season** (`Dec 1 – Feb 28/29` local time,
 - **🦖 Baby T-Rex (`rex_baby`):** Alternates hilarious **Brain-Freeze Chomp** (chomps a rolling snowball → shivering brain freeze → crystalline **frosty-mist ACHOO!**) and **Puppy Snow-Kick** (bats snowballs back at you!). A direct snow-boop sticks a cute **snow puff on its snout** until it tilts curiously and sneezes a snowball right back!
 - **🦕 Baby Triceratops (`trike_baby`):** Head-pushes rolling snowballs into a **Cartoon Growing Giant Snowball** (`4.4 cm → 15.5 cm`) with crunching snow trails until it explodes in a giant snow confetti burst! A direct snow-boop skewers a **Snowball Horn-Kebab** right onto its nose horn before it shakes its frill and **flings it flying back at you!**
 - **🦅 Mini Pterodactyl (`ptero_mini`):** Swoops to snatch snowballs in its talons as a cheeky **Snowball Bomber** (climbing overhead above you — or above a Playdate buddy! — to drop snow showers from the sky), OR slices high fast throws in a **Mid-Air Snow Shred** glittering snow curtain!
+- **🦒 Baby Brachiosaurus (`brachio_baby`):** Catches tossed snowballs as a frosty **`brachio_neck_snow_ring`** snow-collar right around its long neck before shaking off a glittering snow shower (`snow_neck_shake`), and flattens completed Mini AR Snowmen with a joyous **`stomp_dance`**!
 - **Snowball Fight Frost Splash:** Whenever a dino kicks, flings, or bombs a snowball back near your camera/headset, cute brief **frosty edge snowflakes** sparkle for `1.5 s` before melting (zero vision blocking; 3D snow flurry on Quest 3).
 - **Build-a-Snowman & Dino SMASH (`SNOWMAN_SMASH`):** Tossing or rolling **3 snowballs** near the same spot (or letting Triceratops pop a giant snowball!) visibly stacks a 3-stage **Mini AR Snowman** (base mound → torso, buttons, twig arms & red scarf → smiling head with coal eyes & orange carrot nose). The moment it's complete, your dino locks on, crouches/paws, and **charges, pounces, or dive-bombs straight through it** in an epic snow explosion!
 - **Bonding v3:** Snowball reactions & Snowman Smashes route cleanly through the `PLAY` pillar (`aerial_melon` category) and celebrate with sleigh-bell & winter chimes.
@@ -242,6 +244,33 @@ All 4 traits below are exclusive to `trike_baby` (Sunset Terracotta Baby Tricera
 
 ---
 
+## 5C. Baby Brachiosaurus-Exclusive AR Gimmicks (`5` Traits)
+
+All 5 traits below are exclusive to `brachio_baby` (Sky Periwinkle Baby Brachiosaurus — **Grounded Gentle Giant**):
+
+### #1 — Treetop Leaf-Branch High-Reach Feeding (`leaf_branch` / `toy_leaf_branch`)
+- **Prop:** Lush prehistoric **Treetop Leaf-Branch** (`toy_leaf_branch` in `toys.glb`).
+- **Behavior:** Baby Brachiosaurus's favorite herbivore treat — features an extended vertical mouth reach (`+0.92 × scale`, nearly twice as high as small ground dinos!) so kids can hold the branch up high in AR while Brachio cranes its long neck gracefully (`neck_stretch`) to nibble leaves straight from high fingertips (`-0.45` hunger, `feed` category in `FEED` pillar).
+
+### #2 — Over-Table / Over-Couch Peek (`TABLE_PEEK_APPROACH` → `TABLE_PEEK`)
+- **Trigger:** Autonomous floor curiosity near scanned tables/couches, tapping/pinching a tabletop or couch top, or triggering **`👀 Peek Table`** (`E` on Desktop / Tablet `🎭 Fun` drawer; also intercepts `X` / `hideUnderTable`).
+- **Behavior:** Rather than hopping onto couches or crawling under low tables, Brachio trots to a floor launch point beside the furniture edge and cranes its long neck **over the tabletop** (`table_peek`, `playBrachioTablePeek`) to peek at you with a happy wave (`hide_seek` category in `PLAY` pillar)!
+
+### #3 — Long-Neck Flower Ring-Toss (`flower_ring` / `toy_flower_ring`, `RING_TOSS_CHASE` → `RING_TOSS_CATCH`)
+- **Prop:** Glowing pastel **Prehistoric Flower Ring** (`toy_flower_ring` in `toys.glb`, thrown via `D` on Desktop / `🌸 Ring` on Tablet / Quest 3 Quick Ring Slot 4).
+- **Behavior:** Brachio intercepts tossed flower rings and **visibly stacks up to 3 glowing pastel rings right around its long neck** (`ring_catch`, `playRingTossCatch(stackCount)`). Reaching 3 stacked rings triggers a celebratory sparkling **3-Ring Neck Shake** (`brachio_ring_shake`, `playRingStackCelebrate`) and awards `aerial_melon` (`PLAY` pillar) Bond progress!
+
+### #4 — Cozy Long-Neck Hug & Dome/Neck-Sweep Grooming (`NECK_HUG` / `GROOMING_PREEN`)
+- **Touch Zones:** Two dedicated sauropod colliders on `DinoActor` — **`dome`** (smooth forehead dome) and **`long_neck`** (sweeping long neck).
+- **Trigger:** Stroke `dome` or `long_neck` (or press `P` / tap **✨ Rub Neck**), OR invite a warm **Long-Neck Hug** (`Q` on Desktop / **🤗 Neck Hug** in Tablet `🎭 Fun` drawer / Quest 3 gentle cup near neck).
+- **Behavior:** Plays the dedicated `neck_hug` clip with crescent closed eyes, leaning affection, deep bass baritone purr-hums (`0.74×` pitch, `playBrachioNeckHugPurr`), sky-blue hearts, and `groom` (`CARE_TOUCH` pillar) Bond progress!
+
+### #5 — Gentle-Giant Stomp Dance (`STOMP_DANCE`)
+- **Trigger:** Press `S` on Desktop, tap **🥁 Stomp Dance** in Tablet `🎭 Fun` drawer, or select Quest 3 Quick Ring Slot 3 (`stomp_dance`).
+- **Behavior:** Performs playful alternating chubby-foot stomps (`stomp_dance`, `playBrachioStompBeat`) that pulse **expanding pastel-starlight floor ripple rings** (`spawnStompRipple`) beneath its paws (`aerial_melon` category in `PLAY` pillar) — and doubles as Brachio's Snowman-flattening smash dance during Winter Season!
+
+---
+
 ## 6. Complete Bonding System v3 Category Reference (`src/core/bondingV3.ts`)
 
 Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pillars** and **12 Categories** (Hatching the egg awards an immediate **`+25 BP`** milestone welcome outside the daily soft pool):
@@ -253,13 +282,13 @@ Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pilla
 | Category ID | Care Pillar | Base BP | Max Bucket Charges | Recharge Time | Cooldown | Triggered By |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | `pet` | `🤚 Care & Cuddle` | **12 BP** | `3` | `6 min` | `6 s` | Head pat, chin rub, belly tickle (bout `≥ 1.5 s` / `18 cm`) |
-| `groom` | `🤚 Care & Cuddle` | **14 BP** | `2` | `8 min` | `10 s` | Pterodactyl crest/wing preen, Triceratops frill/horn scratch |
-| `feed` | `🫐 Yummy Snack` | **14 BP** | `3` | `7 min` | `8 s` | Berry, Biscuit, Spicy Pepper, Leafy Fern, Mid-Air Fish Catch *(digested `+0.30` by `PLAY`!)* |
+| `groom` | `🤚 Care & Cuddle` | **14 BP** | `2` | `8 min` | `10 s` | Pterodactyl crest/wing preen, Triceratops frill/horn scratch, Brachiosaurus dome/long-neck sweep & hug |
+| `feed` | `🫐 Yummy Snack` | **14 BP** | `3` | `7 min` | `8 s` | Berry, Biscuit, Spicy Pepper, Leafy Fern, Treetop Leaf-Branch, Mid-Air Fish Catch *(digested `+0.30` by `PLAY`!)* |
 | `fetch` | `⚾ Playtime` | **16 BP** | `3` | `6 min` | `10 s` | Room-bouncing Fetch Ball return |
 | `bubbles` | `⚾ Playtime` | **14 BP** | `3` | `6 min` | `8 s` | Floating Soap Bubbles bout (`≥ 3` popped bubbles) |
 | `fireflies` | `⚾ Playtime` | **15 BP** | `3` | `6 min` | `10 s` | Floating Firefly stalk & pounce |
-| `aerial_melon` | `⚾ Playtime` | **18 BP** | `3` | `6 min` | `12 s` | Sky Hoops, Thermal Barrel Roll, Hand Perch / Shuttle, Amber Delivery, Play-Spar Boop, Melon Bowling Strike, Winter Snowball Fight & Snowman Smash |
-| `hide_seek` | `⚾ Playtime` | **18 BP** | `2` | `7 min` | `15 s` | Under-Table Hideout Peek-a-Boo pounce, Couch/Table Hop, High Roost, Wall Cling |
+| `aerial_melon` | `⚾ Playtime` | **18 BP** | `3` | `6 min` | `12 s` | Sky Hoops, Thermal Barrel Roll, Hand Perch / Shuttle, Amber Delivery, Play-Spar Boop, Melon Bowling Strike, Flower Ring-Toss Catch, Stomp Dance, Winter Snowball Fight & Snowman Smash |
+| `hide_seek` | `⚾ Playtime` | **18 BP** | `2` | `7 min` | `15 s` | Under-Table Hideout Peek-a-Boo pounce, Over-Table / Over-Couch Peek (`brachio_baby`), Couch/Table Hop, High Roost, Wall Cling |
 | `trick` | `⭐ Tricks & Style` | **14 BP** | `3` | `6 min` | `8 s` | Any of the 7 unlocked Tricks/Emotes, Happy Hop, Interactive Lv 4+ High-Five |
 | `wearable` | `⭐ Tricks & Style` | **12 BP** | `1` | `15 min` | `15 s` | Equipping/changing a Hat or Neck wearable |
 | `rest` | `🌙 Cozy & Friends` | **16 BP** | `2` | `8 min` | `20 s` | Well-rested natural Cozy Nest / couch nap wake-up *(refreshes `PLAY` buckets `+0.25`!)* |
@@ -269,6 +298,6 @@ Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pilla
 
 ## Related Docs
 - [HOW_TO_PLAY.md](./HOW_TO_PLAY.md) — Plain-language Player's Guide for kids & adults
-- [SPECIES.md](./SPECIES.md) — Profiles, visual styles, scale curves, and speeds for `rex_baby`, `ptero_mini` & `trike_baby`
+- [SPECIES.md](./SPECIES.md) — Profiles, visual styles, scale curves, and speeds for `rex_baby`, `ptero_mini`, `trike_baby` & `brachio_baby`
 - [CONTROLS.md](./CONTROLS.md) — Exact Quest 3 hand gestures, Touch Plus controls, Android/iOS touch HUD, and Desktop shortcuts
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — `PetBrain` 55-state machine, 12-strata spatial mapping, and persistence

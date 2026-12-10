@@ -17,18 +17,18 @@ Designed for **zero text reading** and effortless natural gestures for both kids
   - **Direct Fingertip Touch:** Touch an icon with your right fingertip for **`160 ms`** (no pinch required!) to pick it up in **Carry Mode**. *(The Species Switch icon requires a longer **`380 ms`** dwell to prevent accidental switches!)*
 - **Close:** Simply lower or turn your left hand away.
 
-| Slot # | Baby T-Rex (`rex_baby`) | Mini Pterodactyl (`ptero_mini`) | Baby Triceratops (`trike_baby`) | Behavior on Select |
-| :---: | :--- | :--- | :--- | :--- |
-| **1** | **Prehistoric Berry** *(or **🧺 Picnic Trio** in Playdate)* | **Prehistoric Berry** *(or **🧺 Picnic Trio**)* | **Prehistoric Berry** *(or **🧺 Picnic Trio**)* | Hold/carry Berry — or scatter Berry + Fish + Fern for everyone at once in Playdate Mode! |
-| **2** | **Crunchy Dino-Biscuit** | **Silvery Prehistoric Fish** | **Crunchy Leafy Fern** | Hand-feed/toss species treat (biscuit / floaty mid-air fish / herbivore fern!) |
-| **3** | **Spicy Volcano Pepper** | **Floating Sky Hoop** | **Spicy Volcano Pepper** | Hand-feed/toss spicy pepper — or place a glowing Sky Hoop in front of your hand! |
-| **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | Throw ball, toss talon-fetch Amber Gem, or spawn a Melon + 3 Soft Bowling Blocks! |
-| **5** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
-| **6** | **Tricks Star** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
-| **7** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Bow Tie / Crown (plus **Santa Hat** during Winter Season!) and off |
-| **8** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | **3-Eggs Species Switch** | Cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops → **Playdate (All Hatched)** (gold orbit ring when active!) |
-| **9 *(Winter)*** | **❄️ Winter Snowball** | **❄️ Winter Snowball** | **❄️ Winter Snowball** | *(Winter Season Dec–Feb only)* Grab/carry & throw Snowballs for Snowball Fights & Build-a-Snowman! |
-| **Center Hub** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | Quick-tap for a 5-bubble fountain right from your palm, or pinch-hold & wave as a magic **Bubble Wand**! |
+| Slot # | Baby T-Rex (`rex_baby`) | Mini Pterodactyl (`ptero_mini`) | Baby Triceratops (`trike_baby`) | Baby Brachiosaurus (`brachio_baby`) | Behavior on Select |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **1** | **Prehistoric Berry** *(or **🧺 Picnic** in Playdate)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | Hold/carry Berry — or scatter everyone's favorite snack (Berry + Fish + Fern + Leaf-Branch) in Playdate Mode! |
+| **2** | **Crunchy Dino-Biscuit** | **Silvery Prehistoric Fish** | **Crunchy Leafy Fern** | **Treetop Leaf-Branch** | Hand-feed/toss species treat (biscuit / floaty mid-air fish / herbivore fern / high-reach leaf-branch!) |
+| **3** | **Spicy Volcano Pepper** | **Floating Sky Hoop** | **Spicy Volcano Pepper** | **🥁 Stomp Dance** | Hand-feed spicy pepper, place a glowing Sky Hoop, or start Brachio's ripple-ring **Stomp Dance**! |
+| **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | **🌸 Flower Ring-Toss** | Throw ball, toss talon-fetch Amber Gem, spawn Melon Bowling, or toss stackable Flower Rings onto Brachio's neck! |
+| **5** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
+| **6** | **Tricks Star** | **Tricks Star** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
+| **7** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Face wearables (plus **Santa Hat** during Winter Season!) and off |
+| **8** | **Species Switch** | **Species Switch** | **Species Switch** | **Species Switch** | Cycles Baby T-Rex → Mini Pterodactyl → Baby Triceratops → Baby Brachiosaurus → **Playdate (All Hatched)** (gold orbit ring when active!) |
+| **9 *(Winter)*** | **❄️ Winter Snowball** | **❄️ Winter Snowball** | **❄️ Winter Snowball** | **❄️ Winter Snowball** | *(Winter Season Dec–Feb only)* Grab/carry & throw Snowballs for Snowball Fights & Build-a-Snowman! |
+| **Center Hub** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | **🫧 Soap Bubble Cluster** | Quick-tap for a 5-bubble fountain right from your palm, or pinch-hold & wave as a magic **Bubble Wand**! |
 
 ### Holding, Hand-Feeding & Throwing (Smart Carry + Occlusion Grace)
 - **Pinch-Hold vs. Quick-Tap Carry:**
@@ -54,6 +54,7 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 | **Thermal Updraft Swipe** *(Ptero)* | Sweep either **open upturned palm briskly upward** (`palmNormal.y > 0.35`, `velY > 0.85 m/s`, `1.8 s` cooldown) | Conjures a swirling rising Thermal Updraft column for spiral gliding & a 360° barrel roll! |
 | **Vertical Shield-Palm Play-Spar** *(Trike)* | Hold an open **vertical palm** steady in front of the Triceratops (`|palmNormal.y| < 0.48`, below headset, `0.28 s`) | Scrapes foot, lowers frill, mini-charges, and gently **boops** your palm with comic recoil & haptics! |
 | **Frill & Horn Scratching** *(Trike)* | Gently stroke its wide scalloped `frill` rim or brow `horns` base | Closes eyes, leans into your hand with warm low purr-rumbles (`frill_groom`)! |
+| **Dome & Long-Neck Grooming / High Reach** *(Brachio)* | Gently sweep along its forehead `dome` or tall `long_neck`, or hold a `🌿 Leaf-Branch` up high (`+0.92×` scale) | Cozy leaning neck-hug purr-hums (`neck_hug`) or high-reach neck-stretching nibble (`neck_stretch`)! |
 
 ---
 
@@ -101,12 +102,13 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 - **Main Menu 2-Step Room Scan & Browser Save (Android WebXR & Meta Quest 3):**
   - **Android Tablet / Phone:** Tap **`🔍 Scan Room & Play AR`** on the Launch Deck for a guided 2-step flow: **Step 1/2** locks exact real floor height (`📍 Lock Floor & Start Scan!`) → **Step 2/2** pans around couches, tables, beds & walls with a `12 Hz` 3×3 ray grid painting live **emerald floor tiles** and **3D height pillars** (`0.10–1.70 m`) → tap **`✅ Done Scanning & Save Room`** to save the layout to your browser (`localStorage`). Next time you tap **`✨ Start Room AR`**, a live **translucent Ghost Room outline** appears on the floor reticle so you can line up your saved furniture in 2 seconds before tapping **`📍 Align & Place Nest!`** (or tap **`🔍 Re-Scan Room`** / **`🗑️ Clear Saved Room`** anytime you switch rooms).
   - **Meta Quest 3:** Tap **`🔍 Scan / Check Room & Play AR`** on the Launch Deck to open passthrough with your **3D Room Mesh, Cyan Hop Surfaces & Gold High Roosts** visible (now extracted automatically even from Quest 3's unified `'global mesh'`!) alongside a stereo floating 3D **`RoomScanPanel3D`** card — poke or ray-pinch **`✅ Done & Play`** (or **`💾 Save & Start Play`** when using automatic hit-test scanning in rooms without Quest Space Setup!).
-- **Top Bar:** Species switcher (**`🦖 T-Rex` / `🦅 Ptero` / `🦕 Trike`**) + **`🐾 All`** Playdate Mode toggle, tappable **💛 Lv 1–5** Bond badge (opens the **Picture-Book Stamp Card** modal with discreet adult `📊` details!), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
-- **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, `🫧 Bubbles`, `❄️ Snow` *(Winter Season Dec–Feb)*, plus species-filtered `🐟 Fish` & `💎 Amber` (`ptero_mini`) or `🌿 Fern` & `🍈 Melon` (`trike_baby`), and pinned **`🎭 Fun`** drawer toggle.
+- **Top Bar:** Species switcher (**`🦖 T-Rex` / `🦅 Ptero` / `🦕 Trike` / `🦒 Brachio`**) + **`🐾 All`** Playdate Mode toggle, tappable **💛 Lv 1–8** Bond badge (opens the **Picture-Book Stamp Card** modal with discreet adult `📊` details!), live visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **✖️ Exit AR**.
+- **Bottom Icon Dock** (collapsible via `🐾` paw button): `🤚 Pet`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy`, `⚾ Ball`, `✨ Firefly`, `🫧 Bubbles`, `❄️ Snow` *(Winter Season Dec–Feb)*, plus species-filtered `🐟 Fish` & `💎 Amber` (`ptero_mini`), `🌿 Fern` & `🍈 Melon` (`trike_baby`), or `🌿 Leaves` & `🌸 Ring` (`brachio_baby`), and pinned **`🎭 Fun`** drawer toggle.
 - **Expandable `🎭 Fun` Drawer:**
-  - *🐾 Playdate Party* *(Playdate Mode only)*: **🧺 Picnic Snacks** (scatters Berry + Fish + Fern at once), **📸 Gather Pose** (lines up all hatched dinos for a group pose + **📷 Save Photo** on iOS Camera AR / Touch 3D Room), **🎉 Party Dance**.
+  - *🐾 Playdate Party* *(Playdate Mode only)*: **🧺 Picnic Snacks** (scatters Berry + Fish + Fern + Leaf-Branch at once), **📸 Gather Pose** (lines up all hatched dinos for a group pose + **📷 Save Photo** on iOS Camera AR / Touch 3D Room), **🎉 Party Dance**.
   - *🦅 Sky & Flight* (`ptero_mini` only): **🖐️ Perch Close** (toggles close-up Screen Perch), **👏 Call Back** (Clap Recall), **🌪️ Wind Spiral** (Thermal Updraft), **⭕ Sky Hoops** (spawns 3-hoop course), **🪶 Groom Crest**, **🪽 Take Off**.
   - *🦕 Triceratops Play* (`trike_baby` only): **🛡️ Play-Spar** (Palm Play-Spar Boop), **🎳 Melon Bowl** (spawns Melon + 3 Soft Bowling Blocks), **✨ Scratch Frill**.
+  - *🦒 Brachiosaurus Play* (`brachio_baby` only): **👀 Peek Table** (cranes long neck over scanned table/couch edge), **🤗 Neck Hug** (warm leaning neck-hug), **🥁 Stomp Dance** (pastel starlight floor ripple stomp), **✨ Rub Neck** (forehead dome & neck grooming).
   - *🎭 Tricks & Play:* **🦘 Happy Hop**, **😴 Cozy Nap**, **🙈 Table Hide** (ground dinos duck underneath scanned tables/desks, disappear under the tabletop, peek out at you, and spring out in a Peek-a-Boo pounce!), and all **7 Tricks/Emotes** (showing lock level `🔒 Lv X` until unlocked).
   - *👑 Dress-Up & Room:* All **4 Year-Round Wearables** + **🎅 Santa Hat** *(Lv 1 Winter Season gift!)*, **🔍 Room Scan: On/Off** (toggles ARCore scanned furniture & obstacle debug overlay), **🗑️ Clear Saved Room** (appears when a browser-saved room is stored), and **🥚 New Egg** (2-tap **Confirm Reset** guard so young kids never wipe their buddy by accident!).
 
@@ -156,6 +158,11 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`8`** | `Amber Gem` (Talon-fetch treasure gift) | `ptero_mini` |
 | **`9`** | `Leafy Fern` (Crunchy herbivore favorite treat) | `trike_baby` |
 | **`0`** | `Melon Bowl` (Roll Prehistoric Melon + 3 Soft Bowling Blocks) | `trike_baby` |
+| **`A`** | `Leaf Branch` (High-reach Treetop Leaf-Branch favorite treat) | `brachio_baby` |
+| **`D`** | `Flower Ring` (Toss glowing Flower Rings to stack up to 3 around neck!) | `brachio_baby` |
+| **`E`** | Trigger **Over-Table / Over-Couch Peek** (`table_peek` over furniture edge) | `brachio_baby` |
+| **`Q`** | Trigger **Cozy Long-Neck Hug** (`neck_hug` leaning hug & bass purr-hum) | `brachio_baby` |
+| **`S`** | Trigger **Gentle-Giant Stomp Dance** (`stomp_dance` + starlight floor ripples!) | `brachio_baby` |
 | **`B`** | Trigger **Play-Spar Boop** (foot scrape, mini-charge & palm boop!) | `trike_baby` |
 | **`N`** | Spawn **Melon Bowling** lane right in front of the Triceratops | `trike_baby` |
 | **`H`** | Toggle **Right Hand Perch** offer (simulated palm) | `ptero_mini` |
@@ -163,16 +170,16 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`C`** | Trigger **Clap Recall** (shriek & swoop back) | `ptero_mini` |
 | **`T`** | Spawn **Thermal Updraft** spiral column | `ptero_mini` |
 | **`G`** | Spawn 3-hoop **Sky Hoops** aerial course | `ptero_mini` |
-| **`P`** | Trigger **Groom Crest** (`ptero_mini`) or **Scratch Frill** (`trike_baby`) | `ptero_mini`, `trike_baby` |
+| **`P`** | Trigger **Groom Crest** (`ptero_mini`), **Scratch Frill** (`trike_baby`), or **Rub Neck** (`brachio_baby`) | `ptero_mini`, `trike_baby`, `brachio_baby` |
 | **`R`** | Command **High Roost** (fly to wall shelf / high perch) | `ptero_mini` |
 | **`W`** | Command **Wall Cling** (fly & cling to wall / window frame) | `ptero_mini` |
 | **`F`** | Command **Take Off / Fly** (launches off floor or hand) | `ptero_mini` |
 | **`U`** | **`🫧 Bubbles`** tool (click/drag to blow shimmering Soap Bubbles; click bubbles to pop!) | All |
 | **`O`** | **`❄️ Snowball`** tool *(Winter Season Dec–Feb / `?winter=1`)* — click dino to snow-boop, click floor to roll & build a Mini Snowman! | All *(Winter)* |
 | **`V`** | Toggle **🐾 Playdate Mode** (all hatched dinos roaming together!) | All (`2+` hatched) |
-| **`K`** | **🧺 Picnic Snack Scatter** (tosses Berry + Fish + Fern for all hatched dinos!) | Playdate Mode |
+| **`K`** | **🧺 Picnic Snack Scatter** (tosses Berry + Fish + Fern + Leaf-Branch for all hatched dinos!) | Playdate Mode |
 | **`J`** | **📸 Gather Herd & Group Pose** (tiered photo formation + **📷 Save Photo**!) | Playdate Mode |
-| **`X`** | **🙈 Hide Under Table** (ground dinos duck underneath coffee table, peek out & Peek-a-Boo pounce!) | `rex_baby`, `trike_baby` |
+| **`X`** | **🙈 Hide Under Table** (`rex_baby`, `trike_baby`) / **👀 Peek Over Table** (`brachio_baby`) | `rex_baby`, `trike_baby`, `brachio_baby` |
 | **`Y`** | **🎹 Floor Mini-Xylophone** *(Bond Lv 8 unlock)* — place/hide the 6-bar rainbow xylophone; click bars yourself or watch your dino jam! | All (`Lv 8+`) |
 | **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, hideouts, high roosts & wall clings) | All |
 
@@ -192,5 +199,5 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 ## Related Docs
 - [HOW_TO_PLAY.md](./HOW_TO_PLAY.md) — Friendly Player's Guide & first 60 seconds
 - [INTERACTIONS.md](./INTERACTIONS.md) — Detailed mechanics & Bonding System v3 reference
-- [SPECIES.md](./SPECIES.md) — Baby T-Rex, Mini Pterodactyl & Baby Triceratops profiles
+- [SPECIES.md](./SPECIES.md) — Baby T-Rex, Mini Pterodactyl, Baby Triceratops & Baby Brachiosaurus profiles
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — `XrInputAdapter`, `tabletGestures.ts`, and `RoomWorld` raycasting

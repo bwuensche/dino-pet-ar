@@ -316,8 +316,9 @@ export class BubbleSim {
   ): BubbleTarget | null {
     const isFlyer = speciesId === 'ptero_mini';
     const isTrike = speciesId === 'trike_baby';
-    const minRelY = isFlyer ? 0.45 : 0.04;
-    const maxRelY = isFlyer ? 2.25 : isTrike ? 0.64 : 0.78;
+    const isBrachio = speciesId === 'brachio_baby';
+    const minRelY = isFlyer ? 0.45 : isBrachio ? 0.16 : 0.04;
+    const maxRelY = isFlyer ? 2.25 : isBrachio ? 0.94 : isTrike ? 0.64 : 0.78;
 
     let best: BubbleSlot | null = null;
     let bestScore = Infinity;
@@ -340,6 +341,7 @@ export class BubbleSim {
       let score = dist;
       if (s.claimedBy === speciesId) score -= 0.45;
       if (isTrike && s.sizeTier === 'giant') score -= 0.3;
+      if (isBrachio && relY >= 0.45) score -= 0.28;
       if (isFlyer && relY >= 0.8) score -= 0.2;
 
       if (score < bestScore) {

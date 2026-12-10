@@ -18,6 +18,8 @@ export type TabletThrowableKind =
   | 'pepper'
   | 'fern'
   | 'melon'
+  | 'leaf_branch'
+  | 'flower_ring'
   | 'snowball';
 
 export interface FlickGestureInput {

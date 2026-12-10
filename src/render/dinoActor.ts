@@ -28,6 +28,8 @@ const LOOPING_CLIPS = new Set<DinoClipName>([
   'hand_perch',
   'spar_paw',
   'frill_groom',
+  'neck_hug',
+  'table_peek',
 ]);
 
 /**
@@ -107,6 +109,8 @@ export class DinoActor {
   private santaHatClock = 0;
   private snoutSnowMesh: THREE.Mesh | null = null;
   private hornSnowMesh: THREE.Mesh | null = null;
+  private neckSnowMesh: THREE.Mesh | null = null;
+  private brachioStackedRings: THREE.Mesh[] = [];
 
   constructor(scene: THREE.Scene) {
     this.root.name = 'rex_baby_actor_root';
@@ -373,6 +377,8 @@ export class DinoActor {
         anchor.scale.setScalar(0.56);
       } else if (this.currentSpeciesId === 'trike_baby') {
         anchor.scale.setScalar(bone.name === 'socket_hat' ? 0.86 : 1.12);
+      } else if (this.currentSpeciesId === 'brachio_baby') {
+        anchor.scale.setScalar(bone.name === 'socket_hat' ? 0.88 : 0.96);
       }
       bone.add(anchor);
       return anchor;
@@ -403,6 +409,9 @@ export class DinoActor {
       } else if (this.currentSpeciesId === 'trike_baby') {
         faceSlotGroup.position.set(0, 0.016, 0.072);
         faceSlotGroup.scale.setScalar(1.42);
+      } else if (this.currentSpeciesId === 'brachio_baby') {
+        faceSlotGroup.position.set(0, 0.022, 0.075);
+        faceSlotGroup.scale.setScalar(1.06);
       } else {
         faceSlotGroup.position.set(0, 0.045, 0.068);
         faceSlotGroup.scale.setScalar(1.22);
@@ -429,6 +438,8 @@ export class DinoActor {
   private mountWinterSnowProps(): void {
     this.snoutSnowMesh = null;
     this.hornSnowMesh = null;
+    this.neckSnowMesh = null;
+    this.brachioStackedRings = [];
     if (!this.modelRoot) return;
     this.root.updateMatrixWorld(true);
 
@@ -476,6 +487,45 @@ export class DinoActor {
       kebab.visible = false;
       anchor.add(kebab);
       this.hornSnowMesh = kebab;
+    }
+
+    if (this.neckBone && this.currentSpeciesId === 'brachio_baby') {
+      const anchor = new THREE.Group();
+      anchor.name = 'brachio_neck_props_anchor';
+      const restQuat = new THREE.Quaternion();
+      this.neckBone.getWorldQuaternion(restQuat);
+      const rootQuat = new THREE.Quaternion();
+      this.root.getWorldQuaternion(rootQuat);
+      restQuat.premultiply(rootQuat.invert());
+      anchor.quaternion.copy(restQuat).invert();
+      this.neckBone.add(anchor);
+
+      // Winter Frosty Snow-Ring around Brachiosaurus's long neck!
+      const snowRing = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.016, 10, 24), snowMat);
+      snowRing.name = 'brachio_neck_snow_ring';
+      snowRing.rotation.x = Math.PI * 0.5;
+      snowRing.position.set(0, 0.095, 0.012);
+      snowRing.visible = false;
+      anchor.add(snowRing);
+      this.neckSnowMesh = snowRing;
+
+      // 3 Stacked Pastel Flower Toss Rings visibly stacking up along Brachio's long neck!
+      const ringPalette = [0xff8ec4, 0x7dc4ff, 0xffe46b];
+      for (let i = 0; i < 3; i++) {
+        const mat = new THREE.MeshStandardMaterial({
+          color: ringPalette[i],
+          emissive: ringPalette[i],
+          emissiveIntensity: 0.28,
+          roughness: 0.34,
+        });
+        const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.056 - i * 0.002, 0.0105, 10, 28), mat);
+        ringMesh.name = `brachio_stacked_flower_ring_${i}`;
+        ringMesh.rotation.x = Math.PI * 0.5 + (i - 1) * 0.08;
+        ringMesh.position.set(0, 0.055 + i * 0.032, 0.01);
+        ringMesh.visible = false;
+        anchor.add(ringMesh);
+        this.brachioStackedRings.push(ringMesh);
+      }
     }
   }
 
@@ -595,6 +645,25 @@ export class DinoActor {
       }
     }
 
+    if (this.currentSpeciesId === 'brachio_baby') {
+      // 1. Iconic Smooth Forehead Dome grooming zone
+      if (this.headBone) {
+        this.headBone.getWorldPosition(this.scratchZone);
+        this.scratchZone.y += 0.068 * scale;
+        if (worldPoint.distanceTo(this.scratchZone) < 0.11 * scale) {
+          return 'dome';
+        }
+      }
+      // 2. Graceful Long-Neck sweeping hug/rub zone
+      if (this.neckBone) {
+        this.neckBone.getWorldPosition(this.scratchZone);
+        this.scratchZone.y += 0.08 * scale;
+        if (worldPoint.distanceTo(this.scratchZone) < 0.13 * scale) {
+          return 'long_neck';
+        }
+      }
+    }
+
     // 1. Head pat zone (top/snout)
     if (this.headBone) {
       this.headBone.getWorldPosition(this.scratchZone);
@@ -661,6 +730,21 @@ export class DinoActor {
       this.scratchZone.z += Math.cos(this.root.rotation.y) * 0.072 * scale;
       this.scratchSphere.set(this.scratchZone, 0.095 * scale);
       if (ray.intersectsSphere(this.scratchSphere)) return 'horns';
+    }
+
+    if (this.currentSpeciesId === 'brachio_baby') {
+      if (this.headBone) {
+        this.headBone.getWorldPosition(this.scratchZone);
+        this.scratchZone.y += 0.068 * scale;
+        this.scratchSphere.set(this.scratchZone, 0.095 * scale);
+        if (ray.intersectsSphere(this.scratchSphere)) return 'dome';
+      }
+      if (this.neckBone) {
+        this.neckBone.getWorldPosition(this.scratchZone);
+        this.scratchZone.y += 0.08 * scale;
+        this.scratchSphere.set(this.scratchZone, 0.115 * scale);
+        if (ray.intersectsSphere(this.scratchSphere)) return 'long_neck';
+      }
     }
 
     if (this.headBone) {
@@ -1154,6 +1238,19 @@ export class DinoActor {
       this.hornSnowMesh.visible = snapshot.hornSnowVisible;
       if (this.hornSnowMesh.visible) {
         this.hornSnowMesh.rotation.z = Math.sin(this.santaHatClock * 8.0) * 0.14;
+      }
+    }
+    if (this.neckSnowMesh) {
+      this.neckSnowMesh.visible = snapshot.neckSnowVisible;
+      if (this.neckSnowMesh.visible) {
+        this.neckSnowMesh.rotation.y = Math.sin(this.santaHatClock * 7.5) * 0.18;
+      }
+    }
+    for (let i = 0; i < this.brachioStackedRings.length; i++) {
+      const rMesh = this.brachioStackedRings[i];
+      rMesh.visible = i < snapshot.stackedRingsCount;
+      if (rMesh.visible) {
+        rMesh.rotation.z = Math.sin(this.santaHatClock * 4.5 + i * 1.4) * 0.1;
       }
     }
   }

@@ -13,6 +13,8 @@ Named runtime nodes inside toys.glb (each centered cleanly at origin, meter scal
 - toy_firefly   : Magical warm-gold prehistoric firefly orb with cute translucent wings (~5 cm)
 - toy_snowball  : Hand-packed winter snowball with frosty ice-crystal flecks (radius 0.044 m)
 - toy_xylophone : 6-bar rainbow prehistoric floor mini-xylophone with individual xylo_bar_0..5 keys (~28 cm wide)
+- toy_leaf_branch : Lush emerald treetop canopy leaf-branch with golden star-fruit buds (~11 cm, Brachio favorite!)
+- toy_flower_ring : Glowing pastel woven vine & blossom toss ring (radius 0.072 m, Brachio Long-Neck Ring-Toss!)
 """
 
 import math
@@ -475,6 +477,93 @@ def build_xylophone():
     return root
 
 
+def build_leaf_branch():
+    """Lush emerald treetop canopy twig with golden star-fruit buds (Brachiosaurus favorite treat!)."""
+    mat_twig = make_material("mat_branch_twig", "#7A5230", roughness=0.72)
+    mat_leaf = make_material("mat_branch_leaf", "#3FC76B", roughness=0.44, emission_hex="#24944A", emission_strength=0.18)
+    mat_leaf_tip = make_material("mat_branch_leaf_bright", "#76E284", roughness=0.40, emission_hex="#48BD5C", emission_strength=0.22)
+    mat_fruit = make_material("mat_branch_starfruit", "#FFD84D", roughness=0.26, emission_hex="#FFB82E", emission_strength=0.55)
+
+    parts = [
+        # Gently arched woody canopy twig
+        make_ellipsoid("lb_twig_1", (-0.026, 0.0, 0.0), (0.032, 0.0055, 0.0055), rot=(0.0, -0.18, 0.12), seg=10, rings=6, mat=mat_twig),
+        make_ellipsoid("lb_twig_2", (0.018, 0.004, 0.006), (0.030, 0.0048, 0.0048), rot=(0.0, 0.14, -0.10), seg=10, rings=6, mat=mat_twig),
+    ]
+    # 7 plump cartoon canopy leaves fanning naturally off the branch
+    leaves = [
+        ((-0.024, 0.018, 0.008), (0.022, 0.011, 0.0038), (0.18, -0.15, 0.72), mat_leaf),
+        ((-0.016, -0.019, 0.006), (0.022, 0.011, 0.0038), (-0.18, -0.15, -0.68), mat_leaf),
+        ((0.004, 0.022, 0.014), (0.024, 0.012, 0.0038), (0.20, 0.10, 0.86), mat_leaf_tip),
+        ((0.012, -0.021, 0.011), (0.023, 0.012, 0.0038), (-0.16, 0.12, -0.82), mat_leaf),
+        ((0.034, 0.014, 0.014), (0.021, 0.010, 0.0036), (0.12, 0.18, 0.55), mat_leaf_tip),
+        ((0.036, -0.013, 0.012), (0.020, 0.010, 0.0036), (-0.12, 0.18, -0.52), mat_leaf_tip),
+        ((0.048, 0.002, 0.016), (0.021, 0.011, 0.0036), (0.0, 0.22, 0.05), mat_leaf_tip),
+    ]
+    for i, (pos, rad, rot, mat) in enumerate(leaves):
+        parts.append(make_ellipsoid(f"lb_leaf_{i}", pos, rad, rot=rot, seg=10, rings=6, mat=mat))
+
+    # 3 glowing golden star-fruit berry buds nestled along the branch!
+    for i, pos in enumerate([(-0.004, 0.008, 0.015), (0.022, -0.006, 0.018), (0.038, 0.006, 0.020)]):
+        parts.append(make_ellipsoid(f"lb_fruit_{i}", pos, (0.011, 0.011, 0.012), seg=10, rings=8, mat=mat_fruit))
+
+    return join_parts(parts, "toy_leaf_branch")
+
+
+def build_flower_ring():
+    """Glowing pastel woven vine & blossom toss ring sized cleanly for Brachiosaurus's long neck (R = 0.072 m)!"""
+    mat_vine = make_material("mat_ring_vine", "#4AD078", roughness=0.45, emission_hex="#2AA85A", emission_strength=0.22)
+    mat_petal_pink = make_material("mat_ring_pink", "#FF8EC4", roughness=0.32, emission_hex="#FF66AE", emission_strength=0.42)
+    mat_petal_sky = make_material("mat_ring_sky", "#7DC4FF", roughness=0.32, emission_hex="#54A8FF", emission_strength=0.42)
+    mat_petal_gold = make_material("mat_ring_gold", "#FFE46B", roughness=0.28, emission_hex="#FFD23F", emission_strength=0.55)
+
+    # Smooth torus vine ring in XY plane (Z-up in Blender -> lies flat horizontal in Three.js!)
+    mesh = bpy.data.meshes.new("fr_torus_mesh")
+    bm = bmesh.new()
+    major_r = 0.072
+    minor_r = 0.0115
+    u_seg = 28
+    v_seg = 10
+    ring_verts = []
+    for ui in range(u_seg):
+        theta = (ui / u_seg) * math.tau
+        cx, cy = math.cos(theta), math.sin(theta)
+        rv = []
+        for vi in range(v_seg):
+            phi = (vi / v_seg) * math.tau
+            r = major_r + math.cos(phi) * minor_r
+            rv.append(bm.verts.new((cx * r, cy * r, math.sin(phi) * minor_r)))
+        ring_verts.append(rv)
+    for ui in range(u_seg):
+        un = (ui + 1) % u_seg
+        for vi in range(v_seg):
+            vn = (vi + 1) % v_seg
+            bm.faces.new([ring_verts[ui][vi], ring_verts[un][vi], ring_verts[un][vn], ring_verts[ui][vn]])
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(mesh)
+    bm.free()
+    torus_obj = bpy.data.objects.new("fr_torus", mesh)
+    bpy.context.collection.objects.link(torus_obj)
+    torus_obj.data.materials.append(mat_vine)
+
+    parts = [torus_obj]
+    # 6 glowing pastel blossoms spaced around the vine ring!
+    blossom_mats = [mat_petal_pink, mat_petal_sky, mat_petal_gold]
+    for i in range(6):
+        ang = (i / 6.0) * math.tau
+        bx = math.cos(ang) * (major_r + 0.006)
+        by = math.sin(ang) * (major_r + 0.006)
+        pmat = blossom_mats[i % len(blossom_mats)]
+        parts.append(make_ellipsoid(f"fr_center_{i}", (bx, by, 0.010), (0.0075, 0.0075, 0.0055), seg=8, rings=6, mat=mat_petal_gold))
+        for pi in range(4):
+            pa = ang + (pi / 4.0) * math.tau + 0.3
+            px = bx + math.cos(pa) * 0.010
+            py = by + math.sin(pa) * 0.010
+            parts.append(make_ellipsoid(f"fr_petal_{i}_{pi}", (px, py, 0.0085), (0.0085, 0.0062, 0.0038), rot=(0.0, 0.0, pa), seg=8, rings=6, mat=pmat))
+
+    return join_parts(parts, "toy_flower_ring")
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_berry()
@@ -488,6 +577,8 @@ def main():
     build_melon()
     build_snowball()
     build_xylophone()
+    build_leaf_branch()
+    build_flower_ring()
 
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(

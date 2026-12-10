@@ -127,6 +127,7 @@ const STANDARD_25_CLIPS = [
 
 const FLYING_5_CLIPS = ['fly_flap', 'fly_glide', 'takeoff', 'land', 'hand_perch'] as const;
 const TRIKE_3_CLIPS = ['spar_paw', 'spar_boop', 'frill_groom'] as const;
+const BRACHIO_5_CLIPS = ['neck_stretch', 'neck_hug', 'ring_catch', 'stomp_dance', 'table_peek'] as const;
 
 const MANDATORY_DINO_NODES = [
   'head',
@@ -173,14 +174,16 @@ describe('3D .glb Asset Pipeline Contracts', () => {
           ? [...STANDARD_25_CLIPS, ...FLYING_5_CLIPS]
           : speciesId === 'trike_baby'
             ? [...STANDARD_25_CLIPS, ...TRIKE_3_CLIPS]
-            : [...STANDARD_25_CLIPS];
+            : speciesId === 'brachio_baby'
+              ? [...STANDARD_25_CLIPS, ...BRACHIO_5_CLIPS]
+              : [...STANDARD_25_CLIPS];
       for (const clip of requiredClips) {
         expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
       }
     });
   }
 
-  it('toys.glb exports all 11 required interactive prop nodes', () => {
+  it('toys.glb exports all 13 required interactive prop nodes', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toys.glb'));
     const requiredToys = [
       'toy_berry',
@@ -194,6 +197,8 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'toy_firefly',
       'toy_snowball',
       'toy_xylophone',
+      'toy_leaf_branch',
+      'toy_flower_ring',
     ];
     for (const toy of requiredToys) {
       expect(glb.nodeNames.has(toy), `toys.glb missing node "${toy}"`).toBe(true);

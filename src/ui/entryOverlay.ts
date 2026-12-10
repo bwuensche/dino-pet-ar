@@ -41,6 +41,8 @@ export type DesktopTool =
   | 'amber'
   | 'fern'
   | 'melon'
+  | 'leaf_branch'
+  | 'flower_ring'
   | 'ball'
   | 'firefly'
   | 'bubbles'
@@ -83,6 +85,9 @@ export interface OverlayCallbacks {
   onCommandTakeoff: () => void;
   onPlaySpar: () => void;
   onSpawnMelonBowling: () => void;
+  onBrachioTablePeek: () => void;
+  onBrachioNeckHug: () => void;
+  onBrachioStompDance: () => void;
   onToggleRoomDebug: () => boolean;
   onTogglePhotoBackdrop: () => boolean;
   onToggleNap: () => void;
@@ -109,6 +114,8 @@ const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
   { id: 'amber', key: '8', label: 'Amber Gem' },
   { id: 'fern', key: '9', label: 'Leafy Fern' },
   { id: 'melon', key: '0', label: 'Melon Bowl' },
+  { id: 'leaf_branch', key: 'A', label: '🌿 Leaf Branch' },
+  { id: 'flower_ring', key: 'D', label: '🌸 Ring Toss' },
 ];
 
 export class EntryOverlay {
@@ -201,6 +208,9 @@ export class EntryOverlay {
   private readonly flyBtn: HTMLButtonElement;
   private readonly sparBtn: HTMLButtonElement;
   private readonly melonBtn: HTMLButtonElement;
+  private readonly brachioPeekBtn: HTMLButtonElement;
+  private readonly brachioHugBtn: HTMLButtonElement;
+  private readonly brachioStompBtn: HTMLButtonElement;
   private readonly couchBtn: HTMLButtonElement;
   private readonly tableHideBtn: HTMLButtonElement;
   private readonly xylophoneBtn: HTMLButtonElement;
@@ -596,6 +606,9 @@ export class EntryOverlay {
           <button class="hud-btn hud-btn-flight hidden" id="hud-fly">Fly (F)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-play-spar">Play-Spar (B)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-melon-bowl">Melon Bowl (N)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-brachio-peek">👀 Peek Table (E)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-brachio-hug">🤗 Neck Hug (Q)</button>
+          <button class="hud-btn hud-btn-flight hidden" id="hud-brachio-stomp">🥁 Stomp Dance (S)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-party">🎉 Party Dance</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-picnic">🧺 Picnic (K)</button>
           <button class="hud-btn hud-btn-flight hidden" id="hud-gather">📸 Gather Pose (J)</button>
@@ -646,6 +659,9 @@ export class EntryOverlay {
     this.flyBtn = this.desktopHud.querySelector('#hud-fly') as HTMLButtonElement;
     this.sparBtn = this.desktopHud.querySelector('#hud-play-spar') as HTMLButtonElement;
     this.melonBtn = this.desktopHud.querySelector('#hud-melon-bowl') as HTMLButtonElement;
+    this.brachioPeekBtn = this.desktopHud.querySelector('#hud-brachio-peek') as HTMLButtonElement;
+    this.brachioHugBtn = this.desktopHud.querySelector('#hud-brachio-hug') as HTMLButtonElement;
+    this.brachioStompBtn = this.desktopHud.querySelector('#hud-brachio-stomp') as HTMLButtonElement;
     this.couchBtn = this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement;
     this.tableHideBtn = this.desktopHud.querySelector('#hud-table-hide') as HTMLButtonElement;
     this.xylophoneBtn = this.desktopHud.querySelector('#hud-xylophone') as HTMLButtonElement;
@@ -1001,6 +1017,18 @@ export class EntryOverlay {
 
     this.melonBtn.addEventListener('click', () => {
       callbacks.onSpawnMelonBowling();
+    });
+
+    this.brachioPeekBtn.addEventListener('click', () => {
+      callbacks.onBrachioTablePeek();
+    });
+
+    this.brachioHugBtn.addEventListener('click', () => {
+      callbacks.onBrachioNeckHug();
+    });
+
+    this.brachioStompBtn.addEventListener('click', () => {
+      callbacks.onBrachioStompDance();
     });
 
     this.couchBtn.addEventListener('click', () => {
@@ -1469,20 +1497,29 @@ export class EntryOverlay {
     }
     const isFlyer = cfg.locomotionMode === 'flying';
     const isTrike = speciesId === 'trike_baby';
+    const isBrachio = speciesId === 'brachio_baby';
     this.rightPerchBtn.classList.toggle('hidden', !cfg.canPerchOnHand);
     this.leftPerchBtn.classList.toggle('hidden', !cfg.canPerchOnHand);
     this.clapBtn.classList.toggle('hidden', !isFlyer);
     this.thermalBtn.classList.toggle('hidden', !isFlyer);
     this.hoopsBtn.classList.toggle('hidden', !isFlyer);
-    this.groomBtn.classList.toggle('hidden', !isFlyer && !isTrike);
-    this.groomBtn.textContent = isTrike ? 'Scratch Frill (P)' : 'Groom Crest (P)';
+    this.groomBtn.classList.toggle('hidden', !isFlyer && !isTrike && !isBrachio);
+    this.groomBtn.textContent = isTrike
+      ? 'Scratch Frill (P)'
+      : isBrachio
+        ? 'Rub Neck (P)'
+        : 'Groom Crest (P)';
     this.roostBtn.classList.toggle('hidden', !isFlyer);
     this.wallClingBtn.classList.toggle('hidden', !isFlyer);
     this.flyBtn.classList.toggle('hidden', !isFlyer);
     this.sparBtn.classList.toggle('hidden', !isTrike);
     this.melonBtn.classList.toggle('hidden', !isTrike);
+    this.brachioPeekBtn.classList.toggle('hidden', !isBrachio);
+    this.brachioHugBtn.classList.toggle('hidden', !isBrachio);
+    this.brachioStompBtn.classList.toggle('hidden', !isBrachio);
+    this.couchBtn.classList.toggle('hidden', isBrachio);
     this.couchBtn.textContent = isFlyer ? 'Perch Couch' : 'Hop Couch';
-    this.tableHideBtn.classList.toggle('hidden', isFlyer);
+    this.tableHideBtn.classList.toggle('hidden', isFlyer || isBrachio);
 
     const fishBtn = this.toolButtons.get('fish');
     if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
@@ -1492,12 +1529,19 @@ export class EntryOverlay {
     if (fernBtn) fernBtn.classList.toggle('hidden', !isTrike);
     const melonBtn = this.toolButtons.get('melon');
     if (melonBtn) melonBtn.classList.toggle('hidden', !isTrike);
+    const leavesBtn = this.toolButtons.get('leaf_branch');
+    if (leavesBtn) leavesBtn.classList.toggle('hidden', !isBrachio);
+    const ringBtn = this.toolButtons.get('flower_ring');
+    if (ringBtn) ringBtn.classList.toggle('hidden', !isBrachio);
     const snowBtn = this.toolButtons.get('snowball');
     if (snowBtn) snowBtn.classList.toggle('hidden', !this.winterSeasonActive);
     if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
       this.setActiveTool('hand');
     }
     if (!isTrike && (this.activeTool === 'fern' || this.activeTool === 'melon')) {
+      this.setActiveTool('hand');
+    }
+    if (!isBrachio && (this.activeTool === 'leaf_branch' || this.activeTool === 'flower_ring')) {
       this.setActiveTool('hand');
     }
     if (!this.winterSeasonActive && this.activeTool === 'snowball') {
@@ -1540,12 +1584,15 @@ export class EntryOverlay {
     if (tip) {
       const isFlyer = getSpeciesConfig(this.activeSpeciesId).locomotionMode === 'flying';
       const isTrike = this.activeSpeciesId === 'trike_baby';
+      const isBrachio = this.activeSpeciesId === 'brachio_baby';
       const tips: Record<DesktopTool, string> = {
         hand: isFlyer
           ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber'
           : isTrike
             ? 'Drag over frill or horns to scratch! • B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon'
-            : 'Drag over dino head to pet or belly to tickle • Click floor to call • Right-drag to orbit',
+            : isBrachio
+              ? 'Drag along long neck or forehead dome to rub! • A = Leaf Branch • D = Flower Ring Toss • E = Peek Table • Q = Neck Hug • S = Stomp Dance • P = Rub Neck'
+              : 'Drag over dino head to pet or belly to tickle • Click floor to call • Right-drag to orbit',
         berry: 'Click anywhere on the floor to toss a sweet Prehistoric Berry!',
         biscuit: 'Click anywhere on the floor to toss a crunchy Dino-Biscuit!',
         pepper: 'Click anywhere on the floor to toss a Spicy Volcano Pepper (watch out for the sneeze!)',
@@ -1554,6 +1601,10 @@ export class EntryOverlay {
           'Click anywhere in the room to toss a glinting Amber Gem — watch it swoop with talons and gift it back!',
         fern: 'Click anywhere on the floor to toss a Crunchy Leafy Fern — Baby Triceratops favorite!',
         melon: 'Click anywhere on the floor to roll a Prehistoric Melon & spawn 3 Soft Bowling Blocks!',
+        leaf_branch:
+          'Click anywhere in the room to hover/toss a lush Treetop Leaf-Branch — watch Baby Brachio stretch high to nibble it!',
+        flower_ring:
+          'Click to toss a glowing pastel Flower Ring — watch Baby Brachio catch & stack up to 3 rings right around its long neck!',
         ball: 'Click anywhere in the room to throw the room-bouncing Fetch Ball!',
         firefly: 'Move your mouse across the floor to guide the glowing Firefly — watch your dino chase it!',
         bubbles:

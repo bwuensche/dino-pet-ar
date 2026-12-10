@@ -1358,9 +1358,30 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
 
     for (const speciesId of ALL_SPECIES_IDS) {
       const cfg = getSpeciesConfig(speciesId);
-      const bareH = speciesId === 'rex_baby' ? 0.415 : speciesId === 'trike_baby' ? 0.342 : 0.296;
-      const hatBaseY = speciesId === 'rex_baby' ? 0.376 : speciesId === 'trike_baby' ? 0.262 : 0.242;
-      const hatSocketScale = speciesId === 'rex_baby' ? 1.0 : speciesId === 'trike_baby' ? 0.86 : 0.56;
+      const bareH =
+        speciesId === 'rex_baby'
+          ? 0.415
+          : speciesId === 'trike_baby'
+            ? 0.342
+            : speciesId === 'brachio_baby'
+              ? 0.465
+              : 0.296;
+      const hatBaseY =
+        speciesId === 'rex_baby'
+          ? 0.376
+          : speciesId === 'trike_baby'
+            ? 0.262
+            : speciesId === 'brachio_baby'
+              ? 0.454
+              : 0.242;
+      const hatSocketScale =
+        speciesId === 'rex_baby'
+          ? 1.0
+          : speciesId === 'trike_baby'
+            ? 0.86
+            : speciesId === 'brachio_baby'
+              ? 0.88
+              : 0.56;
 
       for (const lv of [1, 3, 5, 8] as const) {
         const scale = cfg.scaleByBondLevel[lv];
@@ -1583,5 +1604,124 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     pteroBrain.state = 'HAND_PERCHED';
     expect(pteroBrain.triggerSurpriseEmote('tail_chase')).toBe(true);
     expect(pteroBrain.getSnapshot(area).activeSurprise).not.toBe('tail_chase');
+  });
+
+  it('supports Sky Periwinkle Baby Brachiosaurus (brachio_baby) gimmicks, tall leaf-branch feeding, ring-toss stacking, stomp dance & shared comedy', () => {
+    const cfg = getSpeciesConfig('brachio_baby');
+    expect(cfg.locomotionMode).toBe('ground');
+    expect(cfg.baseHeightMeters).toBeCloseTo(0.46, 2);
+    expect(cfg.voicePitchMultiplier).toBeCloseTo(0.74, 2);
+
+    // 1. Save/load round-trip preserves brachio_baby cleanly
+    const mem = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mem.set(k, v);
+      },
+      removeItem: (k: string) => {
+        mem.delete(k);
+      },
+    };
+    const roster = createInitialRoster('brachio_baby');
+    roster.profiles.brachio_baby.hatched = true;
+    addBondXp(roster.profiles.brachio_baby, 160);
+    savePetRoster(storage, roster);
+    const loaded = loadPetRoster(storage);
+    expect(loaded.activeSpeciesId).toBe('brachio_baby');
+    expect(loaded.profiles.brachio_baby.hatched).toBe(true);
+    expect(loaded.profiles.brachio_baby.bondLevel).toBe(2);
+
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const playerPos = { x: 0, z: 1.4 };
+    const brain = new PetBrain(loaded.profiles.brachio_baby, { x: 0, z: 0 }, 0, () => 0.5);
+    expect(brain.isBrachiosaurus()).toBe(true);
+
+    // 2. High-reach Treetop Leaf-Branch feeding (reaches high up + plays neck_stretch!)
+    brain.setTreatStimulus({ type: 'leaf_branch', x: 0.05, y: 0.72, z: 0.1, held: false });
+    let consumedLeaf = false;
+    for (let i = 0; i < 40; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.drainEvents().some((e) => e.type === 'treat_consumed' && e.treat === 'leaf_branch')) {
+        consumedLeaf = true;
+        break;
+      }
+    }
+    expect(consumedLeaf).toBe(true);
+    expect(brain.getSnapshot(area).clip).toBe('neck_stretch');
+    for (let i = 0; i < 50; i++) brain.update(0.05, area, playerPos);
+    brain.drainEvents();
+
+    // 3. Grounded Gentle Giant: hideUnderTable redirects to Over-Table Peek (never hides underneath!)
+    expect(brain.hideUnderTable(area, playerPos)).toBe(true);
+    expect(brain.state === 'TABLE_PEEK_APPROACH' || brain.state === 'TABLE_PEEK').toBe(true);
+    let peeked = false;
+    for (let i = 0; i < 120; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.drainEvents().some((e) => e.type === 'brachio_table_peek')) {
+        peeked = true;
+        break;
+      }
+    }
+    expect(peeked).toBe(true);
+    expect(brain.getSnapshot(area).clip).toBe('table_peek');
+
+    // 4. Long-Neck Flower Ring-Toss catches & stacks up to 3 rings -> celebratory shake!
+    const caughtCounts: number[] = [];
+    let shookRingStack = false;
+    for (let ringIdx = 1; ringIdx <= 3; ringIdx++) {
+      brain.state = 'IDLE';
+      brain.setFlowerRingStimulus({ id: ringIdx, active: true, heldByUser: false, x: 0.1, y: 0.1, z: 0.1 });
+      for (let i = 0; i < 65; i++) {
+        brain.update(0.05, area, playerPos);
+        const evs = brain.drainEvents();
+        if (evs.some((e) => e.type === 'brachio_ring_catch')) {
+          caughtCounts.push(brain.getSnapshot(area).stackedRingsCount);
+        }
+        if (ringIdx === 3 && evs.some((e) => e.type === 'brachio_ring_shake')) {
+          shookRingStack = true;
+          break;
+        }
+      }
+      brain.setFlowerRingStimulus(null);
+      for (let i = 0; i < 30; i++) brain.update(0.05, area, playerPos);
+      brain.drainEvents();
+    }
+    expect(caughtCounts.slice(0, 2)).toEqual([1, 2]);
+    expect(shookRingStack).toBe(true);
+    expect(brain.getSnapshot(area).stackedRingsCount).toBe(0);
+
+    // 5. Cozy Long-Neck Hug + Gentle-Giant Stomp Dance + dome/long_neck grooming
+    expect(brain.triggerNeckHug()).toBe(true);
+    expect(brain.getSnapshot(area).clip).toBe('neck_hug');
+    expect(brain.drainEvents().some((e) => e.type === 'brachio_neck_hug')).toBe(true);
+
+    expect(brain.triggerStompDance()).toBe(true);
+    expect(brain.getSnapshot(area).clip).toBe('stomp_dance');
+    let stompBeats = 0;
+    for (let i = 0; i < 45; i++) {
+      brain.update(0.05, area, playerPos);
+      stompBeats += brain.drainEvents().filter((e) => e.type === 'brachio_stomp_beat').length;
+    }
+    expect(stompBeats).toBeGreaterThanOrEqual(3);
+
+    expect(brain.triggerGroomPreen('dome')).toBe(true);
+    expect(brain.getSnapshot(area).groomZone).toBe('dome');
+    expect(brain.getSnapshot(area).clip).toBe('neck_hug');
+
+    // 6. Winter Snowball direct hit -> Frosty Neck Snow-Ring -> snow_neck_shake shower!
+    brain.state = 'IDLE';
+    brain.onSnowballDirectHit(99, false);
+    expect(brain.getSnapshot(area).neckSnowVisible).toBe(true);
+    let shookSnow = false;
+    for (let i = 0; i < 40; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.drainEvents().some((e) => e.type === 'snow_neck_shake')) {
+        shookSnow = true;
+        break;
+      }
+    }
+    expect(shookSnow).toBe(true);
+    expect(brain.getSnapshot(area).neckSnowVisible).toBe(false);
   });
 });

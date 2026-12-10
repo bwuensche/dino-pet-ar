@@ -28,6 +28,9 @@ export interface TabletArHudCallbacks {
   onCommandTakeoff: () => void;
   onPlaySpar: () => void;
   onSpawnMelonBowling: () => void;
+  onBrachioTablePeek: () => void;
+  onBrachioNeckHug: () => void;
+  onBrachioStompDance: () => void;
   onToggleNap: () => void;
   onHappyHop: () => void;
   onToggleTableHide: () => void;
@@ -53,6 +56,7 @@ interface ToolDef {
   label: string;
   flyerOnly?: boolean;
   trikeOnly?: boolean;
+  brachioOnly?: boolean;
   winterOnly?: boolean;
 }
 
@@ -69,6 +73,8 @@ const TABLET_TOOLS: ToolDef[] = [
   { id: 'amber', emoji: '💎', label: 'Amber', flyerOnly: true },
   { id: 'fern', emoji: '🌿', label: 'Fern', trikeOnly: true },
   { id: 'melon', emoji: '🍈', label: 'Melon', trikeOnly: true },
+  { id: 'leaf_branch', emoji: '🌿', label: 'Leaves', brachioOnly: true },
+  { id: 'flower_ring', emoji: '🌸', label: 'Ring', brachioOnly: true },
 ];
 
 const TRICK_EMOJI: Record<TrickId, string> = {
@@ -126,6 +132,7 @@ export class TabletArHud {
   private readonly funToggleBtn: HTMLButtonElement;
   private readonly aerialRow: HTMLDivElement;
   private readonly trikeRow: HTMLDivElement;
+  private readonly brachioRow: HTMLDivElement;
   private readonly muteBtn: HTMLButtonElement;
   private readonly moveNestBtn: HTMLButtonElement;
   private readonly perchBtn: HTMLButtonElement;
@@ -196,14 +203,22 @@ export class TabletArHud {
 
     const speciesHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
-      const emoji = sid === 'ptero_mini' ? '🦅' : sid === 'trike_baby' ? '🦕' : '🦖';
-      const label = sid === 'ptero_mini' ? 'Ptero' : sid === 'trike_baby' ? 'Trike' : 'T-Rex';
+      const emoji =
+        sid === 'ptero_mini' ? '🦅' : sid === 'trike_baby' ? '🦕' : sid === 'brachio_baby' ? '🦒' : '🦖';
+      const label =
+        sid === 'ptero_mini'
+          ? 'Ptero'
+          : sid === 'trike_baby'
+            ? 'Trike'
+            : sid === 'brachio_baby'
+              ? 'Brachio'
+              : 'T-Rex';
       return `<button type="button" class="tab-species-btn${sid === initialSpeciesId ? ' active' : ''}" data-tab-species="${sid}" aria-label="${cfg.shortName}"><span class="tab-emoji">${emoji}</span><span class="tab-label">${label}</span></button>`;
     }).join('');
 
     const toolsHtml = TABLET_TOOLS.map(
       (t) =>
-        `<button type="button" class="tab-tool-btn${t.id === 'hand' ? ' active' : ''}${t.flyerOnly || t.trikeOnly || t.winterOnly ? ' hidden' : ''}" data-tab-tool="${t.id}" aria-label="${t.label}"><span class="tab-tool-emoji">${t.emoji}</span><span class="tab-tool-label">${t.label}</span></button>`,
+        `<button type="button" class="tab-tool-btn${t.id === 'hand' ? ' active' : ''}${t.flyerOnly || t.trikeOnly || t.brachioOnly || t.winterOnly ? ' hidden' : ''}" data-tab-tool="${t.id}" aria-label="${t.label}"><span class="tab-tool-emoji">${t.emoji}</span><span class="tab-tool-label">${t.label}</span></button>`,
     ).join('');
 
     const tricksHtml = TRICK_CATALOG.map(
@@ -284,6 +299,16 @@ export class TabletArHud {
             </div>
           </div>
 
+          <div class="tab-drawer-section hidden" id="tab-brachio-row">
+            <div class="tab-drawer-title">🦒 Brachiosaurus Play</div>
+            <div class="tab-drawer-grid">
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-peek"><span>👀</span><span>Peek Table</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-hug"><span>🤗</span><span>Neck Hug</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-stomp"><span>🥁</span><span>Stomp Dance</span></button>
+              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-groom"><span>✨</span><span>Rub Neck</span></button>
+            </div>
+          </div>
+
           <div class="tab-drawer-section">
             <div class="tab-drawer-title">🎭 Tricks &amp; Play</div>
             <div class="tab-drawer-grid">
@@ -340,6 +365,7 @@ export class TabletArHud {
     this.funToggleBtn = this.hudRoot.querySelector('#tab-fun-toggle') as HTMLButtonElement;
     this.aerialRow = this.hudRoot.querySelector('#tab-aerial-row') as HTMLDivElement;
     this.trikeRow = this.hudRoot.querySelector('#tab-trike-row') as HTMLDivElement;
+    this.brachioRow = this.hudRoot.querySelector('#tab-brachio-row') as HTMLDivElement;
     this.muteBtn = this.hudRoot.querySelector('#tab-mute') as HTMLButtonElement;
     this.moveNestBtn = this.hudRoot.querySelector('#tab-move-nest') as HTMLButtonElement;
     this.perchBtn = this.hudRoot.querySelector('#tab-act-perch') as HTMLButtonElement;
@@ -518,6 +544,34 @@ export class TabletArHud {
       callbacks.onGroomPreen();
       this.setDrawerOpen(false);
     });
+    (this.hudRoot.querySelector('#tab-act-brachio-peek') as HTMLButtonElement).addEventListener(
+      'click',
+      () => {
+        callbacks.onBrachioTablePeek();
+        this.setDrawerOpen(false);
+      },
+    );
+    (this.hudRoot.querySelector('#tab-act-brachio-hug') as HTMLButtonElement).addEventListener(
+      'click',
+      () => {
+        callbacks.onBrachioNeckHug();
+        this.setDrawerOpen(false);
+      },
+    );
+    (this.hudRoot.querySelector('#tab-act-brachio-stomp') as HTMLButtonElement).addEventListener(
+      'click',
+      () => {
+        callbacks.onBrachioStompDance();
+        this.setDrawerOpen(false);
+      },
+    );
+    (this.hudRoot.querySelector('#tab-act-brachio-groom') as HTMLButtonElement).addEventListener(
+      'click',
+      () => {
+        callbacks.onGroomPreen();
+        this.setDrawerOpen(false);
+      },
+    );
     (this.hudRoot.querySelector('#tab-act-hop') as HTMLButtonElement).addEventListener('click', () => {
       callbacks.onHappyHop();
       this.setDrawerOpen(false);
@@ -679,6 +733,7 @@ export class TabletArHud {
     const cfg = getSpeciesConfig(speciesId);
     const isFlyer = cfg.locomotionMode === 'flying';
     const isTrike = speciesId === 'trike_baby';
+    const isBrachio = speciesId === 'brachio_baby';
 
     for (const [sid, btn] of this.speciesButtons.entries()) {
       btn.classList.toggle('active', sid === speciesId);
@@ -686,7 +741,8 @@ export class TabletArHud {
 
     this.aerialRow.classList.toggle('hidden', !isFlyer);
     this.trikeRow.classList.toggle('hidden', !isTrike);
-    this.tableHideBtn.classList.toggle('hidden', isFlyer);
+    this.brachioRow.classList.toggle('hidden', !isBrachio);
+    this.tableHideBtn.classList.toggle('hidden', isFlyer || isBrachio);
     const fishBtn = this.toolButtons.get('fish');
     if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
     const amberBtn = this.toolButtons.get('amber');
@@ -695,6 +751,10 @@ export class TabletArHud {
     if (fernBtn) fernBtn.classList.toggle('hidden', !isTrike);
     const melonBtn = this.toolButtons.get('melon');
     if (melonBtn) melonBtn.classList.toggle('hidden', !isTrike);
+    const leavesBtn = this.toolButtons.get('leaf_branch');
+    if (leavesBtn) leavesBtn.classList.toggle('hidden', !isBrachio);
+    const ringBtn = this.toolButtons.get('flower_ring');
+    if (ringBtn) ringBtn.classList.toggle('hidden', !isBrachio);
     const snowBtn = this.toolButtons.get('snowball');
     if (snowBtn) snowBtn.classList.toggle('hidden', !this.winterSeasonActive);
 
@@ -702,6 +762,9 @@ export class TabletArHud {
       this.setActiveTool('hand');
     }
     if (!isTrike && (this.activeTool === 'fern' || this.activeTool === 'melon')) {
+      this.setActiveTool('hand');
+    }
+    if (!isBrachio && (this.activeTool === 'leaf_branch' || this.activeTool === 'flower_ring')) {
       this.setActiveTool('hand');
     }
     if (!this.winterSeasonActive && this.activeTool === 'snowball') {

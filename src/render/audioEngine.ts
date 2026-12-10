@@ -1684,4 +1684,120 @@ export class AudioEngine {
       osc.stop(t + 0.36);
     });
   }
+
+  /** Baby Brachiosaurus Long-Neck Flower Ring-Toss ascending catch chime (stack 1..3)! */
+  public playBrachioRingCatch(stackCount: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const base = stackCount >= 3 ? 659.25 : stackCount === 2 ? 523.25 : 440.0;
+    const notes = [base, base * 1.25, base * 1.5];
+    notes.forEach((hz, i) => {
+      if (!this.ctx) return;
+      const t = now + i * 0.065;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.13, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+
+  /** Baby Brachiosaurus celebratory 3-ring neck shake flourish! */
+  public playBrachioRingShake(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((hz, i) => {
+      if (!this.ctx) return;
+      const t = now + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.27);
+    });
+  }
+
+  /** Warm cozy bassy gentle-giant hum for Cozy Long-Neck Hug & dome/neck rubbing! */
+  public playBrachioNeckHug(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(165, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.35);
+    osc.frequency.exponentialRampToValueAtTime(185, now + 0.72);
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(9.5, now);
+    lfoGain.gain.setValueAtTime(7, now);
+    lfo.connect(lfoGain).connect(osc.frequency);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.13, now + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + 0.78);
+    lfo.stop(now + 0.78);
+  }
+
+  /** Cushioned musical Gentle-Giant Stomp Dance thump + rising marimba beat! */
+  public playBrachioStompBeat(beat: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Cushioned low stomp drum
+    const drum = this.ctx.createOscillator();
+    const dg = this.ctx.createGain();
+    drum.type = 'sine';
+    drum.frequency.setValueAtTime(128, now);
+    drum.frequency.exponentialRampToValueAtTime(52, now + 0.16);
+    dg.gain.setValueAtTime(0.18, now);
+    dg.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    drum.connect(dg).connect(this.ctx.destination);
+    drum.start(now);
+    drum.stop(now + 0.21);
+
+    // Cheerful marimba sparkle on top
+    const melody = [392.0, 440.0, 523.25, 659.25];
+    const hz = melody[(beat - 1) % melody.length];
+    const bell = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    bell.type = 'triangle';
+    bell.frequency.setValueAtTime(hz, now);
+    bg.gain.setValueAtTime(0.001, now);
+    bg.gain.linearRampToValueAtTime(0.12, now + 0.01);
+    bg.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    bell.connect(bg).connect(this.ctx.destination);
+    bell.start(now);
+    bell.stop(now + 0.34);
+  }
+
+  /** Cute playful rising slide-whistle chime for Over-Table Peek & giant bubble nose-puff! */
+  public playBrachioPeekOrPuff(isPuff = false): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isPuff ? 290 : 310, now);
+    osc.frequency.exponentialRampToValueAtTime(isPuff ? 620 : 540, now + 0.22);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.12, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
 }

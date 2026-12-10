@@ -22,9 +22,11 @@ export type ThoughtBubbleKind =
   | 'food_berry'
   | 'food_fish'
   | 'food_fern'
+  | 'food_leaves'
   | 'play_ball'
   | 'play_bubbles'
   | 'play_melon'
+  | 'play_ring'
   | 'pet_heart'
   | 'sleep_moon'
   | 'curious_sparkle'
@@ -192,6 +194,7 @@ export const PET_NICKNAME_PRESETS: Record<SpeciesId, readonly string[]> = {
   rex_baby: ['Chompy', 'Pip', 'Rexy', 'Sprout', 'Mochi'],
   ptero_mini: ['Sky', 'Zippy', 'Sunny', 'Cloud', 'Pebble'],
   trike_baby: ['Bumpy', 'Taco', 'Cinnamon', 'Ziggy', 'Nugget'],
+  brachio_baby: ['Cloud', 'Noodle', 'Bluebell', 'Pip', 'Bramble'],
 };
 
 export function sanitizePetNickname(raw: string | null | undefined): string | null {
@@ -779,10 +782,12 @@ export function getThoughtBubbleForMood(
     case 'hungry':
       if (speciesId === 'ptero_mini') return 'food_fish';
       if (speciesId === 'trike_baby') return 'food_fern';
+      if (speciesId === 'brachio_baby') return 'food_leaves';
       return 'food_berry';
     case 'playful':
       if (preferBubblesForPlay || speciesId === 'ptero_mini') return 'play_bubbles';
       if (speciesId === 'trike_baby') return 'play_melon';
+      if (speciesId === 'brachio_baby') return 'play_ring';
       return 'play_ball';
     case 'affectionate':
       return 'pet_heart';
@@ -799,6 +804,7 @@ export function getThoughtBubbleForDesire(category: BondV3Category, speciesId: S
     case 'feed':
       if (speciesId === 'ptero_mini') return 'food_fish';
       if (speciesId === 'trike_baby') return 'food_fern';
+      if (speciesId === 'brachio_baby') return 'food_leaves';
       return 'food_berry';
     case 'pet':
       return 'pet_heart';
@@ -812,6 +818,7 @@ export function getThoughtBubbleForDesire(category: BondV3Category, speciesId: S
       return 'curious_sparkle';
     case 'aerial_melon':
       if (speciesId === 'trike_baby') return 'play_melon';
+      if (speciesId === 'brachio_baby') return 'play_ring';
       return 'curious_sparkle';
     case 'hide_seek':
       return 'curious_sparkle';
@@ -838,6 +845,7 @@ export function getThoughtBubbleForMilestone(
       return speciesId === 'rex_baby' ? 'pet_heart' : 'groom_brush';
     case 'first_signature_triumph':
       if (speciesId === 'trike_baby') return 'play_melon';
+      if (speciesId === 'brachio_baby') return 'play_ring';
       return 'trick_star';
     case 'first_cozy_huddle':
       return 'sleep_moon';
@@ -857,10 +865,12 @@ export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: 
     case 'food_berry':
     case 'food_fish':
     case 'food_fern':
+    case 'food_leaves':
       return category === 'feed';
     case 'play_ball':
     case 'play_bubbles':
     case 'play_melon':
+    case 'play_ring':
       return (
         category === 'fetch' ||
         category === 'bubbles' ||
