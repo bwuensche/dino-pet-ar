@@ -67,7 +67,12 @@ import {
   type SavedPhotoRoom,
   type SavedPhotoRoomLibrary,
 } from './core/photoRoomStore.ts';
-import { worldToPhotoUv, type PhotoRoomCalibration } from './core/photoRoomScanner.ts';
+import {
+  photoLightingToEstimatedRoomLighting,
+  worldToPhotoUv,
+  type PhotoRoomCalibration,
+} from './core/photoRoomScanner.ts';
+import { DEFAULT_AR_FALLBACK_LIGHTING, DEFAULT_MOCK_ROOM_LIGHTING } from './core/lightEstimation.ts';
 import type { CameraBasis, ViewportSafeInsets } from './core/offscreenIndicator.ts';
 import {
   computeFlickLaunchVelocity,
@@ -77,10 +82,12 @@ import {
 } from './core/tabletGestures.ts';
 import { applyTouchOrbitDelta } from './core/cameraArMath.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
+import { XrLightEstimator } from './xr/xrLightEstimator.ts';
 import { CameraArSession } from './xr/cameraArSession.ts';
 import { captureAndScanVideoFrame, PhotoPlayroomSession } from './xr/photoPlayroomSession.ts';
 import { RoomWorld } from './xr/roomWorld.ts';
 import { XrInputAdapter, type HandSide } from './xr/inputAdapter.ts';
+import { SceneLightingRig } from './render/lightingRig.ts';
 import { DinoActor } from './render/dinoActor.ts';
 import { EggNestActor } from './render/eggNestActor.ts';
 import { ParticlePool } from './render/particles.ts';
@@ -161,20 +168,11 @@ async function bootstrap(): Promise<void> {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = 0.52;
+  scene.environmentIntensity = 0.44;
   pmrem.dispose();
 
-  const hemiLight = new THREE.HemisphereLight(0xfffaf0, 0x7b8f8c, 1.25);
-  hemiLight.position.set(0, 3, 0);
-  scene.add(hemiLight);
-
-  const keyLight = new THREE.DirectionalLight(0xfff4df, 1.45);
-  keyLight.position.set(1.8, 3.2, 2.2);
-  scene.add(keyLight);
-
-  const rimLight = new THREE.DirectionalLight(0xffe7c4, 0.55);
-  rimLight.position.set(-2.0, 1.8, -1.5);
-  scene.add(rimLight);
+  const lightingRig = new SceneLightingRig(scene, renderer);
+  const xrLightEstimator = new XrLightEstimator();
 
   // ---- Camera & Desktop Orbit Controls ----
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 30);
@@ -1783,6 +1781,9 @@ async function bootstrap(): Promise<void> {
     exitMenuShowcase(false);
     isArActive = true;
     isHandheldAr = isHandheldArSession(session);
+    lightingRig.setQualityTier(isHandheldAr ? 'high' : 'quest_stereo');
+    lightingRig.setTargetLighting(DEFAULT_AR_FALLBACK_LIGHTING, true);
+    void xrLightEstimator.attachToSession(session);
     lastXrFbWidth = 0;
     lastXrFbHeight = 0;
     xrOrientationMismatch = false;
@@ -1858,6 +1859,8 @@ async function bootstrap(): Promise<void> {
       if (activeXrSession === session) {
         activeXrSession = null;
       }
+      xrLightEstimator.detach();
+      lightingRig.setQualityTier('high');
       isArActive = false;
       isHandheldAr = false;
       tabletOverlayActive = false;
@@ -1907,17 +1910,16 @@ async function bootstrap(): Promise<void> {
   };
 
   const applyPhotoRoomLighting = (cal: PhotoRoomCalibration): void => {
-    hemiLight.color.setHex(cal.lighting.hemiSkyHex);
-    hemiLight.groundColor.setHex(cal.lighting.hemiGroundHex);
-    keyLight.color.setHex(cal.lighting.keyHex);
-    renderer.toneMappingExposure = cal.lighting.exposure;
+    const est = photoLightingToEstimatedRoomLighting(cal.lighting);
+    lightingRig.setQualityTier('high');
+    lightingRig.setTargetLighting(est, true);
+    roomWorld.setShadowCatcherStyle(est.shadowTintHex, est.shadowStrength);
   };
 
-  const restoreDefaultLighting = (): void => {
-    hemiLight.color.setHex(0xfffaf0);
-    hemiLight.groundColor.setHex(0x7b8f8c);
-    keyLight.color.setHex(0xfff4df);
-    renderer.toneMappingExposure = 1.08;
+  const restoreDefaultLighting = (arFallback = false): void => {
+    const preset = arFallback ? DEFAULT_AR_FALLBACK_LIGHTING : DEFAULT_MOCK_ROOM_LIGHTING;
+    lightingRig.setTargetLighting(preset, true);
+    roomWorld.setShadowCatcherStyle(preset.shadowTintHex, preset.shadowStrength);
   };
 
   /**
@@ -1930,12 +1932,15 @@ async function bootstrap(): Promise<void> {
       photoPlayroom.showShowcaseBackdrop(savedPhotoRoom.imageDataUrl);
       scene.background = null;
       roomWorld.mockRoomGroup.visible = false;
+      roomWorld.setShadowCatcherEnabled(true);
+      roomWorld.syncShadowCatcherCenter(0, 0, 0);
       applyPhotoRoomLighting(savedPhotoRoom.calibration);
     } else {
       photoPlayroom.stop();
-      restoreDefaultLighting();
+      restoreDefaultLighting(false);
       scene.background = desktopBg;
       roomWorld.mockRoomGroup.visible = true;
+      roomWorld.setShadowCatcherEnabled(false);
     }
   };
 
@@ -2155,6 +2160,8 @@ async function bootstrap(): Promise<void> {
         syncPhotoRoomLibraryState(persisted.library);
         if (menuShowcaseActive) {
           syncMenuShowcaseBackdrop();
+        } else if (isPhotoPlayroomActive || desktopPhotoBackdropActive) {
+          applyPhotoRoomLighting(persisted.saved.calibration);
         }
       }
       return persisted;
@@ -2234,7 +2241,8 @@ async function bootstrap(): Promise<void> {
     photoPlayroom.stop();
     isPhotoPlayroomActive = false;
     desktopPhotoBackdropActive = false;
-    restoreDefaultLighting();
+    lightingRig.setQualityTier('high');
+    restoreDefaultLighting(true);
     await cameraAr.start();
     exitMenuShowcase(false);
     isCameraArActive = true;
@@ -6318,6 +6326,10 @@ async function bootstrap(): Promise<void> {
     const dt = Math.min(clock.getDelta(), 0.05);
 
     if (isArActive && xrFrame) {
+      const xrLight = xrLightEstimator.update(xrFrame, dt);
+      if (xrLight) {
+        lightingRig.setTargetLighting(xrLight, false);
+      }
       const refSpace = renderer.xr.getReferenceSpace();
       renderer.xr.getCamera().getWorldPosition(playerHeadWorld);
       if (refSpace) {
@@ -6529,6 +6541,10 @@ async function bootstrap(): Promise<void> {
       }
     } else if (isCameraArActive) {
       cameraAr.updateCamera(camera, dt);
+      const camLight = cameraAr.sampleRoomLighting(camera, dt);
+      if (camLight) {
+        lightingRig.setTargetLighting(camLight, false);
+      }
       camera.getWorldPosition(playerHeadWorld);
       roomWorld.syncFloorHitPlaneCenter(playerHeadWorld.x, playerHeadWorld.z);
 
@@ -6649,6 +6665,12 @@ async function bootstrap(): Promise<void> {
       eggNest.update(dt);
       dinoActor.update(dt, menuShowcaseSnap, playerHeadWorld);
       particles.update(dt);
+      lightingRig.update(dt, 0, nestPos.y, 0, 0.85);
+      if (roomWorld.shadowCatcherGroup.visible) {
+        const shStyle = lightingRig.getShadowCatcherStyle();
+        roomWorld.setShadowCatcherStyle(shStyle.tintHex, shStyle.opacity);
+        roomWorld.syncShadowCatcherCenter(0, nestPos.y, 0);
+      }
       offscreenBubbleHud.hideAll();
       offscreenBubble3D.hideAll();
       renderer.render(scene, camera);
@@ -7076,6 +7098,34 @@ async function bootstrap(): Promise<void> {
     } else {
       offscreenBubbleHud.hideAll();
       offscreenBubble3D.hideAll();
+    }
+
+    // ---- Adaptive Texel-Snapped Shadow Frustum & AR Shadow Catcher Sync (zero GC) ----
+    let shadowMinX = nestPos.x;
+    let shadowMaxX = nestPos.x;
+    let shadowMinZ = nestPos.z;
+    let shadowMaxZ = nestPos.z;
+    for (let i = 0; i < activeSlots.length; i++) {
+      const sb = activeSlots[i].brain;
+      if (Number.isFinite(sb.x) && Number.isFinite(sb.z)) {
+        if (sb.x < shadowMinX) shadowMinX = sb.x;
+        if (sb.x > shadowMaxX) shadowMaxX = sb.x;
+        if (sb.z < shadowMinZ) shadowMinZ = sb.z;
+        if (sb.z > shadowMaxZ) shadowMaxZ = sb.z;
+      }
+    }
+    const shadowCenterX = (shadowMinX + shadowMaxX) * 0.5;
+    const shadowCenterZ = (shadowMinZ + shadowMaxZ) * 0.5;
+    const shadowFocusRadius = Math.max(
+      0.75,
+      Math.hypot(shadowMaxX - shadowMinX, shadowMaxZ - shadowMinZ) * 0.5 + 0.55,
+    );
+    const shadowFloorY = Number.isFinite(roomWorld.playArea.floorY) ? roomWorld.playArea.floorY : nestPos.y;
+    lightingRig.update(dt, shadowCenterX, shadowFloorY, shadowCenterZ, shadowFocusRadius);
+    if (roomWorld.shadowCatcherGroup.visible) {
+      const shStyle = lightingRig.getShadowCatcherStyle();
+      roomWorld.setShadowCatcherStyle(shStyle.tintHex, shStyle.opacity);
+      roomWorld.syncShadowCatcherCenter(shadowCenterX, shadowFloorY, shadowCenterZ);
     }
 
     renderer.render(scene, camera);

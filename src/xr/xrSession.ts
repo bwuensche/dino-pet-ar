@@ -179,7 +179,15 @@ export async function requestArSession(domOverlayRoot?: HTMLElement): Promise<XR
 
   // Per docs/LEARNINGS.md: ONLY 'local-floor' in requiredFeatures so denied spatial
   // permissions never hard-crash the AR session on Quest 3 OR Android ARCore tablets.
-  const baseOptional = ['hand-tracking', 'hit-test', 'plane-detection', 'mesh-detection', 'anchors'];
+  const baseOptional = [
+    'hand-tracking',
+    'hit-test',
+    'plane-detection',
+    'mesh-detection',
+    'anchors',
+    'light-estimation',
+  ];
+  const coreOptionalFallback = ['hand-tracking', 'hit-test', 'plane-detection', 'mesh-detection', 'anchors'];
   const isHandheld = detectHandheldBrowser();
 
   // Three.js r187+ fixes the r170 WebXRManager crash on cpu-optimized depth-sensing!
@@ -223,6 +231,11 @@ export async function requestArSession(domOverlayRoot?: HTMLElement): Promise<XR
         optionalFeatures: [...baseOptional, 'dom-overlay'],
         domOverlay: { root: domOverlayRoot },
       },
+      {
+        requiredFeatures: ['local-floor'],
+        optionalFeatures: [...coreOptionalFallback, 'dom-overlay'],
+        domOverlay: { root: domOverlayRoot },
+      },
     );
   }
   attempts.push(
@@ -239,6 +252,10 @@ export async function requestArSession(domOverlayRoot?: HTMLElement): Promise<XR
     {
       requiredFeatures: ['local-floor'],
       optionalFeatures: baseOptional,
+    },
+    {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: coreOptionalFallback,
     },
   );
 

@@ -18,6 +18,15 @@ import { resolveToyRoomCollision, type ToyBounceResult } from '../core/toyPhysic
 import type { SpeciesId } from '../core/species.ts';
 import { getFavoriteTreatForSpecies } from '../core/playdateDirector.ts';
 
+function enableCastShadow(rootObj: THREE.Object3D, receive = false): void {
+  rootObj.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = receive;
+    }
+  });
+}
+
 export type ToyIconKind =
   | 'berry'
   | 'biscuit'
@@ -359,6 +368,8 @@ export class ToyManager {
       });
       const mesh = new THREE.Mesh(blockGeo, mat);
       mesh.name = `bowling_block_${i}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.visible = false;
       this.scene.add(mesh);
       this.bowlingBlocks.push({
@@ -417,6 +428,7 @@ export class ToyManager {
         const proto = this.prototypes.get(t);
         if (proto) {
           const clone = proto.clone(true);
+          enableCastShadow(clone);
           clone.visible = false;
           slot.meshes.set(t, clone);
           slot.group.add(clone);
@@ -425,6 +437,7 @@ export class ToyManager {
             new THREE.ConeGeometry(0.036, 0.1, 8),
             new THREE.MeshStandardMaterial({ color: 0x3fc76b, roughness: 0.44 }),
           );
+          fallbackBranch.castShadow = true;
           fallbackBranch.visible = false;
           slot.meshes.set('leaf_branch', fallbackBranch);
           slot.group.add(fallbackBranch);
@@ -434,6 +447,7 @@ export class ToyManager {
             new THREE.MeshStandardMaterial({ color: 0xa6d8ee, metalness: 0.7, roughness: 0.2 }),
           );
           fallbackFish.scale.set(0.55, 0.72, 1.55);
+          fallbackFish.castShadow = true;
           fallbackFish.visible = false;
           slot.meshes.set('fish', fallbackFish);
           slot.group.add(fallbackFish);
@@ -442,6 +456,7 @@ export class ToyManager {
             new THREE.ConeGeometry(0.032, 0.085, 8),
             new THREE.MeshStandardMaterial({ color: 0x45b85a, roughness: 0.45 }),
           );
+          fallbackFern.castShadow = true;
           fallbackFern.visible = false;
           slot.meshes.set('fern', fallbackFern);
           slot.group.add(fallbackFern);
@@ -458,6 +473,8 @@ export class ToyManager {
       this.ballStripeMat = null;
       this.ballMesh.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
+        obj.castShadow = true;
+        obj.receiveShadow = false;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         const cloned = mats.map((m) => (m instanceof THREE.MeshStandardMaterial ? m.clone() : m));
         obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
@@ -510,6 +527,7 @@ export class ToyManager {
           this.xyloBarBaseY[i] = barObj.position.y;
         }
       }
+      enableCastShadow(this.xyloRoot, true);
       this.scene.add(this.xyloRoot);
     }
 
@@ -535,6 +553,7 @@ export class ToyManager {
       );
       this.flowerRingMesh.rotation.x = Math.PI * 0.5;
     }
+    enableCastShadow(this.flowerRingMesh);
     this.flowerRingMesh.visible = false;
     this.scene.add(this.flowerRingMesh);
 
@@ -553,6 +572,7 @@ export class ToyManager {
         }),
       );
     }
+    enableCastShadow(this.amberMesh);
     this.amberMesh.visible = false;
     this.scene.add(this.amberMesh);
 
@@ -565,6 +585,7 @@ export class ToyManager {
         new THREE.MeshStandardMaterial({ color: 0x388e4a, roughness: 0.36 }),
       );
     }
+    enableCastShadow(this.melonMesh);
     this.melonMesh.visible = false;
     this.scene.add(this.melonMesh);
   }

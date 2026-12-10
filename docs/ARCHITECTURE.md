@@ -11,9 +11,9 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), handheld gesture math (`tabletGestures.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules + asset contracts are verified by **`122+` Vitest tests** and map cleanly to a future Godot 4 port.
-3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
-4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and projected contact shadows instead of full-room shadow maps.
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules + asset contracts are verified by **`175` Vitest tests** and map cleanly to a future Godot 4 port.
+3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
+4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single tight texel-snapped `PCFShadowMap` directional light (`512²` Quest 3 stereo / `1024²` Desktop, Tablet & Photo Playroom) paired with `ShadowMaterial` AR catchers.
 
 ---
 
@@ -78,6 +78,7 @@ ar-dino-pet/
 │   │   ├── roomScanStore.ts         # Browser-persisted room layout serialization & reticle alignment math
 │   │   ├── photoRoomScanner.ts      # Client-side CV room-photo scanner, perspective cover-fit camera math & 3D RoomPlayArea builder
 │   │   ├── photoRoomStore.ts        # Browser-persisted multi-room (up to 3) Photo Playroom snapshot + calibration library
+│   │   ├── lightEstimation.ts       # Pure-TS photo peak-cluster, live Camera AR & WebXR light-probe directional shadow estimator + smoother
 │   │   ├── spatial/                 # 12-Strata 2.5D Bayesian spatial mapping subsystem
 │   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + Amanatides-Woo DDA ray carving + 2-pass EDT costmap
 │   │   │   ├── obb.ts               # Rotating Calipers minimum-area OBBs & non-convex L-sectional splitting
@@ -94,8 +95,9 @@ ar-dino-pet/
 │   │   ├── sensorSim.ts             # Realistic Android ARCore & Meta Quest 3 noise/occlusion ray simulators
 │   │   └── spatialMetrics.ts        # Quantitative IoU, walkway clearance & hideout recall QA metrics
 │   ├── xr/                          # WebXR session, spatial room mapping & unified XR input
-│   │   ├── xrSession.ts             # Capability probing, requestArSession() (r187 depth-sensing + Chrome 147–148 guard), device routing
-│   │   ├── cameraArSession.ts       # iPhone/iPad rear-camera <video> + 3DoF DeviceOrientation AR session
+│   │   ├── xrSession.ts             # Capability probing, requestArSession() (r187 depth-sensing, light-estimation & Chrome 147–148 guard)
+│   │   ├── xrLightEstimator.ts      # Optional WebXR XRLightProbe / XRLightEstimate real-world directional lighting wrapper
+│   │   ├── cameraArSession.ts       # iPhone/iPad rear-camera <video> + 3DoF DeviceOrientation AR + throttled 48×36 live light estimation
 │   │   ├── photoPlayroomSession.ts  # Full-bleed locked room-photo backdrop, cover-fit camera sync & EXIF-aware photo decoder/scanner
 │   │   ├── androidDepthSampler.ts   # 10 Hz Android ARCore CPU depth sampler (with Chrome 139+ pause/resume)
 │   │   ├── questSoftOcclusion.ts    # Meta Quest 3 GPU-optimized soft occlusion helper
@@ -103,6 +105,7 @@ ar-dino-pet/
 │   │   ├── traceRecorder.ts         # Live `.ardtrace.gz` session trace capture + dev upload
 │   │   └── inputAdapter.ts          # Quest 3 Hand Tracking (pinch/palm-up/perch/clap/updraft/shield-spar) + Touch Plus haptics
 │   ├── render/                      # Three.js presentation layer
+│   │   ├── lightingRig.ts           # Zero-GC texel-snapped PCFShadowMap rig (1024² high / 512² Quest 3 stereo) + smooth light blending
 │   │   ├── dinoActor.ts             # Atomic glTF loader, clipNonce playback, morphs, upright sockets, lookAt, groom/wall overlays
 │   │   ├── eggNestActor.ts          # Speckled egg crack progression → evolving Cozy Floor Nest (Amber Heart Stones + 5 Stamp Medallions + Keepsakes)
 │   │   ├── toys.ts                  # 9 props + zero-GC Picnic 3-slot treats, Thermal column, 3 Sky Hoops & 3 Soft Bowling Blocks
@@ -130,7 +133,7 @@ ar-dino-pet/
 
 ### Safe `requestArSession()` Configuration
 - Keeps **only `['local-floor']`** in `requiredFeatures` (never crashes if Space Data or hand tracking is denied).
-- Requests `'hand-tracking'`, `'hit-test'`, `'plane-detection'`, `'mesh-detection'`, `'anchors'`, `'dom-overlay'` (when handheld), and platform-tailored optional **`'depth-sensing'`** inside `optionalFeatures`:
+- Requests `'hand-tracking'`, `'hit-test'`, `'plane-detection'`, `'mesh-detection'`, `'anchors'`, `'light-estimation'`, `'dom-overlay'` (when handheld), and platform-tailored optional **`'depth-sensing'`** inside `optionalFeatures`:
   - **Three.js `r187` (`>= 0.186`):** Fixes Three.js r170's `WebXRManager` `cpu-optimized` depth crash (`session.depthUsage === 'gpu-optimized'`).
   - **Android ARCore Handheld:** Requests `cpu-optimized` depth with valid W3C `depthTypeRequest` (`'raw'`/`'smooth'`, never `'raw-depth'`), sampled at 10 Hz via `AndroidDepthSampler` (with Chrome 139+ pause/resume), plus an Android Chrome 147–148 `XRProjectionLayer` guard (`crbug.com/579302690`) scoped strictly to non-Quest Android.
   - **Meta Quest 3:** Requests `gpu-optimized` depth for soft occlusion (`questSoftOcclusion.ts`) alongside `mesh-detection` and `plane-detection`.
@@ -221,7 +224,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 | Dino Triangle Count | **≤ 20,000 tris** | `rex_baby`: `17,368` tris · `ptero_mini`: `18,982` tris · `trike_baby`: `16,738` tris |
 | Skeleton Bones | **≤ 32 bones** | `rex_baby`: `27` bones · `ptero_mini`: `30` bones · `trike_baby`: `29` bones |
 | Runtime `.glb` Size | Compact LAN / Pages load | `rex_baby.glb` `3.1 MB` · `ptero_mini.glb` `4.0 MB` · `trike_baby.glb` `3.8 MB` · props/nest/wearables `135–182 KB` |
-| Shadows | Soft projected blob disc | Dynamic altitude fade (zero real-time shadow maps) |
+| Shadows | Adaptive directional PCF shadows | Single tight texel-snapped `PCFShadowMap` (`1024²` Desktop/Tablet/iOS/Photo Playroom · `512²` Quest 3 stereo) + `ShadowMaterial` floor & elevated furniture catchers + subtle grounded feet Contact AO |
 | GC Pressure | Zero per-frame allocations | Module-level scratch math + pre-allocated instanced particle, bubble, hoop & bowling pools |
 
 ---

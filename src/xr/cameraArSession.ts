@@ -1,5 +1,16 @@
 import * as THREE from 'three';
 import { computeDeviceOrientationQuaternion, computeYawAlignmentOffset } from '../core/cameraArMath.ts';
+import {
+  DEFAULT_AR_FALLBACK_LIGHTING,
+  estimateLightingFromCameraFrame,
+  RoomLightSmoother,
+  type CameraWorldBasis,
+  type EstimatedRoomLighting,
+} from '../core/lightEstimation.ts';
+
+const LIGHT_SAMPLE_W = 48;
+const LIGHT_SAMPLE_H = 36;
+const LIGHT_SAMPLE_INTERVAL_SEC = 0.28;
 
 interface DeviceOrientationEventWithPermission {
   requestPermission?: () => Promise<'granted' | 'denied'>;
@@ -41,6 +52,25 @@ export class CameraArSession {
   // Zero-GC scratch objects for render loop
   private readonly targetQuat = new THREE.Quaternion();
   private readonly fallbackEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly scratchCamRight = new THREE.Vector3();
+  private readonly scratchCamUp = new THREE.Vector3();
+  private readonly scratchCamFwd = new THREE.Vector3();
+  private readonly scratchBasis: CameraWorldBasis = {
+    rightX: 1,
+    rightY: 0,
+    rightZ: 0,
+    upX: 0,
+    upY: 1,
+    upZ: 0,
+    forwardX: 0,
+    forwardY: 0,
+    forwardZ: -1,
+  };
+  private lightSampleCanvas: HTMLCanvasElement | null = null;
+  private lightSampleCtx: CanvasRenderingContext2D | null = null;
+  private lightSampleTimer = 0;
+  private readonly lightSmoother = new RoomLightSmoother(DEFAULT_AR_FALLBACK_LIGHTING);
+  private hasLightEstimate = false;
 
   private readonly onDeviceOrientation = (ev: DeviceOrientationEvent): void => {
     if (ev.alpha === null || ev.beta === null || ev.gamma === null) return;
@@ -146,6 +176,9 @@ export class CameraArSession {
     this.needsYawCalibration = true;
     this.fallbackYaw = 0;
     this.fallbackPitch = -0.34;
+    this.lightSampleTimer = 0;
+    this.hasLightEstimate = false;
+    this.lightSmoother.reset(DEFAULT_AR_FALLBACK_LIGHTING);
 
     if (motionGranted && typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
       window.addEventListener('deviceorientation', this.onDeviceOrientation, true);
@@ -177,6 +210,64 @@ export class CameraArSession {
     }
     this.active = false;
     this.hasGyroSample = false;
+    this.hasLightEstimate = false;
+    this.lightSampleTimer = 0;
+    this.lightSmoother.reset(DEFAULT_AR_FALLBACK_LIGHTING);
+  }
+
+  /**
+   * Throttled (~3.5 Hz), ultra-lightweight (`48×36` px) live rear-camera room lighting sampler.
+   * Extracts real-world light direction, shadow contrast & warmth from the live video stream,
+   * transforms it into world space via `camera.quaternion`, and smoothly damps against hand jitter!
+   */
+  public sampleRoomLighting(camera: THREE.PerspectiveCamera, dt: number): EstimatedRoomLighting | null {
+    if (!this.active || !this.videoEl) return null;
+    if (this.videoEl.readyState < 2 || this.videoEl.videoWidth <= 0 || this.videoEl.videoHeight <= 0) {
+      return this.hasLightEstimate ? this.lightSmoother.getCurrent() : null;
+    }
+
+    this.lightSampleTimer -= dt;
+    if (this.lightSampleTimer > 0 && this.hasLightEstimate) {
+      return this.lightSmoother.getCurrent();
+    }
+    this.lightSampleTimer = LIGHT_SAMPLE_INTERVAL_SEC;
+
+    if (!this.lightSampleCanvas && typeof document !== 'undefined') {
+      this.lightSampleCanvas = document.createElement('canvas');
+      this.lightSampleCanvas.width = LIGHT_SAMPLE_W;
+      this.lightSampleCanvas.height = LIGHT_SAMPLE_H;
+      this.lightSampleCtx = this.lightSampleCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    const ctx = this.lightSampleCtx;
+    if (!ctx) return null;
+
+    try {
+      ctx.drawImage(this.videoEl, 0, 0, LIGHT_SAMPLE_W, LIGHT_SAMPLE_H);
+      const rgba = ctx.getImageData(0, 0, LIGHT_SAMPLE_W, LIGHT_SAMPLE_H).data;
+
+      this.scratchCamRight.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
+      this.scratchCamUp.set(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
+      this.scratchCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+
+      this.scratchBasis.rightX = this.scratchCamRight.x;
+      this.scratchBasis.rightY = this.scratchCamRight.y;
+      this.scratchBasis.rightZ = this.scratchCamRight.z;
+      this.scratchBasis.upX = this.scratchCamUp.x;
+      this.scratchBasis.upY = this.scratchCamUp.y;
+      this.scratchBasis.upZ = this.scratchCamUp.z;
+      this.scratchBasis.forwardX = this.scratchCamFwd.x;
+      this.scratchBasis.forwardY = this.scratchCamFwd.y;
+      this.scratchBasis.forwardZ = this.scratchCamFwd.z;
+
+      const sample = estimateLightingFromCameraFrame(rgba, LIGHT_SAMPLE_W, LIGHT_SAMPLE_H, this.scratchBasis);
+      if (!sample) {
+        return this.hasLightEstimate ? this.lightSmoother.getCurrent() : null;
+      }
+      this.hasLightEstimate = true;
+      return this.lightSmoother.update(sample, Math.max(dt, LIGHT_SAMPLE_INTERVAL_SEC));
+    } catch {
+      return this.hasLightEstimate ? this.lightSmoother.getCurrent() : null;
+    }
   }
 
   /**

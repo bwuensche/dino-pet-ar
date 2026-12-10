@@ -9,6 +9,13 @@
  */
 
 import {
+  analyzePhotoLighting,
+  clampLightDirection,
+  computeAmbientShadowTint,
+  lightDirectionFromPhotoUv,
+  type EstimatedRoomLighting,
+} from './lightEstimation.ts';
+import {
   buildBlockedGridFromMask,
   createDefaultPlaypen,
   rebuildHopSurfaces,
@@ -45,6 +52,25 @@ export interface PhotoRoomLighting {
   exposure: number;
   /** Warmth indicator [-1 cool .. +1 warm]. */
   warmth: number;
+  /** Unit world light direction pointing FROM floor TOWARD dominant room light source (camera looks -Z). */
+  lightDirX: number;
+  lightDirY: number;
+  lightDirZ: number;
+  /** Normalized photo anchor [0..1] of the dominant light source (e.g. window/lamp) for interactive tweaking. */
+  lightSourceU: number;
+  lightSourceV: number;
+  /** Key directional light intensity multiplier (~1.05..1.72). */
+  keyIntensity: number;
+  /** Hemisphere ambient intensity (~1.02..1.40). */
+  hemiIntensity: number;
+  /** AR shadow catcher opacity (0.18..0.46). */
+  shadowStrength: number;
+  /** PCF shadow penumbra blur radius (1.8..4.8). */
+  shadowSoftness: number;
+  /** Ambient-harmonized shadow tint (0xRRGGBB). */
+  shadowTintHex: number;
+  /** Directional focus confidence [0..1]. */
+  directness: number;
 }
 
 export interface PhotoRoomCalibration {
@@ -96,13 +122,49 @@ export interface PhotoRoomBuildResult {
   };
 }
 
-export const DEFAULT_PHOTO_LIGHTING: PhotoRoomLighting = {
-  hemiSkyHex: 0xfffaf0,
-  hemiGroundHex: 0x8d887e,
-  keyHex: 0xfff3de,
-  exposure: 1.08,
-  warmth: 0.15,
-};
+export const DEFAULT_PHOTO_LIGHTING: PhotoRoomLighting = (() => {
+  const dir = lightDirectionFromPhotoUv(0.72, 0.22, 0.56, 0.85);
+  return {
+    hemiSkyHex: 0xfffaf0,
+    hemiGroundHex: 0x8d887e,
+    keyHex: 0xfff3de,
+    exposure: 1.08,
+    warmth: 0.15,
+    lightDirX: dir.x,
+    lightDirY: dir.y,
+    lightDirZ: dir.z,
+    lightSourceU: 0.72,
+    lightSourceV: 0.22,
+    keyIntensity: 1.65,
+    hemiIntensity: 0.94,
+    shadowStrength: 0.44,
+    shadowSoftness: 2.5,
+    shadowTintHex: 0x121722,
+    directness: 0.58,
+  };
+})();
+
+/** Converts a calibrated `PhotoRoomLighting` payload directly into `EstimatedRoomLighting` for `SceneLightingRig`. */
+export function photoLightingToEstimatedRoomLighting(lit: PhotoRoomLighting): EstimatedRoomLighting {
+  const dir = clampLightDirection(lit.lightDirX, lit.lightDirY, lit.lightDirZ);
+  return {
+    source: 'photo_scan',
+    dirX: dir.x,
+    dirY: dir.y,
+    dirZ: dir.z,
+    keyHex: lit.keyHex,
+    keyIntensity: lit.keyIntensity,
+    hemiSkyHex: lit.hemiSkyHex,
+    hemiGroundHex: lit.hemiGroundHex,
+    hemiIntensity: lit.hemiIntensity,
+    exposure: lit.exposure,
+    warmth: lit.warmth,
+    shadowStrength: lit.shadowStrength,
+    shadowSoftness: lit.shadowSoftness,
+    shadowTintHex: lit.shadowTintHex,
+    directness: lit.directness,
+  };
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -110,17 +172,6 @@ function clamp(v: number, lo: number, hi: number): number {
 
 function round3(v: number): number {
   return Math.round(v * 1000) / 1000;
-}
-
-function rgbToHex(r: number, g: number, b: number): number {
-  const rr = clamp(Math.round(r), 0, 255);
-  const gg = clamp(Math.round(g), 0, 255);
-  const bb = clamp(Math.round(b), 0, 255);
-  return (rr << 16) | (gg << 8) | bb;
-}
-
-function blendTint(roomC: number, neutralC: number, alpha: number): number {
-  return roomC * alpha + neutralC * (1 - alpha);
 }
 
 /**
@@ -178,17 +229,78 @@ export function sanitizePhotoCalibration(cal: PhotoRoomCalibration): PhotoRoomCa
     }
   }
 
-  const lit = cal.lighting ?? DEFAULT_PHOTO_LIGHTING;
+  const lit = (cal.lighting ?? DEFAULT_PHOTO_LIGHTING) as Partial<PhotoRoomLighting>;
+  const warmth = round3(clamp(Number.isFinite(lit.warmth) ? lit.warmth! : 0.15, -1, 1));
+  const lightSourceU = round3(
+    clamp(
+      Number.isFinite(lit.lightSourceU) ? lit.lightSourceU! : DEFAULT_PHOTO_LIGHTING.lightSourceU,
+      0.04,
+      0.96,
+    ),
+  );
+  const maxLightV = Math.max(0.24, Math.min(0.54, floorLineY - 0.04));
+  const lightSourceV = round3(
+    clamp(
+      Number.isFinite(lit.lightSourceV) ? lit.lightSourceV! : DEFAULT_PHOTO_LIGHTING.lightSourceV,
+      0.04,
+      maxLightV,
+    ),
+  );
+  const hasExplicitDir =
+    Number.isFinite(lit.lightDirX) && Number.isFinite(lit.lightDirY) && Number.isFinite(lit.lightDirZ);
+  const cleanDir = hasExplicitDir
+    ? clampLightDirection(lit.lightDirX!, lit.lightDirY!, lit.lightDirZ!)
+    : lightDirectionFromPhotoUv(lightSourceU, lightSourceV, floorLineY, 0.85);
+  const directness = round3(
+    clamp(Number.isFinite(lit.directness) ? lit.directness! : DEFAULT_PHOTO_LIGHTING.directness, 0.12, 0.96),
+  );
   const lighting: PhotoRoomLighting = {
     hemiSkyHex: Number.isFinite(lit.hemiSkyHex)
-      ? lit.hemiSkyHex & 0xffffff
+      ? lit.hemiSkyHex! & 0xffffff
       : DEFAULT_PHOTO_LIGHTING.hemiSkyHex,
     hemiGroundHex: Number.isFinite(lit.hemiGroundHex)
-      ? lit.hemiGroundHex & 0xffffff
+      ? lit.hemiGroundHex! & 0xffffff
       : DEFAULT_PHOTO_LIGHTING.hemiGroundHex,
-    keyHex: Number.isFinite(lit.keyHex) ? lit.keyHex & 0xffffff : DEFAULT_PHOTO_LIGHTING.keyHex,
-    exposure: round3(clamp(Number.isFinite(lit.exposure) ? lit.exposure : 1.08, 0.9, 1.22)),
-    warmth: round3(clamp(Number.isFinite(lit.warmth) ? lit.warmth : 0.15, -1, 1)),
+    keyHex: Number.isFinite(lit.keyHex) ? lit.keyHex! & 0xffffff : DEFAULT_PHOTO_LIGHTING.keyHex,
+    exposure: round3(clamp(Number.isFinite(lit.exposure) ? lit.exposure! : 1.08, 0.9, 1.22)),
+    warmth,
+    lightDirX: cleanDir.x,
+    lightDirY: cleanDir.y,
+    lightDirZ: cleanDir.z,
+    lightSourceU,
+    lightSourceV,
+    keyIntensity: round3(
+      clamp(
+        Number.isFinite(lit.keyIntensity) ? lit.keyIntensity! : DEFAULT_PHOTO_LIGHTING.keyIntensity,
+        0.9,
+        2.05,
+      ),
+    ),
+    hemiIntensity: round3(
+      clamp(
+        Number.isFinite(lit.hemiIntensity) ? lit.hemiIntensity! : DEFAULT_PHOTO_LIGHTING.hemiIntensity,
+        0.72,
+        1.5,
+      ),
+    ),
+    shadowStrength: round3(
+      clamp(
+        Number.isFinite(lit.shadowStrength) ? lit.shadowStrength! : DEFAULT_PHOTO_LIGHTING.shadowStrength,
+        0.18,
+        0.58,
+      ),
+    ),
+    shadowSoftness: round3(
+      clamp(
+        Number.isFinite(lit.shadowSoftness) ? lit.shadowSoftness! : DEFAULT_PHOTO_LIGHTING.shadowSoftness,
+        1.6,
+        5.0,
+      ),
+    ),
+    shadowTintHex: Number.isFinite(lit.shadowTintHex)
+      ? lit.shadowTintHex! & 0xffffff
+      : computeAmbientShadowTint(warmth),
+    directness,
   };
 
   return {
@@ -409,17 +521,7 @@ export function analyzeRoomPhoto(
   const gArr = new Float32Array(nPix);
   const bArr = new Float32Array(nPix);
 
-  // 1. Extract normalized RGB + Rec.709 luminance and upper/lower ambient lighting stats
-  let topR = 0;
-  let topG = 0;
-  let topB = 0;
-  let topCount = 0;
-  let botR = 0;
-  let botG = 0;
-  let botB = 0;
-  let botCount = 0;
-  let totalLuma = 0;
-
+  // 1. Extract normalized RGB + Rec.709 luminance for floor segmentation & edge detection
   for (let y = 0; y < h; y++) {
     const rowOff = y * w;
     for (let x = 0; x < w; x++) {
@@ -431,56 +533,9 @@ export function analyzeRoomPhoto(
       rArr[idx] = r;
       gArr[idx] = g;
       bArr[idx] = b;
-      const yVal = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      luma[idx] = yVal;
-      totalLuma += yVal;
-      if (y < h * 0.42) {
-        topR += r;
-        topG += g;
-        topB += b;
-        topCount++;
-      } else if (y > h * 0.65) {
-        botR += r;
-        botG += g;
-        botB += b;
-        botCount++;
-      }
+      luma[idx] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     }
   }
-
-  const avgTopR = topCount > 0 ? topR / topCount : 240;
-  const avgTopG = topCount > 0 ? topG / topCount : 235;
-  const avgTopB = topCount > 0 ? topB / topCount : 225;
-  const avgBotR = botCount > 0 ? botR / botCount : 155;
-  const avgBotG = botCount > 0 ? botG / botCount : 145;
-  const avgBotB = botCount > 0 ? botB / botCount : 132;
-  const meanLuma = totalLuma / Math.max(1, nPix);
-
-  // Subtle lighting harmonization (blend 35% room tint with clean studio neutral so dinos stay vibrant!)
-  const hemiSkyHex = rgbToHex(
-    blendTint(Math.min(255, avgTopR * 1.12), 255, 0.32),
-    blendTint(Math.min(255, avgTopG * 1.12), 250, 0.32),
-    blendTint(Math.min(255, avgTopB * 1.12), 240, 0.32),
-  );
-  const hemiGroundHex = rgbToHex(
-    blendTint(avgBotR, 140, 0.42),
-    blendTint(avgBotG, 138, 0.42),
-    blendTint(avgBotB, 132, 0.42),
-  );
-  const warmth = clamp((avgTopR - avgTopB) / 90, -1, 1);
-  const keyHex = rgbToHex(
-    blendTint(255, 255, 0.3),
-    blendTint(warmth >= 0 ? 242 : 248, 245, 0.5),
-    blendTint(warmth >= 0 ? 222 - warmth * 20 : 252, 232, 0.5),
-  );
-  const exposure = clamp(0.96 + (meanLuma / 255) * 0.24, 0.94, 1.18);
-  const lighting: PhotoRoomLighting = {
-    hemiSkyHex,
-    hemiGroundHex,
-    keyHex,
-    exposure: round3(exposure),
-    warmth: round3(warmth),
-  };
 
   // 2. Sobel gradients & horizontal/diagonal line accumulation
   const gxArr = new Float32Array(nPix);
@@ -860,6 +915,27 @@ export function analyzeRoomPhoto(
       bestNestU = candU;
     }
   }
+
+  // 9. Estimate directional light source, shadow strength/softness & ambient shadow tint from the room photo!
+  const litEst = analyzePhotoLighting(rgba, w, h, floorLineY, horizonY);
+  const lighting: PhotoRoomLighting = {
+    hemiSkyHex: litEst.hemiSkyHex,
+    hemiGroundHex: litEst.hemiGroundHex,
+    keyHex: litEst.keyHex,
+    exposure: litEst.exposure,
+    warmth: litEst.warmth,
+    lightDirX: litEst.dirX,
+    lightDirY: litEst.dirY,
+    lightDirZ: litEst.dirZ,
+    lightSourceU: litEst.lightSourceU,
+    lightSourceV: litEst.lightSourceV,
+    keyIntensity: litEst.keyIntensity,
+    hemiIntensity: litEst.hemiIntensity,
+    shadowStrength: litEst.shadowStrength,
+    shadowSoftness: litEst.shadowSoftness,
+    shadowTintHex: litEst.shadowTintHex,
+    directness: litEst.directness,
+  };
 
   return sanitizePhotoCalibration({
     imageWidth: sourceWidth,

@@ -30,6 +30,12 @@ export class SnowballRenderer {
     for (let i = 0; i < MAX_SNOWBALLS; i++) {
       const mesh = toys.cloneIcon('snowball');
       mesh.name = `winter_snowball_${i}`;
+      mesh.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = false;
+        }
+      });
       mesh.visible = false;
       this.root.add(mesh);
       this.snowballMeshes.push(mesh);
@@ -145,6 +151,12 @@ export class SnowballRenderer {
     }
     this.snowmanHead.add(headBall, eyeL, eyeR, nose);
     this.snowmanGroup.add(this.snowmanHead);
+    this.snowmanGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
 
     // Gentle glowing frosty ring while incomplete (Stage 1–2) inviting kids to toss another snowball!
     const ringGeo = new THREE.RingGeometry(0.14, 0.185, 32);

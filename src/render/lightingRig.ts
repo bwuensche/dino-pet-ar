@@ -1,0 +1,241 @@
+import * as THREE from 'three';
+import {
+  clampLightDirection,
+  DEFAULT_MOCK_ROOM_LIGHTING,
+  lerpHexColor,
+  type EstimatedRoomLighting,
+} from '../core/lightEstimation.ts';
+
+export type ShadowQualityTier = 'high' | 'quest_stereo';
+
+const SHADOW_MAP_SIZE_BY_TIER: Record<ShadowQualityTier, number> = {
+  high: 1024,
+  quest_stereo: 512,
+};
+
+const LIGHT_DISTANCE_M = 5.2;
+
+/**
+ * Zero-GC Adaptive Scene Lighting & Realistic Shadow Rig.
+ *
+ * Drives Three.js r187 soft `PCFShadowMap` directional shadows aligned to the detected
+ * room photo, live Camera AR stream, WebXR `light-estimation` probe, or Desktop Mock Room window:
+ * - Adaptive resolution (`1024×1024` Desktop/Tablet/iOS/Photo Playroom vs `512×512` Quest 3 Stereo)
+ * - Tight dino-focused orthographic frustum with light-space texel snapping (zero edge shimmer!)
+ * - Automatic complementary rim/bounce fill positioning opposite the key light azimuth
+ * - Smooth exponential interpolation across lighting transitions (zero visual popping!)
+ */
+export class SceneLightingRig {
+  public readonly hemiLight: THREE.HemisphereLight;
+  public readonly keyLight: THREE.DirectionalLight;
+  public readonly rimLight: THREE.DirectionalLight;
+
+  private readonly renderer: THREE.WebGLRenderer;
+  private qualityTier: ShadowQualityTier = 'high';
+  private shadowMapSize = SHADOW_MAP_SIZE_BY_TIER.high;
+
+  private current: EstimatedRoomLighting = { ...DEFAULT_MOCK_ROOM_LIGHTING };
+  private target: EstimatedRoomLighting = { ...DEFAULT_MOCK_ROOM_LIGHTING };
+  private smoothedHalfExtent = 1.65;
+  private currentFrustumExtent = 1.65;
+
+  // Scratch math objects reused every frame (zero GC!)
+  private readonly scratchDir = new THREE.Vector3();
+  private readonly scratchTarget = new THREE.Vector3();
+  private readonly scratchUp = new THREE.Vector3(0, 1, 0);
+  private readonly scratchLightRight = new THREE.Vector3();
+  private readonly scratchLightUp = new THREE.Vector3();
+  private readonly scratchShadowStyle = { tintHex: 0x1a1e28, opacity: 0.34 };
+
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+    this.renderer = renderer;
+
+    // Three.js r187: PCFShadowMap IS the soft PCF shadow map (PCFSoftShadowMap was removed in r187!)
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = true;
+
+    this.hemiLight = new THREE.HemisphereLight(
+      this.current.hemiSkyHex,
+      this.current.hemiGroundHex,
+      this.current.hemiIntensity,
+    );
+    this.hemiLight.position.set(0, 3.2, 0);
+    scene.add(this.hemiLight);
+
+    this.keyLight = new THREE.DirectionalLight(this.current.keyHex, this.current.keyIntensity);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
+    this.keyLight.shadow.bias = -0.00035;
+    this.keyLight.shadow.normalBias = 0.014;
+    this.keyLight.shadow.radius = this.current.shadowSoftness;
+
+    const cam = this.keyLight.shadow.camera;
+    cam.near = 0.5;
+    cam.far = 12.5;
+    cam.left = -this.currentFrustumExtent;
+    cam.right = this.currentFrustumExtent;
+    cam.top = this.currentFrustumExtent;
+    cam.bottom = -this.currentFrustumExtent;
+    cam.updateProjectionMatrix();
+
+    scene.add(this.keyLight);
+    scene.add(this.keyLight.target);
+
+    this.rimLight = new THREE.DirectionalLight(0xffe7c4, 0.52);
+    scene.add(this.rimLight);
+
+    this.applyLightsToThree(0, 0, 0, 1.5);
+  }
+
+  /**
+   * Switches shadow map resolution cleanly between Desktop/Tablet/iOS (`1024²`) and
+   * Meta Quest 3 Stereo WebXR (`512²`) to stay locked at 72–90 FPS across every device!
+   */
+  public setQualityTier(tier: ShadowQualityTier): void {
+    if (this.qualityTier === tier) return;
+    this.qualityTier = tier;
+    this.shadowMapSize = SHADOW_MAP_SIZE_BY_TIER[tier];
+    this.keyLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
+    if (this.keyLight.shadow.map) {
+      this.keyLight.shadow.map.dispose();
+      this.keyLight.shadow.map = null;
+    }
+  }
+
+  public getQualityTier(): ShadowQualityTier {
+    return this.qualityTier;
+  }
+
+  public getCurrentLighting(): Readonly<EstimatedRoomLighting> {
+    return this.current;
+  }
+
+  public getShadowCatcherStyle(): { tintHex: number; opacity: number } {
+    this.scratchShadowStyle.tintHex = this.current.shadowTintHex;
+    this.scratchShadowStyle.opacity = this.current.shadowStrength;
+    return this.scratchShadowStyle;
+  }
+
+  /**
+   * Sets the target room lighting estimate. Pass `immediate = true` on mode switches (e.g. entering
+   * a Photo Playroom or Desktop Mock Room) for instant visual snap, or `false` for silky smooth live blending.
+   */
+  public setTargetLighting(estimate: EstimatedRoomLighting, immediate = false): void {
+    this.target = { ...estimate };
+    if (immediate) {
+      this.current = { ...estimate };
+      this.applyImmediateColors();
+    }
+  }
+
+  /**
+   * Per-frame zero-GC lighting blend and texel-snapped shadow frustum update around active dinos/nest.
+   */
+  public update(
+    dt: number,
+    focusCenterX: number,
+    focusFloorY: number,
+    focusCenterZ: number,
+    focusRadiusM: number,
+  ): void {
+    const safeDt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0.016;
+    const blend = 1 - Math.exp(-safeDt * 4.5);
+
+    const nextDir = clampLightDirection(
+      this.current.dirX + (this.target.dirX - this.current.dirX) * blend,
+      this.current.dirY + (this.target.dirY - this.current.dirY) * blend,
+      this.current.dirZ + (this.target.dirZ - this.current.dirZ) * blend,
+    );
+    this.current.source = this.target.source;
+    this.current.dirX = nextDir.x;
+    this.current.dirY = nextDir.y;
+    this.current.dirZ = nextDir.z;
+    this.current.keyHex = lerpHexColor(this.current.keyHex, this.target.keyHex, blend);
+    this.current.keyIntensity += (this.target.keyIntensity - this.current.keyIntensity) * blend;
+    this.current.hemiSkyHex = lerpHexColor(this.current.hemiSkyHex, this.target.hemiSkyHex, blend);
+    this.current.hemiGroundHex = lerpHexColor(this.current.hemiGroundHex, this.target.hemiGroundHex, blend);
+    this.current.hemiIntensity += (this.target.hemiIntensity - this.current.hemiIntensity) * blend;
+    this.current.exposure += (this.target.exposure - this.current.exposure) * blend;
+    this.current.warmth += (this.target.warmth - this.current.warmth) * blend;
+    this.current.shadowStrength += (this.target.shadowStrength - this.current.shadowStrength) * blend;
+    this.current.shadowSoftness += (this.target.shadowSoftness - this.current.shadowSoftness) * blend;
+    this.current.shadowTintHex = lerpHexColor(this.current.shadowTintHex, this.target.shadowTintHex, blend);
+    this.current.directness += (this.target.directness - this.current.directness) * blend;
+
+    const desiredExtent = Math.max(1.45, Math.min(2.75, focusRadiusM + 1.05));
+    this.smoothedHalfExtent += (desiredExtent - this.smoothedHalfExtent) * (1 - Math.exp(-safeDt * 3.0));
+
+    this.applyImmediateColors();
+    this.applyLightsToThree(
+      Number.isFinite(focusCenterX) ? focusCenterX : 0,
+      Number.isFinite(focusFloorY) ? focusFloorY : 0,
+      Number.isFinite(focusCenterZ) ? focusCenterZ : 0,
+      this.smoothedHalfExtent,
+    );
+  }
+
+  private applyImmediateColors(): void {
+    this.hemiLight.color.setHex(this.current.hemiSkyHex);
+    this.hemiLight.groundColor.setHex(this.current.hemiGroundHex);
+    this.hemiLight.intensity = this.current.hemiIntensity;
+
+    this.keyLight.color.setHex(this.current.keyHex);
+    this.keyLight.intensity = this.current.keyIntensity;
+    this.keyLight.shadow.radius = this.current.shadowSoftness;
+
+    // Complementary rim fill keeps shadowed side of Pixar dinos warm & readable without washing out floor shadows
+    this.rimLight.color.setHex(this.current.warmth >= 0 ? 0xddeeff : 0xffe8c8);
+    this.rimLight.intensity = 0.28 + (1 - this.current.directness) * 0.18;
+
+    this.renderer.toneMappingExposure = this.current.exposure;
+  }
+
+  private applyLightsToThree(cx: number, floorY: number, cz: number, halfExtent: number): void {
+    // Only update ortho projection matrix when extent changed meaningfully (quantized to 4 cm steps)
+    const quantExtent = Math.round(halfExtent * 25) / 25;
+    if (Math.abs(quantExtent - this.currentFrustumExtent) >= 0.035) {
+      this.currentFrustumExtent = quantExtent;
+      const cam = this.keyLight.shadow.camera;
+      cam.left = -quantExtent;
+      cam.right = quantExtent;
+      cam.top = quantExtent;
+      cam.bottom = -quantExtent;
+      cam.updateProjectionMatrix();
+    }
+
+    this.scratchDir.set(this.current.dirX, this.current.dirY, this.current.dirZ).normalize();
+    this.scratchTarget.set(cx, floorY + 0.22, cz);
+
+    // Texel-snap shadow camera target in light-view space so moving dinos NEVER cause shimmering shadow edges!
+    this.scratchLightRight.crossVectors(this.scratchUp, this.scratchDir);
+    if (this.scratchLightRight.lengthSq() < 1e-4) {
+      this.scratchLightRight.set(1, 0, 0);
+    } else {
+      this.scratchLightRight.normalize();
+    }
+    this.scratchLightUp.crossVectors(this.scratchDir, this.scratchLightRight).normalize();
+
+    const texelWorldSize = (this.currentFrustumExtent * 2) / this.shadowMapSize;
+    const uProj = this.scratchTarget.dot(this.scratchLightRight);
+    const vProj = this.scratchTarget.dot(this.scratchLightUp);
+    const wProj = this.scratchTarget.dot(this.scratchDir);
+
+    const uSnapped = Math.round(uProj / texelWorldSize) * texelWorldSize;
+    const vSnapped = Math.round(vProj / texelWorldSize) * texelWorldSize;
+
+    this.scratchTarget
+      .copy(this.scratchLightRight)
+      .multiplyScalar(uSnapped)
+      .addScaledVector(this.scratchLightUp, vSnapped)
+      .addScaledVector(this.scratchDir, wProj);
+
+    this.keyLight.target.position.copy(this.scratchTarget);
+    this.keyLight.target.updateMatrixWorld();
+
+    this.keyLight.position.copy(this.scratchTarget).addScaledVector(this.scratchDir, LIGHT_DISTANCE_M);
+
+    // Position gentle bounce rim light opposite the key light azimuth
+    this.rimLight.position.set(cx - this.scratchDir.x * 2.6, floorY + 1.9, cz - this.scratchDir.z * 2.6);
+  }
+}

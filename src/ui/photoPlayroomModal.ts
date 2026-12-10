@@ -1,3 +1,4 @@
+import { computeShadowProjectionVector, lightDirectionFromPhotoUv } from '../core/lightEstimation.ts';
 import {
   buildPlayAreaFromPhotoRoom,
   sanitizePhotoCalibration,
@@ -42,6 +43,7 @@ export interface PhotoPlayroomModalCallbacks {
 type DragTarget =
   | { kind: 'floor_line' }
   | { kind: 'nest' }
+  | { kind: 'light_source' }
   | { kind: 'zone_move'; zoneId: string; offsetU: number; offsetV: number }
   | { kind: 'zone_resize'; zoneId: string };
 
@@ -236,7 +238,7 @@ export class PhotoPlayroomModal {
           </div>
 
           <div class="photo-editor-footer">
-            <span class="photo-tip-inline">💾 <strong>Saved locally</strong> for future sessions • Drag <strong>🥚 Nest</strong>, <strong>Floor Line</strong>, or boxes to tweak!</span>
+            <span class="photo-tip-inline">💾 <strong>Saved locally</strong> for future sessions • Drag <strong>☀️ Light</strong>, <strong>🥚 Nest</strong>, <strong>Floor Line</strong>, or boxes to tweak!</span>
             <button type="button" class="btn btn-hero photo-start-btn" id="btn-photo-start">
               <span class="btn-hero-main">🦖 Play in This Room!</span>
               <span class="btn-hero-sub">Lay tablet flat &amp; play hands-free</span>
@@ -772,6 +774,80 @@ export class PhotoPlayroomModal {
     }
 
     const nestPx = this.uvToCanvas(cal.nestU, cal.nestV);
+    const lightPx = this.uvToCanvas(cal.lighting.lightSourceU, cal.lighting.lightSourceV);
+
+    // Live 3D perspective shadow cast preview under the Nest matching the detected/dragged room light!
+    const shadowProj = computeShadowProjectionVector(
+      cal.lighting.lightDirX,
+      cal.lighting.lightDirY,
+      cal.lighting.lightDirZ,
+    );
+    const tipWorldX = built.nestPos.x + shadowProj.castX * 0.44;
+    const tipWorldZ = built.nestPos.z + shadowProj.castZ * 0.44;
+    const tipUv = worldToPhotoUv(cal, tipWorldX, 0, tipWorldZ);
+    if (tipUv.inFront) {
+      const tipPx = this.uvToCanvas(tipUv.u, tipUv.v);
+      const sdx = tipPx.x - nestPx.x;
+      const sdy = tipPx.y - nestPx.y;
+      const sLen = Math.hypot(sdx, sdy);
+      if (sLen > 4) {
+        const sAng = Math.atan2(sdy, sdx);
+        ctx.save();
+        ctx.translate(nestPx.x + sdx * 0.48, nestPx.y + sdy * 0.48);
+        ctx.rotate(sAng);
+        const sGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, Math.min(72, sLen * 0.62));
+        sGrad.addColorStop(0, `rgba(12, 18, 28, ${(cal.lighting.shadowStrength * 1.15).toFixed(2)})`);
+        sGrad.addColorStop(1, 'rgba(12, 18, 28, 0)');
+        ctx.fillStyle = sGrad;
+        ctx.beginPath();
+        ctx.ellipse(
+          0,
+          0,
+          Math.min(68, Math.max(20, sLen * 0.62)),
+          Math.min(24, Math.max(10, sLen * 0.26)),
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Subtle sun-ray guide connecting ☀️ Light handle -> 🥚 Nest
+    ctx.save();
+    ctx.setLineDash([4, 5]);
+    ctx.strokeStyle = 'rgba(255, 224, 102, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(lightPx.x, lightPx.y);
+    ctx.lineTo(nestPx.x, nestPx.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Draggable ☀️ Light handle so users can see & optionally refine shadow direction!
+    const sunGrad = ctx.createRadialGradient(lightPx.x, lightPx.y, 4, lightPx.x, lightPx.y, 24);
+    sunGrad.addColorStop(0, 'rgba(255, 232, 118, 0.72)');
+    sunGrad.addColorStop(1, 'rgba(255, 232, 118, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(lightPx.x, lightPx.y, 24, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(28, 24, 14, 0.88)';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(lightPx.x - 32, lightPx.y - 12, 64, 24, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('☀️ Light', lightPx.x, lightPx.y + 0.5);
+
     ctx.fillStyle = 'rgba(255, 227, 125, 0.28)';
     ctx.strokeStyle = '#ffe37d';
     ctx.lineWidth = 2.5;
@@ -1086,6 +1162,19 @@ export class PhotoPlayroomModal {
       const py = ev.clientY - rect.top;
       const { u, v } = this.canvasToUv(px, py);
 
+      const lightPx = this.uvToCanvas(
+        this.calibration.lighting.lightSourceU,
+        this.calibration.lighting.lightSourceV,
+      );
+      if (Math.hypot(px - lightPx.x, py - lightPx.y) <= 34) {
+        this.dragTarget = { kind: 'light_source' };
+        this.selectedZoneId = null;
+        this.syncSlidersFromCal();
+        this.redraw();
+        this.canvas.setPointerCapture(ev.pointerId);
+        return;
+      }
+
       const nestPx = this.uvToCanvas(this.calibration.nestU, this.calibration.nestV);
       if (Math.hypot(px - nestPx.x, py - nestPx.y) <= 30) {
         this.dragTarget = { kind: 'nest' };
@@ -1150,6 +1239,23 @@ export class PhotoPlayroomModal {
           horizonY: Math.min(this.calibration.horizonY, nextF - 0.08),
         });
         this.syncSlidersFromCal();
+        this.redraw();
+      } else if (this.dragTarget.kind === 'light_source') {
+        const nu = Math.max(0.05, Math.min(0.95, u));
+        const maxV = Math.max(0.22, Math.min(0.52, this.calibration.floorLineY - 0.05));
+        const nv = Math.max(0.05, Math.min(maxV, v));
+        const nextDir = lightDirectionFromPhotoUv(nu, nv, this.calibration.floorLineY, 0.9);
+        this.calibration = sanitizePhotoCalibration({
+          ...this.calibration,
+          lighting: {
+            ...this.calibration.lighting,
+            lightSourceU: nu,
+            lightSourceV: nv,
+            lightDirX: nextDir.x,
+            lightDirY: nextDir.y,
+            lightDirZ: nextDir.z,
+          },
+        });
         this.redraw();
       } else if (this.dragTarget.kind === 'nest') {
         this.calibration = sanitizePhotoCalibration({

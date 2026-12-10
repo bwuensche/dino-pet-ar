@@ -448,21 +448,35 @@ export class EggNestActor {
     const children = [...gltf.scene.children];
     for (const child of children) {
       if (child.name === 'nest_moss_ring') {
+        child.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
         this.root.add(child);
       } else if (child.name === 'egg_top') {
         this.eggTop = child;
         this.eggGroup.add(child);
         child.traverse((obj) => {
-          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-            this.shellMaterials.push(obj.material);
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material instanceof THREE.MeshStandardMaterial) {
+              this.shellMaterials.push(obj.material);
+            }
           }
         });
       } else if (child.name === 'egg_bottom') {
         this.eggBottom = child;
         this.eggGroup.add(child);
         child.traverse((obj) => {
-          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-            this.shellMaterials.push(obj.material);
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material instanceof THREE.MeshStandardMaterial) {
+              this.shellMaterials.push(obj.material);
+            }
           }
         });
       } else if (child.name === 'egg_cracks') {
@@ -476,6 +490,12 @@ export class EggNestActor {
         });
         child.visible = false;
       } else {
+        child.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
         this.root.add(child);
       }
     }

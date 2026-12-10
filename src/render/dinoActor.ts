@@ -165,23 +165,30 @@ export class DinoActor {
     canvas.height = 128;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
-      grad.addColorStop(0.0, 'rgba(12, 24, 26, 0.42)');
-      grad.addColorStop(0.55, 'rgba(12, 24, 26, 0.18)');
-      grad.addColorStop(1.0, 'rgba(12, 24, 26, 0.0)');
+      // Subtle feet-grounding contact AO complementing the real directional PCF cast shadow
+      const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 58);
+      grad.addColorStop(0.0, 'rgba(14, 22, 26, 0.28)');
+      grad.addColorStop(0.55, 'rgba(14, 22, 26, 0.12)');
+      grad.addColorStop(1.0, 'rgba(14, 22, 26, 0.0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 128, 128);
     }
     const tex = new THREE.CanvasTexture(canvas);
-    const geo = new THREE.PlaneGeometry(0.42, 0.48);
+    const geo = new THREE.PlaneGeometry(0.36, 0.42);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(0, 0.003, -0.02);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = 1;
     mesh.name = 'dino_contact_shadow';
     return mesh;
   }
@@ -211,6 +218,11 @@ export class DinoActor {
       if (obj.name === 'socket_neck') this.sockets.neck = obj;
       if (obj instanceof THREE.Mesh) {
         obj.frustumCulled = false;
+        obj.castShadow = true;
+        const lowerName = obj.name.toLowerCase();
+        // Self-shadow body/limbs/wings/frills while keeping glossy eyeballs bright and acne-free
+        obj.receiveShadow =
+          !lowerName.includes('eye') && !lowerName.includes('cornea') && !lowerName.includes('pupil');
       }
     });
 
@@ -425,6 +437,10 @@ export class DinoActor {
       const mounted = proto.clone(true);
       mounted.traverse((child) => {
         child.userData.isWearableInstance = true;
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = true;
+          child.receiveShadow = false;
+        }
       });
       mounted.visible = false;
       const parent = meta.slot === 'hat' ? hatAnchor : meta.slot === 'face' ? faceSlotGroup : neckAnchor;
@@ -465,6 +481,7 @@ export class DinoActor {
       puff.name = 'rex_snout_snow_puff';
       puff.position.set(0, 0.045, 0.032);
       puff.scale.set(1.15, 0.85, 1.05);
+      puff.castShadow = true;
       puff.visible = false;
       anchor.add(puff);
       this.snoutSnowMesh = puff;
@@ -484,6 +501,7 @@ export class DinoActor {
       const kebab = new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 1), snowMat);
       kebab.name = 'trike_horn_snowball_kebab';
       kebab.position.set(0, 0.025, 0.135);
+      kebab.castShadow = true;
       kebab.visible = false;
       anchor.add(kebab);
       this.hornSnowMesh = kebab;
@@ -505,6 +523,7 @@ export class DinoActor {
       snowRing.name = 'brachio_neck_snow_ring';
       snowRing.rotation.x = Math.PI * 0.5;
       snowRing.position.set(0, 0.095, 0.012);
+      snowRing.castShadow = true;
       snowRing.visible = false;
       anchor.add(snowRing);
       this.neckSnowMesh = snowRing;
@@ -522,6 +541,7 @@ export class DinoActor {
         ringMesh.name = `brachio_stacked_flower_ring_${i}`;
         ringMesh.rotation.x = Math.PI * 0.5 + (i - 1) * 0.08;
         ringMesh.position.set(0, 0.055 + i * 0.032, 0.01);
+        ringMesh.castShadow = true;
         ringMesh.visible = false;
         anchor.add(ringMesh);
         this.brachioStackedRings.push(ringMesh);
@@ -953,30 +973,25 @@ export class DinoActor {
       }
     }
 
-    const airborne =
-      snapshot.isFlying ||
-      snapshot.state === 'HAPPY_HOP' ||
-      snapshot.state === 'EGG_HATCHING' ||
-      snapshot.state === 'FIREFLY_POUNCE' ||
-      snapshot.state === 'HOP_UP' ||
-      snapshot.state === 'HOP_DOWN';
-    // Hide the floor contact disc while hand-perched or vertically clinging to a wall; soften & project below while soaring!
-    this.shadowMesh.visible = !snapshot.isHandPerched && !snapshot.isWallClinging;
-    if (this.shadowMesh.visible) {
-      const airFactor = Math.max(0.22, 1.0 - snapshot.airborneHeight * 0.55);
-      const shadowScale = snapshot.isFlying
-        ? 1.1 + snapshot.airborneHeight * 0.25
-        : airborne
-          ? Math.min(0.86, airFactor)
-          : snapshot.state === 'SLEEPING'
-            ? 1.15
-            : 1.0;
-      this.shadowMesh.scale.setScalar(shadowScale);
-      this.shadowMesh.position.y = snapshot.isFlying
-        ? -snapshot.airborneHeight / Math.max(0.2, snapshot.scale) + 0.004
-        : 0.003;
+    // Grounded Contact AO disc complements the real directional shadow right under the toes,
+    // and fades smoothly away when flying or leaping so only the authentic directional silhouette casts below!
+    const contactFade = Math.max(0, 1 - Math.max(0, snapshot.airborneHeight) / 0.26);
+    const showContactAo = !snapshot.isHandPerched && !snapshot.isWallClinging && contactFade > 0.02;
+    this.shadowMesh.visible = showContactAo;
+    if (showContactAo) {
+      const baseScaleAo =
+        this.currentSpeciesId === 'brachio_baby'
+          ? 1.12
+          : this.currentSpeciesId === 'trike_baby'
+            ? 1.06
+            : this.currentSpeciesId === 'ptero_mini'
+              ? 0.85
+              : 1.0;
+      const sleepStretch = snapshot.state === 'SLEEPING' ? 1.15 : 1.0;
+      this.shadowMesh.scale.setScalar(baseScaleAo * sleepStretch * (0.85 + 0.15 * contactFade));
+      this.shadowMesh.position.y = 0.003;
       const shadowMat = this.shadowMesh.material as THREE.MeshBasicMaterial;
-      shadowMat.opacity = airborne ? Math.max(0.16, airFactor * 0.85) : 1.0;
+      shadowMat.opacity = contactFade;
     }
 
     this.playClip(snapshot.clip, snapshot.clip === 'hatch_pop' ? 0.0 : 0.16, snapshot.clipNonce);

@@ -111,6 +111,7 @@ const HOPPABLE_LABELS = new Set(['couch', 'sofa', 'table', 'bed', 'desk', 'chair
 export class RoomWorld {
   public readonly mockRoomGroup = new THREE.Group();
   public readonly occlusionGroup = new THREE.Group();
+  public readonly shadowCatcherGroup = new THREE.Group();
   public readonly debugOverlayGroup = new THREE.Group();
   public readonly savedPreviewGroup = new THREE.Group();
   public readonly reticle: THREE.Mesh;
@@ -124,6 +125,9 @@ export class RoomWorld {
   private readonly handheldFurnitureRayMeshes: THREE.Mesh[] = [];
   private readonly handheldFurnitureGroup = new THREE.Group();
   private readonly tabletopOcclusionGroup = new THREE.Group();
+  private readonly surfaceShadowGroup = new THREE.Group();
+  private readonly floorShadowCatcher: THREE.Mesh;
+  private readonly shadowCatcherMaterial: THREE.ShadowMaterial;
   private readonly handheldHitMat = new THREE.MeshBasicMaterial({ visible: false });
   private readonly xrMeshEntries = new Map<XRDetectedMesh, OcclusionMeshEntry>();
   private readonly xrPlaneEntries = new Map<XRDetectedPlane, PlaneEntry>();
@@ -188,6 +192,8 @@ export class RoomWorld {
   constructor(scene: THREE.Scene) {
     this.mockRoomGroup.name = 'desktop_mock_room';
     this.occlusionGroup.name = 'ar_occlusion_meshes';
+    this.shadowCatcherGroup.name = 'ar_shadow_catchers';
+    this.shadowCatcherGroup.visible = false;
     this.debugOverlayGroup.name = 'room_debug_overlay';
     this.debugOverlayGroup.visible = false;
 
@@ -198,6 +204,28 @@ export class RoomWorld {
       colorWrite: false,
       depthWrite: true,
     });
+    // Transparent directional shadow catcher rendered at renderOrder=0 (clipped cleanly by renderOrder=-1 furniture occlusion!)
+    this.shadowCatcherMaterial = new THREE.ShadowMaterial({
+      color: 0x181c24,
+      opacity: 0.34,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const shadowFloorGeo = new THREE.PlaneGeometry(12, 12);
+    shadowFloorGeo.rotateX(-Math.PI / 2);
+    this.floorShadowCatcher = new THREE.Mesh(shadowFloorGeo, this.shadowCatcherMaterial);
+    this.floorShadowCatcher.name = 'ar_floor_shadow_catcher';
+    this.floorShadowCatcher.receiveShadow = true;
+    this.floorShadowCatcher.castShadow = false;
+    this.floorShadowCatcher.renderOrder = 0;
+    this.floorShadowCatcher.position.set(0, 0.001, 0);
+    this.surfaceShadowGroup.name = 'ar_surface_shadow_catchers';
+    this.shadowCatcherGroup.add(this.floorShadowCatcher);
+    this.shadowCatcherGroup.add(this.surfaceShadowGroup);
+
     this.wireframeMaterial = new THREE.MeshBasicMaterial({
       color: 0x3ac2b5,
       wireframe: true,
@@ -234,6 +262,7 @@ export class RoomWorld {
     scene.add(this.mockRoomGroup);
     scene.add(this.occlusionGroup);
     scene.add(this.tabletopOcclusionGroup);
+    scene.add(this.shadowCatcherGroup);
     scene.add(this.handheldFurnitureGroup);
     scene.add(this.debugOverlayGroup);
     scene.add(this.savedPreviewGroup);
@@ -244,35 +273,41 @@ export class RoomWorld {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0;
+    floor.receiveShadow = true;
     this.mockRoomGroup.add(floor);
 
     const rugMat = new THREE.MeshStandardMaterial({ color: 0xf0eadc, roughness: 0.95 });
     const rug = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.38, 0.006, 48), rugMat);
     rug.position.set(0, 0.003, 0.05);
+    rug.receiveShadow = true;
     this.mockRoomGroup.add(rug);
 
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xebe6dd, roughness: 0.92 });
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.4, 0.08), wallMat);
     backWall.position.set(0, 1.2, -2.2);
     backWall.name = 'wall_cling_back';
+    backWall.receiveShadow = true;
     this.mockRoomGroup.add(backWall);
     this.desktopWallMeshes.push(backWall);
 
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), wallMat);
     leftWall.position.set(-2.2, 1.2, 0);
     leftWall.name = 'wall_cling_left';
+    leftWall.receiveShadow = true;
     this.mockRoomGroup.add(leftWall);
     this.desktopWallMeshes.push(leftWall);
 
     const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.4), wallMat);
     rightWall.position.set(2.2, 1.2, 0);
     rightWall.name = 'wall_cling_right';
+    rightWall.receiveShadow = true;
     this.mockRoomGroup.add(rightWall);
     this.desktopWallMeshes.push(rightWall);
 
     const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f0, roughness: 0.7 });
     const backTrim = new THREE.Mesh(new THREE.BoxGeometry(4.36, 0.1, 0.02), trimMat);
     backTrim.position.set(0, 0.05, -2.15);
+    backTrim.receiveShadow = true;
     this.mockRoomGroup.add(backTrim);
 
     // Framed sunlit living-room window on left wall (vertical Wing-Claw Wall Cling showcase!)
@@ -304,6 +339,8 @@ export class RoomWorld {
     const wallShelf = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.045, 0.26), shelfWoodMat);
     wallShelf.position.set(0, 1.478, -2.03);
     wallShelf.name = 'high_roost_mock_wall_shelf';
+    wallShelf.castShadow = true;
+    wallShelf.receiveShadow = true;
     this.mockRoomGroup.add(wallShelf);
     this.desktopRoostMeshes.push(wallShelf);
 
@@ -311,6 +348,7 @@ export class RoomWorld {
     for (const bx of [-0.46, 0.46]) {
       const br = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.2), bracketMat);
       br.position.set(bx, 1.39, -2.06);
+      br.castShadow = true;
       this.mockRoomGroup.add(br);
     }
 
@@ -321,26 +359,36 @@ export class RoomWorld {
 
     const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.24, 0.8), sofaMat);
     sofaBase.position.set(0, 0.16, -1.65);
+    sofaBase.castShadow = true;
+    sofaBase.receiveShadow = true;
     sofaGroup.add(sofaBase);
 
     const sofaSeat = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.16, 0.74), cushionMat);
     sofaSeat.position.set(0, 0.35, -1.62);
     sofaSeat.name = 'hop_surface_mock_sofa';
+    sofaSeat.castShadow = true;
+    sofaSeat.receiveShadow = true;
     sofaGroup.add(sofaSeat);
     this.desktopHopMeshes.push(sofaSeat);
 
     const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 0.2), sofaMat);
     sofaBack.position.set(0, 0.56, -1.96);
     sofaBack.name = 'high_roost_mock_sofa_back';
+    sofaBack.castShadow = true;
+    sofaBack.receiveShadow = true;
     sofaGroup.add(sofaBack);
     this.desktopRoostMeshes.push(sofaBack);
 
     const armL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.36, 0.8), sofaMat);
     armL.position.set(-0.92, 0.36, -1.65);
+    armL.castShadow = true;
+    armL.receiveShadow = true;
     sofaGroup.add(armL);
 
     const armR = armL.clone();
     armR.position.x = 0.92;
+    armR.castShadow = true;
+    armR.receiveShadow = true;
     sofaGroup.add(armR);
 
     this.mockRoomGroup.add(sofaGroup);
@@ -350,6 +398,8 @@ export class RoomWorld {
     const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.66), woodMat);
     tableTop.position.set(1.44, 0.46, -0.45);
     tableTop.name = 'hop_surface_mock_table';
+    tableTop.castShadow = true;
+    tableTop.receiveShadow = true;
     this.mockRoomGroup.add(tableTop);
     this.desktopHopMeshes.push(tableTop);
 
@@ -361,10 +411,28 @@ export class RoomWorld {
     ]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.46, 10), woodMat);
       leg.position.set(lx, 0.23, lz);
+      leg.castShadow = true;
       this.mockRoomGroup.add(leg);
     }
 
     this.configureDesktopPlayArea();
+  }
+
+  public setShadowCatcherEnabled(enabled: boolean): void {
+    this.shadowCatcherGroup.visible = enabled;
+  }
+
+  public setShadowCatcherStyle(tintHex: number, opacity: number): void {
+    this.shadowCatcherMaterial.color.setHex(tintHex);
+    this.shadowCatcherMaterial.opacity = Math.max(0.08, Math.min(0.6, opacity));
+  }
+
+  public syncShadowCatcherCenter(x: number, floorY: number, z: number): void {
+    this.floorShadowCatcher.position.set(
+      Number.isFinite(x) ? x : 0,
+      (Number.isFinite(floorY) ? floorY : this.playArea.floorY) + 0.001,
+      Number.isFinite(z) ? z : 0,
+    );
   }
 
   public configureDesktopPlayArea(): void {
@@ -372,6 +440,7 @@ export class RoomWorld {
     this.mockRoomGroup.visible = true;
     this.occlusionGroup.visible = false;
     this.tabletopOcclusionGroup.visible = false;
+    this.shadowCatcherGroup.visible = false;
     this.reticle.visible = false;
     this.playArea = createDefaultPlaypen(0, 0, 0, 1.95);
     this.playArea.obstacles = [
@@ -441,6 +510,8 @@ export class RoomWorld {
     this.mockRoomGroup.visible = false;
     this.occlusionGroup.visible = true;
     this.tabletopOcclusionGroup.visible = true;
+    this.shadowCatcherGroup.visible = true;
+    this.syncShadowCatcherCenter(nestCenterX, floorY, nestCenterZ);
     this.nestAnchorX = nestCenterX;
     this.nestAnchorZ = nestCenterZ;
     this.clearHandheldSpatialCache();
@@ -469,6 +540,8 @@ export class RoomWorld {
     this.mockRoomGroup.visible = false;
     this.occlusionGroup.visible = false;
     this.tabletopOcclusionGroup.visible = true;
+    this.shadowCatcherGroup.visible = true;
+    this.syncShadowCatcherCenter(built.nestPos.x, built.playArea.floorY, built.nestPos.z);
     this.reticle.visible = false;
     this.clearHandheldSpatialCache();
     this.clearSavedRoomPreview();
@@ -607,6 +680,51 @@ export class RoomWorld {
         this.tabletopOcclusionGroup.add(prism);
       }
     }
+    this.rebuildSurfaceShadowCatchers();
+  }
+
+  /**
+   * Builds transparent `ShadowMaterial` shadow catchers on top of every scanned/photo `HopSurface`
+   * (couches, coffee tables) and `HighRoostSpot` (wall shelves) so dinos perched or flying above
+   * furniture cast true directional shadows right onto real couches, tables, and shelves!
+   */
+  private rebuildSurfaceShadowCatchers(): void {
+    while (this.surfaceShadowGroup.children.length > 0) {
+      const child = this.surfaceShadowGroup.children.pop()!;
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+      }
+    }
+    if (this.tier === 'desktop_mock_room') return;
+
+    for (const surf of this.playArea.hopSurfaces) {
+      const w = Math.max(0.2, surf.obb ? surf.obb.hx * 2 : surf.maxX - surf.minX);
+      const d = Math.max(0.2, surf.obb ? surf.obb.hz * 2 : surf.maxZ - surf.minZ);
+      const cx = surf.obb ? surf.obb.cx : (surf.minX + surf.maxX) * 0.5;
+      const cz = surf.obb ? surf.obb.cz : (surf.minZ + surf.maxZ) * 0.5;
+      const geo = new THREE.PlaneGeometry(w, d);
+      geo.rotateX(-Math.PI / 2);
+      const plane = new THREE.Mesh(geo, this.shadowCatcherMaterial);
+      plane.receiveShadow = true;
+      plane.castShadow = false;
+      plane.renderOrder = 0;
+      plane.position.set(cx, surf.surfaceY + 0.002, cz);
+      if (surf.obb) plane.rotation.y = -surf.obb.yaw;
+      this.surfaceShadowGroup.add(plane);
+    }
+
+    for (const roost of this.playArea.highRoosts) {
+      const w = Math.max(0.24, roost.maxX - roost.minX);
+      const d = Math.max(0.18, roost.maxZ - roost.minZ);
+      const geo = new THREE.PlaneGeometry(w, d);
+      geo.rotateX(-Math.PI / 2);
+      const plane = new THREE.Mesh(geo, this.shadowCatcherMaterial);
+      plane.receiveShadow = true;
+      plane.castShadow = false;
+      plane.renderOrder = 0;
+      plane.position.set(roost.x, roost.y + 0.002, roost.z);
+      this.surfaceShadowGroup.add(plane);
+    }
   }
 
   /** Feature-detected Chrome 139+ pause/resume depth-sensing helpers for battery savings after scan converges. */
@@ -651,6 +769,8 @@ export class RoomWorld {
     this.mockRoomGroup.visible = false;
     this.occlusionGroup.visible = true;
     this.tabletopOcclusionGroup.visible = true;
+    this.shadowCatcherGroup.visible = true;
+    this.syncShadowCatcherCenter(nestCenterX, floorY, nestCenterZ);
     this.nestAnchorX = nestCenterX;
     this.nestAnchorZ = nestCenterZ;
 
@@ -768,6 +888,8 @@ export class RoomWorld {
     this.mockRoomGroup.visible = false;
     this.occlusionGroup.visible = true;
     this.tabletopOcclusionGroup.visible = true;
+    this.shadowCatcherGroup.visible = true;
+    this.syncShadowCatcherCenter(nestX, floorY, nestZ);
     this.nestAnchorX = nestX;
     this.nestAnchorZ = nestZ;
     this.clearHandheldSpatialCache();

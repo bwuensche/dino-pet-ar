@@ -384,10 +384,11 @@ export function generateSampleRoomPhoto(): ScannedPhotoRoomAsset {
   const vpX = w * 0.5;
   const vpY = h * 0.36;
 
-  // 1. Back wall (warm sunlit cream plaster)
-  const wallGrad = ctx.createLinearGradient(0, 0, 0, floorY);
-  wallGrad.addColorStop(0, '#eee7db');
-  wallGrad.addColorStop(1, '#dfd5c6');
+  // 1. Back wall (warm sunlit cream plaster, slightly shaded on left away from the right-side window)
+  const wallGrad = ctx.createLinearGradient(0, 0, w, floorY);
+  wallGrad.addColorStop(0, '#d8cebf');
+  wallGrad.addColorStop(0.65, '#e2d8c9');
+  wallGrad.addColorStop(1, '#eae1d3');
   ctx.fillStyle = wallGrad;
   ctx.fillRect(0, 0, w, floorY);
 
@@ -448,8 +449,12 @@ export function generateSampleRoomPhoto(): ScannedPhotoRoomAsset {
   ctx.closePath();
   ctx.fill();
 
-  // 3. Sunlit framed window on upper-right wall
-  ctx.fillStyle = '#cce8f6';
+  // 3. Sunlit framed window on upper-right wall (bright daylight glow!)
+  const winGrad = ctx.createLinearGradient(w * 0.67, h * 0.09, w * 0.87, h * 0.37);
+  winGrad.addColorStop(0, '#f4fbff');
+  winGrad.addColorStop(0.55, '#e6f6ff');
+  winGrad.addColorStop(1, '#ffffff');
+  ctx.fillStyle = winGrad;
   ctx.fillRect(w * 0.67, h * 0.09, w * 0.2, h * 0.28);
   ctx.strokeStyle = '#f8f5ef';
   ctx.lineWidth = 10;
