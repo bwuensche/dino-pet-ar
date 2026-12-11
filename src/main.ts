@@ -54,7 +54,12 @@ import {
   type WearableId,
 } from './core/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from './core/species.ts';
-import { getDesireActionTarget, getPortraitMicroBadge, type PlayModeChoice } from './core/kidMenu.ts';
+import {
+  getDesireActionTarget,
+  getPortraitMicroBadge,
+  resolveShowcaseBackdropMode,
+  type PlayModeChoice,
+} from './core/kidMenu.ts';
 import {
   createPlayerProfile,
   deletePlayerProfile,
@@ -123,7 +128,7 @@ import {
 } from './core/livingRoom.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
 import { XrLightEstimator } from './xr/xrLightEstimator.ts';
-import { CameraArSession } from './xr/cameraArSession.ts';
+import { CameraArSession, ShowcaseCameraPreview } from './xr/cameraArSession.ts';
 import { captureAndScanVideoFrame, PhotoPlayroomSession } from './xr/photoPlayroomSession.ts';
 import { RoomWorld } from './xr/roomWorld.ts';
 import { XrInputAdapter, type HandSide } from './xr/inputAdapter.ts';
@@ -497,12 +502,12 @@ async function bootstrap(): Promise<void> {
   // ---- Mode & Interaction State ----
   const cameraAr = new CameraArSession(container);
   const photoPlayroom = new PhotoPlayroomSession(container);
+  let canPreviewShowcaseCamera = false;
   let isArActive = false;
   let isHandheldAr = false;
   let isCameraArActive = false;
   let isPhotoPlayroomActive = false;
   let isTouchLivingRoom = false;
-  let usePhotoBackdropIn3DRoom = true;
   let desktopPhotoBackdropActive = false;
   let tabletOverlayActive = false;
   let tabletLockingFloorForScan = false;
@@ -716,6 +721,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const exitMenuShowcase = (restoreDesktopCamera: boolean): void => {
+    showcaseCamera.stop();
     menuShowcaseActive = false;
     showcaseEmoteTimer = 0;
     showcaseEmoteClip = 'idle';
@@ -2116,7 +2122,14 @@ async function bootstrap(): Promise<void> {
 
   const startArSession = async (skipNestPlacement = false, startWithRoomScan = false): Promise<void> => {
     audio.unlock();
-    const session = await requestArSession(tabletHud.overlayRoot);
+    stopShowcaseCameraPreview(true);
+    let session: XRSession;
+    try {
+      session = await requestArSession(tabletHud.overlayRoot);
+    } catch (err) {
+      syncMenuShowcaseBackdrop({ userInitiated: false });
+      throw err;
+    }
     activeXrSession = session;
     photoPlayroom.stop();
     isPhotoPlayroomActive = false;
@@ -2329,26 +2342,96 @@ async function bootstrap(): Promise<void> {
     showBondToast(meta.toastText, 2400, { tone: 'info', iconText: meta.toastIconText });
   };
 
+  const applyLivingRoomShowcaseBackdrop = (): void => {
+    restoreDefaultLighting(false);
+    scene.background = desktopBg;
+    roomWorld.mockRoomGroup.visible = true;
+    roomWorld.setShadowCatcherEnabled(false);
+  };
+
+  const applyCameraShowcaseBackdrop = (): void => {
+    scene.background = null;
+    roomWorld.mockRoomGroup.visible = false;
+    roomWorld.setShadowCatcherEnabled(true);
+    roomWorld.syncShadowCatcherCenter(0, 0, 0);
+    restoreDefaultLighting(true);
+  };
+
+  const showcaseCamera = new ShowcaseCameraPreview(container, () => {
+    if (menuShowcaseActive && !isArActive && !isCameraArActive && !isPhotoPlayroomActive) {
+      applyLivingRoomShowcaseBackdrop();
+    }
+  });
+
+  const stopShowcaseCameraPreview = (restoreLivingRoom = false): void => {
+    showcaseCamera.stop();
+    if (
+      restoreLivingRoom &&
+      menuShowcaseActive &&
+      !isArActive &&
+      !isCameraArActive &&
+      !isPhotoPlayroomActive
+    ) {
+      applyLivingRoomShowcaseBackdrop();
+    }
+  };
+
+  const getDesiredShowcaseBackdrop = () =>
+    resolveShowcaseBackdropMode(
+      overlay.getResolvedPrimaryMode(),
+      Boolean(savedPhotoRoom),
+      canPreviewShowcaseCamera,
+    );
+
   /**
-   * Shows the user's saved room photo behind the 3D Entry Showcase dino so kids immediately
-   * see their dinosaur inside their own living room (or gracefully falls back to the 3D mock room).
+   * Matches the 3D Entry Showcase background to whichever mode pill is selected:
+   * - `🏠 3D Room`: Cozy 3D Storybook Living Room
+   * - `🖼️ Photo`: Saved Room Photo (with matched lighting & shadow catcher)
+   * - `📷 Room AR`: Live rear-camera preview (on user click or when already permitted, with 3D Room fallback)
    */
-  const syncMenuShowcaseBackdrop = (): void => {
+  const syncMenuShowcaseBackdrop = (opts?: { userInitiated?: boolean }): void => {
     if (!menuShowcaseActive) return;
-    if (savedPhotoRoom) {
+    const desired = getDesiredShowcaseBackdrop();
+
+    if (desired === 'photo' && savedPhotoRoom) {
+      showcaseCamera.stop();
       photoPlayroom.showShowcaseBackdrop(savedPhotoRoom.imageDataUrl);
       scene.background = null;
       roomWorld.mockRoomGroup.visible = false;
       roomWorld.setShadowCatcherEnabled(true);
       roomWorld.syncShadowCatcherCenter(0, 0, 0);
       applyPhotoRoomLighting(savedPhotoRoom.calibration);
-    } else {
-      photoPlayroom.stop();
-      restoreDefaultLighting(false);
-      scene.background = desktopBg;
-      roomWorld.mockRoomGroup.visible = true;
-      roomWorld.setShadowCatcherEnabled(false);
+      return;
     }
+
+    photoPlayroom.stop();
+
+    if (desired === 'camera' && !photoPlayroomModal.isOpen()) {
+      if (showcaseCamera.isActive()) {
+        applyCameraShowcaseBackdrop();
+        return;
+      }
+      applyLivingRoomShowcaseBackdrop();
+      void showcaseCamera.start({ userInitiated: Boolean(opts?.userInitiated) }).then((started) => {
+        if (!started) return;
+        if (
+          !menuShowcaseActive ||
+          isArActive ||
+          isCameraArActive ||
+          isPhotoPlayroomActive ||
+          photoPlayroomModal.isOpen() ||
+          getDesiredShowcaseBackdrop() !== 'camera'
+        ) {
+          showcaseCamera.stop();
+          return;
+        }
+        applyCameraShowcaseBackdrop();
+      });
+      return;
+    }
+
+    showcaseCamera.stop();
+    applyLivingRoomShowcaseBackdrop();
   };
 
   /**
@@ -2358,7 +2441,6 @@ async function bootstrap(): Promise<void> {
   const applyDesktopRoomBackdrop = (enablePhoto: boolean): boolean => {
     if (enablePhoto && savedPhotoRoom) {
       desktopPhotoBackdropActive = true;
-      usePhotoBackdropIn3DRoom = true;
       scene.background = null;
       controls.enabled = false;
       photoPlayroom.start(savedPhotoRoom.imageDataUrl, savedPhotoRoom.calibration);
@@ -2501,7 +2583,6 @@ async function bootstrap(): Promise<void> {
     exitMenuShowcase(false);
     isPhotoPlayroomActive = true;
     desktopPhotoBackdropActive = false;
-    usePhotoBackdropIn3DRoom = true;
     isTouchLivingRoom = false;
     isArActive = false;
     isHandheldAr = false;
@@ -2571,6 +2652,7 @@ async function bootstrap(): Promise<void> {
     tabletHud.setRoomScanPhase(false);
     tabletHud.setPlacementMode(false, false, 'place');
     tabletHud.show(true);
+    syncLivingRoomHudState();
 
     scratchPos.set(nestPos.x, nestPos.y + 0.16, nestPos.z);
     particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
@@ -2585,7 +2667,10 @@ async function bootstrap(): Promise<void> {
       if (persisted) {
         syncPhotoRoomLibraryState(persisted.library);
         if (menuShowcaseActive) {
-          syncMenuShowcaseBackdrop();
+          grownUpPrefs.preferredPlayMode = 'photo_room';
+          persistGrownUpPrefs();
+          overlay.setPreferredPlayMode('photo_room');
+          syncMenuShowcaseBackdrop({ userInitiated: false });
         } else if (isPhotoPlayroomActive || desktopPhotoBackdropActive) {
           applyPhotoRoomLighting(persisted.saved.calibration);
         }
@@ -2596,7 +2681,10 @@ async function bootstrap(): Promise<void> {
       const nextLib = setActivePhotoRoomId(storage, roomId);
       syncPhotoRoomLibraryState(nextLib);
       if (menuShowcaseActive) {
-        syncMenuShowcaseBackdrop();
+        grownUpPrefs.preferredPlayMode = 'photo_room';
+        persistGrownUpPrefs();
+        overlay.setPreferredPlayMode('photo_room');
+        syncMenuShowcaseBackdrop({ userInitiated: false });
       }
       return nextLib;
     },
@@ -2628,6 +2716,11 @@ async function bootstrap(): Promise<void> {
         return;
       }
       startPhotoPlayroomSession(imageDataUrl, calibration, options);
+    },
+    onClose: () => {
+      if (menuShowcaseActive) {
+        syncMenuShowcaseBackdrop({ userInitiated: false });
+      }
     },
   });
 
@@ -2665,6 +2758,7 @@ async function bootstrap(): Promise<void> {
 
   const startCameraArSession = async (): Promise<void> => {
     audio.unlock();
+    stopShowcaseCameraPreview(true);
     photoPlayroom.stop();
     isPhotoPlayroomActive = false;
     desktopPhotoBackdropActive = false;
@@ -2672,7 +2766,13 @@ async function bootstrap(): Promise<void> {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     lightingRig.setQualityTier('quest_stereo');
     restoreDefaultLighting(true);
-    await cameraAr.start();
+    try {
+      await cameraAr.start();
+    } catch (err) {
+      syncMenuShowcaseBackdrop({ userInitiated: false });
+      throw err;
+    }
+    showcaseCamera.markPermissionGranted();
     exitMenuShowcase(false);
     isCameraArActive = true;
     isTouchLivingRoom = false;
@@ -2732,15 +2832,13 @@ async function bootstrap(): Promise<void> {
     tabletHud.syncProfileUnlocks(brain.profile);
     tabletHud.setPlacementMode(true, true);
     tabletHud.show(true);
+    syncLivingRoomHudState();
     updateTabletHint();
   };
 
   const enterTouchLivingRoom = (previewRoomScan = false): void => {
     audio.unlock();
-    if (!previewRoomScan && savedPhotoRoom && usePhotoBackdropIn3DRoom) {
-      startPhotoPlayroomSession(savedPhotoRoom.imageDataUrl, savedPhotoRoom.calibration);
-      return;
-    }
+    showcaseCamera.stop();
     if (isCameraArActive) {
       cameraAr.stop();
       isCameraArActive = false;
@@ -2798,6 +2896,7 @@ async function bootstrap(): Promise<void> {
       previewRoomScan ? 'lock_floor_for_scan' : 'place',
     );
     tabletHud.show(true);
+    syncLivingRoomHudState();
     updateTabletHint();
   };
 
@@ -2871,6 +2970,7 @@ async function bootstrap(): Promise<void> {
     },
     onOpenPhotoPlayroom: () => {
       audio.unlock();
+      stopShowcaseCameraPreview(true);
       photoPlayroomModal.open(photoRoomLibrary);
     },
     onLaunchSavedPhotoRoom: () => {
@@ -2881,6 +2981,7 @@ async function bootstrap(): Promise<void> {
           name: savedPhotoRoom.name,
         });
       } else {
+        stopShowcaseCameraPreview(true);
         photoPlayroomModal.open(photoRoomLibrary);
       }
     },
@@ -2893,12 +2994,14 @@ async function bootstrap(): Promise<void> {
         return;
       }
       audio.unlock();
+      showcaseCamera.stop();
       exitMenuShowcase(true);
       desktopInteractive = true;
       isTouchLivingRoom = false;
       tabletHud.show(false);
       overlay.enterDesktopMode();
-      applyDesktopRoomBackdrop(Boolean(savedPhotoRoom && usePhotoBackdropIn3DRoom));
+      applyDesktopRoomBackdrop(false);
+      syncLivingRoomHudState();
       updateHintForState();
     },
     onResetEgg: (speciesId) => {
@@ -2952,7 +3055,6 @@ async function bootstrap(): Promise<void> {
         return false;
       }
       const next = !desktopPhotoBackdropActive;
-      usePhotoBackdropIn3DRoom = next;
       const active = applyDesktopRoomBackdrop(next);
       syncLivingRoomHudState();
       updateHintForState();
@@ -3143,10 +3245,12 @@ async function bootstrap(): Promise<void> {
       stampCard.setLittleExplorerMode(enabled);
       offscreenBubbleHud.setLittleExplorerMode(enabled);
       persistGrownUpPrefs();
+      syncMenuShowcaseBackdrop({ userInitiated: false });
     },
     onSetPreferredPlayMode: (mode) => {
       grownUpPrefs.preferredPlayMode = mode;
       persistGrownUpPrefs();
+      syncMenuShowcaseBackdrop({ userInitiated: true });
     },
     onClearSavedRoomScans: () => {
       clearSavedRoomScan(storage);
@@ -3159,8 +3263,7 @@ async function bootstrap(): Promise<void> {
     onClearAllPhotoRooms: () => {
       clearPhotoRoom(storage);
       syncPhotoRoomLibraryState({ schemaVersion: 2, activeRoomId: null, rooms: [] });
-      usePhotoBackdropIn3DRoom = false;
-      syncMenuShowcaseBackdrop();
+      syncMenuShowcaseBackdrop({ userInitiated: false });
     },
     onResetAllDeviceData: () => {
       clearSavedRoomScan(storage);
@@ -3991,13 +4094,11 @@ async function bootstrap(): Promise<void> {
     onTogglePhotoBackdrop: () => {
       audio.unlock();
       if (isPhotoPlayroomActive) {
-        usePhotoBackdropIn3DRoom = false;
         enterTouchLivingRoom(false);
         syncLivingRoomHudState();
         return false;
       }
       if (savedPhotoRoom) {
-        usePhotoBackdropIn3DRoom = true;
         startPhotoPlayroomSession(savedPhotoRoom.imageDataUrl, savedPhotoRoom.calibration, {
           roomId: savedPhotoRoom.id,
           name: savedPhotoRoom.name,
@@ -4166,6 +4267,8 @@ async function bootstrap(): Promise<void> {
           : 'iPhone & iPad Preview: Touch 3D Living Room ready (open via HTTPS for Camera AR).',
       }
     : probedCapabilities;
+  canPreviewShowcaseCamera =
+    capabilities.cameraArSupported && !(capabilities.arSupported && !capabilities.isHandheldLikely);
   overlay.syncPlayerProfiles(profilesState);
   overlay.syncRoster(roster);
   overlay.setCapabilities(capabilities);
@@ -8754,6 +8857,11 @@ async function bootstrap(): Promise<void> {
       }
       persistActiveRoster();
       syncBondVisuals();
+      if (menuShowcaseActive && !isArActive && !isCameraArActive && !isPhotoPlayroomActive) {
+        syncMenuShowcaseBackdrop({ userInitiated: false });
+      }
+    } else if (showcaseCamera.isActive()) {
+      stopShowcaseCameraPreview(true);
     }
   });
 }

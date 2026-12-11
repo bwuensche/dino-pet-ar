@@ -17,6 +17,7 @@ import {
   HINT_AUTO_HIDE_MS,
   KID_TOOL_META,
   resolvePrimaryPlayMode,
+  resolveShowcaseBackdropMode,
   SPECIES_UI_THEME,
   WEARABLE_SLOT_ORDER,
   type KidToolId,
@@ -141,6 +142,34 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
     // Remembered mode wins on Desktop
     expect(resolvePrimaryPlayMode('auto', desktopCaps, false)).toBe('desktop');
     expect(resolvePrimaryPlayMode('photo_room', desktopCaps, true)).toBe('photo_room');
+
+    // Selecting 3D Room on tablets/phones resolves to touch_room even when a saved room photo exists
+    const androidTabletCaps = {
+      arSupported: true,
+      cameraArSupported: true,
+      isAppleMobile: false,
+      isHandheldLikely: true,
+      isQuestHeadset: false,
+    };
+    expect(resolvePrimaryPlayMode('room_3d', androidTabletCaps, true, false)).toBe('touch_room');
+    expect(resolvePrimaryPlayMode('room_3d', androidTabletCaps, true, true)).toBe('touch_room');
+    expect(resolvePrimaryPlayMode('room_3d', iosCaps, true, true)).toBe('touch_room');
+  });
+
+  it('matches the Entry Screen showcase background to the selected mode pill', () => {
+    // 3D Room (touch_room / desktop) ALWAYS shows the 3D Living Room even if a saved photo exists
+    expect(resolveShowcaseBackdropMode('touch_room', true, true)).toBe('living_room');
+    expect(resolveShowcaseBackdropMode('desktop', true, true)).toBe('living_room');
+
+    // Photo Room shows the saved room photo when available, falling back to living_room if none saved yet
+    expect(resolveShowcaseBackdropMode('photo_room', true, true)).toBe('photo');
+    expect(resolveShowcaseBackdropMode('photo_room', false, true)).toBe('living_room');
+
+    // Live AR (WebXR / Camera AR) previews the live camera when supported, falling back cleanly on Quest/non-camera devices
+    expect(resolveShowcaseBackdropMode('webxr_ar', true, true)).toBe('camera');
+    expect(resolveShowcaseBackdropMode('camera_ar', true, true)).toBe('camera');
+    expect(resolveShowcaseBackdropMode('webxr_ar', true, false)).toBe('living_room');
+    expect(resolveShowcaseBackdropMode('camera_ar', false, false)).toBe('living_room');
   });
 
   it('provides accurate item-matched icons without misleading emojis or SVG gradient-ID collisions', () => {

@@ -16,6 +16,7 @@ import type { SpeciesId } from './species.ts';
 
 export type PlayModeChoice = 'auto' | 'live_ar' | 'photo_room' | 'room_3d';
 export type ResolvedPlayMode = 'webxr_ar' | 'camera_ar' | 'photo_room' | 'touch_room' | 'desktop';
+export type ShowcaseBackdropMode = 'camera' | 'photo' | 'living_room';
 export type FunDrawerTab = 'play' | 'dressup' | 'room';
 export type ToyDockSlotId = 'hand' | 'treats' | 'play_toy' | 'magic';
 
@@ -551,6 +552,24 @@ export function resolvePrimaryPlayMode(
     return caps.cameraArSupported ? 'camera_ar' : 'touch_room';
   }
   return 'desktop';
+}
+
+/**
+ * Resolves which background should appear behind the 3D Entry Screen showcase dino
+ * so clicking Room AR, Photo, or 3D Room immediately previews the matching world!
+ */
+export function resolveShowcaseBackdropMode(
+  resolvedPrimaryMode: ResolvedPlayMode,
+  hasSavedPhotoRoom: boolean,
+  canPreviewCamera: boolean,
+): ShowcaseBackdropMode {
+  if (resolvedPrimaryMode === 'photo_room') {
+    return hasSavedPhotoRoom ? 'photo' : 'living_room';
+  }
+  if (resolvedPrimaryMode === 'webxr_ar' || resolvedPrimaryMode === 'camera_ar') {
+    return canPreviewCamera ? 'camera' : 'living_room';
+  }
+  return 'living_room';
 }
 
 /** Default time (ms) a hint banner remains visible before fading out if not replaced by a new message. */

@@ -763,16 +763,16 @@ export class EntryOverlay {
       this.littleExplorerMode = false;
       this.applyLittleExplorerDesktopClasses();
       this.renderGrownUpModalState();
-      this.callbacks.onSetLittleExplorerMode?.(false);
       this.refreshHeroCtaCopy();
+      this.callbacks.onSetLittleExplorerMode?.(false);
     });
     this.grownUpAgeLittleBtn.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.14);
       this.littleExplorerMode = true;
       this.applyLittleExplorerDesktopClasses();
       this.renderGrownUpModalState();
-      this.callbacks.onSetLittleExplorerMode?.(true);
       this.refreshHeroCtaCopy();
+      this.callbacks.onSetLittleExplorerMode?.(true);
     });
 
     for (const btn of this.grownUpModal.querySelectorAll<HTMLButtonElement>('[data-break-min]')) {
@@ -924,8 +924,8 @@ export class EntryOverlay {
     this.modeArPill.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.04);
       this.preferredPlayMode = 'live_ar';
-      this.callbacks.onSetPreferredPlayMode?.('live_ar');
       this.refreshHeroCtaCopy();
+      this.callbacks.onSetPreferredPlayMode?.('live_ar');
     });
     this.modePhotoPill.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.08);
@@ -934,8 +934,8 @@ export class EntryOverlay {
         return;
       }
       this.preferredPlayMode = 'photo_room';
-      this.callbacks.onSetPreferredPlayMode?.('photo_room');
       this.refreshHeroCtaCopy();
+      this.callbacks.onSetPreferredPlayMode?.('photo_room');
     });
     this.modePhotoEditBtn.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.0);
@@ -944,8 +944,8 @@ export class EntryOverlay {
     this.modeRoom3dPill.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.0);
       this.preferredPlayMode = 'room_3d';
-      this.callbacks.onSetPreferredPlayMode?.('room_3d');
       this.refreshHeroCtaCopy();
+      this.callbacks.onSetPreferredPlayMode?.('room_3d');
     });
 
     this.hintBanner = document.createElement('div');
@@ -2004,6 +2004,15 @@ export class EntryOverlay {
           ? `🗑️ Clear All Saved Room Photos (${this.savedPhotoRoomCount})`
           : '🗑️ Clear All Saved Room Photos';
     }
+  }
+
+  public getResolvedPrimaryMode(): ResolvedPlayMode {
+    return this.resolvedPrimaryMode;
+  }
+
+  public setPreferredPlayMode(mode: PlayModeChoice): void {
+    this.preferredPlayMode = mode;
+    this.refreshHeroCtaCopy();
   }
 
   public syncGrownUpPrefs(prefs: {

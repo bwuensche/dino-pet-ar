@@ -337,3 +337,168 @@ export class CameraArSession {
     return true;
   }
 }
+
+/**
+ * Lightweight live rear-camera preview backdrop for the Entry Screen showcase when
+ * the user selects the Room AR (`📷`) mode pill on tablets, phones, or camera-equipped browsers.
+ *
+ * Strictly separate from full `CameraArSession` (no gyroscope takeover, no motion prompt,
+ * thermal-friendly `960×540` ideal stream, race-safe monotonic cancellation token, and
+ * synchronous `stop()` before WebXR / Camera AR / Photo Modal acquires camera hardware).
+ */
+export class ShowcaseCameraPreview {
+  private readonly container: HTMLElement;
+  private readonly onEnded?: () => void;
+  private videoEl: HTMLVideoElement | null = null;
+  private stream: MediaStream | null = null;
+  private active = false;
+  private sessionPermissionGranted = false;
+  private requestSeq = 0;
+  private pendingPromise: Promise<boolean> | null = null;
+  private pendingUserInitiated = false;
+
+  constructor(container: HTMLElement, onEnded?: () => void) {
+    this.container = container;
+    this.onEnded = onEnded;
+  }
+
+  public isActive(): boolean {
+    return this.active;
+  }
+
+  public markPermissionGranted(): void {
+    this.sessionPermissionGranted = true;
+  }
+
+  public start(opts: { userInitiated: boolean }): Promise<boolean> {
+    if (this.active) return Promise.resolve(true);
+    if (this.pendingPromise && (!opts.userInitiated || this.pendingUserInitiated)) {
+      return this.pendingPromise;
+    }
+
+    const seq = ++this.requestSeq;
+    this.pendingUserInitiated = opts.userInitiated;
+    const run = this.startInternal(seq, opts.userInitiated).finally(() => {
+      if (this.requestSeq === seq) {
+        this.pendingPromise = null;
+        this.pendingUserInitiated = false;
+      }
+    });
+    this.pendingPromise = run;
+    return run;
+  }
+
+  public stop(): void {
+    this.requestSeq += 1;
+    this.pendingPromise = null;
+    this.pendingUserInitiated = false;
+    if (this.stream) {
+      for (const track of this.stream.getTracks()) {
+        track.stop();
+      }
+      this.stream = null;
+    }
+    if (this.videoEl) {
+      this.videoEl.srcObject = null;
+      this.videoEl.remove();
+      this.videoEl = null;
+    }
+    this.active = false;
+  }
+
+  private async startInternal(seq: number, userInitiated: boolean): Promise<boolean> {
+    if (
+      typeof window === 'undefined' ||
+      !window.isSecureContext ||
+      typeof navigator === 'undefined' ||
+      typeof navigator.mediaDevices?.getUserMedia !== 'function'
+    ) {
+      return false;
+    }
+
+    if (!userInitiated && !this.sessionPermissionGranted) {
+      const granted = await this.isCameraPermissionGranted();
+      if (!granted || seq !== this.requestSeq) return false;
+    }
+
+    let stream: MediaStream;
+    try {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 960 },
+            height: { ideal: 540 },
+          },
+          audio: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+    } catch {
+      return false;
+    }
+
+    if (seq !== this.requestSeq) {
+      for (const track of stream.getTracks()) track.stop();
+      return false;
+    }
+
+    const video = document.createElement('video');
+    video.className = 'camera-ar-video is-showcase';
+    video.playsInline = true;
+    video.setAttribute('playsinline', 'true');
+    video.setAttribute('webkit-playsinline', 'true');
+    video.muted = true;
+    video.autoplay = true;
+    video.srcObject = stream;
+    this.container.insertBefore(video, this.container.firstChild);
+
+    try {
+      await video.play();
+    } catch {
+      // Muted + playsinline auto-plays immediately on Safari/Chrome; ignore transient play errors
+    }
+
+    if (seq !== this.requestSeq) {
+      video.srcObject = null;
+      video.remove();
+      for (const track of stream.getTracks()) track.stop();
+      return false;
+    }
+
+    this.stream = stream;
+    this.videoEl = video;
+    this.active = true;
+    this.sessionPermissionGranted = true;
+
+    for (const track of stream.getVideoTracks()) {
+      track.addEventListener(
+        'ended',
+        () => {
+          if (this.stream !== stream) return;
+          this.stop();
+          this.onEnded?.();
+        },
+        { once: true },
+      );
+    }
+
+    return true;
+  }
+
+  private async isCameraPermissionGranted(): Promise<boolean> {
+    if (typeof navigator === 'undefined' || typeof navigator.permissions?.query !== 'function') {
+      return false;
+    }
+    try {
+      const status = await navigator.permissions.query({ name: 'camera' });
+      return status.state === 'granted';
+    } catch {
+      return false;
+    }
+  }
+}

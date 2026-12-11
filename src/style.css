@@ -49,6 +49,7 @@ body,
   pointer-events: none;
 }
 
+.camera-ar-video.is-showcase,
 .photo-playroom-backdrop.is-showcase {
   filter: brightness(0.95) saturate(1.04);
 }
@@ -1752,6 +1753,7 @@ canvas {
 /* Portrait Tablet & Mobile Menu Layout (Open 3D Dino Top Window + Bottom Launch Sheet) */
 @media (max-width: 859px) and (min-height: 461px),
   (orientation: portrait) and (max-width: 1100px) and (min-height: 461px) {
+  .camera-ar-video.is-showcase,
   .photo-playroom-backdrop.is-showcase {
     bottom: auto;
     height: var(--showcase-stage-h, 52dvh);
