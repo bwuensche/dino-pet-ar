@@ -1105,6 +1105,22 @@ export class PetBrain {
     this.resetStuckTracker();
   }
 
+  /**
+   * Updates only the home nest anchor coordinates (e.g. when a WebXR `XRAnchor` compensates
+   * for subtle SLAM tracking drift) without teleporting an active roaming/perched dino.
+   * Unhatched eggs (`EGG_IDLE`) stay seated cleanly inside the nest.
+   */
+  public updateNestAnchor(x: number, y: number, z: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+    this.nestX = x;
+    this.nestZ = z;
+    if (this.state === 'EGG_IDLE') {
+      this.x = x;
+      this.y = y;
+      this.z = z;
+    }
+  }
+
   private resetStuckTracker(): void {
     this.stuckTimer = 0;
     this.stuckReplanCount = 0;

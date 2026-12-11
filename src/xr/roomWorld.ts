@@ -40,8 +40,19 @@ import {
   resumeDepthSensingSafely,
 } from './androidDepthSampler.ts';
 import { SpatialTraceRecorder } from './traceRecorder.ts';
+import {
+  computeNestAnchorOffset,
+  isFiniteNestPose,
+  resolveNestAnchorPose,
+  type NestPose3,
+} from '../core/nestAnchor.ts';
 
 export type RoomTier = 'ar_room_scan' | 'ar_playpen' | 'photo_playroom' | 'desktop_mock_room';
+
+interface XRAnchorLike {
+  anchorSpace: XRSpace;
+  delete(): void;
+}
 
 interface XRDetectedPlane {
   planeSpace: XRSpace;
@@ -62,6 +73,7 @@ interface XRDetectedMesh {
 interface XRFrameWithSpatial extends XRFrame {
   detectedPlanes?: Set<XRDetectedPlane>;
   detectedMeshes?: Set<XRDetectedMesh>;
+  createAnchor?: (pose: XRRigidTransform, space: XRSpace) => Promise<XRAnchorLike>;
 }
 
 interface OcclusionMeshEntry {
@@ -182,6 +194,14 @@ export class RoomWorld {
   private lastGoodReticleMs = -Infinity;
   private nestAnchorX = 0;
   private nestAnchorZ = 0;
+  private nestAnchor: XRAnchorLike | null = null;
+  private nestAnchorGeneration = 0;
+  private pendingNestAnchorPos: NestPose3 | null = null;
+  private nestAnchorCreating = false;
+  private nestAnchorNeedsOffset = false;
+  private readonly nestAnchorRequestedPos: NestPose3 = { x: 0, y: 0, z: 0 };
+  private readonly nestAnchorOffset: NestPose3 = { x: 0, y: 0, z: 0 };
+  private readonly scratchAnchorRawPos: NestPose3 = { x: 0, y: 0, z: 0 };
   private debugWireframe = false;
 
   // Scratch math (zero per-frame GC)
@@ -436,6 +456,7 @@ export class RoomWorld {
   }
 
   public configureDesktopPlayArea(): void {
+    this.clearNestAnchor();
     this.tier = 'desktop_mock_room';
     this.mockRoomGroup.visible = true;
     this.occlusionGroup.visible = false;
@@ -535,6 +556,7 @@ export class RoomWorld {
    * and returns the computed `RoomPlayArea` & `nestPos`.
    */
   public configurePhotoPlayroom(calibration: PhotoRoomCalibration): PhotoRoomBuildResult {
+    this.clearNestAnchor();
     const built = buildPlayAreaFromPhotoRoom(calibration);
     this.tier = 'photo_playroom';
     this.mockRoomGroup.visible = false;
@@ -597,6 +619,180 @@ export class RoomWorld {
     this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.36);
     this.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.36);
     this.rebuildTabletopOcclusionSlabs();
+  }
+
+  /**
+   * Lightweight coordinate-only sync used when a WebXR `XRAnchor` compensates for minor
+   * ARCore/Quest SLAM drift so occlusion meshes are not rebuilt unnecessarily every frame.
+   */
+  public updateNestAnchorCoordsOnly(nestCenterX: number, nestCenterZ: number): void {
+    if (!Number.isFinite(nestCenterX) || !Number.isFinite(nestCenterZ)) return;
+    this.nestAnchorX = nestCenterX;
+    this.nestAnchorZ = nestCenterZ;
+  }
+
+  /** Releases any active WebXR `XRAnchor` and cancels pending anchor creation. */
+  public clearNestAnchor(): void {
+    this.nestAnchorGeneration += 1;
+    this.pendingNestAnchorPos = null;
+    this.nestAnchorCreating = false;
+    this.nestAnchorNeedsOffset = false;
+    this.nestAnchorOffset.x = 0;
+    this.nestAnchorOffset.y = 0;
+    this.nestAnchorOffset.z = 0;
+    if (this.nestAnchor) {
+      try {
+        this.nestAnchor.delete();
+      } catch {
+        // Ignore already-deleted or session-ended anchor errors
+      }
+      this.nestAnchor = null;
+    }
+  }
+
+  /**
+   * Schedules a WebXR `XRAnchor` to be created on the very next live `XRFrame` at `(x, y, z)`.
+   * Pinning the nest to a real-world WebXR anchor keeps it static on the physical floor even
+   * when ARCore or Quest SLAM refines tracking or relocalizes during play!
+   */
+  public scheduleNestAnchor(x: number, y: number, z: number): void {
+    this.clearNestAnchor();
+    const target: NestPose3 = { x, y, z };
+    if (!isFiniteNestPose(target)) return;
+    this.pendingNestAnchorPos = target;
+    this.nestAnchorRequestedPos.x = x;
+    this.nestAnchorRequestedPos.y = y;
+    this.nestAnchorRequestedPos.z = z;
+  }
+
+  public hasActiveNestAnchor(): boolean {
+    return this.nestAnchor !== null;
+  }
+
+  public hasQuestNativeFloorPlane(): boolean {
+    for (const pEntry of this.xrPlaneEntries.values()) {
+      if (pEntry.orientation === 'horizontal' && pEntry.label === 'floor' && isFiniteBox(pEntry.worldBox)) {
+        return true;
+      }
+    }
+    for (const mEntry of this.xrMeshEntries.values()) {
+      if (mEntry.label === 'floor' && isFiniteBox(mEntry.worldBox)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Creates any pending WebXR `XRAnchor` inside the live `XRFrame` (preferring an adjacent
+   * floor `XRHitTestResult.createAnchor()` on ARCore, with `frame.createAnchor()` fallback)
+   * and reads the tracked anchor pose so the nest stays physically static on the real floor.
+   * Returns `true` when `outPos` received a validated SLAM-compensated update.
+   */
+  public updateNestAnchor(
+    frame: XRFrame,
+    refSpace: XRReferenceSpace,
+    currentPos: NestPose3,
+    outPos: THREE.Vector3,
+  ): boolean {
+    if (this.pendingNestAnchorPos && !this.nestAnchorCreating) {
+      const req = this.pendingNestAnchorPos;
+      this.pendingNestAnchorPos = null;
+      const gen = this.nestAnchorGeneration;
+
+      let anchorPromise: Promise<XRAnchorLike> | null = null;
+
+      // 1. Prefer attaching directly to a live floor hit-test result in this exact frame if within 8 cm
+      if (this.hitTestSource) {
+        try {
+          const hitResults = frame.getHitTestResults(this.hitTestSource);
+          for (let i = 0; i < hitResults.length; i++) {
+            const hr = hitResults[i];
+            if (typeof hr.createAnchor !== 'function') break;
+            const pose = hr.getPose(refSpace);
+            if (!pose) continue;
+            const m = pose.transform.matrix;
+            const normalY = m[5];
+            if (Number.isFinite(normalY) && normalY < 0.72) continue;
+            const dist = Math.hypot(m[12] - req.x, m[13] - req.y, m[14] - req.z);
+            if (dist <= 0.08) {
+              anchorPromise = hr.createAnchor();
+              break;
+            }
+          }
+        } catch {
+          // Fall back to free-space frame.createAnchor below
+        }
+      }
+
+      // 2. Fallback: exact free-space XRAnchor at the requested world position
+      const xrFrame = frame as XRFrameWithSpatial;
+      if (
+        !anchorPromise &&
+        typeof xrFrame.createAnchor === 'function' &&
+        typeof XRRigidTransform === 'function'
+      ) {
+        try {
+          const rigid = new XRRigidTransform({ x: req.x, y: req.y, z: req.z, w: 1 });
+          anchorPromise = xrFrame.createAnchor(rigid, refSpace);
+        } catch {
+          anchorPromise = null;
+        }
+      }
+
+      if (anchorPromise) {
+        this.nestAnchorCreating = true;
+        anchorPromise
+          .then((anchor) => {
+            if (gen !== this.nestAnchorGeneration) {
+              try {
+                anchor.delete();
+              } catch {
+                // ignore
+              }
+              return;
+            }
+            this.nestAnchor = anchor;
+            this.nestAnchorCreating = false;
+            this.nestAnchorNeedsOffset = true;
+          })
+          .catch(() => {
+            if (gen === this.nestAnchorGeneration) {
+              this.nestAnchorCreating = false;
+            }
+          });
+      }
+    }
+
+    if (!this.nestAnchor) return false;
+
+    let pose: XRPose | undefined;
+    try {
+      pose = frame.getPose(this.nestAnchor.anchorSpace, refSpace);
+    } catch {
+      return false;
+    }
+    if (!pose) return false;
+
+    const p = pose.transform.position;
+    this.scratchAnchorRawPos.x = p.x;
+    this.scratchAnchorRawPos.y = p.y;
+    this.scratchAnchorRawPos.z = p.z;
+
+    if (this.nestAnchorNeedsOffset) {
+      const off = computeNestAnchorOffset(this.nestAnchorRequestedPos, this.scratchAnchorRawPos);
+      this.nestAnchorOffset.x = off.x;
+      this.nestAnchorOffset.y = off.y;
+      this.nestAnchorOffset.z = off.z;
+      this.nestAnchorNeedsOffset = false;
+      return false;
+    }
+
+    const resolved = resolveNestAnchorPose(currentPos, this.scratchAnchorRawPos, this.nestAnchorOffset);
+    if (!resolved.accepted || !resolved.changed) return false;
+
+    outPos.set(resolved.x, resolved.y, resolved.z);
+    return true;
   }
 
   /**
@@ -1253,6 +1449,7 @@ export class RoomWorld {
         }
         this.hitTestRequested = false;
         this.reticle.visible = false;
+        this.clearNestAnchor();
         this.clearXrMeshes();
       });
     } catch {
@@ -1967,21 +2164,40 @@ export class RoomWorld {
     if (!spatialChanged && !this.traceRecorder.isRecording()) return;
 
     // 4. Finalize room bounds from floor planes / global mesh before baking
-    let floorUpdated = false;
+    // Pick the floor plane deterministically (prefer covering the placed nest, then largest area)
+    // so multiple room/rug floor planes never flip `playArea.floorY` by Map iteration order!
+    let bestFloorPlane: PlaneEntry | null = null;
+    let bestFloorScore = -Infinity;
     for (const pEntry of this.xrPlaneEntries.values()) {
       if (pEntry.orientation !== 'horizontal' || pEntry.label !== 'floor') continue;
       if (!isFiniteBox(pEntry.worldBox)) continue;
-      this.playArea.centerX = (pEntry.worldBox.min.x + pEntry.worldBox.max.x) * 0.5;
-      this.playArea.centerZ = (pEntry.worldBox.min.z + pEntry.worldBox.max.z) * 0.5;
+      const w = Math.max(0, pEntry.worldBox.max.x - pEntry.worldBox.min.x);
+      const d = Math.max(0, pEntry.worldBox.max.z - pEntry.worldBox.min.z);
+      const area = w * d;
+      const containsNest =
+        this.nestAnchorX >= pEntry.worldBox.min.x - 0.15 &&
+        this.nestAnchorX <= pEntry.worldBox.max.x + 0.15 &&
+        this.nestAnchorZ >= pEntry.worldBox.min.z - 0.15 &&
+        this.nestAnchorZ <= pEntry.worldBox.max.z + 0.15;
+      const score = area + (containsNest ? 1000 : 0);
+      if (score > bestFloorScore) {
+        bestFloorScore = score;
+        bestFloorPlane = pEntry;
+      }
+    }
+    let floorUpdated = false;
+    if (bestFloorPlane) {
+      this.playArea.centerX = (bestFloorPlane.worldBox.min.x + bestFloorPlane.worldBox.max.x) * 0.5;
+      this.playArea.centerZ = (bestFloorPlane.worldBox.min.z + bestFloorPlane.worldBox.max.z) * 0.5;
       this.playArea.halfWidth = Math.max(
         1.2,
-        Math.min(4.5, (pEntry.worldBox.max.x - pEntry.worldBox.min.x) * 0.5),
+        Math.min(4.5, (bestFloorPlane.worldBox.max.x - bestFloorPlane.worldBox.min.x) * 0.5),
       );
       this.playArea.halfDepth = Math.max(
         1.2,
-        Math.min(4.5, (pEntry.worldBox.max.z - pEntry.worldBox.min.z) * 0.5),
+        Math.min(4.5, (bestFloorPlane.worldBox.max.z - bestFloorPlane.worldBox.min.z) * 0.5),
       );
-      this.playArea.floorY = pEntry.worldBox.min.y;
+      this.playArea.floorY = bestFloorPlane.worldBox.min.y;
       this.spatialMapper.grid.floorAnchorY = this.playArea.floorY;
       this.spatialMapper.grid.floorAnchorLocked = true;
       this.floorHitPlane.position.y = this.playArea.floorY;

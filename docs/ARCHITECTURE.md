@@ -76,6 +76,7 @@ ar-dino-pet/
 │   │   ├── roomGraph.ts             # BlockedGrid, binary-heap A*, EDT tangent wall-sliding, reachability BFS, airspace steering, Hop/Hideout/Roost/WallCling
 │   │   ├── depthObstacles.ts        # Height-field sample filter, polygon interior fill & furniture cluster extractor
 │   │   ├── roomScanStore.ts         # Browser-persisted room layout serialization & reticle alignment math
+│   │   ├── nestAnchor.ts            # Pure-TS WebXR XRAnchor drift stabilization & static nest placement lifecycle rules
 │   │   ├── photoRoomScanner.ts      # Client-side CV room-photo scanner, perspective cover-fit camera math & 3D RoomPlayArea builder
 │   │   ├── photoRoomStore.ts        # Browser-persisted multi-room (up to 3) Photo Playroom snapshot + calibration library
 │   │   ├── lightEstimation.ts       # Pure-TS photo peak-cluster, live Camera AR & WebXR light-probe directional shadow estimator + smoother

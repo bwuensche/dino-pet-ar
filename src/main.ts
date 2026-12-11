@@ -90,6 +90,12 @@ import {
   isShowcasePortraitStacked,
   type ShowcaseStageRect,
 } from './core/showcaseCamera.ts';
+import { clampToPlayArea } from './core/roomGraph.ts';
+import {
+  resolveQuestAutoNestPosition,
+  shouldHideNestBeforeInitialPlacement,
+  shouldSnapQuestInitialFloor,
+} from './core/nestAnchor.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
 import { XrLightEstimator } from './xr/xrLightEstimator.ts';
 import { CameraArSession } from './xr/cameraArSession.ts';
@@ -526,6 +532,9 @@ async function bootstrap(): Promise<void> {
   let showcaseAutoEmoteTimer = 3.8;
   let showcaseHoverPhase = 0;
   let arNestPlaced = false;
+  let questNeedsInitialPlacement = false;
+  let questFloorSnapped = false;
+  const scratchAnchorPos = new THREE.Vector3();
   let heldItem: HeldItem = null;
   let desktopPettingActive = false;
   let desktopRightHandOffered = false;
@@ -1371,12 +1380,16 @@ async function bootstrap(): Promise<void> {
       roster.activeSpeciesId = nextId;
       roster.profiles[nextId] = nextProfile;
 
-      // In Quest 3 AR, if the player walked away from the original nest, bring the newly switched dino
-      // (or its unhatched egg + nest) neatly in front of the player so it NEVER appears out of sight behind them!
-      let spawnX = nestPos.x;
-      let spawnZ = nestPos.z;
-      const spawnY = roomWorld.playArea.floorY;
+      // Keep the Cozy Floor Nest strictly static where the player placed it!
+      // If the player walked away (> 1.8 m) and switched to an already-hatched dino in AR,
+      // bring only the newly active dino in front of them while leaving the nest untouched.
+      const nestFloorY = Number.isFinite(nestPos.y) ? nestPos.y : roomWorld.playArea.floorY;
+      targetSlot.brain.setNestPosition(nestPos.x, nestFloorY, nestPos.z);
+      let sparkleX = nestPos.x;
+      let sparkleY = nestFloorY;
+      let sparkleZ = nestPos.z;
       if (
+        nextProfile.hatched &&
         (isArActive || isCameraArActive) &&
         Math.hypot(playerHeadWorld.x - nestPos.x, playerHeadWorld.z - nestPos.z) > 1.8
       ) {
@@ -1385,15 +1398,19 @@ async function bootstrap(): Promise<void> {
         const hLen = Math.hypot(scratchDir.x, scratchDir.z);
         const fx = hLen > 0.05 ? scratchDir.x / hLen : 0;
         const fz = hLen > 0.05 ? scratchDir.z / hLen : -1;
-        spawnX = playerHeadWorld.x + fx * 1.05;
-        spawnZ = playerHeadWorld.z + fz * 1.05;
-        nestPos.x = spawnX;
-        nestPos.y = spawnY;
-        nestPos.z = spawnZ;
-        eggNest.setPosition(spawnX, spawnY, spawnZ);
+        const clampedSpawn = clampToPlayArea(
+          roomWorld.playArea,
+          playerHeadWorld.x + fx * 1.05,
+          playerHeadWorld.z + fz * 1.05,
+        );
+        targetSlot.brain.x = clampedSpawn.x;
+        targetSlot.brain.y = roomWorld.playArea.floorY;
+        targetSlot.brain.z = clampedSpawn.z;
+        sparkleX = clampedSpawn.x;
+        sparkleY = roomWorld.playArea.floorY;
+        sparkleZ = clampedSpawn.z;
       }
 
-      targetSlot.brain.setNestPosition(spawnX, spawnY, spawnZ);
       if (nextProfile.hatched && targetSlot.brain.state === 'EGG_IDLE') {
         targetSlot.brain.state = 'HAPPY_HOP';
       }
@@ -1413,7 +1430,7 @@ async function bootstrap(): Promise<void> {
         scheduleShowcaseCameraReframe();
         triggerMenuShowcaseGreet(true);
       } else {
-        scratchPos.set(spawnX, spawnY + 0.28, spawnZ);
+        scratchPos.set(sparkleX, sparkleY + 0.28, sparkleZ);
         particles.burstSparkles(
           scratchPos,
           nextId === 'ptero_mini'
@@ -1910,6 +1927,9 @@ async function bootstrap(): Promise<void> {
     tabletScreenPerchOffered = false;
     desktopInteractive = false;
     arNestPlaced = skipNestPlacement && !startWithRoomScan;
+    questNeedsInitialPlacement = !isHandheldAr && !arNestPlaced;
+    questFloorSnapped = false;
+    roomWorld.clearNestAnchor();
     heldItem = null;
     toys.setFireflyActive(false);
     scene.background = null; // Transparent AR passthrough!
@@ -1925,6 +1945,9 @@ async function bootstrap(): Promise<void> {
     overlay.setRoomDebugLabel(questScanningRoom);
     roomScanPanel3D.setVisible(questScanningRoom);
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+    if (arNestPlaced) {
+      roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+    }
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
       s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
@@ -1978,6 +2001,10 @@ async function bootstrap(): Promise<void> {
       tabletLockingFloorForScan = false;
       tabletScanningRoom = false;
       questScanningRoom = false;
+      questNeedsInitialPlacement = false;
+      questFloorSnapped = false;
+      arNestPlaced = false;
+      roomWorld.clearNestAnchor();
       questFallbackAutoLoaded = false;
       questSessionElapsed = 0;
       savedRoomAppliedInSession = false;
@@ -2967,6 +2994,56 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  const syncNestFromXrAnchor = (xrFrame: XRFrame, refSpace: XRReferenceSpace): void => {
+    if (!roomWorld.updateNestAnchor(xrFrame, refSpace, nestPos, scratchAnchorPos)) return;
+    nestPos.x = scratchAnchorPos.x;
+    nestPos.y = scratchAnchorPos.y;
+    nestPos.z = scratchAnchorPos.z;
+    eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+    roomWorld.updateNestAnchorCoordsOnly(nestPos.x, nestPos.z);
+    roomWorld.syncShadowCatcherCenter(nestPos.x, nestPos.y, nestPos.z);
+    for (let i = 0; i < activeSlots.length; i++) {
+      activeSlots[i].brain.updateNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+    }
+  };
+
+  const placeQuestNestOnceInFront = (): void => {
+    getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+    const floorY = roomWorld.playArea.floorY;
+    const rawTarget = resolveQuestAutoNestPosition(scratchCamPos, scratchCamFwd, floorY, 1.15);
+    const clampedTarget = roomWorld.hasQuestNativeSpatialData()
+      ? clampToPlayArea(roomWorld.playArea, rawTarget.x, rawTarget.z)
+      : { x: rawTarget.x, z: rawTarget.z };
+    nestPos.x = clampedTarget.x;
+    nestPos.y = floorY;
+    nestPos.z = clampedTarget.z;
+    arNestPlaced = true;
+    questNeedsInitialPlacement = false;
+    questFloorSnapped = roomWorld.hasQuestNativeFloorPlane();
+
+    if (roomWorld.hasQuestNativeSpatialData()) {
+      roomWorld.setNestAnchorXZ(nestPos.x, nestPos.z);
+    } else if (roomWorld.hasHandheldScanData()) {
+      roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
+    } else {
+      roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
+    }
+    roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+
+    eggNest.root.visible = true;
+    eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
+    eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+    for (let i = 0; i < activeSlots.length; i++) {
+      const s = activeSlots[i];
+      s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
+      if (activeSlots.length > 1) {
+        const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
+        s.brain.x = nestPos.x + Math.cos(ang) * 0.42;
+        s.brain.z = nestPos.z + Math.sin(ang) * 0.42;
+      }
+    }
+  };
+
   const finishQuestRoomScan = (): void => {
     if (!questScanningRoom) return;
     audio.unlock();
@@ -2974,6 +3051,12 @@ async function bootstrap(): Promise<void> {
     roomScanPanel3D.setVisible(false);
     roomWorld.setDebugWireframe(false);
     overlay.setRoomDebugLabel(false);
+
+    if (!arNestPlaced) {
+      placeQuestNestOnceInFront();
+    } else if (!roomWorld.hasActiveNestAnchor()) {
+      roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+    }
 
     if (!roomWorld.hasQuestNativeSpatialData()) {
       roomWorld.pinHandheldScan();
@@ -3005,6 +3088,9 @@ async function bootstrap(): Promise<void> {
     if (isArActive && isHandheldAr) {
       roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
       roomWorld.setNavigationMapLocked(true);
+      if (!roomWorld.hasActiveNestAnchor()) {
+        roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+      }
       // Feature-detected Chrome 139+ depth pause to save battery & thermals once room scan converges!
       roomWorld.pauseHandheldDepth(renderer.xr.getSession());
     }
@@ -3102,6 +3188,7 @@ async function bootstrap(): Promise<void> {
       if (isArActive && isHandheldAr) {
         roomWorld.resumeHandheldDepth(renderer.xr.getSession());
         roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
+        roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
       }
       roomWorld.setDebugWireframe(true);
       overlay.setRoomDebugLabel(true);
@@ -3141,6 +3228,7 @@ async function bootstrap(): Promise<void> {
       } else {
         roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
       }
+      roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
     } else if (isCameraArActive) {
       roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
     }
@@ -3568,18 +3656,23 @@ async function bootstrap(): Promise<void> {
     });
 
     if (sb.state === 'EGG_IDLE') {
-      if (isArActive || isCameraArActive) {
+      if ((isArActive || isCameraArActive) && !arNestPlaced) {
         nestPos.x = front.x;
         nestPos.y = floorY;
         nestPos.z = front.z;
         eggNest.setPosition(front.x, floorY, front.z);
         sb.setNestPosition(front.x, floorY, front.z);
-      } else {
+      } else if (!isArActive && !isCameraArActive) {
         controls.target.set(nestPos.x, nestPos.y + 0.24, nestPos.z);
       }
       scratchPos.set(nestPos.x, nestPos.y + 0.24, nestPos.z);
       particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
-      showBondToast(`🥚 Here's ${petName}'s egg! Tap to hatch!`, 2200);
+      showBondToast(
+        (isArActive || isCameraArActive) && arNestPlaced
+          ? `🥚 ${petName}'s egg is waiting in your Cozy Nest!`
+          : `🥚 Here's ${petName}'s egg! Tap to hatch!`,
+        2200,
+      );
       return;
     }
 
@@ -5000,6 +5093,8 @@ async function bootstrap(): Promise<void> {
 
       if (!arNestPlaced && roomWorld.getReticlePosition(scratchReticle)) {
         arNestPlaced = true;
+        questNeedsInitialPlacement = false;
+        questFloorSnapped = roomWorld.hasQuestNativeFloorPlane();
         nestPos.x = scratchReticle.x;
         nestPos.z = scratchReticle.z;
         if (roomWorld.hasQuestNativeSpatialData()) {
@@ -5018,6 +5113,7 @@ async function bootstrap(): Promise<void> {
             roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
           }
         }
+        roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
         eggNest.root.visible = true;
         eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
         eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
@@ -5242,6 +5338,12 @@ async function bootstrap(): Promise<void> {
             h.tipPos.z - nestPos.z,
           );
           if (dist < 0.17) {
+            if (!arNestPlaced) {
+              arNestPlaced = true;
+              questNeedsInitialPlacement = false;
+              questFloorSnapped = roomWorld.hasQuestNativeFloorPlane();
+              roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+            }
             lastHandEggTapMs = nowMs;
             xrInput.pulseHaptics(h.side, 0.4, 45);
             brain.tapEgg();
@@ -6590,6 +6692,9 @@ async function bootstrap(): Promise<void> {
           }
 
           roomWorld.syncFloorHitPlaneCenter(playerHeadWorld.x, playerHeadWorld.z);
+          if (arNestPlaced || tabletScanningRoom) {
+            syncNestFromXrAnchor(xrFrame, refSpace);
+          }
           if (tabletScanningRoom) {
             roomWorld.updateHandheldSpatialData(
               xrFrame,
@@ -6693,9 +6798,33 @@ async function bootstrap(): Promise<void> {
           questSessionElapsed += dt;
           const questDinoExcludes = fillSpatialExcludes();
           roomWorld.updateArSpatialData(xrFrame, refSpace, questDinoExcludes, brain.x, brain.z);
-          if (arNestPlaced && Math.abs(roomWorld.playArea.floorY - nestPos.y) > 0.005) {
+          if (questNeedsInitialPlacement && !questScanningRoom && !arNestPlaced) {
+            placeQuestNestOnceInFront();
+          } else if (
+            shouldSnapQuestInitialFloor({
+              isArActive,
+              isHandheldAr,
+              arNestPlaced,
+              questFloorSnapped,
+              hasQuestNativeFloor: roomWorld.hasQuestNativeFloorPlane(),
+              currentNestY: nestPos.y,
+              playAreaFloorY: roomWorld.playArea.floorY,
+            })
+          ) {
+            // One-time vertical snap when Quest Space Setup reports the verified floor plane right after startup.
+            questFloorSnapped = true;
             nestPos.y = roomWorld.playArea.floorY;
             eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+            roomWorld.syncShadowCatcherCenter(nestPos.x, nestPos.y, nestPos.z);
+            for (let i = 0; i < activeSlots.length; i++) {
+              activeSlots[i].brain.updateNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+            }
+            roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+          } else if (arNestPlaced && !questFloorSnapped && roomWorld.hasQuestNativeFloorPlane()) {
+            questFloorSnapped = true;
+          }
+          if (arNestPlaced) {
+            syncNestFromXrAnchor(xrFrame, refSpace);
           }
           const hasQuestNative = roomWorld.hasQuestNativeSpatialData();
 
@@ -6744,7 +6873,7 @@ async function bootstrap(): Promise<void> {
           roomWorld.updateArHitTest(
             xrFrame,
             refSpace,
-            !questScanningRoom && !arNestPlaced && brain.state === 'EGG_IDLE',
+            !questScanningRoom && !arNestPlaced && !questNeedsInitialPlacement && brain.state === 'EGG_IDLE',
           );
           processXrInteractions(xrFrame, refSpace, dt);
         }
@@ -6998,10 +7127,19 @@ async function bootstrap(): Promise<void> {
     let leadSnap: BrainSnapshot | null = null;
 
     const hidingForRoomScan = tabletLockingFloorForScan || tabletScanningRoom || questScanningRoom;
-    eggNest.root.visible = !hidingForRoomScan;
+    const hidingNestAndDinos = shouldHideNestBeforeInitialPlacement({
+      hidingForRoomScan,
+      arNestPlaced,
+      tabletPlacingNest,
+      isArActive,
+      isCameraArActive,
+      questAwaitingInitialPlacement:
+        isArActive && !isHandheldAr && questNeedsInitialPlacement && !arNestPlaced,
+    });
+    eggNest.root.visible = !hidingNestAndDinos;
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
-      if (hidingForRoomScan) {
+      if (hidingNestAndDinos) {
         slot.actor.root.visible = false;
         slot.thoughtBubble.update(dt, scratchHeadBubblePos, 1, null);
         continue;
@@ -7213,8 +7351,8 @@ async function bootstrap(): Promise<void> {
 
     // ---- Cute Off-Screen Dino Indicator Bubbles (2D Screen Devices + Quest 3 Stereo 3D) ----
     const show2dBubbles =
-      !hidingForRoomScan && !tabletPlacingNest && (desktopInteractive || tabletOverlayActive);
-    const showQuest3dBubbles = !questScanningRoom && isArActive && !isHandheldAr;
+      !hidingNestAndDinos && !tabletPlacingNest && (desktopInteractive || tabletOverlayActive);
+    const showQuest3dBubbles = !hidingNestAndDinos && !questScanningRoom && isArActive && !isHandheldAr;
     if (show2dBubbles || showQuest3dBubbles) {
       offscreenActiveTargets.length = 0;
       for (let i = 0; i < activeSlots.length && i < offscreenTargetsPool.length; i++) {
