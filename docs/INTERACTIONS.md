@@ -16,7 +16,17 @@ Every species starts as a warm speckled **Prehistoric Egg** (~22 cm tall) nestle
    - **Desktop Preview:** Starts centered in the mock living room.
 2. **4 Taps to Hatch:** Reach out and tap the egg with a bare hand, controller, finger, or mouse **4 times**. Each tap wobbles the egg with rising pitch chimes and glowing cracks (`progress = 0.25 → 1.0`).
 3. **The Hatch (`+25 XP`):** On tap 4, the upper shell bursts into sparkles (`hatch_pop`), revealing your newly hatched companion blinking up at your eyes with a joyful chirp.
-4. **Cozy Floor Nest:** The intact bottom eggshell becomes a persistent **Cozy Floor Nest** where your dino returns for autonomous naps (or receives delivered Amber Gems if your hands aren't held out).
+4. **Cozy Floor Nest & Interactive Sanctuary (`src/core/nestInteractions.ts` + `eggNestActor.ts`):** The intact bottom eggshell stays nestled inside a Pixar/Ghibli woven-twig & velvet-moss **Cozy Floor Nest** (with soft Winter frost dusting Dec–Feb) that grows into an interactive miniature sanctuary across Lv 1–8:
+   - **Bedtime Tuck-In & Wake-Up Ritual:** Tap or pat the mossy center cushion to fluff it with warm golden sparkles and a lullaby chime, calling your dino home to curl up for a cozy nest nap (or triggering a synchronized **Cuddle-Pile Nap** in Playdate Mode!). Gently pat again while sleeping to soothe with purrs & `zZz` hearts; pat a second time to wake up with a cheerful `yawn_stretch`.
+   - **Interactive Nest Toy-Box (Tap/Poke Every Unlocked Upgrade):**
+     - **Lv 2 Ferns & Fiddleheads:** Rustles fronds and pops out playful glowing fireflies for your dino to chase.
+     - **Lv 4 Blossoms:** Puffs floating pastel petals (and triggers a cute pollen sniff-sneeze if your dino is close!).
+     - **Lv 6 Bioluminescent Musical Toadstools (6 Drums):** Each spotted teal/violet mushroom squishes like jelly and plays a pentatonic kalimba/marimba note (`C5–C6`); playing a 3-note melody makes nearby dinos bob in a `happy_dance`!
+     - **Lv 7 Carved Stone Wishing Pond:** Sends glowing caustic water ripples + splash chimes, launches iridescent **Wishing Bubbles**, and invites your dino to trot over and peer curiously into the water.
+     - **Lv 8 Intertwined Vine Arch & Firefly Lanterns:** Swings the hanging lanterns with ethereal wind-chimes and showers drifting starlight aurora motes.
+   - **Sprouting Level-Up "Nest Bloom" Ceremony:** Reaching Lv 2–8 animates the newly unlocked upgrades sprouting up out of the moss with elastic spring-bounces, golden sparkles, a harp fanfare, and a happy dino celebration trot!
+   - **Diegetic Stamp Medallions:** Tapping any of the 5 carved stone Daily Stamp tablets chimes & bounces it — and tapping an unlit medallion prompts your dino to pop up the matching species-aware pictorial **Thought Bubble** (e.g., berry/fish/fern/leaves, ball/bubbles/melon/ring, heart, star, or moon).
+   - **Tangible 3D Keepsake Treasure Nook (Lv 5+):** Collected Keepsakes appear physically as sculpted miniature charms (spiral ammonite, painted shell, golden acorn, mini firefly lantern, starry quartz) tucked inside a front-left mossy alcove that chimes and glints when tapped!
 
 ---
 

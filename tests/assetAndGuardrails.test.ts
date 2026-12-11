@@ -252,14 +252,68 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     }
   });
 
-  it('egg_and_nest.glb is a valid lightweight glTF 2.0 binary with UV0 and compact primitives', () => {
+  it('egg_and_nest.glb is a Cycles-baked KTX2 PBR glTF 2.0 binary with UV0, TANGENTs and compact primitives', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/egg_and_nest.glb'));
     expect(glb.triangleCount).toBeGreaterThan(0);
-    expect(glb.triangleCount).toBeLessThanOrEqual(10_000);
+    expect(glb.triangleCount).toBeLessThanOrEqual(15_000);
+    expect(glb.byteLength).toBeLessThanOrEqual(2 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    for (const reqNode of ['nest_moss_ring', 'egg_bottom', 'egg_top', 'egg_cracks']) {
+      expect(glb.nodeNames.has(reqNode), `egg_and_nest.glb missing node "${reqNode}"`).toBe(true);
+    }
     const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
-    expect(prims.length).toBeLessThanOrEqual(6);
+    expect(prims.length).toBeLessThanOrEqual(4);
     for (const prim of prims) {
       expect(prim.attributes?.TEXCOORD_0, 'egg_and_nest.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(
+        prim.attributes?.TANGENT,
+        'egg_and_nest.glb primitive missing precomputed TANGENT',
+      ).toBeDefined();
+    }
+  });
+
+  it('nest_upgrades.glb contains all 22 sculpted Lv 2-8 Sanctuary props with KTX2 PBR, TANGENTs and zero transmission', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/nest_upgrades.glb'));
+    expect(glb.triangleCount).toBeGreaterThan(0);
+    expect(glb.triangleCount).toBeLessThanOrEqual(10_000);
+    expect(glb.byteLength).toBeLessThanOrEqual(2.5 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    const requiredNodes = [
+      'nest_fern_frond',
+      'nest_fiddlehead',
+      'nest_pebble',
+      'nest_ammonite',
+      'nest_blossom_coral',
+      'nest_blossom_butter',
+      'nest_pond_basin',
+      'nest_lily_pad',
+      'nest_vine_arch',
+      'nest_keepsake_nook',
+      'keepsake_ammonite',
+      'keepsake_shell',
+      'keepsake_acorn',
+      'nest_amber_cluster',
+      'nest_mushroom_teal',
+      'nest_mushroom_violet',
+      'nest_lantern',
+      'keepsake_lantern',
+      'keepsake_quartz',
+      'nest_heart_stone',
+      'nest_starlight_prism',
+      'nest_stamp_tablet',
+    ];
+    for (const reqNode of requiredNodes) {
+      expect(glb.nodeNames.has(reqNode), `nest_upgrades.glb missing node "${reqNode}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'nest_upgrades.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(
+        prim.attributes?.TANGENT,
+        'nest_upgrades.glb primitive missing precomputed TANGENT',
+      ).toBeDefined();
     }
   });
 

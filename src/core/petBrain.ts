@@ -2801,6 +2801,143 @@ export class PetBrain {
     this.stateTimer = 0;
   }
 
+  /**
+   * Gentle Bedtime Tuck-In soothe while napping in the Cozy Floor Nest:
+   * boosts affection and cozy rest presence with a contented purr & `zZz` without waking the dino!
+   */
+  public sootheSleepingInNest(): boolean {
+    if (!this.isHatchedAndReady() || this.state !== 'SLEEPING') return false;
+    this.restPresenceSec += 2.2;
+    this.moods.affection = Math.min(1, this.moods.affection + 0.16);
+    this.pendingEvents.push({ type: 'pet_purr', zone: 'head' });
+    this.pendingEvents.push({ type: 'sleep_zzz' });
+    return true;
+  }
+
+  /**
+   * Diegetic Stamp Medallion Hint: tapping an unlit Daily Stamp on the 3D Cozy Floor Nest
+   * makes the dino pop up the matching species-aware pictorial Thought Bubble!
+   */
+  public showStampHintBubble(pillar: BondPillar): ThoughtBubbleKind | null {
+    if (!this.isHatchedAndReady()) return null;
+    const sp = this.profile.speciesId;
+    let kind: ThoughtBubbleKind;
+    switch (pillar) {
+      case 'CARE_TOUCH':
+        kind = 'pet_heart';
+        break;
+      case 'FEED':
+        kind =
+          sp === 'ptero_mini'
+            ? 'food_fish'
+            : sp === 'trike_baby'
+              ? 'food_fern'
+              : sp === 'brachio_baby'
+                ? 'food_leaves'
+                : 'food_berry';
+        break;
+      case 'PLAY':
+        kind =
+          sp === 'ptero_mini'
+            ? 'play_bubbles'
+            : sp === 'trike_baby'
+              ? 'play_melon'
+              : sp === 'brachio_baby'
+                ? 'play_ring'
+                : 'play_ball';
+        break;
+      case 'EXPRESS':
+        kind = 'trick_star';
+        break;
+      case 'COZY_SOCIAL':
+        kind = 'sleep_moon';
+        break;
+    }
+    this.activeThought = kind;
+    this.thoughtVisibleTimer = 5.5;
+    this.pendingEvents.push({ type: 'chirp', energy: 0.72 });
+    return kind;
+  }
+
+  /**
+   * Celebratory / playful reaction to interactive Cozy Floor Nest events:
+   * - `bloom`: trots near the nest & hops joyfully for a newly sprouted Lv 2–8 Nest Bloom
+   * - `melody`: bobs happily to a 3-note Musical Toadstool melody
+   * - `pond_peek`: trots over to peer curiously into the Lv 7 Wishing Pond
+   * - `blossom_sneeze`: cute pollen sniff-sneeze when Lv 4 blossoms puff nearby
+   */
+  public reactToNestInteraction(
+    kind: 'bloom' | 'melody' | 'pond_peek' | 'blossom_sneeze',
+    area?: RoomPlayArea,
+  ): void {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.state === 'SLEEPING') return;
+    if (this.state === 'EATING' || this.state === 'SNEEZING' || this.state === 'FETCH_CHASE') return;
+
+    if (kind === 'melody') {
+      if (this.isFlyingState() || this.state === 'WALL_CLINGING') {
+        this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
+        return;
+      }
+      this.activeTrick = 'happy_dance';
+      this.activeTrickDuration = 1.9;
+      this.clipNonce += 1;
+      this.state = 'TRICK';
+      this.stateTimer = 0;
+      this.pendingEvents.push({ type: 'trick_start', trick: 'happy_dance' });
+      return;
+    }
+
+    if (kind === 'blossom_sneeze') {
+      if (this.isFlyingState() || this.state === 'WALL_CLINGING') return;
+      this.clipNonce += 1;
+      this.state = 'SNEEZING';
+      this.stateTimer = 0;
+      this.sneezeInhaled = false;
+      this.sneezeBlasted = false;
+      return;
+    }
+
+    if (kind === 'pond_peek') {
+      const targetX = this.nestX + 0.34;
+      const targetZ = this.nestZ + 0.28;
+      const dist = Math.hypot(targetX - this.x, targetZ - this.z);
+      if (dist <= 0.55 || this.isFlyingState() || this.currentSurfaceId !== null) {
+        if (!this.isFlyingState()) {
+          this.activeTrick = 'curious_tilt';
+          this.activeTrickDuration = 1.35;
+          this.clipNonce += 1;
+          this.state = 'TRICK';
+          this.stateTimer = 0;
+          this.pendingEvents.push({ type: 'trick_start', trick: 'curious_tilt' });
+        }
+        return;
+      }
+      this.approachGoalPos = { x: targetX, z: targetZ };
+      this.pathQueue = area
+        ? findFloorPath(area, this.x, this.z, targetX, targetZ)
+        : [{ x: targetX, z: targetZ }];
+      this.isRunning = false;
+      this.state = 'APPROACH_PLAYER';
+      this.stateTimer = 0;
+      return;
+    }
+
+    // kind === 'bloom': celebrate newly sprouted Nest Upgrade!
+    const distToNest = Math.hypot(this.nestX - this.x, this.nestZ - this.z);
+    if (distToNest <= 0.78 || this.isFlyingState() || this.currentSurfaceId !== null) {
+      this.celebrateHop(false);
+      return;
+    }
+    const ang = Math.atan2(this.z - this.nestZ, this.x - this.nestX);
+    const goalX = this.nestX + Math.cos(ang) * 0.48;
+    const goalZ = this.nestZ + Math.sin(ang) * 0.48;
+    this.approachGoalPos = { x: goalX, z: goalZ };
+    this.pathQueue = area ? findFloorPath(area, this.x, this.z, goalX, goalZ) : [{ x: goalX, z: goalZ }];
+    this.isRunning = true;
+    this.state = 'APPROACH_PLAYER';
+    this.stateTimer = 0;
+  }
+
   public isUnderTableState(): boolean {
     return (
       this.state === 'UNDER_HIDE' ||

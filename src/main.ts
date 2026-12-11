@@ -96,6 +96,7 @@ import {
   shouldHideNestBeforeInitialPlacement,
   shouldSnapQuestInitialFloor,
 } from './core/nestAnchor.ts';
+import type { NestHotspotKind } from './core/nestInteractions.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
 import { XrLightEstimator } from './xr/xrLightEstimator.ts';
 import { CameraArSession } from './xr/cameraArSession.ts';
@@ -305,6 +306,7 @@ async function bootstrap(): Promise<void> {
   activeMembers = [{ speciesId: roster.activeSpeciesId, brain }];
   eggNest.setSpeciesTint(initialSpeciesCfg.eggTintHex);
   eggNest.setHatchedImmediate(brain.profile.hatched);
+  eggNest.setWinterSeason(winterSeasonActive);
 
   const quickRing = new QuickRing3D(scene, toys, dinoActor);
   quickRing.setSpeciesMode(roster.activeSpeciesId);
@@ -931,7 +933,7 @@ async function bootstrap(): Promise<void> {
       }
     }
     const leadV3 = brain.profile.bondV3;
-    eggNest.setBondVisuals(
+    const bloomRes = eggNest.setBondVisuals(
       anyHatched,
       bestNestLevel,
       bestNestProgress,
@@ -939,6 +941,20 @@ async function bootstrap(): Promise<void> {
       leadV3?.stampsToday ?? [],
       (leadV3?.reunionBank ?? 0) > 0,
     );
+    if (bloomRes.newlyBloomedTier !== null && !menuShowcaseActive) {
+      audio.playNestBloomFanfare();
+      scratchPos.set(nestPos.x, nestPos.y + 0.14, nestPos.z);
+      particles.burstSparkles(scratchPos, [0xffe066, 0x62d9cb, 0xff9a8b, 0xc084fc], 24);
+      particles.burstGoldenHearts(scratchPos, 8);
+      for (let i = 0; i < activeSlots.length; i++) {
+        activeSlots[i].brain.reactToNestInteraction('bloom', roomWorld.playArea);
+      }
+      showBondToast(`🌿 Your Cozy Nest bloomed to Lv ${bloomRes.newlyBloomedTier}! Tap to explore!`, 3200);
+    } else if (bloomRes.newlyBloomedCharm && !menuShowcaseActive) {
+      audio.playNestKeepsakeChime();
+      eggNest.getHotspotWorldPosition('keepsake_nook', 0, scratchPos);
+      particles.burstSparkles(scratchPos, [0xffe066, 0x67e8f9, 0xffffff], 14);
+    }
     quickRing.setBondProgress(p.level, p.progress01);
     quickRing.setXylophoneUnlocked(isXylophoneUnlocked(p.level));
     toys.setMusicalRainbowBallEnabled(isMusicalRainbowBallUnlocked(p.level));
@@ -1050,6 +1066,9 @@ async function bootstrap(): Promise<void> {
     audio.setSpeciesVoice(cfg.voicePitchMultiplier, sid === 'ptero_mini');
     quickRing.setSpeciesMode(sid);
     eggNest.setSpeciesTint(cfg.eggTintHex);
+    if (changed) {
+      eggNest.interactions.resetForSpeciesSwitch();
+    }
     eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
     overlay.setActiveSpecies(sid);
     tabletHud.setActiveSpecies(sid);
@@ -1647,6 +1666,7 @@ async function bootstrap(): Promise<void> {
       desktopLeftHand.group.visible = false;
       overlay.setHandPerchOffered('right', false);
       overlay.setHandPerchOffered('left', false);
+      eggNest.interactions.resetForSpeciesSwitch();
       eggNest.setHatchedImmediate(false);
       overlay.setActiveTool('hand');
       tabletScreenPerchOffered = false;
@@ -4062,6 +4082,154 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  const handleNestHotspotActivation = (kind: NestHotspotKind, index: number): boolean => {
+    let bestLevel = brain.profile.bondLevel;
+    let bestKeepsake = getBondProgress(brain.profile).keepsakeTier;
+    for (let i = 0; i < activeSlots.length; i++) {
+      const sp = activeSlots[i].brain.profile;
+      if (!sp.hatched) continue;
+      const prog = getBondProgress(sp);
+      if (prog.level > bestLevel) bestLevel = prog.level;
+      if (prog.keepsakeTier > bestKeepsake) bestKeepsake = prog.keepsakeTier;
+    }
+    const outcome = eggNest.interactions.handleHotspotTap(kind, index, {
+      hatched: brain.profile.hatched || isPlaydateActive(),
+      bondLevel: bestLevel,
+      keepsakeCount: bestKeepsake,
+      stampsToday: brain.profile.bondV3?.stampsToday ?? [],
+      dinoState: brain.state,
+      dinoDistToNestM: Math.hypot(brain.x - nestPos.x, brain.z - nestPos.z),
+      nowSec: performance.now() * 0.001,
+    });
+    if (!outcome) return false;
+
+    audio.unlock();
+    eggNest.getHotspotWorldPosition(kind, index, scratchPos);
+
+    switch (outcome.type) {
+      case 'tuck_in_call':
+        audio.playNestTuckInLullaby(false);
+        particles.burstSparkles(scratchPos, [0xffe37d, 0xa8e6cf, 0xffffff], 14);
+        brain.toggleNap(roomWorld.playArea);
+        if (isPlaydateActive()) {
+          playdateDirector.notifyContagiousYawn(activeMembers, roster.activeSpeciesId, true);
+        }
+        showBondToast('🌙 Cozy bedtime! Calling your buddy to the nest...', 2400);
+        break;
+
+      case 'tuck_in_soothe':
+        audio.playNestTuckInLullaby(false);
+        particles.burstHearts(scratchPos, 5);
+        for (let i = 0; i < activeSlots.length; i++) {
+          activeSlots[i].brain.sootheSleepingInNest();
+        }
+        showBondToast('💛 Sweet dreams! Tap the nest again to wake up.', 2200);
+        break;
+
+      case 'wake_up_call':
+        audio.playNestTuckInLullaby(true);
+        particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
+        for (let i = 0; i < activeSlots.length; i++) {
+          if (activeSlots[i].brain.state === 'SLEEPING') {
+            activeSlots[i].brain.toggleNap(roomWorld.playArea);
+          }
+        }
+        showBondToast('☀️ Good morning! Big cozy stretch!', 2200);
+        break;
+
+      case 'fern_fireflies':
+        audio.playNestFernRustle();
+        for (let i = 0; i < 6; i++) {
+          scratchCarryPos.set(
+            scratchPos.x + (Math.random() - 0.5) * 0.16,
+            scratchPos.y + 0.06 + Math.random() * 0.12,
+            scratchPos.z + (Math.random() - 0.5) * 0.16,
+          );
+          particles.spawnFireflyMote(scratchCarryPos);
+        }
+        particles.burstSparkles(scratchPos, [0x8ce06c, 0xffe875, 0xffffff], 12);
+        scratchCarryPos.set(scratchPos.x, scratchPos.y + 0.18, scratchPos.z);
+        toys.setFireflyActive(true);
+        toys.setFireflyTarget(scratchCarryPos);
+        break;
+
+      case 'blossom_petals':
+        audio.playNestBlossomPop();
+        particles.burstSparkles(scratchPos, [0xff8a7a, 0xffe066, 0xffb3c6, 0xffffff], 18);
+        if (outcome.triggerSniffSneeze) {
+          brain.reactToNestInteraction('blossom_sneeze', roomWorld.playArea);
+        }
+        break;
+
+      case 'mushroom_note':
+        audio.playNestToadstoolNote(outcome.freqHz);
+        particles.burstMusicalNotes(scratchPos, 4, true);
+        particles.burstSparkles(
+          scratchPos,
+          outcome.index % 2 === 0 ? [0x5eead4, 0xd8fff9] : [0xc084fc, 0xf0e0ff],
+          8,
+        );
+        if (outcome.melodyDance) {
+          for (let i = 0; i < activeSlots.length; i++) {
+            activeSlots[i].brain.reactToNestInteraction('melody', roomWorld.playArea);
+          }
+        }
+        break;
+
+      case 'pond_wish':
+        audio.playNestPondSplash();
+        particles.burstSparkles(scratchPos, [0x67e8f9, 0x5eead4, 0xffffff], 16);
+        if (outcome.spawnWishingBubble) {
+          spawnBubbleFountain(scratchPos.x, scratchPos.y + 0.08, scratchPos.z, 2, 0, 0.22, 0, false);
+        }
+        brain.reactToNestInteraction('pond_peek', roomWorld.playArea);
+        break;
+
+      case 'aurora_chime':
+        audio.playNestAuroraChime();
+        particles.burstSparkles(scratchPos, [0x67e8f9, 0xc084fc, 0xfde047, 0xf9a8d4], 22);
+        particles.burstMusicalNotes(scratchPos, 5, true);
+        break;
+
+      case 'stamp_tap':
+        audio.playNestKeepsakeChime();
+        particles.burstSparkles(
+          scratchPos,
+          outcome.alreadyEarned ? [0xffe066, 0xffb703] : [0x62d9cb, 0xffffff],
+          10,
+        );
+        if (!outcome.alreadyEarned) {
+          brain.showStampHintBubble(outcome.pillar);
+        }
+        break;
+
+      case 'keepsake_chime':
+        audio.playNestKeepsakeChime();
+        particles.burstGoldenHearts(scratchPos, 6);
+        particles.burstSparkles(scratchPos, [0xffe066, 0x67e8f9, 0xf472b6], 14);
+        showBondToast(
+          `✨ Keepsake Treasure Nook — ${outcome.visibleCharms} sculpted charm${outcome.visibleCharms === 1 ? '' : 's'}!`,
+          2400,
+        );
+        break;
+    }
+
+    persistActiveRoster();
+    updateHintForState();
+    updateTabletHint();
+    return true;
+  };
+
+  const tryInteractNestByRay = (ray: THREE.Raycaster): boolean => {
+    const hotspotMeshes = eggNest.getInteractiveHotspotMeshes();
+    if (hotspotMeshes.length === 0) return false;
+    const hits = ray.intersectObjects(hotspotMeshes, false);
+    if (hits.length === 0) return false;
+    const ud = hits[0].object.userData as { nestHotspot?: NestHotspotKind; nestHotspotIndex?: number };
+    if (!ud.nestHotspot) return false;
+    return handleNestHotspotActivation(ud.nestHotspot, ud.nestHotspotIndex ?? 0);
+  };
+
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (menuShowcaseActive && !isArActive) {
       if (pointerIsDown) {
@@ -4270,7 +4438,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // Default 'hand' tool: tap Floor Mini-Xylophone keys, collect Welcome Gift, pop bubble, grab ball, tap dino, or beckon!
+    // Default 'hand' tool: tap Floor Mini-Xylophone keys, collect Welcome Gift, pop bubble, grab ball, tap dino, tap Cozy Nest, or beckon!
     const clickedXyloBar = toys.hitTestXylophoneRay(raycaster);
     if (clickedXyloBar !== null) {
       toys.strikeXylophoneBar(clickedXyloBar);
@@ -4313,6 +4481,13 @@ async function bootstrap(): Promise<void> {
 
     const hitSlot = findActiveCompanionByHitRay();
     if (hitSlot) {
+      // When a dino is napping inside the Cozy Floor Nest, tapping it delegates to the Bedtime Tuck-In soothe/wake ritual!
+      if (
+        hitSlot.brain.state === 'SLEEPING' &&
+        Math.hypot(hitSlot.brain.x - nestPos.x, hitSlot.brain.z - nestPos.z) < 0.42
+      ) {
+        if (handleNestHotspotActivation('cushion', 0)) return;
+      }
       if (hitSlot.speciesId !== roster.activeSpeciesId) {
         focusLeadSpecies(hitSlot.speciesId, true);
       }
@@ -4324,6 +4499,10 @@ async function bootstrap(): Promise<void> {
       hitSlot.brain.celebrateHop();
       persistActiveRoster();
       updateHintForState();
+      return;
+    }
+
+    if (tryInteractNestByRay(raycaster)) {
       return;
     }
 
@@ -4984,7 +5163,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // Default 'hand' tool: tap Floor Mini-Xylophone keys, collect Welcome Gift, pop bubble, grab ball, tap dino, or beckon!
+    // Default 'hand' tool: tap Floor Mini-Xylophone keys, collect Welcome Gift, pop bubble, grab ball, tap dino, tap Cozy Nest, or beckon!
     const tapXyloBar = toys.hitTestXylophoneRay(raycaster);
     if (tapXyloBar !== null) {
       toys.strikeXylophoneBar(tapXyloBar);
@@ -5027,6 +5206,12 @@ async function bootstrap(): Promise<void> {
 
     const hitSlot = findActiveCompanionByHitRay();
     if (hitSlot) {
+      if (
+        hitSlot.brain.state === 'SLEEPING' &&
+        Math.hypot(hitSlot.brain.x - nestPos.x, hitSlot.brain.z - nestPos.z) < 0.42
+      ) {
+        if (handleNestHotspotActivation('cushion', 0)) return;
+      }
       if (hitSlot.speciesId !== roster.activeSpeciesId) {
         focusLeadSpecies(hitSlot.speciesId, true);
       }
@@ -5038,6 +5223,10 @@ async function bootstrap(): Promise<void> {
       hitSlot.brain.celebrateHop();
       persistActiveRoster();
       updateTabletHint();
+      return;
+    }
+
+    if (tryInteractNestByRay(raycaster)) {
       return;
     }
 
@@ -5714,6 +5903,18 @@ async function bootstrap(): Promise<void> {
       if (handPop) {
         popBubbleWithJuice(handPop, 1);
         xrInput.pulseHaptics(h.side, 0.24, 24);
+      }
+      // Poke or tap interactive Cozy Floor Nest upgrades directly with bare fingertips (or ray pinch!)
+      const nestPoke = eggNest.resolveHandPokeHotspot(h.tipPos);
+      if (nestPoke && (h.speed > 0.04 || h.pinchJustStarted)) {
+        if (handleNestHotspotActivation(nestPoke.kind, nestPoke.index)) {
+          xrInput.pulseHaptics(h.side, 0.28, 30);
+        }
+      } else if (h.pinchJustStarted && !heldItem && !toys.isFireflyActive()) {
+        raycaster.set(h.rayOrigin, h.rayDir);
+        if (tryInteractNestByRay(raycaster)) {
+          xrInput.pulseHaptics(h.side, 0.24, 28);
+        }
       }
       let highFiveDone = false;
       for (let i = 0; i < activeSlots.length; i++) {

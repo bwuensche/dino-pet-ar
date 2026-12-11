@@ -16,10 +16,11 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `3.51 MiB` (KTX2 + `TANGENT`) · `19,702` tris · `30` bones · `3` morphs · `30` clips |
 | `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `2.63 MiB` (KTX2 + `TANGENT`) · `16,738` tris · `29` bones · `3` morphs · `28` clips |
 | `pnpm run assets:brachio` | `blender/scripts/build_brachio_baby.py` + `brachio_animations.py` | `public/assets/models/brachio_baby.glb` | `2.79 MiB` (KTX2 + `TANGENT`) · `19,796` tris · `31` bones · `3` morphs · `30` clips |
-| `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` + `palette_atlas.py` | `public/assets/models/egg_and_nest.glb` | `198 KB` · `6` prims (`nest_pad` atlased) · Speckled egg + mossy Cozy Floor Nest |
+| `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` + `nest_bake_utils.py` | `public/assets/models/egg_and_nest.glb` | `1.59 MiB` (KTX2 + `TANGENT`) · `13,984` tris · `4` prims · Pixar/Ghibli woven twig & moss Cozy Floor Nest + calcium-pored speckled egg |
+| `pnpm run assets:nest_upgrades` | `blender/scripts/build_nest_upgrades.py` + `nest_bake_utils.py` | `public/assets/models/nest_upgrades.glb` | `1.86 MiB` (KTX2 + `TANGENT`) · `6,670` tris · **22** sculpted Lv 2–8 sanctuary props, carved Heart Geodes, Stamp Tablets & Keepsake Nook charms |
 | `pnpm run assets:toys` | `blender/scripts/build_toys.py` + `palette_atlas.py` | `public/assets/models/toys.glb` | `387 KB` · **13** props (`20` prims / `9` mats; 11 static toys + xylo frame share 1 atlas) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` + `palette_atlas.py` | `public/assets/models/wearables.glb` | `328 KB` · **9** accessories (`14,282` tris, `9` prims / `1` shared atlas material!) |
-| `pnpm run assets:all` | Runs all 7 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
+| `pnpm run assets:all` | Runs all 8 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
 Each character build script also renders rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) using EEVEE when a Metal GPU is available and automatically falling back to Cycles CPU + OIDN denoising in sandboxed/headless environments without Metal access, so geometry, eye catchlights, jaw rotation direction, and wing folding are verified crash-free every build.
 
@@ -186,7 +187,8 @@ root
 
 All supporting props are built via reproducible Blender scripts and kept ultra-light (`< 190 KB` each):
 
-- **`egg_and_nest.glb`** (`build_egg_and_nest.py`): Speckled prehistoric egg (top cracked cap + intact bottom Cozy Floor Nest + moss/leaf ring).
+- **`egg_and_nest.glb`** (`build_egg_and_nest.py`, concept sheet `assets/concept/cozy_nest_concept.png`): Cycles-baked `1024²` KTX2 PBR woven walnut-twig basket + sculpted velvet moss pads + radial leaf inner bedding + `512²` calcium-pored speckled egg (`egg_top`, `egg_bottom`, `egg_cracks`, `nest_moss_ring`, `13,984` tris, `4` prims, `1.59 MiB` KTX2 + `TANGENT`s).
+- **`nest_upgrades.glb`** (`build_nest_upgrades.py` — **22 sculpted Lv 2–8 Sanctuary nodes**, `6,670` tris, `1.86 MiB` KTX2 + `TANGENT`s): `nest_fern_frond`, `nest_fiddlehead` (Lv 2), `nest_pebble`, `nest_ammonite` (Lv 3), `nest_blossom_coral`, `nest_blossom_butter` (Lv 4), `nest_amber_cluster` (Lv 5), `nest_mushroom_teal`, `nest_mushroom_violet` (Lv 6 Musical Toadstools), `nest_pond_basin`, `nest_lily_pad` (Lv 7 Wishing Pond + zero-transmission caustic water shader), `nest_vine_arch`, `nest_lantern` (Lv 8 Vine Arch + gossamer aurora ribbon shader), `nest_heart_stone`, `nest_starlight_prism`, `nest_stamp_tablet`, plus `nest_keepsake_nook` & 5 sculpted charms (`keepsake_ammonite`, `keepsake_shell`, `keepsake_acorn`, `keepsake_lantern`, `keepsake_quartz`).
 - **`toys.glb`** (`build_toys.py` — **13 named nodes**):
   - `toy_berry` — Prehistoric Berry (sweet treat)
   - `toy_biscuit` — Crunchy Dino-Biscuit (savory treat)

@@ -45,6 +45,7 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 | Gesture | How to Perform | Result |
 | :--- | :--- | :--- |
 | **Hatch Egg** | Tap the glowing egg with either hand (4 taps, `420 ms` debounce) | Wobbles, cracks, and hatches your dino |
+| **Play With Cozy Nest** | Poke any unlocked nest feature directly with a fingertip (or ray-pinch from standing height!) | Pat cushion for **Bedtime Tuck-In / Wake**, rustle Lv 2 Ferns for fireflies, puff Lv 4 Blossoms, tap **Lv 6 Musical Toadstools**, splash **Lv 7 Wishing Pond**, ring **Lv 8 Lanterns**, tap unlit **Stamp Tablets** for dino hints, or chime **Keepsake Nook**! |
 | **Open Quick Ring** | Turn **left palm face-up toward headset** (`0.25 s`) | Opens the 8-slot 3D Quick Ring |
 | **Pet / Tickle / Groom** | Move either hand gently through `head`, `chin`, `belly`, `crest`, or `wing` zones (`speed > 0.05 m/s` or pinching) | Purrs + hearts, belly giggles, or avian crest/wing preening |
 | **Aim Firefly** | Point right index finger at floor, couch, or table while Firefly is active | Firefly glides `15 cm` above the aimed surface |

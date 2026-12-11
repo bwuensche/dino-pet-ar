@@ -1908,4 +1908,221 @@ export class AudioEngine {
       osc.stop(t + 0.17);
     }
   }
+
+  /** Cozy lullaby harp triad when patting the nest cushion to tuck in or wake up a dino. */
+  public playNestTuckInLullaby(isWake = false): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = isWake ? [523.25, 659.25, 783.99] : [659.25, 587.33, 493.88, 392.0];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const t = now + i * (isWake ? 0.08 : 0.11);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i], t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.085, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.36);
+    }
+  }
+
+  /** Soft leafy rustle + twin twinkling firefly bells when poking Lv 2 Nest Ferns. */
+  public playNestFernRustle(): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Soft bandpassed leafy brush noise
+    const bufLen = Math.floor(this.ctx.sampleRate * 0.18);
+    const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      const env = Math.sin((i / bufLen) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env * 0.25;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.Q.setValueAtTime(1.8, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.24, now);
+    src.connect(filter).connect(g).connect(this.getOutputNode());
+    src.start(now);
+
+    // Firefly twinkle notes
+    for (let i = 0; i < 2; i++) {
+      const osc = this.ctx.createOscillator();
+      const og = this.ctx.createGain();
+      const t = now + 0.07 + i * 0.08;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(i === 0 ? 1174.66 : 1567.98, t);
+      og.gain.setValueAtTime(0.001, t);
+      og.gain.linearRampToValueAtTime(0.055, t + 0.012);
+      og.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(og).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.24);
+    }
+  }
+
+  /** Bubbly petal pop + airy harp chime when poking Lv 4 Nest Blossoms. */
+  public playNestBlossomPop(): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 880.0, 1174.66];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const t = now + i * 0.05;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(notes[i], t);
+      osc.frequency.exponentialRampToValueAtTime(notes[i] * 1.06, t + 0.14);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.07, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.24);
+    }
+  }
+
+  /** Warm hollow wooden kalimba/marimba bounce note when poking one of the 6 Lv 6 Musical Toadstools. */
+  public playNestToadstoolNote(freqHz: number): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const base = Math.max(260, Math.min(1800, freqHz));
+
+    const body = this.ctx.createOscillator();
+    const gBody = this.ctx.createGain();
+    body.type = 'sine';
+    body.frequency.setValueAtTime(base * 0.94, now);
+    body.frequency.exponentialRampToValueAtTime(base, now + 0.025);
+    gBody.gain.setValueAtTime(0.001, now);
+    gBody.gain.linearRampToValueAtTime(0.14, now + 0.008);
+    gBody.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    body.connect(gBody).connect(this.getOutputNode());
+    body.start(now);
+    body.stop(now + 0.36);
+
+    // Woody harmonic overtone (3x partial decaying fast like a kalimba/marimba tine)
+    const over = this.ctx.createOscillator();
+    const gOver = this.ctx.createGain();
+    over.type = 'triangle';
+    over.frequency.setValueAtTime(base * 2.98, now);
+    gOver.gain.setValueAtTime(0.001, now);
+    gOver.gain.linearRampToValueAtTime(0.045, now + 0.004);
+    gOver.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    over.connect(gOver).connect(this.getOutputNode());
+    over.start(now);
+    over.stop(now + 0.095);
+  }
+
+  /** Liquid droplet plink + shimmering glass harmonic when splashing the Lv 7 Wishing Pond. */
+  public playNestPondSplash(): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Droplet pitch-sweep bloop
+    const drop = this.ctx.createOscillator();
+    const gd = this.ctx.createGain();
+    drop.type = 'sine';
+    drop.frequency.setValueAtTime(420, now);
+    drop.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+    gd.gain.setValueAtTime(0.001, now);
+    gd.gain.linearRampToValueAtTime(0.11, now + 0.01);
+    gd.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    drop.connect(gd).connect(this.getOutputNode());
+    drop.start(now);
+    drop.stop(now + 0.16);
+
+    // Shimmering wishing harmonic
+    const bell = this.ctx.createOscillator();
+    const gb = this.ctx.createGain();
+    bell.type = 'sine';
+    bell.frequency.setValueAtTime(1318.51, now + 0.06);
+    gb.gain.setValueAtTime(0.001, now + 0.06);
+    gb.gain.linearRampToValueAtTime(0.065, now + 0.08);
+    gb.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    bell.connect(gb).connect(this.getOutputNode());
+    bell.start(now + 0.06);
+    bell.stop(now + 0.44);
+  }
+
+  /** Ethereal cascading wind-chimes when tapping the Lv 8 Starlight Vine Arch & Lanterns. */
+  public playNestAuroraChime(): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [783.99, 987.77, 1174.66, 1567.98, 1975.53];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const t = now + i * 0.065;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i], t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.06, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.48);
+    }
+  }
+
+  /** Magical botanical harp arpeggio celebrating a sprouting Lv 2–8 Nest Bloom Ceremony! */
+  public playNestBloomFanfare(): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const t = now + i * 0.075;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(notes[i], t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.085, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.46);
+    }
+  }
+
+  /** Warm music-box treasure glint when tapping the Keepsake Treasure Nook or Stamp Tablets. */
+  public playNestKeepsakeChime(): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [880.0, 1174.66, 1396.91];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const t = now + i * 0.055;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i], t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.068, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.3);
+    }
+  }
 }
