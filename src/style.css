@@ -176,21 +176,6 @@ canvas {
   color: #cde8e4;
 }
 
-.device-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(16, 36, 40, 0.78);
-  backdrop-filter: blur(10px);
-  border: 1.5px solid rgba(255, 232, 165, 0.42);
-  color: #fff2be;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  box-shadow: 0 8px 22px rgba(12, 30, 34, 0.2);
-}
-
 .stage-bottom-spotlight {
   display: flex;
   flex-direction: column;
@@ -343,15 +328,6 @@ canvas {
   font-size: 16px;
   font-weight: 900;
   color: var(--ink);
-}
-
-.device-pill-sm {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-dark);
-  font-size: 11px;
-  font-weight: 800;
 }
 
 .deck-header h1 {
@@ -1680,7 +1656,7 @@ canvas {
   }
 }
 
-@media (max-width: 1120px) and (min-width: 860px) {
+@media (max-width: 1120px) and (min-width: 860px) and (orientation: landscape) {
   .brand-mark {
     padding: 8px 12px 8px 10px;
     gap: 9px;
@@ -1693,15 +1669,17 @@ canvas {
   .brand-sub {
     display: none;
   }
-
-  .device-pill {
-    padding: 7px 11px;
-    font-size: 11.5px;
-  }
 }
 
-/* Portrait Mobile / Narrow Tablet Menu Layout (Open 3D Dino Top Window + Bottom Launch Sheet) */
-@media (max-width: 859px) {
+/* Portrait Tablet & Mobile Menu Layout (Open 3D Dino Top Window + Bottom Launch Sheet) */
+@media (max-width: 859px) and (min-height: 461px),
+  (orientation: portrait) and (max-width: 1100px) and (min-height: 461px) {
+  .photo-playroom-backdrop.is-showcase {
+    bottom: auto;
+    height: var(--showcase-stage-h, 52dvh);
+    object-position: center 68%;
+  }
+
   .overlay-backdrop {
     flex-direction: column;
     justify-content: space-between;
@@ -1710,14 +1688,14 @@ canvas {
     background: linear-gradient(
       180deg,
       rgba(16, 36, 40, 0.06) 0%,
-      rgba(16, 36, 40, 0) 36%,
+      rgba(16, 36, 40, 0) 42%,
       rgba(16, 36, 40, 0.22) 100%
     );
   }
 
   .menu-stage-hud {
-    flex: 1 1 36%;
-    min-height: 150px;
+    flex: 1 1 44%;
+    min-height: 200px;
     padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px
       max(14px, env(safe-area-inset-left));
     justify-content: flex-end;
@@ -1764,14 +1742,14 @@ canvas {
   .launch-deck {
     flex: 0 1 auto;
     width: 100%;
-    max-height: 64dvh;
+    max-height: 58dvh;
     border-radius: 26px 26px 0 0;
     border-bottom: none;
     border-left: none;
     border-right: none;
-    padding: 16px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
+    padding: 14px max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
-    gap: 11px;
+    gap: 10px;
     box-shadow: 0 -14px 40px rgba(10, 26, 30, 0.24);
   }
 
@@ -1788,10 +1766,10 @@ canvas {
     font-size: 12.5px;
   }
 
-  /* Collectible 3-column portrait grid so all 3 dinos + CTA fit cleanly above the fold! */
+  /* Single-row 4-column portrait tablet grid so all 4 dinos + CTA fit cleanly above the fold! */
   .species-picker {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
   }
 
@@ -1800,15 +1778,15 @@ canvas {
     align-items: center;
     text-align: center;
     padding: 8px 6px 8px;
-    gap: 6px;
+    gap: 5px;
     border-radius: 16px;
   }
 
   .species-portrait-wrap {
     flex: 0 0 auto;
-    width: 56px;
-    height: 56px;
-    border-radius: 14px;
+    width: 52px;
+    height: 52px;
+    border-radius: 13px;
   }
 
   .species-card-body {
@@ -1874,19 +1852,57 @@ canvas {
   }
 }
 
-/* Compact iPhone Portrait Tuning (375px–480px widths, notch + home indicator safe areas) */
-@media (max-width: 480px) {
+/* Compact Phone Portrait Tuning (<= 519px widths: balanced 2x2 species cards, zero orphan row) */
+@media (max-width: 519px) and (min-height: 461px) {
+  .menu-stage-hud {
+    min-height: 165px;
+  }
+
   .launch-deck {
+    max-height: 62dvh;
     padding: 13px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
       max(12px, env(safe-area-inset-left));
     gap: 9px;
   }
 
-  .species-portrait-wrap {
-    width: 50px;
-    height: 50px;
+  .species-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
   }
 
+  .species-card {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    padding: 7px 8px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+
+  .species-portrait-wrap {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+  }
+
+  .species-card-body {
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .species-card-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .species-card-body strong {
+    font-size: 12px;
+  }
+}
+
+/* Compact iPhone Portrait HUD Tuning (375px–480px widths, notch + home indicator safe areas) */
+@media (max-width: 480px) {
   .tablet-ar-hud {
     padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
       max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));

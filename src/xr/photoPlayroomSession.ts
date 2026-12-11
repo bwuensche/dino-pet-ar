@@ -103,6 +103,9 @@ export class PhotoPlayroomSession {
    */
   public updateCamera(camera: THREE.PerspectiveCamera, viewportW: number, viewportH: number): void {
     if (!this.active || !this.calibration) return;
+    if (camera.view) {
+      camera.clearViewOffset();
+    }
     const params = computePhotoCameraParams(this.calibration, viewportW, viewportH);
     const aspect = Math.max(0.25, viewportW / Math.max(1, viewportH));
     let projDirty = false;

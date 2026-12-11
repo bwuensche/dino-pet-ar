@@ -28,6 +28,7 @@ import { isWearableSeasonallyAvailable } from '../core/seasons.ts';
 import { summarizeSavedRoom, type SavedRoomScan } from '../core/roomScanStore.ts';
 import { summarizePhotoRoom, type SavedPhotoRoom } from '../core/photoRoomStore.ts';
 import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
+import type { ShowcaseStageRect } from '../core/showcaseCamera.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
 
 import type { HandPerchSide } from '../core/petBrain.ts';
@@ -120,6 +121,7 @@ const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
 
 export class EntryOverlay {
   private readonly backdrop: HTMLDivElement;
+  private readonly stageHud: HTMLDivElement;
   private readonly arBtn: HTMLButtonElement;
   private readonly scanRoomArBtn: HTMLButtonElement;
   private readonly photoRoomBtn: HTMLButtonElement;
@@ -131,8 +133,6 @@ export class EntryOverlay {
   private savedPhotoRoom: SavedPhotoRoom | null = null;
   private savedPhotoRoomCount = 0;
   private readonly statusLine: HTMLParagraphElement;
-  private readonly devicePill: HTMLDivElement;
-  private readonly devicePillSm: HTMLSpanElement;
   private readonly spotlightKicker: HTMLSpanElement;
   private readonly spotlightName: HTMLElement;
   private readonly spotlightRenameBtn: HTMLButtonElement;
@@ -288,7 +288,6 @@ export class EntryOverlay {
               <span class="brand-sub">Living Room Mixed Reality Companions</span>
             </div>
           </div>
-          <div class="device-pill" id="menu-device-pill">Checking AR…</div>
         </div>
 
         <div class="stage-bottom-spotlight">
@@ -314,7 +313,6 @@ export class EntryOverlay {
         <div class="deck-header">
           <div class="deck-mobile-brand">
             <span class="brand-title-sm">🦖 AR Dino Pet</span>
-            <span class="device-pill-sm" id="menu-device-pill-sm">Checking AR…</span>
           </div>
           <div class="kid-bar">
             <div class="kid-bar-top">
@@ -487,12 +485,11 @@ export class EntryOverlay {
     this.resetEntryBtn = this.backdrop.querySelector('#btn-reset-entry') as HTMLButtonElement;
     this.resetModal = this.backdrop.querySelector('#reset-egg-modal') as HTMLDivElement;
     this.resetModalSub = this.backdrop.querySelector('#reset-modal-sub') as HTMLParagraphElement;
+    this.stageHud = this.backdrop.querySelector('.menu-stage-hud') as HTMLDivElement;
     this.resetDinoList = this.backdrop.querySelector('#reset-dino-list') as HTMLDivElement;
     this.renameEntryBtn = this.backdrop.querySelector('#btn-menu-rename') as HTMLButtonElement;
     this.menuMuteBtn = this.backdrop.querySelector('#btn-menu-mute') as HTMLButtonElement;
     this.statusLine = this.backdrop.querySelector('#xr-status-line') as HTMLParagraphElement;
-    this.devicePill = this.backdrop.querySelector('#menu-device-pill') as HTMLDivElement;
-    this.devicePillSm = this.backdrop.querySelector('#menu-device-pill-sm') as HTMLSpanElement;
     this.spotlightKicker = this.backdrop.querySelector('#spotlight-kicker') as HTMLSpanElement;
     this.spotlightName = this.backdrop.querySelector('#spotlight-name') as HTMLElement;
     this.spotlightRenameBtn = this.backdrop.querySelector('#btn-spotlight-rename') as HTMLButtonElement;
@@ -1698,9 +1695,6 @@ export class EntryOverlay {
       this.secondaryBtn.textContent = report.isHandheldLikely
         ? '🏠 Play in 3D Living Room'
         : '🏠 Open 3D Preview Room';
-      const badge = report.isHandheldLikely ? '📱 Tablet AR Ready' : '🥽 Quest 3 Mixed Reality Ready';
-      this.devicePill.textContent = badge;
-      this.devicePillSm.textContent = badge;
       this.friendlyStatusMessage = report.isHandheldLikely
         ? 'Point at your floor to place your cozy dino nest!'
         : 'Bare-hand tracking & real-room furniture hopping ready!';
@@ -1711,16 +1705,12 @@ export class EntryOverlay {
         this.secondaryAction = 'touch_room';
         this.secondaryBtn.classList.remove('hidden');
         this.secondaryBtn.textContent = '🏠 Play in 3D Living Room';
-        this.devicePill.textContent = '📷 Camera AR Ready';
-        this.devicePillSm.textContent = '📷 Camera AR Ready';
         this.friendlyStatusMessage = 'Rear Camera AR + interactive 3D Living Room ready!';
         this.statusLine.textContent = this.friendlyStatusMessage;
       } else {
         this.primaryAction = 'touch_room';
         this.secondaryAction = 'desktop';
         this.secondaryBtn.classList.add('hidden');
-        this.devicePill.textContent = '📱 Touch 3D Room Ready';
-        this.devicePillSm.textContent = '📱 Touch 3D Room';
         this.friendlyStatusMessage = 'Open over HTTPS on iPhone/iPad for Camera AR!';
         this.statusLine.textContent = this.friendlyStatusMessage;
       }
@@ -1729,13 +1719,50 @@ export class EntryOverlay {
       this.primaryAction = 'desktop';
       this.secondaryAction = 'desktop';
       this.secondaryBtn.classList.add('hidden');
-      this.devicePill.textContent = '🖥️ 3D Living Room Ready';
-      this.devicePillSm.textContent = '🖥️ 3D Living Room';
       this.friendlyStatusMessage = '🥽 Also supports real-room AR on Quest 3, Android & iPhone/iPad!';
       this.statusLine.textContent = this.friendlyStatusMessage;
     }
 
     this.refreshHeroCtaCopy();
+  }
+
+  public getShowcaseStageRect(): ShowcaseStageRect | null {
+    const r = this.stageHud.getBoundingClientRect();
+    if (!Number.isFinite(r.width) || !Number.isFinite(r.height) || r.width < 40 || r.height < 40) {
+      return null;
+    }
+    return {
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+    };
+  }
+
+  public observeShowcaseStageResize(onChange: () => void): () => void {
+    if (typeof ResizeObserver === 'undefined') return () => {};
+    let lastW = -1;
+    let lastH = -1;
+    let lastTop = -1;
+    let lastLeft = -1;
+    const ro = new ResizeObserver(() => {
+      const r = this.stageHud.getBoundingClientRect();
+      if (
+        Math.abs(r.width - lastW) < 2 &&
+        Math.abs(r.height - lastH) < 2 &&
+        Math.abs(r.top - lastTop) < 2 &&
+        Math.abs(r.left - lastLeft) < 2
+      ) {
+        return;
+      }
+      lastW = r.width;
+      lastH = r.height;
+      lastTop = r.top;
+      lastLeft = r.left;
+      onChange();
+    });
+    ro.observe(this.stageHud);
+    return () => ro.disconnect();
   }
 
   public showMenu(): void {

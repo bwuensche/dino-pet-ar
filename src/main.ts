@@ -81,6 +81,12 @@ import {
   isUpwardFlick,
 } from './core/tabletGestures.ts';
 import { applyTouchOrbitDelta } from './core/cameraArMath.ts';
+import {
+  computeShowcaseCameraFrame,
+  getShowcaseHatExtraHeightM,
+  isShowcasePortraitStacked,
+  type ShowcaseStageRect,
+} from './core/showcaseCamera.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
 import { XrLightEstimator } from './xr/xrLightEstimator.ts';
 import { CameraArSession } from './xr/cameraArSession.ts';
@@ -519,31 +525,70 @@ async function bootstrap(): Promise<void> {
     lookAtWorldPoint: null,
   };
 
+  let getShowcaseStageRect: (() => ShowcaseStageRect | null) | null = null;
+  let showcaseReframeRaf = 0;
+
   const frameMenuShowcaseCamera = (): void => {
-    const isPortrait = window.innerWidth < 860 && window.innerHeight > 460;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isPortrait = isShowcasePortraitStacked(vw, vh);
     lastMenuPortraitMode = isPortrait;
     controls.enabled = true;
-    camera.fov = 50;
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    if (isPortrait) {
-      // Frame the full-body live dinosaur cleanly in the open upper showcase window above the bottom launch sheet
-      controls.target.set(0.0, -0.09, 0.0);
-      camera.position.set(0.0, 0.56, 1.38);
-      eggNest.setPosition(-0.28, nestPos.y, -0.26);
+
+    const effectiveHat = getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive);
+    const stageRect = getShowcaseStageRect?.() ?? null;
+    if (isPortrait && stageRect) {
+      container.style.setProperty('--showcase-stage-h', `${Math.round(stageRect.height + 40)}px`);
     } else {
-      // Shift OrbitControls target right so the dinosaur at x=0 sits cleanly in the left/center hero stage
-      controls.target.set(0.24, 0.22, 0.0);
-      camera.position.set(0.16, 0.54, 1.12);
-      eggNest.setPosition(-0.29, nestPos.y, -0.26);
+      container.style.removeProperty('--showcase-stage-h');
     }
+    const frame = computeShowcaseCameraFrame({
+      viewportW: vw,
+      viewportH: vh,
+      isPortraitStacked: isPortrait,
+      speciesId: roster.activeSpeciesId,
+      petScale: getPetScale(brain.profile),
+      floorY: nestPos.y,
+      stageRect,
+      hatExtraHeightM: getShowcaseHatExtraHeightM(effectiveHat),
+    });
+
+    camera.fov = frame.fovDeg;
+    camera.aspect = vw / Math.max(1, vh);
+    camera.setViewOffset(
+      frame.viewOffset.fullWidth,
+      frame.viewOffset.fullHeight,
+      frame.viewOffset.offsetX,
+      frame.viewOffset.offsetY,
+      frame.viewOffset.width,
+      frame.viewOffset.height,
+    );
+    controls.target.set(frame.targetX, frame.targetY, frame.targetZ);
+    camera.position.set(frame.camX, frame.camY, frame.camZ);
+    eggNest.setPosition(frame.nestOffsetX, nestPos.y, frame.nestOffsetZ);
     controls.update();
+  };
+
+  const scheduleShowcaseCameraReframe = (): void => {
+    if (!menuShowcaseActive) return;
+    if (showcaseReframeRaf !== 0) return;
+    showcaseReframeRaf = window.requestAnimationFrame(() => {
+      showcaseReframeRaf = 0;
+      if (menuShowcaseActive && !isArActive) {
+        frameMenuShowcaseCamera();
+      }
+    });
   };
 
   const exitMenuShowcase = (restoreDesktopCamera: boolean): void => {
     menuShowcaseActive = false;
     showcaseEmoteTimer = 0;
     showcaseEmoteClip = 'idle';
+    if (showcaseReframeRaf !== 0) {
+      window.cancelAnimationFrame(showcaseReframeRaf);
+      showcaseReframeRaf = 0;
+    }
+    camera.clearViewOffset();
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
     if (restoreDesktopCamera) {
       camera.fov = 52;
@@ -1312,6 +1357,8 @@ async function bootstrap(): Promise<void> {
 
       if (menuShowcaseActive) {
         showcaseEmoteCursor = 0;
+        frameMenuShowcaseCamera();
+        scheduleShowcaseCameraReframe();
         triggerMenuShowcaseGreet(true);
       } else {
         scratchPos.set(spawnX, spawnY + 0.28, spawnZ);
@@ -1387,6 +1434,8 @@ async function bootstrap(): Promise<void> {
 
     if (menuShowcaseActive) {
       showcaseEmoteCursor = 0;
+      frameMenuShowcaseCamera();
+      scheduleShowcaseCameraReframe();
       triggerMenuShowcaseGreet(true);
     }
   };
@@ -1908,6 +1957,7 @@ async function bootstrap(): Promise<void> {
       syncPlaydateUi();
       overlay.syncRoster(roster);
       overlay.showMenu();
+      scheduleShowcaseCameraReframe();
     });
   };
 
@@ -2056,6 +2106,7 @@ async function bootstrap(): Promise<void> {
     syncPlaydateUi();
     overlay.syncRoster(roster);
     overlay.showMenu();
+    scheduleShowcaseCameraReframe();
   };
 
   const syncPhotoRoomLibraryState = (nextLib: SavedPhotoRoomLibrary): void => {
@@ -2236,6 +2287,7 @@ async function bootstrap(): Promise<void> {
     syncPlaydateUi();
     overlay.syncRoster(roster);
     overlay.showMenu();
+    scheduleShowcaseCameraReframe();
   };
 
   const startCameraArSession = async (): Promise<void> => {
@@ -2610,6 +2662,7 @@ async function bootstrap(): Promise<void> {
       syncPlaydateUi();
       overlay.syncRoster(roster);
       overlay.showMenu();
+      scheduleShowcaseCameraReframe();
       pwaController.checkForUpdate();
     },
     onTriggerNativeInstall: () => pwaController.triggerNativeInstall(),
@@ -3336,11 +3389,16 @@ async function bootstrap(): Promise<void> {
         syncPlaydateUi();
         overlay.syncRoster(roster);
         overlay.showMenu();
+        scheduleShowcaseCameraReframe();
       }
     },
   });
   overlay.setWinterMode(winterSeasonActive);
   tabletHud.setWinterMode(winterSeasonActive);
+  getShowcaseStageRect = () => overlay.getShowcaseStageRect();
+  overlay.observeShowcaseStageResize(() => {
+    scheduleShowcaseCameraReframe();
+  });
 
   const callDinoFromOffscreenBubble = (sid: SpeciesId): void => {
     audio.unlock();
@@ -3415,6 +3473,7 @@ async function bootstrap(): Promise<void> {
   overlay.syncSavedRoom(savedRoomScan);
   overlay.syncSavedPhotoRoom(savedPhotoRoom, photoRoomLibrary.rooms.length);
   frameMenuShowcaseCamera();
+  scheduleShowcaseCameraReframe();
   syncMenuShowcaseBackdrop();
   syncPlaydateUi();
   if (photoRoomParam) {
@@ -5604,9 +5663,11 @@ async function bootstrap(): Promise<void> {
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     if (menuShowcaseActive) {
-      const isPortraitNow = window.innerWidth < 860 && window.innerHeight > 460;
-      if (isPortraitNow !== lastMenuPortraitMode) {
-        frameMenuShowcaseCamera();
+      const isPortraitNow = isShowcasePortraitStacked(window.innerWidth, window.innerHeight);
+      const orientationChanged = isPortraitNow !== lastMenuPortraitMode;
+      frameMenuShowcaseCamera();
+      scheduleShowcaseCameraReframe();
+      if (orientationChanged) {
         syncPlaydateUi();
       }
     }
