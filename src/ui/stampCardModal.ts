@@ -16,11 +16,9 @@ import { getBondProgress, getPetDisplayName, type PetProfile } from '../core/pet
 import type { PetRosterSave } from '../core/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 
-function speciesEmoji(sid: SpeciesId): string {
-  if (sid === 'ptero_mini') return '🦅';
-  if (sid === 'trike_baby') return '🦕';
-  if (sid === 'brachio_baby') return '🦒';
-  return '🦖';
+function speciesPortraitBadge(sid: SpeciesId, sizeClass = 'stamp-portrait-sm'): string {
+  const cfg = getSpeciesConfig(sid);
+  return `<span class="stamp-portrait-orb ${sizeClass} species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" loading="eager" decoding="async" /></span>`;
 }
 
 function stopEventPropagation(ev: Event): void {
@@ -79,6 +77,11 @@ export class StampCardModal {
 
     this.backdrop.addEventListener('click', () => this.close());
     closeBtn.addEventListener('click', () => this.close());
+    window.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && this.isOpen) {
+        this.close();
+      }
+    });
     this.statsToggleBtn.addEventListener('click', () => {
       this.showAdultStats = !this.showAdultStats;
       this.statsToggleBtn.classList.toggle('active', this.showAdultStats);
@@ -130,9 +133,10 @@ export class StampCardModal {
     const quirk = getPersonalityQuirk(v3);
     const quirkLabel = getPersonalityQuirkLabel(quirk);
 
+    this.root.dataset.species = profile.speciesId;
     this.titleEl.innerHTML = `
-      <span class="stamp-card-species-emoji">${speciesEmoji(profile.speciesId)}</span>
-      <span>${displayName}</span>
+      ${speciesPortraitBadge(profile.speciesId, 'stamp-portrait-lg')}
+      <span class="stamp-title-name">${displayName}</span>
       ${quirkLabel ? `<span class="stamp-card-quirk-pill">✨ ${quirkLabel}</span>` : ''}
     `;
 
@@ -217,7 +221,7 @@ export class StampCardModal {
             const count = roster.herdFamiliarity?.[getHerdPairKey(a, b)] ?? 0;
             const tier = getHerdFamiliarityTier(count);
             pairs.push(
-              `<div class="stamp-herd-chip">${speciesEmoji(a)}+${speciesEmoji(b)} <span>${getHerdFamiliarityLabel(tier)}</span></div>`,
+              `<div class="stamp-herd-chip">${speciesPortraitBadge(a, 'stamp-portrait-xs')}<span class="stamp-herd-plus">+</span>${speciesPortraitBadge(b, 'stamp-portrait-xs')} <span>${getHerdFamiliarityLabel(tier)}</span></div>`,
             );
           }
         }

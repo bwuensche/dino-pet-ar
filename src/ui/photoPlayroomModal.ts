@@ -100,9 +100,12 @@ export class PhotoPlayroomModal {
   private readonly scaleSlider: HTMLInputElement;
   private readonly deleteZoneBtn: HTMLButtonElement;
   private readonly startBtn: HTMLButtonElement;
+  private readonly adjustToggleBtn: HTMLButtonElement;
+  private readonly adjustPanel: HTMLDivElement;
   private readonly clearBtn: HTMLButtonElement;
   private readonly editorSnapBtn: HTMLButtonElement;
   private readonly callbacks: PhotoPlayroomModalCallbacks;
+  private adjustOpen = false;
 
   private library: SavedPhotoRoomLibrary = { schemaVersion: 2, activeRoomId: null, rooms: [] };
   private editingRoomId: string | null = null;
@@ -211,34 +214,39 @@ export class PhotoPlayroomModal {
             <canvas class="photo-scan-canvas" id="photo-scan-canvas"></canvas>
           </div>
 
-          <div class="photo-zone-toolbar">
-            <label class="photo-name-field">
-              <span>🏷️</span>
-              <input type="text" id="photo-room-name" maxlength="${MAX_ROOM_NAME_LENGTH}" placeholder="Living Room" aria-label="Room name" />
-            </label>
-            <button type="button" class="photo-zone-pill photo-pill-couch" id="btn-add-couch">+ 🛋️ Couch</button>
-            <button type="button" class="photo-zone-pill photo-pill-table" id="btn-add-table">+ 🪑 Table (Hide)</button>
-            <button type="button" class="photo-zone-pill photo-pill-shelf" id="btn-add-shelf">+ 📚 Shelf</button>
-            <button type="button" class="photo-zone-pill photo-pill-del hidden" id="btn-del-zone">✕ Delete Spot</button>
-          </div>
+          <div class="photo-adjust-panel hidden" id="photo-adjust-panel">
+            <div class="photo-zone-toolbar">
+              <label class="photo-name-field">
+                <span>🏷️</span>
+                <input type="text" id="photo-room-name" maxlength="${MAX_ROOM_NAME_LENGTH}" placeholder="Living Room" aria-label="Room name" />
+              </label>
+              <button type="button" class="photo-zone-pill photo-pill-couch" id="btn-add-couch">+ 🛋️ Couch</button>
+              <button type="button" class="photo-zone-pill photo-pill-table" id="btn-add-table">+ 🪑 Table (Hide)</button>
+              <button type="button" class="photo-zone-pill photo-pill-shelf" id="btn-add-shelf">+ 📚 Shelf</button>
+              <button type="button" class="photo-zone-pill photo-pill-del hidden" id="btn-del-zone">✕ Delete Spot</button>
+            </div>
 
-          <div class="photo-sliders-row">
-            <label class="photo-slider-field">
-              <span>Floor Tilt</span>
-              <input type="range" id="slider-photo-horizon" min="0.18" max="0.52" step="0.01" value="0.35" />
-            </label>
-            <label class="photo-slider-field">
-              <span>Back Wall Line</span>
-              <input type="range" id="slider-photo-floor" min="0.40" max="0.78" step="0.01" value="0.56" />
-            </label>
-            <label class="photo-slider-field">
-              <span>Dino Size</span>
-              <input type="range" id="slider-photo-scale" min="0.82" max="1.60" step="0.02" value="1.15" />
-            </label>
+            <div class="photo-sliders-row">
+              <label class="photo-slider-field">
+                <span>Floor Tilt</span>
+                <input type="range" id="slider-photo-horizon" min="0.18" max="0.52" step="0.01" value="0.35" />
+              </label>
+              <label class="photo-slider-field">
+                <span>Back Wall Line</span>
+                <input type="range" id="slider-photo-floor" min="0.40" max="0.78" step="0.01" value="0.56" />
+              </label>
+              <label class="photo-slider-field">
+                <span>Dino Size</span>
+                <input type="range" id="slider-photo-scale" min="0.82" max="1.60" step="0.02" value="1.15" />
+              </label>
+            </div>
+            <p class="photo-tip-inline">💡 Drag <strong>☀️ Light</strong>, <strong>🥚 Nest</strong>, <strong>Floor Line</strong>, or furniture boxes on the photo to fine-tune.</p>
           </div>
 
           <div class="photo-editor-footer">
-            <span class="photo-tip-inline">💾 <strong>Saved locally</strong> for future sessions • Drag <strong>☀️ Light</strong>, <strong>🥚 Nest</strong>, <strong>Floor Line</strong>, or boxes to tweak!</span>
+            <button type="button" class="photo-adjust-toggle-btn" id="btn-photo-adjust-toggle" aria-expanded="false">
+              🔧 Adjust Room
+            </button>
             <button type="button" class="btn btn-hero photo-start-btn" id="btn-photo-start">
               <span class="btn-hero-main">🦖 Play in This Room!</span>
               <span class="btn-hero-sub">Lay tablet flat &amp; play hands-free</span>
@@ -272,8 +280,14 @@ export class PhotoPlayroomModal {
     this.scaleSlider = this.backdrop.querySelector('#slider-photo-scale') as HTMLInputElement;
     this.deleteZoneBtn = this.backdrop.querySelector('#btn-del-zone') as HTMLButtonElement;
     this.startBtn = this.backdrop.querySelector('#btn-photo-start') as HTMLButtonElement;
+    this.adjustToggleBtn = this.backdrop.querySelector('#btn-photo-adjust-toggle') as HTMLButtonElement;
+    this.adjustPanel = this.backdrop.querySelector('#photo-adjust-panel') as HTMLDivElement;
     this.clearBtn = this.backdrop.querySelector('#btn-photo-clear') as HTMLButtonElement;
     this.editorSnapBtn = this.backdrop.querySelector('#btn-photo-snap-new') as HTMLButtonElement;
+
+    this.adjustToggleBtn.addEventListener('click', () => {
+      this.setAdjustOpen(!this.adjustOpen);
+    });
 
     const canSnap = isLiveCameraSnapshotSupported();
     this.emptySnapBtn.classList.toggle('hidden', !canSnap);
@@ -326,11 +340,20 @@ export class PhotoPlayroomModal {
     this.cameraStage.classList.remove('hidden');
   }
 
+  private setAdjustOpen(open: boolean): void {
+    this.adjustOpen = open;
+    this.adjustPanel.classList.toggle('hidden', !open);
+    this.adjustToggleBtn.classList.toggle('active', open);
+    this.adjustToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    this.adjustToggleBtn.textContent = open ? '✅ Hide Adjust' : '🔧 Adjust Room';
+  }
+
   private showEditorView(): void {
     this.stopCameraStream();
     this.emptyStage.classList.add('hidden');
     this.cameraStage.classList.add('hidden');
     this.editorStage.classList.remove('hidden');
+    this.setAdjustOpen(false);
     this.renderSavedRoomsStrip();
     this.syncSlidersFromCal();
     this.updateStatusText();
@@ -341,7 +364,7 @@ export class PhotoPlayroomModal {
     if (this.cameraStarting) return;
     if (!isLiveCameraSnapshotSupported()) {
       this.emptyErrorEl.textContent =
-        'Live camera snapshot requires HTTPS (or localhost). Use Upload Photo instead!';
+        'Live camera snapshot requires HTTPS (or localhost). Tap 🖼️ Choose from Gallery instead!';
       this.emptyErrorEl.classList.remove('hidden');
       return;
     }
@@ -408,10 +431,10 @@ export class PhotoPlayroomModal {
       const msg = err instanceof Error ? err.message : String(err);
       if (this.imageDataUrl && this.calibration) {
         this.showEditorView();
-        this.statusPill.textContent = `Camera unavailable (${msg}) — tap 📁 Upload instead!`;
+        this.statusPill.textContent = `Camera unavailable (${msg}) — tap 🖼️ Gallery instead!`;
       } else {
         this.showEmptyView();
-        this.emptyErrorEl.textContent = `Camera unavailable (${msg}) — tap 📁 Upload Photo instead!`;
+        this.emptyErrorEl.textContent = `Camera unavailable (${msg}) — tap 🖼️ Choose from Gallery instead!`;
         this.emptyErrorEl.classList.remove('hidden');
       }
     } finally {

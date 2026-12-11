@@ -41,6 +41,7 @@ import {
   type WearableId,
 } from './core/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from './core/species.ts';
+import type { PlayModeChoice } from './core/kidMenu.ts';
 import {
   createPlayerProfile,
   deletePlayerProfile,
@@ -456,11 +457,21 @@ async function bootstrap(): Promise<void> {
   let playSessionElapsedSec = 0;
   let cozyBreakPromptedInSession = false;
   const GROWNUP_PREFS_KEY = 'ar_dino_pet_grownup_prefs_v1';
-  const loadGrownUpPrefs = (): { volume01: number; breakTimerMin: number } => {
+  const loadGrownUpPrefs = (): {
+    volume01: number;
+    breakTimerMin: number;
+    littleExplorerMode: boolean;
+    preferredPlayMode: PlayModeChoice;
+  } => {
     try {
       const raw = storage?.getItem(GROWNUP_PREFS_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as { volume01?: unknown; breakTimerMin?: unknown };
+        const parsed = JSON.parse(raw) as {
+          volume01?: unknown;
+          breakTimerMin?: unknown;
+          littleExplorerMode?: unknown;
+          preferredPlayMode?: unknown;
+        };
         const vol =
           typeof parsed.volume01 === 'number' && Number.isFinite(parsed.volume01)
             ? Math.max(0.1, Math.min(1, parsed.volume01))
@@ -469,12 +480,19 @@ async function bootstrap(): Promise<void> {
           typeof parsed.breakTimerMin === 'number' && [0, 10, 15, 20, 30].includes(parsed.breakTimerMin)
             ? parsed.breakTimerMin
             : 0;
-        return { volume01: vol, breakTimerMin: mins };
+        const little = parsed.littleExplorerMode === true;
+        const pref: PlayModeChoice =
+          parsed.preferredPlayMode === 'live_ar' ||
+          parsed.preferredPlayMode === 'photo_room' ||
+          parsed.preferredPlayMode === 'room_3d'
+            ? parsed.preferredPlayMode
+            : 'auto';
+        return { volume01: vol, breakTimerMin: mins, littleExplorerMode: little, preferredPlayMode: pref };
       }
     } catch {
       // Ignore malformed prefs
     }
-    return { volume01: 0.85, breakTimerMin: 0 };
+    return { volume01: 0.85, breakTimerMin: 0, littleExplorerMode: false, preferredPlayMode: 'auto' };
   };
   const grownUpPrefs = loadGrownUpPrefs();
   const persistGrownUpPrefs = (): void => {
@@ -2533,6 +2551,17 @@ async function bootstrap(): Promise<void> {
       audio.unlock();
       photoPlayroomModal.open(photoRoomLibrary);
     },
+    onLaunchSavedPhotoRoom: () => {
+      audio.unlock();
+      if (savedPhotoRoom) {
+        startPhotoPlayroomSession(savedPhotoRoom.imageDataUrl, savedPhotoRoom.calibration, {
+          roomId: savedPhotoRoom.id,
+          name: savedPhotoRoom.name,
+        });
+      } else {
+        photoPlayroomModal.open(photoRoomLibrary);
+      }
+    },
     onEnterTouchRoom: () => {
       enterTouchLivingRoom();
     },
@@ -2684,6 +2713,15 @@ async function bootstrap(): Promise<void> {
       audio.unlock();
       openStampCard();
     },
+    onUiPop: (pitchScale) => {
+      audio.playUiPop(pitchScale);
+    },
+    onUiOpen: () => {
+      audio.playUiOpen();
+    },
+    onUiMystery: () => {
+      audio.playUiMysteryShimmer();
+    },
     onShowMenu: () => {
       stampCard.close();
       desktopInteractive = false;
@@ -2720,6 +2758,15 @@ async function bootstrap(): Promise<void> {
       grownUpPrefs.breakTimerMin = minutes;
       playSessionElapsedSec = 0;
       cozyBreakPromptedInSession = false;
+      persistGrownUpPrefs();
+    },
+    onSetLittleExplorerMode: (enabled) => {
+      grownUpPrefs.littleExplorerMode = enabled;
+      tabletHud.setLittleExplorerMode(enabled);
+      persistGrownUpPrefs();
+    },
+    onSetPreferredPlayMode: (mode) => {
+      grownUpPrefs.preferredPlayMode = mode;
       persistGrownUpPrefs();
     },
     onClearSavedRoomScans: () => {
@@ -3200,6 +3247,14 @@ async function bootstrap(): Promise<void> {
       } else if (toys.isFireflyActive()) {
         toys.setFireflyActive(false);
       }
+      // Subtle character-reactive anticipation chirp when selecting a treat or play toy
+      if (
+        tool !== 'hand' &&
+        brain.isHatchedAndReady() &&
+        (brain.state === 'IDLE' || brain.state === 'WANDER')
+      ) {
+        audio.playChirp(0.72);
+      }
       updateTabletHint();
     },
     onTriggerTrick: (trickId) => {
@@ -3441,6 +3496,15 @@ async function bootstrap(): Promise<void> {
       audio.unlock();
       openStampCard();
     },
+    onUiPop: (pitchScale) => {
+      audio.playUiPop(pitchScale);
+    },
+    onUiOpen: () => {
+      audio.playUiOpen();
+    },
+    onUiMystery: () => {
+      audio.playUiMysteryShimmer();
+    },
     onExitAr: () => {
       stampCard.close();
       if (activeXrSession) {
@@ -3476,6 +3540,7 @@ async function bootstrap(): Promise<void> {
   });
   overlay.setWinterMode(winterSeasonActive);
   tabletHud.setWinterMode(winterSeasonActive);
+  tabletHud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
   getShowcaseStageRect = () => overlay.getShowcaseStageRect();
   overlay.observeShowcaseStageResize(() => {
     scheduleShowcaseCameraReframe();

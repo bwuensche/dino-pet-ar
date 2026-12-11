@@ -1844,4 +1844,68 @@ export class AudioEngine {
     osc.start(now);
     osc.stop(now + 0.3);
   }
+
+  /** Soft, cozy wooden-marimba pop for kid menu button taps (instant <=50 ms multimodal feedback). */
+  public playUiPop(pitchScale = 1.0): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const base = 520 * Math.max(0.7, Math.min(1.5, pitchScale));
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.24, now + 0.045);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.075, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  /** Warm ascending two-note bloom when opening a tray, drawer, or modal. */
+  public playUiOpen(): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [440, 587.33];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const t = now + i * 0.045;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(notes[i], t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.065, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.12);
+    }
+  }
+
+  /** Playful sparkling mystery chime when tapping a "Next Surprise!" gift tile. */
+  public playUiMysteryShimmer(): void {
+    if (this.muted) return;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < notes.length; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const t = now + i * 0.055;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i], t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.06, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.17);
+    }
+  }
 }

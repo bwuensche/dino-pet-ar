@@ -26,34 +26,35 @@ import {
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 import { isWearableSeasonallyAvailable } from '../core/seasons.ts';
 import { summarizeSavedRoom, type SavedRoomScan } from '../core/roomScanStore.ts';
-import { summarizePhotoRoom, type SavedPhotoRoom } from '../core/photoRoomStore.ts';
+import type { SavedPhotoRoom } from '../core/photoRoomStore.ts';
 import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
 import type { ShowcaseStageRect } from '../core/showcaseCamera.ts';
+import {
+  getDockSlotForTool,
+  getMagicTools,
+  getNextMysteryTrick,
+  getNextMysteryWearable,
+  getPlayToysForSpecies,
+  getTreatToolsForSpecies,
+  KID_TOOL_META,
+  resolvePrimaryPlayMode,
+  type FunDrawerTab,
+  type KidToolId,
+  type PlayModeChoice,
+  type ResolvedPlayMode,
+  type ToyDockSlotId,
+} from '../core/kidMenu.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
-
 import type { HandPerchSide } from '../core/petBrain.ts';
 
-export type DesktopTool =
-  | 'hand'
-  | 'berry'
-  | 'biscuit'
-  | 'pepper'
-  | 'fish'
-  | 'amber'
-  | 'fern'
-  | 'melon'
-  | 'leaf_branch'
-  | 'flower_ring'
-  | 'ball'
-  | 'firefly'
-  | 'bubbles'
-  | 'snowball';
+export type DesktopTool = KidToolId;
 
 export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;
   onEnterArWithRoomScan: () => Promise<void>;
   onEnterCameraAr: () => Promise<void>;
   onOpenPhotoPlayroom: () => void;
+  onLaunchSavedPhotoRoom?: () => void;
   onEnterTouchRoom: () => void;
   onEnterDesktop: () => void;
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
@@ -102,37 +103,53 @@ export interface OverlayCallbacks {
   onApplyPwaUpdate: () => void;
   onSetMasterVolume: (volume01: number) => void;
   onSetBreakTimerMin: (minutes: number) => void;
+  onSetLittleExplorerMode?: (enabled: boolean) => void;
+  onSetPreferredPlayMode?: (mode: PlayModeChoice) => void;
   onClearSavedRoomScans: () => void;
   onClearAllPhotoRooms: () => void;
   onResetAllDeviceData: () => void;
+  onUiPop?: (pitchScale?: number) => void;
+  onUiOpen?: () => void;
+  onUiMystery?: () => void;
 }
 
-const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
-  { id: 'hand', key: '1', label: 'Pet / Call' },
-  { id: 'berry', key: '2', label: 'Berry' },
-  { id: 'biscuit', key: '3', label: 'Biscuit' },
-  { id: 'pepper', key: '4', label: 'Spicy Pepper' },
-  { id: 'ball', key: '5', label: 'Fetch Ball' },
-  { id: 'firefly', key: '6', label: 'Firefly' },
-  { id: 'bubbles', key: 'U', label: '🫧 Bubbles' },
-  { id: 'snowball', key: 'O', label: '❄️ Snowball' },
-  { id: 'fish', key: '7', label: 'Toss Fish' },
-  { id: 'amber', key: '8', label: 'Amber Gem' },
-  { id: 'fern', key: '9', label: 'Leafy Fern' },
-  { id: 'melon', key: '0', label: 'Melon Bowl' },
-  { id: 'leaf_branch', key: 'A', label: '🌿 Leaf Branch' },
-  { id: 'flower_ring', key: 'D', label: '🌸 Ring Toss' },
-];
+const TRICK_EMOJI: Record<TrickId, string> = {
+  trick_rawr: '🦁',
+  trick_spin: '🌀',
+  trick_highfive: '🙌',
+  curious_tilt: '🤔',
+  yawn_stretch: '🥱',
+  happy_dance: '💃',
+  shy_peek: '🙈',
+  trick_serenade: '🎵',
+};
+
+const WEARABLE_EMOJI: Record<WearableId, string> = {
+  santa_hat: '🎅',
+  cozy_scarf: '🧣',
+  explorer_hat: '🤠',
+  bow_tie: '🎀',
+  golden_crown: '👑',
+  star_shades: '🕶️',
+  superhero_cape: '🦸',
+  wizard_hat: '🧙',
+  aviator_goggles: '🥽',
+};
+
+const GROWNUP_HOLD_MS = 1800;
 
 export class EntryOverlay {
   private readonly backdrop: HTMLDivElement;
   private readonly stageHud: HTMLDivElement;
   private readonly arBtn: HTMLButtonElement;
   private readonly scanRoomArBtn: HTMLButtonElement;
-  private readonly photoRoomBtn: HTMLButtonElement;
   private readonly heroMainText: HTMLSpanElement;
   private readonly heroSubText: HTMLSpanElement;
-  private readonly secondaryBtn: HTMLButtonElement;
+  private readonly modeSwitcherRow: HTMLDivElement;
+  private readonly modeArPill: HTMLButtonElement;
+  private readonly modePhotoPill: HTMLButtonElement;
+  private readonly modePhotoEditBtn: HTMLButtonElement;
+  private readonly modeRoom3dPill: HTMLButtonElement;
   private forceShowScanRoomBtn = false;
   private savedRoomScan: SavedRoomScan | null = null;
   private savedPhotoRoom: SavedPhotoRoom | null = null;
@@ -143,11 +160,11 @@ export class EntryOverlay {
   private readonly spotlightRenameBtn: HTMLButtonElement;
   private readonly spotlightStats: HTMLSpanElement;
   private readonly stageGreetBtn: HTMLButtonElement;
-  private readonly powersLabel: HTMLDivElement;
-  private readonly powersGrid: HTMLDivElement;
+  private readonly kidSwitcherBtn: HTMLButtonElement;
+  private readonly kidSwitcherTray: HTMLDivElement;
   private readonly kidStrip: HTMLDivElement;
   private readonly editActiveKidBtn: HTMLButtonElement;
-  private readonly renameEntryBtn: HTMLButtonElement;
+  private kidTrayOpen = false;
   private readonly kidModal: HTMLDivElement;
   private readonly kidModalTitle: HTMLElement;
   private readonly kidNameInput: HTMLInputElement;
@@ -180,10 +197,16 @@ export class EntryOverlay {
   private readonly menuMuteBtn: HTMLButtonElement;
   private readonly resetEntryBtn: HTMLButtonElement;
   private readonly grownUpBtn: HTMLButtonElement;
+  private readonly grownUpHoldTip: HTMLSpanElement;
+  private grownUpHoldTimer: number | null = null;
+  private grownUpTipTimer: number | null = null;
+  private grownUpHoldTriggered = false;
   private readonly questSafetyNote: HTMLDivElement;
   private readonly grownUpModal: HTMLDivElement;
   private readonly grownUpVolRange: HTMLInputElement;
   private readonly grownUpVolLabel: HTMLSpanElement;
+  private readonly grownUpAgeStandardBtn: HTMLButtonElement;
+  private readonly grownUpAgeLittleBtn: HTMLButtonElement;
   private readonly grownUpTimerButtons = new Map<number, HTMLButtonElement>();
   private readonly grownUpClearScansBtn: HTMLButtonElement;
   private readonly grownUpClearPhotosBtn: HTMLButtonElement;
@@ -193,15 +216,40 @@ export class EntryOverlay {
   private grownUpArmTimer: number | null = null;
   private grownUpVolume01 = 0.85;
   private grownUpBreakTimerMin = 0;
+  private littleExplorerMode = false;
+  private preferredPlayMode: PlayModeChoice = 'auto';
   private readonly resetModal: HTMLDivElement;
   private readonly resetModalSub: HTMLParagraphElement;
   private readonly resetDinoList: HTMLDivElement;
+  private resetRowArmedSpecies: SpeciesId | null = null;
+  private resetRowArmTimer: number | null = null;
+
+  // ---- Redesigned Desktop Playroom HUD ----
   private readonly desktopHud: HTMLDivElement;
   private readonly hintBanner: HTMLDivElement;
   private readonly bondToast: HTMLDivElement;
-  private readonly bondBarWrap: HTMLDivElement;
+  private readonly bondBadgeBtn: HTMLButtonElement;
+  private readonly bondBadgeLabel: HTMLSpanElement;
   private readonly bondBarFill: HTMLDivElement;
-  private readonly bondBarText: HTMLSpanElement;
+  private readonly stateReadout: HTMLSpanElement;
+  private readonly devToggleBtn: HTMLButtonElement;
+  private readonly devPopover: HTMLDivElement;
+  private readonly desktopFunBtn: HTMLButtonElement;
+  private readonly desktopFunDrawer: HTMLDivElement;
+  private readonly desktopFunTabs = new Map<FunDrawerTab, HTMLButtonElement>();
+  private readonly desktopFunPanels = new Map<FunDrawerTab, HTMLDivElement>();
+  private readonly desktopSlotButtons = new Map<ToyDockSlotId, HTMLButtonElement>();
+  private readonly desktopTrayEl: HTMLDivElement;
+  private desktopOpenTray: 'treats' | 'play_toy' | 'magic' | null = null;
+  private desktopFunOpen = false;
+  private desktopDevOpen = false;
+  private readonly desktopMysteryTrickBtn: HTMLButtonElement;
+  private readonly desktopMysteryWearableBtn: HTMLButtonElement;
+  private readonly desktopDressupEmptyNote: HTMLDivElement;
+  private readonly hudResetBtn: HTMLButtonElement;
+  private hudResetArmed = false;
+  private hudResetTimer: number | null = null;
+
   private toastTimer: number | null = null;
   private bondPulseTimer: number | null = null;
   private deleteKidArmTimer: number | null = null;
@@ -235,20 +283,21 @@ export class EntryOverlay {
   private readonly xylophoneBtn: HTMLButtonElement;
   private readonly playdateEntryBtn: HTMLButtonElement;
   private readonly playdateHudBtn: HTMLButtonElement;
+  private readonly playdateDrawerSec: HTMLDivElement;
+  private readonly aerialDrawerSec: HTMLDivElement;
+  private readonly trikeDrawerSec: HTMLDivElement;
+  private readonly brachioDrawerSec: HTMLDivElement;
   private readonly partyHudBtn: HTMLButtonElement;
   private readonly picnicHudBtn: HTMLButtonElement;
   private readonly gatherHudBtn: HTMLButtonElement;
   private readonly snapPhotoHudBtn: HTMLButtonElement;
   private lastPhotoReady = false;
-  private readonly stateReadout: HTMLSpanElement;
-  private readonly unlockStrip: HTMLDivElement;
   private readonly entrySpeciesCards = new Map<SpeciesId, HTMLButtonElement>();
   private readonly entrySpeciesName = new Map<SpeciesId, HTMLElement>();
   private readonly entrySpeciesStatus = new Map<SpeciesId, HTMLSpanElement>();
   private readonly entrySpeciesXpFill = new Map<SpeciesId, HTMLSpanElement>();
   private readonly entrySpeciesXpWrap = new Map<SpeciesId, HTMLSpanElement>();
   private readonly hudSpeciesButtons = new Map<SpeciesId, HTMLButtonElement>();
-  private readonly toolButtons = new Map<DesktopTool, HTMLButtonElement>();
   private readonly trickButtons = new Map<TrickId, HTMLButtonElement>();
   private readonly wearableButtons = new Map<WearableId, HTMLButtonElement>();
   private activeTool: DesktopTool = 'hand';
@@ -258,6 +307,7 @@ export class EntryOverlay {
   private latestRoster: PetRosterSave | null = null;
   private lastCapabilities: XrCapabilityReport | null = null;
   private friendlyStatusMessage = '';
+  private resolvedPrimaryMode: ResolvedPlayMode = 'desktop';
 
   constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: OverlayCallbacks) {
     this.activeSpeciesId = initialSpeciesId;
@@ -273,9 +323,8 @@ export class EntryOverlay {
           <span class="species-card-body">
             <span class="species-card-top">
               <strong data-species-name="${sid}">${cfg.shortName}</strong>
-              <span class="species-status-pill" data-species-status="${sid}">🥚 Ready to Hatch</span>
+              <span class="species-status-pill" data-species-status="${sid}">🥚 Hatch</span>
             </span>
-            <span class="species-tagline">${cfg.tagline}</span>
             <span class="species-mini-xp hidden" data-species-xp-wrap="${sid}">
               <span class="species-mini-xp-fill" data-species-xp-fill="${sid}"></span>
             </span>
@@ -304,7 +353,7 @@ export class EntryOverlay {
             <span class="brand-egg" aria-hidden="true">🦖</span>
             <div class="brand-text">
               <span class="brand-title">AR Dino Pet</span>
-              <span class="brand-sub">Living Room Mixed Reality Companions</span>
+              <span class="brand-sub">Cozy Living Room Companions</span>
             </div>
           </div>
         </div>
@@ -324,58 +373,82 @@ export class EntryOverlay {
               <span>Say Hi!</span>
             </button>
           </div>
-          <div class="stage-orbit-tip">✨ Drag anywhere to spin • Tap your dino to wave!</div>
+          <div class="stage-orbit-tip">✨ Drag to spin • Tap dino to say hi!</div>
         </div>
       </div>
 
-      <aside class="launch-deck" aria-label="Choose player profile, dinosaur, and play">
-        <div class="deck-header">
-          <div class="deck-mobile-brand">
-            <span class="brand-title-sm">🦖 AR Dino Pet</span>
+      <aside class="launch-deck" aria-label="Choose dinosaur and play">
+        <div class="deck-top-bar">
+          <div class="kid-switcher-wrap">
+            <button class="kid-switcher-pill" id="btn-kid-switcher" type="button" aria-expanded="false" aria-label="Switch player">
+              <span class="kid-switcher-avatar" id="kid-switcher-avatar">🦖</span>
+              <span class="kid-switcher-name" id="kid-switcher-name">Player 1</span>
+              <span class="kid-switcher-caret" aria-hidden="true">▾</span>
+            </button>
           </div>
-          <div class="kid-bar">
-            <div class="kid-bar-top">
-              <span class="kid-bar-label">Who's Playing?</span>
-              <button class="kid-edit-link" id="btn-edit-active-kid" type="button">✏️ Edit Player</button>
+          <div class="deck-top-actions">
+            <button class="deck-circle-btn" id="btn-menu-mute" type="button" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+            <div class="grownup-hold-wrap">
+              <button class="deck-circle-btn grownup-hold-btn" id="btn-grownup-corner" type="button" title="Hold 2s for Grown-Up Corner" aria-label="Hold 2 seconds for Grown-Up Corner">
+                <svg class="grownup-hold-ring" viewBox="0 0 48 48" aria-hidden="true">
+                  <circle class="grownup-hold-track" cx="24" cy="24" r="21"></circle>
+                  <circle class="grownup-hold-fill" cx="24" cy="24" r="21"></circle>
+                </svg>
+                <span class="grownup-gear-icon" aria-hidden="true">⚙️</span>
+              </button>
+              <span class="grownup-hold-tip hidden" id="grownup-hold-tip" role="status">🔒 Hold 2s for Grown-Ups</span>
             </div>
-            <div class="kid-profile-strip" id="kid-profile-strip"></div>
           </div>
+        </div>
+
+        <div class="kid-switcher-tray hidden" id="kid-switcher-tray">
+          <div class="kid-bar-top">
+            <span class="kid-bar-label">Who's Playing?</span>
+            <button class="kid-edit-link" id="btn-edit-active-kid" type="button">✏️ Edit Player</button>
+          </div>
+          <div class="kid-profile-strip" id="kid-profile-strip"></div>
+        </div>
+
+        <div class="deck-heading-row">
           <h1>Pick Your Dino</h1>
-          <p class="deck-lead">Hatch, pet, feed &amp; play right in your living room.</p>
+          <button class="playdate-entry-btn hidden" id="btn-entry-playdate" type="button">
+            <span class="playdate-emoji" aria-hidden="true">🐾</span>
+            <span class="playdate-text" id="entry-playdate-text">Playdate</span>
+          </button>
         </div>
 
         <div class="species-picker" id="entry-species-picker">
           ${speciesCardsHtml}
         </div>
 
-        <button class="playdate-entry-btn" id="btn-entry-playdate" type="button">
-          <span class="playdate-emoji" aria-hidden="true">🐾</span>
-          <span class="playdate-text" id="entry-playdate-text">Playdate Mode: Off (Hatch 2+ eggs)</span>
-        </button>
-
-        <div class="powers-panel" id="species-powers-panel">
-          <div class="powers-label" id="species-powers-label">Signature Play</div>
-          <div class="powers-grid" id="species-powers-grid"></div>
-        </div>
-
         <div class="btn-stack">
-          <button class="btn btn-hero" id="btn-enter-ar" type="button" disabled>
+          <button class="btn btn-hero toy-press-btn" id="btn-enter-ar" type="button" disabled>
             <span class="btn-hero-main" id="btn-hero-main">Checking AR…</span>
-            <span class="btn-hero-sub" id="btn-hero-sub">Detecting your device…</span>
+            <span class="btn-hero-sub" id="btn-hero-sub">Getting your playroom ready…</span>
           </button>
+
+          <div class="mode-switcher-row" id="entry-mode-pills" role="group" aria-label="Choose play mode">
+            <button type="button" class="mode-pill-btn hidden" id="mode-pill-ar" data-mode-choice="live_ar">
+              <span aria-hidden="true">📷</span><span>Room AR</span>
+            </button>
+            <div class="mode-pill-photo-wrap" id="mode-pill-photo-wrap">
+              <button type="button" class="mode-pill-btn" id="mode-pill-photo" data-mode-choice="photo_room">
+                <span aria-hidden="true">🖼️</span><span id="mode-pill-photo-label">Photo</span>
+              </button>
+              <button type="button" class="mode-pill-edit-btn hidden" id="mode-pill-photo-edit" title="Edit or snap room photo" aria-label="Edit or snap room photo">✏️</button>
+            </div>
+            <button type="button" class="mode-pill-btn" id="mode-pill-3d" data-mode-choice="room_3d">
+              <span aria-hidden="true">🏠</span><span>3D Room</span>
+            </button>
+          </div>
+
           <button class="btn btn-scan-ar hidden" id="btn-scan-room-ar" type="button">
             🔍 Scan Room &amp; Play AR
-          </button>
-          <button class="btn btn-photo-room" id="btn-photo-playroom" type="button">
-            🖼️ Photo Playroom • Lay Tablet Flat!
-          </button>
-          <button class="btn btn-secondary hidden" id="btn-enter-desktop" type="button">
-            🏠 Play in 3D Living Room
           </button>
         </div>
 
         <div class="quest-safety-note hidden" id="quest-safety-note">
-          <strong>🥽 Grown-Ups:</strong> Meta Quest is for ages 10+ (parent-managed, proper IPD fit). For younger kids, open this link on a tablet for hands-free 🖼️ Photo Playroom! Clear 2×2 m floor + overhead fans/lights &amp; take 15-min precautionary breaks.
+          <strong>🥽 Grown-Ups:</strong> Meta Quest is for ages 10+ (parent-managed, proper IPD fit). For younger kids, open this link on a tablet for hands-free 🖼️ Photo Room! Clear 2×2 m floor + overhead space &amp; take 15-min precautionary breaks.
         </div>
 
         <div class="deck-footer">
@@ -387,13 +460,6 @@ export class EntryOverlay {
             </div>
           </div>
           <p class="status-line" id="xr-status-line"></p>
-          <div class="deck-utils">
-            <button class="util-btn util-install" id="btn-install-app" type="button">📲 Save as App</button>
-            <button class="util-btn" id="btn-menu-rename" type="button">✏️ Name Dino</button>
-            <button class="util-btn" id="btn-menu-mute" type="button">🔊 Sound: On</button>
-            <button class="util-btn" id="btn-grownup-corner" type="button">⚙️ Grown-Ups</button>
-            <button class="util-btn util-danger" id="btn-reset-entry" type="button">🥚 Reset Egg</button>
-          </div>
         </div>
       </aside>
 
@@ -488,7 +554,7 @@ export class EntryOverlay {
             <h2 id="reset-modal-title">🥚 Reset Dino to Egg</h2>
             <button type="button" class="modal-close-btn" id="btn-reset-modal-close" aria-label="Close">✖️</button>
           </div>
-          <p class="reset-modal-sub" id="reset-modal-sub">Tap a hatched dino below to reset it back to a fresh unhatched egg. Its Bond Level &amp; progress will start over.</p>
+          <p class="reset-modal-sub" id="reset-modal-sub">Tap a hatched dino twice to confirm resetting it back to a fresh egg.</p>
           <div class="reset-dino-list" id="reset-dino-list"></div>
           <div class="entry-modal-actions">
             <div class="entry-modal-actions-right">
@@ -503,6 +569,20 @@ export class EntryOverlay {
           <div class="entry-modal-head">
             <h2 id="grownup-modal-title">⚙️ Grown-Up Corner</h2>
             <button type="button" class="modal-close-btn" id="btn-grownup-close" aria-label="Close">✖️</button>
+          </div>
+
+          <div class="grownup-section">
+            <div class="modal-field-label">🧒 Kid Play Style</div>
+            <div class="grownup-age-grid">
+              <button type="button" class="grownup-age-btn active" id="btn-age-standard">
+                <strong>🦖 Dino Trainer (7+)</strong>
+                <span>Full toys, tricks &amp; room tools</span>
+              </button>
+              <button type="button" class="grownup-age-btn" id="btn-age-little">
+                <strong>🧒 Little Explorer (3–6)</strong>
+                <span>Giant icon-only buttons, zero room clutter</span>
+              </button>
+            </div>
           </div>
 
           <div class="grownup-section">
@@ -524,6 +604,14 @@ export class EntryOverlay {
               <button type="button" class="grownup-timer-btn" data-break-min="30">30 min</button>
             </div>
             <p class="grownup-note">When time is up, dinos gently yawn and curl up for a cozy nest nap. For first Quest sessions, try a 5 → 10 → 20 min ramp with 15-min breaks.</p>
+          </div>
+
+          <div class="grownup-section">
+            <div class="modal-field-label">📲 App &amp; Egg Management</div>
+            <div class="grownup-tools-row">
+              <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-install-app">📲 Save as App</button>
+              <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-reset-entry">🥚 Reset Dino to Egg</button>
+            </div>
           </div>
 
           <div class="grownup-section">
@@ -549,26 +637,123 @@ export class EntryOverlay {
 
     this.arBtn = this.backdrop.querySelector('#btn-enter-ar') as HTMLButtonElement;
     this.scanRoomArBtn = this.backdrop.querySelector('#btn-scan-room-ar') as HTMLButtonElement;
-    this.photoRoomBtn = this.backdrop.querySelector('#btn-photo-playroom') as HTMLButtonElement;
     this.heroMainText = this.backdrop.querySelector('#btn-hero-main') as HTMLSpanElement;
     this.heroSubText = this.backdrop.querySelector('#btn-hero-sub') as HTMLSpanElement;
-    this.secondaryBtn = this.backdrop.querySelector('#btn-enter-desktop') as HTMLButtonElement;
+    this.modeSwitcherRow = this.backdrop.querySelector('#entry-mode-pills') as HTMLDivElement;
+    this.modeArPill = this.backdrop.querySelector('#mode-pill-ar') as HTMLButtonElement;
+    this.modePhotoPill = this.backdrop.querySelector('#mode-pill-photo') as HTMLButtonElement;
+    this.modePhotoEditBtn = this.backdrop.querySelector('#mode-pill-photo-edit') as HTMLButtonElement;
+    this.modeRoom3dPill = this.backdrop.querySelector('#mode-pill-3d') as HTMLButtonElement;
     this.resetEntryBtn = this.backdrop.querySelector('#btn-reset-entry') as HTMLButtonElement;
     this.grownUpBtn = this.backdrop.querySelector('#btn-grownup-corner') as HTMLButtonElement;
+    this.grownUpHoldTip = this.backdrop.querySelector('#grownup-hold-tip') as HTMLSpanElement;
     this.questSafetyNote = this.backdrop.querySelector('#quest-safety-note') as HTMLDivElement;
     this.grownUpModal = this.backdrop.querySelector('#grownup-modal') as HTMLDivElement;
     this.grownUpVolRange = this.backdrop.querySelector('#grownup-volume-range') as HTMLInputElement;
     this.grownUpVolLabel = this.backdrop.querySelector('#grownup-volume-label') as HTMLSpanElement;
+    this.grownUpAgeStandardBtn = this.backdrop.querySelector('#btn-age-standard') as HTMLButtonElement;
+    this.grownUpAgeLittleBtn = this.backdrop.querySelector('#btn-age-little') as HTMLButtonElement;
     this.grownUpClearScansBtn = this.backdrop.querySelector('#btn-grownup-clear-scans') as HTMLButtonElement;
     this.grownUpClearPhotosBtn = this.backdrop.querySelector(
       '#btn-grownup-clear-photos',
     ) as HTMLButtonElement;
     this.grownUpResetAllBtn = this.backdrop.querySelector('#btn-grownup-reset-all') as HTMLButtonElement;
     this.grownUpStatus = this.backdrop.querySelector('#grownup-status') as HTMLParagraphElement;
+
+    // ---- Parental Gate (1.8 s press-and-hold) on Grown-Up Corner ----
+    const openGrownUpCorner = (): void => {
+      this.callbacks.onUiOpen?.();
+      this.disarmGrownUpDelete();
+      this.grownUpStatus.classList.add('hidden');
+      this.renderGrownUpModalState();
+      this.grownUpModal.classList.remove('hidden');
+    };
+    const showHoldWhisper = (): void => {
+      this.grownUpHoldTip.classList.remove('hidden');
+      if (this.grownUpTipTimer !== null) window.clearTimeout(this.grownUpTipTimer);
+      this.grownUpTipTimer = window.setTimeout(() => {
+        this.grownUpHoldTip.classList.add('hidden');
+        this.grownUpTipTimer = null;
+      }, 2400);
+    };
+    const cancelGrownUpHold = (): void => {
+      this.grownUpBtn.classList.remove('is-holding');
+      if (this.grownUpHoldTimer !== null) {
+        window.clearTimeout(this.grownUpHoldTimer);
+        this.grownUpHoldTimer = null;
+      }
+    };
+    const startGrownUpHold = (): void => {
+      this.grownUpHoldTriggered = false;
+      this.grownUpBtn.classList.remove('is-holding');
+      void this.grownUpBtn.offsetWidth;
+      this.grownUpBtn.classList.add('is-holding');
+      if (this.grownUpHoldTimer !== null) window.clearTimeout(this.grownUpHoldTimer);
+      this.grownUpHoldTimer = window.setTimeout(() => {
+        this.grownUpHoldTimer = null;
+        this.grownUpHoldTriggered = true;
+        this.grownUpBtn.classList.remove('is-holding');
+        this.grownUpHoldTip.classList.add('hidden');
+        openGrownUpCorner();
+      }, GROWNUP_HOLD_MS);
+    };
+    this.grownUpBtn.addEventListener('pointerdown', (ev) => {
+      if (ev.shiftKey) {
+        ev.preventDefault();
+        this.grownUpHoldTriggered = true;
+        openGrownUpCorner();
+        return;
+      }
+      startGrownUpHold();
+    });
+    this.grownUpBtn.addEventListener('pointerup', () => {
+      if (!this.grownUpHoldTriggered && this.grownUpHoldTimer !== null) {
+        cancelGrownUpHold();
+        this.callbacks.onUiPop?.(0.85);
+        showHoldWhisper();
+      } else {
+        cancelGrownUpHold();
+      }
+    });
+    this.grownUpBtn.addEventListener('pointerleave', cancelGrownUpHold);
+    this.grownUpBtn.addEventListener('pointercancel', cancelGrownUpHold);
+    this.grownUpBtn.addEventListener('keydown', (ev) => {
+      if ((ev.key === 'Enter' || ev.key === ' ') && !ev.repeat) {
+        ev.preventDefault();
+        startGrownUpHold();
+      }
+    });
+    this.grownUpBtn.addEventListener('keyup', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        if (!this.grownUpHoldTriggered && this.grownUpHoldTimer !== null) {
+          cancelGrownUpHold();
+          showHoldWhisper();
+        } else {
+          cancelGrownUpHold();
+        }
+      }
+    });
+
+    this.grownUpAgeStandardBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.0);
+      this.littleExplorerMode = false;
+      this.renderGrownUpModalState();
+      this.callbacks.onSetLittleExplorerMode?.(false);
+      this.refreshHeroCtaCopy();
+    });
+    this.grownUpAgeLittleBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.14);
+      this.littleExplorerMode = true;
+      this.renderGrownUpModalState();
+      this.callbacks.onSetLittleExplorerMode?.(true);
+      this.refreshHeroCtaCopy();
+    });
+
     for (const btn of this.grownUpModal.querySelectorAll<HTMLButtonElement>('[data-break-min]')) {
       const mins = Number(btn.dataset.breakMin ?? '0');
       this.grownUpTimerButtons.set(mins, btn);
       btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.0);
         this.grownUpBreakTimerMin = mins;
         this.renderGrownUpModalState();
         callbacks.onSetBreakTimerMin(mins);
@@ -634,22 +819,16 @@ export class EntryOverlay {
       this.disarmGrownUpDelete();
       this.grownUpModal.classList.add('hidden');
     };
-    this.grownUpBtn.addEventListener('click', () => {
-      this.disarmGrownUpDelete();
-      this.grownUpStatus.classList.add('hidden');
-      this.renderGrownUpModalState();
-      this.grownUpModal.classList.remove('hidden');
-    });
     this.backdrop.querySelector('#btn-grownup-close')?.addEventListener('click', closeGrownUpModal);
     this.backdrop.querySelector('#btn-grownup-done')?.addEventListener('click', closeGrownUpModal);
     this.grownUpModal.addEventListener('click', (e) => {
       if (e.target === this.grownUpModal) closeGrownUpModal();
     });
+
     this.resetModal = this.backdrop.querySelector('#reset-egg-modal') as HTMLDivElement;
     this.resetModalSub = this.backdrop.querySelector('#reset-modal-sub') as HTMLParagraphElement;
     this.stageHud = this.backdrop.querySelector('.menu-stage-hud') as HTMLDivElement;
     this.resetDinoList = this.backdrop.querySelector('#reset-dino-list') as HTMLDivElement;
-    this.renameEntryBtn = this.backdrop.querySelector('#btn-menu-rename') as HTMLButtonElement;
     this.menuMuteBtn = this.backdrop.querySelector('#btn-menu-mute') as HTMLButtonElement;
     this.statusLine = this.backdrop.querySelector('#xr-status-line') as HTMLParagraphElement;
     this.spotlightKicker = this.backdrop.querySelector('#spotlight-kicker') as HTMLSpanElement;
@@ -657,9 +836,9 @@ export class EntryOverlay {
     this.spotlightRenameBtn = this.backdrop.querySelector('#btn-spotlight-rename') as HTMLButtonElement;
     this.spotlightStats = this.backdrop.querySelector('#spotlight-stats') as HTMLSpanElement;
     this.stageGreetBtn = this.backdrop.querySelector('#btn-stage-greet') as HTMLButtonElement;
-    this.powersLabel = this.backdrop.querySelector('#species-powers-label') as HTMLDivElement;
-    this.powersGrid = this.backdrop.querySelector('#species-powers-grid') as HTMLDivElement;
     this.playdateEntryBtn = this.backdrop.querySelector('#btn-entry-playdate') as HTMLButtonElement;
+    this.kidSwitcherBtn = this.backdrop.querySelector('#btn-kid-switcher') as HTMLButtonElement;
+    this.kidSwitcherTray = this.backdrop.querySelector('#kid-switcher-tray') as HTMLDivElement;
     this.kidStrip = this.backdrop.querySelector('#kid-profile-strip') as HTMLDivElement;
     this.editActiveKidBtn = this.backdrop.querySelector('#btn-edit-active-kid') as HTMLButtonElement;
     this.kidModal = this.backdrop.querySelector('#kid-profile-modal') as HTMLDivElement;
@@ -688,10 +867,18 @@ export class EntryOverlay {
     this.pwaTipBox = this.backdrop.querySelector('#pwa-tip-box') as HTMLDivElement;
     this.pwaNativeBtn = this.backdrop.querySelector('#btn-pwa-native-install') as HTMLButtonElement;
 
+    this.kidSwitcherBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.06);
+      this.kidTrayOpen = !this.kidTrayOpen;
+      this.kidSwitcherTray.classList.toggle('hidden', !this.kidTrayOpen);
+      this.kidSwitcherBtn.setAttribute('aria-expanded', this.kidTrayOpen ? 'true' : 'false');
+    });
+
     for (const btn of this.pwaModal.querySelectorAll<HTMLButtonElement>('[data-pwa-tab]')) {
       const tab = btn.dataset.pwaTab as PwaGuideTab;
       this.pwaTabButtons.set(tab, btn);
       btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.0);
         this.renderPwaGuideTab(tab);
       });
     }
@@ -707,106 +894,237 @@ export class EntryOverlay {
       if (xpFill) this.entrySpeciesXpFill.set(sid, xpFill);
     }
 
+    // ---- Mode Pill Switcher (Live AR / Photo Room / 3D Room) ----
+    this.modeArPill.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.04);
+      this.preferredPlayMode = 'live_ar';
+      this.callbacks.onSetPreferredPlayMode?.('live_ar');
+      this.refreshHeroCtaCopy();
+    });
+    this.modePhotoPill.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.08);
+      if (!this.savedPhotoRoom) {
+        callbacks.onOpenPhotoPlayroom();
+        return;
+      }
+      this.preferredPlayMode = 'photo_room';
+      this.callbacks.onSetPreferredPlayMode?.('photo_room');
+      this.refreshHeroCtaCopy();
+    });
+    this.modePhotoEditBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.0);
+      callbacks.onOpenPhotoPlayroom();
+    });
+    this.modeRoom3dPill.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.0);
+      this.preferredPlayMode = 'room_3d';
+      this.callbacks.onSetPreferredPlayMode?.('room_3d');
+      this.refreshHeroCtaCopy();
+    });
+
     this.hintBanner = document.createElement('div');
     this.hintBanner.className = 'hint-banner hidden';
     container.appendChild(this.hintBanner);
 
-    const toolHtml = TOOL_BUTTONS.map(
-      (t) =>
-        `<button class="tool-btn${t.id === 'hand' ? ' active' : ''}" data-tool="${t.id}"><span class="tool-key">${t.key}</span>${t.label}</button>`,
-    ).join('');
-
+    // =========================================================================
+    // Redesigned Cozy Desktop Playroom HUD (Clean Top Bar + 5-Slot Toy Bar + Popovers)
+    // =========================================================================
     const hudSpeciesHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
-      return `<button class="species-pill${sid === initialSpeciesId ? ' active' : ''}" data-hud-species="${sid}">${cfg.shortName}</button>`;
+      return `<button type="button" class="desktop-species-orb${sid === initialSpeciesId ? ' active' : ''}" data-hud-species="${sid}" title="${cfg.displayName}" aria-label="${cfg.displayName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /></span><span class="desktop-species-name" data-hud-species-name="${sid}">${cfg.shortName}</span></button>`;
     }).join('');
 
     const trickHtml = TRICK_CATALOG.map(
-      (t) => `<button class="chip-btn" data-trick="${t.id}">${t.label}</button>`,
+      (t) =>
+        `<button type="button" class="tab-chip-btn" data-trick="${t.id}"><span class="tab-chip-emoji">${TRICK_EMOJI[t.id]}</span><span>${t.label}</span></button>`,
     ).join('');
     const wearableHtml = WEARABLE_CATALOG.map(
-      (w) => `<button class="chip-btn" data-wearable="${w.id}">${w.label}</button>`,
+      (w) =>
+        `<button type="button" class="tab-chip-btn" data-wearable="${w.id}"><span class="tab-chip-emoji">${WEARABLE_EMOJI[w.id]}</span><span>${w.label}</span></button>`,
     ).join('');
 
     this.desktopHud = document.createElement('div');
     this.desktopHud.className = 'desktop-hud hidden';
+    this.desktopHud.dataset.species = initialSpeciesId;
     this.desktopHud.innerHTML = `
-      <div class="hud-top-row">
-        <div class="hud-species-bar" id="hud-species-bar">
-          <span class="hud-species-label">Active Dino:</span>
-          ${hudSpeciesHtml}
-          <button class="species-pill playdate-pill" id="hud-playdate-btn" type="button">🐾 Playdate (V)</button>
-        </div>
-        <div class="unlock-strip hidden" id="unlock-strip">
-          ${trickHtml}
-          <span class="strip-sep"></span>
-          ${wearableHtml}
-        </div>
-        <div class="tool-dock" id="desktop-tool-dock">${toolHtml}</div>
-      </div>
-      <div class="hud-bottom-row">
-        <div class="hud-pill">
-          <strong id="dino-state-readout">Egg Ready</strong>
-          <div class="desktop-bond-row hidden" id="desktop-bond-row" role="button" tabindex="0" title="Click to open Stamp Card">
-            <div class="desktop-bond-bar"><div class="desktop-bond-fill" id="desktop-bond-fill"></div></div>
-            <span class="desktop-bond-text" id="desktop-bond-text">0 / 160 BP</span>
+      <div class="desktop-top-bar">
+        <div class="desktop-top-left">
+          <div class="desktop-species-strip" id="hud-species-bar">
+            ${hudSpeciesHtml}
+            <button type="button" class="desktop-species-orb desktop-playdate-orb" id="hud-playdate-btn" title="Playdate Mode (V)">
+              <span class="portrait-orb-emoji">🐾</span>
+              <span class="desktop-species-name" id="hud-playdate-label">All</span>
+            </button>
           </div>
-          <span class="hud-sub" id="tool-tip">Drag gently over dino head/belly to pet &amp; tickle • Click floor to call • Right-drag to orbit</span>
+          <button type="button" class="tab-bond-badge desktop-bond-badge" id="desktop-bond-badge" title="Open Dino Stamp Card">
+            <span class="tab-bond-label" id="desktop-bond-label">🥚 Egg</span>
+            <span class="tab-bond-bar"><span class="tab-bond-bar-fill" id="desktop-bond-fill"></span></span>
+          </button>
         </div>
-        <div class="hud-actions">
-          <button class="hud-btn hud-btn-flight hidden" id="hud-hand-perch">Right Hand (H)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-left-perch">Left Hand (L)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-clap">Clap Recall (C)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-thermal">Thermal (T)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-hoops">Sky Hoops (G)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-groom">Groom Crest (P)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-roost">High Roost (R)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-wall-cling">Wall Cling (W)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-fly">Fly (F)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-play-spar">Play-Spar (B)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-melon-bowl">Melon Bowl (N)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-brachio-peek">👀 Peek Table (E)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-brachio-hug">🤗 Neck Hug (Q)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-brachio-stomp">🥁 Stomp Dance (S)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-party">🎉 Party Dance</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-picnic">🧺 Picnic (K)</button>
-          <button class="hud-btn hud-btn-flight hidden" id="hud-gather">📸 Gather Pose (J)</button>
-          <button class="hud-btn hud-btn-photo hidden" id="hud-snap-photo">📷 Save Photo</button>
-          <button class="hud-btn" id="hud-stamp-card">📖 Stamps</button>
-          <button class="hud-btn" id="hud-couch">Hop Couch</button>
-          <button class="hud-btn" id="hud-table-hide">🙈 Hide Table (X)</button>
-          <button class="hud-btn" id="hud-xylophone">🎹 Xylophone (Y)</button>
-          <button class="hud-btn" id="hud-hop">Hop</button>
-          <button class="hud-btn" id="hud-nap">Nap</button>
-          <button class="hud-btn" id="hud-mesh">Room Mesh: Off</button>
-          <button class="hud-btn" id="hud-photo-bg">🖼️ Room Photo</button>
-          <a class="hud-btn" id="hud-spatial-lab" href="?testground=1" style="text-decoration:none;display:inline-flex;align-items:center;">🧪 Spatial Lab</a>
-          <button class="hud-btn" id="hud-mute">Sound: On</button>
-          <button class="hud-btn" id="hud-reset">Reset Egg</button>
-          <button class="hud-btn" id="hud-menu">Menu</button>
+
+        <div class="desktop-top-right">
+          <button type="button" class="tab-icon-btn desktop-photo-btn hidden" id="hud-snap-photo" title="Save Group Photo">📷</button>
+          <button type="button" class="tab-icon-btn" id="hud-mute" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+          <button type="button" class="tab-icon-btn" id="hud-dev-toggle" title="Room Tools & Keyboard Shortcuts" aria-label="Room Tools and Keyboard Shortcuts">🛠️</button>
+          <button type="button" class="tab-icon-btn tab-exit-btn" id="hud-menu" title="Back to Menu" aria-label="Back to Menu">🏠</button>
         </div>
+      </div>
+
+      <div class="desktop-dev-popover hidden" id="desktop-dev-popover">
+        <div class="desktop-dev-title">🛠️ Room &amp; Preview Tools</div>
+        <div class="desktop-dev-grid">
+          <button type="button" class="tab-chip-btn" id="hud-photo-bg"><span>🖼️</span><span>Room Photo</span></button>
+          <button type="button" class="tab-chip-btn" id="hud-mesh"><span>🔍</span><span>Room Mesh: Off</span></button>
+          <a class="tab-chip-btn" id="hud-spatial-lab" href="?testground=1" style="text-decoration:none;"><span>🧪</span><span>Spatial Lab</span></a>
+          <button type="button" class="tab-chip-btn tab-chip-danger" id="hud-reset"><span>🥚</span><span>Reset Egg</span></button>
+        </div>
+        <div class="desktop-dev-keys">
+          <span><strong>1–6</strong> Pet/Treats/Ball/Firefly</span>
+          <span><strong>U</strong> Bubbles · <strong>O</strong> Snow · <strong>Y</strong> Xylo</span>
+          <span><strong>V</strong> Playdate · <strong>K</strong> Picnic · <strong>J</strong> Pose</span>
+          <span><strong>X</strong> Hide · <strong>M</strong> Mesh · <strong>Right-drag</strong> Orbit</span>
+        </div>
+      </div>
+
+      <div class="desktop-bottom-stage">
+        <div class="tab-fun-drawer desktop-fun-drawer hidden" id="desktop-fun-drawer">
+          <div class="fun-tab-bar" role="tablist">
+            <button type="button" class="fun-tab-btn active" data-desk-fun-tab="play" role="tab" aria-selected="true"><span>🎪</span><span>Play &amp; Tricks</span></button>
+            <button type="button" class="fun-tab-btn" data-desk-fun-tab="dressup" role="tab" aria-selected="false"><span>👑</span><span>Dress-Up</span></button>
+          </div>
+
+          <div class="fun-tab-panel" data-desk-fun-panel="play">
+            <div class="tab-drawer-section hidden" id="desk-playdate-sec">
+              <div class="tab-drawer-title">🐾 Playdate Party</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-picnic"><span>🧺</span><span>Picnic (K)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-gather"><span>📸</span><span>Gather Pose (J)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-party"><span>🎉</span><span>Party Dance</span></button>
+              </div>
+            </div>
+
+            <div class="tab-drawer-section hidden" id="desk-aerial-sec">
+              <div class="tab-drawer-title">🦅 Sky &amp; Flight</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-hand-perch"><span>🖐️</span><span>Right Hand (H)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-left-perch"><span>🤚</span><span>Left Hand (L)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-clap"><span>👏</span><span>Clap Recall (C)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-thermal"><span>🌪️</span><span>Thermal (T)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-hoops"><span>⭕</span><span>Sky Hoops (G)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-roost"><span>🪵</span><span>High Roost (R)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-wall-cling"><span>🪟</span><span>Wall Cling (W)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-fly"><span>🪽</span><span>Take Off (F)</span></button>
+              </div>
+            </div>
+
+            <div class="tab-drawer-section hidden" id="desk-trike-sec">
+              <div class="tab-drawer-title">🛡️ Triceratops Play</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-play-spar"><span>🛡️</span><span>Play-Spar (B)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-melon-bowl"><span>🎳</span><span>Melon Bowl (N)</span></button>
+              </div>
+            </div>
+
+            <div class="tab-drawer-section hidden" id="desk-brachio-sec">
+              <div class="tab-drawer-title">🌟 Brachiosaurus Play</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-peek"><span>👀</span><span>Peek Table (E)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-hug"><span>🤗</span><span>Neck Hug (Q)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-stomp"><span>🥁</span><span>Stomp Dance (S)</span></button>
+              </div>
+            </div>
+
+            <div class="tab-drawer-section">
+              <div class="tab-drawer-title">🎭 Tricks &amp; Moves</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn" id="hud-hop"><span>🦘</span><span>Happy Hop</span></button>
+                <button type="button" class="tab-chip-btn" id="hud-nap"><span>😴</span><span>Cozy Nap</span></button>
+                <button type="button" class="tab-chip-btn" id="hud-couch"><span>🛋️</span><span>Hop Couch</span></button>
+                <button type="button" class="tab-chip-btn" id="hud-table-hide"><span>🙈</span><span>Hide Table (X)</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="hud-groom"><span>✨</span><span>Groom (P)</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="hud-xylophone"><span>🎹</span><span>Xylophone (Y)</span></button>
+                ${trickHtml}
+                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="desk-mystery-trick"><span>🎁</span><span>Next Surprise!</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="fun-tab-panel hidden" data-desk-fun-panel="dressup">
+            <div class="tab-drawer-section">
+              <div class="tab-drawer-title">👑 Hats, Neck &amp; Face</div>
+              <div class="tab-drawer-grid">
+                ${wearableHtml}
+                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="desk-mystery-wearable"><span>🎁</span><span>Next Surprise!</span></button>
+              </div>
+              <div class="dressup-empty-note hidden" id="desk-dressup-empty">Play &amp; pet your dino to discover cozy hats &amp; scarves! ✨</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tool-mini-tray hidden" id="desktop-tool-tray" role="group" aria-label="Choose toy"></div>
+
+        <div class="toy-dock-5 desktop-toy-dock" id="desktop-tool-dock">
+          <button type="button" class="tab-tool-btn active" data-desk-slot="hand" aria-label="Pet and Call">
+            <span class="tab-tool-emoji">🤚</span>
+            <span class="tab-tool-label">Pet</span>
+          </button>
+          <button type="button" class="tab-tool-btn has-subtray" data-desk-slot="treats" aria-label="Treats">
+            <span class="tab-tool-emoji" data-slot-emoji="treats">🦴</span>
+            <span class="tab-tool-label" data-slot-label="treats">Treats</span>
+            <span class="slot-sub-dot" aria-hidden="true">•••</span>
+          </button>
+          <button type="button" class="tab-tool-btn has-subtray" data-desk-slot="play_toy" aria-label="Play Toy">
+            <span class="tab-tool-emoji" data-slot-emoji="play_toy">⚾</span>
+            <span class="tab-tool-label" data-slot-label="play_toy">Ball</span>
+            <span class="slot-sub-dot" aria-hidden="true">••</span>
+          </button>
+          <button type="button" class="tab-tool-btn has-subtray" data-desk-slot="magic" aria-label="Bubbles and Magic">
+            <span class="tab-tool-emoji" data-slot-emoji="magic">🫧</span>
+            <span class="tab-tool-label" data-slot-label="magic">Magic</span>
+            <span class="slot-sub-dot" aria-hidden="true">••</span>
+          </button>
+          <button type="button" class="tab-tool-btn tab-fun-btn" id="desktop-fun-toggle" aria-label="Tricks and Dress-Up">
+            <span class="tab-tool-emoji">🎭</span>
+            <span class="tab-tool-label">Fun</span>
+          </button>
+        </div>
+        <span class="desktop-state-pill" id="dino-state-readout">Egg Ready</span>
       </div>
     `;
     container.appendChild(this.desktopHud);
 
     this.stateReadout = this.desktopHud.querySelector('#dino-state-readout') as HTMLSpanElement;
-    this.bondBarWrap = this.desktopHud.querySelector('#desktop-bond-row') as HTMLDivElement;
+    this.bondBadgeBtn = this.desktopHud.querySelector('#desktop-bond-badge') as HTMLButtonElement;
+    this.bondBadgeLabel = this.desktopHud.querySelector('#desktop-bond-label') as HTMLSpanElement;
     this.bondBarFill = this.desktopHud.querySelector('#desktop-bond-fill') as HTMLDivElement;
-    this.bondBarText = this.desktopHud.querySelector('#desktop-bond-text') as HTMLSpanElement;
-    this.bondBarWrap.addEventListener('click', () => {
-      callbacks.onOpenStampCard();
-    });
-    const stampCardBtn = this.desktopHud.querySelector<HTMLButtonElement>('#hud-stamp-card');
-    stampCardBtn?.addEventListener('click', () => {
+    this.bondBadgeBtn.addEventListener('click', () => {
+      this.callbacks.onUiOpen?.();
       callbacks.onOpenStampCard();
     });
 
     this.bondToast = document.createElement('div');
     this.bondToast.className = 'bond-toast hidden';
     container.appendChild(this.bondToast);
+
     this.muteBtn = this.desktopHud.querySelector('#hud-mute') as HTMLButtonElement;
+    this.devToggleBtn = this.desktopHud.querySelector('#hud-dev-toggle') as HTMLButtonElement;
+    this.devPopover = this.desktopHud.querySelector('#desktop-dev-popover') as HTMLDivElement;
     this.debugBtn = this.desktopHud.querySelector('#hud-mesh') as HTMLButtonElement;
     this.photoBgBtn = this.desktopHud.querySelector('#hud-photo-bg') as HTMLButtonElement;
+    this.hudResetBtn = this.desktopHud.querySelector('#hud-reset') as HTMLButtonElement;
+    this.desktopFunBtn = this.desktopHud.querySelector('#desktop-fun-toggle') as HTMLButtonElement;
+    this.desktopFunDrawer = this.desktopHud.querySelector('#desktop-fun-drawer') as HTMLDivElement;
+    this.desktopTrayEl = this.desktopHud.querySelector('#desktop-tool-tray') as HTMLDivElement;
+    this.desktopMysteryTrickBtn = this.desktopHud.querySelector('#desk-mystery-trick') as HTMLButtonElement;
+    this.desktopMysteryWearableBtn = this.desktopHud.querySelector(
+      '#desk-mystery-wearable',
+    ) as HTMLButtonElement;
+    this.desktopDressupEmptyNote = this.desktopHud.querySelector('#desk-dressup-empty') as HTMLDivElement;
+
+    this.playdateDrawerSec = this.desktopHud.querySelector('#desk-playdate-sec') as HTMLDivElement;
+    this.aerialDrawerSec = this.desktopHud.querySelector('#desk-aerial-sec') as HTMLDivElement;
+    this.trikeDrawerSec = this.desktopHud.querySelector('#desk-trike-sec') as HTMLDivElement;
+    this.brachioDrawerSec = this.desktopHud.querySelector('#desk-brachio-sec') as HTMLDivElement;
     this.rightPerchBtn = this.desktopHud.querySelector('#hud-hand-perch') as HTMLButtonElement;
     this.leftPerchBtn = this.desktopHud.querySelector('#hud-left-perch') as HTMLButtonElement;
     this.clapBtn = this.desktopHud.querySelector('#hud-clap') as HTMLButtonElement;
@@ -829,14 +1147,62 @@ export class EntryOverlay {
     this.picnicHudBtn = this.desktopHud.querySelector('#hud-picnic') as HTMLButtonElement;
     this.gatherHudBtn = this.desktopHud.querySelector('#hud-gather') as HTMLButtonElement;
     this.snapPhotoHudBtn = this.desktopHud.querySelector('#hud-snap-photo') as HTMLButtonElement;
-    this.unlockStrip = this.desktopHud.querySelector('#unlock-strip') as HTMLDivElement;
+
+    for (const btn of this.desktopHud.querySelectorAll<HTMLButtonElement>('[data-desk-slot]')) {
+      const slot = btn.dataset.deskSlot as ToyDockSlotId;
+      this.desktopSlotButtons.set(slot, btn);
+      btn.addEventListener('click', () => {
+        this.handleDesktopSlotClick(slot);
+      });
+    }
+
+    for (const btn of this.desktopFunDrawer.querySelectorAll<HTMLButtonElement>('[data-desk-fun-tab]')) {
+      const tab = btn.dataset.deskFunTab as FunDrawerTab;
+      this.desktopFunTabs.set(tab, btn);
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.06);
+        this.setDesktopFunTab(tab);
+      });
+    }
+    for (const panel of this.desktopFunDrawer.querySelectorAll<HTMLDivElement>('[data-desk-fun-panel]')) {
+      const tab = panel.dataset.deskFunPanel as FunDrawerTab;
+      this.desktopFunPanels.set(tab, panel);
+    }
+
+    const triggerMysteryWiggle = (btn: HTMLButtonElement): void => {
+      this.callbacks.onUiMystery?.();
+      btn.classList.remove('mystery-wiggle');
+      void btn.offsetWidth;
+      btn.classList.add('mystery-wiggle');
+      this.showCelebrationToast('🎁 Play & pet together to discover your next surprise!', 2400);
+    };
+    this.desktopMysteryTrickBtn.addEventListener('click', () =>
+      triggerMysteryWiggle(this.desktopMysteryTrickBtn),
+    );
+    this.desktopMysteryWearableBtn.addEventListener('click', () =>
+      triggerMysteryWiggle(this.desktopMysteryWearableBtn),
+    );
+
+    this.desktopFunBtn.addEventListener('click', () => {
+      this.setDesktopOpenTray(null);
+      this.setDesktopDevOpen(false);
+      this.setDesktopFunOpen(!this.desktopFunOpen);
+    });
+
+    this.devToggleBtn.addEventListener('click', () => {
+      this.setDesktopOpenTray(null);
+      this.setDesktopFunOpen(false);
+      this.setDesktopDevOpen(!this.desktopDevOpen);
+    });
 
     const triggerSpeciesSelect = async (sid: SpeciesId): Promise<void> => {
       if (this.isSwitchingSpecies) return;
       if (sid === this.activeSpeciesId) {
+        this.callbacks.onUiPop?.(1.12);
         callbacks.onShowcaseGreet();
         return;
       }
+      this.callbacks.onUiPop?.(1.04);
       this.isSwitchingSpecies = true;
       this.setSpeciesButtonsDisabled(true);
       this.statusLine.textContent = `Bringing out ${getSpeciesConfig(sid).displayName}…`;
@@ -870,50 +1236,58 @@ export class EntryOverlay {
     }
 
     this.stageGreetBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.15);
       callbacks.onShowcaseGreet();
       this.stageGreetBtn.classList.remove('greet-pop');
       void this.stageGreetBtn.offsetWidth;
       this.stageGreetBtn.classList.add('greet-pop');
     });
 
-    for (const btn of this.desktopHud.querySelectorAll<HTMLButtonElement>('.tool-btn')) {
-      const tool = btn.dataset.tool as DesktopTool;
-      this.toolButtons.set(tool, btn);
-      btn.addEventListener('click', () => {
-        this.setActiveTool(tool);
-        callbacks.onSelectTool(tool);
-      });
-    }
-
     for (const btn of this.desktopHud.querySelectorAll<HTMLButtonElement>('[data-trick]')) {
       const trickId = btn.dataset.trick as TrickId;
       this.trickButtons.set(trickId, btn);
-      btn.addEventListener('click', () => callbacks.onTriggerTrick(trickId));
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.08);
+        callbacks.onTriggerTrick(trickId);
+        this.setDesktopFunOpen(false);
+      });
     }
 
     for (const btn of this.desktopHud.querySelectorAll<HTMLButtonElement>('[data-wearable]')) {
       const wearableId = btn.dataset.wearable as WearableId;
       this.wearableButtons.set(wearableId, btn);
-      btn.addEventListener('click', () => callbacks.onToggleWearable(wearableId));
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.1);
+        callbacks.onToggleWearable(wearableId);
+      });
     }
 
     this.arBtn.addEventListener('click', () => {
+      this.callbacks.onUiOpen?.();
       void (async () => {
-        if (this.primaryAction === 'desktop') {
+        if (this.resolvedPrimaryMode === 'photo_room') {
+          if (this.savedPhotoRoom && callbacks.onLaunchSavedPhotoRoom) {
+            callbacks.onLaunchSavedPhotoRoom();
+          } else {
+            callbacks.onOpenPhotoPlayroom();
+          }
+          return;
+        }
+        if (this.resolvedPrimaryMode === 'desktop') {
           callbacks.onEnterDesktop();
           return;
         }
-        if (this.primaryAction === 'touch_room') {
+        if (this.resolvedPrimaryMode === 'touch_room') {
           callbacks.onEnterTouchRoom();
           return;
         }
-        if (this.primaryAction === 'camera_ar') {
+        if (this.resolvedPrimaryMode === 'camera_ar') {
           this.arBtn.disabled = true;
           this.statusLine.textContent = 'Starting Camera AR… (allow camera & motion access)';
           try {
             await callbacks.onEnterCameraAr();
           } catch (err) {
-            this.statusLine.textContent = `Camera AR unavailable (${err instanceof Error ? err.message : String(err)}) — tap Play in 3D Living Room!`;
+            this.statusLine.textContent = `Camera AR unavailable (${err instanceof Error ? err.message : String(err)}) — switch to Photo Room or 3D Room!`;
             this.arBtn.disabled = false;
           }
           return;
@@ -930,6 +1304,7 @@ export class EntryOverlay {
     });
 
     this.scanRoomArBtn.addEventListener('click', () => {
+      this.callbacks.onUiOpen?.();
       void (async () => {
         this.arBtn.disabled = true;
         this.scanRoomArBtn.disabled = true;
@@ -944,19 +1319,8 @@ export class EntryOverlay {
       })();
     });
 
-    this.photoRoomBtn.addEventListener('click', () => {
-      callbacks.onOpenPhotoPlayroom();
-    });
-
-    this.secondaryBtn.addEventListener('click', () => {
-      if (this.secondaryAction === 'touch_room') {
-        callbacks.onEnterTouchRoom();
-      } else {
-        callbacks.onEnterDesktop();
-      }
-    });
-
     const closeResetModal = (): void => {
+      this.disarmResetModalRow();
       this.resetModal.classList.add('hidden');
     };
     this.backdrop.querySelector('#btn-reset-modal-close')?.addEventListener('click', closeResetModal);
@@ -966,14 +1330,12 @@ export class EntryOverlay {
     });
 
     this.resetEntryBtn.addEventListener('click', () => {
+      closeGrownUpModal();
       this.openResetEggModal();
     });
 
     this.spotlightRenameBtn.addEventListener('click', () => {
-      this.openNicknameModal();
-    });
-
-    this.renameEntryBtn.addEventListener('click', () => {
+      this.callbacks.onUiOpen?.();
       this.openNicknameModal();
     });
 
@@ -986,6 +1348,7 @@ export class EntryOverlay {
     // ---- Kid Profile Modal Listeners ----
     for (const btn of this.kidAvatarGrid.querySelectorAll<HTMLButtonElement>('[data-avatar-opt]')) {
       btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.06);
         const av = btn.dataset.avatarOpt as ProfileAvatarId;
         this.kidModalAvatar = av;
         this.syncKidModalSelections();
@@ -993,6 +1356,7 @@ export class EntryOverlay {
     }
     for (const btn of this.kidColorGrid.querySelectorAll<HTMLButtonElement>('[data-color-opt]')) {
       btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.06);
         const col = btn.dataset.colorOpt;
         if (col) {
           this.kidModalColor = col;
@@ -1083,6 +1447,7 @@ export class EntryOverlay {
     this.menuMuteBtn.addEventListener('click', () => {
       const muted = callbacks.onToggleMute();
       this.setMuted(muted);
+      if (!muted) this.callbacks.onUiPop?.(1.1);
     });
 
     // ---- PWA "Save as Web App" Button & Install Guide Modal ----
@@ -1098,6 +1463,10 @@ export class EntryOverlay {
       if (ev.key === 'Escape') {
         if (!this.pwaModal.classList.contains('hidden')) closePwaModal();
         if (!this.resetModal.classList.contains('hidden')) closeResetModal();
+        if (!this.grownUpModal.classList.contains('hidden')) closeGrownUpModal();
+        if (this.desktopFunOpen) this.setDesktopFunOpen(false);
+        if (this.desktopDevOpen) this.setDesktopDevOpen(false);
+        if (this.desktopOpenTray) this.setDesktopOpenTray(null);
       }
     });
 
@@ -1112,6 +1481,7 @@ export class EntryOverlay {
     };
 
     this.installAppBtn.addEventListener('click', () => {
+      closeGrownUpModal();
       if (this.latestPwaState?.hasNativePrompt) {
         void runNativeInstall();
       } else {
@@ -1132,76 +1502,55 @@ export class EntryOverlay {
       this.pwaUpdateBanner.classList.add('hidden');
     });
 
+    // ---- Desktop Drawer Action Listeners ----
+    const closeFunAfter = (fn: () => void): void => {
+      this.callbacks.onUiPop?.(1.06);
+      fn();
+      this.setDesktopFunOpen(false);
+    };
     this.rightPerchBtn.addEventListener('click', () => {
       const offered = callbacks.onToggleHandPerch('right');
       this.setHandPerchOffered('right', offered);
+      this.setDesktopFunOpen(false);
     });
-
     this.leftPerchBtn.addEventListener('click', () => {
       const offered = callbacks.onToggleHandPerch('left');
       this.setHandPerchOffered('left', offered);
+      this.setDesktopFunOpen(false);
     });
-
-    this.clapBtn.addEventListener('click', () => {
-      callbacks.onClapRecall();
+    this.clapBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onClapRecall()));
+    this.thermalBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onSpawnThermal()));
+    this.hoopsBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onSpawnHoops()));
+    this.groomBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onGroomPreen()));
+    this.roostBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onHighRoost()));
+    this.wallClingBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onWallCling()));
+    this.flyBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onCommandTakeoff()));
+    this.sparBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onPlaySpar()));
+    this.melonBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onSpawnMelonBowling()));
+    this.brachioPeekBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onBrachioTablePeek()));
+    this.brachioHugBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onBrachioNeckHug()));
+    this.brachioStompBtn.addEventListener('click', () =>
+      closeFunAfter(() => callbacks.onBrachioStompDance()),
+    );
+    this.couchBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onToggleCouchHop()));
+    this.tableHideBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onToggleTableHide()));
+    this.xylophoneBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onToggleXylophone()));
+    this.partyHudBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onTriggerPartyChorus()));
+    this.picnicHudBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onPicnicScatter()));
+    this.gatherHudBtn.addEventListener('click', () => closeFunAfter(() => callbacks.onGatherPose()));
+    this.snapPhotoHudBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
+      callbacks.onCapturePhoto();
     });
-
-    this.thermalBtn.addEventListener('click', () => {
-      callbacks.onSpawnThermal();
-    });
-
-    this.hoopsBtn.addEventListener('click', () => {
-      callbacks.onSpawnHoops();
-    });
-
-    this.groomBtn.addEventListener('click', () => {
-      callbacks.onGroomPreen();
-    });
-
-    this.roostBtn.addEventListener('click', () => {
-      callbacks.onHighRoost();
-    });
-
-    this.wallClingBtn.addEventListener('click', () => {
-      callbacks.onWallCling();
-    });
-
-    this.flyBtn.addEventListener('click', () => {
-      callbacks.onCommandTakeoff();
-    });
-
-    this.sparBtn.addEventListener('click', () => {
-      callbacks.onPlaySpar();
-    });
-
-    this.melonBtn.addEventListener('click', () => {
-      callbacks.onSpawnMelonBowling();
-    });
-
-    this.brachioPeekBtn.addEventListener('click', () => {
-      callbacks.onBrachioTablePeek();
-    });
-
-    this.brachioHugBtn.addEventListener('click', () => {
-      callbacks.onBrachioNeckHug();
-    });
-
-    this.brachioStompBtn.addEventListener('click', () => {
-      callbacks.onBrachioStompDance();
-    });
-
-    this.couchBtn.addEventListener('click', () => {
-      callbacks.onToggleCouchHop();
-    });
-
-    this.tableHideBtn.addEventListener('click', () => {
-      callbacks.onToggleTableHide();
-    });
-    this.xylophoneBtn.addEventListener('click', () => {
-      callbacks.onToggleXylophone();
-    });
+    (this.desktopHud.querySelector('#hud-hop') as HTMLButtonElement).addEventListener('click', () =>
+      closeFunAfter(() => callbacks.onHappyHop()),
+    );
+    (this.desktopHud.querySelector('#hud-nap') as HTMLButtonElement).addEventListener('click', () =>
+      closeFunAfter(() => callbacks.onToggleNap()),
+    );
 
     const handlePlaydateToggle = (): void => {
+      this.callbacks.onUiPop?.(1.1);
       this.playdateEntryBtn.disabled = true;
       this.playdateHudBtn.disabled = true;
       void callbacks.onTogglePlaydate().finally(() => {
@@ -1211,54 +1560,208 @@ export class EntryOverlay {
     };
     this.playdateEntryBtn.addEventListener('click', handlePlaydateToggle);
     this.playdateHudBtn.addEventListener('click', handlePlaydateToggle);
-    this.partyHudBtn.addEventListener('click', () => {
-      callbacks.onTriggerPartyChorus();
-    });
-    this.picnicHudBtn.addEventListener('click', () => {
-      callbacks.onPicnicScatter();
-    });
-    this.gatherHudBtn.addEventListener('click', () => {
-      callbacks.onGatherPose();
-    });
-    this.snapPhotoHudBtn.addEventListener('click', () => {
-      callbacks.onCapturePhoto();
-    });
-
-    (this.desktopHud.querySelector('#hud-hop') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onHappyHop();
-    });
-
-    (this.desktopHud.querySelector('#hud-nap') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onToggleNap();
-    });
 
     this.debugBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.0);
       const enabled = callbacks.onToggleRoomDebug();
       this.setRoomDebugLabel(enabled);
     });
 
     this.photoBgBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.0);
       const active = callbacks.onTogglePhotoBackdrop();
       this.setPhotoBackdropState(Boolean(this.savedPhotoRoom), active);
+      this.setDesktopDevOpen(false);
     });
 
     this.muteBtn.addEventListener('click', () => {
       const muted = callbacks.onToggleMute();
       this.setMuted(muted);
+      if (!muted) this.callbacks.onUiPop?.(1.1);
     });
 
-    (this.desktopHud.querySelector('#hud-reset') as HTMLButtonElement).addEventListener('click', () => {
+    // Two-tap guard on Desktop Reset Egg so kids never wipe their buddy on 1 accidental click!
+    this.hudResetBtn.addEventListener('click', () => {
+      if (!this.hudResetArmed) {
+        this.hudResetArmed = true;
+        this.hudResetBtn.classList.add('armed');
+        this.hudResetBtn.innerHTML = '<span>⚠️</span><span>Tap Again</span>';
+        if (this.hudResetTimer !== null) window.clearTimeout(this.hudResetTimer);
+        this.hudResetTimer = window.setTimeout(() => this.disarmHudReset(), 4200);
+        return;
+      }
+      this.disarmHudReset();
+      this.setDesktopDevOpen(false);
       callbacks.onResetEgg();
     });
 
     (this.desktopHud.querySelector('#hud-menu') as HTMLButtonElement).addEventListener('click', () => {
+      this.callbacks.onUiPop?.(0.95);
+      this.setDesktopFunOpen(false);
+      this.setDesktopDevOpen(false);
+      this.setDesktopOpenTray(null);
       callbacks.onShowMenu();
     });
 
     this.setActiveSpecies(initialSpeciesId);
   }
 
+  private disarmHudReset(): void {
+    this.hudResetArmed = false;
+    this.hudResetBtn.classList.remove('armed');
+    this.hudResetBtn.innerHTML = '<span>🥚</span><span>Reset Egg</span>';
+    if (this.hudResetTimer !== null) {
+      window.clearTimeout(this.hudResetTimer);
+      this.hudResetTimer = null;
+    }
+  }
+
+  private disarmResetModalRow(): void {
+    this.resetRowArmedSpecies = null;
+    if (this.resetRowArmTimer !== null) {
+      window.clearTimeout(this.resetRowArmTimer);
+      this.resetRowArmTimer = null;
+    }
+    for (const row of this.resetDinoList.querySelectorAll<HTMLButtonElement>('.reset-dino-row')) {
+      row.classList.remove('armed');
+      const pill = row.querySelector<HTMLSpanElement>('.reset-dino-pill');
+      if (pill && row.classList.contains('is-hatched')) {
+        pill.textContent = 'Reset Egg';
+      }
+    }
+  }
+
+  private setDesktopFunOpen(open: boolean): void {
+    this.desktopFunOpen = open;
+    this.desktopFunDrawer.classList.toggle('hidden', !open);
+    this.desktopFunBtn.classList.toggle('active', open);
+    if (open) this.callbacks.onUiOpen?.();
+  }
+
+  private setDesktopDevOpen(open: boolean): void {
+    this.desktopDevOpen = open;
+    this.devPopover.classList.toggle('hidden', !open);
+    this.devToggleBtn.classList.toggle('active', open);
+    if (!open) this.disarmHudReset();
+    else this.callbacks.onUiOpen?.();
+  }
+
+  private setDesktopFunTab(tab: FunDrawerTab): void {
+    for (const [id, btn] of this.desktopFunTabs.entries()) {
+      const active = id === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    for (const [id, panel] of this.desktopFunPanels.entries()) {
+      panel.classList.toggle('hidden', id !== tab);
+    }
+  }
+
+  private setDesktopOpenTray(tray: 'treats' | 'play_toy' | 'magic' | null): void {
+    this.desktopOpenTray = tray;
+    if (!tray) {
+      this.desktopTrayEl.classList.add('hidden');
+      this.desktopTrayEl.innerHTML = '';
+      return;
+    }
+    const items: KidToolId[] =
+      tray === 'treats'
+        ? getTreatToolsForSpecies(this.activeSpeciesId)
+        : tray === 'play_toy'
+          ? getPlayToysForSpecies(this.activeSpeciesId)
+          : getMagicTools(this.winterSeasonActive);
+    if (items.length <= 1) {
+      this.desktopTrayEl.classList.add('hidden');
+      this.desktopOpenTray = null;
+      return;
+    }
+    this.desktopTrayEl.innerHTML = '';
+    for (const tid of items) {
+      const meta = KID_TOOL_META[tid];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `tool-tray-btn${tid === this.activeTool ? ' active' : ''}`;
+      btn.innerHTML = `<span class="tool-tray-emoji">${meta.emoji}</span><span class="tool-tray-label">${meta.shortLabel}</span>`;
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.1);
+        this.setDesktopOpenTray(null);
+        this.setActiveTool(tid);
+        this.callbacks.onSelectTool(tid);
+      });
+      this.desktopTrayEl.appendChild(btn);
+    }
+    this.desktopTrayEl.classList.remove('hidden');
+  }
+
+  private handleDesktopSlotClick(slot: ToyDockSlotId): void {
+    this.setDesktopFunOpen(false);
+    this.setDesktopDevOpen(false);
+    if (slot === 'hand') {
+      this.callbacks.onUiPop?.(0.98);
+      this.setDesktopOpenTray(null);
+      this.setActiveTool('hand');
+      this.callbacks.onSelectTool('hand');
+      return;
+    }
+    const items: KidToolId[] =
+      slot === 'treats'
+        ? getTreatToolsForSpecies(this.activeSpeciesId)
+        : slot === 'play_toy'
+          ? getPlayToysForSpecies(this.activeSpeciesId)
+          : getMagicTools(this.winterSeasonActive);
+    const activeSlot = getDockSlotForTool(this.activeTool);
+    if (items.length === 1) {
+      this.callbacks.onUiPop?.(1.08);
+      this.setDesktopOpenTray(null);
+      this.setActiveTool(items[0]);
+      this.callbacks.onSelectTool(items[0]);
+      return;
+    }
+    if (this.desktopOpenTray === slot) {
+      this.setDesktopOpenTray(null);
+      return;
+    }
+    // First tap on a multi-item slot activates its signature item right away AND opens the mini-tray
+    // so kids get instant 1-tap gratification AND easy switching!
+    if (activeSlot !== slot) {
+      this.setActiveTool(items[0]);
+      this.callbacks.onSelectTool(items[0]);
+    }
+    this.callbacks.onUiOpen?.();
+    this.setDesktopOpenTray(slot);
+  }
+
+  private refreshDesktopDockVisuals(): void {
+    const activeSlot = getDockSlotForTool(this.activeTool);
+    const treats = getTreatToolsForSpecies(this.activeSpeciesId);
+    const playToys = getPlayToysForSpecies(this.activeSpeciesId);
+    const magics = getMagicTools(this.winterSeasonActive);
+
+    const shownTreat = treats.includes(this.activeTool) ? this.activeTool : treats[0];
+    const shownToy = playToys.includes(this.activeTool) ? this.activeTool : playToys[0];
+    const shownMagic = magics.includes(this.activeTool) ? this.activeTool : magics[0];
+
+    const syncSlotFace = (slot: 'treats' | 'play_toy' | 'magic', toolId: KidToolId, count: number): void => {
+      const btn = this.desktopSlotButtons.get(slot);
+      if (!btn) return;
+      const meta = KID_TOOL_META[toolId];
+      const em = btn.querySelector(`[data-slot-emoji="${slot}"]`);
+      const lb = btn.querySelector(`[data-slot-label="${slot}"]`);
+      if (em) em.textContent = meta.emoji;
+      if (lb) lb.textContent = meta.shortLabel;
+      btn.classList.toggle('has-subtray', count > 1);
+    };
+    syncSlotFace('treats', shownTreat, treats.length);
+    syncSlotFace('play_toy', shownToy, playToys.length);
+    syncSlotFace('magic', shownMagic, magics.length);
+
+    for (const [slotId, btn] of this.desktopSlotButtons.entries()) {
+      btn.classList.toggle('active', slotId === activeSlot);
+    }
+  }
+
   private openResetEggModal(): void {
+    this.disarmResetModalRow();
     this.resetDinoList.innerHTML = '';
     let hatchedCount = 0;
 
@@ -1306,7 +1809,19 @@ export class EntryOverlay {
       row.append(portrait, meta, pill);
 
       if (isHatched) {
+        // Two-tap confirmation on each hatched dino row (never single-tap wipe!)
         row.addEventListener('click', () => {
+          if (this.resetRowArmedSpecies !== sid) {
+            this.disarmResetModalRow();
+            this.resetRowArmedSpecies = sid;
+            row.classList.add('armed');
+            pill.textContent = '⚠️ Tap Again';
+            this.resetRowArmTimer = window.setTimeout(() => {
+              this.disarmResetModalRow();
+            }, 4200);
+            return;
+          }
+          this.disarmResetModalRow();
           this.resetModal.classList.add('hidden');
           this.callbacks.onResetEgg(sid);
           this.statusLine.textContent = `🥚 ${petName} reset to a fresh egg! Ready to hatch.`;
@@ -1319,7 +1834,7 @@ export class EntryOverlay {
 
     this.resetModalSub.textContent =
       hatchedCount > 0
-        ? 'Tap a hatched dino below to reset it back to a fresh unhatched egg. Its Bond Level & progress will start over.'
+        ? 'Tap any hatched dino twice to confirm resetting it back to a fresh egg.'
         : 'All dinos are already fresh unhatched eggs! Pick a dino and play to hatch it.';
 
     this.resetModal.classList.remove('hidden');
@@ -1346,6 +1861,8 @@ export class EntryOverlay {
     const pct = Math.round(Math.max(0.1, Math.min(1, this.grownUpVolume01)) * 100);
     this.grownUpVolRange.value = String(pct);
     this.grownUpVolLabel.textContent = `${pct}%`;
+    this.grownUpAgeStandardBtn.classList.toggle('active', !this.littleExplorerMode);
+    this.grownUpAgeLittleBtn.classList.toggle('active', this.littleExplorerMode);
     for (const [mins, btn] of this.grownUpTimerButtons.entries()) {
       btn.classList.toggle('active', mins === this.grownUpBreakTimerMin);
     }
@@ -1359,10 +1876,22 @@ export class EntryOverlay {
     }
   }
 
-  public syncGrownUpPrefs(prefs: { volume01: number; breakTimerMin: number }): void {
+  public syncGrownUpPrefs(prefs: {
+    volume01: number;
+    breakTimerMin: number;
+    littleExplorerMode?: boolean;
+    preferredPlayMode?: PlayModeChoice;
+  }): void {
     this.grownUpVolume01 = prefs.volume01;
     this.grownUpBreakTimerMin = prefs.breakTimerMin;
+    if (typeof prefs.littleExplorerMode === 'boolean') {
+      this.littleExplorerMode = prefs.littleExplorerMode;
+    }
+    if (prefs.preferredPlayMode) {
+      this.preferredPlayMode = prefs.preferredPlayMode;
+    }
     this.renderGrownUpModalState();
+    this.refreshHeroCtaCopy();
   }
 
   private disarmDeleteKid(): void {
@@ -1401,7 +1930,7 @@ export class EntryOverlay {
       this.kidModalTargetId = null;
       this.kidModalTitle.textContent = 'Add Player';
       this.kidNameInput.value = '';
-      this.kidNameInput.placeholder = `e.g. Mia or Leo (default: Player ${nextIdx + 1})`;
+      this.kidNameInput.placeholder = `e.g. Dino Pal (default: Player ${nextIdx + 1})`;
       this.kidModalAvatar = PROFILE_AVATARS[nextIdx % PROFILE_AVATARS.length]?.id ?? 'rainbow';
       this.kidModalColor = PROFILE_COLORS[nextIdx % PROFILE_COLORS.length] ?? PROFILE_COLORS[0];
       this.kidSaveBtn.textContent = 'Add Player';
@@ -1429,6 +1958,7 @@ export class EntryOverlay {
       chip.className = `nick-preset-chip${currentNick === preset ? ' active' : ''}`;
       chip.textContent = preset;
       chip.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.08);
         this.nickInput.value = preset;
         for (const c of this.nickPresetsWrap.querySelectorAll('.nick-preset-chip')) {
           c.classList.toggle('active', c === chip);
@@ -1524,8 +2054,14 @@ export class EntryOverlay {
   public syncPlayerProfiles(state: PlayerProfilesSave): void {
     this.latestProfiles = state;
     const active = getActivePlayerProfile(state);
-    this.kidStrip.innerHTML = '';
 
+    const swAvatar = this.backdrop.querySelector('#kid-switcher-avatar');
+    const swName = this.backdrop.querySelector('#kid-switcher-name');
+    if (swAvatar) swAvatar.textContent = getProfileAvatarEmoji(active.avatar);
+    if (swName) swName.textContent = active.name;
+    this.kidSwitcherBtn.style.setProperty('--kid-color', active.colorHex);
+
+    this.kidStrip.innerHTML = '';
     for (const kid of state.profiles) {
       const isCurrent = kid.id === active.id;
       const btn = document.createElement('button');
@@ -1547,6 +2083,7 @@ export class EntryOverlay {
       btn.append(avSpan, nameSpan);
       btn.addEventListener('click', () => {
         if (this.isSwitchingProfile) return;
+        this.callbacks.onUiPop?.(1.06);
         if (kid.id === active.id) {
           this.openKidModal('edit', kid);
           return;
@@ -1554,6 +2091,9 @@ export class EntryOverlay {
         this.isSwitchingProfile = true;
         void this.callbacks.onSelectProfile(kid.id).finally(() => {
           this.isSwitchingProfile = false;
+          this.kidTrayOpen = false;
+          this.kidSwitcherTray.classList.add('hidden');
+          this.kidSwitcherBtn.setAttribute('aria-expanded', 'false');
           if (this.latestProfiles) this.syncPlayerProfiles(this.latestProfiles);
         });
       });
@@ -1568,6 +2108,7 @@ export class EntryOverlay {
       addBtn.disabled = this.isSwitchingProfile;
       addBtn.textContent = '+ Add Player';
       addBtn.addEventListener('click', () => {
+        this.callbacks.onUiOpen?.();
         this.openKidModal('create');
       });
       this.kidStrip.appendChild(addBtn);
@@ -1575,8 +2116,10 @@ export class EntryOverlay {
   }
 
   public setMuted(muted: boolean): void {
-    this.muteBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
-    this.menuMuteBtn.textContent = muted ? '🔇 Sound: Off' : '🔊 Sound: On';
+    this.muteBtn.textContent = muted ? '🔇' : '🔊';
+    this.menuMuteBtn.textContent = muted ? '🔇' : '🔊';
+    this.muteBtn.classList.toggle('is-muted', muted);
+    this.menuMuteBtn.classList.toggle('is-muted', muted);
   }
 
   private setSpeciesButtonsDisabled(disabled: boolean): void {
@@ -1588,9 +2131,9 @@ export class EntryOverlay {
     const cfg = getSpeciesConfig(this.activeSpeciesId);
     const activeProfile = this.latestRoster?.profiles[this.activeSpeciesId] ?? null;
     const petName = getPetDisplayName(activeProfile, false);
-    const shortPetName = getPetDisplayName(activeProfile, true);
 
     this.backdrop.dataset.species = this.activeSpeciesId;
+    this.desktopHud.dataset.species = this.activeSpeciesId;
     this.spotlightKicker.textContent = activeProfile?.nickname
       ? `${cfg.shortName} • ${cfg.styleBadge}`
       : cfg.styleBadge;
@@ -1599,52 +2142,78 @@ export class EntryOverlay {
     if (activeProfile && activeProfile.hatched) {
       const prog = getBondProgress(activeProfile);
       const visitNote = activeProfile.visitDays > 1 ? ` • Day ${activeProfile.visitDays}` : '';
-      this.spotlightStats.textContent = `★ Lv ${prog.level} ${prog.title} • ${cfg.sizeLabel}${visitNote}`;
+      this.spotlightStats.textContent = `💛 Lv ${prog.level} ${prog.title}${visitNote}`;
     } else {
-      this.spotlightStats.textContent = `🥚 Ready to Hatch • ${cfg.sizeLabel}`;
+      this.spotlightStats.textContent = `🥚 Ready to Hatch • ${cfg.tagline}`;
     }
-
-    this.powersLabel.textContent = `${shortPetName} Signature Play`;
-    this.powersGrid.innerHTML = cfg.highlights
-      .map(
-        (h) =>
-          `<span class="power-chip"><span class="power-emoji" aria-hidden="true">${h.emoji}</span>${h.label}</span>`,
-      )
-      .join('');
-
-    this.renameEntryBtn.textContent = activeProfile?.nickname
-      ? `✏️ ${activeProfile.nickname}`
-      : '✏️ Name Dino';
 
     this.refreshHeroCtaCopy();
   }
 
   private refreshHeroCtaCopy(): void {
+    const caps = this.lastCapabilities;
+    const isQuestHeadset = Boolean(caps?.arSupported && !caps?.isHandheldLikely);
+    const canLiveAr = Boolean(caps?.arSupported || caps?.cameraArSupported);
+    const canPhotoRoom = !isQuestHeadset;
+
+    this.resolvedPrimaryMode = resolvePrimaryPlayMode(
+      this.preferredPlayMode,
+      {
+        arSupported: Boolean(caps?.arSupported),
+        cameraArSupported: Boolean(caps?.cameraArSupported),
+        isAppleMobile: Boolean(caps?.isAppleMobile),
+        isHandheldLikely: Boolean(caps?.isHandheldLikely),
+        isQuestHeadset,
+      },
+      Boolean(this.savedPhotoRoom),
+      this.littleExplorerMode,
+    );
+
+    // Sync compact mode pill switcher visibility & active highlight
+    this.modeArPill.classList.toggle('hidden', !canLiveAr);
+    const photoWrap = this.backdrop.querySelector('#mode-pill-photo-wrap');
+    photoWrap?.classList.toggle('hidden', !canPhotoRoom);
+    this.modePhotoEditBtn.classList.toggle('hidden', !canPhotoRoom || !this.savedPhotoRoom);
+
+    const activeChoice: PlayModeChoice =
+      this.resolvedPrimaryMode === 'webxr_ar' || this.resolvedPrimaryMode === 'camera_ar'
+        ? 'live_ar'
+        : this.resolvedPrimaryMode === 'photo_room'
+          ? 'photo_room'
+          : 'room_3d';
+    this.modeArPill.classList.toggle('active', activeChoice === 'live_ar');
+    this.modePhotoPill.classList.toggle('active', activeChoice === 'photo_room');
+    this.modeRoom3dPill.classList.toggle('active', activeChoice === 'room_3d');
+
+    const visibleModes = (canLiveAr ? 1 : 0) + (canPhotoRoom ? 1 : 0) + 1;
+    this.modeSwitcherRow.classList.toggle('hidden', visibleModes <= 1);
+
+    // Show Scan Room button only when WebXR AR is supported AND Live AR is selected (or forced)
+    const showScanBtn =
+      (Boolean(caps?.arSupported) && activeChoice === 'live_ar') || this.forceShowScanRoomBtn;
+    this.scanRoomArBtn.classList.toggle('hidden', !showScanBtn);
+
     const activeProfile = this.latestRoster?.profiles[this.activeSpeciesId] ?? null;
     const petShort = getPetDisplayName(activeProfile, true);
     const isHatched = Boolean(activeProfile?.hatched);
-    const bondTag =
-      isHatched && activeProfile
-        ? `Continue with Lv ${activeProfile.bondLevel} ${petShort}`
-        : `Tap to hatch ${petShort} in your room`;
+    const verb = isHatched ? `Play with ${petShort}!` : `Hatch ${petShort}!`;
 
-    if (this.primaryAction === 'webxr_ar') {
-      const isTablet = Boolean(this.lastCapabilities?.isHandheldLikely);
-      this.heroMainText.textContent = isTablet ? '✨ Start Room AR' : '✨ Enter Living Room AR';
-      this.heroSubText.textContent = this.savedRoomScan ? `${bondTag} • Saved room ready!` : bondTag;
-    } else if (this.primaryAction === 'camera_ar') {
-      this.heroMainText.textContent = '📷 Start Camera AR';
-      this.heroSubText.textContent = bondTag;
-    } else if (this.primaryAction === 'touch_room') {
-      this.heroMainText.textContent = `▶ Play with ${petShort}`;
-      this.heroSubText.textContent = isHatched
-        ? `Continue with Lv ${activeProfile?.bondLevel ?? 1} companion in 3D Room`
-        : 'Hatch & play in the interactive 3D Living Room';
-    } else if (this.primaryAction === 'desktop') {
-      this.heroMainText.textContent = `▶ Play with ${petShort}`;
-      this.heroSubText.textContent = isHatched
-        ? `Continue Lv ${activeProfile?.bondLevel ?? 1} adventure in 3D Living Room`
-        : 'Hatch & explore the interactive 3D Living Room';
+    if (this.resolvedPrimaryMode === 'webxr_ar') {
+      this.heroMainText.textContent = `✨ ${verb}`;
+      this.heroSubText.textContent = this.savedRoomScan
+        ? 'Living Room AR • Saved room ready!'
+        : 'Living Room AR';
+    } else if (this.resolvedPrimaryMode === 'camera_ar') {
+      this.heroMainText.textContent = `📷 ${verb}`;
+      this.heroSubText.textContent = 'Live Camera AR';
+    } else if (this.resolvedPrimaryMode === 'photo_room') {
+      this.heroMainText.textContent = `🖼️ ${verb}`;
+      this.heroSubText.textContent = this.savedPhotoRoom
+        ? `${this.savedPhotoRoom.name} • Hands-Free Flat Mode`
+        : 'Snap or pick a room photo to play hands-free!';
+    } else {
+      this.heroMainText.textContent = `▶ ${verb}`;
+      this.heroSubText.textContent = '3D Living Room';
     }
   }
 
@@ -1657,21 +2226,22 @@ export class EntryOverlay {
       const statusEl = this.entrySpeciesStatus.get(sid);
       const xpWrap = this.entrySpeciesXpWrap.get(sid);
       const xpFill = this.entrySpeciesXpFill.get(sid);
-      const hudBtn = this.hudSpeciesButtons.get(sid);
+      const hudNameEl = this.desktopHud.querySelector<HTMLElement>(`[data-hud-species-name="${sid}"]`);
       if (!profile || !statusEl) continue;
 
       const label = getPetDisplayName(profile, true);
       if (nameEl) nameEl.textContent = label;
-      if (hudBtn) hudBtn.textContent = label;
+      if (hudNameEl) hudNameEl.textContent = label;
 
       if (profile.hatched) {
         hatchedCount += 1;
         const prog = getBondProgress(profile);
-        statusEl.textContent = prog.isMaxLevel ? `★ Lv ${prog.level} Max` : `★ Lv ${prog.level}`;
+        const icon = prog.level >= 6 ? '🌟' : '💛';
+        statusEl.textContent = prog.isMaxLevel ? `${icon} Lv ${prog.level}` : `${icon} Lv ${prog.level}`;
         statusEl.classList.add('is-hatched');
         if (xpWrap && xpFill) {
           xpWrap.classList.remove('hidden');
-          xpFill.style.width = `${Math.round(Math.max(0.08, prog.progress01) * 100)}%`;
+          xpFill.style.width = `${Math.round(Math.max(0.1, prog.progress01) * 100)}%`;
         }
       } else {
         statusEl.textContent = '🥚 Hatch';
@@ -1694,46 +2264,26 @@ export class EntryOverlay {
     for (const [sid, btn] of this.hudSpeciesButtons.entries()) {
       btn.classList.toggle('active', sid === speciesId);
     }
+
     const isFlyer = cfg.locomotionMode === 'flying';
     const isTrike = speciesId === 'trike_baby';
     const isBrachio = speciesId === 'brachio_baby';
-    this.rightPerchBtn.classList.toggle('hidden', !cfg.canPerchOnHand);
-    this.leftPerchBtn.classList.toggle('hidden', !cfg.canPerchOnHand);
-    this.clapBtn.classList.toggle('hidden', !isFlyer);
-    this.thermalBtn.classList.toggle('hidden', !isFlyer);
-    this.hoopsBtn.classList.toggle('hidden', !isFlyer);
+
+    this.aerialDrawerSec.classList.toggle('hidden', !isFlyer);
+    this.trikeDrawerSec.classList.toggle('hidden', !isTrike);
+    this.brachioDrawerSec.classList.toggle('hidden', !isBrachio);
     this.groomBtn.classList.toggle('hidden', !isFlyer && !isTrike && !isBrachio);
-    this.groomBtn.textContent = isTrike
-      ? 'Scratch Frill (P)'
+    this.groomBtn.innerHTML = isTrike
+      ? '<span>✨</span><span>Scratch Frill (P)</span>'
       : isBrachio
-        ? 'Rub Neck (P)'
-        : 'Groom Crest (P)';
-    this.roostBtn.classList.toggle('hidden', !isFlyer);
-    this.wallClingBtn.classList.toggle('hidden', !isFlyer);
-    this.flyBtn.classList.toggle('hidden', !isFlyer);
-    this.sparBtn.classList.toggle('hidden', !isTrike);
-    this.melonBtn.classList.toggle('hidden', !isTrike);
-    this.brachioPeekBtn.classList.toggle('hidden', !isBrachio);
-    this.brachioHugBtn.classList.toggle('hidden', !isBrachio);
-    this.brachioStompBtn.classList.toggle('hidden', !isBrachio);
+        ? '<span>✨</span><span>Rub Neck (P)</span>'
+        : '<span>🪶</span><span>Groom Crest (P)</span>';
     this.couchBtn.classList.toggle('hidden', isBrachio);
-    this.couchBtn.textContent = isFlyer ? 'Perch Couch' : 'Hop Couch';
+    this.couchBtn.innerHTML = isFlyer
+      ? '<span>🛋️</span><span>Perch Couch</span>'
+      : '<span>🛋️</span><span>Hop Couch</span>';
     this.tableHideBtn.classList.toggle('hidden', isFlyer || isBrachio);
 
-    const fishBtn = this.toolButtons.get('fish');
-    if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
-    const amberBtn = this.toolButtons.get('amber');
-    if (amberBtn) amberBtn.classList.toggle('hidden', !isFlyer);
-    const fernBtn = this.toolButtons.get('fern');
-    if (fernBtn) fernBtn.classList.toggle('hidden', !isTrike);
-    const melonBtn = this.toolButtons.get('melon');
-    if (melonBtn) melonBtn.classList.toggle('hidden', !isTrike);
-    const leavesBtn = this.toolButtons.get('leaf_branch');
-    if (leavesBtn) leavesBtn.classList.toggle('hidden', !isBrachio);
-    const ringBtn = this.toolButtons.get('flower_ring');
-    if (ringBtn) ringBtn.classList.toggle('hidden', !isBrachio);
-    const snowBtn = this.toolButtons.get('snowball');
-    if (snowBtn) snowBtn.classList.toggle('hidden', !this.winterSeasonActive);
     if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
       this.setActiveTool('hand');
     }
@@ -1747,16 +2297,17 @@ export class EntryOverlay {
       this.setActiveTool('hand');
     }
 
+    this.setDesktopOpenTray(null);
+    this.refreshDesktopDockVisuals();
     this.refreshMenuShowcaseCopy();
   }
 
   public setWinterMode(active: boolean): void {
     this.winterSeasonActive = active;
-    const snowBtn = this.toolButtons.get('snowball');
-    if (snowBtn) snowBtn.classList.toggle('hidden', !active);
     if (!active && this.activeTool === 'snowball') {
       this.setActiveTool('hand');
     }
+    this.refreshDesktopDockVisuals();
     for (const meta of WEARABLE_CATALOG) {
       const btn = this.wearableButtons.get(meta.id);
       if (!btn) continue;
@@ -1767,76 +2318,40 @@ export class EntryOverlay {
   public setHandPerchOffered(side: HandPerchSide, offered: boolean): void {
     if (side === 'right') {
       this.rightPerchBtn.classList.toggle('active', offered);
-      this.rightPerchBtn.textContent = offered ? 'Lower Right (H)' : 'Right Hand (H)';
+      this.rightPerchBtn.innerHTML = offered
+        ? '<span>🖐️</span><span>Lower Right (H)</span>'
+        : '<span>🖐️</span><span>Right Hand (H)</span>';
     } else {
       this.leftPerchBtn.classList.toggle('active', offered);
-      this.leftPerchBtn.textContent = offered ? 'Lower Left (L)' : 'Left Hand (L)';
+      this.leftPerchBtn.innerHTML = offered
+        ? '<span>🤚</span><span>Lower Left (L)</span>'
+        : '<span>🤚</span><span>Left Hand (L)</span>';
     }
   }
 
   public setActiveTool(tool: DesktopTool): void {
     this.activeTool = tool;
-    for (const [id, btn] of this.toolButtons.entries()) {
-      btn.classList.toggle('active', id === tool);
-    }
-    const tip = this.desktopHud.querySelector('#tool-tip');
-    if (tip) {
-      const isFlyer = getSpeciesConfig(this.activeSpeciesId).locomotionMode === 'flying';
-      const isTrike = this.activeSpeciesId === 'trike_baby';
-      const isBrachio = this.activeSpeciesId === 'brachio_baby';
-      const tips: Record<DesktopTool, string> = {
-        hand: isFlyer
-          ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber'
-          : isTrike
-            ? 'Drag over frill or horns to scratch! • B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon'
-            : isBrachio
-              ? 'Drag along long neck or forehead dome to rub! • A = Leaf Branch • D = Flower Ring Toss • E = Peek Table • Q = Neck Hug • S = Stomp Dance • P = Rub Neck'
-              : 'Drag over dino head to pet or belly to tickle • Click floor to call • Right-drag to orbit',
-        berry: 'Click anywhere on the floor to toss a sweet Prehistoric Berry!',
-        biscuit: 'Click anywhere on the floor to toss a crunchy Dino-Biscuit!',
-        pepper: 'Click anywhere on the floor to toss a Spicy Volcano Pepper (watch out for the sneeze!)',
-        fish: 'Click anywhere in the room to toss a shimmering Fish high into the air for a mid-air swoop catch!',
-        amber:
-          'Click anywhere in the room to toss a glinting Amber Gem — watch it swoop with talons and gift it back!',
-        fern: 'Click anywhere on the floor to toss a Crunchy Leafy Fern — Baby Triceratops favorite!',
-        melon: 'Click anywhere on the floor to roll a Prehistoric Melon & spawn 3 Soft Bowling Blocks!',
-        leaf_branch:
-          'Click anywhere in the room to hover/toss a lush Treetop Leaf-Branch — watch Baby Brachio stretch high to nibble it!',
-        flower_ring:
-          'Click to toss a glowing pastel Flower Ring — watch Baby Brachio catch & stack up to 3 rings right around its long neck!',
-        ball: 'Click anywhere in the room to throw the room-bouncing Fetch Ball!',
-        firefly: 'Move your mouse across the floor to guide the glowing Firefly — watch your dino chase it!',
-        bubbles:
-          'Click or drag anywhere to blow floating rainbow Soap Bubbles! Click bubbles to pop them or watch your dinos jump & swoop!',
-        snowball:
-          'Click a dino for a playful snow boop (snout puff / horn kebab / mid-air shred!), click the floor to roll snowballs, or toss 3 in one spot to build & SMASH a Mini Snowman!',
-      };
-      tip.textContent = tips[tool];
-    }
+    this.refreshDesktopDockVisuals();
   }
 
   public getActiveTool(): DesktopTool {
     return this.activeTool;
   }
 
-  private primaryAction: 'webxr_ar' | 'camera_ar' | 'touch_room' | 'desktop' = 'desktop';
-  private secondaryAction: 'desktop' | 'touch_room' = 'desktop';
-
   public setScanRoomPreviewEnabled(enabled: boolean): void {
     this.forceShowScanRoomBtn = enabled;
-    const showScan = Boolean(this.lastCapabilities?.arSupported) || enabled;
-    this.scanRoomArBtn.classList.toggle('hidden', !showScan);
     this.refreshScanBtnCopy();
+    this.refreshHeroCtaCopy();
   }
 
   private refreshScanBtnCopy(): void {
     if (this.savedRoomScan) {
       const s = summarizeSavedRoom(this.savedRoomScan);
-      this.scanRoomArBtn.textContent = `🔍 Re-Scan Room (Saved • ${s.obstacleCount} obs)`;
+      this.scanRoomArBtn.textContent = `🔍 Re-Scan Room (${s.obstacleCount} spots)`;
       return;
     }
     const isQuest = Boolean(this.lastCapabilities?.arSupported && !this.lastCapabilities?.isHandheldLikely);
-    this.scanRoomArBtn.textContent = isQuest ? '🔍 Scan / Check Room & Play AR' : '🔍 Scan Room & Play AR';
+    this.scanRoomArBtn.textContent = isQuest ? '🔍 Check Room Mesh & Play AR' : '🔍 Scan Room & Play AR';
   }
 
   public syncSavedRoom(scan: SavedRoomScan | null): void {
@@ -1852,80 +2367,51 @@ export class EntryOverlay {
     if (!room) {
       this.setPhotoBackdropState(false, false);
     }
+    this.refreshHeroCtaCopy();
   }
 
   public setPhotoBackdropState(hasSavedPhoto: boolean, active: boolean): void {
     this.photoBgBtn.classList.toggle('active', hasSavedPhoto && active);
     if (!hasSavedPhoto) {
-      this.photoBgBtn.textContent = '🖼️ Room Photo';
+      this.photoBgBtn.innerHTML = '<span>🖼️</span><span>Room Photo</span>';
     } else {
-      this.photoBgBtn.textContent = active ? '🖼️ Photo BG: On' : '🖼️ Photo BG: Off';
+      this.photoBgBtn.innerHTML = active
+        ? '<span>🖼️</span><span>Photo BG: On</span>'
+        : '<span>🖼️</span><span>Photo BG: Off</span>';
     }
   }
 
   private refreshPhotoRoomBtnCopy(): void {
+    const labelEl = this.backdrop.querySelector('#mode-pill-photo-label');
+    if (!labelEl) return;
     if (this.savedPhotoRoom) {
-      const s = summarizePhotoRoom(this.savedPhotoRoom);
-      const countSuffix =
-        this.savedPhotoRoomCount > 1
-          ? ` • ${this.savedPhotoRoomCount} rooms`
-          : s.zoneCount > 0
-            ? ` • ${s.zoneCount} spots`
-            : '';
-      this.photoRoomBtn.textContent = `🖼️ Photo Playroom (${this.savedPhotoRoom.name}${countSuffix})`;
-      return;
+      labelEl.textContent = this.savedPhotoRoomCount > 1 ? `Photo (${this.savedPhotoRoomCount})` : 'Photo';
+    } else {
+      labelEl.textContent = 'Photo Room';
     }
-    this.photoRoomBtn.textContent = '📸 Photo Playroom • Snap or Pick from Gallery!';
   }
 
   public setCapabilities(report: XrCapabilityReport): void {
     this.lastCapabilities = report;
     this.arBtn.disabled = false;
     this.scanRoomArBtn.disabled = false;
-    const showScanBtn = report.arSupported || this.forceShowScanRoomBtn;
-    this.scanRoomArBtn.classList.toggle('hidden', !showScanBtn);
-    // Show Photo Playroom on Tablets, Phones, and Desktop (hide only on Meta Quest 3 headset!)
     const isQuestHeadset = report.arSupported && !report.isHandheldLikely;
-    this.photoRoomBtn.classList.toggle('hidden', isQuestHeadset);
     this.questSafetyNote.classList.toggle('hidden', !isQuestHeadset);
     this.refreshScanBtnCopy();
     this.refreshPhotoRoomBtnCopy();
 
     if (report.arSupported) {
-      this.primaryAction = 'webxr_ar';
-      this.secondaryAction = report.isHandheldLikely ? 'touch_room' : 'desktop';
-      this.secondaryBtn.classList.remove('hidden');
-      this.secondaryBtn.textContent = report.isHandheldLikely
-        ? '🏠 Play in 3D Living Room'
-        : '🏠 Open 3D Preview Room';
       this.friendlyStatusMessage = report.isHandheldLikely
-        ? 'Point at your floor to place your cozy dino nest!'
-        : 'Bare-hand tracking & real-room furniture hopping ready!';
-      this.statusLine.textContent = this.friendlyStatusMessage;
+        ? 'Room AR, Photo Room & 3D Room ready!'
+        : 'Bare-hand tracking & real-room hopping ready!';
     } else if (report.isAppleMobile || report.isHandheldLikely) {
-      if (report.cameraArSupported) {
-        this.primaryAction = 'camera_ar';
-        this.secondaryAction = 'touch_room';
-        this.secondaryBtn.classList.remove('hidden');
-        this.secondaryBtn.textContent = '🏠 Play in 3D Living Room';
-        this.friendlyStatusMessage = 'Rear Camera AR + interactive 3D Living Room ready!';
-        this.statusLine.textContent = this.friendlyStatusMessage;
-      } else {
-        this.primaryAction = 'touch_room';
-        this.secondaryAction = 'desktop';
-        this.secondaryBtn.classList.add('hidden');
-        this.friendlyStatusMessage = 'Open over HTTPS on iPhone/iPad for Camera AR!';
-        this.statusLine.textContent = this.friendlyStatusMessage;
-      }
+      this.friendlyStatusMessage = report.cameraArSupported
+        ? 'Photo Room, Camera AR & 3D Room ready!'
+        : 'Photo Room & 3D Living Room ready!';
     } else {
-      // Desktop / Mac / PC: make the playable 3D Living Room the vibrant primary Hero CTA!
-      this.primaryAction = 'desktop';
-      this.secondaryAction = 'desktop';
-      this.secondaryBtn.classList.add('hidden');
-      this.friendlyStatusMessage = '🥽 Also supports real-room AR on Quest 3, Android & iPhone/iPad!';
-      this.statusLine.textContent = this.friendlyStatusMessage;
+      this.friendlyStatusMessage = '🥽 Also plays in real-room AR on Quest 3, Android & iPhone/iPad!';
     }
-
+    this.statusLine.textContent = this.friendlyStatusMessage;
     this.refreshHeroCtaCopy();
   }
 
@@ -1971,6 +2457,9 @@ export class EntryOverlay {
   public showMenu(): void {
     this.arBtn.disabled = false;
     this.scanRoomArBtn.disabled = false;
+    this.setDesktopFunOpen(false);
+    this.setDesktopDevOpen(false);
+    this.setDesktopOpenTray(null);
     this.backdrop.classList.remove('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');
@@ -1979,10 +2468,15 @@ export class EntryOverlay {
 
   public enterDesktopMode(): void {
     this.disarmDeleteKid();
+    this.disarmResetModalRow();
+    this.kidTrayOpen = false;
+    this.kidSwitcherTray.classList.add('hidden');
+    this.kidSwitcherBtn.setAttribute('aria-expanded', 'false');
     this.kidModal.classList.add('hidden');
     this.nickModal.classList.add('hidden');
     this.pwaModal.classList.add('hidden');
     this.resetModal.classList.add('hidden');
+    this.grownUpModal.classList.add('hidden');
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.remove('hidden');
     this.hintBanner.classList.remove('hidden');
@@ -1990,10 +2484,15 @@ export class EntryOverlay {
 
   public enterArMode(): void {
     this.disarmDeleteKid();
+    this.disarmResetModalRow();
+    this.kidTrayOpen = false;
+    this.kidSwitcherTray.classList.add('hidden');
+    this.kidSwitcherBtn.setAttribute('aria-expanded', 'false');
     this.kidModal.classList.add('hidden');
     this.nickModal.classList.add('hidden');
     this.pwaModal.classList.add('hidden');
     this.resetModal.classList.add('hidden');
+    this.grownUpModal.classList.add('hidden');
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');
@@ -2008,30 +2507,34 @@ export class EntryOverlay {
   }
 
   public setRoomDebugLabel(enabled: boolean): void {
-    this.debugBtn.textContent = enabled ? 'Room Mesh: On' : 'Room Mesh: Off';
+    this.debugBtn.classList.toggle('active', enabled);
+    this.debugBtn.innerHTML = enabled
+      ? '<span>🔍</span><span>Room Mesh: On</span>'
+      : '<span>🔍</span><span>Room Mesh: Off</span>';
   }
 
   public syncPlaydateState(active: boolean, hatchedCount: number): void {
     const canPlaydate = hatchedCount >= 2;
+    const totalSpecies = ALL_SPECIES_IDS.length;
+    // Only show Playdate toggle on Entry Screen once 2+ dinos are hatched (zero locked teaser clutter!)
+    this.playdateEntryBtn.classList.toggle('hidden', !canPlaydate);
     this.playdateEntryBtn.classList.toggle('active', active);
-    this.playdateEntryBtn.classList.toggle('locked', !canPlaydate);
     const entryText = this.playdateEntryBtn.querySelector('#entry-playdate-text');
     if (entryText) {
-      entryText.textContent = !canPlaydate
-        ? `Playdate Mode (${hatchedCount}/3 hatched — hatch 2+ eggs!)`
-        : active
-          ? `Playdate Mode: ON (${hatchedCount} dinos together!)`
-          : `Playdate Mode: Off (${hatchedCount} dinos ready!)`;
+      entryText.textContent = active ? `Playdate ON (${hatchedCount})` : `Playdate (${hatchedCount})`;
     }
+
     this.playdateHudBtn.classList.toggle('active', active);
-    this.playdateHudBtn.textContent = active
-      ? `🐾 Playdate: On (${hatchedCount})`
-      : canPlaydate
-        ? '🐾 Playdate (V)'
-        : `🐾 Playdate (${hatchedCount}/3)`;
-    this.partyHudBtn.classList.toggle('hidden', !active);
-    this.picnicHudBtn.classList.toggle('hidden', !active);
-    this.gatherHudBtn.classList.toggle('hidden', !active);
+    this.playdateHudBtn.classList.toggle('locked', !canPlaydate);
+    const hudLabel = this.desktopHud.querySelector('#hud-playdate-label');
+    if (hudLabel) {
+      hudLabel.textContent = active
+        ? `All (${hatchedCount})`
+        : canPlaydate
+          ? 'All'
+          : `${hatchedCount}/${totalSpecies}`;
+    }
+    this.playdateDrawerSec.classList.toggle('hidden', !active);
     if (!active) this.setGatherPhotoReady(false);
   }
 
@@ -2042,12 +2545,12 @@ export class EntryOverlay {
   }
 
   public pulseBondBar(): void {
-    this.bondBarWrap.classList.remove('bond-pulse');
-    void this.bondBarWrap.offsetWidth;
-    this.bondBarWrap.classList.add('bond-pulse');
+    this.bondBadgeBtn.classList.remove('bond-pulse');
+    void this.bondBadgeBtn.offsetWidth;
+    this.bondBadgeBtn.classList.add('bond-pulse');
     if (this.bondPulseTimer !== null) window.clearTimeout(this.bondPulseTimer);
     this.bondPulseTimer = window.setTimeout(() => {
-      this.bondBarWrap.classList.remove('bond-pulse');
+      this.bondBadgeBtn.classList.remove('bond-pulse');
       this.bondPulseTimer = null;
     }, 580);
   }
@@ -2063,49 +2566,65 @@ export class EntryOverlay {
   }
 
   public syncProfileUnlocks(profile: PetProfile): void {
-    this.unlockStrip.classList.toggle('hidden', !profile.hatched);
-    this.bondBarWrap.classList.toggle('hidden', !profile.hatched);
+    const p = getBondProgress(profile);
+    const pct = Math.round(p.progress01 * 100);
+    const stampsCount = profile.bondV3?.stampsToday?.length ?? 0;
+    const hasPendingMs = Boolean(p.pendingMilestone);
 
-    if (profile.hatched) {
-      const p = getBondProgress(profile);
-      const stampsCount = profile.bondV3?.stampsToday?.length ?? 0;
-      this.bondBarFill.style.width = `${Math.round(p.progress01 * 100)}%`;
-      this.bondBarFill.classList.toggle('is-max', p.isMaxLevel);
-      this.bondBarText.textContent = p.pendingMilestone
-        ? `Lv ${p.level} • ✨ ${p.pendingMilestone.emoji} ${p.pendingMilestone.label}! (★${stampsCount}/5)`
-        : p.isMaxLevel
-          ? p.keepsakeTier > 0
-            ? `Lv ${p.level} ${p.title} • ✦${p.keepsakeTier} • ★${stampsCount}/5`
-            : `Lv ${p.level} ${p.title} • ★${stampsCount}/5 (${p.xpInLevel}/${p.xpForNextLevel})`
-          : `Lv ${p.level} ${p.title} • ★${stampsCount}/5 • ${p.xp}/${p.nextLevelThreshold} BP`;
-    }
+    this.bondBadgeLabel.textContent = !profile.hatched
+      ? '🥚 Egg'
+      : hasPendingMs
+        ? `✨ Lv ${p.level} • ${p.pendingMilestone!.emoji}`
+        : p.isMaxLevel && p.keepsakeTier > 0
+          ? `🌟 Lv ${p.level} • ✦${p.keepsakeTier}`
+          : stampsCount > 0
+            ? `${p.level >= 6 ? '🌟' : '💛'} Lv ${p.level} • ✨`
+            : `${p.level >= 6 ? '🌟' : '💛'} Lv ${p.level}`;
+    this.bondBarFill.style.width = `${profile.hatched ? pct : 0}%`;
+    this.bondBadgeBtn.classList.toggle('is-max', profile.hatched && p.isMaxLevel);
+    this.bondBadgeBtn.classList.toggle('milestone-ready', profile.hatched && hasPendingMs);
 
+    // Hide locked tricks/wearables behind a single charming "Next Surprise!" tile (zero lock-wall frustration!)
     const xyloUnlocked = profile.hatched && isXylophoneUnlocked(profile.bondLevel);
-    this.xylophoneBtn.disabled = !xyloUnlocked;
-    this.xylophoneBtn.textContent = xyloUnlocked ? '🎹 Xylophone (Y)' : '🎹 Xylophone (Lv 8)';
+    this.xylophoneBtn.classList.toggle('hidden', !xyloUnlocked);
 
     for (const meta of TRICK_CATALOG) {
       const btn = this.trickButtons.get(meta.id);
       if (!btn) continue;
-      const unlocked = profile.unlockedTricks.includes(meta.id);
-      btn.disabled = !unlocked;
-      btn.textContent = unlocked ? meta.label : `${meta.label} (Lv ${meta.unlockLevel})`;
+      const unlocked = profile.hatched && profile.unlockedTricks.includes(meta.id);
+      btn.classList.toggle('hidden', !unlocked);
     }
 
+    const nextTrick = getNextMysteryTrick(profile);
+    this.desktopMysteryTrickBtn.classList.toggle('hidden', !nextTrick);
+    if (nextTrick) {
+      this.desktopMysteryTrickBtn.innerHTML =
+        nextTrick.remainingLockedCount > 1
+          ? `<span>🎁</span><span>Next Surprise (Lv ${nextTrick.unlockLevel})</span>`
+          : `<span>🎁</span><span>Final Surprise (Lv ${nextTrick.unlockLevel})</span>`;
+    }
+
+    let unlockedWearableCount = 0;
     for (const meta of WEARABLE_CATALOG) {
       const btn = this.wearableButtons.get(meta.id);
       if (!btn) continue;
       const available = isWearableSeasonallyAvailable(meta.id, this.winterSeasonActive);
-      btn.classList.toggle('hidden', !available);
-      if (!available) continue;
-      const unlocked = profile.unlockedWearables.includes(meta.id);
+      const unlocked = available && profile.hatched && profile.unlockedWearables.includes(meta.id);
+      btn.classList.toggle('hidden', !unlocked);
+      if (!unlocked) continue;
+      unlockedWearableCount += 1;
       const equipped =
         profile.equippedHat === meta.id ||
         profile.equippedNeck === meta.id ||
         profile.equippedFace === meta.id;
-      btn.disabled = !unlocked;
       btn.classList.toggle('equipped', equipped);
-      btn.textContent = unlocked ? meta.label : `${meta.label} (Lv ${meta.unlockLevel})`;
     }
+
+    const nextWearable = getNextMysteryWearable(profile, this.winterSeasonActive);
+    this.desktopMysteryWearableBtn.classList.toggle('hidden', !nextWearable);
+    if (nextWearable) {
+      this.desktopMysteryWearableBtn.innerHTML = `<span>🎁</span><span>Next Outfit (Lv ${nextWearable.unlockLevel})</span>`;
+    }
+    this.desktopDressupEmptyNote.classList.toggle('hidden', unlockedWearableCount > 0 || !profile.hatched);
   }
 }

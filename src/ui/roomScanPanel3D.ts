@@ -214,10 +214,10 @@ export class RoomScanPanel3D {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 54px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('🔍 Room Scan & Check', w * 0.5, 92);
+    ctx.fillText('🔍 Check Your Room', w * 0.5, 92);
 
     // Mode pill (~19 dmm)
-    const badgeText = status.isQuestNative ? '✨ Quest 3 Room Mesh Active' : `📡 ${status.mode}`;
+    const badgeText = status.isQuestNative ? '✨ Room Mesh Ready!' : `📡 ${status.mode}`;
     ctx.font = '700 36px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = status.isQuestNative ? '#7ff7e6' : '#ffe484';
     ctx.fillText(badgeText, w * 0.5, 152);
@@ -226,7 +226,7 @@ export class RoomScanPanel3D {
     ctx.font = '700 38px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#f2fcfb';
     ctx.fillText(
-      `${status.obstacleCount} Obstacles • ${status.hopSurfaceCount} Hops • ${status.roostCount} Roosts`,
+      `${status.obstacleCount} Spots • ${status.hopSurfaceCount} Hops • ${status.roostCount} Roosts`,
       w * 0.5,
       216,
     );
@@ -234,7 +234,7 @@ export class RoomScanPanel3D {
     // Short, high-legibility guidance + play-space reminder (~19 dmm, <=6 words)
     ctx.font = '700 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = '#d8f6f2';
-    const tip = status.isQuestNative ? 'Clear floor & overhead space!' : 'Clear space — look slowly around!';
+    const tip = status.isQuestNative ? 'Clear floor & overhead space!' : 'Look slowly around your room!';
     ctx.fillText(tip, w * 0.5, 276);
 
     // Done / Save Button Pill (matches doneButtonMesh y = -0.106 on 0.342 height card, >7:1 VST contrast)

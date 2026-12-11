@@ -2,9 +2,17 @@
   color-scheme: light dark;
   --teal: #37a89c;
   --teal-dark: #21666c;
-  --cream: #f4eead;
-  --ink: #132528;
-  --card-bg: rgba(250, 252, 251, 0.92);
+  --cream: #fff8e7;
+  --storybook-bg: #fffaf0;
+  --storybook-border: #ebdcb9;
+  --ink: #172d30;
+  --card-bg: rgba(255, 251, 242, 0.94);
+  --font-display:
+    ui-rounded, 'SF Pro Rounded', 'Avenir Next Rounded', 'Nunito', 'Fredoka', 'Trebuchet MS', -apple-system,
+    BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body:
+    ui-rounded, 'SF Pro Rounded', 'Avenir Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    Helvetica, Arial, sans-serif;
 }
 
 * {
@@ -21,7 +29,8 @@ body,
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-body);
+  letter-spacing: 0.01em;
   background: transparent;
   color: var(--ink);
   user-select: none;
@@ -4245,4 +4254,1514 @@ canvas {
 
 .grownup-status.hidden {
   display: none;
+}
+
+/* ============================================================================
+ * Storybook Toy-Box Kid Menu Redesign (Phases 1–4)
+ * Warm picture-book surfaces, full 4-species color magic, chunky 3D pressable
+ * buttons, glossy portrait medallions, 5-slot fixed toy dock, 3-tab Fun Drawer,
+ * 1.8s hold Parental Gate, and Little Explorer (Ages 3–6) mode.
+ * ============================================================================ */
+
+/* Full 4-Species Color Magic across ALL menu surfaces */
+.desktop-hud,
+.xr-dom-overlay,
+.stamp-card-modal {
+  --accent: #2ea89c;
+  --accent-dark: #1d6b72;
+  --accent-btn-start: #126167;
+  --accent-btn-end: #0a3d44;
+  --accent-glow: rgba(46, 168, 156, 0.36);
+  --accent-soft: rgba(46, 168, 156, 0.14);
+}
+
+.desktop-hud[data-species='ptero_mini'],
+.xr-dom-overlay[data-species='ptero_mini'],
+.stamp-card-modal[data-species='ptero_mini'] {
+  --accent: #cf8839;
+  --accent-dark: #8e501b;
+  --accent-btn-start: #7c4610;
+  --accent-btn-end: #532c08;
+  --accent-glow: rgba(207, 136, 57, 0.38);
+  --accent-soft: rgba(207, 136, 57, 0.15);
+}
+
+.desktop-hud[data-species='trike_baby'],
+.xr-dom-overlay[data-species='trike_baby'],
+.stamp-card-modal[data-species='trike_baby'] {
+  --accent: #d9643c;
+  --accent-dark: #973b1f;
+  --accent-btn-start: #8f3518;
+  --accent-btn-end: #5f1f0c;
+  --accent-glow: rgba(217, 100, 60, 0.38);
+  --accent-soft: rgba(217, 100, 60, 0.15);
+}
+
+.desktop-hud[data-species='brachio_baby'],
+.xr-dom-overlay[data-species='brachio_baby'],
+.stamp-card-modal[data-species='brachio_baby'] {
+  --accent: #5b97eb;
+  --accent-dark: #2c5fb0;
+  --accent-btn-start: #23509e;
+  --accent-btn-end: #16346d;
+  --accent-glow: rgba(91, 151, 235, 0.38);
+  --accent-soft: rgba(91, 151, 235, 0.16);
+}
+
+@keyframes toy-pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tray-rise-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mystery-wiggle {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  20% {
+    transform: scale(1.1) rotate(-5deg);
+  }
+  45% {
+    transform: scale(1.12) rotate(5deg);
+  }
+  70% {
+    transform: scale(1.06) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes grownup-ring-fill {
+  0% {
+    stroke-dashoffset: 132;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---- Glossy Custom Dino Portrait Medallions ---- */
+.portrait-orb-img-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2.5px solid #ffffff;
+  background: #dff2ef;
+  box-shadow: 0 3px 8px rgba(8, 22, 26, 0.28);
+  flex: 0 0 auto;
+}
+
+.portrait-orb-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.portrait-orb-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 18px;
+  flex: 0 0 auto;
+}
+
+.species-ring-rex_baby {
+  border-color: #5eead4;
+  background: linear-gradient(145deg, #d7f7f2, #9fe7dc);
+}
+
+.species-ring-ptero_mini {
+  border-color: #fbbf24;
+  background: linear-gradient(145deg, #fce8c7, #ebc185);
+}
+
+.species-ring-trike_baby {
+  border-color: #fb923c;
+  background: linear-gradient(145deg, #fde2d2, #f1ad8d);
+}
+
+.species-ring-brachio_baby {
+  border-color: #93c5fd;
+  background: linear-gradient(145deg, #dcebff, #b2d2fb);
+}
+
+/* ---- Entry Screen: Warm Storybook Launch Deck ---- */
+.launch-deck {
+  background: linear-gradient(175deg, rgba(255, 252, 244, 0.96), rgba(250, 243, 228, 0.95));
+  border: 2.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 24px 64px rgba(18, 32, 36, 0.24),
+    0 6px 0 rgba(214, 198, 165, 0.45),
+    inset 0 2px 0 rgba(255, 255, 255, 0.95);
+  gap: 12px;
+  padding: 18px 20px 16px;
+}
+
+.deck-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kid-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 14px 5px 7px;
+  border-radius: 999px;
+  border: 2px solid var(--kid-color, #35a99c);
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(20, 48, 52, 0.12);
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.14s ease;
+}
+
+.kid-switcher-pill:active {
+  transform: translateY(2px) scale(0.97);
+  box-shadow: 0 1px 0 rgba(20, 48, 52, 0.12);
+}
+
+.kid-switcher-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--kid-color, #35a99c) 18%, #ffffff);
+  font-size: 17px;
+}
+
+.kid-switcher-caret {
+  font-size: 12px;
+  opacity: 0.65;
+}
+
+.kid-switcher-tray {
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid rgba(190, 174, 142, 0.45);
+  box-shadow: 0 8px 22px rgba(20, 44, 48, 0.1);
+  animation: toy-pop-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.kid-switcher-tray.hidden {
+  display: none;
+}
+
+.deck-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.deck-circle-btn {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid rgba(176, 162, 134, 0.45);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(20, 48, 52, 0.12);
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.14s ease;
+}
+
+.deck-circle-btn:active {
+  transform: translateY(2px) scale(0.95);
+  box-shadow: 0 1px 0 rgba(20, 48, 52, 0.12);
+}
+
+.deck-circle-btn.is-muted {
+  background: #fde8e8;
+  border-color: #f5a6a6;
+}
+
+/* 1.8 s Press-and-Hold Parental Gate Ring */
+.grownup-hold-wrap {
+  position: relative;
+}
+
+.grownup-hold-ring {
+  position: absolute;
+  inset: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.grownup-hold-track {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 3.5;
+}
+
+.grownup-hold-fill {
+  fill: none;
+  stroke: var(--accent-btn-start);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 132;
+  stroke-dashoffset: 132;
+}
+
+.grownup-hold-btn.is-holding {
+  transform: scale(1.06);
+  border-color: var(--accent);
+}
+
+.grownup-hold-btn.is-holding .grownup-hold-track {
+  stroke: rgba(16, 96, 104, 0.16);
+}
+
+.grownup-hold-btn.is-holding .grownup-hold-fill {
+  animation: grownup-ring-fill 1.8s linear forwards;
+}
+
+.grownup-hold-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  white-space: nowrap;
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: #143238;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  z-index: 40;
+  pointer-events: none;
+  animation: toy-pop-in 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.grownup-hold-tip.hidden {
+  display: none;
+}
+
+.deck-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.deck-heading-row h1 {
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  margin: 0;
+}
+
+.playdate-entry-btn {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 7px 13px;
+  min-height: 40px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 rgba(20, 48, 52, 0.12);
+}
+
+.playdate-entry-btn.hidden {
+  display: none;
+}
+
+/* Chunky 3D Pressable Species Cards */
+.species-card {
+  background: #ffffff;
+  border: 2.5px solid rgba(182, 166, 134, 0.36);
+  box-shadow: 0 4px 0 rgba(182, 166, 134, 0.28);
+  transition:
+    transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.16s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.species-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    0 6px 0 rgba(182, 166, 134, 0.32),
+    0 10px 20px rgba(15, 42, 46, 0.08);
+}
+
+.species-card:active:not(:disabled) {
+  transform: translateY(3px) scale(0.985);
+  box-shadow: 0 1px 0 rgba(182, 166, 134, 0.32);
+}
+
+.species-card.active {
+  border-color: var(--accent);
+  background: linear-gradient(150deg, #ffffff, color-mix(in srgb, var(--accent) 14%, #fffbf2));
+  box-shadow:
+    0 4px 0 var(--accent-dark),
+    0 10px 22px var(--accent-glow);
+}
+
+/* Bigger 44x44px Spotlight Rename Button (meets child touch floor!) */
+.spotlight-rename-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 14px;
+  font-size: 18px;
+}
+
+/* Chunky 3D Pressable Hero Play CTA */
+.btn-hero {
+  min-height: 66px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, var(--accent-btn-start), var(--accent-btn-end));
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    0 5px 0 rgba(7, 26, 30, 0.55),
+    0 14px 28px var(--accent-glow);
+  font-family: var(--font-display);
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.14s ease,
+    filter 0.14s ease;
+}
+
+.btn-hero:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+.btn-hero:active:not(:disabled) {
+  transform: translateY(4px) scale(0.985);
+  box-shadow:
+    0 1px 0 rgba(7, 26, 30, 0.55),
+    0 4px 10px var(--accent-glow);
+}
+
+.btn-hero-main {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+
+/* Compact Mode Switcher Pills */
+.mode-switcher-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+}
+
+.mode-switcher-row.hidden {
+  display: none;
+}
+
+.mode-pill-photo-wrap {
+  flex: 1.25 1 0;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mode-pill-photo-wrap.hidden {
+  display: none;
+}
+
+.mode-pill-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 46px;
+  padding: 6px 8px;
+  border-radius: 15px;
+  border: 2px solid rgba(178, 162, 130, 0.45);
+  background: #ffffff;
+  color: #18363a;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 rgba(178, 162, 130, 0.35);
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.mode-pill-btn span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mode-pill-btn.hidden {
+  display: none;
+}
+
+.mode-pill-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(178, 162, 130, 0.35);
+}
+
+.mode-pill-btn.active {
+  background: linear-gradient(145deg, var(--accent-btn-start), var(--accent-btn-end));
+  border-color: var(--accent-btn-end);
+  color: #ffffff;
+  box-shadow: 0 3px 0 rgba(8, 28, 32, 0.45);
+}
+
+.mode-pill-edit-btn {
+  flex: 0 0 42px;
+  min-height: 46px;
+  border-radius: 14px;
+  border: 2px solid rgba(178, 162, 130, 0.45);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(178, 162, 130, 0.35);
+}
+
+.mode-pill-edit-btn.hidden {
+  display: none;
+}
+
+/* ---- Warm Storybook Modals & Spring Pop-In ---- */
+.entry-modal-card {
+  max-height: min(88dvh, 720px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(154, 138, 106, 0.45) transparent;
+  background: linear-gradient(175deg, #fffdf7, #f9f1df);
+  border: 2.5px solid #e9d9b6;
+  box-shadow:
+    0 26px 64px rgba(10, 24, 28, 0.34),
+    0 6px 0 rgba(196, 178, 142, 0.45);
+  animation: toy-pop-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.grownup-modal-card {
+  gap: 10px;
+}
+
+.grownup-section {
+  padding: 10px 12px;
+  gap: 6px;
+}
+
+.modal-btn-primary {
+  background: linear-gradient(150deg, var(--accent-btn-start), var(--accent-btn-end));
+  box-shadow: 0 3px 0 rgba(8, 28, 32, 0.42);
+}
+
+.reset-dino-row.armed {
+  border-color: #c81e1e;
+  background: #fef2f2;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+}
+
+.reset-dino-row.armed .reset-dino-pill {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+/* Grown-Up Corner: Kid Play Style Selector & Tools */
+.grownup-age-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.grownup-age-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 2px solid rgba(176, 160, 128, 0.45);
+  background: #ffffff;
+  color: #16343a;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(176, 160, 128, 0.3);
+  transition:
+    transform 0.14s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.grownup-age-btn strong {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 900;
+}
+
+.grownup-age-btn span {
+  font-size: 11.5px;
+  line-height: 1.3;
+  opacity: 0.85;
+  font-weight: 600;
+}
+
+.grownup-age-btn.active {
+  background: linear-gradient(145deg, #106068, #0a3f46);
+  border-color: #0a3f46;
+  color: #ffffff;
+  box-shadow: 0 3px 0 rgba(8, 32, 36, 0.45);
+}
+
+.grownup-tools-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.grownup-tool-btn {
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.grownup-tool-btn.hidden {
+  display: none;
+}
+
+/* ---- Picture-Book Stamp Card Modal (Warm Parchment Storybook Skin!) ---- */
+.stamp-card-panel {
+  background: linear-gradient(170deg, #fffdf6 0%, #fbf2de 100%);
+  border: 3px solid var(--accent);
+  box-shadow:
+    0 24px 60px rgba(8, 22, 26, 0.45),
+    0 6px 0 var(--accent-dark);
+  color: #1d3235;
+  animation: toy-pop-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.stamp-portrait-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid var(--accent);
+  box-shadow: 0 4px 12px var(--accent-glow);
+  flex: 0 0 auto;
+}
+
+.stamp-portrait-orb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.stamp-portrait-lg {
+  width: 44px;
+  height: 44px;
+}
+
+.stamp-portrait-xs {
+  width: 24px;
+  height: 24px;
+  border-width: 2px;
+}
+
+.stamp-title-name {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 900;
+  color: #172e31;
+}
+
+.stamp-card-quirk-pill {
+  background: color-mix(in srgb, var(--accent) 16%, #ffffff);
+  border: 1.5px solid var(--accent);
+  color: var(--accent-btn-end);
+}
+
+.stamp-card-icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: 2px solid rgba(182, 166, 134, 0.5);
+  background: #ffffff;
+  color: #1c3538;
+  box-shadow: 0 3px 0 rgba(182, 166, 134, 0.35);
+}
+
+.stamp-card-icon-btn.active {
+  background: var(--accent-btn-start);
+  border-color: var(--accent-btn-end);
+  color: #ffffff;
+}
+
+.stamp-stage-hero {
+  background: #ffffff;
+  border: 2px solid #eadcc0;
+  box-shadow: inset 0 2px 6px rgba(176, 152, 108, 0.14);
+}
+
+.stamp-stage-subtitle {
+  color: #2c4a4e;
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
+.stamp-heart-gem {
+  background: #f5ecda;
+  border-color: #dfd0b1;
+  opacity: 0.65;
+}
+
+.stamp-progress-track {
+  background: #ece0c7;
+}
+
+.stamp-section-title {
+  color: #274448;
+  font-family: var(--font-display);
+  font-weight: 900;
+}
+
+.stamp-medallion {
+  background: #ffffff;
+  border: 2px solid #e6d7b7;
+  color: #29464a;
+  opacity: 0.78;
+  box-shadow: 0 3px 0 rgba(182, 166, 134, 0.32);
+}
+
+.stamp-medallion-dot {
+  color: #8c6314;
+}
+
+.stamp-medallion.earned {
+  opacity: 1;
+  background: linear-gradient(155deg, #fff5cc, #fde28a);
+  border-color: #d99b1e;
+  color: #5c3a04;
+}
+
+.stamp-medallion.earned .stamp-medallion-dot {
+  color: #92400e;
+}
+
+.stamp-sticker {
+  background: #ffffff;
+  border: 2px solid #e8dab9;
+  color: #2b474b;
+}
+
+.stamp-sticker.done {
+  background: linear-gradient(155deg, #ffffff, color-mix(in srgb, var(--accent) 16%, #fffaf0));
+  border-color: var(--accent);
+  color: #132c30;
+  font-weight: 800;
+}
+
+.stamp-sticker.pending {
+  background: linear-gradient(155deg, #fffbeb, #fef3c7);
+  border-color: #d97706;
+  color: #5c2d06;
+  font-weight: 800;
+}
+
+.stamp-keepsake-pill,
+.stamp-herd-chip {
+  background: #ffffff;
+  border: 1.5px solid #e5d5b4;
+  color: #1d373b;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stamp-reunion-banner {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 1.5px solid #d97706;
+  color: #5c2d06;
+}
+
+.stamp-milestone-invite {
+  background: linear-gradient(135deg, #e0f7f4, #ccf2ec);
+  border: 2px solid #1d8a7e;
+  color: #0e3f3a;
+}
+
+.stamp-milestone-invite-title {
+  color: #0b4a43;
+}
+
+.stamp-milestone-invite-hint {
+  color: #163d39;
+}
+
+.stamp-adult-stats {
+  background: #f3ead5;
+  border: 1.5px solid #dfd0ae;
+  color: #254044;
+}
+
+.stamp-stat-chip {
+  background: #ffffff;
+  color: #1b363a;
+  border: 1px solid #dfd0ae;
+}
+
+/* ---- Photo Playroom Progressive Disclosure ---- */
+.photo-room-modal-card {
+  background: linear-gradient(175deg, #fffdf7, #f9f1df);
+  border: 2.5px solid #e9d9b6;
+  animation: toy-pop-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.photo-adjust-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid #e5d6b6;
+  animation: toy-pop-in 0.2s ease;
+}
+
+.photo-adjust-panel.hidden {
+  display: none;
+}
+
+.photo-adjust-toggle-btn {
+  min-height: 50px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  border: 2px solid #d9c8a5;
+  background: #ffffff;
+  color: #1a383c;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 rgba(176, 158, 122, 0.35);
+}
+
+.photo-adjust-toggle-btn.active {
+  background: #106068;
+  border-color: #0a3f46;
+  color: #ffffff;
+}
+
+/* ---- Fixed 5-Slot Toy Dock + Upward Mini-Tray (Shared across Tablet & Desktop!) ---- */
+.toy-dock-5 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 26px;
+  background: rgba(16, 30, 38, 0.88);
+  backdrop-filter: blur(16px);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 14px 36px rgba(6, 16, 20, 0.44),
+    0 4px 0 rgba(6, 16, 20, 0.45);
+  overflow: visible;
+  max-width: 100%;
+}
+
+.toy-dock-5 .tab-tool-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 74px;
+  min-width: 74px;
+  height: 70px;
+  border-radius: 20px;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4fbfb;
+  font-family: var(--font-display);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.14s ease;
+}
+
+.toy-dock-5 .tab-tool-btn:active {
+  transform: translateY(3px) scale(0.95);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+}
+
+.toy-dock-5 .tab-tool-btn.active {
+  background: linear-gradient(150deg, var(--accent-btn-start), var(--accent-btn-end));
+  border-color: #ffe88a;
+  color: #ffffff;
+  transform: translateY(-2px);
+  box-shadow:
+    0 5px 0 rgba(6, 22, 26, 0.55),
+    0 0 18px var(--accent-glow);
+}
+
+.toy-dock-5 .tab-fun-btn {
+  position: relative;
+  right: auto;
+  background: linear-gradient(150deg, rgba(114, 70, 178, 0.65), rgba(74, 38, 132, 0.78));
+  border-color: rgba(226, 198, 255, 0.36);
+}
+
+.toy-dock-5 .tab-fun-btn.active {
+  background: linear-gradient(150deg, #6b35c4, #451b8c);
+  border-color: #ffe88a;
+}
+
+.slot-sub-dot {
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  color: rgba(255, 240, 176, 0.85);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tab-tool-btn.has-subtray .slot-sub-dot {
+  opacity: 1;
+}
+
+/* Floating Upward Mini-Tray (Treats / Species Toys / Magic) */
+.tool-mini-tray {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 24px;
+  background: rgba(16, 30, 38, 0.94);
+  backdrop-filter: blur(18px);
+  border: 2px solid var(--accent);
+  box-shadow:
+    0 16px 38px rgba(4, 14, 18, 0.52),
+    0 4px 0 rgba(4, 14, 18, 0.45);
+  animation: tray-rise-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tool-mini-tray.hidden {
+  display: none;
+}
+
+.tool-tray-btn {
+  min-width: 68px;
+  min-height: 62px;
+  padding: 6px 10px;
+  border-radius: 17px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+  font-family: var(--font-display);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.15s ease;
+}
+
+.tool-tray-btn:active {
+  transform: translateY(2px) scale(0.95);
+}
+
+.tool-tray-btn.active {
+  background: linear-gradient(150deg, var(--accent-btn-start), var(--accent-btn-end));
+  border-color: #ffe88a;
+  box-shadow: 0 3px 0 rgba(4, 20, 24, 0.55);
+}
+
+.tool-tray-emoji {
+  font-size: 25px;
+  line-height: 1.05;
+}
+
+.tool-tray-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* ---- 3-Tab Picture-Book Fun Drawer + Animated Mystery Surprise Tile ---- */
+.tab-fun-drawer {
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(16, 30, 38, 0.94);
+  border-radius: 26px;
+  padding: 12px 14px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+  animation: tray-rise-in 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tab-fun-drawer::-webkit-scrollbar {
+  width: 5px;
+}
+
+.tab-fun-drawer::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tab-fun-drawer::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.26);
+  border-radius: 999px;
+}
+
+.fun-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.fun-tab-btn {
+  flex: 1 1 0;
+  min-height: 46px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: #e4f4f2;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    background 0.15s ease;
+}
+
+.fun-tab-btn.hidden {
+  display: none;
+}
+
+.fun-tab-btn:active {
+  transform: scale(0.96);
+}
+
+.fun-tab-btn.active {
+  background: linear-gradient(145deg, var(--accent-btn-start), var(--accent-btn-end));
+  border-color: #ffe88a;
+  color: #ffffff;
+  box-shadow: 0 3px 0 rgba(5, 20, 24, 0.45);
+}
+
+.fun-tab-panel.hidden {
+  display: none;
+}
+
+.tab-chip-btn {
+  font-family: var(--font-display);
+  min-height: 48px;
+  border-radius: 16px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.26);
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.15s ease;
+}
+
+.tab-chip-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.96);
+}
+
+.tab-chip-btn.hidden {
+  display: none;
+}
+
+.tab-chip-btn.equipped,
+.tab-chip-btn.active {
+  background: linear-gradient(145deg, var(--accent-btn-start), var(--accent-btn-end));
+  border-color: #ffe88a;
+  color: #ffffff;
+}
+
+.mystery-surprise-btn {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(168, 85, 247, 0.26));
+  border: 2px dashed #fde68a;
+  color: #fff7d6;
+}
+
+.mystery-surprise-btn.mystery-wiggle {
+  animation: mystery-wiggle 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dressup-empty-note {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #d6f2ee;
+  text-align: center;
+}
+
+.dressup-empty-note.hidden {
+  display: none;
+}
+
+/* ---- TabletArHud Top Bar: Custom Portrait Medallions + Species Theme + Compact Phone Fan-Out ---- */
+.tab-species-btn {
+  font-family: var(--font-display);
+  gap: 6px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+}
+
+.tab-species-btn.active,
+.tab-species-btn[data-tab-species='ptero_mini'].active,
+.tab-species-btn[data-tab-species='trike_baby'].active,
+.tab-species-btn[data-tab-species='brachio_baby'].active {
+  background: linear-gradient(145deg, var(--accent-btn-start), var(--accent-btn-end));
+  border-color: #ffe88a;
+  color: #ffffff;
+  box-shadow: 0 3px 10px var(--accent-glow);
+}
+
+.tab-mobile-species-pill {
+  display: none;
+  pointer-events: auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 4px 12px 4px 5px;
+  border-radius: 999px;
+  border: 2px solid #ffe88a;
+  background: linear-gradient(145deg, var(--accent-btn-start), var(--accent-btn-end));
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
+}
+
+.tab-mobile-caret {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* ---- Little Explorer (Ages 3–6) Mode: Giant Icon-Only Dock, Zero Room Clutter ---- */
+.xr-dom-overlay.is-little-explorer .toy-dock-5 {
+  gap: 4px;
+  padding: 8px;
+  border-radius: 30px;
+}
+
+.xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-btn {
+  width: 82px;
+  min-width: 82px;
+  height: 82px;
+  border-radius: 24px;
+}
+
+.xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-emoji {
+  font-size: 38px;
+}
+
+.xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-label,
+.xr-dom-overlay.is-little-explorer .slot-sub-dot,
+.xr-dom-overlay.is-little-explorer .tab-collapse-btn,
+.xr-dom-overlay.is-little-explorer #tab-move-nest {
+  display: none;
+}
+
+/* ---- Redesigned Cozy Desktop Playroom HUD ---- */
+.desktop-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 18px 16px;
+  z-index: 15;
+}
+
+.desktop-hud.hidden {
+  display: none;
+}
+
+.desktop-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+.desktop-top-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.desktop-top-right {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.desktop-bond-badge,
+.desktop-top-right button {
+  pointer-events: auto;
+}
+
+.desktop-species-strip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(16, 30, 38, 0.86);
+  backdrop-filter: blur(14px);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 24px rgba(8, 20, 24, 0.34);
+}
+
+.desktop-species-orb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: #eef9f8;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.16s ease;
+}
+
+.desktop-species-orb:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.desktop-species-orb:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.desktop-species-orb.active {
+  background: linear-gradient(145deg, var(--accent-btn-start), var(--accent-btn-end));
+  border-color: #ffe88a;
+  color: #ffffff;
+  box-shadow: 0 4px 12px var(--accent-glow);
+}
+
+.desktop-playdate-orb.locked {
+  opacity: 0.58;
+}
+
+.desktop-state-pill {
+  pointer-events: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(16, 30, 38, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #d6f1ee;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  max-width: min(520px, calc(100vw - 36px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-photo-btn {
+  background: linear-gradient(145deg, #0f766e, #0a4f4a);
+  border-color: #ffe88a;
+}
+
+.desktop-photo-btn.hidden {
+  display: none;
+}
+
+.desktop-dev-popover {
+  pointer-events: auto;
+  position: fixed;
+  top: 70px;
+  right: 18px;
+  width: min(360px, calc(100vw - 36px));
+  padding: 14px;
+  border-radius: 22px;
+  background: rgba(16, 30, 38, 0.95);
+  backdrop-filter: blur(16px);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 20px 48px rgba(4, 14, 18, 0.5);
+  color: #eef9f8;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 30;
+  animation: toy-pop-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.desktop-dev-popover.hidden {
+  display: none;
+}
+
+.desktop-dev-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffe88a;
+}
+
+.desktop-dev-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.desktop-dev-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #cce7e4;
+}
+
+.desktop-dev-keys strong {
+  color: #ffe88a;
+}
+
+.desktop-bottom-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.desktop-toy-dock,
+.desktop-fun-drawer {
+  pointer-events: auto;
+}
+
+.desktop-fun-drawer {
+  width: min(640px, calc(100vw - 36px));
+  max-height: min(48dvh, 410px);
+}
+
+/* Keep top hint banner cleanly below desktop top bar (zero overlap!) */
+.hint-banner {
+  top: 74px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  padding: 7px 16px;
+  background: rgba(16, 30, 38, 0.86);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  max-width: min(680px, calc(100vw - 48px));
+}
+
+/* ---- Responsive Phone & Compact Portrait Refinements ---- */
+@media (max-width: 580px) {
+  .tab-top-bar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .tab-top-left,
+  .tab-top-right {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .tab-hint-pill {
+    order: 3;
+    flex-basis: 100%;
+    text-align: center;
+  }
+
+  .tab-mobile-species-pill {
+    display: inline-flex;
+    padding: 3px 9px 3px 4px;
+    min-height: 44px;
+    gap: 5px;
+  }
+
+  .tab-icon-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .tab-bond-badge {
+    min-height: 44px;
+    padding: 4px 9px;
+  }
+
+  .fun-tab-btn {
+    font-size: 12.5px;
+    padding: 6px 6px;
+    gap: 4px;
+  }
+
+  .tab-species-group {
+    display: none;
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    z-index: 42;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 8px;
+    gap: 6px;
+    border-radius: 22px;
+    background: rgba(16, 30, 38, 0.96);
+    border: 2px solid var(--accent);
+    box-shadow: 0 18px 42px rgba(4, 14, 18, 0.56);
+    animation: toy-pop-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .tab-species-group.mobile-fan-open {
+    display: flex;
+  }
+
+  .toy-dock-5 {
+    padding: 5px;
+    gap: 2px;
+  }
+
+  .toy-dock-5 .tab-tool-btn {
+    width: 62px;
+    min-width: 60px;
+    height: 62px;
+    border-radius: 17px;
+  }
+
+  .xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-btn {
+    width: 68px;
+    min-width: 68px;
+    height: 68px;
+  }
+
+  .xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-emoji {
+    font-size: 32px;
+  }
+
+  .grownup-age-grid,
+  .grownup-tools-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-modal-card,
+  .stamp-card-panel,
+  .photo-room-modal-card,
+  .tab-fun-drawer,
+  .tool-mini-tray,
+  .desktop-dev-popover,
+  .kid-switcher-tray,
+  .grownup-hold-tip,
+  .mystery-surprise-btn.mystery-wiggle {
+    animation: none !important;
+  }
+
+  .btn-hero,
+  .species-card,
+  .tab-tool-btn,
+  .tool-tray-btn,
+  .mode-pill-btn {
+    transition: none !important;
+  }
+}
+
+@media (max-width: 410px) {
+  .tab-mobile-species-name {
+    display: none;
+  }
 }

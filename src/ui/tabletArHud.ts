@@ -9,6 +9,18 @@ import {
 } from '../core/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 import { isWearableSeasonallyAvailable } from '../core/seasons.ts';
+import {
+  getDockSlotForTool,
+  getMagicTools,
+  getNextMysteryTrick,
+  getNextMysteryWearable,
+  getPlayToysForSpecies,
+  getTreatToolsForSpecies,
+  KID_TOOL_META,
+  type FunDrawerTab,
+  type KidToolId,
+  type ToyDockSlotId,
+} from '../core/kidMenu.ts';
 import type { DesktopTool } from './entryOverlay.ts';
 
 export interface TabletArHudCallbacks {
@@ -48,34 +60,10 @@ export interface TabletArHudCallbacks {
   onResetEgg: () => void;
   onExitAr: () => void;
   onOpenStampCard: () => void;
+  onUiPop?: (pitchScale?: number) => void;
+  onUiOpen?: () => void;
+  onUiMystery?: () => void;
 }
-
-interface ToolDef {
-  id: DesktopTool;
-  emoji: string;
-  label: string;
-  flyerOnly?: boolean;
-  trikeOnly?: boolean;
-  brachioOnly?: boolean;
-  winterOnly?: boolean;
-}
-
-const TABLET_TOOLS: ToolDef[] = [
-  { id: 'hand', emoji: '🤚', label: 'Pet' },
-  { id: 'berry', emoji: '🫐', label: 'Berry' },
-  { id: 'biscuit', emoji: '🦴', label: 'Biscuit' },
-  { id: 'pepper', emoji: '🌶️', label: 'Spicy' },
-  { id: 'ball', emoji: '⚾', label: 'Ball' },
-  { id: 'firefly', emoji: '✨', label: 'Firefly' },
-  { id: 'bubbles', emoji: '🫧', label: 'Bubbles' },
-  { id: 'snowball', emoji: '❄️', label: 'Snow', winterOnly: true },
-  { id: 'fish', emoji: '🐟', label: 'Fish', flyerOnly: true },
-  { id: 'amber', emoji: '💎', label: 'Amber', flyerOnly: true },
-  { id: 'fern', emoji: '🌿', label: 'Fern', trikeOnly: true },
-  { id: 'melon', emoji: '🍈', label: 'Melon', trikeOnly: true },
-  { id: 'leaf_branch', emoji: '🌿', label: 'Leaves', brachioOnly: true },
-  { id: 'flower_ring', emoji: '🌸', label: 'Ring', brachioOnly: true },
-];
 
 const TRICK_EMOJI: Record<TrickId, string> = {
   trick_rawr: '🦁',
@@ -100,16 +88,20 @@ const WEARABLE_EMOJI: Record<WearableId, string> = {
   aviator_goggles: '🥽',
 };
 
+function shortSpeciesLabel(sid: SpeciesId): string {
+  if (sid === 'ptero_mini') return 'Ptero';
+  if (sid === 'trike_baby') return 'Trike';
+  if (sid === 'brachio_baby') return 'Brachio';
+  return 'T-Rex';
+}
+
 /**
- * Kid-friendly, big-icon WebXR `dom-overlay` HUD for Android Tablet Handheld AR.
+ * Kid-friendly, zero-scroll, big-icon WebXR `dom-overlay` & Safari Touch HUD
+ * for Android Tablets/Phones, iPhone/iPad, and Photo Playroom.
  *
- * Mounts a dedicated `#xr-dom-overlay` container that holds:
- * 1. `.tablet-touch-stage`: transparent full-screen touch surface catching world taps,
- *    finger petting drags, firefly glides, and upward flick throws.
- * 2. `.tablet-ar-hud`: floating top bar + collapsible bottom icon dock + Fun Drawer.
- *
- * Every UI button cancels `beforexrselect` and stops pointer propagation so tapping
- * controls never triggers 3D world interactions underneath.
+ * Uses a permanent 5-slot Fixed Toy Dock (anti-hold-over spatial permanence) with
+ * upward pop-up mini-trays, custom glossy Dino Portrait Medallions, a 3-Tab Picture-Book
+ * Fun Drawer (zero dead lock-walls!), and optional Little Explorer (Ages 3–6) mode.
  */
 export class TabletArHud {
   /** Pass this element as `domOverlay: { root }` to `requestArSession()`. */
@@ -128,8 +120,21 @@ export class TabletArHud {
   private readonly bottomArea: HTMLDivElement;
   private readonly dockWrap: HTMLDivElement;
   private readonly dockToggleBtn: HTMLButtonElement;
+  private readonly toolTrayEl: HTMLDivElement;
   private readonly funDrawer: HTMLDivElement;
   private readonly funToggleBtn: HTMLButtonElement;
+  private readonly funTabs = new Map<FunDrawerTab, HTMLButtonElement>();
+  private readonly funPanels = new Map<FunDrawerTab, HTMLDivElement>();
+  private readonly roomTabBtn: HTMLButtonElement;
+  private readonly mysteryTrickBtn: HTMLButtonElement;
+  private readonly mysteryWearableBtn: HTMLButtonElement;
+  private readonly dressupEmptyNote: HTMLDivElement;
+  private readonly speciesGroupEl: HTMLDivElement;
+  private readonly mobileSpeciesToggleBtn: HTMLButtonElement;
+  private readonly mobileSpeciesImg: HTMLImageElement;
+  private readonly mobileSpeciesLabel: HTMLSpanElement;
+  private mobileSpeciesFanOpen = false;
+
   private readonly aerialRow: HTMLDivElement;
   private readonly trikeRow: HTMLDivElement;
   private readonly brachioRow: HTMLDivElement;
@@ -158,18 +163,24 @@ export class TabletArHud {
   private bondPulseTimer: number | null = null;
 
   private readonly speciesButtons = new Map<SpeciesId, HTMLButtonElement>();
-  private readonly toolButtons = new Map<DesktopTool, HTMLButtonElement>();
+  private readonly slotButtons = new Map<ToyDockSlotId, HTMLButtonElement>();
   private readonly trickButtons = new Map<TrickId, HTMLButtonElement>();
   private readonly wearableButtons = new Map<WearableId, HTMLButtonElement>();
+  private readonly callbacks: TabletArHudCallbacks;
 
   private activeTool: DesktopTool = 'hand';
   private activeSpeciesId: SpeciesId = 'rex_baby';
   private winterSeasonActive = false;
+  private littleExplorerMode = false;
   private isSwitchingSpecies = false;
   private drawerOpen = false;
+  private activeFunTab: FunDrawerTab = 'play';
+  private openTray: 'treats' | 'play_toy' | 'magic' | null = null;
   private dockCollapsed = false;
   private resetConfirmTimer: number | null = null;
   private resetArmed = false;
+  private clearRoomConfirmTimer: number | null = null;
+  private clearRoomArmed = false;
   private lastPlacementActive: boolean | null = null;
   private lastReticleLocked: boolean | null = null;
   private lastPlacementVariant:
@@ -188,10 +199,12 @@ export class TabletArHud {
 
   constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: TabletArHudCallbacks) {
     this.activeSpeciesId = initialSpeciesId;
+    this.callbacks = callbacks;
 
     this.overlayRoot = document.createElement('div');
     this.overlayRoot.id = 'xr-dom-overlay';
     this.overlayRoot.className = 'xr-dom-overlay hidden';
+    this.overlayRoot.dataset.species = initialSpeciesId;
 
     // Full-screen transparent touch layer underneath buttons for petting, flick-throws, firefly & floor taps
     this.touchStage = document.createElement('div');
@@ -203,23 +216,11 @@ export class TabletArHud {
 
     const speciesHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
-      const emoji =
-        sid === 'ptero_mini' ? '🦅' : sid === 'trike_baby' ? '🦕' : sid === 'brachio_baby' ? '🦒' : '🦖';
-      const label =
-        sid === 'ptero_mini'
-          ? 'Ptero'
-          : sid === 'trike_baby'
-            ? 'Trike'
-            : sid === 'brachio_baby'
-              ? 'Brachio'
-              : 'T-Rex';
-      return `<button type="button" class="tab-species-btn${sid === initialSpeciesId ? ' active' : ''}" data-tab-species="${sid}" aria-label="${cfg.shortName}"><span class="tab-emoji">${emoji}</span><span class="tab-label">${label}</span></button>`;
+      const label = shortSpeciesLabel(sid);
+      return `<button type="button" class="tab-species-btn${sid === initialSpeciesId ? ' active' : ''}" data-tab-species="${sid}" aria-label="${cfg.shortName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /></span><span class="tab-label">${label}</span></button>`;
     }).join('');
 
-    const toolsHtml = TABLET_TOOLS.map(
-      (t) =>
-        `<button type="button" class="tab-tool-btn${t.id === 'hand' ? ' active' : ''}${t.flyerOnly || t.trikeOnly || t.brachioOnly || t.winterOnly ? ' hidden' : ''}" data-tab-tool="${t.id}" aria-label="${t.label}"><span class="tab-tool-emoji">${t.emoji}</span><span class="tab-tool-label">${t.label}</span></button>`,
-    ).join('');
+    const initCfg = getSpeciesConfig(initialSpeciesId);
 
     const tricksHtml = TRICK_CATALOG.map(
       (t) =>
@@ -234,23 +235,34 @@ export class TabletArHud {
     this.hudRoot.innerHTML = `
       <div class="tab-top-bar">
         <div class="tab-top-left">
-          <div class="tab-species-group">
+          <button type="button" class="tab-mobile-species-pill" id="tab-mobile-species-toggle" aria-expanded="false" aria-label="Switch dino">
+            <span class="portrait-orb-img-wrap species-ring-${initialSpeciesId}" id="tab-mobile-species-ring">
+              <img id="tab-mobile-species-img" src="${initCfg.portraitPath}" alt="${initCfg.shortName}" />
+            </span>
+            <span class="tab-mobile-species-name" id="tab-mobile-species-label">${shortSpeciesLabel(initialSpeciesId)}</span>
+            <span class="tab-mobile-caret" aria-hidden="true">▾</span>
+          </button>
+
+          <div class="tab-species-group" id="tab-species-group">
             ${speciesHtml}
             <button type="button" class="tab-species-btn tab-playdate-btn" id="tab-playdate-btn" aria-label="Playdate Mode">
-              <span class="tab-emoji">🐾</span>
+              <span class="portrait-orb-emoji">🐾</span>
               <span class="tab-label">All</span>
             </button>
           </div>
+
           <button type="button" class="tab-bond-badge" id="tab-bond-badge" aria-label="Open Dino Stamp Card">
             <span class="tab-bond-label" id="tab-bond-label">💛 Lv 1</span>
             <span class="tab-bond-bar"><span class="tab-bond-bar-fill" id="tab-bond-bar-fill"></span></span>
           </button>
         </div>
-        <div class="tab-hint-pill" id="tab-hint-pill">🎯 Point at floor &amp; tap to place egg!</div>
+
+        <div class="tab-hint-pill" id="tab-hint-pill">🎯 Tap the floor to place your egg!</div>
+
         <div class="tab-top-right">
           <button type="button" class="tab-icon-btn" id="tab-move-nest" title="Move Nest" aria-label="Move Nest">📍</button>
           <button type="button" class="tab-icon-btn" id="tab-mute" title="Sound" aria-label="Toggle Sound">🔊</button>
-          <button type="button" class="tab-icon-btn tab-exit-btn" id="tab-exit" title="Exit AR" aria-label="Exit AR">✖️</button>
+          <button type="button" class="tab-icon-btn tab-exit-btn" id="tab-exit" title="Back to Menu" aria-label="Back to Menu">🏠</button>
         </div>
       </div>
 
@@ -258,7 +270,7 @@ export class TabletArHud {
 
       <div class="tab-scan-banner hidden" id="tab-scan-banner">
         <div class="tab-scan-title">🔍 Step 2/2: Scan Your Room</div>
-        <div class="tab-scan-sub" id="tab-scan-status">Slowly pan around couches, tables &amp; walls…</div>
+        <div class="tab-scan-sub" id="tab-scan-status">Slowly look around couches, tables &amp; walls…</div>
         <button type="button" class="tab-place-btn" id="tab-scan-done">✅ Done Scanning &amp; Save Room</button>
       </div>
 
@@ -269,76 +281,117 @@ export class TabletArHud {
 
       <div class="tab-bottom-area" id="tab-bottom-area">
         <div class="tab-fun-drawer hidden" id="tab-fun-drawer">
-          <div class="tab-drawer-section hidden" id="tab-playdate-row">
-            <div class="tab-drawer-title">🐾 Playdate Party</div>
-            <div class="tab-drawer-grid">
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-picnic"><span>🧺</span><span>Picnic Snacks</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-gather"><span>📸</span><span>Gather Pose</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-party"><span>🎉</span><span>Party Dance</span></button>
+          <div class="fun-tab-bar" role="tablist">
+            <button type="button" class="fun-tab-btn active" data-tab-fun="play" role="tab" aria-selected="true"><span>🎪</span><span>Play</span></button>
+            <button type="button" class="fun-tab-btn" data-tab-fun="dressup" role="tab" aria-selected="false"><span>👑</span><span>Dress-Up</span></button>
+            <button type="button" class="fun-tab-btn" data-tab-fun="room" id="tab-fun-room-btn" role="tab" aria-selected="false"><span>🏠</span><span>Room</span></button>
+          </div>
+
+          <div class="fun-tab-panel" data-tab-fun-panel="play">
+            <div class="tab-drawer-section hidden" id="tab-playdate-row">
+              <div class="tab-drawer-title">🐾 Playdate Party</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-picnic"><span>🧺</span><span>Picnic Snacks</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-gather"><span>📸</span><span>Gather Pose</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-party"><span>🎉</span><span>Party Dance</span></button>
+              </div>
+            </div>
+
+            <div class="tab-drawer-section hidden" id="tab-aerial-row">
+              <div class="tab-drawer-title">🦅 Sky &amp; Flight</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-perch"><span>🖐️</span><span>Perch Close</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-clap"><span>👏</span><span>Call Back</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-thermal"><span>🌪️</span><span>Wind Spiral</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-hoops"><span>⭕</span><span>Sky Hoops</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-groom"><span>🪶</span><span>Groom Crest</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-fly"><span>🪽</span><span>Take Off</span></button>
+              </div>
+            </div>
+
+            <div class="tab-drawer-section hidden" id="tab-trike-row">
+              <div class="tab-drawer-title">🛡️ Triceratops Play</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-spar"><span>🛡️</span><span>Play-Spar</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-melon"><span>🎳</span><span>Melon Bowl</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-frill"><span>✨</span><span>Scratch Frill</span></button>
+              </div>
+            </div>
+
+            <div class="tab-drawer-section hidden" id="tab-brachio-row">
+              <div class="tab-drawer-title">🌟 Brachiosaurus Play</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-peek"><span>👀</span><span>Peek Table</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-hug"><span>🤗</span><span>Neck Hug</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-stomp"><span>🥁</span><span>Stomp Dance</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-groom"><span>✨</span><span>Rub Neck</span></button>
+              </div>
+            </div>
+
+            <div class="tab-drawer-section">
+              <div class="tab-drawer-title">🎭 Tricks &amp; Moves</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn" id="tab-act-hop"><span>🦘</span><span>Happy Hop</span></button>
+                <button type="button" class="tab-chip-btn" id="tab-act-nap"><span>😴</span><span>Cozy Nap</span></button>
+                <button type="button" class="tab-chip-btn" id="tab-act-hide"><span>🙈</span><span>Table Hide</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="tab-act-xylo"><span>🎹</span><span>Xylophone</span></button>
+                ${tricksHtml}
+                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="tab-mystery-trick"><span>🎁</span><span>Next Surprise!</span></button>
+              </div>
             </div>
           </div>
 
-          <div class="tab-drawer-section hidden" id="tab-aerial-row">
-            <div class="tab-drawer-title">🦅 Sky &amp; Flight</div>
-            <div class="tab-drawer-grid">
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-perch"><span>🖐️</span><span>Perch Close</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-clap"><span>👏</span><span>Call Back</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-thermal"><span>🌪️</span><span>Wind Spiral</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-hoops"><span>⭕</span><span>Sky Hoops</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-groom"><span>🪶</span><span>Groom Crest</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-fly"><span>🪽</span><span>Take Off</span></button>
+          <div class="fun-tab-panel hidden" data-tab-fun-panel="dressup">
+            <div class="tab-drawer-section">
+              <div class="tab-drawer-title">👑 Hats, Neck &amp; Face</div>
+              <div class="tab-drawer-grid">
+                ${wearablesHtml}
+                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="tab-mystery-wearable"><span>🎁</span><span>Next Outfit!</span></button>
+              </div>
+              <div class="dressup-empty-note hidden" id="tab-dressup-empty">Play &amp; pet your dino to discover cozy hats &amp; scarves! ✨</div>
             </div>
           </div>
 
-          <div class="tab-drawer-section hidden" id="tab-trike-row">
-            <div class="tab-drawer-title">🦕 Triceratops Play</div>
-            <div class="tab-drawer-grid">
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-spar"><span>🛡️</span><span>Play-Spar</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-melon"><span>🎳</span><span>Melon Bowl</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-frill"><span>✨</span><span>Scratch Frill</span></button>
-            </div>
-          </div>
-
-          <div class="tab-drawer-section hidden" id="tab-brachio-row">
-            <div class="tab-drawer-title">🦒 Brachiosaurus Play</div>
-            <div class="tab-drawer-grid">
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-peek"><span>👀</span><span>Peek Table</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-hug"><span>🤗</span><span>Neck Hug</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-stomp"><span>🥁</span><span>Stomp Dance</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-groom"><span>✨</span><span>Rub Neck</span></button>
-            </div>
-          </div>
-
-          <div class="tab-drawer-section">
-            <div class="tab-drawer-title">🎭 Tricks &amp; Play</div>
-            <div class="tab-drawer-grid">
-              <button type="button" class="tab-chip-btn" id="tab-act-hop"><span>🦘</span><span>Happy Hop</span></button>
-              <button type="button" class="tab-chip-btn" id="tab-act-nap"><span>😴</span><span>Cozy Nap</span></button>
-              <button type="button" class="tab-chip-btn" id="tab-act-hide"><span>🙈</span><span>Table Hide</span></button>
-              <button type="button" class="tab-chip-btn" id="tab-act-xylo"><span>🎹</span><span>Xylophone</span></button>
-              ${tricksHtml}
-            </div>
-          </div>
-
-          <div class="tab-drawer-section">
-            <div class="tab-drawer-title">👑 Dress-Up &amp; Room</div>
-            <div class="tab-drawer-grid">
-              ${wearablesHtml}
-              <button type="button" class="tab-chip-btn" id="tab-act-scan"><span>🔍</span><span>Room Scan: Off</span></button>
-              <button type="button" class="tab-chip-btn hidden" id="tab-act-photo-room"><span>🖼️</span><span>Edit Room Photo</span></button>
-              <button type="button" class="tab-chip-btn hidden" id="tab-act-photo-toggle"><span>🏠</span><span>3D Mock Room</span></button>
-              <button type="button" class="tab-chip-btn hidden" id="tab-act-snap-playroom"><span>📸</span><span>Snap Playroom</span></button>
-              <button type="button" class="tab-chip-btn hidden" id="tab-act-snap-photo"><span>📷</span><span>Save Photo</span></button>
-              <button type="button" class="tab-chip-btn hidden" id="tab-act-clear-room"><span>🗑️</span><span>Clear Saved Room</span></button>
-              <button type="button" class="tab-chip-btn tab-chip-danger" id="tab-act-reset"><span>🥚</span><span>New Egg</span></button>
+          <div class="fun-tab-panel hidden" data-tab-fun-panel="room">
+            <div class="tab-drawer-section">
+              <div class="tab-drawer-title">🏠 Room &amp; Camera</div>
+              <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn hidden" id="tab-act-snap-photo"><span>📷</span><span>Save Photo</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="tab-act-snap-playroom"><span>📸</span><span>Snap Playroom</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="tab-act-photo-room"><span>🖼️</span><span>Edit Room Photo</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="tab-act-photo-toggle"><span>🏠</span><span>3D Mock Room</span></button>
+                <button type="button" class="tab-chip-btn" id="tab-act-scan"><span>🔍</span><span>Room Scan: Off</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-danger hidden" id="tab-act-clear-room"><span>🗑️</span><span>Clear Saved Room</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-danger" id="tab-act-reset"><span>🥚</span><span>New Egg</span></button>
+              </div>
             </div>
           </div>
         </div>
 
+        <div class="tool-mini-tray hidden" id="tab-tool-tray" role="group" aria-label="Choose toy"></div>
+
         <div class="tab-dock-row">
-          <div class="tab-dock" id="tab-dock">
-            ${toolsHtml}
-            <button type="button" class="tab-tool-btn tab-fun-btn" id="tab-fun-toggle" aria-label="Tricks and Hats">
+          <div class="tab-dock toy-dock-5" id="tab-dock">
+            <button type="button" class="tab-tool-btn active" data-tab-slot="hand" aria-label="Pet">
+              <span class="tab-tool-emoji">🤚</span>
+              <span class="tab-tool-label">Pet</span>
+            </button>
+            <button type="button" class="tab-tool-btn has-subtray" data-tab-slot="treats" aria-label="Treats">
+              <span class="tab-tool-emoji" data-tab-slot-emoji="treats">🦴</span>
+              <span class="tab-tool-label" data-tab-slot-label="treats">Biscuit</span>
+              <span class="slot-sub-dot" aria-hidden="true">•••</span>
+            </button>
+            <button type="button" class="tab-tool-btn has-subtray" data-tab-slot="play_toy" aria-label="Play Toy">
+              <span class="tab-tool-emoji" data-tab-slot-emoji="play_toy">⚾</span>
+              <span class="tab-tool-label" data-tab-slot-label="play_toy">Ball</span>
+              <span class="slot-sub-dot" aria-hidden="true">••</span>
+            </button>
+            <button type="button" class="tab-tool-btn has-subtray" data-tab-slot="magic" aria-label="Bubbles and Magic">
+              <span class="tab-tool-emoji" data-tab-slot-emoji="magic">🫧</span>
+              <span class="tab-tool-label" data-tab-slot-label="magic">Bubbles</span>
+              <span class="slot-sub-dot" aria-hidden="true">••</span>
+            </button>
+            <button type="button" class="tab-tool-btn tab-fun-btn" id="tab-fun-toggle" aria-label="Tricks and Dress-Up">
               <span class="tab-tool-emoji">🎭</span>
               <span class="tab-tool-label">Fun</span>
             </button>
@@ -361,8 +414,20 @@ export class TabletArHud {
     this.bottomArea = this.hudRoot.querySelector('#tab-bottom-area') as HTMLDivElement;
     this.dockWrap = this.hudRoot.querySelector('#tab-dock') as HTMLDivElement;
     this.dockToggleBtn = this.hudRoot.querySelector('#tab-dock-toggle') as HTMLButtonElement;
+    this.toolTrayEl = this.hudRoot.querySelector('#tab-tool-tray') as HTMLDivElement;
     this.funDrawer = this.hudRoot.querySelector('#tab-fun-drawer') as HTMLDivElement;
     this.funToggleBtn = this.hudRoot.querySelector('#tab-fun-toggle') as HTMLButtonElement;
+    this.roomTabBtn = this.hudRoot.querySelector('#tab-fun-room-btn') as HTMLButtonElement;
+    this.mysteryTrickBtn = this.hudRoot.querySelector('#tab-mystery-trick') as HTMLButtonElement;
+    this.mysteryWearableBtn = this.hudRoot.querySelector('#tab-mystery-wearable') as HTMLButtonElement;
+    this.dressupEmptyNote = this.hudRoot.querySelector('#tab-dressup-empty') as HTMLDivElement;
+    this.speciesGroupEl = this.hudRoot.querySelector('#tab-species-group') as HTMLDivElement;
+    this.mobileSpeciesToggleBtn = this.hudRoot.querySelector(
+      '#tab-mobile-species-toggle',
+    ) as HTMLButtonElement;
+    this.mobileSpeciesImg = this.hudRoot.querySelector('#tab-mobile-species-img') as HTMLImageElement;
+    this.mobileSpeciesLabel = this.hudRoot.querySelector('#tab-mobile-species-label') as HTMLSpanElement;
+
     this.aerialRow = this.hudRoot.querySelector('#tab-aerial-row') as HTMLDivElement;
     this.trikeRow = this.hudRoot.querySelector('#tab-trike-row') as HTMLDivElement;
     this.brachioRow = this.hudRoot.querySelector('#tab-brachio-row') as HTMLDivElement;
@@ -387,13 +452,20 @@ export class TabletArHud {
     this.bondBadgeLabel = this.hudRoot.querySelector('#tab-bond-label') as HTMLSpanElement;
     this.bondBarFill = this.hudRoot.querySelector('#tab-bond-bar-fill') as HTMLDivElement;
     this.bondToast = this.hudRoot.querySelector('#tab-bond-toast') as HTMLDivElement;
+
     this.bondBadge.addEventListener('click', () => {
+      this.callbacks.onUiOpen?.();
       callbacks.onOpenStampCard();
+    });
+
+    this.mobileSpeciesToggleBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.06);
+      this.setMobileSpeciesFanOpen(!this.mobileSpeciesFanOpen);
     });
 
     // Prevent ANY touch on HUD bars/buttons from leaking into WebXR select or touchStage!
     for (const el of this.hudRoot.querySelectorAll<HTMLElement>(
-      'button, .tab-top-bar, .tab-scan-banner, .tab-place-banner, .tab-fun-drawer, .tab-dock',
+      'button, .tab-top-bar, .tab-scan-banner, .tab-place-banner, .tab-fun-drawer, .tab-dock, .tool-mini-tray',
     )) {
       el.addEventListener('beforexrselect', (ev) => {
         ev.preventDefault();
@@ -403,12 +475,38 @@ export class TabletArHud {
       });
     }
 
+    // Tabs inside Fun Drawer
+    for (const btn of this.funDrawer.querySelectorAll<HTMLButtonElement>('[data-tab-fun]')) {
+      const tab = btn.dataset.tabFun as FunDrawerTab;
+      this.funTabs.set(tab, btn);
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.06);
+        this.setFunTab(tab);
+      });
+    }
+    for (const panel of this.funDrawer.querySelectorAll<HTMLDivElement>('[data-tab-fun-panel]')) {
+      const tab = panel.dataset.tabFunPanel as FunDrawerTab;
+      this.funPanels.set(tab, panel);
+    }
+
+    const triggerMysteryWiggle = (btn: HTMLButtonElement): void => {
+      this.callbacks.onUiMystery?.();
+      btn.classList.remove('mystery-wiggle');
+      void btn.offsetWidth;
+      btn.classList.add('mystery-wiggle');
+      this.showCelebrationToast('🎁 Play & pet together to discover your next surprise!', 2400);
+    };
+    this.mysteryTrickBtn.addEventListener('click', () => triggerMysteryWiggle(this.mysteryTrickBtn));
+    this.mysteryWearableBtn.addEventListener('click', () => triggerMysteryWiggle(this.mysteryWearableBtn));
+
     // Species switcher
     for (const btn of this.hudRoot.querySelectorAll<HTMLButtonElement>('[data-tab-species]')) {
       const sid = btn.dataset.tabSpecies as SpeciesId;
       this.speciesButtons.set(sid, btn);
       btn.addEventListener('click', () => {
+        this.setMobileSpeciesFanOpen(false);
         if (this.isSwitchingSpecies || sid === this.activeSpeciesId) return;
+        this.callbacks.onUiPop?.(1.05);
         this.isSwitchingSpecies = true;
         for (const b of this.speciesButtons.values()) b.disabled = true;
         this.setHint(`✨ Loading ${getSpeciesConfig(sid).shortName}…`);
@@ -424,14 +522,12 @@ export class TabletArHud {
       });
     }
 
-    // Bottom tool dock
-    for (const btn of this.hudRoot.querySelectorAll<HTMLButtonElement>('[data-tab-tool]')) {
-      const tool = btn.dataset.tabTool as DesktopTool;
-      this.toolButtons.set(tool, btn);
+    // Permanent 5-Slot Fixed Bottom Tool Dock
+    for (const btn of this.hudRoot.querySelectorAll<HTMLButtonElement>('[data-tab-slot]')) {
+      const slot = btn.dataset.tabSlot as ToyDockSlotId;
+      this.slotButtons.set(slot, btn);
       btn.addEventListener('click', () => {
-        this.setDrawerOpen(false);
-        this.setActiveTool(tool);
-        callbacks.onSelectTool(tool);
+        this.handleSlotClick(slot);
       });
     }
 
@@ -440,6 +536,7 @@ export class TabletArHud {
       const trickId = btn.dataset.tabTrick as TrickId;
       this.trickButtons.set(trickId, btn);
       btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.08);
         callbacks.onTriggerTrick(trickId);
         this.setDrawerOpen(false);
       });
@@ -450,15 +547,19 @@ export class TabletArHud {
       const wearableId = btn.dataset.tabWearable as WearableId;
       this.wearableButtons.set(wearableId, btn);
       btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.1);
         callbacks.onToggleWearable(wearableId);
       });
     }
 
     this.funToggleBtn.addEventListener('click', () => {
+      this.setOpenTray(null);
       this.setDrawerOpen(!this.drawerOpen);
     });
 
     this.playdateBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
+      this.setMobileSpeciesFanOpen(false);
       this.playdateBtn.disabled = true;
       void callbacks.onTogglePlaydate().finally(() => {
         this.playdateBtn.disabled = false;
@@ -466,159 +567,147 @@ export class TabletArHud {
     });
 
     this.partyBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
       callbacks.onTriggerPartyChorus();
       this.setDrawerOpen(false);
     });
 
     this.picnicBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
       callbacks.onPicnicScatter();
       this.setDrawerOpen(false);
     });
 
     this.gatherBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
       callbacks.onGatherPose();
       this.setDrawerOpen(false);
     });
 
     this.dockToggleBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(0.95);
       this.dockCollapsed = !this.dockCollapsed;
-      if (this.dockCollapsed) this.setDrawerOpen(false);
+      if (this.dockCollapsed) {
+        this.setDrawerOpen(false);
+        this.setOpenTray(null);
+      }
       this.dockWrap.classList.toggle('collapsed', this.dockCollapsed);
       this.dockToggleBtn.classList.toggle('active', this.dockCollapsed);
     });
 
     this.moveNestBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.0);
       this.setDrawerOpen(false);
+      this.setOpenTray(null);
       callbacks.onStartMoveNest();
     });
 
     this.placeConfirmBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.12);
       callbacks.onConfirmPlaceNest();
     });
 
     this.muteBtn.addEventListener('click', () => {
       const muted = callbacks.onToggleMute();
       this.setMuted(muted);
+      if (!muted) this.callbacks.onUiPop?.(1.1);
     });
 
     (this.hudRoot.querySelector('#tab-exit') as HTMLButtonElement).addEventListener('click', () => {
+      this.callbacks.onUiPop?.(0.95);
       this.setDrawerOpen(false);
+      this.setOpenTray(null);
       callbacks.onExitAr();
     });
 
     this.perchBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.06);
       const active = callbacks.onToggleScreenPerch();
       this.setScreenPerchActive(active);
       this.setDrawerOpen(false);
     });
 
-    (this.hudRoot.querySelector('#tab-act-clap') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onClapRecall();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-thermal') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onSpawnThermal();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-hoops') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onSpawnHoops();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-groom') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onGroomPreen();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-fly') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onCommandTakeoff();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-spar') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onPlaySpar();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-melon') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onSpawnMelonBowling();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-frill') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onGroomPreen();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-brachio-peek') as HTMLButtonElement).addEventListener(
-      'click',
-      () => {
-        callbacks.onBrachioTablePeek();
+    const wireDrawerAction = (sel: string, fn: () => void): void => {
+      (this.hudRoot.querySelector(sel) as HTMLButtonElement).addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.08);
+        fn();
         this.setDrawerOpen(false);
-      },
-    );
-    (this.hudRoot.querySelector('#tab-act-brachio-hug') as HTMLButtonElement).addEventListener(
-      'click',
-      () => {
-        callbacks.onBrachioNeckHug();
-        this.setDrawerOpen(false);
-      },
-    );
-    (this.hudRoot.querySelector('#tab-act-brachio-stomp') as HTMLButtonElement).addEventListener(
-      'click',
-      () => {
-        callbacks.onBrachioStompDance();
-        this.setDrawerOpen(false);
-      },
-    );
-    (this.hudRoot.querySelector('#tab-act-brachio-groom') as HTMLButtonElement).addEventListener(
-      'click',
-      () => {
-        callbacks.onGroomPreen();
-        this.setDrawerOpen(false);
-      },
-    );
-    (this.hudRoot.querySelector('#tab-act-hop') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onHappyHop();
-      this.setDrawerOpen(false);
-    });
-    (this.hudRoot.querySelector('#tab-act-nap') as HTMLButtonElement).addEventListener('click', () => {
-      callbacks.onToggleNap();
-      this.setDrawerOpen(false);
-    });
+      });
+    };
+    wireDrawerAction('#tab-act-clap', () => callbacks.onClapRecall());
+    wireDrawerAction('#tab-act-thermal', () => callbacks.onSpawnThermal());
+    wireDrawerAction('#tab-act-hoops', () => callbacks.onSpawnHoops());
+    wireDrawerAction('#tab-act-groom', () => callbacks.onGroomPreen());
+    wireDrawerAction('#tab-act-fly', () => callbacks.onCommandTakeoff());
+    wireDrawerAction('#tab-act-spar', () => callbacks.onPlaySpar());
+    wireDrawerAction('#tab-act-melon', () => callbacks.onSpawnMelonBowling());
+    wireDrawerAction('#tab-act-frill', () => callbacks.onGroomPreen());
+    wireDrawerAction('#tab-act-brachio-peek', () => callbacks.onBrachioTablePeek());
+    wireDrawerAction('#tab-act-brachio-hug', () => callbacks.onBrachioNeckHug());
+    wireDrawerAction('#tab-act-brachio-stomp', () => callbacks.onBrachioStompDance());
+    wireDrawerAction('#tab-act-brachio-groom', () => callbacks.onGroomPreen());
+    wireDrawerAction('#tab-act-hop', () => callbacks.onHappyHop());
+    wireDrawerAction('#tab-act-nap', () => callbacks.onToggleNap());
+
     this.tableHideBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.06);
       callbacks.onToggleTableHide();
       this.setDrawerOpen(false);
     });
     this.xylophoneBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
       callbacks.onToggleXylophone();
       this.setDrawerOpen(false);
     });
 
     this.scanDoneBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.12);
       callbacks.onFinishRoomScan();
     });
 
     this.scanBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.0);
       const enabled = callbacks.onToggleRoomScan();
       this.setRoomScanActive(enabled);
     });
 
     this.editPhotoRoomBtn.addEventListener('click', () => {
+      this.callbacks.onUiOpen?.();
       this.setDrawerOpen(false);
       callbacks.onEditPhotoRoom?.();
     });
 
     this.togglePhotoBgBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.0);
       this.setDrawerOpen(false);
       callbacks.onTogglePhotoBackdrop?.();
     });
 
     this.snapPlayroomBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
       this.setDrawerOpen(false);
       callbacks.onSnapCameraPlayroom?.();
     });
 
     this.snapPhotoBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
       this.setDrawerOpen(false);
       callbacks.onCapturePhoto?.();
     });
 
+    // Two-tap safety guard on Clear Saved Room (never 1-tap wipe!)
     this.clearRoomBtn.addEventListener('click', () => {
+      if (!this.clearRoomArmed) {
+        this.clearRoomArmed = true;
+        this.clearRoomBtn.innerHTML = '<span>⚠️</span><span>Tap Again</span>';
+        this.clearRoomBtn.classList.add('armed');
+        if (this.clearRoomConfirmTimer !== null) window.clearTimeout(this.clearRoomConfirmTimer);
+        this.clearRoomConfirmTimer = window.setTimeout(() => {
+          this.disarmClearRoom();
+        }, 4200);
+        return;
+      }
+      this.disarmClearRoom();
       callbacks.onClearSavedRoom();
       this.setHasSavedRoom(false);
       this.setDrawerOpen(false);
@@ -641,7 +730,144 @@ export class TabletArHud {
       callbacks.onResetEgg();
     });
 
+    // Dismiss open trays/fans when tapping the 3D stage
+    this.touchStage.addEventListener('pointerdown', () => {
+      if (this.openTray) this.setOpenTray(null);
+      if (this.mobileSpeciesFanOpen) this.setMobileSpeciesFanOpen(false);
+    });
+
     this.setActiveSpecies(initialSpeciesId);
+  }
+
+  private setMobileSpeciesFanOpen(open: boolean): void {
+    this.mobileSpeciesFanOpen = open;
+    this.speciesGroupEl.classList.toggle('mobile-fan-open', open);
+    this.mobileSpeciesToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  private setFunTab(tab: FunDrawerTab): void {
+    if (this.littleExplorerMode && tab === 'room') {
+      tab = 'play';
+    }
+    this.activeFunTab = tab;
+    for (const [id, btn] of this.funTabs.entries()) {
+      const active = id === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    for (const [id, panel] of this.funPanels.entries()) {
+      panel.classList.toggle('hidden', id !== tab);
+    }
+  }
+
+  private setOpenTray(tray: 'treats' | 'play_toy' | 'magic' | null): void {
+    this.openTray = tray;
+    if (!tray) {
+      this.toolTrayEl.classList.add('hidden');
+      this.toolTrayEl.innerHTML = '';
+      return;
+    }
+    const items: KidToolId[] =
+      tray === 'treats'
+        ? getTreatToolsForSpecies(this.activeSpeciesId)
+        : tray === 'play_toy'
+          ? getPlayToysForSpecies(this.activeSpeciesId)
+          : getMagicTools(this.winterSeasonActive);
+    if (items.length <= 1) {
+      this.toolTrayEl.classList.add('hidden');
+      this.openTray = null;
+      return;
+    }
+    this.toolTrayEl.innerHTML = '';
+    for (const tid of items) {
+      const meta = KID_TOOL_META[tid];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `tool-tray-btn${tid === this.activeTool ? ' active' : ''}`;
+      btn.innerHTML = `<span class="tool-tray-emoji">${meta.emoji}</span><span class="tool-tray-label">${meta.shortLabel}</span>`;
+      btn.addEventListener('beforexrselect', (ev) => ev.preventDefault());
+      btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.1);
+        this.setOpenTray(null);
+        this.setActiveTool(tid);
+        this.callbacks.onSelectTool(tid);
+      });
+      this.toolTrayEl.appendChild(btn);
+    }
+    this.toolTrayEl.classList.remove('hidden');
+  }
+
+  private handleSlotClick(slot: ToyDockSlotId): void {
+    this.setDrawerOpen(false);
+    this.setMobileSpeciesFanOpen(false);
+    if (slot === 'hand') {
+      this.callbacks.onUiPop?.(0.98);
+      this.setOpenTray(null);
+      this.setActiveTool('hand');
+      this.callbacks.onSelectTool('hand');
+      return;
+    }
+    const items: KidToolId[] =
+      slot === 'treats'
+        ? getTreatToolsForSpecies(this.activeSpeciesId)
+        : slot === 'play_toy'
+          ? getPlayToysForSpecies(this.activeSpeciesId)
+          : getMagicTools(this.winterSeasonActive);
+    const activeSlot = getDockSlotForTool(this.activeTool);
+    if (items.length === 1 || this.littleExplorerMode) {
+      // In Little Explorer (3–6) mode or single-toy slots: 1 tap selects the favorite directly;
+      // tapping again while already active opens the mini-tray for variety!
+      if (items.length > 1 && activeSlot === slot && this.openTray !== slot) {
+        this.callbacks.onUiOpen?.();
+        this.setOpenTray(slot);
+        return;
+      }
+      this.callbacks.onUiPop?.(1.08);
+      this.setOpenTray(null);
+      this.setActiveTool(items[0]);
+      this.callbacks.onSelectTool(items[0]);
+      return;
+    }
+    if (this.openTray === slot) {
+      this.setOpenTray(null);
+      return;
+    }
+    if (activeSlot !== slot) {
+      this.setActiveTool(items[0]);
+      this.callbacks.onSelectTool(items[0]);
+    }
+    this.callbacks.onUiOpen?.();
+    this.setOpenTray(slot);
+  }
+
+  private refreshDockVisuals(): void {
+    const activeSlot = getDockSlotForTool(this.activeTool);
+    const treats = getTreatToolsForSpecies(this.activeSpeciesId);
+    const playToys = getPlayToysForSpecies(this.activeSpeciesId);
+    const magics = getMagicTools(this.winterSeasonActive);
+
+    const shownTreat = treats.includes(this.activeTool) ? this.activeTool : treats[0];
+    const shownToy = playToys.includes(this.activeTool) ? this.activeTool : playToys[0];
+    const shownMagic = magics.includes(this.activeTool) ? this.activeTool : magics[0];
+
+    const syncSlotFace = (slot: 'treats' | 'play_toy' | 'magic', toolId: KidToolId, count: number): void => {
+      const btn = this.slotButtons.get(slot);
+      if (!btn) return;
+      const meta = KID_TOOL_META[toolId];
+      const em = btn.querySelector(`[data-tab-slot-emoji="${slot}"]`);
+      const lb = btn.querySelector(`[data-tab-slot-label="${slot}"]`);
+      if (em) em.textContent = meta.emoji;
+      if (lb) lb.textContent = meta.shortLabel;
+      btn.classList.toggle('has-subtray', count > 1);
+    };
+    syncSlotFace('treats', shownTreat, treats.length);
+    syncSlotFace('play_toy', shownToy, playToys.length);
+    syncSlotFace('magic', shownMagic, magics.length);
+
+    for (const [slotId, btn] of this.slotButtons.entries()) {
+      btn.classList.toggle('active', slotId === activeSlot);
+    }
   }
 
   private disarmReset(): void {
@@ -654,12 +880,39 @@ export class TabletArHud {
     }
   }
 
+  private disarmClearRoom(): void {
+    this.clearRoomArmed = false;
+    this.clearRoomBtn.innerHTML = '<span>🗑️</span><span>Clear Saved Room</span>';
+    this.clearRoomBtn.classList.remove('armed');
+    if (this.clearRoomConfirmTimer !== null) {
+      window.clearTimeout(this.clearRoomConfirmTimer);
+      this.clearRoomConfirmTimer = null;
+    }
+  }
+
+  public setLittleExplorerMode(enabled: boolean): void {
+    this.littleExplorerMode = enabled;
+    this.overlayRoot.classList.toggle('is-little-explorer', enabled);
+    this.roomTabBtn.classList.toggle('hidden', enabled);
+    if (enabled && this.activeFunTab === 'room') {
+      this.setFunTab('play');
+    }
+    if (enabled && this.dockCollapsed) {
+      this.dockCollapsed = false;
+      this.dockWrap.classList.remove('collapsed');
+      this.dockToggleBtn.classList.remove('active');
+    }
+  }
+
   public show(visible: boolean): void {
     this.overlayRoot.classList.toggle('hidden', !visible);
     if (!visible) {
       this.setDrawerOpen(false);
+      this.setOpenTray(null);
+      this.setMobileSpeciesFanOpen(false);
       this.setRoomScanPhase(false);
       this.disarmReset();
+      this.disarmClearRoom();
     }
   }
 
@@ -667,7 +920,12 @@ export class TabletArHud {
     this.drawerOpen = open;
     this.funDrawer.classList.toggle('hidden', !open);
     this.funToggleBtn.classList.toggle('active', open);
-    if (!open) this.disarmReset();
+    if (open) {
+      this.callbacks.onUiOpen?.();
+    } else {
+      this.disarmReset();
+      this.disarmClearRoom();
+    }
   }
 
   public setRoomScanPhase(active: boolean, statusText?: string): void {
@@ -677,6 +935,7 @@ export class TabletArHud {
       this.bottomArea.classList.toggle('hidden', active);
       if (active) {
         this.setDrawerOpen(false);
+        this.setOpenTray(null);
         this.lastPlacementActive = false;
         this.placeBanner.classList.add('hidden');
       }
@@ -708,16 +967,16 @@ export class TabletArHud {
       this.bottomArea.classList.toggle('hidden', active && variant === 'lock_floor_for_scan');
     }
 
-    let nextPrompt = '🎯 Aim at a flat floor spot, then tap the floor or here:';
+    let nextPrompt = '🎯 Aim at the floor & tap to place!';
     let nextLabel = reticleLocked ? '📍 Place Nest Here!' : '📍 Place In Front';
     if (variant === 'lock_floor_for_scan') {
-      nextPrompt = '🎯 Step 1/2: Aim at the floor & tap to lock exact floor height!';
-      nextLabel = reticleLocked ? '📍 Lock Floor & Start Scan!' : '📍 Start Scan Here';
+      nextPrompt = '🎯 Step 1/2: Aim at the floor & tap!';
+      nextLabel = reticleLocked ? '📍 Lock Floor & Scan!' : '📍 Start Scan Here';
     } else if (variant === 'align_saved_room') {
-      nextPrompt = '💾 Line up the glowing room outline with your furniture, then tap:';
-      nextLabel = reticleLocked ? '📍 Align & Place Nest!' : '📍 Place & Load Room';
+      nextPrompt = '💾 Line up the room outline & tap!';
+      nextLabel = reticleLocked ? '📍 Align & Place!' : '📍 Place & Load Room';
     } else if (variant === 'place_photo_nest') {
-      nextPrompt = '📍 Tap any spot on your room floor to move the Cozy Nest!';
+      nextPrompt = '📍 Tap the floor to move the Nest!';
       nextLabel = '✅ Keep Here';
     }
     if (this.placePromptSpan.textContent !== nextPrompt) {
@@ -730,6 +989,7 @@ export class TabletArHud {
 
   public setActiveSpecies(speciesId: SpeciesId): void {
     this.activeSpeciesId = speciesId;
+    this.overlayRoot.dataset.species = speciesId;
     const cfg = getSpeciesConfig(speciesId);
     const isFlyer = cfg.locomotionMode === 'flying';
     const isTrike = speciesId === 'trike_baby';
@@ -739,24 +999,18 @@ export class TabletArHud {
       btn.classList.toggle('active', sid === speciesId);
     }
 
+    this.mobileSpeciesImg.src = cfg.portraitPath;
+    this.mobileSpeciesImg.alt = cfg.shortName;
+    this.mobileSpeciesLabel.textContent = shortSpeciesLabel(speciesId);
+    const mobileRing = this.hudRoot.querySelector('#tab-mobile-species-ring');
+    if (mobileRing) {
+      mobileRing.className = `portrait-orb-img-wrap species-ring-${speciesId}`;
+    }
+
     this.aerialRow.classList.toggle('hidden', !isFlyer);
     this.trikeRow.classList.toggle('hidden', !isTrike);
     this.brachioRow.classList.toggle('hidden', !isBrachio);
     this.tableHideBtn.classList.toggle('hidden', isFlyer || isBrachio);
-    const fishBtn = this.toolButtons.get('fish');
-    if (fishBtn) fishBtn.classList.toggle('hidden', !isFlyer);
-    const amberBtn = this.toolButtons.get('amber');
-    if (amberBtn) amberBtn.classList.toggle('hidden', !isFlyer);
-    const fernBtn = this.toolButtons.get('fern');
-    if (fernBtn) fernBtn.classList.toggle('hidden', !isTrike);
-    const melonBtn = this.toolButtons.get('melon');
-    if (melonBtn) melonBtn.classList.toggle('hidden', !isTrike);
-    const leavesBtn = this.toolButtons.get('leaf_branch');
-    if (leavesBtn) leavesBtn.classList.toggle('hidden', !isBrachio);
-    const ringBtn = this.toolButtons.get('flower_ring');
-    if (ringBtn) ringBtn.classList.toggle('hidden', !isBrachio);
-    const snowBtn = this.toolButtons.get('snowball');
-    if (snowBtn) snowBtn.classList.toggle('hidden', !this.winterSeasonActive);
 
     if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
       this.setActiveTool('hand');
@@ -770,16 +1024,18 @@ export class TabletArHud {
     if (!this.winterSeasonActive && this.activeTool === 'snowball') {
       this.setActiveTool('hand');
     }
+
+    this.setOpenTray(null);
+    this.refreshDockVisuals();
   }
 
   public setWinterMode(active: boolean): void {
     this.winterSeasonActive = active;
     this.lastUnlocksKey = '';
-    const snowBtn = this.toolButtons.get('snowball');
-    if (snowBtn) snowBtn.classList.toggle('hidden', !active);
     if (!active && this.activeTool === 'snowball') {
       this.setActiveTool('hand');
     }
+    this.refreshDockVisuals();
     for (const meta of WEARABLE_CATALOG) {
       const btn = this.wearableButtons.get(meta.id);
       if (!btn) continue;
@@ -789,9 +1045,7 @@ export class TabletArHud {
 
   public setActiveTool(tool: DesktopTool): void {
     this.activeTool = tool;
-    for (const [id, btn] of this.toolButtons.entries()) {
-      btn.classList.toggle('active', id === tool);
-    }
+    this.refreshDockVisuals();
   }
 
   public getActiveTool(): DesktopTool {
@@ -894,8 +1148,7 @@ export class TabletArHud {
     const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${stampsCount}:${hasPendingMs}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.equippedFace ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
     if (this.lastUnlocksKey === key) return;
     this.lastUnlocksKey = key;
-    // Avoid showing a live "★2/5" unfinished-quota fraction on the child play badge;
-    // show a warm non-numerical sparkle glow while keeping the 5 illustrated medallions in the Stamp Card & Nest.
+
     this.bondBadgeLabel.textContent = !profile.hatched
       ? '🥚 Egg'
       : hasPendingMs
@@ -909,47 +1162,47 @@ export class TabletArHud {
     this.bondBadge.classList.toggle('is-max', profile.hatched && progress.isMaxLevel);
     this.bondBadge.classList.toggle('milestone-ready', profile.hatched && hasPendingMs);
 
+    // Zero lock-wall frustration: show only unlocked items + 1 animated "Next Surprise!" gift tile!
     const xyloUnlocked = profile.hatched && isXylophoneUnlocked(profile.bondLevel);
-    const xyloNearUnlock = profile.bondLevel >= 7;
-    this.xylophoneBtn.disabled = !xyloUnlocked;
-    this.xylophoneBtn.innerHTML = xyloUnlocked
-      ? '<span class="tab-chip-emoji">🎹</span><span>Xylophone</span>'
-      : xyloNearUnlock
-        ? '<span class="tab-chip-emoji">🎁</span><span>Soon · Lv 8</span>'
-        : '<span class="tab-chip-emoji">✨</span><span>Surprise</span>';
+    this.xylophoneBtn.classList.toggle('hidden', !xyloUnlocked);
 
     for (const meta of TRICK_CATALOG) {
       const btn = this.trickButtons.get(meta.id);
       if (!btn) continue;
       const unlocked = profile.hatched && profile.unlockedTricks.includes(meta.id);
-      const nearUnlock = meta.unlockLevel <= profile.bondLevel + 1;
-      btn.disabled = !unlocked;
-      btn.innerHTML = unlocked
-        ? `<span class="tab-chip-emoji">${TRICK_EMOJI[meta.id]}</span><span>${meta.label}</span>`
-        : nearUnlock
-          ? `<span class="tab-chip-emoji">🎁</span><span>Lv ${meta.unlockLevel}</span>`
-          : `<span class="tab-chip-emoji">✨</span><span>Surprise</span>`;
+      btn.classList.toggle('hidden', !unlocked);
     }
 
+    const nextTrick = getNextMysteryTrick(profile);
+    this.mysteryTrickBtn.classList.toggle('hidden', !nextTrick);
+    if (nextTrick) {
+      this.mysteryTrickBtn.innerHTML =
+        nextTrick.remainingLockedCount > 1
+          ? `<span class="tab-chip-emoji">🎁</span><span>Next Surprise</span>`
+          : `<span class="tab-chip-emoji">🎁</span><span>Final Surprise</span>`;
+    }
+
+    let unlockedWearableCount = 0;
     for (const meta of WEARABLE_CATALOG) {
       const btn = this.wearableButtons.get(meta.id);
       if (!btn) continue;
       const available = isWearableSeasonallyAvailable(meta.id, this.winterSeasonActive);
-      btn.classList.toggle('hidden', !available);
-      if (!available) continue;
-      const unlocked = profile.hatched && profile.unlockedWearables.includes(meta.id);
-      const nearUnlock = meta.unlockLevel <= profile.bondLevel + 1;
+      const unlocked = available && profile.hatched && profile.unlockedWearables.includes(meta.id);
+      btn.classList.toggle('hidden', !unlocked);
+      if (!unlocked) continue;
+      unlockedWearableCount += 1;
       const equipped =
         profile.equippedHat === meta.id ||
         profile.equippedNeck === meta.id ||
         profile.equippedFace === meta.id;
-      btn.disabled = !unlocked;
       btn.classList.toggle('equipped', equipped);
-      btn.innerHTML = unlocked
-        ? `<span class="tab-chip-emoji">${WEARABLE_EMOJI[meta.id]}</span><span>${meta.label}</span>`
-        : nearUnlock
-          ? `<span class="tab-chip-emoji">🎁</span><span>Lv ${meta.unlockLevel}</span>`
-          : `<span class="tab-chip-emoji">✨</span><span>Surprise</span>`;
     }
+
+    const nextWearable = getNextMysteryWearable(profile, this.winterSeasonActive);
+    this.mysteryWearableBtn.classList.toggle('hidden', !nextWearable);
+    if (nextWearable) {
+      this.mysteryWearableBtn.innerHTML = `<span class="tab-chip-emoji">🎁</span><span>Next Outfit</span>`;
+    }
+    this.dressupEmptyNote.classList.toggle('hidden', unlockedWearableCount > 0 || !profile.hatched);
   }
 }

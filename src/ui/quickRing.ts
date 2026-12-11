@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ToyManager } from '../render/toys.ts';
 import type { DinoActor } from '../render/dinoActor.ts';
 import { BubbleRenderer } from '../render/bubbleRenderer.ts';
+import { SPECIES_UI_THEME } from '../core/kidMenu.ts';
 import type { SpeciesId } from '../core/species.ts';
 
 export type QuickRingAction =
@@ -85,6 +86,7 @@ export class QuickRing3D {
   private readonly bondHubBeadCount = 12;
   private bondHubMesh!: THREE.InstancedMesh;
   private lastBondHubKey = '';
+  private ringMat: THREE.MeshBasicMaterial | null = null;
   private speciesOrbitMat: THREE.MeshBasicMaterial | null = null;
 
   constructor(scene: THREE.Scene, toys: ToyManager, dinoActor?: DinoActor) {
@@ -117,16 +119,40 @@ export class QuickRing3D {
     this.leafBranchIcon.scale.setScalar(0.54);
     this.flowerRingIcon = toys.cloneIcon('flower_ring');
     this.flowerRingIcon.scale.setScalar(0.32);
-    this.stompDanceIcon = new THREE.Mesh(
-      new THREE.TorusGeometry(0.017, 0.0045, 8, 24),
+    const stompGroup = new THREE.Group();
+    const stompOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(0.019, 0.0036, 8, 24),
       new THREE.MeshStandardMaterial({
         color: 0x7db3ff,
-        emissive: 0xa78bfa,
-        emissiveIntensity: 0.42,
+        emissive: 0x67e8f9,
+        emissiveIntensity: 0.48,
         roughness: 0.25,
       }),
     );
-    this.stompDanceIcon.rotation.x = Math.PI * 0.5;
+    stompOuter.rotation.x = Math.PI * 0.5;
+    const stompInner = new THREE.Mesh(
+      new THREE.TorusGeometry(0.011, 0.0028, 8, 20),
+      new THREE.MeshStandardMaterial({
+        color: 0xfde68a,
+        emissive: 0xa78bfa,
+        emissiveIntensity: 0.5,
+        roughness: 0.25,
+      }),
+    );
+    stompInner.rotation.x = Math.PI * 0.5;
+    stompInner.position.y = 0.005;
+    const stompGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.0065, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff3b0,
+        emissive: 0xf472b6,
+        emissiveIntensity: 0.45,
+        roughness: 0.2,
+      }),
+    );
+    stompGem.position.y = 0.011;
+    stompGroup.add(stompOuter, stompInner, stompGem);
+    this.stompDanceIcon = stompGroup;
     this.pepperIcon = toys.cloneIcon('pepper');
     this.pepperIcon.scale.setScalar(0.64);
     this.hoopIcon = new THREE.Mesh(
@@ -152,10 +178,11 @@ export class QuickRing3D {
     const ringGeo = new THREE.TorusGeometry(RING_RADIUS, 0.0035, 10, 44);
     ringGeo.rotateX(Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x62d9cb,
+      color: SPECIES_UI_THEME.rex_baby.ringHex3D,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.68,
     });
+    this.ringMat = ringMat;
     this.root.add(new THREE.Mesh(ringGeo, ringMat));
 
     // Diegetic inner Bond progress ring (12 glowing beads in 1 InstancedMesh draw call!)
@@ -222,43 +249,67 @@ export class QuickRing3D {
       } else if (kind === 'ball') {
         icon = this.ballIcon;
       } else if (kind === 'trick') {
+        // Charming 5-point golden 3D star (far more recognizable for kids than a generic octahedron!)
+        const starShape = new THREE.Shape();
+        for (let p = 0; p < 10; p++) {
+          const r = p % 2 === 0 ? 0.023 : 0.0105;
+          const a = (p / 10) * Math.PI * 2 - Math.PI * 0.5;
+          const sx = Math.cos(a) * r;
+          const sy = Math.sin(a) * r;
+          if (p === 0) starShape.moveTo(sx, sy);
+          else starShape.lineTo(sx, sy);
+        }
+        starShape.closePath();
+        const starGeo = new THREE.ExtrudeGeometry(starShape, {
+          depth: 0.007,
+          bevelEnabled: true,
+          bevelThickness: 0.0022,
+          bevelSize: 0.0018,
+          bevelSegments: 2,
+        });
+        starGeo.center();
         icon = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.022, 0),
+          starGeo,
           new THREE.MeshStandardMaterial({
-            color: 0xffd84d,
+            color: 0xffe054,
             emissive: 0xd99b1e,
             emissiveIntensity: 0.45,
-            roughness: 0.25,
+            roughness: 0.22,
           }),
         );
       } else if (kind === 'species') {
         const switcher = new THREE.Group();
-        const eggGeo = new THREE.SphereGeometry(0.011, 12, 10);
+        const eggGeo = new THREE.SphereGeometry(0.0096, 12, 10);
         eggGeo.scale(0.85, 1.2, 0.85);
         const rexEgg = new THREE.Mesh(
           eggGeo,
           new THREE.MeshStandardMaterial({ color: 0x45b7aa, roughness: 0.35 }),
         );
-        rexEgg.position.set(-0.01, -0.002, 0.003);
+        rexEgg.position.set(-0.01, -0.002, 0.007);
         const pteroEgg = new THREE.Mesh(
           eggGeo,
           new THREE.MeshStandardMaterial({ color: 0xc98b44, roughness: 0.38 }),
         );
-        pteroEgg.position.set(0.01, -0.002, 0.003);
+        pteroEgg.position.set(0.01, -0.002, 0.007);
         const trikeEgg = new THREE.Mesh(
           eggGeo,
           new THREE.MeshStandardMaterial({ color: 0xd96e46, roughness: 0.36 }),
         );
-        trikeEgg.position.set(0, 0.009, -0.005);
+        trikeEgg.position.set(-0.009, 0.007, -0.008);
+        const brachioEgg = new THREE.Mesh(
+          eggGeo,
+          new THREE.MeshStandardMaterial({ color: 0x68a3f5, roughness: 0.35 }),
+        );
+        brachioEgg.position.set(0.009, 0.007, -0.008);
         const swapOrbitMat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           transparent: true,
           opacity: 0.72,
         });
         this.speciesOrbitMat = swapOrbitMat;
-        const swapOrbit = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0018, 6, 24), swapOrbitMat);
+        const swapOrbit = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0018, 6, 24), swapOrbitMat);
         swapOrbit.rotation.x = Math.PI * 0.35;
-        switcher.add(rexEgg, pteroEgg, trikeEgg, swapOrbit);
+        switcher.add(rexEgg, pteroEgg, trikeEgg, brachioEgg, swapOrbit);
         icon = switcher;
       } else if (kind === 'wearable') {
         const crown = dinoActor?.cloneWearableIcon('golden_crown');
@@ -430,6 +481,9 @@ export class QuickRing3D {
     const isPtero = speciesId === 'ptero_mini';
     const isTrike = speciesId === 'trike_baby';
     const isBrachio = speciesId === 'brachio_baby';
+    if (this.ringMat) {
+      this.ringMat.color.setHex(SPECIES_UI_THEME[speciesId].ringHex3D);
+    }
     const swapSlot = (idx: number, kind: QuickRingAction, icon: THREE.Object3D, haloHex: number): void => {
       const slot = this.slots[idx];
       if (!slot || slot.kind === kind) return;
