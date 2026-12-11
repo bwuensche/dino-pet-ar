@@ -6,11 +6,19 @@ import {
   type EstimatedRoomLighting,
 } from '../core/lightEstimation.ts';
 
-export type ShadowQualityTier = 'high' | 'quest_stereo';
+export type ShadowQualityTier = 'high' | 'quest_stereo' | 'living_room';
+
+export interface FixedShadowFrustum {
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly centerZ: number;
+  readonly halfExtent: number;
+}
 
 const SHADOW_MAP_SIZE_BY_TIER: Record<ShadowQualityTier, number> = {
   high: 1024,
   quest_stereo: 512,
+  living_room: 2048,
 };
 
 const LIGHT_DISTANCE_M = 5.2;
@@ -20,8 +28,9 @@ const LIGHT_DISTANCE_M = 5.2;
  *
  * Drives Three.js r187 soft `PCFShadowMap` directional shadows aligned to the detected
  * room photo, live Camera AR stream, WebXR `light-estimation` probe, or Desktop Mock Room window:
- * - Adaptive resolution (`1024×1024` Desktop/Tablet/iOS/Photo Playroom vs `512×512` Quest 3 Stereo)
- * - Tight dino-focused orthographic frustum with light-space texel snapping (zero edge shimmer!)
+ * - Adaptive resolution (`2048×2048` 3D Living Room, `1024×1024` Photo Playroom, `512×512` Quest 3 / Live AR)
+ * - Fixed full-room orthographic frustum in 3D Living Room mode so moving dinos NEVER flicker or clip wall shadows
+ * - Tight dino-focused orthographic frustum with light-space texel snapping in AR / Photo Playroom modes
  * - Automatic complementary rim/bounce fill positioning opposite the key light azimuth
  * - Smooth exponential interpolation across lighting transitions (zero visual popping!)
  */
@@ -33,6 +42,7 @@ export class SceneLightingRig {
   private readonly renderer: THREE.WebGLRenderer;
   private qualityTier: ShadowQualityTier = 'high';
   private shadowMapSize = SHADOW_MAP_SIZE_BY_TIER.high;
+  private fixedFrustum: FixedShadowFrustum | null = null;
 
   private current: EstimatedRoomLighting = { ...DEFAULT_MOCK_ROOM_LIGHTING };
   private target: EstimatedRoomLighting = { ...DEFAULT_MOCK_ROOM_LIGHTING };
@@ -89,13 +99,20 @@ export class SceneLightingRig {
   }
 
   /**
-   * Switches shadow map resolution cleanly between Desktop/Tablet/iOS (`1024²`) and
-   * Meta Quest 3 Stereo WebXR (`512²`) to stay locked at 72–90 FPS across every device!
+   * Switches shadow map resolution cleanly between 3D Living Room (`2048²`), Photo Playroom (`1024²`),
+   * and Meta Quest 3 / Live Mobile AR (`512²`) to stay locked at 72–90 FPS across every device!
    */
   public setQualityTier(tier: ShadowQualityTier): void {
     if (this.qualityTier === tier) return;
     this.qualityTier = tier;
-    this.shadowMapSize = SHADOW_MAP_SIZE_BY_TIER[tier];
+    const maxTex = this.renderer.capabilities?.maxTextureSize;
+    const desired = SHADOW_MAP_SIZE_BY_TIER[tier];
+    const resolved =
+      typeof maxTex === 'number' && Number.isFinite(maxTex) && maxTex >= 512
+        ? Math.min(desired, maxTex)
+        : desired;
+    if (this.shadowMapSize === resolved) return;
+    this.shadowMapSize = resolved;
     this.keyLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
     if (this.keyLight.shadow.map) {
       this.keyLight.shadow.map.dispose();
@@ -105,6 +122,35 @@ export class SceneLightingRig {
 
   public getQualityTier(): ShadowQualityTier {
     return this.qualityTier;
+  }
+
+  /**
+   * Locks the directional shadow frustum to a static world-space volume (used in 3D Living Room mode so
+   * static walls, window frames, shelves, and furniture never flicker or clip shadow-frustum borders
+   * as dinos walk around). Pass `null` in AR / Photo Playroom modes to resume tight dino tracking.
+   */
+  public setFixedShadowFrustum(frustum: FixedShadowFrustum | null): void {
+    if (this.fixedFrustum === frustum) return;
+    if (
+      this.fixedFrustum !== null &&
+      frustum !== null &&
+      this.fixedFrustum.centerX === frustum.centerX &&
+      this.fixedFrustum.centerY === frustum.centerY &&
+      this.fixedFrustum.centerZ === frustum.centerZ &&
+      this.fixedFrustum.halfExtent === frustum.halfExtent
+    ) {
+      return;
+    }
+    this.fixedFrustum = frustum;
+    if (frustum !== null) {
+      this.smoothedHalfExtent = frustum.halfExtent;
+    } else {
+      this.smoothedHalfExtent = Math.min(2.75, Math.max(1.45, this.smoothedHalfExtent));
+    }
+  }
+
+  public getFixedShadowFrustum(): FixedShadowFrustum | null {
+    return this.fixedFrustum;
   }
 
   public getCurrentLighting(): Readonly<EstimatedRoomLighting> {
@@ -142,11 +188,18 @@ export class SceneLightingRig {
     const safeDt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0.016;
     const blend = 1 - Math.exp(-safeDt * 4.5);
 
-    const nextDir = clampLightDirection(
-      this.current.dirX + (this.target.dirX - this.current.dirX) * blend,
-      this.current.dirY + (this.target.dirY - this.current.dirY) * blend,
-      this.current.dirZ + (this.target.dirZ - this.current.dirZ) * blend,
-    );
+    const dx = this.target.dirX - this.current.dirX;
+    const dy = this.target.dirY - this.current.dirY;
+    const dz = this.target.dirZ - this.current.dirZ;
+    const dirDeltaSq = dx * dx + dy * dy + dz * dz;
+    const nextDir =
+      dirDeltaSq < 1e-10
+        ? clampLightDirection(this.target.dirX, this.target.dirY, this.target.dirZ)
+        : clampLightDirection(
+            this.current.dirX + dx * blend,
+            this.current.dirY + dy * blend,
+            this.current.dirZ + dz * blend,
+          );
     this.current.source = this.target.source;
     this.current.dirX = nextDir.x;
     this.current.dirY = nextDir.y;
@@ -163,10 +216,16 @@ export class SceneLightingRig {
     this.current.shadowTintHex = lerpHexColor(this.current.shadowTintHex, this.target.shadowTintHex, blend);
     this.current.directness += (this.target.directness - this.current.directness) * blend;
 
+    this.applyImmediateColors();
+
+    if (this.fixedFrustum !== null) {
+      this.applyFixedRoomLightsToThree(this.fixedFrustum);
+      return;
+    }
+
     const desiredExtent = Math.max(1.45, Math.min(2.75, focusRadiusM + 1.05));
     this.smoothedHalfExtent += (desiredExtent - this.smoothedHalfExtent) * (1 - Math.exp(-safeDt * 3.0));
 
-    this.applyImmediateColors();
     this.applyLightsToThree(
       Number.isFinite(focusCenterX) ? focusCenterX : 0,
       Number.isFinite(focusFloorY) ? focusFloorY : 0,
@@ -189,6 +248,33 @@ export class SceneLightingRig {
     this.rimLight.intensity = 0.28 + (1 - this.current.directness) * 0.18;
 
     this.renderer.toneMappingExposure = this.current.exposure;
+  }
+
+  private applyFixedRoomLightsToThree(frustum: FixedShadowFrustum): void {
+    if (Math.abs(frustum.halfExtent - this.currentFrustumExtent) > 1e-4) {
+      this.currentFrustumExtent = frustum.halfExtent;
+      const cam = this.keyLight.shadow.camera;
+      cam.left = -frustum.halfExtent;
+      cam.right = frustum.halfExtent;
+      cam.top = frustum.halfExtent;
+      cam.bottom = -frustum.halfExtent;
+      cam.updateProjectionMatrix();
+    }
+
+    this.scratchDir.set(this.current.dirX, this.current.dirY, this.current.dirZ).normalize();
+    this.scratchTarget.set(frustum.centerX, frustum.centerY, frustum.centerZ);
+
+    this.keyLight.target.position.copy(this.scratchTarget);
+    this.keyLight.target.updateMatrixWorld();
+
+    this.keyLight.position.copy(this.scratchTarget).addScaledVector(this.scratchDir, LIGHT_DISTANCE_M);
+
+    // Keep bounce rim light static with the room so wall shading never shifts as dinos walk
+    this.rimLight.position.set(
+      frustum.centerX - this.scratchDir.x * 2.6,
+      1.9,
+      frustum.centerZ - this.scratchDir.z * 2.6,
+    );
   }
 
   private applyLightsToThree(cx: number, floorY: number, cz: number, halfExtent: number): void {
@@ -223,12 +309,13 @@ export class SceneLightingRig {
 
     const uSnapped = Math.round(uProj / texelWorldSize) * texelWorldSize;
     const vSnapped = Math.round(vProj / texelWorldSize) * texelWorldSize;
+    const wSnapped = Math.round(wProj / texelWorldSize) * texelWorldSize;
 
     this.scratchTarget
       .copy(this.scratchLightRight)
       .multiplyScalar(uSnapped)
       .addScaledVector(this.scratchLightUp, vSnapped)
-      .addScaledVector(this.scratchDir, wProj);
+      .addScaledVector(this.scratchDir, wSnapped);
 
     this.keyLight.target.position.copy(this.scratchTarget);
     this.keyLight.target.updateMatrixWorld();

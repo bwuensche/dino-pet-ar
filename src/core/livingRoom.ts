@@ -9,6 +9,24 @@ export type RoomTimeOfDay = 'morning' | 'golden' | 'cozy_night';
 
 export const ROOM_TIME_OF_DAY_ORDER: readonly RoomTimeOfDay[] = ['morning', 'golden', 'cozy_night'] as const;
 
+/**
+ * Fixed world-space bounds & orthographic shadow frustum for the 3D Living Room diorama (`living_room.glb`).
+ * Covers all 8 corners of `[-2.38, +2.38] × [0.00, 2.45] × [-2.38, +2.38]` across every Time-of-Day sun
+ * angle so moving dinos never shift/resize the shadow map or clip frustum edges across the static walls.
+ */
+export const LIVING_ROOM_SHADOW_BOUNDS = {
+  minX: -2.38,
+  maxX: 2.38,
+  minY: 0.0,
+  maxY: 2.45,
+  minZ: -2.38,
+  maxZ: 2.38,
+  centerX: 0.0,
+  centerY: 1.2,
+  centerZ: 0.0,
+  halfExtent: 3.35,
+} as const;
+
 export interface RoomTimeOfDayMeta {
   id: RoomTimeOfDay;
   emoji: string;

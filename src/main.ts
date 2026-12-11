@@ -121,6 +121,7 @@ import {
 import type { NestHotspotKind } from './core/nestInteractions.ts';
 import {
   getLivingRoomAtmosphere,
+  LIVING_ROOM_SHADOW_BOUNDS,
   LivingRoomController,
   resolveInitialTimeOfDay,
   ROOM_TIME_OF_DAY_META,
@@ -8171,6 +8172,8 @@ async function bootstrap(): Promise<void> {
         roomWorld.mockRoomGroup.visible && !isArActive && !isCameraArActive && !isPhotoPlayroomActive;
       livingRoomActor.root.visible = show3dShowcase;
       if (show3dShowcase) {
+        lightingRig.setQualityTier('living_room');
+        lightingRig.setFixedShadowFrustum(LIVING_ROOM_SHADOW_BOUNDS);
         void livingRoomActor.ensureLoaded();
         livingRoomController.step(dt, winterSeasonActive);
         const roomFrame = livingRoomActor.update(
@@ -8183,6 +8186,10 @@ async function bootstrap(): Promise<void> {
         if (scene.environment !== warmRoomEnvTex) scene.environment = warmRoomEnvTex;
         scene.environmentIntensity = roomFrame.envIntensity;
       } else {
+        lightingRig.setFixedShadowFrustum(null);
+        if (isPhotoPlayroomActive || desktopPhotoBackdropActive) {
+          lightingRig.setQualityTier('high');
+        }
         if (scene.environment !== arEnvTex) scene.environment = arEnvTex;
         scene.environmentIntensity = 0.44;
       }
@@ -8822,6 +8829,8 @@ async function bootstrap(): Promise<void> {
       !desktopPhotoBackdropActive;
     livingRoomActor.root.visible = show3dLivingRoom;
     if (show3dLivingRoom) {
+      lightingRig.setQualityTier('living_room');
+      lightingRig.setFixedShadowFrustum(LIVING_ROOM_SHADOW_BOUNDS);
       void livingRoomActor.ensureLoaded();
       livingRoomController.step(dt, winterSeasonActive);
       const roomFrame = livingRoomActor.update(
@@ -8834,6 +8843,10 @@ async function bootstrap(): Promise<void> {
       if (scene.environment !== warmRoomEnvTex) scene.environment = warmRoomEnvTex;
       scene.environmentIntensity = roomFrame.envIntensity;
     } else {
+      lightingRig.setFixedShadowFrustum(null);
+      if (isPhotoPlayroomActive || desktopPhotoBackdropActive) {
+        lightingRig.setQualityTier('high');
+      }
       if (scene.environment !== arEnvTex) scene.environment = arEnvTex;
       scene.environmentIntensity = 0.44;
     }
