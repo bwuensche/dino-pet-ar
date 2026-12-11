@@ -819,6 +819,18 @@ export class DinoActor {
     const hatAnchor = mountSocketAnchor(this.sockets.hat);
     const neckAnchor = mountSocketAnchor(this.sockets.neck);
 
+    // Calibrate per-species hat crown seating so hats rest snugly on the skull dome without floating!
+    // (In upright anchor local space: +Y = up, +Z = forward toward snout; trike_baby's socket_hat bone
+    // sits ~24 mm above the skull crown at y=-0.172, so seat hats snugly -28 mm down & +12 mm forward.)
+    let hatSlotGroup: THREE.Group | null = hatAnchor;
+    if (hatAnchor && this.currentSpeciesId === 'trike_baby') {
+      const trikeHatOffset = new THREE.Group();
+      trikeHatOffset.name = 'trike_hat_seat_offset';
+      trikeHatOffset.position.set(0, -0.0325, 0.014);
+      hatAnchor.add(trikeHatOffset);
+      hatSlotGroup = trikeHatOffset;
+    }
+
     // 3rd wearable slot (`face`: Star Shades & Aviator Goggles) mounted on upright headBone anchor
     // with exact species-calibrated eye-bridge offsets so eyewear never clips beaks, eyes, or wings!
     let faceSlotGroup: THREE.Group | null = null;
@@ -875,7 +887,7 @@ export class DinoActor {
         this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'scarf_tail'));
         this.wearableFlexPhases.set(meta.id, 0);
       }
-      const parent = meta.slot === 'hat' ? hatAnchor : meta.slot === 'face' ? faceSlotGroup : neckAnchor;
+      const parent = meta.slot === 'hat' ? hatSlotGroup : meta.slot === 'face' ? faceSlotGroup : neckAnchor;
       if (parent) {
         parent.add(mounted);
         this.wearableMeshes.set(meta.id, mounted);
