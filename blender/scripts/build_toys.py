@@ -19,12 +19,16 @@ Named runtime nodes inside toys.glb (each centered cleanly at origin, meter scal
 
 import math
 import os
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Euler
 
-
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+from palette_atlas import bake_palette_atlas  # noqa: E402
+
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 OUT_GLB = os.path.join(REPO_ROOT, "public", "assets", "models", "toys.glb")
 
@@ -450,10 +454,8 @@ def build_xylophone():
         make_ellipsoid("xy_ft_3", (0.128, -0.036, 0.006), (0.012, 0.012, 0.006), seg=10, rings=6, mat=mat_wood_dark),
         make_ellipsoid("xy_ft_4", (0.128, 0.036, 0.006), (0.012, 0.012, 0.006), seg=10, rings=6, mat=mat_wood_dark),
     ]
-    frame = join_parts(frame_parts, "xylo_frame")
-    frame.parent = root
-
     # 6 individually named rainbow pentatonic metal bars (xylo_bar_0 .. xylo_bar_5) so Three.js can bounce & glow each!
+    # Keep the decorative brass mounting pins on xylo_frame so each bar is strictly 1 single primitive/draw call.
     for i, (m_name, base_hex, emit_hex) in enumerate(bar_palette):
         mat_bar = make_material(
             m_name,
@@ -466,13 +468,18 @@ def build_xylophone():
         t = i / 5.0
         bx = -0.102 + t * 0.204
         half_len = 0.064 - t * 0.020  # Longer on low C5, shorter on high C6!
-        bar_parts = [
-            make_rounded_box(f"xy_key_{i}", (bx, 0.0, 0.035), (0.0165, half_len, 0.0065), mat=mat_bar),
-            make_ellipsoid(f"xy_pin_f_{i}", (bx, -half_len * 0.62, 0.042), (0.0038, 0.0038, 0.0025), seg=8, rings=5, mat=mat_pin),
-            make_ellipsoid(f"xy_pin_b_{i}", (bx, half_len * 0.62, 0.042), (0.0038, 0.0038, 0.0025), seg=8, rings=5, mat=mat_pin),
-        ]
-        bar_obj = join_parts(bar_parts, f"xylo_bar_{i}")
+        frame_parts.append(
+            make_ellipsoid(f"xy_pin_f_{i}", (bx, -half_len * 0.62, 0.042), (0.0038, 0.0038, 0.0025), seg=8, rings=5, mat=mat_pin)
+        )
+        frame_parts.append(
+            make_ellipsoid(f"xy_pin_b_{i}", (bx, half_len * 0.62, 0.042), (0.0038, 0.0038, 0.0025), seg=8, rings=5, mat=mat_pin)
+        )
+        bar_obj = make_rounded_box(f"xylo_bar_{i}", (bx, 0.0, 0.035), (0.0165, half_len, 0.0065), mat=mat_bar)
+        bar_obj.data.name = f"xylo_bar_{i}_mesh"
         bar_obj.parent = root
+
+    frame = join_parts(frame_parts, "xylo_frame")
+    frame.parent = root
 
     return root
 
@@ -580,11 +587,28 @@ def main():
     build_leaf_branch()
     build_flower_ring()
 
+    # Keep runtime-animated materials separate (Musical Rainbow Fetch Ball + 6 glowing Xylophone bars),
+    # and atlas all remaining 37 static toy/frame materials into 1 shared palette material + valid UV0!
+    keep_runtime_mats = {
+        "mat_ball_teal",
+        "mat_ball_gold",
+        "mat_xylo_c5",
+        "mat_xylo_d5",
+        "mat_xylo_e5",
+        "mat_xylo_g5",
+        "mat_xylo_a5",
+        "mat_xylo_c6",
+    }
+    mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    bake_palette_atlas(mesh_objs, mat_name="mat_toys_atlas", skip_materials=keep_runtime_mats)
+
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=OUT_GLB,
         export_format="GLB",
         export_yup=True,
+        export_image_format="WEBP",
+        export_image_quality=100,
     )
     print(f"Exported: {OUT_GLB}")
 

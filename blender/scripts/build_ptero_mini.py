@@ -2197,6 +2197,7 @@ def export_glb(filepath: str):
         filepath=filepath,
         export_format="GLB",
         export_yup=True,
+        export_tangents=True,
         export_apply=False,
         export_animations=True,
         export_animation_mode="NLA_TRACKS",

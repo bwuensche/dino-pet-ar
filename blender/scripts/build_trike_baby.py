@@ -1994,11 +1994,25 @@ def validate_and_report(trike_mesh, arm_obj):
 
 
 def export_glb(filepath: str):
+    # Triangulate any >4-sided n-gon faces in Edit Mode (preserves shape keys & vertex weights)
+    # so Blender's MikkTSpace tangent calculation succeeds on every primitive.
+    for obj in bpy.context.scene.objects:
+        if obj.type == "MESH" and any(len(p.vertices) > 4 for p in obj.data.polygons):
+            bpy.ops.object.select_all(action="DESELECT")
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active = obj
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="DESELECT")
+            bpy.ops.mesh.select_mode(type="FACE")
+            bpy.ops.mesh.select_face_by_sides(number=4, type="GREATER")
+            bpy.ops.mesh.quads_convert_to_tris()
+            bpy.ops.object.mode_set(mode="OBJECT")
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=filepath,
         export_format="GLB",
         export_yup=True,
+        export_tangents=True,
         export_apply=False,
         export_animations=True,
         export_animation_mode="NLA_TRACKS",

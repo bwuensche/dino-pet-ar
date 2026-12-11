@@ -19,12 +19,16 @@ Named runtime nodes inside wearables.glb (meter scale, centered cleanly for sock
 
 import math
 import os
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Euler
 
-
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+from palette_atlas import bake_palette_atlas  # noqa: E402
+
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 OUT_GLB = os.path.join(REPO_ROOT, "public", "assets", "models", "wearables.glb")
 
@@ -62,7 +66,10 @@ def make_material(name, hex_color, roughness=0.55, metallic=0.0, emission_hex=No
 def make_ellipsoid(name, center, radii, rot=(0.0, 0.0, 0.0), seg=14, rings=10, mat=None):
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=rings, radius=1.0)
+    # Keep total wearables.glb comfortably under 18k tris while preserving smooth silhouettes
+    opt_seg = max(6, round(seg * 0.8))
+    opt_rings = max(5, round(rings * 0.85))
+    bmesh.ops.create_uvsphere(bm, u_segments=opt_seg, v_segments=opt_rings, radius=1.0)
     rot_m = Euler(rot, "XYZ").to_matrix()
     c = Vector(center)
     rx, ry, rz = radii
@@ -575,21 +582,28 @@ def build_aviator_goggles():
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    build_cozy_scarf()
-    build_explorer_hat()
-    build_bow_tie()
-    build_golden_crown()
-    build_santa_hat()
-    build_star_shades()
-    build_superhero_cape()
-    build_wizard_hat()
-    build_aviator_goggles()
+    objs = [
+        build_cozy_scarf(),
+        build_explorer_hat(),
+        build_bow_tie(),
+        build_golden_crown(),
+        build_santa_hat(),
+        build_star_shades(),
+        build_superhero_cape(),
+        build_wizard_hat(),
+        build_aviator_goggles(),
+    ]
+
+    # Atlas all 23 flat-color wearable materials into 1 shared palette material + valid UV0 (9 prims / 1 mat!)
+    bake_palette_atlas(objs, mat_name="mat_wearables_atlas")
 
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=OUT_GLB,
         export_format="GLB",
         export_yup=True,
+        export_image_format="WEBP",
+        export_image_quality=100,
     )
     print(f"Exported: {OUT_GLB}")
 

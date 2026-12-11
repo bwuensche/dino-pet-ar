@@ -14,12 +14,16 @@ Named runtime nodes inside egg_and_nest.glb:
 
 import math
 import os
+import sys
 import bpy
 import bmesh
 from mathutils import Vector, Euler
 
-
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+from palette_atlas import bake_palette_atlas  # noqa: E402
+
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 OUT_GLB = os.path.join(REPO_ROOT, "public", "assets", "models", "egg_and_nest.glb")
 
@@ -287,16 +291,25 @@ def main():
     mat_twig = make_material("mat_nest_twig", "#8B6342", roughness=0.86)
     mat_cushion = make_material("mat_nest_cushion", "#9BC27B", roughness=0.85)
 
-    build_cozy_nest(mat_moss, mat_twig, mat_cushion)
-    build_shell_half("egg_bottom", is_top=False, mat_shell=mat_shell, mat_speckle=mat_speckle)
-    build_shell_half("egg_top", is_top=True, mat_shell=mat_shell, mat_speckle=mat_speckle)
-    build_glowing_cracks(mat_glow)
+    nest = build_cozy_nest(mat_moss, mat_twig, mat_cushion)
+    egg_bottom = build_shell_half("egg_bottom", is_top=False, mat_shell=mat_shell, mat_speckle=mat_speckle)
+    egg_top = build_shell_half("egg_top", is_top=True, mat_shell=mat_shell, mat_speckle=mat_speckle)
+    cracks = build_glowing_cracks(mat_glow)
+
+    # Atlas the static moss/twig/cushion nest ring into 1 material while keeping egg shell tint & crack glow live!
+    bake_palette_atlas(
+        [nest, egg_bottom, egg_top, cracks],
+        mat_name="mat_nest_atlas",
+        skip_materials={"mat_egg_cream", "mat_egg_speckle", "mat_egg_crack_glow"},
+    )
 
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=OUT_GLB,
         export_format="GLB",
         export_yup=True,
+        export_image_format="WEBP",
+        export_image_quality=100,
     )
     print(f"Exported: {OUT_GLB}")
 

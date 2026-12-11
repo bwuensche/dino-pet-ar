@@ -13,6 +13,7 @@ interface GltfAccessor {
 interface GltfPrimitive {
   mode?: number;
   indices?: number;
+  material?: number;
   attributes?: Record<string, number>;
 }
 
@@ -193,7 +194,7 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     });
   }
 
-  it('toys.glb exports all 13 required interactive prop nodes', () => {
+  it('toys.glb exports all 13 required interactive prop nodes with palette-atlased primitives and UV0', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toys.glb'));
     const requiredToys = [
       'toy_berry',
@@ -213,9 +214,15 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     for (const toy of requiredToys) {
       expect(glb.nodeNames.has(toy), `toys.glb missing node "${toy}"`).toBe(true);
     }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(prims.length, 'toys.glb should stay palette-atlased <= 22 primitives').toBeLessThanOrEqual(22);
+    expect((glb.json.materials ?? []).length, 'toys.glb should stay <= 10 materials').toBeLessThanOrEqual(10);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'toys.glb primitive missing TEXCOORD_0').toBeDefined();
+    }
   });
 
-  it('wearables.glb exports all 9 required socket wearable nodes', () => {
+  it('wearables.glb exports all 9 required socket wearable nodes in 1 shared atlas material', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/wearables.glb'));
     const requiredWearables = [
       'wearable_santa_hat',
@@ -231,12 +238,29 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     for (const wearable of requiredWearables) {
       expect(glb.nodeNames.has(wearable), `wearables.glb missing node "${wearable}"`).toBe(true);
     }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(glb.triangleCount, 'wearables.glb should stay <= 18,000 tris').toBeLessThanOrEqual(18_000);
+    expect(prims.length, 'wearables.glb should stay 1 primitive per wearable (<= 10)').toBeLessThanOrEqual(
+      10,
+    );
+    expect(
+      (glb.json.materials ?? []).length,
+      'wearables.glb should share 1 palette-atlas material',
+    ).toBeLessThanOrEqual(2);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'wearables.glb primitive missing TEXCOORD_0').toBeDefined();
+    }
   });
 
-  it('egg_and_nest.glb is a valid lightweight glTF 2.0 binary', () => {
+  it('egg_and_nest.glb is a valid lightweight glTF 2.0 binary with UV0 and compact primitives', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/egg_and_nest.glb'));
     expect(glb.triangleCount).toBeGreaterThan(0);
     expect(glb.triangleCount).toBeLessThanOrEqual(10_000);
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(prims.length).toBeLessThanOrEqual(6);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'egg_and_nest.glb primitive missing TEXCOORD_0').toBeDefined();
+    }
   });
 
   it('all 4 playable species .glb models embed realistic multi-scale PBR skin + clearcoat/sheen within 4.0 MiB and zero transmission', () => {
@@ -295,6 +319,14 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       expect(lidMat, `${spec.file} missing ${spec.eyelidMat}`).toBeDefined();
       expect(lidMat?.normalTexture, `${spec.file} ${spec.eyelidMat} missing normalTexture`).toBeDefined();
       expect(lidMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
+
+      // Every primitive on normal-mapped hero dinos must embed precomputed MikkTSpace TANGENT & TEXCOORD_0
+      const heroPrims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+      expect(heroPrims.length).toBeGreaterThan(0);
+      for (const prim of heroPrims) {
+        expect(prim.attributes?.TEXCOORD_0, `${spec.file} primitive missing TEXCOORD_0`).toBeDefined();
+        expect(prim.attributes?.TANGENT, `${spec.file} primitive missing MikkTSpace TANGENT`).toBeDefined();
+      }
     }
 
     // Self-hosted Three.js Basis Universal KTX2 transcoder (works in Vite dev, Quest 3 LAN, GitHub Pages & offline PWA)

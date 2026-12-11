@@ -224,7 +224,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 | Frame Rate | **72–90 FPS** stereo | Locked via zero-GC loops, Quest `setFoveation(0.75)`, instanced Nest/Snowman/Quick Ring decor (`-110+` draws), and Fresnel/lightweight shaders (zero transmission passes!) |
 | Dino Triangle Count | **≤ 20,000 tris** | `rex_baby`: `17,368` tris · `ptero_mini`: `19,702` tris · `trike_baby`: `16,738` tris · `brachio_baby`: `19,796` tris |
 | Skeleton Bones | **≤ 32 bones** | `rex_baby`: `27` bones · `ptero_mini`: `30` bones · `trike_baby`: `29` bones · `brachio_baby`: `31` bones |
-| Runtime `.glb` Size | Compact LAN / Pages load | KTX2-compressed `2.32–3.26 MiB` per hero dino (`~8–13 MB` combined ASTC VRAM across all 4 species!) · props/nest/wearables `163–413 KB` |
+| Runtime `.glb` Size | Compact LAN / Pages load | KTX2 + precomputed `TANGENT` `2.51–3.51 MiB` per hero dino (`~8–13 MB` combined ASTC VRAM across all 4 species!) · palette-atlased props/nest/wearables `198–387 KB` (`wearables.glb` `9` prims / `1` mat, `toys.glb` `20` prims / `9` mats) |
 | Shadows & Thermal | Adaptive directional PCF shadows + mobile thermal cap | Single tight texel-snapped `PCFShadowMap` (`1024²` Desktop & cool Photo Playroom · `512²` Quest 3 stereo & live mobile Camera/ARCore with `1.5×` DPR & `720p` rear video cap) + `ShadowMaterial` catchers |
 | Audio & Privacy | Kid-safe loudness + zero-network production | `AudioEngine` master volume + `-6 dB` `DynamicsCompressorNode` soft limiter; `SpatialTraceRecorder` `/api/dev-trace` strictly gated behind `import.meta.env.DEV` |
 | GC Pressure | Zero per-frame allocations | Module-level scratch math + pre-allocated instanced particle, bubble, nest, hoop & bowling pools |
