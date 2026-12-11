@@ -9,16 +9,13 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 ## 1. Your First 60 Seconds
 
 1. **Pick Who's Playing (Optional Kid Profiles):**
-   - On the Entry Screen, tap your avatar pill in **"Who's Playing?"** (up to **6 players** on one device, each with their own saved dinosaurs, outfits, and Bond progress).
-   - Tap **`+ Add Player`** to create a profile with a fun icon and signature color ring.
+   - On the Entry Screen, tap the **Player Avatar Pill** in the top-left of the Launch Deck to switch players (up to **6 players** on one device, each with their own saved dinosaurs, outfits, and Bond progress) or tap **`+ Add Player`** to create a profile with a fun icon and color ring.
+   - Grown-ups can **press and hold `⚙️` for 2 seconds** to open **Grown-Up Corner** (switch between **Dino Trainer 7+** and **Little Explorer 3–6** giant icon-only mode, adjust volume, set an optional cozy break timer, save as Web App, reset an egg, or clear local device data).
 2. **Choose Your First Dinosaur (and Optional Nickname):**
    - Pick **Lagoon Teal Baby T-Rex** (`rex_baby`), **Mini Pterodactyl** (`ptero_mini`), **Baby Triceratops** (`trike_baby`), or **Sky Periwinkle Baby Brachiosaurus** (`brachio_baby`) on the live 3D Showcase.
-   - Tap **`✏️`** to give your buddy a custom name (or 1-tap presets like *Chompy*, *Sky*, *Bumpy*, or *Cloud*).
-3. **Enter Your Room:**
-   - **Meta Quest 3:** Tap **Enter Living Room AR** (or **🔍 Scan / Check Room & Play AR** to preview/save your scanned furniture & shelves first).
-   - **Android Tablet / Phone (Chrome + ARCore):** Tap **🔍 Scan Room & Play AR** the first time so your dinos know where your couches, tables, and walls are (saved in your browser!), tap **✨ Start Room AR** and point at the floor to place the Nest, OR tap **🖼️ Photo Playroom • Lay Tablet Flat!** to upload a photo of your room so kids with small hands can lay the tablet flat on a table and play comfortably with both hands!
-   - **iPhone / iPad (Safari):** Choose **📷 Camera AR** (uses rear camera + gyro), **🖼️ Photo Playroom** (upload a room photo & lay your iPad/iPhone flat on the table!), or **🏠 3D Living Room** (works anywhere with zero permissions!).
-   - **Mac / PC Desktop:** Click **Open Desktop Preview Room** to play in an interactive 3D living room (couch, coffee table, wooden wall shelf, and sunlit window!).
+   - Tap **`✏️`** beside your dino's name to give it a custom name (or 1-tap presets like *Chompy*, *Sky*, *Bumpy*, or *Cloud*).
+3. **Press the Big Play Button!**
+   - One chunky **Hero Play CTA** remembers your favorite play mode for 1-tap launching — and sleek mode pills underneath let you switch anytime between **`📷 Room AR`** (Quest 3 / Android WebXR / iOS Camera AR, plus optional **🔍 Scan Room & Play AR**), **`🖼️ Photo Room`** (snap or pick a room photo and lay your tablet flat for hands-free two-hand play!), and **`🏠 3D Room`** (interactive 3D living room that works anywhere with zero permissions!).
 4. **Hatch Your Egg!**
    - Tap, poke, or click the glowing speckled egg **4 times**.
    - On tap 4, your dino bursts out with sparkles! The bottom eggshell stays on the floor as its **Cozy Floor Nest** — where it naps, shows off your **5 Daily Golden Stamp Medallions**, and grows cozy decor as your friendship deepens.
@@ -44,14 +41,14 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
   - **Long-Neck Hug & High Leaf Feeding** *(Brachio)*: Hold a **🌿 Leaf-Branch** high in the air for Brachio to crane its long neck up and nibble, toss **🌸 Flower Rings** to stack up to 3 rings around its neck, or stroke along its tall neck and forehead dome!
 
 ### Android Tablet / Phone & iPhone / iPad (Kid-Friendly Touch HUD)
-- **Bottom Toy Dock:** Pick **`🤚 Pet`**, treats (**`🫐 Berry`**, **`🦴 Biscuit`**, **`🌶️ Spicy`**, plus **`🐟 Fish`** for Ptero, **`🌿 Fern`** for Trike, or **`🌿 Leaves`** for Brachio), toys (**`⚾ Ball`**, **`✨ Firefly`**, **`🫧 Bubbles`**, plus **`💎 Amber`** for Ptero, **`🍈 Melon`** for Trike, or **`🌸 Ring`** for Brachio), and tap **`🎭 Fun`** (pinned on the right) for Tricks, Dress-Up, Species Actions, and Room Scan.
+- **Zero-Scroll Fixed 5-Slot Toy Dock:** Five giant, always-visible, fixed-position buttons that never shift under kids' fingers — **`🤚 Pet`**, **Treats** (species favorite up front + upward mini-tray for Berry & Spicy), **Play Toy** (species signature toy up front — Ball / Amber / Melon / Flower Ring!), **Magic** (Soap Bubbles + Firefly + Winter Snowball), and **`🎭 Fun`** (3-tab Picture-Book Drawer separating **`🎪 Play`**, **`👑 Dress-Up`**, and **`🏠 Room`**, with a single playful **`🎁 Next Surprise`** mystery tile instead of a wall of locked chips!).
 - **Natural Touch Gestures:**
   - **Rub your finger on the dino** (`🤚 Pet` selected) to pet, belly-tickle, or groom; **tap the dino** for a Happy Hop.
   - **Tap the floor, couch, or wall** (`🤚 Pet` selected) to beckon your dino over.
   - **Swipe / flick upward** (like throwing a ball!) to toss Fetch Balls, Treats, Fish, Amber, or Melons.
   - **Drag your finger** with **`✨ Firefly`** or **`🫧 Bubbles`** to guide the firefly or blow shimmering rainbow bubbles (tap bubbles to pop them too!).
   - **Two-finger upward swipe** *(Ptero)* summons a swirling **Thermal Updraft**; tap **`🖐️ Perch Close`** in `🎭 Fun` to bring Pterodactyl right up to your screen (swipe up to launch it flying again!).
-- **Top Bar:** Switch species (**`🦖 T-Rex` / `🦅 Ptero` / `🦕 Trike` / `🦒 Brachio`**), toggle **`🐾 All`** (Playdate Mode once 2+ dinos are hatched), tap your **💛 Lv badge** to open your **Picture-Book Stamp Card**, move the nest (**`📍`**), mute (**`🔊`**), or exit (**`✖️`**).
+- **Top Bar:** Glossy circular **Dino Portrait Medallions** (collapsing cleanly into 1 active portrait pill with tap-to-fan-out on phones!), **`🐾 All`** Playdate toggle, tappable **💛 Lv badge** (opens the warm parchment **Picture-Book Stamp Card**), move nest (**`📍`**), mute (**`🔊`**), and menu (**`🏠`**). *(Grown-ups can also enable **🧒 Little Explorer (3–6)** mode in Grown-Up Corner for giant icon-only buttons with zero room-admin clutter!)*
 - **Hands-Free Tabletop Mode (`🖼️ Photo Playroom`):** Perfect for kids with small hands! Tap **`📸 Photo Playroom • Snap or Pick from Gallery!`** on the Entry Screen, tap **`📸 Take Room Snapshot`** for the high-res live camera viewfinder OR **`🖼️ Choose from Gallery`** to pick any room photo from your tablet/phone's Photos/Albums (or try the Sample Room!), let the scanner map the 3D floor perspective, **dominant window/lamp light direction** (so dinos cast realistic directional shadows matching your room photo — with a draggable **`☀️ Light`** handle & live shadow preview!), couches, open-underneath tables, and high shelves (with optional drag-to-adjust boxes, sliders, and room name), then tap **`🦖 Play in This Room!`**. Lay the tablet flat on the table and use both hands to pet, flick-throw, hide under the real table in the photo, and snap souvenir photos (**`📷 Save Photo`**) with grounded shadows! Up to **3 scanned rooms** (e.g. *Living Room*, *Bedroom*, *Playroom*) auto-save locally on your device for instant reuse in future sessions, and your active room photo also appears right in the background of the **Entry Screen** and **3D Living Room** (with a 1-tap **`🖼️ Photo BG: On/Off`** / **`🏠 3D Mock Room`** toggle anytime). *(In live iPhone/iPad Camera AR and Android ARCore WebXR, dinos automatically adapt their cast shadows to your real room's live camera lighting — and you can tap **`📸 Snap Playroom`** in **`🎭 Fun`** to freeze & scan your live view straight into a saved tabletop playroom!)*
 
 ### Desktop Preview (Mac / PC Browser)
