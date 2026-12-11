@@ -237,24 +237,51 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     expect(glb.triangleCount).toBeLessThanOrEqual(10_000);
   });
 
-  it('brachio_baby.glb embeds realistic multi-scale PBR skin + clearcoat/sheen within 4.0 MiB and zero transmission', () => {
-    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/brachio_baby.glb'));
-    expect(glb.byteLength).toBeLessThanOrEqual(4 * 1024 * 1024);
-    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+  it('all 4 playable species .glb models embed realistic multi-scale PBR skin + clearcoat/sheen within 4.0 MiB and zero transmission', () => {
+    const expectedSpeciesMats: Array<{
+      file: string;
+      skinMats: string[];
+      eyelidMat: string;
+    }> = [
+      { file: 'assets/models/rex_baby.glb', skinMats: ['mat_rex_hero_skin'], eyelidMat: 'mat_eyelid_teal' },
+      {
+        file: 'assets/models/ptero_mini.glb',
+        skinMats: ['mat_ptero_body', 'mat_ptero_membrane'],
+        eyelidMat: 'mat_ptero_dark_scales',
+      },
+      { file: 'assets/models/trike_baby.glb', skinMats: ['mat_trike_body'], eyelidMat: 'mat_trike_eyelid' },
+      {
+        file: 'assets/models/brachio_baby.glb',
+        skinMats: ['mat_brachio_body'],
+        eyelidMat: 'mat_brachio_eyelid',
+      },
+    ];
 
-    const mats = glb.json.materials ?? [];
-    const bodyMat = mats.find((m) => m.name === 'mat_brachio_body');
-    const lidMat = mats.find((m) => m.name === 'mat_brachio_eyelid');
-    expect(bodyMat, 'mat_brachio_body missing').toBeDefined();
-    expect(lidMat, 'mat_brachio_eyelid missing').toBeDefined();
-    expect(bodyMat?.normalTexture).toBeDefined();
-    expect(lidMat?.normalTexture).toBeDefined();
-    expect(bodyMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
-    expect(bodyMat?.extensions?.KHR_materials_sheen).toBeDefined();
-    expect(lidMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
+    for (const spec of expectedSpeciesMats) {
+      const glb = parseGlb(join(PUBLIC_DIR, spec.file));
+      expect(glb.byteLength, `${spec.file} exceeds 4.0 MiB hero budget`).toBeLessThanOrEqual(4 * 1024 * 1024);
+      expect(
+        glb.json.extensionsUsed ?? [],
+        `${spec.file} must not use KHR_materials_transmission`,
+      ).not.toContain('KHR_materials_transmission');
+
+      const mats = glb.json.materials ?? [];
+      for (const skinName of spec.skinMats) {
+        const skinMat = mats.find((m) => m.name === skinName);
+        expect(skinMat, `${spec.file} missing ${skinName}`).toBeDefined();
+        expect(skinMat?.normalTexture, `${spec.file} ${skinName} missing normalTexture`).toBeDefined();
+        expect(skinMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
+        expect(skinMat?.extensions?.KHR_materials_sheen).toBeDefined();
+      }
+
+      const lidMat = mats.find((m) => m.name === spec.eyelidMat);
+      expect(lidMat, `${spec.file} missing ${spec.eyelidMat}`).toBeDefined();
+      expect(lidMat?.normalTexture, `${spec.file} ${spec.eyelidMat} missing normalTexture`).toBeDefined();
+      expect(lidMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
+    }
   });
 
-  it('Three.js physical fragment shader keeps lights_fragment_begin anchor for Brachio biological SSS lighting', async () => {
+  it('Three.js physical fragment shader keeps lights_fragment_begin anchor and BIOLOGICAL_SKIN_PROFILES covers all 4 species', async () => {
     const THREE = await import('three');
     expect(THREE.ShaderLib.physical.fragmentShader).toContain('#include <lights_fragment_begin>');
     const chunk = THREE.ShaderChunk.lights_fragment_begin;
@@ -262,6 +289,11 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     expect(chunk).toContain('geometryViewDir');
     expect(chunk).toContain('directionalLights');
     expect(chunk).toContain('reflectedLight');
+
+    const actorCode = readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8');
+    for (const speciesId of ALL_SPECIES_IDS) {
+      expect(actorCode, `BIOLOGICAL_SKIN_PROFILES missing ${speciesId}`).toContain(`${speciesId}: {`);
+    }
   });
 });
 

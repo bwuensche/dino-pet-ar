@@ -86,8 +86,11 @@ questions the codebase already answers:
      *Stegosaurus*, Tall Gentle *Brachiosaurus*, Musical Crest *Parasaurolophus*,
      Swimming/Puddle-Splasher *Spinosaurus*).
    - Lock **Art Style** (`Stylized Pixar`, `Cozy Semi-Realistic`, or
-     `Photorealistic`), **Body Plan / Locomotion** (`ground` biped/quadruped,
-     `flying`, or tall neck), and **Personality Archetype**.
+     `Photorealistic`), **Skin & Lighting Tier** (*Classic Stylized Clay* vs.
+     *Realistic Multi-Scale Hide & Biological SSS Lighting* — see
+     [`realistic-dino-skin-lighting`](../realistic-dino-skin-lighting/SKILL.md)),
+     **Body Plan / Locomotion** (`ground` biped/quadruped, `flying`, or tall
+     neck), and **Personality Archetype**.
 2. **Round 2 — Visual Design Proposals (Images!)**
    - Invoke `image-generator` to create a **3-variant design proposal sheet**
      (3 distinct color palettes, pattern motifs, eye/proportion treatments, and
@@ -180,7 +183,10 @@ questions the codebase already answers:
 Once the Species Design Brief is approved:
 1. **Read and strictly follow**
    [`.agents/skills/studio-3d-asset-workflow/SKILL.md`](../studio-3d-asset-workflow/SKILL.md)
-   (all 7 quality-gated stages).
+   (all 7 quality-gated stages). If the user selected the **Realistic Multi-Scale
+   Skin & Biological Lighting** option, also follow
+   [`.agents/skills/realistic-dino-skin-lighting/SKILL.md`](../realistic-dino-skin-lighting/SKILL.md)
+   and register a `BIOLOGICAL_SKIN_PROFILES` entry in `src/render/dinoActor.ts`.
 2. Create `blender/scripts/<species_id>_animations.py` (or reuse/adapt an
    existing rig helper if bipedal) and `blender/scripts/build_<species_id>.py`
    exporting `public/assets/models/<species_id>.glb`:

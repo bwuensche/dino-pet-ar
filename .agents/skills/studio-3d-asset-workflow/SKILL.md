@@ -104,6 +104,13 @@ Read [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md) (Sec
      the AO-shaded brow skin (and matte clay roughness `0.60–0.68`) so closed
      eyelids never glow lighter than the surrounding face or read like a pale
      eyeball.
+   - *(Optional Upgrade — Realistic Multi-Scale Hide & Biological Lighting):*
+     When targeting tactile living dinosaur skin (as shipped on `brachio_baby`),
+     follow [`realistic-dino-skin-lighting`](../realistic-dino-skin-lighting/SKILL.md)
+     for 3D `DISTANCE_TO_EDGE + F1` multi-scale hide, oral-cavity bump masking,
+     tileable micro-pebbled normal-mapped eyelids (`160²`), striated keratin
+     nails (`192²`), glTF `clearcoat`/`sheen`, and `BIOLOGICAL_SKIN_PROFILES`
+     micro-scale clearcoat + biological SSS wrap/rim lighting in `DinoActor`.
 
 **Gate 4:** Inspect `turnaround_sheet.png` (Front, Side, Back, 3/4) + close-up
 head shot. Zero UV bleed patches, clean eye sockets, clear AO grounding in folds.
@@ -198,5 +205,6 @@ Read [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md
 - **Sculpt, Retopo, UV & Cycles PBR Baking:** [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md)
 - **Rigging, Weighting, Morph Targets & Pose QA:** [references/rigging-skinning-qa.md](./references/rigging-skinning-qa.md)
 - **12-Principles Animation & F-Curve Craft:** [references/animation-principles.md](./references/animation-principles.md)
+- **Realistic Multi-Scale Skin & Biological Lighting Option:** [`realistic-dino-skin-lighting`](../realistic-dino-skin-lighting/SKILL.md)
 - **Three.js r170, Quest 3 & Godot 4 Contract:** [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md)
 - **Headless QA & Contact-Sheet Harness:** [scripts/qa_inspect_glb.py](./scripts/qa_inspect_glb.py)

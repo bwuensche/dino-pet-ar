@@ -15,6 +15,120 @@ export interface DinoSockets {
   neck: THREE.Object3D | null;
 }
 
+/**
+ * Opt-in real-time biological skin PBR lighting profile for any dinosaur species
+ * (see `.agents/skills/realistic-dino-skin-lighting/SKILL.md`).
+ * Binds micro-scale normal/roughness maps to clearcoat and injects zero-extra-pass
+ * dermal SSS terminator wrap + backlit translucent rim scatter (Quest 3 72-90 FPS safe).
+ */
+export interface BiologicalSkinProfile {
+  cacheKeyPrefix: string;
+  bodyMaterials: readonly string[];
+  eyelidMaterials: readonly string[];
+  /** Optional thin translucent wing/frill membrane materials receiving boosted backlit scatter. */
+  membraneMaterials?: readonly string[];
+  aoMapIntensity: number;
+  envMapIntensity: number;
+  clearcoatNormalScale: number;
+  clearcoatRoughness: number;
+  /** Warm subdermal blood/tissue scatter RGB tint [0..1] (linear). */
+  sssTint: readonly [number, number, number];
+  /** Backlit grazing translucent rim RGB tint [0..1] (linear). */
+  rimTint: readonly [number, number, number];
+  bodySssStrength: number;
+  bodyBackStrength: number;
+  bodyRimStrength: number;
+  eyelidSssStrength: number;
+  eyelidBackStrength: number;
+  eyelidRimStrength: number;
+  membraneSssTint?: readonly [number, number, number];
+  membraneRimTint?: readonly [number, number, number];
+  membraneSssStrength?: number;
+  membraneBackStrength?: number;
+  membraneRimStrength?: number;
+}
+
+export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinProfile>> = {
+  rex_baby: {
+    cacheKeyPrefix: 'rex_bio',
+    bodyMaterials: ['mat_rex_hero_skin'],
+    eyelidMaterials: ['mat_eyelid_teal'],
+    aoMapIntensity: 1.15,
+    envMapIntensity: 0.9,
+    clearcoatNormalScale: 0.85,
+    clearcoatRoughness: 0.88,
+    // Warm sunlit teal-gold dermal scatter so shadows glow lush lagoon-emerald, never muddy gray
+    sssTint: [0.58, 0.88, 0.66],
+    rimTint: [0.84, 0.98, 0.86],
+    bodySssStrength: 0.88,
+    bodyBackStrength: 0.72,
+    bodyRimStrength: 0.24,
+    eyelidSssStrength: 0.72,
+    eyelidBackStrength: 0.48,
+    eyelidRimStrength: 0.18,
+  },
+  trike_baby: {
+    cacheKeyPrefix: 'trike_bio',
+    bodyMaterials: ['mat_trike_body'],
+    eyelidMaterials: ['mat_trike_eyelid'],
+    aoMapIntensity: 1.18,
+    envMapIntensity: 0.86,
+    clearcoatNormalScale: 0.9,
+    clearcoatRoughness: 0.92,
+    // Deep sunlit terracotta/sienna blood-scatter (warms armored hide & thin frill edges without peach washout)
+    sssTint: [0.96, 0.44, 0.22],
+    rimTint: [1.0, 0.74, 0.48],
+    bodySssStrength: 0.84,
+    bodyBackStrength: 0.78,
+    bodyRimStrength: 0.22,
+    eyelidSssStrength: 0.68,
+    eyelidBackStrength: 0.48,
+    eyelidRimStrength: 0.16,
+  },
+  ptero_mini: {
+    cacheKeyPrefix: 'ptero_bio',
+    bodyMaterials: ['mat_ptero_body'],
+    eyelidMaterials: ['mat_ptero_dark_scales'],
+    membraneMaterials: ['mat_ptero_membrane'],
+    aoMapIntensity: 1.15,
+    envMapIntensity: 0.86,
+    clearcoatNormalScale: 0.82,
+    clearcoatRoughness: 0.9,
+    // Subtle earthy sunlit scatter on dark olive scales + pycnofibers
+    sssTint: [0.86, 0.64, 0.38],
+    rimTint: [0.94, 0.82, 0.62],
+    bodySssStrength: 0.72,
+    bodyBackStrength: 0.62,
+    bodyRimStrength: 0.2,
+    eyelidSssStrength: 0.56,
+    eyelidBackStrength: 0.38,
+    eyelidRimStrength: 0.14,
+    // Strong sunlit honey-crimson backlit translucency through thin veined leathery patagium membranes!
+    membraneSssTint: [1.0, 0.52, 0.22],
+    membraneRimTint: [1.0, 0.76, 0.42],
+    membraneSssStrength: 1.12,
+    membraneBackStrength: 1.52,
+    membraneRimStrength: 0.4,
+  },
+  brachio_baby: {
+    cacheKeyPrefix: 'brachio_bio',
+    bodyMaterials: ['mat_brachio_body'],
+    eyelidMaterials: ['mat_brachio_eyelid'],
+    aoMapIntensity: 1.18,
+    envMapIntensity: 0.9,
+    clearcoatNormalScale: 0.88,
+    clearcoatRoughness: 0.85,
+    sssTint: [0.9, 0.56, 0.5],
+    rimTint: [0.876, 0.838, 0.814],
+    bodySssStrength: 0.96,
+    bodyBackStrength: 0.76,
+    bodyRimStrength: 0.28,
+    eyelidSssStrength: 0.78,
+    eyelidBackStrength: 0.52,
+    eyelidRimStrength: 0.2,
+  },
+};
+
 const LOOPING_CLIPS = new Set<DinoClipName>([
   'idle',
   'walk',
@@ -286,16 +400,17 @@ export class DinoActor {
   }
 
   /**
-   * Enhances loaded glTF PBR materials for crisp grazing textures and realistic biological skin lighting:
-   * - Anisotropic filtering (4x) keeps multi-scale reptilian normals razor-sharp down curved necks/limbs.
-   * - For `brachio_baby`, binds the micro-scale normal & roughness maps to the clearcoat lobe so skin-oil
-   *   specular glints hug individual 3D pebble domes (instead of floating as a smooth plastic layer) and
-   *   injects zero-extra-pass biological Subsurface Scattering (SSS) terminator wrap + backlit translucent
+   * Enhances loaded glTF PBR materials for crisp grazing textures and opt-in biological skin lighting:
+   * - Anisotropic filtering (4x) keeps multi-scale reptilian normals razor-sharp across all species.
+   * - For any species registered in `BIOLOGICAL_SKIN_PROFILES`, binds micro-scale normal & roughness
+   *   maps to clearcoat (so skin-oil specular glints hug individual 3D scale domes) and injects
+   *   zero-extra-pass biological Subsurface Scattering (SSS) terminator wrap + backlit translucent
    *   rim lighting directly into Three.js's physical fragment shader (100% Quest 3 72-90 FPS safe).
    */
   private enhanceSpeciesMaterials(): void {
     if (!this.modelRoot) return;
     const processed = new Set<THREE.Material>();
+    const bioProfile = BIOLOGICAL_SKIN_PROFILES[this.currentSpeciesId];
 
     this.modelRoot.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
@@ -310,37 +425,66 @@ export class DinoActor {
           if (mat.roughnessMap) mat.roughnessMap.anisotropy = 4;
           if (mat.aoMap) mat.aoMap.anisotropy = 4;
 
-          if (
-            this.currentSpeciesId === 'brachio_baby' &&
-            (mat.name === 'mat_brachio_body' || mat.name === 'mat_brachio_eyelid')
-          ) {
-            if (mat.aoMap) mat.aoMapIntensity = 1.18;
-            mat.envMapIntensity = 0.9;
+          if (!bioProfile) continue;
+          const isBody = bioProfile.bodyMaterials.includes(mat.name);
+          const isEyelid = bioProfile.eyelidMaterials.includes(mat.name);
+          const isMembrane = bioProfile.membraneMaterials?.includes(mat.name) ?? false;
+          if (!isBody && !isEyelid && !isMembrane) continue;
 
-            if (mat instanceof THREE.MeshPhysicalMaterial) {
-              if (mat.normalMap && mat.clearcoat > 0) {
-                mat.clearcoatNormalMap = mat.normalMap;
-                mat.clearcoatNormalScale.set(0.88, 0.88);
-              }
-              if (mat.roughnessMap && mat.clearcoat > 0) {
-                mat.clearcoatRoughnessMap = mat.roughnessMap;
-                mat.clearcoatRoughness = 0.85;
-              }
+          if (mat.aoMap) mat.aoMapIntensity = bioProfile.aoMapIntensity;
+          mat.envMapIntensity = bioProfile.envMapIntensity;
+
+          if (mat instanceof THREE.MeshPhysicalMaterial) {
+            if (mat.normalMap && mat.clearcoat > 0) {
+              mat.clearcoatNormalMap = mat.normalMap;
+              mat.clearcoatNormalScale.set(bioProfile.clearcoatNormalScale, bioProfile.clearcoatNormalScale);
             }
+            if (mat.roughnessMap && mat.clearcoat > 0) {
+              mat.clearcoatRoughnessMap = mat.roughnessMap;
+              mat.clearcoatRoughness = bioProfile.clearcoatRoughness;
+            }
+          }
 
-            const isEyelid = mat.name === 'mat_brachio_eyelid';
-            const sssStrength = isEyelid ? '0.78' : '0.96';
-            const backStrength = isEyelid ? '0.52' : '0.76';
-            const rimStrength = isEyelid ? '0.20' : '0.28';
+          const sssStrength = (
+            isMembrane
+              ? (bioProfile.membraneSssStrength ?? bioProfile.bodySssStrength)
+              : isEyelid
+                ? bioProfile.eyelidSssStrength
+                : bioProfile.bodySssStrength
+          ).toFixed(3);
+          const backStrength = (
+            isMembrane
+              ? (bioProfile.membraneBackStrength ?? bioProfile.bodyBackStrength)
+              : isEyelid
+                ? bioProfile.eyelidBackStrength
+                : bioProfile.bodyBackStrength
+          ).toFixed(3);
+          const rimStrength = (
+            isMembrane
+              ? (bioProfile.membraneRimStrength ?? bioProfile.bodyRimStrength)
+              : isEyelid
+                ? bioProfile.eyelidRimStrength
+                : bioProfile.bodyRimStrength
+          ).toFixed(3);
+          const sssRgb = (
+            isMembrane && bioProfile.membraneSssTint ? bioProfile.membraneSssTint : bioProfile.sssTint
+          )
+            .map((c) => c.toFixed(3))
+            .join(', ');
+          const rimRgb = (
+            isMembrane && bioProfile.membraneRimTint ? bioProfile.membraneRimTint : bioProfile.rimTint
+          )
+            .map((c) => c.toFixed(3))
+            .join(', ');
+          const variantTag = isMembrane ? 'membrane' : isEyelid ? 'eyelid' : 'skin';
 
-            mat.customProgramCacheKey = () =>
-              isEyelid ? 'brachio_bio_eyelid_sss_v1' : 'brachio_bio_skin_sss_v1';
-            mat.onBeforeCompile = (shader) => {
-              const anchor = '#include <lights_fragment_begin>';
-              if (!shader.fragmentShader.includes(anchor)) return;
-              shader.fragmentShader = shader.fragmentShader.replace(
-                anchor,
-                `${anchor}
+          mat.customProgramCacheKey = () => `${bioProfile.cacheKeyPrefix}_${variantTag}_sss_v1`;
+          mat.onBeforeCompile = (shader) => {
+            const anchor = '#include <lights_fragment_begin>';
+            if (!shader.fragmentShader.includes(anchor)) return;
+            shader.fragmentShader = shader.fragmentShader.replace(
+              anchor,
+              `${anchor}
 #if ( NUM_DIR_LIGHTS > 0 )
 {
   vec3 bioKeyDir = directionalLights[ 0 ].direction;
@@ -350,22 +494,21 @@ export class DinoActor {
   float bioWrapNL = saturate( ( bioRawNL + 0.42 ) / 1.42 );
   float bioSssBand = saturate( bioWrapNL - saturate( bioRawNL ) );
   float bioTissueMask = 1.12 - 0.36 * material.roughness;
-  vec3 bioSssTint = mix( vec3( 0.90, 0.56, 0.50 ), material.diffuseColor, 0.46 );
+  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseColor, 0.46 );
   reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseColor * ( bioSssBand * bioTissueMask * ${sssStrength} );
 
-  // Backlit translucent rim scatter along thin grazing neck, dome, snout & tail silhouettes
+  // Backlit translucent rim scatter along thin grazing silhouettes
   vec3 bioBackDir = normalize( bioKeyDir + geometryNormal * 0.42 );
   float bioBackScatter = pow( saturate( dot( geometryViewDir, -bioBackDir ) ), 3.0 );
   float bioGrazing = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 2.2 );
-  vec3 bioRimTint = mix( vec3( 0.96, 0.80, 0.70 ), vec3( 0.74, 0.90, 1.0 ), 0.38 );
+  vec3 bioRimTint = vec3( ${rimRgb} );
   float bioRimWrap = saturate( bioRawNL * 0.5 + 0.55 );
   reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseColor * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
 }
 #endif`,
-              );
-            };
-            mat.needsUpdate = true;
-          }
+            );
+          };
+          mat.needsUpdate = true;
         }
       }
     });
