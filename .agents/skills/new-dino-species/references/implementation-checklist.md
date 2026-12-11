@@ -27,12 +27,12 @@ Winter Snowballs, Bonding v3 keepsakes, Quick Ring, or CI guardrails) is missed.
   - Add complete `SPECIES_REGISTRY.<species_id>` config (`displayName`, `shortName`, `paletteName`, `styleBadge`, `tagline`, `description`, `sizeLabel`, `accentHex`, `portraitPath`, `highlights`, `modelPath`, `locomotionMode`, `canPerchOnHand`, `baseHeightMeters`, `wingspanMeters`, `scaleByBondLevel` Lv 1–8, speeds, `turnSpeedRadPerSec`, `eggTapsToHatch`, `hatchAnimDurationSec`, `happyHopDurationSec`, `voicePitchMultiplier`, `eggTintHex`)
 - [ ] **`src/core/petState.ts`**
   - Add 5 nickname presets to `SPECIES_NICKNAME_PRESETS.<species_id>`
-  - Add any new `ThoughtBubbleIcon` IDs (e.g., `food_<treat>`, `play_<toy>`) and wire `getThoughtBubbleForMood()` / `getThoughtBubbleForDesire()` / `getDesireLabel()`
+  - Add any new `ThoughtBubbleKind` IDs (e.g., `food_<treat>`, `play_<toy>`) and wire `getThoughtBubbleForMood()` / `getThoughtBubbleForDesire()` / `getThoughtBubbleForMilestone()` / `isThoughtFulfilledByCategory()`
   - *(If new wearables/tricks)* Add to `WearableId` / `WEARABLE_CATALOG` or `TrickId` / `TRICK_CATALOG` and unlock-level helpers
 - [ ] **`src/core/bondingV3.ts`**
   - Add `<species_id>` strings to every entry in `BOND_MILESTONES` (`Lv 1` through `Lv 8` `hintBySpecies`)
-  - Add 12 themed keepsakes to `SPECIES_KEEPSAKES.<species_id>` (`id`, `emoji`, `label`, `colorHex`)
-  - Wire any new gimmick category/milestone completion checks
+  - Add **24 themed keepsakes** to `SPECIES_KEEPSAKES.<species_id>` covering Lv 5–8+ (`id`, `emoji`, `label`, `colorHex`)
+  - Wire any new gimmick category/milestone completion checks & `pickDesireCategory` / `pickSuggestedVarietyCategory` pools
 - [ ] **`src/core/petBrain.ts`**
   - Calibrate `computeHeadroomHeight()` (`bareHeightLocal`, `hatBaseY`, `hatSocketScale`, `animHeadroom`) for under-table hideout & headroom clearance
   - Add species capability helper (e.g., `is<Species>()`) and any new `BrainState`s / `BrainEvent`s / gimmick methods
@@ -56,6 +56,8 @@ Winter Snowballs, Bonding v3 keepsakes, Quick Ring, or CI guardrails) is missed.
 - [ ] **`src/render/dinoActor.ts`**
   - Calibrate `mountSocketAnchor()` scale for `socket_hat` and `socket_neck`
   - Calibrate `face_slot_offset` (`position` + `scale`) for the 3rd `face` slot (`Star Shades`, `Aviator Goggles`, or new face wearables)
+  - Calibrate `getThoughtBubbleClearanceMeters()`, `cheerHaloMesh` / `unlockRevealGroup` height, and `hitTarget` collider scale for the species' silhouette
+  - Ensure baked `.glb` morph targets include standard runtime expression keys (`happy_smile`, `blink_crescent`, and `puff_cheeks` or `brow_fierce`) for `DinoActor` mood/satiation body language
   - Add custom grooming touch-zone colliders (e.g., `plates`, `shell`, `tail_club`) in `getTouchZones()`
   - Register any new looping species-exclusive clips in `LOOPING_CLIPS`
   - Add any procedural bone overlays (and snapshot/restore their rest quaternions before `mixer.update(dt)` — see `LEARNINGS.md`!)
@@ -73,8 +75,12 @@ Winter Snowballs, Bonding v3 keepsakes, Quick Ring, or CI guardrails) is missed.
 
 ---
 
-## 4. UI, Input, CSS & Main Orchestration (`src/ui/`, `src/xr/`, `src/main.ts`, `src/style.css`)
+## 4. UI, Input, CSS, Kids XR Feedback & Main Orchestration (`src/ui/`, `src/xr/`, `src/main.ts`, `src/style.css`)
 
+> **Follow [`.agents/skills/kids-xr-ux-and-feedback/SKILL.md`](../../kids-xr-ux-and-feedback/SKILL.md)** so the new species inherits spatial permanence (fixed 5-slot Toy Dock & 8-slot `QuickRing3D`), bi-directional Desire beaconing, Portrait micro-badges, Little Explorer (3–6) zero-reading celebrations, and master-limited species-voiced audio!
+
+- [ ] **`src/core/kidMenu.ts`** & **`src/core/offscreenIndicator.ts`**
+  - Add `SPECIES_UI_THEME.<species_id>`, `getTreatToolsForSpecies()`, `getPlayToysForSpecies()`, and map any new `ThoughtBubbleKind` in `getDesireDockSlot()`, `getThoughtBubbleEmoji()`, `getPortraitMicroBadge()`, and `deriveOffscreenCharm()`
 - [ ] **`src/style.css`**
   - Add `.overlay-backdrop[data-species='<species_id>']` ambient gradient theme
   - Ensure any new species-scoped Desktop/Tablet buttons respect `.hidden { display: none; }`
