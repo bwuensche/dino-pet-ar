@@ -60,10 +60,11 @@ REQUIRED_CLIPS = (
 )
 
 # Shared eye & eyelid centers/gaze vectors (imported by build_brachio_baby.py for exact concentric rig!)
-EYE_CENTER_L = Vector((0.033, -0.136, 0.404))
-EYE_CENTER_R = Vector((-0.033, -0.136, 0.404))
-EYE_LOOK_L = Vector((0.40, -0.915, 0.03)).normalized()
-EYE_LOOK_R = Vector((-0.40, -0.915, 0.03)).normalized()
+# Option A (Pixar Cozy): tucked snugly inside head contour at z=0.4115 so full round centered pupils beam warmly forward!
+EYE_CENTER_L = Vector((0.0285, -0.132, 0.4115))
+EYE_CENTER_R = Vector((-0.0285, -0.132, 0.4115))
+EYE_LOOK_L = Vector((0.18, -0.983, 0.02)).normalized()
+EYE_LOOK_R = Vector((-0.18, -0.983, 0.02)).normalized()
 
 
 def build_armature():
@@ -108,8 +109,8 @@ def build_armature():
     add_bone("eyelid_R", EYE_CENTER_R, EYE_CENTER_R + EYE_LOOK_R * 0.022, parent="head", align_up=(0.0, 0.0, -1.0))
 
     # Mandatory attachment sockets (tuned for crisp Hat-on-Crown, Scarf/Cape on Lower Neck & Fetch Ball!)
-    add_bone("socket_mouth", (0.0, -0.188, 0.368), (0.0, -0.216, 0.368), parent="head")
-    add_bone("socket_hat", (0.0, -0.108, 0.452), (0.0, -0.108, 0.482), parent="head")
+    add_bone("socket_mouth", (0.0, -0.188, 0.366), (0.0, -0.216, 0.366), parent="head")
+    add_bone("socket_hat", (0.0, -0.108, 0.456), (0.0, -0.108, 0.486), parent="head")
     add_bone("socket_neck", (0.0, -0.094, 0.228), (0.0, -0.126, 0.228), parent="neck")
 
     # Sturdy chunky front legs (slightly taller Brachiosaurus shoulders!)
@@ -356,22 +357,22 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
                 "tail_03": {"rot": (2.5, 0.0, 14.0)},
             }),
             (36, {
-                "hips": {"loc": (0.0, 0.0, 0.001), "rot": (0.8, 0.0, 0.0)},
-                "chest": {"rot": (1.2, 0.0, 0.0)},
-                "neck": {"rot": (2.2, 0.0, -1.0)},
-                "neck_02": {"rot": (-1.2, -1.0, -1.5)},
-                "neck_03": {"rot": (-1.0, -1.5, -1.5)},
-                "head": {"rot": (1.5, -1.0, -2.0)},
+                "hips": {"loc": (0.0, 0.0, 0.001), "rot": (0.6, 0.0, 0.0)},
+                "chest": {"rot": (0.8, 0.0, 0.0)},
+                "neck": {"rot": (1.6, 0.0, -1.0)},
+                "neck_02": {"rot": (-1.0, -1.0, -1.5)},
+                "neck_03": {"rot": (-1.2, -1.5, -1.5)},
+                "head": {"rot": (-0.8, -1.0, -1.8)},
                 "tail_01": {"rot": (-1.0, 0.0, -5.0)},
                 "tail_02": {"rot": (-1.0, 0.0, -7.0)},
                 "tail_03": {"rot": (0.0, 0.0, -6.0)},
             }),
-            # Natural crisp blink #1
+            # Natural crisp happy blink #1
             (40, {"eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}}),
-            (43, {"eyelid_L": {"rot": (84.0, 0.0, 0.0)}, "eyelid_R": {"rot": (84.0, 0.0, 0.0)}}),
+            (43, {"eyelid_L": {"rot": (88.0, 0.0, 0.0)}, "eyelid_R": {"rot": (88.0, 0.0, 0.0)}}),
             (46, {"eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}}),
-            # Subtle double-blink flutter!
-            (49, {"eyelid_L": {"rot": (76.0, 0.0, 0.0)}, "eyelid_R": {"rot": (76.0, 0.0, 0.0)}}),
+            # Subtle happy double-blink flutter!
+            (49, {"eyelid_L": {"rot": (80.0, 0.0, 0.0)}, "eyelid_R": {"rot": (80.0, 0.0, 0.0)}}),
             (52, {"eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}}),
             (54, {
                 "hips": {"loc": (-0.003, 0.0, 0.004), "rot": (-1.0, -1.2, -1.4)},
@@ -389,7 +390,12 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
         ],
         is_loop=True,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, {"happy_smile": 0.48}), (24, {"happy_smile": 0.62}), (54, {"happy_smile": 0.54}), (72, {"happy_smile": 0.48})],
+        morph_keys=[
+            (1, {"happy_smile": 0.68}),
+            (24, {"happy_smile": 0.84}),
+            (54, {"happy_smile": 0.74}),
+            (72, {"happy_smile": 0.68}),
+        ],
     )
 
     # 2. WALK (28f loop = weighty 4-beat quadruped sauropod stroll with knee/elbow/ankle bend & zero floor-dip!)

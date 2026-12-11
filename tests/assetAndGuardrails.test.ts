@@ -20,10 +20,18 @@ interface GltfMesh {
   primitives?: GltfPrimitive[];
 }
 
+interface GltfMaterial {
+  name?: string;
+  normalTexture?: { index: number };
+  extensions?: Record<string, unknown>;
+}
+
 interface GltfJson {
   nodes?: Array<{ name?: string }>;
   skins?: Array<{ joints?: number[] }>;
   meshes?: GltfMesh[];
+  materials?: GltfMaterial[];
+  extensionsUsed?: string[];
   accessors?: GltfAccessor[];
   animations?: Array<{ name?: string }>;
 }
@@ -227,6 +235,33 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/egg_and_nest.glb'));
     expect(glb.triangleCount).toBeGreaterThan(0);
     expect(glb.triangleCount).toBeLessThanOrEqual(10_000);
+  });
+
+  it('brachio_baby.glb embeds realistic multi-scale PBR skin + clearcoat/sheen within 4.0 MiB and zero transmission', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/brachio_baby.glb'));
+    expect(glb.byteLength).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+
+    const mats = glb.json.materials ?? [];
+    const bodyMat = mats.find((m) => m.name === 'mat_brachio_body');
+    const lidMat = mats.find((m) => m.name === 'mat_brachio_eyelid');
+    expect(bodyMat, 'mat_brachio_body missing').toBeDefined();
+    expect(lidMat, 'mat_brachio_eyelid missing').toBeDefined();
+    expect(bodyMat?.normalTexture).toBeDefined();
+    expect(lidMat?.normalTexture).toBeDefined();
+    expect(bodyMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
+    expect(bodyMat?.extensions?.KHR_materials_sheen).toBeDefined();
+    expect(lidMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
+  });
+
+  it('Three.js physical fragment shader keeps lights_fragment_begin anchor for Brachio biological SSS lighting', async () => {
+    const THREE = await import('three');
+    expect(THREE.ShaderLib.physical.fragmentShader).toContain('#include <lights_fragment_begin>');
+    const chunk = THREE.ShaderChunk.lights_fragment_begin;
+    expect(chunk).toContain('geometryNormal');
+    expect(chunk).toContain('geometryViewDir');
+    expect(chunk).toContain('directionalLights');
+    expect(chunk).toContain('reflectedLight');
   });
 });
 

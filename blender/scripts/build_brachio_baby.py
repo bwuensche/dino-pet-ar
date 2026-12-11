@@ -300,30 +300,31 @@ def _carve_brachio_facial_details(obj):
         p = v.co.copy()
         ax = abs(p.x)
 
-        # 1. Softly nestled orbital eye sockets around EYE_CENTER_L/R (friendly open gaze, zero stern overhang!)
+        # 1. Snugly nestled elliptical orbital sockets around EYE_CENTER_L/R (centered pupils, ZERO bug-eye bulge!)
         for eye_c in (EYE_CENTER_L, EYE_CENTER_R):
-            d_eye = (p - eye_c).length
-            if d_eye < 0.0250:
-                push = smoothstep_scalar(0.0250, 0.0150, d_eye)
-                inward = Vector((-0.68 if eye_c.x > 0 else 0.68, 0.68, -0.06)).normalized()
-                p += inward * (0.0108 * push)
+            rel = p - eye_c
+            d_eye = math.sqrt(rel.x * rel.x + rel.y * rel.y + (rel.z / 1.08) ** 2)
+            if d_eye < 0.0241:
+                push = smoothstep_scalar(0.0241, 0.0131, d_eye)
+                inward = Vector((-0.44 if eye_c.x > 0 else 0.44, 0.89, -0.02)).normalized()
+                p += inward * (0.0135 * push)
 
         # 2. Cute sculpted Brachiosaurus high nasal-arch nostrils (gentle natural openings, zero harsh dots!)
         for sx in (-1.0, 1.0):
-            nos = Vector((sx * 0.0155, -0.158, 0.410))
+            nos = Vector((sx * 0.0155, -0.156, 0.405))
             dn = (p - nos).length
-            if dn < 0.0076:
-                dp = smoothstep_scalar(0.0076, 0.0020, dn)
-                p += Vector((-sx * 0.34, 0.84, -0.32)).normalized() * (0.0046 * dp)
+            if dn < 0.0072:
+                dp = smoothstep_scalar(0.0072, 0.0018, dn)
+                p += Vector((-sx * 0.34, 0.84, -0.32)).normalized() * (0.0044 * dp)
 
         # 2b. Subtle anatomical concave nasal-bridge saddle between the high crest and the rounded herbivore muzzle!
-        if p.y < -0.150 and p.y > -0.184 and p.z > 0.390 and p.z < 0.422 and ax < 0.026:
+        if p.y < -0.150 and p.y > -0.184 and p.z > 0.388 and p.z < 0.422 and ax < 0.025:
             t_sad = (
                 math.sin(smoothstep_scalar(-0.150, -0.184, p.y) * math.pi)
-                * (1.0 - smoothstep_scalar(0.008, 0.026, ax))
-                * smoothstep_scalar(0.390, 0.404, p.z)
+                * (1.0 - smoothstep_scalar(0.008, 0.025, ax))
+                * smoothstep_scalar(0.388, 0.402, p.z)
             )
-            p.z -= 0.0042 * t_sad
+            p.z -= 0.0040 * t_sad
 
         # 2c. Subtle cranial temporal hollow & tympanic ear dimple behind jaw hinge (real dinosaur skull structure!)
         for sx in (-1.0, 1.0):
@@ -338,27 +339,35 @@ def _carve_brachio_facial_details(obj):
             if de < 0.0085:
                 p.x -= sx * 0.0038 * smoothstep_scalar(0.0085, 0.0020, de)
 
-        # 3. Sculpted subtle horizontal ankle/wrist skin folds on all 4 elephantine legs!
-        if 0.024 < p.z < 0.068 and ax > 0.025 and (p.y < -0.025 or p.y > 0.025):
-            fold_wave = math.sin((p.z - 0.024) * 320.0) * smoothstep_scalar(0.024, 0.032, p.z) * (1.0 - smoothstep_scalar(0.056, 0.068, p.z))
+        # 3. Sculpted anatomical horizontal elephantine ankle/wrist & knee/elbow skin folds on all 4 legs!
+        if 0.020 < p.z < 0.090 and ax > 0.025 and (p.y < -0.022 or p.y > 0.022):
             leg_cx = 0.055 if p.x >= 0 else -0.055
             leg_cy = -0.068 if p.y < 0 else 0.066
             rad_v = Vector((p.x - leg_cx, p.y - leg_cy, 0.0))
             if rad_v.length > 1e-4:
-                p += rad_v.normalized() * (0.0014 * fold_wave)
+                # Ankle cuff creases (z = 0.022..0.064)
+                t_ank = smoothstep_scalar(0.020, 0.032, p.z) * (1.0 - smoothstep_scalar(0.052, 0.064, p.z))
+                ank_wave = math.sin((p.z - 0.020) * 320.0 + p.y * 18.0) * t_ank
+                # Subtle knee/elbow joint flex folds (z = 0.064..0.088)
+                t_jnt = smoothstep_scalar(0.062, 0.070, p.z) * (1.0 - smoothstep_scalar(0.082, 0.090, p.z))
+                jnt_wave = math.sin((p.z - 0.062) * 240.0) * t_jnt * 0.65
+                p += rad_v.normalized() * (0.0014 * (ank_wave + jnt_wave))
 
-        # 4. Subtle soft throat/neck skin-fold creases on the front/sides of lower long neck!
-        if 0.165 < p.z < 0.255 and p.y < -0.055:
-            t_nf = smoothstep_scalar(0.165, 0.185, p.z) * (1.0 - smoothstep_scalar(0.235, 0.255, p.z))
-            neck_fold = math.sin((p.z - 0.165) * 230.0) * t_nf
-            p.y -= 0.0013 * neck_fold
+        # 4. Soft organic curved throat & neck-flex leather skin rings (strictly on neck width, ZERO shoulder cut!)
+        if 0.172 < p.z < 0.340 and p.y < -0.055 and ax < 0.044:
+            t_nf_z = smoothstep_scalar(0.172, 0.200, p.z) * (1.0 - smoothstep_scalar(0.312, 0.340, p.z))
+            t_nf_y = smoothstep_scalar(-0.055, -0.082, p.y)
+            t_nf_x = 1.0 - smoothstep_scalar(0.022, 0.044, ax)
+            neck_fold = math.sin((p.z - 0.172 + ax * 0.16) * 215.0) * t_nf_z * t_nf_y * t_nf_x
+            p.y -= 0.0011 * neck_fold
+            p.x *= 1.0 + 0.015 * neck_fold
 
         # 5. Recessed upper oral cavity & warm unmistakable upturned Pixar-friendly smile curve!
-        if p.y < -0.120 and p.z > 0.346 and p.z < 0.382 and ax < 0.041:
-            smile_y = 0.364 + 0.0145 * smoothstep_scalar(0.012, 0.036, ax)
-            if p.z < smile_y and p.y < -0.130:
-                t_mouth = smoothstep_scalar(-0.130, -0.182, p.y) * smoothstep_scalar(0.039, 0.018, ax)
-                p.z += 0.0125 * t_mouth * smoothstep_scalar(0.350, smile_y, p.z)
+        if p.y < -0.120 and p.z > 0.344 and p.z < 0.384 and ax < 0.042:
+            smile_y = 0.362 + 0.0185 * smoothstep_scalar(0.010, 0.035, ax)
+            if p.z < smile_y and p.y < -0.128:
+                t_mouth = smoothstep_scalar(-0.128, -0.182, p.y) * smoothstep_scalar(0.040, 0.016, ax)
+                p.z += 0.0135 * t_mouth * smoothstep_scalar(0.348, smile_y, p.z)
 
         # 6. Crisp flat grounded elephantine foot soles at Z = 0.000
         if p.z < 0.005:
@@ -404,30 +413,32 @@ def build_brachio_body_high_and_low():
     ]
     add_swept_tube(bm, neck_pts, neck_rads, seg=24)
 
-    # C. Detailed Realistic-Cute Brachiosaurus Head (Balanced Cranial Vault + Sweeping Nasal Arch + Sculpted Brows — ZERO Triangle!)
-    # 1. Broad, balanced cranial vault & occiput (full rounded upper skull so front silhouette is NEVER pointy!)
-    add_sculpt_blob(bm, (0.0, -0.104, 0.408), (0.046, 0.054, 0.042), seg=26, rings=18)
-    add_sculpt_blob(bm, (0.0, -0.108, 0.432), (0.040, 0.046, 0.026), rot=(0.08, 0.0, 0.0), seg=24, rings=16)
-    # 2. Iconic Brachiosaurus forward-sweeping rounded nasal crest arch (smooth crown Z ~ 0.458, broad enough to avoid cone look!)
-    add_sculpt_blob(bm, (0.0, -0.126, 0.436), (0.027, 0.036, 0.024), rot=(0.24, 0.0, 0.0), seg=22, rings=14)
-    add_sculpt_blob(bm, (0.0, -0.145, 0.422), (0.021, 0.026, 0.020), rot=(0.50, 0.0, 0.0), seg=18, rings=12)
-    # 3. Graceful, slightly longer herbivore muzzle with sculpted rounded duck-bill lip contour (distinct concave dip under nasal arch!)
-    add_sculpt_blob(bm, (0.0, -0.156, 0.386), (0.035, 0.038, 0.020), rot=(0.05, 0.0, 0.0), seg=22, rings=14)
-    add_sculpt_blob(bm, (0.0, -0.181, 0.384), (0.028, 0.024, 0.016), rot=(0.04, 0.0, 0.0), seg=20, rings=14)
-    # Subtle sculpted smiling upper lip & gentle friendly facial structure (ZERO frown crease!)
+    # C. Option A (Pixar Cozy) Head: Smooth Cranial Dome + Nestled Temples + Sleek Muzzle + Smiling Cheeks!
+    # 1. Full rounded cranial vault & dome (smooth crown Z ~ 0.464, wraps seamlessly around nestled eyes!)
+    add_sculpt_blob(bm, (0.0, -0.104, 0.412), (0.048, 0.054, 0.044), seg=26, rings=18)
+    add_sculpt_blob(bm, (0.0, -0.108, 0.436), (0.040, 0.046, 0.027), rot=(0.08, 0.0, 0.0), seg=24, rings=16)
+    # 2. Iconic Brachiosaurus forward-sweeping rounded nasal crest arch
+    add_sculpt_blob(bm, (0.0, -0.126, 0.440), (0.026, 0.036, 0.025), rot=(0.24, 0.0, 0.0), seg=22, rings=14)
+    add_sculpt_blob(bm, (0.0, -0.145, 0.425), (0.019, 0.026, 0.020), rot=(0.50, 0.0, 0.0), seg=18, rings=12)
+    # 3. Graceful sleek lower-set herbivore muzzle (keeps full round centered irises 100% clear above cheeks!)
+    add_sculpt_blob(bm, (0.0, -0.156, 0.382), (0.034, 0.038, 0.019), rot=(0.05, 0.0, 0.0), seg=22, rings=14)
+    add_sculpt_blob(bm, (0.0, -0.181, 0.381), (0.027, 0.024, 0.015), rot=(0.04, 0.0, 0.0), seg=20, rings=14)
+    # 4. Outer orbital temple cradle + smooth dome brows + smiling cheek-apples cleanly below eye rim!
     for sx in (-1.0, 1.0):
-        # Soft upturned smiling upper lip corner
-        add_sculpt_blob(bm, (sx * 0.026, -0.158, 0.378), (0.011, 0.024, 0.0085), rot=(-0.10, 0.0, sx * -0.18), seg=12, rings=8)
-        # 4. High, soft, cheerful rounded brow arch (smooth gentle arc above eyes — NEVER furrowed or angry!)
-        add_sculpt_blob(bm, (sx * 0.032, -0.124, 0.428), (0.015, 0.022, 0.0085), rot=(-0.06, sx * 0.10, sx * -0.04), seg=16, rings=10)
+        # Smooth lateral temple wrap cradling outside of eyeball (eliminates frog-eye side bulge!)
+        add_sculpt_blob(bm, (sx * 0.039, -0.120, 0.410), (0.015, 0.023, 0.020), rot=(0.0, 0.0, sx * -0.16), seg=16, rings=10)
+        # Cheerful upturned smiling upper lip corner
+        add_sculpt_blob(bm, (sx * 0.027, -0.156, 0.378), (0.0115, 0.024, 0.0086), rot=(-0.18, 0.0, sx * -0.22), seg=12, rings=8)
+        # Soft gentle arched brow smoothly blended into cranial dome (ZERO lumpy forehead knobs!)
+        add_sculpt_blob(bm, (sx * 0.027, -0.123, 0.432), (0.015, 0.020, 0.0070), rot=(-0.05, sx * -0.06, sx * 0.03), seg=16, rings=10)
         # Soft nostril rim arch framing each high nasal-arch nostril
-        add_sculpt_blob(bm, (sx * 0.0165, -0.154, 0.413), (0.006, 0.009, 0.0065), rot=(0.32, 0.0, sx * 0.22), seg=12, rings=8)
-        # 5. Warm gentle smiling cheek-apple & tucked zygomatic contour (friendly without triangle bulge!)
-        add_sculpt_blob(bm, (sx * 0.035, -0.134, 0.388), (0.015, 0.021, 0.013), rot=(-0.06, sx * 0.12, sx * -0.08), seg=14, rings=10)
+        add_sculpt_blob(bm, (sx * 0.0155, -0.156, 0.408), (0.0055, 0.0085, 0.0060), rot=(0.32, 0.0, sx * 0.22), seg=12, rings=8)
+        # Warm smiling cheek-apple seated cleanly BELOW the lower eye rim (smiles upward without clipping pupil!)
+        add_sculpt_blob(bm, (sx * 0.034, -0.135, 0.382), (0.0175, 0.0215, 0.0125), rot=(-0.08, sx * -0.06, sx * -0.08), seg=16, rings=10)
         # Muscular jaw-hinge / masseter cheek plane flowing smoothly back toward ear & neck
-        add_sculpt_blob(bm, (sx * 0.034, -0.108, 0.384), (0.014, 0.020, 0.016), seg=14, rings=10)
+        add_sculpt_blob(bm, (sx * 0.036, -0.108, 0.386), (0.016, 0.022, 0.017), seg=14, rings=10)
     # Soft throat / gular transition under chin flowing into the long neck
-    add_sculpt_blob(bm, (0.0, -0.108, 0.366), (0.028, 0.026, 0.018), seg=16, rings=10)
+    add_sculpt_blob(bm, (0.0, -0.108, 0.365), (0.028, 0.026, 0.018), seg=16, rings=10)
 
     # D. Anatomical Elephantine Sauropod Legs (deltoid/thigh muscle, knee/elbow taper, flared cushioned foot pads!)
     for sx in (-1.0, 1.0):
@@ -502,15 +513,15 @@ def build_brachio_body_high_and_low():
     bpy.ops.object.modifier_apply(modifier=mod_rem.name)
 
     mod_sm = body_high.modifiers.new(name="SmoothHigh", type="SMOOTH")
-    mod_sm.factor = 0.52
-    mod_sm.iterations = 5
+    mod_sm.factor = 0.54
+    mod_sm.iterations = 7
     bpy.ops.object.modifier_apply(modifier=mod_sm.name)
 
     _carve_brachio_facial_details(body_high)
 
     mod_sm2 = body_high.modifiers.new(name="SmoothCarve", type="SMOOTH")
-    mod_sm2.factor = 0.42
-    mod_sm2.iterations = 2
+    mod_sm2.factor = 0.45
+    mod_sm2.iterations = 3
     bpy.ops.object.modifier_apply(modifier=mod_sm2.name)
     clean_mesh_geometry(body_high)
 
@@ -579,70 +590,361 @@ def build_brachio_jaw_high_and_low():
 
 
 # ==============================================================================
-# 2. STAGE 4 — CYCLES HIGH-TO-LOW PBR BAKING (REALISTIC PEBBLED SAUROPOD HIDE!)
+# 2. STAGE 4 — CYCLES HIGH-TO-LOW PBR BAKING (REALISTIC POLYGONAL SAUROPOD HIDE!)
 # ==============================================================================
 def build_sauropod_pebbled_high_material(emit_height: bool = False):
     """
-    True 3D Object-Space Voronoi pebbled sauropod hide + fine micro-scales & subtle hide wrinkles!
-    Cycles projects this seamlessly into a MikkTSpace tangent-space normal map with ZERO UV seams.
-    When emit_height=True, outputs the exact same 3D pebble dome height [0..1] for pixel-aligned albedo crevices!
+    Studio Realistic Multi-Scale Living Sauropod Hide in 3D Object Space (ZERO UV seams!):
+    - Fine, supple interlocking reptilian tubercle scales via Voronoi `DISTANCE_TO_EDGE` + plump `F1` domes:
+      * Primary body/neck/leg dermal pebbles (Scale = 148 -> ~6.7 mm living baby scales, ZERO cracked flagstones!)
+      * Fine delicate facial/snout/brow micro-scales (Scale = 215 -> ~4.6 mm!)
+      * Sparse authentic sauropod dorsal/flank osteoderm feature scales (Scale = 66, organically scattered along back/shoulders!)
+      * Supple curved horizontal leather hide creases + fine dry-leather micro-pore grain inside every scale dome!
+      * Smooth mucosal mouth-cavity attenuation so the inner pink palate stays glossy & soft (ZERO bumpy inner mouth!)
+    - When `emit_height=True`, packs 3 pixel-aligned masks into RGB for Cycles bake:
+      * R = plump scale crown height [0..1]
+      * G = fine inter-scale crevice gutter [0..1]
+      * B = per-scale constant random ID [0..1] (for natural scale-by-scale pigment & marking shimmer!)
     """
-    mat = bpy.data.materials.new("BrachioPebbleHeight" if emit_height else "BrachioHighSauropodMat")
+    mat = bpy.data.materials.new("BrachioScaleMasks" if emit_height else "BrachioHighSauropodMat")
     nt = mat.node_tree
+    nt.nodes.clear()
+
+    out_n = nt.nodes.new("ShaderNodeOutputMaterial")
     tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep_xyz = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep_xyz.inputs["Vector"])
 
-    # Primary polygonal reptilian sauropod scales (crisp high-frequency scales — never spongy/felt!)
-    vor1 = nt.nodes.new("ShaderNodeTexVoronoi")
-    vor1.feature = "SMOOTH_F1"
-    vor1.inputs["Scale"].default_value = 215.0
-    vor1.inputs["Smoothness"].default_value = 0.09
-    vor1.inputs["Randomness"].default_value = 0.86
-    nt.links.new(tc.outputs["Object"], vor1.inputs["Vector"])
+    # Gentle organic domain-warp so scales flow naturally around anatomy instead of rigid tiling
+    warp_noise = nt.nodes.new("ShaderNodeTexNoise")
+    warp_noise.inputs["Scale"].default_value = 22.0
+    warp_noise.inputs["Detail"].default_value = 3.0
+    warp_noise.inputs["Roughness"].default_value = 0.48
+    nt.links.new(tc.outputs["Object"], warp_noise.inputs["Vector"])
 
-    # Secondary ultra-fine reptilian micro-pebble grain
-    vor2 = nt.nodes.new("ShaderNodeTexVoronoi")
-    vor2.feature = "F1"
-    vor2.inputs["Scale"].default_value = 410.0
-    vor2.inputs["Randomness"].default_value = 0.90
-    nt.links.new(tc.outputs["Object"], vor2.inputs["Vector"])
+    warp_mix = nt.nodes.new("ShaderNodeMix")
+    warp_mix.data_type = "VECTOR"
+    warp_mix.inputs["Factor"].default_value = 0.010
+    nt.links.new(tc.outputs["Object"], warp_mix.inputs["A"])
+    nt.links.new(warp_noise.outputs["Color"], warp_mix.inputs["B"])
 
-    # Subtle macro hide-crease variation
-    noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 48.0
-    noise.inputs["Detail"].default_value = 4.0
-    noise.inputs["Roughness"].default_value = 0.52
-    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
+    # 1. Primary Fine Living Dermal Pebble Scales (Scale = 148 -> organic baby sauropod hide!)
+    vor_edge = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_edge.feature = "DISTANCE_TO_EDGE"
+    vor_edge.inputs["Scale"].default_value = 148.0
+    vor_edge.inputs["Randomness"].default_value = 0.88
+    nt.links.new(warp_mix.outputs["Result"], vor_edge.inputs["Vector"])
 
-    mix1 = nt.nodes.new("ShaderNodeMix")
-    mix1.data_type = "FLOAT"
-    mix1.inputs["Factor"].default_value = 0.24
-    nt.links.new(vor1.outputs["Distance"], mix1.inputs["A"])
-    nt.links.new(vor2.outputs["Distance"], mix1.inputs["B"])
+    vor_f1 = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_f1.feature = "F1"
+    vor_f1.inputs["Scale"].default_value = 148.0
+    vor_f1.inputs["Randomness"].default_value = 0.88
+    nt.links.new(warp_mix.outputs["Result"], vor_f1.inputs["Vector"])
 
-    # Invert so scale domes protrude outward (1.0) & crevices recess inward (0.0)
-    inv = nt.nodes.new("ShaderNodeMath")
-    inv.operation = "SUBTRACT"
-    inv.inputs[0].default_value = 1.0
-    nt.links.new(mix1.outputs["Result"], inv.inputs[1])
+    # Soft, plump living tubercle profile (NOT sharp cracked ceramic tiles!)
+    edge_bevel = nt.nodes.new("ShaderNodeMapRange")
+    edge_bevel.interpolation_type = "SMOOTHSTEP"
+    edge_bevel.clamp = True
+    edge_bevel.inputs["From Min"].default_value = 0.015
+    edge_bevel.inputs["From Max"].default_value = 0.28
+    edge_bevel.inputs["To Min"].default_value = 0.0
+    edge_bevel.inputs["To Max"].default_value = 1.0
+    nt.links.new(vor_edge.outputs["Distance"], edge_bevel.inputs["Value"])
 
-    mix_all = nt.nodes.new("ShaderNodeMix")
-    mix_all.data_type = "FLOAT"
-    mix_all.inputs["Factor"].default_value = 0.09
-    nt.links.new(inv.outputs["Value"], mix_all.inputs["A"])
-    nt.links.new(noise.outputs["Fac"], mix_all.inputs["B"])
+    f1_dome = nt.nodes.new("ShaderNodeMapRange")
+    f1_dome.interpolation_type = "SMOOTHSTEP"
+    f1_dome.clamp = True
+    f1_dome.inputs["From Min"].default_value = 0.0
+    f1_dome.inputs["From Max"].default_value = 0.68
+    f1_dome.inputs["To Min"].default_value = 1.0
+    f1_dome.inputs["To Max"].default_value = 0.0
+    nt.links.new(vor_f1.outputs["Distance"], f1_dome.inputs["Value"])
+
+    # 52% plump dome + 48% beveled edge -> tactile living reptile pebbles!
+    scale_primary = nt.nodes.new("ShaderNodeMix")
+    scale_primary.data_type = "FLOAT"
+    scale_primary.inputs["Factor"].default_value = 0.52
+    nt.links.new(edge_bevel.outputs["Result"], scale_primary.inputs["A"])
+    nt.links.new(f1_dome.outputs["Result"], scale_primary.inputs["B"])
+
+    # 2. Fine Delicate Facial & Ventral Bead Scales (Scale = 215 -> smooth cute snout, brow & soft throat!)
+    vor_fine_edge = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_fine_edge.feature = "DISTANCE_TO_EDGE"
+    vor_fine_edge.inputs["Scale"].default_value = 215.0
+    vor_fine_edge.inputs["Randomness"].default_value = 0.88
+    nt.links.new(warp_mix.outputs["Result"], vor_fine_edge.inputs["Vector"])
+
+    vor_fine_f1 = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_fine_f1.feature = "F1"
+    vor_fine_f1.inputs["Scale"].default_value = 215.0
+    vor_fine_f1.inputs["Randomness"].default_value = 0.88
+    nt.links.new(warp_mix.outputs["Result"], vor_fine_f1.inputs["Vector"])
+
+    fine_bevel = nt.nodes.new("ShaderNodeMapRange")
+    fine_bevel.interpolation_type = "SMOOTHSTEP"
+    fine_bevel.clamp = True
+    fine_bevel.inputs["From Min"].default_value = 0.015
+    fine_bevel.inputs["From Max"].default_value = 0.28
+    fine_bevel.inputs["To Min"].default_value = 0.0
+    fine_bevel.inputs["To Max"].default_value = 1.0
+    nt.links.new(vor_fine_edge.outputs["Distance"], fine_bevel.inputs["Value"])
+
+    fine_dome = nt.nodes.new("ShaderNodeMapRange")
+    fine_dome.interpolation_type = "SMOOTHSTEP"
+    fine_dome.clamp = True
+    fine_dome.inputs["From Min"].default_value = 0.0
+    fine_dome.inputs["From Max"].default_value = 0.68
+    fine_dome.inputs["To Min"].default_value = 1.0
+    fine_dome.inputs["To Max"].default_value = 0.0
+    nt.links.new(vor_fine_f1.outputs["Distance"], fine_dome.inputs["Value"])
+
+    scale_fine = nt.nodes.new("ShaderNodeMix")
+    scale_fine.data_type = "FLOAT"
+    scale_fine.inputs["Factor"].default_value = 0.54
+    nt.links.new(fine_bevel.outputs["Result"], scale_fine.inputs["A"])
+    nt.links.new(fine_dome.outputs["Result"], scale_fine.inputs["B"])
+
+    # 3. Sparse Authentic Sauropod Feature Tubercles (Scale = 68, scattered gently on dorsal back/flanks/shoulders!)
+    vor_feat = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_feat.feature = "F1"
+    vor_feat.inputs["Scale"].default_value = 68.0
+    vor_feat.inputs["Randomness"].default_value = 0.90
+    nt.links.new(warp_mix.outputs["Result"], vor_feat.inputs["Vector"])
+
+    feat_dome = nt.nodes.new("ShaderNodeMapRange")
+    feat_dome.interpolation_type = "SMOOTHSTEP"
+    feat_dome.clamp = True
+    feat_dome.inputs["From Min"].default_value = 0.0
+    feat_dome.inputs["From Max"].default_value = 0.42
+    feat_dome.inputs["To Min"].default_value = 1.0
+    feat_dome.inputs["To Max"].default_value = 0.0
+    nt.links.new(vor_feat.outputs["Distance"], feat_dome.inputs["Value"])
+
+    # Patch noise so feature tubercles appear organically in scattered clusters, not everywhere
+    feat_patch = nt.nodes.new("ShaderNodeTexNoise")
+    feat_patch.inputs["Scale"].default_value = 16.0
+    feat_patch.inputs["Detail"].default_value = 2.0
+    nt.links.new(tc.outputs["Object"], feat_patch.inputs["Vector"])
+
+    feat_patch_mask = nt.nodes.new("ShaderNodeMapRange")
+    feat_patch_mask.interpolation_type = "SMOOTHSTEP"
+    feat_patch_mask.clamp = True
+    feat_patch_mask.inputs["From Min"].default_value = 0.52
+    feat_patch_mask.inputs["From Max"].default_value = 0.74
+    feat_patch_mask.inputs["To Min"].default_value = 0.0
+    feat_patch_mask.inputs["To Max"].default_value = 0.34
+    nt.links.new(feat_patch.outputs["Fac"], feat_patch_mask.inputs["Value"])
+
+    # Keep feature tubercles off the face (z < 0.34)
+    body_only_z = nt.nodes.new("ShaderNodeMapRange")
+    body_only_z.interpolation_type = "SMOOTHSTEP"
+    body_only_z.clamp = True
+    body_only_z.inputs["From Min"].default_value = 0.32
+    body_only_z.inputs["From Max"].default_value = 0.37
+    body_only_z.inputs["To Min"].default_value = 1.0
+    body_only_z.inputs["To Max"].default_value = 0.0
+    nt.links.new(sep_xyz.outputs["Z"], body_only_z.inputs["Value"])
+
+    feat_weight = nt.nodes.new("ShaderNodeMath")
+    feat_weight.operation = "MULTIPLY"
+    nt.links.new(feat_patch_mask.outputs["Result"], feat_weight.inputs[0])
+    nt.links.new(body_only_z.outputs["Result"], feat_weight.inputs[1])
+
+    # Face mask (z > 0.350 and y < -0.095 -> blend smoothly into finer delicate facial micro-scales!)
+    face_z = nt.nodes.new("ShaderNodeMapRange")
+    face_z.interpolation_type = "SMOOTHSTEP"
+    face_z.clamp = True
+    face_z.inputs["From Min"].default_value = 0.345
+    face_z.inputs["From Max"].default_value = 0.388
+    face_z.inputs["To Min"].default_value = 0.0
+    face_z.inputs["To Max"].default_value = 1.0
+    nt.links.new(sep_xyz.outputs["Z"], face_z.inputs["Value"])
+
+    face_y = nt.nodes.new("ShaderNodeMapRange")
+    face_y.interpolation_type = "SMOOTHSTEP"
+    face_y.clamp = True
+    face_y.inputs["From Min"].default_value = -0.095
+    face_y.inputs["From Max"].default_value = -0.145
+    face_y.inputs["To Min"].default_value = 0.0
+    face_y.inputs["To Max"].default_value = 1.0
+    nt.links.new(sep_xyz.outputs["Y"], face_y.inputs["Value"])
+
+    face_mask = nt.nodes.new("ShaderNodeMath")
+    face_mask.operation = "MULTIPLY"
+    nt.links.new(face_z.outputs["Result"], face_mask.inputs[0])
+    nt.links.new(face_y.outputs["Result"], face_mask.inputs[1])
+
+    body_vs_face_fac = nt.nodes.new("ShaderNodeMapRange")
+    body_vs_face_fac.clamp = True
+    body_vs_face_fac.inputs["From Min"].default_value = 0.0
+    body_vs_face_fac.inputs["From Max"].default_value = 1.0
+    body_vs_face_fac.inputs["To Min"].default_value = 0.16
+    body_vs_face_fac.inputs["To Max"].default_value = 0.85
+    nt.links.new(face_mask.outputs["Value"], body_vs_face_fac.inputs["Value"])
+
+    scale_base = nt.nodes.new("ShaderNodeMix")
+    scale_base.data_type = "FLOAT"
+    nt.links.new(body_vs_face_fac.outputs["Result"], scale_base.inputs["Factor"])
+    nt.links.new(scale_primary.outputs["Result"], scale_base.inputs["A"])
+    nt.links.new(scale_fine.outputs["Result"], scale_base.inputs["B"])
+
+    # Layer subtle larger feature tubercles smoothly on top of ground pebble scales!
+    scale_regional = nt.nodes.new("ShaderNodeMix")
+    scale_regional.data_type = "FLOAT"
+    nt.links.new(feat_weight.outputs["Value"], scale_regional.inputs["Factor"])
+    nt.links.new(scale_base.outputs["Result"], scale_regional.inputs["A"])
+    nt.links.new(feat_dome.outputs["Result"], scale_regional.inputs["B"])
+
+    # 4. Supple Organic Horizontal Leather Hide Creases + Fine Dry-Leather Micro-Pore Grain!
+    wave_creases = nt.nodes.new("ShaderNodeTexWave")
+    wave_creases.wave_type = "BANDS"
+    wave_creases.bands_direction = "Z"
+    wave_creases.wave_profile = "SIN"
+    wave_creases.inputs["Scale"].default_value = 34.0
+    wave_creases.inputs["Distortion"].default_value = 4.2
+    wave_creases.inputs["Detail"].default_value = 3.0
+    wave_creases.inputs["Detail Scale"].default_value = 2.0
+    nt.links.new(tc.outputs["Object"], wave_creases.inputs["Vector"])
+
+    micro_grain = nt.nodes.new("ShaderNodeTexNoise")
+    micro_grain.inputs["Scale"].default_value = 310.0
+    micro_grain.inputs["Detail"].default_value = 5.0
+    micro_grain.inputs["Roughness"].default_value = 0.58
+    nt.links.new(tc.outputs["Object"], micro_grain.inputs["Vector"])
+
+    mix_crease = nt.nodes.new("ShaderNodeMix")
+    mix_crease.data_type = "FLOAT"
+    mix_crease.inputs["Factor"].default_value = 0.14
+    nt.links.new(scale_regional.outputs["Result"], mix_crease.inputs["A"])
+    nt.links.new(wave_creases.outputs["Fac"], mix_crease.inputs["B"])
+
+    height_final = nt.nodes.new("ShaderNodeMix")
+    height_final.data_type = "FLOAT"
+    height_final.inputs["Factor"].default_value = 0.11
+    nt.links.new(mix_crease.outputs["Result"], height_final.inputs["A"])
+    nt.links.new(micro_grain.outputs["Fac"], height_final.inputs["B"])
 
     if emit_height:
-        out_n = nt.nodes.get("Material Output") or nt.nodes.new("ShaderNodeOutputMaterial")
+        # Clean narrow inter-scale crevice mask (soft living seams, NOT thick tile mortar!)
+        groove_mask = nt.nodes.new("ShaderNodeMapRange")
+        groove_mask.interpolation_type = "SMOOTHSTEP"
+        groove_mask.clamp = True
+        groove_mask.inputs["From Min"].default_value = 0.01
+        groove_mask.inputs["From Max"].default_value = 0.11
+        groove_mask.inputs["To Min"].default_value = 1.0
+        groove_mask.inputs["To Max"].default_value = 0.0
+        nt.links.new(vor_edge.outputs["Distance"], groove_mask.inputs["Value"])
+
+        fine_groove = nt.nodes.new("ShaderNodeMapRange")
+        fine_groove.interpolation_type = "SMOOTHSTEP"
+        fine_groove.clamp = True
+        fine_groove.inputs["From Min"].default_value = 0.01
+        fine_groove.inputs["From Max"].default_value = 0.11
+        fine_groove.inputs["To Min"].default_value = 1.0
+        fine_groove.inputs["To Max"].default_value = 0.0
+        nt.links.new(vor_fine_edge.outputs["Distance"], fine_groove.inputs["Value"])
+
+        groove_regional = nt.nodes.new("ShaderNodeMix")
+        groove_regional.data_type = "FLOAT"
+        nt.links.new(body_vs_face_fac.outputs["Result"], groove_regional.inputs["Factor"])
+        nt.links.new(groove_mask.outputs["Result"], groove_regional.inputs["A"])
+        nt.links.new(fine_groove.outputs["Result"], groove_regional.inputs["B"])
+
+        # Per-scale constant random ID from Voronoi Color R channel (unique flat ID per scale!)
+        sep_cell = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(vor_f1.outputs["Color"], sep_cell.inputs["Color"])
+
+        comb = nt.nodes.new("ShaderNodeCombineColor")
+        nt.links.new(scale_regional.outputs["Result"], comb.inputs["Red"])
+        nt.links.new(groove_regional.outputs["Result"], comb.inputs["Green"])
+        nt.links.new(sep_cell.outputs["Red"], comb.inputs["Blue"])
+
         emit_n = nt.nodes.new("ShaderNodeEmission")
-        nt.links.new(inv.outputs["Value"], emit_n.inputs["Color"])
+        nt.links.new(comb.outputs["Color"], emit_n.inputs["Color"])
         nt.links.new(emit_n.outputs["Emission"], out_n.inputs["Surface"])
         return mat
 
-    bsdf = nt.nodes.get("Principled BSDF")
+    # Smooth oral-cavity bump attenuation so pink palate & inner jaw are smooth wet flesh, NOT scaly!
+    abs_x = nt.nodes.new("ShaderNodeMath")
+    abs_x.operation = "ABSOLUTE"
+    nt.links.new(sep_xyz.outputs["X"], abs_x.inputs[0])
+
+    oral_x = nt.nodes.new("ShaderNodeMapRange")
+    oral_x.clamp = True
+    oral_x.inputs["From Min"].default_value = 0.018
+    oral_x.inputs["From Max"].default_value = 0.028
+    oral_x.inputs["To Min"].default_value = 1.0
+    oral_x.inputs["To Max"].default_value = 0.0
+    nt.links.new(abs_x.outputs["Value"], oral_x.inputs["Value"])
+
+    oral_y_lo = nt.nodes.new("ShaderNodeMapRange")
+    oral_y_lo.clamp = True
+    oral_y_lo.inputs["From Min"].default_value = -0.122
+    oral_y_lo.inputs["From Max"].default_value = -0.135
+    oral_y_lo.inputs["To Min"].default_value = 0.0
+    oral_y_lo.inputs["To Max"].default_value = 1.0
+    nt.links.new(sep_xyz.outputs["Y"], oral_y_lo.inputs["Value"])
+
+    oral_y_hi = nt.nodes.new("ShaderNodeMapRange")
+    oral_y_hi.clamp = True
+    oral_y_hi.inputs["From Min"].default_value = -0.172
+    oral_y_hi.inputs["From Max"].default_value = -0.184
+    oral_y_hi.inputs["To Min"].default_value = 1.0
+    oral_y_hi.inputs["To Max"].default_value = 0.0
+    nt.links.new(sep_xyz.outputs["Y"], oral_y_hi.inputs["Value"])
+
+    oral_z_lo = nt.nodes.new("ShaderNodeMapRange")
+    oral_z_lo.clamp = True
+    oral_z_lo.inputs["From Min"].default_value = 0.358
+    oral_z_lo.inputs["From Max"].default_value = 0.365
+    oral_z_lo.inputs["To Min"].default_value = 0.0
+    oral_z_lo.inputs["To Max"].default_value = 1.0
+    nt.links.new(sep_xyz.outputs["Z"], oral_z_lo.inputs["Value"])
+
+    oral_z_hi = nt.nodes.new("ShaderNodeMapRange")
+    oral_z_hi.clamp = True
+    oral_z_hi.inputs["From Min"].default_value = 0.373
+    oral_z_hi.inputs["From Max"].default_value = 0.382
+    oral_z_hi.inputs["To Min"].default_value = 1.0
+    oral_z_hi.inputs["To Max"].default_value = 0.0
+    nt.links.new(sep_xyz.outputs["Z"], oral_z_hi.inputs["Value"])
+
+    om1 = nt.nodes.new("ShaderNodeMath")
+    om1.operation = "MULTIPLY"
+    nt.links.new(oral_x.outputs["Result"], om1.inputs[0])
+    nt.links.new(oral_y_lo.outputs["Result"], om1.inputs[1])
+
+    om2 = nt.nodes.new("ShaderNodeMath")
+    om2.operation = "MULTIPLY"
+    nt.links.new(oral_y_hi.outputs["Result"], om2.inputs[0])
+    nt.links.new(oral_z_lo.outputs["Result"], om2.inputs[1])
+
+    om3 = nt.nodes.new("ShaderNodeMath")
+    om3.operation = "MULTIPLY"
+    nt.links.new(om1.outputs["Value"], om3.inputs[0])
+    nt.links.new(om2.outputs["Value"], om3.inputs[1])
+
+    oral_cavity = nt.nodes.new("ShaderNodeMath")
+    oral_cavity.operation = "MULTIPLY"
+    nt.links.new(om3.outputs["Value"], oral_cavity.inputs[0])
+    nt.links.new(oral_z_hi.outputs["Result"], oral_cavity.inputs[1])
+
+    bump_str = nt.nodes.new("ShaderNodeMapRange")
+    bump_str.clamp = True
+    bump_str.inputs["From Min"].default_value = 0.0
+    bump_str.inputs["From Max"].default_value = 1.0
+    bump_str.inputs["To Min"].default_value = 0.72
+    bump_str.inputs["To Max"].default_value = 0.06
+    nt.links.new(oral_cavity.outputs["Value"], bump_str.inputs["Value"])
+
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    nt.links.new(bsdf.outputs["BSDF"], out_n.inputs["Surface"])
+
+    # Tactile living dermal bump for crisp MikkTSpace tangent-space normal baking!
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.44
-    bump.inputs["Distance"].default_value = 0.0014
-    nt.links.new(mix_all.outputs["Result"], bump.inputs["Height"])
+    bump.inputs["Distance"].default_value = 0.0018
+    nt.links.new(bump_str.outputs["Result"], bump.inputs["Strength"])
+    nt.links.new(height_final.outputs["Result"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     return mat
 
@@ -659,7 +961,7 @@ def _cycles_bake_image(targets, name: str, size: int, bake_type: str, is_data=Tr
         img.colorspace_settings.name = "Non-Color"
 
     bake = scene.render.bake
-    bake.margin = 16
+    bake.margin = 10
     bake.margin_type = "EXTEND"
     bake.use_pass_direct = False
     bake.use_pass_indirect = False
@@ -731,47 +1033,69 @@ def _make_geom_emit_material(output_socket: str, range_min: float, range_max: fl
     return mat
 
 
-def eval_brachio_body_color_rough(px, py, pz, nx, ny, nz, pebble_h=None):
+def eval_brachio_body_color_rough(
+    px,
+    py,
+    pz,
+    nx,
+    ny,
+    nz,
+    scale_crown=None,
+    scale_groove=None,
+    cell_rand=None,
+):
     """
-    Realistic-Cute Wildlife Sky-Periwinkle Sauropod Hide (preserving Variant A charm with tactile realism!):
-    - Luminous Sky-Periwinkle / Cerulean hide with natural twilight-slate dorsal countershading
-    - Pixel-aligned 3D Voronoi pebble-crevice shading & subtle scale-crown luster (matching baked Normal Map!)
-    - Warm Sandstone-Buttercream ventral belly, front neck & under-tail with subtle horizontal ventral scute bands
-    - Organically mottled twilight-indigo dappled rosettes with soft feathered halos & fine flank speckles
-    - Subtle warm apricot cheek glow, high nasal-arch recessed nostrils, earthen paw grounding & coral inner mouth
+    Studio Photorealistic-Cute Living Sky-Periwinkle Sauropod Hide:
+    - Natural dusty sky-cerulean / slate-periwinkle reptilian hide with subtle scale-by-scale
+      hue & value variation (`cell_rand`), dorsal countershading & warm subdermal undertones
+    - Crisp inter-scale crevice shading (`scale_groove`) + waxy biological scale-crown luster
+      (`rough = 0.34..0.44` on scale crowns vs `0.80..0.90` matte dry crevices!)
+    - Scale-snapped twilight-indigo dappled rosettes with pale cerulean drybrush halos
+    - Realistic parchment-cream ventral throat, chest & belly plates with horizontal pleated scute folds
+    - Subtle warm subdermal cheek blush, moist recessed nostrils, weathered earthen ankles & coral palate
     """
     ax = np.abs(px)
     n_macro = fbm_3d(px * 4.2, py * 4.2, pz * 4.2)
     n_med = fbm_3d(px * 11.5, py * 11.5, pz * 11.5)
     n_fine = fbm_3d(px * 26.0, py * 26.0, pz * 26.0)
+    c_var = (cell_rand - 0.5) if cell_rand is not None else np.zeros_like(px, dtype=np.float32)
 
-    # 1. Rich Realistic Sky-Periwinkle / Cerulean Base with Organic Skin Mottling
-    mottle = n_macro * 0.042 + n_med * 0.022
-    r = np.clip(0.32 + mottle, 0.0, 1.0)
-    g = np.clip(0.55 + mottle * 0.88, 0.0, 1.0)
-    b = np.clip(0.86 + mottle * 0.45, 0.0, 1.0)
-    rough = np.full_like(px, 0.60, dtype=np.float32) + n_med * 0.04
+    # 1. Rich Living Sky-Periwinkle / Dusty Cerulean Reptilian Base with Organic Mottling + Per-Scale Shimmer
+    mottle = n_macro * 0.046 + n_med * 0.024
+    r = np.clip(0.28 + mottle + c_var * 0.045, 0.0, 1.0)
+    g = np.clip(0.49 + mottle * 0.88 + c_var * 0.048, 0.0, 1.0)
+    b = np.clip(0.77 + mottle * 0.48 + c_var * 0.036, 0.0, 1.0)
+    # Biological living skin base roughness (~0.46, then strongly separated by scale crown vs crevice!)
+    rough = np.clip(0.47 + n_med * 0.05 + c_var * 0.07, 0.32, 0.78)
 
-    # 2. Realistic Wildlife Dorsal Countershading (richer slate-cobalt along dome, neck back, dorsal ridge & upper spine!)
+    # 2. Realistic Wildlife Dorsal Countershading (deeper slate-cobalt along dome, neck back, shoulders & spine!)
     dorsal_back = (
-        smoothstep_np(0.28, 0.88, nz) * (1.0 - smoothstep_np(0.055, 0.092, ax))
-        + smoothstep_np(0.16, 0.37, pz) * smoothstep_np(0.25, 0.78, ny) * (1.0 - smoothstep_np(0.024, 0.046, ax))
+        smoothstep_np(0.24, 0.86, nz) * (1.0 - smoothstep_np(0.052, 0.094, ax))
+        + smoothstep_np(0.15, 0.38, pz) * smoothstep_np(0.20, 0.78, ny) * (1.0 - smoothstep_np(0.022, 0.046, ax))
     )
-    dorsal_m = np.clip(dorsal_back, 0.0, 1.0)
-    r = r * (1.0 - dorsal_m * 0.42) + 0.18 * (dorsal_m * 0.42)
-    g = g * (1.0 - dorsal_m * 0.36) + 0.36 * (dorsal_m * 0.36)
-    b = b * (1.0 - dorsal_m * 0.20) + 0.70 * (dorsal_m * 0.20)
+    dorsal_m = np.clip(dorsal_back + c_var * 0.14, 0.0, 1.0)
+    r = r * (1.0 - dorsal_m * 0.48) + 0.14 * (dorsal_m * 0.48)
+    g = g * (1.0 - dorsal_m * 0.40) + 0.28 * (dorsal_m * 0.40)
+    b = b * (1.0 - dorsal_m * 0.24) + 0.56 * (dorsal_m * 0.24)
+    # Slightly glossier keratinized dorsal scales catching top skylight!
+    rough = np.clip(rough - dorsal_m * 0.06, 0.30, 0.88)
 
-    # Subtle warm highlight tint along dorsal osteoderm ridge pebbles so they read crisply in 3/4 view!
+    # Pale cerulean-silver drybrush crown tint along dorsal osteoderm ridge pebbles so they catch rim light!
     dorsal_ridge = (
-        (1.0 - smoothstep_np(0.008, 0.017, ax))
-        * np.clip(smoothstep_np(0.18, 0.21, pz) * smoothstep_np(0.55, 0.92, nz) + smoothstep_np(0.20, 0.36, pz) * smoothstep_np(0.55, 0.92, ny), 0.0, 1.0)
+        (1.0 - smoothstep_np(0.008, 0.018, ax))
+        * np.clip(
+            smoothstep_np(0.18, 0.21, pz) * smoothstep_np(0.52, 0.90, nz)
+            + smoothstep_np(0.20, 0.36, pz) * smoothstep_np(0.52, 0.90, ny),
+            0.0,
+            1.0,
+        )
     )
-    r = np.clip(r + dorsal_ridge * 0.05, 0.0, 1.0)
-    g = np.clip(g + dorsal_ridge * 0.06, 0.0, 1.0)
-    b = np.clip(b + dorsal_ridge * 0.08, 0.0, 1.0)
+    r = np.clip(r + dorsal_ridge * 0.075, 0.0, 1.0)
+    g = np.clip(g + dorsal_ridge * 0.085, 0.0, 1.0)
+    b = np.clip(b + dorsal_ridge * 0.095, 0.0, 1.0)
+    rough = np.clip(rough - dorsal_ridge * 0.08, 0.28, 0.88)
 
-    # 3. Warm Sandstone-Buttercream Ventral Neck, Chest, Belly & Under-Tail + Realistic Horizontal Ventral Scute Bands!
+    # 3. Natural Sandstone-Parchment Ventral Neck, Chest, Belly & Under-Tail + Crisp Pleated Scute Plates!
     neck_front_mask = (
         smoothstep_np(0.14, 0.18, pz)
         * (1.0 - smoothstep_np(0.354, 0.374, pz))
@@ -796,17 +1120,20 @@ def eval_brachio_body_color_rough(px, py, pz, nx, ny, nz, pebble_h=None):
         * (1.0 - smoothstep_np(0.022, 0.038, ax))
         * smoothstep_np(0.05, -0.50, nz)
     )
-    cream_edge_wobble = n_med * 0.08
-    cream_m = np.clip(np.maximum.reduce([neck_front_mask, belly_mask, chest_patch, tail_under]) + cream_edge_wobble * 0.25, 0.0, 1.0)
-    # Natural horizontal ventral belly/throat scute crease bands
-    ventral_bands = 0.5 + 0.5 * np.sin((pz * 250.0 + py * 180.0) + n_med * 1.4)
-    v_shade = 0.94 + 0.06 * ventral_bands
-    r = r * (1.0 - cream_m) + (0.91 * v_shade + n_macro * 0.025) * cream_m
-    g = g * (1.0 - cream_m) + (0.85 * v_shade + n_macro * 0.020) * cream_m
-    b = b * (1.0 - cream_m) + (0.64 * v_shade + n_macro * 0.015) * cream_m
-    rough = rough * (1.0 - cream_m) + (0.63 + (1.0 - ventral_bands) * 0.06) * cream_m
+    # Break belly border cleanly ALONG REAL INDIVIDUAL SCALES (`c_var`) so it looks like living reptile scales!
+    raw_ventral = np.maximum.reduce([neck_front_mask, belly_mask, chest_patch, tail_under])
+    cream_m = smoothstep_np(0.28, 0.68, raw_ventral + n_med * 0.08 + c_var * 0.26)
+    # Crisp horizontal pleated ventral scute plates with dark recessed creases between plates!
+    scute_phase = (pz * 255.0 + py * 175.0) + n_med * 1.6
+    scute_wave = 0.5 + 0.5 * np.sin(scute_phase)
+    scute_crease = smoothstep_np(0.30, 0.04, scute_wave)
+    v_shade = 0.96 - 0.16 * scute_crease + c_var * 0.05
+    r = r * (1.0 - cream_m) + np.clip(0.84 * v_shade + n_macro * 0.03, 0.0, 1.0) * cream_m
+    g = g * (1.0 - cream_m) + np.clip(0.77 * v_shade + n_macro * 0.024, 0.0, 1.0) * cream_m
+    b = b * (1.0 - cream_m) + np.clip(0.58 * v_shade + n_macro * 0.018, 0.0, 1.0) * cream_m
+    rough = rough * (1.0 - cream_m) + np.clip(0.46 + scute_crease * 0.34, 0.34, 0.88) * cream_m
 
-    # 4. Organically Mottled Twilight-Indigo Dappled Rosettes (feathered halo + natural irregular edges, NOT flat ovals!)
+    # 4. Scale-Snapped Twilight-Indigo Dappled Wildlife Rosettes (snapped organically to polygonal scale cells!)
     spots_spec = [
         # Neck back & upper flanks
         (0.000, -0.066, 0.305, 0.014, 0.014, 0.018),
@@ -829,106 +1156,144 @@ def eval_brachio_body_color_rough(px, py, pz, nx, ny, nz, pebble_h=None):
     ]
     spot_core = np.zeros_like(px, dtype=np.float32)
     spot_halo = np.zeros_like(px, dtype=np.float32)
-    edge_warp = n_med * 0.22 + n_fine * 0.08
+    # Snap rosette edges to individual polygonal scales via `c_var`!
+    edge_warp = n_med * 0.18 + n_fine * 0.06 + c_var * 0.34
     for sx, sy, sz, rx, ry, rz in spots_spec:
         d = np.sqrt(((ax - sx) / rx) ** 2 + ((py - sy) / ry) ** 2 + ((pz - sz) / rz) ** 2) + edge_warp
-        spot_core = np.maximum(spot_core, smoothstep_np(1.02, 0.48, d))
-        spot_halo = np.maximum(spot_halo, smoothstep_np(1.32, 0.96, d) * smoothstep_np(0.65, 1.05, d))
+        spot_core = np.maximum(spot_core, smoothstep_np(1.02, 0.56, d))
+        spot_halo = np.maximum(spot_halo, smoothstep_np(1.30, 0.96, d) * smoothstep_np(0.66, 1.04, d))
 
-    spot_core = spot_core * (1.0 - cream_m * 0.90)
-    spot_halo = spot_halo * (1.0 - cream_m * 0.90) * (1.0 - spot_core)
-    # Soft pale sky-mist rosette rim (like real dappled deer/giraffe/sauropod markings!)
-    r = np.clip(r + spot_halo * 0.07, 0.0, 1.0)
-    g = np.clip(g + spot_halo * 0.08, 0.0, 1.0)
-    b = np.clip(b + spot_halo * 0.05, 0.0, 1.0)
-    # Rich twilight slate-indigo rosette core (clearly legible dappled wildlife pattern!)
-    r = r * (1.0 - spot_core * 0.88) + 0.18 * (spot_core * 0.88)
-    g = g * (1.0 - spot_core * 0.88) + 0.22 * (spot_core * 0.88)
-    b = b * (1.0 - spot_core * 0.88) + 0.58 * (spot_core * 0.88)
+    spot_core = spot_core * (1.0 - cream_m * 0.92)
+    spot_halo = spot_halo * (1.0 - cream_m * 0.92) * (1.0 - spot_core)
+    # Soft pale sky-mist rosette rim (authentic living sauropod/giraffe pattern!)
+    r = np.clip(r + spot_halo * 0.065, 0.0, 1.0)
+    g = np.clip(g + spot_halo * 0.075, 0.0, 1.0)
+    b = np.clip(b + spot_halo * 0.055, 0.0, 1.0)
+    # Rich deep twilight slate-indigo rosette core
+    r = r * (1.0 - spot_core * 0.86) + 0.14 * (spot_core * 0.86)
+    g = g * (1.0 - spot_core * 0.86) + 0.19 * (spot_core * 0.86)
+    b = b * (1.0 - spot_core * 0.86) + 0.48 * (spot_core * 0.86)
+    # Slightly glossier dark-pigmented scales
+    rough = np.clip(rough - spot_core * 0.04, 0.30, 0.88)
 
-    # Fine natural flank/neck micro-speckles (gives authentic wildlife texture up close!)
+    # Fine natural flank/neck micro-speckles
     speckle = smoothstep_np(0.46, 0.78, n_fine) * (1.0 - cream_m) * (1.0 - smoothstep_np(0.36, 0.42, pz))
     r = np.clip(r * (1.0 - speckle * 0.14), 0.0, 1.0)
     g = np.clip(g * (1.0 - speckle * 0.12), 0.0, 1.0)
     b = np.clip(b * (1.0 - speckle * 0.06), 0.0, 1.0)
 
-    # 5. Warm Friendly Facial Shading: Gentle Cheek Blush, Subtle Outer-Orbital Depth, Ear Dimple & Soft Nostrils!
-    # Very gentle orbital shading only around outer/lower rim (zero stern dark inner-brow shadow!)
-    d_orb = np.sqrt(((ax - 0.036) / 0.023) ** 2 + ((py + 0.136) / 0.023) ** 2 + ((pz - 0.402) / 0.021) ** 2)
-    orb_ring = smoothstep_np(1.15, 0.86, d_orb) * smoothstep_np(0.60, 0.92, d_orb) * (1.0 - smoothstep_np(0.412, 0.426, pz)) * 0.14
-    r = r * (1.0 - orb_ring) + 0.20 * orb_ring
-    g = g * (1.0 - orb_ring) + 0.34 * orb_ring
-    b = b * (1.0 - orb_ring) + 0.64 * orb_ring
+    # 5. Lifelike Facial Shading: Subtle Outer-Orbital Depth, Ear Dimple, Warm Subdermal Blush & Moist Nostrils!
+    d_orb = np.sqrt(((ax - 0.032) / 0.022) ** 2 + ((py + 0.132) / 0.022) ** 2 + ((pz - 0.410) / 0.021) ** 2)
+    orb_ring = (
+        smoothstep_np(1.15, 0.86, d_orb)
+        * smoothstep_np(0.60, 0.92, d_orb)
+        * (1.0 - smoothstep_np(0.418, 0.432, pz))
+        * 0.16
+    )
+    r = r * (1.0 - orb_ring) + 0.16 * orb_ring
+    g = g * (1.0 - orb_ring) + 0.28 * orb_ring
+    b = b * (1.0 - orb_ring) + 0.54 * orb_ring
 
     # Subtle tympanic ear dimple shading behind jaw corner
     d_ear = np.sqrt(((ax - 0.042) / 0.0075) ** 2 + ((py + 0.094) / 0.0075) ** 2 + ((pz - 0.388) / 0.0075) ** 2)
-    ear_m = smoothstep_np(1.0, 0.20, d_ear) * 0.42
-    r = r * (1.0 - ear_m) + 0.16 * ear_m
-    g = g * (1.0 - ear_m) + 0.28 * ear_m
-    b = b * (1.0 - ear_m) + 0.54 * ear_m
+    ear_m = smoothstep_np(1.0, 0.20, d_ear) * 0.48
+    r = r * (1.0 - ear_m) + 0.12 * ear_m
+    g = g * (1.0 - ear_m) + 0.22 * ear_m
+    b = b * (1.0 - ear_m) + 0.44 * ear_m
 
-    # Warm cheerful rosy-peach cheek blush right on the smiling cheek apples!
-    d_cheek = np.sqrt(((ax - 0.036) / 0.019) ** 2 + ((py + 0.136) / 0.021) ** 2 + ((pz - 0.387) / 0.014) ** 2)
-    blush_m = smoothstep_np(1.06, 0.18, d_cheek) * 0.56
-    r = r * (1.0 - blush_m) + 0.96 * blush_m
-    g = g * (1.0 - blush_m) + 0.58 * blush_m
-    b = b * (1.0 - blush_m) + 0.62 * blush_m
+    # Warm subdermal peach cheek blush right on the Option A smiling cheek-apples!
+    d_cheek = np.sqrt(((ax - 0.036) / 0.019) ** 2 + ((py + 0.136) / 0.021) ** 2 + ((pz - 0.383) / 0.014) ** 2)
+    blush_m = smoothstep_np(1.06, 0.18, d_cheek) * 0.44
+    r = r * (1.0 - blush_m) + 0.86 * blush_m
+    g = g * (1.0 - blush_m) + 0.56 * blush_m
+    b = b * (1.0 - blush_m) + 0.58 * blush_m
 
     # Delicate natural freckles along the sleek herbivore snout bridge
     snout_freck = (
         smoothstep_np(0.56, 0.82, n_fine)
         * smoothstep_np(-0.142, -0.172, py)
-        * smoothstep_np(0.376, 0.394, pz)
-        * (1.0 - smoothstep_np(0.408, 0.424, pz))
+        * smoothstep_np(0.374, 0.390, pz)
+        * (1.0 - smoothstep_np(0.404, 0.420, pz))
     )
     r = np.clip(r * (1.0 - snout_freck * 0.18), 0.0, 1.0)
     g = np.clip(g * (1.0 - snout_freck * 0.14), 0.0, 1.0)
     b = np.clip(b * (1.0 - snout_freck * 0.08), 0.0, 1.0)
 
-    # 6. Cute Natural High Nasal-Arch Nostrils (soft twilight-blue recess — friendly, never harsh black dots!)
-    d_nos = np.sqrt(((ax - 0.0155) / 0.0070) ** 2 + ((py + 0.158) / 0.0074) ** 2 + ((pz - 0.410) / 0.0070) ** 2)
-    nos_m = smoothstep_np(1.0, 0.22, d_nos) * 0.66
-    r = r * (1.0 - nos_m) + 0.12 * nos_m
-    g = g * (1.0 - nos_m) + 0.25 * nos_m
-    b = b * (1.0 - nos_m) + 0.48 * nos_m
-    rough = rough * (1.0 - nos_m) + 0.30 * nos_m
+    # 6. Realistic Moist High Nasal-Arch Nostrils (deep glossy twilight recess)
+    d_nos = np.sqrt(((ax - 0.0155) / 0.0068) ** 2 + ((py + 0.156) / 0.0072) ** 2 + ((pz - 0.405) / 0.0068) ** 2)
+    nos_m = smoothstep_np(1.0, 0.22, d_nos) * 0.76
+    r = r * (1.0 - nos_m) + 0.08 * nos_m
+    g = g * (1.0 - nos_m) + 0.17 * nos_m
+    b = b * (1.0 - nos_m) + 0.34 * nos_m
+    rough = rough * (1.0 - nos_m) + 0.22 * nos_m
 
-    # 7. Warm Soft Coral Recessed Mouth Interior (strictly inside mouth cavity!)
+    # 7. Warm Moist Coral Recessed Mouth Interior (strictly inside mouth cavity!)
     oral_mask = (
         smoothstep_np(-0.124, -0.136, py)
         * (1.0 - smoothstep_np(-0.170, -0.180, py))
         * (1.0 - smoothstep_np(0.016, 0.023, ax))
-        * smoothstep_np(0.360, 0.366, pz)
-        * (1.0 - smoothstep_np(0.372, 0.378, pz))
+        * smoothstep_np(0.358, 0.364, pz)
+        * (1.0 - smoothstep_np(0.371, 0.377, pz))
     )
-    r = r * (1.0 - oral_mask) + 0.80 * oral_mask
-    g = g * (1.0 - oral_mask) + 0.35 * oral_mask
-    b = b * (1.0 - oral_mask) + 0.39 * oral_mask
-    rough = rough * (1.0 - oral_mask) + 0.30 * oral_mask
+    r = r * (1.0 - oral_mask) + 0.78 * oral_mask
+    g = g * (1.0 - oral_mask) + 0.33 * oral_mask
+    b = b * (1.0 - oral_mask) + 0.37 * oral_mask
+    rough = rough * (1.0 - oral_mask) + 0.22 * oral_mask
 
-    # 8. Pixel-Aligned 3D Voronoi Pebble-Crevice Shading & Scale-Crown Luster (Matches Baked Normal Map!)
-    if pebble_h is not None:
+    # 8. Pixel-Aligned Scale-Crevice Shading & High-Contrast Biological Specular Roughness!
+    if scale_crown is not None and scale_groove is not None:
         pebble_skin = 1.0 - oral_mask
-        # Slightly finer contrast on the cute face, bolder sculpted scales on neck/body/legs!
-        face_soft = 1.0 - 0.38 * smoothstep_np(0.365, 0.415, pz) * smoothstep_np(-0.105, -0.145, py)
-        crevice = np.clip((0.50 - pebble_h) / 0.50, 0.0, 1.0) * pebble_skin * face_soft
-        crown = np.clip((pebble_h - 0.56) / 0.44, 0.0, 1.0) * pebble_skin * face_soft
-        r = np.clip(r * (1.0 - crevice * 0.22 + crown * 0.06), 0.0, 1.0)
-        g = np.clip(g * (1.0 - crevice * 0.19 + crown * 0.06), 0.0, 1.0)
-        b = np.clip(b * (1.0 - crevice * 0.14 + crown * 0.05), 0.0, 1.0)
-        # Semi-satin scale crowns (0.48) vs matte crevices (0.78) so Three.js IBL catches every scale!
-        rough = np.clip(rough + (0.52 - pebble_h) * 0.24 * pebble_skin, 0.30, 0.84)
+        # Gentler scale contrast on cute face & warm cream belly so there is ZERO dirty tile grout!
+        face_mod = 1.0 - 0.36 * smoothstep_np(0.360, 0.415, pz) * smoothstep_np(-0.105, -0.145, py)
+        groove = np.clip(scale_groove, 0.0, 1.0) * pebble_skin * face_mod
+        crown = np.clip((scale_crown - 0.44) / 0.56, 0.0, 1.0) * pebble_skin * face_mod
 
-    # 9. Subtle Earthen Paw Grounding near foot soles (anchors feet visually into the real AR floor!)
-    paw_ground = (1.0 - smoothstep_np(0.008, 0.044, pz)) * 0.18
-    r = np.clip(r * (1.0 - paw_ground * 1.15), 0.0, 1.0)
-    g = np.clip(g * (1.0 - paw_ground * 1.05), 0.0, 1.0)
-    b = np.clip(b * (1.0 - paw_ground * 0.85), 0.0, 1.0)
+        # Color-accurate organic crevice shading:
+        # - Sky-periwinkle dorsal/flank hide -> subtle cool deep-indigo seam shadow
+        # - Warm parchment-cream throat/belly -> soft warm sandy-cream fold shadow (ZERO gray grout!)
+        dorsal_g = groove * (1.0 - cream_m)
+        belly_g = groove * cream_m
+        r = np.clip(r * (1.0 - dorsal_g * 0.22 - belly_g * 0.09 + crown * 0.065), 0.0, 1.0)
+        g = np.clip(g * (1.0 - dorsal_g * 0.19 - belly_g * 0.11 + crown * 0.062), 0.0, 1.0)
+        b = np.clip(b * (1.0 - dorsal_g * 0.12 - belly_g * 0.14 + crown * 0.048), 0.0, 1.0)
+
+        # HIGH-CONTRAST BIOLOGICAL ROUGHNESS:
+        # Satiny-waxy scale domes (~0.28..0.40) catch crisp directional room light & window reflections,
+        # while inter-scale micro-crevices (~0.78..0.88) stay velvety matte!
+        rough = np.clip(rough - crown * 0.15 * pebble_skin + groove * 0.34 * pebble_skin, 0.26, 0.88)
+
+    # 9. Organic Ankle & Neck Fold Crease Shading + Dusty Earthen Foot Patina (anchors feet into real AR floors!)
+    ankle_folds = (
+        smoothstep_np(0.020, 0.032, pz)
+        * (1.0 - smoothstep_np(0.056, 0.068, pz))
+        * smoothstep_np(0.024, 0.036, ax)
+        * smoothstep_np(0.25, -0.75, np.sin((pz - 0.020) * 320.0 + py * 18.0))
+        * 0.16
+    )
+    neck_folds = (
+        smoothstep_np(0.174, 0.202, pz)
+        * (1.0 - smoothstep_np(0.305, 0.335, pz))
+        * smoothstep_np(-0.058, -0.085, py)
+        * (1.0 - smoothstep_np(0.022, 0.044, ax))
+        * smoothstep_np(0.30, -0.75, np.sin((pz - 0.172 + ax * 0.16) * 215.0))
+        * 0.13
+    )
+    fold_dark = np.clip(ankle_folds + neck_folds, 0.0, 0.24)
+    r = np.clip(r * (1.0 - fold_dark * 0.92), 0.0, 1.0)
+    g = np.clip(g * (1.0 - fold_dark * 0.88), 0.0, 1.0)
+    b = np.clip(b * (1.0 - fold_dark * 0.78), 0.0, 1.0)
+    rough = np.clip(rough + fold_dark * 0.42, 0.26, 0.90)
+
+    paw_ground = (1.0 - smoothstep_np(0.006, 0.046, pz)) * 0.24
+    r = np.clip(r * (1.0 - paw_ground * 0.95) + 0.16 * paw_ground * 0.30, 0.0, 1.0)
+    g = np.clip(g * (1.0 - paw_ground * 0.98) + 0.14 * paw_ground * 0.30, 0.0, 1.0)
+    b = np.clip(b * (1.0 - paw_ground * 1.08) + 0.11 * paw_ground * 0.30, 0.0, 1.0)
+    rough = np.clip(rough + paw_ground * 0.55, 0.26, 0.92)
 
     return r, g, b, rough
 
 
-def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=1536):
+def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=896):
     bpy.ops.object.select_all(action="DESELECT")
     for o in low_objs:
         o.select_set(True)
@@ -949,10 +1314,10 @@ def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=1536):
         lo.data.materials.clear()
         lo.data.materials.append(temp_low_mat)
 
-    ao_img_raw = _cycles_bake_image(low_objs, "brachio_ao_tmp", 1024, "AO", is_data=True, high_objs=high_objs, samples=24)
-    nrm_img_float = _cycles_bake_image(low_objs, "brachio_nrm_tmp", 1024, "NORMAL", is_data=True, high_objs=high_objs, samples=8)
+    ao_img_raw = _cycles_bake_image(low_objs, "brachio_ao_tmp", tex_size, "AO", is_data=True, high_objs=high_objs, samples=28)
+    nrm_img_float = _cycles_bake_image(low_objs, "brachio_nrm_tmp", tex_size, "NORMAL", is_data=True, high_objs=high_objs, samples=12)
 
-    # Bake pixel-aligned 3D Voronoi pebble-dome height directly from high_objs!
+    # Bake pixel-aligned 3-channel living scale masks (R=crown, G=groove, B=per-scale random ID)!
     pebble_emit_mat = build_sauropod_pebbled_high_material(emit_height=True)
     for ho in high_objs:
         ho.data.materials[0] = pebble_emit_mat
@@ -979,14 +1344,14 @@ def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=1536):
 
     pebble_buf = np.empty(tex_size * tex_size * 4, dtype=np.float32)
     pebble_img.pixels.foreach_get(pebble_buf)
-    pebble_h = np.clip(pebble_buf.reshape((tex_size, tex_size, 4))[:, :, 0], 0.0, 1.0)
+    pebble_rgb = np.clip(pebble_buf.reshape((tex_size, tex_size, 4))[:, :, :3], 0.0, 1.0)
+    scale_crown = pebble_rgb[:, :, 0]
+    scale_groove = pebble_rgb[:, :, 1]
+    cell_rand = pebble_rgb[:, :, 2]
 
-    ao_buf = np.empty(1024 * 1024 * 4, dtype=np.float32)
+    ao_buf = np.empty(tex_size * tex_size * 4, dtype=np.float32)
     ao_img_raw.pixels.foreach_get(ao_buf)
-    ao_1024 = np.clip(ao_buf.reshape((1024, 1024, 4))[:, :, 0], 0.0, 1.0)
-
-    idx_up = np.linspace(0, 1023, tex_size).astype(np.int32)
-    ao_full = ao_1024[idx_up[:, None], idx_up[None, :]]
+    ao_full = np.clip(ao_buf.reshape((tex_size, tex_size, 4))[:, :, 0], 0.0, 1.0)
 
     r, g, b, rough_full = eval_brachio_body_color_rough(
         pos_rgb[:, :, 0],
@@ -995,7 +1360,9 @@ def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=1536):
         gnrm_rgb[:, :, 0],
         gnrm_rgb[:, :, 1],
         gnrm_rgb[:, :, 2],
-        pebble_h=pebble_h,
+        scale_crown=scale_crown,
+        scale_groove=scale_groove,
+        cell_rand=cell_rand,
     )
 
     # Cool twilight-indigo hue-shifted AO bounce (deepens crevices & folds richly without muddy gray!)
@@ -1004,29 +1371,28 @@ def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=1536):
     g = np.clip(g * (1.0 - ao_occ * 0.34), 0.0, 1.0)
     b = np.clip(b * (1.0 - ao_occ * 0.20), 0.0, 1.0)
 
-    # Direct sRGB [0..1] into 8-bit sRGB buffer (Blender 5.2 rule from LEARNINGS.md!)
+    # Direct sRGB [0..1] into 8-bit sRGB RGB buffer (alpha=False saves ~25% PNG bytes with zero quality loss!)
     color_rgba = np.ones((tex_size, tex_size, 4), dtype=np.float32)
     color_rgba[:, :, 0] = r
     color_rgba[:, :, 1] = g
     color_rgba[:, :, 2] = b
 
-    n_raw = np.empty(1024 * 1024 * 4, dtype=np.float32)
+    # Crisp native tex_size^2 MikkTSpace Tangent Normal Map (zero resampling blur!)
+    n_size = tex_size
+    n_raw = np.empty(tex_size * tex_size * 4, dtype=np.float32)
     nrm_img_float.pixels.foreach_get(n_raw)
-    n_1024 = n_raw.reshape((1024, 1024, 4))
-    n_size = 768
-    idx_n = np.linspace(0, 1023, n_size).astype(np.int32)
-    n_final = n_1024[idx_n[:, None], idx_n[None, :]].copy()
+    n_final = n_raw.reshape((tex_size, tex_size, 4)).copy()
 
-    r_size = 512
+    r_size = 384
     idx_r = np.linspace(0, tex_size - 1, r_size).astype(np.int32)
     rough_small = rough_full[idx_r[:, None], idx_r[None, :]]
-    ao_small = ao_1024.reshape(r_size, 2, r_size, 2).mean(axis=(1, 3))
+    ao_small = ao_full[idx_r[:, None], idx_r[None, :]]
     orm_rgba = np.ones((r_size, r_size, 4), dtype=np.float32)
-    orm_rgba[:, :, 0] = np.clip(ao_small, 0.30, 1.0)
-    orm_rgba[:, :, 1] = np.clip(rough_small + (1.0 - ao_small) * 0.07, 0.30, 0.86)
+    orm_rgba[:, :, 0] = np.clip(ao_small, 0.26, 1.0)
+    orm_rgba[:, :, 1] = np.clip(rough_small + (1.0 - ao_small) * 0.08, 0.26, 0.90)
     orm_rgba[:, :, 2] = 0.0
 
-    col_img = bpy.data.images.new("brachio_body_basecolor", width=tex_size, height=tex_size, alpha=True)
+    col_img = bpy.data.images.new("brachio_body_basecolor", width=tex_size, height=tex_size, alpha=False)
     col_img.pixels.foreach_set(color_rgba.ravel())
     col_img.pack()
 
@@ -1046,7 +1412,7 @@ def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=1536):
         bpy.data.materials.remove(tmp_mat)
 
     mat = bpy.data.materials.new("mat_brachio_body")
-    mat.diffuse_color = hex_rgba("#528AD8")
+    mat.diffuse_color = hex_rgba("#467DC4")
     nt = mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
 
@@ -1056,10 +1422,24 @@ def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=1536):
 
     wire_packed_orm(nt, bsdf, orm_img)
 
+    # Realistic living biological skin lighting response (exports via glTF KHR_materials_clearcoat/sheen/specular!)
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.58
+    if "Coat Weight" in bsdf.inputs:
+        # Subtle biological skin-oil micro-sheen over scale crowns under real directional sunlight!
+        bsdf.inputs["Coat Weight"].default_value = 0.24
+        bsdf.inputs["Coat Roughness"].default_value = 0.26
+    if "Sheen Weight" in bsdf.inputs:
+        # Soft epidermal grazing rim-scatter matching real backlit living dinosaur skin!
+        bsdf.inputs["Sheen Weight"].default_value = 0.34
+        bsdf.inputs["Sheen Roughness"].default_value = 0.54
+        if "Sheen Tint" in bsdf.inputs:
+            bsdf.inputs["Sheen Tint"].default_value = hex_rgba("#D8EBFF")
+
     nrm_tex = nt.nodes.new("ShaderNodeTexImage")
     nrm_tex.image = nrm_img
     nrm_map = nt.nodes.new("ShaderNodeNormalMap")
-    nrm_map.inputs["Strength"].default_value = 0.82
+    nrm_map.inputs["Strength"].default_value = 1.05
     nt.links.new(nrm_tex.outputs["Color"], nrm_map.inputs["Color"])
     nt.links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -1069,11 +1449,155 @@ def unwrap_and_bake_brachio_cycles(low_objs, high_objs, tex_size=1536):
     return mat
 
 
+def create_textured_eyelid_material(tex_size=160):
+    """
+    160x160 tileable micro-pebbled albedo + OpenGL Tangent-Space Normal Map for eyelids!
+    Makes closed eyelids during tickles/blinks/sleep look like supple pebbled reptilian skin
+    seamlessly continuous with the brow (ZERO smooth plastic balls, passes luminance parity!).
+    """
+    ys, xs = np.mgrid[0:tex_size, 0:tex_size].astype(np.float32)
+    u = xs / float(tex_size)
+    v = ys / float(tex_size)
+
+    # Tileable 2D Voronoi cellular micro-pebbles (22x22 periodic grid -> fine facial-matched eyelid beads!)
+    grid_n = 22
+    rng = np.random.default_rng(42)
+    pts_x = (np.arange(grid_n, dtype=np.float32)[:, None] + 0.18 + 0.64 * rng.random((grid_n, grid_n), dtype=np.float32))
+    pts_y = (np.arange(grid_n, dtype=np.float32)[None, :] + 0.18 + 0.64 * rng.random((grid_n, grid_n), dtype=np.float32))
+
+    gu = u * grid_n
+    gv = v * grid_n
+    iu = np.floor(gu).astype(np.int32)
+    iv = np.floor(gv).astype(np.int32)
+
+    d1 = np.full((tex_size, tex_size), 99.0, dtype=np.float32)
+    d2 = np.full((tex_size, tex_size), 99.0, dtype=np.float32)
+    for du in (-1, 0, 1):
+        for dv in (-1, 0, 1):
+            cu = (iu + du) % grid_n
+            cv = (iv + dv) % grid_n
+            px = pts_x[cu, cv] + np.floor((iu + du) / float(grid_n)) * grid_n
+            py = pts_y[cu, cv] + np.floor((iv + dv) / float(grid_n)) * grid_n
+            dist = np.sqrt((gu - px) ** 2 + (gv - py) ** 2)
+            closer = dist < d1
+            d2 = np.where(closer, d1, np.minimum(d2, dist))
+            d1 = np.where(closer, dist, d1)
+
+    edge_d = d2 - d1
+    dome = smoothstep_np(0.68, 0.0, d1)
+    bevel = smoothstep_np(0.02, 0.26, edge_d)
+    pebble_h = 0.54 * dome + 0.46 * bevel
+    # Subtle horizontal eyelid flex fold
+    crease = 0.5 + 0.5 * np.sin(v * math.tau * 4.0 + np.sin(u * math.tau * 2.0) * 0.4)
+    height = np.clip(pebble_h * 0.86 + crease * 0.14, 0.0, 1.0)
+    groove = smoothstep_np(0.14, 0.02, edge_d)
+
+    # Synthesize crisp OpenGL Tangent-Space Normal Map via periodic central differences
+    gx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 2.4
+    gy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 2.4
+    nz = np.ones_like(height, dtype=np.float32)
+    inv_len = 1.0 / np.sqrt(gx * gx + gy * gy + nz * nz)
+    nrm_rgba = np.ones((tex_size, tex_size, 4), dtype=np.float32)
+    nrm_rgba[:, :, 0] = np.clip((-gx * inv_len) * 0.5 + 0.5, 0.0, 1.0)
+    nrm_rgba[:, :, 1] = np.clip((-gy * inv_len) * 0.5 + 0.5, 0.0, 1.0)
+    nrm_rgba[:, :, 2] = np.clip((nz * inv_len) * 0.5 + 0.5, 0.0, 1.0)
+
+    # Calibrated tightly to AO-shaded brow skin (~#3666B0) with subtle scale shading!
+    shade = 0.96 + 0.07 * pebble_h - 0.16 * groove - 0.04 * (1.0 - crease)
+    rgba = np.ones((tex_size, tex_size, 4), dtype=np.float32)
+    rgba[:, :, 0] = np.clip(0.22 * shade, 0.0, 1.0)
+    rgba[:, :, 1] = np.clip(0.41 * shade, 0.0, 1.0)
+    rgba[:, :, 2] = np.clip(0.69 * shade, 0.0, 1.0)
+
+    img = bpy.data.images.new("brachio_eyelid_tex", width=tex_size, height=tex_size, alpha=False)
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+
+    nrm_img = bpy.data.images.new("brachio_eyelid_normal", width=tex_size, height=tex_size, alpha=False)
+    nrm_img.colorspace_settings.name = "Non-Color"
+    nrm_img.pixels.foreach_set(nrm_rgba.ravel())
+    nrm_img.pack()
+
+    mat = bpy.data.materials.new("mat_brachio_eyelid")
+    mat.diffuse_color = hex_rgba("#3868B0")
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Roughness"].default_value = 0.42
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.56
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.20
+        bsdf.inputs["Coat Roughness"].default_value = 0.28
+    if "Sheen Weight" in bsdf.inputs:
+        bsdf.inputs["Sheen Weight"].default_value = 0.30
+        bsdf.inputs["Sheen Roughness"].default_value = 0.56
+        if "Sheen Tint" in bsdf.inputs:
+            bsdf.inputs["Sheen Tint"].default_value = hex_rgba("#D8EBFF")
+
+    tex_node = nt.nodes.new("ShaderNodeTexImage")
+    tex_node.image = img
+    nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+
+    nrm_node = nt.nodes.new("ShaderNodeTexImage")
+    nrm_node.image = nrm_img
+    nrm_map = nt.nodes.new("ShaderNodeNormalMap")
+    nrm_map.inputs["Strength"].default_value = 0.50
+    nt.links.new(nrm_node.outputs["Color"], nrm_map.inputs["Color"])
+    nt.links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
+def create_keratin_nail_material(tex_size=256):
+    """
+    256x256 weathered striated sauropod keratin hoof-nail material (vertical growth ridges, darker
+    cuticle root & warm ivory tip with satin keratin specular sheen — zero flat plastic pills!).
+    """
+    ys, xs = np.mgrid[0:tex_size, 0:tex_size].astype(np.float32)
+    u = xs / (tex_size - 1)
+    v = ys / (tex_size - 1)
+
+    ridges = 0.5 + 0.32 * np.sin(u * 95.0 + np.sin(v * 14.0) * 1.1) + 0.18 * np.sin(u * 190.0 - v * 12.0)
+    growth_bands = 0.5 + 0.5 * np.sin(v * 42.0 + np.sin(u * 16.0) * 0.7)
+    root_dark = smoothstep_np(0.55, 0.05, v) * 0.28
+
+    tone = (0.88 + 0.10 * ridges - 0.05 * (1.0 - growth_bands)) * (1.0 - root_dark)
+    rgba = np.ones((tex_size, tex_size, 4), dtype=np.float32)
+    rgba[:, :, 0] = np.clip(0.88 * tone, 0.0, 1.0)
+    rgba[:, :, 1] = np.clip(0.80 * tone, 0.0, 1.0)
+    rgba[:, :, 2] = np.clip(0.64 * tone, 0.0, 1.0)
+
+    img = bpy.data.images.new("brachio_nail_keratin", width=tex_size, height=tex_size, alpha=False)
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+
+    mat = bpy.data.materials.new("mat_brachio_nails")
+    mat.diffuse_color = hex_rgba("#D9C5A0")
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Roughness"].default_value = 0.30
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.24
+        bsdf.inputs["Coat Roughness"].default_value = 0.22
+    tex_node = nt.nodes.new("ShaderNodeTexImage")
+    tex_node.image = img
+    nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
 # ==============================================================================
 # 3. SOULFUL WARM HONEY-AMBER PIXAR EYES, CONCENTRIC EYELIDS, TOENAILS & TONGUE
 # ==============================================================================
-def create_pixar_honey_eye_material(tex_size=512):
-    """512x512 lifelike multi-layered honey-amber eye with radial iris stroma, upper lid shadow & crisp wet catchlights!"""
+def _crisp_eye_disc(dx, dy, cx, cy, rx, ry, softness=0.14):
+    d = np.sqrt(((dx - cx) / rx) ** 2 + ((dy - cy) / ry) ** 2)
+    return smoothstep_np(1.0 + softness, 1.0 - softness, d)
+
+
+def create_pixar_honey_eye_material(tex_size=384):
+    """
+    Option A (Pixar Cozy — Concept-Art Faithful) Azimuthal Polar Eye Texture:
+    Rich caramel-chestnut radial iris stroma + big soulful warm espresso-black baby pupil +
+    crisp glossy Disney/Pixar twin catchlights (calibrated for polar spherical UVs -> 100% circular!).
+    """
     ys, xs = np.mgrid[0:tex_size, 0:tex_size].astype(np.float32)
     u = xs / (tex_size - 1)
     v = ys / (tex_size - 1)
@@ -1083,66 +1607,62 @@ def create_pixar_honey_eye_material(tex_size=512):
     r_dist = np.sqrt(dx * dx + dy * dy)
     ang = np.arctan2(dy, dx)
 
-    # Bright warm-ivory sclera with only very soft ambient edge falloff (keeps eyes sparkling & joyful!)
-    upper_shadow = smoothstep_np(0.28, 0.90, dy) * 0.10 + smoothstep_np(0.72, 0.98, r_dist) * 0.12
-    col_r = np.clip(0.97 - upper_shadow * 0.85, 0.0, 1.0)
-    col_g = np.clip(0.96 - upper_shadow * 0.90, 0.0, 1.0)
-    col_b = np.clip(0.95 - upper_shadow * 0.80, 0.0, 1.0)
+    # Clean warm-ivory sclera with whisper-light edge shading
+    upper_shadow = smoothstep_np(0.32, 0.85, dy) * 0.05 + smoothstep_np(0.66, 0.95, r_dist) * 0.07
+    col_r = np.clip(0.98 - upper_shadow * 0.78, 0.0, 1.0)
+    col_g = np.clip(0.97 - upper_shadow * 0.80, 0.0, 1.0)
+    col_b = np.clip(0.96 - upper_shadow * 0.70, 0.0, 1.0)
 
-    # Layered realistic radial iris stroma fibers + golden inner collarette ring!
-    fibers1 = 0.5 + 0.5 * np.sin(ang * 38.0 + np.sin(ang * 11.0) * 1.3 + r_dist * 12.0)
-    fibers2 = 0.5 + 0.5 * np.cos(ang * 64.0 - r_dist * 18.0 + np.sin(ang * 7.0) * 0.9)
-    fibers = 0.65 * fibers1 + 0.35 * fibers2
-    iris_mask = r_dist < 0.75
-    t_r = np.clip(r_dist / 0.75, 0.0, 1.0)
+    # Layered realistic radial iris stroma fibers + golden collarette ring (polar r = angle / 90deg)
+    fibers1 = 0.5 + 0.5 * np.sin(ang * 48.0 + np.sin(ang * 13.0) * 1.4 + r_dist * 16.0)
+    fibers2 = 0.5 + 0.5 * np.cos(ang * 80.0 - r_dist * 22.0 + np.sin(ang * 9.0) * 0.9)
+    fibers = 0.62 * fibers1 + 0.38 * fibers2
+    iris_rad = 0.56
+    iris_mask = r_dist < iris_rad
+    t_r = np.clip(r_dist / iris_rad, 0.0, 1.0)
 
-    # Luminous warm golden-honey amber iris (big friendly soulful Disney/Pixar warmth!)
-    collarette = np.exp(-(((t_r - 0.56) / 0.15) ** 2))
-    ir_r = (0.94 - 0.34 * t_r) * (0.84 + 0.20 * fibers) + collarette * 0.15
-    ir_g = (0.58 - 0.26 * t_r) * (0.82 + 0.20 * fibers) + collarette * 0.12
-    ir_b = (0.16 - 0.08 * t_r) * (0.78 + 0.18 * fibers) + collarette * 0.03
+    # Rich warm caramel-chestnut Pixar iris (cozy & soulful, matches brachio_baby_turnaround.png!)
+    collarette = np.exp(-(((t_r - 0.66) / 0.14) ** 2))
+    ir_r = (0.76 - 0.28 * t_r) * (0.86 + 0.18 * fibers) + collarette * 0.14
+    ir_g = (0.41 - 0.20 * t_r) * (0.84 + 0.18 * fibers) + collarette * 0.10
+    ir_b = (0.12 - 0.07 * t_r) * (0.80 + 0.16 * fibers) + collarette * 0.03
 
-    # Warm luminous bounce glow in lower iris
-    lower_glow = np.clip(-dy * 0.95, 0.0, 1.0) * (1.0 - t_r * 0.32) * 0.44
-    ir_r = np.clip(ir_r + lower_glow * 0.98, 0.0, 1.0)
-    ir_g = np.clip(ir_g + lower_glow * 0.82, 0.0, 1.0)
-    ir_b = np.clip(ir_b + lower_glow * 0.26, 0.0, 1.0)
+    # Warm sunlit amber bounce glow in lower iris
+    lower_glow = np.clip(-dy / iris_rad * 0.95 + 0.08, 0.0, 1.0) * (1.0 - t_r * 0.24) * 0.42
+    ir_r = np.clip(ir_r + lower_glow * 0.95, 0.0, 1.0)
+    ir_g = np.clip(ir_g + lower_glow * 0.68, 0.0, 1.0)
+    ir_b = np.clip(ir_b + lower_glow * 0.18, 0.0, 1.0)
 
-    # Gentle upper-lid shadow (soft enough so eyes stay wide, bright & cheerful!)
-    iris_top_sh = smoothstep_np(0.32, 0.85, dy) * 0.14
-    ir_r *= 1.0 - iris_top_sh
-    ir_g *= 1.0 - iris_top_sh
-    ir_b *= 1.0 - iris_top_sh
-
-    limbal = smoothstep_np(0.58, 0.75, r_dist)
-    ir_r = ir_r * (1.0 - limbal * 0.82) + 0.10 * (limbal * 0.82)
-    ir_g = ir_g * (1.0 - limbal * 0.82) + 0.07 * (limbal * 0.82)
-    ir_b = ir_b * (1.0 - limbal * 0.82) + 0.05 * (limbal * 0.82)
+    # Soft rich espresso limbal ring
+    limbal = smoothstep_np(iris_rad * 0.82, iris_rad, r_dist)
+    ir_r = ir_r * (1.0 - limbal * 0.80) + 0.09 * (limbal * 0.80)
+    ir_g = ir_g * (1.0 - limbal * 0.80) + 0.05 * (limbal * 0.80)
+    ir_b = ir_b * (1.0 - limbal * 0.80) + 0.03 * (limbal * 0.80)
 
     col_r = np.where(iris_mask, ir_r, col_r)
     col_g = np.where(iris_mask, ir_g, col_g)
     col_b = np.where(iris_mask, ir_b, col_b)
 
-    pupil_mask = smoothstep_np(0.46, 0.39, r_dist)
-    col_r = col_r * (1.0 - pupil_mask) + 0.025 * pupil_mask
-    col_g = col_g * (1.0 - pupil_mask) + 0.020 * pupil_mask
-    col_b = col_b * (1.0 - pupil_mask) + 0.022 * pupil_mask
+    # Big warm soulful espresso-black Pixar baby pupil!
+    pupil_mask = smoothstep_np(0.37, 0.33, r_dist)
+    col_r = col_r * (1.0 - pupil_mask) + 0.030 * pupil_mask
+    col_g = col_g * (1.0 - pupil_mask) + 0.018 * pupil_mask
+    col_b = col_b * (1.0 - pupil_mask) + 0.015 * pupil_mask
 
-    # Big bright gleaming Disney/Pixar triple catchlights!
-    hl1 = np.exp(-(((dx - 0.19) / 0.145) ** 2 + ((dy - 0.21) / 0.135) ** 2))
-    hl2 = np.exp(-(((dx + 0.19) / 0.072) ** 2 + ((dy + 0.18) / 0.072) ** 2)) * 0.88
-    hl3 = np.exp(-(((dx - 0.02) / 0.048) ** 2 + ((dy - 0.30) / 0.048) ** 2)) * 0.68
-    hl = np.clip(hl1 + hl2 + hl3, 0.0, 1.0)
-    col_r = np.clip(col_r + hl * 0.99, 0.0, 1.0)
-    col_g = np.clip(col_g + hl * 0.99, 0.0, 1.0)
-    col_b = np.clip(col_b + hl * 0.97, 0.0, 1.0)
+    # Crisp glossy twin Pixar catchlights (clean sharp discs, zero hazy cloudiness!)
+    hl1 = _crisp_eye_disc(dx, dy, 0.16, 0.16, 0.105, 0.11, softness=0.14)
+    hl2 = _crisp_eye_disc(dx, dy, -0.15, -0.13, 0.048, 0.048, softness=0.18) * 0.88
+    hl = np.clip(hl1 + hl2, 0.0, 1.0)
+    col_r = col_r * (1.0 - hl) + 1.0 * hl
+    col_g = col_g * (1.0 - hl) + 1.0 * hl
+    col_b = col_b * (1.0 - hl) + 0.99 * hl
 
     rgba = np.ones((tex_size, tex_size, 4), dtype=np.float32)
     rgba[:, :, 0] = col_r
     rgba[:, :, 1] = col_g
     rgba[:, :, 2] = col_b
 
-    img = bpy.data.images.new("brachio_eye_tex", width=tex_size, height=tex_size, alpha=True)
+    img = bpy.data.images.new("brachio_eye_tex", width=tex_size, height=tex_size, alpha=False)
     img.pixels.foreach_set(rgba.ravel())
     img.pack()
 
@@ -1150,10 +1670,10 @@ def create_pixar_honey_eye_material(tex_size=512):
     mat.diffuse_color = hex_rgba("#6E3E16")
     nt = mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
-    bsdf.inputs["Roughness"].default_value = 0.11
+    bsdf.inputs["Roughness"].default_value = 0.08
     if "Coat Weight" in bsdf.inputs:
-        bsdf.inputs["Coat Weight"].default_value = 0.50
-        bsdf.inputs["Coat Roughness"].default_value = 0.06
+        bsdf.inputs["Coat Weight"].default_value = 0.65
+        bsdf.inputs["Coat Roughness"].default_value = 0.04
     tex_node = nt.nodes.new("ShaderNodeTexImage")
     tex_node.image = img
     nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
@@ -1162,14 +1682,15 @@ def create_pixar_honey_eye_material(tex_size=512):
 
 def build_eyes_eyelids_nails_and_tongue(mat_eye, mat_eyelid, mat_lash, mat_nail, mat_tongue):
     """
-    Studio Stage 5 Eye/Eyelid Assembly:
-    - Strictly concentric spherical eyeballs (16.8 mm) & full-hemisphere upper eyelid hoods (18.9 mm)
-      in right-handed (x_axis, look_dir, z_down) frame (det == +1) -> invariant +2.1 mm clearance!
-    - Smooth math.tanh eyeball UVs + non-degenerate back UVs -> ZERO zero-area UV triangles!
+    Studio Stage 5 Eye/Eyelid Assembly (Option A — Pixar Cozy):
+    - Strictly concentric spherical eyeballs (15.6 mm) & full-hemisphere upper eyelid hoods (17.6 mm)
+      in right-handed (x_axis, look_dir, z_down) frame (det == +1) -> invariant +2.0 mm clearance!
+    - Azimuthal Equidistant Polar Spherical eyeball UVs -> 100% circular irises, ZERO diamond distortion
+      and ZERO zero-area UV triangles!
     """
     out = []
-    eye_rad = 0.0170
-    lid_rad = 0.0191
+    eye_rad = 0.0156
+    lid_rad = 0.0176
     world_down = Vector((0.0, 0.0, -1.0))
 
     for side, eye_center, look_dir in [
@@ -1181,22 +1702,28 @@ def build_eyes_eyelids_nails_and_tongue(mat_eye, mat_eyelid, mat_lash, mat_nail,
         true_up = -z_down
         basis_rh = Matrix((x_axis, look_dir, z_down)).transposed()
 
-        # 1. Glossy soulful honey-amber Pixar eyeball
+        # 1. Glossy soulful caramel-amber Pixar eyeball with Azimuthal Equidistant Polar UVs!
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=22, v_segments=16, radius=eye_rad)
+        bmesh.ops.create_uvsphere(bm, u_segments=26, v_segments=18, radius=eye_rad)
         for v in bm.verts:
             v.co = (basis_rh @ v.co) + eye_center
         uv_layer = bm.loops.layers.uv.new("UVMap")
         for f in bm.faces:
             f.smooth = True
             for lp in f.loops:
-                rel = (lp.vert.co - eye_center) / eye_rad
+                rel = (lp.vert.co - eye_center).normalized()
                 fwd = rel.dot(look_dir)
                 lx = rel.dot(x_axis)
                 lz_up = rel.dot(true_up)
                 if fwd > 0.0:
-                    u = 0.5 + 0.49 * math.tanh(lx * 1.15)
-                    v_c = 0.5 + 0.49 * math.tanh(lz_up * 1.15)
+                    ang_from_fwd = math.acos(max(-1.0, min(1.0, fwd)))
+                    rad_2d = math.sqrt(lx * lx + lz_up * lz_up)
+                    r_uv = 0.49 * (ang_from_fwd / (math.pi * 0.5))
+                    if rad_2d > 1e-6:
+                        u = 0.5 + (lx / rad_2d) * r_uv
+                        v_c = 0.5 + (lz_up / rad_2d) * r_uv
+                    else:
+                        u, v_c = 0.5, 0.5
                 else:
                     u = 0.04 + lx * 0.025
                     v_c = 0.04 + lz_up * 0.025
@@ -1207,13 +1734,13 @@ def build_eyes_eyelids_nails_and_tongue(mat_eye, mat_eyelid, mat_lash, mat_nail,
         assign_const_or_fn_weights(eye_obj, {f"eye_{side}": 1.0})
         out.append(eye_obj)
 
-        # 2. Concentric full-hemisphere upper eyelid hood (y >= -0.82, z <= +0.34 -> 100% sealed, 0 top gap!)
+        # 2. Concentric full-hemisphere upper eyelid hood (wide-open cozy rest -74deg, 100% sealed when closed!)
         bm_lid = bmesh.new()
         bmesh.ops.create_uvsphere(bm_lid, u_segments=22, v_segments=14, radius=1.0)
-        del_verts = [v for v in bm_lid.verts if v.co.z > 0.34 or v.co.y < -0.82]
+        del_verts = [v for v in bm_lid.verts if v.co.z > 0.36 or v.co.y < -0.82]
         bmesh.ops.delete(bm_lid, geom=del_verts, context="VERTS")
 
-        rest_open_rot = Matrix.Rotation(math.radians(-68.0), 3, "X")
+        rest_open_rot = Matrix.Rotation(math.radians(-74.0), 3, "X")
         for v in bm_lid.verts:
             scaled = Vector((v.co.x * lid_rad, v.co.y * lid_rad, v.co.z * lid_rad))
             v.co = (basis_rh @ (rest_open_rot @ scaled)) + eye_center
@@ -1224,22 +1751,25 @@ def build_eyes_eyelids_nails_and_tongue(mat_eye, mat_eyelid, mat_lash, mat_nail,
         assign_const_or_fn_weights(lid_obj, {f"eyelid_{side}": 1.0})
         out.append(lid_obj)
 
-        # 3. Delicate friendly curved lash-line arch (gently lifted & slender -> zero stern eyebrow look!)
+        # 3. Soft cozy Pixar upper lash-line arch (gently lifted outer wing -> ZERO sad puppy droop!)
         lash_bm = bmesh.new()
         arc_steps = 12
         pts = []
         rads = []
+        lat_sign = 1.0 if side == "L" else -1.0
         for i in range(arc_steps + 1):
             t = i / arc_steps
-            theta = math.radians(-54.0 + 108.0 * t)
+            theta = math.radians(-46.0 + 92.0 * t)
             arch_lift = 0.0018 * math.sin(t * math.pi)
+            lat = lat_sign * math.sin(theta)
+            outer_lift = 0.0018 * (max(0.0, lat) ** 1.35)
             local_pt = Vector((
                 math.sin(theta) * (lid_rad + 0.0002),
                 math.cos(theta) * (lid_rad + 0.0002),
-                0.0052 - arch_lift,
+                0.0052 - arch_lift - outer_lift,
             ))
             pts.append((basis_rh @ (rest_open_rot @ local_pt)) + eye_center)
-            rads.append(0.0005 + 0.0008 * math.sin(t * math.pi))
+            rads.append(0.00072 * (0.45 + 0.85 * math.sin(t * math.pi)))
         add_swept_lash_arch(lash_bm, pts, rads, ring_seg=8)
         lash_obj = create_mesh_object(f"brachio_eyelash_{side}", lash_bm)
         clean_mesh_geometry(lash_obj)
@@ -1591,8 +2121,8 @@ def main():
     body_high, body_low = build_brachio_body_high_and_low()
     jaw_high, jaw_low = build_brachio_jaw_high_and_low()
 
-    # Stage 4: High-to-Low Cycles Raytraced AO + 768^2 MikkTSpace Pebbled Normal + 1024^2 BaseColor + Packed ORM!
-    unwrap_and_bake_brachio_cycles([body_low, jaw_low], [body_high, jaw_high], tex_size=1024)
+    # Stage 4: High-to-Low Cycles Raytraced AO + 896^2 MikkTSpace Multi-Scale Normal + 896^2 RGB BaseColor + Packed ORM!
+    unwrap_and_bake_brachio_cycles([body_low, jaw_low], [body_high, jaw_high], tex_size=896)
 
     for ho in (body_high, jaw_high):
         bpy.data.objects.remove(ho, do_unlink=True)
@@ -1601,13 +2131,16 @@ def main():
     skin_brachio_body(body_low)
     assign_const_or_fn_weights(jaw_low, {"jaw": 1.0})
 
-    # Consolidated <= 6 Quest 3 materials!
-    # Match mat_brachio_eyelid to exact rendered tone of AO-shaded pebbled sky-periwinkle brow skin!
-    mat_eye = create_pixar_honey_eye_material(tex_size=512)
-    mat_eyelid = make_flat_material("mat_brachio_eyelid", "#3C6EBC", roughness=0.64)
-    mat_lash = make_flat_material("mat_brachio_lash", "#1D2F5A", roughness=0.45)
-    mat_nail = make_flat_material("mat_brachio_nails", "#E7D7B2", roughness=0.34)
-    mat_tongue = make_flat_material("mat_brachio_tongue", "#D8626B", roughness=0.30)
+    # Consolidated <= 6 Quest 3 materials (all upgraded to realistic textured PBR + clearcoat/sheen!)
+    mat_eye = create_pixar_honey_eye_material(tex_size=384)
+    mat_eyelid = create_textured_eyelid_material(tex_size=160)
+    mat_lash = make_flat_material("mat_brachio_lash", "#1B294A", roughness=0.40)
+    mat_nail = create_keratin_nail_material(tex_size=192)
+    mat_tongue = make_flat_material("mat_brachio_tongue", "#D45C66", roughness=0.22)
+    tongue_bsdf = mat_tongue.node_tree.nodes.get("Principled BSDF")
+    if tongue_bsdf and "Coat Weight" in tongue_bsdf.inputs:
+        tongue_bsdf.inputs["Coat Weight"].default_value = 0.55
+        tongue_bsdf.inputs["Coat Roughness"].default_value = 0.09
 
     detail_objs = build_eyes_eyelids_nails_and_tongue(mat_eye, mat_eyelid, mat_lash, mat_nail, mat_tongue)
 
@@ -1729,7 +2262,7 @@ def main():
         ev = brachio_mesh.evaluated_get(deps)
         em = ev.to_mesh()
         for vi in lid_verts_l:
-            d = (em.vertices[vi].co - EYE_CENTER_L).length - 0.0170
+            d = (em.vertices[vi].co - EYE_CENTER_L).length - 0.0156
             if d < min_eye_clr:
                 min_eye_clr = d
         ev.to_mesh_clear()
