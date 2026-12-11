@@ -1687,6 +1687,78 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  /**
+   * Dismisses all active/ongoing gimmicks (Firefly, Fetch Ball, Soap Bubbles, Thermal Updraft,
+   * Sky Hoops, Amber Treasure, Melon Bowling, Mini-Xylophone, Flower Ring, Floor Treats,
+   * Winter Snowballs/Snowman, offered falconry hands & active gimmick tool) so bedtime calls
+   * cleanly put dinos to sleep instead of keeping them chasing an ongoing toy.
+   */
+  const dismissOngoingGimmicksForBedtime = (): void => {
+    dismissFetchBallIfActive();
+    if (toys.isFireflyActive()) toys.setFireflyActive(false);
+    if (toys.getActiveTreatCount() > 0) toys.consumeTreat();
+    if (toys.isThermalActive()) toys.clearThermal();
+    toys.clearHoops();
+    toys.hideTreasure();
+    toys.clearMelonBowling();
+    if (toys.isXylophoneActive()) toys.clearXylophone();
+    toys.clearFlowerRing();
+    if (bubbleSim.getActiveCount() > 0) bubbleSim.clear();
+    if (snowballSim.hasActiveSnow()) snowballSim.clearAll();
+    heldItem = null;
+    if (desktopRightHandOffered || desktopLeftHandOffered) {
+      desktopRightHandOffered = false;
+      desktopLeftHandOffered = false;
+      desktopRightHand.group.visible = false;
+      desktopLeftHand.group.visible = false;
+      overlay.setHandPerchOffered('right', false);
+      overlay.setHandPerchOffered('left', false);
+    }
+    if (tabletScreenPerchOffered) {
+      tabletScreenPerchOffered = false;
+      tabletHud.setScreenPerchActive(false);
+    }
+    if (overlay.getActiveTool() !== 'hand') overlay.setActiveTool('hand');
+    if (tabletHud.getActiveTool() !== 'hand') tabletHud.setActiveTool('hand');
+    for (let i = 0; i < activeSlots.length; i++) {
+      const sb = activeSlots[i].brain;
+      sb.setFireflyStimulus(null);
+      sb.setBallStimulus(null);
+      sb.setTreatStimulus(null);
+      sb.setThermalStimulus(null);
+      sb.setHoopStimuli([]);
+      sb.setTreasureStimulus(null);
+      sb.setMelonStimulus(null);
+      sb.setFlowerRingStimulus(null);
+      sb.setXylophoneStimulus(null);
+      sb.setBubbleStimulus(null);
+      sb.setHandPerchOffers(null, null);
+      if (winterSeasonActive) {
+        sb.setSnowStimuli(null, null, null);
+      }
+    }
+  };
+
+  /** Calls the lead dino (and all active Playdate buddies into cuddle-pile slots) to sleep in the Cozy Nest. */
+  const callDinosToBedtime = (): void => {
+    dismissOngoingGimmicksForBedtime();
+    if (isPlaydateActive()) {
+      playdateDirector.syncNapOffsets(activeMembers);
+      if (brain.state !== 'SLEEPING') {
+        brain.toggleNap(roomWorld.playArea);
+      }
+      playdateDirector.notifyContagiousYawn(activeMembers, roster.activeSpeciesId, true);
+      for (let i = 0; i < activeSlots.length; i++) {
+        const sb = activeSlots[i].brain;
+        if (sb.profile.hatched && !sb.isHeadingToSleep()) {
+          sb.toggleNap(roomWorld.playArea);
+        }
+      }
+    } else if (brain.state !== 'SLEEPING') {
+      brain.toggleNap(roomWorld.playArea);
+    }
+  };
+
   const selectDesktopTool = (tool: DesktopTool): void => {
     audio.unlock();
     if (tool !== 'ball' && tool !== 'hand') {
@@ -2768,14 +2840,9 @@ async function bootstrap(): Promise<void> {
     },
     onToggleNap: () => {
       audio.unlock();
-      dismissFetchBallIfActive();
-      toys.setFireflyActive(false);
-      if (overlay.getActiveTool() === 'firefly') overlay.setActiveTool('hand');
-      if (isPlaydateActive()) {
+      if (brain.state === 'SLEEPING') {
         brain.toggleNap(roomWorld.playArea);
-        if (brain.state === 'WANDER' || brain.state === 'HOP_APPROACH' || brain.state === 'SLEEPING') {
-          playdateDirector.notifyContagiousYawn(activeMembers, roster.activeSpeciesId, true);
-        } else {
+        if (isPlaydateActive()) {
           for (let i = 0; i < activeSlots.length; i++) {
             if (
               activeSlots[i].speciesId !== roster.activeSpeciesId &&
@@ -2786,7 +2853,7 @@ async function bootstrap(): Promise<void> {
           }
         }
       } else {
-        brain.toggleNap(roomWorld.playArea);
+        callDinosToBedtime();
       }
       updateHintForState();
     },
@@ -3555,14 +3622,9 @@ async function bootstrap(): Promise<void> {
     onBrachioStompDance: () => triggerBrachioStompDanceAction(),
     onToggleNap: () => {
       audio.unlock();
-      dismissFetchBallIfActive();
-      toys.setFireflyActive(false);
-      if (tabletHud.getActiveTool() === 'firefly') tabletHud.setActiveTool('hand');
-      if (isPlaydateActive()) {
+      if (brain.state === 'SLEEPING') {
         brain.toggleNap(roomWorld.playArea);
-        if (brain.state === 'WANDER' || brain.state === 'HOP_APPROACH' || brain.state === 'SLEEPING') {
-          playdateDirector.notifyContagiousYawn(activeMembers, roster.activeSpeciesId, true);
-        } else {
+        if (isPlaydateActive()) {
           for (let i = 0; i < activeSlots.length; i++) {
             if (
               activeSlots[i].speciesId !== roster.activeSpeciesId &&
@@ -3573,7 +3635,7 @@ async function bootstrap(): Promise<void> {
           }
         }
       } else {
-        brain.toggleNap(roomWorld.playArea);
+        callDinosToBedtime();
       }
       updateTabletHint();
     },
@@ -4139,9 +4201,12 @@ async function bootstrap(): Promise<void> {
     const tool = overlay.getActiveTool();
     if (tool === 'bubbles' && brain.isHatchedAndReady()) {
       audio.unlock();
+      setRayFromPointer(e.clientX, e.clientY);
+      if (hitsNestCushionByRay(raycaster)) {
+        return;
+      }
       desktopBubbleDragging = true;
       controls.enabled = false;
-      setRayFromPointer(e.clientX, e.clientY);
       const hitBubbleId = bubbleRenderer.raycastBubbleId(
         raycaster.ray.origin,
         raycaster.ray.direction,
@@ -4261,10 +4326,7 @@ async function bootstrap(): Promise<void> {
       case 'tuck_in_call':
         audio.playNestTuckInLullaby(false);
         particles.burstSparkles(scratchPos, [0xffe37d, 0xa8e6cf, 0xffffff], 14);
-        brain.toggleNap(roomWorld.playArea);
-        if (isPlaydateActive()) {
-          playdateDirector.notifyContagiousYawn(activeMembers, roster.activeSpeciesId, true);
-        }
+        callDinosToBedtime();
         showBondToast('🌙 Cozy bedtime! Calling your buddy to the nest...', 2400, {
           iconText: '🌙 🪺 zZz',
         });
@@ -4381,6 +4443,20 @@ async function bootstrap(): Promise<void> {
     return true;
   };
 
+  const hitsNestCushionByRay = (ray: THREE.Raycaster): boolean => {
+    const hotspotMeshes = eggNest.getInteractiveHotspotMeshes();
+    if (hotspotMeshes.length === 0) return false;
+    const hits = ray.intersectObjects(hotspotMeshes, false);
+    if (hits.length === 0) return false;
+    const ud = hits[0].object.userData as { nestHotspot?: NestHotspotKind };
+    return ud.nestHotspot === 'cushion';
+  };
+
+  const tryInteractNestCushionByRay = (ray: THREE.Raycaster): boolean => {
+    if (!hitsNestCushionByRay(ray)) return false;
+    return handleNestHotspotActivation('cushion', 0);
+  };
+
   const tryInteractNestByRay = (ray: THREE.Raycaster): boolean => {
     const hotspotMeshes = eggNest.getInteractiveHotspotMeshes();
     if (hotspotMeshes.length === 0) return false;
@@ -4438,6 +4514,9 @@ async function bootstrap(): Promise<void> {
     if (!brain.isHatchedAndReady()) return;
 
     const tool = overlay.getActiveTool();
+    if (tool !== 'hand' && tryInteractNestCushionByRay(raycaster)) {
+      return;
+    }
     const surfaceHits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
     const floorHits = raycaster.intersectObject(roomWorld.floorHitPlane, false);
 
@@ -4830,6 +4909,9 @@ async function bootstrap(): Promise<void> {
     const tool = tabletHud.getActiveTool();
     if (tool === 'bubbles' && tabletTouches.size === 1) {
       setRayFromTabletScreen(e.clientX, e.clientY);
+      if (hitsNestCushionByRay(raycaster)) {
+        return;
+      }
       const hitBubbleId = bubbleRenderer.raycastBubbleId(
         raycaster.ray.origin,
         raycaster.ray.direction,
@@ -4863,12 +4945,15 @@ async function bootstrap(): Promise<void> {
         updateTabletHint();
       }
     } else if (tool === 'firefly' && tabletTouches.size === 1) {
+      setRayFromTabletScreen(e.clientX, e.clientY);
+      if (hitsNestCushionByRay(raycaster)) {
+        return;
+      }
       if (!toys.isFireflyActive()) {
         const startPos = new THREE.Vector3(brain.x + 0.3, nestPos.y + 0.18, brain.z + 0.3);
         toys.setFireflyActive(true, startPos);
         audio.playFireflyChime();
       }
-      setRayFromTabletScreen(e.clientX, e.clientY);
       const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
       const pt = resolveTabletFloorPoint(hits, scratchCarryPos, 4.2);
       roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
@@ -5175,6 +5260,9 @@ async function bootstrap(): Promise<void> {
 
     // 4. Tap Actions
     setRayFromTabletScreen(e.clientX, e.clientY);
+    if (tool !== 'hand' && tryInteractNestCushionByRay(raycaster)) {
+      return;
+    }
     const surfaceHits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
     const floorHits = raycaster.intersectObject(roomWorld.floorHitPlane, false);
 
@@ -6118,6 +6206,7 @@ async function bootstrap(): Promise<void> {
     }
 
     // 6. Direct Hand / Controller Petting, Tickling, Fingertip Bubble Popping & Bond Lv 4+ Interactive 3D High-Five!
+    let nestHandledThisFrame = false;
     for (const h of [rightHand, leftHand]) {
       if (!h.tracked) continue;
       // Pop any floating soap bubble directly with bare fingertips!
@@ -6130,11 +6219,16 @@ async function bootstrap(): Promise<void> {
       const nestPoke = eggNest.resolveHandPokeHotspot(h.tipPos);
       if (nestPoke && (h.speed > 0.04 || h.pinchJustStarted)) {
         if (handleNestHotspotActivation(nestPoke.kind, nestPoke.index)) {
+          nestHandledThisFrame = true;
           xrInput.pulseHaptics(h.side, 0.28, 30);
         }
-      } else if (h.pinchJustStarted && !heldItem && !toys.isFireflyActive()) {
+      } else if (h.pinchJustStarted && !heldItem) {
         raycaster.set(h.rayOrigin, h.rayDir);
-        if (tryInteractNestByRay(raycaster)) {
+        const nestHandled = toys.isFireflyActive()
+          ? tryInteractNestCushionByRay(raycaster)
+          : tryInteractNestByRay(raycaster);
+        if (nestHandled) {
+          nestHandledThisFrame = true;
           xrInput.pulseHaptics(h.side, 0.24, 28);
         }
       }
@@ -6316,6 +6410,7 @@ async function bootstrap(): Promise<void> {
 
     // 7. Pinching toward floor, couch, high shelf, or vertical wall with empty hand beckons/roosts/wall-clings!
     if (
+      !nestHandledThisFrame &&
       rightHand.tracked &&
       rightHand.pinchJustStarted &&
       !quickRing.isVisible() &&
@@ -8028,12 +8123,7 @@ async function bootstrap(): Promise<void> {
       playSessionElapsedSec += dt;
       if (playSessionElapsedSec >= grownUpPrefs.breakTimerMin * 60) {
         cozyBreakPromptedInSession = true;
-        for (let i = 0; i < activeSlots.length; i++) {
-          const s = activeSlots[i];
-          if (s.brain.profile.hatched && s.brain.state !== 'SLEEPING') {
-            s.brain.toggleNap(roomWorld.playArea);
-          }
-        }
+        callDinosToBedtime();
         audio.playContentedHum();
         showBondToast('🌙 Sleepy dino! Great time for a 15-min eye break!', 5500, {
           tone: 'info',

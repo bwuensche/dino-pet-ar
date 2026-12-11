@@ -2882,8 +2882,19 @@ export class PetBrain {
     this.pendingEvents.push({ type: 'chirp', energy: direction === 'up' ? 0.92 : 0.7 });
   }
 
+  public isHeadingToSleep(): boolean {
+    return this.state === 'SLEEPING' || this.wantNap || this.delayedReaction?.kind === 'yawn_nap';
+  }
+
   public toggleNap(area?: RoomPlayArea): void {
-    if (!this.isHatchedAndReady() || this.isMidJump()) return;
+    if (!this.isHatchedAndReady()) return;
+    if (this.isMidJump()) {
+      this.wantNap = true;
+      this.hopLandingAction = () => {
+        this.toggleNap(area);
+      };
+      return;
+    }
     if (this.state === 'SLEEPING') {
       this.wantNap = false;
       this.activeTrick = 'yawn_stretch';
@@ -2896,7 +2907,65 @@ export class PetBrain {
     }
     this.wantNap = true;
     this.activeFirefly = null;
+    this.activeTreat = null;
+    this.waitingForHeldTreat = false;
+    this.seekingAirTreat = false;
+    this.activeBall = null;
+    this.activeThermal = null;
+    this.activeHoops = [];
+    this.activeTreasure = null;
+    this.activeMelon = null;
+    this.activeFlowerRing = null;
+    this.activeXylophone = null;
+    this.activeBubble = null;
+    this.activeSnowball = null;
+    this.activeSnowman = null;
+    this.activeHideoutId = null;
+    this.carryingTreasure = false;
+    this.carryingSnowballInTalons = false;
+    this.boomerangPending = false;
+    this.bubbleChaseFlying = false;
+    this.xyloApproachFlying = false;
+    this.snowmanSmashFlying = false;
+    this.delayedReaction = null;
+    this.chorusPendingTrick = null;
+    this.pendingHopTarget = null;
+    this.hopLandingAction = null;
     if (this.carryingBall) this.dropBallHere();
+    this.resetStuckTracker();
+
+    const targetX = this.nestX + this.napOffsetX;
+    const targetZ = this.nestZ + this.napOffsetZ;
+
+    if (
+      this.isFlyingSpecies() &&
+      (this.isFlyingState() ||
+        this.perchedOnHand ||
+        this.state === 'WALL_CLINGING' ||
+        this.currentRoostId !== null ||
+        this.currentSurfaceId !== null)
+    ) {
+      if (this.perchedOnHand) {
+        this.perchedOnHand = false;
+        this.perchedHandSide = null;
+        this.handPerchCooldown = 2.0;
+        this.pendingEvents.push({ type: 'hand_perch_takeoff' });
+      }
+      this.currentRoostId = null;
+      this.activeWallCling = null;
+      this.currentSurfaceId = null;
+      this.pathQueue = [];
+      this.flyTarget = { x: targetX, y: area ? area.floorY : this.y, z: targetZ };
+      this.flyDestinationSurfaceId = null;
+      if (this.isFlyingState()) {
+        this.landToHand = false;
+        this.state = 'FLY_TO_TARGET';
+        this.stateTimer = 0;
+      } else {
+        this.startTakeoff('FLY_TO_TARGET');
+      }
+      return;
+    }
 
     if (this.currentSurfaceId !== null && area) {
       // Hop down to floor first, then walk to Cozy Nest to sleep!
@@ -2917,8 +2986,8 @@ export class PetBrain {
     }
 
     this.pathQueue = area
-      ? findFloorPath(area, this.x, this.z, this.nestX + this.napOffsetX, this.nestZ + this.napOffsetZ)
-      : [{ x: this.nestX + this.napOffsetX, z: this.nestZ + this.napOffsetZ }];
+      ? findFloorPath(area, this.x, this.z, targetX, targetZ)
+      : [{ x: targetX, z: targetZ }];
     this.isRunning = false;
     this.state = 'WANDER';
     this.stateTimer = 0;
@@ -4776,13 +4845,7 @@ export class PetBrain {
             this.queuedComboTrick = null;
             this.performTrick(followUp, false);
           } else if (shouldCuddleNap && !this.perchedOnHand) {
-            if (this.isFlyingSpecies() && this.isFlyingState()) {
-              this.wantNap = false;
-              this.state = 'FLY_PATROL';
-              this.stateTimer = 0;
-            } else {
-              this.toggleNap(area);
-            }
+            this.toggleNap(area);
           } else {
             this.state = this.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
             this.stateTimer = 0;
@@ -4923,7 +4986,7 @@ export class PetBrain {
 
       case 'FLY_TO_TARGET': {
         const bestHand = this.getBestOfferedHand();
-        if (bestHand && cfg.canPerchOnHand && this.handPerchCooldown <= 0) {
+        if (!this.wantNap && bestHand && cfg.canPerchOnHand && this.handPerchCooldown <= 0) {
           this.targetPerchSide = bestHand.side;
           this.wasHandShuttle = false;
           this.state = 'APPROACH_HAND_PERCH';
@@ -5027,10 +5090,26 @@ export class PetBrain {
             this.perchedHandSide = null;
             this.currentSurfaceId = this.landDestinationSurfaceId;
             this.elevatedWandersLeft = this.currentSurfaceId ? 1 : 0;
-            this.state = 'IDLE';
-            this.stateTimer = 0;
-            this.nextActionDelay = 2.0 + this.rng() * 2.2;
             this.pendingEvents.push({ type: 'hop_land', direction: this.currentSurfaceId ? 'up' : 'down' });
+            if (this.wantNap && this.currentSurfaceId === null) {
+              const targetX = this.nestX + this.napOffsetX;
+              const targetZ = this.nestZ + this.napOffsetZ;
+              if (Math.hypot(targetX - this.x, targetZ - this.z) <= 0.36) {
+                this.wantNap = false;
+                this.state = 'SLEEPING';
+                this.stateTimer = 0;
+                this.zzzTimer = 0.8;
+              } else {
+                this.pathQueue = findFloorPath(area, this.x, this.z, targetX, targetZ);
+                this.isRunning = false;
+                this.state = 'WANDER';
+                this.stateTimer = 0;
+              }
+            } else {
+              this.state = 'IDLE';
+              this.stateTimer = 0;
+              this.nextActionDelay = 2.0 + this.rng() * 2.2;
+            }
           }
         }
         break;

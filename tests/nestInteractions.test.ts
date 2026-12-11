@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateBloomScale,
@@ -8,6 +10,7 @@ import {
 } from '../src/core/nestInteractions.ts';
 import { PetBrain } from '../src/core/petBrain.ts';
 import { createInitialProfileForSpecies } from '../src/core/petState.ts';
+import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
 
 function makeCtx(overrides: Partial<NestTapContext> = {}): NestTapContext {
   return {
@@ -197,5 +200,89 @@ describe('NestInteractionController & Bloom Ceremony', () => {
     brachioBrain.state = 'SLEEPING';
     expect(brachioBrain.sootheSleepingInNest()).toBe(true);
     expect(brachioBrain.state).toBe('SLEEPING');
+  });
+
+  it('transitions a firefly-chasing dino cleanly into nest SLEEPING once bedtime dismisses ongoing gimmicks', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const rexProfile = createInitialProfileForSpecies('rex_baby');
+    rexProfile.hatched = true;
+    const rex = new PetBrain(rexProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    rex.state = 'IDLE';
+    rex.x = 0.75;
+    rex.z = 0.45;
+
+    // Active firefly pulls dino into FIREFLY_STALK
+    rex.setFireflyStimulus({ active: true, x: 1.1, y: 0.16, z: 0.8 });
+    expect(rex.state).toBe('FIREFLY_STALK');
+    expect(rex.isHeadingToSleep()).toBe(false);
+
+    // Bedtime tuck-in dismisses the firefly and sends the dino to sleep in the Cozy Nest
+    rex.setFireflyStimulus(null);
+    rex.toggleNap(area);
+    expect(rex.isHeadingToSleep()).toBe(true);
+    expect(rex.state).toBe('WANDER');
+
+    for (let i = 0; i < 160; i++) {
+      rex.setFireflyStimulus(null);
+      rex.update(0.05, area, { x: 0, z: 1.8 });
+      if (rex.getSnapshot(area).state === 'SLEEPING') break;
+    }
+    expect(rex.getSnapshot(area).state).toBe('SLEEPING');
+    expect(Math.hypot(rex.x, rex.z)).toBeLessThan(0.35);
+  });
+
+  it('flies a soaring pterodactyl straight down to the nest to sleep on toggleNap', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const pteroProfile = createInitialProfileForSpecies('ptero_mini');
+    pteroProfile.hatched = true;
+    const ptero = new PetBrain(pteroProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    ptero.state = 'FLY_PATROL';
+    ptero.x = 0.9;
+    ptero.y = 1.25;
+    ptero.z = -0.6;
+
+    // Active thermal updraft pulls ptero into THERMAL_SOAR
+    ptero.setThermalStimulus({ active: true, x: 0.9, z: -0.6, baseY: 0.08, topY: 2.0, radius: 0.5 });
+    expect(ptero.state).toBe('THERMAL_SOAR');
+
+    // Bedtime dismisses thermal and calls ptero down to the nest
+    ptero.setThermalStimulus(null);
+    ptero.toggleNap(area);
+    expect(ptero.isHeadingToSleep()).toBe(true);
+    expect(ptero.state).toBe('FLY_TO_TARGET');
+
+    for (let i = 0; i < 200; i++) {
+      ptero.setThermalStimulus(null);
+      ptero.update(0.05, area, { x: 0, z: 1.8 });
+      if (ptero.getSnapshot(area).state === 'SLEEPING') break;
+    }
+    expect(ptero.getSnapshot(area).state).toBe('SLEEPING');
+    expect(ptero.y).toBeCloseTo(area.floorY, 2);
+    expect(Math.hypot(ptero.x, ptero.z)).toBeLessThan(0.4);
+  });
+
+  it('guards main.ts nest bedtime tuck-in to dismiss ongoing gimmicks and honor cushion taps over active tools', () => {
+    const mainSrc = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
+    // Bedtime tuck-in calls the unified bedtime routine that dismisses all ongoing gimmicks
+    const tuckInIdx = mainSrc.indexOf("case 'tuck_in_call':");
+    expect(tuckInIdx).toBeGreaterThan(-1);
+    const tuckInBlock = mainSrc.slice(tuckInIdx, tuckInIdx + 360);
+    expect(tuckInBlock).toContain('callDinosToBedtime()');
+
+    // Bedtime dismissal clears firefly, bubbles, ball, hoops, thermal, melon, xylophone, snowballs, and resets tools
+    const dismissIdx = mainSrc.indexOf('const dismissOngoingGimmicksForBedtime = (): void => {');
+    expect(dismissIdx).toBeGreaterThan(-1);
+    const dismissBlock = mainSrc.slice(dismissIdx, dismissIdx + 1700);
+    expect(dismissBlock).toContain('toys.setFireflyActive(false)');
+    expect(dismissBlock).toContain('dismissFetchBallIfActive()');
+    expect(dismissBlock).toContain('bubbleSim.clear()');
+    expect(dismissBlock).toContain('toys.clearThermal()');
+    expect(dismissBlock).toContain('toys.clearHoops()');
+    expect(dismissBlock).toContain('toys.clearMelonBowling()');
+    expect(dismissBlock).toContain('toys.clearXylophone()');
+    expect(dismissBlock).toContain('snowballSim.clearAll()');
+
+    // Nest cushion tap works even while a non-hand ongoing gimmick tool is active
+    expect(mainSrc).toContain("if (tool !== 'hand' && tryInteractNestCushionByRay(raycaster))");
   });
 });
