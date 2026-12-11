@@ -299,6 +299,54 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     }
   });
 
+  it('species_costumes.glb exports all 12 tailored 3-slot species costumes in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/species_costumes.glb'));
+    const requiredCostumes = [
+      'wearable_rescue_helmet',
+      'wearable_rescue_collar',
+      'wearable_rescue_visor',
+      'wearable_courier_cap',
+      'wearable_courier_satchel',
+      'wearable_courier_specs',
+      'wearable_sheriff_hat',
+      'wearable_sheriff_bandana',
+      'wearable_sheriff_mask',
+      'wearable_stargazer_beret',
+      'wearable_stargazer_collar',
+      'wearable_stargazer_specs',
+    ];
+    for (const node of requiredCostumes) {
+      expect(glb.nodeNames.has(node), `species_costumes.glb missing node "${node}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(glb.triangleCount, 'species_costumes.glb should stay <= 18,000 tris').toBeLessThanOrEqual(18_000);
+    expect(glb.byteLength, 'species_costumes.glb should stay <= 2.0 MiB').toBeLessThanOrEqual(
+      2.0 * 1024 * 1024,
+    );
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    expect(
+      prims.length,
+      'species_costumes.glb should stay 1 primitive per wearable mesh (<= 12)',
+    ).toBeLessThanOrEqual(12);
+    const mats = (glb.json.materials ?? []) as Array<{
+      doubleSided?: boolean;
+      normalTexture?: unknown;
+    }>;
+    expect(mats.length, 'species_costumes.glb should share 1 unified PBR atlas material').toBeLessThanOrEqual(
+      2,
+    );
+    expect(mats[0]?.normalTexture, 'species_costumes.glb atlas missing baked normalTexture').toBeDefined();
+    expect(mats[0]?.doubleSided, 'species_costumes.glb atlas should enable backface culling').not.toBe(true);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'species_costumes.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(
+        prim.attributes?.TANGENT,
+        'species_costumes.glb primitive missing precomputed TANGENT',
+      ).toBeDefined();
+    }
+  });
+
   it('egg_and_nest.glb is a Cycles-baked KTX2 PBR glTF 2.0 binary with UV0, TANGENTs and compact primitives', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/egg_and_nest.glb'));
     expect(glb.triangleCount).toBeGreaterThan(0);

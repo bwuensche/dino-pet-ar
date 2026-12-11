@@ -1043,12 +1043,13 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(loaded.profiles.ptero_mini.unlockedWearables).toContain('golden_crown');
   });
 
-  it('cycles Quest 3 Quick Ring wearables through every item, hat+neck combos, and clear without getting stuck', () => {
+  it('cycles Quest 3 Quick Ring wearables through signature costume, universal items, combos, and clear without getting stuck', () => {
     const profile = createInitialProfile();
     addBondXp(profile, BOND_XP_THRESHOLDS[5]);
     expect(profile.bondLevel).toBe(5);
 
     const seenOutfits = new Set<string>();
+    let sawSignatureCostume = false;
     let sawGoldenCrown = false;
     let sawCombo = false;
     let sawCleared = false;
@@ -1057,6 +1058,13 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
       cycleUnlockedWearable(profile);
       const key = `${profile.equippedHat ?? 'none'}+${profile.equippedNeck ?? 'none'}+${profile.equippedFace ?? 'none'}`;
       seenOutfits.add(key);
+      if (
+        profile.equippedHat === 'rescue_helmet' &&
+        profile.equippedNeck === 'rescue_collar' &&
+        profile.equippedFace === 'rescue_visor'
+      ) {
+        sawSignatureCostume = true;
+      }
       if (profile.equippedHat === 'golden_crown') sawGoldenCrown = true;
       if (profile.equippedHat && profile.equippedNeck) sawCombo = true;
       if (!profile.equippedHat && !profile.equippedNeck && !profile.equippedFace) {
@@ -1065,10 +1073,11 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
       }
     }
 
+    expect(sawSignatureCostume).toBe(true);
     expect(sawGoldenCrown).toBe(true);
     expect(sawCombo).toBe(true);
     expect(sawCleared).toBe(true);
-    expect(seenOutfits.size).toBeGreaterThanOrEqual(9); // 4 singles + 4 combos + clear
+    expect(seenOutfits.size).toBeGreaterThanOrEqual(7); // signature set + santa set + 4 universals + combo + clear
   });
 
   it('awards Bonding v3 Golden Heart Stamps, defeats rapid trick/pet spam with zero-floor satiation & bout gating', () => {

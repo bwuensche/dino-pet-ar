@@ -66,7 +66,7 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 
 | Heart Stage | Title | Total BP Needed | First-Moment Milestone | Unlocked Tricks & Emotes | Unlocked Wearables *(3 Slots: `hat` + `neck` + `face`)* | Evolving 3D Nest, Toys & Deep-Bond AI |
 | :---: | :--- | :---: | :--- | :--- | :--- | :--- |
-| **Lv 1** | Curious Hatchling | `0 BP` | Hatch & First Hello | **Curious Tilt**, **Yawn Stretch**, **Peek-a-Boo** | **Santa Hat**, **Santa Cloak**, **Santa Beard** *(all 3 slots, Winter Season!)* | 5 Amber + 3 Starlight Heart Stones & 5 Daily Stamp Medallions; cautious `1.38 m` orbit & shy peeks |
+| **Lv 1** | Curious Hatchling | `0 BP` | Hatch & First Hello | **Curious Tilt**, **Yawn Stretch**, **Peek-a-Boo** | **Species Signature 3-Piece Costume** *(always available: Rescue Rex / Sky Courier / Sheriff Bumpy / Stargazer!)* + **Santa Hat, Cloak & Beard** *(Winter Season!)* | 5 Amber + 3 Starlight Heart Stones & 5 Daily Stamp Medallions; cautious `1.38 m` orbit & shy peeks |
 | **Lv 2** | Playful Pal | `160 BP` | First Snack or Game | **Tiny Rawr**, **Happy Dance** | **Cozy Scarf** *(neck)* | Lush fern fronds; warm `1.05 m` greeting trot & eager dances |
 | **Lv 3** | Trusted Friend | `550 BP` | First Trusting Touch | **Happy Spin** | **Explorer Hat** *(hat)* | Glowing teal pebbles; close `0.72 m` orbit, `+8%` recall & play-invite spins |
 | **Lv 4** | Close Companion | `1,250 BP` | Signature Triumph | **High-Five** | **Bow Tie** *(neck)* | Coral & buttercup blossoms; `0.52 m` near-play & **Interactive 3D High-Five** |
@@ -88,22 +88,37 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 | `trick_highfive` | High-Five | Lv 4 | `1.20s` | Balances tall and reaches up for a tiny high-five (`playHighFiveSlap`) |
 | `trick_serenade` | Sing-Along | Lv 6 | `2.35s` | Melodic 6-note species-voiced song with rhythmic singing head-sway, jaw pulses & floating rainbow notes (`playDinoSerenade`) — harmonizes in **3-part chorus** in Playdate Mode! |
 
-### Complete Wearables Catalog (`11` Total — 3 Mix-and-Match Slots!)
-Wearables live in `public/assets/models/wearables.glb` and mount onto **upright counter-rotated anchors** inside `socket_hat`, `socket_neck`, the species-calibrated eye-bridge **`face`** anchor on `head`, or the **`jaw_beard_upright_anchor`** on `jaw` (for `santa_beard`, so the beard moves expressively with lower-jaw roars & chomps!). Per-species fit groups tailor all 3 Winter Santa pieces to each dino's anatomy (wing-cleared cloak & forehead-perched hat on `ptero_mini`, custom quadruped fur-trimmed Santa Saddle-Cloak `wearable_santa_cloak_trike` on `trike_baby`, horizontal-back cloak pitch on `brachio_baby`, and chin/beak-calibrated Santa Beard across all 4 species). You can equip **one Hat + one Neck + one Face** accessory at the same time (e.g., the full **Lv 1 Winter Santa Outfit** or **Wizard Hat + Hero Cape + Star Shades**!).
+### Complete Wearables Catalog (`23` Total — 3 Mix-and-Match Slots + 1-Tap Full Outfits!)
+Wearables live across two unified Cycles-baked KTX2 PBR atlases — `public/assets/models/species_costumes.glb` (the **4 always-available Lv 1 species-exclusive 3-slot costumes**, `12` meshes) and `public/assets/models/wearables.glb` (**8 universal Bond Lv 2–8 classics + 3 Winter Santa pieces**, `12` meshes incl. `wearable_santa_cloak_trike`) — and mount onto **upright counter-rotated anchors** inside `socket_hat`, `socket_neck`, the species-calibrated eye-bridge **`face`** anchor on `head`, or `jaw_beard_upright_anchor` on `jaw` (for `santa_beard`).
+
+In the `👑 Dress-Up` tab (`TabletArHud` & Desktop), items follow an empirical Kids-XR **Spatial Permanence** layout:
+- **Top Strip — `✨ Full Outfits` (1-Tap Sets):** Column 0 is always the active dino's tailored **Signature Costume** (1 tap equips/unequips all 3 slots at once!), followed by **🎅 Santa Set** during Winter and a 1-tap **`🧼 Take Off`** pill whenever `≥ 2` pieces are equipped.
+- **3 Fixed Body-Part Rows (`🎩 Head`, `🧣 Neck`, `🕶️ Face`):** Visually teaches the 1-item-per-slot rule with zero words; **Column 0** always spotlights the active species' tailored piece, **Columns 1..N** hold universal Bond wearables in fixed ascending unlock order (never shifting across species or seasons!), and **Winter Santa** pieces append cleanly at the trailing end of each row.
+
+#### Species-Tailored Signature Costumes (`12` Pieces — Unlocked Immediately at Lv 1, Always Available!)
+
+| Species | 1-Tap Full Set | `🎩 Head` (`hat`) | `🧣 Neck` (`neck`) | `🕶️ Face` (`face`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Baby T-Rex (`rex_baby`)** | **🚒 Rescue Rex** (`rescue_rex`) | `rescue_helmet` — **Fire Helmet** (`wearable_rescue_helmet`, crimson chief dome, yellow rim & brass paw shield) | `rescue_collar` — **Rescue Coat** (`wearable_rescue_collar`, high-vis double-striped crimson capelet & brass clasps) | `rescue_visor` — **Rescue Visor** (`wearable_rescue_visor`, glossy yellow-and-cream open panoramic visor) |
+| **Mini Pterodactyl (`ptero_mini`)** | **✉️ Sky Courier** (`sky_courier`) | `courier_cap` — **Mail Cap** (`wearable_courier_cap`, slate-blue winged postman kepi perched ahead of crest) | `courier_satchel` — **Mail Pouch** (`wearable_courier_satchel`, leather chest satchel & rolled parchment scroll clearing wings) | `courier_specs` — **Sky Specs** (`wearable_courier_specs`, antique-brass round navigator specs + flip-down loupe) |
+| **Baby Triceratops (`trike_baby`)** | **🤠 Sheriff Bumpy** (`sheriff_bumpy`) | `sheriff_hat` — **Sheriff Hat** (`wearable_sheriff_hat`, curled-brim caramel suede cowboy hat & gold star between horns) | `sheriff_bandana` — **Ranch Saddle** (`wearable_sheriff_bandana`, indigo paisley chest bandana + tooled-leather back saddle with gold stars) | `sheriff_mask` — **Ranger Mask** (`wearable_sheriff_mask`, turquoise-studded leather domino mask above nose horn) |
+| **Baby Brachiosaurus (`brachio_baby`)** | **🔭 Stargazer** (`stargazer_cloud`) | `stargazer_beret` — **Star Beret** (`wearable_stargazer_beret`, midnight velvet beret with golden crescent, stars & swaying tassel) | `stargazer_collar` — **Star Collar** (`wearable_stargazer_collar`, pleated indigo & cream ruffle collar with Saturn charm at neck base) | `stargazer_specs` — **Moon Specs** (`wearable_stargazer_specs`, slim golden round specs with corner star accents) |
+
+#### Universal & Seasonal Shared Wearables (`11` Pieces)
 
 | Wearable ID | Display Name | Slot | Unlock Lv | `.glb` Node Name | Availability |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| `santa_hat` | Santa Hat | `hat` | **Lv 1** | `wearable_santa_hat` | **Winter Season** (`Dec 1 – Feb 28/29`, `?winter=1`) — plush crimson velvet hat with springy pom-pom sway, species-tailored seating & sleigh-bell jingle! |
-| `santa_cloak` | Santa Cloak | `neck` | **Lv 1** | `wearable_santa_cloak` *(+ `wearable_santa_cloak_trike`)* | **Winter Season** (`Dec 1 – Feb 28/29`, `?winter=1`) — plush fur-trimmed crimson velvet cloak with Santa belt-buckle clasp & gold sleigh bell (auto-swaps to a custom quadruped Santa Saddle-Cloak on `trike_baby`, narrowed between wings on `ptero_mini`, and pitched cleanly over `brachio_baby`'s back)! |
-| `santa_beard` | Santa Beard | `face` | **Lv 1** | `wearable_santa_beard` | **Winter Season** (`Dec 1 – Feb 28/29`, `?winter=1`) — pillowy snow-white Santa beard & curled mustache mounted on `jaw` so it bounces & flexes naturally with roars, chomps, and sing-alongs! |
 | `cozy_scarf` | Cozy Scarf | `neck` | Lv 2 | `wearable_cozy_scarf` | Year-round |
 | `explorer_hat` | Explorer Hat | `hat` | Lv 3 | `wearable_explorer_hat` | Year-round |
 | `bow_tie` | Bow Tie | `neck` | Lv 4 | `wearable_bow_tie` | Year-round |
 | `golden_crown` | Golden Crown | `hat` | Lv 5 | `wearable_golden_crown` | Year-round |
-| `star_shades` | Star Shades | `face` | **Lv 6** | `wearable_star_shades` | Year-round — unlocks the **3rd `face` wearable slot**! |
+| `star_shades` | Star Shades | `face` | **Lv 6** | `wearable_star_shades` | Year-round |
 | `superhero_cape` | Hero Cape | `neck` | **Lv 7** | `wearable_superhero_cape` | Year-round — crimson & gold cape with wind-billow animation during sprints & flight! |
 | `wizard_hat` | Wizard Hat | `hat` | **Lv 8** | `wearable_wizard_hat` | Year-round — midnight-indigo starry hat with golden moon & stars |
 | `aviator_goggles` | Aviator Goggles | `face` | **Lv 8** | `wearable_aviator_goggles` | Year-round — antique brass goggles with cyan lenses & leather strap |
+| `santa_hat` | Santa Hat | `hat` | **Lv 1** | `wearable_santa_hat` | **Winter Season** (`Dec 1 – Feb 28/29`, `?winter=1`) — plush crimson velvet hat with springy pom-pom sway, species-tailored seating & sleigh-bell jingle! |
+| `santa_cloak` | Santa Cloak | `neck` | **Lv 1** | `wearable_santa_cloak` *(+ `wearable_santa_cloak_trike`)* | **Winter Season** (`Dec 1 – Feb 28/29`, `?winter=1`) — plush fur-trimmed crimson velvet cloak with Santa belt-buckle clasp & gold sleigh bell (auto-swaps to a custom quadruped Santa Saddle-Cloak on `trike_baby`, narrowed between wings on `ptero_mini`, and pitched cleanly over `brachio_baby`'s back)! |
+| `santa_beard` | Santa Beard | `face` | **Lv 1** | `wearable_santa_beard` | **Winter Season** (`Dec 1 – Feb 28/29`, `?winter=1`) — pillowy snow-white Santa beard & curled mustache mounted on `jaw` so it bounces & flexes naturally with roars, chomps, and sing-alongs! |
 
 ### High-Bond Starlight Harmony Unlocks (Lv 6–8)
 - **🎵 Dino Sing-Along / Serenade (Lv 6):** Trigger from the Tricks bar / Drawer / Quick Ring (`trick_serenade`). Your dino tilts its head up and sings a cute species-pitched pentatonic melody with vibrant rising musical notes — and in **Playdate Mode**, all hatched companions harmonize together in a **3-part chorus**!

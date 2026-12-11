@@ -64,11 +64,17 @@ describe('Winter Season Gating & Lv 1 Santa Hat', () => {
     expect(getEffectiveEquippedWearable(profile.equippedNeck, false)).toBeNull();
     expect(getEffectiveEquippedWearable(profile.equippedFace, false)).toBeNull();
 
-    // Quick Ring cycle includes all 3 Santa pieces + full 3-slot Santa combo in winter and omits them outside winter
+    // Quick Ring cycle equips non-seasonal Lv 1 signature costume outside winter (never Santa!)
+    // and includes the full 3-slot Santa combo during winter!
     profile.equippedHat = null;
     profile.equippedNeck = null;
     profile.equippedFace = null;
-    expect(cycleUnlockedWearable(profile, false)).toBeNull();
+    for (let i = 0; i < 6; i++) {
+      cycleUnlockedWearable(profile, false);
+      expect(isSantaWearable(profile.equippedHat)).toBe(false);
+      expect(isSantaWearable(profile.equippedNeck)).toBe(false);
+      expect(isSantaWearable(profile.equippedFace)).toBe(false);
+    }
     let sawFullSantaTrio = false;
     for (let i = 0; i < 10; i++) {
       cycleUnlockedWearable(profile, true);

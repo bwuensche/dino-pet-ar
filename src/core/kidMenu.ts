@@ -1,4 +1,5 @@
 import {
+  isWearableAvailableForSpecies,
   isXylophoneUnlocked,
   TRICK_CATALOG,
   WEARABLE_CATALOG,
@@ -8,8 +9,9 @@ import {
   type ThoughtBubbleSource,
   type TrickId,
   type WearableId,
+  type WearableMeta,
+  type WearableSlot,
 } from './petState.ts';
-import { isWearableSeasonallyAvailable } from './seasons.ts';
 import type { SpeciesId } from './species.ts';
 
 export type PlayModeChoice = 'auto' | 'live_ar' | 'photo_room' | 'room_3d';
@@ -446,6 +448,41 @@ export function getNextMysteryTrick(profile: PetProfile): NextMysteryUnlock | nu
   };
 }
 
+export const WEARABLE_SLOT_ORDER: readonly WearableSlot[] = ['hat', 'neck', 'face'] as const;
+
+/**
+ * Research-backed Spatial Permanence ordering for the 3-row Dress-Up wardrobe (`hat`, `neck`, `face`):
+ *  - Column 0 (fixed): Active dino's tailored species-exclusive piece (`speciesOnly === speciesId`)
+ *  - Columns 1..N (fixed forever): Universal shared wearables in ascending Bond unlock order
+ *  - Tail column (Winter only): Seasonal Winter Santa piece — appending at the end guarantees
+ *    toggling Winter ON/OFF or switching species NEVER shifts universal wearable coordinates (A5 F14)!
+ */
+export function getOrderedWearablesBySlot(
+  speciesId: SpeciesId,
+  winterSeasonActive: boolean,
+): Record<WearableSlot, WearableMeta[]> {
+  const result: Record<WearableSlot, WearableMeta[]> = { hat: [], neck: [], face: [] };
+  for (const slot of WEARABLE_SLOT_ORDER) {
+    const speciesPieces: WearableMeta[] = [];
+    const universalPieces: WearableMeta[] = [];
+    const seasonalPieces: WearableMeta[] = [];
+    for (const meta of WEARABLE_CATALOG) {
+      if (meta.slot !== slot) continue;
+      if (!isWearableAvailableForSpecies(meta, speciesId, winterSeasonActive)) continue;
+      if (meta.speciesOnly === speciesId) {
+        speciesPieces.push(meta);
+      } else if (meta.seasonal) {
+        seasonalPieces.push(meta);
+      } else {
+        universalPieces.push(meta);
+      }
+    }
+    universalPieces.sort((a, b) => a.unlockLevel - b.unlockLevel);
+    result[slot] = [...speciesPieces, ...universalPieces, ...seasonalPieces];
+  }
+  return result;
+}
+
 export function getNextMysteryWearable(
   profile: PetProfile,
   winterSeasonActive: boolean,
@@ -454,7 +491,7 @@ export function getNextMysteryWearable(
   let best: (typeof WEARABLE_CATALOG)[number] | null = null;
   let lockedCount = 0;
   for (const w of WEARABLE_CATALOG) {
-    if (!isWearableSeasonallyAvailable(w.id, winterSeasonActive)) continue;
+    if (!isWearableAvailableForSpecies(w, profile.speciesId, winterSeasonActive)) continue;
     if (profile.unlockedWearables.includes(w.id)) continue;
     lockedCount += 1;
     if (!best || w.unlockLevel < best.unlockLevel) {

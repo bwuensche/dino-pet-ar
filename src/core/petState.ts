@@ -62,9 +62,20 @@ export type TrickId =
   | 'trick_highfive'
   | 'trick_serenade';
 export type WearableId =
-  | 'santa_hat'
-  | 'santa_cloak'
-  | 'santa_beard'
+  // Species-tailored Lv 1 Signature Costumes (always available, non-seasonal)
+  | 'rescue_helmet'
+  | 'rescue_collar'
+  | 'rescue_visor'
+  | 'courier_cap'
+  | 'courier_satchel'
+  | 'courier_specs'
+  | 'sheriff_hat'
+  | 'sheriff_bandana'
+  | 'sheriff_mask'
+  | 'stargazer_beret'
+  | 'stargazer_collar'
+  | 'stargazer_specs'
+  // Universal shared wearables (Bond Lv 2..8)
   | 'cozy_scarf'
   | 'explorer_hat'
   | 'bow_tie'
@@ -72,8 +83,18 @@ export type WearableId =
   | 'star_shades'
   | 'superhero_cape'
   | 'wizard_hat'
-  | 'aviator_goggles';
+  | 'aviator_goggles'
+  // Seasonal Winter Santa outfit (Lv 1, Dec-Feb / ?winter=1)
+  | 'santa_hat'
+  | 'santa_cloak'
+  | 'santa_beard';
 export type WearableSlot = 'hat' | 'neck' | 'face';
+export type CostumeSetId =
+  | 'rescue_rex'
+  | 'sky_courier'
+  | 'sheriff_bumpy'
+  | 'stargazer_cloud'
+  | 'winter_santa';
 
 export interface TrickMeta {
   id: TrickId;
@@ -89,6 +110,20 @@ export interface WearableMeta {
   unlockLevel: BondLevel;
   nodeName: string;
   seasonal?: SeasonalTag;
+  /** When set, this tailored piece belongs exclusively to one dinosaur species. */
+  speciesOnly?: SpeciesId;
+}
+
+export interface CostumeSetMeta {
+  id: CostumeSetId;
+  label: string;
+  shortLabel: string;
+  emoji: string;
+  hat: WearableId;
+  neck: WearableId;
+  face: WearableId;
+  speciesOnly?: SpeciesId;
+  seasonal?: SeasonalTag;
 }
 
 export const TRICK_CATALOG: readonly TrickMeta[] = [
@@ -103,30 +138,108 @@ export const TRICK_CATALOG: readonly TrickMeta[] = [
 ] as const;
 
 export const WEARABLE_CATALOG: readonly WearableMeta[] = [
+  // Species-tailored Lv 1 Signature Costumes (always available, non-seasonal)
+  // Baby T-Rex — Rescue Rex
   {
-    id: 'santa_hat',
-    label: 'Santa Hat',
+    id: 'rescue_helmet',
+    label: 'Fire Helmet',
     slot: 'hat',
     unlockLevel: 1,
-    nodeName: 'wearable_santa_hat',
-    seasonal: 'winter',
+    nodeName: 'wearable_rescue_helmet',
+    speciesOnly: 'rex_baby',
   },
   {
-    id: 'santa_cloak',
-    label: 'Santa Cloak',
+    id: 'rescue_collar',
+    label: 'Rescue Coat',
     slot: 'neck',
     unlockLevel: 1,
-    nodeName: 'wearable_santa_cloak',
-    seasonal: 'winter',
+    nodeName: 'wearable_rescue_collar',
+    speciesOnly: 'rex_baby',
   },
   {
-    id: 'santa_beard',
-    label: 'Santa Beard',
+    id: 'rescue_visor',
+    label: 'Rescue Visor',
     slot: 'face',
     unlockLevel: 1,
-    nodeName: 'wearable_santa_beard',
-    seasonal: 'winter',
+    nodeName: 'wearable_rescue_visor',
+    speciesOnly: 'rex_baby',
   },
+  // Mini Pterodactyl — Sky-Mail Courier
+  {
+    id: 'courier_cap',
+    label: 'Mail Cap',
+    slot: 'hat',
+    unlockLevel: 1,
+    nodeName: 'wearable_courier_cap',
+    speciesOnly: 'ptero_mini',
+  },
+  {
+    id: 'courier_satchel',
+    label: 'Mail Pouch',
+    slot: 'neck',
+    unlockLevel: 1,
+    nodeName: 'wearable_courier_satchel',
+    speciesOnly: 'ptero_mini',
+  },
+  {
+    id: 'courier_specs',
+    label: 'Sky Specs',
+    slot: 'face',
+    unlockLevel: 1,
+    nodeName: 'wearable_courier_specs',
+    speciesOnly: 'ptero_mini',
+  },
+  // Baby Triceratops — Sheriff Bumpy
+  {
+    id: 'sheriff_hat',
+    label: 'Sheriff Hat',
+    slot: 'hat',
+    unlockLevel: 1,
+    nodeName: 'wearable_sheriff_hat',
+    speciesOnly: 'trike_baby',
+  },
+  {
+    id: 'sheriff_bandana',
+    label: 'Ranch Saddle',
+    slot: 'neck',
+    unlockLevel: 1,
+    nodeName: 'wearable_sheriff_bandana',
+    speciesOnly: 'trike_baby',
+  },
+  {
+    id: 'sheriff_mask',
+    label: 'Ranger Mask',
+    slot: 'face',
+    unlockLevel: 1,
+    nodeName: 'wearable_sheriff_mask',
+    speciesOnly: 'trike_baby',
+  },
+  // Baby Brachiosaurus — Stargazer Cloud
+  {
+    id: 'stargazer_beret',
+    label: 'Star Beret',
+    slot: 'hat',
+    unlockLevel: 1,
+    nodeName: 'wearable_stargazer_beret',
+    speciesOnly: 'brachio_baby',
+  },
+  {
+    id: 'stargazer_collar',
+    label: 'Star Collar',
+    slot: 'neck',
+    unlockLevel: 1,
+    nodeName: 'wearable_stargazer_collar',
+    speciesOnly: 'brachio_baby',
+  },
+  {
+    id: 'stargazer_specs',
+    label: 'Moon Specs',
+    slot: 'face',
+    unlockLevel: 1,
+    nodeName: 'wearable_stargazer_specs',
+    speciesOnly: 'brachio_baby',
+  },
+  // Universal shared wearables (Bond Lv 2..8 — fixed stable order!)
   { id: 'cozy_scarf', label: 'Cozy Scarf', slot: 'neck', unlockLevel: 2, nodeName: 'wearable_cozy_scarf' },
   {
     id: 'explorer_hat',
@@ -171,7 +284,106 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     unlockLevel: 8,
     nodeName: 'wearable_aviator_goggles',
   },
+  // Seasonal Winter Santa set (trailing so Winter toggling causes zero reflow of universal items!)
+  {
+    id: 'santa_hat',
+    label: 'Santa Hat',
+    slot: 'hat',
+    unlockLevel: 1,
+    nodeName: 'wearable_santa_hat',
+    seasonal: 'winter',
+  },
+  {
+    id: 'santa_cloak',
+    label: 'Santa Cloak',
+    slot: 'neck',
+    unlockLevel: 1,
+    nodeName: 'wearable_santa_cloak',
+    seasonal: 'winter',
+  },
+  {
+    id: 'santa_beard',
+    label: 'Santa Beard',
+    slot: 'face',
+    unlockLevel: 1,
+    nodeName: 'wearable_santa_beard',
+    seasonal: 'winter',
+  },
 ] as const;
+
+export const COSTUME_SETS: readonly CostumeSetMeta[] = [
+  {
+    id: 'rescue_rex',
+    label: 'Rescue Rex',
+    shortLabel: 'Rescue',
+    emoji: '🚒',
+    hat: 'rescue_helmet',
+    neck: 'rescue_collar',
+    face: 'rescue_visor',
+    speciesOnly: 'rex_baby',
+  },
+  {
+    id: 'sky_courier',
+    label: 'Sky Courier',
+    shortLabel: 'Courier',
+    emoji: '✉️',
+    hat: 'courier_cap',
+    neck: 'courier_satchel',
+    face: 'courier_specs',
+    speciesOnly: 'ptero_mini',
+  },
+  {
+    id: 'sheriff_bumpy',
+    label: 'Sheriff Bumpy',
+    shortLabel: 'Sheriff',
+    emoji: '🤠',
+    hat: 'sheriff_hat',
+    neck: 'sheriff_bandana',
+    face: 'sheriff_mask',
+    speciesOnly: 'trike_baby',
+  },
+  {
+    id: 'stargazer_cloud',
+    label: 'Stargazer',
+    shortLabel: 'Stargazer',
+    emoji: '🔭',
+    hat: 'stargazer_beret',
+    neck: 'stargazer_collar',
+    face: 'stargazer_specs',
+    speciesOnly: 'brachio_baby',
+  },
+  {
+    id: 'winter_santa',
+    label: 'Santa Set',
+    shortLabel: 'Santa',
+    emoji: '🎅',
+    hat: 'santa_hat',
+    neck: 'santa_cloak',
+    face: 'santa_beard',
+    seasonal: 'winter',
+  },
+] as const;
+
+export function getSpeciesSignatureWearables(speciesId: SpeciesId): WearableId[] {
+  return WEARABLE_CATALOG.filter((w) => w.speciesOnly === speciesId).map((w) => w.id);
+}
+
+export function isWearableAvailableForSpecies(
+  meta: WearableMeta,
+  speciesId: SpeciesId,
+  winterActive: boolean,
+): boolean {
+  if (meta.speciesOnly && meta.speciesOnly !== speciesId) return false;
+  return isWearableSeasonallyAvailable(meta.id, winterActive);
+}
+
+export function getAvailableCostumeSets(speciesId: SpeciesId, winterActive: boolean): CostumeSetMeta[] {
+  return COSTUME_SETS.filter((set) => {
+    if (set.speciesOnly && set.speciesOnly !== speciesId) return false;
+    if (set.seasonal === 'winter' && !winterActive) return false;
+    return true;
+  });
+}
 
 export function isMusicalRainbowBallUnlocked(bondLevel: BondLevel): boolean {
   return bondLevel >= 7;
@@ -189,8 +401,11 @@ export function isSparkleTrailUnlocked(bondLevel: BondLevel): boolean {
   return bondLevel >= 8;
 }
 
-export function getVisibleWearables(winterActive: boolean): WearableMeta[] {
-  return WEARABLE_CATALOG.filter((w) => isWearableSeasonallyAvailable(w.id, winterActive));
+export function getVisibleWearables(winterActive: boolean, speciesId?: SpeciesId): WearableMeta[] {
+  return WEARABLE_CATALOG.filter((w) => {
+    if (speciesId && w.speciesOnly && w.speciesOnly !== speciesId) return false;
+    return isWearableSeasonallyAvailable(w.id, winterActive);
+  });
 }
 
 export interface MoodScores {
@@ -346,7 +561,12 @@ export function createInitialProfile(
     bondXp: 0,
     bondLevel: 1,
     unlockedTricks: ['curious_tilt', 'yawn_stretch', 'shy_peek'],
-    unlockedWearables: ['santa_hat', 'santa_cloak', 'santa_beard'],
+    unlockedWearables: [
+      ...getSpeciesSignatureWearables(speciesId),
+      'santa_hat',
+      'santa_cloak',
+      'santa_beard',
+    ],
     equippedHat: null,
     equippedNeck: null,
     equippedFace: null,
@@ -464,6 +684,10 @@ export function getLevelUnlockDetails(level: BondLevel): LevelUnlockDetails {
 }
 
 export function syncUnlocksForLevel(profile: PetProfile): void {
+  // Always ensure the active species' tailored 3-slot Lv 1 signature costume is unlocked!
+  for (const w of getSpeciesSignatureWearables(profile.speciesId)) {
+    if (!profile.unlockedWearables.includes(w)) profile.unlockedWearables.push(w);
+  }
   for (let lv = 1; lv <= profile.bondLevel; lv++) {
     const unlocks = LEVEL_UNLOCKS[lv as BondLevel];
     for (const t of unlocks.tricks) {
@@ -676,9 +900,10 @@ export function completeBondMilestone(
 
 export function toggleEquipWearable(profile: PetProfile, id: WearableId, winterActive = true): boolean {
   if (!isWearableSeasonallyAvailable(id, winterActive)) return false;
-  if (!profile.unlockedWearables.includes(id)) return false;
   const meta = WEARABLE_CATALOG.find((w) => w.id === id);
   if (!meta) return false;
+  if (meta.speciesOnly && meta.speciesOnly !== profile.speciesId) return false;
+  if (!profile.unlockedWearables.includes(id)) return false;
 
   if (meta.slot === 'hat') {
     profile.equippedHat = profile.equippedHat === id ? null : id;
@@ -687,6 +912,58 @@ export function toggleEquipWearable(profile: PetProfile, id: WearableId, winterA
   } else {
     profile.equippedNeck = profile.equippedNeck === id ? null : id;
   }
+  return true;
+}
+
+export function isCostumeSetEquipped(profile: PetProfile, set: CostumeSetMeta, winterActive = true): boolean {
+  if (set.speciesOnly && set.speciesOnly !== profile.speciesId) return false;
+  if (set.seasonal === 'winter' && !winterActive) return false;
+  return (
+    profile.equippedHat === set.hat && profile.equippedNeck === set.neck && profile.equippedFace === set.face
+  );
+}
+
+/**
+ * 1-tap full-costume toggle (equips all 3 tailored pieces at once, or takes all 3 off if already wearing the set).
+ */
+export function toggleCostumeSet(
+  profile: PetProfile,
+  setId: CostumeSetId,
+  winterActive = true,
+): { changed: boolean; equipped: boolean; set: CostumeSetMeta | null } {
+  const set = COSTUME_SETS.find((s) => s.id === setId) ?? null;
+  if (!set) return { changed: false, equipped: false, set: null };
+  if (set.speciesOnly && set.speciesOnly !== profile.speciesId) {
+    return { changed: false, equipped: false, set: null };
+  }
+  if (set.seasonal === 'winter' && !winterActive) {
+    return { changed: false, equipped: false, set: null };
+  }
+  if (
+    !profile.unlockedWearables.includes(set.hat) ||
+    !profile.unlockedWearables.includes(set.neck) ||
+    !profile.unlockedWearables.includes(set.face)
+  ) {
+    return { changed: false, equipped: false, set: null };
+  }
+  if (isCostumeSetEquipped(profile, set, winterActive)) {
+    profile.equippedHat = null;
+    profile.equippedNeck = null;
+    profile.equippedFace = null;
+    return { changed: true, equipped: false, set };
+  }
+  profile.equippedHat = set.hat;
+  profile.equippedNeck = set.neck;
+  profile.equippedFace = set.face;
+  return { changed: true, equipped: true, set };
+}
+
+/** Instant zero-friction 1-tap clear for all 3 wearable slots. */
+export function clearAllWearables(profile: PetProfile): boolean {
+  if (!profile.equippedHat && !profile.equippedNeck && !profile.equippedFace) return false;
+  profile.equippedHat = null;
+  profile.equippedNeck = null;
+  profile.equippedFace = null;
   return true;
 }
 
@@ -699,12 +976,14 @@ interface OutfitPreset {
 
 /**
  * One-tap wearable outfit cycle for the Quest 3 Palm-Up 3D Quick Ring.
- * Cleanly visits every unlocked single wearable, curated 2-slot and 3-slot (hat+neck+face) combos,
- * and finally clears all three slots without ever getting stuck or exploding tap counts!
+ * Leads with the dino's tailored 3-slot Signature Costume (and Winter Santa Set in Winter!)
+ * followed by curated universal highlights & clean Off step so kids never have to tap 14+ times!
  */
 export function cycleUnlockedWearable(profile: PetProfile, winterActive = true): WearableId | null {
   const unlocked = WEARABLE_CATALOG.filter(
-    (w) => isWearableSeasonallyAvailable(w.id, winterActive) && profile.unlockedWearables.includes(w.id),
+    (w) =>
+      isWearableAvailableForSpecies(w, profile.speciesId, winterActive) &&
+      profile.unlockedWearables.includes(w.id),
   );
   if (unlocked.length === 0) return null;
 
@@ -717,7 +996,20 @@ export function cycleUnlockedWearable(profile: PetProfile, winterActive = true):
     presets.push(p);
   };
 
-  for (const w of unlocked) {
+  // 1. Lead with full 3-slot Costume Sets (Species Signature Costume first, then Winter Santa if active!)
+  for (const set of getAvailableCostumeSets(profile.speciesId, winterActive)) {
+    if (
+      profile.unlockedWearables.includes(set.hat) &&
+      profile.unlockedWearables.includes(set.neck) &&
+      profile.unlockedWearables.includes(set.face)
+    ) {
+      pushPreset({ hat: set.hat, neck: set.neck, face: set.face, primary: set.hat });
+    }
+  }
+
+  // 2. Universal unlocked highlights (single & curated combos so cycling stays brisk on Quest 3)
+  const universals = unlocked.filter((w) => !w.speciesOnly && !w.seasonal);
+  for (const w of universals) {
     pushPreset({
       hat: w.slot === 'hat' ? w.id : null,
       neck: w.slot === 'neck' ? w.id : null,
@@ -726,36 +1018,17 @@ export function cycleUnlockedWearable(profile: PetProfile, winterActive = true):
     });
   }
 
-  const hats = unlocked.filter((w) => w.slot === 'hat');
-  const necks = unlocked.filter((w) => w.slot === 'neck');
-  const faces = unlocked.filter((w) => w.slot === 'face');
-
-  if (faces.length === 0) {
-    // Lv 2..5 classic behavior: every hat + neck pair
-    for (const h of hats) {
-      for (const n of necks) {
-        pushPreset({ hat: h.id, neck: n.id, face: null, primary: h.id });
-      }
-    }
-  } else {
-    // Lv 6..8 with 3rd `face` slot: curated 2-slot & signature 3-slot combos so cycling stays snappy!
-    const topFace = faces[faces.length - 1];
-    const topNeck = necks[necks.length - 1];
-    const topHat = hats[hats.length - 1];
-    for (let i = 0; i < hats.length; i++) {
-      const h = hats[i];
-      const n = necks.length > 0 ? necks[i % necks.length] : null;
-      const f = faces[i % faces.length];
-      if (n) {
-        pushPreset({ hat: h.id, neck: n.id, face: null, primary: h.id });
-      }
-      pushPreset({ hat: h.id, neck: n?.id ?? null, face: f.id, primary: h.id });
-    }
-    if (topHat && topNeck && topFace) {
-      pushPreset({ hat: topHat.id, neck: topNeck.id, face: topFace.id, primary: topHat.id });
-    }
+  const uHats = universals.filter((w) => w.slot === 'hat');
+  const uNecks = universals.filter((w) => w.slot === 'neck');
+  const uFaces = universals.filter((w) => w.slot === 'face');
+  if (uHats.length > 0 && uNecks.length > 0) {
+    const topHat = uHats[uHats.length - 1];
+    const topNeck = uNecks[uNecks.length - 1];
+    const topFace = uFaces.length > 0 ? uFaces[uFaces.length - 1] : null;
+    pushPreset({ hat: topHat.id, neck: topNeck.id, face: topFace?.id ?? null, primary: topHat.id });
   }
 
+  // 3. Final clean clear step
   pushPreset({ hat: null, neck: null, face: null, primary: null });
 
   const effectiveHat =

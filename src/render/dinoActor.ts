@@ -10,7 +10,13 @@ import { WEARABLE_CATALOG, type WearableId } from '../core/petState.ts';
 import { evaluateBloomScale } from '../core/nestInteractions.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 
-type WearableFlexMode = 'hat_cone' | 'cape_sheet' | 'trike_saddle' | 'scarf_tail' | 'beard_flow';
+type WearableFlexMode =
+  | 'hat_cone'
+  | 'cape_sheet'
+  | 'trike_saddle'
+  | 'scarf_tail'
+  | 'beard_flow'
+  | 'beret_tassel';
 
 interface WearableFitTransform {
   pos: readonly [number, number, number];
@@ -48,6 +54,27 @@ const WEARABLE_SPECIES_VARIANT_NODES: ReadonlyArray<{
   key: string;
   nodeName: string;
 }> = [{ key: 'santa_cloak:trike_baby', nodeName: 'wearable_santa_cloak_trike' }];
+
+// Verified per-wearable fit calibration for all 12 species-tailored Lv 1 costumes
+// (matches `blender/scripts/verify_species_costumes_fit.py` in glTF upright anchor space: +X right, +Y up, +Z forward)
+const SPECIES_COSTUME_FIT: Partial<Record<WearableId, WearableFitTransform>> = {
+  // Baby T-Rex — Rescue Rex
+  rescue_helmet: { pos: [0, -0.015, 0.002], rot: [-0.05, 0, 0], scl: [1.02, 1.02, 1.02] },
+  rescue_collar: { pos: [0, -0.004, 0], rot: [0, 0, 0], scl: [1, 1, 1] },
+  rescue_visor: { pos: [0, 0.015, 0.02], rot: [-0.08, 0, 0], scl: [1.02, 1, 1] },
+  // Mini Pterodactyl — Sky-Mail Courier
+  courier_cap: { pos: [0, -0.01, 0.016], rot: [0.16, 0, 0], scl: [0.96, 0.96, 0.96] },
+  courier_satchel: { pos: [0, -0.006, -0.006], rot: [0, 0, 0], scl: [0.96, 0.96, 0.96] },
+  courier_specs: { pos: [0, 0.001, 0.004], rot: [0, 0, 0], scl: [1, 1, 1] },
+  // Baby Triceratops — Sheriff Bumpy
+  sheriff_hat: { pos: [0, -0.005, 0.012], rot: [0.08, 0, 0], scl: [0.96, 0.96, 0.96] },
+  sheriff_bandana: { pos: [0, 0.004, 0.002], rot: [0, 0, 0], scl: [0.98, 0.98, 0.98] },
+  sheriff_mask: { pos: [0, 0.009, 0.018], rot: [0.04, 0, 0], scl: [1.03, 1, 1] },
+  // Baby Brachiosaurus — Stargazer Cloud
+  stargazer_beret: { pos: [0, -0.014, 0.002], rot: [-0.04, 0, -0.04], scl: [1, 1, 1] },
+  stargazer_collar: { pos: [0, -0.01, -0.006], rot: [0.14, 0, 0], scl: [0.98, 0.98, 0.98] },
+  stargazer_specs: { pos: [0, 0.002, 0.002], rot: [0, 0, 0], scl: [0.98, 0.98, 0.98] },
+};
 
 interface WearableFlexUniforms {
   uFlexPhase: { value: number };
@@ -90,7 +117,13 @@ function installWearableFlexShader(rootObj: THREE.Object3D, mode: WearableFlexMo
         transformed.x += sin(uFlexPhase) * uFlexAmp * wFlex;
         transformed.z += cos(uFlexPhase * 0.82) * uFlexAmp * 0.58 * wFlex;
       `
-            : /* glsl */ `
+            : mode === 'beret_tassel'
+              ? /* glsl */ `
+        float wFlex = smoothstep(0.056, 0.074, position.x) * smoothstep(0.022, -0.022, position.y);
+        transformed.x += sin(uFlexPhase) * uFlexAmp * wFlex;
+        transformed.z += cos(uFlexPhase * 0.84) * uFlexAmp * 0.65 * wFlex;
+      `
+              : /* glsl */ `
         float wFlex = smoothstep(0.012, 0.064, -position.y);
         transformed.x += sin(uFlexPhase) * uFlexAmp * wFlex;
         transformed.z += cos(uFlexPhase * 0.85) * uFlexAmp * 0.52 * wFlex;
@@ -774,21 +807,33 @@ export class DinoActor {
   }
 
   /**
-   * Loads wearables.glb and mounts each accessory onto an upright counter-rotated anchor
-   * inside socket_hat or socket_neck so hats & scarves follow every animation cleanly
-   * regardless of Blender bone roll.
+   * Loads `wearables.glb` and `species_costumes.glb` in parallel and mounts each accessory
+   * onto an upright counter-rotated anchor inside socket_hat, socket_neck, head, or jaw
+   * so hats, collars, saddles & eyewear follow every animation cleanly regardless of Blender bone roll.
    */
-  public async loadWearables(url = 'assets/models/wearables.glb'): Promise<void> {
-    const gltf = await this.loader.loadAsync(url);
+  public async loadWearables(
+    url = 'assets/models/wearables.glb',
+    costumesUrl = 'assets/models/species_costumes.glb',
+  ): Promise<void> {
+    const [gltf, costumesGltf] = await Promise.all([
+      this.loader.loadAsync(url),
+      this.loader.loadAsync(costumesUrl).catch(() => null),
+    ]);
     this.wearablePrototypes.clear();
     this.wearableVariantPrototypes.clear();
     for (const meta of WEARABLE_CATALOG) {
-      const node = gltf.scene.getObjectByName(meta.nodeName);
+      const node =
+        gltf.scene.getObjectByName(meta.nodeName) ??
+        costumesGltf?.scene.getObjectByName(meta.nodeName) ??
+        null;
       if (!node) continue;
       this.wearablePrototypes.set(meta.id, node.clone(true));
     }
     for (const variant of WEARABLE_SPECIES_VARIANT_NODES) {
-      const node = gltf.scene.getObjectByName(variant.nodeName);
+      const node =
+        gltf.scene.getObjectByName(variant.nodeName) ??
+        costumesGltf?.scene.getObjectByName(variant.nodeName) ??
+        null;
       if (!node) continue;
       this.wearableVariantPrototypes.set(variant.key, node.clone(true));
     }
@@ -939,6 +984,7 @@ export class DinoActor {
     }
 
     for (const meta of WEARABLE_CATALOG) {
+      if (meta.speciesOnly && meta.speciesOnly !== this.currentSpeciesId) continue;
       const variantKey = `${meta.id}:${this.currentSpeciesId}`;
       const proto = this.wearableVariantPrototypes.get(variantKey) ?? this.wearablePrototypes.get(meta.id);
       if (!proto) continue;
@@ -948,7 +994,11 @@ export class DinoActor {
         meta.id === 'superhero_cape' ||
         meta.id === 'santa_cloak' ||
         meta.id === 'santa_beard' ||
-        meta.id === 'cozy_scarf';
+        meta.id === 'cozy_scarf' ||
+        meta.id === 'rescue_collar' ||
+        meta.id === 'courier_satchel' ||
+        meta.id === 'sheriff_bandana' ||
+        meta.id === 'stargazer_collar';
       mounted.traverse((child) => {
         child.userData.isWearableInstance = true;
         if (child instanceof THREE.Mesh) {
@@ -960,6 +1010,9 @@ export class DinoActor {
       if (meta.id === 'santa_hat' || meta.id === 'wizard_hat') {
         this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'hat_cone'));
         this.wearableFlexPhases.set(meta.id, 0);
+      } else if (meta.id === 'stargazer_beret') {
+        this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'beret_tassel'));
+        this.wearableFlexPhases.set(meta.id, 0);
       } else if (meta.id === 'superhero_cape') {
         this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'cape_sheet'));
         this.wearableFlexPhases.set(meta.id, 0);
@@ -968,22 +1021,31 @@ export class DinoActor {
           this.currentSpeciesId === 'trike_baby' ? 'trike_saddle' : 'cape_sheet';
         this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, cloakMode));
         this.wearableFlexPhases.set(meta.id, 0);
+      } else if (meta.id === 'sheriff_bandana') {
+        this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'trike_saddle'));
+        this.wearableFlexPhases.set(meta.id, 0);
       } else if (meta.id === 'santa_beard') {
         this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'beard_flow'));
         this.wearableFlexPhases.set(meta.id, 0);
-      } else if (meta.id === 'cozy_scarf') {
+      } else if (
+        meta.id === 'cozy_scarf' ||
+        meta.id === 'rescue_collar' ||
+        meta.id === 'courier_satchel' ||
+        meta.id === 'stargazer_collar'
+      ) {
         this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'scarf_tail'));
         this.wearableFlexPhases.set(meta.id, 0);
       }
 
       const fitTransform: WearableFitTransform | null =
-        meta.id === 'santa_hat'
+        SPECIES_COSTUME_FIT[meta.id] ??
+        (meta.id === 'santa_hat'
           ? SANTA_HAT_SPECIES_FIT[this.currentSpeciesId]
           : meta.id === 'santa_cloak'
             ? SANTA_CLOAK_SPECIES_FIT[this.currentSpeciesId]
             : meta.id === 'santa_beard'
               ? SANTA_BEARD_SPECIES_FIT[this.currentSpeciesId]
-              : null;
+              : null);
 
       const parent =
         meta.id === 'santa_beard'
@@ -1213,8 +1275,12 @@ export class DinoActor {
     let hatExtra = 0;
     if (this.equippedHatId === 'wizard_hat') hatExtra = 0.115;
     else if (this.equippedHatId === 'santa_hat') hatExtra = 0.095;
+    else if (this.equippedHatId === 'rescue_helmet') hatExtra = 0.072;
+    else if (this.equippedHatId === 'stargazer_beret') hatExtra = 0.068;
+    else if (this.equippedHatId === 'sheriff_hat') hatExtra = 0.062;
     else if (this.equippedHatId === 'explorer_hat') hatExtra = 0.055;
     else if (this.equippedHatId === 'golden_crown') hatExtra = 0.048;
+    else if (this.equippedHatId === 'courier_cap') hatExtra = 0.042;
     return (speciesBase + hatExtra) * s;
   }
 
@@ -2188,10 +2254,20 @@ export class DinoActor {
           u.uFlexAmp.value = livelyAction ? 0.012 : 0.0038;
         }
         mesh.scale.setScalar(bloomMul);
-      } else if (id === 'superhero_cape' || id === 'santa_cloak') {
+      } else if (id === 'stargazer_beret') {
         const u = this.wearableFlexUniforms.get(id);
         if (u) {
-          // Billows & ripples ONLY the trailing cloth sheet behind the collar (<= 1.19 Hz!)
+          // Gentle golden tassel swing on Brachio's velvet beret (<= 1.10 Hz!)
+          const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (livelyAction ? 6.8 : 2.6);
+          this.wearableFlexPhases.set(id, nextPhase);
+          u.uFlexPhase.value = nextPhase;
+          u.uFlexAmp.value = livelyAction ? 0.011 : 0.0032;
+        }
+        mesh.scale.setScalar(bloomMul);
+      } else if (id === 'superhero_cape' || id === 'santa_cloak' || id === 'sheriff_bandana') {
+        const u = this.wearableFlexUniforms.get(id);
+        if (u) {
+          // Billows & ripples ONLY the trailing cloth/saddle edge behind the collar (<= 1.19 Hz!)
           const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (racing ? 7.5 : 2.8);
           this.wearableFlexPhases.set(id, nextPhase);
           u.uFlexPhase.value = nextPhase;
@@ -2209,14 +2285,19 @@ export class DinoActor {
           u.uFlexAmp.value = livelyAction ? 0.0085 : 0.0024;
         }
         mesh.scale.setScalar(bloomMul);
-      } else if (id === 'cozy_scarf') {
+      } else if (
+        id === 'cozy_scarf' ||
+        id === 'rescue_collar' ||
+        id === 'courier_satchel' ||
+        id === 'stargazer_collar'
+      ) {
         const u = this.wearableFlexUniforms.get(id);
         if (u) {
           const moving = livelyAction || snapshot.state === 'WANDER' || snapshot.state === 'FETCH_CHASE';
           const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (moving ? 6.2 : 2.6);
           this.wearableFlexPhases.set(id, nextPhase);
           u.uFlexPhase.value = nextPhase;
-          u.uFlexAmp.value = moving ? 0.0095 : 0.003;
+          u.uFlexAmp.value = moving ? (id === 'cozy_scarf' ? 0.0095 : 0.0062) : 0.0022;
         }
         mesh.scale.setScalar(bloomMul);
       } else if (id === 'bow_tie') {
@@ -2227,12 +2308,25 @@ export class DinoActor {
             : Math.sin(this.santaHatClock * 2.6) * 0.018;
         const sy = 1 - flutter * 0.5;
         mesh.scale.set(bloomMul * (1 + flutter), bloomMul * sy, bloomMul);
-      } else if (id === 'explorer_hat' || id === 'golden_crown') {
+      } else if (
+        id === 'explorer_hat' ||
+        id === 'golden_crown' ||
+        id === 'rescue_helmet' ||
+        id === 'courier_cap' ||
+        id === 'sheriff_hat'
+      ) {
         // Strictly upward micro-bob during lively hops/tricks (never clips downward into skull!)
         const hopLift = livelyAction ? Math.abs(Math.sin(this.santaHatClock * 6.0)) * 0.0045 : 0;
         mesh.position.y = hopLift;
         mesh.scale.setScalar(bloomMul);
-      } else if (id === 'star_shades' || id === 'aviator_goggles') {
+      } else if (
+        id === 'star_shades' ||
+        id === 'aviator_goggles' ||
+        id === 'rescue_visor' ||
+        id === 'courier_specs' ||
+        id === 'sheriff_mask' ||
+        id === 'stargazer_specs'
+      ) {
         // Playful subtle swagger micro-tilt during tricks & surprise emotes (<= 0.035 rad, zero clip!)
         const tilt =
           snapshot.state === 'TRICK' || snapshot.state === 'SURPRISE_EMOTE' || snapshot.state === 'HAPPY_HOP'

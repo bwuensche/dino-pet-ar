@@ -1,16 +1,28 @@
-import { getActionIconHtml, getToolIconHtml, getTrickIconHtml, getWearableIconHtml } from './itemIcons.ts';
+import {
+  getActionIconHtml,
+  getCostumeSetIconHtml,
+  getToolIconHtml,
+  getTrickIconHtml,
+  getWearableIconHtml,
+  getWearableSlotMeta,
+} from './itemIcons.ts';
 import type { XrCapabilityReport } from '../xr/xrSession.ts';
 import {
+  COSTUME_SETS,
   getBondProgress,
   getPetDisplayName,
+  isCostumeSetEquipped,
+  isWearableAvailableForSpecies,
   isXylophoneUnlocked,
   MAX_PET_NICKNAME_LENGTH,
   PET_NICKNAME_PRESETS,
   TRICK_CATALOG,
   WEARABLE_CATALOG,
+  type CostumeSetId,
   type PetProfile,
   type TrickId,
   type WearableId,
+  type WearableSlot,
 } from '../core/petState.ts';
 import {
   getActivePlayerProfile,
@@ -25,7 +37,6 @@ import {
   type ProfileAvatarId,
 } from '../core/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
-import { isWearableSeasonallyAvailable } from '../core/seasons.ts';
 import { summarizeSavedRoom, type SavedRoomScan } from '../core/roomScanStore.ts';
 import type { SavedPhotoRoom } from '../core/photoRoomStore.ts';
 import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
@@ -42,6 +53,7 @@ import {
   getTreatToolsForSpecies,
   KID_TOOL_META,
   resolvePrimaryPlayMode,
+  WEARABLE_SLOT_ORDER,
   type DesireActionTarget,
   type DockBeaconTarget,
   type FunDrawerTab,
@@ -105,6 +117,8 @@ export interface OverlayCallbacks {
   onSelectTool: (tool: DesktopTool) => void;
   onTriggerTrick: (trickId: TrickId) => void;
   onToggleWearable: (wearableId: WearableId) => void;
+  onToggleCostumeSet: (setId: CostumeSetId) => void;
+  onClearWearables: () => void;
   onToggleMute: () => boolean;
   onShowMenu: () => void;
   onOpenStampCard: () => void;
@@ -301,6 +315,10 @@ export class EntryOverlay {
   private readonly hudSpeciesButtons = new Map<SpeciesId, HTMLButtonElement>();
   private readonly trickButtons = new Map<TrickId, HTMLButtonElement>();
   private readonly wearableButtons = new Map<WearableId, HTMLButtonElement>();
+  private readonly costumeSetButtons = new Map<CostumeSetId, HTMLButtonElement>();
+  private readonly wearableSlotRows = new Map<WearableSlot, HTMLDivElement>();
+  private readonly desktopDressupSetsSection: HTMLDivElement;
+  private readonly desktopClearWearablesBtn: HTMLButtonElement;
   private activeTool: DesktopTool = 'hand';
   private activeSpeciesId: SpeciesId = 'rex_baby';
   private winterSeasonActive = false;
@@ -943,10 +961,31 @@ export class EntryOverlay {
       (t) =>
         `<button type="button" class="tab-chip-btn" data-trick="${t.id}" aria-label="${t.label}"><span class="tab-chip-emoji">${getTrickIconHtml(t.id)}</span><span class="tab-chip-text">${t.label}</span></button>`,
     ).join('');
-    const wearableHtml = WEARABLE_CATALOG.map(
-      (w) =>
-        `<button type="button" class="tab-chip-btn" data-wearable="${w.id}" aria-label="${w.label}"><span class="tab-chip-emoji">${getWearableIconHtml(w.id)}</span><span class="tab-chip-text">${w.label}</span></button>`,
+    const costumeSetsHtml = COSTUME_SETS.map(
+      (s) =>
+        `<button type="button" class="tab-chip-btn dressup-set-btn${s.speciesOnly ? ' is-species-signature' : ''}" data-costume-set="${s.id}" aria-label="${s.label}"><span class="tab-chip-emoji">${getCostumeSetIconHtml(s.id)}</span><span class="tab-chip-text">${s.label}</span></button>`,
     ).join('');
+
+    const wearableRowsHtml = WEARABLE_SLOT_ORDER.map((slot) => {
+      const slotMeta = getWearableSlotMeta(slot);
+      const items = WEARABLE_CATALOG.filter((w) => w.slot === slot);
+      const speciesItems = items.filter((w) => Boolean(w.speciesOnly));
+      const universalItems = items.filter((w) => !w.speciesOnly && !w.seasonal);
+      const seasonalItems = items.filter((w) => Boolean(w.seasonal));
+      const ordered = [...speciesItems, ...universalItems, ...seasonalItems];
+      const chipsHtml = ordered
+        .map(
+          (w) =>
+            `<button type="button" class="tab-chip-btn${w.speciesOnly ? ' is-species-signature' : ''}" data-wearable="${w.id}" aria-label="${w.label}"><span class="tab-chip-emoji">${getWearableIconHtml(w.id)}</span><span class="tab-chip-text">${w.label}</span></button>`,
+        )
+        .join('');
+      return `
+        <div class="tab-drawer-section dressup-slot-section" data-desk-wearable-row="${slot}">
+          <div class="tab-drawer-title"><span class="drawer-sec-badge">${slotMeta.icon}</span><span class="drawer-sec-text">${slotMeta.label}</span></div>
+          <div class="tab-drawer-grid dressup-slot-grid">${chipsHtml}</div>
+        </div>
+      `;
+    }).join('');
     const pteroCfg = getSpeciesConfig('ptero_mini');
     const trikeCfg = getSpeciesConfig('trike_baby');
     const brachioCfg = getSpeciesConfig('brachio_baby');
@@ -1064,16 +1103,20 @@ export class EntryOverlay {
           </div>
 
           <div class="fun-tab-panel hidden" data-desk-fun-panel="dressup">
-            <div class="tab-drawer-section">
-              <div class="tab-drawer-title"><span class="drawer-sec-badge">👑</span><span class="drawer-sec-text">Hats, Neck &amp; Face</span></div>
-              <div class="tab-drawer-grid">
-                ${wearableHtml}
-                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="desk-mystery-wearable" aria-label="Next Outfit"><span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Surprise!</span></button>
+            <div class="tab-drawer-section dressup-sets-section" id="desk-dressup-sets-sec">
+              <div class="tab-drawer-title"><span class="drawer-sec-badge">✨</span><span class="drawer-sec-text">Full Outfits</span></div>
+              <div class="tab-drawer-grid dressup-sets-grid">
+                ${costumeSetsHtml}
+                <button type="button" class="tab-chip-btn dressup-clear-btn hidden" id="desk-clear-wearables" aria-label="Take Off All"><span class="tab-chip-emoji">🧼</span><span class="tab-chip-text">Take Off</span></button>
               </div>
-              <div class="dressup-empty-note hidden" id="desk-dressup-empty">
-                <span class="dressup-empty-icons">🤚 🦖 ➡️ 🎁</span>
-                <span class="dressup-empty-text">Play &amp; pet your dino to discover cozy hats &amp; scarves! ✨</span>
-              </div>
+            </div>
+            ${wearableRowsHtml}
+            <div class="dressup-mystery-row">
+              <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="desk-mystery-wearable" aria-label="Next Outfit"><span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Surprise!</span></button>
+            </div>
+            <div class="dressup-empty-note hidden" id="desk-dressup-empty">
+              <span class="dressup-empty-icons">🤚 🦖 ➡️ 🎁</span>
+              <span class="dressup-empty-text">Play &amp; pet your dino to discover cozy hats &amp; scarves! ✨</span>
             </div>
           </div>
         </div>
@@ -1142,6 +1185,15 @@ export class EntryOverlay {
       '#desk-mystery-wearable',
     ) as HTMLButtonElement;
     this.desktopDressupEmptyNote = this.desktopHud.querySelector('#desk-dressup-empty') as HTMLDivElement;
+    this.desktopDressupSetsSection = this.desktopHud.querySelector(
+      '#desk-dressup-sets-sec',
+    ) as HTMLDivElement;
+    this.desktopClearWearablesBtn = this.desktopHud.querySelector(
+      '#desk-clear-wearables',
+    ) as HTMLButtonElement;
+    for (const row of this.desktopHud.querySelectorAll<HTMLDivElement>('[data-desk-wearable-row]')) {
+      this.wearableSlotRows.set(row.dataset.deskWearableRow as WearableSlot, row);
+    }
     this.desktopEggLureEl = this.desktopHud.querySelector('#desktop-egg-lure') as HTMLDivElement;
 
     this.playdateDrawerSec = this.desktopHud.querySelector('#desk-playdate-sec') as HTMLDivElement;
@@ -1280,6 +1332,18 @@ export class EntryOverlay {
       });
     }
 
+    for (const btn of this.desktopHud.querySelectorAll<HTMLButtonElement>('[data-costume-set]')) {
+      const setId = btn.dataset.costumeSet as CostumeSetId;
+      this.costumeSetButtons.set(setId, btn);
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.16);
+        callbacks.onToggleCostumeSet(setId);
+      });
+    }
+    this.desktopClearWearablesBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(0.95);
+      callbacks.onClearWearables();
+    });
     for (const btn of this.desktopHud.querySelectorAll<HTMLButtonElement>('[data-wearable]')) {
       const wearableId = btn.dataset.wearable as WearableId;
       this.wearableButtons.set(wearableId, btn);
@@ -2390,6 +2454,9 @@ export class EntryOverlay {
     this.setDesktopOpenTray(null);
     this.refreshDesktopDockVisuals();
     this.refreshMenuShowcaseCopy();
+    if (this.lastSyncedProfile && this.lastSyncedProfile.speciesId === speciesId) {
+      this.syncProfileUnlocks(this.lastSyncedProfile);
+    }
   }
 
   public setWinterMode(active: boolean): void {
@@ -2398,10 +2465,8 @@ export class EntryOverlay {
       this.setActiveTool('hand');
     }
     this.refreshDesktopDockVisuals();
-    for (const meta of WEARABLE_CATALOG) {
-      const btn = this.wearableButtons.get(meta.id);
-      if (!btn) continue;
-      btn.classList.toggle('hidden', !isWearableSeasonallyAvailable(meta.id, active));
+    if (this.lastSyncedProfile) {
+      this.syncProfileUnlocks(this.lastSyncedProfile);
     }
   }
 
@@ -2755,6 +2820,9 @@ export class EntryOverlay {
         funAct === 'trick_any' || (funAct === 'trick_serenade' && trickId === 'trick_serenade'),
       );
     }
+    for (const btn of this.costumeSetButtons.values()) {
+      btn.classList.toggle('is-desire-beacon', funAct === 'dressup_any');
+    }
     for (const btn of this.wearableButtons.values()) {
       btn.classList.toggle('is-desire-beacon', funAct === 'dressup_any');
     }
@@ -2878,20 +2946,50 @@ export class EntryOverlay {
           : `<span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Final Surprise (Lv ${nextTrick.unlockLevel})</span>`;
     }
 
+    // 1-Tap Full Costume Sets (fixed Col 0 = Species Signature Set, Col 1 = Winter Santa Set, Col 2 = Off)
+    let visibleSetCount = 0;
+    for (const set of COSTUME_SETS) {
+      const btn = this.costumeSetButtons.get(set.id);
+      if (!btn) continue;
+      const matchesSpecies = !set.speciesOnly || set.speciesOnly === profile.speciesId;
+      const matchesSeason = set.seasonal !== 'winter' || this.winterSeasonActive;
+      const unlocked =
+        profile.hatched &&
+        matchesSpecies &&
+        matchesSeason &&
+        profile.unlockedWearables.includes(set.hat) &&
+        profile.unlockedWearables.includes(set.neck) &&
+        profile.unlockedWearables.includes(set.face);
+      btn.classList.toggle('hidden', !unlocked);
+      if (!unlocked) continue;
+      visibleSetCount += 1;
+      btn.classList.toggle('equipped', isCostumeSetEquipped(profile, set, this.winterSeasonActive));
+    }
+    const equippedCount =
+      (profile.equippedHat ? 1 : 0) + (profile.equippedNeck ? 1 : 0) + (profile.equippedFace ? 1 : 0);
+    this.desktopClearWearablesBtn.classList.toggle('hidden', !profile.hatched || equippedCount < 2);
+    this.desktopDressupSetsSection.classList.toggle('hidden', visibleSetCount === 0);
+
+    // 3 Fixed Body-Part Rows (`hat`, `neck`, `face`) with Spatial Permanence ordering
     let unlockedWearableCount = 0;
+    const slotCounts: Record<WearableSlot, number> = { hat: 0, neck: 0, face: 0 };
     for (const meta of WEARABLE_CATALOG) {
       const btn = this.wearableButtons.get(meta.id);
       if (!btn) continue;
-      const available = isWearableSeasonallyAvailable(meta.id, this.winterSeasonActive);
+      const available = isWearableAvailableForSpecies(meta, profile.speciesId, this.winterSeasonActive);
       const unlocked = available && profile.hatched && profile.unlockedWearables.includes(meta.id);
       btn.classList.toggle('hidden', !unlocked);
       if (!unlocked) continue;
       unlockedWearableCount += 1;
+      slotCounts[meta.slot] += 1;
       const equipped =
         profile.equippedHat === meta.id ||
         profile.equippedNeck === meta.id ||
         profile.equippedFace === meta.id;
       btn.classList.toggle('equipped', equipped);
+    }
+    for (const slot of WEARABLE_SLOT_ORDER) {
+      this.wearableSlotRows.get(slot)?.classList.toggle('hidden', slotCounts[slot] === 0);
     }
 
     const nextWearable = getNextMysteryWearable(profile, this.winterSeasonActive);

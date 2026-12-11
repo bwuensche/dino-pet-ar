@@ -10,17 +10,32 @@ import {
   getMagicTools,
   getNextMysteryTrick,
   getNextMysteryWearable,
+  getOrderedWearablesBySlot,
   getPlayToysForSpecies,
   getTreatToolsForSpecies,
   KID_TOOL_META,
   resolvePrimaryPlayMode,
   SPECIES_UI_THEME,
+  WEARABLE_SLOT_ORDER,
   type KidToolId,
 } from '../src/core/kidMenu.ts';
-import { createInitialProfileForSpecies, TRICK_CATALOG, WEARABLE_CATALOG } from '../src/core/petState.ts';
+import {
+  clearAllWearables,
+  COSTUME_SETS,
+  createInitialProfileForSpecies,
+  getAvailableCostumeSets,
+  getSpeciesSignatureWearables,
+  isCostumeSetEquipped,
+  migrateProfileForBondThresholds,
+  toggleCostumeSet,
+  toggleEquipWearable,
+  TRICK_CATALOG,
+  WEARABLE_CATALOG,
+} from '../src/core/petState.ts';
 import { ALL_SPECIES_IDS } from '../src/core/species.ts';
 import {
   getActionIconHtml,
+  getCostumeSetIconHtml,
   getToolIconHtml,
   getTrickIconHtml,
   getWearableIconHtml,
@@ -141,6 +156,9 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
     }
     for (const w of WEARABLE_CATALOG) {
       allRendered.push(getWearableIconHtml(w.id));
+    }
+    for (const s of COSTUME_SETS) {
+      allRendered.push(getCostumeSetIconHtml(s.id));
     }
     for (const t of TRICK_CATALOG) {
       allRendered.push(getTrickIconHtml(t.id));
@@ -300,6 +318,80 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
     for (const b of badges) {
       expect(b.length).toBeGreaterThan(0);
       expect(b).not.toMatch(/[A-Za-z0-9]/);
+    }
+  });
+
+  it('unlocks each species 3-slot signature costume at Lv 1 year-round and enforces species exclusivity', () => {
+    for (const sid of ALL_SPECIES_IDS) {
+      const profile = createInitialProfileForSpecies(sid);
+      const sigIds = getSpeciesSignatureWearables(sid);
+      expect(sigIds).toHaveLength(3);
+      for (const id of sigIds) {
+        expect(profile.unlockedWearables).toContain(id);
+        // Available year-round (outside winter too!)
+        expect(toggleEquipWearable(profile, id, false)).toBe(true);
+      }
+
+      // Cross-species pieces are rejected cleanly
+      const otherSpecies = ALL_SPECIES_IDS.find((s) => s !== sid)!;
+      const otherPiece = getSpeciesSignatureWearables(otherSpecies)[0];
+      expect(toggleEquipWearable(profile, otherPiece, true)).toBe(false);
+
+      // Existing legacy saves automatically receive their species' 3 Lv 1 signature pieces on migration!
+      const legacyProfile = createInitialProfileForSpecies(sid);
+      legacyProfile.unlockedWearables = [];
+      migrateProfileForBondThresholds(legacyProfile);
+      for (const id of sigIds) {
+        expect(legacyProfile.unlockedWearables).toContain(id);
+      }
+
+      // 1-tap Full Costume Set equips all 3 slots, toggles off cleanly, and Clear All empties all slots
+      const setsOffSeason = getAvailableCostumeSets(sid, false);
+      expect(setsOffSeason).toHaveLength(1);
+      expect(setsOffSeason[0].speciesOnly).toBe(sid);
+
+      const setsWinter = getAvailableCostumeSets(sid, true);
+      expect(setsWinter).toHaveLength(2);
+      expect(setsWinter[0].speciesOnly).toBe(sid);
+      expect(setsWinter[1].id).toBe('winter_santa');
+
+      clearAllWearables(profile);
+      const equipRes = toggleCostumeSet(profile, setsOffSeason[0].id, false);
+      expect(equipRes.changed).toBe(true);
+      expect(equipRes.equipped).toBe(true);
+      expect(isCostumeSetEquipped(profile, setsOffSeason[0], false)).toBe(true);
+
+      const unequipRes = toggleCostumeSet(profile, setsOffSeason[0].id, false);
+      expect(unequipRes.changed).toBe(true);
+      expect(unequipRes.equipped).toBe(false);
+      expect(profile.equippedHat).toBeNull();
+      expect(profile.equippedNeck).toBeNull();
+      expect(profile.equippedFace).toBeNull();
+    }
+  });
+
+  it('preserves Spatial Permanence in 3-row Dress-Up ordering across species switches and Winter toggles', () => {
+    const baseline = getOrderedWearablesBySlot('rex_baby', false);
+    for (const sid of ALL_SPECIES_IDS) {
+      const offSeason = getOrderedWearablesBySlot(sid, false);
+      const winter = getOrderedWearablesBySlot(sid, true);
+
+      for (const slot of WEARABLE_SLOT_ORDER) {
+        // Col 0 is always the active species' tailored piece
+        expect(offSeason[slot][0]?.speciesOnly).toBe(sid);
+        expect(winter[slot][0]?.speciesOnly).toBe(sid);
+
+        // Universal wearables stay at IDENTICAL column indices across all species & both seasons!
+        const baseUniversals = baseline[slot].slice(1).map((w) => w.id);
+        const offUniversals = offSeason[slot].slice(1).map((w) => w.id);
+        const winterUniversals = winter[slot].slice(1, 1 + baseUniversals.length).map((w) => w.id);
+        expect(offUniversals).toEqual(baseUniversals);
+        expect(winterUniversals).toEqual(baseUniversals);
+
+        // Winter Santa piece appends strictly at the tail (zero reflow of universal slots!)
+        expect(winter[slot].length).toBe(offSeason[slot].length + 1);
+        expect(winter[slot][winter[slot].length - 1]?.seasonal).toBe('winter');
+      }
     }
   });
 });

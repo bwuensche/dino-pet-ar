@@ -24,8 +24,9 @@
     "assets:nest_upgrades": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_nest_upgrades.py",
     "assets:toys": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_toys.py",
     "assets:wearables": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_wearables.py",
+    "assets:species_costumes": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_species_costumes.py",
     "assets:living_room": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_living_room.py",
-    "assets:all": "pnpm run assets:rex && pnpm run assets:ptero && pnpm run assets:trike && pnpm run assets:brachio && pnpm run assets:egg && pnpm run assets:nest_upgrades && pnpm run assets:toys && pnpm run assets:wearables && pnpm run assets:living_room",
+    "assets:all": "pnpm run assets:rex && pnpm run assets:ptero && pnpm run assets:trike && pnpm run assets:brachio && pnpm run assets:egg && pnpm run assets:nest_upgrades && pnpm run assets:toys && pnpm run assets:wearables && pnpm run assets:species_costumes && pnpm run assets:living_room",
     "assets:qa": "/Applications/Blender.app/Contents/MacOS/Blender --background --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py --"
   },
   "dependencies": {

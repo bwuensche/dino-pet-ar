@@ -35,6 +35,7 @@ import {
 import {
   addBondXp,
   BOND_XP_THRESHOLDS,
+  clearAllWearables,
   createInitialProfileForSpecies,
   cycleUnlockedWearable,
   getBondProgress,
@@ -45,8 +46,10 @@ import {
   isSparkleTrailUnlocked,
   isXylophoneUnlocked,
   sanitizePetNickname,
+  toggleCostumeSet,
   toggleEquipWearable,
   type BondLevel,
+  type CostumeSetId,
   type TrickId,
   type WearableId,
 } from './core/petState.ts';
@@ -2981,6 +2984,52 @@ async function bootstrap(): Promise<void> {
         updateHintForState();
       }
     },
+    onToggleCostumeSet: (setId: CostumeSetId) => {
+      audio.unlock();
+      const res = toggleCostumeSet(brain.profile, setId, winterSeasonActive);
+      if (!res.changed || !res.set) return;
+      overlay.clearNewUnlockItem('wearable', res.set.hat);
+      overlay.clearNewUnlockItem('wearable', res.set.neck);
+      overlay.clearNewUnlockItem('wearable', res.set.face);
+      tabletHud.clearNewUnlockItem('wearable', res.set.hat);
+      tabletHud.clearNewUnlockItem('wearable', res.set.neck);
+      tabletHud.clearNewUnlockItem('wearable', res.set.face);
+      dinoActor.applyWearables(
+        getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
+        getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
+        getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
+      );
+      dinoActor.getHeadWorldPosition(scratchPos);
+      particles.burstSparkles(
+        scratchPos,
+        setId === 'winter_santa' ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
+        res.equipped ? 24 : 12,
+      );
+      if (setId === 'winter_santa' && res.equipped) {
+        audio.playSleighBellJingle(true);
+      } else {
+        audio.playChirp(res.equipped ? 1.05 : 0.78);
+      }
+      if (res.equipped) {
+        brain.notifyWearableEquipped();
+        showBondToast(`${res.set.emoji} ${res.set.label} outfit on!`, 2200, {
+          tone: 'celebration',
+          iconText: `${res.set.emoji} ✨`,
+        });
+      }
+      persistActiveRoster();
+      updateHintForState();
+    },
+    onClearWearables: () => {
+      audio.unlock();
+      if (!clearAllWearables(brain.profile)) return;
+      dinoActor.applyWearables(null, null, null);
+      dinoActor.getHeadWorldPosition(scratchPos);
+      particles.burstSparkles(scratchPos, [0xffffff, 0x93c5fd], 10);
+      audio.playChirp(0.75);
+      persistActiveRoster();
+      updateHintForState();
+    },
     onToggleMute: () => {
       audio.unlock();
       audio.setMuted(!audio.isMuted());
@@ -3644,6 +3693,52 @@ async function bootstrap(): Promise<void> {
         persistActiveRoster();
         updateTabletHint();
       }
+    },
+    onToggleCostumeSet: (setId) => {
+      audio.unlock();
+      const res = toggleCostumeSet(brain.profile, setId, winterSeasonActive);
+      if (!res.changed || !res.set) return;
+      tabletHud.clearNewUnlockItem('wearable', res.set.hat);
+      tabletHud.clearNewUnlockItem('wearable', res.set.neck);
+      tabletHud.clearNewUnlockItem('wearable', res.set.face);
+      overlay.clearNewUnlockItem('wearable', res.set.hat);
+      overlay.clearNewUnlockItem('wearable', res.set.neck);
+      overlay.clearNewUnlockItem('wearable', res.set.face);
+      dinoActor.applyWearables(
+        getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
+        getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
+        getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
+      );
+      dinoActor.getHeadWorldPosition(scratchPos);
+      particles.burstSparkles(
+        scratchPos,
+        setId === 'winter_santa' ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
+        res.equipped ? 24 : 12,
+      );
+      if (setId === 'winter_santa' && res.equipped) {
+        audio.playSleighBellJingle(true);
+      } else {
+        audio.playChirp(res.equipped ? 1.05 : 0.78);
+      }
+      if (res.equipped) {
+        brain.notifyWearableEquipped();
+        showBondToast(`${res.set.emoji} ${res.set.label} outfit on!`, 2200, {
+          tone: 'celebration',
+          iconText: `${res.set.emoji} ✨`,
+        });
+      }
+      persistActiveRoster();
+      updateTabletHint();
+    },
+    onClearWearables: () => {
+      audio.unlock();
+      if (!clearAllWearables(brain.profile)) return;
+      dinoActor.applyWearables(null, null, null);
+      dinoActor.getHeadWorldPosition(scratchPos);
+      particles.burstSparkles(scratchPos, [0xffffff, 0x93c5fd], 10);
+      audio.playChirp(0.75);
+      persistActiveRoster();
+      updateTabletHint();
     },
     onToggleScreenPerch: () => {
       audio.unlock();

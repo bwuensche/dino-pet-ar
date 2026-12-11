@@ -1,5 +1,5 @@
 import { KID_TOOL_META, type KidToolId } from '../core/kidMenu.ts';
-import type { TrickId, WearableId } from '../core/petState.ts';
+import type { CostumeSetId, TrickId, WearableId, WearableSlot } from '../core/petState.ts';
 
 export type HudActionIconId =
   | 'xylophone'
@@ -141,6 +141,18 @@ const TOOL_SVG_ICONS: Partial<Record<KidToolId, string>> = {
 };
 
 const WEARABLE_EMOJI_FALLBACK: Record<WearableId, string> = {
+  rescue_helmet: '⛑️',
+  rescue_collar: '🦺',
+  rescue_visor: '🥽',
+  courier_cap: '🧢',
+  courier_satchel: '💼',
+  courier_specs: '👓',
+  sheriff_hat: '🤠',
+  sheriff_bandana: '🧣',
+  sheriff_mask: '🎭',
+  stargazer_beret: '🎨',
+  stargazer_collar: '🌟',
+  stargazer_specs: '👓',
   santa_hat: '🎅',
   santa_cloak: '🧥',
   santa_beard: '🧔',
@@ -155,10 +167,124 @@ const WEARABLE_EMOJI_FALLBACK: Record<WearableId, string> = {
 };
 
 /**
- * Custom storybook SVG icons for wearables whose emoji was a human face/person or
- * wrong item (Santa face, cowboy face, pink hair ribbon, plain shades, human hero/wizard).
+ * Custom storybook SVG icons for all sculpted wearables so pre-readers (ages 3-6)
+ * recognize every exact 3D hat, collar, saddle & eyewear piece with zero text.
  */
 const WEARABLE_SVG_ICONS: Partial<Record<WearableId, string>> = {
+  // Baby T-Rex — Rescue Rex: Fire-Chief Helmet with yellow rim & brass dino-paw shield
+  rescue_helmet: svgIcon(
+    '<path d="M5 33 Q24 39 43 33 Q40 28 36 28 L12 28 Q8 28 5 33 Z" fill="#f5c632" stroke="#9e6d0e" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M10 30 Q10 11 24 10 Q38 11 38 30 Z" fill="#d92b27" stroke="#8a1412" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M21 10 Q24 6 27 10 L27 20 L21 20 Z" fill="#ef4444" stroke="#8a1412" stroke-width="1.6"/>' +
+      '<path d="M18 16 L30 16 L29 27 L24 30 L19 27 Z" fill="#ffd84d" stroke="#9e6d0e" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<circle cx="24" cy="24" r="2.6" fill="#b87609"/>' +
+      '<circle cx="21" cy="20.2" r="1.2" fill="#b87609"/><circle cx="24" cy="19.3" r="1.2" fill="#b87609"/><circle cx="27" cy="20.2" r="1.2" fill="#b87609"/>',
+  ),
+
+  // Baby T-Rex — Rescue Rex: High-vis Crimson Rescue Coat Collar with double yellow stripes & brass clasps
+  rescue_collar: svgIcon(
+    '<path d="M12 15 L36 15 L43 36 Q24 41 5 36 Z" fill="#d92b27" stroke="#8a1412" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M8 29 Q24 33.5 40 29" fill="none" stroke="#ffe169" stroke-width="3.6" stroke-linecap="round"/>' +
+      '<path d="M6.5 34.5 Q24 39 41.5 34.5" fill="none" stroke="#f5c632" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<rect x="13" y="10" width="22" height="8" rx="4" fill="#b91c1c" stroke="#7f1d1d" stroke-width="1.8"/>' +
+      '<rect x="20" y="19" width="8" height="4.2" rx="1.6" fill="#ffd84d" stroke="#8f5f0a" stroke-width="1.3"/>' +
+      '<rect x="20" y="25.5" width="8" height="4.2" rx="1.6" fill="#ffd84d" stroke="#8f5f0a" stroke-width="1.3"/>',
+  ),
+
+  // Baby T-Rex — Rescue Rex: Panoramic Yellow-and-Cream Open Rescue Visor Goggles
+  rescue_visor: svgIcon(
+    '<path d="M4 21 Q24 16 44 21 L44 27 Q24 22 4 27 Z" fill="#d92b27" stroke="#8a1412" stroke-width="1.8"/>' +
+      '<path d="M8 16 Q24 12 40 16 Q42 25 39 32 Q31 35 26 29 Q24 27 22 29 Q17 35 9 32 Q6 25 8 16 Z" fill="#ffe6a3" fill-opacity="0.38" stroke="#f5c632" stroke-width="4" stroke-linejoin="round"/>' +
+      '<path d="M11 18.5 Q24 15.5 37 18.5" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<rect x="4" y="19" width="6" height="9" rx="2.5" fill="#d92b27" stroke="#8a1412" stroke-width="1.6"/>' +
+      '<rect x="38" y="19" width="6" height="9" rx="2.5" fill="#d92b27" stroke="#8a1412" stroke-width="1.6"/>',
+  ),
+
+  // Mini Pterodactyl — Sky-Mail Courier: Vintage Slate-Blue Winged Postman Kepi Cap
+  courier_cap: svgIcon(
+    '<path d="M8 31 Q24 40 40 31 Q33 27 24 27 Q15 27 8 31 Z" fill="#262a33" stroke="#111318" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M11 28 L9 15 Q24 10 39 15 L37 28 Q24 32 11 28 Z" fill="#466e96" stroke="#233b54" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M11 26.5 Q24 30.5 37 26.5" fill="none" stroke="#f5c632" stroke-width="2.8" stroke-linecap="round"/>' +
+      '<path d="M14 20 L21 22 L24 20 L27 22 L34 20 L31 24 L24 23 L17 24 Z" fill="#ffd84d" stroke="#9e6d0e" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<circle cx="24" cy="21.5" r="2.6" fill="#ffe46b" stroke="#9e6d0e" stroke-width="1.2"/>',
+  ),
+
+  // Mini Pterodactyl — Sky-Mail Courier: Chestnut-Leather Mail Pouch with Rolled Parchment Scroll
+  courier_satchel: svgIcon(
+    '<path d="M12 13 Q24 6 36 13" fill="none" stroke="#7c4724" stroke-width="4.6" stroke-linecap="round"/>' +
+      '<rect x="8" y="16" width="32" height="7" rx="3.5" fill="#f3e5c3" stroke="#9e8453" stroke-width="1.8"/>' +
+      '<rect x="13" y="15.5" width="3.5" height="8" rx="1" fill="#d92b27"/>' +
+      '<rect x="11" y="21" width="26" height="19" rx="4.5" fill="#8c5029" stroke="#4f2a12" stroke-width="2"/>' +
+      '<path d="M11 22 L37 22 L35 31 Q24 34 13 31 Z" fill="#6b3a1b" stroke="#42220d" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<rect x="20.5" y="28.5" width="7" height="6.5" rx="1.6" fill="#f5c632" stroke="#8f5f0a" stroke-width="1.5"/>',
+  ),
+
+  // Mini Pterodactyl — Sky-Mail Courier: Antique-Brass Navigator Specs with Flip-Down Loupe
+  courier_specs: svgIcon(
+    '<path d="M20 24 Q24 19 28 24" fill="none" stroke="#c99338" stroke-width="2.8" stroke-linecap="round"/>' +
+      '<circle cx="14" cy="25" r="8" fill="none" stroke="#c99338" stroke-width="3.2"/>' +
+      '<circle cx="31" cy="25" r="8" fill="none" stroke="#c99338" stroke-width="3.2"/>' +
+      '<circle cx="40.5" cy="26.5" r="5" fill="#ffe89e" fill-opacity="0.35" stroke="#f5c632" stroke-width="2.4"/>' +
+      '<circle cx="14" cy="25" r="5.5" fill="#ffffff" fill-opacity="0.18"/>' +
+      '<circle cx="31" cy="25" r="5.5" fill="#ffffff" fill-opacity="0.18"/>',
+  ),
+
+  // Baby Triceratops — Sheriff Bumpy: Curled-Brim Caramel Cowboy Sheriff Hat with Gold Star
+  sheriff_hat: svgIcon(
+    '<path d="M4 28 Q8 36 24 36 Q40 36 44 28 Q37 31 24 31 Q11 31 4 28 Z" fill="#9c6436" stroke="#5e391b" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M12 31 Q13 13 20 12 Q24 15 28 12 Q35 13 36 31 Z" fill="#c2834e" stroke="#6b411e" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M12.5 28 Q24 31 35.5 28 L35 24 Q24 27 13 24 Z" fill="#593317"/>' +
+      '<polygon points="24,16 25.7,20 30,20.4 26.8,23.2 27.7,27.5 24,25.2 20.3,27.5 21.2,23.2 18,20.4 22.3,20" fill="#ffd84d" stroke="#9e6d0e" stroke-width="1.3" stroke-linejoin="round"/>',
+  ),
+
+  // Baby Triceratops — Sheriff Bumpy: Indigo Paisley Bandana & Tooled Leather Ranch Saddle Collar
+  sheriff_bandana: svgIcon(
+    '<path d="M8 14 Q24 20 40 14 L24 41 Z" fill="#2f4d85" stroke="#182a4d" stroke-width="2" stroke-linejoin="round"/>' +
+      '<circle cx="17" cy="22" r="1.7" fill="#d8e6ff"/><circle cx="31" cy="22" r="1.7" fill="#d8e6ff"/>' +
+      '<circle cx="24" cy="31" r="1.8" fill="#d8e6ff"/><circle cx="21" cy="27" r="1.3" fill="#9ec5ff"/><circle cx="27" cy="27" r="1.3" fill="#9ec5ff"/>' +
+      '<path d="M8 12 Q24 18 40 12 L40 18 Q24 23 8 18 Z" fill="#8c5029" stroke="#4f2a12" stroke-width="1.8"/>' +
+      '<rect x="20" y="14.5" width="8" height="7" rx="2" fill="#f5c632" stroke="#8f5f0a" stroke-width="1.4"/>' +
+      '<circle cx="24" cy="18" r="2.2" fill="#46c9d4"/>',
+  ),
+
+  // Baby Triceratops — Sheriff Bumpy: Turquoise-Studded Ranger Domino Mask
+  sheriff_mask: svgIcon(
+    '<path d="M6 21 Q13 13 24 19 Q35 13 42 21 Q44 31 35 33 Q28 34 24 28 Q20 34 13 33 Q4 31 6 21 Z" fill="#2c8d9e" stroke="#17525e" stroke-width="2" stroke-linejoin="round"/>' +
+      '<ellipse cx="15" cy="24.5" rx="5.2" ry="4.2" fill="#102530" stroke="#76e3ec" stroke-width="1.6"/>' +
+      '<ellipse cx="33" cy="24.5" rx="5.2" ry="4.2" fill="#102530" stroke="#76e3ec" stroke-width="1.6"/>' +
+      '<circle cx="24" cy="22" r="2.4" fill="#63e5ef" stroke="#f5c632" stroke-width="1.2"/>' +
+      '<circle cx="8.5" cy="24" r="1.5" fill="#ffd84d"/><circle cx="39.5" cy="24" r="1.5" fill="#ffd84d"/>',
+  ),
+
+  // Baby Brachiosaurus — Stargazer Cloud: Midnight Velvet Beret with Golden Crescent & Tassel
+  stargazer_beret: svgIcon(
+    '<path d="M23 9 L26 14" stroke="#f5c632" stroke-width="3" stroke-linecap="round"/>' +
+      '<path d="M8 28 Q7 13 24 12 Q41 13 39 27 Q31 32 13 31 Z" fill="#3a377d" stroke="#1c1a47" stroke-width="2" stroke-linejoin="round"/>' +
+      '<rect x="11" y="29" width="24" height="5.5" rx="2.7" fill="#27245c" stroke="#151338" stroke-width="1.6"/>' +
+      '<path d="M21 17 A4.6 4.6 0 1 0 21 26 A3.5 3.5 0 1 1 21 17 Z" fill="#ffe169"/>' +
+      '<circle cx="28" cy="20" r="1.8" fill="#ffe169"/><circle cx="32" cy="24" r="1.4" fill="#fff4b0"/>' +
+      '<path d="M39 25 Q42 30 41 36" fill="none" stroke="#f5c632" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<polygon points="41,34 44.5,41 37.5,41" fill="#ffd84d" stroke="#9e6d0e" stroke-width="1.3" stroke-linejoin="round"/>',
+  ),
+
+  // Baby Brachiosaurus — Stargazer Cloud: Pleated Indigo & Cream Ruffled Collar with Saturn Charm
+  stargazer_collar: svgIcon(
+    '<path d="M5 24 L10 34 L16 31 L24 37 L32 31 L38 34 L43 24 Q33 17 24 17 Q15 17 5 24 Z" fill="#f4e8c6" stroke="#b59d6c" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<path d="M7 22 L12 31 L18 28 L24 33 L30 28 L36 31 L41 22 Q32 15 24 15 Q16 15 7 22 Z" fill="#3a377d" stroke="#f5c632" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<ellipse cx="24" cy="17.5" rx="10" ry="4.5" fill="#1e1b4b" stroke="#ffd84d" stroke-width="2.6"/>' +
+      '<circle cx="24" cy="39" r="3.6" fill="#ffd84d" stroke="#9e6d0e" stroke-width="1.3"/>' +
+      '<ellipse cx="24" cy="39" rx="6.8" ry="2.2" transform="rotate(-18 24 39)" fill="none" stroke="#ffe885" stroke-width="1.8"/>',
+  ),
+
+  // Baby Brachiosaurus — Stargazer Cloud: Slim Golden Crescent-Star Round Stargazer Specs
+  stargazer_specs: svgIcon(
+    '<path d="M20 24 Q24 20 28 24" fill="none" stroke="#ffd84d" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<circle cx="13.5" cy="25" r="8.2" fill="#e0f2fe" fill-opacity="0.22" stroke="#ffd84d" stroke-width="2.8"/>' +
+      '<circle cx="34.5" cy="25" r="8.2" fill="#e0f2fe" fill-opacity="0.22" stroke="#ffd84d" stroke-width="2.8"/>' +
+      '<polygon points="7,15 8.1,17.6 10.8,17.9 8.7,19.7 9.4,22.4 7,21 4.6,22.4 5.3,19.7 3.2,17.9 5.9,17.6" fill="#ffe46b"/>' +
+      '<polygon points="41,15 42.1,17.6 44.8,17.9 42.7,19.7 43.4,22.4 41,21 38.6,22.4 39.3,19.7 37.2,17.9 39.9,17.6" fill="#ffe46b"/>',
+  ),
+
   // Plush red Santa Hat with fluffy white brim & pom-pom (not Santa's bearded face!)
   santa_hat: svgIcon(
     '<path d="M9 32 Q14 10 31 11 Q38 11 40 20 Q33 17 29 22 L33 32 Z" fill="#e53935" stroke="#991b1b" stroke-width="2" stroke-linejoin="round"/>' +
@@ -569,12 +695,75 @@ const ACTION_SVG_ICONS: Record<HudActionIconId, string> = {
   ),
 };
 
+const COSTUME_SET_SVG_ICONS: Record<CostumeSetId, string> = {
+  // 1-Tap Rescue Rex Full Outfit Badge (Fire Helmet + High-Vis Collar + Sparkles)
+  rescue_rex: svgIcon(
+    '<circle cx="24" cy="24" r="21" fill="#d92b27" fill-opacity="0.22" stroke="#f5c632" stroke-width="2.2"/>' +
+      '<path d="M11 24 Q11 10 24 9 Q37 10 37 24 Z" fill="#d92b27" stroke="#8a1412" stroke-width="1.8"/>' +
+      '<path d="M7 25 Q24 30 41 25" fill="none" stroke="#f5c632" stroke-width="3.6" stroke-linecap="round"/>' +
+      '<path d="M19 13 L29 13 L28 21 L24 23 L20 21 Z" fill="#ffd84d" stroke="#9e6d0e" stroke-width="1.3"/>' +
+      '<path d="M13 30 L35 30 L39 40 Q24 43 9 40 Z" fill="#c82723" stroke="#8a1412" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="M11 36.5 Q24 39.5 37 36.5" fill="none" stroke="#ffe169" stroke-width="2.6" stroke-linecap="round"/>',
+  ),
+  // 1-Tap Sky-Mail Courier Full Outfit Badge (Winged Cap + Leather Mail Pouch)
+  sky_courier: svgIcon(
+    '<circle cx="24" cy="24" r="21" fill="#466e96" fill-opacity="0.24" stroke="#e6a85c" stroke-width="2.2"/>' +
+      '<path d="M12 21 L10 12 Q24 8 38 12 L36 21 Q24 24 12 21 Z" fill="#466e96" stroke="#1f364d" stroke-width="1.8"/>' +
+      '<path d="M10 22 Q24 27 38 22" fill="none" stroke="#22252c" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<circle cx="24" cy="15.5" r="2.4" fill="#ffd84d"/>' +
+      '<rect x="13" y="27" width="22" height="13" rx="3.5" fill="#8c5029" stroke="#4f2a12" stroke-width="1.8"/>' +
+      '<rect x="10" y="25" width="28" height="4.5" rx="2.2" fill="#f3e5c3" stroke="#9e8453" stroke-width="1.3"/>' +
+      '<rect x="21" y="32" width="6" height="4.5" rx="1.2" fill="#ffd84d"/>',
+  ),
+  // 1-Tap Sheriff Bumpy Full Outfit Badge (Sheriff Hat + Turquoise Mask + Paisley Bandana)
+  sheriff_bumpy: svgIcon(
+    '<circle cx="24" cy="24" r="21" fill="#c2834e" fill-opacity="0.24" stroke="#59d3da" stroke-width="2.2"/>' +
+      '<path d="M8 21 Q24 26 40 21 Q34 19 24 19 Q14 19 8 21 Z" fill="#9c6436" stroke="#5e391b" stroke-width="1.6"/>' +
+      '<path d="M14 21 Q15 10 24 10 Q33 10 34 21 Z" fill="#c2834e" stroke="#6b411e" stroke-width="1.8"/>' +
+      '<polygon points="24,12 25.3,15.2 28.6,15.5 26.1,17.6 26.9,20.8 24,19 21.1,20.8 21.9,17.6 19.4,15.5 22.7,15.2" fill="#ffd84d"/>' +
+      '<path d="M12 26 Q24 30 36 26 L24 41 Z" fill="#2f4d85" stroke="#182a4d" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<rect x="15" y="24" width="18" height="5.5" rx="2.7" fill="#2c8d9e" stroke="#17525e" stroke-width="1.4"/>',
+  ),
+  // 1-Tap Stargazer Cloud Full Outfit Badge (Velvet Beret + Golden Specs + Ruffled Saturn Collar)
+  stargazer_cloud: svgIcon(
+    '<circle cx="24" cy="24" r="21" fill="#3a377d" fill-opacity="0.28" stroke="#ffd84d" stroke-width="2.2"/>' +
+      '<path d="M11 21 Q11 10 24 10 Q37 10 36 20 Q28 24 14 23 Z" fill="#3a377d" stroke="#1c1a47" stroke-width="1.8"/>' +
+      '<path d="M22 13 A3.6 3.6 0 1 0 22 20 A2.7 2.7 0 1 1 22 13 Z" fill="#ffe169"/>' +
+      '<circle cx="17" cy="27" r="4.5" fill="none" stroke="#ffd84d" stroke-width="2.2"/>' +
+      '<circle cx="31" cy="27" r="4.5" fill="none" stroke="#ffd84d" stroke-width="2.2"/>' +
+      '<path d="M11 35 L17 39 L24 36 L31 39 L37 35 Q24 31 11 35 Z" fill="#3a377d" stroke="#ffd84d" stroke-width="1.6" stroke-linejoin="round"/>',
+  ),
+  // 1-Tap Winter Santa Full Outfit Badge (Santa Hat + Fur Cloak + Beard)
+  winter_santa: svgIcon(
+    '<circle cx="24" cy="24" r="21" fill="#e53935" fill-opacity="0.22" stroke="#ffffff" stroke-width="2.2"/>' +
+      '<path d="M12 22 Q16 8 30 9 Q36 9 37 16 Q31 14 28 18 L31 22 Z" fill="#e53935" stroke="#991b1b" stroke-width="1.8"/>' +
+      '<rect x="10" y="21" width="24" height="6" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/>' +
+      '<circle cx="37" cy="17" r="3.6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/>' +
+      '<path d="M13 28 Q14 38 24 42 Q34 38 35 28 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.8"/>' +
+      '<circle cx="24" cy="30" r="2.6" fill="#ffd84d" stroke="#a16c08" stroke-width="1.2"/>',
+  ),
+};
+
+const WEARABLE_SLOT_BADGE: Record<WearableSlot, { icon: string; label: string }> = {
+  hat: { icon: '🎩', label: 'Head' },
+  neck: { icon: '🧣', label: 'Neck' },
+  face: { icon: '🕶️', label: 'Face' },
+};
+
 export function getToolIconHtml(toolId: KidToolId): string {
   return TOOL_SVG_ICONS[toolId] ?? KID_TOOL_META[toolId].emoji;
 }
 
 export function getWearableIconHtml(wearableId: WearableId): string {
   return WEARABLE_SVG_ICONS[wearableId] ?? WEARABLE_EMOJI_FALLBACK[wearableId];
+}
+
+export function getCostumeSetIconHtml(setId: CostumeSetId): string {
+  return COSTUME_SET_SVG_ICONS[setId];
+}
+
+export function getWearableSlotMeta(slot: WearableSlot): { icon: string; label: string } {
+  return WEARABLE_SLOT_BADGE[slot];
 }
 
 export function getTrickIconHtml(trickId: TrickId): string {
