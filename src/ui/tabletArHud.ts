@@ -894,31 +894,41 @@ export class TabletArHud {
     const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${stampsCount}:${hasPendingMs}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.equippedFace ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
     if (this.lastUnlocksKey === key) return;
     this.lastUnlocksKey = key;
+    // Avoid showing a live "★2/5" unfinished-quota fraction on the child play badge;
+    // show a warm non-numerical sparkle glow while keeping the 5 illustrated medallions in the Stamp Card & Nest.
     this.bondBadgeLabel.textContent = !profile.hatched
       ? '🥚 Egg'
       : hasPendingMs
         ? `✨ Lv ${profile.bondLevel} • ${progress.pendingMilestone!.emoji}`
         : progress.isMaxLevel && progress.keepsakeTier > 0
           ? `🌟 Lv ${profile.bondLevel} • ✦${progress.keepsakeTier}`
-          : `${profile.bondLevel >= 6 ? '🌟' : '💛'} Lv ${profile.bondLevel} • ★${stampsCount}/5`;
+          : stampsCount > 0
+            ? `${profile.bondLevel >= 6 ? '🌟' : '💛'} Lv ${profile.bondLevel} • ✨`
+            : `${profile.bondLevel >= 6 ? '🌟' : '💛'} Lv ${profile.bondLevel}`;
     this.bondBarFill.style.width = `${profile.hatched ? pct : 0}%`;
     this.bondBadge.classList.toggle('is-max', profile.hatched && progress.isMaxLevel);
     this.bondBadge.classList.toggle('milestone-ready', profile.hatched && hasPendingMs);
 
     const xyloUnlocked = profile.hatched && isXylophoneUnlocked(profile.bondLevel);
+    const xyloNearUnlock = profile.bondLevel >= 7;
     this.xylophoneBtn.disabled = !xyloUnlocked;
     this.xylophoneBtn.innerHTML = xyloUnlocked
       ? '<span class="tab-chip-emoji">🎹</span><span>Xylophone</span>'
-      : '<span class="tab-chip-emoji">🔒</span><span>Xylo Lv 8</span>';
+      : xyloNearUnlock
+        ? '<span class="tab-chip-emoji">🎁</span><span>Soon · Lv 8</span>'
+        : '<span class="tab-chip-emoji">✨</span><span>Surprise</span>';
 
     for (const meta of TRICK_CATALOG) {
       const btn = this.trickButtons.get(meta.id);
       if (!btn) continue;
       const unlocked = profile.hatched && profile.unlockedTricks.includes(meta.id);
+      const nearUnlock = meta.unlockLevel <= profile.bondLevel + 1;
       btn.disabled = !unlocked;
       btn.innerHTML = unlocked
         ? `<span class="tab-chip-emoji">${TRICK_EMOJI[meta.id]}</span><span>${meta.label}</span>`
-        : `<span class="tab-chip-emoji">🔒</span><span>Lv ${meta.unlockLevel}</span>`;
+        : nearUnlock
+          ? `<span class="tab-chip-emoji">🎁</span><span>Lv ${meta.unlockLevel}</span>`
+          : `<span class="tab-chip-emoji">✨</span><span>Surprise</span>`;
     }
 
     for (const meta of WEARABLE_CATALOG) {
@@ -928,6 +938,7 @@ export class TabletArHud {
       btn.classList.toggle('hidden', !available);
       if (!available) continue;
       const unlocked = profile.hatched && profile.unlockedWearables.includes(meta.id);
+      const nearUnlock = meta.unlockLevel <= profile.bondLevel + 1;
       const equipped =
         profile.equippedHat === meta.id ||
         profile.equippedNeck === meta.id ||
@@ -936,7 +947,9 @@ export class TabletArHud {
       btn.classList.toggle('equipped', equipped);
       btn.innerHTML = unlocked
         ? `<span class="tab-chip-emoji">${WEARABLE_EMOJI[meta.id]}</span><span>${meta.label}</span>`
-        : `<span class="tab-chip-emoji">🔒</span><span>Lv ${meta.unlockLevel}</span>`;
+        : nearUnlock
+          ? `<span class="tab-chip-emoji">🎁</span><span>Lv ${meta.unlockLevel}</span>`
+          : `<span class="tab-chip-emoji">✨</span><span>Surprise</span>`;
     }
   }
 }

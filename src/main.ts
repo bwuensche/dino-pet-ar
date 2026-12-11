@@ -46,6 +46,7 @@ import {
   deletePlayerProfile,
   getActivePlayerProfile,
   loadPlayerProfiles,
+  SAVE_STORAGE_KEY,
   savePlayerProfiles,
   setActivePlayerProfile,
   updatePlayerProfile,
@@ -59,6 +60,7 @@ import {
   type SavedRoomScan,
 } from './core/roomScanStore.ts';
 import {
+  clearPhotoRoom,
   deleteSavedPhotoRoom,
   getActivePhotoRoom,
   loadPhotoRoomLibrary,
@@ -451,6 +453,38 @@ async function bootstrap(): Promise<void> {
   let questScanningRoom = false;
   let questFallbackAutoLoaded = false;
   let questSessionElapsed = 0;
+  let playSessionElapsedSec = 0;
+  let cozyBreakPromptedInSession = false;
+  const GROWNUP_PREFS_KEY = 'ar_dino_pet_grownup_prefs_v1';
+  const loadGrownUpPrefs = (): { volume01: number; breakTimerMin: number } => {
+    try {
+      const raw = storage?.getItem(GROWNUP_PREFS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { volume01?: unknown; breakTimerMin?: unknown };
+        const vol =
+          typeof parsed.volume01 === 'number' && Number.isFinite(parsed.volume01)
+            ? Math.max(0.1, Math.min(1, parsed.volume01))
+            : 0.85;
+        const mins =
+          typeof parsed.breakTimerMin === 'number' && [0, 10, 15, 20, 30].includes(parsed.breakTimerMin)
+            ? parsed.breakTimerMin
+            : 0;
+        return { volume01: vol, breakTimerMin: mins };
+      }
+    } catch {
+      // Ignore malformed prefs
+    }
+    return { volume01: 0.85, breakTimerMin: 0 };
+  };
+  const grownUpPrefs = loadGrownUpPrefs();
+  const persistGrownUpPrefs = (): void => {
+    try {
+      storage?.setItem(GROWNUP_PREFS_KEY, JSON.stringify(grownUpPrefs));
+    } catch {
+      // Ignore quota errors
+    }
+  };
+  audio.setMasterVolume(grownUpPrefs.volume01);
   let questPanelPokeLockUntilMs = 0;
   let savedRoomAppliedInSession = false;
   let lockedScanNestYaw = 0;
@@ -1832,7 +1866,11 @@ async function bootstrap(): Promise<void> {
     exitMenuShowcase(false);
     isArActive = true;
     isHandheldAr = isHandheldArSession(session);
-    lightingRig.setQualityTier(isHandheldAr ? 'high' : 'quest_stereo');
+    // Use 512² shadows & 1.5x DPR cap in live handheld/Quest AR to prevent 10–15 min mobile thermal throttling
+    lightingRig.setQualityTier('quest_stereo');
+    if (isHandheldAr) {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    }
     lightingRig.setTargetLighting(DEFAULT_AR_FALLBACK_LIGHTING, true);
     void xrLightEstimator.attachToSession(session);
     lastXrFbWidth = 0;
@@ -1882,6 +1920,10 @@ async function bootstrap(): Promise<void> {
     // Enable 3×3 multi-ray hit-test probes on BOTH Android Tablet AND Quest 3 (instant fallback if Quest Space Setup is missing!)
     await roomWorld.ensureHitTest(session, true);
     await renderer.xr.setSession(session);
+    // Enable peripheral foveation on Quest 3/3S stereo passthrough for extra GPU headroom at 72–90 Hz
+    if (!isHandheldAr && typeof renderer.xr.setFoveation === 'function') {
+      renderer.xr.setFoveation(0.75);
+    }
     overlay.enterArMode();
 
     if (tabletOverlayActive) {
@@ -2295,7 +2337,9 @@ async function bootstrap(): Promise<void> {
     photoPlayroom.stop();
     isPhotoPlayroomActive = false;
     desktopPhotoBackdropActive = false;
-    lightingRig.setQualityTier('high');
+    // Cap live mobile Camera AR to 1.5x DPR + 512² shadows to avoid iPad/phone 10–15 min thermal throttling
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    lightingRig.setQualityTier('quest_stereo');
     restoreDefaultLighting(true);
     await cameraAr.start();
     exitMenuShowcase(false);
@@ -2667,7 +2711,44 @@ async function bootstrap(): Promise<void> {
     },
     onTriggerNativeInstall: () => pwaController.triggerNativeInstall(),
     onApplyPwaUpdate: () => pwaController.applyUpdate(),
+    onSetMasterVolume: (volume01) => {
+      grownUpPrefs.volume01 = Math.max(0.1, Math.min(1, volume01));
+      audio.setMasterVolume(grownUpPrefs.volume01);
+      persistGrownUpPrefs();
+    },
+    onSetBreakTimerMin: (minutes) => {
+      grownUpPrefs.breakTimerMin = minutes;
+      playSessionElapsedSec = 0;
+      cozyBreakPromptedInSession = false;
+      persistGrownUpPrefs();
+    },
+    onClearSavedRoomScans: () => {
+      clearSavedRoomScan(storage);
+      savedRoomScan = null;
+      savedRoomAppliedInSession = false;
+      roomWorld.clearSavedRoomBaseline(nestPos.x, nestPos.y, nestPos.z);
+      overlay.syncSavedRoom(null);
+      tabletHud.setHasSavedRoom(false);
+    },
+    onClearAllPhotoRooms: () => {
+      clearPhotoRoom(storage);
+      syncPhotoRoomLibraryState({ schemaVersion: 2, activeRoomId: null, rooms: [] });
+      usePhotoBackdropIn3DRoom = false;
+      syncMenuShowcaseBackdrop();
+    },
+    onResetAllDeviceData: () => {
+      clearSavedRoomScan(storage);
+      clearPhotoRoom(storage);
+      try {
+        storage?.removeItem(SAVE_STORAGE_KEY);
+        storage?.removeItem(GROWNUP_PREFS_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      window.location.reload();
+    },
   });
+  overlay.syncGrownUpPrefs(grownUpPrefs);
 
   pwaController.subscribe((pwaState) => {
     overlay.syncPwaInstallState(pwaState);
@@ -6226,9 +6307,10 @@ async function bootstrap(): Promise<void> {
                 particles.burstGoldenHearts(scratchPos, 9);
                 const pillarMeta = ev.pillar ? BOND_PILLAR_META[ev.pillar] : null;
                 if (pillarMeta) {
-                  const sparkSuffix = ev.usedReunionSpark ? ' ✨ 2× Welcome-Back Spark!' : '';
+                  const petName = getPetDisplayName(sBrain.profile, true);
+                  const sparkSuffix = ev.usedReunionSpark ? ' ✨ Welcome-Back Spark!' : '';
                   showBondToast(
-                    `${pillarMeta.emoji} Daily Golden Stamp: ${pillarMeta.label}!${sparkSuffix}`,
+                    `${pillarMeta.emoji} ${petName} loved ${pillarMeta.label} — a golden memory bloomed!${sparkSuffix}`,
                     2800,
                   );
                 }
@@ -6344,7 +6426,7 @@ async function bootstrap(): Promise<void> {
           particles.burstGoldenHearts(scratchPos, 10);
           if (isLead) pulseBondBar();
           const sparkText =
-            (ev.reunionBank ?? 0) > 0 ? ` ✨ Welcome-Back Spark Ready!` : ` Fresh Daily Stamps Ready!`;
+            (ev.reunionBank ?? 0) > 0 ? ` ✨ Welcome-Back Spark Ready!` : ` A brand-new cozy day to play!`;
           showBondToast(`🌟 Day ${ev.visitDays} Together!${sparkText}`, 3200);
           persistActiveRoster();
         }
@@ -7026,6 +7108,28 @@ async function bootstrap(): Promise<void> {
 
     quickRing.update(dt);
     particles.update(dt);
+
+    // Optional Grown-Up Precautionary Cozy Break Timer: gently invites dinos into a cozy nest nap!
+    const inActivePlaySession =
+      !menuShowcaseActive &&
+      (isArActive || isCameraArActive || isPhotoPlayroomActive || desktopInteractive || isTouchLivingRoom);
+    if (!inActivePlaySession) {
+      playSessionElapsedSec = 0;
+      cozyBreakPromptedInSession = false;
+    } else if (grownUpPrefs.breakTimerMin > 0 && !cozyBreakPromptedInSession) {
+      playSessionElapsedSec += dt;
+      if (playSessionElapsedSec >= grownUpPrefs.breakTimerMin * 60) {
+        cozyBreakPromptedInSession = true;
+        for (let i = 0; i < activeSlots.length; i++) {
+          const s = activeSlots[i];
+          if (s.brain.profile.hatched && s.brain.state !== 'SLEEPING') {
+            s.brain.toggleNap(roomWorld.playArea);
+          }
+        }
+        audio.playContentedHum();
+        showBondToast('🌙 Sleepy dino! Great time for a 15-min eye break!', 5500);
+      }
+    }
 
     if (desktopInteractive || tabletOverlayActive) {
       const poseReady = isPlaydateActive() && playdateDirector.isGatherPoseReady(activeMembers);

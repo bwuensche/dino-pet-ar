@@ -64,7 +64,7 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 | **Lv 6** | Starlight Buddy | `3,800 BP` | Musical Heartbeat | **🎵 Sing-Along** *(multi-part Playdate chorus!)* | **🕶️ Star Shades** *(NEW 3rd `face` slot!)* | **🍄 Glowing Fairy-Ring Mushrooms** around nest; rhythmic melodic serenade & `0.36 m` orbit |
 | **Lv 7** | Harmony Pal | `5,500 BP` | Melody Maker | — | **🦸 Hero Cape** *(neck, wind-billow!)* | **💧 Mini Crystal Wishing Pond** on nest + **🪩 Musical Rainbow Fetch Ball** + **🎁 Welcome-Home Gift Bringer**! |
 | **Lv 8** | Forever Legend | `7,500 BP` | Golden Rhythm | *(all 8 unlocked)* | **🧙 Wizard Hat** *(hat)* + **🥽 Aviator Goggles** *(face)* | **🌌 Floating Starlight Aurora Arch** on nest + **🎹 Floor Mini-Xylophone** + **🌈 Zoomie & Flight Sparkle Trail**! |
-| **Lv 5–8+** | Cozy Keepsakes | `+250 BP` / tier | Endless Keepsake Ceremonies | *(12 named keepsakes / species)* | — | Collectible species Nest Keepsakes + orbiting golden firefly motes + emergent Personality Quirk! |
+| **Lv 5–8+** | Cozy Keepsakes | `+250 BP` / tier | Endless Keepsake Ceremonies | *(24 named keepsakes / species — Lv 5–8 & Forever Legend!)* | — | Collectible species Nest Keepsakes + orbiting golden firefly motes + emergent Personality Quirk! |
 
 ### Complete Tricks & Emotes Catalog (`8` Total)
 | Trick ID | Display Name | Unlock Lv | Duration | Animation & Audio Juice |

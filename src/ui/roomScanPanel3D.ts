@@ -42,8 +42,8 @@ export class RoomScanPanel3D {
 
     if (typeof document !== 'undefined') {
       this.cardCanvas = document.createElement('canvas');
-      this.cardCanvas.width = 768;
-      this.cardCanvas.height = 420;
+      this.cardCanvas.width = 840;
+      this.cardCanvas.height = 480;
       this.cardCtx = this.cardCanvas.getContext('2d');
       this.cardTexture = new THREE.CanvasTexture(this.cardCanvas);
       this.cardTexture.colorSpace = THREE.SRGBColorSpace;
@@ -53,7 +53,7 @@ export class RoomScanPanel3D {
       this.cardTexture = null;
     }
 
-    const panelGeo = new THREE.PlaneGeometry(0.54, 0.295);
+    const panelGeo = new THREE.PlaneGeometry(0.6, 0.342);
     const panelMat = new THREE.MeshBasicMaterial({
       map: this.cardTexture,
       transparent: true,
@@ -65,7 +65,7 @@ export class RoomScanPanel3D {
     this.root.add(panelMesh);
 
     // Subtle glowing 3D collider pill aligned over the canvas "✅ Done" button region
-    const btnGeo = new THREE.PlaneGeometry(0.28, 0.068);
+    const btnGeo = new THREE.PlaneGeometry(0.32, 0.076);
     this.doneButtonMat = new THREE.MeshBasicMaterial({
       color: 0x45d3c2,
       transparent: true,
@@ -74,7 +74,7 @@ export class RoomScanPanel3D {
       side: THREE.DoubleSide,
     });
     this.doneButtonMesh = new THREE.Mesh(btnGeo, this.doneButtonMat);
-    this.doneButtonMesh.position.set(0, -0.092, 0.004);
+    this.doneButtonMesh.position.set(0, -0.106, 0.004);
     this.doneButtonMesh.renderOrder = 21;
     this.root.add(this.doneButtonMesh);
 
@@ -203,61 +203,59 @@ export class RoomScanPanel3D {
       ctx.closePath();
     };
 
-    drawRoundRect(16, 16, w - 32, h - 32, 38);
-    ctx.fillStyle = 'rgba(13, 33, 38, 0.90)';
+    drawRoundRect(16, 16, w - 32, h - 32, 40);
+    ctx.fillStyle = 'rgba(11, 28, 33, 0.94)';
     ctx.fill();
     ctx.lineWidth = 6;
-    ctx.strokeStyle = 'rgba(67, 212, 194, 0.88)';
+    ctx.strokeStyle = 'rgba(67, 212, 194, 0.9)';
     ctx.stroke();
 
-    // Title
+    // Title (~28 dmm at 1.05 m)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 42px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('🔍 Room Scan & Check', w * 0.5, 86);
+    ctx.font = 'bold 54px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('🔍 Room Scan & Check', w * 0.5, 92);
 
-    // Mode pill
+    // Mode pill (~19 dmm)
     const badgeText = status.isQuestNative ? '✨ Quest 3 Room Mesh Active' : `📡 ${status.mode}`;
-    ctx.font = '700 28px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillStyle = status.isQuestNative ? '#6ef7e4' : '#ffe27a';
-    ctx.fillText(badgeText, w * 0.5, 140);
+    ctx.font = '700 36px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillStyle = status.isQuestNative ? '#7ff7e6' : '#ffe484';
+    ctx.fillText(badgeText, w * 0.5, 152);
 
-    // Live counts
-    ctx.font = '700 30px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillStyle = '#e7f9f7';
+    // Live counts (~20 dmm)
+    ctx.font = '700 38px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillStyle = '#f2fcfb';
     ctx.fillText(
-      `${status.obstacleCount} Obstacles  •  ${status.hopSurfaceCount} Hop Spots  •  ${status.roostCount} Roosts`,
+      `${status.obstacleCount} Obstacles • ${status.hopSurfaceCount} Hops • ${status.roostCount} Roosts`,
       w * 0.5,
-      198,
+      216,
     );
 
-    // Helpful guidance line
-    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillStyle = 'rgba(218, 244, 240, 0.85)';
-    const tip = status.isQuestNative
-      ? 'Cyan = hoppable couches/tables • Gold = high roosts'
-      : 'Look slowly around couches, tables & walls to scan!';
-    ctx.fillText(tip, w * 0.5, 248);
+    // Short, high-legibility guidance + play-space reminder (~19 dmm, <=6 words)
+    ctx.font = '700 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillStyle = '#d8f6f2';
+    const tip = status.isQuestNative ? 'Clear floor & overhead space!' : 'Clear space — look slowly around!';
+    ctx.fillText(tip, w * 0.5, 276);
 
-    // Done / Save Button Pill (matches doneButtonMesh position y = -0.092 on 0.295 height card)
-    const btnW = 400;
-    const btnH = 86;
+    // Done / Save Button Pill (matches doneButtonMesh y = -0.106 on 0.342 height card, >7:1 VST contrast)
+    const btnW = 460;
+    const btnH = 100;
     const btnX = (w - btnW) * 0.5;
-    const btnY = 292;
-    drawRoundRect(btnX, btnY, btnW, btnH, 26);
+    const btnY = 336;
+    drawRoundRect(btnX, btnY, btnW, btnH, 28);
     const grad = ctx.createLinearGradient(btnX, btnY, btnX + btnW, btnY + btnH);
-    grad.addColorStop(0, '#43c2b3');
-    grad.addColorStop(1, '#237f87');
+    grad.addColorStop(0, '#106068');
+    grad.addColorStop(1, '#0a3f46');
     ctx.fillStyle = grad;
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffe88a';
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    const btnLabel = status.canSaveFallback ? '💾 Save & Start Play' : '✅ Done & Play';
-    ctx.fillText(btnLabel, w * 0.5, btnY + 55);
+    ctx.font = 'bold 44px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const btnLabel = status.canSaveFallback ? '💾 Save & Play' : '✅ Done & Play';
+    ctx.fillText(btnLabel, w * 0.5, btnY + 66);
 
     this.cardTexture.needsUpdate = true;
   }

@@ -137,21 +137,24 @@ export class SpatialTraceRecorder {
     const filename = `${safeDevice}_${stamp}.${isGz ? 'ardtrace.gz' : 'ardtrace'}`;
 
     // Try uploading directly to Vite dev server middleware (`tests/fixtures/traces/<filename>`)
-    try {
-      const payload = new Uint8Array(gz.byteLength);
-      payload.set(gz);
-      const res = await fetch(`/api/dev-trace?name=${encodeURIComponent(filename)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: payload,
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { path?: string };
-        this.frames = [];
-        return { savedPath: json.path, byteLength: gz.byteLength, frameCount };
+    // Strictly gated to DEV builds so production bundles contain zero upload code.
+    if (import.meta.env.DEV) {
+      try {
+        const payload = new Uint8Array(gz.byteLength);
+        payload.set(gz);
+        const res = await fetch(`/api/dev-trace?name=${encodeURIComponent(filename)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: payload,
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { path?: string };
+          this.frames = [];
+          return { savedPath: json.path, byteLength: gz.byteLength, frameCount };
+        }
+      } catch {
+        // Fallback to local file download if dev middleware is unavailable
       }
-    } catch {
-      // Fallback to local file download if running in static build
     }
 
     const dlPayload = new Uint8Array(gz.byteLength);

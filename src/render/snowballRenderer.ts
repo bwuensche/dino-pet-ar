@@ -101,62 +101,79 @@ export class SnowballRenderer {
     const baseBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 2), snowMat);
     baseBall.position.set(0, 0.092, 0);
     baseBall.scale.set(1.06, 0.88, 1.06);
+    baseBall.castShadow = true;
+    baseBall.receiveShadow = true;
     this.snowmanBase.add(baseBall);
     this.snowmanGroup.add(this.snowmanBase);
 
-    // Stage 2: Mid torso + coal buttons + cute twig stick arms
+    // Stage 2: Mid torso + instanced coal buttons + cute twig stick arms
+    const dummy = new THREE.Object3D();
     this.snowmanTorso = new THREE.Group();
     const midBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.082, 2), snowMat);
     midBall.position.set(0, 0.21, 0);
+    midBall.castShadow = true;
+    midBall.receiveShadow = true;
     const btnGeo = new THREE.SphereGeometry(0.011, 8, 6);
-    const btn1 = new THREE.Mesh(btnGeo, coalMat);
-    btn1.position.set(0, 0.23, 0.078);
-    const btn2 = new THREE.Mesh(btnGeo, coalMat);
-    btn2.position.set(0, 0.19, 0.081);
+    const buttonsMesh = new THREE.InstancedMesh(btnGeo, coalMat, 2);
+    dummy.position.set(0, 0.23, 0.078);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    buttonsMesh.setMatrixAt(0, dummy.matrix);
+    dummy.position.set(0, 0.19, 0.081);
+    dummy.updateMatrix();
+    buttonsMesh.setMatrixAt(1, dummy.matrix);
+    buttonsMesh.instanceMatrix.needsUpdate = true;
     const armGeo = new THREE.CylinderGeometry(0.006, 0.008, 0.13, 6);
     const armL = new THREE.Mesh(armGeo, twigMat);
     armL.position.set(0.11, 0.235, 0);
     armL.rotation.z = -1.05;
+    armL.castShadow = true;
     const armR = new THREE.Mesh(armGeo, twigMat);
     armR.position.set(-0.11, 0.235, 0);
     armR.rotation.z = 1.05;
+    armR.castShadow = true;
     // Festive red collar scarf around neck!
     const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 8, 20), scarfMat);
     scarf.rotation.x = Math.PI / 2;
     scarf.position.set(0, 0.275, 0);
+    scarf.receiveShadow = true;
     const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.065, 0.012), scarfMat);
     scarfTail.position.set(0.042, 0.242, 0.056);
     scarfTail.rotation.z = -0.25;
-    this.snowmanTorso.add(midBall, btn1, btn2, armL, armR, scarf, scarfTail);
+    this.snowmanTorso.add(midBall, buttonsMesh, armL, armR, scarf, scarfTail);
     this.snowmanGroup.add(this.snowmanTorso);
 
-    // Stage 3: Smiling head + coal eyes + bright orange carrot nose!
+    // Stage 3: Smiling head + instanced coal eyes/smile + bright orange carrot nose!
     this.snowmanHead = new THREE.Group();
     const headBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.062, 2), snowMat);
     headBall.position.set(0, 0.325, 0);
-    const eyeGeo = new THREE.SphereGeometry(0.0085, 8, 6);
-    const eyeL = new THREE.Mesh(eyeGeo, coalMat);
-    eyeL.position.set(0.022, 0.34, 0.054);
-    const eyeR = new THREE.Mesh(eyeGeo, coalMat);
-    eyeR.position.set(-0.022, 0.34, 0.054);
+    headBall.castShadow = true;
+    headBall.receiveShadow = true;
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.055, 8), carrotMat);
     nose.rotation.x = Math.PI / 2;
     nose.position.set(0, 0.322, 0.082);
-    // Cute coal smile dots
-    const smileGeo = new THREE.SphereGeometry(0.0055, 6, 5);
+    // Pack both coal eyes + 5 coal smile dots into 1 InstancedMesh (1 draw instead of 7, no tiny shadow casts!)
+    const coalDotGeo = new THREE.SphereGeometry(0.0055, 7, 6);
+    const faceCoalMesh = new THREE.InstancedMesh(coalDotGeo, coalMat, 7);
+    dummy.position.set(0.022, 0.34, 0.054);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1.55);
+    dummy.updateMatrix();
+    faceCoalMesh.setMatrixAt(0, dummy.matrix);
+    dummy.position.set(-0.022, 0.34, 0.054);
+    dummy.updateMatrix();
+    faceCoalMesh.setMatrixAt(1, dummy.matrix);
+    dummy.scale.setScalar(1.0);
+    let smileIdx = 2;
     for (let i = -2; i <= 2; i++) {
-      const dot = new THREE.Mesh(smileGeo, coalMat);
-      dot.position.set(i * 0.011, 0.303 + i * i * 0.0018, 0.057 - Math.abs(i) * 0.003);
-      this.snowmanHead.add(dot);
+      dummy.position.set(i * 0.011, 0.303 + i * i * 0.0018, 0.057 - Math.abs(i) * 0.003);
+      dummy.updateMatrix();
+      faceCoalMesh.setMatrixAt(smileIdx++, dummy.matrix);
     }
-    this.snowmanHead.add(headBall, eyeL, eyeR, nose);
+    faceCoalMesh.instanceMatrix.needsUpdate = true;
+    this.snowmanHead.add(headBall, faceCoalMesh, nose);
     this.snowmanGroup.add(this.snowmanHead);
-    this.snowmanGroup.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-      }
-    });
 
     // Gentle glowing frosty ring while incomplete (Stage 1–2) inviting kids to toss another snowball!
     const ringGeo = new THREE.RingGeometry(0.14, 0.185, 32);

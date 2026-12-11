@@ -221,12 +221,13 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 
 | Metric | Target Budget | Current Shipped Status |
 | :--- | :--- | :--- |
-| Frame Rate | **72–90 FPS** stereo | Locked via zero-GC loops & Fresnel/lightweight shaders (zero transmission passes!) |
-| Dino Triangle Count | **≤ 20,000 tris** | `rex_baby`: `17,368` tris · `ptero_mini`: `18,982` tris · `trike_baby`: `16,738` tris |
-| Skeleton Bones | **≤ 32 bones** | `rex_baby`: `27` bones · `ptero_mini`: `30` bones · `trike_baby`: `29` bones |
-| Runtime `.glb` Size | Compact LAN / Pages load | `rex_baby.glb` `3.1 MB` · `ptero_mini.glb` `4.0 MB` · `trike_baby.glb` `3.8 MB` · props/nest/wearables `135–182 KB` |
-| Shadows | Adaptive directional PCF shadows | Single tight texel-snapped `PCFShadowMap` (`1024²` Desktop/Tablet/iOS/Photo Playroom · `512²` Quest 3 stereo) + `ShadowMaterial` floor & elevated furniture catchers + subtle grounded feet Contact AO |
-| GC Pressure | Zero per-frame allocations | Module-level scratch math + pre-allocated instanced particle, bubble, hoop & bowling pools |
+| Frame Rate | **72–90 FPS** stereo | Locked via zero-GC loops, Quest `setFoveation(0.75)`, instanced Nest/Snowman/Quick Ring decor (`-110+` draws), and Fresnel/lightweight shaders (zero transmission passes!) |
+| Dino Triangle Count | **≤ 20,000 tris** | `rex_baby`: `17,368` tris · `ptero_mini`: `19,702` tris · `trike_baby`: `16,738` tris · `brachio_baby`: `19,796` tris |
+| Skeleton Bones | **≤ 32 bones** | `rex_baby`: `27` bones · `ptero_mini`: `30` bones · `trike_baby`: `29` bones · `brachio_baby`: `31` bones |
+| Runtime `.glb` Size | Compact LAN / Pages load | KTX2-compressed `2.32–3.26 MiB` per hero dino (`~8–13 MB` combined ASTC VRAM across all 4 species!) · props/nest/wearables `163–413 KB` |
+| Shadows & Thermal | Adaptive directional PCF shadows + mobile thermal cap | Single tight texel-snapped `PCFShadowMap` (`1024²` Desktop & cool Photo Playroom · `512²` Quest 3 stereo & live mobile Camera/ARCore with `1.5×` DPR & `720p` rear video cap) + `ShadowMaterial` catchers |
+| Audio & Privacy | Kid-safe loudness + zero-network production | `AudioEngine` master volume + `-6 dB` `DynamicsCompressorNode` soft limiter; `SpatialTraceRecorder` `/api/dev-trace` strictly gated behind `import.meta.env.DEV` |
+| GC Pressure | Zero per-frame allocations | Module-level scratch math + pre-allocated instanced particle, bubble, nest, hoop & bowling pools |
 
 ---
 

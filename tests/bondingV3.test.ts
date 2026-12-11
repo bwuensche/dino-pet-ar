@@ -10,6 +10,7 @@ import {
   getPersonalityQuirk,
   getProxemicOrbitRadius,
   refillCharges,
+  SPECIES_KEEPSAKES,
   syncBondV3CalendarAndOfflineRefill,
   type BondV3Category,
 } from '../src/core/bondingV3.ts';
@@ -428,5 +429,28 @@ describe('Bonding System v3: Anti-Exploit Math, Pacing & Guided Milestones', () 
       if (xyloNotes >= 4) break;
     }
     expect(xyloNotes).toBeGreaterThanOrEqual(4);
+  });
+
+  it('provides 24 unique named keepsakes per species so Lv 7, Lv 8, and Forever Legend never run dry', () => {
+    const speciesIds = ['rex_baby', 'ptero_mini', 'trike_baby', 'brachio_baby'] as const;
+    for (const sid of speciesIds) {
+      const catalog = SPECIES_KEEPSAKES[sid];
+      expect(catalog.length, `${sid} should have 24 named keepsakes covering Lv 5..8+`).toBe(24);
+      const uniqueIds = new Set(catalog.map((k) => k.id));
+      expect(uniqueIds.size).toBe(24);
+
+      // Lv 7 (5,650 BP -> tier 13) and Lv 8 (7,650 BP -> tier 21) both award named keepsakes!
+      const lv7Profile = createInitialProfileForSpecies(sid);
+      lv7Profile.hatched = true;
+      addBondXp(lv7Profile, 5650, { requireMilestones: false });
+      expect(lv7Profile.bondLevel).toBe(7);
+      expect(lv7Profile.bondV3.keepsakes.length).toBe(13);
+
+      const lv8Profile = createInitialProfileForSpecies(sid);
+      lv8Profile.hatched = true;
+      addBondXp(lv8Profile, 7650, { requireMilestones: false });
+      expect(lv8Profile.bondLevel).toBe(8);
+      expect(lv8Profile.bondV3.keepsakes.length).toBe(21);
+    }
   });
 });

@@ -534,4 +534,19 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       }
     }
   });
+
+  it('routes AudioEngine cues through a master soft limiter and DEV-gates traceRecorder uploads', () => {
+    const audioCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/audioEngine.ts'), 'utf8'));
+    expect(audioCode).toContain('createDynamicsCompressor');
+    expect(audioCode).toContain('getOutputNode()');
+    const rawDestConnects = audioCode.match(/\.connect\(\s*this\.ctx\.destination\s*\)/g) ?? [];
+    // Only the master limiter + fallback masterGain in unlock() may connect directly to ctx.destination
+    expect(rawDestConnects.length).toBeLessThanOrEqual(2);
+
+    const traceCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/traceRecorder.ts'), 'utf8'));
+    expect(traceCode).toContain('import.meta.env.DEV');
+
+    const quickRingCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/quickRing.ts'), 'utf8'));
+    expect(quickRingCode).toContain('coreIdx / SLOT_ORDER.length');
+  });
 });

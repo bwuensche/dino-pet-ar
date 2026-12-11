@@ -100,6 +100,11 @@ export interface OverlayCallbacks {
   onOpenStampCard: () => void;
   onTriggerNativeInstall: () => Promise<NativeInstallOutcome>;
   onApplyPwaUpdate: () => void;
+  onSetMasterVolume: (volume01: number) => void;
+  onSetBreakTimerMin: (minutes: number) => void;
+  onClearSavedRoomScans: () => void;
+  onClearAllPhotoRooms: () => void;
+  onResetAllDeviceData: () => void;
 }
 
 const TOOL_BUTTONS: Array<{ id: DesktopTool; key: string; label: string }> = [
@@ -174,6 +179,20 @@ export class EntryOverlay {
   private activePwaTab: PwaGuideTab = 'android';
   private readonly menuMuteBtn: HTMLButtonElement;
   private readonly resetEntryBtn: HTMLButtonElement;
+  private readonly grownUpBtn: HTMLButtonElement;
+  private readonly questSafetyNote: HTMLDivElement;
+  private readonly grownUpModal: HTMLDivElement;
+  private readonly grownUpVolRange: HTMLInputElement;
+  private readonly grownUpVolLabel: HTMLSpanElement;
+  private readonly grownUpTimerButtons = new Map<number, HTMLButtonElement>();
+  private readonly grownUpClearScansBtn: HTMLButtonElement;
+  private readonly grownUpClearPhotosBtn: HTMLButtonElement;
+  private readonly grownUpResetAllBtn: HTMLButtonElement;
+  private readonly grownUpStatus: HTMLParagraphElement;
+  private grownUpArmedAction: 'scans' | 'photos' | 'all' | null = null;
+  private grownUpArmTimer: number | null = null;
+  private grownUpVolume01 = 0.85;
+  private grownUpBreakTimerMin = 0;
   private readonly resetModal: HTMLDivElement;
   private readonly resetModalSub: HTMLParagraphElement;
   private readonly resetDinoList: HTMLDivElement;
@@ -355,6 +374,10 @@ export class EntryOverlay {
           </button>
         </div>
 
+        <div class="quest-safety-note hidden" id="quest-safety-note">
+          <strong>🥽 Grown-Ups:</strong> Meta Quest is for ages 10+ (parent-managed, proper IPD fit). For younger kids, open this link on a tablet for hands-free 🖼️ Photo Playroom! Clear 2×2 m floor + overhead fans/lights &amp; take 15-min precautionary breaks.
+        </div>
+
         <div class="deck-footer">
           <div class="pwa-update-banner hidden" id="pwa-update-banner" role="status" aria-live="polite">
             <span class="pwa-update-text">✨ New update ready!</span>
@@ -368,6 +391,7 @@ export class EntryOverlay {
             <button class="util-btn util-install" id="btn-install-app" type="button">📲 Save as App</button>
             <button class="util-btn" id="btn-menu-rename" type="button">✏️ Name Dino</button>
             <button class="util-btn" id="btn-menu-mute" type="button">🔊 Sound: On</button>
+            <button class="util-btn" id="btn-grownup-corner" type="button">⚙️ Grown-Ups</button>
             <button class="util-btn util-danger" id="btn-reset-entry" type="button">🥚 Reset Egg</button>
           </div>
         </div>
@@ -415,7 +439,7 @@ export class EntryOverlay {
             <button type="button" class="modal-close-btn" id="btn-kid-modal-close" aria-label="Close">✖️</button>
           </div>
           <label class="modal-field-label" for="kid-name-input">Player's Name <span class="modal-optional">(optional)</span></label>
-          <input type="text" class="modal-text-input" id="kid-name-input" maxlength="${MAX_PLAYER_NAME_LENGTH}" placeholder="e.g. Mia or Leo" autocomplete="off" />
+          <input type="text" class="modal-text-input" id="kid-name-input" maxlength="${MAX_PLAYER_NAME_LENGTH}" placeholder="e.g. Dino Pal or Explorer 1" autocomplete="off" />
 
           <div class="modal-field-label">Pick an Icon</div>
           <div class="kid-avatar-grid" id="kid-avatar-grid">${avatarButtonsHtml}</div>
@@ -473,6 +497,53 @@ export class EntryOverlay {
           </div>
         </div>
       </div>
+
+      <div class="entry-modal-backdrop hidden" id="grownup-modal" role="dialog" aria-modal="true" aria-labelledby="grownup-modal-title">
+        <div class="entry-modal-card grownup-modal-card">
+          <div class="entry-modal-head">
+            <h2 id="grownup-modal-title">⚙️ Grown-Up Corner</h2>
+            <button type="button" class="modal-close-btn" id="btn-grownup-close" aria-label="Close">✖️</button>
+          </div>
+
+          <div class="grownup-section">
+            <div class="grownup-row-head">
+              <label class="modal-field-label" for="grownup-volume-range">🔊 Volume</label>
+              <span class="grownup-val-pill" id="grownup-volume-label">85%</span>
+            </div>
+            <input type="range" class="grownup-range" id="grownup-volume-range" min="10" max="100" step="5" value="85" />
+            <p class="grownup-note">Includes a built-in soft limiter to protect young ears on speakers &amp; headphones.</p>
+          </div>
+
+          <div class="grownup-section">
+            <div class="modal-field-label">🌙 Precautionary Cozy Break Timer</div>
+            <div class="grownup-timer-strip" id="grownup-timer-strip">
+              <button type="button" class="grownup-timer-btn active" data-break-min="0">Off</button>
+              <button type="button" class="grownup-timer-btn" data-break-min="10">10 min</button>
+              <button type="button" class="grownup-timer-btn" data-break-min="15">15 min</button>
+              <button type="button" class="grownup-timer-btn" data-break-min="20">20 min</button>
+              <button type="button" class="grownup-timer-btn" data-break-min="30">30 min</button>
+            </div>
+            <p class="grownup-note">When time is up, dinos gently yawn and curl up for a cozy nest nap. For first Quest sessions, try a 5 → 10 → 20 min ramp with 15-min breaks.</p>
+          </div>
+
+          <div class="grownup-section">
+            <div class="modal-field-label">🔒 On-Device Privacy &amp; Saved Data</div>
+            <p class="grownup-note">Zero accounts, zero ads, zero analytics, zero cloud uploads. Saves, room scans, and room photos stay strictly inside this browser's local storage.</p>
+            <div class="grownup-delete-stack">
+              <button type="button" class="modal-btn modal-btn-ghost grownup-del-btn" id="btn-grownup-clear-scans">🗑️ Clear Saved Room Scans</button>
+              <button type="button" class="modal-btn modal-btn-ghost grownup-del-btn" id="btn-grownup-clear-photos">🗑️ Clear All Saved Room Photos</button>
+              <button type="button" class="modal-btn modal-btn-danger grownup-del-btn" id="btn-grownup-reset-all">⚠️ Reset All Data on This Device</button>
+            </div>
+            <p class="grownup-status hidden" id="grownup-status" role="status"></p>
+          </div>
+
+          <div class="entry-modal-actions">
+            <div class="entry-modal-actions-right">
+              <button type="button" class="modal-btn modal-btn-primary" id="btn-grownup-done">Done</button>
+            </div>
+          </div>
+        </div>
+      </div>
     `;
     container.appendChild(this.backdrop);
 
@@ -483,6 +554,97 @@ export class EntryOverlay {
     this.heroSubText = this.backdrop.querySelector('#btn-hero-sub') as HTMLSpanElement;
     this.secondaryBtn = this.backdrop.querySelector('#btn-enter-desktop') as HTMLButtonElement;
     this.resetEntryBtn = this.backdrop.querySelector('#btn-reset-entry') as HTMLButtonElement;
+    this.grownUpBtn = this.backdrop.querySelector('#btn-grownup-corner') as HTMLButtonElement;
+    this.questSafetyNote = this.backdrop.querySelector('#quest-safety-note') as HTMLDivElement;
+    this.grownUpModal = this.backdrop.querySelector('#grownup-modal') as HTMLDivElement;
+    this.grownUpVolRange = this.backdrop.querySelector('#grownup-volume-range') as HTMLInputElement;
+    this.grownUpVolLabel = this.backdrop.querySelector('#grownup-volume-label') as HTMLSpanElement;
+    this.grownUpClearScansBtn = this.backdrop.querySelector('#btn-grownup-clear-scans') as HTMLButtonElement;
+    this.grownUpClearPhotosBtn = this.backdrop.querySelector(
+      '#btn-grownup-clear-photos',
+    ) as HTMLButtonElement;
+    this.grownUpResetAllBtn = this.backdrop.querySelector('#btn-grownup-reset-all') as HTMLButtonElement;
+    this.grownUpStatus = this.backdrop.querySelector('#grownup-status') as HTMLParagraphElement;
+    for (const btn of this.grownUpModal.querySelectorAll<HTMLButtonElement>('[data-break-min]')) {
+      const mins = Number(btn.dataset.breakMin ?? '0');
+      this.grownUpTimerButtons.set(mins, btn);
+      btn.addEventListener('click', () => {
+        this.grownUpBreakTimerMin = mins;
+        this.renderGrownUpModalState();
+        callbacks.onSetBreakTimerMin(mins);
+      });
+    }
+    this.grownUpVolRange.addEventListener('input', () => {
+      const pct = Math.max(10, Math.min(100, Number(this.grownUpVolRange.value) || 85));
+      this.grownUpVolume01 = pct / 100;
+      this.grownUpVolLabel.textContent = `${pct}%`;
+      callbacks.onSetMasterVolume(this.grownUpVolume01);
+    });
+    const armOrRunGrownUpDelete = (
+      kind: 'scans' | 'photos' | 'all',
+      btn: HTMLButtonElement,
+      confirmText: string,
+      doneText: string,
+      action: () => void,
+    ): void => {
+      if (this.grownUpArmedAction === kind) {
+        this.disarmGrownUpDelete();
+        action();
+        this.grownUpStatus.textContent = doneText;
+        this.grownUpStatus.classList.remove('hidden');
+        this.renderGrownUpModalState();
+        return;
+      }
+      this.disarmGrownUpDelete();
+      this.grownUpArmedAction = kind;
+      btn.classList.add('armed');
+      btn.textContent = confirmText;
+      this.grownUpArmTimer = window.setTimeout(() => {
+        this.disarmGrownUpDelete();
+      }, 4200);
+    };
+    this.grownUpClearScansBtn.addEventListener('click', () => {
+      armOrRunGrownUpDelete(
+        'scans',
+        this.grownUpClearScansBtn,
+        '⚠️ Tap again to clear saved room scans',
+        '✅ Saved room scans deleted from this device.',
+        () => callbacks.onClearSavedRoomScans(),
+      );
+    });
+    this.grownUpClearPhotosBtn.addEventListener('click', () => {
+      armOrRunGrownUpDelete(
+        'photos',
+        this.grownUpClearPhotosBtn,
+        '⚠️ Tap again to delete all room photos',
+        '✅ All saved room photos deleted from this device.',
+        () => callbacks.onClearAllPhotoRooms(),
+      );
+    });
+    this.grownUpResetAllBtn.addEventListener('click', () => {
+      armOrRunGrownUpDelete(
+        'all',
+        this.grownUpResetAllBtn,
+        '⚠️ Tap again to wipe ALL local data',
+        '✅ All local saves, scans, and photos cleared.',
+        () => callbacks.onResetAllDeviceData(),
+      );
+    });
+    const closeGrownUpModal = (): void => {
+      this.disarmGrownUpDelete();
+      this.grownUpModal.classList.add('hidden');
+    };
+    this.grownUpBtn.addEventListener('click', () => {
+      this.disarmGrownUpDelete();
+      this.grownUpStatus.classList.add('hidden');
+      this.renderGrownUpModalState();
+      this.grownUpModal.classList.remove('hidden');
+    });
+    this.backdrop.querySelector('#btn-grownup-close')?.addEventListener('click', closeGrownUpModal);
+    this.backdrop.querySelector('#btn-grownup-done')?.addEventListener('click', closeGrownUpModal);
+    this.grownUpModal.addEventListener('click', (e) => {
+      if (e.target === this.grownUpModal) closeGrownUpModal();
+    });
     this.resetModal = this.backdrop.querySelector('#reset-egg-modal') as HTMLDivElement;
     this.resetModalSub = this.backdrop.querySelector('#reset-modal-sub') as HTMLParagraphElement;
     this.stageHud = this.backdrop.querySelector('.menu-stage-hud') as HTMLDivElement;
@@ -1163,6 +1325,46 @@ export class EntryOverlay {
     this.resetModal.classList.remove('hidden');
   }
 
+  private disarmGrownUpDelete(): void {
+    this.grownUpArmedAction = null;
+    if (this.grownUpArmTimer !== null) {
+      window.clearTimeout(this.grownUpArmTimer);
+      this.grownUpArmTimer = null;
+    }
+    this.grownUpClearScansBtn.classList.remove('armed');
+    this.grownUpClearPhotosBtn.classList.remove('armed');
+    this.grownUpResetAllBtn.classList.remove('armed');
+    this.grownUpClearScansBtn.textContent = '🗑️ Clear Saved Room Scans';
+    this.grownUpClearPhotosBtn.textContent =
+      this.savedPhotoRoomCount > 0
+        ? `🗑️ Clear All Saved Room Photos (${this.savedPhotoRoomCount})`
+        : '🗑️ Clear All Saved Room Photos';
+    this.grownUpResetAllBtn.textContent = '⚠️ Reset All Data on This Device';
+  }
+
+  private renderGrownUpModalState(): void {
+    const pct = Math.round(Math.max(0.1, Math.min(1, this.grownUpVolume01)) * 100);
+    this.grownUpVolRange.value = String(pct);
+    this.grownUpVolLabel.textContent = `${pct}%`;
+    for (const [mins, btn] of this.grownUpTimerButtons.entries()) {
+      btn.classList.toggle('active', mins === this.grownUpBreakTimerMin);
+    }
+    this.grownUpClearScansBtn.disabled = !this.savedRoomScan;
+    this.grownUpClearPhotosBtn.disabled = this.savedPhotoRoomCount === 0;
+    if (this.grownUpArmedAction === null) {
+      this.grownUpClearPhotosBtn.textContent =
+        this.savedPhotoRoomCount > 0
+          ? `🗑️ Clear All Saved Room Photos (${this.savedPhotoRoomCount})`
+          : '🗑️ Clear All Saved Room Photos';
+    }
+  }
+
+  public syncGrownUpPrefs(prefs: { volume01: number; breakTimerMin: number }): void {
+    this.grownUpVolume01 = prefs.volume01;
+    this.grownUpBreakTimerMin = prefs.breakTimerMin;
+    this.renderGrownUpModalState();
+  }
+
   private disarmDeleteKid(): void {
     this.deleteKidArmed = false;
     if (this.deleteKidArmTimer !== null) {
@@ -1685,6 +1887,7 @@ export class EntryOverlay {
     // Show Photo Playroom on Tablets, Phones, and Desktop (hide only on Meta Quest 3 headset!)
     const isQuestHeadset = report.arSupported && !report.isHandheldLikely;
     this.photoRoomBtn.classList.toggle('hidden', isQuestHeadset);
+    this.questSafetyNote.classList.toggle('hidden', !isQuestHeadset);
     this.refreshScanBtnCopy();
     this.refreshPhotoRoomBtnCopy();
 

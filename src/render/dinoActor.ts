@@ -676,10 +676,12 @@ export class DinoActor {
       const proto = this.wearablePrototypes.get(meta.id);
       if (!proto) continue;
       const mounted = proto.clone(true);
+      const castsSilhouetteShadow =
+        meta.slot === 'hat' || meta.id === 'superhero_cape' || meta.id === 'cozy_scarf';
       mounted.traverse((child) => {
         child.userData.isWearableInstance = true;
         if (child instanceof THREE.Mesh) {
-          child.castShadow = true;
+          child.castShadow = castsSilhouetteShadow;
           child.receiveShadow = false;
         }
       });

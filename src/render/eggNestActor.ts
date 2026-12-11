@@ -25,10 +25,22 @@ export class EggNestActor {
   private poppingTop = false;
 
   // Diegetic Bond Progress Arc + Evolving Cozy Nest Decor (Lv 2..8 + Keepsakes + v3 Heart Stones & Daily Stamps)
+  // Static & animated clusters use InstancedMesh so a full Lv 8 Nest stays <= ~24 draw calls (down from ~119).
+  private readonly instDummy = new THREE.Object3D();
+  private readonly instColor = new THREE.Color();
   private readonly bondArcGroup = new THREE.Group();
-  private readonly bondArcBeads: THREE.Mesh[] = [];
+  private bondArcMesh!: THREE.InstancedMesh;
+  private readonly bondArcBeadCount = 16;
   private readonly heartStonesGroup = new THREE.Group();
-  private readonly heartStoneMats: THREE.MeshStandardMaterial[] = [];
+  private heartStonesUnlitMesh!: THREE.InstancedMesh;
+  private heartStonesAmberMesh!: THREE.InstancedMesh;
+  private heartStonesStarlightMesh!: THREE.InstancedMesh;
+  private readonly heartStoneTransforms: Array<{
+    pos: THREE.Vector3;
+    scale: THREE.Vector3;
+    rotY: number;
+    isStarlight: boolean;
+  }> = [];
   private readonly stampArchGroup = new THREE.Group();
   private readonly stampDisks: THREE.Mesh[] = [];
   private readonly stampMaterials: THREE.MeshStandardMaterial[] = [];
@@ -42,9 +54,11 @@ export class EggNestActor {
   private readonly lv7PondGroup = new THREE.Group();
   private readonly lv7PondRipples: THREE.Mesh[] = [];
   private readonly lv8AuroraGroup = new THREE.Group();
-  private readonly lv8AuroraMotes: THREE.Mesh[] = [];
+  private lv8AuroraMotesMesh!: THREE.InstancedMesh;
+  private readonly lv8AuroraMoteCount = 9;
   private readonly keepsakeOrbsGroup = new THREE.Group();
-  private readonly keepsakeOrbs: THREE.Mesh[] = [];
+  private keepsakeOrbsMesh!: THREE.InstancedMesh;
+  private readonly maxKeepsakeOrbs = 5;
   private activeKeepsakeCount = 0;
   private hasReunionGlow = false;
   private lastBondVisualKey = '';
@@ -66,41 +80,53 @@ export class EggNestActor {
   }
 
   private buildBondNestVisuals(): void {
-    // 1. Diegetic 16-bead glowing progress arc around the mossy nest perimeter (Quest 3 zero-HUD progress!)
+    const dummy = this.instDummy;
+    const color = this.instColor;
+
+    // 1. Diegetic 16-bead glowing progress arc around the mossy nest perimeter (1 InstancedMesh draw call!)
     const beadGeo = new THREE.SphereGeometry(0.0085, 8, 6);
-    const beadCount = 16;
+    const beadMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.86,
+    });
+    const beadCount = this.bondArcBeadCount;
     const arcRadius = 0.255;
+    this.bondArcMesh = new THREE.InstancedMesh(beadGeo, beadMat, beadCount);
     for (let i = 0; i < beadCount; i++) {
       const ang = (i / beadCount) * Math.PI * 2 - Math.PI * 0.5;
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0x3b5c58,
-        transparent: true,
-        opacity: 0.24,
-      });
-      const bead = new THREE.Mesh(beadGeo, mat);
-      bead.position.set(Math.cos(ang) * arcRadius, 0.012, Math.sin(ang) * arcRadius);
-      bead.scale.set(1.2, 0.55, 1.2);
-      this.bondArcGroup.add(bead);
-      this.bondArcBeads.push(bead);
+      dummy.position.set(Math.cos(ang) * arcRadius, 0.012, Math.sin(ang) * arcRadius);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(0.9, 0.42, 0.9);
+      dummy.updateMatrix();
+      this.bondArcMesh.setMatrixAt(i, dummy.matrix);
+      this.bondArcMesh.setColorAt(i, color.setHex(0x3b5c58));
     }
+    this.bondArcMesh.instanceMatrix.needsUpdate = true;
+    if (this.bondArcMesh.instanceColor) this.bondArcMesh.instanceColor.needsUpdate = true;
+    this.bondArcGroup.add(this.bondArcMesh);
     this.bondArcGroup.visible = false;
     this.root.add(this.bondArcGroup);
 
-    // 2. Lv 2 Decor: Tiny lush prehistoric fern fronds sprouting around the moss rim
+    // 2. Lv 2 Decor: Tiny lush prehistoric fern fronds sprouting around the moss rim (1 draw call)
     const fernGeo = new THREE.ConeGeometry(0.018, 0.068, 5);
     fernGeo.scale(1.0, 1.0, 0.32);
     const fernMat = new THREE.MeshStandardMaterial({ color: 0x3fa362, roughness: 0.65 });
+    const fernMesh = new THREE.InstancedMesh(fernGeo, fernMat, 6);
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2 + 0.25;
-      const frond = new THREE.Mesh(fernGeo, fernMat);
-      frond.position.set(Math.cos(ang) * 0.21, 0.025, Math.sin(ang) * 0.21);
-      frond.rotation.set(0.68, -ang + Math.PI * 0.5, 0.12 * (i % 2 === 0 ? 1 : -1));
-      this.lv2FernGroup.add(frond);
+      dummy.position.set(Math.cos(ang) * 0.21, 0.025, Math.sin(ang) * 0.21);
+      dummy.rotation.set(0.68, -ang + Math.PI * 0.5, 0.12 * (i % 2 === 0 ? 1 : -1));
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      fernMesh.setMatrixAt(i, dummy.matrix);
     }
+    fernMesh.instanceMatrix.needsUpdate = true;
+    this.lv2FernGroup.add(fernMesh);
     this.lv2FernGroup.visible = false;
     this.root.add(this.lv2FernGroup);
 
-    // 3. Lv 3 Decor: Soft glowing lagoon-teal pebbles nestled in the moss
+    // 3. Lv 3 Decor: Soft glowing lagoon-teal pebbles nestled in the moss (1 draw call)
     const pebbleGeo = new THREE.DodecahedronGeometry(0.016, 0);
     const pebbleMat = new THREE.MeshStandardMaterial({
       color: 0x62d9cb,
@@ -108,18 +134,21 @@ export class EggNestActor {
       emissiveIntensity: 0.45,
       roughness: 0.32,
     });
+    const pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, 6);
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2 + 0.72;
-      const pebble = new THREE.Mesh(pebbleGeo, pebbleMat);
-      pebble.position.set(Math.cos(ang) * 0.195, 0.014, Math.sin(ang) * 0.195);
-      pebble.scale.set(1.15, 0.58, 0.92);
-      pebble.rotation.y = ang;
-      this.lv3PebbleGroup.add(pebble);
+      dummy.position.set(Math.cos(ang) * 0.195, 0.014, Math.sin(ang) * 0.195);
+      dummy.rotation.set(0, ang, 0);
+      dummy.scale.set(1.15, 0.58, 0.92);
+      dummy.updateMatrix();
+      pebbleMesh.setMatrixAt(i, dummy.matrix);
     }
+    pebbleMesh.instanceMatrix.needsUpdate = true;
+    this.lv3PebbleGroup.add(pebbleMesh);
     this.lv3PebbleGroup.visible = false;
     this.root.add(this.lv3PebbleGroup);
 
-    // 4. Lv 4 Decor: Warm coral & buttercup blossoms around the ring
+    // 4. Lv 4 Decor: Warm coral & buttercup blossoms around the ring (3 draw calls instead of 25!)
     const petalGeo = new THREE.SphereGeometry(0.011, 7, 6);
     const centerGeo = new THREE.SphereGeometry(0.007, 6, 5);
     const coralMat = new THREE.MeshStandardMaterial({ color: 0xff8a7a, roughness: 0.5 });
@@ -129,27 +158,43 @@ export class EggNestActor {
       emissive: 0xffd166,
       emissiveIntensity: 0.3,
     });
+    const coralPetals = new THREE.InstancedMesh(petalGeo, coralMat, 12);
+    const buttercupPetals = new THREE.InstancedMesh(petalGeo, buttercupMat, 8);
+    const flowerCenters = new THREE.InstancedMesh(centerGeo, centerMat, 5);
+    let coralIdx = 0;
+    let butterIdx = 0;
     for (let i = 0; i < 5; i++) {
       const ang = (i / 5) * Math.PI * 2 + 0.45;
-      const flower = new THREE.Group();
-      flower.position.set(Math.cos(ang) * 0.222, 0.03, Math.sin(ang) * 0.222);
-      const pMat = i % 2 === 0 ? coralMat : buttercupMat;
+      const fx = Math.cos(ang) * 0.222;
+      const fy = 0.03;
+      const fz = Math.sin(ang) * 0.222;
+      const isCoral = i % 2 === 0;
       for (let p = 0; p < 4; p++) {
         const pa = (p / 4) * Math.PI * 2;
-        const petal = new THREE.Mesh(petalGeo, pMat);
-        petal.position.set(Math.cos(pa) * 0.011, 0, Math.sin(pa) * 0.011);
-        petal.scale.set(1, 0.55, 1);
-        flower.add(petal);
+        dummy.position.set(fx + Math.cos(pa) * 0.011, fy, fz + Math.sin(pa) * 0.011);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 0.55, 1);
+        dummy.updateMatrix();
+        if (isCoral) {
+          coralPetals.setMatrixAt(coralIdx++, dummy.matrix);
+        } else {
+          buttercupPetals.setMatrixAt(butterIdx++, dummy.matrix);
+        }
       }
-      const center = new THREE.Mesh(centerGeo, centerMat);
-      center.position.y = 0.005;
-      flower.add(center);
-      this.lv4FlowerGroup.add(flower);
+      dummy.position.set(fx, fy + 0.005, fz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      flowerCenters.setMatrixAt(i, dummy.matrix);
     }
+    coralPetals.instanceMatrix.needsUpdate = true;
+    buttercupPetals.instanceMatrix.needsUpdate = true;
+    flowerCenters.instanceMatrix.needsUpdate = true;
+    this.lv4FlowerGroup.add(coralPetals, buttercupPetals, flowerCenters);
     this.lv4FlowerGroup.visible = false;
     this.root.add(this.lv4FlowerGroup);
 
-    // 5. Lv 5 Decor: Warm glowing prehistoric amber crystals
+    // 5. Lv 5 Decor: Warm glowing prehistoric amber crystals (1 draw call)
     const crystalGeo = new THREE.OctahedronGeometry(0.022, 0);
     const crystalMat = new THREE.MeshStandardMaterial({
       color: 0xffc145,
@@ -158,18 +203,21 @@ export class EggNestActor {
       roughness: 0.2,
       metalness: 0.15,
     });
+    const crystalMesh = new THREE.InstancedMesh(crystalGeo, crystalMat, 4);
     for (let i = 0; i < 4; i++) {
       const ang = (i / 4) * Math.PI * 2 + 0.15;
-      const crystal = new THREE.Mesh(crystalGeo, crystalMat);
-      crystal.position.set(Math.cos(ang) * 0.205, 0.032, Math.sin(ang) * 0.205);
-      crystal.scale.set(0.68, 1.55, 0.68);
-      crystal.rotation.set(0.2, ang, 0.18);
-      this.lv5CrystalGroup.add(crystal);
+      dummy.position.set(Math.cos(ang) * 0.205, 0.032, Math.sin(ang) * 0.205);
+      dummy.rotation.set(0.2, ang, 0.18);
+      dummy.scale.set(0.68, 1.55, 0.68);
+      dummy.updateMatrix();
+      crystalMesh.setMatrixAt(i, dummy.matrix);
     }
+    crystalMesh.instanceMatrix.needsUpdate = true;
+    this.lv5CrystalGroup.add(crystalMesh);
     this.lv5CrystalGroup.visible = false;
     this.root.add(this.lv5CrystalGroup);
 
-    // 5B. Lv 6 Decor: Warm bioluminescent Fairy-Ring Mushrooms sprouting around the nest rim!
+    // 5B. Lv 6 Decor: Warm bioluminescent Fairy-Ring Mushrooms (3 draw calls instead of 12!)
     const stemGeo = new THREE.CylinderGeometry(0.005, 0.007, 0.026, 7);
     const capGeo = new THREE.SphereGeometry(0.017, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56);
     const stemMat = new THREE.MeshStandardMaterial({ color: 0xf7ecd4, roughness: 0.72 });
@@ -185,23 +233,38 @@ export class EggNestActor {
       emissiveIntensity: 0.6,
       roughness: 0.35,
     });
+    const mushStems = new THREE.InstancedMesh(stemGeo, stemMat, 6);
+    const mushCapsA = new THREE.InstancedMesh(capGeo, mushCapA, 3);
+    const mushCapsB = new THREE.InstancedMesh(capGeo, mushCapB, 3);
+    let capAIdx = 0;
+    let capBIdx = 0;
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2 + 0.52;
-      const cluster = new THREE.Group();
       const s = i % 2 === 0 ? 1.05 : 0.78;
-      cluster.position.set(Math.cos(ang) * 0.238, 0.0, Math.sin(ang) * 0.238);
-      cluster.scale.setScalar(s);
-      const stem = new THREE.Mesh(stemGeo, stemMat);
-      stem.position.y = 0.013;
-      const cap = new THREE.Mesh(capGeo, i % 2 === 0 ? mushCapA : mushCapB);
-      cap.position.y = 0.025;
-      cluster.add(stem, cap);
-      this.lv6MushroomGroup.add(cluster);
+      const mx = Math.cos(ang) * 0.238;
+      const mz = Math.sin(ang) * 0.238;
+      dummy.position.set(mx, 0.013 * s, mz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(s);
+      dummy.updateMatrix();
+      mushStems.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(mx, 0.025 * s, mz);
+      dummy.updateMatrix();
+      if (i % 2 === 0) {
+        mushCapsA.setMatrixAt(capAIdx++, dummy.matrix);
+      } else {
+        mushCapsB.setMatrixAt(capBIdx++, dummy.matrix);
+      }
     }
+    mushStems.instanceMatrix.needsUpdate = true;
+    mushCapsA.instanceMatrix.needsUpdate = true;
+    mushCapsB.instanceMatrix.needsUpdate = true;
+    this.lv6MushroomGroup.add(mushStems, mushCapsA, mushCapsB);
     this.lv6MushroomGroup.visible = false;
     this.root.add(this.lv6MushroomGroup);
 
-    // 5C. Lv 7 Decor: Mini Crystal Wishing Pond nestled right beside the moss ring with animated ripples!
+    // 5C. Lv 7 Decor: Mini Crystal Wishing Pond nestled right beside the moss ring (instanced rim stones!)
     this.lv7PondGroup.position.set(0.32, 0.003, 0.14);
     const pondWater = new THREE.Mesh(
       new THREE.CircleGeometry(0.095, 22),
@@ -220,14 +283,17 @@ export class EggNestActor {
     this.lv7PondGroup.add(pondWater);
     const pondRimStoneGeo = new THREE.DodecahedronGeometry(0.014, 0);
     const pondRimMat = new THREE.MeshStandardMaterial({ color: 0x9aa8a4, roughness: 0.65 });
+    const pondRimStones = new THREE.InstancedMesh(pondRimStoneGeo, pondRimMat, 12);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const stone = new THREE.Mesh(pondRimStoneGeo, pondRimMat);
-      stone.position.set(Math.cos(a) * 0.102, 0.008, Math.sin(a) * 0.102);
-      stone.scale.set(1.2, 0.55, 0.9);
-      stone.rotation.y = -a;
-      this.lv7PondGroup.add(stone);
+      dummy.position.set(Math.cos(a) * 0.102, 0.008, Math.sin(a) * 0.102);
+      dummy.rotation.set(0, -a, 0);
+      dummy.scale.set(1.2, 0.55, 0.9);
+      dummy.updateMatrix();
+      pondRimStones.setMatrixAt(i, dummy.matrix);
     }
+    pondRimStones.instanceMatrix.needsUpdate = true;
+    this.lv7PondGroup.add(pondRimStones);
     const rippleGeo = new THREE.RingGeometry(0.018, 0.025, 24);
     rippleGeo.rotateX(-Math.PI * 0.5);
     for (let i = 0; i < 2; i++) {
@@ -245,7 +311,7 @@ export class EggNestActor {
     this.lv7PondGroup.visible = false;
     this.root.add(this.lv7PondGroup);
 
-    // 5D. Lv 8 Decor: Floating Starlight Aurora Arch hovering gracefully above the Cozy Floor Nest!
+    // 5D. Lv 8 Decor: Floating Starlight Aurora Arch + 1 InstancedMesh for all 9 celestial motes!
     const archGeo = new THREE.TorusGeometry(0.285, 0.009, 8, 36, Math.PI);
     const archMat = new THREE.MeshBasicMaterial({
       color: 0xa78bfa,
@@ -267,55 +333,89 @@ export class EggNestActor {
     innerArch.position.set(0, 0.06, -0.02);
     this.lv8AuroraGroup.add(innerArch);
     const auroraMoteGeo = new THREE.OctahedronGeometry(0.011, 0);
+    const auroraMoteMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9,
+    });
     const auroraPalette = [0xfde047, 0x67e8f9, 0xc084fc, 0x5eead4, 0xf9a8d4];
-    for (let i = 0; i < 9; i++) {
-      const mMat = new THREE.MeshBasicMaterial({
-        color: auroraPalette[i % auroraPalette.length],
-        transparent: true,
-        opacity: 0.9,
-      });
-      const mote = new THREE.Mesh(auroraMoteGeo, mMat);
-      this.lv8AuroraGroup.add(mote);
-      this.lv8AuroraMotes.push(mote);
+    this.lv8AuroraMotesMesh = new THREE.InstancedMesh(auroraMoteGeo, auroraMoteMat, this.lv8AuroraMoteCount);
+    this.lv8AuroraMotesMesh.frustumCulled = false;
+    for (let i = 0; i < this.lv8AuroraMoteCount; i++) {
+      this.lv8AuroraMotesMesh.setColorAt(i, color.setHex(auroraPalette[i % auroraPalette.length]));
     }
+    if (this.lv8AuroraMotesMesh.instanceColor) this.lv8AuroraMotesMesh.instanceColor.needsUpdate = true;
+    this.lv8AuroraGroup.add(this.lv8AuroraMotesMesh);
     this.lv8AuroraGroup.visible = false;
     this.root.add(this.lv8AuroraGroup);
 
-    // 6. Post-Lv-5 Keepsake Firefly Orbs orbiting lazily above the Cozy Floor Nest
+    // 6. Post-Lv-5 Keepsake Firefly Orbs orbiting lazily above the Cozy Floor Nest (1 InstancedMesh!)
     const orbGeo = new THREE.SphereGeometry(0.009, 7, 6);
     const orbMat = new THREE.MeshBasicMaterial({
       color: 0xffe882,
       transparent: true,
       opacity: 0.9,
     });
-    for (let i = 0; i < 5; i++) {
-      const orb = new THREE.Mesh(orbGeo, orbMat);
-      orb.visible = false;
-      this.keepsakeOrbsGroup.add(orb);
-      this.keepsakeOrbs.push(orb);
-    }
+    this.keepsakeOrbsMesh = new THREE.InstancedMesh(orbGeo, orbMat, this.maxKeepsakeOrbs);
+    this.keepsakeOrbsMesh.frustumCulled = false;
+    this.keepsakeOrbsMesh.count = 0;
+    this.keepsakeOrbsMesh.visible = false;
+    this.keepsakeOrbsGroup.add(this.keepsakeOrbsMesh);
     this.root.add(this.keepsakeOrbsGroup);
 
-    // 7. Bonding v3: 5 Amber Heart Stones + 3 Starlight Prism Stones (Lv 1..8) around the front Nest rim!
+    // 7. Bonding v3: 5 Amber Heart Stones + 3 Starlight Prism Stones (Lv 1..8) in 3 instanced tiers!
     const stoneGeo = new THREE.OctahedronGeometry(0.0155, 1);
     const totalHeartStones = 8;
     for (let i = 0; i < totalHeartStones; i++) {
       const ang = -Math.PI * 0.42 + (i / (totalHeartStones - 1)) * Math.PI * 0.84 + Math.PI * 0.5;
       const isStarlight = i >= 5;
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x5c6866,
-        emissive: 0x000000,
-        emissiveIntensity: 0,
-        roughness: isStarlight ? 0.25 : 0.45,
-        metalness: isStarlight ? 0.35 : 0.12,
+      this.heartStoneTransforms.push({
+        pos: new THREE.Vector3(Math.cos(ang) * 0.278, isStarlight ? 0.023 : 0.018, Math.sin(ang) * 0.278),
+        scale: new THREE.Vector3(
+          isStarlight ? 0.85 : 1.05,
+          isStarlight ? 1.15 : 0.72,
+          isStarlight ? 0.85 : 0.92,
+        ),
+        rotY: -ang,
+        isStarlight,
       });
-      const stone = new THREE.Mesh(stoneGeo, mat);
-      stone.position.set(Math.cos(ang) * 0.278, isStarlight ? 0.023 : 0.018, Math.sin(ang) * 0.278);
-      stone.scale.set(isStarlight ? 0.85 : 1.05, isStarlight ? 1.15 : 0.72, isStarlight ? 0.85 : 0.92);
-      stone.rotation.y = -ang;
-      this.heartStonesGroup.add(stone);
-      this.heartStoneMats.push(mat);
     }
+    this.heartStonesUnlitMesh = new THREE.InstancedMesh(
+      stoneGeo,
+      new THREE.MeshStandardMaterial({
+        color: 0x5c6866,
+        roughness: 0.45,
+        metalness: 0.12,
+      }),
+      totalHeartStones,
+    );
+    this.heartStonesAmberMesh = new THREE.InstancedMesh(
+      stoneGeo,
+      new THREE.MeshStandardMaterial({
+        color: 0xffbe3b,
+        emissive: 0xe07b10,
+        emissiveIntensity: 0.65,
+        roughness: 0.45,
+        metalness: 0.12,
+      }),
+      5,
+    );
+    this.heartStonesStarlightMesh = new THREE.InstancedMesh(
+      stoneGeo,
+      new THREE.MeshStandardMaterial({
+        color: 0xc4b5fd,
+        emissive: 0x8b5cf6,
+        emissiveIntensity: 0.82,
+        roughness: 0.25,
+        metalness: 0.35,
+      }),
+      3,
+    );
+    this.heartStonesGroup.add(
+      this.heartStonesUnlitMesh,
+      this.heartStonesAmberMesh,
+      this.heartStonesStarlightMesh,
+    );
     this.heartStonesGroup.visible = false;
     this.root.add(this.heartStonesGroup);
 
@@ -379,8 +479,8 @@ export class EggNestActor {
     stampsToday: readonly BondPillar[] = [],
     hasReunionSpark = false,
   ): void {
-    const filledCount = Math.round(Math.max(0, Math.min(1, progress01)) * this.bondArcBeads.length);
-    const clampedKeepsakes = Math.max(0, Math.min(this.keepsakeOrbs.length, keepsakeTier));
+    const filledCount = Math.round(Math.max(0, Math.min(1, progress01)) * this.bondArcBeadCount);
+    const clampedKeepsakes = Math.max(0, Math.min(this.maxKeepsakeOrbs, keepsakeTier));
     const stampKey = ALL_BOND_PILLARS.map((p) => (stampsToday.includes(p) ? '1' : '0')).join('');
     const key = `${hatched}:${bondLevel}:${filledCount}:${clampedKeepsakes}:${stampKey}:${hasReunionSpark}`;
     if (this.lastBondVisualKey === key) return;
@@ -391,26 +491,54 @@ export class EggNestActor {
     this.stampArchGroup.visible = hatched;
     this.hasReunionGlow = hatched && hasReunionSpark;
 
+    const dummy = this.instDummy;
+    const color = this.instColor;
     const isMax = bondLevel >= 8;
     const isStarlightTier = bondLevel >= 6;
     const activeColor = isMax ? 0xc084fc : isStarlightTier ? 0x67e8f9 : bondLevel >= 5 ? 0xffd84d : 0x62d9cb;
-    const dimColor = isStarlightTier ? 0x4c3d75 : 0x3b5c58;
-    for (let i = 0; i < this.bondArcBeads.length; i++) {
-      const mat = this.bondArcBeads[i].material as THREE.MeshBasicMaterial;
+    const dimColor = isStarlightTier ? 0x3b2f5c : 0x26403d;
+    const arcRadius = 0.255;
+    for (let i = 0; i < this.bondArcBeadCount; i++) {
+      const ang = (i / this.bondArcBeadCount) * Math.PI * 2 - Math.PI * 0.5;
       const lit = i < filledCount || (isMax && filledCount === 0 && i % 2 === 0);
-      mat.color.setHex(lit ? activeColor : dimColor);
-      mat.opacity = lit ? 0.88 : 0.2;
+      dummy.position.set(Math.cos(ang) * arcRadius, 0.012, Math.sin(ang) * arcRadius);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(lit ? 1.2 : 0.82, lit ? 0.55 : 0.36, lit ? 1.2 : 0.82);
+      dummy.updateMatrix();
+      this.bondArcMesh.setMatrixAt(i, dummy.matrix);
+      this.bondArcMesh.setColorAt(i, color.setHex(lit ? activeColor : dimColor));
     }
+    this.bondArcMesh.instanceMatrix.needsUpdate = true;
+    if (this.bondArcMesh.instanceColor) this.bondArcMesh.instanceColor.needsUpdate = true;
 
     // 5 Amber Heart Stones (Lv 1..5) + 3 Starlight Prism Stones (Lv 6..8) light up permanently!
-    for (let i = 0; i < this.heartStoneMats.length; i++) {
-      const mat = this.heartStoneMats[i];
+    let unlitIdx = 0;
+    let amberIdx = 0;
+    let starIdx = 0;
+    for (let i = 0; i < this.heartStoneTransforms.length; i++) {
+      const tr = this.heartStoneTransforms[i];
       const lit = hatched && i < bondLevel;
-      const isStarlight = i >= 5;
-      mat.color.setHex(lit ? (isStarlight ? 0xc4b5fd : 0xffbe3b) : 0x5c6866);
-      mat.emissive.setHex(lit ? (isStarlight ? 0x8b5cf6 : 0xe07b10) : 0x000000);
-      mat.emissiveIntensity = lit ? (isStarlight ? 0.82 : 0.65) : 0;
+      dummy.position.copy(tr.pos);
+      dummy.rotation.set(0, tr.rotY, 0);
+      dummy.scale.copy(tr.scale);
+      dummy.updateMatrix();
+      if (!lit) {
+        this.heartStonesUnlitMesh.setMatrixAt(unlitIdx++, dummy.matrix);
+      } else if (tr.isStarlight) {
+        this.heartStonesStarlightMesh.setMatrixAt(starIdx++, dummy.matrix);
+      } else {
+        this.heartStonesAmberMesh.setMatrixAt(amberIdx++, dummy.matrix);
+      }
     }
+    this.heartStonesUnlitMesh.count = unlitIdx;
+    this.heartStonesUnlitMesh.visible = unlitIdx > 0;
+    this.heartStonesUnlitMesh.instanceMatrix.needsUpdate = true;
+    this.heartStonesAmberMesh.count = amberIdx;
+    this.heartStonesAmberMesh.visible = amberIdx > 0;
+    this.heartStonesAmberMesh.instanceMatrix.needsUpdate = true;
+    this.heartStonesStarlightMesh.count = starIdx;
+    this.heartStonesStarlightMesh.visible = starIdx > 0;
+    this.heartStonesStarlightMesh.instanceMatrix.needsUpdate = true;
 
     // 5 Daily Golden Stamp Medallions flip to gleaming gold as each daily Care Pillar is celebrated!
     for (let i = 0; i < ALL_BOND_PILLARS.length; i++) {
@@ -435,9 +563,8 @@ export class EggNestActor {
     this.lv8AuroraGroup.visible = hatched && bondLevel >= 8;
 
     this.activeKeepsakeCount = hatched && bondLevel >= 5 ? clampedKeepsakes : 0;
-    for (let i = 0; i < this.keepsakeOrbs.length; i++) {
-      this.keepsakeOrbs[i].visible = i < this.activeKeepsakeCount;
-    }
+    this.keepsakeOrbsMesh.count = this.activeKeepsakeCount;
+    this.keepsakeOrbsMesh.visible = this.activeKeepsakeCount > 0;
   }
 
   public async load(url = 'assets/models/egg_and_nest.glb'): Promise<void> {
@@ -593,16 +720,21 @@ export class EggNestActor {
     }
 
     if (this.activeKeepsakeCount > 0) {
+      const dummy = this.instDummy;
       for (let i = 0; i < this.activeKeepsakeCount; i++) {
-        const orb = this.keepsakeOrbs[i];
         const ang = this.idleClock * 0.85 + (i / this.activeKeepsakeCount) * Math.PI * 2;
         const r = 0.24 + Math.sin(this.idleClock * 1.6 + i) * 0.025;
-        orb.position.set(
+        dummy.position.set(
           Math.cos(ang) * r,
           0.09 + Math.sin(this.idleClock * 2.4 + i * 1.7) * 0.032,
           Math.sin(ang) * r,
         );
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        this.keepsakeOrbsMesh.setMatrixAt(i, dummy.matrix);
       }
+      this.keepsakeOrbsMesh.instanceMatrix.needsUpdate = true;
     }
 
     // Lv 7 Crystal Wishing Pond animated water ripples
@@ -618,18 +750,22 @@ export class EggNestActor {
 
     // Lv 8 Starlight Aurora Arch floating celestial motes
     if (this.lv8AuroraGroup.visible) {
-      for (let i = 0; i < this.lv8AuroraMotes.length; i++) {
-        const mote = this.lv8AuroraMotes[i];
-        const baseU = (i + 0.5) / this.lv8AuroraMotes.length;
+      const dummy = this.instDummy;
+      for (let i = 0; i < this.lv8AuroraMoteCount; i++) {
+        const baseU = (i + 0.5) / this.lv8AuroraMoteCount;
         const ang = baseU * Math.PI;
         const r = 0.272 + Math.sin(this.idleClock * 2.1 + i * 1.3) * 0.018;
-        mote.position.set(
+        dummy.position.set(
           Math.cos(ang) * r,
           0.06 + Math.sin(ang) * r + Math.sin(this.idleClock * 2.8 + i) * 0.012,
           -0.02 + Math.cos(this.idleClock * 1.6 + i) * 0.02,
         );
-        mote.rotation.y = this.idleClock * 1.8 + i;
+        dummy.rotation.set(0, this.idleClock * 1.8 + i, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        this.lv8AuroraMotesMesh.setMatrixAt(i, dummy.matrix);
       }
+      this.lv8AuroraMotesMesh.instanceMatrix.needsUpdate = true;
     }
 
     // Gentle celebratory bounce on newly earned Daily Golden Stamp Medallions & Reunion Spark shimmer!

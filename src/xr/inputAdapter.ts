@@ -44,6 +44,8 @@ class SideTracker {
   private sparOfferTimer = 0;
   private updraftCooldown = 0;
   private prevMenuBtn = false;
+  private prevThumbstickBtn = false;
+  public controllerClapJustPressed = false;
 
   // Scratch vectors (zero GC)
   private readonly vA = new THREE.Vector3();
@@ -86,6 +88,7 @@ class SideTracker {
     this.snapshot.pinchJustEnded = false;
     this.snapshot.updraftJustSwiped = false;
     this.snapshot.menuButtonPressed = false;
+    this.controllerClapJustPressed = false;
   }
 
   public updateFromXrHand(
@@ -241,17 +244,20 @@ class SideTracker {
     source: XRInputSource,
     frame: XRFrame,
     refSpace: XRReferenceSpace,
+    headWorld: THREE.Vector3,
     dt: number,
   ): void {
     const space = source.gripSpace ?? source.targetRaySpace;
     const pose = frame.getPose(space, refSpace);
     if (!pose) return;
 
+    const p = pose.transform.position;
+    const q = pose.transform.orientation;
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return;
+
     this.snapshot.tracked = true;
     this.snapshot.isController = true;
 
-    const p = pose.transform.position;
-    const q = pose.transform.orientation;
     this.snapshot.tipPos.set(p.x, p.y, p.z);
     this.snapshot.palmPos.set(p.x, p.y, p.z);
     this.snapshot.perchPos.set(p.x, p.y + 0.045, p.z);
@@ -269,15 +275,28 @@ class SideTracker {
     this.snapshot.pinchJustStarted = !wasPinching && triggerPressed;
     this.snapshot.pinchJustEnded = wasPinching && !triggerPressed;
 
-    // Y / B button (index 4 or 5 on Quest Touch Plus) toggles Palm Quick Ring
-    const menuBtn = Boolean(gp?.buttons[4]?.pressed || gp?.buttons[5]?.pressed);
+    // Y / B button (index 5 on Quest Touch Plus, fallback to 4 on 5-button controllers) toggles Quick Ring
+    const hasSecondaryFaceBtn = Boolean(gp && gp.buttons.length > 5);
+    const menuBtn = hasSecondaryFaceBtn ? Boolean(gp?.buttons[5]?.pressed) : Boolean(gp?.buttons[4]?.pressed);
     this.snapshot.menuButtonPressed = menuBtn && !this.prevMenuBtn;
     this.prevMenuBtn = menuBtn;
     this.snapshot.palmUpHeld = false;
 
+    // Thumbstick press (index 3) triggers Clap Recall / Playdate Gather without banging plastic controllers!
+    const thumbBtn = Boolean(gp?.buttons[3]?.pressed);
+    this.controllerClapJustPressed = thumbBtn && !this.prevThumbstickBtn;
+    this.prevThumbstickBtn = thumbBtn;
+
     this.pushVelocitySample(this.snapshot.tipPos, dt);
 
-    // Touch Plus controller perch offer: hold right controller upright & steady (not triggering)!
+    // Brisk upward controller flick conjures a rising Thermal Updraft (controller parity for ages 7–11!)
+    if (this.updraftCooldown > 0) this.updraftCooldown = Math.max(0, this.updraftCooldown - dt);
+    if (!triggerPressed && this.snapshot.velocity.y > 0.95 && this.updraftCooldown <= 0) {
+      this.snapshot.updraftJustSwiped = true;
+      this.updraftCooldown = 1.8;
+    }
+
+    // Touch Plus controller perch offer: hold controller upright & steady (supports both hands & Two-Hand Shuttle!)
     const controllerUpright =
       !triggerPressed && !gripPressed && this.snapshot.palmNormal.y > 0.72 && this.snapshot.speed < 0.35;
     if (controllerUpright) {
@@ -286,6 +305,21 @@ class SideTracker {
       this.perchOfferTimer = Math.max(0, this.perchOfferTimer - dt * 2.2);
     }
     this.snapshot.perchOfferHeld = this.perchOfferTimer >= 0.45;
+
+    // Touch Plus Triceratops Play-Spar parity: hold X / A (buttons[4]) OR hold controller steady forward below head!
+    const primaryFaceHeld = hasSecondaryFaceBtn && Boolean(gp?.buttons[4]?.pressed);
+    const shieldHold =
+      !triggerPressed &&
+      !gripPressed &&
+      Math.abs(this.snapshot.palmNormal.y) < 0.5 &&
+      this.snapshot.palmPos.y < headWorld.y - 0.12 &&
+      this.snapshot.speed < 0.4;
+    if (primaryFaceHeld || shieldHold) {
+      this.sparOfferTimer = Math.min(0.8, this.sparOfferTimer + dt);
+    } else {
+      this.sparOfferTimer = Math.max(0, this.sparOfferTimer - dt * 2.4);
+    }
+    this.snapshot.sparOfferHeld = primaryFaceHeld || this.sparOfferTimer >= 0.32;
   }
 
   private pushVelocitySample(currentPos: THREE.Vector3, dt: number): void {
@@ -347,8 +381,17 @@ export class XrInputAdapter {
       if (source.hand) {
         tracker.updateFromXrHand(source.hand, frame, refSpace, headWorld, dt);
       } else {
-        tracker.updateFromController(source, frame, refSpace, dt);
+        tracker.updateFromController(source, frame, refSpace, headWorld, dt);
       }
+    }
+
+    // Touch Plus thumbstick-click triggers Clap Recall / Playdate Gather cleanly without banging controllers
+    if (
+      (this.left.controllerClapJustPressed || this.right.controllerClapJustPressed) &&
+      this.clapCooldown <= 0
+    ) {
+      this.clapJustDetected = true;
+      this.clapCooldown = 1.0;
     }
 
     // Two-hand bare-palm clap detector (closing speed > 0.85 m/s into < 8.5cm separation)

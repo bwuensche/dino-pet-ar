@@ -38,6 +38,8 @@ Designed for **zero text reading** and effortless natural gestures for both kids
   - **280 ms Hand-Occlusion Grace:** Brief Quest 3 hand-over-hand tracking loss won't prematurely drop or fling your held item.
 - **3D Hand-Feeding:** Hold any treat at chest height and watch the dino trot over and look up politely; lower it into mouth reach (`treat.y <= dino.y + 0.44 × scale`, after `0.4 s` grace) for a fingertip chomp.
 - **Floor Item Re-Grab:** Pinch directly near a resting floor Fetch Ball (`< 22 cm`), Amber Gem (`< 20 cm`), or floor Treat (`< 18 cm`) — or **point-pinch from standing height** at the highlighted Fetch Ball — to pick it straight back up!
+- **Fixed-Angle Anti-Hold-Over Layout:** Core 8 ring slots stay permanently locked to fixed clock angles (`R = 12.5 cm`, `4.6 cm` capture radius, nudged `+5 cm` away from eyes for VAC comfort); seasonal **Winter Snowball** and **Lv 8 Xylophone** appear on a fixed upper outer arc so core slots never shift under kids' fingers.
+- **Touch Plus Controller Parity:** `Y`/`B` toggles Quick Ring, **Trigger/Grip** grabs/throws/beckons, **`X`/`A` (hold)** offers Triceratops Play-Spar, **Thumbstick Click** triggers Clap Recall / Playdate Gather, **Upward Flick** conjures Thermal Updrafts, and **Steady Upright Hold** on either controller offers Hand Perch / Two-Hand Shuttle!
 
 ### All Bare-Hand Gestures Summary
 | Gesture | How to Perform | Result |
@@ -64,10 +66,13 @@ Touch Plus controllers seamlessly mirror bare-hand tracking and add **tactile ha
 
 | Control | Action |
 | :--- | :--- |
-| **`Y` or `B` Button** | Toggle the floating 3D Quick Ring near your left controller |
+| **`Y` or `B` Button (`buttons[5]`)** | Toggle the floating 3D Quick Ring near your left controller |
 | **Trigger / Grip (`buttons[0]` or `buttons[1]`)** | Pinch-grab Quick Ring icons, pick up floor items, throw on release, tap egg, or beckon/roost/wall-cling along controller ray |
-| **Move Controller Through Dino Zones** | Pet head/chin, tickle belly, or groom crest/wing with gentle haptic pulses (`260 ms` rhythm) |
-| **Hold Right Controller Upright & Steady (`0.45 s`)** | Offer falconry perch (`palmNormal.y > 0.72`, `speed < 0.35 m/s`, trigger & grip released) for Mini Pterodactyl |
+| **Hold `X` or `A` (`buttons[4]`)** | Offer **Play-Spar** shield pose for Baby Triceratops (`trike_baby`) |
+| **Press Thumbstick (`buttons[3]`)** | Trigger **Clap Recall** (`ptero_mini`) or **Gather & Group Pose** (Playdate Mode) without clashing controllers |
+| **Brisk Upward Flick** | Conjure a rising **Thermal Updraft** column for Mini Pterodactyl (`ptero_mini`) |
+| **Move Controller Through Dino Zones** | Pet head/chin, tickle belly, or groom crest/wing/frill/neck with gentle haptic pulses (`260 ms` rhythm) |
+| **Hold Left or Right Controller Upright & Steady (`0.45 s`)** | Offer falconry perch (`palmNormal.y > 0.72`, `speed < 0.35 m/s`, trigger & grip released) for Mini Pterodactyl & Two-Hand Shuttle |
 | **Index / Controller Pointer Ray** | Guides the active Firefly across floors, couches, and tables |
 
 ---

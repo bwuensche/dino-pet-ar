@@ -176,7 +176,7 @@ export class PhotoPlayroomModal {
             <video class="photo-camera-video" id="photo-camera-video" playsinline muted autoplay></video>
             <div class="photo-camera-guide" aria-hidden="true">
               <div class="photo-camera-guide-line"><span>Floor &amp; Back Wall Line</span></div>
-              <div class="photo-camera-guide-tip">Stand back to include floor &amp; furniture</div>
+              <div class="photo-camera-guide-tip">Aim at your room (floor &amp; furniture), not faces</div>
             </div>
           </div>
           <div class="photo-camera-status" id="photo-camera-status">📷 Aim at your room, then tap Snap &amp; Scan!</div>

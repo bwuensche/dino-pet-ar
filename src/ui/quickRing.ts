@@ -44,7 +44,8 @@ const SLOT_ORDER: QuickRingAction[] = [
   'wearable',
   'species',
 ];
-const RING_RADIUS = 0.114;
+const RING_RADIUS = 0.125;
+const HIT_CAPTURE_RADIUS = 0.046;
 
 /**
  * Palm-Up 3D Quick Ring for Meta Quest 3 AR (zero reading needed!).
@@ -79,7 +80,10 @@ export class QuickRing3D {
   private isOpenTarget = false;
   private clock = 0;
   private hoveredKind: QuickRingAction | null = null;
-  private readonly bondHubBeads: THREE.Mesh[] = [];
+  private readonly instDummy = new THREE.Object3D();
+  private readonly instColor = new THREE.Color();
+  private readonly bondHubBeadCount = 12;
+  private bondHubMesh!: THREE.InstancedMesh;
   private lastBondHubKey = '';
   private speciesOrbitMat: THREE.MeshBasicMaterial | null = null;
 
@@ -154,21 +158,27 @@ export class QuickRing3D {
     });
     this.root.add(new THREE.Mesh(ringGeo, ringMat));
 
-    // Diegetic inner Bond progress ring (12 glowing beads, zero text clutter on Quest 3!)
+    // Diegetic inner Bond progress ring (12 glowing beads in 1 InstancedMesh draw call!)
     const hubGeo = new THREE.SphereGeometry(0.0042, 7, 6);
+    const hubMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.88,
+    });
     const hubRadius = 0.044;
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2 - Math.PI * 0.5;
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0x3b5c58,
-        transparent: true,
-        opacity: 0.25,
-      });
-      const bead = new THREE.Mesh(hubGeo, mat);
-      bead.position.set(Math.cos(ang) * hubRadius, 0.006, Math.sin(ang) * hubRadius);
-      this.root.add(bead);
-      this.bondHubBeads.push(bead);
+    this.bondHubMesh = new THREE.InstancedMesh(hubGeo, hubMat, this.bondHubBeadCount);
+    for (let i = 0; i < this.bondHubBeadCount; i++) {
+      const ang = (i / this.bondHubBeadCount) * Math.PI * 2 - Math.PI * 0.5;
+      this.instDummy.position.set(Math.cos(ang) * hubRadius, 0.006, Math.sin(ang) * hubRadius);
+      this.instDummy.rotation.set(0, 0, 0);
+      this.instDummy.scale.setScalar(0.75);
+      this.instDummy.updateMatrix();
+      this.bondHubMesh.setMatrixAt(i, this.instDummy.matrix);
+      this.bondHubMesh.setColorAt(i, this.instColor.setHex(0x3b5c58));
     }
+    this.bondHubMesh.instanceMatrix.needsUpdate = true;
+    if (this.bondHubMesh.instanceColor) this.bondHubMesh.instanceColor.needsUpdate = true;
+    this.root.add(this.bondHubMesh);
 
     const haloGeo = new THREE.SphereGeometry(0.028, 12, 10);
 
@@ -367,19 +377,28 @@ export class QuickRing3D {
   }
 
   private layoutOuterSlots(): void {
-    const outerSlots = this.slots.filter(
-      (s) =>
-        s.kind !== 'bubbles' &&
-        (this.winterActive || s.kind !== 'snowball') &&
-        (this.xylophoneUnlocked || s.kind !== 'xylophone'),
-    );
-    const count = outerSlots.length;
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2 - Math.PI * 0.5;
+    // Lock the 8 core ring slots permanently to fixed clock angles (preventing child "hold-over" mis-taps
+    // when Winter Snowball or Lv 8 Xylophone appears!). Bonus slots occupy a fixed upper outer arc.
+    let coreIdx = 0;
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i];
+      if (slot.kind === 'bubbles') continue;
+      if (slot.kind === 'snowball') {
+        slot.baseLocalPos.set(-0.062, 0.068, -0.105);
+        slot.group.position.set(-0.062, 0.068, -0.105);
+        continue;
+      }
+      if (slot.kind === 'xylophone') {
+        slot.baseLocalPos.set(0.062, 0.068, -0.105);
+        slot.group.position.set(0.062, 0.068, -0.105);
+        continue;
+      }
+      const angle = (coreIdx / SLOT_ORDER.length) * Math.PI * 2 - Math.PI * 0.5;
       const lx = Math.cos(angle) * RING_RADIUS;
       const lz = Math.sin(angle) * RING_RADIUS;
-      outerSlots[i].baseLocalPos.set(lx, 0.012, lz);
-      outerSlots[i].group.position.set(lx, 0.012, lz);
+      slot.baseLocalPos.set(lx, 0.012, lz);
+      slot.group.position.set(lx, 0.012, lz);
+      coreIdx += 1;
     }
   }
 
@@ -442,31 +461,46 @@ export class QuickRing3D {
   }
 
   public setBondProgress(bondLevel: number, progress01: number): void {
-    const litCount = Math.round(Math.max(0, Math.min(1, progress01)) * this.bondHubBeads.length);
+    const litCount = Math.round(Math.max(0, Math.min(1, progress01)) * this.bondHubBeadCount);
     const key = `${bondLevel}:${litCount}`;
     if (this.lastBondHubKey === key) return;
     this.lastBondHubKey = key;
     const isMax = bondLevel >= 8;
     const isStarlight = bondLevel >= 6;
     const activeHex = isMax ? 0xc084fc : isStarlight ? 0x67e8f9 : bondLevel >= 5 ? 0xffd84d : 0x62d9cb;
-    const dimHex = isStarlight ? 0x4c3d75 : 0x3b5c58;
-    for (let i = 0; i < this.bondHubBeads.length; i++) {
-      const mat = this.bondHubBeads[i].material as THREE.MeshBasicMaterial;
+    const dimHex = isStarlight ? 0x3b2f5c : 0x26403d;
+    const hubRadius = 0.044;
+    for (let i = 0; i < this.bondHubBeadCount; i++) {
+      const ang = (i / this.bondHubBeadCount) * Math.PI * 2 - Math.PI * 0.5;
       const lit = i < litCount || (isMax && litCount === 0 && i % 2 === 0);
-      mat.color.setHex(lit ? activeHex : dimHex);
-      mat.opacity = lit ? 0.92 : 0.22;
+      this.instDummy.position.set(Math.cos(ang) * hubRadius, 0.006, Math.sin(ang) * hubRadius);
+      this.instDummy.rotation.set(0, 0, 0);
+      this.instDummy.scale.setScalar(lit ? 1.05 : 0.68);
+      this.instDummy.updateMatrix();
+      this.bondHubMesh.setMatrixAt(i, this.instDummy.matrix);
+      this.bondHubMesh.setColorAt(i, this.instColor.setHex(lit ? activeHex : dimHex));
     }
+    this.bondHubMesh.instanceMatrix.needsUpdate = true;
+    if (this.bondHubMesh.instanceColor) this.bondHubMesh.instanceColor.needsUpdate = true;
   }
 
   public setTargetPose(open: boolean, palmPos?: THREE.Vector3, lookAtPos?: THREE.Vector3): void {
     this.isOpenTarget = open;
     if (open && palmPos) {
-      this.root.position.set(palmPos.x, palmPos.y + 0.11, palmPos.z);
+      let rx = palmPos.x;
+      let rz = palmPos.z;
       if (lookAtPos) {
         const dx = lookAtPos.x - palmPos.x;
         const dz = lookAtPos.z - palmPos.z;
+        const horizDist = Math.hypot(dx, dz);
+        // Nudge Quick Ring +5 cm away from the viewer's eyes to ease near-field VAC strain!
+        if (horizDist > 0.05) {
+          rx -= (dx / horizDist) * 0.05;
+          rz -= (dz / horizDist) * 0.05;
+        }
         this.root.rotation.set(0.28, Math.atan2(dx, dz), 0);
       }
+      this.root.position.set(rx, palmPos.y + 0.11, rz);
     }
   }
 
@@ -477,7 +511,7 @@ export class QuickRing3D {
   public hitTestSlotWithDist(worldPoint: THREE.Vector3): { kind: QuickRingAction; dist: number } | null {
     if (!this.isVisible()) return null;
     let best: QuickRingAction | null = null;
-    let bestDist = 0.068;
+    let bestDist = HIT_CAPTURE_RADIUS;
 
     for (const slot of this.slots) {
       if (slot.kind === 'snowball' && !this.winterActive) continue;
