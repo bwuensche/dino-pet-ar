@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createConfiguredGltfLoader } from './gltfLoaders.ts';
 import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../core/bondingV3.ts';
 
 /**
@@ -441,7 +441,7 @@ export class EggNestActor {
   }
 
   public async load(url = 'assets/models/egg_and_nest.glb'): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createConfiguredGltfLoader();
     const gltf = await loader.loadAsync(url);
 
     // Move nest directly to root, and egg parts into eggGroup so the egg wobbles independently of the moss ring

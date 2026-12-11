@@ -21,6 +21,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+from glb_ktx2_strip import strip_ktx2_fallback_images  # noqa: E402
 from ptero_animations import (  # noqa: E402
     EYE_CENTER_L,
     EYE_CENTER_R,
@@ -1745,24 +1746,31 @@ def build_eyes_and_eyelids(mat_eye, mat_dark_scales):
         z_down = x_axis.cross(look_dir).normalized()
         true_up = -z_down
 
-        # Glossy eyeball
+        # Glossy eyeball with Azimuthal Equidistant Polar spherical UVs (0 zero-area UV tris & circular iris!)
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=14, radius=eye_rad)
+        bmesh.ops.create_uvsphere(bm, u_segments=22, v_segments=16, radius=eye_rad)
         uv_layer = bm.loops.layers.uv.new("UVMap")
         for v in bm.verts:
             v.co += center
         for f in bm.faces:
             for lp in f.loops:
-                rel = (lp.vert.co - center) / eye_rad
+                rel = (lp.vert.co - center).normalized()
                 fwd = rel.dot(look_dir)
-                if fwd > 0.0:
-                    u = 0.5 + rel.dot(x_axis) * 0.54
-                    v_uv = 0.5 + rel.dot(true_up) * 0.54
+                lx = rel.dot(x_axis)
+                ly = rel.dot(true_up)
+                ang = math.atan2(ly, lx)
+                theta = math.acos(max(-1.0, min(1.0, fwd)))
+                if theta <= math.pi * 0.52:
+                    r_uv = 0.485 * (theta / (math.pi * 0.52))
+                    u = 0.5 + math.cos(ang) * r_uv
+                    v_uv = 0.5 + math.sin(ang) * r_uv
                 else:
-                    # Non-degenerate tiny dark-sclera projection on back hemisphere -> ZERO zero-area UV tris!
-                    u = 0.035 + rel.dot(x_axis) * 0.022
-                    v_uv = 0.035 + rel.dot(true_up) * 0.022
-                lp[uv_layer].uv = (max(0.005, min(0.995, u)), max(0.005, min(0.995, v_uv)))
+                    # Smooth non-degenerate dark-sclera projection on back hemisphere
+                    back_t = (theta - math.pi * 0.52) / (math.pi * 0.48)
+                    r_back = 0.012 + 0.018 * (1.0 - back_t)
+                    u = 0.04 + math.cos(ang) * r_back
+                    v_uv = 0.04 + math.sin(ang) * r_back
+                lp[uv_layer].uv = (u, v_uv)
         eye_obj = create_mesh_object(f"ptero_eye_{side}", bm)
         clean_mesh_geometry(eye_obj)
         eye_obj.data.materials.append(mat_eye)
@@ -1771,13 +1779,12 @@ def build_eyes_and_eyelids(mat_eye, mat_dark_scales):
 
         # Full lateral reptilian upper eyelid dome built in RIGHT-HANDED bone frame (x_axis, look_dir, z_down)!
         # Here +Y = look_dir, +Z = DOWN, -Z = UP, and det(basis) = +1.
-        # Closed dome covers front upper hemisphere (y >= -0.001, z <= +0.0012); rotating -54deg around +X
-        # lifts it UP behind the supraorbital brow ridge at rest, so +66..+70deg bone rotX sweeps it DOWN
-        # cleanly across the entire golden iris!
+        # Strictly concentric 1.75mm radial offset (~1.0mm+ Quest 3 stereo clearance) & deep rear hood (-0.85R)
+        # tucked inside the brow at rest (-54deg around +X), so +66..+70deg bone rotX seals 100% cleanly downward!
         bm_lid = bmesh.new()
-        lid_rad = eye_rad + 0.00095
-        bmesh.ops.create_uvsphere(bm_lid, u_segments=20, v_segments=12, radius=lid_rad)
-        del_verts = [v for v in bm_lid.verts if v.co.z > 0.0012 or v.co.y < -0.0010]
+        lid_rad = eye_rad + 0.00175
+        bmesh.ops.create_uvsphere(bm_lid, u_segments=24, v_segments=16, radius=lid_rad)
+        del_verts = [v for v in bm_lid.verts if v.co.z > 0.0014 or v.co.y < -lid_rad * 0.85]
         bmesh.ops.delete(bm_lid, geom=del_verts, context="VERTS")
 
         basis_rh = Matrix((x_axis, look_dir, z_down)).transposed()
@@ -2021,17 +2028,22 @@ def add_ptero_shape_keys(ptero_mesh):
     sk_smile = ptero_mesh.shape_key_add(name="blink_crescent", from_mix=False)
     sk_brow = ptero_mesh.shape_key_add(name="brow_fierce", from_mix=False)
 
-    # Identify vertices belonging to mat_ptero_membrane for clean wing-fold draping
+    # Identify vertices belonging to mat_ptero_membrane & mat_ptero_body (never distort rigid eyeballs/eyelids!)
     mem_mat_idx = next(
         (i for i, m in enumerate(ptero_mesh.data.materials) if m and m.name == "mat_ptero_membrane"),
         -1,
     )
+    body_mat_idx = next(
+        (i for i, m in enumerate(ptero_mesh.data.materials) if m and m.name == "mat_ptero_body"),
+        -1,
+    )
     mem_verts = set()
-    if mem_mat_idx >= 0:
-        for poly in ptero_mesh.data.polygons:
-            if poly.material_index == mem_mat_idx:
-                for vi in poly.vertices:
-                    mem_verts.add(vi)
+    body_verts = set()
+    for poly in ptero_mesh.data.polygons:
+        if poly.material_index == mem_mat_idx:
+            mem_verts.update(poly.vertices)
+        elif poly.material_index == body_mat_idx:
+            body_verts.update(poly.vertices)
 
     for idx, v in enumerate(ptero_mesh.data.vertices):
         co = v.co
@@ -2048,18 +2060,19 @@ def add_ptero_shape_keys(ptero_mesh):
             p.y += 0.006 * span_env * trail_env
             p.z += 0.003 * span_env * trail_env
 
-        # 2. blink_crescent: soft upward lift on lower malar cheek rim under eyes
-        d_cheek = math.sqrt((ax - 0.015) ** 2 + (co.y + 0.076) ** 2 + (co.z - 0.215) ** 2)
-        if d_cheek < 0.012:
-            t = (1.0 - d_cheek / 0.012) ** 2
-            sk_smile.data[idx].co.z += 0.0024 * t
+        # 2. blink_crescent: soft upward lift on lower malar cheek rim under eyes (body skin only!)
+        if idx in body_verts:
+            d_cheek = math.sqrt((ax - 0.015) ** 2 + (co.y + 0.076) ** 2 + (co.z - 0.215) ** 2)
+            if d_cheek < 0.012:
+                t = (1.0 - d_cheek / 0.012) ** 2
+                sk_smile.data[idx].co.z += 0.0024 * t
 
-        # 3. brow_fierce: subtle inner supraorbital brow furrow for fierce shriek/stalking
-        d_brow = math.sqrt((ax - 0.0145) ** 2 + (co.y + 0.080) ** 2 + (co.z - 0.2315) ** 2)
-        if d_brow < 0.013:
-            t = (1.0 - d_brow / 0.013) ** 2
-            sk_brow.data[idx].co.z -= 0.0020 * t
-            sk_brow.data[idx].co.y -= 0.0012 * t
+            # 3. brow_fierce: subtle inner supraorbital brow furrow for fierce shriek/stalking (body skin only!)
+            d_brow = math.sqrt((ax - 0.0145) ** 2 + (co.y + 0.080) ** 2 + (co.z - 0.2315) ** 2)
+            if d_brow < 0.013:
+                t = (1.0 - d_brow / 0.013) ** 2
+                sk_brow.data[idx].co.z -= 0.0020 * t
+                sk_brow.data[idx].co.y -= 0.0012 * t
 
 
 # ==============================================================================
@@ -2194,9 +2207,15 @@ def export_glb(filepath: str):
         export_morph=True,
         export_morph_normal=False,
         export_morph_animation=True,
-        export_image_format="WEBP",
+        export_image_format="AUTO",
+        export_image_add_compressed_images=True,
+        export_compressed_images_type="KTX2",
+        export_compressed_images_fallback=False,
+        export_use_ktx_compression=True,
+        export_ktx_zstd_level=15,
         export_image_quality=92,
     )
+    strip_ktx2_fallback_images(filepath)
 
 
 def main():

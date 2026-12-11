@@ -53,8 +53,8 @@ Read [references/blender-skin-recipe.md](./references/blender-skin-recipe.md) fo
    - **Eyelids (`mat_<species>_eyelid`):** Replace flat color with a tileable `256²` NumPy 2D Voronoi micro-pebble albedo + OpenGL Tangent-Space Normal Map matched to AO-shaded brow luminance, plus matching `Coat` and `Sheen`.
    - **Nails / Claws / Horns / Beak:** Replace flat colors with a `256²` striated keratin texture (vertical growth ridges, darker cuticle root, subtle `Coat 0.24–0.32`).
    - **Eyes & Tongue:** Glossy clearcoat (`Eye: 512², Roughness 0.08, Coat 0.65–0.85`; `Tongue: Roughness 0.22, Coat 0.55`).
-5. **Respect File Size & Zero-Bleed Bake Hygiene:**
-   - Export power-of-two WebP textures (`export_image_format="WEBP", export_image_quality=92`, `alpha=False`: `1024²` BaseColor + `1024²` Normal + `512²` ORM + `512²` Eye + `256²` Eyelid Albedo/Normal + `256²` Keratin) so hero `.glb` stays **`~1.9–2.2 MiB`** (well under `4.0 MiB`, `0` QA warnings, native Three.js `r187` + Godot 4 support).
+5. **Respect File Size, Quest 3 VRAM & Zero-Bleed Bake Hygiene:**
+   - Export power-of-two GPU-compressed KTX2 textures (`export_image_format="AUTO", export_image_add_compressed_images=True, export_compressed_images_type="KTX2", export_compressed_images_fallback=False, export_use_ktx_compression=True, export_ktx_zstd_level=15, export_image_quality=92`, `alpha=False`: `1024²` BaseColor + `1024²` Normal + `512²` ORM + `512²` Eye + `256²` Eyelid Albedo/Normal + `256²` Keratin) and call `strip_ktx2_fallback_images(filepath)` from `blender/scripts/glb_ktx2_strip.py` so hero `.glb` stays **`~2.3–3.3 MiB`** (`≤ 4.0 MiB`, `4–6×` less Quest 3 ASTC VRAM, native Three.js `KTX2Loader` + Godot 4 support).
    - Keep Cycles `bake.margin <= floor(tex_size * island_margin * 0.7)` (e.g. `12 px` at `1024²` with `island_margin=0.018`) so pink mouth islands never bleed onto facial UV islands.
    - *(Optional Eye Polish):* When upgrading eyes at the same time, ensure eye centers sit clearly above the cheek/muzzle silhouette with lateral temple wraps and use **Azimuthal Equidistant Polar spherical UVs** so circular irises never diamond-pinch.
 

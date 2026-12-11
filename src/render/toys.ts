@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createConfiguredGltfLoader } from './gltfLoaders.ts';
 import type {
   BallStimulus,
   FireflyStimulus,
@@ -412,7 +412,7 @@ export class ToyManager {
   }
 
   public async load(url = 'assets/models/toys.glb'): Promise<void> {
-    const loader = new GLTFLoader();
+    const loader = createConfiguredGltfLoader();
     const gltf = await loader.loadAsync(url);
 
     for (const [kind, nodeName] of Object.entries(NODE_BY_KIND) as Array<[ToyIconKind, string]>) {

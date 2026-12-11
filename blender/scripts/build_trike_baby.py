@@ -22,6 +22,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+from glb_ktx2_strip import strip_ktx2_fallback_images  # noqa: E402
 from trike_animations import (  # noqa: E402
     EYE_CENTER_L,
     EYE_CENTER_R,
@@ -2008,9 +2009,15 @@ def export_glb(filepath: str):
         export_morph=True,
         export_morph_normal=False,
         export_morph_animation=True,
-        export_image_format="WEBP",
+        export_image_format="AUTO",
+        export_image_add_compressed_images=True,
+        export_compressed_images_type="KTX2",
+        export_compressed_images_fallback=False,
+        export_use_ktx_compression=True,
+        export_ktx_zstd_level=15,
         export_image_quality=92,
     )
+    strip_ktx2_fallback_images(filepath)
 
 
 def main():

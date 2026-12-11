@@ -303,7 +303,8 @@ def _key_pose_bones(arm_obj, frame: int, pose_dict: dict):
             pb.rotation_euler = (math.radians(rx), math.radians(ry), math.radians(rz))
             pb.keyframe_insert(data_path="rotation_euler", frame=frame)
         if "loc" in vals:
-            pb.location = vals["loc"]
+            # Convert world-space (x, y, z) offset into bone-local space (vertical hips bone has local +Y = world +Z!)
+            pb.location = pb.bone.matrix_local.to_3x3().inverted() @ Vector(vals["loc"])
             pb.keyframe_insert(data_path="location", frame=frame)
 
 
@@ -496,14 +497,14 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         24,
         [
             # L contact, R push-off
-            (1, _merge(_folded_wings(0.88, sway=3), {"hips": {"loc": (0.003, 0, 0.001), "rot": (11, 0, -4)}, "spine": {"rot": (9, 0, 3)}, "neck": {"rot": (-13, 0, 0)}, "head": {"rot": (-3, 0, 2)}, "thigh_L": {"rot": (-18, 0, 0)}, "shin_L": {"rot": (14, 0, 0)}, "foot_L": {"rot": (4, 0, 0)}, "thigh_R": {"rot": (16, 0, 0)}, "shin_R": {"rot": (-4, 0, 0)}, "foot_R": {"rot": (-10, 0, 0)}, "tail_01": {"rot": (-2, 0, 5)}, "tail_02": {"rot": (-3, 0, 8)}})),
+            (1, _merge(_folded_wings(0.88, sway=3), {"hips": {"loc": (0.003, 0, 0.012), "rot": (11, 0, -4)}, "spine": {"rot": (9, 0, 3)}, "neck": {"rot": (-13, 0, 0)}, "head": {"rot": (-3, 0, 2)}, "thigh_L": {"rot": (-18, 0, 0)}, "shin_L": {"rot": (14, 0, 0)}, "foot_L": {"rot": (4, 0, 0)}, "thigh_R": {"rot": (16, 0, 0)}, "shin_R": {"rot": (-4, 0, 0)}, "foot_R": {"rot": (-10, 0, 0)}, "tail_01": {"rot": (-2, 0, 5)}, "tail_02": {"rot": (-3, 0, 8)}})),
             # L full stance weight-shift, R passing high
-            (7, _merge(_folded_wings(0.84, droop=6, sway=0), {"hips": {"loc": (0.006, 0, 0.008), "rot": (13, 0, -6)}, "spine": {"rot": (11, 0, 4)}, "neck": {"rot": (-16, 0, 0)}, "head": {"rot": (-1, 3, 2)}, "thigh_L": {"rot": (2, 0, 0)}, "shin_L": {"rot": (-2, 0, 0)}, "foot_L": {"rot": (0, 0, 0)}, "thigh_R": {"rot": (-20, 0, 0)}, "shin_R": {"rot": (28, 0, 0)}, "foot_R": {"rot": (12, 0, 0)}, "tail_01": {"rot": (3, 0, 2)}, "tail_02": {"rot": (4, 0, 5)}})),
+            (7, _merge(_folded_wings(0.84, droop=6, sway=0), {"hips": {"loc": (0.006, 0, 0.016), "rot": (13, 0, -6)}, "spine": {"rot": (11, 0, 4)}, "neck": {"rot": (-16, 0, 0)}, "head": {"rot": (-1, 3, 2)}, "thigh_L": {"rot": (2, 0, 0)}, "shin_L": {"rot": (-2, 0, 0)}, "foot_L": {"rot": (0, 0, 0)}, "thigh_R": {"rot": (-20, 0, 0)}, "shin_R": {"rot": (28, 0, 0)}, "foot_R": {"rot": (12, 0, 0)}, "tail_01": {"rot": (3, 0, 2)}, "tail_02": {"rot": (4, 0, 5)}})),
             # R contact, L push-off
-            (13, _merge(_folded_wings(0.88, sway=-3), {"hips": {"loc": (-0.003, 0, 0.001), "rot": (11, 0, 4)}, "spine": {"rot": (9, 0, -3)}, "neck": {"rot": (-13, 0, 0)}, "head": {"rot": (-3, 0, -2)}, "thigh_L": {"rot": (16, 0, 0)}, "shin_L": {"rot": (-4, 0, 0)}, "foot_L": {"rot": (-10, 0, 0)}, "thigh_R": {"rot": (-18, 0, 0)}, "shin_R": {"rot": (14, 0, 0)}, "foot_R": {"rot": (4, 0, 0)}, "tail_01": {"rot": (-2, 0, -5)}, "tail_02": {"rot": (-3, 0, -8)}})),
+            (13, _merge(_folded_wings(0.88, sway=-3), {"hips": {"loc": (-0.003, 0, 0.012), "rot": (11, 0, 4)}, "spine": {"rot": (9, 0, -3)}, "neck": {"rot": (-13, 0, 0)}, "head": {"rot": (-3, 0, -2)}, "thigh_L": {"rot": (16, 0, 0)}, "shin_L": {"rot": (-4, 0, 0)}, "foot_L": {"rot": (-10, 0, 0)}, "thigh_R": {"rot": (-18, 0, 0)}, "shin_R": {"rot": (14, 0, 0)}, "foot_R": {"rot": (4, 0, 0)}, "tail_01": {"rot": (-2, 0, -5)}, "tail_02": {"rot": (-3, 0, -8)}})),
             # R full stance weight-shift, L passing high
-            (19, _merge(_folded_wings(0.84, droop=6, sway=0), {"hips": {"loc": (-0.006, 0, 0.008), "rot": (13, 0, 6)}, "spine": {"rot": (11, 0, -4)}, "neck": {"rot": (-16, 0, 0)}, "head": {"rot": (-1, -3, -2)}, "thigh_L": {"rot": (-20, 0, 0)}, "shin_L": {"rot": (28, 0, 0)}, "foot_L": {"rot": (12, 0, 0)}, "thigh_R": {"rot": (2, 0, 0)}, "shin_R": {"rot": (-2, 0, 0)}, "foot_R": {"rot": (0, 0, 0)}, "tail_01": {"rot": (3, 0, -2)}, "tail_02": {"rot": (4, 0, -5)}})),
-            (24, _merge(_folded_wings(0.88, sway=3), {"hips": {"loc": (0.003, 0, 0.001), "rot": (11, 0, -4)}, "spine": {"rot": (9, 0, 3)}, "neck": {"rot": (-13, 0, 0)}, "head": {"rot": (-3, 0, 2)}, "thigh_L": {"rot": (-18, 0, 0)}, "shin_L": {"rot": (14, 0, 0)}, "foot_L": {"rot": (4, 0, 0)}, "thigh_R": {"rot": (16, 0, 0)}, "shin_R": {"rot": (-4, 0, 0)}, "foot_R": {"rot": (-10, 0, 0)}, "tail_01": {"rot": (-2, 0, 5)}, "tail_02": {"rot": (-3, 0, 8)}})),
+            (19, _merge(_folded_wings(0.84, droop=6, sway=0), {"hips": {"loc": (-0.006, 0, 0.016), "rot": (13, 0, 6)}, "spine": {"rot": (11, 0, -4)}, "neck": {"rot": (-16, 0, 0)}, "head": {"rot": (-1, -3, -2)}, "thigh_L": {"rot": (-20, 0, 0)}, "shin_L": {"rot": (28, 0, 0)}, "foot_L": {"rot": (12, 0, 0)}, "thigh_R": {"rot": (2, 0, 0)}, "shin_R": {"rot": (-2, 0, 0)}, "foot_R": {"rot": (0, 0, 0)}, "tail_01": {"rot": (3, 0, -2)}, "tail_02": {"rot": (4, 0, -5)}})),
+            (24, _merge(_folded_wings(0.88, sway=3), {"hips": {"loc": (0.003, 0, 0.012), "rot": (11, 0, -4)}, "spine": {"rot": (9, 0, 3)}, "neck": {"rot": (-13, 0, 0)}, "head": {"rot": (-3, 0, 2)}, "thigh_L": {"rot": (-18, 0, 0)}, "shin_L": {"rot": (14, 0, 0)}, "foot_L": {"rot": (4, 0, 0)}, "thigh_R": {"rot": (16, 0, 0)}, "shin_R": {"rot": (-4, 0, 0)}, "foot_R": {"rot": (-10, 0, 0)}, "tail_01": {"rot": (-2, 0, 5)}, "tail_02": {"rot": (-3, 0, 8)}})),
         ],
         is_loop=True,
         mesh_obj=mesh_obj,
@@ -516,11 +517,11 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         "run",
         14,
         [
-            (1, _merge(_wings_sym(upper_flap=14, upper_sweep=14, fore_flap=4, fore_sweep=10, hand_flap=-6, hand_sweep=30), {"hips": {"loc": (0, 0, 0.005), "rot": (18, 0, -4)}, "spine": {"rot": (12, 0, 3)}, "neck": {"rot": (-18, 0, 0)}, "head": {"rot": (-5, 0, 0)}, "thigh_L": {"rot": (-28, 0, 0)}, "shin_L": {"rot": (22, 0, 0)}, "thigh_R": {"rot": (22, 0, 0)}, "shin_R": {"rot": (-8, 0, 0)}, "tail_01": {"rot": (-6, 0, 6)}})),
-            (4, _merge(_wings_sym(upper_flap=-12, upper_sweep=16, fore_flap=8, fore_sweep=14, hand_flap=-4, hand_sweep=26), {"hips": {"loc": (0, 0, 0.016), "rot": (15, 0, 0)}, "spine": {"rot": (10, 0, 0)}, "neck": {"rot": (-16, 0, 0)}, "thigh_L": {"rot": (0, 0, 0)}, "shin_L": {"rot": (2, 0, 0)}, "thigh_R": {"rot": (-24, 0, 0)}, "shin_R": {"rot": (30, 0, 0)}, "tail_01": {"rot": (4, 0, 0)}})),
-            (8, _merge(_wings_sym(upper_flap=-24, upper_sweep=18, fore_flap=-14, fore_sweep=14, hand_flap=-10, hand_sweep=28), {"hips": {"loc": (0, 0, 0.006), "rot": (18, 0, 4)}, "spine": {"rot": (12, 0, -3)}, "neck": {"rot": (-18, 0, 0)}, "head": {"rot": (-5, 0, 0)}, "thigh_L": {"rot": (22, 0, 0)}, "shin_L": {"rot": (-8, 0, 0)}, "thigh_R": {"rot": (-28, 0, 0)}, "shin_R": {"rot": (22, 0, 0)}, "tail_01": {"rot": (-6, 0, -6)}})),
-            (11, _merge(_wings_sym(upper_flap=6, upper_sweep=12, fore_flap=-8, fore_sweep=12, hand_flap=-12, hand_sweep=34), {"hips": {"loc": (0, 0, 0.016), "rot": (15, 0, 0)}, "spine": {"rot": (10, 0, 0)}, "neck": {"rot": (-16, 0, 0)}, "thigh_L": {"rot": (-24, 0, 0)}, "shin_L": {"rot": (30, 0, 0)}, "thigh_R": {"rot": (0, 0, 0)}, "shin_R": {"rot": (2, 0, 0)}, "tail_01": {"rot": (4, 0, 0)}})),
-            (14, _merge(_wings_sym(upper_flap=14, upper_sweep=14, fore_flap=4, fore_sweep=10, hand_flap=-6, hand_sweep=30), {"hips": {"loc": (0, 0, 0.005), "rot": (18, 0, -4)}, "spine": {"rot": (12, 0, 3)}, "neck": {"rot": (-18, 0, 0)}, "head": {"rot": (-5, 0, 0)}, "thigh_L": {"rot": (-28, 0, 0)}, "shin_L": {"rot": (22, 0, 0)}, "thigh_R": {"rot": (22, 0, 0)}, "shin_R": {"rot": (-8, 0, 0)}, "tail_01": {"rot": (-6, 0, 6)}})),
+            (1, _merge(_wings_sym(upper_flap=14, upper_sweep=14, fore_flap=4, fore_sweep=10, hand_flap=-6, hand_sweep=30), {"hips": {"loc": (0, 0, 0.015), "rot": (18, 0, -4)}, "spine": {"rot": (12, 0, 3)}, "neck": {"rot": (-18, 0, 0)}, "head": {"rot": (-5, 0, 0)}, "thigh_L": {"rot": (-28, 0, 0)}, "shin_L": {"rot": (22, 0, 0)}, "thigh_R": {"rot": (22, 0, 0)}, "shin_R": {"rot": (-8, 0, 0)}, "tail_01": {"rot": (-6, 0, 6)}})),
+            (4, _merge(_wings_sym(upper_flap=-12, upper_sweep=16, fore_flap=8, fore_sweep=14, hand_flap=-4, hand_sweep=26), {"hips": {"loc": (0, 0, 0.022), "rot": (15, 0, 0)}, "spine": {"rot": (10, 0, 0)}, "neck": {"rot": (-16, 0, 0)}, "thigh_L": {"rot": (0, 0, 0)}, "shin_L": {"rot": (2, 0, 0)}, "thigh_R": {"rot": (-24, 0, 0)}, "shin_R": {"rot": (30, 0, 0)}, "tail_01": {"rot": (4, 0, 0)}})),
+            (8, _merge(_wings_sym(upper_flap=-24, upper_sweep=18, fore_flap=-14, fore_sweep=14, hand_flap=-10, hand_sweep=28), {"hips": {"loc": (0, 0, 0.015), "rot": (18, 0, 4)}, "spine": {"rot": (12, 0, -3)}, "neck": {"rot": (-18, 0, 0)}, "head": {"rot": (-5, 0, 0)}, "thigh_L": {"rot": (22, 0, 0)}, "shin_L": {"rot": (-8, 0, 0)}, "thigh_R": {"rot": (-28, 0, 0)}, "shin_R": {"rot": (22, 0, 0)}, "tail_01": {"rot": (-6, 0, -6)}})),
+            (11, _merge(_wings_sym(upper_flap=6, upper_sweep=12, fore_flap=-8, fore_sweep=12, hand_flap=-12, hand_sweep=34), {"hips": {"loc": (0, 0, 0.022), "rot": (15, 0, 0)}, "spine": {"rot": (10, 0, 0)}, "neck": {"rot": (-16, 0, 0)}, "thigh_L": {"rot": (-24, 0, 0)}, "shin_L": {"rot": (30, 0, 0)}, "thigh_R": {"rot": (0, 0, 0)}, "shin_R": {"rot": (2, 0, 0)}, "tail_01": {"rot": (4, 0, 0)}})),
+            (14, _merge(_wings_sym(upper_flap=14, upper_sweep=14, fore_flap=4, fore_sweep=10, hand_flap=-6, hand_sweep=30), {"hips": {"loc": (0, 0, 0.015), "rot": (18, 0, -4)}, "spine": {"rot": (12, 0, 3)}, "neck": {"rot": (-18, 0, 0)}, "head": {"rot": (-5, 0, 0)}, "thigh_L": {"rot": (-28, 0, 0)}, "shin_L": {"rot": (22, 0, 0)}, "thigh_R": {"rot": (22, 0, 0)}, "shin_R": {"rot": (-8, 0, 0)}, "tail_01": {"rot": (-6, 0, 6)}})),
         ],
         is_loop=True,
         mesh_obj=mesh_obj,
@@ -668,10 +669,10 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         "tickle_squirm",
         24,
         [
-            (1, _merge(_folded_wings(0.84, droop=12), {"hips": {"rot": (0, 10, 8)}, "spine": {"rot": (0, -6, 4)}, "head": {"rot": (4, -10, 10)}, "jaw": {"rot": (16, 0, 0)}})),
-            (8, _merge(_folded_wings(0.78, droop=20), {"hips": {"rot": (0, -10, -8)}, "spine": {"rot": (0, 6, -4)}, "head": {"rot": (6, 10, -10)}, "jaw": {"rot": (22, 0, 0)}})),
-            (16, _merge(_folded_wings(0.84, droop=12), {"hips": {"rot": (0, 10, 8)}, "spine": {"rot": (0, -6, 4)}, "head": {"rot": (4, -10, 10)}, "jaw": {"rot": (14, 0, 0)}})),
-            (24, _merge(_folded_wings(0.84, droop=12), {"hips": {"rot": (0, 10, 8)}, "spine": {"rot": (0, -6, 4)}, "head": {"rot": (4, -10, 10)}, "jaw": {"rot": (16, 0, 0)}})),
+            (1, _merge(_folded_wings(0.84, droop=12), {"hips": {"rot": (0, 10, 8)}, "spine": {"rot": (0, -6, 4)}, "head": {"rot": (4, -10, 10)}, "jaw": {"rot": (16, 0, 0)}, "eyelid_L": {"rot": (66, 0, 0)}, "eyelid_R": {"rot": (66, 0, 0)}})),
+            (8, _merge(_folded_wings(0.78, droop=20), {"hips": {"rot": (0, -10, -8)}, "spine": {"rot": (0, 6, -4)}, "head": {"rot": (6, 10, -10)}, "jaw": {"rot": (22, 0, 0)}, "eyelid_L": {"rot": (68, 0, 0)}, "eyelid_R": {"rot": (68, 0, 0)}})),
+            (16, _merge(_folded_wings(0.84, droop=12), {"hips": {"rot": (0, 10, 8)}, "spine": {"rot": (0, -6, 4)}, "head": {"rot": (4, -10, 10)}, "jaw": {"rot": (14, 0, 0)}, "eyelid_L": {"rot": (66, 0, 0)}, "eyelid_R": {"rot": (66, 0, 0)}})),
+            (24, _merge(_folded_wings(0.84, droop=12), {"hips": {"rot": (0, 10, 8)}, "spine": {"rot": (0, -6, 4)}, "head": {"rot": (4, -10, 10)}, "jaw": {"rot": (16, 0, 0)}, "eyelid_L": {"rot": (66, 0, 0)}, "eyelid_R": {"rot": (66, 0, 0)}})),
         ],
         is_loop=True,
         mesh_obj=mesh_obj,
@@ -721,9 +722,9 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         "stalk_crouch",
         24,
         [
-            (1, _merge(_folded_wings(0.84, droop=12), {"hips": {"loc": (0, 0, -0.020), "rot": (20, 0, 4)}, "spine": {"rot": (15, 0, -3)}, "neck": {"rot": (-24, 0, 0)}, "head": {"rot": (-12, 0, -2)}, "thigh_L": {"rot": (-16, 0, 0)}, "thigh_R": {"rot": (-16, 0, 0)}, "shin_L": {"rot": (18, 0, 0)}, "shin_R": {"rot": (18, 0, 0)}, "tail_01": {"rot": (6, 0, -8)}, "tail_02": {"rot": (8, 0, -14)}})),
-            (12, _merge(_folded_wings(0.82, droop=14), {"hips": {"loc": (0, 0, -0.022), "rot": (22, 0, -4)}, "spine": {"rot": (15, 0, 3)}, "neck": {"rot": (-26, 0, 0)}, "head": {"rot": (-12, 0, 2)}, "thigh_L": {"rot": (-18, 0, 0)}, "thigh_R": {"rot": (-18, 0, 0)}, "shin_L": {"rot": (20, 0, 0)}, "shin_R": {"rot": (20, 0, 0)}, "tail_01": {"rot": (6, 0, 8)}, "tail_02": {"rot": (8, 0, 14)}})),
-            (24, _merge(_folded_wings(0.84, droop=12), {"hips": {"loc": (0, 0, -0.020), "rot": (20, 0, 4)}, "spine": {"rot": (15, 0, -3)}, "neck": {"rot": (-24, 0, 0)}, "head": {"rot": (-12, 0, -2)}, "thigh_L": {"rot": (-16, 0, 0)}, "thigh_R": {"rot": (-16, 0, 0)}, "shin_L": {"rot": (18, 0, 0)}, "shin_R": {"rot": (18, 0, 0)}, "tail_01": {"rot": (6, 0, -8)}, "tail_02": {"rot": (8, 0, -14)}})),
+            (1, _merge(_folded_wings(0.84, droop=12), {"hips": {"loc": (0, 0, 0.012), "rot": (20, 0, 4)}, "spine": {"rot": (15, 0, -3)}, "neck": {"rot": (-24, 0, 0)}, "head": {"rot": (-12, 0, -2)}, "thigh_L": {"rot": (-28, 0, 0)}, "thigh_R": {"rot": (-28, 0, 0)}, "shin_L": {"rot": (30, 0, 0)}, "shin_R": {"rot": (30, 0, 0)}, "tail_01": {"rot": (6, 0, -8)}, "tail_02": {"rot": (8, 0, -14)}})),
+            (12, _merge(_folded_wings(0.82, droop=14), {"hips": {"loc": (0, 0, 0.010), "rot": (22, 0, -4)}, "spine": {"rot": (15, 0, 3)}, "neck": {"rot": (-26, 0, 0)}, "head": {"rot": (-12, 0, 2)}, "thigh_L": {"rot": (-30, 0, 0)}, "thigh_R": {"rot": (-30, 0, 0)}, "shin_L": {"rot": (32, 0, 0)}, "shin_R": {"rot": (32, 0, 0)}, "tail_01": {"rot": (6, 0, 8)}, "tail_02": {"rot": (8, 0, 14)}})),
+            (24, _merge(_folded_wings(0.84, droop=12), {"hips": {"loc": (0, 0, 0.012), "rot": (20, 0, 4)}, "spine": {"rot": (15, 0, -3)}, "neck": {"rot": (-24, 0, 0)}, "head": {"rot": (-12, 0, -2)}, "thigh_L": {"rot": (-28, 0, 0)}, "thigh_R": {"rot": (-28, 0, 0)}, "shin_L": {"rot": (30, 0, 0)}, "shin_R": {"rot": (30, 0, 0)}, "tail_01": {"rot": (6, 0, -8)}, "tail_02": {"rot": (8, 0, -14)}})),
         ],
         is_loop=True,
         mesh_obj=mesh_obj,
@@ -910,10 +911,10 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         "happy_dance",
         36,
         [
-            (1, _merge(_folded_wings(0.86, droop=8), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 8)}, "head": {"rot": (-4, 8, 8)}})),
-            (9, _merge(_wings_sym(upper_flap=18, upper_sweep=14, fore_flap=4, hand_sweep=38), {"hips": {"loc": (0, 0, 0.018), "rot": (0, 0, -8)}, "head": {"rot": (-8, -8, -8)}, "jaw": {"rot": (16, 0, 0)}})),
-            (18, _merge(_folded_wings(0.84, droop=12), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 8)}, "head": {"rot": (-4, 8, 8)}, "jaw": {"rot": (0, 0, 0)}})),
-            (27, _merge(_wings_sym(upper_flap=22, upper_sweep=12, fore_flap=6, hand_sweep=34), {"hips": {"loc": (0, 0, 0.020), "rot": (0, 0, -8)}, "head": {"rot": (-8, -8, -8)}, "jaw": {"rot": (18, 0, 0)}})),
+            (1, _merge(_folded_wings(0.86, droop=8), {"hips": {"loc": (0, 0, 0.008), "rot": (0, 0, 8)}, "head": {"rot": (-4, 8, 8)}})),
+            (9, _merge(_wings_sym(upper_flap=18, upper_sweep=14, fore_flap=4, hand_sweep=38), {"hips": {"loc": (0, 0, 0.022), "rot": (0, 0, -8)}, "head": {"rot": (-8, -8, -8)}, "jaw": {"rot": (16, 0, 0)}})),
+            (18, _merge(_folded_wings(0.84, droop=12), {"hips": {"loc": (0, 0, 0.008), "rot": (0, 0, 8)}, "head": {"rot": (-4, 8, 8)}, "jaw": {"rot": (0, 0, 0)}})),
+            (27, _merge(_wings_sym(upper_flap=22, upper_sweep=12, fore_flap=6, hand_sweep=34), {"hips": {"loc": (0, 0, 0.024), "rot": (0, 0, -8)}, "head": {"rot": (-8, -8, -8)}, "jaw": {"rot": (18, 0, 0)}})),
             (36, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
         ],
         is_loop=False,

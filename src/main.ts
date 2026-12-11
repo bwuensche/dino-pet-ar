@@ -88,6 +88,7 @@ import { captureAndScanVideoFrame, PhotoPlayroomSession } from './xr/photoPlayro
 import { RoomWorld } from './xr/roomWorld.ts';
 import { XrInputAdapter, type HandSide } from './xr/inputAdapter.ts';
 import { SceneLightingRig } from './render/lightingRig.ts';
+import { initSharedGltfLoaders } from './render/gltfLoaders.ts';
 import { DinoActor } from './render/dinoActor.ts';
 import { EggNestActor } from './render/eggNestActor.ts';
 import { ParticlePool } from './render/particles.ts';
@@ -158,6 +159,7 @@ async function bootstrap(): Promise<void> {
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local-floor');
   container.appendChild(renderer.domElement);
+  initSharedGltfLoaders(renderer);
 
   // ---- Scene, Photorealistic IBL Environment & Warm Living-Room Lighting ----
   const scene = new THREE.Scene();

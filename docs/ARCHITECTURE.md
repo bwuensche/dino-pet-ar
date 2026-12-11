@@ -105,6 +105,7 @@ ar-dino-pet/
 │   │   ├── traceRecorder.ts         # Live `.ardtrace.gz` session trace capture + dev upload
 │   │   └── inputAdapter.ts          # Quest 3 Hand Tracking (pinch/palm-up/perch/clap/updraft/shield-spar) + Touch Plus haptics
 │   ├── render/                      # Three.js presentation layer
+│   │   ├── gltfLoaders.ts           # Shared Three.js KTX2Loader (self-hosted public/assets/basis/) + GLTFLoader factory
 │   │   ├── lightingRig.ts           # Zero-GC texel-snapped PCFShadowMap rig (1024² high / 512² Quest 3 stereo) + smooth light blending
 │   │   ├── dinoActor.ts             # Atomic glTF loader, clipNonce playback, morphs, upright sockets, lookAt, groom/wall overlays
 │   │   ├── eggNestActor.ts          # Speckled egg crack progression → evolving Cozy Floor Nest (Amber Heart Stones + 5 Stamp Medallions + Keepsakes)
@@ -196,7 +197,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 `BrainSnapshot` emits a monotonic `clipNonce` whenever a one-shot animation triggers so `DinoActor.playClip()` never restarts one-shot clips every frame yet cleanly replays repeated actions.
 
 ### `DinoActor` Presentation Layer (`src/render/dinoActor.ts`)
-- **Atomic Species Loading (`reloadSpecies()`):** Awaits `GLTFLoader.loadAsync()` *before* disposing the previous model so transient Wi-Fi glitches never leave `modelRoot = null`; shares `wearables.glb` prototypes across Playdate companions via `shareWearablesFrom()`.
+- **Atomic Species Loading (`reloadSpecies()`):** Uses the shared `KTX2Loader`-wired `GLTFLoader` (`src/render/gltfLoaders.ts`, hardware-transcoding BasisU KTX2 textures into ASTC/ETC2/BC7 GPU VRAM), awaits `loadAsync()` *before* disposing the previous model so transient Wi-Fi glitches never leave `modelRoot = null`, and shares `wearables.glb` prototypes across Playdate companions via `shareWearablesFrom()`.
 - **Drift-Free Procedural Overlays & Morphs:** Snapshots rest quaternions for `neck`, `head`, `wing_upper_L/R`, and `wing_forearm_L/R` on load, restores them *before* `AnimationMixer.update(dt)`, drives glTF morph targets, and layers clamped additive `lookAt`, crest/wing/frill grooming preen (`groomBlend`), and splayed wing-claw wall clinging (`wallClingBlend`).
 - **Upright Counter-Rotated Sockets:** Creates inverse-rest-quaternion child anchors under `socket_hat` and `socket_neck` (auto-scaled per species) so wearables sit upright regardless of Blender bone roll.
 - **Bone-Bound Touch & Carrying Points:** Supports `head`, `chin`, `belly`, `crest`, `wing`, `frill`, and `horns` touch zones, `getMouthWorldPosition()` (`socket_mouth`), and `getTalonWorldPosition()` (`foot_L`/`foot_R` midpoint).

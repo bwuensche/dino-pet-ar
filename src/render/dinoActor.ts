@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createConfiguredGltfLoader } from './gltfLoaders.ts';
 import {
   computeUnderFurnitureCrouch,
   type BrainSnapshot,
@@ -177,7 +177,7 @@ export class DinoActor {
   private wearablePrototypes = new Map<WearableId, THREE.Object3D>();
   private equippedHatId: WearableId | null = null;
   private currentSpeciesId: SpeciesId = 'rex_baby';
-  private readonly loader = new GLTFLoader();
+  private readonly loader = createConfiguredGltfLoader();
 
   // Scratch math objects reused every frame (zero GC)
   private readonly scratchTarget = new THREE.Vector3();

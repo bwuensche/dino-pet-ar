@@ -21,6 +21,9 @@ const PRECACHE_REL_PATHS = [
   './assets/portraits/rex_baby.png',
   './assets/portraits/ptero_mini.png',
   './assets/portraits/trike_baby.png',
+  './assets/portraits/brachio_baby.png',
+  './assets/basis/basis_transcoder.js',
+  './assets/basis/basis_transcoder.wasm',
 ];
 
 function resolveScopedUrl(relPath) {

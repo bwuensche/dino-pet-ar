@@ -855,6 +855,63 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
 # ==============================================================================
 # STUDIO RENDERING & PURE-NUMPY CONTACT SHEET STITCHER
 # ==============================================================================
+def _decode_embedded_ktx2_images() -> None:
+    """Work around Blender 5.3.1 glTF importer skipping KtxDecoder on embedded .glb KTX2 bufferViews."""
+    ktx2_magic = b"\xabKTX 20\xbb\r\n\x1a\n"
+    ktx_images = [
+        img
+        for img in list(bpy.data.images)
+        if img.packed_file is not None and bytes(img.packed_file.data[:12]) == ktx2_magic
+    ]
+    if not ktx_images:
+        return
+    try:
+        from io_scene_gltf2.io.imp.gltf2_io_ktx import KtxDecoder
+    except Exception:
+        return
+
+    class _KtxCtx:
+        pass
+
+    ctx = _KtxCtx()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        for idx, old_img in enumerate(ktx_images):
+            tmp_ktx = os.path.join(tmpdir, f"img_{idx}.ktx2")
+            with open(tmp_ktx, "wb") as f:
+                f.write(old_img.packed_file.data)
+            width, height, pixels = KtxDecoder.decode_file(ctx, tmp_ktx)
+            cs_name = old_img.colorspace_settings.name
+            is_data = cs_name != "sRGB"
+            new_img = bpy.data.images.new(
+                f"{old_img.name}_decoded",
+                width=width,
+                height=height,
+                alpha=True,
+                float_buffer=is_data,
+            )
+            new_img.colorspace_settings.name = cs_name
+            new_img.pixels.foreach_set(pixels)
+            new_img.pack()
+            new_img.update()
+            for mat in bpy.data.materials:
+                if not mat.node_tree:
+                    continue
+                for node in mat.node_tree.nodes:
+                    if node.type == "TEX_IMAGE" and node.image == old_img:
+                        node.image = new_img
+            bpy.data.images.remove(old_img)
+
+
+def _import_glb(filepath: str) -> None:
+    """Import a .glb with KTX2 decoding enabled on Blender 5.3+."""
+    props = bpy.ops.import_scene.gltf.get_rna_type().properties
+    if "import_ktx_texture" in props:
+        bpy.ops.import_scene.gltf(filepath=filepath, import_ktx_texture=True)
+    else:
+        bpy.ops.import_scene.gltf(filepath=filepath)
+    _decode_embedded_ktx2_images()
+
+
 def _has_metal_gpu() -> bool:
     """Return True if a Metal GPU device is available (avoids SIGSEGV in sandboxed macOS EEVEE)."""
     if sys.platform != "darwin":
@@ -1064,7 +1121,7 @@ def mount_socket_props_for_check(arm_obj, wearables_path: str | None, toys_path:
         if not glb_file or not os.path.exists(glb_file):
             return None
         before = set(bpy.data.objects)
-        bpy.ops.import_scene.gltf(filepath=glb_file)
+        _import_glb(glb_file)
         imported = [o for o in bpy.data.objects if o not in before]
         target = None
         for o in imported:
@@ -1362,7 +1419,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=glb_path)
+    _import_glb(glb_path)
 
     # Filter out glTF importer helper objects (e.g. unlinked 'glTF_not_exported' bone-shape Icosphere)
     def _is_exported_scene_mesh(obj) -> bool:

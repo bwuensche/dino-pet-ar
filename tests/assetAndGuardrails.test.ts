@@ -31,7 +31,9 @@ interface GltfJson {
   skins?: Array<{ joints?: number[] }>;
   meshes?: GltfMesh[];
   materials?: GltfMaterial[];
+  images?: Array<{ mimeType?: string }>;
   extensionsUsed?: string[];
+  extensionsRequired?: string[];
   accessors?: GltfAccessor[];
   animations?: Array<{ name?: string }>;
 }
@@ -264,6 +266,21 @@ describe('3D .glb Asset Pipeline Contracts', () => {
         glb.json.extensionsUsed ?? [],
         `${spec.file} must not use KHR_materials_transmission`,
       ).not.toContain('KHR_materials_transmission');
+      expect(
+        glb.json.extensionsUsed ?? [],
+        `${spec.file} must use GPU-compressed KTX2 (KHR_texture_basisu)`,
+      ).toContain('KHR_texture_basisu');
+      expect(
+        glb.json.extensionsRequired ?? [],
+        `${spec.file} must require KHR_texture_basisu (KTX2-only, zero PNG fallback bloat)`,
+      ).toContain('KHR_texture_basisu');
+      const images = glb.json.images ?? [];
+      expect(images.length, `${spec.file} should embed KTX2 textures`).toBeGreaterThan(0);
+      for (const img of images) {
+        expect(img.mimeType, `${spec.file} contains non-KTX2 fallback image (${img.mimeType})`).toBe(
+          'image/ktx2',
+        );
+      }
 
       const mats = glb.json.materials ?? [];
       for (const skinName of spec.skinMats) {
@@ -279,6 +296,10 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       expect(lidMat?.normalTexture, `${spec.file} ${spec.eyelidMat} missing normalTexture`).toBeDefined();
       expect(lidMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
     }
+
+    // Self-hosted Three.js Basis Universal KTX2 transcoder (works in Vite dev, Quest 3 LAN, GitHub Pages & offline PWA)
+    expect(existsSync(join(PUBLIC_DIR, 'assets/basis/basis_transcoder.js'))).toBe(true);
+    expect(existsSync(join(PUBLIC_DIR, 'assets/basis/basis_transcoder.wasm'))).toBe(true);
   });
 
   it('Three.js physical fragment shader keeps lights_fragment_begin anchor and BIOLOGICAL_SKIN_PROFILES covers all 4 species', async () => {
