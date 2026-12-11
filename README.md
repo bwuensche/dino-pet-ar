@@ -133,4 +133,7 @@ Every feature, gesture, species, or architectural change updates the matching do
 - **Pure-TS core (`src/core/`)** with zero rendering/DOM imports — ready for an eventual native **Godot 4 OpenXR** port.
 
 ## License
-Released under the [MIT License](./LICENSE).
+Released under a **Split License** — see [`LICENSE`](./LICENSE) for full terms:
+- **Source Code:** [PolyForm Noncommercial License 1.0.0](./LICENSE) — free to fork, study, modify, and build for **noncommercial** purposes.
+- **Game Assets, 3D Models, Art & Brand (`public/assets/`, `assets/`):** **All Rights Reserved** — commercial use and publishing/redistribution on app stores (including Google Play Store, Meta Horizon Store, and Apple App Store) are prohibited without written permission.
+- **Contributing:** Pull requests are welcome under the contributor license terms in [`CONTRIBUTING.md`](./CONTRIBUTING.md).

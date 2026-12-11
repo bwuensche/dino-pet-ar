@@ -1,21 +1,182 @@
-MIT License
+# AR Dino Pet — Split License
 
-Copyright (c) 2026 Boris
+Required Notice: Copyright (c) 2026 Boris (https://github.com/bwuensche/dino-pet-ar)
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository is distributed under a **Split License**:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. **Source Code** — Licensed under the **PolyForm Noncommercial License 1.0.0** (full text below).
+2. **Game Assets, 3D Models, Artwork & Brand** — **All Rights Reserved** (terms below).
+3. **Third-Party Components** — Subject to their respective open-source licenses (listed below).
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Official commercial and store releases (including on the Google Play Store, Meta Horizon Store, and Apple App Store) are exclusively reserved by the copyright holder.
+
+---
+
+## Part 1 — Source Code (PolyForm Noncommercial License 1.0.0)
+
+Applies to all source code, scripts, configuration files, tests, and documentation in this repository — specifically `src/`, `tests/`, `blender/`, `index.html`, `vite.config.ts`, `tsconfig.json`, `public/sw.js`, `public/manifest.webmanifest`, and `docs/` — **excluding** the Game Assets and Third-Party Components listed in Parts 2 and 3.
+
+You may view, fork, modify, build, and share this source code for **noncommercial purposes** (such as personal study, hobby projects, experimentation, and educational use) under the full terms of the **PolyForm Noncommercial License 1.0.0** reproduced verbatim at the end of this file.
+
+---
+
+## Part 2 — Game Assets, 3D Models, Artwork & Brand (All Rights Reserved)
+
+Copyright (c) 2026 Boris. **All Rights Reserved.**
+
+This reservation applies to all non-code creative and brand assets in this repository, including:
+- All 3D models, rigs, animations, and baked textures in `public/assets/models/` (including any `.glb` files generated from `blender/` scripts)
+- All portraits, icons, concept art, and visual designs in `public/assets/portraits/`, `public/assets/icons/`, and `assets/`
+- The project name ("AR Dino Pet", "Dino Pet"), logo, app icons, character designs, and branding
+
+**Permitted personal development use:**
+You may keep and use these assets unmodified solely inside a local checkout or public GitHub fork of this repository as needed to run, test, study, and develop the software for **personal, noncommercial** purposes, or to submit Pull Requests to the official repository.
+
+**Strictly prohibited without prior written permission from the copyright holder:**
+- Any **commercial use** or monetization (including paid apps, in-app purchases, subscriptions, advertising, sponsorships, merchandise, or commercial SaaS/web hosting)
+- **Publishing, uploading, or redistributing** any build, fork, or derivative work containing these assets or branding to **any app store or distribution platform** — whether paid or free — including but not limited to the **Google Play Store**, **Meta Horizon Store / Quest Store**, **Apple App Store**, **SideQuest**, **itch.io**, or **Steam**
+- Extracting, reselling, or redistributing the 3D models, textures, portraits, icons, or concept art in other projects or asset packs
+
+To request a commercial license or written permission, please contact the copyright holder via the official GitHub repository.
+
+---
+
+## Part 3 — Third-Party Components
+
+This repository bundles or depends on third-party open-source components that remain under their own licenses:
+- **Three.js** (`three`, dependency in `package.json`) — MIT License
+- **Basis Universal Transcoder** (`public/assets/basis/basis_transcoder.js`, `public/assets/basis/basis_transcoder.wasm`) — Apache License 2.0
+
+---
+
+# PolyForm Noncommercial License 1.0.0
+
+<https://polyformproject.org/licenses/noncommercial/1.0.0>
+
+## Acceptance
+
+In order to get any license under these terms, you must agree
+to them as both strict obligations and conditions to all
+your licenses.
+
+## Copyright License
+
+The licensor grants you a copyright license for the
+software to do everything you might do with the software
+that would otherwise infringe the licensor's copyright
+in it for any permitted purpose.  However, you may
+only distribute the software according to [Distribution
+License](#distribution-license) and make changes or new works
+based on the software according to [Changes and New Works
+License](#changes-and-new-works-license).
+
+## Distribution License
+
+The licensor grants you an additional copyright license
+to distribute copies of the software.  Your license
+to distribute covers distributing the software with
+changes and new works permitted by [Changes and New Works
+License](#changes-and-new-works-license).
+
+## Notices
+
+You must ensure that anyone who gets a copy of any part of
+the software from you also gets a copy of these terms or the
+URL for them above, as well as copies of any plain-text lines
+beginning with `Required Notice:` that the licensor provided
+with the software.  For example:
+
+> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+
+## Changes and New Works License
+
+The licensor grants you an additional copyright license to
+make changes and new works based on the software for any
+permitted purpose.
+
+## Patent License
+
+The licensor grants you a patent license for the software that
+covers patent claims the licensor can license, or becomes able
+to license, that you would infringe by using the software.
+
+## Noncommercial Purposes
+
+Any noncommercial purpose is a permitted purpose.
+
+## Personal Uses
+
+Personal use for research, experiment, and testing for
+the benefit of public knowledge, personal study, private
+entertainment, hobby projects, amateur pursuits, or religious
+observance, without any anticipated commercial application,
+is use for a permitted purpose.
+
+## Noncommercial Organizations
+
+Use by any charitable organization, educational institution,
+public research organization, public safety or health
+organization, environmental protection organization,
+or government institution is use for a permitted purpose
+regardless of the source of funding or obligations resulting
+from the funding.
+
+## Fair Use
+
+You may have "fair use" rights for the software under the
+law. These terms do not limit them.
+
+## No Other Rights
+
+These terms do not allow you to sublicense or transfer any of
+your licenses to anyone else, or prevent the licensor from
+granting licenses to anyone else.  These terms do not imply
+any other licenses.
+
+## Patent Defense
+
+If you make any written claim that the software infringes or
+contributes to infringement of any patent, your patent license
+for the software granted under these terms ends immediately. If
+your company makes such a claim, your patent license ends
+immediately for work on behalf of your company.
+
+## Violations
+
+The first time you are notified in writing that you have
+violated any of these terms, or done anything with the software
+not covered by your licenses, your licenses can nonetheless
+continue if you come into full compliance with these terms,
+and take practical steps to correct past violations, within
+32 days of receiving notice.  Otherwise, all your licenses
+end immediately.
+
+## No Liability
+
+***As far as the law allows, the software comes as is, without
+any warranty or condition, and the licensor will not be liable
+to you for any damages arising out of these terms or the use
+or nature of the software, under any kind of legal claim.***
+
+## Definitions
+
+The **licensor** is the individual or entity offering these
+terms, and the **software** is the software the licensor makes
+available under these terms.
+
+**You** refers to the individual or entity agreeing to these
+terms.
+
+**Your company** is any legal entity, sole proprietorship,
+or other kind of organization that you work for, plus all
+organizations that have control over, are under the control of,
+or are under common control with that organization.  **Control**
+means ownership of substantially all the assets of an entity,
+or the power to direct its management and policies by vote,
+contract, or otherwise.  Control can be direct or indirect.
+
+**Your licenses** are all the licenses granted to you for the
+software under these terms.
+
+**Use** means anything you do with the software requiring one
+of your licenses.

@@ -14,3 +14,6 @@
 - [ ] **Species & Assets:** Updated [`docs/SPECIES.md`](../docs/SPECIES.md) and [`docs/ASSET_PIPELINE.md`](../docs/ASSET_PIPELINE.md) for any species, model, rig, prop, or clip changes
 - [ ] **Architecture & Overview:** Updated [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md), [`README.md`](../README.md), and [`AGENTS.md`](../AGENTS.md) for any structural, spatial, or dependency changes
 - [ ] **Roadmap & Learnings:** Updated [`docs/ROADMAP.md`](../docs/ROADMAP.md) and appended any non-obvious pitfalls/rules to [`docs/LEARNINGS.md`](../docs/LEARNINGS.md)
+
+## Contributor License
+- [ ] I agree to the Contributor License terms in [`CONTRIBUTING.md`](../CONTRIBUTING.md) and understand this repository uses the Split License in [`LICENSE`](../LICENSE).
