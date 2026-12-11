@@ -74,7 +74,7 @@ export const ALL_BOND_PILLARS: readonly BondPillar[] = [
 export const BOND_PILLAR_META: Record<BondPillar, BondPillarMeta> = {
   CARE_TOUCH: { id: 'CARE_TOUCH', emoji: '🤚', label: 'Care & Cuddle' },
   FEED: { id: 'FEED', emoji: '🫐', label: 'Yummy Snack' },
-  PLAY: { id: 'PLAY', emoji: '⚾', label: 'Playtime' },
+  PLAY: { id: 'PLAY', emoji: '🎾', label: 'Playtime' },
   EXPRESS: { id: 'EXPRESS', emoji: '⭐', label: 'Tricks & Style' },
   COZY_SOCIAL: { id: 'COZY_SOCIAL', emoji: '🌙', label: 'Cozy & Friends' },
 };

@@ -6,11 +6,20 @@ import {
   getNextMysteryWearable,
   getPlayToysForSpecies,
   getTreatToolsForSpecies,
+  KID_TOOL_META,
   resolvePrimaryPlayMode,
   SPECIES_UI_THEME,
+  type KidToolId,
 } from '../src/core/kidMenu.ts';
 import { createInitialProfileForSpecies, TRICK_CATALOG, WEARABLE_CATALOG } from '../src/core/petState.ts';
 import { ALL_SPECIES_IDS } from '../src/core/species.ts';
+import {
+  getActionIconHtml,
+  getToolIconHtml,
+  getTrickIconHtml,
+  getWearableIconHtml,
+  type HudActionIconId,
+} from '../src/ui/itemIcons.ts';
 
 describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
   it('places every species signature treat and play toy first in its fixed tray', () => {
@@ -109,5 +118,56 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
     // Remembered mode wins on Desktop
     expect(resolvePrimaryPlayMode('auto', desktopCaps, false)).toBe('desktop');
     expect(resolvePrimaryPlayMode('photo_room', desktopCaps, true)).toBe('photo_room');
+  });
+
+  it('provides accurate item-matched icons without misleading emojis or SVG gradient-ID collisions', () => {
+    // Brachio Flower Ring must render a ring SVG (not a lone cherry blossom flower!)
+    const ringIcon = getToolIconHtml('flower_ring');
+    expect(ringIcon).toContain('<svg');
+    expect(ringIcon).toContain('fill="none"');
+    expect(KID_TOOL_META.flower_ring.emoji).not.toBe('🌸');
+    expect(KID_TOOL_META.ball.emoji).not.toBe('⚾');
+
+    // Every tool, wearable, trick, and custom HUD action returns a non-empty icon without <defs>/url(#...) ID leaks
+    const allRendered: string[] = [];
+    for (const toolId of Object.keys(KID_TOOL_META) as KidToolId[]) {
+      allRendered.push(getToolIconHtml(toolId));
+    }
+    for (const w of WEARABLE_CATALOG) {
+      allRendered.push(getWearableIconHtml(w.id));
+    }
+    for (const t of TRICK_CATALOG) {
+      allRendered.push(getTrickIconHtml(t.id));
+    }
+    const actions: HudActionIconId[] = [
+      'xylophone',
+      'hoops',
+      'stomp_dance',
+      'groom',
+      'table_hide',
+      'happy_hop',
+    ];
+    for (const a of actions) {
+      allRendered.push(getActionIconHtml(a));
+    }
+    for (const html of allRendered) {
+      expect(html.trim().length).toBeGreaterThan(0);
+      expect(html).not.toContain('<defs');
+      expect(html).not.toContain('url(#');
+    }
+
+    // Ensure mismatched human/animal/piano placeholders are replaced with item-accurate SVGs
+    expect(getWearableIconHtml('santa_hat')).toContain('<svg');
+    expect(getWearableIconHtml('explorer_hat')).toContain('<svg');
+    expect(getWearableIconHtml('bow_tie')).toContain('<svg');
+    expect(getWearableIconHtml('star_shades')).toContain('<svg');
+    expect(getWearableIconHtml('superhero_cape')).toContain('<svg');
+    expect(getWearableIconHtml('wizard_hat')).toContain('<svg');
+    expect(getTrickIconHtml('trick_rawr')).toContain('<svg');
+    expect(getTrickIconHtml('happy_dance')).toContain('<svg');
+    expect(getTrickIconHtml('shy_peek')).not.toBe('🙈');
+    expect(getActionIconHtml('xylophone')).toContain('<svg');
+    expect(getActionIconHtml('table_hide')).toContain('<svg');
+    expect(getActionIconHtml('happy_hop')).toContain('<svg');
   });
 });

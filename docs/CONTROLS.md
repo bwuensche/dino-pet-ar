@@ -22,7 +22,7 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 | **1** | **Prehistoric Berry** *(or **🧺 Picnic** in Playdate)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | Hold/carry Berry — or scatter everyone's favorite snack (Berry + Fish + Fern + Leaf-Branch) in Playdate Mode! |
 | **2** | **Crunchy Dino-Biscuit** | **Silvery Prehistoric Fish** | **Crunchy Leafy Fern** | **Treetop Leaf-Branch** | Hand-feed/toss species treat (biscuit / floaty mid-air fish / herbivore fern / high-reach leaf-branch!) |
 | **3** | **Spicy Volcano Pepper** | **Floating Sky Hoop** | **Spicy Volcano Pepper** | **🥁 Stomp Dance** | Hand-feed spicy pepper, place a glowing Sky Hoop, or start Brachio's ripple-ring **Stomp Dance**! |
-| **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | **🌸 Flower Ring-Toss** | Throw ball, toss talon-fetch Amber Gem, spawn Melon Bowling, or toss stackable Flower Rings onto Brachio's neck! |
+| **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | **⭕ Flower Ring-Toss** | Throw ball, toss talon-fetch Amber Gem, spawn Melon Bowling, or toss stackable Flower Rings onto Brachio's neck! |
 | **5** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
 | **6** | **Tricks Star** | **Tricks Star** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
 | **7** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | Cycles & equips unlocked Hats / Scarves / Face wearables (plus **Santa Hat** during Winter Season!) and off |
@@ -88,9 +88,9 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 | **Tap Egg** | Unhatched (`EGG_IDLE`) | Generous kid-finger sphere hit test; 4 taps hatch the dino |
 | **Rub / Drag Finger on Dino** | `🤚 Pet` tool | Continuously pets head/chin, tickles belly, or grooms Pterodactyl crest/wings |
 | **Tap Dino** | `🤚 Pet` tool | Celebratory `Happy Hop` (`+10 XP`) |
-| **Tap Returned Fetch Ball** | `🤚 Pet` tool | Picks up the ball & switches to `⚾ Ball` tool ready to throw again |
+| **Tap Returned Fetch Ball** | `🤚 Pet` tool | Picks up the ball & switches to `🎾 Ball` tool ready to throw again |
 | **Tap Anywhere on Floor / Furniture / Wall** | `🤚 Pet` tool | Calls dino over (auto-expands the open AR playpen even when the dino was off-screen!) or sends `ptero_mini` to roost/wall-cling |
-| **Pokémon-GO Upward Flick** | `⚾ Ball`, `🐟 Fish`, `💎 Amber`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy` | Computes cozy 3D launch velocity (`computeFlickLaunchVelocity`) from swipe speed, height, and lateral aim |
+| **Pokémon-GO Upward Flick** | `🎾 Ball`, `⭕ Rings`, `🐟 Fish`, `💎 Amber`, `🫐 Berry`, `🦴 Biscuit`, `🌶️ Spicy` | Computes cozy 3D launch velocity (`computeFlickLaunchVelocity`) from swipe speed, height, and lateral aim |
 | **Single Tap** | Throwable / Treat tools | Tosses Fish high, places Amber/Treat on floor, or lobs Ball to tapped spot |
 | **Touch & Drag Finger** | `✨ Firefly` tool | Glides the glowing Firefly smoothly across floors and scanned furniture |
 | **Swipe Upward** | While Pterodactyl is on **Screen Perch** | Launches the pterodactyl back into 3D room flight! |
@@ -100,7 +100,7 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 - **Streamlined Entry Launcher:** Tap your **Player Avatar Pill** in the top-left of the Launch Deck to switch players (up to 6 isolated 4-dino rosters) or add/edit a profile, tap **`🔊`** for instant sound toggle, or **press and hold `⚙️` for 2 seconds** (with a circular progress ring parental gate!) to open **Grown-Up Corner** (Kid Play Style: **Dino Trainer 7+** vs. **Little Explorer 3–6**, volume slider with soft limiter, precautionary cozy break timer, **📲 Save as App**, 2-tap **🥚 Reset Dino to Egg**, and on-device data deletion).
 - **1-Tap Play & Mode Switcher:** Pick any of the 4 glossy Dino Portrait cards, optionally toggle **`🐾 Playdate`** (shown automatically once 2+ dinos are hatched), and press the **single big Hero Play button** (which remembers your last play mode for 1-tap return!) — or switch modes cleanly via the compact **`📷 Room AR` · `🖼️ Photo Room` · `🏠 3D Room`** pills underneath.
 - **Optional Dino Nicknames:** Tap **`✏️`** (`44×44 px`) right beside your dino's name on the live 3D showcase to pick a 1-tap preset (`Chompy`, `Sky`, `Bumpy`, `Cloud`, etc.) or type a custom nickname.
-- **Cute Off-Screen Dino Indicator Bubbles:** Whenever a dino (or unhatched egg) moves out of view — including up to 4 dinos in Playdate Mode — a glossy portrait cloud-bubble with a rotating teardrop pointer tail and tiny activity charm (`💤`, `⚾`, `💎`, `🪽`, `❤️`, or `↩` when behind) appears smoothly along the edge.
+- **Cute Off-Screen Dino Indicator Bubbles:** Whenever a dino (or unhatched egg) moves out of view — including up to 4 dinos in Playdate Mode — a glossy portrait cloud-bubble with a rotating teardrop pointer tail and tiny activity charm (`💤`, `🎾`, `💎`, `🪽`, `❤️`, or `↩` when behind) appears smoothly along the edge.
   - **Tablet / Phone / Desktop:** **Tap any off-screen bubble** to call that dino right over into view with a happy chirp!
   - **Meta Quest 3:** A gentle stereo-safe 3D peripheral portrait bubble floats at the edge of gaze (`> 38°` off-axis) and fades smoothly away as you turn toward your dino.
 
@@ -111,13 +111,13 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 - **Top Bar (Custom Portrait Medallions + Compact Phone Fan-Out):** Glossy circular **Dino Portrait Medallions** (**T-Rex / Ptero / Trike / Brachio**) + **`🐾 All`** Playdate toggle (collapsing cleanly into 1 active portrait pill with tap-to-fan-out on phones `≤ 580 px` so the top bar never wraps!), tappable **💛 Lv 1–8** Bond badge (opens the warm parchment **Picture-Book Stamp Card** modal with custom dino portraits & discreet adult `📊` details!), short visual hint pill, **📍 Move Nest**, **🔊 Mute**, and **🏠 Menu**.
 - **Zero-Scroll Fixed 5-Slot Bottom Toy Dock** (collapsible via `🐾` paw button; permanent positions prevent child hold-over mis-taps and keep every species' signature toys immediately visible on every screen!):
   1. **`🤚 Pet`** — Pet, tickle, groom, or call over
-  2. **Treats (`🦴`/`🐟`/`🌿`)** — Defaults to the active species' favorite treat with an upward pop-up mini-tray for **Species Favorite · `🫐 Berry` · `🌶️ Spicy`**
-  3. **Play Toy (`⚾`/`💎`/`🍈`/`🌸`)** — Highlights the active species' signature toy right up front (with upward mini-tray alongside **`⚾ Ball`**)
-  4. **Magic (`🫧`/`✨`/`❄️`)** — 1-tap **Soap Bubbles** + upward mini-tray for **`✨ Firefly`** & **`❄️ Snowball`** *(Winter Dec–Feb)*
+  2. **Treats (Bone Biscuit / Fish / Fern / Star-Fruit Leaf Branch)** — Defaults to the active species' favorite treat with an upward pop-up mini-tray for **Species Favorite · `🫐 Berry` · `🌶️ Spicy`**
+  3. **Play Toy (Teal-Gold Fetch Ball / Golden Amber Gem / Striped Melon / Green-Vine Flower Toss Ring)** — Highlights the active species' signature toy right up front with item-matched storybook icons (with upward mini-tray alongside **Fetch Ball**)
+  4. **Magic (`🫧` Bubbles / Glowing Firefly / Round Snowball)** — 1-tap **Soap Bubbles** + upward mini-tray for **Firefly** & **Snowball** *(Winter Dec–Feb)*
   5. **`🎭 Fun`** — Opens the **3-Tab Picture-Book Drawer**
 - **3-Tab Picture-Book `🎭 Fun` Drawer (Zero Lock-Wall Clutter):**
-  - **Tab 1 (`🎪 Play`):** *🐾 Playdate Party* (`🧺 Picnic Snacks`, `📸 Gather Pose`, `🎉 Party Dance`), active species signature actions (*Sky & Flight* / *Triceratops Play* / *Brachiosaurus Play*), core moves (`🦘 Happy Hop`, `😴 Cozy Nap`, `🙈 Table Hide`, unlocked `🎹 Xylophone`), **unlocked Tricks**, and a single playful glowing **`🎁 Next Surprise`** mystery tile (wiggles & chimes when tapped instead of showing a dead wall of locked chips!).
-  - **Tab 2 (`👑 Dress-Up`):** Unlocked Wearables across all 3 slots (`Hat` + `Neck` + `Face`, incl. Lv 1 Winter `🎅 Santa Hat`) + 1 glowing **`🎁 Next Outfit`** teaser.
+  - **Tab 1 (`🎪 Play`):** *🐾 Playdate Party* (`🧺 Picnic Snacks`, `📸 Gather Pose`, `🎉 Party Dance`), active species signature actions (*Sky & Flight* / *Triceratops Play* / *Brachiosaurus Play* with custom icons for Sky Hoops, Grooming Brush, and Starlight Stomp Dance), core moves (**Happy Hop**, `😴 Cozy Nap`, **Under-Table Hide**, unlocked **Rainbow Xylophone**), **unlocked Tricks**, and a single playful glowing **`🎁 Next Surprise`** mystery tile (wiggles & chimes when tapped instead of showing a dead wall of locked chips!).
+  - **Tab 2 (`👑 Dress-Up`):** Unlocked Wearables across all 3 slots (`Hat` + `Neck` + `Face`, with item-accurate icons for Santa Hat, Explorer Hat, Crimson Bow Tie, Golden Star Shades, Hero Cape, Wizard Hat, Cozy Scarf, Golden Crown & Aviator Goggles) + 1 glowing **`🎁 Next Outfit`** teaser.
   - **Tab 3 (`🏠 Room`):** Separates room admin cleanly from kids' toys — **`📷 Save Photo`**, **`📸 Snap Playroom`**, **`🖼️ Edit Room Photo`**, **`🏠 3D Mock Room`**, **`🔍 Room Scan: On/Off`**, 2-tap **`🗑️ Clear Saved Room`**, and 2-tap **`🥚 New Egg`**.
 - **🧒 Little Explorer Mode (Ages 3–6, in Grown-Up Corner):** Enlarges the 5 fixed dock buttons to giant icon-only tiles (`68–82 px`), hides text labels, dock collapse, Move Nest, and the `🏠 Room` admin tab, and defaults tablets/phones to hands-free flat play!
 

@@ -38,7 +38,7 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
   - **Offer Flat Palm** *(Ptero)*: Hold either palm open and flat so Pterodactyl lands right on your hand! Offer your *other* palm to shuttle hand-to-hand, or flick upward for a boomerang loop.
   - **Sweep Palm Upward** *(Ptero)*: Conjures a swirling **Thermal Updraft** for gliding & a 360° barrel roll.
   - **Hold Vertical "Shield Palm"** *(Trike)*: Challenges Baby Triceratops to a gentle **Play-Spar Boop**!
-  - **Long-Neck Hug & High Leaf Feeding** *(Brachio)*: Hold a **🌿 Leaf-Branch** high in the air for Brachio to crane its long neck up and nibble, toss **🌸 Flower Rings** to stack up to 3 rings around its neck, or stroke along its tall neck and forehead dome!
+  - **Long-Neck Hug & High Leaf Feeding** *(Brachio)*: Hold a **🌿 Leaf-Branch** high in the air for Brachio to crane its long neck up and nibble, toss **⭕ Flower Rings** to stack up to 3 rings around its neck, or stroke along its tall neck and forehead dome!
 
 ### Android Tablet / Phone & iPhone / iPad (Kid-Friendly Touch HUD)
 - **Zero-Scroll Fixed 5-Slot Toy Dock:** Five giant, always-visible, fixed-position buttons that never shift under kids' fingers — **`🤚 Pet`**, **Treats** (species favorite up front + upward mini-tray for Berry & Spicy), **Play Toy** (species signature toy up front — Ball / Amber / Melon / Flower Ring!), **Magic** (Soap Bubbles + Firefly + Winter Snowball), and **`🎭 Fun`** (3-tab Picture-Book Drawer separating **`🎪 Play`**, **`👑 Dress-Up`**, and **`🏠 Room`**, with a single playful **`🎁 Next Surprise`** mystery tile instead of a wall of locked chips!).
@@ -105,9 +105,9 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 - **5 Exclusive Long-Neck Traits:**
   1. **Treetop Leaf-Branch (`🌿`):** Hold or toss a lush leaf branch high up — Brachio cranes its graceful long neck skyward to nibble straight from high hands!
   2. **Over-Table & Over-Couch Peek (`👀`):** Stays grounded on your floor and trots beside scanned tables or couches to crane its long neck **over the top edge** and wave hello!
-  3. **Long-Neck Flower Ring-Toss (`🌸`):** Toss glowing pastel flower rings toward Brachio to watch it catch & **stack up to 3 rings right around its long neck**, then celebrate with a sparkling ring-shake!
+  3. **Long-Neck Flower Ring-Toss (`⭕`):** Toss glowing pastel flower rings toward Brachio to watch it catch & **stack up to 3 rings right around its long neck**, then celebrate with a sparkling ring-shake!
   4. **Cozy Long-Neck Hug & Dome/Neck Grooming (`🤗`):** Invite a warm leaning neck-hug or rub along its smooth forehead dome and tall curving neck for deep, cozy bass purr-hums.
-  5. **Gentle-Giant Stomp Dance (`🥁`):** Playful chubby-foot stomps that send pastel starlight ripple rings shimmering across your living room floor!
+  5. **Gentle-Giant Stomp Dance (`🌟`):** Playful chubby-foot stomps that send pastel starlight ripple rings shimmering across your living room floor!
 
 ---
 
@@ -124,7 +124,7 @@ AR Dino Pet uses **Bonding System v3 ("Heart Moments & Cozy Rhythm")** — desig
 ### How You Grow Your Bond (Heart Stages Lv 1 → Lv 8 & Beyond)
 Tap your **💛 Lv badge** on Tablet/iOS/Desktop (or look at your **3D Cozy Floor Nest** in Quest 3 AR!) to see your progress:
 
-1. **5 Daily Golden Heart Stamps (`+25 BP` each):** Every day has 5 pictorial care stamps — **🤚 Care & Cuddle**, **🫐 Yummy Snack**, **⚾ Playtime**, **⭐ Tricks & Style**, and **🌙 Cozy & Friends**. Your first completed moment in each pillar flips that medallion on your 3D Nest & Stamp Card to gleaming gold!
+1. **5 Daily Golden Heart Stamps (`+25 BP` each):** Every day has 5 pictorial care stamps — **🤚 Care & Cuddle**, **🫐 Yummy Snack**, **🎾 Playtime**, **⭐ Tricks & Style**, and **🌙 Cozy & Friends**. Your first completed moment in each pillar flips that medallion on your 3D Nest & Stamp Card to gleaming gold!
 2. **Welcome-Back Reunion Spark:** Busy for a few days? **Zero decay!** Every missed day quietly banks a Reunion Spark (up to `+125 BP`) that **doubles your Golden Stamps (`+50 BP`)** when you come back — so weekend players and busy families catch right up joyfully!
 3. **Satiated Extended Play (`140 BP/day` soft pool):** Keep playing varied games all afternoon! Mixing up activities (petting, feeding, fetch, bubbles, fireflies, hide-and-seek, tricks, xylophone, naps) earns full Bond Points, while mashing one button repeatedly makes your dino happily satiated (soft pastel musical notes `♪` and a cozy hum — toys always remain 100% playable!).
 4. **Guided "First-Moment" Memory Stickers:** Reaching each new Heart Stage (`Lv 1 → Lv 8`) combines your Bond Points with one memorable milestone (*First Snack or Game* → *First Trusting Touch* → *Signature Triumph* → *Cozy Nap or Playdate* → *Musical Heartbeat* → *Melody Maker* → *Golden Rhythm*). Your dino will gently invite you with a golden Milestone Bubble when it's ready, and excess Bond Points never go to waste!

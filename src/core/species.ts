@@ -194,7 +194,7 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     portraitPath: './assets/portraits/brachio_baby.png',
     highlights: [
       { emoji: '🌿', label: 'Treetop Leaves' },
-      { emoji: '🌸', label: 'Neck Ring-Toss' },
+      { emoji: '⭕', label: 'Neck Ring-Toss' },
       { emoji: '👀', label: 'Table Peek' },
       { emoji: '🤗', label: 'Neck Hugs' },
     ],

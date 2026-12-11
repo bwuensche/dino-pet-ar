@@ -257,7 +257,7 @@ All 5 traits below are exclusive to `brachio_baby` (Sky Periwinkle Baby Brachios
 - **Behavior:** Rather than hopping onto couches or crawling under low tables, Brachio trots to a floor launch point beside the furniture edge and cranes its long neck **over the tabletop** (`table_peek`, `playBrachioTablePeek`) to peek at you with a happy wave (`hide_seek` category in `PLAY` pillar)!
 
 ### #3 — Long-Neck Flower Ring-Toss (`flower_ring` / `toy_flower_ring`, `RING_TOSS_CHASE` → `RING_TOSS_CATCH`)
-- **Prop:** Glowing pastel **Prehistoric Flower Ring** (`toy_flower_ring` in `toys.glb`, thrown via `D` on Desktop / `🌸 Ring` on Tablet / Quest 3 Quick Ring Slot 4).
+- **Prop:** Glowing pastel **Prehistoric Flower Ring** (`toy_flower_ring` in `toys.glb`, thrown via `D` on Desktop / **Flower Ring** icon on Tablet / Quest 3 Quick Ring Slot 4).
 - **Behavior:** Brachio intercepts tossed flower rings and **visibly stacks up to 3 glowing pastel rings right around its long neck** (`ring_catch`, `playRingTossCatch(stackCount)`). Reaching 3 stacked rings triggers a celebratory sparkling **3-Ring Neck Shake** (`brachio_ring_shake`, `playRingStackCelebrate`) and awards `aerial_melon` (`PLAY` pillar) Bond progress!
 
 ### #4 — Cozy Long-Neck Hug & Dome/Neck-Sweep Grooming (`NECK_HUG` / `GROOMING_PREEN`)
@@ -266,7 +266,7 @@ All 5 traits below are exclusive to `brachio_baby` (Sky Periwinkle Baby Brachios
 - **Behavior:** Plays the dedicated `neck_hug` clip with crescent closed eyes, leaning affection, deep bass baritone purr-hums (`0.74×` pitch, `playBrachioNeckHugPurr`), sky-blue hearts, and `groom` (`CARE_TOUCH` pillar) Bond progress!
 
 ### #5 — Gentle-Giant Stomp Dance (`STOMP_DANCE`)
-- **Trigger:** Press `S` on Desktop, tap **🥁 Stomp Dance** in Tablet `🎭 Fun` drawer, or select Quest 3 Quick Ring Slot 3 (`stomp_dance`).
+- **Trigger:** Press `S` on Desktop, tap **Stomp Dance** in Tablet `🎭 Fun` drawer, or select Quest 3 Quick Ring Slot 3 (`stomp_dance`).
 - **Behavior:** Performs playful alternating chubby-foot stomps (`stomp_dance`, `playBrachioStompBeat`) that pulse **expanding pastel-starlight floor ripple rings** (`spawnStompRipple`) beneath its paws (`aerial_melon` category in `PLAY` pillar) — and doubles as Brachio's Snowman-flattening smash dance during Winter Season!
 
 ---
@@ -284,11 +284,11 @@ Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pilla
 | `pet` | `🤚 Care & Cuddle` | **12 BP** | `3` | `6 min` | `6 s` | Head pat, chin rub, belly tickle (bout `≥ 1.5 s` / `18 cm`) |
 | `groom` | `🤚 Care & Cuddle` | **14 BP** | `2` | `8 min` | `10 s` | Pterodactyl crest/wing preen, Triceratops frill/horn scratch, Brachiosaurus dome/long-neck sweep & hug |
 | `feed` | `🫐 Yummy Snack` | **14 BP** | `3` | `7 min` | `8 s` | Berry, Biscuit, Spicy Pepper, Leafy Fern, Treetop Leaf-Branch, Mid-Air Fish Catch *(digested `+0.30` by `PLAY`!)* |
-| `fetch` | `⚾ Playtime` | **16 BP** | `3` | `6 min` | `10 s` | Room-bouncing Fetch Ball return |
-| `bubbles` | `⚾ Playtime` | **14 BP** | `3` | `6 min` | `8 s` | Floating Soap Bubbles bout (`≥ 3` popped bubbles) |
-| `fireflies` | `⚾ Playtime` | **15 BP** | `3` | `6 min` | `10 s` | Floating Firefly stalk & pounce |
-| `aerial_melon` | `⚾ Playtime` | **18 BP** | `3` | `6 min` | `12 s` | Sky Hoops, Thermal Barrel Roll, Hand Perch / Shuttle, Amber Delivery, Play-Spar Boop, Melon Bowling Strike, Flower Ring-Toss Catch, Stomp Dance, Winter Snowball Fight & Snowman Smash |
-| `hide_seek` | `⚾ Playtime` | **18 BP** | `2` | `7 min` | `15 s` | Under-Table Hideout Peek-a-Boo pounce, Over-Table / Over-Couch Peek (`brachio_baby`), Couch/Table Hop, High Roost, Wall Cling |
+| `fetch` | `🎾 Playtime` | **16 BP** | `3` | `6 min` | `10 s` | Room-bouncing Fetch Ball return |
+| `bubbles` | `🎾 Playtime` | **14 BP** | `3` | `6 min` | `8 s` | Floating Soap Bubbles bout (`≥ 3` popped bubbles) |
+| `fireflies` | `🎾 Playtime` | **15 BP** | `3` | `6 min` | `10 s` | Floating Firefly stalk & pounce |
+| `aerial_melon` | `🎾 Playtime` | **18 BP** | `3` | `6 min` | `12 s` | Sky Hoops, Thermal Barrel Roll, Hand Perch / Shuttle, Amber Delivery, Play-Spar Boop, Melon Bowling Strike, Flower Ring-Toss Catch, Stomp Dance, Winter Snowball Fight & Snowman Smash |
+| `hide_seek` | `🎾 Playtime` | **18 BP** | `2` | `7 min` | `15 s` | Under-Table Hideout Peek-a-Boo pounce, Over-Table / Over-Couch Peek (`brachio_baby`), Couch/Table Hop, High Roost, Wall Cling |
 | `trick` | `⭐ Tricks & Style` | **14 BP** | `3` | `6 min` | `8 s` | Any of the 7 unlocked Tricks/Emotes, Happy Hop, Interactive Lv 4+ High-Five |
 | `wearable` | `⭐ Tricks & Style` | **12 BP** | `1` | `15 min` | `15 s` | Equipping/changing a Hat or Neck wearable |
 | `rest` | `🌙 Cozy & Friends` | **16 BP** | `2` | `8 min` | `20 s` | Well-rested natural Cozy Nest / couch nap wake-up *(refreshes `PLAY` buckets `+0.25`!)* |

@@ -21,6 +21,7 @@ import {
   type KidToolId,
   type ToyDockSlotId,
 } from '../core/kidMenu.ts';
+import { getActionIconHtml, getToolIconHtml, getTrickIconHtml, getWearableIconHtml } from './itemIcons.ts';
 import type { DesktopTool } from './entryOverlay.ts';
 
 export interface TabletArHudCallbacks {
@@ -64,29 +65,6 @@ export interface TabletArHudCallbacks {
   onUiOpen?: () => void;
   onUiMystery?: () => void;
 }
-
-const TRICK_EMOJI: Record<TrickId, string> = {
-  trick_rawr: '🦁',
-  trick_spin: '🌀',
-  trick_highfive: '🙌',
-  curious_tilt: '🤔',
-  yawn_stretch: '🥱',
-  happy_dance: '💃',
-  shy_peek: '🙈',
-  trick_serenade: '🎵',
-};
-
-const WEARABLE_EMOJI: Record<WearableId, string> = {
-  santa_hat: '🎅',
-  cozy_scarf: '🧣',
-  explorer_hat: '🤠',
-  bow_tie: '🎀',
-  golden_crown: '👑',
-  star_shades: '🕶️',
-  superhero_cape: '🦸',
-  wizard_hat: '🧙',
-  aviator_goggles: '🥽',
-};
 
 function shortSpeciesLabel(sid: SpeciesId): string {
   if (sid === 'ptero_mini') return 'Ptero';
@@ -224,12 +202,12 @@ export class TabletArHud {
 
     const tricksHtml = TRICK_CATALOG.map(
       (t) =>
-        `<button type="button" class="tab-chip-btn" data-tab-trick="${t.id}"><span class="tab-chip-emoji">${TRICK_EMOJI[t.id]}</span><span>${t.label}</span></button>`,
+        `<button type="button" class="tab-chip-btn" data-tab-trick="${t.id}"><span class="tab-chip-emoji">${getTrickIconHtml(t.id)}</span><span>${t.label}</span></button>`,
     ).join('');
 
     const wearablesHtml = WEARABLE_CATALOG.map(
       (w) =>
-        `<button type="button" class="tab-chip-btn" data-tab-wearable="${w.id}"><span class="tab-chip-emoji">${WEARABLE_EMOJI[w.id]}</span><span>${w.label}</span></button>`,
+        `<button type="button" class="tab-chip-btn" data-tab-wearable="${w.id}"><span class="tab-chip-emoji">${getWearableIconHtml(w.id)}</span><span>${w.label}</span></button>`,
     ).join('');
 
     this.hudRoot.innerHTML = `
@@ -303,7 +281,7 @@ export class TabletArHud {
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-perch"><span>🖐️</span><span>Perch Close</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-clap"><span>👏</span><span>Call Back</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-thermal"><span>🌪️</span><span>Wind Spiral</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-hoops"><span>⭕</span><span>Sky Hoops</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-hoops"><span class="tab-chip-emoji">${getActionIconHtml('hoops')}</span><span>Sky Hoops</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-groom"><span>🪶</span><span>Groom Crest</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-fly"><span>🪽</span><span>Take Off</span></button>
               </div>
@@ -314,7 +292,7 @@ export class TabletArHud {
               <div class="tab-drawer-grid">
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-spar"><span>🛡️</span><span>Play-Spar</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-melon"><span>🎳</span><span>Melon Bowl</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-frill"><span>✨</span><span>Scratch Frill</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-frill"><span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span>Scratch Frill</span></button>
               </div>
             </div>
 
@@ -323,18 +301,18 @@ export class TabletArHud {
               <div class="tab-drawer-grid">
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-peek"><span>👀</span><span>Peek Table</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-hug"><span>🤗</span><span>Neck Hug</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-stomp"><span>🥁</span><span>Stomp Dance</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-groom"><span>✨</span><span>Rub Neck</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-stomp"><span class="tab-chip-emoji">${getActionIconHtml('stomp_dance')}</span><span>Stomp Dance</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-brachio-groom"><span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span>Rub Neck</span></button>
               </div>
             </div>
 
             <div class="tab-drawer-section">
               <div class="tab-drawer-title">🎭 Tricks &amp; Moves</div>
               <div class="tab-drawer-grid">
-                <button type="button" class="tab-chip-btn" id="tab-act-hop"><span>🦘</span><span>Happy Hop</span></button>
-                <button type="button" class="tab-chip-btn" id="tab-act-nap"><span>😴</span><span>Cozy Nap</span></button>
-                <button type="button" class="tab-chip-btn" id="tab-act-hide"><span>🙈</span><span>Table Hide</span></button>
-                <button type="button" class="tab-chip-btn hidden" id="tab-act-xylo"><span>🎹</span><span>Xylophone</span></button>
+                <button type="button" class="tab-chip-btn" id="tab-act-hop"><span class="tab-chip-emoji">${getActionIconHtml('happy_hop')}</span><span>Happy Hop</span></button>
+                <button type="button" class="tab-chip-btn" id="tab-act-nap"><span class="tab-chip-emoji">😴</span><span>Cozy Nap</span></button>
+                <button type="button" class="tab-chip-btn" id="tab-act-hide"><span class="tab-chip-emoji">${getActionIconHtml('table_hide')}</span><span>Table Hide</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="tab-act-xylo"><span class="tab-chip-emoji">${getActionIconHtml('xylophone')}</span><span>Xylophone</span></button>
                 ${tricksHtml}
                 <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="tab-mystery-trick"><span>🎁</span><span>Next Surprise!</span></button>
               </div>
@@ -382,7 +360,7 @@ export class TabletArHud {
               <span class="slot-sub-dot" aria-hidden="true">•••</span>
             </button>
             <button type="button" class="tab-tool-btn has-subtray" data-tab-slot="play_toy" aria-label="Play Toy">
-              <span class="tab-tool-emoji" data-tab-slot-emoji="play_toy">⚾</span>
+              <span class="tab-tool-emoji" data-tab-slot-emoji="play_toy">${getToolIconHtml('ball')}</span>
               <span class="tab-tool-label" data-tab-slot-label="play_toy">Ball</span>
               <span class="slot-sub-dot" aria-hidden="true">••</span>
             </button>
@@ -784,7 +762,7 @@ export class TabletArHud {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `tool-tray-btn${tid === this.activeTool ? ' active' : ''}`;
-      btn.innerHTML = `<span class="tool-tray-emoji">${meta.emoji}</span><span class="tool-tray-label">${meta.shortLabel}</span>`;
+      btn.innerHTML = `<span class="tool-tray-emoji">${getToolIconHtml(tid)}</span><span class="tool-tray-label">${meta.shortLabel}</span>`;
       btn.addEventListener('beforexrselect', (ev) => ev.preventDefault());
       btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       btn.addEventListener('click', () => {
@@ -855,10 +833,13 @@ export class TabletArHud {
       const btn = this.slotButtons.get(slot);
       if (!btn) return;
       const meta = KID_TOOL_META[toolId];
-      const em = btn.querySelector(`[data-tab-slot-emoji="${slot}"]`);
+      const em = btn.querySelector<HTMLElement>(`[data-tab-slot-emoji="${slot}"]`);
       const lb = btn.querySelector(`[data-tab-slot-label="${slot}"]`);
-      if (em) em.textContent = meta.emoji;
-      if (lb) lb.textContent = meta.shortLabel;
+      if (em && em.dataset.iconKey !== toolId) {
+        em.dataset.iconKey = toolId;
+        em.innerHTML = getToolIconHtml(toolId);
+      }
+      if (lb && lb.textContent !== meta.shortLabel) lb.textContent = meta.shortLabel;
       btn.classList.toggle('has-subtray', count > 1);
     };
     syncSlotFace('treats', shownTreat, treats.length);

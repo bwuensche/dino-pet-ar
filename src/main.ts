@@ -804,7 +804,7 @@ async function bootstrap(): Promise<void> {
       RING_TOSS_CHASE: 'Trotting eagerly to catch the glowing pastel Flower Ring!',
       RING_TOSS_CATCH: 'RING CATCH!! Stacking glowing flower rings right around its long neck!',
       NECK_HUG: 'Warm cozy Long-Neck Hug with happy gentle-giant purr-hums! 🤗',
-      STOMP_DANCE: 'Gentle-Giant Stomp Dance!! Rippling pastel starlight across the floor! 🥁',
+      STOMP_DANCE: 'Gentle-Giant Stomp Dance!! Rippling pastel starlight across the floor! 🌟',
       SPAR_PREP: 'Lowering its frill and scraping its foot — ready for a playful palm boop!',
       SPAR_CHARGE: 'Here comes the adorable mini-charge!!',
       SPAR_BOOP: 'BOOP!! Comic bouncy recoil & happy baby triceratops grin!',
@@ -2950,7 +2950,7 @@ async function bootstrap(): Promise<void> {
     } else if (tool === 'bubbles') {
       tabletHud.setHint('🫧 Tap or drag anywhere to blow shimmering Soap Bubbles!');
     } else if (tool === 'ball') {
-      tabletHud.setHint('⚾ Flick up or tap the floor to throw the ball!');
+      tabletHud.setHint('🎾 Flick up or tap the floor to throw the ball!');
     } else if (tool === 'firefly') {
       tabletHud.setHint('✨ Hold & drag your finger to lead the firefly!');
     } else if (tool === 'fish') {
@@ -2964,7 +2964,7 @@ async function bootstrap(): Promise<void> {
     } else if (tool === 'leaf_branch') {
       tabletHud.setHint('🌿 Flick up or tap to toss a Treetop Leaf-Branch for Baby Brachio!');
     } else if (tool === 'flower_ring') {
-      tabletHud.setHint('🌸 Flick up or tap to toss a glowing Flower Ring onto Brachio’s long neck!');
+      tabletHud.setHint('⭕ Flick up or tap to toss a glowing Flower Ring onto Brachio’s long neck!');
     } else if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper') {
       tabletHud.setHint(
         tool === 'pepper'
@@ -3722,12 +3722,12 @@ async function bootstrap(): Promise<void> {
   const toggleXylophoneAction = (customPos?: THREE.Vector3): void => {
     audio.unlock();
     if (!brain.isHatchedAndReady() || !isXylophoneUnlocked(brain.profile.bondLevel)) {
-      showBondToast('🎹 Floor Mini-Xylophone unlocks at Bond Lv 8!', 2400);
+      showBondToast('🎶 Floor Mini-Xylophone unlocks at Bond Lv 8!', 2400);
       return;
     }
     if (toys.isXylophoneActive() && !customPos) {
       toys.clearXylophone();
-      showBondToast('🎹 Mini-Xylophone tucked away!', 1600);
+      showBondToast('🎶 Mini-Xylophone tucked away!', 1600);
       return;
     }
     dismissFetchBallIfActive();
@@ -3756,7 +3756,7 @@ async function bootstrap(): Promise<void> {
     if (xyloStim) {
       brain.inviteToXylophone(xyloStim, roomWorld.playArea);
     }
-    showBondToast('🎹 Floor Mini-Xylophone ready! Tap keys or watch your dino jam!', 2600);
+    showBondToast('🎶 Floor Mini-Xylophone ready! Tap keys or watch your dino jam!', 2600);
     updateHintForState();
     updateTabletHint();
   };
@@ -5021,7 +5021,7 @@ async function bootstrap(): Promise<void> {
       particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
       audio.playChirp(0.85);
       tabletHud.setActiveTool('ball');
-      tabletHud.setHint('⚾ Picked up the ball! Flick up to throw!');
+      tabletHud.setHint('🎾 Picked up the ball! Flick up to throw!');
       return;
     }
 
@@ -6410,7 +6410,7 @@ async function bootstrap(): Promise<void> {
           audio.playBrachioRingCatch(ev.stackCount);
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 16 + ev.stackCount * 4);
-          showBondToast(`🌸 Flower Ring Catch! (${ev.stackCount}/3 on long neck!)`, 2400);
+          showBondToast(`⭕ Flower Ring Catch! (${ev.stackCount}/3 on long neck!)`, 2400);
           persistActiveRoster();
         } else if (ev.type === 'brachio_ring_shake') {
           audio.playBrachioRingShake();
@@ -7380,7 +7380,7 @@ async function bootstrap(): Promise<void> {
             entry.charmEmoji = '💤';
             entry.lively = false;
           } else if (slotSnap.carryingBall) {
-            entry.charmEmoji = '⚾';
+            entry.charmEmoji = '🎾';
             entry.lively = true;
           } else if (slotSnap.carryingTreasure) {
             entry.charmEmoji = '💎';
