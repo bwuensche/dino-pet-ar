@@ -1131,11 +1131,15 @@ canvas {
   pointer-events: none;
   z-index: 12;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-  transition: opacity 0.25s ease;
+  transition:
+    opacity 0.35s ease,
+    visibility 0.35s ease;
 }
 
-.hint-banner.hidden {
+.hint-banner.hidden,
+.hint-banner.hint-faded {
   opacity: 0;
+  visibility: hidden;
 }
 
 /* ============================================================================
@@ -1341,6 +1345,14 @@ canvas {
   font-size: 14px;
   font-weight: 700;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  transition:
+    opacity 0.35s ease,
+    visibility 0.35s ease;
+}
+
+.tab-hint-pill.hint-faded {
+  opacity: 0;
+  visibility: hidden;
 }
 
 .tab-icon-btn {

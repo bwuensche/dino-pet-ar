@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AutoHideHintController,
   formatLittleExplorerActionIcon,
   formatLittleExplorerBondBadge,
   formatLittleExplorerToast,
@@ -13,6 +14,7 @@ import {
   getOrderedWearablesBySlot,
   getPlayToysForSpecies,
   getTreatToolsForSpecies,
+  HINT_AUTO_HIDE_MS,
   KID_TOOL_META,
   resolvePrimaryPlayMode,
   SPECIES_UI_THEME,
@@ -393,5 +395,95 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
         expect(winter[slot][winter[slot].length - 1]?.seasonal).toBe('winter');
       }
     }
+  });
+
+  it('auto-hides hint messages after a few seconds unless replaced by a new message', () => {
+    let nowMs = 0;
+    let nextId = 1;
+    const timers = new Map<number, { fireAt: number; fn: () => void }>();
+    const renders: Array<{ text: string; visible: boolean }> = [];
+
+    const advance = (ms: number) => {
+      nowMs += ms;
+      for (const [id, entry] of Array.from(timers.entries())) {
+        if (entry.fireAt <= nowMs) {
+          timers.delete(id);
+          entry.fn();
+        }
+      }
+    };
+
+    const ctrl = new AutoHideHintController({
+      setTimeout: (fn, ms) => {
+        const id = nextId++;
+        timers.set(id, { fireAt: nowMs + ms, fn });
+        return id;
+      },
+      clearTimeout: (id) => {
+        timers.delete(id);
+      },
+      onRender: (text, visible) => {
+        renders.push({ text, visible });
+      },
+    });
+
+    // Queued while inactive (Entry Screen): does not display or start auto-hide countdown yet
+    ctrl.setHint('Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!');
+    expect(ctrl.isVisible()).toBe(false);
+    expect(timers.size).toBe(0);
+
+    // Entering playroom activates the queued message and starts the auto-hide timer
+    ctrl.setActive(true);
+    expect(ctrl.isVisible()).toBe(true);
+    expect(renders.at(-1)).toEqual({
+      text: 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!',
+      visible: true,
+    });
+
+    // Duplicate re-emission of the same text (e.g. from unrelated mood/XP HUD ticks) is ignored
+    advance(HINT_AUTO_HIDE_MS - 500);
+    ctrl.setHint('Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!');
+    expect(ctrl.isVisible()).toBe(true);
+
+    // Once the countdown completes without a replacement message, the banner fades out
+    advance(500);
+    expect(ctrl.isVisible()).toBe(false);
+    expect(renders.at(-1)?.visible).toBe(false);
+
+    // Further duplicate re-emissions of the same text do NOT pop the faded banner back up
+    ctrl.setHint('Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!');
+    expect(ctrl.isVisible()).toBe(false);
+
+    // A new replacement message immediately appears and starts a fresh countdown
+    ctrl.setHint('Boing! Hopping up onto the furniture!');
+    expect(ctrl.isVisible()).toBe(true);
+    advance(HINT_AUTO_HIDE_MS - 1000);
+    expect(ctrl.isVisible()).toBe(true);
+
+    // Replacing it before expiry resets the timer for the next message
+    ctrl.setHint('Perched up high! Click the floor to hop down, or pet & play up here!');
+    advance(1500);
+    expect(ctrl.isVisible()).toBe(true);
+    advance(HINT_AUTO_HIDE_MS - 1500);
+    expect(ctrl.isVisible()).toBe(false);
+
+    // Persistent system hints stay visible until replaced by a normal auto-hiding hint
+    ctrl.setHint('📱 Rotate back, or tap ✖️ & Start AR to switch orientation', { persist: true });
+    expect(ctrl.isVisible()).toBe(true);
+    advance(HINT_AUTO_HIDE_MS * 3);
+    expect(ctrl.isVisible()).toBe(true);
+
+    ctrl.setHint('🤚 Rub dino to pet • Tap floor to call over!');
+    expect(ctrl.isVisible()).toBe(true);
+    advance(HINT_AUTO_HIDE_MS);
+    expect(ctrl.isVisible()).toBe(false);
+
+    // Returning to menu and re-entering re-shows the current hint with a fresh countdown
+    ctrl.setActive(false);
+    expect(ctrl.isVisible()).toBe(false);
+    ctrl.setActive(true);
+    expect(ctrl.isVisible()).toBe(true);
+    advance(HINT_AUTO_HIDE_MS);
+    expect(ctrl.isVisible()).toBe(false);
   });
 });

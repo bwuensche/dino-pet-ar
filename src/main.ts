@@ -3205,7 +3205,7 @@ async function bootstrap(): Promise<void> {
     tabletHud.syncProfileUnlocks(brain.profile);
 
     if (xrOrientationMismatch) {
-      tabletHud.setHint('📱 Rotate back, or tap ✖️ & Start AR to switch orientation');
+      tabletHud.setHint('📱 Rotate back, or tap ✖️ & Start AR to switch orientation', { persist: true });
       return;
     }
     if (tabletLockingFloorForScan) {
@@ -3221,7 +3221,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
     if (isHandheldAr && roomWorld.isDebugWireframeEnabled()) {
-      tabletHud.setHint(`🔍 ${roomWorld.getHandheldSpatialSummary()}`);
+      tabletHud.setHint(`🔍 ${roomWorld.getHandheldSpatialSummary()}`, { persist: true });
       return;
     }
     if (tabletPlacingNest) {

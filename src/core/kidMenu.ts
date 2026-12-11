@@ -552,3 +552,118 @@ export function resolvePrimaryPlayMode(
   }
   return 'desktop';
 }
+
+/** Default time (ms) a hint banner remains visible before fading out if not replaced by a new message. */
+export const HINT_AUTO_HIDE_MS = 4500;
+
+export interface HintDisplayOptions {
+  /** Keep the hint visible without auto-hiding (e.g. orientation warnings or live debug telemetry). */
+  persist?: boolean;
+  /** Override auto-hide duration in milliseconds (defaults to `HINT_AUTO_HIDE_MS`). */
+  durationMs?: number;
+}
+
+export interface HintTimerAdapter {
+  setTimeout: (fn: () => void, ms: number) => number;
+  clearTimeout: (id: number) => void;
+  onRender: (text: string, visible: boolean) => void;
+}
+
+/**
+ * Pure-TS auto-hide controller shared by Desktop `.hint-banner` and Tablet/iOS `.tab-hint-pill`.
+ * Any hint message that is not replaced by a different message fades out after `HINT_AUTO_HIDE_MS`,
+ * while duplicate re-emissions of the same text (from unrelated HUD ticks) never re-trigger it.
+ */
+export class AutoHideHintController {
+  private readonly adapter: HintTimerAdapter;
+  private active = false;
+  private text = '';
+  private persist = false;
+  private durationMs = HINT_AUTO_HIDE_MS;
+  private visible = false;
+  private timerId: number | null = null;
+
+  constructor(adapter: HintTimerAdapter) {
+    this.adapter = adapter;
+  }
+
+  public isVisible(): boolean {
+    return this.visible;
+  }
+
+  public getCurrentText(): string {
+    return this.text;
+  }
+
+  public setActive(active: boolean): void {
+    if (this.active === active) return;
+    this.active = active;
+    this.cancelTimer();
+    if (!active) {
+      this.visible = false;
+      this.adapter.onRender(this.text, false);
+      return;
+    }
+    if (this.text.trim().length === 0) {
+      this.visible = false;
+      this.adapter.onRender('', false);
+      return;
+    }
+    this.visible = true;
+    this.adapter.onRender(this.text, true);
+    if (!this.persist) {
+      this.scheduleHide(this.durationMs);
+    }
+  }
+
+  public setHint(text: string, opts?: HintDisplayOptions): void {
+    const persist = Boolean(opts?.persist);
+    const durationMs = opts?.durationMs ?? HINT_AUTO_HIDE_MS;
+    if (this.text === text && this.persist === persist) {
+      return;
+    }
+
+    this.text = text;
+    this.persist = persist;
+    this.durationMs = durationMs;
+    this.cancelTimer();
+
+    if (text.trim().length === 0) {
+      this.visible = false;
+      this.adapter.onRender('', false);
+      return;
+    }
+
+    if (!this.active) {
+      this.visible = false;
+      this.adapter.onRender(text, false);
+      return;
+    }
+
+    this.visible = true;
+    this.adapter.onRender(text, true);
+    if (!persist) {
+      this.scheduleHide(durationMs);
+    }
+  }
+
+  public dispose(): void {
+    this.cancelTimer();
+  }
+
+  private scheduleHide(ms: number): void {
+    this.cancelTimer();
+    this.timerId = this.adapter.setTimeout(() => {
+      this.timerId = null;
+      this.visible = false;
+      this.adapter.onRender(this.text, false);
+    }, ms);
+  }
+
+  private cancelTimer(): void {
+    if (this.timerId !== null) {
+      this.adapter.clearTimeout(this.timerId);
+      this.timerId = null;
+    }
+  }
+}

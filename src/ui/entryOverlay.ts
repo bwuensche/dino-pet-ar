@@ -42,6 +42,7 @@ import type { SavedPhotoRoom } from '../core/photoRoomStore.ts';
 import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
 import type { ShowcaseStageRect } from '../core/showcaseCamera.ts';
 import {
+  AutoHideHintController,
   formatLittleExplorerActionIcon,
   formatLittleExplorerBondBadge,
   formatLittleExplorerToast,
@@ -57,6 +58,7 @@ import {
   type DesireActionTarget,
   type DockBeaconTarget,
   type FunDrawerTab,
+  type HintDisplayOptions,
   type KidToolId,
   type PlayModeChoice,
   type PortraitMicroBadge,
@@ -228,6 +230,7 @@ export class EntryOverlay {
   // ---- Redesigned Desktop Playroom HUD ----
   private readonly desktopHud: HTMLDivElement;
   private readonly hintBanner: HTMLDivElement;
+  private readonly hintCtrl: AutoHideHintController;
   private readonly bondToast: HTMLDivElement;
   private readonly bondBadgeBtn: HTMLButtonElement;
   private readonly bondBadgeLabel: HTMLSpanElement;
@@ -946,8 +949,16 @@ export class EntryOverlay {
     });
 
     this.hintBanner = document.createElement('div');
-    this.hintBanner.className = 'hint-banner hidden';
+    this.hintBanner.className = 'hint-banner hidden hint-faded';
     container.appendChild(this.hintBanner);
+    this.hintCtrl = new AutoHideHintController({
+      setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimeout: (id) => window.clearTimeout(id),
+      onRender: (text, visible) => {
+        this.hintBanner.textContent = text;
+        this.hintBanner.classList.toggle('hint-faded', !visible);
+      },
+    });
 
     // =========================================================================
     // Redesigned Cozy Desktop Playroom HUD (Clean Top Bar + 5-Slot Toy Bar + Popovers)
@@ -2618,6 +2629,7 @@ export class EntryOverlay {
     this.backdrop.classList.remove('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');
+    this.hintCtrl.setActive(false);
     this.refreshMenuShowcaseCopy();
   }
 
@@ -2635,6 +2647,7 @@ export class EntryOverlay {
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.remove('hidden');
     this.hintBanner.classList.remove('hidden');
+    this.hintCtrl.setActive(true);
   }
 
   public enterArMode(): void {
@@ -2651,10 +2664,11 @@ export class EntryOverlay {
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');
+    this.hintCtrl.setActive(false);
   }
 
-  public setHint(text: string): void {
-    this.hintBanner.textContent = text;
+  public setHint(text: string, opts?: HintDisplayOptions): void {
+    this.hintCtrl.setHint(text, opts);
   }
 
   public setStateReadout(text: string): void {

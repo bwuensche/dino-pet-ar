@@ -14,6 +14,7 @@ import {
 } from '../core/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 import {
+  AutoHideHintController,
   formatLittleExplorerActionIcon,
   formatLittleExplorerBondBadge,
   formatLittleExplorerToast,
@@ -28,6 +29,7 @@ import {
   type DesireActionTarget,
   type DockBeaconTarget,
   type FunDrawerTab,
+  type HintDisplayOptions,
   type KidToolId,
   type PortraitMicroBadge,
   type ToyDockSlotId,
@@ -122,6 +124,7 @@ export class TabletArHud {
 
   private readonly hudRoot: HTMLDivElement;
   private readonly hintPill: HTMLDivElement;
+  private readonly hintCtrl: AutoHideHintController;
   private readonly scanBanner: HTMLDivElement;
   private readonly scanStatusText: HTMLDivElement;
   private readonly scanDoneBtn: HTMLButtonElement;
@@ -234,7 +237,6 @@ export class TabletArHud {
     | null = null;
   private lastScanPhaseActive: boolean | null = null;
   private lastScanStatusText = '';
-  private lastHintText = '';
   private lastUnlocksKey = '';
   private lastPlaydateKey = '';
   private showRoomScanControls = true;
@@ -328,7 +330,7 @@ export class TabletArHud {
           </button>
         </div>
 
-        <div class="tab-hint-pill" id="tab-hint-pill">🎯 Tap the floor to place your egg!</div>
+        <div class="tab-hint-pill hint-faded" id="tab-hint-pill"></div>
 
         <div class="tab-top-right">
           <button type="button" class="tab-icon-btn hidden" id="tab-time-of-day" title="Room Time of Day: Morning Sun" aria-label="Room Time of Day">☀️</button>
@@ -493,6 +495,14 @@ export class TabletArHud {
     container.appendChild(this.overlayRoot);
 
     this.hintPill = this.hudRoot.querySelector('#tab-hint-pill') as HTMLDivElement;
+    this.hintCtrl = new AutoHideHintController({
+      setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimeout: (id) => window.clearTimeout(id),
+      onRender: (text, visible) => {
+        this.hintPill.textContent = text;
+        this.hintPill.classList.toggle('hint-faded', !visible);
+      },
+    });
     this.scanBanner = this.hudRoot.querySelector('#tab-scan-banner') as HTMLDivElement;
     this.scanStatusText = this.hudRoot.querySelector('#tab-scan-status') as HTMLDivElement;
     this.scanDoneBtn = this.hudRoot.querySelector('#tab-scan-done') as HTMLButtonElement;
@@ -1091,6 +1101,7 @@ export class TabletArHud {
 
   public show(visible: boolean): void {
     this.overlayRoot.classList.toggle('hidden', !visible);
+    this.hintCtrl.setActive(visible);
     if (!visible) {
       this.setDrawerOpen(false);
       this.setOpenTray(null);
@@ -1346,10 +1357,8 @@ export class TabletArHud {
     this.clearRoomBtn.classList.toggle('hidden', !this.hasSavedRoom || !opts.showRoomScan);
   }
 
-  public setHint(text: string): void {
-    if (this.lastHintText === text) return;
-    this.lastHintText = text;
-    this.hintPill.textContent = text;
+  public setHint(text: string, opts?: HintDisplayOptions): void {
+    this.hintCtrl.setHint(text, opts);
   }
 
   public pulseBondBar(): void {
