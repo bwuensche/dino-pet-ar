@@ -39,7 +39,7 @@ A repeatable design & engineering playbook grounded in our empirical Kids XR res
    - Guide attention via **gentle warm golden rim-beacons** (`.is-desire-beacon`, `≤ 0.7 Hz`) on the permanent fixed slot instead of moving it!
 5. **Child Touch Targets, Contrast Comfort Band & Photosensitive Safety:**
    - Touch buttons `≥ 14.4 mm` (`62–84 px` standard; `≥ 78–96 px` in Little Explorer mode) with **`0–2 px` dead edge gutters** (dead gutters double child miss rates).
-   - Live AR/Camera HUD contrast floor **`≥ 7:1`**, target **`10:1`**, ceiling **`< 15:1`** (avoid `#fff` on `#000` halation).
+   - Live AR/Camera HUD contrast floor **`≥ 7:1`**, target **`10:1`**, ceiling **`< 15:1`** (avoid `#fff` on `#000` halation). When using translucent menus so kids can see dinos behind them, follow the **Frosted Shell + Crisp Toy Tiles** rule: keep outer drawer/dock/card shells gently frosted (`0.56–0.64` dark or `0.79–0.82` warm parchment + `blur(8–10px)`), while every individual icon/label tile keeps a high-opacity local backplate (`≥ 0.72` dark / `≥ 0.90` parchment; `≥ 0.78` in Little Explorer 3–6) so composited contrast stays `≥ 7–13:1` with zero preschool visual crowding.
    - Keep all UI/3D pulses **`≤ 1.5 Hz`** (strictly outside the `3–60 Hz` photosensitive flicker hazard band) and respect `@media (prefers-reduced-motion: reduce)`.
 6. **Zero-Guilt Satiation & Zero Failure Rage:**
    - Every touch/toy must always respond warmly — **never** gray out toys, play negative buzzers, or go completely silent.

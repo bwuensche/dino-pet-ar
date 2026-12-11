@@ -1205,10 +1205,11 @@ canvas {
   gap: 3px;
   padding: 3px;
   border-radius: 18px;
-  background: rgba(12, 30, 34, 0.86);
-  backdrop-filter: blur(10px);
-  border: 1.5px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+  background: rgba(14, 28, 36, 0.58);
+  backdrop-filter: blur(8px) saturate(1.15);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
 }
 
 .tab-species-btn {
@@ -1218,8 +1219,8 @@ canvas {
   min-height: 48px;
   padding: 8px 13px;
   border-radius: 14px;
-  border: 1.5px solid transparent;
-  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 24, 32, 0.68);
   color: #edf9f7;
   font-size: 14px;
   font-weight: 800;
@@ -2357,8 +2358,9 @@ canvas {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(11, 28, 32, 0.58);
-  backdrop-filter: blur(8px);
+  background: rgba(10, 24, 28, 0.34);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   pointer-events: auto;
 }
 
@@ -3217,8 +3219,9 @@ canvas {
 .stamp-card-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(10, 22, 26, 0.58);
-  backdrop-filter: blur(6px);
+  background: rgba(10, 24, 28, 0.3);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
 }
 
 .stamp-card-panel {
@@ -3631,9 +3634,9 @@ canvas {
   justify-content: center;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  background: rgba(10, 24, 29, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(10, 24, 29, 0.44);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .photo-room-modal-backdrop.hidden {
@@ -4448,14 +4451,16 @@ canvas {
   background: linear-gradient(145deg, #dcebff, #b2d2fb);
 }
 
-/* ---- Entry Screen: Warm Storybook Launch Deck ---- */
+/* ---- Entry Screen: Warm Frosted Storybook Launch Deck ---- */
 .launch-deck {
-  background: linear-gradient(175deg, rgba(255, 252, 244, 0.96), rgba(250, 243, 228, 0.95));
-  border: 2.5px solid rgba(255, 255, 255, 0.88);
+  background: linear-gradient(175deg, rgba(255, 252, 244, 0.82), rgba(250, 243, 228, 0.79));
+  backdrop-filter: blur(10px) saturate(1.18);
+  -webkit-backdrop-filter: blur(10px) saturate(1.18);
+  border: 2.5px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    0 24px 64px rgba(18, 32, 36, 0.24),
-    0 6px 0 rgba(214, 198, 165, 0.45),
-    inset 0 2px 0 rgba(255, 255, 255, 0.95);
+    0 24px 64px rgba(18, 32, 36, 0.22),
+    0 6px 0 rgba(214, 198, 165, 0.42),
+    inset 0 2px 0 rgba(255, 255, 255, 0.92);
   gap: 12px;
   padding: 18px 20px 16px;
 }
@@ -4822,16 +4827,19 @@ canvas {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(154, 138, 106, 0.45) transparent;
-  background: linear-gradient(175deg, #fffdf7, #f9f1df);
+  background: linear-gradient(175deg, rgba(255, 253, 247, 0.88), rgba(249, 241, 223, 0.86));
+  backdrop-filter: blur(10px) saturate(1.15);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
   border: 2.5px solid #e9d9b6;
   box-shadow:
-    0 26px 64px rgba(10, 24, 28, 0.34),
+    0 26px 64px rgba(10, 24, 28, 0.3),
     0 6px 0 rgba(196, 178, 142, 0.45);
   animation: toy-pop-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .grownup-modal-card {
   gap: 10px;
+  background: linear-gradient(175deg, rgba(255, 253, 247, 0.93), rgba(249, 241, 223, 0.91));
 }
 
 .grownup-section {
@@ -4917,14 +4925,16 @@ canvas {
   display: none;
 }
 
-/* ---- Picture-Book Stamp Card Modal (Warm Parchment Storybook Skin!) ---- */
+/* ---- Picture-Book Stamp Card Modal (Warm Frosted Parchment Skin!) ---- */
 .stamp-card-panel {
-  background: linear-gradient(170deg, #fffdf6 0%, #fbf2de 100%);
+  background: linear-gradient(170deg, rgba(255, 253, 246, 0.82) 0%, rgba(251, 242, 222, 0.8) 100%);
+  backdrop-filter: blur(10px) saturate(1.18);
+  -webkit-backdrop-filter: blur(10px) saturate(1.18);
   border: 3px solid var(--accent);
   box-shadow:
-    0 24px 60px rgba(8, 22, 26, 0.45),
+    0 24px 60px rgba(8, 22, 26, 0.38),
     0 6px 0 var(--accent-dark);
-  color: #1d3235;
+  color: #172e31;
   animation: toy-pop-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -4987,13 +4997,13 @@ canvas {
 }
 
 .stamp-stage-hero {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.92);
   border: 2px solid #eadcc0;
   box-shadow: inset 0 2px 6px rgba(176, 152, 108, 0.14);
 }
 
 .stamp-stage-subtitle {
-  color: #2c4a4e;
+  color: #1c3a3e;
   font-family: var(--font-display);
   font-weight: 800;
 }
@@ -5009,16 +5019,16 @@ canvas {
 }
 
 .stamp-section-title {
-  color: #274448;
+  color: #172e31;
   font-family: var(--font-display);
   font-weight: 900;
 }
 
 .stamp-medallion {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.92);
   border: 2px solid #e6d7b7;
-  color: #29464a;
-  opacity: 0.78;
+  color: #1e3b3f;
+  opacity: 0.88;
   box-shadow: 0 3px 0 rgba(182, 166, 134, 0.32);
 }
 
@@ -5038,9 +5048,9 @@ canvas {
 }
 
 .stamp-sticker {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.92);
   border: 2px solid #e8dab9;
-  color: #2b474b;
+  color: #1e3b3f;
 }
 
 .stamp-sticker.done {
@@ -5101,7 +5111,9 @@ canvas {
 
 /* ---- Photo Playroom Progressive Disclosure ---- */
 .photo-room-modal-card {
-  background: linear-gradient(175deg, #fffdf7, #f9f1df);
+  background: linear-gradient(175deg, rgba(255, 253, 247, 0.88), rgba(249, 241, 223, 0.86));
+  backdrop-filter: blur(10px) saturate(1.15);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
   border: 2.5px solid #e9d9b6;
   animation: toy-pop-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -5142,7 +5154,7 @@ canvas {
   color: #ffffff;
 }
 
-/* ---- Fixed 5-Slot Toy Dock + Upward Mini-Tray (Shared across Tablet & Desktop!) ---- */
+/* ---- Fixed 5-Slot Toy Dock + Upward Mini-Tray (Frosted Shell + Crisp Toy Tiles) ---- */
 .toy-dock-5 {
   display: inline-flex;
   align-items: center;
@@ -5150,12 +5162,13 @@ canvas {
   gap: 2px;
   padding: 6px;
   border-radius: 26px;
-  background: rgba(16, 30, 38, 0.88);
-  backdrop-filter: blur(16px);
-  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(14, 28, 36, 0.56);
+  backdrop-filter: blur(8px) saturate(1.15);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  border: 2px solid rgba(255, 255, 255, 0.24);
   box-shadow:
-    0 14px 36px rgba(6, 16, 20, 0.44),
-    0 4px 0 rgba(6, 16, 20, 0.45);
+    0 14px 36px rgba(6, 16, 20, 0.36),
+    0 4px 0 rgba(6, 16, 20, 0.36);
   overflow: visible;
   max-width: 100%;
 }
@@ -5167,8 +5180,8 @@ canvas {
   min-width: 74px;
   height: 70px;
   border-radius: 20px;
-  border: 2px solid transparent;
-  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 24, 32, 0.72);
   color: #f4fbfb;
   font-family: var(--font-display);
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
@@ -5230,12 +5243,13 @@ canvas {
   gap: 6px;
   padding: 8px 10px;
   border-radius: 24px;
-  background: rgba(16, 30, 38, 0.94);
-  backdrop-filter: blur(18px);
+  background: rgba(14, 28, 36, 0.62);
+  backdrop-filter: blur(9px) saturate(1.15);
+  -webkit-backdrop-filter: blur(9px) saturate(1.15);
   border: 2px solid var(--accent);
   box-shadow:
-    0 16px 38px rgba(4, 14, 18, 0.52),
-    0 4px 0 rgba(4, 14, 18, 0.45);
+    0 16px 38px rgba(4, 14, 18, 0.42),
+    0 4px 0 rgba(4, 14, 18, 0.36);
   animation: tray-rise-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -5248,8 +5262,8 @@ canvas {
   min-height: 62px;
   padding: 6px 10px;
   border-radius: 17px;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.09);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: rgba(10, 24, 32, 0.74);
   color: #ffffff;
   font-family: var(--font-display);
   display: inline-flex;
@@ -5290,8 +5304,10 @@ canvas {
 
 /* ---- 3-Tab Picture-Book Fun Drawer + Animated Mystery Surprise Tile ---- */
 .tab-fun-drawer {
-  border: 2px solid rgba(255, 255, 255, 0.22);
-  background: rgba(16, 30, 38, 0.94);
+  border: 2px solid rgba(255, 255, 255, 0.26);
+  background: rgba(14, 28, 36, 0.62);
+  backdrop-filter: blur(8px) saturate(1.15);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
   border-radius: 26px;
   padding: 12px 14px 14px;
   scrollbar-width: thin;
@@ -5319,7 +5335,7 @@ canvas {
   margin-bottom: 12px;
   padding: 4px;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(10, 24, 32, 0.58);
 }
 
 .fun-tab-btn {
@@ -5367,6 +5383,8 @@ canvas {
   font-family: var(--font-display);
   min-height: 48px;
   border-radius: 16px;
+  background: rgba(10, 24, 32, 0.72);
+  border-color: rgba(255, 255, 255, 0.2);
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.26);
   transition:
     transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -5389,7 +5407,7 @@ canvas {
 }
 
 .mystery-surprise-btn {
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(168, 85, 247, 0.26));
+  background: linear-gradient(135deg, rgba(64, 42, 18, 0.8), rgba(52, 28, 78, 0.82));
   border: 2px dashed #fde68a;
   color: #fff7d6;
 }
@@ -5555,10 +5573,11 @@ canvas {
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(16, 30, 38, 0.86);
-  backdrop-filter: blur(14px);
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 8px 24px rgba(8, 20, 24, 0.34);
+  background: rgba(14, 28, 36, 0.6);
+  backdrop-filter: blur(8px) saturate(1.15);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 24px rgba(8, 20, 24, 0.28);
 }
 
 .desktop-species-orb {
@@ -5568,8 +5587,8 @@ canvas {
   min-height: 44px;
   padding: 4px 10px 4px 4px;
   border-radius: 999px;
-  border: 2px solid transparent;
-  background: transparent;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 24, 32, 0.68);
   color: #eef9f8;
   font-family: var(--font-display);
   font-size: 13px;
@@ -5582,7 +5601,7 @@ canvas {
 }
 
 .desktop-species-orb:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(18, 44, 54, 0.84);
 }
 
 .desktop-species-orb:active:not(:disabled) {
@@ -5634,10 +5653,11 @@ canvas {
   width: min(360px, calc(100vw - 36px));
   padding: 14px;
   border-radius: 22px;
-  background: rgba(16, 30, 38, 0.95);
-  backdrop-filter: blur(16px);
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 20px 48px rgba(4, 14, 18, 0.5);
+  background: rgba(14, 28, 36, 0.8);
+  backdrop-filter: blur(10px) saturate(1.15);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 20px 48px rgba(4, 14, 18, 0.44);
   color: #eef9f8;
   display: flex;
   flex-direction: column;
@@ -6044,9 +6064,14 @@ canvas {
 }
 
 .tab-drawer-title {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 7px;
+  width: fit-content;
+  padding: 3px 10px 3px 5px;
+  border-radius: 999px;
+  background: rgba(10, 24, 32, 0.54);
+  color: #e8faf8;
 }
 
 .dressup-empty-icons {
@@ -6260,8 +6285,31 @@ canvas {
   line-height: 1;
 }
 
+/* Little Explorer (Ages 3-6): Frosted shell + higher-opacity tile backplates to prevent visual crowding */
+.xr-dom-overlay.is-little-explorer .toy-dock-5,
+.desktop-hud.is-little-explorer .toy-dock-5,
+.xr-dom-overlay.is-little-explorer .tool-mini-tray,
+.desktop-hud.is-little-explorer .tool-mini-tray,
+.xr-dom-overlay.is-little-explorer .tab-fun-drawer,
+.desktop-hud.is-little-explorer .tab-fun-drawer {
+  background: rgba(14, 28, 36, 0.64);
+}
+
+.xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-btn:not(.active):not(.tab-fun-btn),
+.desktop-hud.is-little-explorer .toy-dock-5 .tab-tool-btn:not(.active):not(.tab-fun-btn),
+.xr-dom-overlay.is-little-explorer .tool-tray-btn:not(.active),
+.desktop-hud.is-little-explorer .tool-tray-btn:not(.active),
+.xr-dom-overlay.is-little-explorer .tab-chip-btn:not(.active):not(.equipped):not(.mystery-surprise-btn),
+.desktop-hud.is-little-explorer .tab-chip-btn:not(.active):not(.equipped):not(.mystery-surprise-btn) {
+  background: rgba(10, 24, 32, 0.78);
+}
+
 .xr-dom-overlay.is-little-explorer .tab-drawer-title,
 .desktop-hud.is-little-explorer .tab-drawer-title {
+  display: flex;
+  width: 100%;
+  padding: 0;
+  background: transparent;
   justify-content: center;
   margin-bottom: 8px;
 }
