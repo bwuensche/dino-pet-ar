@@ -129,6 +129,15 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
   },
 };
 
+function enableMountedPropShadows(obj: THREE.Object3D): void {
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = true;
+      child.receiveShadow = false;
+    }
+  });
+}
+
 const LOOPING_CLIPS = new Set<DinoClipName>([
   'idle',
   'walk',
@@ -249,10 +258,12 @@ export class DinoActor {
   private unlockRevealDuration = 3.0;
   private unlockRevealChild: THREE.Object3D | null = null;
   private santaHatClock = 0;
-  private snoutSnowMesh: THREE.Mesh | null = null;
-  private hornSnowMesh: THREE.Mesh | null = null;
-  private neckSnowMesh: THREE.Mesh | null = null;
-  private brachioStackedRings: THREE.Mesh[] = [];
+  private propPrototypes = new Map<string, THREE.Object3D>();
+  private mountedSnowAnchors: THREE.Group[] = [];
+  private snoutSnowMesh: THREE.Object3D | null = null;
+  private hornSnowMesh: THREE.Object3D | null = null;
+  private neckSnowMesh: THREE.Object3D | null = null;
+  private brachioStackedRings: THREE.Object3D[] = [];
 
   constructor(scene: THREE.Scene) {
     this.root.name = 'rex_baby_actor_root';
@@ -655,13 +666,27 @@ export class DinoActor {
     this.mountWearablesFromPrototypes();
   }
 
-  /** Shares already-loaded wearables.glb prototypes across Playdate Mode companions (zero extra fetches!). */
+  /** Registers Cycles-baked prop prototypes from `toys.glb` for snout/horn/neck snow & Brachio flower rings. */
+  public setPropMeshPrototypes(protos: Map<string, THREE.Object3D>): void {
+    this.propPrototypes.clear();
+    for (const [k, v] of protos.entries()) {
+      this.propPrototypes.set(k, v);
+    }
+    this.mountWinterSnowProps();
+  }
+
+  /** Shares already-loaded wearables.glb & prop prototypes across Playdate Mode companions (zero extra fetches!). */
   public shareWearablesFrom(other: DinoActor): void {
     this.wearablePrototypes.clear();
     for (const [id, proto] of other.wearablePrototypes.entries()) {
       this.wearablePrototypes.set(id, proto);
     }
+    this.propPrototypes.clear();
+    for (const [id, proto] of other.propPrototypes.entries()) {
+      this.propPrototypes.set(id, proto);
+    }
     this.mountWearablesFromPrototypes();
+    this.mountWinterSnowProps();
   }
 
   public hasWearablesLoaded(): boolean {
@@ -773,6 +798,10 @@ export class DinoActor {
   }
 
   private mountWinterSnowProps(): void {
+    for (let i = 0; i < this.mountedSnowAnchors.length; i++) {
+      this.mountedSnowAnchors[i].removeFromParent();
+    }
+    this.mountedSnowAnchors.length = 0;
     this.snoutSnowMesh = null;
     this.hornSnowMesh = null;
     this.neckSnowMesh = null;
@@ -797,12 +826,16 @@ export class DinoActor {
       restQuat.premultiply(rootQuat.invert());
       anchor.quaternion.copy(restQuat).invert();
       this.sockets.mouth.add(anchor);
+      this.mountedSnowAnchors.push(anchor);
 
-      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 1), snowMat);
+      const snoutProto = this.propPrototypes.get('prop_snout_snow');
+      const puff = snoutProto
+        ? snoutProto.clone(true)
+        : new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 1), snowMat);
       puff.name = 'rex_snout_snow_puff';
       puff.position.set(0, 0.045, 0.032);
-      puff.scale.set(1.15, 0.85, 1.05);
-      puff.castShadow = true;
+      puff.scale.set(1.12, 0.88, 1.05);
+      enableMountedPropShadows(puff);
       puff.visible = false;
       anchor.add(puff);
       this.snoutSnowMesh = puff;
@@ -818,11 +851,16 @@ export class DinoActor {
       restQuat.premultiply(rootQuat.invert());
       anchor.quaternion.copy(restQuat).invert();
       this.headBone.add(anchor);
+      this.mountedSnowAnchors.push(anchor);
 
-      const kebab = new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 1), snowMat);
+      const snowballProto = this.propPrototypes.get('toy_snowball');
+      const kebab = snowballProto
+        ? snowballProto.clone(true)
+        : new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 1), snowMat);
       kebab.name = 'trike_horn_snowball_kebab';
       kebab.position.set(0, 0.025, 0.135);
-      kebab.castShadow = true;
+      if (snowballProto) kebab.scale.setScalar(0.95);
+      enableMountedPropShadows(kebab);
       kebab.visible = false;
       anchor.add(kebab);
       this.hornSnowMesh = kebab;
@@ -838,34 +876,51 @@ export class DinoActor {
       restQuat.premultiply(rootQuat.invert());
       anchor.quaternion.copy(restQuat).invert();
       this.neckBone.add(anchor);
+      this.mountedSnowAnchors.push(anchor);
 
       // Winter Frosty Snow-Ring around Brachiosaurus's long neck!
-      const snowRing = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.016, 10, 24), snowMat);
+      const neckSnowProto = this.propPrototypes.get('prop_neck_snow_ring');
+      let snowRing: THREE.Object3D;
+      if (neckSnowProto) {
+        snowRing = neckSnowProto.clone(true);
+      } else {
+        const fallbackSnowRing = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.016, 10, 24), snowMat);
+        fallbackSnowRing.rotation.x = Math.PI * 0.5;
+        snowRing = fallbackSnowRing;
+      }
       snowRing.name = 'brachio_neck_snow_ring';
-      snowRing.rotation.x = Math.PI * 0.5;
       snowRing.position.set(0, 0.095, 0.012);
-      snowRing.castShadow = true;
+      enableMountedPropShadows(snowRing);
       snowRing.visible = false;
       anchor.add(snowRing);
       this.neckSnowMesh = snowRing;
 
-      // 3 Stacked Pastel Flower Toss Rings visibly stacking up along Brachio's long neck!
+      // 3 Stacked Sculpted Flower Toss Rings visibly stacking up along Brachio's long neck!
+      const flowerRingProto = this.propPrototypes.get('toy_flower_ring');
       const ringPalette = [0xff8ec4, 0x7dc4ff, 0xffe46b];
       for (let i = 0; i < 3; i++) {
-        const mat = new THREE.MeshStandardMaterial({
-          color: ringPalette[i],
-          emissive: ringPalette[i],
-          emissiveIntensity: 0.28,
-          roughness: 0.34,
-        });
-        const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.056 - i * 0.002, 0.0105, 10, 28), mat);
-        ringMesh.name = `brachio_stacked_flower_ring_${i}`;
-        ringMesh.rotation.x = Math.PI * 0.5 + (i - 1) * 0.08;
-        ringMesh.position.set(0, 0.055 + i * 0.032, 0.01);
-        ringMesh.castShadow = true;
-        ringMesh.visible = false;
-        anchor.add(ringMesh);
-        this.brachioStackedRings.push(ringMesh);
+        let ringObj: THREE.Object3D;
+        if (flowerRingProto) {
+          ringObj = flowerRingProto.clone(true);
+          const s = 0.78 - i * 0.03;
+          ringObj.scale.set(s, 0.84, s);
+          ringObj.rotation.set((i - 1) * 0.08, i * 1.15, 0);
+        } else {
+          const mat = new THREE.MeshStandardMaterial({
+            color: ringPalette[i],
+            emissive: ringPalette[i],
+            emissiveIntensity: 0.28,
+            roughness: 0.34,
+          });
+          ringObj = new THREE.Mesh(new THREE.TorusGeometry(0.056 - i * 0.002, 0.0105, 10, 28), mat);
+          ringObj.rotation.x = Math.PI * 0.5 + (i - 1) * 0.08;
+        }
+        ringObj.name = `brachio_stacked_flower_ring_${i}`;
+        ringObj.position.set(0, 0.055 + i * 0.034, 0.01);
+        enableMountedPropShadows(ringObj);
+        ringObj.visible = false;
+        anchor.add(ringObj);
+        this.brachioStackedRings.push(ringObj);
       }
     }
   }

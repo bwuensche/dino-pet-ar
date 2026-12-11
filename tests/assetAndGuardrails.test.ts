@@ -209,9 +209,9 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     });
   }
 
-  it('toys.glb exports all 13 required interactive prop nodes with palette-atlased primitives and UV0', () => {
+  it('toys.glb exports all 13 toy nodes + 10 sculpted runtime props with KTX2 PBR, UV0, TANGENTs and zero transmission', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toys.glb'));
-    const requiredToys = [
+    const requiredNodes = [
       'toy_berry',
       'toy_biscuit',
       'toy_pepper',
@@ -221,23 +221,44 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'toy_melon',
       'toy_ball',
       'toy_firefly',
+      'firefly_body',
+      'firefly_wing_L',
+      'firefly_wing_R',
       'toy_snowball',
       'toy_xylophone',
+      'xylo_frame',
+      'xylo_bar_0',
+      'xylo_bar_5',
       'toy_leaf_branch',
       'toy_flower_ring',
+      'toy_bowling_pin',
+      'gift_star_pebble',
+      'gift_meadow_blossom',
+      'gift_sky_feather',
+      'gift_cloud_blossom',
+      'snowman_stage_1',
+      'snowman_stage_2',
+      'snowman_stage_3',
+      'prop_snout_snow',
+      'prop_neck_snow_ring',
     ];
-    for (const toy of requiredToys) {
-      expect(glb.nodeNames.has(toy), `toys.glb missing node "${toy}"`).toBe(true);
+    for (const nodeName of requiredNodes) {
+      expect(glb.nodeNames.has(nodeName), `toys.glb missing node "${nodeName}"`).toBe(true);
     }
+    expect(glb.triangleCount, 'toys.glb should stay <= 25,000 tris').toBeLessThanOrEqual(25_000);
+    expect(glb.byteLength, 'toys.glb should stay <= 3.2 MiB').toBeLessThanOrEqual(3.2 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
     const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
-    expect(prims.length, 'toys.glb should stay palette-atlased <= 22 primitives').toBeLessThanOrEqual(22);
+    expect(prims.length, 'toys.glb should stay compact <= 34 primitives').toBeLessThanOrEqual(34);
     expect((glb.json.materials ?? []).length, 'toys.glb should stay <= 10 materials').toBeLessThanOrEqual(10);
     for (const prim of prims) {
       expect(prim.attributes?.TEXCOORD_0, 'toys.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(prim.attributes?.TANGENT, 'toys.glb primitive missing precomputed TANGENT').toBeDefined();
     }
   });
 
-  it('wearables.glb exports all 9 required socket wearable nodes in 1 shared atlas material', () => {
+  it('wearables.glb exports all 9 sculpted wearables in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/wearables.glb'));
     const requiredWearables = [
       'wearable_santa_hat',
@@ -255,15 +276,22 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     }
     const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
     expect(glb.triangleCount, 'wearables.glb should stay <= 18,000 tris').toBeLessThanOrEqual(18_000);
+    expect(glb.byteLength, 'wearables.glb should stay <= 2.0 MiB').toBeLessThanOrEqual(2.0 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
     expect(prims.length, 'wearables.glb should stay 1 primitive per wearable (<= 10)').toBeLessThanOrEqual(
       10,
     );
-    expect(
-      (glb.json.materials ?? []).length,
-      'wearables.glb should share 1 palette-atlas material',
-    ).toBeLessThanOrEqual(2);
+    const mats = (glb.json.materials ?? []) as Array<{
+      doubleSided?: boolean;
+      normalTexture?: unknown;
+    }>;
+    expect(mats.length, 'wearables.glb should share 1 unified PBR atlas material').toBeLessThanOrEqual(2);
+    expect(mats[0]?.normalTexture, 'wearables.glb atlas missing baked normalTexture').toBeDefined();
+    expect(mats[0]?.doubleSided, 'wearables.glb atlas should enable backface culling').not.toBe(true);
     for (const prim of prims) {
       expect(prim.attributes?.TEXCOORD_0, 'wearables.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(prim.attributes?.TANGENT, 'wearables.glb primitive missing precomputed TANGENT').toBeDefined();
     }
   });
 

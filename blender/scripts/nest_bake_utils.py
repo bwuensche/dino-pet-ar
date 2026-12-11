@@ -183,9 +183,11 @@ def bake_shared_pbr_atlas(
     normal_strength: float = 1.0,
     emission_strength: float = 0.0,
     metallic_val: float = 0.0,
+    bake_metallic: bool = False,
+    double_sided: bool = False,
     unwrap: bool = True,
 ) -> tuple:
-    """Bake DIFFUSE, AO, NORMAL, ROUGHNESS (and optional EMIT) across `objs` into 1 shared PBR material.
+    """Bake DIFFUSE, AO, NORMAL, ROUGHNESS (and optional METALLIC / EMIT) across `objs` into 1 shared PBR material.
 
     Returns (baked_material, imgs_dict).
     """
@@ -223,7 +225,28 @@ def bake_shared_pbr_atlas(
             o.select_set(True)
         bpy.context.view_layer.objects.active = subset[0]
 
-    # 1. Bake DIFFUSE (color pass only — pure albedo)
+    # 1. Bake DIFFUSE (color pass only — pure Base Color albedo).
+    # When baking metallic materials into the same atlas, Cycles DIFFUSE pass scales by (1 - Metallic),
+    # which would blacken metals! Temporarily zero Metallic during DIFFUSE color bake, then restore.
+    saved_metallic = []
+    if bake_metallic:
+        for mat in src_mats:
+            if mat is None or not mat.use_nodes:
+                continue
+            nt = mat.node_tree
+            bsdf_node = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf_node is None:
+                continue
+            m_inp = bsdf_node.inputs.get("Metallic")
+            if m_inp is None:
+                continue
+            prev_links = [lnk.from_socket for lnk in m_inp.links]
+            prev_val = float(m_inp.default_value)
+            for lnk in list(m_inp.links):
+                nt.links.remove(lnk)
+            m_inp.default_value = 0.0
+            saved_metallic.append((nt, m_inp, prev_val, prev_links))
+
     diff_img = bpy.data.images.new(f"{prefix}_diff_raw", tex_size, tex_size, alpha=False, float_buffer=True)
     diff_img.colorspace_settings.name = "Linear Rec.709"
     created = _add_active_bake_image_node(src_mats, diff_img)
@@ -234,6 +257,11 @@ def bake_shared_pbr_atlas(
     select_targets(objs)
     bpy.ops.object.bake(type="DIFFUSE")
     _remove_bake_nodes(created)
+
+    for nt, m_inp, prev_val, prev_links in saved_metallic:
+        m_inp.default_value = prev_val
+        for sock in prev_links:
+            nt.links.new(sock, m_inp)
 
     # 2. Bake Tangent-Space MikkTSpace NORMAL
     norm_img = bpy.data.images.new(f"{prefix}_normal", tex_size, tex_size, alpha=False, float_buffer=False)
@@ -274,6 +302,50 @@ def bake_shared_pbr_atlas(
     select_targets(objs)
     bpy.ops.object.bake(type="ROUGHNESS")
     _remove_bake_nodes(created)
+
+    # 4b. Optional METALLIC bake (at orm_size via temporary Emission pass so 1 atlas can mix cloth & metal!)
+    metal_arr = None
+    if bake_metallic:
+        metal_raw = bpy.data.images.new(f"{prefix}_metal_raw", orm_size, orm_size, alpha=False, float_buffer=True)
+        metal_raw.colorspace_settings.name = "Non-Color"
+        saved_surface = []
+        for mat in src_mats:
+            if mat is None or not mat.use_nodes:
+                continue
+            nt = mat.node_tree
+            out_node = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
+            bsdf_node = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if out_node is None or bsdf_node is None:
+                continue
+            prev_links = [lnk.from_socket for lnk in out_node.inputs["Surface"].links]
+            for lnk in list(out_node.inputs["Surface"].links):
+                nt.links.remove(lnk)
+            em_node = nt.nodes.new("ShaderNodeEmission")
+            em_node.inputs["Strength"].default_value = 1.0
+            m_inp = bsdf_node.inputs.get("Metallic")
+            if m_inp is not None and m_inp.is_linked:
+                nt.links.new(m_inp.links[0].from_socket, em_node.inputs["Color"])
+            else:
+                mv = float(m_inp.default_value) if m_inp is not None else float(metallic_val)
+                em_node.inputs["Color"].default_value = (mv, mv, mv, 1.0)
+            nt.links.new(em_node.outputs["Emission"], out_node.inputs["Surface"])
+            saved_surface.append((nt, out_node, em_node, prev_links))
+
+        created = _add_active_bake_image_node(src_mats, metal_raw)
+        scene.render.bake.margin = orm_margin_px
+        select_targets(objs)
+        bpy.ops.object.bake(type="EMIT")
+        _remove_bake_nodes(created)
+
+        for nt, out_node, em_node, prev_links in saved_surface:
+            for lnk in list(out_node.inputs["Surface"].links):
+                nt.links.remove(lnk)
+            nt.nodes.remove(em_node)
+            for sock in prev_links:
+                nt.links.new(sock, out_node.inputs["Surface"])
+
+        metal_arr = np.array(metal_raw.pixels[:], dtype=np.float32).reshape((orm_size, orm_size, 4))[:, :, 0]
+        bpy.data.images.remove(metal_raw)
 
     # 5. Optional EMIT bake (at orm_size for crisp glowing gems/mushrooms/lanterns)
     emit_img = None
@@ -342,7 +414,7 @@ def bake_shared_pbr_atlas(
     orm_rgba = np.ones((orm_size, orm_size, 4), dtype=np.float32)
     orm_rgba[:, :, 0] = np.clip(0.32 + 0.68 * ao_arr, 0.0, 1.0)
     orm_rgba[:, :, 1] = np.clip(rough_arr, 0.06, 0.98)
-    orm_rgba[:, :, 2] = metallic_val
+    orm_rgba[:, :, 2] = np.clip(metal_arr, 0.0, 1.0) if metal_arr is not None else metallic_val
     orm_img = bpy.data.images.new(f"{prefix}_orm", orm_size, orm_size, alpha=False, float_buffer=False)
     orm_img.colorspace_settings.name = "Non-Color"
     orm_img.pixels.foreach_set(orm_rgba.ravel())
@@ -357,6 +429,7 @@ def bake_shared_pbr_atlas(
 
     # Build clean glTF Principled BSDF material
     mat = bpy.data.materials.new(name=f"mat_{prefix}")
+    mat.use_backface_culling = not double_sided
     avg_rgb = albedo_lin.mean(axis=(0, 1))
     mat.diffuse_color = (float(avg_rgb[0]), float(avg_rgb[1]), float(avg_rgb[2]), 1.0)
     nt = mat.node_tree

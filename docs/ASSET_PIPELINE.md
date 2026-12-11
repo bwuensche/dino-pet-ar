@@ -189,32 +189,33 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
 
 - **`egg_and_nest.glb`** (`build_egg_and_nest.py`, concept sheet `assets/concept/cozy_nest_concept.png`): Cycles-baked `1024²` KTX2 PBR woven walnut-twig basket + sculpted velvet moss pads + radial leaf inner bedding + `512²` calcium-pored speckled egg (`egg_top`, `egg_bottom`, `egg_cracks`, `nest_moss_ring`, `13,984` tris, `4` prims, `1.59 MiB` KTX2 + `TANGENT`s).
 - **`nest_upgrades.glb`** (`build_nest_upgrades.py` — **22 sculpted Lv 2–8 Sanctuary nodes**, `6,670` tris, `1.86 MiB` KTX2 + `TANGENT`s): `nest_fern_frond`, `nest_fiddlehead` (Lv 2), `nest_pebble`, `nest_ammonite` (Lv 3), `nest_blossom_coral`, `nest_blossom_butter` (Lv 4), `nest_amber_cluster` (Lv 5), `nest_mushroom_teal`, `nest_mushroom_violet` (Lv 6 Musical Toadstools), `nest_pond_basin`, `nest_lily_pad` (Lv 7 Wishing Pond + zero-transmission caustic water shader), `nest_vine_arch`, `nest_lantern` (Lv 8 Vine Arch + gossamer aurora ribbon shader), `nest_heart_stone`, `nest_starlight_prism`, `nest_stamp_tablet`, plus `nest_keepsake_nook` & 5 sculpted charms (`keepsake_ammonite`, `keepsake_shell`, `keepsake_acorn`, `keepsake_lantern`, `keepsake_quartz`).
-- **`toys.glb`** (`build_toys.py` — **13 named nodes**):
-  - `toy_berry` — Prehistoric Berry (sweet treat)
-  - `toy_biscuit` — Crunchy Dino-Biscuit (savory treat)
-  - `toy_pepper` — Spicy Volcano Pepper (sneeze comedy treat)
-  - `toy_fish` — Iridescent Silvery Prehistoric Fish (Pterodactyl mid-air catch)
-  - `toy_amber` — Faceted Prehistoric Amber Gem (Pterodactyl talon scavenger treasure)
-  - `toy_fern` — Crunchy Leafy Prehistoric Fern Frond (Triceratops herbivore favorite treat)
-  - `toy_melon` — Plump Striped Prehistoric Melon (Triceratops Melon Bowling ball)
-  - `toy_leaf_branch` — Lush Prehistoric Treetop Leaf-Branch (Brachiosaurus high-reach favorite treat)
-  - `toy_flower_ring` — Glowing Pastel Flower Ring (Brachiosaurus stackable Long-Neck Ring-Toss)
-  - `toy_ball` — Glowing Soft Fetch Ball (upgrades to **Musical Rainbow Fetch Ball** at Lv 7!)
-  - `toy_firefly` — Glowing Prehistoric Firefly Orb
-  - `toy_snowball` — Hand-Packed Winter Snowball with crystalline frost flecks *(Winter Season)*
-  - `toy_xylophone` — 6-bar rainbow prehistoric **Floor Mini-Xylophone** (`xylo_frame` + individually animatable `xylo_bar_0..5` pentatonic keys, Lv 8 unlock!)
-- **`wearables.glb`** (`build_wearables.py` — **9 named nodes across 3 slots: `hat`, `neck`, `face`**):
-  - `wearable_santa_hat` (`socket_hat`, Lv 1 — *Winter Season*)
-  - `wearable_cozy_scarf` (`socket_neck`, Lv 2)
-  - `wearable_explorer_hat` (`socket_hat`, Lv 3)
-  - `wearable_bow_tie` (`socket_neck`, Lv 4)
-  - `wearable_golden_crown` (`socket_hat`, Lv 5)
-  - `wearable_star_shades` (`face` anchor on `head`, Lv 6 — unlocks the 3rd wearable slot!)
-  - `wearable_superhero_cape` (`socket_neck`, Lv 7 — animated cape billow during runs & flight!)
-  - `wearable_wizard_hat` (`socket_hat`, Lv 8)
-  - `wearable_aviator_goggles` (`face` anchor on `head`, Lv 8)
+- **`toys.glb`** (`build_toys.py` — **Cycles-baked `1024²` KTX2 PBR, `2.62 MiB`, `20,238` tris, `10` mats, `TANGENT`s, 13 interactive toy nodes + 10 sculpted world/winter props**):
+  - `toy_berry` — Sculpted Prehistoric Berry with arched 5-sepal calyx & stem (sweet treat)
+  - `toy_biscuit` — Beveled Porous Dino-Biscuit with embossed paw print (savory treat)
+  - `toy_pepper` — Smooth Curved Tapered Spicy Volcano Pepper (sneeze comedy treat)
+  - `toy_fish` — Lofted Iridescent Scaled Coastal Fish with fanned fins (Pterodactyl mid-air catch)
+  - `toy_amber` — Beveled Faceted Prehistoric Amber Gem (Pterodactyl talon scavenger treasure)
+  - `toy_fern` — Arched Sculpted Prehistoric Fern Frond (Triceratops herbivore favorite treat)
+  - `toy_melon` — Ribbed Hand-Striped Prehistoric Melon with curly stem (Triceratops Melon Bowling ball)
+  - `toy_leaf_branch` — Woody Forked Treetop Leaf-Branch with pink bud (Brachiosaurus high-reach favorite treat)
+  - `toy_flower_ring` — Braided Leafy Vine Ring with 6 cupped pastel blossoms (Brachiosaurus Long-Neck Ring-Toss & stacked neck rings)
+  - `toy_ball` — Sculpted Soft Fetch Ball with polar stars & runtime-animatable `mat_ball_teal`/`mat_ball_gold` (**Musical Rainbow Fetch Ball** at Lv 7!)
+  - `toy_firefly` — Prehistoric Firefly with separate `firefly_body`, `firefly_wing_L`, `firefly_wing_R` for independent wing flutter
+  - `toy_snowball` — Organic Hand-Packed Winter Snowball *(Winter Season + Trike horn-kebab)*
+  - `toy_xylophone` — Carved Oak & Felt **Floor Mini-Xylophone** (`xylo_frame` + individually animatable `xylo_bar_0..5` with integrated bar dome caps so bounced bars never clip static pins, Lv 8 unlock!)
+  - **10 Sculpted Runtime Props:** `toy_bowling_pin` (carved wooden totem pin for Triceratops Melon Bowling), `gift_star_pebble` / `gift_meadow_blossom` / `gift_sky_feather` / `gift_cloud_blossom` (4 species-specific Lv 7+ Welcome-Home Gifts), `snowman_stage_1..3` (3-stage sculpted Mini AR Snowman cutting 10 → 3 draw calls), `prop_snout_snow` (Rex snout snow puff), and `prop_neck_snow_ring` (Brachio bumpy snow collar)
+- **`wearables.glb`** (`build_wearables.py` — **Cycles-baked `1024²` KTX2 PBR unified atlas w/ per-pixel metallic ORM, `1.36 MiB`, `12,612` tris, `1` mat, `9` prims, `TANGENT`s, `doubleSided: false`** across 3 slots: `hat`, `neck`, `face`):
+  - `wearable_santa_hat` (`socket_hat`, Lv 1 — *Winter Season*, smooth Bishop-frame velvet cone + fluffy fur cuff/pom-pom)
+  - `wearable_cozy_scarf` (`socket_neck`, Lv 2 — ribbed diagonal-knit torus + draped fringed chest tails)
+  - `wearable_explorer_hat` (`socket_hat`, Lv 3 — pinched canvas safari crown + curved brim + leather band & brass buckle)
+  - `wearable_bow_tie` (`socket_neck`, Lv 4 — pleated crimson satin butterfly wings + gold knot & neck ribbon)
+  - `wearable_golden_crown` (`socket_hat`, Lv 5 — continuous scalloped metallic gold diadem + faceted ruby/teal gems)
+  - `wearable_star_shades` (`face` anchor on `head`, Lv 6 — hollow extruded 5-point gold star frames + glossy teal star lenses)
+  - `wearable_superhero_cape` (`socket_neck`, Lv 7 — continuous pleated crimson cloth sheet + gold hem trim & flush 5-point hero star)
+  - `wearable_wizard_hat` (`socket_hat`, Lv 8 — smooth Bishop-frame midnight-indigo cone + wavy brim + sculpted crescent moon & 5-point stars)
+  - `wearable_aviator_goggles` (`face` anchor on `head`, Lv 8 — lathed riveted antique-brass cups + domed cyan lenses & buckled leather strap)
 
-*(Note: Floating Sky Hoops, Thermal Updraft wind rings, 3 Soft Bowling Blocks, 16 Instanced Fresnel Soap Bubbles, melting floor Frost Patches, and the 3-stage Mini AR Snowman are built directly as zero-GC procedural Three.js pools in `src/render/toys.ts`, `src/render/bubbleRenderer.ts`, and `src/render/snowballRenderer.ts`.)*
+*(Note: Floating Sky Hoops, Thermal Updraft wind rings, 16 Instanced Fresnel Soap Bubbles, Stomp Dance floor ripples, and melting floor Frost Patches are built as zero-GC procedural Three.js pools in `src/render/toys.ts`, `src/render/bubbleRenderer.ts`, and `src/render/snowballRenderer.ts`.)*
 
 ---
 
@@ -256,7 +257,7 @@ All four playable dinosaurs (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_ba
 
 - **Reusable Skill & Recipes:** Follow [`.agents/skills/realistic-dino-skin-lighting/SKILL.md`](../.agents/skills/realistic-dino-skin-lighting/SKILL.md) (4 species presets + Blender 5.3 multi-scale hide/eyelid/keratin/membrane bake recipes + Three.js `r187` shader tuning).
 - **Config-Driven Three.js Activation (`src/render/dinoActor.ts` + `src/render/gltfLoaders.ts`):** Shared `KTX2Loader` (`public/assets/basis/basis_transcoder.{js,wasm}`, precached in `public/sw.js`) transcodes BasisU textures directly into hardware ASTC/ETC2/BC7 VRAM; register a profile entry in `BIOLOGICAL_SKIN_PROFILES` (`bodyMaterials`, `eyelidMaterials`, optional `membraneMaterials` for boosted backlit wing translucency, `sssTint`, `rimTint`, clearcoat normal/roughness binding, and SSS wrap/rim weights) — zero GLSL duplication required.
-- **Blender 5.3 Contract:** Bake 3D object-space `DISTANCE_TO_EDGE + F1` plump multi-scale hide + 3-channel mask (`crown`, `groove`, `cell_rand`) + oral-cavity/keratin bump masking at `1024²` (`512²` ORM/eyes), add tileable `256²` micro-pebbled normal-mapped eyelids and `256²` striated keratin nails/horns/claws, triangulate any `>4`-sided n-gons in Edit Mode before export so `export_tangents=True` embeds precomputed MikkTSpace `TANGENT`s cleanly on every hero primitive, export KTX2 (`export_image_add_compressed_images=True, export_compressed_images_type="KTX2", export_use_ktx_compression=True, export_ktx_zstd_level=15, export_image_quality=92`) followed by `strip_ktx2_fallback_images()` (`blender/scripts/glb_ktx2_strip.py`) with hue-matched `KHR_materials_clearcoat` + `KHR_materials_sheen` (and **never** `KHR_materials_transmission`), keep nostril interiors velvety matte (`Roughness ~0.62–0.68`), keep `bake.margin <= floor(tex_size * island_margin * 0.7)` (`12 px` at `1024²`), and use `_configure_studio_render_engine()` (auto Cycles CPU + OIDN fallback when Metal is unavailable) for crash-free headless previews. Static flat-color prop packs (`wearables.glb`, `toys.glb`, `egg_and_nest.glb`) use `blender/scripts/palette_atlas.py` to merge static materials into 1 shared `64×64` palette-atlas material with welded vertex-space `TEXCOORD_0` UVs.
+- **Blender 5.3 Contract:** Bake 3D object-space `DISTANCE_TO_EDGE + F1` plump multi-scale hide + 3-channel mask (`crown`, `groove`, `cell_rand`) + oral-cavity/keratin bump masking at `1024²` (`512²` ORM/eyes), add tileable `256²` micro-pebbled normal-mapped eyelids and `256²` striated keratin nails/horns/claws, triangulate any `>4`-sided n-gons in Edit Mode before export so `export_tangents=True` embeds precomputed MikkTSpace `TANGENT`s cleanly on every hero primitive, export KTX2 (`export_image_add_compressed_images=True, export_compressed_images_type="KTX2", export_use_ktx_compression=True, export_ktx_zstd_level=15, export_image_quality=92`) followed by `strip_ktx2_fallback_images()` (`blender/scripts/glb_ktx2_strip.py`) with hue-matched `KHR_materials_clearcoat` + `KHR_materials_sheen` (and **never** `KHR_materials_transmission`), keep nostril interiors velvety matte (`Roughness ~0.62–0.68`), keep `bake.margin <= floor(tex_size * island_margin * 0.7)` (`12 px` at `1024²`), and use `_configure_studio_render_engine()` (auto Cycles CPU + OIDN fallback when Metal is unavailable) for crash-free headless previews. All static prop packs (`egg_and_nest.glb`, `nest_upgrades.glb`, `toys.glb`, and `wearables.glb`) now share `blender/scripts/nest_bake_utils.py` (`bake_shared_pbr_atlas(..., bake_metallic=True, double_sided=False)` + `export_ktx2_glb`) to bake `1024²` KTX2 albedo/normal + `512²` ORM/emission atlases with precomputed `TANGENT`s and zero PNG fallbacks.
 
 ---
 

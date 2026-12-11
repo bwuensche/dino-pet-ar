@@ -21,6 +21,12 @@
 
 ## Section 1: Verified Project Learnings *(Encountered During Implementation)*
 
+### [2026-12-11] Cycles Mixed Cloth+Metal Atlas Baking, Bishop-Frame Curve Lofts & Joined Prop Origins
+- **Area:** Blender 5.3 / PBR Prop Baking (`nest_bake_utils.py`, `build_toys.py`, `build_wearables.py`)
+- **Symptom:** (1) Baking metallic materials (gold crown, brass goggles) into a shared PBR atlas via `bpy.ops.object.bake(type="DIFFUSE")` darkens metals because Cycles scales the `DIFFUSE` pass by `(1 - Metallic)`. (2) Lofting curved vertical-to-horizontal hat cones (`santa_hat`, `wizard_hat`) with a thresholded `up_ref` (`abs(tang.z) < 0.92`) introduced a sudden 90° twist mid-cone. (3) Joining multi-part grounded props (`snowman_stage_1..3`) with `transform_apply(location=False)` inherited `objs[0].location` onto the joined object origin, collapsing stacked stages when relocated.
+- **Root Cause:** Cycles separates diffuse and specular reflectance by `Metallic`; independent per-ring cross-products flip discontinuously across axis thresholds; Blender's `bpy.ops.object.join()` adopts the active object's world transform as the joined mesh origin.
+- **Rule (Never Again):** When baking mixed dielectric + metallic atlases in `nest_bake_utils.py` (`bake_metallic=True`), temporarily zero BSDF `Metallic` during the `DIFFUSE` color bake and bake true `Metallic` into ORM channel B via a temporary `Emission` pass; always propagate loft cross-section frames continuously via Parallel Transport (`prev_tang.rotation_difference(tang)`); and always call `bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)` inside prop `join_objects()` helpers before placing child offsets or exporting.
+
 ### [2026-12-01] `npm` Disabled on Dev Machine — Use `pnpm` + `pnpm-workspace.yaml` `allowBuilds`
 - **Area:** Dev Workflow / Tooling
 - **Symptom:** Running `npm install` exits with code 2 (`npm is disabled on this machine. Use pnpm instead`). Then `pnpm install` (pnpm v12.25.1) failed with `ERR_PNPM_IGNORED_BUILDS` for `esbuild`, and ignored `"pnpm.onlyBuiltDependencies"` in `package.json`.

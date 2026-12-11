@@ -296,6 +296,7 @@ async function bootstrap(): Promise<void> {
     toys.load(),
   ]);
   const snowballRenderer = new SnowballRenderer(scene, toys);
+  dinoActor.setPropMeshPrototypes(toys.getMountedPropPrototypes());
   await dinoActor.loadWearables();
   dinoActor.applyWearables(
     getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),

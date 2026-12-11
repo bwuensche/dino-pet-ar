@@ -91,7 +91,8 @@ interface BowlingBlockSlot {
   pos: THREE.Vector3;
   vel: THREE.Vector3;
   rotVel: THREE.Vector3;
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
+  materials: THREE.MeshStandardMaterial[];
 }
 
 interface SkyHoopSlot {
@@ -117,6 +118,7 @@ interface SkyHoopSlot {
 export class ToyManager {
   private readonly scene: THREE.Scene;
   private readonly prototypes = new Map<ToyIconKind, THREE.Object3D>();
+  private readonly extraPrototypes = new Map<string, THREE.Object3D>();
 
   // Active treats pool (zero-GC 3-slot pool: slot 0 backs single treats, slots 0..2 power Playdate Picnic Scatter!)
   private readonly treatSlots: TreatSlot[] = [];
@@ -165,8 +167,10 @@ export class ToyManager {
     onSurfaceTop: false,
   };
 
-  // Active floating firefly instance
+  // Active floating firefly instance (with independent sculpted fluttering wings!)
   private fireflyMesh: THREE.Object3D | null = null;
+  private fireflyWingL: THREE.Object3D | null = null;
+  private fireflyWingR: THREE.Object3D | null = null;
   private fireflyLight: THREE.PointLight;
   private fireflyActive = false;
   private fireflyPos = new THREE.Vector3();
@@ -219,6 +223,8 @@ export class ToyManager {
 
   // Lv 7+ Welcome-Home Gift Bringer glowing floor/mouth keepsake gift!
   private readonly welcomeGiftGroup = new THREE.Group();
+  private welcomeGiftFallbackCore: THREE.Mesh | null = null;
+  private readonly welcomeGiftMeshes = new Map<WelcomeGiftKind, THREE.Object3D>();
   private readonly welcomeGiftMat = new THREE.MeshStandardMaterial({
     color: 0xfde047,
     emissive: 0xf59e0b,
@@ -356,6 +362,7 @@ export class ToyManager {
     this.scene.add(this.thermalGroup);
 
     // Build zero-GC pool of 3 Soft Prehistoric Wooden/Stone Bowling Blocks for Baby Triceratops!
+    // Replaced with Cycles-baked sculpted `toy_bowling_pin` once `toys.glb` finishes loading.
     const blockGeo = new THREE.CylinderGeometry(0.036, 0.044, 0.145, 10);
     const blockColors = [0xe8b96a, 0xd97a54, 0x89c47f];
     for (let i = 0; i < MAX_BOWLING_BLOCKS; i++) {
@@ -363,7 +370,7 @@ export class ToyManager {
         color: blockColors[i % blockColors.length],
         roughness: 0.56,
         metalness: 0.04,
-        transparent: true,
+        transparent: false,
         opacity: 1,
       });
       const mesh = new THREE.Mesh(blockGeo, mat);
@@ -380,13 +387,17 @@ export class ToyManager {
         vel: new THREE.Vector3(),
         rotVel: new THREE.Vector3(),
         mesh,
+        materials: [mat],
       });
     }
 
     // Build zero-GC Welcome-Home Gift Bringer sparkling crystal/blossom prop
+    // Replaced with species-specific sculpted KTX2 gifts once `toys.glb` loads.
     this.welcomeGiftGroup.name = 'welcome_home_gift';
     this.welcomeGiftGroup.visible = false;
     const giftCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), this.welcomeGiftMat);
+    giftCore.castShadow = true;
+    this.welcomeGiftFallbackCore = giftCore;
     const giftRing = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.004, 8, 24), this.welcomeGiftHaloMat);
     giftRing.rotation.x = Math.PI * 0.5;
     this.welcomeGiftGroup.add(giftCore, giftRing);
@@ -419,6 +430,27 @@ export class ToyManager {
       const found = gltf.scene.getObjectByName(nodeName);
       if (found) {
         this.prototypes.set(kind, found);
+      }
+    }
+
+    const extraNodeNames = [
+      'toy_bowling_pin',
+      'gift_star_pebble',
+      'gift_meadow_blossom',
+      'gift_sky_feather',
+      'gift_cloud_blossom',
+      'snowman_stage_1',
+      'snowman_stage_2',
+      'snowman_stage_3',
+      'prop_snout_snow',
+      'prop_neck_snow_ring',
+      'toy_snowball',
+      'toy_flower_ring',
+    ];
+    for (const extraName of extraNodeNames) {
+      const found = gltf.scene.getObjectByName(extraName);
+      if (found) {
+        this.extraPrototypes.set(extraName, found);
       }
     }
 
@@ -534,6 +566,8 @@ export class ToyManager {
     const flyProto = this.prototypes.get('firefly');
     if (flyProto) {
       this.fireflyMesh = flyProto.clone(true);
+      this.fireflyWingL = this.fireflyMesh.getObjectByName('firefly_wing_L') ?? null;
+      this.fireflyWingR = this.fireflyMesh.getObjectByName('firefly_wing_R') ?? null;
       this.fireflyMesh.visible = false;
       this.scene.add(this.fireflyMesh);
     }
@@ -588,6 +622,73 @@ export class ToyManager {
     enableCastShadow(this.melonMesh);
     this.melonMesh.visible = false;
     this.scene.add(this.melonMesh);
+
+    // Upgrade bowling blocks from fallback cylinders to sculpted Cycles-baked `toy_bowling_pin`!
+    const pinProto = this.extraPrototypes.get('toy_bowling_pin');
+    if (pinProto) {
+      for (let i = 0; i < this.bowlingBlocks.length; i++) {
+        const slot = this.bowlingBlocks[i];
+        this.scene.remove(slot.mesh);
+        const pin = pinProto.clone(true);
+        pin.name = `bowling_block_${i}`;
+        pin.visible = false;
+        const mats: THREE.MeshStandardMaterial[] = [];
+        pin.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          if (obj.material instanceof THREE.MeshStandardMaterial) {
+            const clonedMat = obj.material.clone();
+            clonedMat.transparent = false;
+            clonedMat.opacity = 1;
+            obj.material = clonedMat;
+            mats.push(clonedMat);
+          } else if (Array.isArray(obj.material)) {
+            const arr = obj.material.map((m) => {
+              if (m instanceof THREE.MeshStandardMaterial) {
+                const cm = m.clone();
+                cm.transparent = false;
+                cm.opacity = 1;
+                mats.push(cm);
+                return cm;
+              }
+              return m;
+            });
+            obj.material = arr;
+          }
+        });
+        this.scene.add(pin);
+        slot.mesh = pin;
+        slot.materials = mats;
+      }
+    }
+
+    // Upgrade Lv 7+ Welcome-Home Gift Bringer to 4 species-specific sculpted KTX2 keepsakes!
+    const giftNodes: Array<[WelcomeGiftKind, string]> = [
+      ['star_pebble', 'gift_star_pebble'],
+      ['meadow_blossom', 'gift_meadow_blossom'],
+      ['sky_feather', 'gift_sky_feather'],
+      ['cloud_blossom', 'gift_cloud_blossom'],
+    ];
+    for (const [giftKind, nodeName] of giftNodes) {
+      const proto = this.extraPrototypes.get(nodeName);
+      if (!proto) continue;
+      const clone = proto.clone(true);
+      clone.name = `welcome_gift_${giftKind}`;
+      enableCastShadow(clone, false);
+      clone.visible = false;
+      this.welcomeGiftGroup.add(clone);
+      this.welcomeGiftMeshes.set(giftKind, clone);
+    }
+  }
+
+  public cloneExtraProp(nodeName: string): THREE.Object3D | null {
+    const proto = this.extraPrototypes.get(nodeName);
+    return proto ? proto.clone(true) : null;
+  }
+
+  public getMountedPropPrototypes(): Map<string, THREE.Object3D> {
+    return this.extraPrototypes;
   }
 
   public cloneIcon(kind: ToyIconKind): THREE.Object3D {
@@ -1317,7 +1418,10 @@ export class ToyManager {
       slot.mesh.position.copy(slot.pos);
       slot.mesh.rotation.set(0, i * 0.4, 0);
       slot.mesh.scale.setScalar(1);
-      (slot.mesh.material as THREE.MeshStandardMaterial).opacity = 1;
+      for (let m = 0; m < slot.materials.length; m++) {
+        slot.materials[m].transparent = false;
+        slot.materials[m].opacity = 1;
+      }
       slot.mesh.visible = true;
     }
   }
@@ -1475,6 +1579,13 @@ export class ToyManager {
     this.welcomeGiftMat.color.setHex(colorHex);
     this.welcomeGiftMat.emissive.setHex(emitHex);
     this.welcomeGiftHaloMat.color.setHex(colorHex);
+    const hasSculptedGift = this.welcomeGiftMeshes.has(kind);
+    if (this.welcomeGiftFallbackCore) {
+      this.welcomeGiftFallbackCore.visible = !hasSculptedGift;
+    }
+    for (const [k, obj] of this.welcomeGiftMeshes) {
+      obj.visible = k === kind;
+    }
     this.welcomeGiftGroup.scale.setScalar(1);
     this.welcomeGiftGroup.visible = true;
   }
@@ -1736,6 +1847,12 @@ export class ToyManager {
       this.fireflyMesh.rotation.y += dt * 2.4;
       // Keep rhythmic roll strictly <= 1.2 Hz (well below 3–60 Hz photosensitive hazard band)
       this.fireflyMesh.rotation.z = Math.sin(this.fireflyClock * 6.2) * 0.1;
+      // Independent sculpted fairy-wing flutter (calm <= 1.35 Hz oscillation!)
+      if (this.fireflyWingL && this.fireflyWingR) {
+        const wingAngle = Math.sin(this.fireflyClock * 8.4) * 0.42;
+        this.fireflyWingL.rotation.z = wingAngle;
+        this.fireflyWingR.rotation.z = -wingAngle;
+      }
       this.fireflyLight.position.copy(this.fireflyMesh.position);
 
       this.trailTimer += dt;
@@ -1930,7 +2047,10 @@ export class ToyManager {
       block.mesh.rotation.z += block.rotVel.z * dt;
       if (block.fadeTimer > 2.6) {
         const fade = Math.max(0, 1 - (block.fadeTimer - 2.6) / 0.8);
-        (block.mesh.material as THREE.MeshStandardMaterial).opacity = fade;
+        for (let m = 0; m < block.materials.length; m++) {
+          block.materials[m].transparent = true;
+          block.materials[m].opacity = fade;
+        }
         if (fade <= 0.01) {
           block.active = false;
           block.mesh.visible = false;

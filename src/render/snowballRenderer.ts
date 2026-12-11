@@ -7,6 +7,15 @@ import {
 } from '../core/snowballs.ts';
 import type { ToyManager } from './toys.ts';
 
+function enableSnowShadows(obj: THREE.Object3D): void {
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+}
+
 /**
  * Zero-GC Three.js renderer for Winter Snowballs, melting floor Frost Patches,
  * and the 3-stage Build-a-Snowman Mini AR Snowman!
@@ -72,108 +81,122 @@ export class SnowballRenderer {
     }
 
     // 3. Build adorable 3-Stage Mini AR Snowman (~34 cm tall!)
+    // Prefer Cycles-baked KTX2 meshes from `toys.glb` (3 draw calls total instead of 10 primitives!).
     this.snowmanGroup.name = 'winter_mini_snowman';
     this.snowmanGroup.visible = false;
 
-    const snowMat = new THREE.MeshStandardMaterial({
-      color: 0xf4fbff,
-      emissive: 0xc2e9ff,
-      emissiveIntensity: 0.18,
-      roughness: 0.68,
-    });
-    const coalMat = new THREE.MeshStandardMaterial({ color: 0x1b222c, roughness: 0.4 });
-    const carrotMat = new THREE.MeshStandardMaterial({
-      color: 0xff7b29,
-      emissive: 0xd95610,
-      emissiveIntensity: 0.25,
-      roughness: 0.45,
-    });
-    const twigMat = new THREE.MeshStandardMaterial({ color: 0x6e472b, roughness: 0.8 });
-    const scarfMat = new THREE.MeshStandardMaterial({
-      color: 0xd92332,
-      emissive: 0x8a121c,
-      emissiveIntensity: 0.15,
-      roughness: 0.72,
-    });
+    const sculptedStage1 = toys.cloneExtraProp('snowman_stage_1');
+    const sculptedStage2 = toys.cloneExtraProp('snowman_stage_2');
+    const sculptedStage3 = toys.cloneExtraProp('snowman_stage_3');
 
-    // Stage 1: Plump base snow mound
     this.snowmanBase = new THREE.Group();
-    const baseBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 2), snowMat);
-    baseBall.position.set(0, 0.092, 0);
-    baseBall.scale.set(1.06, 0.88, 1.06);
-    baseBall.castShadow = true;
-    baseBall.receiveShadow = true;
-    this.snowmanBase.add(baseBall);
-    this.snowmanGroup.add(this.snowmanBase);
-
-    // Stage 2: Mid torso + instanced coal buttons + cute twig stick arms
-    const dummy = new THREE.Object3D();
     this.snowmanTorso = new THREE.Group();
-    const midBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.082, 2), snowMat);
-    midBall.position.set(0, 0.21, 0);
-    midBall.castShadow = true;
-    midBall.receiveShadow = true;
-    const btnGeo = new THREE.SphereGeometry(0.011, 8, 6);
-    const buttonsMesh = new THREE.InstancedMesh(btnGeo, coalMat, 2);
-    dummy.position.set(0, 0.23, 0.078);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.setScalar(1);
-    dummy.updateMatrix();
-    buttonsMesh.setMatrixAt(0, dummy.matrix);
-    dummy.position.set(0, 0.19, 0.081);
-    dummy.updateMatrix();
-    buttonsMesh.setMatrixAt(1, dummy.matrix);
-    buttonsMesh.instanceMatrix.needsUpdate = true;
-    const armGeo = new THREE.CylinderGeometry(0.006, 0.008, 0.13, 6);
-    const armL = new THREE.Mesh(armGeo, twigMat);
-    armL.position.set(0.11, 0.235, 0);
-    armL.rotation.z = -1.05;
-    armL.castShadow = true;
-    const armR = new THREE.Mesh(armGeo, twigMat);
-    armR.position.set(-0.11, 0.235, 0);
-    armR.rotation.z = 1.05;
-    armR.castShadow = true;
-    // Festive red collar scarf around neck!
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 8, 20), scarfMat);
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.set(0, 0.275, 0);
-    scarf.receiveShadow = true;
-    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.065, 0.012), scarfMat);
-    scarfTail.position.set(0.042, 0.242, 0.056);
-    scarfTail.rotation.z = -0.25;
-    this.snowmanTorso.add(midBall, buttonsMesh, armL, armR, scarf, scarfTail);
-    this.snowmanGroup.add(this.snowmanTorso);
-
-    // Stage 3: Smiling head + instanced coal eyes/smile + bright orange carrot nose!
     this.snowmanHead = new THREE.Group();
-    const headBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.062, 2), snowMat);
-    headBall.position.set(0, 0.325, 0);
-    headBall.castShadow = true;
-    headBall.receiveShadow = true;
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.055, 8), carrotMat);
-    nose.rotation.x = Math.PI / 2;
-    nose.position.set(0, 0.322, 0.082);
-    // Pack both coal eyes + 5 coal smile dots into 1 InstancedMesh (1 draw instead of 7, no tiny shadow casts!)
-    const coalDotGeo = new THREE.SphereGeometry(0.0055, 7, 6);
-    const faceCoalMesh = new THREE.InstancedMesh(coalDotGeo, coalMat, 7);
-    dummy.position.set(0.022, 0.34, 0.054);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.setScalar(1.55);
-    dummy.updateMatrix();
-    faceCoalMesh.setMatrixAt(0, dummy.matrix);
-    dummy.position.set(-0.022, 0.34, 0.054);
-    dummy.updateMatrix();
-    faceCoalMesh.setMatrixAt(1, dummy.matrix);
-    dummy.scale.setScalar(1.0);
-    let smileIdx = 2;
-    for (let i = -2; i <= 2; i++) {
-      dummy.position.set(i * 0.011, 0.303 + i * i * 0.0018, 0.057 - Math.abs(i) * 0.003);
+
+    if (sculptedStage1 && sculptedStage2 && sculptedStage3) {
+      enableSnowShadows(sculptedStage1);
+      enableSnowShadows(sculptedStage2);
+      enableSnowShadows(sculptedStage3);
+      this.snowmanBase.add(sculptedStage1);
+      this.snowmanTorso.add(sculptedStage2);
+      this.snowmanHead.add(sculptedStage3);
+      this.snowmanGroup.add(this.snowmanBase, this.snowmanTorso, this.snowmanHead);
+    } else {
+      const snowMat = new THREE.MeshStandardMaterial({
+        color: 0xf4fbff,
+        emissive: 0xc2e9ff,
+        emissiveIntensity: 0.18,
+        roughness: 0.68,
+      });
+      const coalMat = new THREE.MeshStandardMaterial({ color: 0x1b222c, roughness: 0.4 });
+      const carrotMat = new THREE.MeshStandardMaterial({
+        color: 0xff7b29,
+        emissive: 0xd95610,
+        emissiveIntensity: 0.25,
+        roughness: 0.45,
+      });
+      const twigMat = new THREE.MeshStandardMaterial({ color: 0x6e472b, roughness: 0.8 });
+      const scarfMat = new THREE.MeshStandardMaterial({
+        color: 0xd92332,
+        emissive: 0x8a121c,
+        emissiveIntensity: 0.15,
+        roughness: 0.72,
+      });
+
+      // Stage 1: Plump base snow mound
+      const baseBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 2), snowMat);
+      baseBall.position.set(0, 0.092, 0);
+      baseBall.scale.set(1.06, 0.88, 1.06);
+      baseBall.castShadow = true;
+      baseBall.receiveShadow = true;
+      this.snowmanBase.add(baseBall);
+      this.snowmanGroup.add(this.snowmanBase);
+
+      // Stage 2: Mid torso + instanced coal buttons + cute twig stick arms
+      const dummy = new THREE.Object3D();
+      const midBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.082, 2), snowMat);
+      midBall.position.set(0, 0.21, 0);
+      midBall.castShadow = true;
+      midBall.receiveShadow = true;
+      const btnGeo = new THREE.SphereGeometry(0.011, 8, 6);
+      const buttonsMesh = new THREE.InstancedMesh(btnGeo, coalMat, 2);
+      dummy.position.set(0, 0.23, 0.078);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
       dummy.updateMatrix();
-      faceCoalMesh.setMatrixAt(smileIdx++, dummy.matrix);
+      buttonsMesh.setMatrixAt(0, dummy.matrix);
+      dummy.position.set(0, 0.19, 0.081);
+      dummy.updateMatrix();
+      buttonsMesh.setMatrixAt(1, dummy.matrix);
+      buttonsMesh.instanceMatrix.needsUpdate = true;
+      const armGeo = new THREE.CylinderGeometry(0.006, 0.008, 0.13, 6);
+      const armL = new THREE.Mesh(armGeo, twigMat);
+      armL.position.set(0.11, 0.235, 0);
+      armL.rotation.z = -1.05;
+      armL.castShadow = true;
+      const armR = new THREE.Mesh(armGeo, twigMat);
+      armR.position.set(-0.11, 0.235, 0);
+      armR.rotation.z = 1.05;
+      armR.castShadow = true;
+      const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 8, 20), scarfMat);
+      scarf.rotation.x = Math.PI / 2;
+      scarf.position.set(0, 0.275, 0);
+      scarf.receiveShadow = true;
+      const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.065, 0.012), scarfMat);
+      scarfTail.position.set(0.042, 0.242, 0.056);
+      scarfTail.rotation.z = -0.25;
+      this.snowmanTorso.add(midBall, buttonsMesh, armL, armR, scarf, scarfTail);
+      this.snowmanGroup.add(this.snowmanTorso);
+
+      // Stage 3: Smiling head + instanced coal eyes/smile + bright orange carrot nose
+      const headBall = new THREE.Mesh(new THREE.IcosahedronGeometry(0.062, 2), snowMat);
+      headBall.position.set(0, 0.325, 0);
+      headBall.castShadow = true;
+      headBall.receiveShadow = true;
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.055, 8), carrotMat);
+      nose.rotation.x = Math.PI / 2;
+      nose.position.set(0, 0.322, 0.082);
+      const coalDotGeo = new THREE.SphereGeometry(0.0055, 7, 6);
+      const faceCoalMesh = new THREE.InstancedMesh(coalDotGeo, coalMat, 7);
+      dummy.position.set(0.022, 0.34, 0.054);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1.55);
+      dummy.updateMatrix();
+      faceCoalMesh.setMatrixAt(0, dummy.matrix);
+      dummy.position.set(-0.022, 0.34, 0.054);
+      dummy.updateMatrix();
+      faceCoalMesh.setMatrixAt(1, dummy.matrix);
+      dummy.scale.setScalar(1.0);
+      let smileIdx = 2;
+      for (let i = -2; i <= 2; i++) {
+        dummy.position.set(i * 0.011, 0.303 + i * i * 0.0018, 0.057 - Math.abs(i) * 0.003);
+        dummy.updateMatrix();
+        faceCoalMesh.setMatrixAt(smileIdx++, dummy.matrix);
+      }
+      faceCoalMesh.instanceMatrix.needsUpdate = true;
+      this.snowmanHead.add(headBall, faceCoalMesh, nose);
+      this.snowmanGroup.add(this.snowmanHead);
     }
-    faceCoalMesh.instanceMatrix.needsUpdate = true;
-    this.snowmanHead.add(headBall, faceCoalMesh, nose);
-    this.snowmanGroup.add(this.snowmanHead);
 
     // Gentle glowing frosty ring while incomplete (Stage 1–2) inviting kids to toss another snowball!
     const ringGeo = new THREE.RingGeometry(0.14, 0.185, 32);
