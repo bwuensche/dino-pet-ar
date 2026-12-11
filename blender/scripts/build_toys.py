@@ -1,11 +1,12 @@
 """Build hero-grade Cycles-baked KTX2 PBR `public/assets/models/toys.glb` in headless Blender 5.3.
 
-Generates all 13 interactive toy/treat nodes + 10 sculpted runtime props (bowling pin,
-4 species welcome gifts, 3-stage mini snowman, and 2 dino-mounted snow attachments)
-with sculpted organic/hard-surface geometry, procedural Cycles PBR materials baked to
-2 crisp 1024^2 KTX2 atlases (albedo, MikkTSpace normal, packed ORM with per-pixel
-metallic, and selective emission) plus runtime-animatable PBR materials for the
-Lv 7 Musical Rainbow Fetch Ball and Lv 8 Floor Mini-Xylophone bars.
+Generates all 13 interactive toy/treat nodes + 10 sculpted bite-stage treat props
++ 10 sculpted runtime props (bowling pin, 4 species welcome gifts, 3-stage mini
+snowman, and 2 dino-mounted snow attachments) with sculpted organic/hard-surface
+geometry, procedural Cycles PBR materials baked to 2 crisp 1024^2 KTX2 atlases
+(albedo, MikkTSpace normal, packed ORM with per-pixel metallic, and selective
+emission) plus runtime-animatable PBR materials for the Lv 7 Musical Rainbow
+Fetch Ball and Lv 8 Floor Mini-Xylophone bars.
 
 Run with:
   /Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_toys.py
@@ -565,6 +566,133 @@ def build_berry(mats: dict) -> bpy.types.Object:
     return join_objects("toy_berry", parts)
 
 
+def apply_bite_boolean(
+    target: bpy.types.Object,
+    cutter: bpy.types.Object,
+    inner_mat: bpy.types.Material,
+) -> None:
+    """Carve a crisp watertight cartoon bite out of `target` using `cutter`, painting inner faces `inner_mat`."""
+    if inner_mat.name not in [m.name for m in target.data.materials]:
+        target.data.materials.append(inner_mat)
+    cutter.data.materials.clear()
+    cutter.data.materials.append(inner_mat)
+    bpy.context.view_layer.update()
+
+    mod = target.modifiers.new("BiteBool", "BOOLEAN")
+    mod.operation = "DIFFERENCE"
+    mod.solver = "EXACT"
+    mod.object = cutter
+    bpy.ops.object.select_all(action="DESELECT")
+    target.select_set(True)
+    bpy.context.view_layer.objects.active = target
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+
+    # Clean up any degenerate micro-edges and triangulate n-gons from the boolean cut
+    bm = bmesh.new()
+    bm.from_mesh(target.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.00025)
+    ngons = [f for f in bm.faces if len(f.verts) > 4]
+    if ngons:
+        bmesh.ops.triangulate(bm, faces=ngons)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(target.data)
+    bm.free()
+    target.data.update()
+    set_smooth(target)
+
+
+def build_berry_bites(mats: dict) -> list[bpy.types.Object]:
+    """Build 2 sculpted bite-stage meshes for `toy_berry`: crisp Pixar bite scoop & final leafy nub."""
+    # --- Stage 1: Half-eaten berry with crisp scalloped cartoon bite revealing juicy pink flesh ---
+    s1_parts = []
+    profile = [
+        (0.004, -0.032),
+        (0.017, -0.026),
+        (0.028, -0.014),
+        (0.032, 0.002),
+        (0.029, 0.016),
+        (0.020, 0.026),
+        (0.008, 0.029),
+    ]
+    body = make_lathe("berry_b1_body", profile, 28, mats["berry_skin"], rib_count=5, rib_amp=0.045)
+
+    # Smooth 3-tooth scalloped spherical bite cutter on the front-right side!
+    bm_cut = bmesh.new()
+    bmesh.ops.create_uvsphere(bm_cut, u_segments=24, v_segments=16, radius=0.0285)
+    for v in bm_cut.verts:
+        ang = math.atan2(v.co.z, v.co.y)
+        scallop = 1.0 + 0.065 * math.cos(ang * 3.0)
+        v.co = Vector((v.co.x * 1.10 * scallop, v.co.y * 0.96 * scallop, v.co.z * 0.92 * scallop))
+    bmesh.ops.translate(bm_cut, vec=(0.023, -0.018, -0.004), verts=bm_cut.verts)
+    cutter = new_mesh_obj("berry_b1_cutter", bm_cut, mats["berry_flesh"])
+    apply_bite_boolean(body, cutter, mats["berry_flesh"])
+    s1_parts.append(body)
+
+    for i in range(5):
+        ang = i * (2.0 * math.pi / 5.0) + 0.18
+        lf = make_sculpted_leaf(f"berry_b1_sep_{i}", 0.022, 0.0075, 0.0022, 0.0045, mats["berry_leaf"])
+        lf.location = (math.cos(ang) * 0.003, math.sin(ang) * 0.003, 0.027)
+        lf.rotation_euler = (-0.28, 0.0, ang - math.pi / 2.0)
+        s1_parts.append(lf)
+
+    stem_rings = [
+        (Vector((0.0, 0.0, 0.026)), 0.0034, 0.0034, None),
+        (Vector((0.002, 0.001, 0.035)), 0.0028, 0.0028, None),
+        (Vector((0.006, 0.002, 0.043)), 0.0022, 0.0022, None),
+    ]
+    s1_parts.append(make_lofted_tube("berry_b1_stem", stem_rings, 10, mats["wood_dark"]))
+    bite1 = join_objects("toy_berry_bite_1", s1_parts)
+
+    # --- Stage 2: Last juicy morsel — leafy berry crown with bitten rose-pink underside! ---
+    s2_parts = []
+    cap_profile = [
+        (0.020, 0.011),
+        (0.025, 0.016),
+        (0.019, 0.026),
+        (0.008, 0.029),
+    ]
+    cap = make_lathe(
+        "berry_b2_cap",
+        cap_profile,
+        20,
+        mats["berry_skin"],
+        rib_count=5,
+        rib_amp=0.05,
+        cap_bottom=True,
+        cap_top=True,
+    )
+    cap.data.materials.append(mats["berry_flesh"])
+    bm2 = bmesh.new()
+    bm2.from_mesh(cap.data)
+    for v in bm2.verts:
+        if v.co.z <= 0.012:
+            if math.hypot(v.co.x, v.co.y) < 0.004:
+                v.co.z = 0.014
+            else:
+                ang = math.atan2(v.co.y, v.co.x)
+                v.co.z += 0.0022 * math.sin(ang * 4.0)
+    for f in bm2.faces:
+        if f.calc_center_median().z <= 0.0142:
+            f.material_index = 1
+    bmesh.ops.recalc_face_normals(bm2, faces=bm2.faces)
+    bm2.to_mesh(cap.data)
+    bm2.free()
+    cap.data.update()
+    s2_parts.append(cap)
+
+    for i in range(5):
+        ang = i * (2.0 * math.pi / 5.0) + 0.18
+        lf = make_sculpted_leaf(f"berry_b2_sep_{i}", 0.022, 0.0075, 0.0022, 0.0045, mats["berry_leaf"])
+        lf.location = (math.cos(ang) * 0.003, math.sin(ang) * 0.003, 0.027)
+        lf.rotation_euler = (-0.28, 0.0, ang - math.pi / 2.0)
+        s2_parts.append(lf)
+
+    s2_parts.append(make_lofted_tube("berry_b2_stem", stem_rings, 10, mats["wood_dark"]))
+    bite2 = join_objects("toy_berry_bite_2", s2_parts)
+    return [bite1, bite2]
+
+
 def build_biscuit(mats: dict) -> bpy.types.Object:
     parts = []
     # Smooth beveled bone-biscuit shaft
@@ -597,6 +725,59 @@ def build_biscuit(mats: dict) -> bpy.types.Object:
     return join_objects("toy_biscuit", parts)
 
 
+def build_biscuit_bites(mats: dict) -> list[bpy.types.Object]:
+    """Build 2 sculpted crunchy bite-stage meshes for `toy_biscuit`: classic curved bite-arc & final bone stub."""
+
+    def make_bitten_biscuit_shaft(name: str, x_min: float, x_max: float) -> bpy.types.Object:
+        sx = x_max - x_min + 0.014
+        cx = 0.5 * (x_min + x_max + 0.014)
+        shaft = make_beveled_box(name, sx, 0.026, 0.018, 0.0048, mats["biscuit_base"], (cx, 0.0, 0.0))
+        # Carve a crisp cartoon semicircular bite-arc (3 subtle tooth scallops!) out of the +X end
+        bm_c = bmesh.new()
+        bmesh.ops.create_cone(bm_c, cap_ends=True, cap_tris=False, segments=24, radius1=0.018, radius2=0.018, depth=0.042)
+        for v in bm_c.verts:
+            ang = math.atan2(v.co.y, v.co.x)
+            r_sc = 1.0 + 0.08 * math.cos(ang * 5.0)
+            v.co.x *= r_sc
+            v.co.y *= r_sc
+        bmesh.ops.translate(bm_c, vec=(x_max + 0.015, 0.0, 0.0), verts=bm_c.verts)
+        cutter = new_mesh_obj(f"{name}_cut", bm_c, mats["biscuit_crumb"])
+        apply_bite_boolean(shaft, cutter, mats["biscuit_crumb"])
+        return shaft
+
+    # Stage 1: Left half + half of embossed paw print + curved cartoon bite-arc!
+    s1_parts = [make_bitten_biscuit_shaft("bisc_b1_shaft", -0.032, 0.008)]
+    for sy in (-0.012, 0.012):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.0145)
+        bmesh.ops.scale(bm, vec=(1.05, 1.0, 0.72), verts=bm.verts)
+        bmesh.ops.translate(bm, vec=(-0.033, sy, 0.0), verts=bm.verts)
+        s1_parts.append(new_mesh_obj(f"bisc_b1_knob_{sy}", bm, mats["biscuit_base"]))
+    for side_z in (0.009, -0.009):
+        bm_pad = bmesh.new()
+        bmesh.ops.create_icosphere(bm_pad, subdivisions=1, radius=0.0062)
+        bmesh.ops.scale(bm_pad, vec=(0.95, 0.88, 0.32), verts=bm_pad.verts)
+        bmesh.ops.translate(bm_pad, vec=(-0.004, -0.002, side_z), verts=bm_pad.verts)
+        s1_parts.append(new_mesh_obj(f"bisc_b1_pad_{side_z}", bm_pad, mats["biscuit_crust"]))
+        bm_t = bmesh.new()
+        bmesh.ops.create_icosphere(bm_t, subdivisions=1, radius=0.0032)
+        bmesh.ops.scale(bm_t, vec=(1.0, 1.1, 0.35), verts=bm_t.verts)
+        bmesh.ops.translate(bm_t, vec=(-0.010, 0.0055, side_z), verts=bm_t.verts)
+        s1_parts.append(new_mesh_obj(f"bisc_b1_toe_{side_z}", bm_t, mats["biscuit_crust"]))
+    bite1 = join_objects("toy_biscuit_bite_1", s1_parts)
+
+    # Stage 2: Final chunky left bone-end stub with curved bite-arc!
+    s2_parts = [make_bitten_biscuit_shaft("bisc_b2_shaft", -0.032, -0.014)]
+    for sy in (-0.012, 0.012):
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.0140)
+        bmesh.ops.scale(bm, vec=(1.02, 0.98, 0.72), verts=bm.verts)
+        bmesh.ops.translate(bm, vec=(-0.033, sy, 0.0), verts=bm.verts)
+        s2_parts.append(new_mesh_obj(f"bisc_b2_knob_{sy}", bm, mats["biscuit_base"]))
+    bite2 = join_objects("toy_biscuit_bite_2", s2_parts)
+    return [bite1, bite2]
+
+
 def build_pepper(mats: dict) -> bpy.types.Object:
     parts = []
     # Smooth curved tapered chili pepper (continuous lofted curve!)
@@ -627,6 +808,57 @@ def build_pepper(mats: dict) -> bpy.types.Object:
     ]
     parts.append(make_lofted_tube("pepper_stem", stem_rings, 10, mats["berry_leaf"]))
     return join_objects("toy_pepper", parts)
+
+
+def build_pepper_bite(mats: dict) -> bpy.types.Object:
+    """Build 1 cheeky bite-stage for `toy_pepper`: fiery tip chomped off exposing bright orange core & seeds!"""
+    parts = []
+    # Upper 60% of the curved chili pepper up to the bitten tip
+    curve_specs = [
+        (0.0, 0.004, 0.018, 0.014, 0.014),
+        (0.012, 0.002, 0.015, 0.018, 0.0175),
+        (0.028, 0.000, 0.008, 0.0165, 0.016),
+        (0.042, -0.002, -0.001, 0.0138, 0.0132),
+    ]
+    rings = [(Vector((x - 0.032, y, z)), rx, ry, None) for x, y, z, rx, ry in curve_specs]
+    body = make_lofted_tube("pepper_b1_body", rings, 18, mats["pepper_skin"], cap_end=False, rib_count=3, rib_amp=0.04)
+    parts.append(body)
+
+    # Exposed fiery-orange inner chili cut face + 4 glowing yellow seeds!
+    cut_pos = Vector((0.010, -0.002, -0.001))
+    bm_cap = bmesh.new()
+    bmesh.ops.create_icosphere(bm_cap, subdivisions=2, radius=0.0132)
+    bmesh.ops.scale(bm_cap, vec=(0.38, 0.96, 0.96), verts=bm_cap.verts)
+    bmesh.ops.rotate(bm_cap, matrix=Euler((0.0, 0.52, 0.0), "XYZ").to_matrix(), verts=bm_cap.verts)
+    bmesh.ops.translate(bm_cap, vec=cut_pos, verts=bm_cap.verts)
+    parts.append(new_mesh_obj("pepper_b1_core", bm_cap, mats["pepper_inside"]))
+
+    seed_offsets = [
+        (0.004, 0.0045, 0.003),
+        (0.004, -0.0045, 0.002),
+        (0.003, 0.0022, -0.0045),
+        (0.003, -0.0030, -0.0040),
+    ]
+    for idx, off in enumerate(seed_offsets):
+        bm_s = bmesh.new()
+        bmesh.ops.create_icosphere(bm_s, subdivisions=1, radius=0.0026)
+        bmesh.ops.scale(bm_s, vec=(0.75, 1.0, 1.15), verts=bm_s.verts)
+        bmesh.ops.translate(bm_s, vec=cut_pos + Vector(off), verts=bm_s.verts)
+        parts.append(new_mesh_obj(f"pepper_b1_seed_{idx}", bm_s, mats["gold_glow"]))
+
+    # Scalloped green calyx cap + curved stem
+    calyx_rings = [
+        (Vector((-0.037, 0.004, 0.020)), 0.0085, 0.0085, None),
+        (Vector((-0.030, 0.004, 0.018)), 0.0152, 0.0152, None),
+    ]
+    parts.append(make_lofted_tube("pepper_b1_calyx", calyx_rings, 14, mats["berry_leaf"], rib_count=5, rib_amp=0.14))
+    stem_rings = [
+        (Vector((-0.036, 0.004, 0.020)), 0.0036, 0.0036, None),
+        (Vector((-0.046, 0.004, 0.027)), 0.0028, 0.0028, None),
+        (Vector((-0.052, 0.004, 0.035)), 0.0022, 0.0022, None),
+    ]
+    parts.append(make_lofted_tube("pepper_b1_stem", stem_rings, 10, mats["berry_leaf"]))
+    return join_objects("toy_pepper_bite_1", parts)
 
 
 def build_ball(mat_teal: bpy.types.Material, mat_gold: bpy.types.Material) -> bpy.types.Object:
@@ -768,6 +1000,37 @@ def build_fish(mats: dict) -> bpy.types.Object:
     return join_objects("toy_fish", parts)
 
 
+def build_fish_bite(mats: dict) -> bpy.types.Object:
+    """Build 1 sculpted bite-stage for `toy_fish`: rear silvery tail-half with salmon fillet bite face!"""
+    parts = []
+    # Rear half of streamlined fish body (y = -0.002 .. +0.040)
+    body_specs = [
+        (-0.002, 0.001, 0.0138, 0.0198),
+        (0.010, 0.0005, 0.0122, 0.0172),
+        (0.022, 0.000, 0.0088, 0.0126),
+        (0.034, 0.000, 0.0045, 0.0068),
+        (0.040, 0.000, 0.0028, 0.0045),
+    ]
+    rings = [(Vector((0.0, y, z)), rx, rz, Vector((0.0, 1.0, 0.0))) for y, z, rx, rz in body_specs]
+    parts.append(make_lofted_tube("fish_b1_body", rings, 18, mats["fish_scales"], cap_start=False))
+
+    # Bright salmon-pink bitten fillet face at front cut (slight overlap seals rim seamlessly!)
+    bm_cut = bmesh.new()
+    bmesh.ops.create_icosphere(bm_cut, subdivisions=2, radius=1.0)
+    for v in bm_cut.verts:
+        v.co = Vector((v.co.x * 0.0144, v.co.y * 0.0046 - 0.0018, v.co.z * 0.0206 + 0.001))
+    parts.append(new_mesh_obj("fish_b1_fillet", bm_cut, mats["fish_fillet"]))
+
+    # Forked sculpted tail fin (still wiggles hilariously!)
+    for lobe_name, tilt_x, z_off in (("up", 0.42, 0.004), ("dn", -0.42, -0.004)):
+        fin = make_sculpted_leaf(f"fish_b1_tail_{lobe_name}", 0.026, 0.0095, 0.0022, 0.002, mats["fish_fin"])
+        fin.location = (0.0, 0.036, z_off)
+        fin.rotation_euler = (tilt_x, math.pi / 2.0, 0.0)
+        parts.append(fin)
+
+    return join_objects("toy_fish_bite_1", parts)
+
+
 def build_amber(mats: dict) -> bpy.types.Object:
     """Faceted beveled prehistoric amber gemstone with crisp bevel highlights."""
     bm = bmesh.new()
@@ -837,6 +1100,44 @@ def build_fern(mats: dict) -> bpy.types.Object:
     tip.rotation_euler = (-0.18, 0.0, 0.0)
     parts.append(tip)
     return join_objects("toy_fern", parts)
+
+
+def build_fern_bites(mats: dict) -> list[bpy.types.Object]:
+    """Build 2 sculpted bite-stage meshes for `toy_fern`: half-munched frond & bare stem + 1 leaflet!"""
+    # Stage 1: Half-eaten fern (3 lower leaflet pairs remaining + chomped stem)
+    s1_parts = []
+    s1_stem = [
+        (Vector((0.0, -0.044, -0.004)), 0.0026, 0.0024, None),
+        (Vector((0.0, -0.018, 0.002)), 0.0022, 0.0020, None),
+        (Vector((0.0, 0.008, 0.003)), 0.0019, 0.0017, None),
+    ]
+    s1_parts.append(make_lofted_tube("fern_b1_stem", s1_stem, 8, mats["fern_stem"]))
+    for i in range(3):
+        t = i / 5.0
+        y_pos = -0.032 + t * 0.064
+        z_pos = math.sin(t * math.pi) * 0.0045
+        size = 0.032 * (1.0 - 0.58 * abs(t - 0.34))
+        for sgn in (-1.0, 1.0):
+            lf = make_sculpted_leaf(f"fern_b1_lf_{i}_{sgn}", size, size * 0.28, 0.0022, 0.0032, mats["fern_leaf"])
+            lf.location = (sgn * 0.0015, y_pos, z_pos)
+            lf.rotation_euler = (-0.08, sgn * 0.14, sgn * (-math.pi * 0.36 - t * 0.18))
+            s1_parts.append(lf)
+    bite1 = join_objects("toy_fern_bite_1", s1_parts)
+
+    # Stage 2: Almost bare stem with 1 cheeky lone leaflet left!
+    s2_parts = []
+    s2_stem = [
+        (Vector((0.0, -0.044, -0.004)), 0.0026, 0.0024, None),
+        (Vector((0.0, -0.024, 0.001)), 0.0022, 0.0020, None),
+        (Vector((0.0, -0.008, 0.002)), 0.0019, 0.0017, None),
+    ]
+    s2_parts.append(make_lofted_tube("fern_b2_stem", s2_stem, 8, mats["fern_stem"]))
+    lone = make_sculpted_leaf("fern_b2_lone", 0.025, 0.0072, 0.0022, 0.0032, mats["fern_leaf"])
+    lone.location = (0.0015, -0.028, 0.0005)
+    lone.rotation_euler = (-0.08, 0.14, -math.pi * 0.36)
+    s2_parts.append(lone)
+    bite2 = join_objects("toy_fern_bite_2", s2_parts)
+    return [bite1, bite2]
 
 
 def build_melon(mats: dict) -> bpy.types.Object:
@@ -971,6 +1272,55 @@ def build_leaf_branch(mats: dict) -> bpy.types.Object:
     bmesh.ops.translate(bm_bud, vec=(0.012, 0.006, 0.010), verts=bm_bud.verts)
     parts.append(new_mesh_obj("branch_bud", bm_bud, mats["flower_pink"]))
     return join_objects("toy_leaf_branch", parts)
+
+
+def build_leaf_branch_bites(mats: dict) -> list[bpy.types.Object]:
+    """Build 2 sculpted bite-stage meshes for `toy_leaf_branch`: half-stripped & bare twig + 1 leaf!"""
+    main_rings = [
+        (Vector((0.0, -0.058, -0.004)), 0.0052, 0.0048, None),
+        (Vector((0.002, -0.025, 0.001)), 0.0044, 0.0040, None),
+        (Vector((-0.001, 0.012, 0.005)), 0.0036, 0.0032, None),
+        (Vector((0.002, 0.048, 0.002)), 0.0024, 0.0022, None),
+        (Vector((0.004, 0.064, -0.002)), 0.0015, 0.0015, None),
+    ]
+    fork_rings = [
+        (Vector((0.001, -0.006, 0.003)), 0.0034, 0.0030, None),
+        (Vector((0.018, 0.012, 0.007)), 0.0025, 0.0023, None),
+        (Vector((0.030, 0.026, 0.005)), 0.0016, 0.0015, None),
+    ]
+
+    # Stage 1: Half-stripped branch (top 4 canopy leaves munched off, 3 lower leaves + pink bud remain!)
+    s1_parts = [
+        make_lofted_tube("br_b1_main", main_rings, 10, mats["wood_dark"]),
+        make_lofted_tube("br_b1_fork", fork_rings, 8, mats["wood_dark"]),
+    ]
+    s1_leaves = [
+        ((-0.002, -0.020, 0.002), (-0.12, 0.16, 1.05), 0.044, 0.019, mats["canopy_leaf"]),
+        ((0.003, -0.012, 0.002), (-0.10, -0.18, -0.95), 0.042, 0.018, mats["fern_leaf"]),
+        ((0.020, 0.014, 0.007), (-0.14, -0.12, -0.62), 0.040, 0.018, mats["fern_leaf"]),
+    ]
+    for idx, (loc, rot, ln, wd, m) in enumerate(s1_leaves):
+        lf = make_sculpted_leaf(f"br_b1_lf_{idx}", ln, wd, 0.0028, 0.005, m)
+        lf.location = loc
+        lf.rotation_euler = rot
+        s1_parts.append(lf)
+    bm_bud = bmesh.new()
+    bmesh.ops.create_icosphere(bm_bud, subdivisions=2, radius=0.0075)
+    bmesh.ops.translate(bm_bud, vec=(0.012, 0.006, 0.010), verts=bm_bud.verts)
+    s1_parts.append(new_mesh_obj("br_b1_bud", bm_bud, mats["flower_pink"]))
+    bite1 = join_objects("toy_leaf_branch_bite_1", s1_parts)
+
+    # Stage 2: Comedic almost-bare woody twig with 1 lone fluttering leaf left!
+    s2_parts = [
+        make_lofted_tube("br_b2_main", main_rings[:4], 8, mats["wood_dark"]),
+        make_lofted_tube("br_b2_fork", fork_rings, 6, mats["wood_dark"]),
+    ]
+    lone_lf = make_sculpted_leaf("br_b2_lone", 0.036, 0.016, 0.0026, 0.0045, mats["canopy_leaf"])
+    lone_lf.location = (-0.002, -0.020, 0.002)
+    lone_lf.rotation_euler = (-0.12, 0.16, 1.05)
+    s2_parts.append(lone_lf)
+    bite2 = join_objects("toy_leaf_branch_bite_2", s2_parts)
+    return [bite1, bite2]
 
 
 def make_cupped_blossom(
@@ -1316,10 +1666,13 @@ def main() -> None:
     # Procedural Cycles source materials
     mats = {
         "berry_skin": make_proc_mat("src_berry", "#E83462", "#B51842", roughness=0.28, noise_scale=68.0, bump_strength=0.24, pattern="voronoi"),
+        "berry_flesh": make_proc_mat("src_berry_flesh", "#FFC7D6", "#FF8FB0", roughness=0.22, noise_scale=90.0, bump_strength=0.18, pattern="voronoi"),
         "berry_leaf": make_proc_mat("src_berry_leaf", "#2B8A42", "#4DC462", roughness=0.52, noise_scale=36.0, bump_strength=0.22),
         "biscuit_base": make_proc_mat("src_biscuit", "#E3AA56", "#C88736", roughness=0.78, noise_scale=95.0, bump_strength=0.38, pattern="voronoi"),
+        "biscuit_crumb": make_proc_mat("src_biscuit_crumb", "#F7DA9C", "#E0B362", roughness=0.86, noise_scale=130.0, bump_strength=0.45, pattern="voronoi"),
         "biscuit_crust": make_proc_mat("src_biscuit_c", "#B8722B", "#8F511A", roughness=0.82, noise_scale=72.0, bump_strength=0.32),
         "pepper_skin": make_proc_mat("src_pepper", "#EB2B20", "#FF681E", roughness=0.20, noise_scale=24.0, bump_strength=0.12, emit_hex="#FF4818", emit_strength=0.18),
+        "pepper_inside": make_proc_mat("src_pepper_in", "#FF9A36", "#FF5E14", roughness=0.30, noise_scale=48.0, bump_strength=0.22, emit_hex="#FF821C", emit_strength=0.35),
         "wood_oak": make_proc_mat("src_wood_oak", "#B67C46", "#87532A", roughness=0.60, noise_scale=24.0, bump_strength=0.34, pattern="wood"),
         "wood_dark": make_proc_mat("src_wood_dark", "#6E4424", "#4A2A14", roughness=0.70, noise_scale=28.0, bump_strength=0.38, pattern="wood"),
         "felt_cream": make_proc_mat("src_felt", "#EDE0C8", "#D7C4A3", roughness=0.88, noise_scale=85.0, bump_strength=0.26),
@@ -1328,6 +1681,7 @@ def main() -> None:
         "firefly_wing": make_proc_mat("src_ff_wing", "#D4F7EF", "#9AE6DC", roughness=0.20, metallic=0.22, noise_scale=40.0, bump_strength=0.14, emit_hex="#B4F5EB", emit_strength=0.28),
         "fish_scales": make_proc_mat("src_fish", "#7BC2E6", "#BFE8F7", roughness=0.22, metallic=0.68, noise_scale=110.0, bump_strength=0.34, pattern="scales"),
         "fish_fin": make_proc_mat("src_fish_fin", "#55A8D8", "#9AE0F5", roughness=0.32, metallic=0.38, noise_scale=48.0, bump_strength=0.22, pattern="wave"),
+        "fish_fillet": make_proc_mat("src_fish_fillet", "#FF9680", "#FFC2B0", roughness=0.28, noise_scale=64.0, bump_strength=0.18, pattern="wave"),
         "amber_gem": make_proc_mat("src_amber", "#F79E16", "#BD5406", roughness=0.14, metallic=0.22, noise_scale=32.0, bump_strength=0.14, emit_hex="#F79E16", emit_strength=0.42),
         "fern_leaf": make_proc_mat("src_fern", "#39A84E", "#7EE068", roughness=0.48, noise_scale=42.0, bump_strength=0.26, pattern="wave"),
         "fern_stem": make_proc_mat("src_fern_stem", "#2C7D3A", "#4A9E48", roughness=0.62, noise_scale=34.0, bump_strength=0.28, pattern="wood"),
@@ -1360,20 +1714,35 @@ def main() -> None:
         make_runtime_pbr_mat("mat_xylo_c6", "#A774F5", roughness=0.26, metallic=0.16, emit_hex="#A774F5", emit_strength=0.16, coat_weight=0.30),
     ]
 
-    # Build all 13 core toy/treat props
+    # Build all 13 core toy/treat props + 10 sculpted bite-stage props (all 6 treats!)
     berry = build_berry(mats)
+    berry_bites = build_berry_bites(mats)
     biscuit = build_biscuit(mats)
+    biscuit_bites = build_biscuit_bites(mats)
     pepper = build_pepper(mats)
+    pepper_bite = build_pepper_bite(mats)
     ball = build_ball(mat_ball_teal, mat_ball_gold)
     firefly_parent, firefly_meshes = build_firefly(mats)
     fish = build_fish(mats)
+    fish_bite = build_fish_bite(mats)
     amber = build_amber(mats)
     fern = build_fern(mats)
+    fern_bites = build_fern_bites(mats)
     melon = build_melon(mats)
     snowball = build_snowball(mats)
     xylo_parent, xylo_frame, xylo_bars = build_xylophone(mats, xylo_bar_mats)
     leaf_branch = build_leaf_branch(mats)
+    leaf_branch_bites = build_leaf_branch_bites(mats)
     flower_ring = build_flower_ring(mats)
+
+    treat_bite_objs = [
+        *berry_bites,
+        *biscuit_bites,
+        pepper_bite,
+        fish_bite,
+        *fern_bites,
+        *leaf_branch_bites,
+    ]
 
     # Build 10 new sculpted runtime props
     bowling_pin = build_bowling_pin(mats)
@@ -1384,19 +1753,25 @@ def main() -> None:
     snowman_stages = build_snowman_stages(mats)
     snow_props = build_mounted_snow_props(mats)
 
-    # Bake Atlas 1: Core Toys & Treats (1024^2 Albedo/Normal + 512^2 ORM w/ Metallic + 512^2 Emissive)
+    # Bake Atlas 1: Core Toys & Treats (+ 10 sculpted bite-stage treat props sharing the same 1024^2 KTX2 atlas!)
     core_atlas_objs = [
         berry,
+        *berry_bites,
         biscuit,
+        *biscuit_bites,
         pepper,
+        pepper_bite,
         *firefly_meshes,
         fish,
+        fish_bite,
         amber,
         fern,
+        *fern_bites,
         melon,
         snowball,
         xylo_frame,
         leaf_branch,
+        *leaf_branch_bites,
         flower_ring,
     ]
     bake_shared_pbr_atlas(
@@ -1448,6 +1823,7 @@ def main() -> None:
     # Export all objects cleanly at origin (0,0,0) with KTX2 + MikkTSpace tangents!
     export_objs = [
         berry,
+        *treat_bite_objs,
         biscuit,
         pepper,
         ball,
@@ -1511,6 +1887,9 @@ def main() -> None:
             (snowman_stages[1], (0.42, 0.24, 0.000)),
             (snowman_stages[2], (0.42, 0.24, 0.000)),
         ]
+        # Hide bite stages during full gallery shot, then render a dedicated close-up bite-stages QA sheet!
+        for bt in treat_bite_objs:
+            bt.hide_render = True
         for obj, loc in gallery_layout:
             obj.location = loc
         render_nest_studio_shot(
@@ -1522,6 +1901,33 @@ def main() -> None:
             samples=20,
         )
         print(f"[build_toys] Rendered studio preview: {PREVIEW_PNG}")
+
+        # Dedicated close-up QA sheet showing Whole -> Bite 1 -> Bite 2 for all 6 treats!
+        for o in export_objs:
+            o.hide_render = True
+        bites_preview_png = os.path.join(ROOT_DIR, "blender", "work", "treat_bites_preview.png")
+        bite_rows: list[tuple[list[bpy.types.Object], float]] = [
+            ([berry, *berry_bites], -0.22),
+            ([biscuit, *biscuit_bites], -0.13),
+            ([pepper, pepper_bite], -0.04),
+            ([fish, fish_bite], 0.05),
+            ([fern, *fern_bites], 0.14),
+            ([leaf_branch, *leaf_branch_bites], 0.23),
+        ]
+        for row_objs, x_pos in bite_rows:
+            for col_idx, obj in enumerate(row_objs):
+                obj.hide_render = False
+                obj.location = (x_pos, -0.09 + col_idx * 0.11, 0.036)
+                obj.rotation_euler = (0.28, 0.0, -0.35 if obj.name.startswith("toy_berry") else 0.0)
+        render_nest_studio_shot(
+            bites_preview_png,
+            cam_pos=Vector((0.01, -0.58, 0.36)),
+            target=Vector((0.01, 0.02, 0.035)),
+            lens=46.0,
+            res=1024,
+            samples=20,
+        )
+        print(f"[build_toys] Rendered treat bite-stages preview: {bites_preview_png}")
 
 
 if __name__ == "__main__":

@@ -191,15 +191,15 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
 
 - **`egg_and_nest.glb`** (`build_egg_and_nest.py`, concept sheet `assets/concept/cozy_nest_concept.png`): Cycles-baked `1024²` KTX2 PBR woven walnut-twig basket + sculpted velvet moss pads + radial leaf inner bedding + `512²` calcium-pored speckled egg (`egg_top`, `egg_bottom`, `egg_cracks`, `nest_moss_ring`, `13,984` tris, `4` prims, `1.59 MiB` KTX2 + `TANGENT`s).
 - **`nest_upgrades.glb`** (`build_nest_upgrades.py` — **22 sculpted Lv 2–8 Sanctuary nodes**, `6,670` tris, `1.86 MiB` KTX2 + `TANGENT`s): `nest_fern_frond`, `nest_fiddlehead` (Lv 2), `nest_pebble`, `nest_ammonite` (Lv 3), `nest_blossom_coral`, `nest_blossom_butter` (Lv 4), `nest_amber_cluster` (Lv 5), `nest_mushroom_teal`, `nest_mushroom_violet` (Lv 6 Musical Toadstools), `nest_pond_basin`, `nest_lily_pad` (Lv 7 Wishing Pond + zero-transmission caustic water shader), `nest_vine_arch`, `nest_lantern` (Lv 8 Vine Arch + gossamer aurora ribbon shader), `nest_heart_stone`, `nest_starlight_prism`, `nest_stamp_tablet`, plus `nest_keepsake_nook` & 5 sculpted charms (`keepsake_ammonite`, `keepsake_shell`, `keepsake_acorn`, `keepsake_lantern`, `keepsake_quartz`).
-- **`toys.glb`** (`build_toys.py` — **Cycles-baked `1024²` KTX2 PBR, `2.62 MiB`, `20,238` tris, `10` mats, `TANGENT`s, 13 interactive toy nodes + 10 sculpted world/winter props**):
-  - `toy_berry` — Sculpted Prehistoric Berry with arched 5-sepal calyx & stem (sweet treat)
-  - `toy_biscuit` — Beveled Porous Dino-Biscuit with embossed paw print (savory treat)
-  - `toy_pepper` — Smooth Curved Tapered Spicy Volcano Pepper (sneeze comedy treat)
-  - `toy_fish` — Lofted Iridescent Scaled Coastal Fish with fanned fins (Pterodactyl mid-air catch)
+- **`toys.glb`** (`build_toys.py` — **Cycles-baked `1024²` KTX2 PBR, `2.91 MiB`, `24,381` tris, `10` mats, `TANGENT`s, 13 interactive toy nodes + 10 sculpted bite-stage treat props + 10 sculpted world/winter props**):
+  - `toy_berry` (+ `toy_berry_bite_1`, `toy_berry_bite_2`) — Sculpted Prehistoric Berry with arched 5-sepal calyx & stem, plus scalloped pink-flesh half-eaten & leafy-crown bite stages
+  - `toy_biscuit` (+ `toy_biscuit_bite_1`, `toy_biscuit_bite_2`) — Beveled Porous Dino-Biscuit with embossed paw print, plus curved cartoon bite-arc & final bone-stub stages
+  - `toy_pepper` (+ `toy_pepper_bite_1`) — Smooth Curved Tapered Spicy Volcano Pepper + tip-bitten fiery orange core & glowing seeds stage (sneeze comedy treat)
+  - `toy_fish` (+ `toy_fish_bite_1`) — Lofted Iridescent Scaled Coastal Fish with fanned fins + coral-salmon fillet tail-half bite/mid-air-swallow stage
   - `toy_amber` — Beveled Faceted Prehistoric Amber Gem (Pterodactyl talon scavenger treasure)
-  - `toy_fern` — Arched Sculpted Prehistoric Fern Frond (Triceratops herbivore favorite treat)
+  - `toy_fern` (+ `toy_fern_bite_1`, `toy_fern_bite_2`) — Arched Sculpted Prehistoric Fern Frond + half-munched 3-pair & bare-stem-with-1-leaflet stages
   - `toy_melon` — Ribbed Hand-Striped Prehistoric Melon with curly stem (Triceratops Melon Bowling ball)
-  - `toy_leaf_branch` — Woody Forked Treetop Leaf-Branch with pink bud (Brachiosaurus high-reach favorite treat)
+  - `toy_leaf_branch` (+ `toy_leaf_branch_bite_1`, `toy_leaf_branch_bite_2`) — Woody Forked Treetop Leaf-Branch with pink bud + half-stripped & bare-twig-with-1-leaf stages
   - `toy_flower_ring` — Braided Leafy Vine Ring with 6 cupped pastel blossoms (Brachiosaurus Long-Neck Ring-Toss & stacked neck rings)
   - `toy_ball` — Sculpted Soft Fetch Ball with polar stars & runtime-animatable `mat_ball_teal`/`mat_ball_gold` (**Musical Rainbow Fetch Ball** at Lv 7!)
   - `toy_firefly` — Prehistoric Firefly with separate `firefly_body`, `firefly_wing_L`, `firefly_wing_R` for independent wing flutter

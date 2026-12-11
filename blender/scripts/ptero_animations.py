@@ -679,23 +679,42 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, {"wing_fold_drape": 0.75, "blink_crescent": 0.6}), (24, {"wing_fold_drape": 0.75, "blink_crescent": 0.6})],
     )
 
-    # 13. eat_chomp (26f / 1.08s) — Snappy raptor beak-snap, gulp toss & satisfied settle!
+    # 13. eat_chomp (48f / 2.00s) — 3 snappy raptor beak-snaps at f8/f19/f31, skyward bird gulp toss at f35 & satisfied settle!
     _build_clip(
         arm_obj,
         "eat_chomp",
-        26,
+        48,
         [
-            (1, _merge(_folded_wings(0.95), {"neck": {"rot": (8, 0, 0)}, "head": {"rot": (6, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
-            (6, _merge(_folded_wings(0.88, droop=6), {"neck": {"rot": (18, 0, 0)}, "head": {"rot": (10, 0, 0)}, "jaw": {"rot": (36, 0, 0)}})),
-            (9, _merge(_folded_wings(0.92), {"neck": {"rot": (14, 0, 0)}, "head": {"rot": (8, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
-            (14, _merge(_folded_wings(0.90), {"neck": {"rot": (6, 0, 0)}, "head": {"rot": (-6, 0, 0)}, "jaw": {"rot": (24, 0, 0)}})),
-            (18, _merge(_folded_wings(0.95), {"neck": {"rot": (-16, 0, 0)}, "head": {"rot": (-18, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
-            (22, _merge(_folded_wings(0.97), {"neck": {"rot": (-2, 0, 0)}, "head": {"rot": (5, 0, 0)}, "eyelid_L": {"rot": (64, 0, 0)}, "eyelid_R": {"rot": (64, 0, 0)}})),
-            (26, _merge(_folded_wings(0.96), {"neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+            (1, _merge(_folded_wings(0.95), {"neck": {"rot": (6, 0, 0)}, "head": {"rot": (4, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+            # Bite #1 wide beak snap (f5 -> f8) + nibble bob (f12)
+            (5, _merge(_folded_wings(0.86, droop=7), {"neck": {"rot": (18, 0, 0)}, "head": {"rot": (12, 0, 0)}, "jaw": {"rot": (38, 0, 0)}})),
+            (8, _merge(_folded_wings(0.92), {"neck": {"rot": (14, 0, 0)}, "head": {"rot": (8, 0, -4)}, "jaw": {"rot": (0, 0, 0)}})),
+            (12, _merge(_folded_wings(0.94), {"neck": {"rot": (4, 0, 0)}, "head": {"rot": (-2, 0, 5)}, "jaw": {"rot": (8, 0, 0)}})),
+            # Bite #2 beak snap (f16 -> f19) + pleased head-tilt chew (f24)
+            (16, _merge(_folded_wings(0.88, droop=6), {"neck": {"rot": (15, 0, 0)}, "head": {"rot": (10, 0, 4)}, "jaw": {"rot": (34, 0, 0)}})),
+            (19, _merge(_folded_wings(0.93), {"neck": {"rot": (11, 0, 0)}, "head": {"rot": (6, 0, -5)}, "jaw": {"rot": (0, 0, 0)}})),
+            (24, _merge(_folded_wings(0.95), {"neck": {"rot": (2, 0, 0)}, "head": {"rot": (-4, 0, 5)}, "jaw": {"rot": (7, 0, 0)}})),
+            # Bite #3 final snap (f28 -> f31) -> dramatic skyward raptor gulp toss (f35)!
+            (28, _merge(_folded_wings(0.87, droop=6), {"neck": {"rot": (14, 0, 0)}, "head": {"rot": (9, 0, -3)}, "jaw": {"rot": (32, 0, 0)}})),
+            (31, _merge(_folded_wings(0.92), {"neck": {"rot": (8, 0, 0)}, "head": {"rot": (4, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
+            (35, _merge(_folded_wings(0.89, droop=-4), {"neck": {"rot": (-20, 0, 0)}, "head": {"rot": (-22, 0, 0)}, "jaw": {"rot": (4, 0, 0)}, "eyelid_L": {"rot": (36, 0, 0)}, "eyelid_R": {"rot": (36, 0, 0)}})),
+            # Happy blinking wing-ruffle settle (f41 -> f48)
+            (41, _merge(_folded_wings(0.96), {"neck": {"rot": (-4, 0, 0)}, "head": {"rot": (4, 0, 6)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (68, 0, 0)}, "eyelid_R": {"rot": (68, 0, 0)}})),
+            (48, _merge(_folded_wings(0.96), {"neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, fold_m(1.0)), (26, fold_m(1.0))],
+        morph_keys=[
+            (1, {**fold_m(1.0), "happy_smile": 0.25, "puff_cheeks": 0.0}),
+            (8, {**fold_m(1.0), "happy_smile": 0.50, "puff_cheeks": 0.55}),
+            (13, {**fold_m(1.0), "happy_smile": 0.60, "puff_cheeks": 0.72}),
+            (19, {**fold_m(1.0), "happy_smile": 0.65, "puff_cheeks": 0.62}),
+            (25, {**fold_m(1.0), "happy_smile": 0.72, "puff_cheeks": 0.78}),
+            (31, {**fold_m(1.0), "happy_smile": 0.80, "puff_cheeks": 0.65}),
+            (35, {**fold_m(1.0), "happy_smile": 0.90, "puff_cheeks": 0.0, "blink_crescent": 0.40}),
+            (41, {**fold_m(1.0), "happy_smile": 0.95, "puff_cheeks": 0.0, "blink_crescent": 0.88}),
+            (48, {**fold_m(1.0), "happy_smile": 0.25, "puff_cheeks": 0.0, "blink_crescent": 0.0}),
+        ],
     )
 
     # 14. sneeze_puff (36f / 1.50s) — Freeze -> inhale wing-flare -> snappy ACHOO recoil -> head shake!

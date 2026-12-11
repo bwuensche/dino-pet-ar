@@ -231,6 +231,49 @@ export type DinoClipName =
 export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
 export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
 export type TreatType = 'berry' | 'biscuit' | 'pepper' | 'fish' | 'fern' | 'leaf_branch';
+
+/** Playback speed scale for Treat #3 blissful slow-chew (shared by PetBrain timers & DinoActor mixer!). */
+export const SLOW_CHEW_ANIM_SCALE = 0.68;
+
+export interface TreatEatingSpec {
+  /** Number of visual bites before final consumption (3 for berry/biscuit/fern/leaf_branch, 2 for ground fish, 1 for pepper). */
+  totalBites: number;
+  /** Unscaled timestamps (seconds, synced to 24fps f8/f19/f31!) when each chomp snap lands. */
+  biteTimesSec: readonly number[];
+  /** Unscaled timestamp (seconds, synced to 24fps f35!) when happy gulp plays (null for pepper -> sneeze). */
+  gulpTimeSec: number | null;
+  /** Unscaled total EATING state duration (seconds). */
+  totalDurationSec: number;
+}
+
+/**
+ * Pure-TS phased eating timeline synced directly to the 48-frame 24fps `eat_chomp` / `neck_stretch` clips
+ * across all 4 species (f8 = 0.29s, f19 = 0.75s, f31 = 1.25s, f35 = 1.42s, f48 = 1.96s).
+ */
+export function getTreatEatingSpec(treat: TreatType): TreatEatingSpec {
+  if (treat === 'pepper') {
+    return {
+      totalBites: 1,
+      biteTimesSec: [0.29],
+      gulpTimeSec: null,
+      totalDurationSec: 0.62,
+    };
+  }
+  if (treat === 'fish') {
+    return {
+      totalBites: 2,
+      biteTimesSec: [0.29, 0.75],
+      gulpTimeSec: 0.92,
+      totalDurationSec: 1.28,
+    };
+  }
+  return {
+    totalBites: 3,
+    biteTimesSec: [0.29, 0.75, 1.25],
+    gulpTimeSec: 1.42,
+    totalDurationSec: 1.96,
+  };
+}
 export type HandPerchSide = 'left' | 'right';
 export type BondActivityCategory =
   | 'hatch'
@@ -430,7 +473,19 @@ export type BrainEvent =
   | { type: 'daily_visit_bonus'; visitDays: number; bonusXp: number; reunionBank?: number }
   | { type: 'pet_purr'; zone: PetZone }
   | { type: 'tickle_giggle' }
-  | { type: 'treat_consumed'; treat: TreatType; treatId?: number }
+  | { type: 'treat_consumed'; treat: TreatType; treatId?: number; wasHeld?: boolean }
+  | {
+      type: 'treat_bite';
+      treat: TreatType;
+      treatId?: number;
+      biteIndex: number;
+      totalBites: number;
+      isFinalBite: boolean;
+      slowChew: boolean;
+      wasHeld: boolean;
+    }
+  | { type: 'treat_gulp'; treat: TreatType; treatId?: number; slowChew: boolean }
+  | { type: 'treat_eat_finished'; treat: TreatType; treatId?: number }
   | { type: 'sneeze_inhale' }
   | { type: 'sneeze_blast' }
   | { type: 'ball_pickup' }
@@ -594,6 +649,14 @@ export interface BrainSnapshot {
   hasReunionSpark: boolean;
   /** True during Treat #3 blissful slow-chew. */
   isSlowChewing: boolean;
+  /** Active treat type currently being eaten (or null outside EATING). */
+  eatingTreatType: TreatType | null;
+  /** Active treat slot ID currently being eaten (or null outside EATING). */
+  eatingTreatId: number | null;
+  /** Current visual bite progress during EATING: 0 = whole, 1 = after bite 1, 2 = after bite 2, 3 = swallowed. */
+  eatingBiteStage: number;
+  /** True after the happy gulp beat inside EATING (drives blissful crescent-eye settle). */
+  eatingGulping: boolean;
   /** True briefly during Treat #4 cute puffed-cheek full-tummy decline. */
   fullTummyDeclineActive: boolean;
   /** True briefly right after a kid taps a tool in the Dock for instant character perk-up. */
@@ -931,6 +994,10 @@ export class PetBrain {
   private treatHoldGrace = 0;
   private waitingForHeldTreat = false;
   private eatingTreatType: TreatType = 'berry';
+  private eatingTreatId: number | null = null;
+  private eatingTreatWasHeld = false;
+  private eatingBitesDone = 0;
+  private eatingGulpSent = false;
   private sneezeInhaled = false;
   private sneezeBlasted = false;
   private activeBall: BallStimulus | null = null;
@@ -1371,6 +1438,10 @@ export class PetBrain {
     this.fullTummyDeclineTimer = 0;
     this.menuAnticipationTimer = 0;
     this.slowChewActive = false;
+    this.eatingTreatId = null;
+    this.eatingTreatWasHeld = false;
+    this.eatingBitesDone = 0;
+    this.eatingGulpSent = false;
     this.heldToyLookTarget = null;
     this.buddyPartnerId = null;
     this.buddyLookTarget = null;
@@ -6010,17 +6081,7 @@ export class PetBrain {
               });
               break;
             }
-            this.eatingTreatType = offeredType;
-            this.slowChewActive = offeredType !== 'pepper' && this.profile.bondV3.charges.feed < 1.5;
-            this.state = 'EATING';
-            this.stateTimer = 0;
-            this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
-            this.grantBond(14, 'feed');
-            this.pendingEvents.push({
-              type: 'treat_consumed',
-              treat: this.eatingTreatType,
-              treatId: consumedId,
-            });
+            this.beginPhasedEating(offeredType, consumedId, true, false);
           }
         } else if (this.surpriseCooldown <= 0 && this.stateTimer >= 2.4) {
           // Rare adorable hand-perched surprise (e.g., cheeky wing-wave right on your palm!)
@@ -6162,6 +6223,7 @@ export class PetBrain {
           if (dist3 <= 0.3 && this.treatHoldGrace <= 0) {
             const consumedId = this.activeTreat.id;
             const offeredType = this.activeTreat.type;
+            const wasHeld = this.activeTreat.held;
             this.seekingAirTreat = false;
             this.activeTreat = null;
             this.treatWasHeld = false;
@@ -6184,16 +6246,7 @@ export class PetBrain {
               this.performTrick('curious_tilt', false);
               break;
             }
-            this.eatingTreatType = offeredType;
-            this.state = 'EATING';
-            this.stateTimer = 0;
-            this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
-            this.grantBond(14, 'feed');
-            this.pendingEvents.push({
-              type: 'treat_consumed',
-              treat: this.eatingTreatType,
-              treatId: consumedId,
-            });
+            this.beginPhasedEating(offeredType, consumedId, wasHeld, false);
           }
           break;
         }
@@ -6230,6 +6283,7 @@ export class PetBrain {
         if (horizDist <= eatHorizDist && withinVerticalReach && canEatHeld) {
           const consumedId = this.activeTreat.id;
           const offeredType = this.activeTreat.type;
+          const wasHeld = this.activeTreat.held;
           this.waitingForHeldTreat = false;
           this.activeTreat = null;
           this.treatWasHeld = false;
@@ -6258,20 +6312,10 @@ export class PetBrain {
             break;
           }
 
-          this.eatingTreatType = offeredType;
-          this.slowChewActive = false;
-          this.state = 'EATING';
-          this.stateTimer = 0;
           const isFavHerb =
-            (this.isTriceratops() && this.eatingTreatType === 'fern') ||
-            (this.isBrachiosaurus() && this.eatingTreatType === 'leaf_branch');
-          this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavHerb ? 0.45 : 0.35));
-          this.grantBond(isFavHerb ? 16 : 14, 'feed');
-          this.pendingEvents.push({
-            type: 'treat_consumed',
-            treat: this.eatingTreatType,
-            treatId: consumedId,
-          });
+            (this.isTriceratops() && offeredType === 'fern') ||
+            (this.isBrachiosaurus() && offeredType === 'leaf_branch');
+          this.beginPhasedEating(offeredType, consumedId, wasHeld, isFavHerb);
           break;
         }
 
@@ -6338,20 +6382,10 @@ export class PetBrain {
               this.performTrick('curious_tilt', false);
               break;
             }
-            this.eatingTreatType = offeredType;
-            this.slowChewActive = false;
-            this.state = 'EATING';
-            this.stateTimer = 0;
             const isFavHerb =
-              (this.isTriceratops() && this.eatingTreatType === 'fern') ||
-              (this.isBrachiosaurus() && this.eatingTreatType === 'leaf_branch');
-            this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavHerb ? 0.45 : 0.35));
-            this.grantBond(isFavHerb ? 16 : 14, 'feed');
-            this.pendingEvents.push({
-              type: 'treat_consumed',
-              treat: this.eatingTreatType,
-              treatId: consumedId,
-            });
+              (this.isTriceratops() && offeredType === 'fern') ||
+              (this.isBrachiosaurus() && offeredType === 'leaf_branch');
+            this.beginPhasedEating(offeredType, consumedId, false, isFavHerb);
           } else {
             this.ignoredTreatPos = { x: this.activeTreat.x, z: this.activeTreat.z };
             this.treatGiveUpCooldown = 3.5;
@@ -6376,17 +6410,63 @@ export class PetBrain {
       }
 
       case 'EATING': {
-        const isBrachioLeaf = this.isBrachiosaurus() && this.eatingTreatType === 'leaf_branch';
-        const baseEatDur = isBrachioLeaf ? 1.55 : this.isBrachiosaurus() ? 1.38 : 1.12;
-        const eatDuration =
-          this.eatingTreatType === 'pepper' ? 0.45 : this.slowChewActive ? 1.68 : baseEatDur;
+        const spec = getTreatEatingSpec(this.eatingTreatType);
+        const timeScale = this.slowChewActive ? 1 / SLOW_CHEW_ANIM_SCALE : 1.0;
+
+        // Emit frame-accurate bite events synced to 48-frame 24fps eat_chomp / neck_stretch jaw snaps!
+        while (
+          this.eatingBitesDone < spec.biteTimesSec.length &&
+          this.stateTimer >= spec.biteTimesSec[this.eatingBitesDone] * timeScale
+        ) {
+          this.eatingBitesDone += 1;
+          this.pendingEvents.push({
+            type: 'treat_bite',
+            treat: this.eatingTreatType,
+            treatId: this.eatingTreatId ?? undefined,
+            biteIndex: this.eatingBitesDone,
+            totalBites: spec.totalBites,
+            isFinalBite: this.eatingBitesDone >= spec.totalBites,
+            slowChew: this.slowChewActive,
+            wasHeld: this.eatingTreatWasHeld,
+          });
+        }
+
+        // Emit happy gulp beat right on f35 skyward swallow toss!
+        if (
+          !this.eatingGulpSent &&
+          spec.gulpTimeSec !== null &&
+          this.stateTimer >= spec.gulpTimeSec * timeScale
+        ) {
+          this.eatingGulpSent = true;
+          this.pendingEvents.push({
+            type: 'treat_gulp',
+            treat: this.eatingTreatType,
+            treatId: this.eatingTreatId ?? undefined,
+            slowChew: this.slowChewActive,
+          });
+        }
+
+        const eatDuration = spec.totalDurationSec * timeScale;
         if (this.stateTimer >= eatDuration) {
+          const finishedTreat = this.eatingTreatType;
+          const finishedId = this.eatingTreatId ?? undefined;
           this.slowChewActive = false;
-          if (this.eatingTreatType === 'pepper') {
+          this.eatingTreatId = null;
+          this.eatingTreatWasHeld = false;
+          this.pendingEvents.push({
+            type: 'treat_eat_finished',
+            treat: finishedTreat,
+            treatId: finishedId,
+          });
+          if (finishedTreat === 'pepper') {
             this.state = 'SNEEZING';
             this.stateTimer = 0;
             this.sneezeInhaled = false;
             this.sneezeBlasted = false;
+          } else if (this.perchedOnHand) {
+            this.state = 'HAND_PERCHED';
+            this.stateTimer = 0;
+            this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
           } else {
             this.state = 'HAPPY_HOP';
             this.stateTimer = 0;
@@ -8735,6 +8815,34 @@ export class PetBrain {
     this.yaw = normalizeAngle(this.yaw + Math.max(-maxTurn, Math.min(maxTurn, diff)));
   }
 
+  private beginPhasedEating(
+    treatType: TreatType,
+    treatId: number | undefined,
+    wasHeld: boolean,
+    isFavHerb: boolean,
+  ): void {
+    this.eatingTreatType = treatType;
+    this.eatingTreatId = treatId ?? null;
+    this.eatingTreatWasHeld = wasHeld;
+    this.eatingBitesDone = 0;
+    this.eatingGulpSent = false;
+    this.slowChewActive = false;
+    this.state = 'EATING';
+    this.stateTimer = 0;
+    this.clipNonce += 1;
+    this.moods.hunger = Math.max(0.05, this.moods.hunger - (isFavHerb ? 0.45 : 0.35));
+    this.grantBond(isFavHerb ? 16 : 14, 'feed');
+    if (treatType === 'pepper') {
+      this.slowChewActive = false;
+    }
+    this.pendingEvents.push({
+      type: 'treat_consumed',
+      treat: treatType,
+      treatId,
+      wasHeld,
+    });
+  }
+
   public getActiveClip(): DinoClipName {
     switch (this.state) {
       case 'EGG_HATCHING':
@@ -9023,6 +9131,10 @@ export class PetBrain {
       quirk: getPersonalityQuirk(this.profile.bondV3),
       hasReunionSpark: this.profile.bondV3.reunionBank > 0,
       isSlowChewing: this.state === 'EATING' && this.slowChewActive,
+      eatingTreatType: this.state === 'EATING' ? this.eatingTreatType : null,
+      eatingTreatId: this.state === 'EATING' ? this.eatingTreatId : null,
+      eatingBiteStage: this.state === 'EATING' ? this.eatingBitesDone : 0,
+      eatingGulping: this.state === 'EATING' && this.eatingGulpSent,
       fullTummyDeclineActive: this.fullTummyDeclineTimer > 0,
       menuAnticipationActive: this.menuAnticipationTimer > 0,
       x: this.x,

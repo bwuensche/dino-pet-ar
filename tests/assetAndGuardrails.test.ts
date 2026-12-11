@@ -209,15 +209,23 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     });
   }
 
-  it('toys.glb exports all 13 toy nodes + 10 sculpted runtime props with KTX2 PBR, UV0, TANGENTs and zero transmission', () => {
+  it('toys.glb exports all 13 toy nodes + 10 sculpted bite-stage props + 10 runtime props with KTX2 PBR, UV0, TANGENTs and zero transmission', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toys.glb'));
     const requiredNodes = [
       'toy_berry',
+      'toy_berry_bite_1',
+      'toy_berry_bite_2',
       'toy_biscuit',
+      'toy_biscuit_bite_1',
+      'toy_biscuit_bite_2',
       'toy_pepper',
+      'toy_pepper_bite_1',
       'toy_fish',
+      'toy_fish_bite_1',
       'toy_amber',
       'toy_fern',
+      'toy_fern_bite_1',
+      'toy_fern_bite_2',
       'toy_melon',
       'toy_ball',
       'toy_firefly',
@@ -230,6 +238,8 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'xylo_bar_0',
       'xylo_bar_5',
       'toy_leaf_branch',
+      'toy_leaf_branch_bite_1',
+      'toy_leaf_branch_bite_2',
       'toy_flower_ring',
       'toy_bowling_pin',
       'gift_star_pebble',
@@ -250,7 +260,7 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
     expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
     const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
-    expect(prims.length, 'toys.glb should stay compact <= 34 primitives').toBeLessThanOrEqual(34);
+    expect(prims.length, 'toys.glb should stay compact <= 44 primitives').toBeLessThanOrEqual(44);
     expect((glb.json.materials ?? []).length, 'toys.glb should stay <= 10 materials').toBeLessThanOrEqual(10);
     for (const prim of prims) {
       expect(prim.attributes?.TEXCOORD_0, 'toys.glb primitive missing TEXCOORD_0').toBeDefined();

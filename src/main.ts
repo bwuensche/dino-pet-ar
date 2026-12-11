@@ -653,6 +653,10 @@ async function bootstrap(): Promise<void> {
     quirk: null,
     hasReunionSpark: false,
     isSlowChewing: false,
+    eatingTreatType: null,
+    eatingTreatId: null,
+    eatingBiteStage: 0,
+    eatingGulping: false,
     fullTummyDeclineActive: false,
     menuAnticipationActive: false,
     activeTrick: null,
@@ -7314,33 +7318,74 @@ async function bootstrap(): Promise<void> {
           particles.burstHearts(scratchPos, 6);
           persistActiveRoster();
         } else if (ev.type === 'treat_consumed') {
-          toys.consumeTreat(ev.treatId);
+          if (caughtFishMidAirThisFrame) {
+            // Mid-air fish catch: flash the silvery bitten tail-half wiggling out of Ptero's beak before gulp!
+            toys.startMidAirFishSwallow(ev.treatId, slot.speciesId);
+          } else {
+            // Phased eating: claim treat so it stays visible through Bite #1 -> Bite #2 -> Final Gulp!
+            const keepHeld = Boolean(
+              ev.wasHeld &&
+              heldItem &&
+              heldItem.kind !== 'ball' &&
+              heldItem.kind !== 'bubbles' &&
+              heldItem.kind !== 'snowball',
+            );
+            toys.claimTreatForEating(ev.treatId, slot.speciesId, keepHeld);
+          }
           if (isPlaydateActive()) {
             playdateDirector.notifyTreatEaten(activeMembers, slot.speciesId, toys.getActiveTreatCount() > 0);
           }
-          if (
+          persistActiveRoster();
+        } else if (ev.type === 'treat_bite') {
+          sActor.getMouthWorldPosition(scratchPos);
+          sActor.getForwardDirection(scratchDir);
+          audio.playTreatBite(ev.treat, ev.biteIndex, ev.totalBites, ev.slowChew);
+          particles.burstFoodCrumbs(scratchPos, ev.treat, scratchDir, ev.isFinalBite ? 11 : 8);
+
+          const isHoldingTreat =
             heldItem &&
             heldItem.kind !== 'ball' &&
             heldItem.kind !== 'bubbles' &&
-            heldItem.kind !== 'snowball'
-          ) {
-            xrInput.pulseHaptics(heldItem.side, 0.42, 55);
-            heldItem = null;
-          }
-          if (!caughtFishMidAirThisFrame) {
-            audio.playChomp(ev.treat === 'biscuit' || ev.treat === 'fern' || ev.treat === 'leaf_branch');
-            sActor.getMouthWorldPosition(scratchPos);
+            heldItem.kind !== 'snowball';
+
+          if (ev.treat === 'pepper') {
+            // Cheeky tip-bite: reveal fiery orange core & glowing seeds for the 0.33s realization beat before SNEEZING!
+            toys.advanceTreatBite(ev.treatId, 1, !isHoldingTreat);
+            particles.burstSparkles(scratchPos, [0xff5722, 0xffd166], 10);
+            if (isHoldingTreat && heldItem) {
+              xrInput.pulseHaptics(heldItem.side, 0.36, 48);
+            }
+          } else if (ev.isFinalBite) {
+            // Final chomp vanishes the last tiny morsel right as jaws snap shut!
+            toys.consumeTreat(ev.treatId);
             particles.burstSparkles(
               scratchPos,
-              ev.treat === 'pepper'
-                ? [0xff5722, 0xffd166]
-                : ev.treat === 'fern' || ev.treat === 'leaf_branch'
-                  ? [0x45b85a, 0x8ce06c, 0xffe37d]
-                  : [0xffe37d, 0x62d9cb, 0xff9ec4],
-              14,
+              ev.treat === 'fern' || ev.treat === 'leaf_branch'
+                ? [0x45b85a, 0x8ce06c, 0xffe37d]
+                : [0xffe37d, 0x62d9cb, 0xff9ec4],
+              10,
             );
+            if (isHoldingTreat && heldItem) {
+              xrInput.pulseHaptics(heldItem.side, 0.44, 58);
+              heldItem = null;
+            }
+          } else {
+            // Intermediate bite: switch to sculpted half-eaten / last-morsel mesh + elastic bite bounce!
+            toys.advanceTreatBite(ev.treatId, ev.biteIndex, !isHoldingTreat);
+            if (isHoldingTreat && heldItem) {
+              xrInput.pulseHaptics(heldItem.side, 0.28, 36);
+            }
           }
-          persistActiveRoster();
+        } else if (ev.type === 'treat_gulp') {
+          audio.playGulp(ev.slowChew);
+          sActor.getHeadWorldPosition(scratchPos);
+          scratchPos.y += 0.05;
+          particles.burstHearts(scratchPos, ev.slowChew ? 4 : 3);
+        } else if (ev.type === 'treat_eat_finished') {
+          toys.finishEatenTreatsBy(slot.speciesId, false);
+          if (ev.treat === 'pepper' && heldItem && heldItem.kind === 'pepper') {
+            heldItem = null;
+          }
         } else if (ev.type === 'sneeze_inhale') {
           audio.playSneezeInhale();
         } else if (ev.type === 'sneeze_blast') {
@@ -8499,6 +8544,17 @@ async function bootstrap(): Promise<void> {
     ballCarrierActor.getMouthWorldPosition(scratchMouth);
     pteroTalonActor.getTalonWorldPosition(scratchTalon);
     toys.update(dt, roomWorld.playArea, scratchMouth, scratchTalon);
+
+    // Keep bitten treats anchored cleanly to each eating dino's mouth (and clean up any interrupted eats!)
+    for (let i = 0; i < activeSlots.length; i++) {
+      const s = activeSlots[i];
+      if (s.lastSnapshot?.state !== 'EATING') {
+        toys.finishEatenTreatsBy(s.speciesId, false);
+      }
+      s.actor.getMouthWorldPosition(scratchPos);
+      s.actor.getForwardDirection(scratchDir);
+      toys.syncEatenTreatMouthAnchor(s.speciesId, scratchPos, scratchDir, dt);
+    }
 
     if (winterSeasonActive && (snowballSim.hasActiveSnow() || heldItem?.kind === 'snowball')) {
       snowballSim.syncTalonCarried('ptero_mini', scratchTalon.x, scratchTalon.y, scratchTalon.z);

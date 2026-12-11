@@ -1,3 +1,5 @@
+import type { TreatType } from '../core/petBrain.ts';
+
 /**
  * Procedural Web Audio synthesizer for Milestones 1 & 2.
  * Zero external audio assets needed; cleanly abstracted behind cue methods so
@@ -337,6 +339,105 @@ export class AudioEngine {
         src.stop(t + 0.12);
       }
     }
+  }
+
+  /**
+   * Tactile per-bite audio synced to phased eating jaw snaps:
+   * juicy berry squish, crisp biscuit crunch, leafy fern/branch tear, fiery pepper snap, or splashy fish chomp!
+   */
+  public playTreatBite(treat: TreatType, biteIndex: number, totalBites: number, slowChew = false): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = Math.max(0.76, Math.min(1.36, this.voicePitch));
+    const stepPitch = 1 + (biteIndex - 1) * 0.08 + (biteIndex >= totalBites ? 0.06 : 0);
+    const volScale = slowChew ? 0.78 : 1.0;
+
+    // 1. Jaw-snap body thump / juicy pop
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    if (treat === 'berry') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(320 * stepPitch * Math.sqrt(vp), now);
+      osc.frequency.exponentialRampToValueAtTime(115 * Math.sqrt(vp), now + (slowChew ? 0.11 : 0.085));
+      gain.gain.setValueAtTime(0.18 * volScale, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + (slowChew ? 0.13 : 0.095));
+    } else if (treat === 'pepper') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(380 * Math.sqrt(vp), now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.07);
+      gain.gain.setValueAtTime(0.19, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    } else {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(245 * stepPitch * Math.sqrt(vp), now);
+      osc.frequency.exponentialRampToValueAtTime(88, now + (slowChew ? 0.1 : 0.08));
+      gain.gain.setValueAtTime(0.17 * volScale, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + (slowChew ? 0.12 : 0.095));
+    }
+    osc.connect(gain).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.14);
+
+    // 2. Texture noise burst reusing preallocated `this.noiseBuffer` (zero GC!)
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      const ng = this.ctx.createGain();
+
+      if (treat === 'biscuit') {
+        filter.frequency.setValueAtTime(1850 * stepPitch, now);
+        filter.Q.setValueAtTime(1.4, now);
+        ng.gain.setValueAtTime(0.2 * volScale, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + (slowChew ? 0.14 : 0.11));
+      } else if (treat === 'fern' || treat === 'leaf_branch') {
+        filter.frequency.setValueAtTime(2550 * stepPitch, now);
+        filter.Q.setValueAtTime(1.8, now);
+        ng.gain.setValueAtTime(0.16 * volScale, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + (slowChew ? 0.13 : 0.1));
+      } else if (treat === 'berry') {
+        filter.frequency.setValueAtTime(980 * stepPitch, now);
+        filter.Q.setValueAtTime(2.6, now);
+        ng.gain.setValueAtTime(0.11 * volScale, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      } else if (treat === 'pepper') {
+        filter.frequency.setValueAtTime(3100, now);
+        filter.Q.setValueAtTime(2.1, now);
+        ng.gain.setValueAtTime(0.16, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      } else {
+        filter.frequency.setValueAtTime(1450 * stepPitch, now);
+        filter.Q.setValueAtTime(1.6, now);
+        ng.gain.setValueAtTime(0.14 * volScale, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      }
+
+      src.connect(filter).connect(ng).connect(this.getOutputNode());
+      src.start(now);
+      src.stop(now + 0.15);
+    }
+  }
+
+  /** Adorable cartoon ascending "glup!" swallow cue right on f35 chin-up gulp toss. */
+  public playGulp(slowChew = false): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = Math.max(0.76, Math.min(1.36, this.voicePitch));
+    const dur = slowChew ? 0.17 : 0.13;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(170 * vp, now);
+    osc.frequency.exponentialRampToValueAtTime(410 * vp, now + dur * 0.65);
+    osc.frequency.exponentialRampToValueAtTime(260 * vp, now + dur);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(slowChew ? 0.13 : 0.16, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.02);
+    osc.connect(gain).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + dur + 0.03);
   }
 
   public playSneezeInhale(): void {

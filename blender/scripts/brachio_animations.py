@@ -836,49 +836,40 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
         ],
     )
 
-    # 8. EAT_CHOMP (34f = graceful neck dip forward -> happy wide chomp-chomp -> satisfied head bob!)
+    # 8. EAT_CHOMP (48f / 2.00s = graceful long-neck dip -> 3 synced bites at f8/f19/f31, wave-up gulp at f35 & blissful crescent-eye sway!)
     _build_clip(
         arm_obj,
         "eat_chomp",
-        34,
+        48,
         [
-            (1, {"neck": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}}),
-            (8, {
-                "neck": {"rot": (22.0, 0.0, 0.0)},
-                "neck_02": {"rot": (14.0, 0.0, 0.0)},
-                "head": {"rot": (8.0, 0.0, 0.0)},
-                "jaw": {"rot": (34.0, 0.0, 0.0)},
-            }),
-            (14, {
-                "neck": {"rot": (26.0, 0.0, 0.0)},
-                "neck_02": {"rot": (12.0, 0.0, 0.0)},
-                "head": {"rot": (4.0, 0.0, 0.0)},
-                "jaw": {"rot": (6.0, 0.0, 0.0)},
-            }),
-            (20, {
-                "neck": {"rot": (14.0, 0.0, 0.0)},
-                "neck_02": {"rot": (6.0, 0.0, 0.0)},
-                "head": {"rot": (-4.0, 0.0, 0.0)},
-                "jaw": {"rot": (24.0, 0.0, 0.0)},
-                "eyelid_L": {"rot": (60.0, 0.0, 0.0)},
-                "eyelid_R": {"rot": (60.0, 0.0, 0.0)},
-            }),
-            (26, {
-                "neck": {"rot": (6.0, 0.0, 0.0)},
-                "head": {"rot": (-6.0, 0.0, 6.0)},
-                "jaw": {"rot": (4.0, 0.0, 0.0)},
-                "eyelid_L": {"rot": (76.0, 0.0, 0.0)},
-                "eyelid_R": {"rot": (76.0, 0.0, 0.0)},
-                "tail_01": {"rot": (6.0, 0.0, 16.0)},
-            }),
-            (34, {"neck": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}}),
+            (1, {"neck": {"rot": (0.0, 0.0, 0.0)}, "neck_02": {"rot": (0.0, 0.0, 0.0)}, "neck_03": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (0.0, 0.0, 0.0)}}),
+            # Bite #1 swoop down & wide open (f5) -> gentle chomp (f8) -> puffy chew lift (f12)
+            (5, {"neck": {"rot": (24.0, 0.0, 0.0)}, "neck_02": {"rot": (16.0, 0.0, 0.0)}, "neck_03": {"rot": (8.0, 0.0, 0.0)}, "head": {"rot": (10.0, 0.0, 0.0)}, "jaw": {"rot": (36.0, 0.0, 0.0)}, "tail_01": {"rot": (6.0, 0.0, -14.0)}}),
+            (8, {"neck": {"rot": (26.0, 0.0, 0.0)}, "neck_02": {"rot": (14.0, 0.0, 0.0)}, "neck_03": {"rot": (6.0, 0.0, 0.0)}, "head": {"rot": (4.0, 0.0, -4.0)}, "jaw": {"rot": (2.0, 0.0, 0.0)}, "tail_01": {"rot": (8.0, 0.0, 16.0)}}),
+            (12, {"neck": {"rot": (16.0, 0.0, 3.0)}, "neck_02": {"rot": (8.0, 0.0, 3.0)}, "neck_03": {"rot": (2.0, 0.0, 0.0)}, "head": {"rot": (-2.0, 0.0, 5.0)}, "jaw": {"rot": (10.0, 0.0, 0.0)}, "tail_01": {"rot": (8.0, 0.0, -14.0)}}),
+            # Bite #2 open (f16) -> chomp (f19) -> gentle swaying chew (f24)
+            (16, {"neck": {"rot": (22.0, 0.0, -2.0)}, "neck_02": {"rot": (12.0, 0.0, -2.0)}, "neck_03": {"rot": (6.0, 0.0, 0.0)}, "head": {"rot": (6.0, 0.0, 4.0)}, "jaw": {"rot": (32.0, 0.0, 0.0)}, "tail_01": {"rot": (8.0, 0.0, 16.0)}}),
+            (19, {"neck": {"rot": (20.0, 0.0, 2.0)}, "neck_02": {"rot": (10.0, 0.0, 2.0)}, "neck_03": {"rot": (4.0, 0.0, 0.0)}, "head": {"rot": (2.0, 0.0, -5.0)}, "jaw": {"rot": (2.0, 0.0, 0.0)}, "tail_01": {"rot": (8.0, 0.0, -16.0)}}),
+            (24, {"neck": {"rot": (12.0, 0.0, -3.0)}, "neck_02": {"rot": (6.0, 0.0, -3.0)}, "neck_03": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (-4.0, 0.0, 5.0)}, "jaw": {"rot": (10.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, 16.0)}}),
+            # Bite #3 final scoop (f28 -> f31) -> long-neck wave-up gulp (f35)
+            (28, {"neck": {"rot": (18.0, 0.0, 2.0)}, "neck_02": {"rot": (10.0, 0.0, 2.0)}, "neck_03": {"rot": (4.0, 0.0, 0.0)}, "head": {"rot": (4.0, 0.0, -3.0)}, "jaw": {"rot": (30.0, 0.0, 0.0)}, "tail_01": {"rot": (8.0, 0.0, -16.0)}}),
+            (31, {"neck": {"rot": (14.0, 0.0, -2.0)}, "neck_02": {"rot": (6.0, 0.0, -2.0)}, "neck_03": {"rot": (2.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 3.0)}, "jaw": {"rot": (1.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, 18.0)}}),
+            (35, {"neck": {"rot": (-6.0, 0.0, 0.0)}, "neck_02": {"rot": (-6.0, 0.0, 0.0)}, "neck_03": {"rot": (-4.0, 0.0, 0.0)}, "head": {"rot": (-12.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (46.0, 0.0, 0.0)}, "eyelid_R": {"rot": (46.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, -14.0)}}),
+            # Blissful crescent-eye smile hold (f41) -> neutral settle (f48)
+            (41, {"neck": {"rot": (2.0, 0.0, 4.0)}, "neck_02": {"rot": (2.0, 0.0, 4.0)}, "neck_03": {"rot": (0.0, 0.0, 3.0)}, "head": {"rot": (-6.0, 0.0, 6.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (78.0, 0.0, 0.0)}, "eyelid_R": {"rot": (78.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, 18.0)}}),
+            (48, {"neck": {"rot": (0.0, 0.0, 0.0)}, "neck_02": {"rot": (0.0, 0.0, 0.0)}, "neck_03": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (0.0, 0.0, 0.0)}}),
         ],
         mesh_obj=mesh_obj,
         morph_keys=[
-            (1, {"happy_smile": 0.3}),
-            (14, {"puff_cheeks": 0.75, "happy_smile": 0.6}),
-            (26, {"happy_smile": 1.0, "blink_crescent": 0.8}),
-            (34, {"happy_smile": 0.3}),
+            (1, {"happy_smile": 0.35, "puff_cheeks": 0.0}),
+            (8, {"happy_smile": 0.55, "puff_cheeks": 0.65}),
+            (13, {"happy_smile": 0.65, "puff_cheeks": 0.82}),
+            (19, {"happy_smile": 0.65, "puff_cheeks": 0.72}),
+            (25, {"happy_smile": 0.75, "puff_cheeks": 0.88}),
+            (31, {"happy_smile": 0.80, "puff_cheeks": 0.75}),
+            (35, {"happy_smile": 0.92, "puff_cheeks": 0.0, "blink_crescent": 0.45}),
+            (41, {"happy_smile": 1.0, "puff_cheeks": 0.0, "blink_crescent": 0.88}),
+            (48, {"happy_smile": 0.35, "puff_cheeks": 0.0, "blink_crescent": 0.0}),
         ],
     )
 
@@ -1522,11 +1513,11 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
     # DEDICATED BABY BRACHIOSAURUS EXCLUSIVE CLIPS (+5 -> 30 NLA CLIPS TOTAL!)
     # ==========================================================================
 
-    # 26. NECK_STRETCH (40f = ALL 4 FEET FIRMLY PLANTED! Anticipation coil -> soaring 3-segment skyward neck wave -> double eager treetop nibble -> damped settle!)
+    # 26. NECK_STRETCH (48f / 2.00s = ALL 4 FEET FIRMLY PLANTED! Skyward reach -> 3 synced treetop leaf bites at f8/f19/f31 -> f35 proud gulp -> blissful settle!)
     _build_clip(
         arm_obj,
         "neck_stretch",
-        40,
+        48,
         [
             (1, {
                 "hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 0.0)},
@@ -1536,94 +1527,117 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
                 "neck_03": {"rot": (0.0, 0.0, 0.0)},
                 "head": {"rot": (0.0, 0.0, 0.0)},
                 "jaw": {"rot": (0.0, 0.0, 0.0)},
+                "eyelid_L": {"rot": (0.0, 0.0, 0.0)},
+                "eyelid_R": {"rot": (0.0, 0.0, 0.0)},
             }),
-            (6, {
-                # Grounded anticipation gather (knees softly bent, neck coiled slightly down)
-                "hips": {"loc": (0.0, 0.008, -0.005), "rot": (4.0, 0.0, 0.0)},
-                "chest": {"rot": (4.0, 0.0, 0.0)},
-                "neck": {"rot": (12.0, 0.0, 0.0)},
-                "neck_02": {"rot": (8.0, 0.0, 0.0)},
-                "neck_03": {"rot": (4.0, 0.0, 0.0)},
-                "head": {"rot": (-16.0, 0.0, 0.0)},
-                "front_upper_L": {"rot": (8.0, 0.0, 0.0)},
-                "front_lower_L": {"rot": (-10.0, 0.0, 0.0)},
-                "front_upper_R": {"rot": (8.0, 0.0, 0.0)},
-                "front_lower_R": {"rot": (-10.0, 0.0, 0.0)},
-                "tail_01": {"rot": (-4.0, 0.0, -8.0)},
-            }),
-            (12, {
-                # Lower neck & chest surge TALL AND STRAIGHT SKYWARD while ALL 4 FEET stay 100% flush on the floor!
-                "hips": {"loc": (0.0, -0.002, 0.003), "rot": (-1.5, 0.0, 0.0)},
-                "spine": {"rot": (-2.0, 0.0, 0.0)},
-                "chest": {"rot": (-5.0, 0.0, 0.0)},
-                "neck": {"rot": (-10.0, 0.0, 0.0)},
-                "neck_02": {"rot": (-8.0, 0.0, 0.0)},
-                "neck_03": {"rot": (-6.0, 0.0, 0.0)},
-                "head": {"rot": (-18.0, 0.0, 0.0)},
-                "jaw": {"rot": (32.0, 0.0, 0.0)},
-                "front_upper_L": {"rot": (5.0, 0.0, 0.0)},
-                "front_lower_L": {"rot": (-2.0, 0.0, 0.0)},
-                "front_upper_R": {"rot": (5.0, 0.0, 0.0)},
-                "front_lower_R": {"rot": (-2.0, 0.0, 0.0)},
-                "tail_01": {"rot": (6.0, 0.0, 12.0)},
-                "tail_02": {"rot": (8.0, 0.0, 16.0)},
-            }),
-            (15, {
-                # Upper neck & head hit peak tall skyward reach 3 frames later (classic follow-through!)
+            (5, {
+                # Soaring 3-segment skyward neck stretch & wide treetop bite #1 open (all 4 feet planted!)
                 "hips": {"loc": (0.0, -0.002, 0.004), "rot": (-1.5, 0.0, 0.0)},
                 "spine": {"rot": (-2.5, 0.0, 0.0)},
                 "chest": {"rot": (-6.0, 0.0, 0.0)},
                 "neck": {"rot": (-11.0, 0.0, 0.0)},
                 "neck_02": {"rot": (-10.0, 0.0, 0.0)},
                 "neck_03": {"rot": (-8.0, 0.0, 0.0)},
-                "head": {"rot": (-22.0, 0.0, 4.0)},
+                "head": {"rot": (-20.0, 0.0, 3.0)},
                 "jaw": {"rot": (34.0, 0.0, 0.0)},
                 "front_upper_L": {"rot": (6.0, 0.0, 0.0)},
                 "front_lower_L": {"rot": (-2.0, 0.0, 0.0)},
                 "front_upper_R": {"rot": (6.0, 0.0, 0.0)},
                 "front_lower_R": {"rot": (-2.0, 0.0, 0.0)},
+                "tail_01": {"rot": (6.0, 0.0, 12.0)},
+                "tail_02": {"rot": (8.0, 0.0, 16.0)},
             }),
-            (20, {
-                # Snappy treetop leaf chomp #1 with slight proud tug!
+            (8, {
+                # Bite #1 treetop leaf snap & gentle tug!
                 "hips": {"loc": (0.0, -0.001, 0.002), "rot": (-1.0, 0.0, 0.0)},
                 "chest": {"rot": (-4.0, 0.0, 0.0)},
                 "neck": {"rot": (-8.0, 0.0, -3.0)},
                 "neck_02": {"rot": (-7.0, 0.0, -4.0)},
                 "neck_03": {"rot": (-6.0, 0.0, -3.0)},
                 "head": {"rot": (-14.0, 4.0, -4.0)},
-                "jaw": {"rot": (4.0, 0.0, 0.0)},
+                "jaw": {"rot": (3.0, 0.0, 0.0)},
                 "front_upper_L": {"rot": (4.0, 0.0, 0.0)},
                 "front_upper_R": {"rot": (4.0, 0.0, 0.0)},
                 "tail_01": {"rot": (8.0, 0.0, -14.0)},
                 "tail_02": {"rot": (8.0, 0.0, -18.0)},
             }),
-            (26, {
-                # Happy chomp #2 with blissful crescent squint & eager wiggle!
-                "hips": {"loc": (0.0, -0.002, 0.006), "rot": (-3.0, 0.0, 0.0)},
-                "chest": {"rot": (-4.0, 0.0, 0.0)},
-                "neck": {"rot": (-12.0, 0.0, 4.0)},
-                "neck_02": {"rot": (-8.0, 0.0, 5.0)},
-                "neck_03": {"rot": (-6.0, 0.0, 4.0)},
-                "head": {"rot": (-12.0, -6.0, 6.0)},
-                "jaw": {"rot": (22.0, 0.0, 0.0)},
-                "eyelid_L": {"rot": (68.0, 0.0, 0.0)},
-                "eyelid_R": {"rot": (68.0, 0.0, 0.0)},
+            (16, {
+                # Reach tall for treetop Bite #2!
+                "hips": {"loc": (0.0, -0.002, 0.004), "rot": (-1.5, 0.0, 0.0)},
+                "chest": {"rot": (-5.0, 0.0, 0.0)},
+                "neck": {"rot": (-11.0, 0.0, 3.0)},
+                "neck_02": {"rot": (-9.0, 0.0, 4.0)},
+                "neck_03": {"rot": (-7.0, 0.0, 3.0)},
+                "head": {"rot": (-18.0, -4.0, 4.0)},
+                "jaw": {"rot": (32.0, 0.0, 0.0)},
                 "tail_01": {"rot": (6.0, 0.0, 16.0)},
                 "tail_02": {"rot": (6.0, 0.0, 20.0)},
             }),
-            (34, {
-                # Gentle damped downward wave settle
-                "hips": {"loc": (0.0, 0.0, 0.0), "rot": (1.0, 0.0, 0.0)},
-                "chest": {"rot": (1.5, 0.0, 0.0)},
-                "neck": {"rot": (4.0, 0.0, 0.0)},
-                "neck_02": {"rot": (3.0, 0.0, 0.0)},
-                "neck_03": {"rot": (2.0, 0.0, 0.0)},
-                "head": {"rot": (-2.0, 0.0, 0.0)},
-                "jaw": {"rot": (0.0, 0.0, 0.0)},
-                "eyelid_L": {"rot": (0.0, 0.0, 0.0)},
-                "eyelid_R": {"rot": (0.0, 0.0, 0.0)},
+            (19, {
+                # Bite #2 leaf-strip snap!
+                "hips": {"loc": (0.0, -0.001, 0.002), "rot": (-1.0, 0.0, 0.0)},
+                "chest": {"rot": (-4.0, 0.0, 0.0)},
+                "neck": {"rot": (-8.0, 0.0, 2.0)},
+                "neck_02": {"rot": (-6.0, 0.0, 3.0)},
+                "neck_03": {"rot": (-5.0, 0.0, 2.0)},
+                "head": {"rot": (-12.0, -5.0, 5.0)},
+                "jaw": {"rot": (3.0, 0.0, 0.0)},
+                "tail_01": {"rot": (8.0, 0.0, -16.0)},
+                "tail_02": {"rot": (6.0, 0.0, -20.0)},
             }),
-            (40, {
+            (28, {
+                # Final leafy Bite #3 open!
+                "hips": {"loc": (0.0, -0.002, 0.004), "rot": (-1.5, 0.0, 0.0)},
+                "chest": {"rot": (-5.0, 0.0, 0.0)},
+                "neck": {"rot": (-10.0, 0.0, -2.0)},
+                "neck_02": {"rot": (-8.0, 0.0, -3.0)},
+                "neck_03": {"rot": (-6.0, 0.0, -2.0)},
+                "head": {"rot": (-16.0, 3.0, -3.0)},
+                "jaw": {"rot": (30.0, 0.0, 0.0)},
+                "tail_01": {"rot": (6.0, 0.0, 14.0)},
+                "tail_02": {"rot": (6.0, 0.0, 18.0)},
+            }),
+            (31, {
+                # Final leaf snap!
+                "hips": {"loc": (0.0, -0.001, 0.002), "rot": (-1.0, 0.0, 0.0)},
+                "chest": {"rot": (-3.0, 0.0, 0.0)},
+                "neck": {"rot": (-6.0, 0.0, 0.0)},
+                "neck_02": {"rot": (-5.0, 0.0, 0.0)},
+                "neck_03": {"rot": (-4.0, 0.0, 0.0)},
+                "head": {"rot": (-10.0, 0.0, 2.0)},
+                "jaw": {"rot": (2.0, 0.0, 0.0)},
+                "tail_01": {"rot": (8.0, 0.0, -16.0)},
+                "tail_02": {"rot": (6.0, 0.0, -20.0)},
+            }),
+            (35, {
+                # Proud tall skyward gulp!
+                "hips": {"loc": (0.0, -0.001, 0.004), "rot": (-2.0, 0.0, 0.0)},
+                "chest": {"rot": (-4.0, 0.0, 0.0)},
+                "neck": {"rot": (-12.0, 0.0, 0.0)},
+                "neck_02": {"rot": (-10.0, 0.0, 0.0)},
+                "neck_03": {"rot": (-8.0, 0.0, 0.0)},
+                "head": {"rot": (-18.0, 0.0, 0.0)},
+                "jaw": {"rot": (0.0, 0.0, 0.0)},
+                "eyelid_L": {"rot": (48.0, 0.0, 0.0)},
+                "eyelid_R": {"rot": (48.0, 0.0, 0.0)},
+                "tail_01": {"rot": (8.0, 0.0, 16.0)},
+                "tail_02": {"rot": (6.0, 0.0, 20.0)},
+            }),
+            (41, {
+                # Blissful crescent-eye treetop savor!
+                "hips": {"loc": (0.0, 0.0, 0.002), "rot": (0.0, 0.0, 0.0)},
+                "chest": {"rot": (-1.0, 0.0, 0.0)},
+                "neck": {"rot": (-2.0, 0.0, 4.0)},
+                "neck_02": {"rot": (-2.0, 0.0, 4.0)},
+                "neck_03": {"rot": (0.0, 0.0, 3.0)},
+                "head": {"rot": (-6.0, 0.0, 6.0)},
+                "jaw": {"rot": (0.0, 0.0, 0.0)},
+                "eyelid_L": {"rot": (78.0, 0.0, 0.0)},
+                "eyelid_R": {"rot": (78.0, 0.0, 0.0)},
+                "tail_01": {"rot": (8.0, 0.0, -14.0)},
+                "tail_02": {"rot": (6.0, 0.0, -18.0)},
+            }),
+            (48, {
                 "hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 0.0)},
                 "chest": {"rot": (0.0, 0.0, 0.0)},
                 "neck": {"rot": (0.0, 0.0, 0.0)},
@@ -1631,14 +1645,23 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
                 "neck_03": {"rot": (0.0, 0.0, 0.0)},
                 "head": {"rot": (0.0, 0.0, 0.0)},
                 "jaw": {"rot": (0.0, 0.0, 0.0)},
+                "eyelid_L": {"rot": (0.0, 0.0, 0.0)},
+                "eyelid_R": {"rot": (0.0, 0.0, 0.0)},
+                "tail_01": {"rot": (0.0, 0.0, 0.0)},
+                "tail_02": {"rot": (0.0, 0.0, 0.0)},
             }),
         ],
         mesh_obj=mesh_obj,
         morph_keys=[
-            (1, {"happy_smile": 0.35}),
-            (20, {"puff_cheeks": 0.75, "happy_smile": 0.85}),
-            (28, {"happy_smile": 1.0, "blink_crescent": 0.85}),
-            (40, {"happy_smile": 0.35}),
+            (1, {"happy_smile": 0.35, "puff_cheeks": 0.0}),
+            (8, {"happy_smile": 0.65, "puff_cheeks": 0.70}),
+            (14, {"happy_smile": 0.72, "puff_cheeks": 0.82}),
+            (19, {"happy_smile": 0.75, "puff_cheeks": 0.72}),
+            (25, {"happy_smile": 0.80, "puff_cheeks": 0.85}),
+            (31, {"happy_smile": 0.85, "puff_cheeks": 0.75}),
+            (35, {"happy_smile": 0.94, "puff_cheeks": 0.0, "blink_crescent": 0.45}),
+            (41, {"happy_smile": 1.0, "puff_cheeks": 0.0, "blink_crescent": 0.88}),
+            (48, {"happy_smile": 0.35, "puff_cheeks": 0.0, "blink_crescent": 0.0}),
         ],
     )
 

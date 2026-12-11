@@ -23,7 +23,9 @@ import {
 } from '../src/core/roomGraph.ts';
 import {
   computeUnderFurnitureCrouch,
+  getTreatEatingSpec,
   PetBrain,
+  SLOW_CHEW_ANIM_SCALE,
   SURPRISE_EMOTE_CATALOG,
   SURPRISE_EMOTE_TIMING,
   type DinoClipName,
@@ -1732,5 +1734,126 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     }
     expect(shookSnow).toBe(true);
     expect(brain.getSnapshot(area).neckSnowVisible).toBe(false);
+  });
+
+  it('emits synced 3-bite + gulp phased eating events for berry/biscuit/fern/leaf_branch, 2 bites for fish, 1 tip-bite for pepper, and stretches on Treat #3 slow-chew', () => {
+    // 1. Spec check across all 6 treat types
+    for (const threeBite of ['berry', 'biscuit', 'fern', 'leaf_branch'] as const) {
+      const spec = getTreatEatingSpec(threeBite);
+      expect(spec.totalBites).toBe(3);
+      expect(spec.biteTimesSec).toHaveLength(3);
+      expect(spec.gulpTimeSec).toBeGreaterThan(spec.biteTimesSec[2]);
+    }
+    expect(getTreatEatingSpec('fish').totalBites).toBe(2);
+    expect(getTreatEatingSpec('pepper').totalBites).toBe(1);
+    expect(getTreatEatingSpec('pepper').gulpTimeSec).toBeNull();
+
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const playerPos = { x: 0, z: 1.4 };
+
+    // 2. Full 3-bite Berry sequence on Baby T-Rex
+    const profile = createInitialProfile();
+    profile.hatched = true;
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.5);
+    brain.state = 'IDLE';
+    brain.setTreatStimulus({ id: 77, type: 'berry', x: 0.04, y: 0.05, z: 0.04, held: false });
+    brain.update(0.05, area, playerPos);
+    expect(brain.state).toBe('EATING');
+    const startSnap = brain.getSnapshot(area);
+    expect(startSnap.eatingTreatType).toBe('berry');
+    expect(startSnap.eatingTreatId).toBe(77);
+    expect(startSnap.eatingBiteStage).toBe(0);
+    expect(startSnap.eatingGulping).toBe(false);
+    expect(brain.drainEvents().some((e) => e.type === 'treat_consumed' && e.treatId === 77)).toBe(true);
+
+    brain.setTreatStimulus(null);
+    const bites: Array<{ idx: number; final: boolean }> = [];
+    let gulped = false;
+    let finished = false;
+    let sawGulpingSnap = false;
+    for (let i = 0; i < 45; i++) {
+      brain.update(0.05, area, playerPos);
+      const snap = brain.getSnapshot(area);
+      if (snap.eatingGulping) sawGulpingSnap = true;
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'treat_bite') bites.push({ idx: ev.biteIndex, final: ev.isFinalBite });
+        if (ev.type === 'treat_gulp') gulped = true;
+        if (ev.type === 'treat_eat_finished') finished = true;
+      }
+      if (finished) break;
+    }
+    expect(bites).toEqual([
+      { idx: 1, final: false },
+      { idx: 2, final: false },
+      { idx: 3, final: true },
+    ]);
+    expect(gulped).toBe(true);
+    expect(sawGulpingSnap).toBe(true);
+    expect(finished).toBe(true);
+    expect(brain.state).toBe('HAPPY_HOP');
+
+    // 3. 2-bite ground Fish sequence
+    brain.state = 'IDLE';
+    brain.setTreatStimulus({ id: 88, type: 'fish', x: 0.04, y: 0.05, z: 0.04, held: false });
+    brain.update(0.05, area, playerPos);
+    brain.drainEvents();
+    brain.setTreatStimulus(null);
+    const fishBites: number[] = [];
+    let fishGulped = false;
+    for (let i = 0; i < 35; i++) {
+      brain.update(0.05, area, playerPos);
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'treat_bite') fishBites.push(ev.biteIndex);
+        if (ev.type === 'treat_gulp') fishGulped = true;
+      }
+      if (brain.getSnapshot(area).state !== 'EATING') break;
+    }
+    expect(fishBites).toEqual([1, 2]);
+    expect(fishGulped).toBe(true);
+
+    // 4. 1-bite Spicy Pepper -> SNEEZING (zero gulp!)
+    brain.state = 'IDLE';
+    brain.setTreatStimulus({ id: 99, type: 'pepper', x: 0.04, y: 0.05, z: 0.04, held: false });
+    brain.update(0.05, area, playerPos);
+    brain.drainEvents();
+    brain.setTreatStimulus(null);
+    const pepperBites: number[] = [];
+    let pepperGulped = false;
+    for (let i = 0; i < 20; i++) {
+      brain.update(0.05, area, playerPos);
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'treat_bite') pepperBites.push(ev.biteIndex);
+        if (ev.type === 'treat_gulp') pepperGulped = true;
+      }
+      if (brain.getSnapshot(area).state !== 'EATING') break;
+    }
+    expect(pepperBites).toEqual([1]);
+    expect(pepperGulped).toBe(false);
+    expect(brain.getSnapshot(area).state).toBe('SNEEZING');
+
+    // 5. Treat #3 slow-chew stretches eating duration cleanly by 1 / SLOW_CHEW_ANIM_SCALE
+    const slowProfile = createInitialProfile();
+    slowProfile.hatched = true;
+    slowProfile.bondV3.charges.feed = 1.25; // Triggers Treat #3 slowChewCue!
+    const slowBrain = new PetBrain(slowProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    slowBrain.state = 'IDLE';
+    slowBrain.setTreatStimulus({ id: 101, type: 'biscuit', x: 0.04, y: 0.05, z: 0.04, held: false });
+    slowBrain.update(0.05, area, playerPos);
+    expect(slowBrain.getSnapshot(area).isSlowChewing).toBe(true);
+    slowBrain.drainEvents();
+    slowBrain.setTreatStimulus(null);
+    // At normal finish time (2.05s), slow-chew must still be savoring!
+    for (let i = 0; i < 40; i++) slowBrain.update(0.05, area, playerPos);
+    expect(slowBrain.getSnapshot(area).state).toBe('EATING');
+    // By scaled duration (~2.88s + buffer), it finishes cleanly with all 3 slow bites + gulp!
+    let slowTicks = 40;
+    while (slowBrain.getSnapshot(area).state === 'EATING' && slowTicks < 80) {
+      slowBrain.update(0.05, area, playerPos);
+      slowTicks++;
+    }
+    expect(slowBrain.getSnapshot(area).state).toBe('HAPPY_HOP');
+    expect(slowTicks * 0.05).toBeGreaterThanOrEqual(
+      getTreatEatingSpec('biscuit').totalDurationSec / SLOW_CHEW_ANIM_SCALE - 0.1,
+    );
   });
 });

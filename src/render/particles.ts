@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TreatType } from '../core/petBrain.ts';
 
 type ParticleStyle = 'sparkle' | 'heart' | 'smoke' | 'note' | 'zzz' | 'question';
 
@@ -271,6 +272,66 @@ export class ParticlePool {
       slot.gravity = 1.8;
       slot.size = 0.65 + Math.random() * 0.85;
       slot.color.setHex(hexColors[i % hexColors.length]);
+      this.sparkleMesh.setColorAt(index, slot.color);
+    }
+    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * Treat-specific directional bite crumbs, berry juice droplets, spicy embers, or leafy confetti
+   * bursting right from `socket_mouth` on every phased bite!
+   */
+  public burstFoodCrumbs(
+    origin: THREE.Vector3,
+    treat: TreatType,
+    forwardDir?: THREE.Vector3,
+    count = 9,
+  ): void {
+    const palette =
+      treat === 'berry'
+        ? [0xe83462, 0xff8fb0, 0xffd1e0]
+        : treat === 'biscuit'
+          ? [0xe3aa56, 0xf7da9c, 0xc88736]
+          : treat === 'pepper'
+            ? [0xff4818, 0xff9a36, 0xffe258]
+            : treat === 'fish'
+              ? [0x7bc2e6, 0xdbf5ff, 0xff9680]
+              : [0x3ec265, 0x8ce06c, 0x2b8a42];
+    const gravity =
+      treat === 'biscuit'
+        ? 3.6
+        : treat === 'berry' || treat === 'fish'
+          ? 3.1
+          : treat === 'pepper'
+            ? 1.5
+            : 1.45;
+    const fx = forwardDir ? forwardDir.x : 0;
+    const fz = forwardDir ? forwardDir.z : 1;
+
+    for (let i = 0; i < count; i++) {
+      const { index, slot } = this.allocSlot();
+      const spread = (Math.random() - 0.5) * 1.9;
+      const cosS = Math.cos(spread);
+      const sinS = Math.sin(spread);
+      const dirX = fx * cosS - fz * sinS;
+      const dirZ = fx * sinS + fz * cosS;
+      const speed = 0.24 + Math.random() * 0.48;
+      slot.active = true;
+      slot.style = 'sparkle';
+      slot.age = 0;
+      slot.life =
+        treat === 'fern' || treat === 'leaf_branch'
+          ? 0.58 + Math.random() * 0.34
+          : 0.42 + Math.random() * 0.26;
+      slot.px = origin.x + (Math.random() - 0.5) * 0.035;
+      slot.py = origin.y + (Math.random() - 0.5) * 0.03;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.035;
+      slot.vx = dirX * speed + (Math.random() - 0.5) * 0.16;
+      slot.vy = 0.34 + Math.random() * 0.52;
+      slot.vz = dirZ * speed + (Math.random() - 0.5) * 0.16;
+      slot.gravity = gravity;
+      slot.size = (treat === 'biscuit' ? 0.58 : 0.72) + Math.random() * 0.45;
+      slot.color.setHex(palette[i % palette.length]);
       this.sparkleMesh.setColorAt(index, slot.color);
     }
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;

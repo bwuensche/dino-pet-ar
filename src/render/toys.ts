@@ -259,6 +259,16 @@ interface TreatSlot {
   type: TreatType;
   preferredSpeciesId: SpeciesId | null;
   preferredTimer: number;
+  /** Non-null while a dino is actively munching through this treat's bite stages! */
+  beingEatenBy: SpeciesId | null;
+  /** Current sculpted bite-stage index: 0 = whole, 1 = half-eaten, 2 = last morsel / bare stem. */
+  biteStage: number;
+  /** True once Bite #1 lifts a floor/released treat to track right in front of `socket_mouth`. */
+  eatenAttachedToMouth: boolean;
+  /** Elastic bite-jolt squash (1 -> 0) fired on every chomp snap! */
+  biteBounce: number;
+  /** Countdown (s) for Pterodactyl's comedic mid-air fish-tail-in-beak gulp flash. */
+  midAirSwallowTimer: number;
   bloomAge: number;
   squash: number;
   pos: THREE.Vector3;
@@ -266,7 +276,18 @@ interface TreatSlot {
   fishTrailTimer: number;
   group: THREE.Group;
   meshes: Map<TreatType, THREE.Object3D>;
+  /** Sculpted bite-stage mesh arrays `[whole, bite_1, bite_2?]` per TreatType (zero extra draw calls!). */
+  biteMeshes: Map<TreatType, THREE.Object3D[]>;
 }
+
+const TREAT_BITE_STAGE_NODES: Record<TreatType, readonly string[]> = {
+  berry: ['toy_berry_bite_1', 'toy_berry_bite_2'],
+  biscuit: ['toy_biscuit_bite_1', 'toy_biscuit_bite_2'],
+  pepper: ['toy_pepper_bite_1'],
+  fish: ['toy_fish_bite_1'],
+  fern: ['toy_fern_bite_1', 'toy_fern_bite_2'],
+  leaf_branch: ['toy_leaf_branch_bite_1', 'toy_leaf_branch_bite_2'],
+};
 
 interface BowlingBlockSlot {
   active: boolean;
@@ -490,6 +511,11 @@ export class ToyManager {
         type: 'berry',
         preferredSpeciesId: null,
         preferredTimer: 0,
+        beingEatenBy: null,
+        biteStage: 0,
+        eatenAttachedToMouth: false,
+        biteBounce: 0,
+        midAirSwallowTimer: 0,
         bloomAge: 1,
         squash: 0,
         pos: new THREE.Vector3(),
@@ -497,6 +523,7 @@ export class ToyManager {
         fishTrailTimer: 0,
         group,
         meshes: new Map<TreatType, THREE.Object3D>(),
+        biteMeshes: new Map<TreatType, THREE.Object3D[]>(),
       });
     }
 
@@ -650,6 +677,16 @@ export class ToyManager {
       'prop_neck_snow_ring',
       'toy_snowball',
       'toy_flower_ring',
+      'toy_berry_bite_1',
+      'toy_berry_bite_2',
+      'toy_biscuit_bite_1',
+      'toy_biscuit_bite_2',
+      'toy_pepper_bite_1',
+      'toy_fish_bite_1',
+      'toy_fern_bite_1',
+      'toy_fern_bite_2',
+      'toy_leaf_branch_bite_1',
+      'toy_leaf_branch_bite_2',
     ];
     for (const extraName of extraNodeNames) {
       const found = gltf.scene.getObjectByName(extraName);
@@ -696,6 +733,24 @@ export class ToyManager {
           fallbackFern.visible = false;
           slot.meshes.set('fern', fallbackFern);
           slot.group.add(fallbackFern);
+        }
+
+        // Populate sculpted bite-stage meshes `[whole, bite_1, bite_2?]` sharing the same KTX2 atlas!
+        const wholeMesh = slot.meshes.get(t);
+        if (wholeMesh) {
+          const stages: THREE.Object3D[] = [wholeMesh];
+          const biteNames = TREAT_BITE_STAGE_NODES[t];
+          for (let b = 0; b < biteNames.length; b++) {
+            const biteProto = this.extraPrototypes.get(biteNames[b]);
+            if (biteProto) {
+              const biteClone = biteProto.clone(true);
+              enableCastShadow(biteClone);
+              biteClone.visible = false;
+              slot.group.add(biteClone);
+              stages.push(biteClone);
+            }
+          }
+          slot.biteMeshes.set(t, stages);
         }
       }
     }
@@ -915,6 +970,11 @@ export class ToyManager {
       s.airborne = false;
       s.preferredSpeciesId = null;
       s.preferredTimer = 0;
+      s.beingEatenBy = null;
+      s.biteStage = 0;
+      s.eatenAttachedToMouth = false;
+      s.biteBounce = 0;
+      s.midAirSwallowTimer = 0;
       s.group.visible = false;
     }
   }
@@ -922,11 +982,20 @@ export class ToyManager {
   public holdTreat(type: TreatType, worldPos: THREE.Vector3, dt = 0): void {
     this.clearExtraTreatSlots();
     const slot = this.treatSlots[0];
+    // If a dino is already finishing this treat detached at its mouth, don't yank it back into the hand!
+    if (slot.active && slot.beingEatenBy !== null && slot.eatenAttachedToMouth) {
+      return;
+    }
     const wasActiveAndSame = slot.active && slot.type === type;
     if (!wasActiveAndSame) {
       slot.id = this.nextTreatId++;
       slot.bloomAge = 0;
       slot.squash = 0;
+      slot.beingEatenBy = null;
+      slot.biteStage = 0;
+      slot.eatenAttachedToMouth = false;
+      slot.biteBounce = 0;
+      slot.midAirSwallowTimer = 0;
     }
     slot.type = type;
     slot.active = true;
@@ -945,7 +1014,7 @@ export class ToyManager {
 
   public isTreatGrabbable(): boolean {
     const slot = this.treatSlots[0];
-    return slot.active && !slot.held;
+    return slot.active && !slot.held && slot.beingEatenBy === null;
   }
 
   public getActiveTreatType(): TreatType {
@@ -958,7 +1027,9 @@ export class ToyManager {
 
   public hitTestTreatPoint(worldPoint: THREE.Vector3, radius = 0.18): boolean {
     const slot = this.treatSlots[0];
-    return slot.active && !slot.held && worldPoint.distanceTo(slot.pos) <= radius;
+    return (
+      slot.active && !slot.held && slot.beingEatenBy === null && worldPoint.distanceTo(slot.pos) <= radius
+    );
   }
 
   public tossTreat(type: TreatType, origin: THREE.Vector3, velocity: THREE.Vector3): void {
@@ -971,6 +1042,11 @@ export class ToyManager {
     slot.airborne = true;
     slot.preferredSpeciesId = null;
     slot.preferredTimer = 0;
+    slot.beingEatenBy = null;
+    slot.biteStage = 0;
+    slot.eatenAttachedToMouth = false;
+    slot.biteBounce = 0;
+    slot.midAirSwallowTimer = 0;
     slot.bloomAge = 0;
     slot.squash = 0;
     slot.pos.copy(origin);
@@ -1003,6 +1079,11 @@ export class ToyManager {
     slot.airborne = true;
     slot.preferredSpeciesId = null;
     slot.preferredTimer = 0;
+    slot.beingEatenBy = null;
+    slot.biteStage = 0;
+    slot.eatenAttachedToMouth = false;
+    slot.biteBounce = 0;
+    slot.midAirSwallowTimer = 0;
     slot.bloomAge = 0;
     slot.squash = 0;
     slot.pos.copy(origin);
@@ -1020,6 +1101,11 @@ export class ToyManager {
     slot.airborne = type === 'fish';
     slot.preferredSpeciesId = null;
     slot.preferredTimer = 0;
+    slot.beingEatenBy = null;
+    slot.biteStage = 0;
+    slot.eatenAttachedToMouth = false;
+    slot.biteBounce = 0;
+    slot.midAirSwallowTimer = 0;
     slot.bloomAge = 0;
     slot.squash = 0;
     slot.pos.set(targetX, floorY + (type === 'fish' ? 0.95 : 0.42), targetZ);
@@ -1054,6 +1140,11 @@ export class ToyManager {
         slot.airborne = false;
         slot.preferredSpeciesId = null;
         slot.preferredTimer = 0;
+        slot.beingEatenBy = null;
+        slot.biteStage = 0;
+        slot.eatenAttachedToMouth = false;
+        slot.biteBounce = 0;
+        slot.midAirSwallowTimer = 0;
         slot.group.visible = false;
         continue;
       }
@@ -1068,6 +1159,11 @@ export class ToyManager {
       slot.airborne = true;
       slot.preferredSpeciesId = sid;
       slot.preferredTimer = 4.6;
+      slot.beingEatenBy = null;
+      slot.biteStage = 0;
+      slot.eatenAttachedToMouth = false;
+      slot.biteBounce = 0;
+      slot.midAirSwallowTimer = 0;
       slot.bloomAge = 0;
       slot.squash = 0;
       slot.fishTrailTimer = 0;
@@ -1098,45 +1194,192 @@ export class ToyManager {
     return count;
   }
 
+  /**
+   * Claims an active treat for phased eating (keeps it visible through Bite #1 -> Bite #2 -> Final Gulp
+   * instead of vanishing on frame 0, while hiding it from other Playdate buddies!).
+   */
+  public claimTreatForEating(treatId: number | undefined, speciesId: SpeciesId, keepHeld = false): boolean {
+    const slot = this.findTreatSlot(treatId);
+    if (!slot || !slot.active) return false;
+    slot.beingEatenBy = speciesId;
+    slot.biteStage = 0;
+    slot.eatenAttachedToMouth = false;
+    slot.biteBounce = 0;
+    slot.midAirSwallowTimer = 0;
+    slot.airborne = false;
+    slot.vel.set(0, 0, 0);
+    if (!keepHeld) {
+      slot.held = false;
+    }
+    this.syncTreatSlotVisibility(slot);
+    return true;
+  }
+
+  /**
+   * Advances a claimed treat to its next sculpted bite mesh (`1 = half-eaten`, `2 = last morsel`)
+   * with a juicy elastic bite-jolt squash!
+   */
+  public advanceTreatBite(treatId: number | undefined, biteStage: number, attachToMouth: boolean): boolean {
+    const slot = this.findTreatSlot(treatId);
+    if (!slot || !slot.active) return false;
+    const stages = slot.biteMeshes.get(slot.type);
+    const maxStage = stages ? Math.max(0, stages.length - 1) : 0;
+    slot.biteStage = Math.max(0, Math.min(maxStage, biteStage));
+    slot.biteBounce = 1.0;
+    slot.squash = 0.24;
+    if (attachToMouth && !slot.held) {
+      slot.eatenAttachedToMouth = true;
+    }
+    this.syncTreatSlotVisibility(slot);
+    return true;
+  }
+
+  /**
+   * Mid-air Pterodactyl fish catch gag: snaps the silvery tail-half (`toy_fish_bite_1`) into
+   * `socket_mouth` for 0.45s so kids see the fish tail wiggling out of its beak before it gulps!
+   */
+  public startMidAirFishSwallow(treatId: number | undefined, speciesId: SpeciesId): boolean {
+    const slot = this.findTreatSlot(treatId);
+    if (!slot || !slot.active) return false;
+    slot.beingEatenBy = speciesId;
+    slot.held = false;
+    slot.airborne = false;
+    slot.vel.set(0, 0, 0);
+    slot.biteStage = 1;
+    slot.eatenAttachedToMouth = true;
+    slot.biteBounce = 1.0;
+    slot.midAirSwallowTimer = 0.45;
+    this.syncTreatSlotVisibility(slot);
+    return true;
+  }
+
+  /**
+   * Keeps any bitten treat smoothly anchored at the dino's mouth (or in the player's hand during
+   * Quest 3 hand-feeding, gracefully detaching to the mouth if the player pulls their hand away!).
+   */
+  public syncEatenTreatMouthAnchor(
+    speciesId: SpeciesId,
+    mouthPos: THREE.Vector3,
+    forwardDir: THREE.Vector3,
+    dt: number,
+  ): void {
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      const slot = this.treatSlots[i];
+      if (!slot.active || slot.beingEatenBy !== speciesId) continue;
+
+      if (slot.midAirSwallowTimer > 0) {
+        slot.midAirSwallowTimer -= dt;
+        if (slot.midAirSwallowTimer <= 0) {
+          this.resetTreatSlot(slot);
+          continue;
+        }
+      }
+
+      // If hand-fed treat is pulled > 48cm away mid-eat, seamlessly finish the bite at the dino's mouth!
+      if (slot.held && slot.pos.distanceTo(mouthPos) > 0.48) {
+        slot.held = false;
+        slot.eatenAttachedToMouth = true;
+      }
+
+      if (slot.eatenAttachedToMouth && !slot.held) {
+        const fwdOffset = slot.midAirSwallowTimer > 0 ? 0.042 : 0.032;
+        const targetX = mouthPos.x + forwardDir.x * fwdOffset;
+        const targetY = mouthPos.y + forwardDir.y * fwdOffset - 0.008;
+        const targetZ = mouthPos.z + forwardDir.z * fwdOffset;
+        const k = 1 - Math.exp(-dt * 26);
+        slot.pos.set(
+          slot.pos.x + (targetX - slot.pos.x) * k,
+          slot.pos.y + (targetY - slot.pos.y) * k,
+          slot.pos.z + (targetZ - slot.pos.z) * k,
+        );
+        slot.group.position.copy(slot.pos);
+        const yaw = Math.atan2(forwardDir.x, forwardDir.z);
+        if (slot.midAirSwallowTimer > 0) {
+          // Cheeky wiggling fish tail sticking out of beak!
+          const wiggle = Math.sin(slot.midAirSwallowTimer * 44) * 0.28;
+          slot.group.rotation.set(0.18, yaw + wiggle, wiggle * 0.5);
+        } else {
+          slot.group.rotation.set(0, yaw + 0.35, 0);
+        }
+      }
+    }
+  }
+
+  /** Cleans up any treat still owned by `speciesId` (e.g. Pepper before SNEEZING, or bedtime/reset). */
+  public finishEatenTreatsBy(speciesId: SpeciesId, includeMidAirSwallow = false): void {
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      const slot = this.treatSlots[i];
+      if (!slot.active || slot.beingEatenBy !== speciesId) continue;
+      if (!includeMidAirSwallow && slot.midAirSwallowTimer > 0) continue;
+      this.resetTreatSlot(slot);
+    }
+  }
+
+  private findTreatSlot(treatId?: number): TreatSlot | null {
+    if (treatId !== undefined) {
+      for (let i = 0; i < this.treatSlots.length; i++) {
+        if (this.treatSlots[i].id === treatId) return this.treatSlots[i];
+      }
+      return null;
+    }
+    for (let i = 0; i < this.treatSlots.length; i++) {
+      if (this.treatSlots[i].active) return this.treatSlots[i];
+    }
+    return null;
+  }
+
+  private resetTreatSlot(slot: TreatSlot): void {
+    slot.active = false;
+    slot.held = false;
+    slot.airborne = false;
+    slot.preferredSpeciesId = null;
+    slot.preferredTimer = 0;
+    slot.beingEatenBy = null;
+    slot.biteStage = 0;
+    slot.eatenAttachedToMouth = false;
+    slot.biteBounce = 0;
+    slot.midAirSwallowTimer = 0;
+    slot.group.visible = false;
+  }
+
   public consumeTreat(treatId?: number): void {
     if (treatId !== undefined) {
       for (let i = 0; i < this.treatSlots.length; i++) {
         const slot = this.treatSlots[i];
         if (slot.active && slot.id === treatId) {
-          slot.active = false;
-          slot.held = false;
-          slot.airborne = false;
-          slot.preferredSpeciesId = null;
-          slot.preferredTimer = 0;
-          slot.group.visible = false;
+          this.resetTreatSlot(slot);
           return;
         }
       }
       return;
     }
     for (let i = 0; i < this.treatSlots.length; i++) {
-      const slot = this.treatSlots[i];
-      slot.active = false;
-      slot.held = false;
-      slot.airborne = false;
-      slot.preferredSpeciesId = null;
-      slot.preferredTimer = 0;
-      slot.group.visible = false;
+      this.resetTreatSlot(this.treatSlots[i]);
     }
   }
 
   public getActiveTreatCount(): number {
     let n = 0;
     for (let i = 0; i < this.treatSlots.length; i++) {
-      if (this.treatSlots[i].active) n++;
+      if (this.treatSlots[i].active && this.treatSlots[i].beingEatenBy === null) n++;
     }
     return n;
   }
 
   private syncTreatSlotVisibility(slot: TreatSlot): void {
     slot.group.visible = slot.active;
-    for (const [t, mesh] of slot.meshes.entries()) {
-      mesh.visible = t === slot.type;
+    for (const [t, stages] of slot.biteMeshes.entries()) {
+      const isType = t === slot.type;
+      const clampedStage = Math.max(0, Math.min(stages.length - 1, slot.biteStage));
+      for (let s = 0; s < stages.length; s++) {
+        stages[s].visible = isType && s === clampedStage;
+      }
+    }
+    // Fallback if a treat type didn't register in biteMeshes
+    if (!slot.biteMeshes.has(slot.type)) {
+      for (const [t, mesh] of slot.meshes.entries()) {
+        mesh.visible = t === slot.type;
+      }
     }
     slot.group.position.copy(slot.pos);
   }
@@ -1158,7 +1401,7 @@ export class ToyManager {
 
   public getTreatStimulus(): TreatStimulus | null {
     for (let i = 0; i < this.treatSlots.length; i++) {
-      if (this.treatSlots[i].active) {
+      if (this.treatSlots[i].active && this.treatSlots[i].beingEatenBy === null) {
         return this.buildTreatStimulus(this.treatSlots[i]);
       }
     }
@@ -1172,13 +1415,17 @@ export class ToyManager {
   public getTreatStimulusForSpecies(speciesId: SpeciesId): TreatStimulus | null {
     for (let i = 0; i < this.treatSlots.length; i++) {
       const slot = this.treatSlots[i];
-      if (slot.active && slot.preferredSpeciesId === speciesId) {
+      if (slot.active && slot.beingEatenBy === null && slot.preferredSpeciesId === speciesId) {
         return this.buildTreatStimulus(slot);
       }
     }
     for (let i = 0; i < this.treatSlots.length; i++) {
       const slot = this.treatSlots[i];
-      if (slot.active && (slot.preferredSpeciesId === null || slot.preferredTimer <= 0)) {
+      if (
+        slot.active &&
+        slot.beingEatenBy === null &&
+        (slot.preferredSpeciesId === null || slot.preferredTimer <= 0)
+      ) {
         return this.buildTreatStimulus(slot);
       }
     }
@@ -1983,7 +2230,12 @@ export class ToyManager {
       } else {
         slot.squash = 0;
       }
-      if (!slot.held) {
+      if (slot.biteBounce > 0.001) {
+        slot.biteBounce *= Math.exp(-dt * 14);
+      } else {
+        slot.biteBounce = 0;
+      }
+      if (!slot.held && !slot.eatenAttachedToMouth) {
         const g = slot.type === 'fish' ? FISH_GRAVITY : GRAVITY;
         slot.vel.y += g * dt;
         slot.pos.addScaledVector(slot.vel, dt);
@@ -2016,15 +2268,18 @@ export class ToyManager {
       }
       slot.group.position.copy(slot.pos);
       const tBloom = evaluateBloomScale(slot.bloomAge);
+      const bitePulse = 1 + Math.sin(slot.biteBounce * Math.PI) * 0.14;
       const sy = Math.max(0.65, 1 - slot.squash);
       const sxz = 1 / Math.sqrt(sy);
-      slot.group.scale.set(tBloom * sxz, tBloom * sy, tBloom * sxz);
-      if (slot.type === 'fish' && slot.airborne) {
+      slot.group.scale.set(tBloom * bitePulse * sxz, tBloom * bitePulse * sy, tBloom * bitePulse * sxz);
+      if (slot.eatenAttachedToMouth) {
+        // Orientation is driven directly by syncEatenTreatMouthAnchor()
+      } else if (slot.type === 'fish' && slot.airborne) {
         slot.group.rotation.y += dt * 4.5;
         slot.group.rotation.x += dt * 3.8;
       } else {
         slot.group.rotation.x *= Math.exp(-dt * 10);
-        slot.group.rotation.y += dt * 1.8;
+        slot.group.rotation.y += dt * (slot.beingEatenBy ? 0.6 : 1.8);
       }
     }
 

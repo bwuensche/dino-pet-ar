@@ -667,22 +667,42 @@ def build_all_trike_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, {"happy_smile": 1.0, "blink_crescent": 1.0}), (20, {"happy_smile": 1.0, "blink_crescent": 1.0})],
     )
 
-    # 8. EAT_CHOMP (28 frames = sniff forward, crunchy double-chomp & happy nod!)
+    # 8. EAT_CHOMP (48 frames / 2.00s = 3 crunchy synced bites at f8/f19/f31, playful frill-wiggle chews, f35 gulp & blissful crescent-eye nod!)
     _build_clip(
         arm_obj,
         "eat_chomp",
-        28,
+        48,
         [
-            (1, {"neck": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}}),
-            (7, {"neck": {"rot": (14.0, 0.0, 0.0)}, "head": {"rot": (10.0, 0.0, 0.0)}, "jaw": {"rot": (34.0, 0.0, 0.0)}}),
-            (12, {"neck": {"rot": (8.0, 0.0, 0.0)}, "head": {"rot": (4.0, 0.0, 0.0)}, "jaw": {"rot": (2.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, 14.0)}}),
-            (17, {"neck": {"rot": (4.0, 0.0, 0.0)}, "head": {"rot": (-2.0, 0.0, 0.0)}, "jaw": {"rot": (24.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, -14.0)}}),
-            (22, {"neck": {"rot": (-4.0, 0.0, 0.0)}, "head": {"rot": (-8.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (82.0, 0.0, 0.0)}, "eyelid_R": {"rot": (82.0, 0.0, 0.0)}, "tail_01": {"rot": (14.0, 0.0, 14.0)}}),
-            (28, {"neck": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (0.0, 0.0, 0.0)}}),
+            (1, {"neck": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (0.0, 0.0, 0.0)}, "tail_02": {"rot": (0.0, 0.0, 0.0)}}),
+            # Bite #1 lean down & crunch (f5 -> f8) + puffy chew (f12)
+            (5, {"neck": {"rot": (16.0, 0.0, 0.0)}, "head": {"rot": (12.0, 0.0, 0.0)}, "jaw": {"rot": (36.0, 0.0, 0.0)}, "tail_01": {"rot": (8.0, 0.0, -14.0)}, "tail_02": {"rot": (6.0, 0.0, -18.0)}}),
+            (8, {"neck": {"rot": (12.0, 0.0, -3.0)}, "head": {"rot": (8.0, 0.0, -4.0)}, "jaw": {"rot": (2.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, 16.0)}, "tail_02": {"rot": (8.0, 0.0, 20.0)}}),
+            (12, {"neck": {"rot": (6.0, 0.0, 4.0)}, "head": {"rot": (0.0, 0.0, 6.0)}, "jaw": {"rot": (10.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, -14.0)}, "tail_02": {"rot": (8.0, 0.0, -18.0)}}),
+            # Bite #2 crunch (f16 -> f19) + opposite frill-wiggle chew (f24)
+            (16, {"neck": {"rot": (14.0, 0.0, 3.0)}, "head": {"rot": (10.0, 0.0, 4.0)}, "jaw": {"rot": (32.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, 16.0)}, "tail_02": {"rot": (8.0, 0.0, 20.0)}}),
+            (19, {"neck": {"rot": (10.0, 0.0, -3.0)}, "head": {"rot": (6.0, 0.0, -5.0)}, "jaw": {"rot": (2.0, 0.0, 0.0)}, "tail_01": {"rot": (12.0, 0.0, -18.0)}, "tail_02": {"rot": (10.0, 0.0, -22.0)}}),
+            (24, {"neck": {"rot": (4.0, 0.0, -4.0)}, "head": {"rot": (-2.0, 0.0, -6.0)}, "jaw": {"rot": (9.0, 0.0, 0.0)}, "tail_01": {"rot": (12.0, 0.0, 16.0)}, "tail_02": {"rot": (10.0, 0.0, 20.0)}}),
+            # Bite #3 final crunch (f28 -> f31) -> proud gulp nod (f35)
+            (28, {"neck": {"rot": (13.0, 0.0, -2.0)}, "head": {"rot": (9.0, 0.0, -3.0)}, "jaw": {"rot": (30.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, -16.0)}, "tail_02": {"rot": (8.0, 0.0, -20.0)}}),
+            (31, {"neck": {"rot": (8.0, 0.0, 2.0)}, "head": {"rot": (4.0, 0.0, 3.0)}, "jaw": {"rot": (1.0, 0.0, 0.0)}, "tail_01": {"rot": (12.0, 0.0, 18.0)}, "tail_02": {"rot": (10.0, 0.0, 22.0)}}),
+            (35, {"neck": {"rot": (-10.0, 0.0, 0.0)}, "head": {"rot": (-12.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (44.0, 0.0, 0.0)}, "eyelid_R": {"rot": (44.0, 0.0, 0.0)}, "tail_01": {"rot": (14.0, 0.0, -16.0)}, "tail_02": {"rot": (12.0, 0.0, -20.0)}}),
+            # Blissful crescent-eye smile hold (f41) -> clean settle (f48)
+            (41, {"neck": {"rot": (-4.0, 0.0, 4.0)}, "head": {"rot": (-6.0, 0.0, 6.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (82.0, 0.0, 0.0)}, "eyelid_R": {"rot": (82.0, 0.0, 0.0)}, "tail_01": {"rot": (14.0, 0.0, 18.0)}, "tail_02": {"rot": (12.0, 0.0, 22.0)}}),
+            (48, {"neck": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "eyelid_L": {"rot": (0.0, 0.0, 0.0)}, "eyelid_R": {"rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (0.0, 0.0, 0.0)}, "tail_02": {"rot": (0.0, 0.0, 0.0)}}),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, {"happy_smile": 0.3}), (22, {"happy_smile": 1.0, "blink_crescent": 0.9}), (28, {"happy_smile": 0.3})],
+        morph_keys=[
+            (1, {"happy_smile": 0.35, "puff_cheeks": 0.0}),
+            (8, {"happy_smile": 0.55, "puff_cheeks": 0.65}),
+            (13, {"happy_smile": 0.65, "puff_cheeks": 0.82}),
+            (19, {"happy_smile": 0.65, "puff_cheeks": 0.72}),
+            (25, {"happy_smile": 0.75, "puff_cheeks": 0.88}),
+            (31, {"happy_smile": 0.80, "puff_cheeks": 0.75}),
+            (35, {"happy_smile": 0.92, "puff_cheeks": 0.0, "blink_crescent": 0.45}),
+            (41, {"happy_smile": 1.0, "puff_cheeks": 0.0, "blink_crescent": 0.90}),
+            (48, {"happy_smile": 0.35, "puff_cheeks": 0.0, "blink_crescent": 0.0}),
+        ],
     )
 
     # 9. SNEEZE_PUFF (36 frames = wide-eyed inhale -> BIG frill-shaking ACHOO backward hop!)

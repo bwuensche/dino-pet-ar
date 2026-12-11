@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createConfiguredGltfLoader } from './gltfLoaders.ts';
 import {
   computeUnderFurnitureCrouch,
+  SLOW_CHEW_ANIM_SCALE,
   type BrainSnapshot,
   type DinoClipName,
   type PetZone,
@@ -1720,8 +1721,8 @@ export class DinoActor {
     }
 
     if (this.mixer) {
-      // Visibly stretch chewing rhythm on Treat #3 slow-chew (Pokémon-Amie physiological satiation cue!)
-      const animDt = snapshot.isSlowChewing ? dt * 0.66 : dt;
+      // Visibly stretch chewing rhythm on Treat #3 slow-chew (synced with PetBrain's SLOW_CHEW_ANIM_SCALE!)
+      const animDt = snapshot.isSlowChewing ? dt * SLOW_CHEW_ANIM_SCALE : dt;
       this.mixer.update(animDt);
     }
 
@@ -1769,6 +1770,27 @@ export class DinoActor {
       targetPuff = 0.95;
       targetSmile = 0.58;
       targetBlink = Math.max(targetBlink, 0.35);
+    } else if (snapshot.state === 'EATING') {
+      if (snapshot.eatingTreatType === 'pepper' && snapshot.eatingBiteStage >= 1) {
+        // Spicy pepper realization beat right after tip-bite before SNEEZING!
+        targetFierce = 0.45;
+        targetPuff = 0.35;
+        targetBlink = 0;
+      } else if (snapshot.eatingGulping) {
+        // Blissful crescent-eye swallow settle after f35 gulp!
+        targetSmile = 0.95;
+        targetBlink = Math.max(targetBlink, 0.78);
+        targetPuff = 0;
+      } else if (snapshot.isSlowChewing) {
+        const chewWave = 0.5 + 0.5 * Math.sin(this.expressionClock * 5.6); // 0.89 Hz (< 1.5 Hz safe!)
+        targetSmile = 0.78;
+        targetBlink = Math.max(targetBlink, 0.62);
+        targetPuff = snapshot.eatingBiteStage >= 1 ? 0.55 + chewWave * 0.3 : 0.2;
+      } else {
+        const chewWave = 0.5 + 0.5 * Math.sin(this.expressionClock * 7.8); // 1.24 Hz (< 1.5 Hz safe!)
+        targetSmile = 0.68;
+        targetPuff = snapshot.eatingBiteStage >= 1 ? 0.48 + chewWave * 0.34 : 0.15;
+      }
     } else if (snapshot.isSlowChewing) {
       targetSmile = 0.72;
       targetBlink = Math.max(targetBlink, 0.62);
