@@ -108,6 +108,21 @@ export interface WallPlaneBound {
   maxY: number;
 }
 
+/**
+ * Circular floor sanctuary footprint of the Cozy Floor Nest so roaming dinos naturally curve
+ * around the twig basket, eggshell, ferns, pond, toadstools & Lv 8 vine arch instead of clipping
+ * straight through them, while intentional bedtime / hatching hops enter & exit via the open front rim.
+ */
+export interface NestZone {
+  x: number;
+  z: number;
+  /** Dino-center avoidance radius in meters (`0.40 m` at Lv 1, `0.46 m` at Lv 2–8). */
+  radius: number;
+  /** Unit vector pointing out of the open front entrance of the nest (`+Z` default: `(0, 1)`). */
+  entryDirX?: number;
+  entryDirZ?: number;
+}
+
 export interface ObstacleClearanceResult {
   /** Signed clearance in meters outside the pet safety margin (`<= 0` = touching/inside obstacle). */
   clearance: number;
@@ -179,6 +194,113 @@ export interface RoomPlayArea {
   wallClings: WallClingSpot[];
   /** Covered under-table / under-desk hideouts where dinos can hide beneath and peek out! */
   hideouts?: HideoutSpot[];
+  /** Optional circular Cozy Floor Nest sanctuary obstacle (dinos curve around it during normal play). */
+  nestZone?: NestZone | null;
+}
+
+export const NEST_RADIUS_BASE = 0.38;
+export const NEST_RADIUS_UPGRADED = 0.44;
+/** Gentle elevation (meters above `floorY`) so dinos sleeping inside the nest rest atop the leaf cushion. */
+export const NEST_CUSHION_Y_OFFSET = 0.022;
+
+/** Returns the dino-center avoidance radius for the Cozy Floor Nest at the given Bond Level. */
+export function getNestObstacleRadius(bondLevel: number): number {
+  return bondLevel >= 2 ? NEST_RADIUS_UPGRADED : NEST_RADIUS_BASE;
+}
+
+/** Sets or clears `area.nestZone` cleanly (zero allocations when updating existing zone in place). */
+export function setPlayAreaNestZone(
+  area: RoomPlayArea,
+  x: number,
+  z: number,
+  bondLevel: number,
+  enabled = true,
+  entryDirX = 0,
+  entryDirZ = 1,
+): void {
+  if (!enabled || !Number.isFinite(x) || !Number.isFinite(z)) {
+    area.nestZone = null;
+    return;
+  }
+  const radius = getNestObstacleRadius(bondLevel);
+  const dLen = Math.hypot(entryDirX, entryDirZ);
+  const ex = dLen > 1e-4 ? entryDirX / dLen : 0;
+  const ez = dLen > 1e-4 ? entryDirZ / dLen : 1;
+  if (area.nestZone) {
+    area.nestZone.x = x;
+    area.nestZone.z = z;
+    area.nestZone.radius = radius;
+    area.nestZone.entryDirX = ex;
+    area.nestZone.entryDirZ = ez;
+  } else {
+    area.nestZone = { x, z, radius, entryDirX: ex, entryDirZ: ez };
+  }
+}
+
+/** Returns true when `(x, z)` lies inside the circular Cozy Floor Nest zone (with optional padding). */
+export function isPointInNestZone(
+  zone: NestZone | null | undefined,
+  x: number,
+  z: number,
+  extraPad = 0,
+): boolean {
+  if (!zone) return false;
+  const r = Math.max(0, zone.radius + extraPad);
+  const dx = x - zone.x;
+  const dz = z - zone.z;
+  return dx * dx + dz * dz < r * r;
+}
+
+/**
+ * Computes the walkable launch/landing spot right outside the open front rim of the Cozy Floor Nest
+ * (opposite the Lv 8 Vine Arch and clear of the Wishing Pond & Keepsake Nook), fanning gracefully
+ * around the perimeter if real-world furniture sits directly in front of the nest.
+ */
+export function getNestFrontEntryPoint(
+  area: RoomPlayArea,
+  zone?: NestZone | null,
+  standoff = 0.08,
+  preferToward?: Vec2 | null,
+): Vec2 {
+  const nz = zone ?? area.nestZone;
+  if (!nz) {
+    return clampToPlayArea(area, area.centerX, area.centerZ);
+  }
+  const dirX = nz.entryDirX ?? 0;
+  const dirZ = nz.entryDirZ ?? 1;
+  const baseAng = Math.atan2(dirZ, dirX);
+  const targetR = nz.radius + Math.max(0.03, standoff);
+
+  // For exits toward a specific target (e.g. chasing a ball!), bias toward the front hemisphere side
+  // closest to the target while still avoiding the back Vine Arch whenever possible.
+  let fanOffsets: readonly number[] = [0, 0.42, -0.42, 0.85, -0.85, 1.32, -1.32, 1.9, -1.9, Math.PI];
+  if (preferToward) {
+    const toAng = Math.atan2(preferToward.z - nz.z, preferToward.x - nz.x);
+    let rel = toAng - baseAng;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    // Clamp preferred exit angle within the open front/side arc (±100°) so exits avoid the back arch
+    const clampedRel = Math.max(-1.75, Math.min(1.75, rel));
+    fanOffsets = [clampedRel, 0, 0.45, -0.45, 0.95, -0.95, 1.45, -1.45, 2.0, -2.0, Math.PI];
+  }
+
+  for (let i = 0; i < fanOffsets.length; i++) {
+    const ang = baseAng + fanOffsets[i];
+    const cx = nz.x + Math.cos(ang) * targetR;
+    const cz = nz.z + Math.sin(ang) * targetR;
+    if (isPointWalkable(area, cx, cz) && isPointReachable(area, cx, cz)) {
+      return { x: cx, z: cz };
+    }
+  }
+  for (let i = 0; i < fanOffsets.length; i++) {
+    const ang = baseAng + fanOffsets[i];
+    const cx = nz.x + Math.cos(ang) * targetR;
+    const cz = nz.z + Math.sin(ang) * targetR;
+    if (isPointWalkable(area, cx, cz)) {
+      return { x: cx, z: cz };
+    }
+  }
+  return clampToPlayArea(area, nz.x + dirX * targetR, nz.z + dirZ * targetR);
 }
 
 export const MIN_HOP_HEIGHT = 0.16;
@@ -591,7 +713,7 @@ function ensureBfsQueue(minLen: number): Int32Array {
   return bfsQueueScratch;
 }
 
-export function isPointWalkable(area: RoomPlayArea, x: number, z: number): boolean {
+export function isPointWalkable(area: RoomPlayArea, x: number, z: number, ignoreNest = false): boolean {
   const hardMargin = getEffectiveHardMargin(area);
   const minX = area.centerX - area.halfWidth + hardMargin;
   const maxX = area.centerX + area.halfWidth - hardMargin;
@@ -600,6 +722,15 @@ export function isPointWalkable(area: RoomPlayArea, x: number, z: number): boole
 
   if (x < minX || x > maxX || z < minZ || z > maxZ) {
     return false;
+  }
+
+  if (!ignoreNest && area.nestZone) {
+    const nz = area.nestZone;
+    const dx = x - nz.x;
+    const dz = z - nz.z;
+    if (dx * dx + dz * dz < nz.radius * nz.radius) {
+      return false;
+    }
   }
 
   for (const obs of area.obstacles) {
@@ -815,7 +946,26 @@ export function getObstacleClearanceAndNormal(
     }
   }
 
-  // 4. Exact 2-pass EDT gradient from `BlockedGrid.edtDistSq` (covers global mesh, chair legs & arbitrary curves!)
+  // 4. Circular Cozy Floor Nest sanctuary (exact smooth radial tangent for curving around the nest!)
+  const nz = area.nestZone;
+  if (nz) {
+    const dx = x - nz.x;
+    const dz = z - nz.z;
+    const dist = Math.hypot(dx, dz);
+    const clr = dist - nz.radius;
+    if (clr < bestClearance) {
+      bestClearance = clr;
+      if (dist > 1e-5) {
+        bestNx = dx / dist;
+        bestNz = dz / dist;
+      } else {
+        bestNx = nz.entryDirX ?? 0;
+        bestNz = nz.entryDirZ ?? 1;
+      }
+    }
+  }
+
+  // 5. Exact 2-pass EDT gradient from `BlockedGrid.edtDistSq` (covers global mesh, chair legs & arbitrary curves!)
   const bg = area.blockedGrid;
   if (bg?.edtDistSq) {
     const col = Math.floor((x - bg.originX) / bg.cellSize);
@@ -960,6 +1110,24 @@ export function clampToPlayArea(area: RoomPlayArea, x: number, z: number): Vec2 
           });
           cx = candidates[0].x;
           cz = candidates[0].z;
+          moved = true;
+        }
+      }
+    }
+    if (area.nestZone) {
+      const nz = area.nestZone;
+      const dx = cx - nz.x;
+      const dz = cz - nz.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < nz.radius) {
+        const pushR = nz.radius + 0.015;
+        const nx = dist > 1e-4 ? dx / dist : (nz.entryDirX ?? 0);
+        const nzDir = dist > 1e-4 ? dz / dist : (nz.entryDirZ ?? 1);
+        const candX = Math.max(minX, Math.min(maxX, nz.x + nx * pushR));
+        const candZ = Math.max(minZ, Math.min(maxZ, nz.z + nzDir * pushR));
+        if (Math.hypot(candX - cx, candZ - cz) > 1e-4) {
+          cx = candX;
+          cz = candZ;
           moved = true;
         }
       }
@@ -2008,9 +2176,9 @@ export function findFloorPathDetailed(
       // Two-tier smooth EDT clearance preference: strongly centers dinos in wide aisles (`safeR`)
       // while allowing tight gaps (`hardRadiusM`) without stalling, plus high penalty for margin escape!
       let clearancePenalty = nState === 2 ? 8.0 : 0;
+      const wx = originX + (nx + 0.5) * effCell;
+      const wz = originZ + (nz + 0.5) * effCell;
       if (bg?.edtDistSq) {
-        const wx = originX + (nx + 0.5) * effCell;
-        const wz = originZ + (nz + 0.5) * effCell;
         const bc = Math.floor((wx - bg.originX) / bg.cellSize);
         const br = Math.floor((wz - bg.originZ) / bg.cellSize);
         if (bc >= 0 && bc < bg.cols && br >= 0 && br < bg.rows) {
@@ -2019,6 +2187,13 @@ export function findFloorPathDetailed(
             const ratio = 1 - Math.sqrt(d2) * invSafeR;
             clearancePenalty += 1.35 * ratio * ratio;
           }
+        }
+      }
+      if (area.nestZone) {
+        const nDist = Math.hypot(wx - area.nestZone.x, wz - area.nestZone.z) - area.nestZone.radius;
+        if (nDist >= 0 && nDist < 0.16) {
+          const nr = 1 - nDist / 0.16;
+          clearancePenalty += 0.55 * nr * nr;
         }
       }
 

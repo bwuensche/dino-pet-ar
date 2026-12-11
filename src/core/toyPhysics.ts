@@ -182,6 +182,34 @@ export function resolveToyRoomCollision(
     }
   }
 
+  // 1b. Cozy Floor Nest woven rim deflection: keeps low rolling balls, melons & treats from
+  //     clipping through the nest twigs/pond/mushrooms or resting inside the nest bed!
+  const nestZone = area.nestZone;
+  if (nestZone && pos.y - radius < area.floorY + 0.24) {
+    const nestVisualR = Math.max(0.24, nestZone.radius - 0.1);
+    const minDist = nestVisualR + radius;
+    const dx = pos.x - nestZone.x;
+    const dz = pos.z - nestZone.z;
+    const distSq = dx * dx + dz * dz;
+    if (distSq < minDist * minDist) {
+      const dist = Math.sqrt(distSq);
+      const nx = dist > 1e-5 ? dx / dist : (nestZone.entryDirX ?? 0);
+      const nzDir = dist > 1e-5 ? dz / dist : (nestZone.entryDirZ ?? 1);
+      pos.x = nestZone.x + nx * minDist;
+      pos.z = nestZone.z + nzDir * minDist;
+
+      const vn = vel.x * nx + vel.z * nzDir;
+      if (vn < 0) {
+        const impact = -vn;
+        if (impact > out.impactSpeed) out.impactSpeed = impact;
+        const r = impact > 0.12 ? restitution * 0.72 : 0;
+        vel.x -= (1 + r) * vn * nx;
+        vel.z -= (1 + r) * vn * nzDir;
+        out.bounced = true;
+      }
+    }
+  }
+
   // 2. Verified full-height vertical wall planes (smooth inward-normal reflection, never oscillation!)
   if (area.wallPlanes) {
     for (let i = 0; i < area.wallPlanes.length; i++) {

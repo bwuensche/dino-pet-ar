@@ -111,7 +111,7 @@ ar-dino-pet/
 │   │   ├── lightingRig.ts           # Zero-GC texel-snapped PCFShadowMap rig (1024² high / 512² Quest 3 stereo) + smooth light blending
 │   │   ├── livingRoomActor.ts       # Lazy-loaded Cycles KTX2 Pixar/Ghibli living_room.glb, window sky/sunbeams/dust/fairy shaders, warm room PMREM IBL & Easter-Egg animations
 │   │   ├── dinoActor.ts             # Atomic glTF loader, clipNonce playback, morphs, upright sockets, lookAt, groom/wall overlays
-│   │   ├── eggNestActor.ts          # Speckled egg crack progression → evolving Cozy Floor Nest (Amber Heart Stones + 5 Stamp Medallions + Keepsakes)
+│   │   ├── eggNestActor.ts          # Speckled egg crack & hatch-tuck → evolving Cozy Floor Nest (Amber Heart Stones + 5 Stamp Medallions + Keepsakes + passing-fern rustle)
 │   │   ├── toys.ts                  # 9 props + zero-GC Picnic 3-slot treats, Thermal column, 3 Sky Hoops & 3 Soft Bowling Blocks
 │   │   ├── bubbleRenderer.ts        # Single InstancedMesh Quest-3-stereo-safe Fresnel ShaderMaterial Soap Bubbles
 │   │   ├── thoughtBubble.ts         # Zero-text pre-baked 14-icon floating Cartoon Thought / Desire / Milestone Bubbles
@@ -128,7 +128,7 @@ ar-dino-pet/
 │       ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
 │       ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │       └── entryOverlay.ts          # Live 3D Showcase Entry Menu, Kid Profiles, Nickname Editor & Desktop Dev HUD
-└── tests/                           # 13 Vitest suites (109+ tests) covering pure-TS core, .glb contracts, spatial benchmarks & doc guardrails
+└── tests/                           # 23 Vitest suites (234 tests) covering pure-TS core, circular NestZone avoidance, .glb contracts, spatial benchmarks & doc guardrails
 ```
 
 ---

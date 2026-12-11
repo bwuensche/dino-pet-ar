@@ -117,19 +117,26 @@ export function getFavoriteTreatForSpecies(speciesId: SpeciesId): TreatType {
 }
 
 /**
- * Computes neat cuddle-pile radial offsets around the shared Cozy Floor Nest so
- * 2 or 3 sleeping dinos curl up beside each other without overlapping.
+ * Computes neat cuddle-pile nap offsets around the shared Cozy Floor Nest:
+ * - Slot 0 curls up right inside the cozy center leaf bowl `(0, 0)` (hopping in over the front rim!).
+ * - Slots 1–3 curl up in a cozy outer semicircle arc in front of the nest (`r ≈ 0.58–0.60 m`,
+ *   pairwise `>= 0.52 m` apart) completely clear of the twig rim, Lv 2–8 ferns, Keepsake Nook,
+ *   Wishing Pond, Musical Toadstools, and back Vine Arch!
  */
 export function computeCuddleNapOffset(index: number, total: number): { x: number; z: number } {
-  if (total <= 1) return { x: 0, z: 0 };
+  if (total <= 1 || index <= 0) return { x: 0, z: 0 };
   if (total === 2) {
-    return { x: index === 0 ? -0.25 : 0.25, z: 0.04 };
+    return { x: -0.32, z: 0.48 };
   }
-  const angle = (index / total) * Math.PI * 2 - Math.PI * 0.5;
-  return {
-    x: Math.cos(angle) * 0.28,
-    z: Math.sin(angle) * 0.28,
-  };
+  if (total === 3) {
+    return index === 1 ? { x: -0.38, z: 0.46 } : { x: 0.38, z: 0.46 };
+  }
+  const outerSlots: ReadonlyArray<{ x: number; z: number }> = [
+    { x: -0.46, z: 0.36 },
+    { x: 0.0, z: 0.6 },
+    { x: 0.48, z: 0.36 },
+  ];
+  return outerSlots[(index - 1) % outerSlots.length];
 }
 
 /**
@@ -654,10 +661,26 @@ export class PlaydateDirector {
     const minSep = 0.44;
     for (let i = 0; i < members.length; i++) {
       const a = members[i].brain;
-      if (!a.isHatchedAndReady() || a.isFlyingState() || a.perchedOnHand) continue;
+      if (
+        !a.isHatchedAndReady() ||
+        a.isFlyingState() ||
+        a.perchedOnHand ||
+        a.state === 'SLEEPING' ||
+        (area.nestZone && a.isInsideNestBed(area))
+      ) {
+        continue;
+      }
       for (let j = i + 1; j < members.length; j++) {
         const b = members[j].brain;
-        if (!b.isHatchedAndReady() || b.isFlyingState() || b.perchedOnHand) continue;
+        if (
+          !b.isHatchedAndReady() ||
+          b.isFlyingState() ||
+          b.perchedOnHand ||
+          b.state === 'SLEEPING' ||
+          (area.nestZone && b.isInsideNestBed(area))
+        ) {
+          continue;
+        }
         if (Math.abs(a.y - b.y) > 0.25) continue;
 
         const dx = b.x - a.x;

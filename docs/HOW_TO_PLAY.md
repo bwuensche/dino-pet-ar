@@ -18,7 +18,7 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
    - One chunky **Hero Play CTA** remembers your favorite play mode for 1-tap launching — and sleek mode pills underneath let you switch anytime between **`📷 Room AR`** (Quest 3 / Android WebXR / iOS Camera AR, plus optional **🔍 Scan Room & Play AR**), **`🖼️ Photo Room`** (snap or pick a room photo and lay your tablet flat for hands-free two-hand play!), and **`🏠 3D Room`** (interactive 3D living room that works anywhere with zero permissions!).
 4. **Hatch Your Egg!**
    - Tap, poke, or click the glowing speckled egg **4 times**.
-   - On tap 4, your dino bursts out with sparkles! The bottom eggshell stays on the floor as its **Cozy Floor Nest** — where it naps, shows off your **5 Daily Golden Stamp Medallions**, and grows cozy decor as your friendship deepens.
+   - On tap 4, your dino bursts out with sparkles and hops right over the front mossy rim onto the floor! The woven **Cozy Floor Nest** opens into a plush leaf bed — where your dino hops in to nap, shows off your **5 Daily Golden Stamp Medallions**, and grows cozy decor as your friendship deepens.
 
 > **Tip — Lost Sight of Your Dino?** Look along the edge of your screen (or Quest 3 peripheral view) for a cute floating **"Peek-a-Boo" portrait bubble** pointing toward your buddy. On Tablet, Phone, or Desktop, **tap the bubble** to call your dino right back into view!
 

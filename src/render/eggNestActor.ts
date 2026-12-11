@@ -69,6 +69,8 @@ export class EggNestActor {
   private currentBondLevel = 1;
   private topPopProgress = 0;
   private poppingTop = false;
+  private bottomTuckProgress = 0;
+  private tuckingBottom = false;
   private winterMode = false;
 
   // Zero-GC scratch objects for per-frame instancing & hand-poke checks
@@ -1218,6 +1220,8 @@ export class EggNestActor {
     this.hatched = hatched;
     this.poppingTop = false;
     this.topPopProgress = hatched ? 1 : 0;
+    this.tuckingBottom = false;
+    this.bottomTuckProgress = hatched ? 1 : 0;
     this.eggTapTarget.visible = !hatched;
 
     if (this.eggTop) {
@@ -1230,7 +1234,10 @@ export class EggNestActor {
       this.eggCracks.visible = false;
     }
     if (this.eggBottom) {
-      this.eggBottom.visible = true;
+      // Once hatched, clear the rigid lower eggshell so the woven leaf bowl is a clean, clip-free nap bed!
+      this.eggBottom.visible = !hatched;
+      this.eggBottom.position.set(0, 0, 0);
+      this.eggBottom.scale.setScalar(1);
     }
     this.eggGroup.rotation.set(0, 0, 0);
     this.eggGroup.scale.setScalar(1);
@@ -1253,11 +1260,24 @@ export class EggNestActor {
     this.hatched = true;
     this.poppingTop = true;
     this.topPopProgress = 0;
+    this.tuckingBottom = true;
+    this.bottomTuckProgress = 0;
     this.eggTapTarget.visible = false;
     this.wobbleStrength = 0;
     this.eggGroup.rotation.set(0, 0, 0);
     if (this.eggCracks) {
       this.eggCracks.visible = false;
+    }
+  }
+
+  /** Subtle living sway on Lv 2+ nest ferns when a dino curves closely past the outer nest rim. */
+  public nudgePassingFernRustle(strength = 0.38): void {
+    if (!this.hatched || !this.lv2FernGroup.visible) return;
+    if (this.interactions.fernRustleTimer < 0.08) {
+      this.interactions.fernRustleTimer = Math.max(
+        this.interactions.fernRustleTimer,
+        Math.min(0.45, Math.max(0.18, strength)),
+      );
     }
   }
 
@@ -1318,17 +1338,30 @@ export class EggNestActor {
         this.eggGroup.rotation.z = Math.sin(this.idleClock * 1.4) * 0.02;
         this.eggGroup.rotation.x = 0;
       }
-    } else if (this.poppingTop && this.eggTop) {
-      this.topPopProgress += dt * 2.4;
-      const t = Math.min(1, this.topPopProgress);
-      this.eggTop.position.y = t * 0.36;
-      this.eggTop.position.z = -t * 0.12;
-      this.eggTop.rotation.x = -t * 1.6;
-      this.eggTop.rotation.z = t * 0.9;
-      this.eggTop.scale.setScalar(Math.max(0.001, 1 - t));
-      if (t >= 1) {
-        this.eggTop.visible = false;
-        this.poppingTop = false;
+    } else {
+      if (this.poppingTop && this.eggTop) {
+        this.topPopProgress += dt * 2.4;
+        const t = Math.min(1, this.topPopProgress);
+        this.eggTop.position.y = t * 0.36;
+        this.eggTop.position.z = -t * 0.12;
+        this.eggTop.rotation.x = -t * 1.6;
+        this.eggTop.rotation.z = t * 0.9;
+        this.eggTop.scale.setScalar(Math.max(0.001, 1 - t));
+        if (t >= 1) {
+          this.eggTop.visible = false;
+          this.poppingTop = false;
+        }
+      }
+      if (this.tuckingBottom && this.eggBottom && this.topPopProgress >= 0.45) {
+        this.bottomTuckProgress += dt * 2.2;
+        const tb = Math.min(1, this.bottomTuckProgress);
+        const ease = tb * tb;
+        this.eggBottom.position.y = -0.025 * ease;
+        this.eggBottom.scale.setScalar(Math.max(0.001, 1 - ease));
+        if (tb >= 1) {
+          this.eggBottom.visible = false;
+          this.tuckingBottom = false;
+        }
       }
     }
 

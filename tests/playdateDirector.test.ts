@@ -8,7 +8,7 @@ import {
   getFavoriteTreatForSpecies,
   PlaydateDirector,
 } from '../src/core/playdateDirector.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
+import { createDefaultPlaypen, NEST_RADIUS_UPGRADED } from '../src/core/roomGraph.ts';
 import { createInitialRoster } from '../src/core/saveStore.ts';
 
 describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
@@ -325,5 +325,21 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     const brachioSlot = fourSlots.find((s) => s.speciesId === 'brachio_baby')!;
     const rex4Slot = fourSlots.find((s) => s.speciesId === 'rex_baby')!;
     expect(brachioSlot.z).toBeLessThan(rex4Slot.z);
+  });
+
+  it('places Playdate cuddle-pile sleepers cleanly inside center bowl (slot 0) and along a clear outer front arc (slots 1..3)', () => {
+    for (const total of [2, 3, 4]) {
+      const slots = Array.from({ length: total }, (_, idx) => computeCuddleNapOffset(idx, total));
+      // Slot 0 always curls up in the center leaf bed
+      expect(slots[0]).toEqual({ x: 0, z: 0 });
+      for (let i = 1; i < total; i++) {
+        // Outer buddies sit completely clear of the Lv 2–8 nest rim, pond, nook & back vine arch
+        expect(Math.hypot(slots[i].x, slots[i].z)).toBeGreaterThan(NEST_RADIUS_UPGRADED + 0.1);
+        expect(slots[i].z).toBeGreaterThan(0.3);
+        for (let j = i + 1; j < total; j++) {
+          expect(Math.hypot(slots[j].x - slots[i].x, slots[j].z - slots[i].z)).toBeGreaterThan(0.48);
+        }
+      }
+    }
   });
 });

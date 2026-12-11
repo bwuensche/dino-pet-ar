@@ -8,6 +8,7 @@ import {
   createDefaultPlaypen,
   expandPlayAreaToInclude,
   rebuildHopSurfaces,
+  setPlayAreaNestZone,
   type RoomPlayArea,
 } from '../core/roomGraph.ts';
 import { DepthObstacleMap } from '../core/depthObstacles.ts';
@@ -194,6 +195,8 @@ export class RoomWorld {
   private lastGoodReticleMs = -Infinity;
   private nestAnchorX = 0;
   private nestAnchorZ = 0;
+  private nestZoneBondLevel = 1;
+  private nestZoneEnabled = true;
   private nestAnchor: XRAnchorLike | null = null;
   private nestAnchorGeneration = 0;
   private pendingNestAnchorPos: NestPose3 | null = null;
@@ -489,6 +492,7 @@ export class RoomWorld {
     this.shadowCatcherGroup.visible = false;
     this.reticle.visible = false;
     this.playArea = createDefaultPlaypen(0, 0, 0, 1.95);
+    setPlayAreaNestZone(this.playArea, 0, 0, this.nestZoneBondLevel, this.nestZoneEnabled);
     this.playArea.obstacles = [
       { id: 'mock_sofa', label: 'couch', minX: -0.92, maxX: 0.92, minZ: -1.96, maxZ: -1.24, height: 0.43 },
       { id: 'mock_table', label: 'table', minX: 1.06, maxX: 1.82, minZ: -0.78, maxZ: -0.12, height: 0.48 },
@@ -565,6 +569,13 @@ export class RoomWorld {
     this.spatialMapper.grid.floorAnchorY = floorY;
     this.spatialMapper.grid.floorAnchorLocked = true;
     this.playArea = createDefaultPlaypen(nestCenterX, nestCenterZ, floorY, 2.2);
+    setPlayAreaNestZone(
+      this.playArea,
+      nestCenterX,
+      nestCenterZ,
+      this.nestZoneBondLevel,
+      this.nestZoneEnabled,
+    );
     // Graceful Tier 2 fallback vertical clings around playpen perimeter until Quest 3 room scan loads real walls!
     this.updatePlaypenFallbackWallClings();
     rebuildHopSurfaces(this.playArea);
@@ -596,6 +607,13 @@ export class RoomWorld {
     this.playArea = built.playArea;
     this.nestAnchorX = built.nestPos.x;
     this.nestAnchorZ = built.nestPos.z;
+    setPlayAreaNestZone(
+      this.playArea,
+      built.nestPos.x,
+      built.nestPos.z,
+      this.nestZoneBondLevel,
+      this.nestZoneEnabled,
+    );
     this.floorHitPlane.position.set(0, this.playArea.floorY, this.playArea.centerZ);
 
     // Build invisible raycast meshes for scanned couches, tables, high shelves, and back/side walls
@@ -641,6 +659,13 @@ export class RoomWorld {
   public setNestAnchorXZ(nestCenterX: number, nestCenterZ: number): void {
     this.nestAnchorX = nestCenterX;
     this.nestAnchorZ = nestCenterZ;
+    setPlayAreaNestZone(
+      this.playArea,
+      nestCenterX,
+      nestCenterZ,
+      this.nestZoneBondLevel,
+      this.nestZoneEnabled,
+    );
     this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.36);
     this.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.36);
     this.rebuildTabletopOcclusionSlabs();
@@ -654,6 +679,23 @@ export class RoomWorld {
     if (!Number.isFinite(nestCenterX) || !Number.isFinite(nestCenterZ)) return;
     this.nestAnchorX = nestCenterX;
     this.nestAnchorZ = nestCenterZ;
+    setPlayAreaNestZone(
+      this.playArea,
+      nestCenterX,
+      nestCenterZ,
+      this.nestZoneBondLevel,
+      this.nestZoneEnabled,
+    );
+  }
+
+  /**
+   * Syncs the circular Cozy Floor Nest sanctuary obstacle in `playArea` (zero-GC in-place update)
+   * so roaming dinos smoothly curve around the nest twigs, ferns, pond & vine arch at every Bond Level.
+   */
+  public syncNestZone(x: number, z: number, bondLevel: number, enabled = true): void {
+    this.nestZoneBondLevel = bondLevel;
+    this.nestZoneEnabled = enabled;
+    setPlayAreaNestZone(this.playArea, x, z, bondLevel, enabled);
   }
 
   /** Releases any active WebXR `XRAnchor` and cancels pending anchor creation. */
@@ -1119,6 +1161,7 @@ export class RoomWorld {
 
     const baseHalf = Math.max(2.2, Math.min(8, Math.max(scan.halfWidth, scan.halfDepth)));
     this.playArea = createDefaultPlaypen(nestX, nestZ, floorY, baseHalf);
+    setPlayAreaNestZone(this.playArea, nestX, nestZ, this.nestZoneBondLevel, this.nestZoneEnabled);
     this.floorHitPlane.position.set(nestX, floorY, nestZ);
 
     this.savedRoomBaseline = { scan, nestX, floorY, nestZ, nestYaw };

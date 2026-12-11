@@ -21,6 +21,12 @@
 
 ## Section 1: Verified Project Learnings *(Encountered During Implementation)*
 
+### [2026-12-11] Cozy Floor Nest Clipping Prevention Needs Circular `NestZone` Avoidance + Front-Door Mini-Hop Entry/Exit
+- **Area:** Navigation / Spatial / Gameplay (`roomGraph.ts`, `toyPhysics.ts`, `petBrain.ts`, `playdateDirector.ts`, `eggNestActor.ts`)
+- **Symptom:** Dinos routinely walked straight through the woven Cozy Floor Nest, leftover `egg_bottom` shell, Lv 2–8 ferns/toadstools/Wishing Pond, and the `31 cm` Lv 8 Vine Arch during wandering, fetch, and bedtime, while Playdate cuddle-pile nap offsets (`r = 0.25–0.28 m`) sat directly on top of rim props.
+- **Root Cause:** The nest had zero navigation footprint in `RoomPlayArea`, `egg_bottom` remained permanently visible in the dead center after hatching, `toggleNap()` walked straight into `(nestX, nestZ)` from any side (even behind the back Vine Arch) at `floorY`, and `computeCuddleNapOffset()` placed buddies on the rim radius.
+- **Rule (Never Again):** Keep `RoomPlayArea.nestZone` synced via `RoomWorld.syncNestZone(x, z, bondLevel, enabled)` (`0.38 m` at Lv 1, `0.44 m` at Lv 2–8) so A*, tangent sliding, wander sampling, and `resolveToyRoomCollision` naturally curve around the nest during normal play without interrupting game flow; route intentional center-bowl naps to the open front entrance (`getNestFrontEntryPoint`) followed by a snappy parabolic mini-hop in/out (`HOP_UP`/`HOP_DOWN` with `hopIsNestTransition = true`, resting at `floorY + NEST_CUSHION_Y_OFFSET`, and `ptero_mini` approaching `+0.44 m` over the Vine Arch); tuck `egg_bottom` away after hatch pop so the leaf bowl is a clean bed; and place Playdate buddies `1..3` on a clear outer front cuddle arc (`r ≈ 0.58–0.60 m`, `z >= 0.36`, guarded by `tests/nestInteractions.test.ts`, `tests/playdateDirector.test.ts`, and `tests/toyPhysics.test.ts`).
+
 ### [2026-12-11] Runtime `TextureLoader` Maps Swapped Onto glTF Meshes Must Set `tex.flipY = false`
 - **Area:** Three.js / Blender glTF (`livingRoomActor.ts`, `build_living_room.py`)
 - **Symptom:** Dynamically assigning PNG/JPEG textures loaded via `THREE.TextureLoader` onto Blender-exported glTF meshes (`room_portrait_L`, `room_portrait_R`) rendered the framed dino portraits upside down.

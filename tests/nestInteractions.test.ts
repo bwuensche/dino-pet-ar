@@ -10,7 +10,16 @@ import {
 } from '../src/core/nestInteractions.ts';
 import { PetBrain } from '../src/core/petBrain.ts';
 import { createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
+import {
+  createDefaultPlaypen,
+  findFloorPath,
+  isPointWalkable,
+  NEST_CUSHION_Y_OFFSET,
+  NEST_RADIUS_UPGRADED,
+  sampleWanderPoint,
+  setPlayAreaNestZone,
+  stepFloorSafe,
+} from '../src/core/roomGraph.ts';
 
 function makeCtx(overrides: Partial<NestTapContext> = {}): NestTapContext {
   return {
@@ -257,8 +266,135 @@ describe('NestInteractionController & Bloom Ceremony', () => {
       if (ptero.getSnapshot(area).state === 'SLEEPING') break;
     }
     expect(ptero.getSnapshot(area).state).toBe('SLEEPING');
-    expect(ptero.y).toBeCloseTo(area.floorY, 2);
+    expect(ptero.y).toBeCloseTo(area.floorY + NEST_CUSHION_Y_OFFSET, 3);
     expect(Math.hypot(ptero.x, ptero.z)).toBeLessThan(0.4);
+  });
+
+  it('curves normal floor paths, wander samples & sliding steps cleanly around the circular NestZone', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    setPlayAreaNestZone(area, 0, 0, 8, true);
+
+    expect(area.nestZone?.radius).toBe(NEST_RADIUS_UPGRADED);
+    expect(isPointWalkable(area, 0, 0)).toBe(false);
+    expect(isPointWalkable(area, 0.25, 0.15)).toBe(false);
+    expect(isPointWalkable(area, 0, 0.56)).toBe(true);
+
+    // Walking straight from behind the Lv 8 Vine Arch (-Z) to front (+Z) curves smoothly around the nest!
+    const path = findFloorPath(area, 0, -1.2, 0, 1.2);
+    expect(path.length).toBeGreaterThanOrEqual(2);
+    let prev = { x: 0, z: -1.2 };
+    for (const wp of path) {
+      for (let s = 1; s <= 12; s++) {
+        const t = s / 12;
+        const px = prev.x + (wp.x - prev.x) * t;
+        const pz = prev.z + (wp.z - prev.z) * t;
+        expect(Math.hypot(px, pz)).toBeGreaterThanOrEqual(NEST_RADIUS_UPGRADED - 0.025);
+      }
+      prev = wp;
+    }
+
+    // Wandering never chooses a destination inside the nest sanctuary
+    let seed = 17;
+    const rng = (): number => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x80000000;
+    };
+    for (let i = 0; i < 20; i++) {
+      const pt = sampleWanderPoint(area, 0.65, 0.65, rng);
+      expect(Math.hypot(pt.x, pt.z)).toBeGreaterThanOrEqual(NEST_RADIUS_UPGRADED - 0.001);
+    }
+
+    // Sliding step approaching the rim glides tangentially instead of entering the twigs
+    const slid = stepFloorSafe(area, 0.08, NEST_RADIUS_UPGRADED + 0.03, 0.0, NEST_RADIUS_UPGRADED - 0.06);
+    expect(Math.hypot(slid.x, slid.z)).toBeGreaterThanOrEqual(NEST_RADIUS_UPGRADED - 0.001);
+  });
+
+  it('routes bedtime around the back vine arch to the open front rim, hops cleanly into the leaf cushion, and hops out on wake-up', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    setPlayAreaNestZone(area, 0, 0, 8, true);
+
+    const rexProfile = createInitialProfileForSpecies('rex_baby');
+    rexProfile.hatched = true;
+    const rex = new PetBrain(rexProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    rex.state = 'IDLE';
+    rex.x = 0.0;
+    rex.z = -1.05; // Directly behind the Lv 8 Vine Arch!
+
+    rex.toggleNap(area);
+    expect(rex.state).toBe('WANDER');
+
+    let sawHopIn = false;
+    let peakHopInY = 0;
+    let enteredFromFront = false;
+    let clippedWhileWalking = false;
+
+    for (let i = 0; i < 260; i++) {
+      rex.update(0.05, area, { x: 0, z: 1.7 });
+      const st = rex.getSnapshot(area).state;
+      if (st === 'WANDER' && Math.hypot(rex.x, rex.z) < NEST_RADIUS_UPGRADED - 0.04) {
+        clippedWhileWalking = true;
+      }
+      if (st === 'HOP_UP') {
+        if (!sawHopIn && rex.z > 0.25) {
+          enteredFromFront = true;
+        }
+        sawHopIn = true;
+        if (rex.y > peakHopInY) peakHopInY = rex.y;
+      }
+      if (st === 'SLEEPING') break;
+    }
+
+    expect(clippedWhileWalking).toBe(false);
+    expect(sawHopIn).toBe(true);
+    expect(enteredFromFront).toBe(true);
+    expect(peakHopInY).toBeGreaterThan(area.floorY + 0.11);
+    expect(rex.getSnapshot(area).state).toBe('SLEEPING');
+    expect(Math.hypot(rex.x, rex.z)).toBeLessThan(0.15);
+    expect(rex.y).toBeCloseTo(area.floorY + NEST_CUSHION_Y_OFFSET, 3);
+
+    // Now wake up: stretches cozily in bed, then hops cleanly out over the front rim onto walkable floor!
+    rex.toggleNap(area);
+    expect(rex.getSnapshot(area).state).toBe('TRICK');
+    let sawHopOut = false;
+    let peakHopOutY = 0;
+    for (let i = 0; i < 120; i++) {
+      rex.update(0.05, area, { x: 0, z: 1.7 });
+      const st = rex.getSnapshot(area).state;
+      if (st === 'HOP_DOWN') {
+        sawHopOut = true;
+        if (rex.y > peakHopOutY) peakHopOutY = rex.y;
+      }
+      if (sawHopOut && st === 'IDLE') break;
+    }
+    expect(sawHopOut).toBe(true);
+    expect(peakHopOutY).toBeGreaterThan(area.floorY + 0.1);
+    expect(rex.getSnapshot(area).state).toBe('IDLE');
+    expect(Math.hypot(rex.x, rex.z)).toBeGreaterThanOrEqual(NEST_RADIUS_UPGRADED);
+    expect(rex.y).toBeCloseTo(area.floorY, 3);
+  });
+
+  it('hops a freshly hatched dino cleanly over the front nest rim onto the living room floor', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    setPlayAreaNestZone(area, 0, 0, 1, true);
+
+    const rexProfile = createInitialProfileForSpecies('rex_baby');
+    rexProfile.hatched = false;
+    const rex = new PetBrain(rexProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    expect(rex.getSnapshot(area).state).toBe('EGG_IDLE');
+
+    for (let t = 0; t < 4; t++) rex.tapEgg();
+    expect(rex.getSnapshot(area).state).toBe('EGG_HATCHING');
+
+    let sawHopOut = false;
+    for (let i = 0; i < 90; i++) {
+      rex.update(0.05, area, { x: 0, z: 1.6 });
+      const st = rex.getSnapshot(area).state;
+      if (st === 'HOP_DOWN') sawHopOut = true;
+      if (sawHopOut && st === 'IDLE') break;
+    }
+    expect(sawHopOut).toBe(true);
+    expect(rex.getSnapshot(area).state).toBe('IDLE');
+    expect(Math.hypot(rex.x, rex.z)).toBeGreaterThanOrEqual(area.nestZone!.radius);
   });
 
   it('guards main.ts nest bedtime tuck-in to dismiss ongoing gimmicks and honor cushion taps over active tools', () => {

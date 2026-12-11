@@ -107,7 +107,7 @@ import {
   isShowcasePortraitStacked,
   type ShowcaseStageRect,
 } from './core/showcaseCamera.ts';
-import { clampToPlayArea } from './core/roomGraph.ts';
+import { clampToPlayArea, getNestFrontEntryPoint } from './core/roomGraph.ts';
 import {
   resolveQuestAutoNestPosition,
   shouldHideNestBeforeInitialPlacement,
@@ -725,6 +725,17 @@ async function bootstrap(): Promise<void> {
     }
     camera.clearViewOffset();
     eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+    roomWorld.syncNestZone(nestPos.x, nestPos.z, brain.profile.bondLevel, true);
+    if (
+      restoreDesktopCamera &&
+      brain.profile.hatched &&
+      brain.state !== 'SLEEPING' &&
+      Math.hypot(brain.x - nestPos.x, brain.z - nestPos.z) < 0.38
+    ) {
+      const front = getNestFrontEntryPoint(roomWorld.playArea, roomWorld.playArea.nestZone, 0.1);
+      brain.x = front.x;
+      brain.z = front.z;
+    }
     if (restoreDesktopCamera) {
       camera.fov = 52;
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -844,8 +855,8 @@ async function bootstrap(): Promise<void> {
       FIREFLY_STALK: 'Shhh... stalking the firefly!',
       FIREFLY_POUNCE: 'POUNCE!!',
       HOP_APPROACH: 'Lining up to hop onto the furniture!',
-      HOP_UP: 'Boing! Hopping up onto the furniture!',
-      HOP_DOWN: 'Hopping smoothly back down to the floor!',
+      HOP_UP: 'Boing! Hopping up!',
+      HOP_DOWN: 'Hopping smoothly down!',
       TAKEOFF: 'Spreading wings and launching into flight!',
       FLY_PATROL:
         'Soaring gracefully around your living room! Press H/L to offer a hand, T for Thermal, or 7 to toss a Fish!',
@@ -1175,15 +1186,18 @@ async function bootstrap(): Promise<void> {
       const slot = await ensureCompanionSlot(sid);
       slot.actor.setHiddenByRoster(false);
 
-      // Spread newly arriving Playdate buddies neatly around the nest so they never overlap on spawn!
+      // Spread newly arriving Playdate buddies neatly outside the nest rim so they never clip on spawn!
       if (!wasActive && desiredIds.length > 1) {
         const ang = (i / desiredIds.length) * Math.PI * 2 + 0.35;
-        const offR = 0.44;
-        const sx = nestPos.x + Math.cos(ang) * offR;
-        const sz = nestPos.z + Math.sin(ang) * offR;
+        const offR = 0.58;
+        const clamped = clampToPlayArea(
+          roomWorld.playArea,
+          nestPos.x + Math.cos(ang) * offR,
+          nestPos.z + Math.sin(ang) * offR,
+        );
         slot.brain.setNestPosition(nestPos.x, roomWorld.playArea.floorY, nestPos.z);
-        slot.brain.x = sx;
-        slot.brain.z = sz;
+        slot.brain.x = clamped.x;
+        slot.brain.z = clamped.z;
         slot.brain.y = roomWorld.playArea.floorY;
         slot.brain.state = 'HAPPY_HOP';
       }
@@ -2163,8 +2177,17 @@ async function bootstrap(): Promise<void> {
       s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
       if (activeSlots.length > 1) {
         const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
-        s.brain.x = nestPos.x + Math.cos(ang) * 0.42;
-        s.brain.z = nestPos.z + Math.sin(ang) * 0.42;
+        const p = clampToPlayArea(
+          roomWorld.playArea,
+          nestPos.x + Math.cos(ang) * 0.58,
+          nestPos.z + Math.sin(ang) * 0.58,
+        );
+        s.brain.x = p.x;
+        s.brain.z = p.z;
+      } else if (s.brain.profile.hatched) {
+        const p = getNestFrontEntryPoint(roomWorld.playArea, roomWorld.playArea.nestZone, 0.1);
+        s.brain.x = p.x;
+        s.brain.z = p.z;
       }
     }
 
@@ -2353,8 +2376,17 @@ async function bootstrap(): Promise<void> {
         s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
         if (activeSlots.length > 1) {
           const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
-          s.brain.x = nestPos.x + Math.cos(ang) * 0.4;
-          s.brain.z = nestPos.z + Math.sin(ang) * 0.4;
+          const p = clampToPlayArea(
+            roomWorld.playArea,
+            nestPos.x + Math.cos(ang) * 0.58,
+            nestPos.z + Math.sin(ang) * 0.58,
+          );
+          s.brain.x = p.x;
+          s.brain.z = p.z;
+        } else if (s.brain.profile.hatched) {
+          const p = getNestFrontEntryPoint(roomWorld.playArea, roomWorld.playArea.nestZone, 0.1);
+          s.brain.x = p.x;
+          s.brain.z = p.z;
         } else {
           s.brain.x = nestPos.x;
           s.brain.z = nestPos.z;
@@ -2502,8 +2534,17 @@ async function bootstrap(): Promise<void> {
       s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
       if (activeSlots.length > 1) {
         const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
-        s.brain.x = nestPos.x + Math.cos(ang) * 0.4;
-        s.brain.z = nestPos.z + Math.sin(ang) * 0.4;
+        const p = clampToPlayArea(
+          roomWorld.playArea,
+          nestPos.x + Math.cos(ang) * 0.58,
+          nestPos.z + Math.sin(ang) * 0.58,
+        );
+        s.brain.x = p.x;
+        s.brain.z = p.z;
+      } else if (s.brain.profile.hatched) {
+        const p = getNestFrontEntryPoint(roomWorld.playArea, roomWorld.playArea.nestZone, 0.1);
+        s.brain.x = p.x;
+        s.brain.z = p.z;
       } else {
         s.brain.x = nestPos.x;
         s.brain.z = nestPos.z;
@@ -2663,8 +2704,17 @@ async function bootstrap(): Promise<void> {
       s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
       if (activeSlots.length > 1) {
         const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
-        s.brain.x = nestPos.x + Math.cos(ang) * 0.42;
-        s.brain.z = nestPos.z + Math.sin(ang) * 0.42;
+        const p = clampToPlayArea(
+          roomWorld.playArea,
+          nestPos.x + Math.cos(ang) * 0.58,
+          nestPos.z + Math.sin(ang) * 0.58,
+        );
+        s.brain.x = p.x;
+        s.brain.z = p.z;
+      } else if (s.brain.profile.hatched) {
+        const p = getNestFrontEntryPoint(roomWorld.playArea, roomWorld.playArea.nestZone, 0.1);
+        s.brain.x = p.x;
+        s.brain.z = p.z;
       }
     }
 
@@ -3340,8 +3390,17 @@ async function bootstrap(): Promise<void> {
       s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
       if (activeSlots.length > 1) {
         const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
-        s.brain.x = nestPos.x + Math.cos(ang) * 0.42;
-        s.brain.z = nestPos.z + Math.sin(ang) * 0.42;
+        const p = clampToPlayArea(
+          roomWorld.playArea,
+          nestPos.x + Math.cos(ang) * 0.58,
+          nestPos.z + Math.sin(ang) * 0.58,
+        );
+        s.brain.x = p.x;
+        s.brain.z = p.z;
+      } else if (s.brain.profile.hatched) {
+        const p = getNestFrontEntryPoint(roomWorld.playArea, roomWorld.playArea.nestZone, 0.1);
+        s.brain.x = p.x;
+        s.brain.z = p.z;
       }
     }
   };
@@ -3422,8 +3481,17 @@ async function bootstrap(): Promise<void> {
       s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
       if (activeSlots.length > 1) {
         const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
-        s.brain.x = nestPos.x + Math.cos(ang) * 0.42;
-        s.brain.z = nestPos.z + Math.sin(ang) * 0.42;
+        const p = clampToPlayArea(
+          roomWorld.playArea,
+          nestPos.x + Math.cos(ang) * 0.58,
+          nestPos.z + Math.sin(ang) * 0.58,
+        );
+        s.brain.x = p.x;
+        s.brain.z = p.z;
+      } else if (s.brain.profile.hatched) {
+        const p = getNestFrontEntryPoint(roomWorld.playArea, roomWorld.playArea.nestZone, 0.1);
+        s.brain.x = p.x;
+        s.brain.z = p.z;
       }
     }
 
@@ -3543,8 +3611,17 @@ async function bootstrap(): Promise<void> {
       s.brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
       if (activeSlots.length > 1) {
         const ang = (i / activeSlots.length) * Math.PI * 2 + 0.35;
-        s.brain.x = nestPos.x + Math.cos(ang) * 0.42;
-        s.brain.z = nestPos.z + Math.sin(ang) * 0.42;
+        const p = clampToPlayArea(
+          roomWorld.playArea,
+          nestPos.x + Math.cos(ang) * 0.58,
+          nestPos.z + Math.sin(ang) * 0.58,
+        );
+        s.brain.x = p.x;
+        s.brain.z = p.z;
+      } else if (s.brain.profile.hatched) {
+        const p = getNestFrontEntryPoint(roomWorld.playArea, roomWorld.playArea.nestZone, 0.1);
+        s.brain.x = p.x;
+        s.brain.z = p.z;
       }
     }
     scratchPos.set(nestPos.x, nestPos.y + 0.08, nestPos.z);
@@ -8171,6 +8248,17 @@ async function bootstrap(): Promise<void> {
         isArActive && !isHandheldAr && questNeedsInitialPlacement && !arNestPlaced,
     });
     eggNest.root.visible = !hidingNestAndDinos;
+    let maxNestBondLevel = brain.profile.bondLevel;
+    for (let i = 0; i < activeSlots.length; i++) {
+      const lv = activeSlots[i].brain.profile.bondLevel;
+      if (lv > maxNestBondLevel) maxNestBondLevel = lv;
+    }
+    roomWorld.syncNestZone(
+      nestPos.x,
+      nestPos.z,
+      maxNestBondLevel,
+      !hidingNestAndDinos && !menuShowcaseActive,
+    );
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
       if (hidingNestAndDinos) {
@@ -8277,6 +8365,21 @@ async function bootstrap(): Promise<void> {
       if (isPtero) pteroTalonActor = slot.actor;
       if (slot.speciesId === roster.activeSpeciesId) {
         leadSnap = slotSnap;
+      }
+      // Subtle living touch: curving closely around the Lv 2+ nest rim makes the ferns sway gently!
+      const nz = roomWorld.playArea.nestZone;
+      if (
+        nz &&
+        sb.isHatchedAndReady() &&
+        !sb.isFlyingState() &&
+        sb.currentSurfaceId === null &&
+        slotSnap.state !== 'SLEEPING' &&
+        slotSnap.state !== 'IDLE'
+      ) {
+        const dNest = Math.hypot(sb.x - nz.x, sb.z - nz.z);
+        if (dNest >= nz.radius - 0.02 && dNest <= nz.radius + 0.14) {
+          eggNest.nudgePassingFernRustle(0.32);
+        }
       }
     }
 

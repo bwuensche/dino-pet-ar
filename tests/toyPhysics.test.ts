@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildBlockedGridFromMask, createDefaultPlaypen, type RoomPlayArea } from '../src/core/roomGraph.ts';
+import {
+  buildBlockedGridFromMask,
+  createDefaultPlaypen,
+  setPlayAreaNestZone,
+  type RoomPlayArea,
+} from '../src/core/roomGraph.ts';
 import { resolveToyRoomCollision, type ToyBounceResult } from '../src/core/toyPhysics.ts';
 
 function buildGridWithSolidWallAtX(wallX: number, inflateRadiusM = 0.22) {
@@ -240,5 +245,27 @@ describe('Toy ground physics & anti-flicker stability', () => {
     expect(out.bounced).toBe(false);
     expect(pos.x).toBeCloseTo(0.55, 5);
     expect(pos.z).toBeCloseTo(-0.55, 5);
+  });
+
+  it('deflects low rolling balls off the Cozy Floor Nest rim while letting high arcs fly cleanly over it', () => {
+    const area: RoomPlayArea = createDefaultPlaypen(0, 0, 0, 2.0);
+    setPlayAreaNestZone(area, 0, 0, 8, true);
+
+    // 1. Low rolling fetch ball hitting the twig rim bounces radially outward!
+    const pos = { x: 0.0, y: 0.06, z: 0.32 };
+    const vel = { x: 0.0, y: 0.0, z: -1.4 };
+    const out: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+    resolveToyRoomCollision(pos, vel, area, 0.06, 0.76, 1 / 72, out);
+    expect(out.bounced).toBe(true);
+    expect(pos.z).toBeGreaterThanOrEqual(0.39);
+    expect(vel.z).toBeGreaterThan(0.5);
+
+    // 2. High-arcing airborne throw clears the nest unobstructed
+    const airPos = { x: 0.0, y: 0.48, z: 0.05 };
+    const airVel = { x: 0.0, y: 0.2, z: -1.4 };
+    const airOut: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+    resolveToyRoomCollision(airPos, airVel, area, 0.06, 0.76, 1 / 72, airOut);
+    expect(airOut.bounced).toBe(false);
+    expect(airPos.z).toBeCloseTo(0.05, 5);
   });
 });

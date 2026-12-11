@@ -62,12 +62,15 @@ import {
   getHideoutById,
   getHighRoostById,
   getHopSurfaceById,
+  getNestFrontEntryPoint,
   getObstacleClearanceAndNormal,
   hasClearFloorLine,
   isAirspaceClear,
+  isPointInNestZone,
   isPointOnHopSurface,
   isPointReachable,
   isPointWalkable,
+  NEST_CUSHION_Y_OFFSET,
   nearestLaunchPoint,
   pickHideoutEntryFacing,
   pickNearestHideoutEntry,
@@ -796,6 +799,7 @@ export class PetBrain {
 
   private nestX: number;
   private nestZ: number;
+  private hopIsNestTransition = false;
   private eggTaps = 0;
   private stateTimer = 0;
   private nextActionDelay = 2.5;
@@ -1112,6 +1116,7 @@ export class PetBrain {
     this.rng = rng;
     this.nestX = nestPos.x;
     this.nestZ = nestPos.z;
+    this.hopIsNestTransition = false;
     this.surpriseCooldown =
       SURPRISE_EMOTE_TIMING.initialMinSec + this.rng() * SURPRISE_EMOTE_TIMING.initialRangeSec;
     this.x = nestPos.x;
@@ -1187,6 +1192,7 @@ export class PetBrain {
     this.y = y;
     this.z = z;
     this.currentSurfaceId = null;
+    this.hopIsNestTransition = false;
     this.pathQueue = [];
     this.pendingHopTarget = null;
     this.resetStuckTracker();
@@ -1406,6 +1412,7 @@ export class PetBrain {
     this.approachGoalPos = null;
     this.nestX = nestPos.x;
     this.nestZ = nestPos.z;
+    this.hopIsNestTransition = false;
     this.surpriseCooldown =
       SURPRISE_EMOTE_TIMING.initialMinSec + this.rng() * SURPRISE_EMOTE_TIMING.initialRangeSec;
     this.x = nestPos.x;
@@ -2863,6 +2870,7 @@ export class PetBrain {
     landingPt: Vec2,
     direction: 'up' | 'down',
   ): void {
+    this.hopIsNestTransition = false;
     this.hopStart = { x: this.x, y: this.y, z: this.z };
     const endY = targetSurface ? targetSurface.surfaceY : area.floorY;
     this.hopEnd = { x: landingPt.x, y: endY, z: landingPt.z };
@@ -2880,6 +2888,84 @@ export class PetBrain {
       surfaceLabel: targetSurface?.label ?? 'floor',
     });
     this.pendingEvents.push({ type: 'chirp', energy: direction === 'up' ? 0.92 : 0.7 });
+  }
+
+  /**
+   * Returns true when this dino is grounded inside the Cozy Floor Nest bed footprint
+   * (used to seat sleeping/hatching dinos cleanly on the leaf cushion and trigger rim-clearing hops out).
+   */
+  public isInsideNestBed(area?: RoomPlayArea | null): boolean {
+    if (
+      this.isFlyingState() ||
+      this.perchedOnHand ||
+      this.currentSurfaceId !== null ||
+      this.currentRoostId !== null ||
+      this.state === 'WALL_CLINGING'
+    ) {
+      return false;
+    }
+    const nz = area?.nestZone;
+    const cx = nz ? nz.x : this.nestX;
+    const cz = nz ? nz.z : this.nestZ;
+    const r = nz ? nz.radius - 0.02 : 0.34;
+    const dx = this.x - cx;
+    const dz = this.z - cz;
+    return dx * dx + dz * dz < r * r;
+  }
+
+  /** True when this dino's assigned nap slot is inside the center nest bowl rather than the outer cuddle arc. */
+  private isNapTargetInsideNest(area?: RoomPlayArea | null): boolean {
+    const offR = Math.hypot(this.napOffsetX, this.napOffsetZ);
+    const thresh = area?.nestZone ? area.nestZone.radius - 0.04 : 0.22;
+    return offR < thresh;
+  }
+
+  /** Crisp parabolic mini-hop over the open front mossy rim into the cozy center leaf bed. */
+  private beginNestHopIn(area: RoomPlayArea, landPt: Vec2, onLanded: () => void): void {
+    this.hopIsNestTransition = true;
+    this.hopStart = { x: this.x, y: this.y, z: this.z };
+    this.hopEnd = { x: landPt.x, y: area.floorY + NEST_CUSHION_Y_OFFSET, z: landPt.z };
+    this.hopDestinationSurfaceId = null;
+    this.hopDuration = 0.5;
+    this.hopPeakExtra = 0.14;
+    this.hopLandingAction = onLanded;
+    this.state = 'HOP_UP';
+    this.stateTimer = 0;
+    this.pendingHopTarget = null;
+    this.pathQueue = [];
+    this.isRunning = false;
+    this.yaw = Math.atan2(this.hopEnd.x - this.hopStart.x, this.hopEnd.z - this.hopStart.z);
+    this.pendingEvents.push({ type: 'hop_jump', direction: 'up', surfaceLabel: 'nest' });
+    this.pendingEvents.push({ type: 'chirp', energy: 0.65 });
+  }
+
+  /** Crisp parabolic mini-hop out of the Cozy Floor Nest over the open front rim onto walkable floor. */
+  private beginNestHopOut(
+    area: RoomPlayArea,
+    preferToward?: Vec2 | null,
+    onLanded?: (() => void) | null,
+  ): void {
+    const fallbackZone = area.nestZone ?? {
+      x: this.nestX,
+      z: this.nestZ,
+      radius: 0.42,
+      entryDirX: 0,
+      entryDirZ: 1,
+    };
+    const exitPt = getNestFrontEntryPoint(area, fallbackZone, 0.08, preferToward);
+    this.hopIsNestTransition = true;
+    this.hopStart = { x: this.x, y: this.y, z: this.z };
+    this.hopEnd = { x: exitPt.x, y: area.floorY, z: exitPt.z };
+    this.hopDestinationSurfaceId = null;
+    this.hopDuration = 0.44;
+    this.hopPeakExtra = 0.13;
+    this.hopLandingAction = onLanded ?? null;
+    this.state = 'HOP_DOWN';
+    this.stateTimer = 0;
+    this.pathQueue = [];
+    this.isRunning = false;
+    this.yaw = Math.atan2(this.hopEnd.x - this.hopStart.x, this.hopEnd.z - this.hopStart.z);
+    this.pendingEvents.push({ type: 'hop_jump', direction: 'down', surfaceLabel: 'floor' });
   }
 
   public isHeadingToSleep(): boolean {
@@ -2936,6 +3022,14 @@ export class PetBrain {
 
     const targetX = this.nestX + this.napOffsetX;
     const targetZ = this.nestZ + this.napOffsetZ;
+    const napInBowl = this.isNapTargetInsideNest(area);
+    const resolveGroundNapGoal = (a?: RoomPlayArea): Vec2 => {
+      if (!a) return { x: targetX, z: targetZ };
+      if (napInBowl && a.nestZone) {
+        return getNestFrontEntryPoint(a, a.nestZone, 0.06);
+      }
+      return clampToPlayArea(a, targetX, targetZ);
+    };
 
     if (
       this.isFlyingSpecies() &&
@@ -2955,7 +3049,13 @@ export class PetBrain {
       this.activeWallCling = null;
       this.currentSurfaceId = null;
       this.pathQueue = [];
-      this.flyTarget = { x: targetX, y: area ? area.floorY : this.y, z: targetZ };
+      const flyGoal =
+        !napInBowl && area ? clampToPlayArea(area, targetX, targetZ) : { x: targetX, z: targetZ };
+      this.flyTarget = {
+        x: flyGoal.x,
+        y: area ? area.floorY + (napInBowl ? NEST_CUSHION_Y_OFFSET : 0) : this.y,
+        z: flyGoal.z,
+      };
       this.flyDestinationSurfaceId = null;
       if (this.isFlyingState()) {
         this.landToHand = false;
@@ -2968,16 +3068,11 @@ export class PetBrain {
     }
 
     if (this.currentSurfaceId !== null && area) {
-      // Hop down to floor first, then walk to Cozy Nest to sleep!
+      // Hop down to floor first, then walk to Cozy Nest entrance / cuddle spot to sleep!
       this.initiateHopDown(area, () => {
         this.wantNap = true;
-        this.pathQueue = findFloorPath(
-          area,
-          this.x,
-          this.z,
-          this.nestX + this.napOffsetX,
-          this.nestZ + this.napOffsetZ,
-        );
+        const g = resolveGroundNapGoal(area);
+        this.pathQueue = findFloorPath(area, this.x, this.z, g.x, g.z);
         this.isRunning = false;
         this.state = 'WANDER';
         this.stateTimer = 0;
@@ -2985,9 +3080,20 @@ export class PetBrain {
       return;
     }
 
-    this.pathQueue = area
-      ? findFloorPath(area, this.x, this.z, targetX, targetZ)
-      : [{ x: targetX, z: targetZ }];
+    // If already standing right inside the cozy nest bowl, curl up right away without stepping out & back in!
+    if (napInBowl && Math.hypot(this.x - targetX, this.z - targetZ) <= 0.24) {
+      this.wantNap = false;
+      this.pathQueue = [];
+      this.isRunning = false;
+      if (area) this.y = area.floorY + NEST_CUSHION_Y_OFFSET;
+      this.state = 'SLEEPING';
+      this.stateTimer = 0;
+      this.zzzTimer = 0.8;
+      return;
+    }
+
+    const groundGoal = resolveGroundNapGoal(area);
+    this.pathQueue = area ? findFloorPath(area, this.x, this.z, groundGoal.x, groundGoal.z) : [groundGoal];
     this.isRunning = false;
     this.state = 'WANDER';
     this.stateTimer = 0;
@@ -3123,10 +3229,11 @@ export class PetBrain {
     }
 
     if (kind === 'pond_peek') {
-      const targetX = this.nestX + 0.34;
-      const targetZ = this.nestZ + 0.28;
-      const dist = Math.hypot(targetX - this.x, targetZ - this.z);
-      if (dist <= 0.55 || this.isFlyingState() || this.currentSurfaceId !== null) {
+      const rawX = this.nestX + 0.48;
+      const rawZ = this.nestZ + 0.36;
+      const pt = area ? clampToPlayArea(area, rawX, rawZ) : { x: rawX, z: rawZ };
+      const dist = Math.hypot(pt.x - this.x, pt.z - this.z);
+      if (dist <= 0.42 || this.isFlyingState() || this.currentSurfaceId !== null) {
         if (!this.isFlyingState()) {
           this.activeTrick = 'curious_tilt';
           this.activeTrickDuration = 1.35;
@@ -3137,10 +3244,8 @@ export class PetBrain {
         }
         return;
       }
-      this.approachGoalPos = { x: targetX, z: targetZ };
-      this.pathQueue = area
-        ? findFloorPath(area, this.x, this.z, targetX, targetZ)
-        : [{ x: targetX, z: targetZ }];
+      this.approachGoalPos = { x: pt.x, z: pt.z };
+      this.pathQueue = area ? findFloorPath(area, this.x, this.z, pt.x, pt.z) : [{ x: pt.x, z: pt.z }];
       this.isRunning = false;
       this.state = 'APPROACH_PLAYER';
       this.stateTimer = 0;
@@ -3154,10 +3259,11 @@ export class PetBrain {
       return;
     }
     const ang = Math.atan2(this.z - this.nestZ, this.x - this.nestX);
-    const goalX = this.nestX + Math.cos(ang) * 0.48;
-    const goalZ = this.nestZ + Math.sin(ang) * 0.48;
-    this.approachGoalPos = { x: goalX, z: goalZ };
-    this.pathQueue = area ? findFloorPath(area, this.x, this.z, goalX, goalZ) : [{ x: goalX, z: goalZ }];
+    const rawGoalX = this.nestX + Math.cos(ang) * 0.56;
+    const rawGoalZ = this.nestZ + Math.sin(ang) * 0.56;
+    const goal = area ? clampToPlayArea(area, rawGoalX, rawGoalZ) : { x: rawGoalX, z: rawGoalZ };
+    this.approachGoalPos = { x: goal.x, z: goal.z };
+    this.pathQueue = area ? findFloorPath(area, this.x, this.z, goal.x, goal.z) : [{ x: goal.x, z: goal.z }];
     this.isRunning = true;
     this.state = 'APPROACH_PLAYER';
     this.stateTimer = 0;
@@ -4096,7 +4202,14 @@ export class PetBrain {
     if (!this.isHatchedAndReady() || this.isMidJump() || this.perchedOnHand || this.isFlyingState()) {
       return;
     }
-    if (this.state === 'WALL_CLINGING' || this.state === 'HIGH_ROOSTED') return;
+    if (
+      this.state === 'WALL_CLINGING' ||
+      this.state === 'HIGH_ROOSTED' ||
+      this.state === 'SLEEPING' ||
+      (area.nestZone && this.isInsideNestBed(area))
+    ) {
+      return;
+    }
     if (this.currentSurfaceId !== null) {
       const clamped = this.clampToCurrentSurface(area, this.x + dx, this.z + dz);
       this.x = clamped.x;
@@ -4510,7 +4623,19 @@ export class PetBrain {
     const roost = getHighRoostById(area, this.currentRoostId);
     if (roost) return roost.y;
     const surf = getHopSurfaceById(area, this.currentSurfaceId);
-    return surf ? surf.surfaceY : area.floorY;
+    if (surf) return surf.surfaceY;
+    if (
+      this.isInsideNestBed(area) &&
+      (this.state === 'SLEEPING' ||
+        this.state === 'EGG_HATCHING' ||
+        this.state === 'TRICK' ||
+        this.state === 'PETTED' ||
+        this.state === 'TICKLED' ||
+        this.state === 'HAPPY_HOP')
+    ) {
+      return area.floorY + NEST_CUSHION_Y_OFFSET;
+    }
+    return area.floorY;
   }
 
   public update(dtRaw: number, area: RoomPlayArea, playerPos: Vec2): void {
@@ -4533,6 +4658,8 @@ export class PetBrain {
     // Gentle continuous self-extrication: if a live room scan overlaps the dino's current floor spot,
     // glide smoothly at walking speed (~0.95 m/s) back onto walkable floor — NEVER warp across the room,
     // and never freeze silently when deeper than 0.75 m inside an expanded scan!
+    // (When sitting inside the Cozy Floor Nest bed, we handle exit via a clean front-rim mini-hop instead
+    // of sliding sideways through the twig basket!)
     if (
       this.isHatchedAndReady() &&
       !this.isMidJump() &&
@@ -4540,23 +4667,57 @@ export class PetBrain {
       !this.perchedOnHand &&
       this.currentSurfaceId === null &&
       !this.isUnderTableState() &&
-      this.state !== 'WALL_CLINGING' &&
-      !isPointWalkable(area, this.x, this.z)
+      this.state !== 'WALL_CLINGING'
     ) {
-      const freed = clampToPlayArea(area, this.x, this.z);
-      const exDx = freed.x - this.x;
-      const exDz = freed.z - this.z;
-      const exDist = Math.hypot(exDx, exDz);
-      if (exDist > 1e-4) {
-        const slideStep = Math.min(exDist, Math.min(0.035, 0.95 * dt));
-        this.x += (exDx / exDist) * slideStep;
-        this.z += (exDz / exDist) * slideStep;
-      } else {
-        const clr = getObstacleClearanceAndNormal(area, this.x, this.z, this.clrScratch);
-        if (clr.nx !== 0 || clr.nz !== 0) {
-          const slideStep = Math.min(0.035, 0.95 * dt);
-          this.x += clr.nx * slideStep;
-          this.z += clr.nz * slideStep;
+      if (!isPointWalkable(area, this.x, this.z, true)) {
+        const freed = clampToPlayArea(area, this.x, this.z);
+        const exDx = freed.x - this.x;
+        const exDz = freed.z - this.z;
+        const exDist = Math.hypot(exDx, exDz);
+        if (exDist > 1e-4) {
+          const slideStep = Math.min(exDist, Math.min(0.035, 0.95 * dt));
+          this.x += (exDx / exDist) * slideStep;
+          this.z += (exDz / exDist) * slideStep;
+        } else {
+          const clr = getObstacleClearanceAndNormal(area, this.x, this.z, this.clrScratch);
+          if (clr.nx !== 0 || clr.nz !== 0) {
+            const slideStep = Math.min(0.035, 0.95 * dt);
+            this.x += clr.nx * slideStep;
+            this.z += clr.nz * slideStep;
+          }
+        }
+      } else if (area.nestZone && isPointInNestZone(area.nestZone, this.x, this.z, -0.02)) {
+        const restingInBed =
+          this.state === 'SLEEPING' ||
+          this.state === 'PETTED' ||
+          this.state === 'TICKLED' ||
+          this.state === 'TRICK' ||
+          this.state === 'SURPRISE_EMOTE' ||
+          this.state === 'HAPPY_HOP' ||
+          this.state === 'EATING' ||
+          this.state === 'SNEEZING';
+        if (!restingInBed && !this.wantNap) {
+          const resumeState = this.state;
+          const resumeRun = this.isRunning;
+          const resumeGoal =
+            this.pathQueue.length > 0 ? { ...this.pathQueue[this.pathQueue.length - 1] } : null;
+          const preferToward = resumeGoal ?? safePlayerPos;
+          const shouldResume = resumeState !== 'IDLE';
+          this.beginNestHopOut(
+            area,
+            preferToward,
+            shouldResume
+              ? () => {
+                  this.state = resumeState;
+                  this.stateTimer = 0;
+                  this.isRunning = resumeRun;
+                  if (resumeGoal) {
+                    this.pathQueue = findFloorPath(area, this.x, this.z, resumeGoal.x, resumeGoal.z);
+                  }
+                }
+              : null,
+          );
+          return;
         }
       }
     }
@@ -4798,10 +4959,14 @@ export class PetBrain {
       case 'EGG_HATCHING':
         this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec);
         if (this.stateTimer >= cfg.hatchAnimDurationSec) {
-          this.state = 'IDLE';
-          this.stateTimer = 0;
-          this.nextActionDelay = 2.0;
           this.pendingEvents.push({ type: 'chirp', energy: 0.7 });
+          if (area.nestZone && this.isInsideNestBed(area)) {
+            this.beginNestHopOut(area, safePlayerPos);
+          } else {
+            this.state = 'IDLE';
+            this.stateTimer = 0;
+            this.nextActionDelay = 2.0;
+          }
         }
         break;
 
@@ -4846,6 +5011,13 @@ export class PetBrain {
             this.performTrick(followUp, false);
           } else if (shouldCuddleNap && !this.perchedOnHand) {
             this.toggleNap(area);
+          } else if (
+            !this.perchedOnHand &&
+            area.nestZone &&
+            this.activeTrick === 'yawn_stretch' &&
+            this.isInsideNestBed(area)
+          ) {
+            this.beginNestHopOut(area, safePlayerPos);
           } else {
             this.state = this.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
             this.stateTimer = 0;
@@ -4993,9 +5165,10 @@ export class PetBrain {
           this.stateTimer = 0;
           break;
         }
+        const nestArchClearance = this.wantNap && this.isNapTargetInsideNest(area) ? 0.44 : 0.24;
         const approachPt: WorldPoint3 = {
           x: this.flyTarget.x,
-          y: this.flyTarget.y + 0.24,
+          y: this.flyTarget.y + nestArchClearance,
           z: this.flyTarget.z,
         };
         const arrived = this.flyToward3D(area, approachPt, cfg.flightSpeedMps * 1.05, dt, false);
@@ -5094,13 +5267,19 @@ export class PetBrain {
             if (this.wantNap && this.currentSurfaceId === null) {
               const targetX = this.nestX + this.napOffsetX;
               const targetZ = this.nestZ + this.napOffsetZ;
+              const napInBowl = this.isNapTargetInsideNest(area);
               if (Math.hypot(targetX - this.x, targetZ - this.z) <= 0.36) {
                 this.wantNap = false;
+                if (napInBowl) this.y = area.floorY + NEST_CUSHION_Y_OFFSET;
                 this.state = 'SLEEPING';
                 this.stateTimer = 0;
                 this.zzzTimer = 0.8;
               } else {
-                this.pathQueue = findFloorPath(area, this.x, this.z, targetX, targetZ);
+                const napGoal =
+                  napInBowl && area.nestZone
+                    ? getNestFrontEntryPoint(area, area.nestZone, 0.06)
+                    : clampToPlayArea(area, targetX, targetZ);
+                this.pathQueue = findFloorPath(area, this.x, this.z, napGoal.x, napGoal.z);
                 this.isRunning = false;
                 this.state = 'WANDER';
                 this.stateTimer = 0;
@@ -5904,8 +6083,8 @@ export class PetBrain {
 
       case 'HOP_UP':
       case 'HOP_DOWN': {
-        const crouchLead = 0.22;
-        const landTail = 0.12;
+        const crouchLead = this.hopIsNestTransition ? 0.1 : 0.22;
+        const landTail = this.hopIsNestTransition ? 0.08 : 0.12;
         const flightDur = Math.max(0.15, this.hopDuration - crouchLead - landTail);
         const u = Math.max(0, Math.min(1, (this.stateTimer - crouchLead) / flightDur));
 
@@ -5918,13 +6097,15 @@ export class PetBrain {
 
         if (this.stateTimer >= this.hopDuration) {
           const dir: 'up' | 'down' = this.state === 'HOP_UP' ? 'up' : 'down';
+          const wasNestHop = this.hopIsNestTransition;
+          this.hopIsNestTransition = false;
           this.x = this.hopEnd.x;
           this.y = this.hopEnd.y;
           this.z = this.hopEnd.z;
           this.currentSurfaceId = this.hopDestinationSurfaceId;
           this.elevatedWandersLeft = this.currentSurfaceId ? 2 : 0;
           this.pendingEvents.push({ type: 'hop_land', direction: dir });
-          if (dir === 'up') {
+          if (dir === 'up' && !wasNestHop) {
             this.grantBond(12, 'explore');
           }
 
@@ -6896,9 +7077,36 @@ export class PetBrain {
           this.isRunning = false;
           if (this.wantNap) {
             this.wantNap = false;
-            this.state = 'SLEEPING';
-            this.stateTimer = 0;
-            this.zzzTimer = 0.8;
+            const napTargetX = this.nestX + this.napOffsetX;
+            const napTargetZ = this.nestZ + this.napOffsetZ;
+            const napInBowl = this.isNapTargetInsideNest(area);
+            const distToNestCenter = Math.hypot(this.x - napTargetX, this.z - napTargetZ);
+            if (
+              napInBowl &&
+              area.nestZone &&
+              distToNestCenter > 0.24 &&
+              distToNestCenter <= area.nestZone.radius + 0.42
+            ) {
+              this.beginNestHopIn(area, { x: napTargetX, z: napTargetZ }, () => {
+                this.state = 'SLEEPING';
+                this.stateTimer = 0;
+                this.zzzTimer = 0.8;
+                // Face gently out the open front of the nest so sleepy face stays adorable and visible!
+                const ex = area.nestZone?.entryDirX ?? 0;
+                const ez = area.nestZone?.entryDirZ ?? 1;
+                this.yaw = Math.atan2(ex, ez);
+              });
+            } else {
+              if (napInBowl && distToNestCenter <= 0.34) {
+                this.y = area.floorY + NEST_CUSHION_Y_OFFSET;
+              } else if (!napInBowl) {
+                // Outer Playdate cuddle buddies face warmly toward the cozy nest!
+                this.yaw = Math.atan2(this.nestX - this.x, this.nestZ - this.z);
+              }
+              this.state = 'SLEEPING';
+              this.stateTimer = 0;
+              this.zzzTimer = 0.8;
+            }
           } else if (wasApproach && (moveStatus === 'arrived' || closeToApproachGoal)) {
             // Plain floor beckon arrival hops cheerfully without auto-farming trick XP!
             this.celebrateHop(false);
