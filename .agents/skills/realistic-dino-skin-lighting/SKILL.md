@@ -35,7 +35,7 @@ Pick (or blend) the preset that best matches the target dinosaur's art style bef
 
 ## 2. Five-Step Production Workflow
 
-### Step 1 — Upgrade Blender 5.2 High-to-Low Multi-Scale PBR Bake
+### Step 1 — Upgrade Blender 5.3 High-to-Low Multi-Scale PBR Bake
 Read [references/blender-skin-recipe.md](./references/blender-skin-recipe.md) for full copy-ready code patterns.
 1. **3D Object-Space Multi-Scale Hide (Zero UV Seams):**
    - Replace blurry `SMOOTH_F1` shaders with `DISTANCE_TO_EDGE` + plump `F1` dome scales (`~52%` dome / `48%` bevel) plus subtle organic domain warp, curved horizontal hide folds, and fine leather micro-pore grain.
@@ -50,12 +50,12 @@ Read [references/blender-skin-recipe.md](./references/blender-skin-recipe.md) fo
    - Enable `Specular IOR Level ≈ 0.52–0.58`, `Coat Weight ≈ 0.12–0.24 / Coat Roughness ≈ 0.26–0.34` (`KHR_materials_clearcoat`), and **hue-matched** `Sheen` (`KHR_materials_sheen`): pale hides (`brachio_baby`) tolerate `Sheen 0.34`, while dark/saturated hides (`ptero_mini`, `trike_baby`, `rex_baby`) MUST use a darker hue-matched `Sheen Tint` (`#8A7E5A`, `#E88A4C`, `#9AEAD8`) at `Sheen Weight 0.14–0.24` so bright studio/AR domes never wash out dark skin into chalky beige or milky peach!
    - **NEVER** use `Transmission > 0` (banned on Meta Quest 3 stereo passthrough).
 4. **Upgrade Secondary Materials (Zero Smooth Plastic Parts):**
-   - **Eyelids (`mat_<species>_eyelid`):** Replace flat color with a tileable `160²` NumPy 2D Voronoi micro-pebble albedo + OpenGL Tangent-Space Normal Map matched to AO-shaded brow luminance, plus matching `Coat` and `Sheen`.
-   - **Nails / Claws / Horns / Beak:** Replace flat colors with a `192²` striated keratin texture (vertical growth ridges, darker cuticle root, subtle `Coat 0.24–0.32`).
-   - **Eyes & Tongue:** Glossy clearcoat (`Eye: Roughness 0.08, Coat 0.65–0.85`; `Tongue: Roughness 0.22, Coat 0.55`).
+   - **Eyelids (`mat_<species>_eyelid`):** Replace flat color with a tileable `256²` NumPy 2D Voronoi micro-pebble albedo + OpenGL Tangent-Space Normal Map matched to AO-shaded brow luminance, plus matching `Coat` and `Sheen`.
+   - **Nails / Claws / Horns / Beak:** Replace flat colors with a `256²` striated keratin texture (vertical growth ridges, darker cuticle root, subtle `Coat 0.24–0.32`).
+   - **Eyes & Tongue:** Glossy clearcoat (`Eye: 512², Roughness 0.08, Coat 0.65–0.85`; `Tongue: Roughness 0.22, Coat 0.55`).
 5. **Respect File Size & Zero-Bleed Bake Hygiene:**
-   - Export RGB PNGs with `alpha=False` (`896²` BaseColor + `896²` Normal + `384²` ORM + `384²` Eye + `160²` Eyelid Albedo/Normal + `192²` Keratin) so hero `.glb` stays **`≤ 4.0 MiB`** (`0` QA warnings).
-   - Keep Cycles `bake.margin <= floor(tex_size * island_margin * 0.7)` (e.g. `10 px` at `896²` with `island_margin=0.018`) so pink mouth islands never bleed onto facial UV islands.
+   - Export power-of-two WebP textures (`export_image_format="WEBP", export_image_quality=92`, `alpha=False`: `1024²` BaseColor + `1024²` Normal + `512²` ORM + `512²` Eye + `256²` Eyelid Albedo/Normal + `256²` Keratin) so hero `.glb` stays **`~1.9–2.2 MiB`** (well under `4.0 MiB`, `0` QA warnings, native Three.js `r187` + Godot 4 support).
+   - Keep Cycles `bake.margin <= floor(tex_size * island_margin * 0.7)` (e.g. `12 px` at `1024²` with `island_margin=0.018`) so pink mouth islands never bleed onto facial UV islands.
    - *(Optional Eye Polish):* When upgrading eyes at the same time, ensure eye centers sit clearly above the cheek/muzzle silhouette with lateral temple wraps and use **Azimuthal Equidistant Polar spherical UVs** so circular irises never diamond-pinch.
 
 ### Step 2 — Enable Real-Time Biological Skin Lighting in Three.js
@@ -70,7 +70,7 @@ Read [references/threejs-bio-lighting.md](./references/threejs-bio-lighting.md) 
    - Eyeball exclusion on `receiveShadow` (keeping eyelids self-shadowed while glossy eyeballs stay bright and acne-free).
 
 ### Step 3 — Rebuild `.glb` & Pass Blender Studio QA Harness
-1. Rebuild the model in headless Blender 5.2:
+1. Rebuild the model in headless Blender 5.3:
    ```bash
    /Applications/Blender.app/Contents/MacOS/Blender --background \
      --python blender/scripts/build_<species_id>.py

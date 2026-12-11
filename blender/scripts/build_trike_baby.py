@@ -1143,7 +1143,7 @@ def _cycles_bake_image(targets, img_name: str, res: int, bake_type: str, is_data
     scene.cycles.use_denoising = False
 
     bake = scene.render.bake
-    bake.margin = 10
+    bake.margin = 12
     bake.margin_type = "EXTEND"
     bake.normal_space = "TANGENT"
     bake.use_clear = True
@@ -1218,7 +1218,7 @@ def _make_geom_emit_material(output_socket: str, range_min: float, range_max: fl
     return mat
 
 
-def unwrap_and_bake_trike_cycles(low_objs, high_objs, tex_size=896):
+def unwrap_and_bake_trike_cycles(low_objs, high_objs, tex_size=1024):
     """
     Studio Stage 3 & 4 Realistic Multi-Scale Ceratopsian Pipeline for trike_baby:
     - Clean multi-object UV unwrap with uniform texel scale
@@ -1314,7 +1314,7 @@ def unwrap_and_bake_trike_cycles(low_objs, high_objs, tex_size=896):
     nrm_img_float.pixels.foreach_get(n_raw)
     n_final = n_raw.reshape((tex_size, tex_size, 4)).copy()
 
-    r_size = 384
+    r_size = 512
     idx_r = np.linspace(0, tex_size - 1, r_size).astype(np.int32)
     rough_small = rough_full[idx_r[:, None], idx_r[None, :]]
     ao_small = ao_full[idx_r[:, None], idx_r[None, :]]
@@ -1879,10 +1879,39 @@ def add_trike_shape_keys(trike_mesh):
 # ==============================================================================
 # 5. STUDIO EEVEE BEAUTY PREVIEW, VALIDATION & GLB EXPORT
 # ==============================================================================
+def _has_metal_gpu() -> bool:
+    """Return True if a Metal GPU device is available (avoids SIGSEGV in sandboxed macOS EEVEE)."""
+    if sys.platform != "darwin":
+        return True
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.refresh_devices()
+        return any(d.type == "METAL" for d in prefs.devices)
+    except Exception:
+        return False
+
+
+def _configure_studio_render_engine(scene, cycles_samples: int = 24) -> None:
+    if os.environ.get("BLENDER_STUDIO_CPU") != "1" and _has_metal_gpu():
+        scene.render.engine = "BLENDER_EEVEE"
+    else:
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = cycles_samples
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.use_denoising = True
+        scene.cycles.max_bounces = 4
+        scene.cycles.diffuse_bounces = 2
+        scene.cycles.glossy_bounces = 2
+        scene.cycles.transmission_bounces = 0
+        scene.cycles.volume_bounces = 0
+        scene.cycles.transparent_max_bounces = 4
+
+
 def render_eevee_studio_shot(filepath: str, cam_pos: Vector, target: Vector, lens: float = 60.0):
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
+    _configure_studio_render_engine(scene, cycles_samples=24)
     scene.render.resolution_x = 960
     scene.render.resolution_y = 960
     scene.render.film_transparent = False
@@ -1979,7 +2008,8 @@ def export_glb(filepath: str):
         export_morph=True,
         export_morph_normal=False,
         export_morph_animation=True,
-        export_image_format="AUTO",
+        export_image_format="WEBP",
+        export_image_quality=92,
     )
 
 
@@ -1990,8 +2020,8 @@ def main():
     body_high, body_low = build_trike_body_high_and_low()
     jaw_high, jaw_low = build_trike_jaw_high_and_low()
 
-    # Stage 4: High-to-Low Cycles Raytraced AO + 3D Multi-Scale Ceratopsian Normal + Packed ORM!
-    unwrap_and_bake_trike_cycles([body_low, jaw_low], [body_high, jaw_high], tex_size=896)
+    # Stage 4: High-to-Low Cycles Raytraced AO + 1024^2 3D Multi-Scale Ceratopsian Normal + 512^2 Packed ORM!
+    unwrap_and_bake_trike_cycles([body_low, jaw_low], [body_high, jaw_high], tex_size=1024)
 
     for ho in (body_high, jaw_high):
         bpy.data.objects.remove(ho, do_unlink=True)
@@ -2002,12 +2032,12 @@ def main():
 
     # Consolidated <= 6 Quest 3 materials!
     # Micro-pebbled eyelids matched to AO-shaded brow skin + striated keratin hoof nails + wet cornea & tongue!
-    mat_eye = create_cozy_amber_eye_material(tex_size=384)
-    mat_eyelid = create_trike_eyelid_material(tex_size=160)
+    mat_eye = create_cozy_amber_eye_material(tex_size=512)
+    mat_eyelid = create_trike_eyelid_material(tex_size=256)
     mat_lash = make_flat_material("mat_trike_lash", "#4B1E0D", roughness=0.48)
     if "Coat Weight" in mat_lash.node_tree.nodes.get("Principled BSDF").inputs:
         mat_lash.node_tree.nodes.get("Principled BSDF").inputs["Coat Weight"].default_value = 0.12
-    mat_nail = create_trike_nail_material(tex_size=192)
+    mat_nail = create_trike_nail_material(tex_size=256)
     mat_tongue = make_flat_material("mat_trike_tongue", "#D16462", roughness=0.34)
     tongue_bsdf = mat_tongue.node_tree.nodes.get("Principled BSDF")
     if "Coat Weight" in tongue_bsdf.inputs:

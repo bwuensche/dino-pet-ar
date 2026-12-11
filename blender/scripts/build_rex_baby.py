@@ -940,7 +940,7 @@ def _cycles_bake_image(targets, img_name: str, res: int, bake_type: str, is_data
     scene.cycles.use_denoising = False
 
     bake = scene.render.bake
-    bake.margin = 10
+    bake.margin = 12
     bake.margin_type = "EXTEND"
     bake.normal_space = "TANGENT"
     bake.use_clear = True
@@ -1014,7 +1014,7 @@ def _make_geom_emit_material(output_socket: str, range_min: float, range_max: fl
     return mat
 
 
-def unwrap_and_bake_painterly_cycles(low_objs, high_objs, tex_size=896):
+def unwrap_and_bake_painterly_cycles(low_objs, high_objs, tex_size=1024):
     """
     Studio Stage 3 & 4 Realistic Multi-Scale Predator Pipeline for rex_baby:
     - Clean multi-object UV unwrap with generous island margin & uniform texel scale
@@ -1107,7 +1107,7 @@ def unwrap_and_bake_painterly_cycles(low_objs, high_objs, tex_size=896):
     nrm_img_float.pixels.foreach_get(n_raw)
     n_final = n_raw.reshape((tex_size, tex_size, 4)).copy()
 
-    r_size = 384
+    r_size = 512
     idx_r = np.linspace(0, tex_size - 1, r_size).astype(np.int32)
     rough_small = rough_full[idx_r[:, None], idx_r[None, :]]
     ao_small = ao_full[idx_r[:, None], idx_r[None, :]]
@@ -1269,7 +1269,7 @@ def create_rex_eyelid_material(tex_size=160):
 # 3. SOULFUL PIXAR EYES, EYE-ALIGNED EYELIDS, SWEPT FEATHER TUFT & EMBEDDED CLAWS
 # ==============================================================================
 def create_pixar_eye_texture():
-    size = 384
+    size = 512
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     u = xx / (size - 1)
     v = yy / (size - 1)
@@ -1766,10 +1766,39 @@ def add_rex_shape_keys(dino_mesh):
 # ==============================================================================
 # 5. STUDIO EEVEE BEAUTY PREVIEW, VALIDATION & GLB EXPORT
 # ==============================================================================
+def _has_metal_gpu() -> bool:
+    """Return True if a Metal GPU device is available (avoids SIGSEGV in sandboxed macOS EEVEE)."""
+    if sys.platform != "darwin":
+        return True
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.refresh_devices()
+        return any(d.type == "METAL" for d in prefs.devices)
+    except Exception:
+        return False
+
+
+def _configure_studio_render_engine(scene, cycles_samples: int = 24) -> None:
+    if os.environ.get("BLENDER_STUDIO_CPU") != "1" and _has_metal_gpu():
+        scene.render.engine = "BLENDER_EEVEE"
+    else:
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = cycles_samples
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.use_denoising = True
+        scene.cycles.max_bounces = 4
+        scene.cycles.diffuse_bounces = 2
+        scene.cycles.glossy_bounces = 2
+        scene.cycles.transmission_bounces = 0
+        scene.cycles.volume_bounces = 0
+        scene.cycles.transparent_max_bounces = 4
+
+
 def render_eevee_studio_shot(filepath: str, cam_pos: Vector, target: Vector, lens: float = 62.0):
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
+    _configure_studio_render_engine(scene, cycles_samples=24)
     scene.render.resolution_x = 900
     scene.render.resolution_y = 900
     scene.render.film_transparent = False
@@ -1863,7 +1892,8 @@ def export_glb(filepath: str):
         export_morph=True,
         export_morph_normal=False,
         export_morph_animation=True,
-        export_image_format="AUTO",
+        export_image_format="WEBP",
+        export_image_quality=92,
     )
 
 
@@ -1874,8 +1904,8 @@ def main():
     body_high, body_low = build_seamless_body_high_and_low()
     jaw_high, jaw_low = build_seamless_jaw_high_and_low()
 
-    # Stage 4: High-to-Low Cycles Raytraced AO + 896^2 Multi-Scale MikkTSpace Normal + 384^2 ORM PBR Bake
-    unwrap_and_bake_painterly_cycles([body_low, jaw_low], [body_high, jaw_high], tex_size=896)
+    # Stage 4: High-to-Low Cycles Raytraced AO + 1024^2 Multi-Scale MikkTSpace Normal + 512^2 ORM PBR Bake
+    unwrap_and_bake_painterly_cycles([body_low, jaw_low], [body_high, jaw_high], tex_size=1024)
 
     for ho in (body_high, jaw_high):
         bpy.data.objects.remove(ho, do_unlink=True)
@@ -1886,7 +1916,7 @@ def main():
 
     # Consolidated <= 6 Quest 3 materials (all upgraded to realistic PBR + clearcoat/sheen!)
     mat_eye = create_pixar_eye_texture()
-    mat_teal = create_rex_eyelid_material(tex_size=160)
+    mat_teal = create_rex_eyelid_material(tex_size=256)
     mat_deep_teal = make_flat_material("mat_rex_deep_teal", "#1B5B63", roughness=0.36)
     deep_bsdf = mat_deep_teal.node_tree.nodes.get("Principled BSDF")
     if deep_bsdf and "Coat Weight" in deep_bsdf.inputs:

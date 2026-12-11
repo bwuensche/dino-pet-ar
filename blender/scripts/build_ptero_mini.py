@@ -688,8 +688,8 @@ def create_wing_membrane_material(tex_size=768):
     )
     nrm_rgba = height_to_tangent_normal_rgb(height, strength=1.35)
 
-    # High-contrast biological ORM (384^2): satiny stretched center (0.40) vs dry dark edges (0.78) & subtle veins (0.34)!
-    r_size = 384
+    # High-contrast biological ORM (512^2): satiny stretched center (0.40) vs dry dark edges (0.78) & subtle veins (0.34)!
+    r_size = 512
     rough_full = np.clip(
         0.48
         + 0.24 * dark_edge
@@ -712,8 +712,8 @@ def create_wing_membrane_material(tex_size=768):
     col_img.pixels.foreach_set(col_rgba.ravel())
     col_img.pack()
 
-    # Lean 512x512 RGB membrane tangent normal (keeps ptero_mini.glb comfortably <= 3.7 MiB!)
-    mn_size = 512
+    # Full-resolution RGB membrane tangent normal (compact under WebP!)
+    mn_size = tex_size
     idx_mn = np.linspace(0, tex_size - 1, mn_size).astype(np.int32)
     nrm_small = nrm_rgba[idx_mn[:, None], idx_mn[None, :]].copy()
     nrm_img = bpy.data.images.new("ptero_membrane_normal", width=mn_size, height=mn_size, alpha=False)
@@ -1257,7 +1257,7 @@ def _cycles_bake_image(targets, img_name: str, res: int, bake_type: str, is_data
     scene.cycles.use_denoising = False
 
     bake = scene.render.bake
-    bake.margin = 10
+    bake.margin = 12
     bake.margin_type = "EXTEND"
     bake.normal_space = "TANGENT"
     bake.use_clear = True
@@ -1332,7 +1332,7 @@ def _make_geom_emit_material(output_socket: str, range_min: float, range_max: fl
     return mat
 
 
-def unwrap_and_bake_body_pbr_cycles(low_objs, high_objs, tex_size=768):
+def unwrap_and_bake_body_pbr_cycles(low_objs, high_objs, tex_size=1024):
     """
     Studio Stage 3 & 4 Realistic Winged Wildlife Pipeline for ptero_mini:
     - Clean multi-object UV unwrap with uniform texel scale
@@ -1427,8 +1427,8 @@ def unwrap_and_bake_body_pbr_cycles(low_objs, high_objs, tex_size=768):
     nrm_img_float.pixels.foreach_get(n_raw)
     n_final = n_raw.reshape((tex_size, tex_size, 4)).copy()
 
-    # Lean 384^2 packed ORM: R = Cycles AO, G = High-Contrast Biological Roughness, B = Metallic (0.0)
-    r_size = 384
+    # 512^2 packed ORM: R = Cycles AO, G = High-Contrast Biological Roughness, B = Metallic (0.0)
+    r_size = 512
     idx_r = np.linspace(0, tex_size - 1, r_size).astype(np.int32)
     rough_small = rough_full[idx_r[:, None], idx_r[None, :]]
     ao_small = ao_full[idx_r[:, None], idx_r[None, :]]
@@ -2065,10 +2065,39 @@ def add_ptero_shape_keys(ptero_mesh):
 # ==============================================================================
 # 6. STUDIO EEVEE BEAUTY PREVIEW, VALIDATION & GLB EXPORT
 # ==============================================================================
+def _has_metal_gpu() -> bool:
+    """Return True if a Metal GPU device is available (avoids SIGSEGV in sandboxed macOS EEVEE)."""
+    if sys.platform != "darwin":
+        return True
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.refresh_devices()
+        return any(d.type == "METAL" for d in prefs.devices)
+    except Exception:
+        return False
+
+
+def _configure_studio_render_engine(scene, cycles_samples: int = 24) -> None:
+    if os.environ.get("BLENDER_STUDIO_CPU") != "1" and _has_metal_gpu():
+        scene.render.engine = "BLENDER_EEVEE"
+    else:
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = cycles_samples
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.use_denoising = True
+        scene.cycles.max_bounces = 4
+        scene.cycles.diffuse_bounces = 2
+        scene.cycles.glossy_bounces = 2
+        scene.cycles.transmission_bounces = 0
+        scene.cycles.volume_bounces = 0
+        scene.cycles.transparent_max_bounces = 4
+
+
 def render_eevee_studio_shot(filepath: str, cam_pos: Vector, target: Vector, lens: float = 65.0):
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
+    _configure_studio_render_engine(scene, cycles_samples=24)
     scene.render.resolution_x = 960
     scene.render.resolution_y = 960
     scene.render.film_transparent = False
@@ -2165,7 +2194,8 @@ def export_glb(filepath: str):
         export_morph=True,
         export_morph_normal=False,
         export_morph_animation=True,
-        export_image_format="AUTO",
+        export_image_format="WEBP",
+        export_image_quality=92,
     )
 
 
@@ -2176,14 +2206,14 @@ def main():
     body_high, body_low = build_ptero_body_high_and_low()
     jaw_high, jaw_low = build_ptero_jaw_high_and_low()
 
-    # Stage 4: High-to-Low Cycles AO, Multi-Scale Wildlife Normal & Packed ORM (768^2 RGB -> sharp & <= 4.0 MiB!)
-    unwrap_and_bake_body_pbr_cycles([body_low, jaw_low], [body_high, jaw_high], tex_size=768)
+    # Stage 4: High-to-Low Cycles AO, 1024^2 Multi-Scale Wildlife Normal & 512^2 Packed ORM (WebP)
+    unwrap_and_bake_body_pbr_cycles([body_low, jaw_low], [body_high, jaw_high], tex_size=1024)
 
     # Remove high-res sculpt meshes so only clean runtime geometry is exported
     for ho in (body_high, jaw_high):
         bpy.data.objects.remove(ho, do_unlink=True)
 
-    mat_membrane = create_wing_membrane_material(tex_size=640)
+    mat_membrane = create_wing_membrane_material(tex_size=1024)
     mem_obj = build_wing_membranes(mat_membrane)
 
     # Stage 5: Skinning (<= 4 influences) & Consolidated <= 6 Materials
@@ -2191,9 +2221,9 @@ def main():
     assign_const_or_fn_weights(jaw_low, {"jaw": 1.0})
     skin_wing_membranes(mem_obj)
 
-    mat_eye = create_realistic_raptor_eye_material(tex_size=384)
-    mat_dark_scales = create_ptero_dark_scales_material(tex_size=160)
-    mat_claws = create_ptero_claw_material(tex_size=160)
+    mat_eye = create_realistic_raptor_eye_material(tex_size=512)
+    mat_dark_scales = create_ptero_dark_scales_material(tex_size=256)
+    mat_claws = create_ptero_claw_material(tex_size=256)
     mat_tongue = make_flat_material("mat_ptero_tongue", "#A65C59", roughness=0.34)
     tongue_bsdf = mat_tongue.node_tree.nodes.get("Principled BSDF")
     if "Coat Weight" in tongue_bsdf.inputs:

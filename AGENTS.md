@@ -7,7 +7,7 @@ Welcome! This file gives any AI agent or contributor immediate context to pick u
 ## 1. Mandatory Session Startup Checklist
 
 Before modifying code, Blender scripts, or architecture:
-1. **Read [`docs/LEARNINGS.md`](./docs/LEARNINGS.md)** — never repeat a logged mistake or violate a preventive Quest 3 / Android ARCore / iOS Safari / Three.js r187 / Blender 5.2 guardrail.
+1. **Read [`docs/LEARNINGS.md`](./docs/LEARNINGS.md)** — never repeat a logged mistake or violate a preventive Quest 3 / Android ARCore / iOS Safari / Three.js r187 / Blender 5.3 guardrail.
 2. **Read [`docs/ROADMAP.md`](./docs/ROADMAP.md)** — see which milestone and checklist items are active.
 3. Consult the authoritative spec for the area you're touching:
    - Player walkthrough & mechanics → [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md)
@@ -16,7 +16,7 @@ Before modifying code, Blender scripts, or architecture:
    - Gameplay gimmicks, moods, Bonding System v3, tricks & wearables → [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md)
    - Gestures, Quick Ring, Tablet/iOS Touch HUD & Desktop shortcuts → [`docs/CONTROLS.md`](./docs/CONTROLS.md)
    - WebXR (`r187`), 12-strata 2.5D spatial mapping, `RoomWorld`, `InputAdapter`, `PetBrain`, persistence & Godot portability → [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
-   - Concept art, Blender 5.2 Cycles PBR `bpy`, `.glb` bones/sockets/clips, QA harness & New Species Playbook → [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md)
+   - Concept art, Blender 5.3 Cycles PBR `bpy`, `.glb` bones/sockets/clips, QA harness & New Species Playbook → [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md)
 
 ---
 
@@ -35,7 +35,7 @@ Before modifying code, Blender scripts, or architecture:
   - **Species #3 — Sunset Terracotta Baby Triceratops (`trike_baby`):** Cozy Semi-Realistic quadruped calf (`~28–39 cm` to scalloped frill across Lv 1–5), `16,738` tris, **29-bone quadruped ceratopsian armature**, `3` morph targets, **28 NLA clips** (all 25 standard + `spar_paw`, `spar_boop`, `frill_groom`, in `blender/scripts/build_trike_baby.py` + `trike_animations.py`), turnaround in `assets/concept/trike_baby_turnaround.png`, featuring 4 exclusive AR gimmicks (Palm Play-Spar Boop, Prehistoric Melon Bowling, Frill & Horn-Base Scratching, Crunchy Leafy Fern Treat).
   - **Species #4 — Sky Periwinkle Baby Brachiosaurus (`brachio_baby`):** Realistic-cute Pixar **Grounded Gentle Giant** (`~38–55 cm` tall to forehead dome across Lv 1–8), `19,796` tris, **31-bone 3-segment long-neck sauropod armature**, `3` morph targets, **30 NLA clips** (all 25 standard + `neck_stretch`, `neck_hug`, `ring_catch`, `stomp_dance`, `table_peek`, in `blender/scripts/build_brachio_baby.py` + `brachio_animations.py`), turnaround in `assets/concept/brachio_baby_turnaround.png`, featuring 5 exclusive AR gimmicks (High-Reach Treetop Leaf-Branch `toy_leaf_branch`, Over-Table/Over-Couch Peek, Stackable 3-Ring Long-Neck Flower Ring-Toss `toy_flower_ring`, Cozy Long-Neck Hug & Dome/Neck Grooming, Gentle-Giant Stomp Dance with starlight floor ripples) plus 3-giant-bubble puff-back and frosty neck-snow ring winter comedy.
   - For adding a 5th+ dinosaur species, use the interactive interview & implementation skill [`.agents/skills/new-dino-species/SKILL.md`](./.agents/skills/new-dino-species/SKILL.md) alongside [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) (Section 10).
-- **3D Pipeline:** Headless Blender 5.2 `bpy` Cycles High-to-Low PBR sculpt + MikkTSpace Tangent Normals + packed ORM + morph targets + automated visual QA harness (`pnpm run assets:qa`, [`.agents/skills/studio-3d-asset-workflow/SKILL.md`](./.agents/skills/studio-3d-asset-workflow/SKILL.md)); all 4 playable dinos (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`) ship on the **Realistic Multi-Scale Dinosaur Skin & Biological SSS Lighting** workflow ([`.agents/skills/realistic-dino-skin-lighting/SKILL.md`](./.agents/skills/realistic-dino-skin-lighting/SKILL.md), config-driven via `BIOLOGICAL_SKIN_PROFILES` in `src/render/dinoActor.ts`, `3.44–3.73 MiB` each).
+- **3D Pipeline:** Headless Blender 5.3.1 `bpy` Cycles High-to-Low PBR sculpt + `1024²` MikkTSpace Tangent Normals + `512²` packed ORM + `EXT_texture_webp` (`q=92`) + morph targets + automated Metal-safe visual QA harness (`pnpm run assets:qa`, [`.agents/skills/studio-3d-asset-workflow/SKILL.md`](./.agents/skills/studio-3d-asset-workflow/SKILL.md)); all 4 playable dinos (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`) ship on the **Realistic Multi-Scale Dinosaur Skin & Biological SSS Lighting** workflow ([`.agents/skills/realistic-dino-skin-lighting/SKILL.md`](./.agents/skills/realistic-dino-skin-lighting/SKILL.md), config-driven via `BIOLOGICAL_SKIN_PROFILES` in `src/render/dinoActor.ts`, `1.90–2.22 MiB` each).
 - **Spatial AR (12-Strata 2.5D Bayesian Mapping, `src/core/spatial/`):**
   - **Core Engine:** Zero-GC 12-strata 2.5D log-odds `StrataOccupancyGrid` with Amanatides-Woo DDA ray carving, Rotating Calipers OBBs (with non-convex L-sectional splitting), 2-pass EDT navigation costmap, **tabletop-only depth-mask occlusion slabs** for `HideoutSpot` Under-Table Peek-a-Boo, plus deterministic **Local Spatial Test Ground** (`?testground=1`, `tests/spatialBenchmark.test.ts`).
   - **Quest 3 (Tier 1):** `plane-detection` + `mesh-detection` (analytical 2D barycentric mesh rasterization + `'global mesh'` flat-triangle extraction) + optional `gpu-optimized` soft occlusion + stereo `RoomScanPanel3D` + hit-test browser-save fallback.
@@ -53,7 +53,7 @@ Before modifying code, Blender scripts, or architecture:
 ## 3. Local Environment Facts (macOS)
 
 - **Node / Package Manager:** `/opt/homebrew/bin/node`, **`pnpm` v12+** (`npm` is intentionally disabled on this machine; build-script approvals live in `pnpm-workspace.yaml` under `allowBuilds`)
-- **Blender 5.2.2 LTS (headless CLI):** `/Applications/Blender.app/Contents/MacOS/Blender --background --python <script.py>`
+- **Blender 5.3.1 (headless CLI):** `/Applications/Blender.app/Contents/MacOS/Blender --background --python <script.py>` *(preview/QA renders auto-fallback to Cycles CPU + OIDN whenever Metal is unavailable in sandboxed shells)*
 - **Godot 4 (for future native port):** `/Applications/Godot.app` & `/opt/homebrew/bin/godot`
 
 ---

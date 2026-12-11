@@ -1,5 +1,5 @@
 """
-Headless Blender 5.2 Studio QA & Visual Contact-Sheet Harness for .glb Assets.
+Headless Blender 5.3 Studio QA & Visual Contact-Sheet Harness for .glb Assets.
 
 Inspects any character, prop, or wearable .glb and outputs:
   1. qa_report.json         — Quantitative geometry, UV, rig, weight, axis, and animation telemetry
@@ -855,10 +855,39 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
 # ==============================================================================
 # STUDIO RENDERING & PURE-NUMPY CONTACT SHEET STITCHER
 # ==============================================================================
+def _has_metal_gpu() -> bool:
+    """Return True if a Metal GPU device is available (avoids SIGSEGV in sandboxed macOS EEVEE)."""
+    if sys.platform != "darwin":
+        return True
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.refresh_devices()
+        return any(d.type == "METAL" for d in prefs.devices)
+    except Exception:
+        return False
+
+
+def _configure_studio_render_engine(scene, cycles_samples: int = 16) -> None:
+    if os.environ.get("BLENDER_STUDIO_CPU") != "1" and _has_metal_gpu():
+        scene.render.engine = "BLENDER_EEVEE"
+    else:
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = cycles_samples
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.use_denoising = True
+        scene.cycles.max_bounces = 4
+        scene.cycles.diffuse_bounces = 2
+        scene.cycles.glossy_bounces = 2
+        scene.cycles.transmission_bounces = 0
+        scene.cycles.volume_bounces = 0
+        scene.cycles.transparent_max_bounces = 4
+
+
 def build_studio_stage(bbox_min: Vector, bbox_max: Vector):
-    """Creates studio EEVEE world, 3-point lighting, camera, and a Z=0 floor grid reference."""
+    """Creates studio world, 3-point lighting, camera, and a Z=0 floor grid reference."""
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
+    _configure_studio_render_engine(scene, cycles_samples=16)
     scene.render.film_transparent = False
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
