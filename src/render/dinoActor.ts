@@ -337,6 +337,8 @@ export class DinoActor {
   private wingUpperR: THREE.Object3D | null = null;
   private wingForearmL: THREE.Object3D | null = null;
   private wingForearmR: THREE.Object3D | null = null;
+  private wingHandL: THREE.Object3D | null = null;
+  private wingHandR: THREE.Object3D | null = null;
   private footL: THREE.Object3D | null = null;
   private footR: THREE.Object3D | null = null;
   private morphMeshes: Array<{
@@ -345,6 +347,7 @@ export class DinoActor {
     blinkIdx: number;
     puffIdx: number;
     fierceIdx: number;
+    drapeIdx: number;
   }> = [];
   private sockets: DinoSockets = { mouth: null, hat: null, neck: null };
   private wearableMeshes = new Map<WearableId, THREE.Object3D>();
@@ -369,6 +372,9 @@ export class DinoActor {
   private readonly wingUpperRRestQuat = new THREE.Quaternion();
   private readonly wingForearmLRestQuat = new THREE.Quaternion();
   private readonly wingForearmRRestQuat = new THREE.Quaternion();
+  private readonly wingHandLRestQuat = new THREE.Quaternion();
+  private readonly wingHandRRestQuat = new THREE.Quaternion();
+  private wingDrapeBlend = 1;
   private readonly jawRestQuat = new THREE.Quaternion();
   private readonly tail1RestQuat = new THREE.Quaternion();
   private readonly tail2RestQuat = new THREE.Quaternion();
@@ -538,6 +544,8 @@ export class DinoActor {
       if (obj.name === 'wing_upper_R') this.wingUpperR = obj;
       if (obj.name === 'wing_forearm_L') this.wingForearmL = obj;
       if (obj.name === 'wing_forearm_R') this.wingForearmR = obj;
+      if (obj.name === 'wing_hand_L') this.wingHandL = obj;
+      if (obj.name === 'wing_hand_R') this.wingHandR = obj;
       if (obj.name === 'foot_L') this.footL = obj;
       if (obj.name === 'foot_R') this.footR = obj;
       if (obj.name === 'socket_mouth') this.sockets.mouth = obj;
@@ -552,8 +560,9 @@ export class DinoActor {
           const blinkIdx = dict['blink_crescent'] ?? -1;
           const puffIdx = dict['puff_cheeks'] ?? -1;
           const fierceIdx = dict['brow_fierce'] ?? -1;
-          if (smileIdx >= 0 || blinkIdx >= 0 || puffIdx >= 0 || fierceIdx >= 0) {
-            this.morphMeshes.push({ mesh: obj, smileIdx, blinkIdx, puffIdx, fierceIdx });
+          const drapeIdx = dict['wing_fold_drape'] ?? -1;
+          if (smileIdx >= 0 || blinkIdx >= 0 || puffIdx >= 0 || fierceIdx >= 0 || drapeIdx >= 0) {
+            this.morphMeshes.push({ mesh: obj, smileIdx, blinkIdx, puffIdx, fierceIdx, drapeIdx });
           }
         }
         const lowerName = obj.name.toLowerCase();
@@ -587,6 +596,9 @@ export class DinoActor {
     if (this.wingUpperR) this.wingUpperRRestQuat.copy(this.wingUpperR.quaternion);
     if (this.wingForearmL) this.wingForearmLRestQuat.copy(this.wingForearmL.quaternion);
     if (this.wingForearmR) this.wingForearmRRestQuat.copy(this.wingForearmR.quaternion);
+    if (this.wingHandL) this.wingHandLRestQuat.copy(this.wingHandL.quaternion);
+    if (this.wingHandR) this.wingHandRRestQuat.copy(this.wingHandR.quaternion);
+    this.wingDrapeBlend = 1;
     this.hasRestQuats = true;
     this.lookYaw = 0;
     this.lookPitch = 0;
@@ -774,9 +786,12 @@ export class DinoActor {
     this.wingUpperR = null;
     this.wingForearmL = null;
     this.wingForearmR = null;
+    this.wingHandL = null;
+    this.wingHandR = null;
     this.footL = null;
     this.footR = null;
     this.morphMeshes = [];
+    this.wingDrapeBlend = 1;
     this.groomBlend = 0;
     this.wallClingBlend = 0;
     this.sockets = { mouth: null, hat: null, neck: null };
@@ -1698,12 +1713,9 @@ export class DinoActor {
 
     // Loop happy_dance seamlessly during Lv 6 trick_serenade (2.35s) so body never freezes on the final 0.85s!
     const forceLoopSerenade = snapshot.activeTrick === 'trick_serenade' && snapshot.clip === 'happy_dance';
-    this.playClip(
-      snapshot.clip,
-      snapshot.clip === 'hatch_pop' ? 0.0 : 0.16,
-      snapshot.clipNonce,
-      forceLoopSerenade,
-    );
+    const clipFadeSec =
+      snapshot.clip === 'hatch_pop' ? 0.0 : this.currentSpeciesId === 'ptero_mini' ? 0.22 : 0.16;
+    this.playClip(snapshot.clip, clipFadeSec, snapshot.clipNonce, forceLoopSerenade);
 
     // Reset procedural-overlay bones to rest pose BEFORE AnimationMixer updates so unkeyframed bones never accumulate drift!
     if (this.hasRestQuats) {
@@ -1718,6 +1730,8 @@ export class DinoActor {
       if (this.wingUpperR) this.wingUpperR.quaternion.copy(this.wingUpperRRestQuat);
       if (this.wingForearmL) this.wingForearmL.quaternion.copy(this.wingForearmLRestQuat);
       if (this.wingForearmR) this.wingForearmR.quaternion.copy(this.wingForearmRRestQuat);
+      if (this.wingHandL) this.wingHandL.quaternion.copy(this.wingHandLRestQuat);
+      if (this.wingHandR) this.wingHandR.quaternion.copy(this.wingHandRRestQuat);
     }
 
     if (this.mixer) {
@@ -2202,6 +2216,23 @@ export class DinoActor {
           this.scratchLookEuler.set(flutter * 0.65, 0, flutter * 0.72, 'XYZ');
           this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
           this.wingUpperR.quaternion.multiply(this.scratchLookQuat);
+        }
+      }
+    }
+
+    // Continuously lock ptero_mini `wing_fold_drape` PSD morph to the live wrist-fold angle (1:1 with ptero_animations.py 68..110 deg!)
+    if (this.currentSpeciesId === 'ptero_mini' && this.wingHandL && this.wingHandR) {
+      const foldL = this.wingHandLRestQuat.angleTo(this.wingHandL.quaternion);
+      const foldR = this.wingHandRRestQuat.angleTo(this.wingHandR.quaternion);
+      const minFold = Math.min(foldL, foldR);
+      const tFold = Math.max(0, Math.min(1, (minFold - 1.187) / (1.92 - 1.187)));
+      const targetDrape = tFold * tFold * (3 - 2 * tFold);
+      this.wingDrapeBlend += (targetDrape - this.wingDrapeBlend) * (1 - Math.exp(-dt * 28.0));
+      for (let i = 0; i < this.morphMeshes.length; i++) {
+        const entry = this.morphMeshes[i];
+        const inf = entry.mesh.morphTargetInfluences;
+        if (inf && entry.drapeIdx >= 0) {
+          inf[entry.drapeIdx] = this.wingDrapeBlend;
         }
       }
     }

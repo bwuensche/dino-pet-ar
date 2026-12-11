@@ -108,13 +108,14 @@ def smoothstep_np(e0, e1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def clean_mesh_geometry(obj):
+def clean_mesh_geometry(obj, recalc_normals: bool = True):
     """Removes degenerate zero-area faces & loose verts so QA telemetry stays 100% spotless."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.dissolve_degenerate(bm, dist=2e-5, edges=bm.edges)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if recalc_normals:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     loose = [v for v in bm.verts if len(v.link_faces) == 0]
     if loose:
         bmesh.ops.delete(bm, geom=loose, context="VERTS")
@@ -468,40 +469,34 @@ def eval_trailing_edge(u: float, side_sign: float) -> Vector:
 
 def build_wing_membranes(mat_membrane):
     """
-    Builds TWO anatomically separate, physically non-piercing wing membrane sheets (sharing mat_membrane):
-      1. Main Patagium (`ptero_wing_membranes`): attaches strictly along the POSTERIOR (+Y) dermal seam
-         of the arm & 4th wing finger and stretches cleanly to the flank/thigh trailing chord.
-      2. Anterior Propatagium (`ptero_propatagium`): sleek triangular shoulder-to-forearm web attached
-         strictly along the ANTERIOR (-Y) dermal margin of humerus & forearm (stopping 10mm shy of the
-         3-fingered wrist hand) so it flexes in 1:1 lockstep with the arm and never pierces it!
+    Builds TWO anatomically separate, physically non-piercing single-sheet `DoubleSide` wing membranes:
+      1. Main Patagium (`ptero_wing_membranes`, 32x14 grid): attaches strictly along the POSTERIOR (+Y)
+         dermal seam of the arm & 4th wing finger and stretches cleanly to the flank/thigh trailing chord.
+      2. Anterior Propatagium (`ptero_propatagium`, 8x3 grid): sleek triangular shoulder-to-forearm web
+         attached strictly along the ANTERIOR (-Y) dermal margin of humerus & forearm (stopping 10mm shy
+         of the 3-fingered wrist hand) so it flexes in 1:1 lockstep with the arm and never pierces it!
+    Single-sheet DoubleSide geometry completely eliminates sub-millimeter top/bottom Z-fighting and
+    self-shadow acne flicker during wing folding/spreading while saving ~1,080 triangles on Quest 3!
     """
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
-    n_u = 28
-    n_v = 12
+    n_u = 32
+    n_v = 14
 
     for s in (1.0, -1.0):
-        top_grid = []
-        bot_grid = []
+        grid = []
         for iu in range(n_u + 1):
             u = iu / n_u
             lead = eval_leading_edge(u, s)
             trail = eval_trailing_edge(u, s)
-            top_row = []
-            bot_row = []
+            row = []
             for iv in range(n_v + 1):
                 v = iv / n_v
                 base = lead.lerp(trail, v)
                 camber = math.sin(v * math.pi) * 0.0075 * (1.0 - 0.50 * u)
-                half_thick = (0.00105 * (1.0 - 0.70 * v) + 0.00030) * (1.0 - 0.76 * (u**3))
-                if iu == n_u:
-                    half_thick = 0.00025
-
-                top_row.append(bm.verts.new(Vector((base.x, base.y, base.z + camber + half_thick))))
-                bot_row.append(bm.verts.new(Vector((base.x, base.y, base.z + camber - half_thick))))
-            top_grid.append(top_row)
-            bot_grid.append(bot_row)
+                row.append(bm.verts.new(Vector((base.x, base.y, base.z + camber))))
+            grid.append(row)
 
         for iu in range(n_u):
             u0 = 0.02 + 0.96 * (iu / n_u)
@@ -509,38 +504,18 @@ def build_wing_membranes(mat_membrane):
             for iv in range(n_v):
                 v0 = 0.02 + 0.94 * (iv / n_v)
                 v1 = 0.02 + 0.94 * ((iv + 1) / n_v)
-
+                # Consistent dorsal (+Z) outward winding on both Left (s>0) and Right (s<0) wings
                 if s > 0:
-                    f_top = bm.faces.new((top_grid[iu][iv], top_grid[iu][iv + 1], top_grid[iu + 1][iv + 1], top_grid[iu + 1][iv]))
-                    uvs_top = ((u0, v0), (u0, v1), (u1, v1), (u1, v0))
-                    f_bot = bm.faces.new((bot_grid[iu][iv], bot_grid[iu + 1][iv], bot_grid[iu + 1][iv + 1], bot_grid[iu][iv + 1]))
-                    uvs_bot = ((u0, v0), (u1, v0), (u1, v1), (u0, v1))
+                    face = bm.faces.new((grid[iu][iv], grid[iu][iv + 1], grid[iu + 1][iv + 1], grid[iu + 1][iv]))
+                    uvs = ((u0, v0), (u0, v1), (u1, v1), (u1, v0))
                 else:
-                    f_top = bm.faces.new((top_grid[iu][iv], top_grid[iu + 1][iv], top_grid[iu + 1][iv + 1], top_grid[iu][iv + 1]))
-                    uvs_top = ((u0, v0), (u1, v0), (u1, v1), (u0, v1))
-                    f_bot = bm.faces.new((bot_grid[iu][iv], bot_grid[iu][iv + 1], bot_grid[iu + 1][iv + 1], bot_grid[iu + 1][iv]))
-                    uvs_bot = ((u0, v0), (u0, v1), (u1, v1), (u1, v0))
-
-                for lp, uv in zip(f_top.loops, uvs_top, strict=True):
+                    face = bm.faces.new((grid[iu][iv], grid[iu + 1][iv], grid[iu + 1][iv + 1], grid[iu][iv + 1]))
+                    uvs = ((u0, v0), (u1, v0), (u1, v1), (u0, v1))
+                for lp, uv in zip(face.loops, uvs, strict=True):
                     lp[uv_layer].uv = uv
-                for lp, uv in zip(f_bot.loops, uvs_bot, strict=True):
-                    lp[uv_layer].uv = uv
-
-        # Trailing-edge rim with proper non-zero UV strip (0.96..0.985) -> ZERO zero-area UV tris!
-        for iu in range(n_u):
-            u0 = 0.02 + 0.96 * (iu / n_u)
-            u1 = 0.02 + 0.96 * ((iu + 1) / n_u)
-            if s > 0:
-                f_rim = bm.faces.new((top_grid[iu][n_v], bot_grid[iu][n_v], bot_grid[iu + 1][n_v], top_grid[iu + 1][n_v]))
-                uvs_rim = ((u0, 0.96), (u0, 0.985), (u1, 0.985), (u1, 0.96))
-            else:
-                f_rim = bm.faces.new((top_grid[iu][n_v], top_grid[iu + 1][n_v], bot_grid[iu + 1][n_v], bot_grid[iu][n_v]))
-                uvs_rim = ((u0, 0.96), (u1, 0.96), (u1, 0.985), (u0, 0.985))
-            for lp, uv in zip(f_rim.loops, uvs_rim, strict=True):
-                lp[uv_layer].uv = uv
 
     mem_obj = create_mesh_object("ptero_wing_membranes", bm)
-    clean_mesh_geometry(mem_obj)
+    clean_mesh_geometry(mem_obj, recalc_normals=False)
     mem_obj.data.materials.append(mat_membrane)
 
     # Separate anterior propatagium (strictly in front of humerus/forearm, stopping before wrist hand!)
@@ -551,19 +526,17 @@ def build_wing_membranes(mat_membrane):
         p_el = Vector((s * 0.088, -0.0235, 0.1640))
         p_wr = Vector((s * 0.150, -0.0395, 0.1672))
         p_lead_mid = Vector((s * 0.098, -0.0425, 0.1640))
-        pro_top, pro_bot = [], []
+        pro_grid = []
         for i in range(9):
             t = i / 8.0
             inner = p_sh.lerp(p_el, t * 2.0) if t < 0.5 else p_el.lerp(p_wr, (t - 0.5) * 2.0)
             omt = 1.0 - t
             outer = p_sh * (omt * omt) + p_lead_mid * (2.0 * omt * t) + p_wr * (t * t)
-            r_t, r_b = [], []
+            row = []
             for j in range(4):
                 pt = outer.lerp(inner, j / 3.0)
-                r_t.append(bm_pro.verts.new(Vector((pt.x, pt.y, pt.z + 0.00065))))
-                r_b.append(bm_pro.verts.new(Vector((pt.x, pt.y, pt.z - 0.00065))))
-            pro_top.append(r_t)
-            pro_bot.append(r_b)
+                row.append(bm_pro.verts.new(Vector((pt.x, pt.y, pt.z))))
+            pro_grid.append(row)
 
         for i in range(8):
             u0 = 0.08 + 0.38 * (i / 8.0)
@@ -572,22 +545,16 @@ def build_wing_membranes(mat_membrane):
                 v0 = 0.03 + 0.14 * (j / 3.0)
                 v1 = 0.03 + 0.14 * ((j + 1) / 3.0)
                 if s > 0:
-                    ft = bm_pro.faces.new((pro_top[i][j], pro_top[i][j + 1], pro_top[i + 1][j + 1], pro_top[i + 1][j]))
+                    ft = bm_pro.faces.new((pro_grid[i][j], pro_grid[i][j + 1], pro_grid[i + 1][j + 1], pro_grid[i + 1][j]))
                     uvs_t = ((u0, v0), (u0, v1), (u1, v1), (u1, v0))
-                    fb = bm_pro.faces.new((pro_bot[i][j], pro_bot[i + 1][j], pro_bot[i + 1][j + 1], pro_bot[i][j + 1]))
-                    uvs_b = ((u0, v0), (u1, v0), (u1, v1), (u0, v1))
                 else:
-                    ft = bm_pro.faces.new((pro_top[i][j], pro_top[i + 1][j], pro_top[i + 1][j + 1], pro_top[i][j + 1]))
+                    ft = bm_pro.faces.new((pro_grid[i][j], pro_grid[i + 1][j], pro_grid[i + 1][j + 1], pro_grid[i][j + 1]))
                     uvs_t = ((u0, v0), (u1, v0), (u1, v1), (u0, v1))
-                    fb = bm_pro.faces.new((pro_bot[i][j], pro_bot[i][j + 1], pro_bot[i + 1][j + 1], pro_bot[i + 1][j]))
-                    uvs_b = ((u0, v0), (u0, v1), (u1, v1), (u1, v0))
                 for lp, uv in zip(ft.loops, uvs_t, strict=True):
-                    lp[pro_uv].uv = uv
-                for lp, uv in zip(fb.loops, uvs_b, strict=True):
                     lp[pro_uv].uv = uv
 
     pro_obj = create_mesh_object("ptero_propatagium", bm_pro)
-    clean_mesh_geometry(pro_obj)
+    clean_mesh_geometry(pro_obj, recalc_normals=False)
     pro_obj.data.materials.append(mat_membrane)
     return mem_obj, pro_obj
 
@@ -773,6 +740,7 @@ def create_wing_membrane_material(tex_size=768):
     orm_img.pack()
 
     mat = bpy.data.materials.new("mat_ptero_membrane")
+    mat.use_backface_culling = False  # Single-sheet DoubleSide membrane (zero top/bottom Z-fighting!)
     mat.diffuse_color = hex_rgba("#B3884D")
     nt = mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
@@ -2090,11 +2058,11 @@ def skin_propatagium(pro_obj):
 
 def skin_wing_membranes(mem_obj):
     """
-    Physically-based chordwise (u, v) membrane skinning:
+    Physically-based low-angle chordwise (u, v) membrane skinning:
     - Leading edge (v = 0) matches the posterior spar bones 1:1 (zero tearing or arm penetration).
-    - Elastic trailing edge (v -> 1) NEVER cantilevers rigidly perpendicular off wing_hand (which would swing
-      132deg forward straight through the forearm when folded!); instead, trailing outer chord smoothly shares
-      weight with wing_forearm/hips/thigh, tapering back to 100% wing_tip at the wingtip (u -> 1.0)!
+    - Trailing edge (v -> 1) walks strictly through low-angle neighbors:
+      thigh -> hips -> wing_upper -> wing_hand -> wing_tip (max pairwise fold angle <= 99 deg,
+      eliminating wing_upper/wing_tip phase-lag inversions in fly_flap and LBS singularity flips on spread!).
     """
     uv_layer = mem_obj.data.uv_layers.active.data
     vert_uv = {}
@@ -2111,7 +2079,9 @@ def skin_wing_membranes(mem_obj):
         idx = v_obj.index
         co = v_obj.co
         side = "L" if co.x >= 0 else "R"
+        s = 1.0 if co.x >= 0 else -1.0
         u, v = vert_uv.get(idx, (0.5, 0.5))
+        mid_z = eval_leading_edge(u, s).lerp(eval_trailing_edge(u, s), v).z
 
         # 1. Exact spar-matched weights along the leading edge (v = 0)
         ax = abs(co.x)
@@ -2121,31 +2091,26 @@ def skin_wing_membranes(mem_obj):
         w_ha_le = smoothstep_scalar(0.154, 0.170, ax) * (1.0 - smoothstep_scalar(0.246, 0.272, ax))
         w_ti_le = smoothstep_scalar(0.246, 0.272, ax)
 
-        # 2. Elastic trailing-edge anchor weights (v = 1)
-        #    - Inner (u < 0.25): anchored to thigh / hips / chest
-        #    - Mid (0.25..0.68): bridges smoothly from thigh/hips into elbow/forearm (stays strictly BEHIND arm!)
-        #    - Outer (0.68..1.0): bridges smoothly into wing_tip as chord tapers to the wingtip!
-        w_thigh_te = 1.0 - smoothstep_scalar(0.12, 0.44, u)
-        w_hips_te = smoothstep_scalar(0.06, 0.24, u) * (1.0 - smoothstep_scalar(0.46, 0.72, u))
-        w_fo_te = smoothstep_scalar(0.24, 0.50, u) * (1.0 - smoothstep_scalar(0.74, 0.94, u))
-        w_ha_te = smoothstep_scalar(0.62, 0.80, u) * (1.0 - smoothstep_scalar(0.86, 0.98, u))
-        w_ti_te = smoothstep_scalar(0.76, 0.96, u)
+        # 2. Low-angle trailing-edge weights (v = 1): thigh -> hips -> wing_upper -> wing_hand -> wing_tip
+        w_thigh_te = 1.0 - smoothstep_scalar(0.08, 0.30, u)
+        w_hips_te = smoothstep_scalar(0.06, 0.22, u) * (1.0 - smoothstep_scalar(0.28, 0.46, u))
+        w_up_te = smoothstep_scalar(0.18, 0.38, u) * (1.0 - smoothstep_scalar(0.42, 0.72, u))
+        w_ha_te = smoothstep_scalar(0.38, 0.68, u) * (1.0 - smoothstep_scalar(0.76, 0.94, u))
+        w_ti_te = smoothstep_scalar(0.74, 0.92, u)
 
-        # Smooth chordwise blend (keep leading 12% locked tightly to spar bones so zero gap!)
-        v_blend = smoothstep_scalar(0.06, 0.88, v)
-        # Near the very root (u < 0.12), let flank anchor cleanly to chest/hips/thigh
+        # Smooth chordwise blend (keep leading 8% locked tightly to spar bones so zero gap!)
+        v_blend = smoothstep_scalar(0.08, 0.86, v)
         root_body = 1.0 - smoothstep_scalar(0.02, 0.14, u)
 
         wdict = {
-            f"thigh_{side}": (1.0 - v_blend) * (root_body * (1.0 - smoothstep_scalar(0.074, 0.114, co.z))) + v_blend * w_thigh_te,
-            "hips": (1.0 - v_blend) * (root_body * smoothstep_scalar(0.074, 0.114, co.z) * (1.0 - smoothstep_scalar(0.114, 0.148, co.z))) + v_blend * w_hips_te,
-            "chest": (1.0 - v_blend) * max(w_chest_le, root_body * smoothstep_scalar(0.114, 0.148, co.z)),
-            f"wing_upper_{side}": (1.0 - v_blend) * w_up_le * (1.0 - root_body * 0.5),
-            f"wing_forearm_{side}": (1.0 - v_blend) * w_fo_le + v_blend * w_fo_te,
+            f"thigh_{side}": (1.0 - v_blend) * (root_body * (1.0 - smoothstep_scalar(0.074, 0.114, mid_z))) + v_blend * w_thigh_te,
+            "hips": (1.0 - v_blend) * (root_body * smoothstep_scalar(0.074, 0.114, mid_z) * (1.0 - smoothstep_scalar(0.114, 0.148, mid_z))) + v_blend * w_hips_te,
+            "chest": (1.0 - v_blend) * max(w_chest_le, root_body * smoothstep_scalar(0.114, 0.148, mid_z)),
+            f"wing_upper_{side}": (1.0 - v_blend) * w_up_le * (1.0 - root_body * 0.5) + v_blend * w_up_te,
+            f"wing_forearm_{side}": (1.0 - v_blend) * w_fo_le,
             f"wing_hand_{side}": (1.0 - v_blend) * w_ha_le + v_blend * w_ha_te,
             f"wing_tip_{side}": (1.0 - v_blend) * w_ti_le + v_blend * w_ti_te,
         }
-        # Keep top 4 influences cleanly before normalization
         top4 = sorted(((k, val) for k, val in wdict.items() if val > 1e-4), key=lambda kv: kv[1], reverse=True)[:4]
         total = sum(val for _, val in top4)
         if total <= 0:
@@ -2155,30 +2120,9 @@ def skin_wing_membranes(mem_obj):
                 groups[bname] = mem_obj.vertex_groups.get(bname) or mem_obj.vertex_groups.new(name=bname)
             groups[bname].add([idx], val / total, "REPLACE")
 
-    finalize_weights(mem_obj, smooth_factor=0.38, smooth_repeat=2)
-
-
-def _eval_folded_trailing_curve(u: float, side_sign: float, p_ti: Vector) -> Vector:
-    """
-    Anatomical perched folded trailing-edge curve in posed world space (hand_perch f1).
-    Runs strictly POSTERIOR (+Y >= +0.022) to the humerus, elbow, forearm & 3-fingered hand,
-    sweeping cleanly from the thigh up behind the rising 4th wing finger to the wingtip!
-    """
-    pts = [
-        (0.00, Vector((side_sign * 0.026, 0.022, 0.104))),
-        (0.14, Vector((side_sign * 0.032, 0.028, 0.068))),
-        (0.36, Vector((side_sign * 0.056, 0.036, 0.056))),
-        (0.56, Vector((side_sign * 0.074, 0.034, 0.078))),
-        (0.78, Vector((side_sign * 0.088, 0.048, 0.138))),
-        (1.00, p_ti.copy()),
-    ]
-    for i in range(len(pts) - 1):
-        u0, p0 = pts[i]
-        u1, p1 = pts[i + 1]
-        if u <= u1 or i == len(pts) - 2:
-            t = max(0.0, min(1.0, (u - u0) / max(1e-6, u1 - u0)))
-            return p0.lerp(p1, t)
-    return pts[-1][1]
+    # Enforce <=4 normalized influences without vertex_group_smooth (analytical smoothstep weights are
+    # already C1-continuous and avoid jagged 5th-bone truncation!)
+    finalize_weights(mem_obj, smooth_factor=0.0, smooth_repeat=0)
 
 
 def add_ptero_shape_keys(ptero_mesh, arm_obj):
@@ -2256,75 +2200,42 @@ def add_ptero_shape_keys(ptero_mesh, arm_obj):
             m *= 1.0 / w_sum
         return m
 
-    # Sample exact posed leading-edge polyline (from v <= 0.04 main-patagium verts) per side!
-    lead_samples = {1.0: [], -1.0: []}
+    # Gentle non-inverting PSD refinement directly on single-sheet main-patagium vertices:
+    # Keeps the exact same surface orientation as pure LBS so spreading/folding wings NEVER flips normals
+    # or flickers, while tucking the wrist pocket cleanly aft (+Y) behind the forearm & lifting low sag!
     for idx, (u, v) in mem_vert_uv.items():
         co = ptero_mesh.data.vertices[idx].co
-        # Skip anterior propatagium (sits strictly in front of wing spar centerline)
         if co.y < eval_spar_center_y(abs(co.x)):
             continue
-        if v <= 0.045:
-            s = 1.0 if co.x >= 0 else -1.0
-            m_skin = eval_lbs_matrix(ptero_mesh.data.vertices[idx])
-            lead_samples[s].append((u, m_skin @ co))
-    for s in (1.0, -1.0):
-        lead_samples[s].sort(key=lambda item: item[0])
+        s = 1.0 if co.x >= 0 else -1.0
+        blend_env = smoothstep_scalar(0.02, 0.15, v) * smoothstep_scalar(0.08, 0.22, u) * (1.0 - smoothstep_scalar(0.84, 0.98, u))
+        if blend_env <= 1e-4:
+            continue
+        m_skin = eval_lbs_matrix(ptero_mesh.data.vertices[idx])
+        if abs(m_skin.determinant()) <= 0.05:
+            continue
 
-    def lookup_posed_lead(u_q: float, s: float) -> Vector:
-        arr = lead_samples[s]
-        if not arr:
-            return eval_leading_edge(u_q, s)
-        # Interpolate nearest u bracket
-        for i in range(len(arr) - 1):
-            u0, p0 = arr[i]
-            u1, p1 = arr[i + 1]
-            if u_q <= u1 or i == len(arr) - 2:
-                du = max(1e-6, u1 - u0)
-                t = max(0.0, min(1.0, (u_q - u0) / du))
-                return p0.lerp(p1, t)
-        return arr[-1][1]
-
-    p_ti_by_side = {
-        1.0: arm_obj.pose.bones["wing_tip_L"].tail.copy(),
-        -1.0: arm_obj.pose.bones["wing_tip_R"].tail.copy(),
-    }
+        p_lbs = m_skin @ co
+        push = Vector((0.0, 0.0, 0.0))
+        wrist_env = math.exp(-(((u - 0.54) / 0.17) ** 2))
+        trail_tuck = smoothstep_scalar(0.62, 1.0, v) * wrist_env
+        pleat = math.sin(u * math.pi * 6.0) * 0.0010 * math.sin(v * math.pi)
+        push.x += s * (pleat - 0.016 * trail_tuck) * blend_env
+        push.y += (0.028 * wrist_env * (1.0 - 0.40 * smoothstep_scalar(0.72, 1.0, v)) + 0.010 * math.sin(v * math.pi)) * blend_env
+        if p_lbs.z < 0.064:
+            push.z += (0.064 - p_lbs.z) * 0.72 * blend_env
+        push.z += 0.012 * trail_tuck * blend_env
+        p_goal = p_lbs + push
+        delta = (m_skin.inverted() @ p_goal) - co
+        max_delta = 0.050
+        if delta.length > max_delta:
+            delta = delta.normalized() * max_delta
+        sk_drape.data[idx].co = co + delta
 
     for idx, v_obj in enumerate(ptero_mesh.data.vertices):
         co = v_obj.co
         ax = abs(co.x)
         s = 1.0 if co.x >= 0 else -1.0
-
-        # 1. wing_fold_drape: exact inverse-skinned PSD shaping the folded main patagium cleanly behind the arm!
-        if idx in mem_vert_uv and co.y >= eval_spar_center_y(ax):
-            u, v = mem_vert_uv[idx]
-            blend_env = smoothstep_scalar(0.018, 0.14, v) * smoothstep_scalar(0.05, 0.14, u) * (1.0 - smoothstep_scalar(0.93, 0.995, u))
-            if blend_env > 1e-4:
-                m_skin = eval_lbs_matrix(v_obj)
-                if abs(m_skin.determinant()) > 0.015:
-                    p_lbs = m_skin @ co
-                    p_lead = lookup_posed_lead(u, s)
-                    p_trail = _eval_folded_trailing_curve(u, s, p_ti_by_side[s])
-                    # Preserve tiny top/bottom membrane sheet separation so double-sided faces never z-fight!
-                    rest_mid_z = (
-                        eval_leading_edge(u, s).lerp(eval_trailing_edge(u, s), v).z
-                        + math.sin(v * math.pi) * 0.0075 * (1.0 - 0.50 * u)
-                    )
-                    sheet_sign = 1.0 if co.z >= rest_mid_z else -1.0
-                    pleat = math.sin(u * math.pi * 6.0) * 0.0012 * math.sin(v * math.pi)
-                    # Extra gentle aft clearance right behind wrist fold (u ~ 0.44..0.60) so deep torso pitch (sleep_loop) stays 100% clear!
-                    wrist_aft = math.exp(-(((u - 0.52) / 0.08) ** 2)) * 0.0065 * smoothstep_scalar(0.018, 0.16, v)
-                    p_target = p_lead.lerp(p_trail, v)
-                    # Gentle outward bow + delicate pterosaur fold pleats + 0.45mm top/bottom sheet offset
-                    p_target.x += s * (0.0030 * math.sin(v * math.pi) + pleat + 0.00045 * sheet_sign)
-                    p_target.y += 0.0055 * math.sin(v * math.pi) + wrist_aft + 0.00025 * sheet_sign
-                    p_goal = p_lbs.lerp(p_target, blend_env)
-                    p_rest_goal = m_skin.inverted() @ p_goal
-                    delta = p_rest_goal - co
-                    # Generous safety clamp avoids artificial fold-tab clipping while guarding against singular matrices
-                    max_delta = 0.16
-                    if delta.length > max_delta:
-                        delta = delta.normalized() * max_delta
-                    sk_drape.data[idx].co = co + delta
 
         # 2. blink_crescent: soft upward lift on lower malar cheek rim under eyes (body skin only!)
         if idx in body_verts:
@@ -2683,8 +2594,14 @@ def main():
         ("fly_glide", 1),
         ("trick_rawr", 17),
         ("trick_highfive", 10),
+        ("hatch_pop", 1),
+        ("wave_hello", 7),
         ("wave_hello", 13),
+        ("wave_hello", 19),
+        ("sneeze_puff", 20),
         ("shy_peek", 15),
+        ("land", 20),
+        ("jump_down", 16),
     ]:
         _activate_preview_clip(cname, fr)
         deps = bpy.context.evaluated_depsgraph_get()

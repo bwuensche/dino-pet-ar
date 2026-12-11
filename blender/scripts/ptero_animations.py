@@ -309,6 +309,41 @@ def _key_pose_bones(arm_obj, frame: int, pose_dict: dict):
             pb.keyframe_insert(data_path="location", frame=frame)
 
 
+def _smoothstep(e0: float, e1: float, x: float) -> float:
+    if e1 == e0:
+        return 0.0
+    t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _sample_wing_fold_drape(arm_obj, frame_end: int) -> list[tuple[int, float]]:
+    """
+    Samples the exact evaluated `wing_hand_L/R` local fold rotation angle across frames 1..frame_end
+    of the currently active armature action, returning a frame-accurate `wing_fold_drape` curve
+    (`0.0` when wings are open/spreading <= 68 deg, smoothly rising to `1.0` at folded >= 110 deg).
+    Matches `DinoActor.ts`'s live `wingHandL/R` angle mapping 1:1 so baked glTF & Three.js stay locked!
+    """
+    prev_mutes = [t.mute for t in arm_obj.animation_data.nla_tracks]
+    for t in arm_obj.animation_data.nla_tracks:
+        t.mute = True
+
+    samples = []
+    pb_ha_l = arm_obj.pose.bones["wing_hand_L"]
+    pb_ha_r = arm_obj.pose.bones["wing_hand_R"]
+
+    for fr in range(1, frame_end + 1):
+        bpy.context.scene.frame_set(fr)
+        bpy.context.view_layer.update()
+        ang_l = math.degrees(pb_ha_l.rotation_euler.to_quaternion().angle)
+        ang_r = math.degrees(pb_ha_r.rotation_euler.to_quaternion().angle)
+        fold_deg = min(ang_l, ang_r)
+        samples.append((fr, _smoothstep(68.0, 110.0, fold_deg)))
+
+    for t, m in zip(arm_obj.animation_data.nla_tracks, prev_mutes, strict=True):
+        t.mute = m
+    return samples
+
+
 def _build_clip(
     arm_obj,
     clip_name: str,
@@ -336,6 +371,14 @@ def _build_clip(
 
     _polish_action_fcurves(action, slot, is_loop=is_loop)
 
+    # Sample exact frame-by-frame wing_fold_drape directly from the evaluated wing bones
+    # BEFORE clearing the active action so morph and skeleton stay 100% locked together!
+    drape_samples = (
+        _sample_wing_fold_drape(arm_obj, frame_end)
+        if (mesh_obj is not None and mesh_obj.data.shape_keys is not None)
+        else []
+    )
+
     track = arm_obj.animation_data.nla_tracks.new()
     track.name = clip_name
     strip = track.strips.new(name=clip_name, start=1, action=action)
@@ -346,7 +389,7 @@ def _build_clip(
     _reset_pose(arm_obj)
 
     # Synchronized Shape-Key morph animation pushed onto a matching NLA track name
-    if mesh_obj is not None and mesh_obj.data.shape_keys is not None and morph_keys:
+    if mesh_obj is not None and mesh_obj.data.shape_keys is not None and (morph_keys or drape_samples):
         sk_data = mesh_obj.data.shape_keys
         if sk_data.animation_data is None:
             sk_data.animation_data_create()
@@ -361,10 +404,22 @@ def _build_clip(
         # Reset all shape keys before keying
         for kb in sk_data.key_blocks[1:]:
             kb.value = 0.0
-        for frame, mdict in morph_keys:
-            for kb in sk_data.key_blocks[1:]:
-                kb.value = float(mdict.get(kb.name, 0.0))
-                kb.keyframe_insert(data_path="value", frame=frame)
+
+        # 1. Key frame-exact wing_fold_drape derived directly from evaluated wing bones
+        kb_drape = sk_data.key_blocks.get("wing_fold_drape")
+        if kb_drape is not None and drape_samples:
+            for fr, dv in drape_samples:
+                kb_drape.value = dv
+                kb_drape.keyframe_insert(data_path="value", frame=fr)
+
+        # 2. Key all facial expression morphs from morph_keys
+        if morph_keys:
+            for frame, mdict in morph_keys:
+                for kb in sk_data.key_blocks[1:]:
+                    if kb.name == "wing_fold_drape":
+                        continue
+                    kb.value = float(mdict.get(kb.name, 0.0))
+                    kb.keyframe_insert(data_path="value", frame=frame)
 
         _polish_action_fcurves(sk_action, sk_slot, is_loop=is_loop)
         sk_track = sk_data.animation_data.nla_tracks.new()
@@ -557,21 +612,22 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, fold_m(0.0)), (44, fold_m(0.0))],
     )
 
-    # 6. takeoff (20f / 0.83s) — Crouch anticipation -> explosive vault spread -> power downstroke into flight!
+    # 6. takeoff (20f / 0.83s) — Crouch anticipation -> smooth unfurl breakdown -> vault spread -> power downstroke!
     _build_clip(
         arm_obj,
         "takeoff",
         20,
         [
             (1, _merge(_folded_wings(0.95), {"hips": {"loc": (0, 0, 0.0), "rot": (4, 0, 0)}, "neck": {"rot": (-6, 0, 0)}})),
-            (5, _merge(_folded_wings(0.82, droop=10), {"hips": {"loc": (0, 0, -0.024), "rot": (22, 0, 0)}, "spine": {"rot": (12, 0, 0)}, "thigh_L": {"rot": (-30, 0, 0)}, "thigh_R": {"rot": (-30, 0, 0)}, "shin_L": {"rot": (34, 0, 0)}, "shin_R": {"rot": (34, 0, 0)}, "neck": {"rot": (-22, 0, 0)}, "head": {"rot": (-8, 0, 0)}})),
-            (10, _merge(_wings_sym(upper_flap=44, upper_sweep=6, upper_twist=18, fore_flap=20, fore_sweep=4, hand_flap=-8, hand_sweep=10, tip_flap=-12), {"hips": {"loc": (0, 0, 0.018), "rot": (30, 0, 0)}, "spine": {"rot": (14, 0, 0)}, "thigh_L": {"rot": (26, 0, 0)}, "thigh_R": {"rot": (26, 0, 0)}, "neck": {"rot": (-28, 0, 0)}, "head": {"rot": (-10, 0, 0)}})),
-            (15, _merge(_wings_sym(upper_flap=-36, upper_sweep=-12, upper_twist=-16, fore_flap=-18, hand_flap=-6, tip_flap=12), {"hips": {"loc": (0, 0, 0.040), "rot": (46, 0, 0)}, "spine": {"rot": (12, 0, 0)}, "thigh_L": {"rot": (50, 0, 0)}, "thigh_R": {"rot": (50, 0, 0)}, "shin_L": {"rot": (-18, 0, 0)}, "shin_R": {"rot": (-18, 0, 0)}, "neck": {"rot": (-40, 0, 0)}, "head": {"rot": (-14, 0, 0)}})),
+            (5, _merge(_folded_wings(0.78, droop=10), {"hips": {"loc": (0, 0, -0.024), "rot": (22, 0, 0)}, "spine": {"rot": (12, 0, 0)}, "thigh_L": {"rot": (-30, 0, 0)}, "thigh_R": {"rot": (-30, 0, 0)}, "shin_L": {"rot": (34, 0, 0)}, "shin_R": {"rot": (34, 0, 0)}, "neck": {"rot": (-22, 0, 0)}, "head": {"rot": (-8, 0, 0)}})),
+            (8, _merge(_wings_sym(upper_flap=-4, upper_sweep=14, upper_twist=10, fore_flap=4, fore_sweep=-12, hand_flap=10, hand_sweep=56), {"hips": {"loc": (0, 0, 0.002), "rot": (26, 0, 0)}, "spine": {"rot": (13, 0, 0)}, "thigh_L": {"rot": (4, 0, 0)}, "thigh_R": {"rot": (4, 0, 0)}, "neck": {"rot": (-26, 0, 0)}, "head": {"rot": (-9, 0, 0)}})),
+            (11, _merge(_wings_sym(upper_flap=42, upper_sweep=6, upper_twist=18, fore_flap=18, fore_sweep=4, hand_flap=-6, hand_sweep=10, tip_flap=-10), {"hips": {"loc": (0, 0, 0.022), "rot": (32, 0, 0)}, "spine": {"rot": (14, 0, 0)}, "thigh_L": {"rot": (28, 0, 0)}, "thigh_R": {"rot": (28, 0, 0)}, "neck": {"rot": (-30, 0, 0)}, "head": {"rot": (-10, 0, 0)}})),
+            (16, _merge(_wings_sym(upper_flap=-34, upper_sweep=-10, upper_twist=-14, fore_flap=-16, hand_flap=-6, tip_flap=12), {"hips": {"loc": (0, 0, 0.038), "rot": (46, 0, 0)}, "spine": {"rot": (12, 0, 0)}, "thigh_L": {"rot": (50, 0, 0)}, "thigh_R": {"rot": (50, 0, 0)}, "shin_L": {"rot": (-18, 0, 0)}, "shin_R": {"rot": (-18, 0, 0)}, "neck": {"rot": (-40, 0, 0)}, "head": {"rot": (-14, 0, 0)}})),
             (20, _merge(_wings_sym(upper_flap=26, upper_sweep=8, upper_twist=12, fore_flap=14, hand_flap=-12, hand_sweep=12, tip_flap=-16), {"hips": {"loc": (0, 0, 0.010), "rot": (50, 0, 0)}, "spine": {"rot": (14, 0, 0)}, "thigh_L": {"rot": (54, 0, 0)}, "thigh_R": {"rot": (54, 0, 0)}, "neck": {"rot": (-46, 0, 0)}, "head": {"rot": (-15, 0, 0)}})),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, fold_m(1.0)), (6, fold_m(0.4)), (10, fold_m(0.0)), (20, fold_m(0.0))],
+        morph_keys=[(1, fold_m(1.0)), (11, fold_m(0.0)), (20, fold_m(0.0))],
     )
 
     # 7. land (20f / 0.83s) — Falcon air-brake wing flare, reaching talons, cushioned touch & damped tuck!
@@ -610,7 +666,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, fold_m(1.0)), (32, fold_m(1.0)), (64, fold_m(1.0))],
     )
 
-    # 9. happy_hop (22f / 0.92s) — Anticipation dip -> joyous flutter-hop -> soft landing rebound!
+    # 9. happy_hop (22f / 0.92s) — Anticipation dip -> smooth unfurl -> joyous flutter-hop -> damped fold!
     _build_clip(
         arm_obj,
         "happy_hop",
@@ -618,8 +674,10 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         [
             (1, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0)}})),
             (4, _merge(_folded_wings(0.88, droop=8), {"hips": {"loc": (0, 0, -0.022), "rot": (14, 0, 0)}, "thigh_L": {"rot": (-24, 0, 0)}, "thigh_R": {"rot": (-24, 0, 0)}, "shin_L": {"rot": (28, 0, 0)}, "shin_R": {"rot": (28, 0, 0)}})),
+            (6, _merge(_wings_sym(upper_flap=-8, upper_sweep=18, upper_twist=5, fore_flap=-2, fore_sweep=-18, hand_flap=10, hand_sweep=64), {"hips": {"loc": (0, 0, 0.018), "rot": (2, 0, 0)}, "neck": {"rot": (-8, 0, 0)}, "head": {"rot": (-4, 0, 0)}, "jaw": {"rot": (12, 0, 0)}})),
             (8, _merge(_wings_sym(upper_flap=36, upper_sweep=10, fore_flap=12, hand_sweep=18), {"hips": {"loc": (0, 0, 0.056), "rot": (-10, 0, 0)}, "neck": {"rot": (-14, 0, 0)}, "head": {"rot": (-8, 0, 0)}, "jaw": {"rot": (26, 0, 0)}})),
             (13, _merge(_wings_sym(upper_flap=-18, upper_sweep=16, fore_flap=-8, hand_sweep=30), {"hips": {"loc": (0, 0, 0.026), "rot": (4, 0, 0)}, "jaw": {"rot": (10, 0, 0)}})),
+            (15, _merge(_wings_sym(upper_flap=-34, upper_sweep=22, upper_twist=4, fore_flap=-14, fore_sweep=-24, hand_flap=14, hand_sweep=76), {"hips": {"loc": (0, 0, 0.004), "rot": (6, 0, 0)}, "jaw": {"rot": (4, 0, 0)}})),
             (17, _merge(_folded_wings(0.86, droop=10), {"hips": {"loc": (0, 0, -0.010), "rot": (8, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
             (22, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (2, 0, 0)}})),
         ],
@@ -718,15 +776,17 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         ],
     )
 
-    # 14. sneeze_puff (36f / 1.50s) — Freeze -> inhale wing-flare -> snappy ACHOO recoil -> head shake!
+    # 14. sneeze_puff (36f / 1.50s) — Freeze -> inhale wing-flare -> snappy ACHOO recoil -> smooth fold & head shake!
     _build_clip(
         arm_obj,
         "sneeze_puff",
         36,
         [
             (1, _merge(_folded_wings(0.96), {"head": {"rot": (3, 0, 0)}})),
+            (7, _merge(_wings_sym(upper_flap=-14, upper_sweep=22, upper_twist=5, fore_flap=-6, fore_sweep=-22, hand_flap=12, hand_sweep=72), {"hips": {"loc": (0, 0, 0.004), "rot": (-4, 0, 0)}, "neck": {"rot": (-10, 0, 0)}, "head": {"rot": (-10, 0, 0)}, "jaw": {"rot": (8, 0, 0)}})),
             (13, _merge(_wings_sym(upper_flap=26, upper_sweep=16, fore_flap=10, hand_sweep=38), {"hips": {"loc": (0, 0, 0.010), "rot": (-10, 0, 0)}, "neck": {"rot": (-22, 0, 0)}, "head": {"rot": (-24, 0, 0)}, "jaw": {"rot": (22, 0, 0)}})),
-            (18, _merge(_wings_sym(upper_flap=-20, upper_sweep=26, fore_flap=-12, hand_sweep=52), {"hips": {"loc": (0, 0.026, 0.022), "rot": (24, 0, 0)}, "neck": {"rot": (32, 0, 0)}, "head": {"rot": (26, 0, 0)}, "jaw": {"rot": (38, 0, 0)}, "eyelid_L": {"rot": (68, 0, 0)}, "eyelid_R": {"rot": (68, 0, 0)}})),
+            (18, _merge(_wings_sym(upper_flap=-10, upper_sweep=20, fore_flap=-4, hand_sweep=42), {"hips": {"loc": (0, 0.026, 0.022), "rot": (24, 0, 0)}, "neck": {"rot": (32, 0, 0)}, "head": {"rot": (26, 0, 0)}, "jaw": {"rot": (38, 0, 0)}, "eyelid_L": {"rot": (68, 0, 0)}, "eyelid_R": {"rot": (68, 0, 0)}})),
+            (22, _merge(_wings_sym(upper_flap=-34, upper_sweep=24, upper_twist=5, fore_flap=-12, fore_sweep=-26, hand_flap=14, hand_sweep=84), {"hips": {"loc": (0, 0.015, 0.008), "rot": (10, 0, 0)}, "neck": {"rot": (12, 8, 0)}, "head": {"rot": (10, -8, 5)}, "jaw": {"rot": (12, 0, 0)}, "eyelid_L": {"rot": (28, 0, 0)}, "eyelid_R": {"rot": (28, 0, 0)}})),
             (25, _merge(_folded_wings(0.90), {"hips": {"loc": (0, 0.008, 0.0)}, "neck": {"rot": (0, 14, 0)}, "head": {"rot": (2, -16, 10)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
             (30, _merge(_folded_wings(0.94), {"hips": {"loc": (0, 0.002, 0.0)}, "neck": {"rot": (-2, -10, 0)}, "head": {"rot": (3, 12, -8)}})),
             (36, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}})),
@@ -801,8 +861,10 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         18,
         [
             (1, _merge(_folded_wings(0.92), {"hips": {"loc": (0, 0, -0.022)}})),
+            (4, _merge(_wings_sym(upper_flap=-10, upper_sweep=18, upper_twist=5, fore_flap=-2, fore_sweep=-18, hand_flap=10, hand_sweep=64), {"hips": {"loc": (0, 0, 0.004), "rot": (-4, 0, 0)}, "thigh_L": {"rot": (10, 0, 0)}, "thigh_R": {"rot": (10, 0, 0)}})),
             (7, _merge(_wings_sym(upper_flap=36, upper_sweep=8, fore_flap=14, hand_sweep=14), {"hips": {"loc": (0, 0, 0.026), "rot": (-10, 0, 0)}, "thigh_L": {"rot": (34, 0, 0)}, "thigh_R": {"rot": (34, 0, 0)}})),
             (13, _merge(_wings_sym(upper_flap=-28, upper_sweep=-4, fore_flap=-12, hand_sweep=12), {"hips": {"loc": (0, 0, 0.018), "rot": (8, 0, 0)}, "thigh_L": {"rot": (-18, 0, 0)}, "thigh_R": {"rot": (-18, 0, 0)}})),
+            (16, _merge(_wings_sym(upper_flap=-40, upper_sweep=22, upper_twist=5, fore_flap=-16, fore_sweep=-28, hand_flap=16, hand_sweep=84), {"hips": {"loc": (0, 0, 0.005), "rot": (3, 0, 0)}})),
             (18, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0)}})),
         ],
         is_loop=False,
@@ -818,6 +880,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         [
             (1, _merge(_wings_sym(upper_flap=30, upper_sweep=-6, upper_twist=18, fore_flap=10, hand_sweep=8), {"hips": {"loc": (0, 0, 0.016), "rot": (12, 0, 0)}, "thigh_L": {"rot": (-24, 0, 0)}, "thigh_R": {"rot": (-24, 0, 0)}})),
             (10, _merge(_wings_sym(upper_flap=38, upper_sweep=10, fore_flap=8, hand_sweep=26), {"hips": {"loc": (0, 0, -0.012), "rot": (6, 0, 0)}})),
+            (13, _merge(_wings_sym(upper_flap=-16, upper_sweep=20, upper_twist=5, fore_flap=-8, fore_sweep=-22, hand_flap=12, hand_sweep=76), {"hips": {"loc": (0, 0, -0.005), "rot": (3, 0, 0)}})),
             (16, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0)}})),
         ],
         is_loop=False,
@@ -825,7 +888,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, fold_m(0.0)), (16, fold_m(1.0))],
     )
 
-    # 20. trick_rawr (32f / 1.33s) — Crouch anticipation -> dramatic full wingspan flare & proud shriek -> settle!
+    # 20. trick_rawr (32f / 1.33s) — Crouch anticipation -> smooth unfurl -> dramatic full wingspan flare & proud shriek -> settle!
     _build_clip(
         arm_obj,
         "trick_rawr",
@@ -833,9 +896,11 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         [
             (1, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0)}, "jaw": {"rot": (0, 0, 0)}})),
             (5, _merge(_folded_wings(0.86, droop=8), {"hips": {"loc": (0, 0, -0.014), "rot": (10, 0, 0)}, "neck": {"rot": (8, 0, 0)}, "head": {"rot": (6, 0, 0)}, "jaw": {"rot": (4, 0, 0)}})),
+            (8, _merge(_wings_sym(upper_flap=-10, upper_sweep=14, upper_twist=10, fore_flap=2, fore_sweep=-16, hand_flap=10, hand_sweep=58), {"hips": {"loc": (0, 0, 0.002), "rot": (-2, 0, 0)}, "spine": {"rot": (-4, 0, 0)}, "neck": {"rot": (-6, 0, 0)}, "head": {"rot": (-4, 0, 0)}, "jaw": {"rot": (22, 0, 0)}})),
             (11, _merge(_wings_sym(upper_flap=26, upper_sweep=-10, upper_twist=18, fore_flap=14, hand_flap=6, hand_sweep=6), {"hips": {"loc": (0, 0, 0.016), "rot": (-14, 0, 0)}, "spine": {"rot": (-10, 0, 0)}, "neck": {"rot": (-16, 0, 0)}, "head": {"rot": (-14, 0, 0)}, "jaw": {"rot": (40, 0, 0)}})),
             (17, _merge(_wings_sym(upper_flap=34, upper_sweep=-14, upper_twist=22, fore_flap=16, hand_flap=10, hand_sweep=2), {"hips": {"loc": (0, 0, 0.020), "rot": (-18, 0, 0)}, "spine": {"rot": (-12, 0, 0)}, "neck": {"rot": (-20, 0, 0)}, "head": {"rot": (-18, 0, 0)}, "jaw": {"rot": (44, 0, 0)}})),
             (24, _merge(_wings_sym(upper_flap=12, upper_sweep=8, fore_flap=4, hand_sweep=28), {"hips": {"loc": (0, 0, 0.005), "rot": (-4, 0, 0)}, "jaw": {"rot": (10, 0, 0)}})),
+            (28, _merge(_wings_sym(upper_flap=-26, upper_sweep=22, upper_twist=5, fore_flap=-12, fore_sweep=-24, hand_flap=14, hand_sweep=78), {"hips": {"loc": (0, 0, 0.002), "rot": (-1, 0, 0)}, "neck": {"rot": (-4, 0, 0)}, "head": {"rot": (2, 0, 0)}, "jaw": {"rot": (3, 0, 0)}})),
             (32, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}})),
         ],
         is_loop=False,
@@ -856,14 +921,16 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         27,
         [
             (1, _merge(_folded_wings(0.96), {"root": {"rot": (0, 0, 0)}})),
-            (7, _merge(_wings_sym(upper_flap=22, upper_sweep=10, fore_flap=8, hand_sweep=16), {"root": {"rot": (0, 90, 0)}, "hips": {"loc": (0, 0, 0.032)}})),
-            (14, _merge(_wings_sym(upper_flap=28, upper_sweep=6, fore_flap=10, hand_sweep=12), {"root": {"rot": (0, 180, 0)}, "hips": {"loc": (0, 0, 0.044)}})),
-            (21, _merge(_wings_sym(upper_flap=16, upper_sweep=14, fore_flap=4, hand_sweep=24), {"root": {"rot": (0, 270, 0)}, "hips": {"loc": (0, 0, 0.020)}})),
+            (4, _merge(_wings_sym(upper_flap=-16, upper_sweep=18, upper_twist=4, fore_flap=-4, fore_sweep=-16, hand_flap=10, hand_sweep=64), {"root": {"rot": (0, 32, 0)}, "hips": {"loc": (0, 0, 0.012)}})),
+            (8, _merge(_wings_sym(upper_flap=22, upper_sweep=10, fore_flap=8, hand_sweep=16), {"root": {"rot": (0, 102, 0)}, "hips": {"loc": (0, 0, 0.034)}})),
+            (14, _merge(_wings_sym(upper_flap=28, upper_sweep=6, fore_flap=10, hand_sweep=12), {"root": {"rot": (0, 185, 0)}, "hips": {"loc": (0, 0, 0.044)}})),
+            (20, _merge(_wings_sym(upper_flap=16, upper_sweep=14, fore_flap=4, hand_sweep=24), {"root": {"rot": (0, 275, 0)}, "hips": {"loc": (0, 0, 0.022)}})),
+            (24, _merge(_wings_sym(upper_flap=-24, upper_sweep=22, upper_twist=4, fore_flap=-10, fore_sweep=-22, hand_flap=14, hand_sweep=76), {"root": {"rot": (0, 336, 0)}, "hips": {"loc": (0, 0, 0.006)}})),
             (27, _merge(_folded_wings(0.96), {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0.0)}})),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, {"wing_fold_drape": 1.0, "happy_smile": 0.3}), (7, {"wing_fold_drape": 0.0, "happy_smile": 0.9}), (21, {"wing_fold_drape": 0.2, "happy_smile": 0.8}), (27, {"wing_fold_drape": 1.0, "happy_smile": 0.3})],
+        morph_keys=[(1, {"happy_smile": 0.3}), (8, {"happy_smile": 0.9}), (20, {"happy_smile": 0.8}), (27, {"happy_smile": 0.3})],
     )
 
     # 22. trick_highfive (29f / 1.21s) — Proudly lifts right wing-wrist for a high-five!
@@ -877,7 +944,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
                 "hips": {"rot": (-8, 0, -6)},
                 "wing_upper_R": {"rot": (38, 12, 14)},
                 "wing_forearm_R": {"rot": (16, -8, -10)},
-                "wing_hand_R": {"rot": (10, 0, -94)},
+                "wing_hand_R": {"rot": (10, 0, -104)},
                 "head": {"rot": (-6, -8, -6)},
                 "jaw": {"rot": (14, 0, 0)},
             })),
@@ -885,7 +952,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
                 "hips": {"rot": (-8, 0, -6)},
                 "wing_upper_R": {"rot": (44, 14, 10)},
                 "wing_forearm_R": {"rot": (18, -8, -14)},
-                "wing_hand_R": {"rot": (12, 0, -96)},
+                "wing_hand_R": {"rot": (12, 0, -106)},
                 "head": {"rot": (-6, -8, -6)},
                 "jaw": {"rot": (18, 0, 0)},
             })),
@@ -975,7 +1042,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
     # RARE SPONTANEOUS SURPRISE EMOTES (+4 -> 30 Clips Total!)
     # ==========================================================================
 
-    # 27. wave_hello (40f / 1.67s) — Lifts right wing high and gives 3 cheerful avian wing-waves!
+    # 27. wave_hello (40f / 1.67s) — Lifts right folded wing-wrist high and gives 3 cheerful avian wing-waves!
     _build_clip(
         arm_obj,
         "wave_hello",
@@ -986,7 +1053,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
                 "hips": {"loc": (0, 0, 0.010), "rot": (-6, 0, -6)},
                 "wing_upper_R": {"rot": (34, 10, 22)},
                 "wing_forearm_R": {"rot": (10, -10, 2)},
-                "wing_hand_R": {"rot": (20, 0, -86)},
+                "wing_hand_R": {"rot": (14, 0, -104)},
                 "neck": {"rot": (-8, -6, -8)},
                 "head": {"rot": (-4, -10, -10)},
                 "jaw": {"rot": (16, 0, 0)},
@@ -995,7 +1062,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
                 "hips": {"loc": (0, 0, 0.014), "rot": (-8, 0, -8)},
                 "wing_upper_R": {"rot": (54, 20, -4)},
                 "wing_forearm_R": {"rot": (26, -4, -22)},
-                "wing_hand_R": {"rot": (6, 0, -102)},
+                "wing_hand_R": {"rot": (6, 0, -106)},
                 "neck": {"rot": (-10, -8, -12)},
                 "head": {"rot": (-6, -12, -14)},
                 "jaw": {"rot": (22, 0, 0)},
@@ -1004,7 +1071,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
                 "hips": {"loc": (0, 0, 0.008), "rot": (-6, 0, -4)},
                 "wing_upper_R": {"rot": (30, 8, 26)},
                 "wing_forearm_R": {"rot": (6, -12, 6)},
-                "wing_hand_R": {"rot": (22, 0, -82)},
+                "wing_hand_R": {"rot": (14, 0, -102)},
                 "neck": {"rot": (-6, -4, 4)},
                 "head": {"rot": (-2, -6, 6)},
                 "jaw": {"rot": (12, 0, 0)},
@@ -1013,7 +1080,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
                 "hips": {"loc": (0, 0, 0.014), "rot": (-8, 0, -8)},
                 "wing_upper_R": {"rot": (56, 20, -6)},
                 "wing_forearm_R": {"rot": (28, -4, -24)},
-                "wing_hand_R": {"rot": (4, 0, -104)},
+                "wing_hand_R": {"rot": (4, 0, -108)},
                 "neck": {"rot": (-10, -8, -12)},
                 "head": {"rot": (-6, -12, -14)},
                 "jaw": {"rot": (24, 0, 0)},
@@ -1022,7 +1089,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
                 "hips": {"loc": (0, 0, 0.006), "rot": (-4, 0, -4)},
                 "wing_upper_R": {"rot": (32, 10, 22)},
                 "wing_forearm_R": {"rot": (10, -10, 2)},
-                "wing_hand_R": {"rot": (18, 0, -88)},
+                "wing_hand_R": {"rot": (14, 0, -104)},
                 "neck": {"rot": (-6, -4, -4)},
                 "head": {"rot": (-2, -6, -6)},
                 "jaw": {"rot": (10, 0, 0)},
@@ -1086,18 +1153,20 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, fold_m(1.0)), (13, fold_m(0.55)), (25, fold_m(0.55)), (34, fold_m(0.1)), (44, fold_m(1.0))],
     )
 
-    # 29. playful_bow (42f / 1.75s) — Royal cape-like wide wingspan flourish into a gallant avian bow!
+    # 29. playful_bow (42f / 1.75s) — Smooth unfurl into royal cape-like wide wingspan flourish & gallant avian bow!
     _build_clip(
         arm_obj,
         "playful_bow",
         42,
         [
             (1, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
+            (5, _merge(_wings_sym(upper_flap=-12, upper_sweep=14, upper_twist=10, fore_flap=0, fore_sweep=-16, hand_flap=10, hand_sweep=58), {"hips": {"loc": (0, 0, 0.008), "rot": (-5, 0, 0)}, "neck": {"rot": (-8, 0, 0)}, "head": {"rot": (-3, 0, 0)}, "jaw": {"rot": (8, 0, 0)}})),
             (8, _merge(_wings_sym(upper_flap=22, upper_sweep=-6, upper_twist=16, fore_flap=12, hand_sweep=8), {"hips": {"loc": (0, 0, 0.016), "rot": (-10, 0, 0)}, "neck": {"rot": (-12, 0, 0)}, "head": {"rot": (-8, 0, 0)}, "jaw": {"rot": (16, 0, 0)}})),
             (17, _merge(_wings_sym(upper_flap=16, upper_sweep=24, upper_twist=-8, fore_flap=6, hand_sweep=18), {"hips": {"loc": (0, 0, -0.008), "rot": (28, 0, 0)}, "spine": {"rot": (14, 0, 0)}, "neck": {"rot": (8, 0, 0)}, "head": {"rot": (-22, 10, 10)}, "jaw": {"rot": (12, 0, 0)}})),
             (23, _merge(_wings_sym(upper_flap=18, upper_sweep=26, upper_twist=-8, fore_flap=6, hand_sweep=18), {"hips": {"loc": (0, 0, -0.008), "rot": (30, 0, 0)}, "spine": {"rot": (14, 0, 0)}, "neck": {"rot": (8, 0, 0)}, "head": {"rot": (-22, -10, -10)}, "eyelid_L": {"rot": (66, 0, 0)}, "eyelid_R": {"rot": (66, 0, 0)}})),
             (28, _merge(_wings_sym(upper_flap=16, upper_sweep=22, upper_twist=-6, fore_flap=6, hand_sweep=18), {"hips": {"loc": (0, 0, -0.006), "rot": (24, 0, 0)}, "spine": {"rot": (10, 0, 0)}, "head": {"rot": (-18, 6, 6)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
             (35, _merge(_wings_sym(upper_flap=28, upper_sweep=6, fore_flap=10, hand_sweep=16), {"hips": {"loc": (0, 0, 0.020), "rot": (-10, 0, 0)}, "neck": {"rot": (-12, 0, 0)}, "head": {"rot": (-8, 0, 0)}, "jaw": {"rot": (20, 0, 0)}})),
+            (39, _merge(_wings_sym(upper_flap=-24, upper_sweep=22, upper_twist=5, fore_flap=-10, fore_sweep=-24, hand_flap=14, hand_sweep=78), {"hips": {"loc": (0, 0, 0.006), "rot": (-3, 0, 0)}, "neck": {"rot": (-7, 0, 0)}, "head": {"rot": (-1, 0, 0)}, "jaw": {"rot": (6, 0, 0)}})),
             (42, _merge(_folded_wings(0.96), {"hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "spine": {"rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
         ],
         is_loop=False,
@@ -1113,16 +1182,18 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         [
             (1, _merge(_folded_wings(0.96), {"root": {"rot": (0, 0, 0)}, "hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
             (7, _merge(_folded_wings(0.84), {"root": {"rot": (0, 22, 0)}, "hips": {"loc": (0, 0, 0.008), "rot": (10, 0, 0)}, "neck": {"rot": (4, 18, 22)}, "head": {"rot": (10, 22, 26)}, "jaw": {"rot": (18, 0, 0)}})),
+            (11, _merge(_wings_sym(upper_flap=-12, upper_sweep=18, upper_twist=4, fore_flap=-4, fore_sweep=-16, hand_flap=10, hand_sweep=64), {"root": {"rot": (0, 68, 0)}, "hips": {"loc": (0, 0, 0.022), "rot": (11, 0, 0)}, "neck": {"rot": (4, 19, 22)}, "head": {"rot": (11, 23, 27)}, "jaw": {"rot": (21, 0, 0)}})),
             (15, _merge(_wings_sym(upper_flap=26, upper_sweep=8, fore_flap=10, hand_sweep=14), {"root": {"rot": (0, 120, 0)}, "hips": {"loc": (0, 0, 0.036), "rot": (12, 0, 0)}, "neck": {"rot": (4, 20, 22)}, "head": {"rot": (12, 24, 28)}, "jaw": {"rot": (24, 0, 0)}})),
             (23, _merge(_wings_sym(upper_flap=-16, upper_sweep=12, fore_flap=-8, hand_sweep=22), {"root": {"rot": (0, 225, 0)}, "hips": {"loc": (0, 0, 0.044), "rot": (12, 0, 0)}, "neck": {"rot": (4, 20, 22)}, "head": {"rot": (12, 24, 28)}, "jaw": {"rot": (12, 0, 0)}})),
             (31, _merge(_wings_sym(upper_flap=22, upper_sweep=10, fore_flap=8, hand_sweep=18), {"root": {"rot": (0, 325, 0)}, "hips": {"loc": (0, 0, 0.024), "rot": (8, 0, 0)}, "neck": {"rot": (2, 14, 16)}, "head": {"rot": (8, 18, 20)}, "jaw": {"rot": (20, 0, 0)}})),
+            (34, _merge(_wings_sym(upper_flap=-20, upper_sweep=20, upper_twist=4, fore_flap=-10, fore_sweep=-22, hand_flap=14, hand_sweep=74), {"root": {"rot": (0, 348, 0)}, "hips": {"loc": (0, 0, 0.010), "rot": (4, 0, 0)}, "neck": {"rot": (-1, 2, 3)}, "head": {"rot": (5, 2, 3)}, "jaw": {"rot": (15, 0, 0)}})),
             (37, _merge(_folded_wings(0.94), {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-4, -10, -10)}, "head": {"rot": (2, -14, -14)}, "jaw": {"rot": (10, 0, 0)}, "eyelid_L": {"rot": (66, 0, 0)}, "eyelid_R": {"rot": (66, 0, 0)}})),
             (41, _merge(_folded_wings(0.96), {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0.006), "rot": (0, 0, 0)}, "neck": {"rot": (-4, 10, 10)}, "head": {"rot": (2, 14, 14)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
             (46, _merge(_folded_wings(0.96), {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0.0), "rot": (0, 0, 0)}, "neck": {"rot": (-5, 0, 0)}, "head": {"rot": (3, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}})),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, fold_m(1.0)), (15, fold_m(0.0)), (31, fold_m(0.2)), (37, {"wing_fold_drape": 0.9, "blink_crescent": 0.8}), (46, fold_m(1.0))],
+        morph_keys=[(1, {"blink_crescent": 0.0}), (37, {"blink_crescent": 0.8}), (46, {"blink_crescent": 0.0})],
     )
 
     arm_obj.animation_data.action = None
