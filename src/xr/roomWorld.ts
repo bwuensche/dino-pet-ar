@@ -438,6 +438,31 @@ export class RoomWorld {
     this.configureDesktopPlayArea();
   }
 
+  /**
+   * Hides fallback primitive visuals once the Cycles-baked `living_room.glb` finishes loading,
+   * while keeping desktop hop/roost/wall collider meshes raycastable at zero draw-call cost!
+   */
+  public setMockRoomFallbackVisualsVisible(visible: boolean): void {
+    this.mockRoomGroup.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const isRaycastProxy =
+        this.desktopHopMeshes.includes(obj) ||
+        this.desktopRoostMeshes.includes(obj) ||
+        this.desktopWallMeshes.includes(obj);
+      if (isRaycastProxy) {
+        obj.visible = true;
+        obj.castShadow = visible;
+        obj.receiveShadow = visible;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          m.visible = visible;
+        }
+      } else {
+        obj.visible = visible;
+      }
+    });
+  }
+
   public setShadowCatcherEnabled(enabled: boolean): void {
     this.shadowCatcherGroup.visible = enabled;
   }

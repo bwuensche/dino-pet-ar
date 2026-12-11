@@ -320,6 +320,41 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     }
   });
 
+  it('living_room.glb exports Pixar/Ghibli diorama & all interactive Easter-Egg nodes with KTX2 PBR, TANGENTs and zero transmission', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/living_room.glb'));
+    expect(glb.triangleCount).toBeGreaterThan(0);
+    expect(glb.triangleCount).toBeLessThanOrEqual(25_000);
+    expect(glb.byteLength).toBeLessThanOrEqual(3.5 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    const requiredNodes = [
+      'room_architecture',
+      'room_lamp_shade',
+      'room_curtain_L',
+      'room_curtain_R',
+      'room_plant_foliage',
+      'room_pillow_L',
+      'room_pillow_R',
+      'room_toy_basket',
+      'room_wall_clock',
+      'room_clock_pendulum',
+      'room_frame_L',
+      'room_frame_R',
+      'room_portrait_L',
+      'room_portrait_R',
+      'room_winter_decor',
+    ];
+    for (const reqNode of requiredNodes) {
+      expect(glb.nodeNames.has(reqNode), `living_room.glb missing node "${reqNode}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(prims.length).toBeLessThanOrEqual(20);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'living_room.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(prim.attributes?.TANGENT, 'living_room.glb primitive missing precomputed TANGENT').toBeDefined();
+    }
+  });
+
   it('nest_upgrades.glb contains all 22 sculpted Lv 2-8 Sanctuary props with KTX2 PBR, TANGENTs and zero transmission', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/nest_upgrades.glb'));
     expect(glb.triangleCount).toBeGreaterThan(0);

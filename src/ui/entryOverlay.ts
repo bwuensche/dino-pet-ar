@@ -100,6 +100,7 @@ export interface OverlayCallbacks {
   onBrachioStompDance: () => void;
   onToggleRoomDebug: () => boolean;
   onTogglePhotoBackdrop: () => boolean;
+  onCycleTimeOfDay?: () => void;
   onToggleNap: () => void;
   onSelectTool: (tool: DesktopTool) => void;
   onTriggerTrick: (trickId: TrickId) => void;
@@ -260,6 +261,7 @@ export class EntryOverlay {
   private isSwitchingProfile = false;
   private readonly callbacks: OverlayCallbacks;
   private readonly muteBtn: HTMLButtonElement;
+  private readonly timeOfDayBtn: HTMLButtonElement;
   private readonly debugBtn: HTMLButtonElement;
   private readonly photoBgBtn: HTMLButtonElement;
   private readonly rightPerchBtn: HTMLButtonElement;
@@ -969,6 +971,7 @@ export class EntryOverlay {
         </div>
 
         <div class="desktop-top-right">
+          <button type="button" class="tab-icon-btn" id="hud-time-of-day" title="Room Time of Day (I): Morning Sun" aria-label="Room Time of Day">☀️</button>
           <button type="button" class="tab-icon-btn desktop-photo-btn hidden" id="hud-snap-photo" title="Save Group Photo">📷</button>
           <button type="button" class="tab-icon-btn" id="hud-mute" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
           <button type="button" class="tab-icon-btn" id="hud-dev-toggle" title="Room Tools & Keyboard Shortcuts" aria-label="Room Tools and Keyboard Shortcuts">🛠️</button>
@@ -988,7 +991,7 @@ export class EntryOverlay {
           <span><strong>1–6</strong> Pet/Treats/Ball/Firefly</span>
           <span><strong>U</strong> Bubbles · <strong>O</strong> Snow · <strong>Y</strong> Xylo</span>
           <span><strong>V</strong> Playdate · <strong>K</strong> Picnic · <strong>J</strong> Pose</span>
-          <span><strong>X</strong> Hide · <strong>M</strong> Mesh · <strong>Right-drag</strong> Orbit</span>
+          <span><strong>I</strong> Day/Night · <strong>X</strong> Hide · <strong>M</strong> Mesh · <strong>Right-drag</strong> Orbit</span>
         </div>
       </div>
 
@@ -1125,6 +1128,7 @@ export class EntryOverlay {
     container.appendChild(this.bondToast);
 
     this.muteBtn = this.desktopHud.querySelector('#hud-mute') as HTMLButtonElement;
+    this.timeOfDayBtn = this.desktopHud.querySelector('#hud-time-of-day') as HTMLButtonElement;
     this.devToggleBtn = this.desktopHud.querySelector('#hud-dev-toggle') as HTMLButtonElement;
     this.devPopover = this.desktopHud.querySelector('#desktop-dev-popover') as HTMLDivElement;
     this.debugBtn = this.desktopHud.querySelector('#hud-mesh') as HTMLButtonElement;
@@ -1569,6 +1573,10 @@ export class EntryOverlay {
     this.snapPhotoHudBtn.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.1);
       callbacks.onCapturePhoto();
+    });
+    this.timeOfDayBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.06);
+      callbacks.onCycleTimeOfDay?.();
     });
     (this.desktopHud.querySelector('#hud-hop') as HTMLButtonElement).addEventListener('click', () =>
       closeFunAfter(() => callbacks.onHappyHop()),
@@ -2892,5 +2900,17 @@ export class EntryOverlay {
       this.desktopMysteryWearableBtn.innerHTML = `<span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Outfit (Lv ${nextWearable.unlockLevel})</span>`;
     }
     this.desktopDressupEmptyNote.classList.toggle('hidden', unlockedWearableCount > 0 || !profile.hatched);
+  }
+
+  public setTimeOfDayState(visible: boolean, emoji: string, label: string): void {
+    this.timeOfDayBtn.classList.toggle('hidden', !visible);
+    if (this.timeOfDayBtn.textContent !== emoji) {
+      this.timeOfDayBtn.textContent = emoji;
+    }
+    const title = `Room Time of Day (I): ${label}`;
+    if (this.timeOfDayBtn.title !== title) {
+      this.timeOfDayBtn.title = title;
+      this.timeOfDayBtn.setAttribute('aria-label', title);
+    }
   }
 }

@@ -74,6 +74,7 @@ export interface TabletArHudCallbacks {
   onClearSavedRoom: () => void;
   onEditPhotoRoom?: () => void;
   onTogglePhotoBackdrop?: () => boolean;
+  onCycleTimeOfDay?: () => void;
   onSnapCameraPlayroom?: () => void;
   onCapturePhoto?: () => void;
   onResetEgg: () => void;
@@ -135,6 +136,7 @@ export class TabletArHud {
   private readonly trikeRow: HTMLDivElement;
   private readonly brachioRow: HTMLDivElement;
   private readonly muteBtn: HTMLButtonElement;
+  private readonly timeOfDayBtn: HTMLButtonElement;
   private readonly moveNestBtn: HTMLButtonElement;
   private readonly topPhotoBtn: HTMLButtonElement;
   private readonly eggLureEl: HTMLDivElement;
@@ -288,6 +290,7 @@ export class TabletArHud {
         <div class="tab-hint-pill" id="tab-hint-pill">🎯 Tap the floor to place your egg!</div>
 
         <div class="tab-top-right">
+          <button type="button" class="tab-icon-btn hidden" id="tab-time-of-day" title="Room Time of Day: Morning Sun" aria-label="Room Time of Day">☀️</button>
           <button type="button" class="tab-icon-btn hidden" id="tab-top-photo" title="Save Photo" aria-label="Save Photo">📷</button>
           <button type="button" class="tab-icon-btn" id="tab-move-nest" title="Move Nest" aria-label="Move Nest">📍</button>
           <button type="button" class="tab-icon-btn" id="tab-mute" title="Sound" aria-label="Toggle Sound">🔊</button>
@@ -477,6 +480,7 @@ export class TabletArHud {
     this.trikeRow = this.hudRoot.querySelector('#tab-trike-row') as HTMLDivElement;
     this.brachioRow = this.hudRoot.querySelector('#tab-brachio-row') as HTMLDivElement;
     this.muteBtn = this.hudRoot.querySelector('#tab-mute') as HTMLButtonElement;
+    this.timeOfDayBtn = this.hudRoot.querySelector('#tab-time-of-day') as HTMLButtonElement;
     this.moveNestBtn = this.hudRoot.querySelector('#tab-move-nest') as HTMLButtonElement;
     this.topPhotoBtn = this.hudRoot.querySelector('#tab-top-photo') as HTMLButtonElement;
     this.eggLureEl = this.hudRoot.querySelector('#tab-egg-lure') as HTMLDivElement;
@@ -716,6 +720,11 @@ export class TabletArHud {
       this.setDrawerOpen(false);
       this.setOpenTray(null);
       callbacks.onCapturePhoto?.();
+    });
+
+    this.timeOfDayBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.06);
+      callbacks.onCycleTimeOfDay?.();
     });
 
     this.tableHideBtn.addEventListener('click', () => {
@@ -1560,5 +1569,17 @@ export class TabletArHud {
       this.mysteryWearableBtn.innerHTML = `<span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Outfit</span>`;
     }
     this.dressupEmptyNote.classList.toggle('hidden', unlockedWearableCount > 0 || !profile.hatched);
+  }
+
+  public setTimeOfDayState(visible: boolean, emoji: string, label: string): void {
+    this.timeOfDayBtn.classList.toggle('hidden', !visible);
+    if (this.timeOfDayBtn.textContent !== emoji) {
+      this.timeOfDayBtn.textContent = emoji;
+    }
+    const title = `Room Time of Day: ${label}`;
+    if (this.timeOfDayBtn.title !== title) {
+      this.timeOfDayBtn.title = title;
+      this.timeOfDayBtn.setAttribute('aria-label', title);
+    }
   }
 }

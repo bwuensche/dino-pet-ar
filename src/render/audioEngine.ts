@@ -2436,4 +2436,152 @@ export class AudioEngine {
       osc.stop(t + 0.26);
     });
   }
+
+  /** Crisp warm brass pull-chain click + soft amber chime when toggling the 3D Living Room floor lamp. */
+  public playLampSwitch(lampOn: boolean): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Tactile metallic click transient
+    const clickOsc = this.ctx.createOscillator();
+    const clickGain = this.ctx.createGain();
+    clickOsc.type = 'triangle';
+    clickOsc.frequency.setValueAtTime(lampOn ? 1480 : 1120, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(lampOn ? 620 : 410, now + 0.032);
+    clickGain.gain.setValueAtTime(0.001, now);
+    clickGain.gain.linearRampToValueAtTime(0.11, now + 0.004);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+    clickOsc.connect(clickGain).connect(this.getOutputNode());
+    clickOsc.start(now);
+    clickOsc.stop(now + 0.045);
+
+    // Soft warm glow chord (rising on, gentle sigh off)
+    const freqs = lampOn ? [523.25, 659.25] : [587.33, 440.0];
+    freqs.forEach((hz, i) => {
+      const t = now + 0.025 + i * 0.055;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.05, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
+
+  /** Airy storybook breeze whoosh + gentle pentatonic wind-chime flutter when tapping the window! */
+  public playWindowBreeze(winter: boolean): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(winter ? 760 : 520, now);
+      filter.frequency.exponentialRampToValueAtTime(winter ? 1480 : 920, now + 0.28);
+      filter.frequency.exponentialRampToValueAtTime(440, now + 0.72);
+      filter.Q.setValueAtTime(2.2, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.065, now + 0.16);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+      src.connect(filter).connect(g).connect(this.getOutputNode());
+      src.start(now);
+      src.stop(now + 0.78);
+    }
+    const chimes = winter ? [1046.5, 1318.5, 1568.0] : [783.99, 987.77, 1174.66];
+    chimes.forEach((hz, i) => {
+      const t = now + 0.07 + i * 0.09;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.042, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
+  /** Warm carved-oak wall clock chime when cycling Morning / Golden Hour / Cozy Night! */
+  public playRoomClockChime(modeIndex: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const chords = [
+      [523.25, 659.25, 783.99], // Morning: bright C major triad
+      [440.0, 554.37, 659.25], // Golden Hour: warm A major glow
+      [392.0, 493.88, 587.33], // Cozy Night: dreamy G lullaby
+    ];
+    const notes = chords[((modeIndex % chords.length) + chords.length) % chords.length];
+    notes.forEach((hz, i) => {
+      const t = now + i * 0.11;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.068, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.38);
+    });
+  }
+
+  /** Soft cozy plush cushion squish when tapping or landing on the sofa pillows! */
+  public playCushionSquish(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(135, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(260, now + 0.16);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.075, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  /** Playful wicker rustle + wooden block clink when tapping the woven toy basket! */
+  public playBasketRustle(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1150, now);
+      filter.Q.setValueAtTime(1.8, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.06, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      src.connect(filter).connect(g).connect(this.getOutputNode());
+      src.start(now);
+      src.stop(now + 0.18);
+    }
+    [680, 910].forEach((hz, i) => {
+      const t = now + 0.03 + i * 0.065;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.055, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.1);
+    });
+  }
 }

@@ -191,9 +191,10 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`J`** | **📸 Gather Herd & Group Pose** (tiered photo formation + **📷 Save Photo**!) | Playdate Mode |
 | **`X`** | **🙈 Hide Under Table** (`rex_baby`, `trike_baby`) / **👀 Peek Over Table** (`brachio_baby`) | `rex_baby`, `trike_baby`, `brachio_baby` |
 | **`Y`** | **🎹 Floor Mini-Xylophone** *(Bond Lv 8 unlock)* — place/hide the 6-bar rainbow xylophone; click bars yourself or watch your dino jam! | All (`Lv 8+`) |
+| **`I`** | Cycle **3D Living Room Time of Day** (`☀️ Morning Sun` → `🌅 Golden Hour` → `🌙 Cozy Night`) with matching sky, sunbeams, fairy lights & floor lamp! | 3D Living Room |
 | **`M`** | Toggle **Room Mesh Debug Wireframe** (shows obstacles, hop surfaces, hideouts, high roosts & wall clings) | All |
 
-*(Streamlined Desktop Playroom HUD: top-left **Dino Portrait Medallion Switcher** + **🐾 All** + tappable **💛 Stamp Card** badge; centered **5-Slot Fixed Toy Dock** with upward mini-trays & **🎭 Fun** 2-tab Tricks/Dress-Up popover; top-right **🔊 Sound**, collapsible **🛠️ Room & Keys** popover with `Room Photo`, `Room Mesh`, `Spatial Lab`, 2-tap `Reset Egg` & shortcut cheat sheet, and **🏠 Menu** — while keeping every single keyboard shortcut above 100% active!)*
+*(Streamlined Desktop Playroom HUD: top-left **Dino Portrait Medallion Switcher** + **🐾 All** + tappable **💛 Stamp Card** badge; centered **5-Slot Fixed Toy Dock** with upward mini-trays & **🎭 Fun** 2-tab Tricks/Dress-Up popover; top-right **☀️/🌅/🌙 Time-of-Day**, **🔊 Sound**, collapsible **🛠️ Room & Keys** popover with `Room Photo`, `Room Mesh`, `Spatial Lab`, 2-tap `Reset Egg` & shortcut cheat sheet, and **🏠 Menu** — plus 7 clickable 3D Living Room Easter Eggs: Floor Lamp, Window/Curtains, Potted Monstera, Sofa Pillows, Framed Dino Portraits, Toy Basket & Pendulum Wall Clock!)*
 
 ### Developer & QA URL Flags
 - `?tabletUi=1` — Preview the Android Tablet Touch HUD directly on Desktop.
@@ -202,6 +203,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 - `?testground=1` — Open the interactive **Local Spatial Test Ground** (5 synthetic ground-truth rooms, ARCore/Quest 3 noise simulators, and `.ardtrace.gz` replay scrubber).
 - `?pwaPreview=android|ios|quest|desktop|native|update` — Preview platform-specific **Save as App (PWA)** install guide modals or the Entry Screen **✨ New update ready!** refresh banner.
 - `?winter=1` / `?winter=0` (or `?season=winter` / `?season=off`) — Force **Winter Season** (`❄️ Snowball` gimmick & Lv 1 `🎅 Santa Hat`) on or off year-round for testing!
+- `?timeOfDay=morning|golden|cozy_night` (or `?tod=day|sunset|night`) — Launch the Cycles-baked 3D Living Room directly into **Morning Sun**, **Golden Hour**, or **Cozy Night**!
 - `?littleExplorer=1` / `?littleExplorer=0` — Preview **🧒 Little Explorer (Ages 3–6)** 100% zero-text picture-only mode (or standard **🦖 Dino Trainer 7+**) across Desktop, `?tabletUi=1`, `?iosPreview=1`, and `?photoRoom=1`!
 - `?bondLevel=1..8` — Non-destructive in-memory QA preview at any Bond Heart Stage (e.g. `?bondLevel=8` to test Starlight Harmony Nest upgrades, 3-slot Dress-Up, Sing-Along, Musical Rainbow Fetch Ball & Floor Mini-Xylophone without overwriting `localStorage`).
 

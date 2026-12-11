@@ -80,6 +80,7 @@ ar-dino-pet/
 │   │   ├── photoRoomScanner.ts      # Client-side CV room-photo scanner, perspective cover-fit camera math & 3D RoomPlayArea builder
 │   │   ├── photoRoomStore.ts        # Browser-persisted multi-room (up to 3) Photo Playroom snapshot + calibration library
 │   │   ├── lightEstimation.ts       # Pure-TS photo peak-cluster, live Camera AR & WebXR light-probe directional shadow estimator + smoother
+│   │   ├── livingRoom.ts            # Pure-TS 3D Living Room Time-of-Day atmosphere presets (Morning/Golden/Cozy Night) & 7 interactive Easter-Egg state machine
 │   │   ├── spatial/                 # 12-Strata 2.5D Bayesian spatial mapping subsystem
 │   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + Amanatides-Woo DDA ray carving + 2-pass EDT costmap
 │   │   │   ├── obb.ts               # Rotating Calipers minimum-area OBBs & non-convex L-sectional splitting
@@ -108,6 +109,7 @@ ar-dino-pet/
 │   ├── render/                      # Three.js presentation layer
 │   │   ├── gltfLoaders.ts           # Shared Three.js KTX2Loader (self-hosted public/assets/basis/) + GLTFLoader factory
 │   │   ├── lightingRig.ts           # Zero-GC texel-snapped PCFShadowMap rig (1024² high / 512² Quest 3 stereo) + smooth light blending
+│   │   ├── livingRoomActor.ts       # Lazy-loaded Cycles KTX2 Pixar/Ghibli living_room.glb, window sky/sunbeams/dust/fairy shaders, warm room PMREM IBL & Easter-Egg animations
 │   │   ├── dinoActor.ts             # Atomic glTF loader, clipNonce playback, morphs, upright sockets, lookAt, groom/wall overlays
 │   │   ├── eggNestActor.ts          # Speckled egg crack progression → evolving Cozy Floor Nest (Amber Heart Stones + 5 Stamp Medallions + Keepsakes)
 │   │   ├── toys.ts                  # 9 props + zero-GC Picnic 3-slot treats, Thermal column, 3 Sky Hoops & 3 Soft Bowling Blocks

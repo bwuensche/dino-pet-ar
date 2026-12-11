@@ -20,7 +20,8 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | `pnpm run assets:nest_upgrades` | `blender/scripts/build_nest_upgrades.py` + `nest_bake_utils.py` | `public/assets/models/nest_upgrades.glb` | `1.86 MiB` (KTX2 + `TANGENT`) · `6,670` tris · **22** sculpted Lv 2–8 sanctuary props, carved Heart Geodes, Stamp Tablets & Keepsake Nook charms |
 | `pnpm run assets:toys` | `blender/scripts/build_toys.py` + `palette_atlas.py` | `public/assets/models/toys.glb` | `387 KB` · **13** props (`20` prims / `9` mats; 11 static toys + xylo frame share 1 atlas) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` + `nest_bake_utils.py` | `public/assets/models/wearables.glb` | `1.52 MiB` KTX2 · **11** wearables + Trike saddle-cloak variant (`16,848` tris, `12` prims / `1` unified PBR atlas!) |
-| `pnpm run assets:all` | Runs all 8 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
+| `pnpm run assets:living_room` | `blender/scripts/build_living_room.py` + `nest_bake_utils.py` | `public/assets/models/living_room.glb` | `2.38 MiB` (KTX2 + `TANGENT`, lazy-loaded in 3D Living Room only!) · `16,778` tris · `15` nodes · Pixar/Ghibli cutaway living-room diorama, real Cycles corner AO, dynamic portrait frames & 7 interactive Easter-Egg props |
+| `pnpm run assets:all` | Runs all 9 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
 Each character build script also renders rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) using EEVEE when a Metal GPU is available and automatically falling back to Cycles CPU + OIDN denoising in sandboxed/headless environments without Metal access, so geometry, eye catchlights, jaw rotation direction, and wing folding are verified crash-free every build.
 

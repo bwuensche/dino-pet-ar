@@ -287,6 +287,21 @@ All 5 traits below are exclusive to `brachio_baby` (Sky Periwinkle Baby Brachios
 
 ---
 
+## 5D. Pixar/Ghibli 3D Living Room: Time-of-Day & Interactive Easter Eggs (`src/core/livingRoom.ts`, `src/render/livingRoomActor.ts`)
+
+When playing in Desktop Preview or iPhone/iPad **Touch 3D Living Room** mode, the lazy-loaded Cycles-baked **`living_room.glb`** diorama comes alive with **3 Time-of-Day lighting moods** and **7 tactile Easter Eggs** (all zero-text and Little Explorer 3–6 friendly!):
+- **Time-of-Day Cycle (`☀️ Morning Sun` → `🌅 Golden Hour` → `🌙 Cozy Night`):** Triggered via the top-bar sky button, Desktop **`I`** key, `?timeOfDay=morning|golden|cozy_night`, or tapping the **3D Oak Pendulum Wall Clock** right inside the room! Smoothly blends directional window shadows (`SceneLightingRig`), the procedural recessed window sky (drifting clouds, hills, glowing sun / crescent moon & twinkling stars `≤ 0.8 Hz`, plus Winter falling snow), volumetric sunbeams, floating golden dust motes, warm fairy string lights, and the arched brass floor lamp's real-time amber glow.
+- **7 Tactile Room Easter Eggs:**
+  1. **Arched Brass Floor Lamp (`lamp`):** Pull-chain bounce & click SFX toggling cozy amber lamp light on/off — dimming the lamp at Cozy Night nudges awake dinos into a cozy `yawn_stretch`!
+  2. **Sunlit Window & Pleated Curtains (`window`):** Summons a breezy wind-chime gust (or snowy gust in Winter) that billows the curtains, swirls dust motes, and makes dinos tilt their heads curiously (`curious_tilt`).
+  3. **Oak Pendulum Wall Clock (`wall_clock`):** Chimes melodically and cycles Morning → Golden Hour → Cozy Night directly in 3D space!
+  4. **Sofa Throw Pillows (`cushion`):** Squishy elastic pillow bounce + hearts on tap — and bounces sympathetically whenever a dino lands on the sofa or Brachio performs a Stomp Dance!
+  5. **Framed Oak Dino Portraits (`portrait_frame`):** Dynamically display your active dino + buddy portraits (and update with your latest **`📷 Save Photo`** snapshot!) — tapping a frame swings it with golden sparkles and earns a proud `happy_hop`!
+  6. **Potted Monstera/Fern (`plant`):** Elastic leafy rustle + emerald-gold sparkle burst.
+  7. **Woven Wicker Toy Basket (`toy_basket`):** Playful wicker rattle & elastic wiggle with colorful sparkles.
+
+---
+
 ## 6. Complete Bonding System v3 Category Reference (`src/core/bondingV3.ts`)
 
 Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pillars** and **12 Categories** (Hatching the egg awards an immediate **`+25 BP`** milestone welcome outside the daily soft pool):

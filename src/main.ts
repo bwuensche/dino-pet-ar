@@ -85,7 +85,7 @@ import {
   worldToPhotoUv,
   type PhotoRoomCalibration,
 } from './core/photoRoomScanner.ts';
-import { DEFAULT_AR_FALLBACK_LIGHTING, DEFAULT_MOCK_ROOM_LIGHTING } from './core/lightEstimation.ts';
+import { DEFAULT_AR_FALLBACK_LIGHTING } from './core/lightEstimation.ts';
 import {
   deriveOffscreenCharm,
   type CameraBasis,
@@ -111,6 +111,13 @@ import {
   shouldSnapQuestInitialFloor,
 } from './core/nestAnchor.ts';
 import type { NestHotspotKind } from './core/nestInteractions.ts';
+import {
+  getLivingRoomAtmosphere,
+  LivingRoomController,
+  resolveInitialTimeOfDay,
+  ROOM_TIME_OF_DAY_META,
+  ROOM_TIME_OF_DAY_ORDER,
+} from './core/livingRoom.ts';
 import { isHandheldArSession, probeXrCapabilities, requestArSession } from './xr/xrSession.ts';
 import { XrLightEstimator } from './xr/xrLightEstimator.ts';
 import { CameraArSession } from './xr/cameraArSession.ts';
@@ -118,6 +125,7 @@ import { captureAndScanVideoFrame, PhotoPlayroomSession } from './xr/photoPlayro
 import { RoomWorld } from './xr/roomWorld.ts';
 import { XrInputAdapter, type HandSide } from './xr/inputAdapter.ts';
 import { SceneLightingRig } from './render/lightingRig.ts';
+import { createWarmLivingRoomEnvironment, LivingRoomActor } from './render/livingRoomActor.ts';
 import { initSharedGltfLoaders } from './render/gltfLoaders.ts';
 import { DinoActor } from './render/dinoActor.ts';
 import { EggNestActor } from './render/eggNestActor.ts';
@@ -196,15 +204,19 @@ async function bootstrap(): Promise<void> {
   const desktopBg = new THREE.Color(0xdbe8e6);
   scene.background = desktopBg;
 
-  // Lightweight precomputed PMREM RoomEnvironment boosts photorealism (eyes, keratin beak, normal-mapped scales & leather wings!) at zero per-frame cost
+  // Lightweight precomputed PMREM RoomEnvironment (for AR passthrough) + Warm Storybook Living Room IBL (for 3D Living Room!)
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
-  scene.environmentIntensity = 0.44;
+  const arEnvTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
+  const warmRoomEnvTex = createWarmLivingRoomEnvironment(renderer);
+  scene.environment = warmRoomEnvTex;
+  scene.environmentIntensity = 0.5;
 
   const lightingRig = new SceneLightingRig(scene, renderer);
   const xrLightEstimator = new XrLightEstimator();
+  const livingRoomController = new LivingRoomController(resolveInitialTimeOfDay(window.location.search));
+  const livingRoomActor = new LivingRoomActor();
+  scene.add(livingRoomActor.root);
 
   // ---- Camera & Desktop Orbit Controls ----
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 30);
@@ -240,6 +252,9 @@ async function bootstrap(): Promise<void> {
   }
   const initialSpeciesCfg = getSpeciesConfig(roster.activeSpeciesId);
   const roomWorld = new RoomWorld(scene);
+  livingRoomActor.setOnLoaded(() => {
+    roomWorld.setMockRoomFallbackVisualsVisible(false);
+  });
   const nestPos = { x: 0, y: 0, z: 0 };
   interface CompanionSlot {
     speciesId: SpeciesId;
@@ -960,9 +975,18 @@ async function bootstrap(): Promise<void> {
     stampCard.toggle(brain.profile, roster);
   };
 
+  const syncLivingRoomPortraits = (): void => {
+    const leadId = roster.activeSpeciesId;
+    const hatchedIds = getHatchedSpeciesIds(roster);
+    const otherHatched = hatchedIds.find((sid) => sid !== leadId);
+    const fallbackBuddy = ALL_SPECIES_IDS[(ALL_SPECIES_IDS.indexOf(leadId) + 1) % ALL_SPECIES_IDS.length];
+    livingRoomActor.setPortraitSpecies(leadId, otherHatched ?? fallbackBuddy);
+  };
+
   let lastMoodMatchCueMs = 0;
   let lastSatiatedCueMs = 0;
   const syncBondVisuals = (): void => {
+    syncLivingRoomPortraits();
     const p = getBondProgress(brain.profile);
     // In Playdate Mode, evolve the shared Cozy Floor Nest to match the highest Bond Level in the room!
     let bestNestLevel = p.level;
@@ -1368,6 +1392,13 @@ async function bootstrap(): Promise<void> {
         ctx.drawImage(roomImg, (outW - dw) * 0.5, (outH - dh) * 0.5, dw, dh);
       }
       ctx.drawImage(glCanvas, 0, 0, outW, outH);
+
+      // Hang the freshly snapped living-room memory right inside the right-hand oak gallery frame!
+      try {
+        livingRoomActor.setCapturedPhotoSnapshot(outCanvas.toDataURL('image/jpeg', 0.85));
+      } catch {
+        // Ignore if tainted canvas in exotic environments
+      }
 
       outCanvas.toBlob((blob) => {
         if (!blob) return;
@@ -2231,10 +2262,45 @@ async function bootstrap(): Promise<void> {
     roomWorld.setShadowCatcherStyle(est.shadowTintHex, est.shadowStrength);
   };
 
-  const restoreDefaultLighting = (arFallback = false): void => {
-    const preset = arFallback ? DEFAULT_AR_FALLBACK_LIGHTING : DEFAULT_MOCK_ROOM_LIGHTING;
-    lightingRig.setTargetLighting(preset, true);
+  const restoreDefaultLighting = (arFallback = false, immediate = true): void => {
+    const preset = arFallback
+      ? DEFAULT_AR_FALLBACK_LIGHTING
+      : getLivingRoomAtmosphere(
+          livingRoomController.timeOfDay,
+          livingRoomController.lampOn,
+          winterSeasonActive,
+        ).lighting;
+    lightingRig.setTargetLighting(preset, immediate);
     roomWorld.setShadowCatcherStyle(preset.shadowTintHex, preset.shadowStrength);
+  };
+
+  const syncLivingRoomHudState = (): void => {
+    const is3dRoomVisible =
+      roomWorld.mockRoomGroup.visible &&
+      !isArActive &&
+      !isCameraArActive &&
+      !isPhotoPlayroomActive &&
+      !desktopPhotoBackdropActive;
+    const meta = ROOM_TIME_OF_DAY_META[livingRoomController.timeOfDay];
+    overlay.setTimeOfDayState(is3dRoomVisible, meta.emoji, meta.label);
+    tabletHud.setTimeOfDayState(is3dRoomVisible && isTouchLivingRoom, meta.emoji, meta.label);
+  };
+
+  const cycleRoomTimeOfDay = (): void => {
+    const is3dRoomVisible =
+      roomWorld.mockRoomGroup.visible &&
+      !isArActive &&
+      !isCameraArActive &&
+      !isPhotoPlayroomActive &&
+      !desktopPhotoBackdropActive;
+    if (!is3dRoomVisible) return;
+    audio.unlock();
+    const next = livingRoomController.cycleTimeOfDay();
+    const meta = ROOM_TIME_OF_DAY_META[next];
+    audio.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(next));
+    restoreDefaultLighting(false, false);
+    syncLivingRoomHudState();
+    showBondToast(meta.toastText, 2400, { tone: 'info', iconText: meta.toastIconText });
   };
 
   /**
@@ -2835,8 +2901,12 @@ async function bootstrap(): Promise<void> {
       const next = !desktopPhotoBackdropActive;
       usePhotoBackdropIn3DRoom = next;
       const active = applyDesktopRoomBackdrop(next);
+      syncLivingRoomHudState();
       updateHintForState();
       return active;
+    },
+    onCycleTimeOfDay: () => {
+      cycleRoomTimeOfDay();
     },
     onToggleNap: () => {
       audio.unlock();
@@ -3751,6 +3821,7 @@ async function bootstrap(): Promise<void> {
       if (isPhotoPlayroomActive) {
         usePhotoBackdropIn3DRoom = false;
         enterTouchLivingRoom(false);
+        syncLivingRoomHudState();
         return false;
       }
       if (savedPhotoRoom) {
@@ -3759,10 +3830,14 @@ async function bootstrap(): Promise<void> {
           roomId: savedPhotoRoom.id,
           name: savedPhotoRoom.name,
         });
+        syncLivingRoomHudState();
         return true;
       }
       photoPlayroomModal.open(photoRoomLibrary);
       return false;
+    },
+    onCycleTimeOfDay: () => {
+      cycleRoomTimeOfDay();
     },
     onSnapCameraPlayroom: () => {
       audio.unlock();
@@ -4112,6 +4187,10 @@ async function bootstrap(): Promise<void> {
       const next = !roomWorld.isDebugWireframeEnabled();
       roomWorld.setDebugWireframe(next);
       overlay.setRoomDebugLabel(next);
+      return;
+    }
+    if (e.key === 'i' || e.key === 'I') {
+      cycleRoomTimeOfDay();
       return;
     }
     const keyMap: Record<string, DesktopTool> = {
@@ -4467,6 +4546,86 @@ async function bootstrap(): Promise<void> {
     return handleNestHotspotActivation(ud.nestHotspot, ud.nestHotspotIndex ?? 0);
   };
 
+  const tryInteractLivingRoomByRay = (ray: THREE.Raycaster): boolean => {
+    if (!livingRoomActor.root.visible) return false;
+    const hit = livingRoomActor.hitTestHotspot(ray);
+    if (!hit) return false;
+    const outcome = livingRoomController.handleHotspotTap(hit.kind, hit.variant, {
+      nowSec: performance.now() * 0.001,
+      winter: winterSeasonActive,
+    });
+    if (!outcome) return false;
+
+    audio.unlock();
+    switch (outcome.type) {
+      case 'lamp_toggled': {
+        audio.playLampSwitch(outcome.lampOn);
+        particles.burstSparkles(
+          hit.worldPoint,
+          outcome.lampOn ? [0xffdf8a, 0xffb347, 0xffffff] : [0x8ea4d8, 0xdce6ff],
+          14,
+        );
+        restoreDefaultLighting(false, false);
+        if (outcome.suggestCozySleep) {
+          showBondToast('🌙 Cozy night-light dimmed — sleepy dino time!', 2200, {
+            tone: 'info',
+            iconText: '🌙 💡 zZz',
+          });
+          for (let i = 0; i < activeSlots.length; i++) {
+            activeSlots[i].brain.triggerSurpriseEmote('playful_bow');
+          }
+        }
+        return true;
+      }
+      case 'window_breeze': {
+        audio.playWindowBreeze(outcome.winter);
+        particles.burstSparkles(
+          hit.worldPoint,
+          outcome.winter ? [0xe8f6ff, 0xa5d8ff, 0xffffff] : [0xfff4c2, 0x99e2b4, 0xffffff],
+          16,
+        );
+        for (let i = 0; i < activeSlots.length; i++) {
+          activeSlots[i].brain.triggerSurpriseEmote('wave_hello');
+        }
+        return true;
+      }
+      case 'plant_rustle': {
+        audio.playNestFernRustle();
+        particles.burstSparkles(hit.worldPoint, [0x74c67a, 0xb7e48a, 0xffe066], 14);
+        return true;
+      }
+      case 'cushion_squish': {
+        audio.playCushionSquish();
+        particles.burstHearts(hit.worldPoint, 4);
+        return true;
+      }
+      case 'portrait_sparkle': {
+        audio.playUiPop(1.22);
+        audio.playDesireChime();
+        particles.burstSparkles(hit.worldPoint, [0xffe066, 0x62d9cb, 0xff9a8b], 16);
+        if (brain.isHatchedAndReady()) {
+          brain.celebrateHop(false);
+        }
+        return true;
+      }
+      case 'basket_rustle': {
+        audio.playBasketRustle();
+        particles.burstSparkles(hit.worldPoint, [0x62d9cb, 0xf59e0b, 0xff8577], 14);
+        return true;
+      }
+      case 'clock_cycle_time': {
+        const meta = ROOM_TIME_OF_DAY_META[outcome.nextTimeOfDay];
+        audio.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(outcome.nextTimeOfDay));
+        particles.burstSparkles(hit.worldPoint, [0xffe066, 0xf6c453, 0xffffff], 14);
+        restoreDefaultLighting(false, false);
+        syncLivingRoomHudState();
+        showBondToast(meta.toastText, 2400, { tone: 'info', iconText: meta.toastIconText });
+        return true;
+      }
+    }
+    return false;
+  };
+
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (menuShowcaseActive && !isArActive) {
       if (pointerIsDown) {
@@ -4747,6 +4906,10 @@ async function bootstrap(): Promise<void> {
     }
 
     if (tryInteractNestByRay(raycaster)) {
+      return;
+    }
+
+    if (tryInteractLivingRoomByRay(raycaster)) {
       return;
     }
 
@@ -5489,6 +5652,10 @@ async function bootstrap(): Promise<void> {
     }
 
     if (tryInteractNestByRay(raycaster)) {
+      return;
+    }
+
+    if (tryInteractLivingRoomByRay(raycaster)) {
       return;
     }
 
@@ -6933,6 +7100,9 @@ async function bootstrap(): Promise<void> {
           audio.playFootstep();
           scratchPos.set(sBrain.x, sBrain.y + 0.03, sBrain.z);
           particles.burstDustPuffs(scratchPos, 6, 0xe7dec8);
+          if (livingRoomActor.root.visible && sBrain.y > 0.25 && sBrain.z < -1.0) {
+            livingRoomController.triggerSympatheticPillowBounce();
+          }
           persistActiveRoster();
         } else if (ev.type === 'hide_duck_in') {
           audio.playSneakyGiggle();
@@ -7080,6 +7250,9 @@ async function bootstrap(): Promise<void> {
           xrInput.pulseHaptics('left', 0.28, 40);
           xrInput.pulseHaptics('right', 0.28, 40);
           toys.spawnStompRipple(ev.x, ev.y, ev.z);
+          if (livingRoomActor.root.visible) {
+            livingRoomController.triggerSympatheticPillowBounce();
+          }
           scratchPos.set(ev.x, ev.y + 0.08, ev.z);
           particles.burstMusicalNotes(scratchPos, 3, true);
         } else if (ev.type === 'brachio_bubble_puff') {
@@ -7719,6 +7892,25 @@ async function bootstrap(): Promise<void> {
       menuShowcaseSnap.lookAtPlayer = true;
 
       syncBondVisuals();
+      const show3dShowcase =
+        roomWorld.mockRoomGroup.visible && !isArActive && !isCameraArActive && !isPhotoPlayroomActive;
+      livingRoomActor.root.visible = show3dShowcase;
+      if (show3dShowcase) {
+        void livingRoomActor.ensureLoaded();
+        livingRoomController.step(dt, winterSeasonActive);
+        const roomFrame = livingRoomActor.update(
+          dt,
+          performance.now() * 0.001,
+          livingRoomController,
+          winterSeasonActive,
+        );
+        desktopBg.copy(roomFrame.bgColor);
+        if (scene.environment !== warmRoomEnvTex) scene.environment = warmRoomEnvTex;
+        scene.environmentIntensity = roomFrame.envIntensity;
+      } else {
+        if (scene.environment !== arEnvTex) scene.environment = arEnvTex;
+        scene.environmentIntensity = 0.44;
+      }
       eggNest.update(dt);
       dinoActor.update(dt, menuShowcaseSnap, playerHeadWorld);
       particles.update(dt);
@@ -8321,6 +8513,30 @@ async function bootstrap(): Promise<void> {
       Math.hypot(shadowMaxX - shadowMinX, shadowMaxZ - shadowMinZ) * 0.5 + 0.55,
     );
     const shadowFloorY = Number.isFinite(roomWorld.playArea.floorY) ? roomWorld.playArea.floorY : nestPos.y;
+    const show3dLivingRoom =
+      roomWorld.mockRoomGroup.visible &&
+      !isArActive &&
+      !isCameraArActive &&
+      !isPhotoPlayroomActive &&
+      !desktopPhotoBackdropActive;
+    livingRoomActor.root.visible = show3dLivingRoom;
+    if (show3dLivingRoom) {
+      void livingRoomActor.ensureLoaded();
+      livingRoomController.step(dt, winterSeasonActive);
+      const roomFrame = livingRoomActor.update(
+        dt,
+        performance.now() * 0.001,
+        livingRoomController,
+        winterSeasonActive,
+      );
+      desktopBg.copy(roomFrame.bgColor);
+      if (scene.environment !== warmRoomEnvTex) scene.environment = warmRoomEnvTex;
+      scene.environmentIntensity = roomFrame.envIntensity;
+    } else {
+      if (scene.environment !== arEnvTex) scene.environment = arEnvTex;
+      scene.environmentIntensity = 0.44;
+    }
+    syncLivingRoomHudState();
     lightingRig.update(dt, shadowCenterX, shadowFloorY, shadowCenterZ, shadowFocusRadius);
     if (roomWorld.shadowCatcherGroup.visible) {
       const shStyle = lightingRig.getShadowCatcherStyle();

@@ -21,6 +21,12 @@
 
 ## Section 1: Verified Project Learnings *(Encountered During Implementation)*
 
+### [2026-12-11] Runtime `TextureLoader` Maps Swapped Onto glTF Meshes Must Set `tex.flipY = false`
+- **Area:** Three.js / Blender glTF (`livingRoomActor.ts`, `build_living_room.py`)
+- **Symptom:** Dynamically assigning PNG/JPEG textures loaded via `THREE.TextureLoader` onto Blender-exported glTF meshes (`room_portrait_L`, `room_portrait_R`) rendered the framed dino portraits upside down.
+- **Root Cause:** Blender's glTF exporter converts UV `V` to glTF top-left origin (`v' = 1 - v`), whereas `THREE.TextureLoader` defaults to `tex.flipY = true` (flips image vertically a second time!). `GLTFLoader` sets `flipY = false` on textures embedded inside `.glb` files, so runtime textures assigned to glTF UVs must match.
+- **Rule (Never Again):** Always set `tex.flipY = false` (alongside `tex.colorSpace = THREE.SRGBColorSpace`) whenever assigning a runtime `TextureLoader` / canvas texture onto a Blender-exported glTF mesh!
+
 ### [2026-12-11] Nest Bedtime Tuck-In Blocked by Ongoing Gimmicks (`firefly`, Bubbles, Toys) & Same-Frame Quest 3 Beckon
 - **Area:** Gameplay State Machine & Input (`main.ts`, `petBrain.ts`)
 - **Symptom:** Tapping the Cozy Floor Nest cushion to put dinos to sleep while an ongoing gimmick (such as the floating Firefly from the tool bar or Lv 2 Nest Ferns) was active failed to put the dino to sleep — the dino kept chasing the firefly instead, and clicking/tapping the nest cushion while `firefly`/`bubbles` tool was selected moved the firefly or spawned bubbles instead of triggering Bedtime Tuck-In. On Quest 3, ray-pinching the nest cushion could also fall through to floor `beckonTo()` on the same frame.
