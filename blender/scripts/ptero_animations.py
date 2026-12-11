@@ -210,20 +210,21 @@ def _wings_sym(
 def _folded_wings(tuck=1.0, droop=0.0, sway=0.0):
     """
     Anatomical perched pterosaur folded-wing posture (matching assets/concept/ptero_mini_turnaround.png):
-    - Humerus drops laterally down-and-back OUTSIDE the ribcage (never jams into chest!)
-    - Forearm angles forward-down bringing the 3 wrist claws neatly alongside the flanks
-    - Elongated 4th wing finger folds sleekly back-and-UP outside the shoulders as upright twin V-fins!
+    - Humerus angles down-and-back outside the ribcage (clearing chest & wearables!)
+    - Forearm sweeps forward-and-down bringing the carpal wrist & 3 clawed fingers cleanly in front of the wing
+    - Elongated 4th wing finger folds sleekly back-and-UP outside/behind the elbow as twin V-fins,
+      leaving the entire patagium tucked behind the arm with zero arm-through-wing clipping!
     """
     return _wings_sym(
         upper_flap=-64.0 * tuck + droop,
-        upper_sweep=22.0 * tuck,
-        upper_twist=-8.0 * tuck + sway,
-        fore_flap=-10.0 * tuck,
-        fore_sweep=-28.0 * tuck,
-        fore_twist=6.0 * tuck,
-        hand_flap=40.0 * tuck,
+        upper_sweep=32.0 * tuck,
+        upper_twist=6.0 * tuck + sway,
+        fore_flap=-24.0 * tuck,
+        fore_sweep=-52.0 * tuck,
+        fore_twist=24.0 * tuck,
+        hand_flap=25.0 * tuck,
         hand_sweep=132.0 * tuck,
-        hand_twist=-8.0 * tuck,
+        hand_twist=4.0 * tuck,
         tip_flap=8.0 * tuck,
         tip_sweep=8.0 * tuck,
         tip_twist=0.0,
