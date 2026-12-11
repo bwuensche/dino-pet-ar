@@ -7,7 +7,77 @@ import {
   type PetZone,
 } from '../core/petBrain.ts';
 import { WEARABLE_CATALOG, type WearableId } from '../core/petState.ts';
+import { evaluateBloomScale } from '../core/nestInteractions.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+
+type WearableFlexMode = 'hat_cone' | 'cape_sheet' | 'scarf_tail';
+
+interface WearableFlexUniforms {
+  uFlexPhase: { value: number };
+  uFlexAmp: { value: number };
+  uFlexLift: { value: number };
+}
+
+/**
+ * Patches a cloned MeshStandardMaterial (sharing the same GPU KTX2 textures) so only trailing
+ * cloth/hat-tip vertices flex while the collar/brim stays 100% locked to the dino (zero clipping!).
+ */
+function installWearableFlexShader(rootObj: THREE.Object3D, mode: WearableFlexMode): WearableFlexUniforms {
+  const uniforms: WearableFlexUniforms = {
+    uFlexPhase: { value: 0 },
+    uFlexAmp: { value: 0.004 },
+    uFlexLift: { value: 0 },
+  };
+  const flexCode =
+    mode === 'hat_cone'
+      ? /* glsl */ `
+        float wFlex = smoothstep(0.024, 0.088, position.y);
+        transformed.x += sin(uFlexPhase) * uFlexAmp * wFlex;
+        transformed.z += cos(uFlexPhase * 0.78) * uFlexAmp * 0.62 * wFlex;
+      `
+      : mode === 'cape_sheet'
+        ? /* glsl */ `
+        float wFlex = smoothstep(0.055, 0.175, -position.z);
+        transformed.y += (uFlexLift + sin(uFlexPhase - position.z * 26.0) * uFlexAmp) * wFlex;
+        transformed.x += cos(uFlexPhase * 0.72 - position.z * 18.0) * uFlexAmp * 0.45 * wFlex;
+      `
+        : /* glsl */ `
+        float wFlex = smoothstep(0.012, 0.064, -position.y);
+        transformed.x += sin(uFlexPhase) * uFlexAmp * wFlex;
+        transformed.z += cos(uFlexPhase * 0.85) * uFlexAmp * 0.52 * wFlex;
+      `;
+
+  const patchMat = (m: THREE.Material): THREE.Material => {
+    if (!(m instanceof THREE.MeshStandardMaterial)) return m;
+    const cloned = m.clone();
+    cloned.customProgramCacheKey = () => `wearable_flex_${mode}_v1`;
+    cloned.onBeforeCompile = (shader) => {
+      shader.uniforms.uFlexPhase = uniforms.uFlexPhase;
+      shader.uniforms.uFlexAmp = uniforms.uFlexAmp;
+      shader.uniforms.uFlexLift = uniforms.uFlexLift;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+            uniform float uFlexPhase;
+            uniform float uFlexAmp;
+            uniform float uFlexLift;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+            ${flexCode}`,
+        );
+    };
+    return cloned;
+  };
+
+  rootObj.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    child.material = Array.isArray(child.material) ? child.material.map(patchMat) : patchMat(child.material);
+  });
+  return uniforms;
+}
 
 export interface DinoSockets {
   mouth: THREE.Object3D | null;
@@ -258,6 +328,9 @@ export class DinoActor {
   private unlockRevealDuration = 3.0;
   private unlockRevealChild: THREE.Object3D | null = null;
   private santaHatClock = 0;
+  private readonly wearableFlexUniforms = new Map<WearableId, WearableFlexUniforms>();
+  private readonly wearableFlexPhases = new Map<WearableId, number>();
+  private readonly wearableBloomAge = new Map<WearableId, number>();
   private propPrototypes = new Map<string, THREE.Object3D>();
   private mountedSnowAnchors: THREE.Group[] = [];
   private snoutSnowMesh: THREE.Object3D | null = null;
@@ -714,6 +787,9 @@ export class DinoActor {
   private mountWearablesFromPrototypes(): void {
     if (!this.modelRoot) return;
     this.wearableMeshes.clear();
+    this.wearableFlexUniforms.clear();
+    this.wearableFlexPhases.clear();
+    this.wearableBloomAge.clear();
 
     // Ensure rest pose matrices are current before computing bone inverse quaternions
     this.root.updateMatrixWorld(true);
@@ -789,6 +865,16 @@ export class DinoActor {
         }
       });
       mounted.visible = false;
+      if (meta.id === 'santa_hat' || meta.id === 'wizard_hat') {
+        this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'hat_cone'));
+        this.wearableFlexPhases.set(meta.id, 0);
+      } else if (meta.id === 'superhero_cape') {
+        this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'cape_sheet'));
+        this.wearableFlexPhases.set(meta.id, 0);
+      } else if (meta.id === 'cozy_scarf') {
+        this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'scarf_tail'));
+        this.wearableFlexPhases.set(meta.id, 0);
+      }
       const parent = meta.slot === 'hat' ? hatAnchor : meta.slot === 'face' ? faceSlotGroup : neckAnchor;
       if (parent) {
         parent.add(mounted);
@@ -932,8 +1018,17 @@ export class DinoActor {
   ): void {
     this.equippedHatId = null;
     for (const [id, mesh] of this.wearableMeshes.entries()) {
+      const wasVisible = mesh.visible;
       const visible = id === equippedHat || id === equippedNeck || id === equippedFace;
       mesh.visible = visible;
+      if (visible && !wasVisible) {
+        // Trigger damped elastic bloom pop whenever a wearable is newly equipped!
+        this.wearableBloomAge.set(id, 0);
+        mesh.scale.setScalar(0.01);
+      } else if (!visible) {
+        this.wearableBloomAge.delete(id);
+        mesh.scale.setScalar(1);
+      }
       if (visible && id === equippedHat) {
         this.equippedHatId = id;
       }
@@ -1917,47 +2012,99 @@ export class DinoActor {
       this.highFiveRingMat.opacity = 0;
     }
 
-    // Festive Santa Hat playful springy sway & pom-pom bounce!
-    const santaHat = this.wearableMeshes.get('santa_hat');
-    if (santaHat?.visible) {
-      const lively =
-        snapshot.state === 'HAPPY_HOP' ||
-        snapshot.state === 'SNOW_CHASE' ||
-        snapshot.state === 'SNOW_REACT' ||
-        snapshot.state === 'SNOWMAN_SMASH' ||
-        snapshot.isFlying;
-      const amp = lively ? 0.11 : 0.032;
-      // Cap lively sway at <= 1.15 Hz (safe photosensitive margin < 1.5 Hz)
-      const freq = lively ? 7.2 : 3.2;
-      santaHat.rotation.z = Math.sin(this.santaHatClock * freq) * amp;
-      santaHat.rotation.x = Math.cos(this.santaHatClock * freq * 0.75) * amp * 0.65;
-    }
+    // Non-clipping wearable secondary motion & elastic equip blooms across all 9 wearables!
+    // Flexible cloth/hat wearables bend ONLY trailing vertices via GPU vertex shader (collar/brim stays 100% locked!).
+    const livelyAction =
+      snapshot.state === 'HAPPY_HOP' ||
+      snapshot.state === 'TRICK' ||
+      snapshot.state === 'SURPRISE_EMOTE' ||
+      snapshot.state === 'STOMP_DANCE' ||
+      snapshot.state === 'SNOW_CHASE' ||
+      snapshot.state === 'SNOW_REACT' ||
+      snapshot.state === 'SNOWMAN_SMASH' ||
+      snapshot.isFlying;
+    const racing =
+      snapshot.isFlying ||
+      snapshot.state === 'FETCH_CHASE' ||
+      snapshot.state === 'FETCH_RETURN' ||
+      snapshot.state === 'HAPPY_HOP' ||
+      snapshot.state === 'TRICK' ||
+      snapshot.state === 'SURPRISE_EMOTE';
 
-    // Heroic Superhero Cape gentle wind-billow during zoomies, fetch sprints & flight!
-    const heroCape = this.wearableMeshes.get('superhero_cape');
-    if (heroCape?.visible) {
-      const racing =
-        snapshot.isFlying ||
-        snapshot.state === 'FETCH_CHASE' ||
-        snapshot.state === 'FETCH_RETURN' ||
-        snapshot.state === 'HAPPY_HOP' ||
-        snapshot.state === 'TRICK' ||
-        snapshot.state === 'SURPRISE_EMOTE';
-      const billow = racing ? 0.16 : 0.038;
-      // Cap racing billow at <= 1.19 Hz (safe photosensitive margin < 1.5 Hz)
-      const freq = racing ? 7.5 : 2.8;
-      heroCape.rotation.x = (racing ? 0.12 : 0.0) + Math.sin(this.santaHatClock * freq) * billow;
-      heroCape.rotation.z = Math.cos(this.santaHatClock * freq * 0.65) * billow * 0.4;
-    }
+    for (const [id, mesh] of this.wearableMeshes.entries()) {
+      if (!mesh.visible) continue;
+      let bloomMul = 1;
+      const bAge = this.wearableBloomAge.get(id);
+      if (bAge !== undefined && bAge < 1) {
+        const nextAge = Math.min(1, bAge + dt / 0.34);
+        this.wearableBloomAge.set(id, nextAge);
+        bloomMul = Math.max(0.01, evaluateBloomScale(nextAge));
+      }
 
-    // Starry Wizard Hat gentle whimsical bob during tricks & serenade!
-    const wizardHat = this.wearableMeshes.get('wizard_hat');
-    if (wizardHat?.visible) {
-      const amp =
-        snapshot.state === 'TRICK' || snapshot.state === 'HAPPY_HOP' || snapshot.state === 'SURPRISE_EMOTE'
-          ? 0.08
-          : 0.022;
-      wizardHat.rotation.z = Math.sin(this.santaHatClock * 4.2) * amp;
+      if (id === 'santa_hat') {
+        const u = this.wearableFlexUniforms.get(id);
+        if (u) {
+          // Continuous phase integration prevents frequency-change jumps (capped <= 1.15 Hz!)
+          const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (livelyAction ? 7.2 : 3.2);
+          this.wearableFlexPhases.set(id, nextPhase);
+          u.uFlexPhase.value = nextPhase;
+          u.uFlexAmp.value = livelyAction ? 0.014 : 0.0045;
+        }
+        mesh.scale.setScalar(bloomMul);
+      } else if (id === 'wizard_hat') {
+        const u = this.wearableFlexUniforms.get(id);
+        if (u) {
+          const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (livelyAction ? 5.6 : 2.8);
+          this.wearableFlexPhases.set(id, nextPhase);
+          u.uFlexPhase.value = nextPhase;
+          u.uFlexAmp.value = livelyAction ? 0.012 : 0.0038;
+        }
+        mesh.scale.setScalar(bloomMul);
+      } else if (id === 'superhero_cape') {
+        const u = this.wearableFlexUniforms.get(id);
+        if (u) {
+          // Billows & ripples ONLY the trailing cloth sheet behind the collar (<= 1.19 Hz!)
+          const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (racing ? 7.5 : 2.8);
+          this.wearableFlexPhases.set(id, nextPhase);
+          u.uFlexPhase.value = nextPhase;
+          u.uFlexAmp.value = racing ? 0.02 : 0.0055;
+          u.uFlexLift.value = racing ? 0.024 : 0.003;
+        }
+        mesh.scale.setScalar(bloomMul);
+      } else if (id === 'cozy_scarf') {
+        const u = this.wearableFlexUniforms.get(id);
+        if (u) {
+          const moving = livelyAction || snapshot.state === 'WANDER' || snapshot.state === 'FETCH_CHASE';
+          const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (moving ? 6.2 : 2.6);
+          this.wearableFlexPhases.set(id, nextPhase);
+          u.uFlexPhase.value = nextPhase;
+          u.uFlexAmp.value = moving ? 0.0095 : 0.003;
+        }
+        mesh.scale.setScalar(bloomMul);
+      } else if (id === 'bow_tie') {
+        // Gentle non-clipping ribbon flutter during petting, hops, & tricks!
+        const flutter =
+          livelyAction || snapshot.state === 'PETTED' || snapshot.state === 'TICKLED'
+            ? Math.sin(this.santaHatClock * 6.8) * 0.065
+            : Math.sin(this.santaHatClock * 2.6) * 0.018;
+        const sy = 1 - flutter * 0.5;
+        mesh.scale.set(bloomMul * (1 + flutter), bloomMul * sy, bloomMul);
+      } else if (id === 'explorer_hat' || id === 'golden_crown') {
+        // Strictly upward micro-bob during lively hops/tricks (never clips downward into skull!)
+        const hopLift = livelyAction ? Math.abs(Math.sin(this.santaHatClock * 6.0)) * 0.0045 : 0;
+        mesh.position.y = hopLift;
+        mesh.scale.setScalar(bloomMul);
+      } else if (id === 'star_shades' || id === 'aviator_goggles') {
+        // Playful subtle swagger micro-tilt during tricks & surprise emotes (<= 0.035 rad, zero clip!)
+        const tilt =
+          snapshot.state === 'TRICK' || snapshot.state === 'SURPRISE_EMOTE' || snapshot.state === 'HAPPY_HOP'
+            ? Math.sin(this.santaHatClock * 5.2) * 0.032
+            : 0;
+        mesh.rotation.z = tilt;
+        mesh.scale.setScalar(bloomMul);
+      } else {
+        mesh.scale.setScalar(bloomMul);
+      }
     }
 
     // Winter comedy snow attachments (T-Rex snout puff & Triceratops horn-kebab snowball!)

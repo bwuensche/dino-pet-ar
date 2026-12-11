@@ -14,9 +14,192 @@ import type {
   XylophoneStimulus,
 } from '../core/petBrain.ts';
 import { clampToPlayArea, type RoomPlayArea } from '../core/roomGraph.ts';
+import { evaluateBloomScale } from '../core/nestInteractions.ts';
 import { resolveToyRoomCollision, type ToyBounceResult } from '../core/toyPhysics.ts';
 import type { SpeciesId } from '../core/species.ts';
 import { getFavoriteTreatForSpecies } from '../core/playdateDirector.ts';
+
+const MAX_STOMP_RIPPLES = 4;
+
+/** 1-draw-call swirling gossamer wind-ribbon shader for Pterodactyl Thermal Updrafts. */
+function createThermalWindRibbonMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float h = uv.y;
+        float breeze = sin(h * 6.2831 - uTime * 3.4 + uv.x * 6.2831) * 0.028 * sin(h * 3.14159);
+        p.x += normal.x * breeze;
+        p.z += normal.z * breeze;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec2 vUv;
+
+      void main() {
+        float h = vUv.y;
+        float theta = vUv.x * 6.2831853;
+        // Dual counter-phased ascending helical silk wind ribbons (<= 1.0 Hz rhythmic drift)
+        float helixA = sin(theta * 2.0 - h * 11.5 + uTime * 4.4);
+        float helixB = sin(theta * 3.0 - h * 15.0 + uTime * 5.2 + 1.8);
+        float ribbonA = smoothstep(0.45, 0.96, helixA);
+        float ribbonB = smoothstep(0.58, 0.98, helixB) * 0.72;
+        float wisps = max(ribbonA, ribbonB);
+
+        float edgeFade = smoothstep(0.0, 0.16, h) * (1.0 - smoothstep(0.76, 1.0, h));
+        float softMist = 0.14 * edgeFade;
+        vec3 col = mix(vec3(0.55, 0.96, 0.91), vec3(1.0, 0.90, 0.62), smoothstep(0.3, 0.95, ribbonB));
+        float alpha = (softMist + wisps * 0.46 * edgeFade) * uOpacity;
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.72));
+      }
+    `,
+  });
+}
+
+/** 1-draw-call Fresnel golden-cyan shimmer ring shader for Floating Sky Hoops. */
+function createSkyHoopShaderMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    side: THREE.FrontSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uPassBlend: { value: 0 },
+      uOpacity: { value: 0.94 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewDir = normalize(-mvPos.xyz);
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uPassBlend;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+
+      void main() {
+        vec3 N = normalize(vNormalView);
+        vec3 V = normalize(vViewDir);
+        float fresnel = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 1.85);
+        // Flowing golden-cyan energy wave circling the hoop smoothly (<= 0.95 Hz)
+        float flow = 0.5 + 0.5 * sin(vUv.x * 18.8495 - uTime * 4.2);
+        vec3 goldCol = vec3(0.95, 0.74, 0.30);
+        vec3 cyanCol = vec3(0.50, 0.96, 0.90);
+        vec3 passCol = vec3(0.74, 1.0, 0.94);
+
+        vec3 baseCol = mix(goldCol, cyanCol, fresnel * 0.65 + flow * 0.25);
+        baseCol = mix(baseCol, passCol, uPassBlend);
+        baseCol += vec3(0.28, 0.34, 0.32) * fresnel;
+        float alpha = clamp((0.68 + 0.30 * fresnel + 0.08 * flow) * uOpacity, 0.0, 0.96);
+        gl_FragColor = vec4(baseCol, alpha);
+      }
+    `,
+  });
+}
+
+/** 1-draw-call Instanced pastel starlight caustic floor ripples for Brachio Stomp Dance. */
+function createInstancedStompRippleMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    side: THREE.FrontSide,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      attribute float aProgress;
+      varying vec2 vUv;
+      varying float vProgress;
+      varying vec3 vColorTint;
+
+      void main() {
+        vUv = uv;
+        vProgress = aProgress;
+        #ifdef USE_INSTANCING_COLOR
+          vColorTint = instanceColor;
+        #else
+          vColorTint = vec3(0.65, 0.78, 1.0);
+        #endif
+        vec4 worldPos = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          worldPos = instanceMatrix * worldPos;
+        #endif
+        gl_Position = projectionMatrix * modelViewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying float vProgress;
+      varying vec3 vColorTint;
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        float ang = atan(p.y, p.x);
+        // Primary expanding ring + softer inner echo ring + 6-point starlight rays!
+        float ring1 = exp(-pow((r - 0.80) / 0.11, 2.0));
+        float ring2 = exp(-pow((r - 0.52) / 0.085, 2.0)) * 0.55;
+        float starRays = pow(0.5 + 0.5 * cos(ang * 6.0 - vProgress * 2.2 + uTime * 1.4), 3.0);
+        float glow = ring1 * (0.78 + 0.38 * starRays) + ring2;
+
+        float fade = (1.0 - vProgress) * smoothstep(0.0, 0.10, vProgress);
+        vec3 col = mix(vColorTint, vec3(1.0, 0.98, 0.90), starRays * 0.42);
+        float alpha = clamp(glow * fade * 0.88, 0.0, 0.92);
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
+function rollObjectByVelocity(
+  obj: THREE.Object3D,
+  vx: number,
+  vz: number,
+  dt: number,
+  radius: number,
+  scratchAxis: THREE.Vector3,
+  scratchQuat: THREE.Quaternion,
+): void {
+  const speed = Math.hypot(vx, vz);
+  if (speed <= 0.015) return;
+  const angle = (speed * dt) / Math.max(0.02, radius);
+  scratchAxis.set(vz / speed, 0, -vx / speed);
+  scratchQuat.setFromAxisAngle(scratchAxis, angle);
+  obj.quaternion.premultiply(scratchQuat);
+}
 
 function enableCastShadow(rootObj: THREE.Object3D, receive = false): void {
   rootObj.traverse((obj) => {
@@ -62,7 +245,6 @@ const MAX_INDOOR_THROW_SPEED = 4.4;
 const GRAVITY = -7.8;
 const FISH_GRAVITY = -4.0; // Floaty cinematic hangtime so Mini Pterodactyl can intercept mid-air!
 const THERMAL_DURATION_SEC = 8.5;
-const THERMAL_RING_COUNT = 5;
 const MAX_SKY_HOOPS = 3;
 const SKY_HOOP_RADIUS = 0.34;
 const MAX_BOWLING_BLOCKS = 3;
@@ -77,6 +259,8 @@ interface TreatSlot {
   type: TreatType;
   preferredSpeciesId: SpeciesId | null;
   preferredTimer: number;
+  bloomAge: number;
+  squash: number;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
   fishTrailTimer: number;
@@ -88,6 +272,8 @@ interface BowlingBlockSlot {
   active: boolean;
   knocked: boolean;
   fadeTimer: number;
+  bloomAge: number;
+  bloomDelay: number;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
   rotVel: THREE.Vector3;
@@ -100,6 +286,7 @@ interface SkyHoopSlot {
   active: boolean;
   passed: boolean;
   passFade: number;
+  bloomAge: number;
   x: number;
   y: number;
   z: number;
@@ -107,8 +294,8 @@ interface SkyHoopSlot {
   ny: number;
   nz: number;
   group: THREE.Group;
-  outerRing: THREE.Mesh;
-  innerRing: THREE.Mesh;
+  ringMesh: THREE.Mesh;
+  ringMat: THREE.ShaderMaterial;
 }
 
 /**
@@ -124,9 +311,10 @@ export class ToyManager {
   private readonly treatSlots: TreatSlot[] = [];
   private nextTreatId = 1;
 
-  // Active rising Thermal Updraft column (for Mini Pterodactyl thermal soaring!)
+  // Active rising Thermal Updraft column (1-draw-call gossamer swirling wind-ribbon shader!)
   private thermalGroup = new THREE.Group();
-  private thermalRings: THREE.Mesh[] = [];
+  private thermalColumnMesh: THREE.Mesh;
+  private thermalColumnMat: THREE.ShaderMaterial;
   private thermalActive = false;
   private thermalTimer = 0;
   private thermalClock = 0;
@@ -137,6 +325,8 @@ export class ToyManager {
   private thermalTopY = 2.0;
   private readonly thermalRadius = 0.56;
   private readonly scratchThermalPos = new THREE.Vector3();
+  private readonly scratchRollAxis = new THREE.Vector3();
+  private readonly scratchRollQuat = new THREE.Quaternion();
 
   // Active fetch ball instance (+ Lv 7 Musical Rainbow Fetch Ball mode!)
   private ballMesh: THREE.Object3D | null = null;
@@ -156,6 +346,8 @@ export class ToyManager {
   private ballCarried = false;
   private ballHeldByUser = false;
   private ballHighlighted = false;
+  private ballBloomAge = 1;
+  private ballSquash = 0;
   private ballPos = new THREE.Vector3();
   private ballVel = new THREE.Vector3();
   private readonly ballRadius = 0.048;
@@ -176,6 +368,7 @@ export class ToyManager {
   private fireflyPos = new THREE.Vector3();
   private fireflyTarget = new THREE.Vector3();
   private fireflyClock = 0;
+  private fireflyBloomAge = 1;
   private trailTimer = 0;
 
   // #3 Floating Sky Hoops pool (zero GC!)
@@ -194,11 +387,14 @@ export class ToyManager {
   private amberPos = new THREE.Vector3();
   private amberVel = new THREE.Vector3();
   private amberGlintTimer = 0;
+  private amberBloomAge = 1;
 
   // Baby Triceratops Prehistoric Melon Bowling + 3 Soft Prehistoric Blocks (zero GC!)
   private melonMesh: THREE.Object3D | null = null;
   private melonActive = false;
   private melonHeldByUser = false;
+  private melonBloomAge = 1;
+  private melonSquash = 0;
   private melonPos = new THREE.Vector3();
   private melonVel = new THREE.Vector3();
   private melonIdleTimer = 0;
@@ -218,6 +414,7 @@ export class ToyManager {
   private readonly xyloPos = new THREE.Vector3();
   private xyloYaw = 0;
   private xyloIdleTimer = 0;
+  private xyloBloomAge = 1;
   private readonly scratchXyloWorld = new THREE.Vector3();
   private readonly scratchXyloHits: THREE.Intersection[] = [];
 
@@ -241,6 +438,7 @@ export class ToyManager {
   private welcomeGiftState: 'hidden' | 'carried' | 'floor' = 'hidden';
   private welcomeGiftFloorTimer = 0;
   private welcomeGiftClock = 0;
+  private welcomeGiftBloomAge = 1;
   private readonly welcomeGiftPos = new THREE.Vector3();
   private welcomeGiftCarrierIsFlying = false;
 
@@ -253,12 +451,20 @@ export class ToyManager {
   private readonly flowerRingPos = new THREE.Vector3();
   private readonly flowerRingVel = new THREE.Vector3();
   private flowerRingAge = 0;
+  private flowerRingBloomAge = 1;
   private readonly stompRipples: Array<{
     active: boolean;
     timer: number;
-    mesh: THREE.Mesh;
-    mat: THREE.MeshBasicMaterial;
+    x: number;
+    y: number;
+    z: number;
   }> = [];
+  private readonly stompInstanced: THREE.InstancedMesh;
+  private readonly stompMat: THREE.ShaderMaterial;
+  private readonly stompProgressAttr: THREE.InstancedBufferAttribute;
+  private readonly stompDummy = new THREE.Object3D();
+  private readonly stompZeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+  private stompClock = 0;
 
   // Callbacks
   public onBallBounce?: (intensity: number, rainbowNoteIdx?: number, pos?: THREE.Vector3) => void;
@@ -284,6 +490,8 @@ export class ToyManager {
         type: 'berry',
         preferredSpeciesId: null,
         preferredTimer: 0,
+        bloomAge: 1,
+        squash: 0,
         pos: new THREE.Vector3(),
         vel: new THREE.Vector3(),
         fishTrailTimer: 0,
@@ -300,37 +508,22 @@ export class ToyManager {
     this.amberLight.visible = false;
     this.scene.add(this.amberLight);
 
-    // Build zero-GC pool of 3 glowing Floating Sky Hoops
-    const hoopOuterGeo = new THREE.TorusGeometry(SKY_HOOP_RADIUS, 0.017, 10, 40);
-    const hoopInnerGeo = new THREE.TorusGeometry(SKY_HOOP_RADIUS - 0.032, 0.007, 8, 36);
+    // Build zero-GC pool of 3 glowing Floating Sky Hoops (1 Fresnel shimmer shader mesh per hoop!)
+    const hoopGeo = new THREE.TorusGeometry(SKY_HOOP_RADIUS, 0.02, 14, 48);
     for (let i = 0; i < MAX_SKY_HOOPS; i++) {
       const group = new THREE.Group();
       group.name = `sky_hoop_${i}`;
       group.visible = false;
-      const outerMat = new THREE.MeshStandardMaterial({
-        color: 0xe6b450,
-        emissive: 0xc28a24,
-        emissiveIntensity: 0.42,
-        roughness: 0.32,
-        metalness: 0.35,
-        transparent: true,
-        opacity: 0.94,
-      });
-      const innerMat = new THREE.MeshBasicMaterial({
-        color: 0x7ef2e4,
-        transparent: true,
-        opacity: 0.52,
-        depthWrite: false,
-      });
-      const outerRing = new THREE.Mesh(hoopOuterGeo, outerMat);
-      const innerRing = new THREE.Mesh(hoopInnerGeo, innerMat);
-      group.add(outerRing, innerRing);
+      const ringMat = createSkyHoopShaderMaterial();
+      const ringMesh = new THREE.Mesh(hoopGeo, ringMat);
+      group.add(ringMesh);
       this.scene.add(group);
       this.skyHoops.push({
         id: 0,
         active: false,
         passed: false,
         passFade: 0,
+        bloomAge: 1,
         x: 0,
         y: 1.2,
         z: 0,
@@ -338,27 +531,27 @@ export class ToyManager {
         ny: 0,
         nz: 1,
         group,
-        outerRing,
-        innerRing,
+        ringMesh,
+        ringMat,
       });
     }
 
-    // Build zero-GC swirling translucent Thermal Updraft wind rings
+    // Build 1-draw-call swirling gossamer Thermal Updraft wind-ribbon column!
     this.thermalGroup.name = 'thermal_updraft_column';
     this.thermalGroup.visible = false;
-    const ringGeo = new THREE.TorusGeometry(this.thermalRadius, 0.011, 8, 40);
-    ringGeo.rotateX(Math.PI / 2);
-    for (let i = 0; i < THERMAL_RING_COUNT; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? 0x8ef5e8 : 0xffe49e,
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
-      });
-      const ring = new THREE.Mesh(ringGeo, mat);
-      this.thermalRings.push(ring);
-      this.thermalGroup.add(ring);
-    }
+    const thermalGeo = new THREE.CylinderGeometry(
+      this.thermalRadius * 1.08,
+      this.thermalRadius * 0.76,
+      1.0,
+      32,
+      14,
+      true,
+    );
+    thermalGeo.translate(0, 0.5, 0);
+    this.thermalColumnMat = createThermalWindRibbonMaterial();
+    this.thermalColumnMesh = new THREE.Mesh(thermalGeo, this.thermalColumnMat);
+    this.thermalColumnMesh.name = 'thermal_updraft_ribbon';
+    this.thermalGroup.add(this.thermalColumnMesh);
     this.scene.add(this.thermalGroup);
 
     // Build zero-GC pool of 3 Soft Prehistoric Wooden/Stone Bowling Blocks for Baby Triceratops!
@@ -383,6 +576,8 @@ export class ToyManager {
         active: false,
         knocked: false,
         fadeTimer: 0,
+        bloomAge: 1,
+        bloomDelay: i * 0.06,
         pos: new THREE.Vector3(),
         vel: new THREE.Vector3(),
         rotVel: new THREE.Vector3(),
@@ -403,23 +598,32 @@ export class ToyManager {
     this.welcomeGiftGroup.add(giftCore, giftRing);
     this.scene.add(this.welcomeGiftGroup);
 
-    // Zero-GC pool of 4 expanding pastel starlight stomp-dance floor ripples!
-    const stompGeo = new THREE.RingGeometry(0.08, 0.13, 32);
+    // 1-draw-call InstancedMesh of 4 expanding pastel starlight stomp-dance floor ripples!
+    const stompGeo = new THREE.PlaneGeometry(0.32, 0.32);
     stompGeo.rotateX(-Math.PI * 0.5);
+    const progArr = new Float32Array(MAX_STOMP_RIPPLES);
+    this.stompProgressAttr = new THREE.InstancedBufferAttribute(progArr, 1);
+    this.stompProgressAttr.setUsage(THREE.DynamicDrawUsage);
+    stompGeo.setAttribute('aProgress', this.stompProgressAttr);
+    this.stompMat = createInstancedStompRippleMaterial();
+    this.stompInstanced = new THREE.InstancedMesh(stompGeo, this.stompMat, MAX_STOMP_RIPPLES);
+    this.stompInstanced.name = 'stomp_ripples_instanced';
+    this.stompInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.stompInstanced.frustumCulled = false;
+    this.stompInstanced.visible = false;
     const rippleColors = [0x7db3ff, 0xa78bfa, 0xfde047, 0xf472b6];
-    for (let i = 0; i < 4; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: rippleColors[i % rippleColors.length],
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(stompGeo, mat);
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.stompRipples.push({ active: false, timer: 0, mesh, mat });
+    const tmpColor = new THREE.Color();
+    for (let i = 0; i < MAX_STOMP_RIPPLES; i++) {
+      this.stompInstanced.setMatrixAt(i, this.stompZeroMat);
+      tmpColor.setHex(rippleColors[i % rippleColors.length]);
+      this.stompInstanced.setColorAt(i, tmpColor);
+      this.stompRipples.push({ active: false, timer: 0, x: 0, y: 0, z: 0 });
     }
+    this.stompInstanced.instanceMatrix.needsUpdate = true;
+    if (this.stompInstanced.instanceColor) {
+      this.stompInstanced.instanceColor.needsUpdate = true;
+    }
+    this.scene.add(this.stompInstanced);
   }
 
   public async load(url = 'assets/models/toys.glb'): Promise<void> {
@@ -719,7 +923,11 @@ export class ToyManager {
     this.clearExtraTreatSlots();
     const slot = this.treatSlots[0];
     const wasActiveAndSame = slot.active && slot.type === type;
-    if (!wasActiveAndSame) slot.id = this.nextTreatId++;
+    if (!wasActiveAndSame) {
+      slot.id = this.nextTreatId++;
+      slot.bloomAge = 0;
+      slot.squash = 0;
+    }
     slot.type = type;
     slot.active = true;
     slot.held = true;
@@ -763,6 +971,8 @@ export class ToyManager {
     slot.airborne = true;
     slot.preferredSpeciesId = null;
     slot.preferredTimer = 0;
+    slot.bloomAge = 0;
+    slot.squash = 0;
     slot.pos.copy(origin);
     slot.vel.copy(velocity);
     // Give tossed fish an extra graceful upward loft if barely moving so mid-air catches feel effortless!
@@ -793,6 +1003,8 @@ export class ToyManager {
     slot.airborne = true;
     slot.preferredSpeciesId = null;
     slot.preferredTimer = 0;
+    slot.bloomAge = 0;
+    slot.squash = 0;
     slot.pos.copy(origin);
     slot.vel.set(vx, Math.min(3.4, vy), vz);
     this.syncTreatSlotVisibility(slot);
@@ -808,6 +1020,8 @@ export class ToyManager {
     slot.airborne = type === 'fish';
     slot.preferredSpeciesId = null;
     slot.preferredTimer = 0;
+    slot.bloomAge = 0;
+    slot.squash = 0;
     slot.pos.set(targetX, floorY + (type === 'fish' ? 0.95 : 0.42), targetZ);
     slot.vel.set((Math.random() - 0.5) * 0.35, type === 'fish' ? 2.15 : 0.85, (Math.random() - 0.5) * 0.35);
     this.syncTreatSlotVisibility(slot);
@@ -854,6 +1068,8 @@ export class ToyManager {
       slot.airborne = true;
       slot.preferredSpeciesId = sid;
       slot.preferredTimer = 4.6;
+      slot.bloomAge = 0;
+      slot.squash = 0;
       slot.fishTrailTimer = 0;
       slot.pos.set(origin.x, Math.max(area.floorY + 0.55, origin.y), origin.z);
 
@@ -1014,6 +1230,7 @@ export class ToyManager {
     slot.active = true;
     slot.passed = false;
     slot.passFade = 0;
+    slot.bloomAge = 0;
     slot.x = x;
     slot.y = y;
     slot.z = z;
@@ -1022,11 +1239,10 @@ export class ToyManager {
     slot.nz = Math.cos(facingYaw);
     slot.group.position.set(x, y, z);
     slot.group.rotation.set(0, facingYaw, 0);
-    slot.group.scale.setScalar(1);
+    slot.group.scale.setScalar(0.01);
     slot.group.visible = true;
-    (slot.outerRing.material as THREE.MeshStandardMaterial).color.setHex(0xe6b450);
-    (slot.outerRing.material as THREE.MeshStandardMaterial).opacity = 0.94;
-    (slot.innerRing.material as THREE.MeshBasicMaterial).opacity = 0.52;
+    slot.ringMat.uniforms.uPassBlend.value = 0;
+    slot.ringMat.uniforms.uOpacity.value = 0.95;
     return slot.id;
   }
 
@@ -1043,7 +1259,7 @@ export class ToyManager {
     if (!slot || slot.passed) return;
     slot.passed = true;
     slot.passFade = 0;
-    (slot.outerRing.material as THREE.MeshStandardMaterial).color.setHex(0x8ef5e8);
+    slot.ringMat.uniforms.uPassBlend.value = 1;
   }
 
   public clearHoops(): void {
@@ -1081,6 +1297,7 @@ export class ToyManager {
   // ---- #6 Glinting Prehistoric Amber Treasure Stone (Talon Fetch!) ----
   public holdTreasure(worldPos: THREE.Vector3, dt = 0): void {
     const wasActive = this.amberActive;
+    if (!wasActive) this.amberBloomAge = 0;
     this.amberActive = true;
     this.amberFetchable = false;
     this.amberCarriedByTalons = false;
@@ -1119,6 +1336,7 @@ export class ToyManager {
 
   public spawnTreasureInRoom(x: number, floorY: number, z: number): void {
     this.amberActive = true;
+    this.amberBloomAge = 0;
     this.amberFetchable = true;
     this.amberCarriedByTalons = false;
     this.amberHeldByUser = false;
@@ -1191,6 +1409,10 @@ export class ToyManager {
   // ---- Room-Bouncing Fetch Ball ----
   public holdBall(worldPos: THREE.Vector3, dt = 0): void {
     const wasActive = this.ballActive;
+    if (!wasActive) {
+      this.ballBloomAge = 0;
+      this.ballSquash = 0;
+    }
     this.ballActive = true;
     this.ballFetchable = false;
     this.ballCarried = false;
@@ -1233,6 +1455,8 @@ export class ToyManager {
   }
 
   public throwBall(origin: THREE.Vector3, velocity: THREE.Vector3): void {
+    if (!this.ballActive) this.ballBloomAge = 0;
+    this.ballSquash = 0;
     this.ballActive = true;
     this.ballFetchable = true;
     this.ballCarried = false;
@@ -1289,6 +1513,9 @@ export class ToyManager {
 
   // ---- Floating Prehistoric Firefly ----
   public setFireflyActive(active: boolean, initialPos?: THREE.Vector3): void {
+    if (active && !this.fireflyActive) {
+      this.fireflyBloomAge = 0;
+    }
     this.fireflyActive = active;
     if (this.fireflyMesh) this.fireflyMesh.visible = active;
     this.fireflyLight.visible = active;
@@ -1338,6 +1565,8 @@ export class ToyManager {
 
   // ---- Baby Triceratops Prehistoric Melon Bowling & Soft Blocks ----
   public holdMelon(worldPos: THREE.Vector3): void {
+    if (!this.melonActive) this.melonBloomAge = 0;
+    this.melonSquash = 0;
     this.melonActive = true;
     this.melonHeldByUser = true;
     this.melonIdleTimer = 0;
@@ -1384,13 +1613,16 @@ export class ToyManager {
 
     this.melonActive = true;
     this.melonHeldByUser = false;
+    this.melonBloomAge = 0;
+    this.melonSquash = 0;
     this.melonIdleTimer = 0;
     this.melonPos.set(melonPt.x, area.floorY + MELON_RADIUS, melonPt.z);
     this.melonVel.set(0, 0, 0);
     if (this.melonMesh) {
       this.melonMesh.visible = true;
       this.melonMesh.position.copy(this.melonPos);
-      this.melonMesh.rotation.set(0, 0, 0);
+      this.melonMesh.quaternion.identity();
+      this.melonMesh.scale.setScalar(0.01);
     }
     this.spawnBowlingBlocksAt(pinsPt.x, pinsPt.z, dx, dz, area.floorY);
   }
@@ -1412,12 +1644,14 @@ export class ToyManager {
       slot.active = true;
       slot.knocked = false;
       slot.fadeTimer = 0;
+      slot.bloomAge = 0;
+      slot.bloomDelay = i * 0.06;
       slot.pos.set(cx + rightX * ox + dirX * oz, floorY + 0.0745, cz + rightZ * ox + dirZ * oz);
       slot.vel.set(0, 0, 0);
       slot.rotVel.set(0, 0, 0);
       slot.mesh.position.copy(slot.pos);
       slot.mesh.rotation.set(0, i * 0.4, 0);
-      slot.mesh.scale.setScalar(1);
+      slot.mesh.scale.setScalar(0.01);
       for (let m = 0; m < slot.materials.length; m++) {
         slot.materials[m].transparent = false;
         slot.materials[m].opacity = 1;
@@ -1432,6 +1666,7 @@ export class ToyManager {
     const nx = len > 1e-4 ? dirX / len : 0;
     const nz = len > 1e-4 ? dirZ / len : 1;
     this.melonVel.set(nx * 2.15, 0.28, nz * 2.15);
+    this.melonSquash = 0.16;
     this.melonIdleTimer = 0;
   }
 
@@ -1480,12 +1715,14 @@ export class ToyManager {
     const clamped = clampToPlayArea(area, worldPos.x, worldPos.z);
     this.xyloActive = true;
     this.xyloIdleTimer = 0;
+    this.xyloBloomAge = 0;
     this.xyloPos.set(clamped.x, area.floorY + 0.002, clamped.z);
     this.xyloYaw = faceYaw;
     if (this.xyloRoot) {
       this.xyloRoot.visible = true;
       this.xyloRoot.position.copy(this.xyloPos);
       this.xyloRoot.rotation.set(0, faceYaw, 0);
+      this.xyloRoot.scale.setScalar(0.01);
     }
   }
 
@@ -1560,6 +1797,7 @@ export class ToyManager {
     this.welcomeGiftState = 'carried';
     this.welcomeGiftCarrierIsFlying = isFlying;
     this.welcomeGiftFloorTimer = 0;
+    this.welcomeGiftBloomAge = 0;
     const colorHex =
       kind === 'meadow_blossom'
         ? 0xf472b6
@@ -1617,6 +1855,7 @@ export class ToyManager {
     this.flowerRingActive = true;
     this.flowerRingHeld = true;
     this.flowerRingAge = 0;
+    this.flowerRingBloomAge = 0;
     this.flowerRingPos.copy(pos);
     this.flowerRingVel.set(0, 0, 0);
     if (this.flowerRingMesh) {
@@ -1630,6 +1869,7 @@ export class ToyManager {
     this.flowerRingActive = true;
     this.flowerRingHeld = false;
     this.flowerRingAge = 0;
+    if (this.flowerRingBloomAge >= 1) this.flowerRingBloomAge = 0.25;
     this.flowerRingPos.copy(pos);
     this.flowerRingVel.copy(velocity);
     if (this.flowerRingVel.length() > MAX_INDOOR_THROW_SPEED) {
@@ -1679,10 +1919,9 @@ export class ToyManager {
     const slot = this.stompRipples.find((r) => !r.active) ?? this.stompRipples[0];
     slot.active = true;
     slot.timer = 0.88;
-    slot.mesh.position.set(x, floorY + 0.012, z);
-    slot.mesh.scale.setScalar(0.6);
-    slot.mat.opacity = 0.82;
-    slot.mesh.visible = true;
+    slot.x = x;
+    slot.y = floorY + 0.012;
+    slot.z = z;
   }
 
   public tryCollectWelcomeGiftRay(raycaster: THREE.Raycaster, outPos?: THREE.Vector3): boolean {
@@ -1729,12 +1968,20 @@ export class ToyManager {
     dinoMouthWorld: THREE.Vector3,
     dinoTalonWorld?: THREE.Vector3,
   ): void {
-    // 1. Update Treat pool physics (up to 3 simultaneous Picnic Scatter treats, floaty-arc gravity for fish!)
+    // 1. Update Treat pool physics (up to 4 simultaneous Picnic Scatter treats, elastic bloom + bounce squash!)
     for (let i = 0; i < this.treatSlots.length; i++) {
       const slot = this.treatSlots[i];
       if (!slot.active) continue;
       if (slot.preferredTimer > 0) {
         slot.preferredTimer = Math.max(0, slot.preferredTimer - dt);
+      }
+      if (slot.bloomAge < 1) {
+        slot.bloomAge = Math.min(1, slot.bloomAge + dt / 0.3);
+      }
+      if (slot.squash > 0.001) {
+        slot.squash *= Math.exp(-dt * 12);
+      } else {
+        slot.squash = 0;
       }
       if (!slot.held) {
         const g = slot.type === 'fish' ? FISH_GRAVITY : GRAVITY;
@@ -1743,7 +1990,9 @@ export class ToyManager {
         const minY = area.floorY + 0.036;
         if (slot.pos.y < minY) {
           slot.pos.y = minY;
-          if (Math.abs(slot.vel.y) > 0.35) {
+          const impact = Math.abs(slot.vel.y);
+          if (impact > 0.35) {
+            slot.squash = Math.min(0.28, impact * 0.09);
             slot.vel.y = -slot.vel.y * 0.42;
             slot.vel.x *= 0.72;
             slot.vel.z *= 0.72;
@@ -1766,6 +2015,10 @@ export class ToyManager {
         }
       }
       slot.group.position.copy(slot.pos);
+      const tBloom = evaluateBloomScale(slot.bloomAge);
+      const sy = Math.max(0.65, 1 - slot.squash);
+      const sxz = 1 / Math.sqrt(sy);
+      slot.group.scale.set(tBloom * sxz, tBloom * sy, tBloom * sxz);
       if (slot.type === 'fish' && slot.airborne) {
         slot.group.rotation.y += dt * 4.5;
         slot.group.rotation.x += dt * 3.8;
@@ -1775,8 +2028,16 @@ export class ToyManager {
       }
     }
 
-    // 2. Update Fetch Ball physics (or lock to socket_mouth while carried!)
+    // 2. Update Fetch Ball physics (world-axis quaternion roll + volume-preserving bounce squash + bloom!)
     if (this.ballActive && this.ballMesh) {
+      if (this.ballBloomAge < 1) {
+        this.ballBloomAge = Math.min(1, this.ballBloomAge + dt / 0.3);
+      }
+      if (this.ballSquash > 0.001) {
+        this.ballSquash *= Math.exp(-dt * 13);
+      } else {
+        this.ballSquash = 0;
+      }
       if (this.ballCarried) {
         this.ballPos.copy(dinoMouthWorld);
         this.ballMesh.position.copy(this.ballPos);
@@ -1784,12 +2045,13 @@ export class ToyManager {
         this.ballVel.y += GRAVITY * dt;
         this.ballPos.addScaledVector(this.ballVel, dt);
 
-        // Floor bounce
+        // Floor bounce with volume-preserving squash!
         const minY = area.floorY + this.ballRadius;
         if (this.ballPos.y < minY) {
           this.ballPos.y = minY;
           const impact = Math.abs(this.ballVel.y);
           if (impact > 0.45) {
+            this.ballSquash = Math.min(0.32, impact * 0.085);
             this.ballVel.y = impact * 0.68;
             this.ballVel.x *= 0.88;
             this.ballVel.z *= 0.88;
@@ -1809,16 +2071,32 @@ export class ToyManager {
         // Wall & obstacle bounce!
         this.bounceAgainstRoomWalls(this.ballPos, this.ballVel, area, this.ballRadius, 0.76, true, dt);
 
-        // Visual spin proportional to horizontal velocity
-        this.ballMesh.rotation.x += this.ballVel.z * dt * 14;
-        this.ballMesh.rotation.z -= this.ballVel.x * dt * 14;
+        // Exact no-slip world-axis quaternion rolling (zero gimbal wobble!)
+        rollObjectByVelocity(
+          this.ballMesh,
+          this.ballVel.x,
+          this.ballVel.z,
+          dt,
+          this.ballRadius,
+          this.scratchRollAxis,
+          this.scratchRollQuat,
+        );
         this.ballMesh.position.copy(this.ballPos);
       }
 
-      // Subtle inviting scale pop when user's hand or ray targets the floor ball!
-      const targetMul = this.ballHighlighted ? 1.15 : 1.0;
-      this.scratchScale.copy(this.ballBaseScale).multiplyScalar(targetMul);
-      this.ballMesh.scale.lerp(this.scratchScale, 1 - Math.exp(-dt * 14));
+      // Combine elastic spawn bloom, highlight pop, and volume-preserving bounce squash-and-stretch!
+      const bBloom = evaluateBloomScale(this.ballBloomAge);
+      const targetMul = (this.ballHighlighted ? 1.15 : 1.0) * bBloom;
+      const airStretch =
+        !this.ballCarried && !this.ballHeldByUser ? Math.min(0.11, Math.abs(this.ballVel.y) * 0.025) : 0;
+      const sy = Math.max(0.66, 1 - this.ballSquash + airStretch);
+      const sxz = 1 / Math.sqrt(sy);
+      this.scratchScale.set(
+        this.ballBaseScale.x * targetMul * sxz,
+        this.ballBaseScale.y * targetMul * sy,
+        this.ballBaseScale.z * targetMul * sxz,
+      );
+      this.ballMesh.scale.lerp(this.scratchScale, 1 - Math.exp(-dt * 18));
 
       // Lv 7 Musical Rainbow Fetch Ball shimmering color cycle!
       if (this.ballRainbowMode && this.ballCoreMat) {
@@ -1839,6 +2117,10 @@ export class ToyManager {
     // 3. Update Floating Firefly
     if (this.fireflyActive && this.fireflyMesh) {
       this.fireflyClock += dt;
+      if (this.fireflyBloomAge < 1) {
+        this.fireflyBloomAge = Math.min(1, this.fireflyBloomAge + dt / 0.32);
+      }
+      this.fireflyMesh.scale.setScalar(Math.max(0.01, evaluateBloomScale(this.fireflyBloomAge)));
       const follow = 1 - Math.exp(-dt * 6.5);
       this.fireflyPos.lerp(this.fireflyTarget, follow);
       const bobY = Math.sin(this.fireflyClock * 5.2) * 0.022;
@@ -1862,7 +2144,7 @@ export class ToyManager {
       }
     }
 
-    // 4. Update Swirling Thermal Updraft Column
+    // 4. Update 1-Draw-Call Swirling Gossamer Thermal Updraft Wind-Ribbon Column
     if (this.thermalActive) {
       this.thermalTimer -= dt;
       this.thermalClock += dt;
@@ -1871,17 +2153,12 @@ export class ToyManager {
       } else {
         const lifeFade = Math.min(1, this.thermalTimer / 1.1) * Math.min(1, this.thermalClock / 0.35);
         const spanH = Math.max(0.6, this.thermalTopY - this.thermalBaseY);
-        for (let i = 0; i < this.thermalRings.length; i++) {
-          const ring = this.thermalRings[i];
-          const phase = (this.thermalClock * 0.55 + i / this.thermalRings.length) % 1;
-          ring.position.y = 0.08 + phase * spanH;
-          const radialPulse = 0.72 + phase * 0.42 + Math.sin(this.thermalClock * 3.4 + i) * 0.05;
-          ring.scale.set(radialPulse, 1, radialPulse);
-          ring.rotation.y = this.thermalClock * 2.4 + i * 1.1;
-          ring.rotation.z = Math.sin(this.thermalClock * 2.1 + i) * 0.08;
-          const edgeFade = Math.sin(phase * Math.PI);
-          (ring.material as THREE.MeshBasicMaterial).opacity = 0.38 * edgeFade * lifeFade;
-        }
+        const bloom = evaluateBloomScale(Math.min(1, this.thermalClock / 0.42));
+        this.thermalColumnMesh.position.y = 0.06;
+        this.thermalColumnMesh.scale.set(bloom, spanH * Math.min(1, this.thermalClock / 0.32), bloom);
+        this.thermalColumnMat.uniforms.uTime.value = this.thermalClock;
+        this.thermalColumnMat.uniforms.uOpacity.value = lifeFade;
+
         this.thermalMoteTimer += dt;
         if (this.thermalMoteTimer >= 0.14) {
           this.thermalMoteTimer = 0;
@@ -1897,30 +2174,39 @@ export class ToyManager {
       }
     }
 
-    // 5. Update Floating Sky Hoops (gentle hover bob + pass-burst shrink fade)
+    // 5. Update Floating Sky Hoops (elastic bloom + Fresnel shimmer shader + pass-burst fade)
     this.hoopClock += dt;
     for (let i = 0; i < this.skyHoops.length; i++) {
       const s = this.skyHoops[i];
       if (!s.active) continue;
+      s.ringMat.uniforms.uTime.value = this.hoopClock + i * 1.1;
       if (s.passed) {
         s.passFade += dt;
         const t = Math.min(1, s.passFade / 0.55);
         const popScale = 1 + Math.sin(t * Math.PI) * 0.24 - t * 0.95;
         s.group.scale.setScalar(Math.max(0.01, popScale));
-        (s.outerRing.material as THREE.MeshStandardMaterial).opacity = Math.max(0, (1 - t) * 0.95);
-        (s.innerRing.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - t) * 0.7);
+        s.ringMat.uniforms.uPassBlend.value = 1;
+        s.ringMat.uniforms.uOpacity.value = Math.max(0, (1 - t) * 0.95);
         if (t >= 1) {
           s.active = false;
           s.group.visible = false;
         }
       } else {
+        if (s.bloomAge < 1) {
+          s.bloomAge = Math.min(1, s.bloomAge + dt / 0.36);
+        }
+        const hBloom = evaluateBloomScale(s.bloomAge, i * 0.08);
+        s.group.scale.setScalar(Math.max(0.01, hBloom));
         s.group.position.y = s.y + Math.sin(this.hoopClock * 2.4 + i * 1.3) * 0.024;
-        s.innerRing.rotation.z = this.hoopClock * 2.2 + i;
       }
     }
 
     // 6. Update Glinting Amber Treasure Stone (talon-carried or bouncing in the room!)
     if (this.amberActive && this.amberMesh) {
+      if (this.amberBloomAge < 1) {
+        this.amberBloomAge = Math.min(1, this.amberBloomAge + dt / 0.3);
+      }
+      this.amberMesh.scale.setScalar(Math.max(0.01, evaluateBloomScale(this.amberBloomAge)));
       if (this.amberCarriedByTalons && dinoTalonWorld) {
         this.amberPos.copy(dinoTalonWorld);
         this.amberMesh.position.copy(this.amberPos);
@@ -1952,7 +2238,21 @@ export class ToyManager {
       }
     }
 
-    // 7. Update Baby Triceratops Prehistoric Bowling Melon & Soft Blocks!
+    // 7. Update Baby Triceratops Prehistoric Bowling Melon & Soft Pins (world-axis roll + elastic bloom + squash!)
+    if (this.melonActive && this.melonMesh) {
+      if (this.melonBloomAge < 1) {
+        this.melonBloomAge = Math.min(1, this.melonBloomAge + dt / 0.34);
+      }
+      if (this.melonSquash > 0.001) {
+        this.melonSquash *= Math.exp(-dt * 11);
+      } else {
+        this.melonSquash = 0;
+      }
+      const mBloom = evaluateBloomScale(this.melonBloomAge);
+      const mSy = Math.max(0.72, 1 - this.melonSquash);
+      const mSxz = 1 / Math.sqrt(mSy);
+      this.melonMesh.scale.set(mBloom * mSxz, mBloom * mSy, mBloom * mSxz);
+    }
     if (this.melonActive && this.melonMesh && !this.melonHeldByUser) {
       this.melonVel.y += GRAVITY * dt;
       this.melonPos.addScaledVector(this.melonVel, dt);
@@ -1961,6 +2261,7 @@ export class ToyManager {
         this.melonPos.y = minY;
         const impact = Math.abs(this.melonVel.y);
         if (impact > 0.35) {
+          this.melonSquash = Math.min(0.24, impact * 0.075);
           this.melonVel.y = impact * 0.35;
           this.onBallBounce?.(Math.min(0.8, impact / 3.5));
         } else {
@@ -1977,9 +2278,16 @@ export class ToyManager {
       }
       this.bounceAgainstRoomWalls(this.melonPos, this.melonVel, area, MELON_RADIUS, 0.58, true, dt);
       this.melonMesh.position.copy(this.melonPos);
-      // Roll visibly around horizontal axes perpendicular to velocity!
-      this.melonMesh.rotation.x += (this.melonVel.z * dt) / MELON_RADIUS;
-      this.melonMesh.rotation.z -= (this.melonVel.x * dt) / MELON_RADIUS;
+      // Exact world-axis quaternion rolling matching MELON_RADIUS (zero gimbal wobble!)
+      rollObjectByVelocity(
+        this.melonMesh,
+        this.melonVel.x,
+        this.melonVel.z,
+        dt,
+        MELON_RADIUS,
+        this.scratchRollAxis,
+        this.scratchRollQuat,
+      );
 
       // Collide rolling melon with standing Soft Bowling Blocks
       const melonSpeed = Math.hypot(this.melonVel.x, this.melonVel.z);
@@ -2029,7 +2337,13 @@ export class ToyManager {
     }
 
     for (const block of this.bowlingBlocks) {
-      if (!block.active || !block.knocked) continue;
+      if (!block.active) continue;
+      if (block.bloomAge < 1) {
+        block.bloomAge = Math.min(1, block.bloomAge + dt / 0.36);
+        const s = evaluateBloomScale(block.bloomAge, block.bloomDelay);
+        block.mesh.scale.setScalar(Math.max(0.01, s));
+      }
+      if (!block.knocked) continue;
       block.fadeTimer += dt;
       block.vel.y += GRAVITY * dt;
       block.pos.addScaledVector(block.vel, dt);
@@ -2058,9 +2372,13 @@ export class ToyManager {
       }
     }
 
-    // 8. Update Lv 8 Interactive Floor Mini-Xylophone bar bounce & glow
+    // 8. Update Lv 8 Interactive Floor Mini-Xylophone elastic spawn bloom + bar bounce & glow
     if (this.xyloActive && this.xyloRoot) {
       this.xyloIdleTimer += dt;
+      if (this.xyloBloomAge < 1) {
+        this.xyloBloomAge = Math.min(1, this.xyloBloomAge + dt / 0.36);
+        this.xyloRoot.scale.setScalar(Math.max(0.01, evaluateBloomScale(this.xyloBloomAge)));
+      }
       for (let i = 0; i < this.xyloBars.length; i++) {
         if (this.xyloBarCooldowns[i] > 0) {
           this.xyloBarCooldowns[i] = Math.max(0, this.xyloBarCooldowns[i] - dt);
@@ -2085,14 +2403,19 @@ export class ToyManager {
       }
     }
 
-    // 9. Update Lv 7+ Welcome-Home Gift Bringer visual
+    // 9. Update Lv 7+ Welcome-Home Gift Bringer visual (with elastic spawn bloom!)
     if (this.welcomeGiftState !== 'hidden') {
       this.welcomeGiftClock += dt;
+      if (this.welcomeGiftBloomAge < 1) {
+        this.welcomeGiftBloomAge = Math.min(1, this.welcomeGiftBloomAge + dt / 0.34);
+      }
+      const gBloom = evaluateBloomScale(this.welcomeGiftBloomAge);
       if (this.welcomeGiftState === 'carried') {
         const anchor = this.welcomeGiftCarrierIsFlying && dinoTalonWorld ? dinoTalonWorld : dinoMouthWorld;
         this.welcomeGiftPos.copy(anchor);
         this.welcomeGiftGroup.position.copy(this.welcomeGiftPos);
         this.welcomeGiftGroup.rotation.y = this.welcomeGiftClock * 3.2;
+        this.welcomeGiftGroup.scale.setScalar(Math.max(0.01, gBloom));
       } else {
         this.welcomeGiftFloorTimer -= dt;
         this.welcomeGiftGroup.position.set(
@@ -2101,10 +2424,9 @@ export class ToyManager {
           this.welcomeGiftPos.z,
         );
         this.welcomeGiftGroup.rotation.y = this.welcomeGiftClock * 2.2;
-        if (this.welcomeGiftFloorTimer <= 1.2) {
-          const s = Math.max(0.01, this.welcomeGiftFloorTimer / 1.2);
-          this.welcomeGiftGroup.scale.setScalar(s);
-        }
+        const fadeMul =
+          this.welcomeGiftFloorTimer <= 1.2 ? Math.max(0.01, this.welcomeGiftFloorTimer / 1.2) : 1;
+        this.welcomeGiftGroup.scale.setScalar(Math.max(0.01, gBloom * fadeMul));
         if (this.welcomeGiftFloorTimer <= 0) {
           this.welcomeGiftState = 'hidden';
           this.welcomeGiftGroup.visible = false;
@@ -2112,8 +2434,12 @@ export class ToyManager {
       }
     }
 
-    // 10. Update Baby Brachiosaurus Flower Ring-Toss flight & spin
+    // 10. Update Baby Brachiosaurus Flower Ring-Toss flight, bloom & spin
     if (this.flowerRingActive && this.flowerRingMesh) {
+      if (this.flowerRingBloomAge < 1) {
+        this.flowerRingBloomAge = Math.min(1, this.flowerRingBloomAge + dt / 0.3);
+      }
+      this.flowerRingMesh.scale.setScalar(Math.max(0.01, evaluateBloomScale(this.flowerRingBloomAge)));
       if (!this.flowerRingHeld) {
         this.flowerRingAge += dt;
         this.flowerRingVel.y += FISH_GRAVITY * dt;
@@ -2135,19 +2461,38 @@ export class ToyManager {
       this.flowerRingMesh.position.copy(this.flowerRingPos);
     }
 
-    // 11. Update Baby Brachiosaurus Stomp Dance pastel starlight floor ripples
+    // 11. Update 1-Draw-Call Instanced Baby Brachiosaurus Stomp Dance starlight floor ripples
+    this.stompClock += dt;
+    this.stompMat.uniforms.uTime.value = this.stompClock;
+    let anyStomp = false;
     for (let i = 0; i < this.stompRipples.length; i++) {
       const r = this.stompRipples[i];
-      if (!r.active) continue;
+      if (!r.active) {
+        this.stompInstanced.setMatrixAt(i, this.stompZeroMat);
+        this.stompProgressAttr.setX(i, 1);
+        continue;
+      }
       r.timer -= dt;
       if (r.timer <= 0) {
         r.active = false;
-        r.mesh.visible = false;
+        this.stompInstanced.setMatrixAt(i, this.stompZeroMat);
+        this.stompProgressAttr.setX(i, 1);
         continue;
       }
+      anyStomp = true;
       const u = 1 - r.timer / 0.88;
-      r.mesh.scale.setScalar(0.6 + u * 5.2);
-      r.mat.opacity = (1 - u) * 0.78;
+      const scale = 0.65 + u * 4.4;
+      this.stompDummy.position.set(r.x, r.y, r.z);
+      this.stompDummy.rotation.set(0, i * 0.78, 0);
+      this.stompDummy.scale.set(scale, 1, scale);
+      this.stompDummy.updateMatrix();
+      this.stompInstanced.setMatrixAt(i, this.stompDummy.matrix);
+      this.stompProgressAttr.setX(i, u);
+    }
+    this.stompInstanced.visible = anyStomp;
+    if (anyStomp) {
+      this.stompInstanced.instanceMatrix.needsUpdate = true;
+      this.stompProgressAttr.needsUpdate = true;
     }
   }
 
