@@ -4161,7 +4161,9 @@ async function bootstrap(): Promise<void> {
         if (isPlaydateActive()) {
           playdateDirector.notifyContagiousYawn(activeMembers, roster.activeSpeciesId, true);
         }
-        showBondToast('🌙 Cozy bedtime! Calling your buddy to the nest...', 2400);
+        showBondToast('🌙 Cozy bedtime! Calling your buddy to the nest...', 2400, {
+          iconText: '🌙 🪺 zZz',
+        });
         break;
 
       case 'tuck_in_soothe':
@@ -4170,7 +4172,9 @@ async function bootstrap(): Promise<void> {
         for (let i = 0; i < activeSlots.length; i++) {
           activeSlots[i].brain.sootheSleepingInNest();
         }
-        showBondToast('💛 Sweet dreams! Tap the nest again to wake up.', 2200);
+        showBondToast('💛 Sweet dreams! Tap the nest again to wake up.', 2200, {
+          iconText: '💛 🌙 zZz',
+        });
         break;
 
       case 'wake_up_call':
@@ -4181,7 +4185,9 @@ async function bootstrap(): Promise<void> {
             activeSlots[i].brain.toggleNap(roomWorld.playArea);
           }
         }
-        showBondToast('☀️ Good morning! Big cozy stretch!', 2200);
+        showBondToast('☀️ Good morning! Big cozy stretch!', 2200, {
+          iconText: '☀️ 🦖 ✨',
+        });
         break;
 
       case 'fern_fireflies':
@@ -4257,6 +4263,10 @@ async function bootstrap(): Promise<void> {
         showBondToast(
           `✨ Keepsake Treasure Nook — ${outcome.visibleCharms} sculpted charm${outcome.visibleCharms === 1 ? '' : 's'}!`,
           2400,
+          {
+            tone: 'celebration',
+            iconText: `✨ 🪺 ×${outcome.visibleCharms}`,
+          },
         );
         break;
     }

@@ -200,6 +200,26 @@ Read [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md
 
 ---
 
+## Cycles-Baked KTX2 Prop & Diorama Pack Pattern (`nest_bake_utils.py`)
+
+Use this fast, draw-call-frugal pattern whenever upgrading or creating rich multi-prop `.glb` packs (Cozy Floor Nest, `egg_and_nest.glb`, `nest_upgrades.glb`, future upgraded toys/wearables, or seasonal dioramas) so non-character props match the tactile Pixar/Ghibli craft of our 4 hero dinosaurs:
+
+1. **Shared Cycles PBR Atlas (`blender/scripts/nest_bake_utils.py` → `bake_shared_pbr_atlas()`):**
+   - Author procedural 3D object-space Cycles source shaders (bark ridges, velvet moss tufts, veined foliage, weathered flagstone, spotted bioluminescent toadstools, amber crystals), then bake groups of props into **1–2 shared `1024²` KTX2 Albedo + `1024²` MikkTSpace Tangent Normal + `512²` Packed ORM (+ optional `512²` Emissive)** atlases.
+   - Always set `isolate_ao_per_object=True` when baking multiple standalone props sitting at `(0, 0, 0)` so props never cast dark cross-AO shadows onto one another.
+   - Keep `bake.margin <= floor(tex_size * island_margin * 0.65)` to prevent island color bleed; write direct sRGB `[0..1]` into 8-bit `sRGB` `BaseColor` buffers.
+2. **Sculpting & Material Guardrails (Lessons Learned):**
+   - **Spherical-Polar Domes & Eggs:** Parameterize eggs and rounded domes in spherical polar coordinates (`z ∝ 1 - cos(θ)`, `r ∝ sin(θ)`) — never linear `z(v)` paired with `sin(v·π)`, which creates a sharp conical onion point at the pole.
+   - **Dark Wood / Moss Sheen Discipline:** Keep `KHR_materials_sheen` subtle (`Sheen Weight ≤ 0.10`) with a dark hue-matched `Sheen Tint` (e.g. `#5E7A44`) on shared bark/moss atlases so bright AR/studio domes never wash dark walnut twigs or forest moss into chalky pastel.
+   - **Post-Bevel `bmesh` Vertices:** `bmesh.ops.bevel()` invalidates original corner `BMVert` handles; always seed subsequent transforms/BFS from `bev["verts"]` filtered by `v.is_valid`.
+   - **Runtime Pivot Convention:** Ground every standalone prop cleanly at `Z = 0` (or top hang hook at `Z = 0` for swinging lanterns) so Three.js `InstancedMesh` placement, elastic bloom sprouting, and per-instance squash-and-stretch need zero manual offsets.
+3. **KTX2 Export, Tangents & Quest 3 Runtime Shaders:**
+   - Call `export_ktx2_glb()` (`triangulate_ngons()` + `export_tangents=True` + Blender 5.3 KTX2 + `strip_ktx2_fallback_images()`), targeting `≤ 2.0–2.5 MiB` per pack and `≤ 28` total draw calls at full Lv 8 evolution.
+   - Replace `transmission` shaders with lightweight custom `ShaderMaterial`s (`transparent: true, depthWrite: false` — e.g. procedural aqua caustic water + interactive splash ripples, additive gossamer aurora silk ribbons) and animate repeated props via per-instance `InstancedMesh` matrices.
+   - Lock node names, `KHR_texture_basisu`, `TANGENT`, `TEXCOORD_0`, zero `KHR_materials_transmission`, triangle budget, and byte cap in `tests/assetAndGuardrails.test.ts`.
+
+---
+
 ## Reference Library & Tools
 
 - **Sculpt, Retopo, UV & Cycles PBR Baking:** [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md)

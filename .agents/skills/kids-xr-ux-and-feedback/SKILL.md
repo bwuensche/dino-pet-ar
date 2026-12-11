@@ -60,7 +60,26 @@ A repeatable design & engineering playbook grounded in our empirical Kids XR res
 
 ---
 
-## 2. Feature & UX Design Checklist (Run Before Every UI / Interaction PR)
+## 2. Interactive 3D Sanctuary & Diegetic Prop Play Pattern
+
+When turning passive 3D environment props (like the **Cozy Floor Nest** in `src/core/nestInteractions.ts` + `src/render/eggNestActor.ts`) into playable, child-delighting world objects:
+
+1. **Zero-UI Cause-and-Effect Toy-Box (`≤ 50 ms` Ack):**
+   - Every unlocked 3D prop hotspot should react **immediately** to bare-hand fingertip pokes (`resolveHandPokeHotspot`), ray pinches, touch taps, and desktop clicks with a **physical squash/stretch or spring rustle**, a **distinct melodic/tactile sound**, **colored particles**, and a **nearby dino reaction** — with zero tutorial text required.
+   - Group musical props on a **kid-friendly pentatonic scale** (e.g. Lv 6 Musical Toadstools `C5–D5–E5–G5–A5–C6` with `0.14 s` per-note cooldown) so random tapping always sounds harmonious, and reward a short 3-note melody streak with a joyful dino `happy_dance`.
+2. **Gentle 2-Step Bedtime / Care Rituals:**
+   - Give kids a physical way to nurture their pet in 3D space (e.g. patting the nest cushion calls the dino home for a nap or Playdate cuddle-pile; first pat while sleeping gently soothes with purrs & `zZz` hearts without interrupting sleep; a second pat wakes it cleanly with a `yawn_stretch`).
+3. **Diegetic 3D Prompts Over Text Hints:**
+   - Let pre-readers tap 3D progress markers (like unlit carved **Daily Stamp Medallions**) to prompt the dino to pop up the matching **species-aware pictorial Thought Bubble** (`food_berry`/`food_fish`/`food_fern`/`food_leaves`, `play_ball`/`play_bubbles`/`play_melon`/`play_ring`, etc.).
+4. **Elastic "Bloom" Ceremonies & Tangible Collectibles:**
+   - Never snap newly unlocked 3D upgrades into view in 1 frame mid-session: snap already-unlocked tiers silently on boot/species-switch, and sprout *newly earned* mid-session upgrades out of the ground via a damped elastic overshoot curve (`evaluateBloomScale()`, `0 → 1.16 → 1.0`), paired with a botanical harp arpeggio and a happy dino celebration trot!
+   - Render abstract progression keepsakes physically in the world (e.g. sculpted mini charms inside the **Keepsake Treasure Nook**) so kids can walk around and tap their tangible trophy shelf in AR.
+5. **Little Explorer (3–6) Toast Parity:**
+   - Every interactive prop toast MUST pass `opts.iconText` (concise emoji pill like `🌙 🪺 zZz`, `💛 zZz`, `☀️ 🦖`, `✨ 🪺`) alongside the short Trainer (7+) copy so pre-readers never see sentence-length banners.
+
+---
+
+## 3. Feature & UX Design Checklist (Run Before Every UI / Interaction PR)
 
 When adding or modifying a menu, toy, gimmick, mood, or progression mechanic:
 
