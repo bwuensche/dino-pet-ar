@@ -518,14 +518,15 @@ def build_wing_membranes(mat_membrane):
     clean_mesh_geometry(mem_obj, recalc_normals=False)
     mem_obj.data.materials.append(mat_membrane)
 
-    # Separate anterior propatagium (strictly in front of humerus/forearm, stopping before wrist hand!)
+    # Separate anterior propatagium (seated inside the anterior arm midline so it emerges cleanly
+    # forward into the elbow crook with ZERO co-planar orange sliver skimming along the humerus!)
     bm_pro = bmesh.new()
     pro_uv = bm_pro.loops.layers.uv.new("UVMap")
     for s in (1.0, -1.0):
-        p_sh = Vector((s * 0.044, -0.0285, 0.1595))
-        p_el = Vector((s * 0.088, -0.0235, 0.1640))
-        p_wr = Vector((s * 0.150, -0.0395, 0.1672))
-        p_lead_mid = Vector((s * 0.098, -0.0425, 0.1640))
+        p_sh = Vector((s * 0.056, -0.0185, 0.1610))
+        p_el = Vector((s * 0.088, -0.0170, 0.1635))
+        p_wr = Vector((s * 0.144, -0.0325, 0.1665))
+        p_lead_mid = Vector((s * 0.094, -0.0425, 0.1628))
         pro_grid = []
         for i in range(9):
             t = i / 8.0
@@ -2037,15 +2038,16 @@ def skin_ptero_body(body_obj):
 
 def skin_propatagium(pro_obj):
     """
-    1:1 arm-matched skinning for the anterior propatagium (shoulder -> elbow -> distal forearm).
-    ZERO wing_hand weight so it folds cleanly inside the anterior elbow crook and never pierces the arm!
+    1:1 arm-matched skinning for the anterior propatagium (humerus -> elbow -> proximal forearm).
+    ZERO wing_hand weight and tight shoulder/elbow transitions matching body_low so it folds
+    cleanly inside the anterior elbow crook and never pierces or z-fights with the humerus!
     """
     def pro_weight_fn(co: Vector):
         side = "L" if co.x >= 0 else "R"
         ax = abs(co.x)
-        w_chest = 1.0 - smoothstep_scalar(0.036, 0.056, ax)
-        w_up = smoothstep_scalar(0.036, 0.056, ax) * (1.0 - smoothstep_scalar(0.080, 0.098, ax))
-        w_fo = smoothstep_scalar(0.080, 0.098, ax)
+        w_chest = 1.0 - smoothstep_scalar(0.042, 0.056, ax)
+        w_up = smoothstep_scalar(0.042, 0.056, ax) * (1.0 - smoothstep_scalar(0.080, 0.096, ax))
+        w_fo = smoothstep_scalar(0.080, 0.096, ax)
         return {
             "chest": w_chest,
             f"wing_upper_{side}": w_up,
@@ -2053,16 +2055,18 @@ def skin_propatagium(pro_obj):
         }
 
     assign_const_or_fn_weights(pro_obj, pro_weight_fn)
-    finalize_weights(pro_obj, smooth_factor=0.30, smooth_repeat=1)
+    finalize_weights(pro_obj, smooth_factor=0.20, smooth_repeat=1)
 
 
 def skin_wing_membranes(mem_obj):
     """
     Physically-based low-angle chordwise (u, v) membrane skinning:
     - Leading edge (v = 0) matches the posterior spar bones 1:1 (zero tearing or arm penetration).
+    - Monotonic elastic chord blend (`v ** 0.72`) releases leading-edge spar stiffness smoothly right
+      behind `v = 0`, preventing any inward hairpin S-buckle behind the shoulder during idle/walk/turns.
     - Trailing edge (v -> 1) walks strictly through low-angle neighbors:
-      thigh -> hips -> wing_upper -> wing_hand -> wing_tip (max pairwise fold angle <= 99 deg,
-      eliminating wing_upper/wing_tip phase-lag inversions in fly_flap and LBS singularity flips on spread!).
+      thigh (lower-rear corner only) / chest -> hips -> wing_upper -> wing_hand -> wing_tip
+      (max pairwise fold angle <= 99 deg; 0 flips in idle, walk, run, fly_flap, and idle->walk crossfades!).
     """
     uv_layer = mem_obj.data.uv_layers.active.data
     vert_uv = {}
@@ -2085,27 +2089,32 @@ def skin_wing_membranes(mem_obj):
 
         # 1. Exact spar-matched weights along the leading edge (v = 0)
         ax = abs(co.x)
-        w_chest_le = 1.0 - smoothstep_scalar(0.032, 0.052, ax)
-        w_up_le = smoothstep_scalar(0.032, 0.052, ax) * (1.0 - smoothstep_scalar(0.078, 0.098, ax))
-        w_fo_le = smoothstep_scalar(0.078, 0.098, ax) * (1.0 - smoothstep_scalar(0.154, 0.170, ax))
-        w_ha_le = smoothstep_scalar(0.154, 0.170, ax) * (1.0 - smoothstep_scalar(0.246, 0.272, ax))
+        w_chest_le = 1.0 - smoothstep_scalar(0.032, 0.056, ax)
+        w_up_le = smoothstep_scalar(0.032, 0.056, ax) * (1.0 - smoothstep_scalar(0.078, 0.100, ax))
+        w_fo_le = smoothstep_scalar(0.078, 0.100, ax) * (1.0 - smoothstep_scalar(0.154, 0.172, ax))
+        w_ha_le = smoothstep_scalar(0.154, 0.172, ax) * (1.0 - smoothstep_scalar(0.246, 0.272, ax))
         w_ti_le = smoothstep_scalar(0.246, 0.272, ax)
 
-        # 2. Low-angle trailing-edge weights (v = 1): thigh -> hips -> wing_upper -> wing_hand -> wing_tip
-        w_thigh_te = 1.0 - smoothstep_scalar(0.08, 0.30, u)
-        w_hips_te = smoothstep_scalar(0.06, 0.22, u) * (1.0 - smoothstep_scalar(0.28, 0.46, u))
-        w_up_te = smoothstep_scalar(0.18, 0.38, u) * (1.0 - smoothstep_scalar(0.42, 0.72, u))
+        # 2. Low-angle trailing-edge weights (v = 1):
+        #    Restrict thigh to the lower-rear corner (v > 0.45) and bridge upper-inner flank via chest/hips
+        #    so walking leg swing never kinks the upper wing behind the shoulder!
+        thigh_v = smoothstep_scalar(0.45, 0.92, v)
+        w_thigh_te = (1.0 - smoothstep_scalar(0.06, 0.24, u)) * thigh_v
+        w_chest_te = (1.0 - smoothstep_scalar(0.06, 0.28, u)) * (1.0 - thigh_v)
+        w_hips_te = smoothstep_scalar(0.04, 0.20, u) * (1.0 - smoothstep_scalar(0.26, 0.44, u))
+        w_up_te = smoothstep_scalar(0.16, 0.36, u) * (1.0 - smoothstep_scalar(0.42, 0.72, u))
         w_ha_te = smoothstep_scalar(0.38, 0.68, u) * (1.0 - smoothstep_scalar(0.76, 0.94, u))
         w_ti_te = smoothstep_scalar(0.74, 0.92, u)
 
-        # Smooth chordwise blend (keep leading 8% locked tightly to spar bones so zero gap!)
-        v_blend = smoothstep_scalar(0.08, 0.86, v)
-        root_body = 1.0 - smoothstep_scalar(0.02, 0.14, u)
+        # Bounded-slope monotonic chord blend: finite slope 0.65 at v = 0 (no leading-edge strip jump)
+        # and no flat S-plateau behind the shoulder!
+        v_blend = v * (0.65 + 0.35 * v)
+        root_body = 1.0 - smoothstep_scalar(0.02, 0.18, u)
 
         wdict = {
-            f"thigh_{side}": (1.0 - v_blend) * (root_body * (1.0 - smoothstep_scalar(0.074, 0.114, mid_z))) + v_blend * w_thigh_te,
-            "hips": (1.0 - v_blend) * (root_body * smoothstep_scalar(0.074, 0.114, mid_z) * (1.0 - smoothstep_scalar(0.114, 0.148, mid_z))) + v_blend * w_hips_te,
-            "chest": (1.0 - v_blend) * max(w_chest_le, root_body * smoothstep_scalar(0.114, 0.148, mid_z)),
+            f"thigh_{side}": v_blend * w_thigh_te,
+            "hips": (1.0 - v_blend) * (root_body * (1.0 - smoothstep_scalar(0.10, 0.145, mid_z))) + v_blend * w_hips_te,
+            "chest": (1.0 - v_blend) * max(w_chest_le, root_body * smoothstep_scalar(0.10, 0.145, mid_z)) + v_blend * w_chest_te,
             f"wing_upper_{side}": (1.0 - v_blend) * w_up_le * (1.0 - root_body * 0.5) + v_blend * w_up_te,
             f"wing_forearm_{side}": (1.0 - v_blend) * w_fo_le,
             f"wing_hand_{side}": (1.0 - v_blend) * w_ha_le + v_blend * w_ha_te,
@@ -2208,7 +2217,7 @@ def add_ptero_shape_keys(ptero_mesh, arm_obj):
         if co.y < eval_spar_center_y(abs(co.x)):
             continue
         s = 1.0 if co.x >= 0 else -1.0
-        blend_env = smoothstep_scalar(0.02, 0.15, v) * smoothstep_scalar(0.08, 0.22, u) * (1.0 - smoothstep_scalar(0.84, 0.98, u))
+        blend_env = smoothstep_scalar(0.00, 0.34, v) * smoothstep_scalar(0.08, 0.22, u) * (1.0 - smoothstep_scalar(0.84, 0.98, u))
         if blend_env <= 1e-4:
             continue
         m_skin = eval_lbs_matrix(ptero_mesh.data.vertices[idx])

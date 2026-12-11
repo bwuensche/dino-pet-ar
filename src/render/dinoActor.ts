@@ -573,9 +573,13 @@ export class DinoActor {
             (mn.includes('eye') && !mn.includes('eyelid')) || mn.includes('cornea') || mn.includes('pupil')
           );
         });
-        // Self-shadow body/limbs/wings/eyelids while keeping glossy eyeballs bright and acne-free
+        // Zero-thickness DoubleSide wing membranes cast real wing shadows onto the room/floor,
+        // but skip self-shadow receiving so grazing window light never causes self-shadow acne flicker!
+        const isThinMembraneMat = matList.some((m) => (m?.name ?? '').toLowerCase().includes('membrane'));
+        // Self-shadow solid body/limbs/eyelids while keeping glossy eyeballs & thin membranes acne-free
         obj.receiveShadow =
           !isEyeballMat &&
+          !isThinMembraneMat &&
           !(lowerName.includes('eye') && !lowerName.includes('eyelid')) &&
           !lowerName.includes('cornea') &&
           !lowerName.includes('pupil');
@@ -729,13 +733,32 @@ export class DinoActor {
             .join(', ');
           const variantTag = isMembrane ? 'membrane' : isEyelid ? 'eyelid' : 'skin';
 
-          mat.customProgramCacheKey = () => `${bioProfile.cacheKeyPrefix}_${variantTag}_sss_v1`;
+          mat.customProgramCacheKey = () =>
+            `${bioProfile.cacheKeyPrefix}_${variantTag}_${isMembrane ? 'sss_v2' : 'sss_v1'}`;
           mat.onBeforeCompile = (shader) => {
             const anchor = '#include <lights_fragment_begin>';
             if (!shader.fragmentShader.includes(anchor)) return;
-            shader.fragmentShader = shader.fragmentShader.replace(
-              anchor,
-              `${anchor}
+            const bioSnippet = isMembrane
+              ? `${anchor}
+#if ( NUM_DIR_LIGHTS > 0 )
+{
+  vec3 bioKeyDir = directionalLights[ 0 ].direction;
+  vec3 bioKeyCol = directionalLights[ 0 ].color;
+  // Front/back-symmetric thin-membrane translucency: strictly continuous across DoubleSide gl_FrontFacing flips!
+  float bioAbsNL = abs( dot( geometryNormal, bioKeyDir ) );
+  float bioSssBand = saturate( ( 1.0 - bioAbsNL ) * 0.58 + 0.22 );
+  float bioTissueMask = 1.12 - 0.36 * material.roughness;
+  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseColor, 0.46 );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseColor * ( bioSssBand * bioTissueMask * ${sssStrength} );
+
+  float bioBackScatter = pow( saturate( dot( geometryViewDir, -bioKeyDir ) ), 2.6 ) * ( 0.45 + 0.55 * bioAbsNL );
+  float bioGrazing = pow( 1.0 - saturate( abs( dot( geometryNormal, geometryViewDir ) ) ), 2.2 );
+  vec3 bioRimTint = vec3( ${rimRgb} );
+  float bioRimWrap = 0.42 + 0.58 * bioAbsNL;
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseColor * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
+}
+#endif`
+              : `${anchor}
 #if ( NUM_DIR_LIGHTS > 0 )
 {
   vec3 bioKeyDir = directionalLights[ 0 ].direction;
@@ -756,8 +779,8 @@ export class DinoActor {
   float bioRimWrap = saturate( bioRawNL * 0.5 + 0.55 );
   reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseColor * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
 }
-#endif`,
-            );
+#endif`;
+            shader.fragmentShader = shader.fragmentShader.replace(anchor, bioSnippet);
           };
           mat.needsUpdate = true;
         }
@@ -1499,10 +1522,15 @@ export class DinoActor {
     next.clampWhenFinished = !shouldLoop;
 
     const prev = this.currentClip ? this.actions.get(this.currentClip) : null;
-    // Stop any lingering third-party actions so rapid state changes never accumulate competing fades!
+    // Gently fade out any lingering third-party actions instead of hard-stopping mid-blend
+    // (hard-stopping while `prev` has weight < 1 dips total bone weight below 1 toward T-pose rest!)
     for (const [k, act] of this.actions.entries()) {
       if (k !== name && act !== prev && act.isRunning()) {
-        act.stop();
+        if (fadeSec > 0 && act.getEffectiveWeight() >= 0.02) {
+          act.fadeOut(Math.min(fadeSec, 0.14));
+        } else {
+          act.stop();
+        }
       }
     }
     next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
