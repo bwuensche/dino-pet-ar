@@ -71,6 +71,10 @@ export class OffscreenBubbleHud {
   >();
   private clock = 0;
 
+  public setLittleExplorerMode(enabled: boolean): void {
+    this.root.classList.toggle('is-little-explorer', enabled);
+  }
+
   constructor(initialParent: HTMLElement, onTapDino: (speciesId: SpeciesId) => void) {
     this.root = document.createElement('div');
     this.root.className = 'offscreen-bubble-layer';

@@ -145,6 +145,87 @@ export function getDockSlotForTool(tool: KidToolId): ToyDockSlotId {
 
 export type DockBeaconTarget = ToyDockSlotId | 'fun';
 
+export type FunActionBeaconId =
+  | 'table_hide'
+  | 'hoops'
+  | 'perch'
+  | 'nap'
+  | 'xylophone'
+  | 'groom'
+  | 'party_dance'
+  | 'trick_any'
+  | 'dressup_any';
+
+export interface DesireActionTarget {
+  dockSlot: DockBeaconTarget;
+  /** Exact toy inside the open Toy Mini-Tray (for 'treats' | 'play_toy' | 'magic'). */
+  trayTool?: KidToolId;
+  /** Target tab inside the Fun Drawer (for dockSlot === 'fun', or secondary tab shortcut). */
+  funTab?: 'play' | 'dressup';
+  /** Exact button or category to beacon inside the open Fun Drawer. */
+  funAction?: FunActionBeaconId;
+}
+
+/**
+ * Maps an active dino Desire, Milestone, or Stamp Hint Thought Bubble onto BOTH its
+ * permanent fixed Toy Dock slot AND the exact Toy Mini-Tray item or Fun Drawer tab/action
+ * so pre-readers can follow a calm golden visual breadcrumb straight to the exact button
+ * WITHOUT ever moving or reordering fixed slots (A5 spatial permanence + Mayer signaling).
+ */
+export function getDesireActionTarget(
+  bubble: ThoughtBubbleKind | null,
+  source: ThoughtBubbleSource | null,
+): DesireActionTarget | null {
+  if (!bubble) return null;
+  if (source !== 'desire' && source !== 'milestone' && source !== 'stamp_hint') {
+    return null;
+  }
+  switch (bubble) {
+    case 'food_berry':
+      return { dockSlot: 'treats', trayTool: 'berry' };
+    case 'food_fish':
+      return { dockSlot: 'treats', trayTool: 'fish' };
+    case 'food_fern':
+      return { dockSlot: 'treats', trayTool: 'fern' };
+    case 'food_leaves':
+      return { dockSlot: 'treats', trayTool: 'leaf_branch' };
+    case 'play_ball':
+      return { dockSlot: 'play_toy', trayTool: 'ball' };
+    case 'play_melon':
+      return { dockSlot: 'play_toy', trayTool: 'melon' };
+    case 'play_ring':
+      return { dockSlot: 'play_toy', trayTool: 'flower_ring' };
+    case 'play_bubbles':
+      return { dockSlot: 'magic', trayTool: 'bubbles' };
+    case 'play_firefly':
+      return { dockSlot: 'magic', trayTool: 'firefly' };
+    case 'play_snowball':
+      return { dockSlot: 'magic', trayTool: 'snowball' };
+    case 'pet_heart':
+      return { dockSlot: 'hand' };
+    case 'groom_brush':
+      return { dockSlot: 'hand', funTab: 'play', funAction: 'groom' };
+    case 'trick_star':
+      return { dockSlot: 'fun', funTab: 'play', funAction: 'trick_any' };
+    case 'music_note':
+      return { dockSlot: 'fun', funTab: 'play', funAction: 'xylophone' };
+    case 'wearable_hat':
+      return { dockSlot: 'fun', funTab: 'dressup', funAction: 'dressup_any' };
+    case 'play_hide_seek':
+      return { dockSlot: 'fun', funTab: 'play', funAction: 'table_hide' };
+    case 'play_sky_hoops':
+      return { dockSlot: 'fun', funTab: 'play', funAction: 'hoops' };
+    case 'play_hand_perch':
+      return { dockSlot: 'fun', funTab: 'play', funAction: 'perch' };
+    case 'sleep_moon':
+      return { dockSlot: 'fun', funTab: 'play', funAction: 'nap' };
+    case 'buddy_party':
+      return { dockSlot: 'fun', funTab: 'play', funAction: 'party_dance' };
+    default:
+      return null;
+  }
+}
+
 /**
  * Maps an active dino Desire or Milestone Thought Bubble onto its permanent fixed
  * Toy Dock slot so the button can softly glow/beacon WITHOUT ever moving or reordering
@@ -154,39 +235,61 @@ export function getDesireDockSlot(
   bubble: ThoughtBubbleKind | null,
   source: ThoughtBubbleSource | null,
 ): DockBeaconTarget | null {
-  if (!bubble) return null;
-  if (source !== 'desire' && source !== 'milestone' && source !== 'stamp_hint') {
-    return null;
+  return getDesireActionTarget(bubble, source)?.dockSlot ?? null;
+}
+
+const ASCII_TEXT_AND_PUNCT_RE = /[A-Za-z0-9[\](){}<>.,!?;:'"’“”`~@#$%^&*_=+\\|/\-–—•·×]+/g;
+
+function stripTextToIcons(raw: string): string {
+  return raw.replace(ASCII_TEXT_AND_PUNCT_RE, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Guarantees a Little Explorer (Ages 3–6) celebration toast contains ZERO English words,
+ * letters, or digits — returning a crisp picture story (explicit `iconText` preferred,
+ * or sanitized pictograph fallback).
+ */
+export function formatLittleExplorerToast(text: string, iconText?: string): string {
+  if (iconText) {
+    const cleanExplicit = stripTextToIcons(iconText);
+    if (cleanExplicit.length > 0) return cleanExplicit;
   }
-  switch (bubble) {
-    case 'food_berry':
-    case 'food_fish':
-    case 'food_fern':
-    case 'food_leaves':
-      return 'treats';
-    case 'play_ball':
-    case 'play_melon':
-    case 'play_ring':
-      return 'play_toy';
-    case 'play_bubbles':
-    case 'play_firefly':
-    case 'play_snowball':
-      return 'magic';
-    case 'pet_heart':
-    case 'groom_brush':
-      return 'hand';
-    case 'trick_star':
-    case 'music_note':
-    case 'wearable_hat':
-    case 'play_hide_seek':
-    case 'play_sky_hoops':
-    case 'play_hand_perch':
-    case 'sleep_moon':
-    case 'buddy_party':
-      return 'fun';
-    default:
-      return null;
+  const extracted = stripTextToIcons(text);
+  if (extracted.length === 0) return '✨';
+  const tokens = extracted.split(' ').filter((t) => t.length > 0);
+  const limited = tokens.slice(0, 3);
+  return limited.length === 1 ? `${limited[0]} ✨` : limited.join(' ');
+}
+
+/**
+ * Formats an optional unlock-toast CTA button (e.g. "👑 Try On!" / "🎪 Try It!")
+ * into a pure picture button for Little Explorer (Ages 3–6) with zero words.
+ */
+export function formatLittleExplorerActionIcon(actionLabel: string): string {
+  const clean = stripTextToIcons(actionLabel);
+  if (clean.length === 0) return '✨ ▶';
+  const first = clean.split(' ')[0];
+  return `${first} ▶`;
+}
+
+/**
+ * Formats the top-bar Bond / Stamp Book badge in Little Explorer (Ages 3–6) mode
+ * with zero English text ("Egg", "Lv") or numbers — using pure heart/star/milestone icons.
+ */
+export function formatLittleExplorerBondBadge(params: {
+  hatched: boolean;
+  level: number;
+  pendingMilestoneEmoji?: string | null;
+  keepsakeTier?: number;
+  stampsCount?: number;
+}): string {
+  if (!params.hatched) return '🥚';
+  if (params.pendingMilestoneEmoji) return `✨ ${params.pendingMilestoneEmoji}`;
+  const gem = params.level >= 6 ? '🌟' : '💛';
+  if ((params.keepsakeTier ?? 0) > 0 || (params.stampsCount ?? 0) > 0) {
+    return `${gem} ✨`;
   }
+  return gem;
 }
 
 export interface PortraitMicroBadge {

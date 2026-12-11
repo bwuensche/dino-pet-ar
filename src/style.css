@@ -5451,7 +5451,7 @@ canvas {
   opacity: 0.85;
 }
 
-/* ---- Little Explorer (Ages 3–6) Mode: Giant Icon-Only Dock, Zero Room Clutter ---- */
+/* ---- Little Explorer (Ages 3–6) Mode: Giant Icon-Only Dock, Instant Toy Trays, Zero Room Clutter ---- */
 .xr-dom-overlay.is-little-explorer .toy-dock-5 {
   gap: 4px;
   padding: 8px;
@@ -5469,11 +5469,36 @@ canvas {
   font-size: 38px;
 }
 
+.xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-emoji .item-icon-svg {
+  width: 44px;
+  height: 44px;
+}
+
 .xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-label,
-.xr-dom-overlay.is-little-explorer .slot-sub-dot,
 .xr-dom-overlay.is-little-explorer .tab-collapse-btn,
 .xr-dom-overlay.is-little-explorer #tab-move-nest {
   display: none;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-tool-btn.has-subtray .slot-sub-dot,
+.desktop-hud.is-little-explorer .tab-tool-btn.has-subtray .slot-sub-dot {
+  display: inline-block;
+  position: absolute;
+  top: auto;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 2px;
+  line-height: 1;
+  color: rgba(255, 248, 220, 0.9);
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-tool-btn.has-subtray .tab-tool-emoji,
+.desktop-hud.is-little-explorer .tab-tool-btn.has-subtray .tab-tool-emoji {
+  transform: translateY(-4px);
 }
 
 /* ---- Redesigned Cozy Desktop Playroom HUD ---- */
@@ -5991,22 +6016,163 @@ canvas {
   border-color: #ffd84d;
 }
 
-/* True Zero-Reading Little Explorer (Ages 3-6) Mode across Tablet AND Desktop */
+/* True Zero-Reading Little Explorer (Ages 3-6) Mode across Entry, Tablet, Desktop & Modals */
+.drawer-sec-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.drawer-sec-badge.drawer-sec-portrait {
+  padding: 1px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}
+
+.drawer-sec-badge.drawer-sec-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 999px;
+}
+
+.tab-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dressup-empty-icons {
+  display: none;
+}
+
+/* Deep Desire Beacons inside open Toy Mini-Trays and Fun Drawer */
+.tool-tray-btn.is-desire-beacon,
+.fun-tab-btn.is-desire-beacon,
+.tab-chip-btn.is-desire-beacon {
+  border-color: #ffd84d !important;
+  box-shadow:
+    0 0 0 3px rgba(255, 216, 77, 0.85),
+    0 6px 18px rgba(245, 158, 11, 0.44);
+  animation: desireBeaconGlow 1.55s ease-in-out infinite;
+}
+
+/* Calm zero-text Egg Tap Lure for unhatched eggs in Little Explorer mode (<= 0.75 Hz) */
+@keyframes eggTapBob {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-7px) scale(1.08);
+  }
+}
+
+.egg-tap-lure {
+  position: fixed;
+  left: 50%;
+  top: calc(max(12px, env(safe-area-inset-top)) + 74px);
+  bottom: auto;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(15, 34, 40, 0.86);
+  border: 2.5px solid rgba(255, 216, 77, 0.9);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.36),
+    0 0 18px rgba(255, 216, 77, 0.34);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.egg-tap-lure.hidden {
+  display: none;
+}
+
+.egg-tap-lure-egg {
+  font-size: 30px;
+  line-height: 1;
+}
+
+.egg-tap-lure-hand {
+  font-size: 28px;
+  line-height: 1;
+  animation: eggTapBob 1.45s ease-in-out infinite;
+}
+
 .xr-dom-overlay.is-little-explorer .tab-hint-pill,
 .hint-banner.is-little-explorer,
-.desktop-hud.is-little-explorer .desktop-state-pill {
+.desktop-hud.is-little-explorer .desktop-state-pill,
+.desktop-hud.is-little-explorer #hud-dev-toggle,
+.desktop-hud.is-little-explorer .desktop-dev-popover {
   display: none !important;
 }
 
 .xr-dom-overlay.is-little-explorer .tab-bond-toast {
   top: calc(max(10px, env(safe-area-inset-top)) + 70px);
-  font-size: 20px;
+  font-size: 22px;
   padding: 10px 20px;
+}
+
+.bond-toast.is-little-explorer {
+  top: 74px;
+  font-size: 22px;
+  padding: 10px 22px;
+}
+
+/* Zero-text Top Bar species medallions & bond pill */
+.xr-dom-overlay.is-little-explorer .tab-species-btn .tab-label,
+.xr-dom-overlay.is-little-explorer .tab-mobile-species-name,
+.desktop-hud.is-little-explorer .desktop-species-name {
+  display: none;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-species-btn,
+.desktop-hud.is-little-explorer .desktop-species-orb {
+  padding: 5px;
+  gap: 0;
+  min-width: 52px;
+  min-height: 52px;
+  justify-content: center;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-mobile-species-pill {
+  padding: 5px 10px 5px 6px;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-bond-badge,
+.desktop-hud.is-little-explorer .desktop-bond-badge {
+  min-width: 72px;
+  padding: 6px 12px;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-bond-label,
+.desktop-hud.is-little-explorer .tab-bond-label {
+  font-size: 18px;
+}
+
+/* Giant Icon-Only Desktop Dock + Toy Mini-Tray (Tablet & Desktop) */
+.desktop-hud.is-little-explorer .toy-dock-5 {
+  gap: 4px;
+  padding: 8px;
+  border-radius: 30px;
 }
 
 .desktop-hud.is-little-explorer .toy-dock-5 .tab-tool-btn {
   width: 82px;
-  height: 78px;
+  min-width: 82px;
+  height: 80px;
+  border-radius: 22px;
 }
 
 .desktop-hud.is-little-explorer .toy-dock-5 .tab-tool-label {
@@ -6014,7 +6180,414 @@ canvas {
 }
 
 .desktop-hud.is-little-explorer .toy-dock-5 .tab-tool-emoji {
+  font-size: 36px;
+}
+
+.desktop-hud.is-little-explorer .toy-dock-5 .tab-tool-emoji .item-icon-svg {
+  width: 44px;
+  height: 44px;
+}
+
+.xr-dom-overlay.is-little-explorer .tool-mini-tray,
+.desktop-hud.is-little-explorer .tool-mini-tray {
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 28px;
+}
+
+.xr-dom-overlay.is-little-explorer .tool-tray-btn,
+.desktop-hud.is-little-explorer .tool-tray-btn {
+  width: 74px;
+  min-width: 74px;
+  height: 74px;
+  padding: 6px;
+  border-radius: 22px;
+  justify-content: center;
+  gap: 0;
+}
+
+.xr-dom-overlay.is-little-explorer .tool-tray-label,
+.desktop-hud.is-little-explorer .tool-tray-label {
+  display: none;
+}
+
+.xr-dom-overlay.is-little-explorer .tool-tray-emoji,
+.desktop-hud.is-little-explorer .tool-tray-emoji {
+  font-size: 36px;
+  line-height: 1;
+}
+
+.xr-dom-overlay.is-little-explorer .tool-tray-emoji .item-icon-svg,
+.desktop-hud.is-little-explorer .tool-tray-emoji .item-icon-svg {
+  width: 44px;
+  height: 44px;
+}
+
+/* Zero-Text Picture-Book Fun Drawer (Giant 70x70 Square Picture Tiles + Visual Section Dividers) */
+.xr-dom-overlay.is-little-explorer .fun-tab-text,
+.desktop-hud.is-little-explorer .fun-tab-text,
+.xr-dom-overlay.is-little-explorer .drawer-sec-text,
+.desktop-hud.is-little-explorer .drawer-sec-text,
+.xr-dom-overlay.is-little-explorer .tab-chip-text,
+.desktop-hud.is-little-explorer .tab-chip-text,
+.xr-dom-overlay.is-little-explorer .dressup-empty-text,
+.desktop-hud.is-little-explorer .dressup-empty-text {
+  display: none;
+}
+
+.xr-dom-overlay.is-little-explorer .dressup-empty-icons,
+.desktop-hud.is-little-explorer .dressup-empty-icons {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 28px;
+  letter-spacing: 2px;
+  width: 100%;
+  padding: 6px 0;
+}
+
+.xr-dom-overlay.is-little-explorer .fun-tab-btn,
+.desktop-hud.is-little-explorer .fun-tab-btn {
+  min-height: 56px;
+  padding: 8px 18px;
+  border-radius: 18px;
+}
+
+.xr-dom-overlay.is-little-explorer .fun-tab-icon,
+.desktop-hud.is-little-explorer .fun-tab-icon {
+  font-size: 30px;
+  line-height: 1;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-drawer-title,
+.desktop-hud.is-little-explorer .tab-drawer-title {
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-drawer-title::before,
+.xr-dom-overlay.is-little-explorer .tab-drawer-title::after,
+.desktop-hud.is-little-explorer .tab-drawer-title::before,
+.desktop-hud.is-little-explorer .tab-drawer-title::after {
+  content: '';
+  flex: 1;
+  height: 1.5px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 2px;
+}
+
+.xr-dom-overlay.is-little-explorer .drawer-sec-badge,
+.desktop-hud.is-little-explorer .drawer-sec-badge {
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-drawer-grid,
+.desktop-hud.is-little-explorer .tab-drawer-grid {
+  justify-content: center;
+  gap: 8px;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-chip-btn,
+.desktop-hud.is-little-explorer .tab-chip-btn {
+  width: 72px;
+  min-width: 72px;
+  height: 72px;
+  padding: 6px;
+  border-radius: 20px;
+  justify-content: center;
+  gap: 0;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-chip-emoji,
+.desktop-hud.is-little-explorer .tab-chip-emoji {
   font-size: 34px;
+  line-height: 1;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-chip-emoji .item-icon-svg,
+.desktop-hud.is-little-explorer .tab-chip-emoji .item-icon-svg {
+  width: 44px;
+  height: 44px;
+}
+
+/* Replace English 'NEW' badge with glowing star in Little Explorer mode */
+.xr-dom-overlay.is-little-explorer .tab-fun-btn.has-new-unlock::before,
+.xr-dom-overlay.is-little-explorer .fun-tab-btn.has-new-unlock::before,
+.xr-dom-overlay.is-little-explorer .tab-chip-btn.has-new-unlock::before,
+.desktop-hud.is-little-explorer .tab-fun-btn.has-new-unlock::before,
+.desktop-hud.is-little-explorer .fun-tab-btn.has-new-unlock::before,
+.desktop-hud.is-little-explorer .tab-chip-btn.has-new-unlock::before {
+  content: '✨';
+  font-size: 12px;
+  padding: 2px 5px;
+}
+
+/* Zero-Text AR Placement & Scan Banners */
+.xr-dom-overlay.is-little-explorer .tab-place-banner {
+  gap: 12px;
+  padding: 10px 18px;
+}
+
+.xr-dom-overlay.is-little-explorer #tab-place-prompt {
+  font-size: 26px;
+  letter-spacing: 4px;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-place-btn {
+  font-size: 24px;
+  padding: 10px 22px;
+  min-height: 54px;
+}
+
+/* ---- Zero-Text Entry Screen (Little Explorer 3–6) ---- */
+.overlay-backdrop.is-little-explorer .brand-text,
+.overlay-backdrop.is-little-explorer .spotlight-meta,
+.overlay-backdrop.is-little-explorer .stage-orbit-tip,
+.overlay-backdrop.is-little-explorer .greet-label,
+.overlay-backdrop.is-little-explorer .deck-heading-row h1,
+.overlay-backdrop.is-little-explorer .playdate-text,
+.overlay-backdrop.is-little-explorer .species-card-top strong,
+.overlay-backdrop.is-little-explorer .mode-pill-text,
+.overlay-backdrop.is-little-explorer .mode-pill-edit-btn,
+.overlay-backdrop.is-little-explorer .btn-scan-ar,
+.overlay-backdrop.is-little-explorer .btn-hero-sub,
+.overlay-backdrop.is-little-explorer .status-line,
+.overlay-backdrop.is-little-explorer .quest-safety-note,
+.overlay-backdrop.is-little-explorer .kid-switcher-name,
+.overlay-backdrop.is-little-explorer .kid-bar-top,
+.overlay-backdrop.is-little-explorer .kid-pill-name,
+.overlay-backdrop.is-little-explorer .kid-add-label {
+  display: none !important;
+}
+
+.overlay-backdrop.is-little-explorer .brand-mark {
+  padding: 8px 12px;
+  border-radius: 999px;
+}
+
+.overlay-backdrop.is-little-explorer .spotlight-card {
+  width: auto;
+  padding: 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  justify-content: flex-end;
+}
+
+.overlay-backdrop.is-little-explorer .stage-greet-btn {
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border-radius: 999px;
+  justify-content: center;
+  font-size: 28px;
+}
+
+.overlay-backdrop.is-little-explorer .kid-switcher-pill {
+  padding: 6px 12px 6px 8px;
+  min-height: 48px;
+}
+
+.overlay-backdrop.is-little-explorer .kid-pill {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
+}
+
+.overlay-backdrop.is-little-explorer .kid-pill-avatar,
+.overlay-backdrop.is-little-explorer .kid-add-plus {
+  font-size: 24px;
+}
+
+.overlay-backdrop.is-little-explorer .deck-heading-row {
+  justify-content: flex-end;
+  min-height: 0;
+  margin-bottom: 4px;
+}
+
+.overlay-backdrop.is-little-explorer .playdate-entry-btn {
+  min-width: 62px;
+  min-height: 48px;
+  padding: 8px 16px;
+  justify-content: center;
+  font-size: 24px;
+}
+
+.overlay-backdrop.is-little-explorer .species-card {
+  padding: 10px 8px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.overlay-backdrop.is-little-explorer .species-card-body {
+  width: 100%;
+  align-items: center;
+}
+
+.overlay-backdrop.is-little-explorer .species-card-top {
+  justify-content: center;
+}
+
+.overlay-backdrop.is-little-explorer .species-status-pill {
+  font-size: 18px;
+  padding: 2px 10px;
+}
+
+.overlay-backdrop.is-little-explorer .btn-hero {
+  min-height: 78px;
+  padding: 12px 20px;
+  border-radius: 26px;
+}
+
+.overlay-backdrop.is-little-explorer .btn-hero-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 32px;
+  line-height: 1;
+}
+
+.hero-little-play {
+  font-size: 34px;
+}
+
+.hero-little-orb {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.hero-little-orb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-little-egg,
+.hero-little-mode {
+  font-size: 32px;
+}
+
+.overlay-backdrop.is-little-explorer .mode-pill-btn {
+  min-height: 54px;
+  font-size: 26px;
+  padding: 8px 14px;
+  justify-content: center;
+}
+
+/* ---- Zero-Text Picture-Book Stamp Card & Off-Screen Bubbles ---- */
+.stamp-card-icon-btn.hidden,
+.stamp-card-modal.is-little-explorer #stamp-card-stats-btn {
+  display: none !important;
+}
+
+.stamp-card-modal.is-little-explorer .stamp-card-title {
+  gap: 12px;
+}
+
+.stamp-card-modal.is-little-explorer .stamp-quirk-icon-only {
+  font-size: 22px;
+  padding: 4px 10px;
+}
+
+.stamp-card-modal.is-little-explorer .stamp-section-title {
+  text-align: center;
+  font-size: 20px;
+}
+
+.stamp-milestone-picture {
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 18px;
+}
+
+.stamp-picture-arrow,
+.stamp-picture-spark {
+  font-size: 26px;
+}
+
+.stamp-reunion-picture {
+  text-align: center;
+  font-size: 22px;
+  letter-spacing: 4px;
+}
+
+.stamp-card-modal.is-little-explorer .stamp-sticker {
+  min-height: 66px;
+  justify-content: center;
+  padding: 10px;
+}
+
+.stamp-card-modal.is-little-explorer .stamp-sticker-emoji {
+  font-size: 32px;
+}
+
+.stamp-keepsake-icon-only {
+  font-size: 26px;
+  padding: 6px 12px;
+}
+
+.offscreen-bubble-layer.is-little-explorer .ob-nick {
+  display: none !important;
+}
+
+@media (max-width: 519px) {
+  .xr-dom-overlay.is-little-explorer .toy-dock-5 {
+    padding: 6px;
+    gap: 3px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-btn {
+    width: 62px;
+    min-width: 62px;
+    height: 62px;
+    border-radius: 18px;
+  }
+
+  .xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-emoji {
+    font-size: 30px;
+  }
+
+  .xr-dom-overlay.is-little-explorer .toy-dock-5 .tab-tool-emoji .item-icon-svg {
+    width: 34px;
+    height: 34px;
+  }
+
+  .xr-dom-overlay.is-little-explorer .tool-tray-btn,
+  .desktop-hud.is-little-explorer .tool-tray-btn {
+    width: 62px;
+    min-width: 62px;
+    height: 62px;
+  }
+
+  .xr-dom-overlay.is-little-explorer .tab-chip-btn,
+  .desktop-hud.is-little-explorer .tab-chip-btn {
+    width: 62px;
+    min-width: 62px;
+    height: 62px;
+    border-radius: 18px;
+  }
+
+  .xr-dom-overlay.is-little-explorer .tab-chip-emoji .item-icon-svg,
+  .desktop-hud.is-little-explorer .tab-chip-emoji .item-icon-svg {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 /* Boost unlit Heart Gem contrast on warm parchment Stamp Card */
@@ -6026,6 +6599,10 @@ canvas {
 
 @media (prefers-reduced-motion: reduce) {
   .toy-dock-5 .tab-tool-btn.is-desire-beacon,
+  .tool-tray-btn.is-desire-beacon,
+  .fun-tab-btn.is-desire-beacon,
+  .tab-chip-btn.is-desire-beacon,
+  .egg-tap-lure-hand,
   .portrait-micro-badge[data-tone='desire'],
   .portrait-micro-badge[data-tone='gift'],
   .bond-toast,

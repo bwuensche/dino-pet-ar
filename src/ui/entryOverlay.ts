@@ -31,6 +31,9 @@ import type { SavedPhotoRoom } from '../core/photoRoomStore.ts';
 import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
 import type { ShowcaseStageRect } from '../core/showcaseCamera.ts';
 import {
+  formatLittleExplorerActionIcon,
+  formatLittleExplorerBondBadge,
+  formatLittleExplorerToast,
   getDockSlotForTool,
   getMagicTools,
   getNextMysteryTrick,
@@ -39,6 +42,7 @@ import {
   getTreatToolsForSpecies,
   KID_TOOL_META,
   resolvePrimaryPlayMode,
+  type DesireActionTarget,
   type DockBeaconTarget,
   type FunDrawerTab,
   type KidToolId,
@@ -192,6 +196,7 @@ export class EntryOverlay {
   private readonly grownUpClearScansBtn: HTMLButtonElement;
   private readonly grownUpClearPhotosBtn: HTMLButtonElement;
   private readonly grownUpResetAllBtn: HTMLButtonElement;
+  private readonly grownUpPhotoRoomBtn: HTMLButtonElement;
   private readonly grownUpStatus: HTMLParagraphElement;
   private grownUpArmedAction: 'scans' | 'photos' | 'all' | null = null;
   private grownUpArmTimer: number | null = null;
@@ -227,6 +232,7 @@ export class EntryOverlay {
   private readonly desktopMysteryTrickBtn: HTMLButtonElement;
   private readonly desktopMysteryWearableBtn: HTMLButtonElement;
   private readonly desktopDressupEmptyNote: HTMLDivElement;
+  private readonly desktopEggLureEl: HTMLDivElement;
   private readonly hudResetBtn: HTMLButtonElement;
   private hudResetArmed = false;
   private hudResetTimer: number | null = null;
@@ -236,6 +242,9 @@ export class EntryOverlay {
   private toastShowing = false;
   private bondPulseTimer: number | null = null;
   private lastDesireBeacon: DockBeaconTarget | null = null;
+  private activeDesireTarget: DesireActionTarget | null = null;
+  private lastDesireTargetKey = '';
+  private lastSyncedProfile: PetProfile | null = null;
   private readonly hudPortraitBadges = new Map<SpeciesId, HTMLSpanElement>();
   private readonly cachedPortraitBadges = new Map<SpeciesId, string>();
   private readonly newTrickIds = new Set<TrickId>();
@@ -267,6 +276,7 @@ export class EntryOverlay {
   private readonly brachioPeekBtn: HTMLButtonElement;
   private readonly brachioHugBtn: HTMLButtonElement;
   private readonly brachioStompBtn: HTMLButtonElement;
+  private readonly napHudBtn: HTMLButtonElement;
   private readonly couchBtn: HTMLButtonElement;
   private readonly tableHideBtn: HTMLButtonElement;
   private readonly xylophoneBtn: HTMLButtonElement;
@@ -357,9 +367,9 @@ export class EntryOverlay {
               </div>
               <span class="spotlight-stats" id="spotlight-stats"></span>
             </div>
-            <button class="stage-greet-btn" id="btn-stage-greet" type="button">
+            <button class="stage-greet-btn" id="btn-stage-greet" type="button" aria-label="Say Hi">
               <span class="greet-icon" aria-hidden="true">👋</span>
-              <span>Say Hi!</span>
+              <span class="greet-label">Say Hi!</span>
             </button>
           </div>
           <div class="stage-orbit-tip">✨ Drag to spin • Tap dino to say hi!</div>
@@ -417,17 +427,17 @@ export class EntryOverlay {
           </button>
 
           <div class="mode-switcher-row" id="entry-mode-pills" role="group" aria-label="Choose play mode">
-            <button type="button" class="mode-pill-btn hidden" id="mode-pill-ar" data-mode-choice="live_ar">
-              <span aria-hidden="true">📷</span><span>Room AR</span>
+            <button type="button" class="mode-pill-btn hidden" id="mode-pill-ar" data-mode-choice="live_ar" aria-label="Room AR">
+              <span class="mode-pill-icon" aria-hidden="true">📷</span><span class="mode-pill-text">Room AR</span>
             </button>
             <div class="mode-pill-photo-wrap" id="mode-pill-photo-wrap">
-              <button type="button" class="mode-pill-btn" id="mode-pill-photo" data-mode-choice="photo_room">
-                <span aria-hidden="true">🖼️</span><span id="mode-pill-photo-label">Photo</span>
+              <button type="button" class="mode-pill-btn" id="mode-pill-photo" data-mode-choice="photo_room" aria-label="Photo Playroom">
+                <span class="mode-pill-icon" aria-hidden="true">🖼️</span><span class="mode-pill-text" id="mode-pill-photo-label">Photo</span>
               </button>
               <button type="button" class="mode-pill-edit-btn hidden" id="mode-pill-photo-edit" title="Edit or snap room photo" aria-label="Edit or snap room photo">✏️</button>
             </div>
-            <button type="button" class="mode-pill-btn" id="mode-pill-3d" data-mode-choice="room_3d">
-              <span aria-hidden="true">🏠</span><span>3D Room</span>
+            <button type="button" class="mode-pill-btn" id="mode-pill-3d" data-mode-choice="room_3d" aria-label="3D Room">
+              <span class="mode-pill-icon" aria-hidden="true">🏠</span><span class="mode-pill-text">3D Room</span>
             </button>
           </div>
 
@@ -569,7 +579,7 @@ export class EntryOverlay {
               </button>
               <button type="button" class="grownup-age-btn" id="btn-age-little">
                 <strong>🧒 Little Explorer (3–6)</strong>
-                <span>Giant icon-only buttons, zero room clutter</span>
+                <span>All toys &amp; gimmicks • 100% picture-only (zero reading)</span>
               </button>
             </div>
           </div>
@@ -596,8 +606,9 @@ export class EntryOverlay {
           </div>
 
           <div class="grownup-section">
-            <div class="modal-field-label">📲 App &amp; Egg Management</div>
+            <div class="modal-field-label">📲 App, Room Photo &amp; Egg Management</div>
             <div class="grownup-tools-row">
+              <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-grownup-photo-room">🖼️ Setup Room Photo</button>
               <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-install-app">📲 Save as App</button>
               <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-reset-entry">🥚 Reset Dino to Egg</button>
             </div>
@@ -647,6 +658,7 @@ export class EntryOverlay {
       '#btn-grownup-clear-photos',
     ) as HTMLButtonElement;
     this.grownUpResetAllBtn = this.backdrop.querySelector('#btn-grownup-reset-all') as HTMLButtonElement;
+    this.grownUpPhotoRoomBtn = this.backdrop.querySelector('#btn-grownup-photo-room') as HTMLButtonElement;
     this.grownUpStatus = this.backdrop.querySelector('#grownup-status') as HTMLParagraphElement;
 
     // ---- Parental Gate (1.8 s press-and-hold) on Grown-Up Corner ----
@@ -927,12 +939,15 @@ export class EntryOverlay {
 
     const trickHtml = TRICK_CATALOG.map(
       (t) =>
-        `<button type="button" class="tab-chip-btn" data-trick="${t.id}"><span class="tab-chip-emoji">${getTrickIconHtml(t.id)}</span><span>${t.label}</span></button>`,
+        `<button type="button" class="tab-chip-btn" data-trick="${t.id}" aria-label="${t.label}"><span class="tab-chip-emoji">${getTrickIconHtml(t.id)}</span><span class="tab-chip-text">${t.label}</span></button>`,
     ).join('');
     const wearableHtml = WEARABLE_CATALOG.map(
       (w) =>
-        `<button type="button" class="tab-chip-btn" data-wearable="${w.id}"><span class="tab-chip-emoji">${getWearableIconHtml(w.id)}</span><span>${w.label}</span></button>`,
+        `<button type="button" class="tab-chip-btn" data-wearable="${w.id}" aria-label="${w.label}"><span class="tab-chip-emoji">${getWearableIconHtml(w.id)}</span><span class="tab-chip-text">${w.label}</span></button>`,
     ).join('');
+    const pteroCfg = getSpeciesConfig('ptero_mini');
+    const trikeCfg = getSpeciesConfig('trike_baby');
+    const brachioCfg = getSpeciesConfig('brachio_baby');
 
     this.desktopHud = document.createElement('div');
     this.desktopHud.className = 'desktop-hud hidden';
@@ -977,77 +992,85 @@ export class EntryOverlay {
         </div>
       </div>
 
+      <div class="egg-tap-lure hidden" id="desktop-egg-lure" aria-hidden="true">
+        <span class="egg-tap-lure-egg">🥚</span>
+        <span class="egg-tap-lure-hand">👆</span>
+      </div>
+
       <div class="desktop-bottom-stage">
         <div class="tab-fun-drawer desktop-fun-drawer hidden" id="desktop-fun-drawer">
           <div class="fun-tab-bar" role="tablist">
-            <button type="button" class="fun-tab-btn active" data-desk-fun-tab="play" role="tab" aria-selected="true"><span>🎪</span><span>Play &amp; Tricks</span></button>
-            <button type="button" class="fun-tab-btn" data-desk-fun-tab="dressup" role="tab" aria-selected="false"><span>👑</span><span>Dress-Up</span></button>
+            <button type="button" class="fun-tab-btn active" data-desk-fun-tab="play" role="tab" aria-selected="true" aria-label="Play and Tricks"><span class="fun-tab-icon">🎪</span><span class="fun-tab-text">Play &amp; Tricks</span></button>
+            <button type="button" class="fun-tab-btn" data-desk-fun-tab="dressup" role="tab" aria-selected="false" aria-label="Dress-Up"><span class="fun-tab-icon">👑</span><span class="fun-tab-text">Dress-Up</span></button>
           </div>
 
           <div class="fun-tab-panel" data-desk-fun-panel="play">
             <div class="tab-drawer-section hidden" id="desk-playdate-sec">
-              <div class="tab-drawer-title">🐾 Playdate Party</div>
+              <div class="tab-drawer-title"><span class="drawer-sec-badge">🐾</span><span class="drawer-sec-text">Playdate Party</span></div>
               <div class="tab-drawer-grid">
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-picnic"><span>🧺</span><span>Picnic (K)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-gather"><span>📸</span><span>Gather Pose (J)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-party"><span>🎉</span><span>Party Dance</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-picnic" aria-label="Picnic"><span class="tab-chip-emoji">${getActionIconHtml('picnic')}</span><span class="tab-chip-text">Picnic (K)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-gather" aria-label="Gather Pose"><span class="tab-chip-emoji">${getActionIconHtml('gather_pose')}</span><span class="tab-chip-text">Gather Pose (J)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-party" aria-label="Party Dance"><span class="tab-chip-emoji">${getActionIconHtml('party_dance')}</span><span class="tab-chip-text">Party Dance</span></button>
               </div>
             </div>
 
             <div class="tab-drawer-section hidden" id="desk-aerial-sec">
-              <div class="tab-drawer-title">🦅 Sky &amp; Flight</div>
+              <div class="tab-drawer-title"><span class="drawer-sec-badge drawer-sec-portrait species-ring-ptero_mini"><img src="${pteroCfg.portraitPath}" alt="" /></span><span class="drawer-sec-text">Sky &amp; Flight</span></div>
               <div class="tab-drawer-grid">
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-hand-perch"><span>🖐️</span><span>Right Hand (H)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-left-perch"><span>🤚</span><span>Left Hand (L)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-clap"><span>👏</span><span>Clap Recall (C)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-thermal"><span>🌪️</span><span>Thermal (T)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-hoops"><span class="tab-chip-emoji">${getActionIconHtml('hoops')}</span><span>Sky Hoops (G)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-roost"><span>🪵</span><span>High Roost (R)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-wall-cling"><span>🪟</span><span>Wall Cling (W)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-fly"><span>🪽</span><span>Take Off (F)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-hand-perch" aria-label="Right Hand Perch"><span class="tab-chip-emoji">${getActionIconHtml('perch_hand')}</span><span class="tab-chip-text">Right Hand (H)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-left-perch" aria-label="Left Hand Perch"><span class="tab-chip-emoji">${getActionIconHtml('perch_hand_left')}</span><span class="tab-chip-text">Left Hand (L)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-clap" aria-label="Clap Recall"><span class="tab-chip-emoji">${getActionIconHtml('clap_recall')}</span><span class="tab-chip-text">Clap Recall (C)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-thermal" aria-label="Thermal Spiral"><span class="tab-chip-emoji">${getActionIconHtml('thermal')}</span><span class="tab-chip-text">Thermal (T)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-hoops" aria-label="Sky Hoops"><span class="tab-chip-emoji">${getActionIconHtml('hoops')}</span><span class="tab-chip-text">Sky Hoops (G)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-roost" aria-label="High Roost"><span class="tab-chip-emoji">${getActionIconHtml('high_roost')}</span><span class="tab-chip-text">High Roost (R)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-wall-cling" aria-label="Wall Cling"><span class="tab-chip-emoji">${getActionIconHtml('wall_cling')}</span><span class="tab-chip-text">Wall Cling (W)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-fly" aria-label="Take Off"><span class="tab-chip-emoji">${getActionIconHtml('takeoff')}</span><span class="tab-chip-text">Take Off (F)</span></button>
               </div>
             </div>
 
             <div class="tab-drawer-section hidden" id="desk-trike-sec">
-              <div class="tab-drawer-title">🛡️ Triceratops Play</div>
+              <div class="tab-drawer-title"><span class="drawer-sec-badge drawer-sec-portrait species-ring-trike_baby"><img src="${trikeCfg.portraitPath}" alt="" /></span><span class="drawer-sec-text">Triceratops Play</span></div>
               <div class="tab-drawer-grid">
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-play-spar"><span>🛡️</span><span>Play-Spar (B)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-melon-bowl"><span>🎳</span><span>Melon Bowl (N)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-play-spar" aria-label="Play-Spar"><span class="tab-chip-emoji">${getActionIconHtml('play_spar')}</span><span class="tab-chip-text">Play-Spar (B)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-melon-bowl" aria-label="Melon Bowl"><span class="tab-chip-emoji">${getActionIconHtml('melon_bowl')}</span><span class="tab-chip-text">Melon Bowl (N)</span></button>
               </div>
             </div>
 
             <div class="tab-drawer-section hidden" id="desk-brachio-sec">
-              <div class="tab-drawer-title">🌟 Brachiosaurus Play</div>
+              <div class="tab-drawer-title"><span class="drawer-sec-badge drawer-sec-portrait species-ring-brachio_baby"><img src="${brachioCfg.portraitPath}" alt="" /></span><span class="drawer-sec-text">Brachiosaurus Play</span></div>
               <div class="tab-drawer-grid">
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-peek"><span>👀</span><span>Peek Table (E)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-hug"><span>🤗</span><span>Neck Hug (Q)</span></button>
-                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-stomp"><span class="tab-chip-emoji">${getActionIconHtml('stomp_dance')}</span><span>Stomp Dance (S)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-peek" aria-label="Peek Table"><span class="tab-chip-emoji">${getActionIconHtml('table_peek')}</span><span class="tab-chip-text">Peek Table (E)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-hug" aria-label="Neck Hug"><span class="tab-chip-emoji">${getActionIconHtml('neck_hug')}</span><span class="tab-chip-text">Neck Hug (Q)</span></button>
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-brachio-stomp" aria-label="Stomp Dance"><span class="tab-chip-emoji">${getActionIconHtml('stomp_dance')}</span><span class="tab-chip-text">Stomp Dance (S)</span></button>
               </div>
             </div>
 
             <div class="tab-drawer-section">
-              <div class="tab-drawer-title">🎭 Tricks &amp; Moves</div>
+              <div class="tab-drawer-title"><span class="drawer-sec-badge">⭐</span><span class="drawer-sec-text">Tricks &amp; Moves</span></div>
               <div class="tab-drawer-grid">
-                <button type="button" class="tab-chip-btn" id="hud-hop"><span class="tab-chip-emoji">${getActionIconHtml('happy_hop')}</span><span>Happy Hop</span></button>
-                <button type="button" class="tab-chip-btn" id="hud-nap"><span class="tab-chip-emoji">😴</span><span>Cozy Nap</span></button>
-                <button type="button" class="tab-chip-btn" id="hud-couch"><span class="tab-chip-emoji">🛋️</span><span>Hop Couch</span></button>
-                <button type="button" class="tab-chip-btn" id="hud-table-hide"><span class="tab-chip-emoji">${getActionIconHtml('table_hide')}</span><span>Hide Table (X)</span></button>
-                <button type="button" class="tab-chip-btn hidden" id="hud-groom"><span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span>Groom (P)</span></button>
-                <button type="button" class="tab-chip-btn hidden" id="hud-xylophone"><span class="tab-chip-emoji">${getActionIconHtml('xylophone')}</span><span>Xylophone (Y)</span></button>
+                <button type="button" class="tab-chip-btn" id="hud-hop" aria-label="Happy Hop"><span class="tab-chip-emoji">${getActionIconHtml('happy_hop')}</span><span class="tab-chip-text">Happy Hop</span></button>
+                <button type="button" class="tab-chip-btn" id="hud-nap" aria-label="Cozy Nap"><span class="tab-chip-emoji">${getActionIconHtml('cozy_nap')}</span><span class="tab-chip-text">Cozy Nap</span></button>
+                <button type="button" class="tab-chip-btn" id="hud-couch" aria-label="Hop Couch"><span class="tab-chip-emoji">${getActionIconHtml('hop_couch')}</span><span class="tab-chip-text">Hop Couch</span></button>
+                <button type="button" class="tab-chip-btn" id="hud-table-hide" aria-label="Hide Table"><span class="tab-chip-emoji">${getActionIconHtml('table_hide')}</span><span class="tab-chip-text">Hide Table (X)</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="hud-groom" aria-label="Groom"><span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span class="tab-chip-text">Groom (P)</span></button>
+                <button type="button" class="tab-chip-btn hidden" id="hud-xylophone" aria-label="Xylophone"><span class="tab-chip-emoji">${getActionIconHtml('xylophone')}</span><span class="tab-chip-text">Xylophone (Y)</span></button>
                 ${trickHtml}
-                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="desk-mystery-trick"><span>🎁</span><span>Next Surprise!</span></button>
+                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="desk-mystery-trick" aria-label="Next Surprise"><span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Surprise!</span></button>
               </div>
             </div>
           </div>
 
           <div class="fun-tab-panel hidden" data-desk-fun-panel="dressup">
             <div class="tab-drawer-section">
-              <div class="tab-drawer-title">👑 Hats, Neck &amp; Face</div>
+              <div class="tab-drawer-title"><span class="drawer-sec-badge">👑</span><span class="drawer-sec-text">Hats, Neck &amp; Face</span></div>
               <div class="tab-drawer-grid">
                 ${wearableHtml}
-                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="desk-mystery-wearable"><span>🎁</span><span>Next Surprise!</span></button>
+                <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" id="desk-mystery-wearable" aria-label="Next Outfit"><span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Surprise!</span></button>
               </div>
-              <div class="dressup-empty-note hidden" id="desk-dressup-empty">Play &amp; pet your dino to discover cozy hats &amp; scarves! ✨</div>
+              <div class="dressup-empty-note hidden" id="desk-dressup-empty">
+                <span class="dressup-empty-icons">🤚 🦖 ➡️ 🎁</span>
+                <span class="dressup-empty-text">Play &amp; pet your dino to discover cozy hats &amp; scarves! ✨</span>
+              </div>
             </div>
           </div>
         </div>
@@ -1115,6 +1138,7 @@ export class EntryOverlay {
       '#desk-mystery-wearable',
     ) as HTMLButtonElement;
     this.desktopDressupEmptyNote = this.desktopHud.querySelector('#desk-dressup-empty') as HTMLDivElement;
+    this.desktopEggLureEl = this.desktopHud.querySelector('#desktop-egg-lure') as HTMLDivElement;
 
     this.playdateDrawerSec = this.desktopHud.querySelector('#desk-playdate-sec') as HTMLDivElement;
     this.aerialDrawerSec = this.desktopHud.querySelector('#desk-aerial-sec') as HTMLDivElement;
@@ -1134,6 +1158,7 @@ export class EntryOverlay {
     this.brachioPeekBtn = this.desktopHud.querySelector('#hud-brachio-peek') as HTMLButtonElement;
     this.brachioHugBtn = this.desktopHud.querySelector('#hud-brachio-hug') as HTMLButtonElement;
     this.brachioStompBtn = this.desktopHud.querySelector('#hud-brachio-stomp') as HTMLButtonElement;
+    this.napHudBtn = this.desktopHud.querySelector('#hud-nap') as HTMLButtonElement;
     this.couchBtn = this.desktopHud.querySelector('#hud-couch') as HTMLButtonElement;
     this.tableHideBtn = this.desktopHud.querySelector('#hud-table-hide') as HTMLButtonElement;
     this.xylophoneBtn = this.desktopHud.querySelector('#hud-xylophone') as HTMLButtonElement;
@@ -1169,7 +1194,10 @@ export class EntryOverlay {
       btn.classList.remove('mystery-wiggle');
       void btn.offsetWidth;
       btn.classList.add('mystery-wiggle');
-      this.showCelebrationToast('🎁 Play & pet together to discover your next surprise!', 2400);
+      this.showCelebrationToast('🎁 Play & pet together to discover your next surprise!', 2400, {
+        tone: 'info',
+        iconText: '🎁 ✨ 💛',
+      });
     };
     this.desktopMysteryTrickBtn.addEventListener('click', () =>
       triggerMysteryWiggle(this.desktopMysteryTrickBtn),
@@ -1322,6 +1350,11 @@ export class EntryOverlay {
     this.backdrop.querySelector('#btn-reset-cancel')?.addEventListener('click', closeResetModal);
     this.resetModal.addEventListener('click', (ev) => {
       if (ev.target === this.resetModal) closeResetModal();
+    });
+
+    this.grownUpPhotoRoomBtn.addEventListener('click', () => {
+      closeGrownUpModal();
+      callbacks.onOpenPhotoPlayroom();
     });
 
     this.resetEntryBtn.addEventListener('click', () => {
@@ -1626,10 +1659,17 @@ export class EntryOverlay {
     }
   }
 
+  private refreshDesktopEggTapLure(): void {
+    const hatched = Boolean(this.lastSyncedProfile?.hatched);
+    const show = this.littleExplorerMode && !hatched && !this.desktopFunOpen && this.desktopOpenTray === null;
+    this.desktopEggLureEl.classList.toggle('hidden', !show);
+  }
+
   private setDesktopFunOpen(open: boolean): void {
     this.desktopFunOpen = open;
     this.desktopFunDrawer.classList.toggle('hidden', !open);
     this.desktopFunBtn.classList.toggle('active', open);
+    this.refreshDesktopEggTapLure();
     if (open) this.callbacks.onUiOpen?.();
   }
 
@@ -1654,6 +1694,7 @@ export class EntryOverlay {
 
   private setDesktopOpenTray(tray: 'treats' | 'play_toy' | 'magic' | null): void {
     this.desktopOpenTray = tray;
+    this.refreshDesktopEggTapLure();
     if (!tray) {
       this.desktopTrayEl.classList.add('hidden');
       this.desktopTrayEl.innerHTML = '';
@@ -1675,7 +1716,10 @@ export class EntryOverlay {
       const meta = KID_TOOL_META[tid];
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `tool-tray-btn${tid === this.activeTool ? ' active' : ''}`;
+      const isBeacon = this.activeDesireTarget?.trayTool === tid;
+      btn.className = `tool-tray-btn${tid === this.activeTool ? ' active' : ''}${isBeacon ? ' is-desire-beacon' : ''}`;
+      btn.dataset.trayTool = tid;
+      btn.setAttribute('aria-label', meta.label);
       btn.innerHTML = `<span class="tool-tray-emoji">${getToolIconHtml(tid)}</span><span class="tool-tray-label">${meta.shortLabel}</span>`;
       btn.addEventListener('click', () => {
         this.callbacks.onUiPop?.(1.1);
@@ -1686,6 +1730,11 @@ export class EntryOverlay {
       this.desktopTrayEl.appendChild(btn);
     }
     this.desktopTrayEl.classList.remove('hidden');
+  }
+
+  public closeDesktopPopovers(): void {
+    if (this.desktopOpenTray) this.setDesktopOpenTray(null);
+    if (this.desktopDevOpen) this.setDesktopDevOpen(false);
   }
 
   private handleDesktopSlotClick(slot: ToyDockSlotId): void {
@@ -1894,9 +1943,20 @@ export class EntryOverlay {
   }
 
   private applyLittleExplorerDesktopClasses(): void {
+    this.backdrop.classList.toggle('is-little-explorer', this.littleExplorerMode);
     this.desktopHud.classList.toggle('is-little-explorer', this.littleExplorerMode);
     this.hintBanner.classList.toggle('is-little-explorer', this.littleExplorerMode);
     this.bondToast.classList.toggle('is-little-explorer', this.littleExplorerMode);
+    if (this.littleExplorerMode && this.desktopDevOpen) {
+      this.setDesktopDevOpen(false);
+    }
+    this.grownUpHoldTip.textContent = this.littleExplorerMode ? '🔒 ⏳' : '🔒 Hold 2s for Grown-Ups';
+    if (this.latestRoster) {
+      this.syncRoster(this.latestRoster);
+    }
+    if (this.lastSyncedProfile) {
+      this.syncProfileUnlocks(this.lastSyncedProfile);
+    }
   }
 
   private disarmDeleteKid(): void {
@@ -2111,7 +2171,8 @@ export class EntryOverlay {
       addBtn.className = 'kid-pill kid-pill-add';
       addBtn.id = 'btn-add-kid-profile';
       addBtn.disabled = this.isSwitchingProfile;
-      addBtn.textContent = '+ Add Player';
+      addBtn.setAttribute('aria-label', 'Add Player');
+      addBtn.innerHTML = '<span class="kid-add-plus">➕</span><span class="kid-add-label">Add Player</span>';
       addBtn.addEventListener('click', () => {
         this.callbacks.onUiOpen?.();
         this.openKidModal('create');
@@ -2203,6 +2264,22 @@ export class EntryOverlay {
     const isHatched = Boolean(activeProfile?.hatched);
     const verb = isHatched ? `Play with ${petShort}!` : `Hatch ${petShort}!`;
 
+    if (this.littleExplorerMode) {
+      const cfg = getSpeciesConfig(this.activeSpeciesId);
+      const modeIcon =
+        this.resolvedPrimaryMode === 'webxr_ar' || this.resolvedPrimaryMode === 'camera_ar'
+          ? '📷'
+          : this.resolvedPrimaryMode === 'photo_room'
+            ? '🖼️'
+            : '🏠';
+      const petVisual = isHatched
+        ? `<span class="hero-little-orb species-ring-${this.activeSpeciesId}"><img src="${cfg.portraitPath}" alt="" /></span>`
+        : `<span class="hero-little-egg" aria-hidden="true">🥚</span>`;
+      this.heroMainText.innerHTML = `<span class="hero-little-play" aria-hidden="true">▶</span>${petVisual}<span class="hero-little-mode" aria-hidden="true">${modeIcon}</span>`;
+      this.heroSubText.textContent = '';
+      return;
+    }
+
     if (this.resolvedPrimaryMode === 'webxr_ar') {
       this.heroMainText.textContent = `✨ ${verb}`;
       this.heroSubText.textContent = this.savedRoomScan
@@ -2242,14 +2319,14 @@ export class EntryOverlay {
         hatchedCount += 1;
         const prog = getBondProgress(profile);
         const icon = prog.level >= 6 ? '🌟' : '💛';
-        statusEl.textContent = prog.isMaxLevel ? `${icon} Lv ${prog.level}` : `${icon} Lv ${prog.level}`;
+        statusEl.textContent = this.littleExplorerMode ? icon : `${icon} Lv ${prog.level}`;
         statusEl.classList.add('is-hatched');
         if (xpWrap && xpFill) {
           xpWrap.classList.remove('hidden');
           xpFill.style.width = `${Math.round(Math.max(0.1, prog.progress01) * 100)}%`;
         }
       } else {
-        statusEl.textContent = '🥚 Hatch';
+        statusEl.textContent = this.littleExplorerMode ? '🥚' : '🥚 Hatch';
         statusEl.classList.remove('is-hatched');
         if (xpWrap) xpWrap.classList.add('hidden');
       }
@@ -2279,14 +2356,14 @@ export class EntryOverlay {
     this.brachioDrawerSec.classList.toggle('hidden', !isBrachio);
     this.groomBtn.classList.toggle('hidden', !isFlyer && !isTrike && !isBrachio);
     this.groomBtn.innerHTML = isTrike
-      ? `<span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span>Scratch Frill (P)</span>`
+      ? `<span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span class="tab-chip-text">Scratch Frill (P)</span>`
       : isBrachio
-        ? `<span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span>Rub Neck (P)</span>`
-        : '<span class="tab-chip-emoji">🪶</span><span>Groom Crest (P)</span>';
+        ? `<span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span class="tab-chip-text">Rub Neck (P)</span>`
+        : `<span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span class="tab-chip-text">Groom Crest (P)</span>`;
     this.couchBtn.classList.toggle('hidden', isBrachio);
     this.couchBtn.innerHTML = isFlyer
-      ? '<span>🛋️</span><span>Perch Couch</span>'
-      : '<span>🛋️</span><span>Hop Couch</span>';
+      ? `<span class="tab-chip-emoji">${getActionIconHtml('hop_couch')}</span><span class="tab-chip-text">Perch Couch</span>`
+      : `<span class="tab-chip-emoji">${getActionIconHtml('hop_couch')}</span><span class="tab-chip-text">Hop Couch</span>`;
     this.tableHideBtn.classList.toggle('hidden', isFlyer || isBrachio);
 
     if (!isFlyer && (this.activeTool === 'fish' || this.activeTool === 'amber')) {
@@ -2324,13 +2401,13 @@ export class EntryOverlay {
     if (side === 'right') {
       this.rightPerchBtn.classList.toggle('active', offered);
       this.rightPerchBtn.innerHTML = offered
-        ? '<span>🖐️</span><span>Lower Right (H)</span>'
-        : '<span>🖐️</span><span>Right Hand (H)</span>';
+        ? `<span class="tab-chip-emoji">${getActionIconHtml('takeoff')}</span><span class="tab-chip-text">Lower Right (H)</span>`
+        : `<span class="tab-chip-emoji">${getActionIconHtml('perch_hand')}</span><span class="tab-chip-text">Right Hand (H)</span>`;
     } else {
       this.leftPerchBtn.classList.toggle('active', offered);
       this.leftPerchBtn.innerHTML = offered
-        ? '<span>🤚</span><span>Lower Left (L)</span>'
-        : '<span>🤚</span><span>Left Hand (L)</span>';
+        ? `<span class="tab-chip-emoji">${getActionIconHtml('takeoff')}</span><span class="tab-chip-text">Lower Left (L)</span>`
+        : `<span class="tab-chip-emoji">${getActionIconHtml('perch_hand_left')}</span><span class="tab-chip-text">Left Hand (L)</span>`;
     }
   }
 
@@ -2588,8 +2665,7 @@ export class EntryOverlay {
     const msgSpan = document.createElement('span');
     msgSpan.className = 'toast-msg';
     if (this.littleExplorerMode) {
-      const fallbackEmoji = next.text.trim().split(/\s+/)[0] || '✨';
-      msgSpan.textContent = next.opts?.iconText ?? `${fallbackEmoji} ✨`;
+      msgSpan.textContent = formatLittleExplorerToast(next.text, next.opts?.iconText);
     } else {
       msgSpan.textContent = next.text;
     }
@@ -2600,7 +2676,7 @@ export class EntryOverlay {
       actBtn.type = 'button';
       actBtn.className = 'toast-action-btn';
       actBtn.textContent = this.littleExplorerMode
-        ? next.opts.actionLabel.split(/\s+/)[0] || '✨'
+        ? formatLittleExplorerActionIcon(next.opts.actionLabel)
         : next.opts.actionLabel;
       const fn = next.opts.onAction;
       actBtn.addEventListener('click', (ev) => {
@@ -2631,6 +2707,42 @@ export class EntryOverlay {
       btn.classList.toggle('is-desire-beacon', slot === id);
     }
     this.desktopFunBtn.classList.toggle('is-desire-beacon', slot === 'fun');
+  }
+
+  /** Deep bi-directional Desire breadcrumb across Desktop Dock, open Mini-Tray & Fun Drawer. */
+  public setDesireTarget(target: DesireActionTarget | null): void {
+    const key = target
+      ? `${target.dockSlot}:${target.trayTool ?? ''}:${target.funTab ?? ''}:${target.funAction ?? ''}`
+      : '';
+    if (this.lastDesireTargetKey === key) return;
+    this.lastDesireTargetKey = key;
+    this.activeDesireTarget = target;
+    this.setDesireDockBeacon(target?.dockSlot ?? null);
+
+    for (const btn of this.desktopTrayEl.querySelectorAll<HTMLButtonElement>('[data-tray-tool]')) {
+      btn.classList.toggle(
+        'is-desire-beacon',
+        Boolean(target?.trayTool && btn.dataset.trayTool === target.trayTool),
+      );
+    }
+
+    const funTab = target?.funTab ?? null;
+    const funAct = target?.funAction ?? null;
+    this.desktopFunTabs.get('play')?.classList.toggle('is-desire-beacon', funTab === 'play');
+    this.desktopFunTabs.get('dressup')?.classList.toggle('is-desire-beacon', funTab === 'dressup');
+    this.tableHideBtn.classList.toggle('is-desire-beacon', funAct === 'table_hide');
+    this.hoopsBtn.classList.toggle('is-desire-beacon', funAct === 'hoops');
+    this.rightPerchBtn.classList.toggle('is-desire-beacon', funAct === 'perch');
+    this.napHudBtn.classList.toggle('is-desire-beacon', funAct === 'nap');
+    this.xylophoneBtn.classList.toggle('is-desire-beacon', funAct === 'xylophone');
+    this.groomBtn.classList.toggle('is-desire-beacon', funAct === 'groom');
+    this.partyHudBtn.classList.toggle('is-desire-beacon', funAct === 'party_dance');
+    for (const btn of this.trickButtons.values()) {
+      btn.classList.toggle('is-desire-beacon', funAct === 'trick_any');
+    }
+    for (const btn of this.wearableButtons.values()) {
+      btn.classList.toggle('is-desire-beacon', funAct === 'dressup_any');
+    }
   }
 
   public setPortraitMicroBadge(speciesId: SpeciesId, badge: PortraitMicroBadge | null): void {
@@ -2700,21 +2812,32 @@ export class EntryOverlay {
   }
 
   public syncProfileUnlocks(profile: PetProfile): void {
+    this.lastSyncedProfile = profile;
     const p = getBondProgress(profile);
     const pct = Math.round(p.progress01 * 100);
     const stampsCount = profile.bondV3?.stampsToday?.length ?? 0;
     const hasPendingMs = Boolean(p.pendingMilestone);
     const hasReunionSpark = (profile.bondV3?.reunionBank ?? 0) > 0;
 
-    this.bondBadgeLabel.textContent = !profile.hatched
-      ? '🥚 Egg'
-      : hasPendingMs
-        ? `✨ Lv ${p.level} • ${p.pendingMilestone!.emoji}`
-        : p.isMaxLevel && p.keepsakeTier > 0
-          ? `🌟 Lv ${p.level} • ✦${p.keepsakeTier}`
-          : stampsCount > 0
-            ? `${p.level >= 6 ? '🌟' : '💛'} Lv ${p.level} • ✨`
-            : `${p.level >= 6 ? '🌟' : '💛'} Lv ${p.level}`;
+    this.refreshDesktopEggTapLure();
+
+    this.bondBadgeLabel.textContent = this.littleExplorerMode
+      ? formatLittleExplorerBondBadge({
+          hatched: profile.hatched,
+          level: p.level,
+          pendingMilestoneEmoji: p.pendingMilestone?.emoji ?? null,
+          keepsakeTier: p.keepsakeTier,
+          stampsCount,
+        })
+      : !profile.hatched
+        ? '🥚 Egg'
+        : hasPendingMs
+          ? `✨ Lv ${p.level} • ${p.pendingMilestone!.emoji}`
+          : p.isMaxLevel && p.keepsakeTier > 0
+            ? `🌟 Lv ${p.level} • ✦${p.keepsakeTier}`
+            : stampsCount > 0
+              ? `${p.level >= 6 ? '🌟' : '💛'} Lv ${p.level} • ✨`
+              : `${p.level >= 6 ? '🌟' : '💛'} Lv ${p.level}`;
     this.bondBarFill.style.width = `${profile.hatched ? pct : 0}%`;
     this.bondBadgeBtn.classList.toggle('is-max', profile.hatched && p.isMaxLevel);
     this.bondBadgeBtn.classList.toggle('milestone-ready', profile.hatched && hasPendingMs);
@@ -2736,8 +2859,8 @@ export class EntryOverlay {
     if (nextTrick) {
       this.desktopMysteryTrickBtn.innerHTML =
         nextTrick.remainingLockedCount > 1
-          ? `<span>🎁</span><span>Next Surprise (Lv ${nextTrick.unlockLevel})</span>`
-          : `<span>🎁</span><span>Final Surprise (Lv ${nextTrick.unlockLevel})</span>`;
+          ? `<span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Surprise (Lv ${nextTrick.unlockLevel})</span>`
+          : `<span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Final Surprise (Lv ${nextTrick.unlockLevel})</span>`;
     }
 
     let unlockedWearableCount = 0;
@@ -2759,7 +2882,7 @@ export class EntryOverlay {
     const nextWearable = getNextMysteryWearable(profile, this.winterSeasonActive);
     this.desktopMysteryWearableBtn.classList.toggle('hidden', !nextWearable);
     if (nextWearable) {
-      this.desktopMysteryWearableBtn.innerHTML = `<span>🎁</span><span>Next Outfit (Lv ${nextWearable.unlockLevel})</span>`;
+      this.desktopMysteryWearableBtn.innerHTML = `<span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Outfit (Lv ${nextWearable.unlockLevel})</span>`;
     }
     this.desktopDressupEmptyNote.classList.toggle('hidden', unlockedWearableCount > 0 || !profile.hatched);
   }

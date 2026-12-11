@@ -46,7 +46,7 @@ import {
   type WearableId,
 } from './core/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from './core/species.ts';
-import { getDesireDockSlot, getPortraitMicroBadge, type PlayModeChoice } from './core/kidMenu.ts';
+import { getDesireActionTarget, getPortraitMicroBadge, type PlayModeChoice } from './core/kidMenu.ts';
 import {
   createPlayerProfile,
   deletePlayerProfile,
@@ -548,6 +548,12 @@ async function bootstrap(): Promise<void> {
   const tabletUiPreviewParam = urlParams?.get('tabletUi') === '1';
   const iosPreviewParam = urlParams?.get('iosPreview') === '1';
   const photoRoomParam = urlParams?.get('photoRoom') === '1';
+  const littleExplorerParam = urlParams?.get('littleExplorer');
+  if (littleExplorerParam === '1') {
+    grownUpPrefs.littleExplorerMode = true;
+  } else if (littleExplorerParam === '0') {
+    grownUpPrefs.littleExplorerMode = false;
+  }
   let desktopInteractive = false;
   let menuShowcaseActive = true;
   let lastMenuPortraitMode = false;
@@ -1228,7 +1234,10 @@ async function bootstrap(): Promise<void> {
     }
     const joined = playdateDirector.triggerGroupChorus(activeMembers, 'happy_dance', roster.activeSpeciesId);
     if (joined > 0) {
-      showBondToast(`🎉 Party Dance! All ${joined} dinos dancing together!`, 2400);
+      showBondToast(`🎉 Party Dance! All ${joined} dinos dancing together!`, 2400, {
+        tone: 'celebration',
+        iconText: '🎉 🐾 🎶',
+      });
       persistActiveRoster();
     }
   };
@@ -1256,7 +1265,10 @@ async function bootstrap(): Promise<void> {
     if (spawned > 0) {
       audio.playPicnicScatter();
       particles.burstSparkles(scratchPos, [0xffe37d, 0x7ef2e4, 0x8ce076, 0xff9ec4], 20);
-      showBondToast(`🧺 Picnic Time! Favorite snacks scattered for all ${spawned} dinos!`, 2600);
+      showBondToast(`🧺 Picnic Time! Favorite snacks scattered for all ${spawned} dinos!`, 2600, {
+        tone: 'action',
+        iconText: '🧺 🫐 🐟',
+      });
       updateHintForState();
       if (tabletOverlayActive) updateTabletHint();
     }
@@ -1290,7 +1302,10 @@ async function bootstrap(): Promise<void> {
       const midZ = slots.reduce((acc, s) => acc + s.z, 0) / slots.length;
       scratchCarryPos.set(midX, roomWorld.playArea.floorY + 0.35, midZ);
       particles.burstSparkles(scratchCarryPos, [0xffd84d, 0x9bf6ff, 0xff9ec4, 0xffffff], 22);
-      showBondToast(`📸 Gather Pose! Calling all ${slots.length} dinos for a group photo!`, 2600);
+      showBondToast(`📸 Gather Pose! Calling all ${slots.length} dinos for a group photo!`, 2600, {
+        tone: 'action',
+        iconText: '📸 🐾 ✨',
+      });
       updateHintForState();
       if (tabletOverlayActive) updateTabletHint();
     }
@@ -1354,10 +1369,10 @@ async function bootstrap(): Promise<void> {
         a.click();
         a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-        showBondToast('📷 Group Photo saved!!', 2200);
+        showBondToast('📷 Group Photo saved!!', 2200, { tone: 'celebration', iconText: '📷 ✨ 💛' });
       }, 'image/png');
     } catch {
-      showBondToast('📷 Say cheese!!', 1800);
+      showBondToast('📷 Say cheese!!', 1800, { tone: 'action', iconText: '📷 ✨' });
     }
   };
 
@@ -1366,7 +1381,7 @@ async function bootstrap(): Promise<void> {
     if (!canActivatePlaydate(roster)) {
       const count = getHatchedSpeciesIds(roster).length;
       showBondToast(`🥚 Hatch 2+ eggs for Playdate! (${count}/${ALL_SPECIES_IDS.length})`, 2800, {
-        iconText: `🥚🐾 ${count}/${ALL_SPECIES_IDS.length}`,
+        iconText: '🥚 🥚 🐾',
       });
       syncPlaydateUi();
       return false;
@@ -1386,9 +1401,15 @@ async function bootstrap(): Promise<void> {
     if (activeNow) {
       scratchPos.set(nestPos.x, nestPos.y + 0.35, nestPos.z);
       particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xd86e46, 0xffffff], 28);
-      showBondToast(`🐾 Playdate Mode ON! ${activeSlots.length} dinos playing together!`, 2600);
+      showBondToast(`🐾 Playdate Mode ON! ${activeSlots.length} dinos playing together!`, 2600, {
+        tone: 'celebration',
+        iconText: '🐾 ✨ 💛',
+      });
     } else if (!menuShowcaseActive) {
-      showBondToast(`Single Dino Mode — ${getSpeciesConfig(roster.activeSpeciesId).shortName}`, 2000);
+      showBondToast(`Single Dino Mode — ${getSpeciesConfig(roster.activeSpeciesId).shortName}`, 2000, {
+        tone: 'info',
+        iconText: '🦖 ✨',
+      });
     }
     updateHintForState();
     return activeNow;
@@ -2858,6 +2879,8 @@ async function bootstrap(): Promise<void> {
     onSetLittleExplorerMode: (enabled) => {
       grownUpPrefs.littleExplorerMode = enabled;
       tabletHud.setLittleExplorerMode(enabled);
+      stampCard.setLittleExplorerMode(enabled);
+      offscreenBubbleHud.setLittleExplorerMode(enabled);
       persistGrownUpPrefs();
     },
     onSetPreferredPlayMode: (mode) => {
@@ -3522,6 +3545,23 @@ async function bootstrap(): Promise<void> {
       persistActiveRoster();
       updateTabletHint();
     },
+    onToggleCouchHop: () => {
+      audio.unlock();
+      if (brain.currentSurfaceId !== null) {
+        brain.hopDownToFloor(roomWorld.playArea);
+      } else if (roomWorld.playArea.hopSurfaces.length > 0) {
+        brain.hopToSurface(roomWorld.playArea, roomWorld.playArea.hopSurfaces[0].id);
+      }
+      updateTabletHint();
+    },
+    onHighRoost: () => {
+      triggerDesktopHighRoost();
+      updateTabletHint();
+    },
+    onWallCling: () => {
+      triggerDesktopWallCling();
+      updateTabletHint();
+    },
     onToggleTableHide: () => {
       audio.unlock();
       dismissFetchBallIfActive();
@@ -3696,6 +3736,7 @@ async function bootstrap(): Promise<void> {
   overlay.setWinterMode(winterSeasonActive);
   tabletHud.setWinterMode(winterSeasonActive);
   tabletHud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
+  stampCard.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
   getShowcaseStageRect = () => overlay.getShowcaseStageRect();
   overlay.observeShowcaseStageResize(() => {
     scheduleShowcaseCameraReframe();
@@ -3758,6 +3799,7 @@ async function bootstrap(): Promise<void> {
   const offscreenBubbleHud = new OffscreenBubbleHud(container, (sid) => {
     callDinoFromOffscreenBubble(sid);
   });
+  offscreenBubbleHud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
 
   const probedCapabilities = await probeXrCapabilities();
   const capabilities = iosPreviewParam
@@ -4031,6 +4073,7 @@ async function bootstrap(): Promise<void> {
     }
     if (!desktopInteractive || isArActive) return;
     if (e.button !== 0) return;
+    overlay.closeDesktopPopovers();
     pointerDownX = e.clientX;
     pointerDownY = e.clientY;
     pointerIsDown = true;
@@ -7778,12 +7821,17 @@ async function bootstrap(): Promise<void> {
       const poseReady = isPlaydateActive() && playdateDirector.isGatherPoseReady(activeMembers);
       overlay.setGatherPhotoReady(poseReady && !isArActive && !tabletOverlayActive);
 
-      // Bi-directional Menu <-> Dino Synergy: Desire Dock Beacon + Live Portrait Micro-Badges!
-      const desireDockSlot = getDesireDockSlot(snap.thoughtBubble, snap.thoughtBubbleSource);
+      // Bi-directional Menu <-> Dino Synergy: Deep Desire Breadcrumbs + Live Portrait Micro-Badges!
+      const desireTarget = getDesireActionTarget(snap.thoughtBubble, snap.thoughtBubbleSource);
       if (tabletOverlayActive) {
-        tabletHud.setDesireDockBeacon(desireDockSlot);
+        tabletHud.setDesireTarget(desireTarget);
+        tabletHud.setRoomActionAvailability({
+          hasCouch: roomWorld.playArea.hopSurfaces.length > 0,
+          hasHighRoost: roomWorld.playArea.highRoosts.length > 0,
+          hasWallCling: roomWorld.playArea.wallClings.length > 0,
+        });
       } else if (desktopInteractive) {
-        overlay.setDesireDockBeacon(desireDockSlot);
+        overlay.setDesireTarget(desireTarget);
       }
       for (let i = 0; i < activeSlots.length; i++) {
         const s = activeSlots[i];

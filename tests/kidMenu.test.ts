@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatLittleExplorerActionIcon,
+  formatLittleExplorerBondBadge,
+  formatLittleExplorerToast,
+  getDesireActionTarget,
+  getDesireDockSlot,
   getDockSlotForTool,
   getMagicTools,
   getNextMysteryTrick,
@@ -146,6 +151,22 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
       'groom',
       'table_hide',
       'happy_hop',
+      'perch_hand',
+      'perch_hand_left',
+      'clap_recall',
+      'thermal',
+      'takeoff',
+      'high_roost',
+      'wall_cling',
+      'play_spar',
+      'melon_bowl',
+      'table_peek',
+      'neck_hug',
+      'cozy_nap',
+      'hop_couch',
+      'picnic',
+      'gather_pose',
+      'party_dance',
     ];
     for (const a of actions) {
       allRendered.push(getActionIconHtml(a));
@@ -156,18 +177,100 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
       expect(html).not.toContain('url(#');
     }
 
-    // Ensure mismatched human/animal/piano placeholders are replaced with item-accurate SVGs
+    // Ensure mismatched human/animal/piano/snorkel placeholders are replaced with item-accurate SVGs
     expect(getWearableIconHtml('santa_hat')).toContain('<svg');
     expect(getWearableIconHtml('explorer_hat')).toContain('<svg');
     expect(getWearableIconHtml('bow_tie')).toContain('<svg');
     expect(getWearableIconHtml('star_shades')).toContain('<svg');
     expect(getWearableIconHtml('superhero_cape')).toContain('<svg');
     expect(getWearableIconHtml('wizard_hat')).toContain('<svg');
+    expect(getWearableIconHtml('aviator_goggles')).toContain('<svg');
     expect(getTrickIconHtml('trick_rawr')).toContain('<svg');
     expect(getTrickIconHtml('happy_dance')).toContain('<svg');
-    expect(getTrickIconHtml('shy_peek')).not.toBe('🙈');
+    expect(getTrickIconHtml('trick_spin')).toContain('<svg');
+    expect(getTrickIconHtml('trick_highfive')).toContain('<svg');
+    expect(getTrickIconHtml('curious_tilt')).toContain('<svg');
+    expect(getTrickIconHtml('yawn_stretch')).toContain('<svg');
+    expect(getTrickIconHtml('shy_peek')).toContain('<svg');
+    expect(getTrickIconHtml('trick_serenade')).toContain('<svg');
     expect(getActionIconHtml('xylophone')).toContain('<svg');
     expect(getActionIconHtml('table_hide')).toContain('<svg');
     expect(getActionIconHtml('happy_hop')).toContain('<svg');
+    expect(getActionIconHtml('perch_hand')).toContain('<svg');
+    expect(getActionIconHtml('thermal')).toContain('<svg');
+    expect(getActionIconHtml('play_spar')).toContain('<svg');
+    expect(getActionIconHtml('table_peek')).toContain('<svg');
+    expect(getActionIconHtml('neck_hug')).toContain('<svg');
+  });
+
+  it('maps deep Desire breadcrumbs from Thought Bubbles to fixed Dock, Mini-Tray toys, and Fun Drawer actions', () => {
+    expect(getDesireActionTarget('food_fish', 'desire')).toEqual({ dockSlot: 'treats', trayTool: 'fish' });
+    expect(getDesireActionTarget('play_melon', 'desire')).toEqual({
+      dockSlot: 'play_toy',
+      trayTool: 'melon',
+    });
+    expect(getDesireActionTarget('play_ring', 'milestone')).toEqual({
+      dockSlot: 'play_toy',
+      trayTool: 'flower_ring',
+    });
+    expect(getDesireActionTarget('play_snowball', 'desire')).toEqual({
+      dockSlot: 'magic',
+      trayTool: 'snowball',
+    });
+    expect(getDesireActionTarget('play_hide_seek', 'desire')).toEqual({
+      dockSlot: 'fun',
+      funTab: 'play',
+      funAction: 'table_hide',
+    });
+    expect(getDesireActionTarget('play_sky_hoops', 'desire')).toEqual({
+      dockSlot: 'fun',
+      funTab: 'play',
+      funAction: 'hoops',
+    });
+    expect(getDesireActionTarget('wearable_hat', 'desire')).toEqual({
+      dockSlot: 'fun',
+      funTab: 'dressup',
+      funAction: 'dressup_any',
+    });
+    expect(getDesireActionTarget('groom_brush', 'desire')).toEqual({
+      dockSlot: 'hand',
+      funTab: 'play',
+      funAction: 'groom',
+    });
+    // Non-desire ambient mood bubbles never trigger golden dock beacons
+    expect(getDesireActionTarget('food_berry', 'mood')).toBeNull();
+    expect(getDesireDockSlot('play_sky_hoops', 'desire')).toBe('fun');
+  });
+
+  it('guarantees zero ASCII words or digits leak into Little Explorer toasts, action CTAs, and bond badges', () => {
+    const samples: Array<[string, string | undefined]> = [
+      ['Single Dino Mode — T-Rex', undefined],
+      ['🥚 Hatch 2+ eggs for Playdate! (1/4)', '🥚🐾 1/4'],
+      ['⭕ Ring Catch! (2/3)', '⭕ 2/3 ✨'],
+      ['💛 Chompy Lv 3 • Unlocked Crown!', '💛 🌟 👑'],
+      ['Pure English With No Emoji', undefined],
+    ];
+    for (const [text, iconText] of samples) {
+      const formatted = formatLittleExplorerToast(text, iconText);
+      expect(formatted.length).toBeGreaterThan(0);
+      expect(formatted).not.toMatch(/[A-Za-z0-9]/);
+    }
+
+    expect(formatLittleExplorerActionIcon('👑 Try On!')).toBe('👑 ▶');
+    expect(formatLittleExplorerActionIcon('🎪 Try It!')).toBe('🎪 ▶');
+    expect(formatLittleExplorerActionIcon('Try Now')).toBe('✨ ▶');
+    expect(formatLittleExplorerActionIcon('👑 Try On!')).not.toMatch(/[A-Za-z0-9]/);
+
+    const badges = [
+      formatLittleExplorerBondBadge({ hatched: false, level: 1 }),
+      formatLittleExplorerBondBadge({ hatched: true, level: 2, stampsCount: 0 }),
+      formatLittleExplorerBondBadge({ hatched: true, level: 3, stampsCount: 2 }),
+      formatLittleExplorerBondBadge({ hatched: true, level: 4, pendingMilestoneEmoji: '🎾' }),
+      formatLittleExplorerBondBadge({ hatched: true, level: 8, keepsakeTier: 3 }),
+    ];
+    for (const b of badges) {
+      expect(b.length).toBeGreaterThan(0);
+      expect(b).not.toMatch(/[A-Za-z0-9]/);
+    }
   });
 });
