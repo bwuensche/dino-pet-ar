@@ -1730,11 +1730,12 @@ export class ToyManager {
       this.fireflyClock += dt;
       const follow = 1 - Math.exp(-dt * 6.5);
       this.fireflyPos.lerp(this.fireflyTarget, follow);
-      const bobY = Math.sin(this.fireflyClock * 6.5) * 0.022;
-      const swayX = Math.cos(this.fireflyClock * 4.2) * 0.016;
+      const bobY = Math.sin(this.fireflyClock * 5.2) * 0.022;
+      const swayX = Math.cos(this.fireflyClock * 3.8) * 0.016;
       this.fireflyMesh.position.set(this.fireflyPos.x + swayX, this.fireflyPos.y + bobY, this.fireflyPos.z);
-      this.fireflyMesh.rotation.y += dt * 3.5;
-      this.fireflyMesh.rotation.z = Math.sin(this.fireflyClock * 24) * 0.14;
+      this.fireflyMesh.rotation.y += dt * 2.4;
+      // Keep rhythmic roll strictly <= 1.2 Hz (well below 3–60 Hz photosensitive hazard band)
+      this.fireflyMesh.rotation.z = Math.sin(this.fireflyClock * 6.2) * 0.1;
       this.fireflyLight.position.copy(this.fireflyMesh.position);
 
       this.trailTimer += dt;

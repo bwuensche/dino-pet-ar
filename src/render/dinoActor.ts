@@ -232,6 +232,8 @@ export class DinoActor {
   private readonly cheerHaloMat: THREE.MeshBasicMaterial;
   private readonly focusRingMesh: THREE.Mesh;
   private readonly focusRingMat: THREE.MeshBasicMaterial;
+  private readonly highFiveRingMesh: THREE.Mesh;
+  private readonly highFiveRingMat: THREE.MeshBasicMaterial;
   private focusRingTimer = 0;
   private readonly focusRingDuration = 1.2;
   private hiddenByRoster = false;
@@ -277,6 +279,19 @@ export class DinoActor {
     this.focusRingMesh.position.set(0, 0.008, 0);
     this.focusRingMesh.visible = false;
     this.root.add(this.focusRingMesh);
+
+    const hiFiveGeo = new THREE.RingGeometry(0.042, 0.064, 28);
+    this.highFiveRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffe066,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.highFiveRingMesh = new THREE.Mesh(hiFiveGeo, this.highFiveRingMat);
+    this.highFiveRingMesh.name = 'high_five_paw_cue_3d';
+    this.highFiveRingMesh.visible = false;
+    this.root.add(this.highFiveRingMesh);
 
     this.unlockRevealGroup.name = 'bond_unlock_reveal_3d';
     this.unlockRevealGroup.visible = false;
@@ -587,6 +602,8 @@ export class DinoActor {
     this.wearableMeshes.clear();
     this.snoutSnowMesh = null;
     this.hornSnowMesh = null;
+    this.neckSnowMesh = null;
+    this.brachioStackedRings = [];
     this.hasRestQuats = false;
 
     if (this.modelRoot) {
@@ -1688,6 +1705,25 @@ export class DinoActor {
     // Advance secondary motion clock unconditionally ONCE per frame so snow props & Brachio rings never freeze or 2x!
     this.santaHatClock += dt;
 
+    // Diegetic 3D High-Five paw-glow invite ring so pre-readers & Quest 3 players immediately see to tap the raised paw!
+    if (snapshot.awaitingHighFive) {
+      this.highFiveRingMesh.visible = true;
+      const pawY =
+        this.currentSpeciesId === 'brachio_baby'
+          ? 0.34
+          : this.currentSpeciesId === 'trike_baby'
+            ? 0.22
+            : 0.25;
+      const pawZ = this.currentSpeciesId === 'brachio_baby' ? 0.24 : 0.19;
+      this.highFiveRingMesh.position.set(0.06, pawY, pawZ);
+      const pulse = 1.0 + Math.sin(this.santaHatClock * 6.8) * 0.14;
+      this.highFiveRingMesh.scale.setScalar(pulse);
+      this.highFiveRingMat.opacity = 0.56 + Math.sin(this.santaHatClock * 6.8) * 0.24;
+    } else if (this.highFiveRingMesh.visible) {
+      this.highFiveRingMesh.visible = false;
+      this.highFiveRingMat.opacity = 0;
+    }
+
     // Festive Santa Hat playful springy sway & pom-pom bounce!
     const santaHat = this.wearableMeshes.get('santa_hat');
     if (santaHat?.visible) {
@@ -1698,7 +1734,8 @@ export class DinoActor {
         snapshot.state === 'SNOWMAN_SMASH' ||
         snapshot.isFlying;
       const amp = lively ? 0.11 : 0.032;
-      const freq = lively ? 11.5 : 3.2;
+      // Cap lively sway at <= 1.15 Hz (safe photosensitive margin < 1.5 Hz)
+      const freq = lively ? 7.2 : 3.2;
       santaHat.rotation.z = Math.sin(this.santaHatClock * freq) * amp;
       santaHat.rotation.x = Math.cos(this.santaHatClock * freq * 0.75) * amp * 0.65;
     }
@@ -1714,7 +1751,8 @@ export class DinoActor {
         snapshot.state === 'TRICK' ||
         snapshot.state === 'SURPRISE_EMOTE';
       const billow = racing ? 0.16 : 0.038;
-      const freq = racing ? 12.0 : 2.8;
+      // Cap racing billow at <= 1.19 Hz (safe photosensitive margin < 1.5 Hz)
+      const freq = racing ? 7.5 : 2.8;
       heroCape.rotation.x = (racing ? 0.12 : 0.0) + Math.sin(this.santaHatClock * freq) * billow;
       heroCape.rotation.z = Math.cos(this.santaHatClock * freq * 0.65) * billow * 0.4;
     }
@@ -1733,7 +1771,7 @@ export class DinoActor {
     if (this.snoutSnowMesh) {
       this.snoutSnowMesh.visible = snapshot.snoutSnowVisible;
       if (this.snoutSnowMesh.visible) {
-        const pulse = 1 + Math.sin(this.santaHatClock * 9.0) * 0.06;
+        const pulse = 1 + Math.sin(this.santaHatClock * 7.5) * 0.06;
         this.snoutSnowMesh.scale.set(1.15 * pulse, 0.85 * pulse, 1.05 * pulse);
       }
     }

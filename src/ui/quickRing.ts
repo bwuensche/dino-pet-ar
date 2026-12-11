@@ -75,6 +75,8 @@ export class QuickRing3D {
   private readonly snowballSlot: RingSlot;
   private readonly xylophoneIcon: THREE.Object3D;
   private readonly xylophoneSlot: RingSlot;
+  private readonly bonusBallSlot: RingSlot;
+  private readonly bonusPepperSlot: RingSlot;
   private winterActive = false;
   private xylophoneUnlocked = false;
   private openAmount = 0;
@@ -394,6 +396,56 @@ export class QuickRing3D {
     };
     this.slots.push(this.xylophoneSlot);
 
+    // Outer Bonus Slot (Left Wing): Fetch Ball / Lv 7 Rainbow Ball for non-Rex species (keeps 8 core clock angles locked!)
+    const bonusBallGroup = new THREE.Group();
+    bonusBallGroup.visible = false;
+    const bonusBallHalo = new THREE.Mesh(
+      haloGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0x7be6da,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+      }),
+    );
+    const bonusBallIcon = toys.cloneIcon('ball');
+    bonusBallIcon.scale.setScalar(0.56);
+    bonusBallGroup.add(bonusBallHalo, bonusBallIcon);
+    this.root.add(bonusBallGroup);
+    this.bonusBallSlot = {
+      kind: 'ball',
+      group: bonusBallGroup,
+      halo: bonusBallHalo,
+      icon: bonusBallIcon,
+      baseLocalPos: new THREE.Vector3(-0.165, 0.064, -0.042),
+    };
+    this.slots.push(this.bonusBallSlot);
+
+    // Outer Bonus Slot (Right Wing): Spicy Volcano Pepper for Ptero & Brachio (keeps 8 core clock angles locked!)
+    const bonusPepperGroup = new THREE.Group();
+    bonusPepperGroup.visible = false;
+    const bonusPepperHalo = new THREE.Mesh(
+      haloGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xff7043,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+      }),
+    );
+    const bonusPepperIcon = toys.cloneIcon('pepper');
+    bonusPepperIcon.scale.setScalar(0.58);
+    bonusPepperGroup.add(bonusPepperHalo, bonusPepperIcon);
+    this.root.add(bonusPepperGroup);
+    this.bonusPepperSlot = {
+      kind: 'pepper',
+      group: bonusPepperGroup,
+      halo: bonusPepperHalo,
+      icon: bonusPepperIcon,
+      baseLocalPos: new THREE.Vector3(0.165, 0.064, -0.042),
+    };
+    this.slots.push(this.bonusPepperSlot);
+
     // Center Hub Slot: Iridescent Floating Soap Bubble Cluster (11.4 cm clear of all outer slots!)
     const bubbleGroup = new THREE.Group();
     bubbleGroup.position.set(0, 0.02, 0);
@@ -448,6 +500,16 @@ export class QuickRing3D {
       if (slot.kind === 'xylophone') {
         slot.baseLocalPos.set(0.062, 0.068, -0.105);
         slot.group.position.set(0.062, 0.068, -0.105);
+        continue;
+      }
+      if (slot === this.bonusBallSlot) {
+        slot.baseLocalPos.set(-0.165, 0.064, -0.042);
+        slot.group.position.set(-0.165, 0.064, -0.042);
+        continue;
+      }
+      if (slot === this.bonusPepperSlot) {
+        slot.baseLocalPos.set(0.165, 0.064, -0.042);
+        slot.group.position.set(0.165, 0.064, -0.042);
         continue;
       }
       const angle = (coreIdx / SLOT_ORDER.length) * Math.PI * 2 - Math.PI * 0.5;
@@ -518,6 +580,10 @@ export class QuickRing3D {
       isPtero ? this.amberIcon : isTrike ? this.melonIcon : isBrachio ? this.stompDanceIcon : this.ballIcon,
       isPtero ? 0xffbf47 : isTrike ? 0x8ce076 : isBrachio ? 0x7db3ff : 0x7be6da,
     );
+    // Keep Fetch Ball (incl. Lv 7 Rainbow Ball!) and Spicy Pepper reachable on Quest 3 for all 4 species
+    // on fixed outer wing slots without shifting any of the 8 core clock angles!
+    this.bonusBallSlot.group.visible = speciesId !== 'rex_baby';
+    this.bonusPepperSlot.group.visible = isPtero || isBrachio;
   }
 
   public setBondProgress(bondLevel: number, progress01: number): void {
@@ -574,6 +640,7 @@ export class QuickRing3D {
     let bestDist = HIT_CAPTURE_RADIUS;
 
     for (const slot of this.slots) {
+      if (!slot.group.visible) continue;
       if (slot.kind === 'snowball' && !this.winterActive) continue;
       if (slot.kind === 'xylophone' && !this.xylophoneUnlocked) continue;
       slot.group.getWorldPosition(this.scratchWorld);
@@ -631,6 +698,7 @@ export class QuickRing3D {
 
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i];
+      if (!slot.group.visible) continue;
       if (slot.kind === 'snowball' && !this.winterActive) continue;
       if (slot.kind === 'xylophone' && !this.xylophoneUnlocked) continue;
       const hovered = slot.kind === this.hoveredKind;

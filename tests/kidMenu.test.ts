@@ -5,6 +5,7 @@ import {
   formatLittleExplorerToast,
   getDesireActionTarget,
   getDesireDockSlot,
+  getThoughtBubbleEmoji,
   getDockSlotForTool,
   getMagicTools,
   getNextMysteryTrick,
@@ -237,6 +238,32 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
       funTab: 'play',
       funAction: 'groom',
     });
+    // Species- and level-aware Desire/Milestone routing never points pre-readers at hidden buttons!
+    expect(getDesireActionTarget('play_hide_seek', 'desire', { speciesId: 'brachio_baby' })).toEqual({
+      dockSlot: 'fun',
+      funTab: 'play',
+      funAction: 'brachio_peek',
+    });
+    expect(getDesireActionTarget('music_note', 'milestone', { bondLevel: 5 })).toEqual({
+      dockSlot: 'fun',
+      funTab: 'play',
+      funAction: 'trick_any',
+    });
+    expect(getDesireActionTarget('music_note', 'milestone', { bondLevel: 6 })).toEqual({
+      dockSlot: 'fun',
+      funTab: 'play',
+      funAction: 'trick_serenade',
+    });
+    expect(getDesireActionTarget('music_note', 'milestone', { bondLevel: 8 })).toEqual({
+      dockSlot: 'fun',
+      funTab: 'play',
+      funAction: 'xylophone',
+    });
+    // Distinct 2D micro-badge emojis for firefly, grooming, and curiosity (no '✨' overload)
+    expect(getThoughtBubbleEmoji('play_firefly')).not.toBe(getThoughtBubbleEmoji('curious_sparkle'));
+    expect(getThoughtBubbleEmoji('groom_brush')).not.toBe(getThoughtBubbleEmoji('curious_sparkle'));
+    expect(getThoughtBubbleEmoji('play_firefly')).not.toBe(getThoughtBubbleEmoji('groom_brush'));
+
     // Non-desire ambient mood bubbles never trigger golden dock beacons
     expect(getDesireActionTarget('food_berry', 'mood')).toBeNull();
     expect(getDesireDockSlot('play_sky_hoops', 'desire')).toBe('fun');

@@ -955,6 +955,8 @@ export class PetBrain {
   private lastTrackedState: BrainState = 'EGG_IDLE';
   private lastPathReachable = true;
   private treatGiveUpCooldown = 0;
+  private fireflyGiveUpCooldown = 0;
+  private bubbleGiveUpCooldown = 0;
   private ignoredTreatPos: Vec2 | null = null;
   private ignoredBallPos: Vec2 | null = null;
   private approachGoalPos: Vec2 | null = null;
@@ -1193,6 +1195,35 @@ export class PetBrain {
     }
   }
 
+  private emitTargetUnreachable(
+    targetKind:
+      | 'treat'
+      | 'ball'
+      | 'melon'
+      | 'bubble'
+      | 'ring'
+      | 'snowball'
+      | 'surface'
+      | 'hideout'
+      | 'xylophone',
+    x: number,
+    z: number,
+  ): void {
+    this.pathQueue = [];
+    this.isRunning = false;
+    this.resetStuckTracker();
+    this.activeThought = 'confused_blocked';
+    this.thoughtSource = 'confused';
+    this.thoughtVisibleTimer = 3.0;
+    this.pendingEvents.push({
+      type: 'target_unreachable',
+      targetKind,
+      x,
+      z,
+    });
+    this.performTrick('curious_tilt', false);
+  }
+
   private resetStuckTracker(): void {
     this.stuckTimer = 0;
     this.stuckReplanCount = 0;
@@ -1355,6 +1386,8 @@ export class PetBrain {
     this.stateTimer = 0;
     this.pathQueue = [];
     this.treatGiveUpCooldown = 0;
+    this.fireflyGiveUpCooldown = 0;
+    this.bubbleGiveUpCooldown = 0;
     this.ignoredTreatPos = null;
     this.ignoredBallPos = null;
     this.approachGoalPos = null;
@@ -2392,11 +2425,6 @@ export class PetBrain {
     this.snoutSnowVisible = false;
     this.hornSnowVisible = false;
     this.neckSnowVisible = false;
-    this.activeFlowerRing = null;
-    this.stackedRingsCount = 0;
-    this.ringCatchCooldown = 0;
-    this.ringCatchSent = false;
-    this.ringShakeSent = false;
     this.clipNonce += 1;
     this.state = 'SNOW_REACT';
     this.stateTimer = 0;
@@ -2647,6 +2675,7 @@ export class PetBrain {
     if (
       this.isHatchedAndReady() &&
       !this.isMidJump() &&
+      this.fireflyGiveUpCooldown <= 0 &&
       this.state !== 'EATING' &&
       this.state !== 'SNEEZING' &&
       this.state !== 'PETTED' &&
@@ -2656,6 +2685,7 @@ export class PetBrain {
       this.state !== 'FETCH_RETURN' &&
       this.state !== 'FIREFLY_POUNCE' &&
       this.state !== 'HOP_APPROACH' &&
+      this.state !== 'TRICK' &&
       !this.perchedOnHand
     ) {
       this.wantNap = false;
@@ -3498,7 +3528,7 @@ export class PetBrain {
    */
   public setBubbleStimulus(target: BubbleTarget | null): void {
     this.activeBubble = target;
-    if (!target || !this.isHatchedAndReady() || this.isMidJump()) return;
+    if (!target || !this.isHatchedAndReady() || this.isMidJump() || this.bubbleGiveUpCooldown > 0) return;
     if (
       this.state === 'EATING' ||
       this.state === 'SNEEZING' ||
@@ -4570,6 +4600,10 @@ export class PetBrain {
     }
     if (this.ballDropCooldown > 0) this.ballDropCooldown = Math.max(0, this.ballDropCooldown - dt);
     if (this.treatGiveUpCooldown > 0) this.treatGiveUpCooldown = Math.max(0, this.treatGiveUpCooldown - dt);
+    if (this.fireflyGiveUpCooldown > 0)
+      this.fireflyGiveUpCooldown = Math.max(0, this.fireflyGiveUpCooldown - dt);
+    if (this.bubbleGiveUpCooldown > 0)
+      this.bubbleGiveUpCooldown = Math.max(0, this.bubbleGiveUpCooldown - dt);
     if (this.sparCooldown > 0) this.sparCooldown = Math.max(0, this.sparCooldown - dt);
     if (this.melonNudgeCooldown > 0) this.melonNudgeCooldown = Math.max(0, this.melonNudgeCooldown - dt);
     if (this.snowCooldown > 0) this.snowCooldown = Math.max(0, this.snowCooldown - dt);
@@ -5024,6 +5058,30 @@ export class PetBrain {
           const caughtTreatId = treat.id;
           this.activeTreat = null;
           this.treatWasHeld = false;
+          if (this.profile.bondV3.charges.feed < 1.0 - 1e-6) {
+            this.fullTummyDeclineTimer = 1.65;
+            this.activeThought = 'full_tummy';
+            this.thoughtSource = 'full_tummy';
+            this.thoughtVisibleTimer = 3.6;
+            this.pendingEvents.push({
+              type: 'tummy_full_decline',
+              treat: 'fish',
+              treatId: caughtTreatId,
+            });
+            this.pendingEvents.push({
+              type: 'happy_satiated',
+              category: 'feed',
+              tummyFull: true,
+              reason: 'bucket_empty',
+            });
+            this.flyWaypointsLeft = 1;
+            this.flyGlideMode = true;
+            this.flyGlideTimer = 1.6;
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+            break;
+          }
           this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.42);
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.22);
           this.grantBond(20, 'feed', { milestoneTrigger: 'first_signature_triumph' });
@@ -5465,10 +5523,8 @@ export class PetBrain {
             this.state = 'MELON_NUDGE';
             this.stateTimer = 0;
           } else {
-            this.pathQueue = [];
-            this.state = 'IDLE';
-            this.stateTimer = 0;
-            this.nextActionDelay = 0.8;
+            this.melonNudgeCooldown = 3.2;
+            this.emitTargetUnreachable('melon', melon.x, melon.z);
           }
         }
         break;
@@ -5660,9 +5716,29 @@ export class PetBrain {
           );
           if (dist3 <= 0.28) {
             const consumedId = this.activeTreat.id;
-            this.eatingTreatType = this.activeTreat.type;
+            const offeredType = this.activeTreat.type;
             this.activeTreat = null;
             this.treatWasHeld = false;
+            if (offeredType !== 'pepper' && this.profile.bondV3.charges.feed < 1.0 - 1e-6) {
+              this.fullTummyDeclineTimer = 1.65;
+              this.activeThought = 'full_tummy';
+              this.thoughtSource = 'full_tummy';
+              this.thoughtVisibleTimer = 3.6;
+              this.pendingEvents.push({
+                type: 'tummy_full_decline',
+                treat: offeredType,
+                treatId: consumedId,
+              });
+              this.pendingEvents.push({
+                type: 'happy_satiated',
+                category: 'feed',
+                tummyFull: true,
+                reason: 'bucket_empty',
+              });
+              break;
+            }
+            this.eatingTreatType = offeredType;
+            this.slowChewActive = offeredType !== 'pepper' && this.profile.bondV3.charges.feed < 1.5;
             this.state = 'EATING';
             this.stateTimer = 0;
             this.moods.hunger = Math.max(0.05, this.moods.hunger - 0.35);
@@ -5703,14 +5779,12 @@ export class PetBrain {
         );
         const isHoppingDown = this.pendingHopTarget.surfaceId === null;
         if (!isHoppingDown && (hopStatus === 'stuck' || (this.stateTimer > 6.5 && distLaunch > 0.5))) {
-          // Could not reach floor launch spot cleanly — abort hop-up instead of jumping through walls!
+          // Could not reach floor launch spot cleanly — abort hop-up with diegetic `?` tell!
+          const blockedX = this.pendingHopTarget.launchPoint.x;
+          const blockedZ = this.pendingHopTarget.launchPoint.z;
           this.pendingHopTarget = null;
           this.hopLandingAction = null;
-          this.pathQueue = [];
-          this.isRunning = false;
-          this.state = 'IDLE';
-          this.stateTimer = 0;
-          this.nextActionDelay = 0.6;
+          this.emitTargetUnreachable('surface', blockedX, blockedZ);
           break;
         }
         if (
@@ -5817,6 +5891,10 @@ export class PetBrain {
             this.activeTreat = null;
             this.treatWasHeld = false;
             if (offeredType !== 'pepper' && this.profile.bondV3.charges.feed < 1.0 - 1e-6) {
+              this.fullTummyDeclineTimer = 1.65;
+              this.activeThought = 'full_tummy';
+              this.thoughtSource = 'full_tummy';
+              this.thoughtVisibleTimer = 3.6;
               this.pendingEvents.push({
                 type: 'tummy_full_decline',
                 treat: offeredType,
@@ -5826,9 +5904,9 @@ export class PetBrain {
                 type: 'happy_satiated',
                 category: 'feed',
                 tummyFull: true,
+                reason: 'bucket_empty',
               });
-              this.state = 'IDLE';
-              this.stateTimer = 0;
+              this.performTrick('curious_tilt', false);
               break;
             }
             this.eatingTreatType = offeredType;
@@ -6252,8 +6330,8 @@ export class PetBrain {
           }
           const stalkStatus = this.followPath(area, cfg.walkSpeedMps * 0.55, dt, false);
           if (stalkStatus === 'stuck') {
-            this.pathQueue = [];
-            this.performTrick('curious_tilt', false);
+            this.fireflyGiveUpCooldown = 3.5;
+            this.emitTargetUnreachable('ball', this.activeFirefly.x, this.activeFirefly.z);
           }
         } else if (this.stateTimer >= 0.95 && this.pounceCooldown <= 0) {
           this.state = 'FIREFLY_POUNCE';
@@ -6352,13 +6430,9 @@ export class PetBrain {
                   this.isRunning,
                 );
           if (hideStatus === 'stuck' || (this.stateTimer > 5.0 && distEntry > 0.22)) {
-            // Abort hideout cleanly instead of cutting diagonally through table legs or walls in duck_under!
+            // Abort hideout cleanly with diegetic `?` tell instead of cutting through table legs/walls!
             this.activeHideoutId = null;
-            this.pathQueue = [];
-            this.isRunning = false;
-            this.state = 'IDLE';
-            this.stateTimer = 0;
-            this.nextActionDelay = 0.6;
+            this.emitTargetUnreachable('hideout', hideout.hideX, hideout.hideZ);
             break;
           }
           if (hideStatus === 'arrived' || this.stateTimer > 5.0) {
@@ -6831,9 +6905,8 @@ export class PetBrain {
         const bubbleStatus = this.followPath(area, cfg.runSpeedMps * 1.04, dt, true);
         if (bubbleStatus === 'stuck' || this.stateTimer > 5.5) {
           this.activeBubble = null;
-          this.pathQueue = [];
-          this.state = 'IDLE';
-          this.stateTimer = 0;
+          this.bubbleGiveUpCooldown = 3.2;
+          this.emitTargetUnreachable('bubble', bubble.x, bubble.z);
         }
         break;
       }
@@ -7225,7 +7298,7 @@ export class PetBrain {
             this.state = 'SNOW_REACT';
             this.stateTimer = 0;
             this.pendingEvents.push({
-              type: 'snow_neck_catch',
+              type: 'snow_brain_freeze',
               snowballId: sb.id,
               x: sb.x,
               y: sb.y,
@@ -7259,9 +7332,8 @@ export class PetBrain {
         }
         const status = this.followPath(area, cfg.runSpeedMps * 1.08, dt, true);
         if (status === 'stuck' || this.stateTimer > 5.0) {
-          this.snowCooldown = 1.6;
-          this.state = 'IDLE';
-          this.stateTimer = 0;
+          this.snowCooldown = 3.2;
+          this.emitTargetUnreachable('snowball', sb.x, sb.z);
         }
         break;
       }
@@ -7529,8 +7601,8 @@ export class PetBrain {
           } else {
             const status = this.followPath(area, cfg.runSpeedMps * 1.24, dt, true);
             if (status === 'stuck' || this.stateTimer > 4.0) {
-              this.state = 'IDLE';
-              this.stateTimer = 0;
+              this.snowCooldown = 3.2;
+              this.emitTargetUnreachable('snowball', tx, tz);
             }
           }
         } else {
@@ -7620,9 +7692,8 @@ export class PetBrain {
         }
         const status = this.followPath(area, cfg.runSpeedMps * 1.05, dt, true);
         if (status === 'stuck') {
-          this.ringCatchCooldown = 1.2;
-          this.state = 'IDLE';
-          this.stateTimer = 0;
+          this.ringCatchCooldown = 3.2;
+          this.emitTargetUnreachable('ring', ring.x, ring.z);
         }
         break;
       }
@@ -7790,8 +7861,7 @@ export class PetBrain {
           const status = this.followPath(area, cfg.walkSpeedMps * 1.15, dt, false);
           if (status === 'stuck') {
             this.xylophoneCooldown = 10;
-            this.state = 'IDLE';
-            this.stateTimer = 0;
+            this.emitTargetUnreachable('xylophone', xylo.x, xylo.z);
           }
         }
         break;

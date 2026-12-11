@@ -154,7 +154,8 @@ export class AudioEngine {
     const peep = this.ctx.createOscillator();
     const peepGain = this.ctx.createGain();
     peep.type = 'sine';
-    const startP = 520 + progress * 180;
+    const vp = Math.max(0.76, Math.min(1.38, this.voicePitch));
+    const startP = (520 + progress * 180) * vp;
     peep.frequency.setValueAtTime(startP, now + 0.06);
     peep.frequency.exponentialRampToValueAtTime(startP * 1.38, now + 0.18);
     peepGain.gain.setValueAtTime(0.001, now + 0.06);
@@ -341,11 +342,12 @@ export class AudioEngine {
   public playSneezeInhale(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const vp = Math.max(0.74, Math.min(1.36, this.voicePitch));
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(920, now + 0.36);
+    osc.frequency.setValueAtTime(340 * vp, now);
+    osc.frequency.exponentialRampToValueAtTime(920 * vp, now + 0.36);
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.11, now + 0.14);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
@@ -357,6 +359,7 @@ export class AudioEngine {
   public playSneezeBlast(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const vp = Math.max(0.74, Math.min(1.36, this.voicePitch));
 
     // Punchy cartoon ACHOO! burst
     if (this.noiseBuffer) {
@@ -364,8 +367,8 @@ export class AudioEngine {
       src.buffer = this.noiseBuffer;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(2200, now);
-      filter.frequency.exponentialRampToValueAtTime(520, now + 0.24);
+      filter.frequency.setValueAtTime(2200 * vp, now);
+      filter.frequency.exponentialRampToValueAtTime(520 * vp, now + 0.24);
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.32, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
@@ -377,8 +380,8 @@ export class AudioEngine {
     const squeak = this.ctx.createOscillator();
     const sg = this.ctx.createGain();
     squeak.type = 'triangle';
-    squeak.frequency.setValueAtTime(980, now);
-    squeak.frequency.exponentialRampToValueAtTime(240, now + 0.19);
+    squeak.frequency.setValueAtTime(980 * vp, now);
+    squeak.frequency.exponentialRampToValueAtTime(240 * vp, now + 0.19);
     sg.gain.setValueAtTime(0.18, now);
     sg.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
     squeak.connect(sg).connect(this.getOutputNode());
@@ -2162,6 +2165,7 @@ export class AudioEngine {
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(980, now);
+    filter.connect(this.getOutputNode());
     for (let i = 0; i < 2; i++) {
       const t = now + i * 0.11;
       const osc = this.ctx.createOscillator();
@@ -2172,8 +2176,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.001, t);
       g.gain.linearRampToValueAtTime(0.065, t + 0.018);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
-      osc.connect(filter);
-      filter.connect(g).connect(this.getOutputNode());
+      osc.connect(g).connect(filter);
       osc.start(t);
       osc.stop(t + 0.11);
     }
@@ -2393,5 +2396,44 @@ export class AudioEngine {
     src.connect(filter).connect(g).connect(this.getOutputNode());
     src.start(now);
     src.stop(now + 0.15);
+  }
+
+  /** Soft sparkly rising pop for continuous bubble-wand painting (throttled live manipulation audio). */
+  public playBubbleWandShimmer(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    const startHz = 620 + Math.random() * 240;
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(startHz * 1.45, now + 0.085);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.048, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  /** Warm 2-note curiosity bell when a new Golden Desire Thought Bubble appears! */
+  public playDesireChime(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = Math.max(0.84, Math.min(1.24, this.voicePitch));
+    const notes = [659.25 * vp, 880 * vp];
+    notes.forEach((hz, i) => {
+      const t = now + i * 0.09;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.055, t + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
   }
 }

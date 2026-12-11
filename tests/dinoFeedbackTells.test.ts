@@ -203,4 +203,62 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
     const fernBody = src.slice(src.indexOf('playNestFernRustle'), src.indexOf('playNestBlossomPop'));
     expect(fernBody).not.toContain('createBuffer(');
   });
+
+  it('guardrail: T-Rex Brain-Freeze emits snow_brain_freeze and Brachio preserves stacked rings on snow splash', () => {
+    const area = createDefaultPlaypen();
+    const rexProfile = createInitialProfileForSpecies('rex_baby');
+    rexProfile.hatched = true;
+    const rex = new PetBrain(rexProfile, { x: 0, z: 0 }, 0, () => 0.4);
+    rex.state = 'IDLE';
+    rex.setSnowStimuli(
+      {
+        id: 1,
+        owner: 'player',
+        mode: 'rolling',
+        x: 0.08,
+        y: 0.05,
+        z: 0.08,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        radius: 0.044,
+        growing: false,
+        carrierSpecies: null,
+      },
+      null,
+      null,
+    );
+    rex.update(0.1, area, { x: 0, z: 1.5 });
+    const rexEvents = rex.drainEvents();
+    expect(rexEvents.some((e) => e.type === 'snow_brain_freeze')).toBe(true);
+    expect(rexEvents.some((e) => e.type === 'snow_neck_catch')).toBe(false);
+
+    const brachioProfile = createInitialProfileForSpecies('brachio_baby');
+    brachioProfile.hatched = true;
+    const brachio = new PetBrain(brachioProfile, { x: 0, z: 0 }, 0, () => 0.4);
+    brachio.state = 'IDLE';
+    brachio.setFlowerRingStimulus({ id: 7, active: true, x: 0.1, y: 0.4, z: 0.1, heldByUser: false });
+    for (let i = 0; i < 12; i++) {
+      brachio.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    expect(brachio.getSnapshot(area).stackedRingsCount).toBe(1);
+    brachio.onSnowBuddySplash();
+    expect(brachio.getSnapshot(area).stackedRingsCount).toBe(1);
+  });
+
+  it('guardrail: photosensitive safety caps firefly, wearables, and AR shield pulses strictly <= 1.5 Hz', () => {
+    const toysSrc = readFileSync(resolve(process.cwd(), 'src/render/toys.ts'), 'utf8');
+    expect(toysSrc).not.toContain('fireflyClock * 24');
+    const actorSrc = readFileSync(resolve(process.cwd(), 'src/render/dinoActor.ts'), 'utf8');
+    expect(actorSrc).not.toMatch(/const freq = lively \? 11\.5/);
+    expect(actorSrc).not.toMatch(/const freq = racing \? 12\.0/);
+    const mainSrc = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
+    expect(mainSrc).not.toContain('performance.now() * 0.011');
+    // Brachiosaurus Groom button must be handled inside triggerDesktopGroom()
+    const groomBlock = mainSrc.slice(
+      mainSrc.indexOf('const triggerDesktopGroom'),
+      mainSrc.indexOf('const triggerPlaySparAction'),
+    );
+    expect(groomBlock).toContain('isBrachiosaurus()');
+  });
 });

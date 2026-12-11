@@ -147,10 +147,12 @@ export type DockBeaconTarget = ToyDockSlotId | 'fun';
 
 export type FunActionBeaconId =
   | 'table_hide'
+  | 'brachio_peek'
   | 'hoops'
   | 'perch'
   | 'nap'
   | 'xylophone'
+  | 'trick_serenade'
   | 'groom'
   | 'party_dance'
   | 'trick_any'
@@ -175,6 +177,7 @@ export interface DesireActionTarget {
 export function getDesireActionTarget(
   bubble: ThoughtBubbleKind | null,
   source: ThoughtBubbleSource | null,
+  opts?: { speciesId?: SpeciesId; bondLevel?: number },
 ): DesireActionTarget | null {
   if (!bubble) return null;
   if (source !== 'desire' && source !== 'milestone' && source !== 'stamp_hint') {
@@ -207,12 +210,26 @@ export function getDesireActionTarget(
       return { dockSlot: 'hand', funTab: 'play', funAction: 'groom' };
     case 'trick_star':
       return { dockSlot: 'fun', funTab: 'play', funAction: 'trick_any' };
-    case 'music_note':
+    case 'music_note': {
+      // Xylophone unlocks at Bond Lv 8; for Lv 6–7 milestones beacon Sing-Along (`trick_serenade`),
+      // and for Lv < 6 beacon unlocked Tricks so pre-readers never get steered to a hidden button!
+      const lv = opts?.bondLevel;
+      if (lv !== undefined && lv < 6) {
+        return { dockSlot: 'fun', funTab: 'play', funAction: 'trick_any' };
+      }
+      if (lv !== undefined && lv < 8) {
+        return { dockSlot: 'fun', funTab: 'play', funAction: 'trick_serenade' };
+      }
       return { dockSlot: 'fun', funTab: 'play', funAction: 'xylophone' };
+    }
     case 'wearable_hat':
       return { dockSlot: 'fun', funTab: 'dressup', funAction: 'dressup_any' };
     case 'play_hide_seek':
-      return { dockSlot: 'fun', funTab: 'play', funAction: 'table_hide' };
+      return {
+        dockSlot: 'fun',
+        funTab: 'play',
+        funAction: opts?.speciesId === 'brachio_baby' ? 'brachio_peek' : 'table_hide',
+      };
     case 'play_sky_hoops':
       return { dockSlot: 'fun', funTab: 'play', funAction: 'hoops' };
     case 'play_hand_perch':
@@ -315,7 +332,7 @@ export function getThoughtBubbleEmoji(kind: ThoughtBubbleKind): string {
     case 'play_ring':
       return '🌸';
     case 'play_firefly':
-      return '✨';
+      return '🪲';
     case 'play_hide_seek':
       return '🙈';
     case 'play_sky_hoops':
@@ -327,7 +344,7 @@ export function getThoughtBubbleEmoji(kind: ThoughtBubbleKind): string {
     case 'pet_heart':
       return '❤️';
     case 'groom_brush':
-      return '✨';
+      return '🪮';
     case 'sleep_moon':
       return '🌙';
     case 'trick_star':

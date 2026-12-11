@@ -142,6 +142,7 @@ export class TabletArHud {
   private readonly hoopsBtn: HTMLButtonElement;
   private readonly groomBtn: HTMLButtonElement;
   private readonly frillGroomBtn: HTMLButtonElement;
+  private readonly brachioPeekBtn: HTMLButtonElement;
   private readonly brachioGroomBtn: HTMLButtonElement;
   private readonly highRoostBtn: HTMLButtonElement;
   private readonly wallClingBtn: HTMLButtonElement;
@@ -483,6 +484,7 @@ export class TabletArHud {
     this.hoopsBtn = this.hudRoot.querySelector('#tab-act-hoops') as HTMLButtonElement;
     this.groomBtn = this.hudRoot.querySelector('#tab-act-groom') as HTMLButtonElement;
     this.frillGroomBtn = this.hudRoot.querySelector('#tab-act-frill') as HTMLButtonElement;
+    this.brachioPeekBtn = this.hudRoot.querySelector('#tab-act-brachio-peek') as HTMLButtonElement;
     this.brachioGroomBtn = this.hudRoot.querySelector('#tab-act-brachio-groom') as HTMLButtonElement;
     this.highRoostBtn = this.hudRoot.querySelector('#tab-act-roost') as HTMLButtonElement;
     this.wallClingBtn = this.hudRoot.querySelector('#tab-act-wall-cling') as HTMLButtonElement;
@@ -1393,6 +1395,10 @@ export class TabletArHud {
     this.funTabs.get('play')?.classList.toggle('is-desire-beacon', funTab === 'play');
     this.funTabs.get('dressup')?.classList.toggle('is-desire-beacon', funTab === 'dressup');
     this.tableHideBtn.classList.toggle('is-desire-beacon', funAct === 'table_hide');
+    this.brachioPeekBtn.classList.toggle(
+      'is-desire-beacon',
+      funAct === 'brachio_peek' || (funAct === 'table_hide' && this.activeSpeciesId === 'brachio_baby'),
+    );
     this.hoopsBtn.classList.toggle('is-desire-beacon', funAct === 'hoops');
     this.perchBtn.classList.toggle('is-desire-beacon', funAct === 'perch');
     this.napBtn.classList.toggle('is-desire-beacon', funAct === 'nap');
@@ -1401,8 +1407,11 @@ export class TabletArHud {
     this.frillGroomBtn.classList.toggle('is-desire-beacon', funAct === 'groom');
     this.brachioGroomBtn.classList.toggle('is-desire-beacon', funAct === 'groom');
     this.partyBtn.classList.toggle('is-desire-beacon', funAct === 'party_dance');
-    for (const btn of this.trickButtons.values()) {
-      btn.classList.toggle('is-desire-beacon', funAct === 'trick_any');
+    for (const [trickId, btn] of this.trickButtons.entries()) {
+      btn.classList.toggle(
+        'is-desire-beacon',
+        funAct === 'trick_any' || (funAct === 'trick_serenade' && trickId === 'trick_serenade'),
+      );
     }
     for (const btn of this.wearableButtons.values()) {
       btn.classList.toggle('is-desire-beacon', funAct === 'dressup_any');

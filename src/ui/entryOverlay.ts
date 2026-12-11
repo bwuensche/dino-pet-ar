@@ -2731,14 +2731,21 @@ export class EntryOverlay {
     this.desktopFunTabs.get('play')?.classList.toggle('is-desire-beacon', funTab === 'play');
     this.desktopFunTabs.get('dressup')?.classList.toggle('is-desire-beacon', funTab === 'dressup');
     this.tableHideBtn.classList.toggle('is-desire-beacon', funAct === 'table_hide');
+    this.brachioPeekBtn.classList.toggle(
+      'is-desire-beacon',
+      funAct === 'brachio_peek' || (funAct === 'table_hide' && this.activeSpeciesId === 'brachio_baby'),
+    );
     this.hoopsBtn.classList.toggle('is-desire-beacon', funAct === 'hoops');
     this.rightPerchBtn.classList.toggle('is-desire-beacon', funAct === 'perch');
     this.napHudBtn.classList.toggle('is-desire-beacon', funAct === 'nap');
     this.xylophoneBtn.classList.toggle('is-desire-beacon', funAct === 'xylophone');
     this.groomBtn.classList.toggle('is-desire-beacon', funAct === 'groom');
     this.partyHudBtn.classList.toggle('is-desire-beacon', funAct === 'party_dance');
-    for (const btn of this.trickButtons.values()) {
-      btn.classList.toggle('is-desire-beacon', funAct === 'trick_any');
+    for (const [trickId, btn] of this.trickButtons.entries()) {
+      btn.classList.toggle(
+        'is-desire-beacon',
+        funAct === 'trick_any' || (funAct === 'trick_serenade' && trickId === 'trick_serenade'),
+      );
     }
     for (const btn of this.wearableButtons.values()) {
       btn.classList.toggle('is-desire-beacon', funAct === 'dressup_any');
