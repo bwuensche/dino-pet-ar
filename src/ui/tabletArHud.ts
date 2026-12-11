@@ -17,10 +17,21 @@ import {
   getPlayToysForSpecies,
   getTreatToolsForSpecies,
   KID_TOOL_META,
+  type DockBeaconTarget,
   type FunDrawerTab,
   type KidToolId,
+  type PortraitMicroBadge,
   type ToyDockSlotId,
 } from '../core/kidMenu.ts';
+
+export interface CelebrationToastOptions {
+  tone?: 'celebration' | 'info' | 'action';
+  /** Short icon/emoji-only badge shown in Little Explorer (3–6) zero-reading mode. */
+  iconText?: string;
+  /** Optional tappable CTA button right inside the celebration banner (e.g. "👑 Try On!"). */
+  actionLabel?: string;
+  onAction?: () => void;
+}
 import { getActionIconHtml, getToolIconHtml, getTrickIconHtml, getWearableIconHtml } from './itemIcons.ts';
 import type { DesktopTool } from './entryOverlay.ts';
 
@@ -138,7 +149,16 @@ export class TabletArHud {
   private readonly bondBarFill: HTMLDivElement;
   private readonly bondToast: HTMLDivElement;
   private toastTimer: number | null = null;
+  private toastQueue: Array<{ text: string; durationMs: number; opts?: CelebrationToastOptions }> = [];
+  private toastShowing = false;
   private bondPulseTimer: number | null = null;
+  private lastDesireBeacon: DockBeaconTarget | null = null;
+  private readonly portraitBadgeEls = new Map<SpeciesId, HTMLSpanElement>();
+  private readonly cachedPortraitBadges = new Map<SpeciesId, string>();
+  private mobileBadgeEl: HTMLSpanElement | null = null;
+  private readonly newTrickIds = new Set<TrickId>();
+  private readonly newWearableIds = new Set<WearableId>();
+  private newXylophone = false;
 
   private readonly speciesButtons = new Map<SpeciesId, HTMLButtonElement>();
   private readonly slotButtons = new Map<ToyDockSlotId, HTMLButtonElement>();
@@ -195,7 +215,7 @@ export class TabletArHud {
     const speciesHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
       const label = shortSpeciesLabel(sid);
-      return `<button type="button" class="tab-species-btn${sid === initialSpeciesId ? ' active' : ''}" data-tab-species="${sid}" aria-label="${cfg.shortName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /></span><span class="tab-label">${label}</span></button>`;
+      return `<button type="button" class="tab-species-btn${sid === initialSpeciesId ? ' active' : ''}" data-tab-species="${sid}" aria-label="${cfg.shortName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /><span class="portrait-micro-badge hidden" data-tab-portrait-badge="${sid}"></span></span><span class="tab-label">${label}</span></button>`;
     }).join('');
 
     const initCfg = getSpeciesConfig(initialSpeciesId);
@@ -216,6 +236,7 @@ export class TabletArHud {
           <button type="button" class="tab-mobile-species-pill" id="tab-mobile-species-toggle" aria-expanded="false" aria-label="Switch dino">
             <span class="portrait-orb-img-wrap species-ring-${initialSpeciesId}" id="tab-mobile-species-ring">
               <img id="tab-mobile-species-img" src="${initCfg.portraitPath}" alt="${initCfg.shortName}" />
+              <span class="portrait-micro-badge hidden" id="tab-mobile-portrait-badge"></span>
             </span>
             <span class="tab-mobile-species-name" id="tab-mobile-species-label">${shortSpeciesLabel(initialSpeciesId)}</span>
             <span class="tab-mobile-caret" aria-hidden="true">▾</span>
@@ -393,6 +414,11 @@ export class TabletArHud {
     this.dockWrap = this.hudRoot.querySelector('#tab-dock') as HTMLDivElement;
     this.dockToggleBtn = this.hudRoot.querySelector('#tab-dock-toggle') as HTMLButtonElement;
     this.toolTrayEl = this.hudRoot.querySelector('#tab-tool-tray') as HTMLDivElement;
+    this.mobileBadgeEl = this.hudRoot.querySelector<HTMLSpanElement>('#tab-mobile-portrait-badge');
+    for (const sid of ALL_SPECIES_IDS) {
+      const bEl = this.hudRoot.querySelector<HTMLSpanElement>(`[data-tab-portrait-badge="${sid}"]`);
+      if (bEl) this.portraitBadgeEls.set(sid, bEl);
+    }
     this.funDrawer = this.hudRoot.querySelector('#tab-fun-drawer') as HTMLDivElement;
     this.funToggleBtn = this.hudRoot.querySelector('#tab-fun-toggle') as HTMLButtonElement;
     this.roomTabBtn = this.hudRoot.querySelector('#tab-fun-room-btn') as HTMLButtonElement;
@@ -1111,14 +1137,147 @@ export class TabletArHud {
     }, 580);
   }
 
-  public showCelebrationToast(text: string, durationMs = 3000): void {
-    this.bondToast.textContent = text;
-    this.bondToast.classList.remove('hidden');
+  public showCelebrationToast(text: string, durationMs = 3000, opts?: CelebrationToastOptions): void {
+    // Priority FIFO queue (max 3) so Milestone, Level-Up & Nest Bloom never overwrite each other in 0ms!
+    if (this.toastQueue.some((item) => item.text === text)) return;
+    if (this.toastQueue.length >= 3) {
+      this.toastQueue.shift();
+    }
+    this.toastQueue.push({ text, durationMs, opts });
+    if (!this.toastShowing) {
+      this.flushNextToast();
+    }
+  }
+
+  private flushNextToast(): void {
+    const next = this.toastQueue.shift();
+    if (!next) {
+      this.toastShowing = false;
+      this.bondToast.classList.add('hidden');
+      this.bondToast.classList.remove('tone-celebration', 'tone-action', 'tone-info');
+      return;
+    }
+    this.toastShowing = true;
+    const tone = next.opts?.tone ?? 'info';
+    this.bondToast.classList.remove('tone-celebration', 'tone-action', 'tone-info', 'hidden');
+    this.bondToast.classList.add(`tone-${tone}`);
+    this.bondToast.innerHTML = '';
+
+    const msgSpan = document.createElement('span');
+    msgSpan.className = 'toast-msg';
+    if (this.littleExplorerMode) {
+      const fallbackEmoji = next.text.trim().split(/\s+/)[0] || '✨';
+      msgSpan.textContent = next.opts?.iconText ?? `${fallbackEmoji} ✨`;
+    } else {
+      msgSpan.textContent = next.text;
+    }
+    this.bondToast.appendChild(msgSpan);
+
+    if (next.opts?.actionLabel && next.opts.onAction) {
+      const actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = 'toast-action-btn';
+      actBtn.textContent = this.littleExplorerMode
+        ? next.opts.actionLabel.split(/\s+/)[0] || '✨'
+        : next.opts.actionLabel;
+      const fn = next.opts.onAction;
+      actBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (this.toastTimer !== null) {
+          window.clearTimeout(this.toastTimer);
+          this.toastTimer = null;
+        }
+        this.toastQueue = [];
+        this.toastShowing = false;
+        this.bondToast.classList.add('hidden');
+        fn();
+      });
+      this.bondToast.appendChild(actBtn);
+    }
+
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
-      this.bondToast.classList.add('hidden');
       this.toastTimer = null;
-    }, durationMs);
+      this.flushNextToast();
+    }, next.durationMs);
+  }
+
+  /**
+   * Gently beacons the permanent fixed Toy Dock slot matching an active Dino Desire / Milestone
+   * WITHOUT ever moving or reordering buttons (A5 spatial permanence + Mayer visual signaling).
+   */
+  public setDesireDockBeacon(slot: DockBeaconTarget | null): void {
+    if (this.lastDesireBeacon === slot) return;
+    this.lastDesireBeacon = slot;
+    for (const [id, btn] of this.slotButtons.entries()) {
+      btn.classList.toggle('is-desire-beacon', slot === id);
+    }
+    this.funToggleBtn.classList.toggle('is-desire-beacon', slot === 'fun');
+  }
+
+  /** Updates the live zero-text mood/activity micro-badge on a Dino Portrait Medallion. */
+  public setPortraitMicroBadge(speciesId: SpeciesId, badge: PortraitMicroBadge | null): void {
+    const key = badge ? `${badge.emoji}:${badge.tone}` : '';
+    if (this.cachedPortraitBadges.get(speciesId) === key) return;
+    this.cachedPortraitBadges.set(speciesId, key);
+
+    const applyToEl = (el: HTMLSpanElement | null | undefined) => {
+      if (!el) return;
+      if (!badge) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        el.dataset.tone = '';
+      } else {
+        el.classList.remove('hidden');
+        el.textContent = badge.emoji;
+        el.dataset.tone = badge.tone;
+      }
+    };
+    applyToEl(this.portraitBadgeEls.get(speciesId));
+    if (speciesId === this.activeSpeciesId) {
+      applyToEl(this.mobileBadgeEl);
+    }
+  }
+
+  /** Lights up pulsing ✨ NEW breadcrumbs on 🎭 Fun -> Tab -> newly unlocked Trick/Wearable/Xylophone! */
+  public markNewUnlocks(opts: { tricks?: TrickId[]; wearables?: WearableId[]; xylophone?: boolean }): void {
+    if (opts.tricks) {
+      for (const id of opts.tricks) this.newTrickIds.add(id);
+    }
+    if (opts.wearables) {
+      for (const id of opts.wearables) this.newWearableIds.add(id);
+    }
+    if (opts.xylophone) {
+      this.newXylophone = true;
+    }
+    this.refreshNewUnlockBadges();
+  }
+
+  public clearNewUnlockItem(kind: 'trick' | 'wearable' | 'xylophone', id?: string): void {
+    if (kind === 'trick' && id) this.newTrickIds.delete(id as TrickId);
+    if (kind === 'wearable' && id) this.newWearableIds.delete(id as WearableId);
+    if (kind === 'xylophone') this.newXylophone = false;
+    this.refreshNewUnlockBadges();
+  }
+
+  public openFunTab(tab: FunDrawerTab): void {
+    this.setDrawerOpen(true);
+    this.setFunTab(tab);
+  }
+
+  private refreshNewUnlockBadges(): void {
+    const hasPlayNew = this.newTrickIds.size > 0 || this.newXylophone;
+    const hasDressNew = this.newWearableIds.size > 0;
+    this.funToggleBtn.classList.toggle('has-new-unlock', hasPlayNew || hasDressNew);
+    this.funTabs.get('play')?.classList.toggle('has-new-unlock', hasPlayNew);
+    this.funTabs.get('dressup')?.classList.toggle('has-new-unlock', hasDressNew);
+    this.xylophoneBtn.classList.toggle('has-new-unlock', this.newXylophone);
+    for (const [id, btn] of this.trickButtons.entries()) {
+      btn.classList.toggle('has-new-unlock', this.newTrickIds.has(id));
+    }
+    for (const [id, btn] of this.wearableButtons.entries()) {
+      btn.classList.toggle('has-new-unlock', this.newWearableIds.has(id));
+    }
   }
 
   public syncProfileUnlocks(profile: PetProfile): void {
@@ -1126,7 +1285,8 @@ export class TabletArHud {
     const pct = Math.round(progress.progress01 * 100);
     const stampsCount = profile.bondV3?.stampsToday?.length ?? 0;
     const hasPendingMs = Boolean(progress.pendingMilestone);
-    const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${stampsCount}:${hasPendingMs}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.equippedFace ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
+    const hasReunionSpark = (profile.bondV3?.reunionBank ?? 0) > 0;
+    const key = `${profile.hatched}:${profile.bondLevel}:${pct}:${progress.keepsakeTier}:${stampsCount}:${hasPendingMs}:${hasReunionSpark}:${profile.equippedHat ?? ''}:${profile.equippedNeck ?? ''}:${profile.equippedFace ?? ''}:${profile.unlockedTricks.join(',')}:${profile.unlockedWearables.join(',')}`;
     if (this.lastUnlocksKey === key) return;
     this.lastUnlocksKey = key;
 
@@ -1142,6 +1302,7 @@ export class TabletArHud {
     this.bondBarFill.style.width = `${profile.hatched ? pct : 0}%`;
     this.bondBadge.classList.toggle('is-max', profile.hatched && progress.isMaxLevel);
     this.bondBadge.classList.toggle('milestone-ready', profile.hatched && hasPendingMs);
+    this.bondBadge.classList.toggle('reunion-spark-active', profile.hatched && hasReunionSpark);
 
     // Zero lock-wall frustration: show only unlocked items + 1 animated "Next Surprise!" gift tile!
     const xyloUnlocked = profile.hatched && isXylophoneUnlocked(profile.bondLevel);

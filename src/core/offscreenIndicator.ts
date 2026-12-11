@@ -2,6 +2,69 @@
  * Pure TypeScript 3D -> 2D & Quest 3 peripheral off-screen indicator math.
  * Zero Three.js or DOM imports so it stays 100% unit-testable and portable.
  */
+import { getThoughtBubbleEmoji } from './kidMenu.ts';
+import type { PetMood, ThoughtBubbleKind, ThoughtBubbleSource } from './petState.ts';
+
+export interface OffscreenCharmInfo {
+  charmEmoji?: string;
+  hasGoldenDesire: boolean;
+}
+
+/**
+ * Derives a clear zero-text activity/desire charm emoji for off-screen Peek-a-Boo bubbles
+ * across both 2D Tablet/Desktop HUD and Quest 3 stereo 3D peripheral bubbles.
+ */
+export function deriveOffscreenCharm(params: {
+  hatched: boolean;
+  state: string;
+  mood: PetMood;
+  carryingBall: boolean;
+  carryingTreasure: boolean;
+  isFlying: boolean;
+  roostLabel: string | null;
+  isWallClinging: boolean;
+  thoughtBubble: ThoughtBubbleKind | null;
+  thoughtBubbleSource: ThoughtBubbleSource | null;
+}): OffscreenCharmInfo {
+  if (!params.hatched) {
+    return { charmEmoji: undefined, hasGoldenDesire: false };
+  }
+  const hasGoldenDesire =
+    params.thoughtBubble !== null &&
+    (params.thoughtBubbleSource === 'desire' || params.thoughtBubbleSource === 'milestone');
+
+  if (params.state === 'SLEEPING') {
+    return { charmEmoji: '💤', hasGoldenDesire: false };
+  }
+  if (params.state === 'GIFT_BRING') {
+    return { charmEmoji: '🎁', hasGoldenDesire: true };
+  }
+  if (params.state === 'UNDER_HIDE' || params.state === 'UNDER_PEEK') {
+    return { charmEmoji: '🙈', hasGoldenDesire };
+  }
+  if (params.state === 'TABLE_PEEK') {
+    return { charmEmoji: '👀', hasGoldenDesire };
+  }
+  if (hasGoldenDesire && params.thoughtBubble) {
+    return { charmEmoji: getThoughtBubbleEmoji(params.thoughtBubble), hasGoldenDesire: true };
+  }
+  if (params.carryingBall) {
+    return { charmEmoji: '🎾', hasGoldenDesire: false };
+  }
+  if (params.carryingTreasure) {
+    return { charmEmoji: '💎', hasGoldenDesire: false };
+  }
+  if (params.isFlying || params.roostLabel !== null || params.isWallClinging) {
+    return { charmEmoji: '🪽', hasGoldenDesire: false };
+  }
+  if (params.mood === 'hungry') {
+    return { charmEmoji: '🫐', hasGoldenDesire: false };
+  }
+  if (params.mood === 'affectionate') {
+    return { charmEmoji: '❤️', hasGoldenDesire: false };
+  }
+  return { charmEmoji: undefined, hasGoldenDesire: false };
+}
 
 export interface Vec3Like {
   x: number;

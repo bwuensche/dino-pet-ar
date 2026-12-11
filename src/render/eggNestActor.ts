@@ -1242,6 +1242,13 @@ export class EggNestActor {
     this.applyCrackProgress(progress);
   }
 
+  /** Gentle spontaneous shell wiggle inviting toddlers to tap the unhatched egg! */
+  public triggerEggInviteWiggle(progress: number): void {
+    if (this.hatched) return;
+    this.wobbleTime = 0;
+    this.wobbleStrength = Math.max(this.wobbleStrength, 0.13 + progress * 0.08);
+  }
+
   public triggerHatchPop(): void {
     this.hatched = true;
     this.poppingTop = true;

@@ -1060,22 +1060,34 @@ canvas {
 
 .bond-toast {
   position: fixed;
-  top: 72px;
+  top: 118px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 25;
+  z-index: 30;
   pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   padding: 10px 18px;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(24, 52, 56, 0.94), rgba(45, 92, 95, 0.94));
-  border: 1.5px solid rgba(255, 224, 120, 0.72);
-  color: #fff4be;
+  background: linear-gradient(135deg, rgba(20, 46, 52, 0.95), rgba(38, 84, 88, 0.95));
+  border: 2px solid rgba(255, 224, 120, 0.78);
+  color: #fff6cc;
+  font-family: var(--font-display);
   font-size: 14px;
   font-weight: 800;
   letter-spacing: 0.01em;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
   text-align: center;
   max-width: min(92vw, 560px);
+  animation: toy-pop-in 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.bond-toast.is-little-explorer {
+  top: 76px;
+  font-size: 20px;
+  padding: 10px 20px;
 }
 
 .bond-toast.hidden {
@@ -1285,19 +1297,28 @@ canvas {
 }
 
 .tab-bond-toast {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 114px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
   pointer-events: none;
-  align-self: center;
-  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   padding: 10px 18px;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(24, 52, 56, 0.94), rgba(45, 92, 95, 0.94));
-  border: 1.5px solid rgba(255, 224, 120, 0.78);
-  color: #fff4be;
+  background: linear-gradient(135deg, rgba(20, 46, 52, 0.95), rgba(38, 84, 88, 0.95));
+  border: 2px solid rgba(255, 224, 120, 0.82);
+  color: #fff6cc;
+  font-family: var(--font-display);
   font-size: 14px;
   font-weight: 800;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
   text-align: center;
   max-width: min(92vw, 480px);
+  animation: toy-pop-in 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .tab-bond-toast.hidden {
@@ -5781,5 +5802,234 @@ canvas {
 @media (max-width: 410px) {
   .tab-mobile-species-name {
     display: none;
+  }
+}
+
+/* =========================================================================
+   Dino Feedback, Diegetic Telltales & Bi-Directional Menu Reactivity
+   ========================================================================= */
+
+/* Celebration-tone storybook parchment/gold toast + interactive Unlock CTA */
+.bond-toast.tone-celebration,
+.tab-bond-toast.tone-celebration {
+  background: linear-gradient(135deg, #fff9e6, #fde8b2);
+  border: 2.5px solid #f59e0b;
+  color: #3f2708;
+  box-shadow:
+    0 12px 30px rgba(15, 28, 32, 0.38),
+    0 0 0 3px rgba(255, 224, 102, 0.34);
+}
+
+.bond-toast.tone-action,
+.tab-bond-toast.tone-action {
+  background: linear-gradient(135deg, rgba(22, 54, 62, 0.96), rgba(34, 92, 96, 0.96));
+  border-color: rgba(125, 226, 212, 0.9);
+  color: #f4fffe;
+}
+
+.toast-action-btn {
+  pointer-events: auto;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 13px;
+  background: linear-gradient(180deg, #f59e0b, #d97706);
+  color: #fffef9;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #92400e;
+  white-space: nowrap;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.toast-action-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #92400e;
+}
+
+/* Gentle ~0.65 Hz Golden Desire Beacon on permanent fixed Toy Dock slots (zero reordering!) */
+@keyframes desireBeaconGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 4px 0 rgba(10, 24, 28, 0.45),
+      0 0 0 2px rgba(255, 216, 77, 0.72),
+      0 0 14px rgba(255, 216, 77, 0.42);
+  }
+  50% {
+    box-shadow:
+      0 4px 0 rgba(10, 24, 28, 0.45),
+      0 0 0 4px rgba(255, 216, 77, 0.98),
+      0 0 22px rgba(255, 200, 48, 0.74);
+  }
+}
+
+.toy-dock-5 .tab-tool-btn.is-desire-beacon {
+  border-color: #ffd84d;
+  animation: desireBeaconGlow 1.55s ease-in-out infinite;
+}
+
+.toy-dock-5 .tab-tool-btn.is-desire-beacon::after {
+  content: '✨';
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fff6c2, #f59e0b);
+  border: 2px solid #fffdf5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+/* Live zero-text Dino Portrait Medallion micro-badge */
+.portrait-orb-img-wrap {
+  position: relative;
+}
+
+.portrait-micro-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgba(255, 253, 245, 0.98);
+  border: 2px solid rgba(25, 45, 52, 0.25);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.portrait-micro-badge.hidden {
+  display: none;
+}
+
+.portrait-micro-badge[data-tone='desire'],
+.portrait-micro-badge[data-tone='gift'] {
+  background: linear-gradient(135deg, #fff7cc, #fde047);
+  border-color: #d97706;
+  animation: bondGoldPulse 1.6s ease-in-out infinite;
+}
+
+.portrait-micro-badge[data-tone='sleep'] {
+  background: #e0ecff;
+  border-color: #4f78c8;
+}
+
+.portrait-micro-badge[data-tone='confused'] {
+  background: #fef3c7;
+  border-color: #d97706;
+}
+
+/* Pulsing ✨ NEW breadcrumb dot on Fun -> Tab -> newly unlocked Trick/Wearable/Xylophone */
+.tab-fun-btn.has-new-unlock,
+.fun-tab-btn.has-new-unlock,
+.tab-chip-btn.has-new-unlock {
+  position: relative;
+}
+
+.tab-fun-btn.has-new-unlock::before,
+.fun-tab-btn.has-new-unlock::before,
+.tab-chip-btn.has-new-unlock::before {
+  content: 'NEW';
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fbbf24, #f97316);
+  border: 2px solid #fffdf5;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Golden Desire ring on 2D Off-Screen Peek-a-Boo Bubbles */
+.ob-bubble.ob-desire .ob-orb {
+  box-shadow:
+    0 0 0 3px rgba(255, 216, 77, 0.95),
+    0 8px 24px rgba(245, 158, 11, 0.48);
+}
+
+/* Top-bar Stamp Book medallion glow when Welcome-Back 2x Reunion Spark is active */
+.tab-bond-label {
+  white-space: nowrap;
+}
+
+.tab-bond-badge.reunion-spark-active {
+  border-color: #ffd84d;
+  box-shadow:
+    0 0 0 2px rgba(255, 216, 77, 0.55),
+    0 6px 18px rgba(245, 158, 11, 0.32);
+}
+
+/* Desktop Playdate active orb golden styling parity with Tablet HUD */
+.desktop-playdate-orb.active {
+  background: linear-gradient(135deg, rgba(255, 216, 77, 0.34), rgba(245, 158, 11, 0.28));
+  border-color: #ffd84d;
+}
+
+/* True Zero-Reading Little Explorer (Ages 3-6) Mode across Tablet AND Desktop */
+.xr-dom-overlay.is-little-explorer .tab-hint-pill,
+.hint-banner.is-little-explorer,
+.desktop-hud.is-little-explorer .desktop-state-pill {
+  display: none !important;
+}
+
+.xr-dom-overlay.is-little-explorer .tab-bond-toast {
+  top: calc(max(10px, env(safe-area-inset-top)) + 70px);
+  font-size: 20px;
+  padding: 10px 20px;
+}
+
+.desktop-hud.is-little-explorer .toy-dock-5 .tab-tool-btn {
+  width: 82px;
+  height: 78px;
+}
+
+.desktop-hud.is-little-explorer .toy-dock-5 .tab-tool-label {
+  display: none;
+}
+
+.desktop-hud.is-little-explorer .toy-dock-5 .tab-tool-emoji {
+  font-size: 34px;
+}
+
+/* Boost unlit Heart Gem contrast on warm parchment Stamp Card */
+.stamp-heart-gem:not(.lit) {
+  opacity: 0.9;
+  color: #8c6d46;
+  border-color: rgba(140, 109, 70, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toy-dock-5 .tab-tool-btn.is-desire-beacon,
+  .portrait-micro-badge[data-tone='desire'],
+  .portrait-micro-badge[data-tone='gift'],
+  .bond-toast,
+  .tab-bond-toast {
+    animation: none !important;
   }
 }

@@ -32,10 +32,12 @@ export interface PlaydateEvent {
     | 'buddy_highfive'
     | 'gather_pose_started'
     | 'gather_pose_wave'
-    | 'chorus_started';
+    | 'chorus_started'
+    | 'herd_tier_up';
   a: SpeciesId;
   b?: SpeciesId;
   count?: number;
+  tier?: HerdFamiliarityTier;
 }
 
 /**

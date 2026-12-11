@@ -39,12 +39,15 @@ import {
   getTreatToolsForSpecies,
   KID_TOOL_META,
   resolvePrimaryPlayMode,
+  type DockBeaconTarget,
   type FunDrawerTab,
   type KidToolId,
   type PlayModeChoice,
+  type PortraitMicroBadge,
   type ResolvedPlayMode,
   type ToyDockSlotId,
 } from '../core/kidMenu.ts';
+import type { CelebrationToastOptions } from './tabletArHud.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
 import type { HandPerchSide } from '../core/petBrain.ts';
 
@@ -229,7 +232,15 @@ export class EntryOverlay {
   private hudResetTimer: number | null = null;
 
   private toastTimer: number | null = null;
+  private toastQueue: Array<{ text: string; durationMs: number; opts?: CelebrationToastOptions }> = [];
+  private toastShowing = false;
   private bondPulseTimer: number | null = null;
+  private lastDesireBeacon: DockBeaconTarget | null = null;
+  private readonly hudPortraitBadges = new Map<SpeciesId, HTMLSpanElement>();
+  private readonly cachedPortraitBadges = new Map<SpeciesId, string>();
+  private readonly newTrickIds = new Set<TrickId>();
+  private readonly newWearableIds = new Set<WearableId>();
+  private newXylophone = false;
   private deleteKidArmTimer: number | null = null;
   private deleteKidArmed = false;
   private kidModalMode: 'create' | 'edit' = 'create';
@@ -715,6 +726,7 @@ export class EntryOverlay {
     this.grownUpAgeStandardBtn.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.0);
       this.littleExplorerMode = false;
+      this.applyLittleExplorerDesktopClasses();
       this.renderGrownUpModalState();
       this.callbacks.onSetLittleExplorerMode?.(false);
       this.refreshHeroCtaCopy();
@@ -722,6 +734,7 @@ export class EntryOverlay {
     this.grownUpAgeLittleBtn.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.14);
       this.littleExplorerMode = true;
+      this.applyLittleExplorerDesktopClasses();
       this.renderGrownUpModalState();
       this.callbacks.onSetLittleExplorerMode?.(true);
       this.refreshHeroCtaCopy();
@@ -909,7 +922,7 @@ export class EntryOverlay {
     // =========================================================================
     const hudSpeciesHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
-      return `<button type="button" class="desktop-species-orb${sid === initialSpeciesId ? ' active' : ''}" data-hud-species="${sid}" title="${cfg.displayName}" aria-label="${cfg.displayName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /></span><span class="desktop-species-name" data-hud-species-name="${sid}">${cfg.shortName}</span></button>`;
+      return `<button type="button" class="desktop-species-orb${sid === initialSpeciesId ? ' active' : ''}" data-hud-species="${sid}" title="${cfg.displayName}" aria-label="${cfg.displayName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /><span class="portrait-micro-badge hidden" data-hud-portrait-badge="${sid}"></span></span><span class="desktop-species-name" data-hud-species-name="${sid}">${cfg.shortName}</span></button>`;
     }).join('');
 
     const trickHtml = TRICK_CATALOG.map(
@@ -1072,6 +1085,10 @@ export class EntryOverlay {
     container.appendChild(this.desktopHud);
 
     this.stateReadout = this.desktopHud.querySelector('#dino-state-readout') as HTMLSpanElement;
+    for (const sid of ALL_SPECIES_IDS) {
+      const bEl = this.desktopHud.querySelector<HTMLSpanElement>(`[data-hud-portrait-badge="${sid}"]`);
+      if (bEl) this.hudPortraitBadges.set(sid, bEl);
+    }
     this.bondBadgeBtn = this.desktopHud.querySelector('#desktop-bond-badge') as HTMLButtonElement;
     this.bondBadgeLabel = this.desktopHud.querySelector('#desktop-bond-label') as HTMLSpanElement;
     this.bondBarFill = this.desktopHud.querySelector('#desktop-bond-fill') as HTMLDivElement;
@@ -1867,12 +1884,19 @@ export class EntryOverlay {
     this.grownUpBreakTimerMin = prefs.breakTimerMin;
     if (typeof prefs.littleExplorerMode === 'boolean') {
       this.littleExplorerMode = prefs.littleExplorerMode;
+      this.applyLittleExplorerDesktopClasses();
     }
     if (prefs.preferredPlayMode) {
       this.preferredPlayMode = prefs.preferredPlayMode;
     }
     this.renderGrownUpModalState();
     this.refreshHeroCtaCopy();
+  }
+
+  private applyLittleExplorerDesktopClasses(): void {
+    this.desktopHud.classList.toggle('is-little-explorer', this.littleExplorerMode);
+    this.hintBanner.classList.toggle('is-little-explorer', this.littleExplorerMode);
+    this.bondToast.classList.toggle('is-little-explorer', this.littleExplorerMode);
   }
 
   private disarmDeleteKid(): void {
@@ -2536,14 +2560,143 @@ export class EntryOverlay {
     }, 580);
   }
 
-  public showCelebrationToast(text: string, durationMs = 3000): void {
-    this.bondToast.textContent = text;
-    this.bondToast.classList.remove('hidden');
+  public showCelebrationToast(text: string, durationMs = 3000, opts?: CelebrationToastOptions): void {
+    if (this.toastQueue.some((item) => item.text === text)) return;
+    if (this.toastQueue.length >= 3) {
+      this.toastQueue.shift();
+    }
+    this.toastQueue.push({ text, durationMs, opts });
+    if (!this.toastShowing) {
+      this.flushNextToast();
+    }
+  }
+
+  private flushNextToast(): void {
+    const next = this.toastQueue.shift();
+    if (!next) {
+      this.toastShowing = false;
+      this.bondToast.classList.add('hidden');
+      this.bondToast.classList.remove('tone-celebration', 'tone-action', 'tone-info');
+      return;
+    }
+    this.toastShowing = true;
+    const tone = next.opts?.tone ?? 'info';
+    this.bondToast.classList.remove('tone-celebration', 'tone-action', 'tone-info', 'hidden');
+    this.bondToast.classList.add(`tone-${tone}`);
+    this.bondToast.innerHTML = '';
+
+    const msgSpan = document.createElement('span');
+    msgSpan.className = 'toast-msg';
+    if (this.littleExplorerMode) {
+      const fallbackEmoji = next.text.trim().split(/\s+/)[0] || '✨';
+      msgSpan.textContent = next.opts?.iconText ?? `${fallbackEmoji} ✨`;
+    } else {
+      msgSpan.textContent = next.text;
+    }
+    this.bondToast.appendChild(msgSpan);
+
+    if (next.opts?.actionLabel && next.opts.onAction) {
+      const actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = 'toast-action-btn';
+      actBtn.textContent = this.littleExplorerMode
+        ? next.opts.actionLabel.split(/\s+/)[0] || '✨'
+        : next.opts.actionLabel;
+      const fn = next.opts.onAction;
+      actBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (this.toastTimer !== null) {
+          window.clearTimeout(this.toastTimer);
+          this.toastTimer = null;
+        }
+        this.toastQueue = [];
+        this.toastShowing = false;
+        this.bondToast.classList.add('hidden');
+        fn();
+      });
+      this.bondToast.appendChild(actBtn);
+    }
+
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
-      this.bondToast.classList.add('hidden');
       this.toastTimer = null;
-    }, durationMs);
+      this.flushNextToast();
+    }, next.durationMs);
+  }
+
+  public setDesireDockBeacon(slot: DockBeaconTarget | null): void {
+    if (this.lastDesireBeacon === slot) return;
+    this.lastDesireBeacon = slot;
+    for (const [id, btn] of this.desktopSlotButtons.entries()) {
+      btn.classList.toggle('is-desire-beacon', slot === id);
+    }
+    this.desktopFunBtn.classList.toggle('is-desire-beacon', slot === 'fun');
+  }
+
+  public setPortraitMicroBadge(speciesId: SpeciesId, badge: PortraitMicroBadge | null): void {
+    const key = badge ? `${badge.emoji}:${badge.tone}` : '';
+    if (this.cachedPortraitBadges.get(speciesId) === key) return;
+    this.cachedPortraitBadges.set(speciesId, key);
+    const el = this.hudPortraitBadges.get(speciesId);
+    if (!el) return;
+    if (!badge) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      el.dataset.tone = '';
+    } else {
+      el.classList.remove('hidden');
+      el.textContent = badge.emoji;
+      el.dataset.tone = badge.tone;
+    }
+  }
+
+  public markNewUnlocks(opts: { tricks?: TrickId[]; wearables?: WearableId[]; xylophone?: boolean }): void {
+    if (opts.tricks) {
+      for (const id of opts.tricks) this.newTrickIds.add(id);
+    }
+    if (opts.wearables) {
+      for (const id of opts.wearables) this.newWearableIds.add(id);
+    }
+    if (opts.xylophone) {
+      this.newXylophone = true;
+    }
+    this.refreshNewUnlockBadges();
+  }
+
+  public clearNewUnlockItem(kind: 'trick' | 'wearable' | 'xylophone', id?: string): void {
+    if (kind === 'trick' && id) this.newTrickIds.delete(id as TrickId);
+    if (kind === 'wearable' && id) this.newWearableIds.delete(id as WearableId);
+    if (kind === 'xylophone') this.newXylophone = false;
+    this.refreshNewUnlockBadges();
+  }
+
+  public openDesktopFunTab(tab: FunDrawerTab): void {
+    this.desktopFunOpen = true;
+    this.desktopFunDrawer.classList.remove('hidden');
+    this.desktopFunBtn.classList.add('active');
+    for (const [t, btn] of this.desktopFunTabs.entries()) {
+      const on = t === tab;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    for (const [t, panel] of this.desktopFunPanels.entries()) {
+      panel.classList.toggle('hidden', t !== tab);
+    }
+  }
+
+  private refreshNewUnlockBadges(): void {
+    const hasPlayNew = this.newTrickIds.size > 0 || this.newXylophone;
+    const hasDressNew = this.newWearableIds.size > 0;
+    this.desktopFunBtn.classList.toggle('has-new-unlock', hasPlayNew || hasDressNew);
+    this.desktopFunTabs.get('play')?.classList.toggle('has-new-unlock', hasPlayNew);
+    this.desktopFunTabs.get('dressup')?.classList.toggle('has-new-unlock', hasDressNew);
+    this.xylophoneBtn.classList.toggle('has-new-unlock', this.newXylophone);
+    for (const [id, btn] of this.trickButtons.entries()) {
+      btn.classList.toggle('has-new-unlock', this.newTrickIds.has(id));
+    }
+    for (const [id, btn] of this.wearableButtons.entries()) {
+      btn.classList.toggle('has-new-unlock', this.newWearableIds.has(id));
+    }
   }
 
   public syncProfileUnlocks(profile: PetProfile): void {
@@ -2551,6 +2704,7 @@ export class EntryOverlay {
     const pct = Math.round(p.progress01 * 100);
     const stampsCount = profile.bondV3?.stampsToday?.length ?? 0;
     const hasPendingMs = Boolean(p.pendingMilestone);
+    const hasReunionSpark = (profile.bondV3?.reunionBank ?? 0) > 0;
 
     this.bondBadgeLabel.textContent = !profile.hatched
       ? '🥚 Egg'
@@ -2564,6 +2718,7 @@ export class EntryOverlay {
     this.bondBarFill.style.width = `${profile.hatched ? pct : 0}%`;
     this.bondBadgeBtn.classList.toggle('is-max', profile.hatched && p.isMaxLevel);
     this.bondBadgeBtn.classList.toggle('milestone-ready', profile.hatched && hasPendingMs);
+    this.bondBadgeBtn.classList.toggle('reunion-spark-active', profile.hatched && hasReunionSpark);
 
     // Hide locked tricks/wearables behind a single charming "Next Surprise!" tile (zero lock-wall frustration!)
     const xyloUnlocked = profile.hatched && isXylophoneUnlocked(profile.bondLevel);

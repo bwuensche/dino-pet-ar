@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-type ParticleStyle = 'sparkle' | 'heart' | 'smoke' | 'zzz';
+type ParticleStyle = 'sparkle' | 'heart' | 'smoke' | 'note' | 'zzz' | 'question';
 
 interface ParticleSlot {
   active: boolean;
@@ -18,17 +18,115 @@ interface ParticleSlot {
   color: THREE.Color;
 }
 
-const MAX_PARTICLES = 96;
+const MAX_PARTICLES = 144;
+
+function createGlyphTexture(glyph: 'note' | 'zzz' | 'question'): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 96;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 96, 96);
+  ctx.save();
+  ctx.translate(48, 48);
+  if (glyph === 'note') {
+    // Crisp white eighth-note silhouette tinted per-instance via instanceColor!
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(20, 26, 40, 0.35)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(-8, 18, 14, 10.5, -0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(1, -24, 7.5, 40);
+    ctx.beginPath();
+    ctx.moveTo(4, -24);
+    ctx.quadraticCurveTo(26, -18, 22, 0);
+    ctx.quadraticCurveTo(16, -9, 4, -12);
+    ctx.closePath();
+    ctx.fill();
+  } else if (glyph === 'zzz') {
+    // Crisp bold rounded "Z" letter for unmistakable sleepy puffs!
+    ctx.strokeStyle = 'rgba(22, 32, 68, 0.35)';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-20, -20);
+    ctx.lineTo(20, -20);
+    ctx.lineTo(-20, 20);
+    ctx.lineTo(20, 20);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 9.5;
+    ctx.stroke();
+  } else {
+    // Friendly rounded "?" for unreachable/confused moments!
+    ctx.strokeStyle = 'rgba(54, 34, 8, 0.35)';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, -11, 15, Math.PI * 1.05, Math.PI * 2.2);
+    ctx.quadraticCurveTo(10, 4, 0, 10);
+    ctx.lineTo(0, 14);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 9.5;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 29, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createHeartGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.022);
+  shape.bezierCurveTo(-0.026, -0.002, -0.028, 0.022, -0.012, 0.025);
+  shape.bezierCurveTo(-0.004, 0.026, 0, 0.018, 0, 0.014);
+  shape.bezierCurveTo(0, 0.018, 0.004, 0.026, 0.012, 0.025);
+  shape.bezierCurveTo(0.028, 0.022, 0.026, -0.002, 0, -0.022);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.0025,
+    bevelThickness: 0.0025,
+  });
+  geo.center();
+  return geo;
+}
 
 /**
- * Zero-per-frame-allocation InstancedMesh particle pool for sparkles, petting hearts,
- * spicy-pepper cartoon smoke puffs, firefly dust trails, and sleepy zZz puffs.
+ * Zero-per-frame-allocation InstancedMesh particle pool with distinct kid-legible silhouettes:
+ * - Octahedron sparkles (Bond / Magic)
+ * - True 3D sculpted Hearts (Petting / Golden Bond Stamps)
+ * - Crisp Musical Eighth-Notes ♪ (Happy Satiation / Sing-Along / Xylophone)
+ * - Crisp Sleep "Z" letters (Napping)
+ * - Crisp "?" Question Marks (Unreachable / Confused)
+ * - Soft smoke/dust/snow puffs
  */
 export class ParticlePool {
   private readonly sparkleMesh: THREE.InstancedMesh;
   private readonly puffMesh: THREE.InstancedMesh;
+  private readonly heartMesh: THREE.InstancedMesh;
+  private readonly noteMesh: THREE.InstancedMesh;
+  private readonly zzzMesh: THREE.InstancedMesh;
+  private readonly questionMesh: THREE.InstancedMesh;
   private readonly slots: ParticleSlot[] = [];
   private readonly dummy = new THREE.Object3D();
+  private readonly zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
   private cursor = 0;
 
   constructor(scene: THREE.Scene) {
@@ -42,18 +140,54 @@ export class ParticlePool {
     this.sparkleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparkleMesh.frustumCulled = false;
 
-    // Soft rounded sphere puffs for cartoon sneeze smoke, hearts, and cozy zZz clouds
     const puffGeo = new THREE.IcosahedronGeometry(0.022, 1);
     const puffMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.84,
     });
     this.puffMesh = new THREE.InstancedMesh(puffGeo, puffMat, MAX_PARTICLES);
     this.puffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.puffMesh.frustumCulled = false;
 
-    const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+    const heartGeo = createHeartGeometry();
+    const heartMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.94,
+    });
+    this.heartMesh = new THREE.InstancedMesh(heartGeo, heartMat, MAX_PARTICLES);
+    this.heartMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.heartMesh.frustumCulled = false;
+
+    const glyphGeo = new THREE.PlaneGeometry(0.056, 0.056);
+    const makeGlyphMesh = (glyph: 'note' | 'zzz' | 'question') => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        map: createGlyphTexture(glyph),
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.InstancedMesh(glyphGeo, mat, MAX_PARTICLES);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 2;
+      return mesh;
+    };
+    this.noteMesh = makeGlyphMesh('note');
+    this.zzzMesh = makeGlyphMesh('zzz');
+    this.questionMesh = makeGlyphMesh('question');
+
+    const allMeshes = [
+      this.sparkleMesh,
+      this.puffMesh,
+      this.heartMesh,
+      this.noteMesh,
+      this.zzzMesh,
+      this.questionMesh,
+    ];
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const color = new THREE.Color(0xffe37d);
       this.slots.push({
@@ -71,24 +205,48 @@ export class ParticlePool {
         size: 1,
         color,
       });
-      this.sparkleMesh.setMatrixAt(i, zeroMatrix);
-      this.sparkleMesh.setColorAt(i, color);
-      this.puffMesh.setMatrixAt(i, zeroMatrix);
-      this.puffMesh.setColorAt(i, color);
+      for (const mesh of allMeshes) {
+        mesh.setMatrixAt(i, this.zeroMatrix);
+        mesh.setColorAt(i, color);
+      }
     }
-    this.sparkleMesh.instanceMatrix.needsUpdate = true;
-    this.puffMesh.instanceMatrix.needsUpdate = true;
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+    for (const mesh of allMeshes) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.visible = false;
+      scene.add(mesh);
+    }
+  }
 
-    scene.add(this.sparkleMesh);
-    scene.add(this.puffMesh);
+  private getMeshForStyle(style: ParticleStyle): THREE.InstancedMesh {
+    switch (style) {
+      case 'sparkle':
+        return this.sparkleMesh;
+      case 'heart':
+        return this.heartMesh;
+      case 'note':
+        return this.noteMesh;
+      case 'zzz':
+        return this.zzzMesh;
+      case 'question':
+        return this.questionMesh;
+      case 'smoke':
+      default:
+        return this.puffMesh;
+    }
   }
 
   private allocSlot(): { index: number; slot: ParticleSlot } {
     const index = this.cursor;
     this.cursor = (this.cursor + 1) % MAX_PARTICLES;
-    return { index, slot: this.slots[index] };
+    const slot = this.slots[index];
+    if (slot.active) {
+      // Clear previous mesh instance cleanly when wrapping ring buffer
+      const prevMesh = this.getMeshForStyle(slot.style);
+      prevMesh.setMatrixAt(index, this.zeroMatrix);
+      prevMesh.instanceMatrix.needsUpdate = true;
+    }
+    return { index, slot };
   }
 
   public burstSparkles(
@@ -127,29 +285,76 @@ export class ParticlePool {
   }
 
   /**
-   * Diegetic "Happy & Content" musical-note shimmer puffs (pastel lavender-blue,
-   * visually unmistakable from rosy-gold Bond Hearts — zero punishment!).
+   * Diegetic "Happy & Content" musical eighth-note (♪) puffs — unmistakably distinct from
+   * rosy-gold Hearts and blue Sleep Zzz letters!
    */
   public burstMusicalNotes(origin: THREE.Vector3, count = 5, vibrant = false): void {
     const palette = vibrant
       ? [0xf472b6, 0xfbbf24, 0x38bdf8, 0xa78bfa, 0x4ade80]
-      : [0xc4b5fd, 0x93c5fd, 0xe0e7ff, 0xd8b4fe];
+      : [0xc4b5fd, 0x93c5fd, 0xa7f3d0, 0xd8b4fe];
     for (let i = 0; i < count; i++) {
       const { index, slot } = this.allocSlot();
       const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.5;
       slot.active = true;
-      slot.style = 'zzz';
-      slot.age = -i * 0.08;
-      slot.life = 1.05 + Math.random() * 0.35;
-      slot.px = origin.x + Math.cos(angle) * 0.07;
-      slot.py = origin.y + 0.04;
-      slot.pz = origin.z + Math.sin(angle) * 0.07;
+      slot.style = 'note';
+      slot.age = -i * 0.09;
+      slot.life = 1.15 + Math.random() * 0.35;
+      slot.px = origin.x + Math.cos(angle) * 0.08;
+      slot.py = origin.y + 0.05;
+      slot.pz = origin.z + Math.sin(angle) * 0.08;
       slot.vx = Math.cos(angle) * 0.09;
-      slot.vy = 0.24 + Math.random() * 0.14;
+      slot.vy = 0.25 + Math.random() * 0.14;
       slot.vz = Math.sin(angle) * 0.09;
-      slot.gravity = -0.06;
-      slot.size = (vibrant ? 0.72 : 0.55) + Math.random() * 0.25;
+      slot.gravity = -0.05;
+      slot.size = (vibrant ? 0.92 : 0.78) + Math.random() * 0.22;
       slot.color.setHex(palette[i % palette.length]);
+      this.noteMesh.setColorAt(index, slot.color);
+    }
+    if (this.noteMesh.instanceColor) this.noteMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Friendly sky-amber "?" puff when a toy is unreachable behind furniture! */
+  public burstQuestionMarks(origin: THREE.Vector3, count = 2): void {
+    const palette = [0xfbbf24, 0xfde68a];
+    for (let i = 0; i < count; i++) {
+      const { index, slot } = this.allocSlot();
+      slot.active = true;
+      slot.style = 'question';
+      slot.age = -i * 0.14;
+      slot.life = 1.15;
+      slot.px = origin.x + (i === 0 ? -0.05 : 0.06);
+      slot.py = origin.y + 0.07;
+      slot.pz = origin.z + (Math.random() - 0.5) * 0.04;
+      slot.vx = i === 0 ? -0.03 : 0.03;
+      slot.vy = 0.22;
+      slot.vz = 0;
+      slot.gravity = -0.02;
+      slot.size = 0.92 - i * 0.14;
+      slot.color.setHex(palette[i % palette.length]);
+      this.questionMesh.setColorAt(index, slot.color);
+    }
+    if (this.questionMesh.instanceColor) this.questionMesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Soft earthy dust/leaf puffs for hops & under-table rustling (de-duplicates gold sparkles!). */
+  public burstDustPuffs(origin: THREE.Vector3, count = 6, colorHex = 0xe7dec8): void {
+    for (let i = 0; i < count; i++) {
+      const { index, slot } = this.allocSlot();
+      const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.4;
+      const speed = 0.16 + Math.random() * 0.22;
+      slot.active = true;
+      slot.style = 'smoke';
+      slot.age = 0;
+      slot.life = 0.48 + Math.random() * 0.24;
+      slot.px = origin.x + Math.cos(angle) * 0.06;
+      slot.py = origin.y + 0.02;
+      slot.pz = origin.z + Math.sin(angle) * 0.06;
+      slot.vx = Math.cos(angle) * speed;
+      slot.vy = 0.12 + Math.random() * 0.14;
+      slot.vz = Math.sin(angle) * speed;
+      slot.gravity = 0.15;
+      slot.size = 0.52 + Math.random() * 0.32;
+      slot.color.setHex(colorHex);
       this.puffMesh.setColorAt(index, slot.color);
     }
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
@@ -210,11 +415,11 @@ export class ParticlePool {
       if (slot.style === 'sparkle') {
         this.sparkleMesh.setColorAt(index, slot.color);
       } else {
-        this.puffMesh.setColorAt(index, slot.color);
+        this.heartMesh.setColorAt(index, slot.color);
       }
     }
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+    if (this.heartMesh.instanceColor) this.heartMesh.instanceColor.needsUpdate = true;
   }
 
   private burstHeartPalette(origin: THREE.Vector3, count: number, palette: number[]): void {
@@ -224,7 +429,7 @@ export class ParticlePool {
       slot.active = true;
       slot.style = 'heart';
       slot.age = 0;
-      slot.life = 0.85 + Math.random() * 0.45;
+      slot.life = 0.92 + Math.random() * 0.45;
       slot.px = origin.x + (Math.random() - 0.5) * 0.14;
       slot.py = origin.y + Math.random() * 0.06;
       slot.pz = origin.z + (Math.random() - 0.5) * 0.14;
@@ -232,11 +437,11 @@ export class ParticlePool {
       slot.vy = 0.34 + Math.random() * 0.22;
       slot.vz = Math.sin(angle) * 0.12;
       slot.gravity = -0.12; // Floats gently upward!
-      slot.size = 0.72 + Math.random() * 0.45;
+      slot.size = 0.85 + Math.random() * 0.42;
       slot.color.setHex(palette[i % palette.length]);
-      this.puffMesh.setColorAt(index, slot.color);
+      this.heartMesh.setColorAt(index, slot.color);
     }
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+    if (this.heartMesh.instanceColor) this.heartMesh.instanceColor.needsUpdate = true;
   }
 
   public burstSneezePuff(origin: THREE.Vector3, forwardDir: THREE.Vector3): void {
@@ -295,20 +500,20 @@ export class ParticlePool {
       const { index, slot } = this.allocSlot();
       slot.active = true;
       slot.style = 'zzz';
-      slot.age = -i * 0.18;
-      slot.life = 1.4;
+      slot.age = -i * 0.22;
+      slot.life = 1.45;
       slot.px = origin.x + (Math.random() - 0.5) * 0.05;
-      slot.py = origin.y + 0.04;
+      slot.py = origin.y + 0.05;
       slot.pz = origin.z + (Math.random() - 0.5) * 0.05;
-      slot.vx = 0.04;
-      slot.vy = 0.16;
+      slot.vx = 0.045;
+      slot.vy = 0.17;
       slot.vz = 0.02;
       slot.gravity = -0.02;
-      slot.size = 0.42 + i * 0.16;
-      slot.color.setHex(0xc8d8ff);
-      this.puffMesh.setColorAt(index, slot.color);
+      slot.size = 0.62 + i * 0.18;
+      slot.color.setHex(0xb8d4ff);
+      this.zzzMesh.setColorAt(index, slot.color);
     }
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+    if (this.zzzMesh.instanceColor) this.zzzMesh.instanceColor.needsUpdate = true;
   }
 
   /** Fluffy snow POOF cloud + crystalline falling snowflakes on snowball impact or giant burst! */
@@ -439,30 +644,47 @@ export class ParticlePool {
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
-  public update(dt: number): void {
+  public update(dt: number, cameraQuat?: THREE.Quaternion): void {
     let anySparkle = false;
     let anyPuff = false;
+    let anyHeart = false;
+    let anyNote = false;
+    let anyZzz = false;
+    let anyQuestion = false;
+
+    let liveSparkle = 0;
+    let livePuff = 0;
+    let liveHeart = 0;
+    let liveNote = 0;
+    let liveZzz = 0;
+    let liveQuestion = 0;
 
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const s = this.slots[i];
       if (!s.active) continue;
 
       s.age += dt;
-      const isSparkle = s.style === 'sparkle';
-      if (isSparkle) anySparkle = true;
-      else anyPuff = true;
+      const targetMesh = this.getMeshForStyle(s.style);
 
-      if (s.age < 0) continue;
+      if (s.age < 0) {
+        if (s.style === 'sparkle') liveSparkle++;
+        else if (s.style === 'heart') liveHeart++;
+        else if (s.style === 'note') liveNote++;
+        else if (s.style === 'zzz') liveZzz++;
+        else if (s.style === 'question') liveQuestion++;
+        else livePuff++;
+        continue;
+      }
 
       if (s.age >= s.life) {
         s.active = false;
-        this.dummy.position.set(0, -10, 0);
-        this.dummy.scale.setScalar(0);
-        this.dummy.updateMatrix();
-        this.sparkleMesh.setMatrixAt(i, this.dummy.matrix);
-        this.puffMesh.setMatrixAt(i, this.dummy.matrix);
-        anySparkle = true;
-        anyPuff = true;
+        targetMesh.setMatrixAt(i, this.zeroMatrix);
+        if (s.style === 'sparkle') anySparkle = true;
+        else if (s.style === 'heart') anyHeart = true;
+        else if (s.style === 'note') anyNote = true;
+        else if (s.style === 'zzz') anyZzz = true;
+        else if (s.style === 'question') anyQuestion = true;
+        else anyPuff = true;
         continue;
       }
 
@@ -483,31 +705,57 @@ export class ParticlePool {
 
       this.dummy.position.set(s.px, s.py, s.pz);
       if (s.style === 'heart') {
-        // Gentle floating heart-ish squash-stretch bob
-        this.dummy.rotation.set(0, s.age * 2.2, Math.sin(s.age * 5) * 0.2);
-        this.dummy.scale.set(scale * 1.15, scale * 0.95, scale * 0.55);
-      } else {
+        this.dummy.rotation.set(0, s.age * 2.4, Math.sin(s.age * 5.2) * 0.18);
+        this.dummy.scale.setScalar(scale);
+        liveHeart++;
+        anyHeart = true;
+      } else if (s.style === 'note' || s.style === 'zzz' || s.style === 'question') {
+        if (cameraQuat) {
+          this.dummy.quaternion.copy(cameraQuat);
+        } else {
+          this.dummy.rotation.set(0, 0, 0);
+        }
+        // Gentle cheerful sway around view axis for floating notes/Zzz/?
+        this.dummy.rotateZ(Math.sin(s.age * (s.style === 'note' ? 5.5 : 3.2)) * 0.16);
+        this.dummy.scale.setScalar(scale);
+        if (s.style === 'note') {
+          liveNote++;
+          anyNote = true;
+        } else if (s.style === 'zzz') {
+          liveZzz++;
+          anyZzz = true;
+        } else {
+          liveQuestion++;
+          anyQuestion = true;
+        }
+      } else if (s.style === 'sparkle') {
         this.dummy.rotation.set(s.age * 3.5, s.age * 4.2, 0);
         this.dummy.scale.setScalar(scale);
+        liveSparkle++;
+        anySparkle = true;
+      } else {
+        this.dummy.rotation.set(s.age * 2.5, s.age * 3.1, 0);
+        this.dummy.scale.setScalar(scale);
+        livePuff++;
+        anyPuff = true;
       }
       this.dummy.updateMatrix();
-
-      if (isSparkle) {
-        this.sparkleMesh.setMatrixAt(i, this.dummy.matrix);
-        this.dummy.scale.setScalar(0);
-        this.dummy.updateMatrix();
-        this.puffMesh.setMatrixAt(i, this.dummy.matrix);
-        anyPuff = true;
-      } else {
-        this.puffMesh.setMatrixAt(i, this.dummy.matrix);
-        this.dummy.scale.setScalar(0);
-        this.dummy.updateMatrix();
-        this.sparkleMesh.setMatrixAt(i, this.dummy.matrix);
-        anySparkle = true;
-      }
+      targetMesh.setMatrixAt(i, this.dummy.matrix);
     }
+
+    // Zero draw calls for idle particle pools!
+    this.sparkleMesh.visible = liveSparkle > 0;
+    this.puffMesh.visible = livePuff > 0;
+    this.heartMesh.visible = liveHeart > 0;
+    this.noteMesh.visible = liveNote > 0;
+    this.zzzMesh.visible = liveZzz > 0;
+    this.questionMesh.visible = liveQuestion > 0;
 
     if (anySparkle) this.sparkleMesh.instanceMatrix.needsUpdate = true;
     if (anyPuff) this.puffMesh.instanceMatrix.needsUpdate = true;
+    if (anyHeart) this.heartMesh.instanceMatrix.needsUpdate = true;
+    if (anyNote) this.noteMesh.instanceMatrix.needsUpdate = true;
+    if (anyZzz) this.zzzMesh.instanceMatrix.needsUpdate = true;
+    if (anyQuestion) this.questionMesh.instanceMatrix.needsUpdate = true;
   }
 }

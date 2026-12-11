@@ -166,12 +166,21 @@ export class DinoActor {
   private neckBone: THREE.Object3D | null = null;
   private jawBone: THREE.Object3D | null = null;
   private spineBone: THREE.Object3D | null = null;
+  private tailBone1: THREE.Object3D | null = null;
+  private tailBone2: THREE.Object3D | null = null;
   private wingUpperL: THREE.Object3D | null = null;
   private wingUpperR: THREE.Object3D | null = null;
   private wingForearmL: THREE.Object3D | null = null;
   private wingForearmR: THREE.Object3D | null = null;
   private footL: THREE.Object3D | null = null;
   private footR: THREE.Object3D | null = null;
+  private morphMeshes: Array<{
+    mesh: THREE.Mesh;
+    smileIdx: number;
+    blinkIdx: number;
+    puffIdx: number;
+    fierceIdx: number;
+  }> = [];
   private sockets: DinoSockets = { mouth: null, hat: null, neck: null };
   private wearableMeshes = new Map<WearableId, THREE.Object3D>();
   private wearablePrototypes = new Map<WearableId, THREE.Object3D>();
@@ -193,7 +202,17 @@ export class DinoActor {
   private readonly wingForearmLRestQuat = new THREE.Quaternion();
   private readonly wingForearmRRestQuat = new THREE.Quaternion();
   private readonly jawRestQuat = new THREE.Quaternion();
+  private readonly tail1RestQuat = new THREE.Quaternion();
+  private readonly tail2RestQuat = new THREE.Quaternion();
   private serenadeClock = 0;
+  private expressionClock = 0;
+  private blinkTimer = 2.6;
+  private blinkProgress = 0;
+  private smileBlend = 0;
+  private blinkBlend = 0;
+  private puffBlend = 0;
+  private fierceBlend = 0;
+  private moodBreathClock = 0;
   private readonly scratchLookQuat = new THREE.Quaternion();
   private readonly scratchLookEuler = new THREE.Euler();
   private hasRestQuats = false;
@@ -321,6 +340,8 @@ export class DinoActor {
       if (obj.name === 'neck') this.neckBone = obj;
       if (obj.name === 'jaw') this.jawBone = obj;
       if (obj.name === 'spine') this.spineBone = obj;
+      if (obj.name === 'tail_01' || obj.name === 'tail1') this.tailBone1 = obj;
+      if (obj.name === 'tail_02' || obj.name === 'tail2') this.tailBone2 = obj;
       if (obj.name === 'wing_upper_L') this.wingUpperL = obj;
       if (obj.name === 'wing_upper_R') this.wingUpperR = obj;
       if (obj.name === 'wing_forearm_L') this.wingForearmL = obj;
@@ -333,6 +354,16 @@ export class DinoActor {
       if (obj instanceof THREE.Mesh) {
         obj.frustumCulled = false;
         obj.castShadow = true;
+        if (obj.morphTargetDictionary && obj.morphTargetInfluences) {
+          const dict = obj.morphTargetDictionary;
+          const smileIdx = dict['happy_smile'] ?? -1;
+          const blinkIdx = dict['blink_crescent'] ?? -1;
+          const puffIdx = dict['puff_cheeks'] ?? -1;
+          const fierceIdx = dict['brow_fierce'] ?? -1;
+          if (smileIdx >= 0 || blinkIdx >= 0 || puffIdx >= 0 || fierceIdx >= 0) {
+            this.morphMeshes.push({ mesh: obj, smileIdx, blinkIdx, puffIdx, fierceIdx });
+          }
+        }
         const lowerName = obj.name.toLowerCase();
         const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
         const isEyeballMat = matList.some((m) => {
@@ -356,6 +387,8 @@ export class DinoActor {
     if (this.neckBone) this.neckRestQuat.copy(this.neckBone.quaternion);
     if (this.headBone) this.headRestQuat.copy(this.headBone.quaternion);
     if (this.jawBone) this.jawRestQuat.copy(this.jawBone.quaternion);
+    if (this.tailBone1) this.tail1RestQuat.copy(this.tailBone1.quaternion);
+    if (this.tailBone2) this.tail2RestQuat.copy(this.tailBone2.quaternion);
     if (this.wingUpperL) this.wingUpperLRestQuat.copy(this.wingUpperL.quaternion);
     if (this.wingUpperR) this.wingUpperRRestQuat.copy(this.wingUpperR.quaternion);
     if (this.wingForearmL) this.wingForearmLRestQuat.copy(this.wingForearmL.quaternion);
@@ -363,6 +396,18 @@ export class DinoActor {
     this.hasRestQuats = true;
     this.lookYaw = 0;
     this.lookPitch = 0;
+
+    // Fit tap/raycast collider to species silhouette (especially tall Brachiosaurus!)
+    if (speciesId === 'brachio_baby') {
+      this.hitTarget.scale.set(1.18, 1.48, 1.18);
+      this.hitTarget.position.set(0, 0.29, 0);
+    } else if (speciesId === 'ptero_mini') {
+      this.hitTarget.scale.set(1.05, 0.92, 1.05);
+      this.hitTarget.position.set(0, 0.19, 0);
+    } else {
+      this.hitTarget.scale.set(1, 1, 1);
+      this.hitTarget.position.set(0, 0.21, 0);
+    }
 
     this.mixer = new THREE.AnimationMixer(this.modelRoot);
     for (const clip of gltf.animations) {
@@ -527,12 +572,15 @@ export class DinoActor {
     this.neckBone = null;
     this.jawBone = null;
     this.spineBone = null;
+    this.tailBone1 = null;
+    this.tailBone2 = null;
     this.wingUpperL = null;
     this.wingUpperR = null;
     this.wingForearmL = null;
     this.wingForearmR = null;
     this.footL = null;
     this.footR = null;
+    this.morphMeshes = [];
     this.groomBlend = 0;
     this.wallClingBlend = 0;
     this.sockets = { mouth: null, hat: null, neck: null };
@@ -838,6 +886,28 @@ export class DinoActor {
       this.root.position.y + 0.32 * this.root.scale.y,
       this.root.position.z,
     );
+  }
+
+  /**
+   * Computes vertical clearance (meters) above headBone origin so ThoughtBubble3D floats
+   * cleanly above tall species anatomy (Trike frill, Brachio dome, Ptero crest) AND tall hats!
+   */
+  public getThoughtBubbleClearanceMeters(dinoScale: number): number {
+    const s = Math.max(0.82, dinoScale);
+    const speciesBase =
+      this.currentSpeciesId === 'trike_baby'
+        ? 0.175
+        : this.currentSpeciesId === 'brachio_baby'
+          ? 0.16
+          : this.currentSpeciesId === 'ptero_mini'
+            ? 0.145
+            : 0.14;
+    let hatExtra = 0;
+    if (this.equippedHatId === 'wizard_hat') hatExtra = 0.115;
+    else if (this.equippedHatId === 'santa_hat') hatExtra = 0.095;
+    else if (this.equippedHatId === 'explorer_hat') hatExtra = 0.055;
+    else if (this.equippedHatId === 'golden_crown') hatExtra = 0.048;
+    return (speciesBase + hatExtra) * s;
   }
 
   /** World-space midpoint directly beneath grasping hind talons (used for Pterodactyl amber-stone carrying!). */
@@ -1192,7 +1262,12 @@ export class DinoActor {
     if (this.cheerHaloTimer > 0) {
       this.cheerHaloTimer = Math.max(0, this.cheerHaloTimer - dt);
       const t = 1 - this.cheerHaloTimer / this.cheerHaloDuration;
-      const baseH = this.currentSpeciesId === 'ptero_mini' ? 0.34 : 0.42;
+      const baseH =
+        this.currentSpeciesId === 'brachio_baby'
+          ? 0.54
+          : this.currentSpeciesId === 'ptero_mini'
+            ? 0.34
+            : 0.42;
       this.cheerHaloMesh.position.set(0, baseH + t * 0.14, 0);
       this.cheerHaloMesh.scale.setScalar(0.42 + t * 1.15);
       this.cheerHaloMat.opacity = Math.sin(t * Math.PI) * 0.85;
@@ -1207,7 +1282,12 @@ export class DinoActor {
       const fadeIn = Math.min(1, elapsed / 0.25);
       const fadeOut = Math.min(1, this.unlockRevealTimer / 0.45);
       const popScale = Math.max(0.001, fadeIn * fadeOut);
-      const baseH = this.currentSpeciesId === 'ptero_mini' ? 0.46 : 0.56;
+      const baseH =
+        this.currentSpeciesId === 'brachio_baby'
+          ? 0.66
+          : this.currentSpeciesId === 'ptero_mini'
+            ? 0.46
+            : 0.56;
       this.unlockRevealGroup.position.set(0, baseH + Math.sin(elapsed * 4.2) * 0.025 + elapsed * 0.02, 0);
       this.unlockRevealGroup.rotation.y = elapsed * 2.8;
       this.unlockRevealGroup.scale.setScalar(popScale);
@@ -1244,6 +1324,8 @@ export class DinoActor {
       if (this.neckBone) this.neckBone.quaternion.copy(this.neckRestQuat);
       if (this.headBone) this.headBone.quaternion.copy(this.headRestQuat);
       if (this.jawBone) this.jawBone.quaternion.copy(this.jawRestQuat);
+      if (this.tailBone1) this.tailBone1.quaternion.copy(this.tail1RestQuat);
+      if (this.tailBone2) this.tailBone2.quaternion.copy(this.tail2RestQuat);
       if (this.wingUpperL) this.wingUpperL.quaternion.copy(this.wingUpperLRestQuat);
       if (this.wingUpperR) this.wingUpperR.quaternion.copy(this.wingUpperRRestQuat);
       if (this.wingForearmL) this.wingForearmL.quaternion.copy(this.wingForearmLRestQuat);
@@ -1251,7 +1333,156 @@ export class DinoActor {
     }
 
     if (this.mixer) {
-      this.mixer.update(dt);
+      // Visibly stretch chewing rhythm on Treat #3 slow-chew (Pokémon-Amie physiological satiation cue!)
+      const animDt = snapshot.isSlowChewing ? dt * 0.66 : dt;
+      this.mixer.update(animDt);
+    }
+
+    // Living Mood Body Language, Procedural Blinking & Baked Morph-Target Expressions!
+    this.expressionClock += dt;
+    this.moodBreathClock +=
+      dt * (snapshot.mood === 'sleepy' ? 0.65 : snapshot.mood === 'playful' ? 1.45 : 1.0);
+    const isCalmMoodState =
+      snapshot.state === 'IDLE' ||
+      snapshot.state === 'WANDER' ||
+      snapshot.state === 'APPROACH_PLAYER' ||
+      snapshot.state === 'HIGH_ROOSTED' ||
+      snapshot.state === 'HAND_PERCHED';
+    const isBlissTouch =
+      snapshot.state === 'PETTED' ||
+      snapshot.state === 'TICKLED' ||
+      snapshot.state === 'GROOMING_PREEN' ||
+      snapshot.state === 'NECK_HUG';
+
+    // Organic natural blink cycle (every ~2.8–5.0s, paused while sleeping)
+    let naturalBlink = 0;
+    if (snapshot.state !== 'SLEEPING') {
+      if (this.blinkProgress > 0) {
+        this.blinkProgress += dt / 0.17;
+        if (this.blinkProgress >= 1) {
+          this.blinkProgress = 0;
+          this.blinkTimer = 2.6 + (Math.sin(this.expressionClock * 13.7) * 0.5 + 0.5) * 2.4;
+        } else {
+          naturalBlink = Math.sin(this.blinkProgress * Math.PI);
+        }
+      } else {
+        this.blinkTimer -= dt;
+        if (this.blinkTimer <= 0) {
+          this.blinkProgress = 0.01;
+        }
+      }
+    }
+
+    let targetSmile = 0;
+    let targetBlink = naturalBlink;
+    let targetPuff = 0;
+    let targetFierce = 0;
+
+    if (snapshot.fullTummyDeclineActive) {
+      targetPuff = 0.95;
+      targetSmile = 0.58;
+      targetBlink = Math.max(targetBlink, 0.35);
+    } else if (snapshot.isSlowChewing) {
+      targetSmile = 0.72;
+      targetBlink = Math.max(targetBlink, 0.62);
+    } else if (isBlissTouch) {
+      targetSmile = 0.82;
+      targetBlink = Math.max(targetBlink, 0.68);
+    } else if (snapshot.state === 'SNEEZING') {
+      targetPuff = 0.82;
+    } else if (
+      snapshot.state === 'HAPPY_HOP' ||
+      snapshot.state === 'STOMP_DANCE' ||
+      snapshot.state === 'BUDDY_GREET' ||
+      snapshot.menuAnticipationActive ||
+      snapshot.waitingForHeldTreat
+    ) {
+      targetSmile = 0.74;
+    } else if (
+      snapshot.state === 'SPAR_PREP' ||
+      snapshot.state === 'SPAR_CHARGE' ||
+      snapshot.state === 'BUDDY_SPAR'
+    ) {
+      targetFierce = 0.85;
+    } else if (isCalmMoodState) {
+      const mInt = Math.max(0.35, Math.min(1, snapshot.moodIntensity));
+      if (snapshot.mood === 'affectionate') {
+        targetSmile = 0.52 * mInt;
+      } else if (snapshot.mood === 'playful') {
+        targetSmile = 0.38 * mInt;
+        targetFierce = 0.24 * mInt;
+      } else if (snapshot.mood === 'sleepy') {
+        targetBlink = Math.max(targetBlink, 0.42 * mInt);
+      } else if (snapshot.mood === 'hungry') {
+        targetSmile = 0.1;
+      }
+    }
+
+    const mBlend = 1 - Math.exp(-dt * 9.0);
+    this.smileBlend += (targetSmile - this.smileBlend) * mBlend;
+    this.blinkBlend += (targetBlink - this.blinkBlend) * (1 - Math.exp(-dt * 18.0));
+    this.puffBlend += (targetPuff - this.puffBlend) * mBlend;
+    this.fierceBlend += (targetFierce - this.fierceBlend) * mBlend;
+
+    for (let i = 0; i < this.morphMeshes.length; i++) {
+      const entry = this.morphMeshes[i];
+      const inf = entry.mesh.morphTargetInfluences;
+      if (!inf) continue;
+      if (entry.smileIdx >= 0) inf[entry.smileIdx] = Math.max(inf[entry.smileIdx], this.smileBlend);
+      if (entry.blinkIdx >= 0) inf[entry.blinkIdx] = Math.max(inf[entry.blinkIdx], this.blinkBlend);
+      if (entry.puffIdx >= 0) inf[entry.puffIdx] = Math.max(inf[entry.puffIdx], this.puffBlend);
+      if (entry.fierceIdx >= 0) inf[entry.fierceIdx] = Math.max(inf[entry.fierceIdx], this.fierceBlend);
+    }
+
+    // Mood- & anticipation-driven subtle procedural posture/tail/sniff tells (layered cleanly after mixer)
+    if (this.tailBone1 && snapshot.state !== 'SLEEPING') {
+      const wagSpeed =
+        isBlissTouch || snapshot.menuAnticipationActive || snapshot.waitingForHeldTreat
+          ? 9.2
+          : snapshot.mood === 'playful'
+            ? 6.8
+            : snapshot.mood === 'affectionate'
+              ? 4.6
+              : snapshot.mood === 'sleepy'
+                ? 1.5
+                : 2.6;
+      const wagAmp =
+        isBlissTouch || snapshot.menuAnticipationActive || snapshot.waitingForHeldTreat
+          ? 0.22
+          : snapshot.mood === 'playful'
+            ? 0.16
+            : snapshot.mood === 'affectionate'
+              ? 0.14
+              : snapshot.mood === 'sleepy'
+                ? 0.03
+                : 0.06;
+      const wag = Math.sin(this.expressionClock * wagSpeed) * wagAmp;
+      this.scratchLookEuler.set(0, wag, 0, 'YXZ');
+      this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+      this.tailBone1.quaternion.multiply(this.scratchLookQuat);
+      if (this.tailBone2) {
+        this.scratchLookEuler.set(0, wag * 0.75, 0, 'YXZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.tailBone2.quaternion.multiply(this.scratchLookQuat);
+      }
+    }
+
+    // Subtle hungry lip-lick / sniff jaw pulse OR eager held-treat beg bob!
+    if (isCalmMoodState && snapshot.mood === 'hungry' && this.jawBone && !snapshot.isSlowChewing) {
+      const sniffCycle = Math.sin(this.expressionClock * 2.1);
+      if (sniffCycle > 0.78) {
+        const lick = (sniffCycle - 0.78) * 0.45;
+        this.scratchLookEuler.set(lick, 0, 0, 'XYZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.jawBone.quaternion.multiply(this.scratchLookQuat);
+      }
+    }
+    if (
+      (snapshot.waitingForHeldTreat || snapshot.menuAnticipationActive) &&
+      !crouchFit.suppressVerticalBounce
+    ) {
+      const perkHop = Math.abs(Math.sin(this.expressionClock * 8.5)) * 0.016 * this.visualScale;
+      this.root.position.y += perkHop;
     }
 
     // Additive procedural head/neck lookAt (tracks treats, ball, firefly, or player's eyes!)
@@ -1299,10 +1530,24 @@ export class DinoActor {
       this.lookYaw += (targetYaw - this.lookYaw) * blend;
       this.lookPitch += (targetPitch - this.lookPitch) * blend;
 
+      // Mood-flavored head tilt (curious roll, sleepy slight droop, affectionate lean)
+      let moodHeadPitch = 0;
+      let moodHeadRoll = 0;
+      if (isCalmMoodState && snapshot.state !== 'TRICK') {
+        if (snapshot.mood === 'sleepy') {
+          moodHeadPitch = 0.14 * snapshot.moodIntensity;
+        } else if (snapshot.mood === 'curious') {
+          moodHeadRoll = Math.sin(this.expressionClock * 0.85) * 0.12;
+        } else if (snapshot.mood === 'affectionate') {
+          moodHeadRoll = Math.sin(this.expressionClock * 1.4) * 0.09;
+        } else if (snapshot.mood === 'hungry') {
+          moodHeadPitch = 0.06 + Math.sin(this.expressionClock * 2.4) * 0.04;
+        }
+      }
       this.scratchLookEuler.set(
-        -this.lookPitch * 0.65 + crouchFit.headDuckPitchRad * 0.55,
+        -this.lookPitch * 0.65 + crouchFit.headDuckPitchRad * 0.55 + moodHeadPitch,
         this.lookYaw * 0.65,
-        0,
+        moodHeadRoll,
         'YXZ',
       );
       this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
@@ -1440,10 +1685,12 @@ export class DinoActor {
       }
     }
 
+    // Advance secondary motion clock unconditionally ONCE per frame so snow props & Brachio rings never freeze or 2x!
+    this.santaHatClock += dt;
+
     // Festive Santa Hat playful springy sway & pom-pom bounce!
     const santaHat = this.wearableMeshes.get('santa_hat');
     if (santaHat?.visible) {
-      this.santaHatClock += dt;
       const lively =
         snapshot.state === 'HAPPY_HOP' ||
         snapshot.state === 'SNOW_CHASE' ||
@@ -1459,7 +1706,6 @@ export class DinoActor {
     // Heroic Superhero Cape gentle wind-billow during zoomies, fetch sprints & flight!
     const heroCape = this.wearableMeshes.get('superhero_cape');
     if (heroCape?.visible) {
-      this.santaHatClock += dt;
       const racing =
         snapshot.isFlying ||
         snapshot.state === 'FETCH_CHASE' ||
@@ -1476,7 +1722,6 @@ export class DinoActor {
     // Starry Wizard Hat gentle whimsical bob during tricks & serenade!
     const wizardHat = this.wearableMeshes.get('wizard_hat');
     if (wizardHat?.visible) {
-      this.santaHatClock += dt;
       const amp =
         snapshot.state === 'TRICK' || snapshot.state === 'HAPPY_HOP' || snapshot.state === 'SURPRISE_EMOTE'
           ? 0.08

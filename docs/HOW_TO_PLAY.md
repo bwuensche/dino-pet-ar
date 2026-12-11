@@ -115,11 +115,12 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 
 AR Dino Pet uses **Bonding System v3 ("Heart Moments & Cozy Rhythm")** — designed to feel like a real, cozy pet friendship that **never punishes taking breaks** and rewards **varied, loving play** instead of repetitive tapping.
 
-### Zero-Guilt Moods & Thought Bubbles
-- Your dino cycles gently between **Curious**, **Playful**, **Hungry**, **Sleepy**, and **Affectionate** — never sad, sick, or hungry-starved.
-- Watch for floating **Cartoon Thought Bubbles** above your dino's head:
-  - **Normal Thought Bubble:** Shows what your buddy is currently in the mood for (e.g., a Berry, Ball, Bubbles, Heart, or Moon).
-  - **Golden-Haloed Desire Bubble:** Appears every `3–4 minutes` (up to `4/day`). Answering what your dino asked for triggers a golden celebration pop and **`+15 Bond Points`**!
+### Zero-Guilt Moods, Expressive Tells & Thought Bubbles
+- Your dino cycles naturally between **Curious**, **Playful**, **Hungry**, **Sleepy**, and **Affectionate** — showing its feelings directly through **live facial expressions** (happy smiles, organic blinks, sleepy droop, puffed full-tummy cheeks), tail-wag speed, species-distinct voices, and **3D floating silhouettes** (**Hearts**, **Musical Notes `♪`**, **Sleep `Zzz`**, and **`?`** when a toy is unreachable behind furniture!).
+- Watch for floating **Cartoon Thought Bubbles** above your dino's head (and tiny **live mood badges** on your top-bar Dino Portrait Medallions & off-screen Peek-a-Boo bubbles!):
+  - **Normal Thought Bubble:** Shows a crisp concrete picture of what your buddy is thinking about (Berry, Fish, Ball, Bubbles, Firefly, Under-Table Peek, Music, Hat, Full Tummy, or `?`).
+  - **Golden-Haloed Desire & Milestone Bubbles:** Surrounded by a spinning golden sunshine halo & stars! The matching button in your fixed Toy Dock (or Quest 3 Quick Ring) also glows warmly so even a 3-year-old knows which toy to pick — answering earns **`+15 Bond Points`**!
+  - **Interactive Unlock Celebrations:** Leveling up pops a warm storybook celebration with a **`👑 Try On!`** / **`🎪 Try It!`** shortcut and pulsing **`NEW`** breadcrumbs right to your new Hat, Trick, or Xylophone in **`🎭 Fun`**!
 
 ### How You Grow Your Bond (Heart Stages Lv 1 → Lv 8 & Beyond)
 Tap your **💛 Lv badge** on Tablet/iOS/Desktop (or look at your **3D Cozy Floor Nest** in Quest 3 AR!) to see your progress:

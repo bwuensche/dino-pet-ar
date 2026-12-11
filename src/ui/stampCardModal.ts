@@ -179,13 +179,13 @@ export class StampCardModal {
       </div>`;
     }).join('');
 
-    // 4. First-Moment Memory Stickers (Lv 1..5)
+    // 4. First-Moment Memory Stickers (Lv 1..8) — warm 🎁 mystery ribbon instead of harsh 🔒 lock wall!
     const stickersHtml = BOND_MILESTONES.map((m) => {
       const done = v3.completedMilestones.includes(m.id);
       const isPending = info.pendingMilestone?.id === m.id;
-      return `<div class="stamp-sticker${done ? ' done' : ''}${isPending ? ' pending' : ''}" title="${m.label}">
-        <span class="stamp-sticker-emoji">${done || isPending ? m.emoji : '🔒'}</span>
-        <span class="stamp-sticker-label">${m.label}</span>
+      return `<div class="stamp-sticker${done ? ' done' : ''}${isPending ? ' pending' : ''}" title="${done || isPending ? m.label : 'Next Surprise Memory'}">
+        <span class="stamp-sticker-emoji">${done || isPending ? m.emoji : '🎁'}</span>
+        <span class="stamp-sticker-label">${done || isPending ? m.label : 'Mystery'}</span>
       </div>`;
     }).join('');
 

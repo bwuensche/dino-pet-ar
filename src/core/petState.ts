@@ -18,6 +18,14 @@ import { getSpeciesConfig, type SpeciesId } from './species.ts';
 import { isWearableSeasonallyAvailable, type SeasonalTag } from './seasons.ts';
 
 export type PetMood = 'curious' | 'playful' | 'hungry' | 'sleepy' | 'affectionate';
+export type ThoughtBubbleSource =
+  | 'mood'
+  | 'desire'
+  | 'milestone'
+  | 'stamp_hint'
+  | 'buddy'
+  | 'full_tummy'
+  | 'confused';
 export type ThoughtBubbleKind =
   | 'food_berry'
   | 'food_fish'
@@ -34,7 +42,16 @@ export type ThoughtBubbleKind =
   | 'buddy_spar'
   | 'buddy_party'
   | 'trick_star'
-  | 'groom_brush';
+  | 'groom_brush'
+  | 'full_tummy'
+  | 'confused_blocked'
+  | 'play_firefly'
+  | 'play_hide_seek'
+  | 'play_sky_hoops'
+  | 'play_hand_perch'
+  | 'music_note'
+  | 'wearable_hat'
+  | 'play_snowball';
 export type TrickId =
   | 'curious_tilt'
   | 'yawn_stretch'
@@ -741,12 +758,16 @@ export function getPetScale(profile: PetProfile): number {
 }
 
 export function getDominantMood(moods: MoodScores): PetMood {
+  // Give urgent physiological moods (hunger / sleepiness >= 0.70) a gentle tie-break boost
+  // so a hungry or sleepy dino is never permanently masked by capped curiosity/playfulness.
+  const hungerWeight = moods.hunger + (moods.hunger >= 0.7 ? 0.08 : 0);
+  const sleepWeight = moods.sleepiness + (moods.sleepiness >= 0.7 ? 0.09 : 0);
   const candidates: Array<[PetMood, number]> = [
-    ['curious', moods.curiosity],
-    ['playful', moods.playfulness],
-    ['hungry', moods.hunger],
-    ['sleepy', moods.sleepiness],
+    ['sleepy', sleepWeight],
+    ['hungry', hungerWeight],
     ['affectionate', moods.affection],
+    ['playful', moods.playfulness],
+    ['curious', moods.curiosity],
   ];
   candidates.sort((a, b) => b[1] - a[1]);
   return candidates[0][0];
@@ -815,16 +836,18 @@ export function getThoughtBubbleForDesire(category: BondV3Category, speciesId: S
     case 'bubbles':
       return 'play_bubbles';
     case 'fireflies':
-      return 'curious_sparkle';
+      return 'play_firefly';
     case 'aerial_melon':
       if (speciesId === 'trike_baby') return 'play_melon';
       if (speciesId === 'brachio_baby') return 'play_ring';
-      return 'curious_sparkle';
+      if (speciesId === 'ptero_mini') return 'play_sky_hoops';
+      return 'play_ball';
     case 'hide_seek':
-      return 'curious_sparkle';
+      return 'play_hide_seek';
     case 'trick':
-    case 'wearable':
       return 'trick_star';
+    case 'wearable':
+      return 'wearable_hat';
     case 'rest':
       return 'sleep_moon';
     case 'playdate':
@@ -846,12 +869,13 @@ export function getThoughtBubbleForMilestone(
     case 'first_signature_triumph':
       if (speciesId === 'trike_baby') return 'play_melon';
       if (speciesId === 'brachio_baby') return 'play_ring';
-      return 'trick_star';
+      if (speciesId === 'ptero_mini') return 'play_hand_perch';
+      return 'play_ball';
     case 'first_cozy_huddle':
       return 'sleep_moon';
     case 'first_musical_heartbeat':
     case 'first_melody_maker':
-      return 'trick_star';
+      return 'music_note';
     case 'first_golden_rhythm':
       return 'play_ball';
     case 'first_hello':
@@ -868,28 +892,34 @@ export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: 
     case 'food_leaves':
       return category === 'feed';
     case 'play_ball':
+      return category === 'fetch';
     case 'play_bubbles':
+      return category === 'bubbles';
     case 'play_melon':
+      return category === 'aerial_melon' || category === 'bowling' || category === 'spar';
     case 'play_ring':
-      return (
-        category === 'fetch' ||
-        category === 'bubbles' ||
-        category === 'firefly' ||
-        category === 'fireflies' ||
-        category === 'trick' ||
-        category === 'flight' ||
-        category === 'spar' ||
-        category === 'bowling' ||
-        category === 'aerial_melon'
-      );
+      return category === 'aerial_melon' || category === 'fetch';
+    case 'play_firefly':
+      return category === 'fireflies' || category === 'firefly';
+    case 'play_hide_seek':
+      return category === 'hide_seek';
+    case 'play_sky_hoops':
+    case 'play_hand_perch':
+      return category === 'aerial_melon' || category === 'flight' || category === 'falconry';
+    case 'play_snowball':
+      return category === 'aerial_melon' || category === 'bubbles' || category === 'fetch';
     case 'pet_heart':
       return category === 'pet' || category === 'groom';
     case 'groom_brush':
       return category === 'groom' || category === 'pet';
     case 'trick_star':
-      return category === 'trick' || category === 'wearable';
+      return category === 'trick';
+    case 'music_note':
+      return category === 'trick';
+    case 'wearable_hat':
+      return category === 'wearable';
     case 'sleep_moon':
-      return category === 'rest' || category === 'pet';
+      return category === 'rest';
     case 'curious_sparkle':
       return (
         category === 'explore' ||
@@ -940,10 +970,11 @@ export function stepCozyMoods(
   moods.hunger = clamp01(moods.hunger + dt * (isActivePlay ? 0.008 : 0.0035));
   moods.sleepiness = clamp01(moods.sleepiness + dt * (isActivePlay ? 0.006 : 0.003));
   if (isActivePlay) {
-    moods.playfulness = clamp01(moods.playfulness + dt * 0.04);
-    moods.curiosity = clamp01(moods.curiosity + dt * 0.015);
+    moods.playfulness = Math.min(0.95, clamp01(moods.playfulness + dt * 0.032));
+    moods.curiosity = Math.min(0.92, clamp01(moods.curiosity + dt * 0.012));
   } else {
-    moods.playfulness = clamp01(moods.playfulness - dt * 0.004);
+    moods.playfulness = clamp01(moods.playfulness - dt * 0.005);
+    moods.curiosity = clamp01(moods.curiosity - dt * 0.005);
     moods.affection = clamp01(moods.affection - dt * 0.003);
   }
 }

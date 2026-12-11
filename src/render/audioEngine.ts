@@ -196,7 +196,9 @@ export class AudioEngine {
       osc.stop(t + 0.3);
     });
 
-    setTimeout(() => this.playChirp(0.95), 340);
+    const vp = this.voicePitch;
+    const isPtero = this.isPterosaur;
+    setTimeout(() => this.withSpeciesVoice(vp, isPtero, () => this.playChirp(0.95)), 340);
   }
 
   public playChirp(energy = 0.7): void {
@@ -262,7 +264,8 @@ export class AudioEngine {
     const outGain = this.ctx.createGain();
 
     carrier.type = 'triangle';
-    carrier.frequency.setValueAtTime(118 + Math.random() * 14, now);
+    const purrPitch = Math.max(0.75, Math.min(1.35, this.voicePitch));
+    carrier.frequency.setValueAtTime((118 + Math.random() * 14) * purrPitch, now);
     lfo.type = 'sine';
     lfo.frequency.setValueAtTime(20, now);
     lfoGain.gain.setValueAtTime(0.045, now);
@@ -284,7 +287,8 @@ export class AudioEngine {
   public playGiggle(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const pitches = [620, 760, 910];
+    const vp = Math.max(0.78, Math.min(1.32, this.voicePitch));
+    const pitches = [620 * vp, 760 * vp, 910 * vp];
     pitches.forEach((f, idx) => {
       if (!this.ctx) return;
       const t = now + idx * 0.09;
@@ -422,23 +426,27 @@ export class AudioEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(115 + Math.random() * 25, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.055);
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    // Gentle weight differentiation: Brachio (0.74) has deeper soft thuds, Ptero (1.42) light taps
+    const weight = Math.max(0.72, Math.min(1.35, this.voicePitch));
+    osc.frequency.setValueAtTime((115 + Math.random() * 22) * weight, now);
+    osc.frequency.exponentialRampToValueAtTime(46 * weight, now + 0.06);
+    const vol = weight < 0.82 ? 0.08 : 0.055;
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
     osc.connect(gain).connect(this.getOutputNode());
     osc.start(now);
-    osc.stop(now + 0.065);
+    osc.stop(now + 0.07);
   }
 
   public playTinyRawr(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    // Pterosaur gets a keen, dramatic soaring raptor shriek; T-Rex gets its squeaky baby roar!
+    // Pterosaur gets a keen, dramatic soaring raptor shriek; ground dinos scale with species voicePitch!
     const osc = this.ctx.createOscillator();
     const vibrato = this.ctx.createOscillator();
     const vibGain = this.ctx.createGain();
     const gain = this.ctx.createGain();
+    const vp = Math.max(0.72, Math.min(1.45, this.voicePitch));
 
     osc.type = 'sawtooth';
     if (this.isPterosaur) {
@@ -448,11 +456,11 @@ export class AudioEngine {
       vibrato.frequency.setValueAtTime(46, now);
       vibGain.gain.setValueAtTime(42, now);
     } else {
-      osc.frequency.setValueAtTime(340, now);
-      osc.frequency.exponentialRampToValueAtTime(580, now + 0.16);
-      osc.frequency.exponentialRampToValueAtTime(260, now + 0.62);
-      vibrato.frequency.setValueAtTime(34, now);
-      vibGain.gain.setValueAtTime(24, now);
+      osc.frequency.setValueAtTime(340 * vp, now);
+      osc.frequency.exponentialRampToValueAtTime(580 * vp, now + 0.16);
+      osc.frequency.exponentialRampToValueAtTime(260 * vp, now + 0.62);
+      vibrato.frequency.setValueAtTime(34 * vp, now);
+      vibGain.gain.setValueAtTime(24 * vp, now);
     }
     vibrato.connect(vibGain).connect(osc.frequency);
 
@@ -509,7 +517,9 @@ export class AudioEngine {
       src.start(tSlap);
       src.stop(tSlap + 0.1);
     }
-    setTimeout(() => this.playChirp(0.95), 450);
+    const vp = this.voicePitch;
+    const isPtero = this.isPterosaur;
+    setTimeout(() => this.withSpeciesVoice(vp, isPtero, () => this.playChirp(0.95)), 450);
   }
 
   public playMoodMatchChime(): void {
@@ -555,30 +565,45 @@ export class AudioEngine {
   public playTummyRumble(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const vp = Math.max(0.74, Math.min(1.25, this.voicePitch));
+    // Audible cartoon belly gurgle: warm modulated low-mid formant + soft rumble (audible on Quest/phone speakers!)
     const osc = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(95, now);
-    osc.frequency.linearRampToValueAtTime(62, now + 0.28);
-    osc.frequency.linearRampToValueAtTime(84, now + 0.45);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(175 * vp, now);
+    osc.frequency.linearRampToValueAtTime(122 * vp, now + 0.24);
+    osc.frequency.linearRampToValueAtTime(215 * vp, now + 0.36);
+    osc.frequency.linearRampToValueAtTime(138 * vp, now + 0.54);
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(16, now);
+    lfoGain.gain.setValueAtTime(22, now);
+    lfo.connect(lfoGain).connect(osc.frequency);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(460, now);
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.09, now + 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-    osc.connect(gain).connect(this.getOutputNode());
+    gain.gain.linearRampToValueAtTime(0.115, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+    osc.connect(filter).connect(gain).connect(this.getOutputNode());
     osc.start(now);
-    osc.stop(now + 0.52);
+    lfo.start(now);
+    osc.stop(now + 0.58);
+    lfo.stop(now + 0.58);
   }
 
   public playCuriousTilt(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const vp = Math.max(0.74, Math.min(1.38, this.voicePitch));
     // Sweet inquisitive puppy "mrrp?" rising glide
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(420, now);
-    osc.frequency.exponentialRampToValueAtTime(710, now + 0.18);
-    osc.frequency.exponentialRampToValueAtTime(820, now + 0.28);
+    osc.frequency.setValueAtTime(420 * vp, now);
+    osc.frequency.exponentialRampToValueAtTime(710 * vp, now + 0.18);
+    osc.frequency.exponentialRampToValueAtTime(820 * vp, now + 0.28);
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.11, now + 0.04);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
@@ -590,13 +615,14 @@ export class AudioEngine {
   public playCozyYawn(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const vp = Math.max(0.74, Math.min(1.35, this.voicePitch));
     // Warm rising-then-sighing baby dino yawn
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(360, now + 0.12);
-    osc.frequency.exponentialRampToValueAtTime(520, now + 0.55);
-    osc.frequency.exponentialRampToValueAtTime(220, now + 1.25);
+    osc.frequency.setValueAtTime(360 * vp, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(520 * vp, now + 0.55);
+    osc.frequency.exponentialRampToValueAtTime(220 * vp, now + 1.25);
     gain.gain.setValueAtTime(0.001, now + 0.12);
     gain.gain.linearRampToValueAtTime(0.095, now + 0.42);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 1.32);
@@ -633,9 +659,11 @@ export class AudioEngine {
     // Quiet shy dip followed by joyful pop-out "BOO!" chirp at ~0.82s
     const shy = this.ctx.createOscillator();
     const shyG = this.ctx.createGain();
+    const vp = Math.max(0.74, Math.min(1.38, this.voicePitch));
+    const isPtero = this.isPterosaur;
     shy.type = 'sine';
-    shy.frequency.setValueAtTime(480, now + 0.08);
-    shy.frequency.exponentialRampToValueAtTime(340, now + 0.26);
+    shy.frequency.setValueAtTime(480 * vp, now + 0.08);
+    shy.frequency.exponentialRampToValueAtTime(340 * vp, now + 0.26);
     shyG.gain.setValueAtTime(0.001, now + 0.08);
     shyG.gain.linearRampToValueAtTime(0.06, now + 0.12);
     shyG.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
@@ -643,7 +671,7 @@ export class AudioEngine {
     shy.start(now + 0.08);
     shy.stop(now + 0.3);
 
-    setTimeout(() => this.playChirp(1.0), 820);
+    setTimeout(() => this.withSpeciesVoice(vp, isPtero, () => this.playChirp(1.0)), 820);
   }
 
   /** Friendly 2-beat rising "hi-hi!" wave chirp + warm sparkle chime for rare wave_hello surprise! */
@@ -1329,7 +1357,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.001, t);
       g.gain.linearRampToValueAtTime(0.075, t + 0.015);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-      osc.connect(g).connect(this.ctx!.destination);
+      osc.connect(g).connect(this.getOutputNode());
       osc.start(t);
       osc.stop(t + 0.1);
     });
@@ -1351,7 +1379,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.001, t);
       g.gain.linearRampToValueAtTime(i === 2 ? 0.14 : 0.09, t + 0.018);
       g.gain.exponentialRampToValueAtTime(0.001, t + (i === 2 ? 0.24 : 0.11));
-      osc.connect(g).connect(this.ctx!.destination);
+      osc.connect(g).connect(this.getOutputNode());
       osc.start(t);
       osc.stop(t + (i === 2 ? 0.26 : 0.12));
     });
@@ -1361,7 +1389,8 @@ export class AudioEngine {
   public playContentedHum(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const notes = [392.0, 493.88]; // Gentle G4 -> B4 cozy hum
+    const vp = Math.max(0.8, Math.min(1.25, this.voicePitch));
+    const notes = [392.0 * vp, 493.88 * vp]; // Gentle cozy hum
     notes.forEach((hz, i) => {
       const t = now + i * 0.11;
       const osc = this.ctx!.createOscillator();
@@ -1370,9 +1399,9 @@ export class AudioEngine {
       osc.frequency.setValueAtTime(hz, t);
       osc.frequency.exponentialRampToValueAtTime(hz * 1.02, t + 0.16);
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.065, t + 0.035);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.035);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-      osc.connect(g).connect(this.ctx!.destination);
+      osc.connect(g).connect(this.getOutputNode());
       osc.start(t);
       osc.stop(t + 0.24);
     });
@@ -1392,7 +1421,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.001, t);
       g.gain.linearRampToValueAtTime(0.11, t + 0.015);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-      osc.connect(g).connect(this.ctx!.destination);
+      osc.connect(g).connect(this.getOutputNode());
       osc.start(t);
       osc.stop(t + 0.36);
     });
@@ -1412,7 +1441,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.001, t);
       g.gain.linearRampToValueAtTime(0.1, t + 0.02);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
-      osc.connect(g).connect(this.ctx!.destination);
+      osc.connect(g).connect(this.getOutputNode());
       osc.start(t);
       osc.stop(t + 0.4);
     });
@@ -1937,24 +1966,22 @@ export class AudioEngine {
     if (!this.ctx) this.unlock();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    // Soft bandpassed leafy brush noise
-    const bufLen = Math.floor(this.ctx.sampleRate * 0.18);
-    const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < bufLen; i++) {
-      const env = Math.sin((i / bufLen) * Math.PI);
-      data[i] = (Math.random() * 2 - 1) * env * 0.25;
+    // Soft bandpassed leafy brush noise reusing pre-allocated noiseBuffer (zero GC!)
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1600, now);
+      filter.Q.setValueAtTime(1.8, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.045);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      src.connect(filter).connect(g).connect(this.getOutputNode());
+      src.start(now);
+      src.stop(now + 0.19);
     }
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1600, now);
-    filter.Q.setValueAtTime(1.8, now);
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.24, now);
-    src.connect(filter).connect(g).connect(this.getOutputNode());
-    src.start(now);
 
     // Firefly twinkle notes
     for (let i = 0; i < 2; i++) {
@@ -2124,5 +2151,247 @@ export class AudioEngine {
       osc.start(t);
       osc.stop(t + 0.3);
     }
+  }
+
+  /** Cute muffled baby peep from inside an unhatched egg inviting toddlers to tap! */
+  public playEggWigglePeep(taps = 0): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = Math.max(0.82, Math.min(1.38, this.voicePitch));
+    const base = (520 + taps * 45) * vp;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(980, now);
+    for (let i = 0; i < 2; i++) {
+      const t = now + i * 0.11;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.28, t + 0.07);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.065, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+      osc.connect(filter);
+      filter.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.11);
+    }
+  }
+
+  /** Adorable downward-then-upward "mrrp?" question chirp when a toy is unreachable behind furniture! */
+  public playConfusedQuestion(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = Math.max(0.75, Math.min(1.38, this.voicePitch));
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(460 * vp, now);
+    osc.frequency.exponentialRampToValueAtTime(340 * vp, now + 0.11);
+    osc.frequency.exponentialRampToValueAtTime(640 * vp, now + 0.27);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.095, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.32);
+  }
+
+  /** Gentle talon touchdown + proud avian greeting trill when Mini Pterodactyl lands on a hand! */
+  public playHandPerchTouchdown(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.playWingFlap(0.35);
+    const notes = [880, 1174.66];
+    notes.forEach((hz, i) => {
+      const t = now + 0.07 + i * 0.07;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(hz, t);
+      osc.frequency.exponentialRampToValueAtTime(hz * 1.12, t + 0.06);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.16);
+    });
+  }
+
+  /** Playful catch yip when grabbing a fetch ball! */
+  public playBallCatchYip(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = Math.max(0.75, Math.min(1.4, this.voicePitch));
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520 * vp, now);
+    osc.frequency.exponentialRampToValueAtTime(840 * vp, now + 0.085);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  /** Soft bouncy plop when dropping the fetch ball at your feet! */
+  public playBallDropPlop(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.08, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  /** Springy takeoff boing-chirp when hopping onto or off furniture! */
+  public playHopBoing(isUp = true): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = Math.max(0.76, Math.min(1.35, this.voicePitch));
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime((isUp ? 290 : 440) * vp, now);
+    osc.frequency.exponentialRampToValueAtTime((isUp ? 560 : 250) * vp, now + 0.13);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.08, now + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  /** Soft sleepy sigh/purr accompanying floating Zzz letters! */
+  public playSleepSigh(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const vp = Math.max(0.75, Math.min(1.3, this.voicePitch));
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(270 * vp, now);
+    osc.frequency.exponentialRampToValueAtTime(195 * vp, now + 0.42);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.04, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.48);
+  }
+
+  /** Light warm marimba plink for regular Extended-Play hearts & progressive bout shimmer. */
+  public playWarmPlink(step = 0): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0];
+    const hz = scale[Math.abs(step) % scale.length];
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(hz, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.06, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g).connect(this.getOutputNode());
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  /** Distinct sparkling sticker chime for First-Moment Milestone unlocks (separate from Daily Stamp!). */
+  public playMilestoneStickerChime(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 739.99, 880.0, 1174.66, 1479.98];
+    notes.forEach((hz, i) => {
+      const t = now + i * 0.055;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = i >= 3 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.095, t + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.32);
+    });
+  }
+
+  /** Distinct music-box celesta sparkle for Keepsake unlocks (separate from Level Up!). */
+  public playKeepsakeUnlockChime(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 987.77, 1318.51, 1567.98];
+    notes.forEach((hz, i) => {
+      const t = now + i * 0.07;
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.09, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(g).connect(this.getOutputNode());
+      osc.start(t);
+      osc.stop(t + 0.44);
+    });
+  }
+
+  /** Warm twin-harmony celebration when two Playdate dinos reach Best Buddies or Pack Family! */
+  public playHerdTierFanfare(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const pairs: Array<[number, number]> = [
+      [523.25, 659.25],
+      [659.25, 783.99],
+      [783.99, 1046.5],
+    ];
+    pairs.forEach(([a, b], i) => {
+      const t = now + i * 0.11;
+      for (const hz of [a, b]) {
+        const osc = this.ctx!.createOscillator();
+        const g = this.ctx!.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(hz, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.075, t + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+        osc.connect(g).connect(this.getOutputNode());
+        osc.start(t);
+        osc.stop(t + 0.36);
+      }
+    });
+  }
+
+  /** Soft playful air whoosh when tossing a ball, ring, melon, or treat! */
+  public playThrowWhoosh(): void {
+    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(1450, now + 0.12);
+    filter.Q.setValueAtTime(1.5, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.035);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    src.connect(filter).connect(g).connect(this.getOutputNode());
+    src.start(now);
+    src.stop(now + 0.15);
   }
 }

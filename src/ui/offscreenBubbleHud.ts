@@ -15,8 +15,10 @@ export interface OffscreenDinoTarget {
   hatched: boolean;
   /** Optional kid-chosen nickname (omitted when null so the bubble stays ultra-clean). */
   nickname: string | null;
-  /** Optional tiny activity charm sticker (e.g. '💤', '⚾', '💎', '🪽', '❤️'). */
+  /** Optional tiny activity charm sticker (e.g. '💤', '⚾', '💎', '🪽', '❤️', '🙈'). */
   charmEmoji: string | null;
+  /** True when dino currently has an active Golden Desire or Milestone waiting! */
+  hasGoldenDesire?: boolean;
   /** True when dino is doing something lively (carrying ball/gem, hopping, soaring). */
   lively: boolean;
   /** Suppress bubble when dino is perched right on hand or screen. */
@@ -41,6 +43,7 @@ interface BubbleDomSlot {
   cachedNick: string;
   cachedBehind: boolean;
   cachedLively: boolean;
+  cachedDesire: boolean;
   cachedAria: string;
 }
 
@@ -128,6 +131,7 @@ export class OffscreenBubbleHud {
         cachedNick: '',
         cachedBehind: false,
         cachedLively: false,
+        cachedDesire: false,
         cachedAria: `Call ${cfg.shortName} over`,
       });
     }
@@ -284,6 +288,12 @@ export class OffscreenBubbleHud {
         if (slot.cachedLively !== target.lively) {
           slot.cachedLively = target.lively;
           slot.btn.classList.toggle('ob-lively', target.lively);
+        }
+
+        const wantDesire = Boolean(target.hasGoldenDesire);
+        if (slot.cachedDesire !== wantDesire) {
+          slot.cachedDesire = wantDesire;
+          slot.btn.classList.toggle('ob-desire', wantDesire);
         }
 
         const cfg = getSpeciesConfig(sid);

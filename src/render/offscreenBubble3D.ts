@@ -14,12 +14,37 @@ interface Bubble3DSlot {
   orbMat: THREE.MeshBasicMaterial;
   tailOrbit: THREE.Group;
   tailMat: THREE.MeshBasicMaterial;
+  charmMesh: THREE.Mesh;
+  charmMat: THREE.MeshBasicMaterial;
+  charmCanvas: HTMLCanvasElement;
+  charmTex: THREE.CanvasTexture;
+  cachedCharm: string;
+  cachedDesire: boolean;
   portraitTex: THREE.CanvasTexture;
   eggTex: THREE.CanvasTexture;
   showingHatched: boolean;
   prevVisible: boolean;
   fade: number;
   lastPose: QuestPeripheralResult | null;
+}
+
+function paintCharmBadgeCanvas(canvas: HTMLCanvasElement, emoji: string, golden: boolean): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const s = canvas.width;
+  const r = s * 0.44;
+  ctx.clearRect(0, 0, s, s);
+  ctx.beginPath();
+  ctx.arc(s * 0.5, s * 0.5, r, 0, Math.PI * 2);
+  ctx.fillStyle = golden ? '#fff6cc' : '#fffdf7';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = golden ? '#f59e0b' : '#ffffff';
+  ctx.stroke();
+  ctx.font = 'bold 46px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, s * 0.5, s * 0.53);
 }
 
 const TEX_SIZE = 256;
@@ -188,6 +213,7 @@ export class OffscreenBubble3D {
   constructor(scene: THREE.Scene) {
     this.root.name = 'quest_offscreen_dino_bubbles_3d';
     const orbGeo = new THREE.PlaneGeometry(0.094, 0.094);
+    const charmGeo = new THREE.PlaneGeometry(0.036, 0.036);
     const tailGeo = createTeardropTailGeometry();
 
     for (const sid of ALL_SPECIES_IDS) {
@@ -209,6 +235,24 @@ export class OffscreenBubble3D {
       const orbMesh = new THREE.Mesh(orbGeo, orbMat);
       orbMesh.renderOrder = 61;
 
+      const charmCanvas = document.createElement('canvas');
+      charmCanvas.width = 80;
+      charmCanvas.height = 80;
+      const charmTex = new THREE.CanvasTexture(charmCanvas);
+      charmTex.colorSpace = THREE.SRGBColorSpace;
+      charmTex.generateMipmaps = false;
+      const charmMat = new THREE.MeshBasicMaterial({
+        map: charmTex,
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const charmMesh = new THREE.Mesh(charmGeo, charmMat);
+      charmMesh.position.set(0.032, -0.031, 0.002);
+      charmMesh.renderOrder = 62;
+      charmMesh.visible = false;
+
       const tailOrbit = new THREE.Group();
       const tailMat = new THREE.MeshBasicMaterial({
         color: new THREE.Color(cfg.accentHex),
@@ -222,7 +266,7 @@ export class OffscreenBubble3D {
       tailMesh.renderOrder = 60;
       tailOrbit.add(tailMesh);
 
-      group.add(tailOrbit, orbMesh);
+      group.add(tailOrbit, orbMesh, charmMesh);
       this.root.add(group);
 
       this.slots.set(sid, {
@@ -232,6 +276,12 @@ export class OffscreenBubble3D {
         orbMat,
         tailOrbit,
         tailMat,
+        charmMesh,
+        charmMat,
+        charmCanvas,
+        charmTex,
+        cachedCharm: '',
+        cachedDesire: false,
         portraitTex,
         eggTex,
         showingHatched: true,
@@ -331,7 +381,21 @@ export class OffscreenBubble3D {
             slot.orbMat.needsUpdate = true;
           }
 
-          const bob = Math.sin(this.clock * (target.lively ? 4.8 : 2.7) + idx * 1.9) * 0.0055;
+          const wantCharm = target.charmEmoji ?? (pose.isBehind ? '↩' : '');
+          const wantDesire = Boolean(target.hasGoldenDesire);
+          if (slot.cachedCharm !== wantCharm || slot.cachedDesire !== wantDesire) {
+            slot.cachedCharm = wantCharm;
+            slot.cachedDesire = wantDesire;
+            if (wantCharm) {
+              paintCharmBadgeCanvas(slot.charmCanvas, wantCharm, wantDesire);
+              slot.charmTex.needsUpdate = true;
+              slot.charmMesh.visible = true;
+            } else {
+              slot.charmMesh.visible = false;
+            }
+          }
+
+          const bob = Math.sin(this.clock * (target.lively || wantDesire ? 4.4 : 2.7) + idx * 1.9) * 0.0055;
           slot.group.position.set(
             pose.worldX + cam.up.x * bob,
             pose.worldY + cam.up.y * bob,
@@ -340,10 +404,13 @@ export class OffscreenBubble3D {
           slot.group.quaternion.setFromRotationMatrix(this.scratchBasisMat);
           slot.tailOrbit.rotation.z = pose.pointerAngleRad;
 
-          const s = 0.78 + 0.22 * slot.fade;
+          const desirePulse = wantDesire ? 1 + Math.sin(this.clock * 4.2) * 0.06 : 1;
+          const s = (0.78 + 0.22 * slot.fade) * desirePulse;
           slot.group.scale.setScalar(s);
           slot.orbMat.opacity = slot.fade * 0.96;
+          slot.orbMat.color.setHex(wantDesire ? 0xfff4c2 : 0xffffff);
           slot.tailMat.opacity = slot.fade * 0.94;
+          slot.charmMat.opacity = slot.fade * 0.98;
           slot.group.visible = true;
         }
       } else {
@@ -353,6 +420,7 @@ export class OffscreenBubble3D {
         } else {
           slot.orbMat.opacity = slot.fade * 0.96;
           slot.tailMat.opacity = slot.fade * 0.94;
+          slot.charmMat.opacity = slot.fade * 0.98;
         }
       }
     }

@@ -2,7 +2,10 @@ import {
   isXylophoneUnlocked,
   TRICK_CATALOG,
   WEARABLE_CATALOG,
+  type PetMood,
   type PetProfile,
+  type ThoughtBubbleKind,
+  type ThoughtBubbleSource,
   type TrickId,
   type WearableId,
 } from './petState.ts';
@@ -138,6 +141,148 @@ export function getDockSlotForTool(tool: KidToolId): ToyDockSlotId {
     return 'play_toy';
   }
   return 'magic';
+}
+
+export type DockBeaconTarget = ToyDockSlotId | 'fun';
+
+/**
+ * Maps an active dino Desire or Milestone Thought Bubble onto its permanent fixed
+ * Toy Dock slot so the button can softly glow/beacon WITHOUT ever moving or reordering
+ * (respecting A5 spatial permanence + Mayer visual signaling).
+ */
+export function getDesireDockSlot(
+  bubble: ThoughtBubbleKind | null,
+  source: ThoughtBubbleSource | null,
+): DockBeaconTarget | null {
+  if (!bubble) return null;
+  if (source !== 'desire' && source !== 'milestone' && source !== 'stamp_hint') {
+    return null;
+  }
+  switch (bubble) {
+    case 'food_berry':
+    case 'food_fish':
+    case 'food_fern':
+    case 'food_leaves':
+      return 'treats';
+    case 'play_ball':
+    case 'play_melon':
+    case 'play_ring':
+      return 'play_toy';
+    case 'play_bubbles':
+    case 'play_firefly':
+    case 'play_snowball':
+      return 'magic';
+    case 'pet_heart':
+    case 'groom_brush':
+      return 'hand';
+    case 'trick_star':
+    case 'music_note':
+    case 'wearable_hat':
+    case 'play_hide_seek':
+    case 'play_sky_hoops':
+    case 'play_hand_perch':
+    case 'sleep_moon':
+    case 'buddy_party':
+      return 'fun';
+    default:
+      return null;
+  }
+}
+
+export interface PortraitMicroBadge {
+  emoji: string;
+  tone: 'desire' | 'sleep' | 'hide' | 'gift' | 'full' | 'love' | 'hungry' | 'confused';
+}
+
+export function getThoughtBubbleEmoji(kind: ThoughtBubbleKind): string {
+  switch (kind) {
+    case 'food_berry':
+      return '🫐';
+    case 'food_fish':
+      return '🐟';
+    case 'food_fern':
+    case 'food_leaves':
+      return '🌿';
+    case 'play_ball':
+      return '⚽';
+    case 'play_bubbles':
+      return '🫧';
+    case 'play_melon':
+      return '🍈';
+    case 'play_ring':
+      return '🌸';
+    case 'play_firefly':
+      return '✨';
+    case 'play_hide_seek':
+      return '🙈';
+    case 'play_sky_hoops':
+      return '⭕';
+    case 'play_hand_perch':
+      return '🤚';
+    case 'play_snowball':
+      return '❄️';
+    case 'pet_heart':
+      return '❤️';
+    case 'groom_brush':
+      return '✨';
+    case 'sleep_moon':
+      return '🌙';
+    case 'trick_star':
+      return '⭐';
+    case 'music_note':
+      return '🎵';
+    case 'wearable_hat':
+      return '🎩';
+    case 'full_tummy':
+      return '😋';
+    case 'confused_blocked':
+      return '❓';
+    case 'buddy_hi':
+    case 'buddy_spar':
+    case 'buddy_party':
+      return '🐾';
+    case 'curious_sparkle':
+    default:
+      return '✨';
+  }
+}
+
+/**
+ * Computes a tiny zero-text micro-badge for a Dino Portrait Medallion so kids can read
+ * their dino's live mood/craving at a glance even when it's behind furniture or across the room.
+ */
+export function getPortraitMicroBadge(params: {
+  hatched: boolean;
+  state: string;
+  mood: PetMood;
+  thoughtBubble: ThoughtBubbleKind | null;
+  thoughtBubbleSource: ThoughtBubbleSource | null;
+  tummyFullness01?: number;
+}): PortraitMicroBadge | null {
+  if (!params.hatched) return null;
+  if (params.state === 'SLEEPING') return { emoji: '💤', tone: 'sleep' };
+  if (params.state === 'GIFT_BRING') return { emoji: '🎁', tone: 'gift' };
+  if (params.state === 'UNDER_HIDE' || params.state === 'UNDER_PEEK') {
+    return { emoji: '🙈', tone: 'hide' };
+  }
+  if (params.state === 'TABLE_PEEK') return { emoji: '👀', tone: 'hide' };
+  if (params.thoughtBubbleSource === 'confused' || params.thoughtBubble === 'confused_blocked') {
+    return { emoji: '❓', tone: 'confused' };
+  }
+  if (params.thoughtBubbleSource === 'full_tummy' || params.thoughtBubble === 'full_tummy') {
+    return { emoji: '😋', tone: 'full' };
+  }
+  if (
+    params.thoughtBubble &&
+    (params.thoughtBubbleSource === 'desire' || params.thoughtBubbleSource === 'milestone')
+  ) {
+    return { emoji: getThoughtBubbleEmoji(params.thoughtBubble), tone: 'desire' };
+  }
+  if (params.mood === 'hungry') return { emoji: '🫐', tone: 'hungry' };
+  if (params.mood === 'sleepy') return { emoji: '🌙', tone: 'sleep' };
+  if (params.mood === 'affectionate') return { emoji: '❤️', tone: 'love' };
+  if ((params.tummyFullness01 ?? 0) >= 0.99) return { emoji: '😋', tone: 'full' };
+  return null;
 }
 
 export interface NextMysteryUnlock {

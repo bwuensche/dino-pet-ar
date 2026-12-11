@@ -81,6 +81,12 @@ export class QuickRing3D {
   private isOpenTarget = false;
   private clock = 0;
   private hoveredKind: QuickRingAction | null = null;
+  private dwellKind: QuickRingAction | null = null;
+  private dwellProgress01 = 0;
+  private activeToolKind: QuickRingAction | null = null;
+  private desireBeaconKind: QuickRingAction | null = null;
+  private unlockBeaconKind: QuickRingAction | null = null;
+  private unlockBeaconTimer = 0;
   private readonly instDummy = new THREE.Object3D();
   private readonly instColor = new THREE.Color();
   private readonly bondHubBeadCount = 12;
@@ -585,14 +591,38 @@ export class QuickRing3D {
     return this.hitTestSlotWithDist(worldPoint)?.kind ?? null;
   }
 
+  public setTouchDwellProgress(kind: QuickRingAction | null, progress01: number): void {
+    this.dwellKind = kind;
+    this.dwellProgress01 = Math.max(0, Math.min(1, progress01));
+  }
+
+  public setActiveTool(kind: QuickRingAction | null): void {
+    this.activeToolKind = kind;
+  }
+
+  public setDesireBeacon(kind: QuickRingAction | null): void {
+    this.desireBeaconKind = kind;
+  }
+
+  public triggerUnlockBeacon(kind: QuickRingAction): void {
+    this.unlockBeaconKind = kind;
+    this.unlockBeaconTimer = 12.0;
+  }
+
   public update(dt: number): void {
     this.clock += dt;
+    if (this.unlockBeaconTimer > 0) {
+      this.unlockBeaconTimer = Math.max(0, this.unlockBeaconTimer - dt);
+      if (this.unlockBeaconTimer === 0) this.unlockBeaconKind = null;
+    }
     const target = this.isOpenTarget ? 1 : 0;
     this.openAmount += (target - this.openAmount) * (1 - Math.exp(-dt * 12));
 
     if (this.openAmount < 0.02) {
       this.root.visible = false;
       this.hoveredKind = null;
+      this.dwellKind = null;
+      this.dwellProgress01 = 0;
       return;
     }
 
@@ -604,15 +634,39 @@ export class QuickRing3D {
       if (slot.kind === 'snowball' && !this.winterActive) continue;
       if (slot.kind === 'xylophone' && !this.xylophoneUnlocked) continue;
       const hovered = slot.kind === this.hoveredKind;
-      slot.icon.rotation.y = this.clock * 1.6 + i;
-      slot.group.position.y = slot.baseLocalPos.y + Math.sin(this.clock * 3.2 + i) * 0.005;
-      const targetScale = hovered ? 1.32 : 1.0;
+      const dwelling = hovered && slot.kind === this.dwellKind && this.dwellProgress01 > 0.02;
+      const isActiveTool = slot.kind === this.activeToolKind;
+      const isDesireBeacon = slot.kind === this.desireBeaconKind;
+      const isUnlockBeacon = slot.kind === this.unlockBeaconKind && this.unlockBeaconTimer > 0;
+
+      slot.icon.rotation.y = this.clock * (isDesireBeacon || isUnlockBeacon ? 2.4 : 1.6) + i;
+      const bobAmp = isDesireBeacon || isUnlockBeacon ? 0.0085 : 0.005;
+      slot.group.position.y = slot.baseLocalPos.y + Math.sin(this.clock * 3.4 + i) * bobAmp;
+
+      const beaconPulse = isDesireBeacon || isUnlockBeacon ? 1.12 + Math.sin(this.clock * 4.2) * 0.09 : 1.0;
+      const dwellBoost = dwelling ? 0.16 * this.dwellProgress01 : 0;
+      const targetScale = hovered ? 1.32 + dwellBoost : isActiveTool ? 1.16 : beaconPulse;
       slot.group.scale.lerp(
         this.scratchWorld.set(targetScale, targetScale, targetScale),
         1 - Math.exp(-dt * 14),
       );
       const mat = slot.halo.material as THREE.MeshBasicMaterial;
-      mat.opacity = hovered ? 0.5 : 0.2;
+      if (dwelling) {
+        mat.opacity = 0.52 + 0.44 * this.dwellProgress01;
+        slot.halo.scale.setScalar(1.0 + 0.28 * this.dwellProgress01);
+      } else if (isDesireBeacon || isUnlockBeacon) {
+        mat.opacity = 0.44 + Math.sin(this.clock * 4.2) * 0.24;
+        slot.halo.scale.setScalar(1.12 + Math.sin(this.clock * 4.2) * 0.12);
+      } else if (hovered) {
+        mat.opacity = 0.54;
+        slot.halo.scale.setScalar(1.06);
+      } else if (isActiveTool) {
+        mat.opacity = 0.42;
+        slot.halo.scale.setScalar(1.04);
+      } else {
+        mat.opacity = 0.2;
+        slot.halo.scale.setScalar(1.0);
+      }
     }
   }
 }

@@ -21,7 +21,12 @@ import {
   recordHerdCoopMoment,
   type PlaydateMember,
 } from './core/playdateDirector.ts';
-import { BOND_PILLAR_META } from './core/bondingV3.ts';
+import {
+  ALL_BOND_PILLARS,
+  BOND_PILLAR_META,
+  getHerdFamiliarityLabel,
+  getPersonalityQuirkLabel,
+} from './core/bondingV3.ts';
 import {
   addBondXp,
   BOND_XP_THRESHOLDS,
@@ -41,7 +46,7 @@ import {
   type WearableId,
 } from './core/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from './core/species.ts';
-import type { PlayModeChoice } from './core/kidMenu.ts';
+import { getDesireDockSlot, getPortraitMicroBadge, type PlayModeChoice } from './core/kidMenu.ts';
 import {
   createPlayerProfile,
   deletePlayerProfile,
@@ -76,7 +81,11 @@ import {
   type PhotoRoomCalibration,
 } from './core/photoRoomScanner.ts';
 import { DEFAULT_AR_FALLBACK_LIGHTING, DEFAULT_MOCK_ROOM_LIGHTING } from './core/lightEstimation.ts';
-import type { CameraBasis, ViewportSafeInsets } from './core/offscreenIndicator.ts';
+import {
+  deriveOffscreenCharm,
+  type CameraBasis,
+  type ViewportSafeInsets,
+} from './core/offscreenIndicator.ts';
 import {
   computeFlickLaunchVelocity,
   computeForwardFloorSpot,
@@ -117,7 +126,7 @@ import { OffscreenBubble3D } from './render/offscreenBubble3D.ts';
 import { QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
 import { RoomScanPanel3D } from './ui/roomScanPanel3D.ts';
 import { EntryOverlay, type DesktopTool } from './ui/entryOverlay.ts';
-import { TabletArHud } from './ui/tabletArHud.ts';
+import { TabletArHud, type CelebrationToastOptions } from './ui/tabletArHud.ts';
 import { PhotoPlayroomModal } from './ui/photoPlayroomModal.ts';
 import { StampCardModal } from './ui/stampCardModal.ts';
 import { OffscreenBubbleHud, type OffscreenDinoTarget } from './ui/offscreenBubbleHud.ts';
@@ -376,6 +385,21 @@ async function bootstrap(): Promise<void> {
   const arRightPerchRing = makeArPerchRing();
   const arLeftPerchRing = makeArPerchRing();
 
+  // Warm amber-terracotta vertical Shield Palm telegraph ring for Triceratops Play-Spar in Quest 3 AR!
+  const arSparShieldRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.042, 0.058, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xe8835b,
+      transparent: true,
+      opacity: 0.58,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  arSparShieldRing.visible = false;
+  scene.add(arSparShieldRing);
+  const scratchStampTarget = new THREE.Vector3();
+
   // Desktop Preview Virtual Falconry Hands (Right + Left for Two-Hand Shuttling!)
   const makeDesktopPerchHand = (
     name: string,
@@ -581,7 +605,20 @@ async function bootstrap(): Promise<void> {
     hideoutLabel: null,
     thoughtBubble: null,
     thoughtBubbleIsGolden: false,
+    thoughtBubbleSource: null,
+    activeDesireCategory: null,
     pendingMilestone: null,
+    moodIntensity: 0.72,
+    tummyFullness01: 0,
+    boutProgress01: 0,
+    waitingForHeldTreat: false,
+    awaitingHighFive: false,
+    carryingGiftKind: null,
+    quirk: null,
+    hasReunionSpark: false,
+    isSlowChewing: false,
+    fullTummyDeclineActive: false,
+    menuAnticipationActive: false,
     activeTrick: null,
     activeSurprise: null,
     lookAtPlayer: true,
@@ -892,7 +929,7 @@ async function bootstrap(): Promise<void> {
     const bondProg = getBondProgress(brain.profile);
     overlay.setHint(stateLabels[snap.state] ?? defaultHint);
     overlay.setStateReadout(
-      `${cfg.shortName} • Mood: ${moodLabel} • Bond Lv ${bondProg.level} ${bondProg.title} (${bondProg.xp} XP)${surfaceTag} • ${snap.state}`,
+      `${cfg.shortName} • ${moodLabel} • Lv ${bondProg.level} ${bondProg.title}${surfaceTag}`,
     );
     overlay.syncProfileUnlocks(brain.profile);
   };
@@ -949,7 +986,10 @@ async function bootstrap(): Promise<void> {
       for (let i = 0; i < activeSlots.length; i++) {
         activeSlots[i].brain.reactToNestInteraction('bloom', roomWorld.playArea);
       }
-      showBondToast(`🌿 Your Cozy Nest bloomed to Lv ${bloomRes.newlyBloomedTier}! Tap to explore!`, 3200);
+      showBondToast(`🌿 Cozy Nest bloomed to Lv ${bloomRes.newlyBloomedTier}!`, 3200, {
+        tone: 'celebration',
+        iconText: `🌿 ✨ Lv ${bloomRes.newlyBloomedTier}`,
+      });
     } else if (bloomRes.newlyBloomedCharm && !menuShowcaseActive) {
       audio.playNestKeepsakeChime();
       eggNest.getHotspotWorldPosition('keepsake_nook', 0, scratchPos);
@@ -967,11 +1007,11 @@ async function bootstrap(): Promise<void> {
       overlay.pulseBondBar();
     }
   };
-  const showBondToast = (msg: string, durationMs = 3000): void => {
+  const showBondToast = (msg: string, durationMs = 3000, opts?: CelebrationToastOptions): void => {
     if (tabletOverlayActive) {
-      tabletHud.showCelebrationToast(msg, durationMs);
+      tabletHud.showCelebrationToast(msg, durationMs, opts);
     } else if (desktopInteractive) {
-      overlay.showCelebrationToast(msg, durationMs);
+      overlay.showCelebrationToast(msg, durationMs, opts);
     }
   };
 
@@ -1325,7 +1365,9 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     if (!canActivatePlaydate(roster)) {
       const count = getHatchedSpeciesIds(roster).length;
-      showBondToast(`🥚 Hatch 2+ dinosaur eggs to start a Playdate! (${count}/3 hatched)`, 2800);
+      showBondToast(`🥚 Hatch 2+ eggs for Playdate! (${count}/${ALL_SPECIES_IDS.length})`, 2800, {
+        iconText: `🥚🐾 ${count}/${ALL_SPECIES_IDS.length}`,
+      });
       syncPlaydateUi();
       return false;
     }
@@ -1624,6 +1666,9 @@ async function bootstrap(): Promise<void> {
       audio.playFireflyChime();
     } else if (toys.isFireflyActive()) {
       toys.setFireflyActive(false);
+    }
+    if (tool !== 'hand' && brain.isHatchedAndReady()) {
+      brain.triggerMenuAnticipation(tool);
     }
     updateHintForState();
   };
@@ -2658,6 +2703,7 @@ async function bootstrap(): Promise<void> {
       updateHintForState();
     },
     onToggleXylophone: () => {
+      overlay.clearNewUnlockItem('xylophone');
       toggleXylophoneAction();
     },
     onToggleRoomDebug: () => {
@@ -2706,6 +2752,7 @@ async function bootstrap(): Promise<void> {
     },
     onTriggerTrick: (trickId: TrickId) => {
       audio.unlock();
+      overlay.clearNewUnlockItem('trick', trickId);
       dismissFetchBallIfActive();
       if (isPlaydateActive()) {
         const res = playdateDirector.triggerCopycatTricks(activeMembers, trickId, roster.activeSpeciesId);
@@ -2723,6 +2770,7 @@ async function bootstrap(): Promise<void> {
     },
     onToggleWearable: (wearableId: WearableId) => {
       audio.unlock();
+      overlay.clearNewUnlockItem('wearable', wearableId);
       if (toggleEquipWearable(brain.profile, wearableId, winterSeasonActive)) {
         dinoActor.applyWearables(
           getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
@@ -3355,18 +3403,15 @@ async function bootstrap(): Promise<void> {
       } else if (toys.isFireflyActive()) {
         toys.setFireflyActive(false);
       }
-      // Subtle character-reactive anticipation chirp when selecting a treat or play toy
-      if (
-        tool !== 'hand' &&
-        brain.isHatchedAndReady() &&
-        (brain.state === 'IDLE' || brain.state === 'WANDER')
-      ) {
-        audio.playChirp(0.72);
+      // Immediate character-reactive anticipation perk-up + chirp (<= 50 ms!)
+      if (tool !== 'hand' && brain.isHatchedAndReady()) {
+        brain.triggerMenuAnticipation(tool);
       }
       updateTabletHint();
     },
     onTriggerTrick: (trickId) => {
       audio.unlock();
+      tabletHud.clearNewUnlockItem('trick', trickId);
       dismissFetchBallIfActive();
       if (isPlaydateActive()) {
         const res = playdateDirector.triggerCopycatTricks(activeMembers, trickId, roster.activeSpeciesId);
@@ -3384,6 +3429,7 @@ async function bootstrap(): Promise<void> {
     },
     onToggleWearable: (wearableId) => {
       audio.unlock();
+      tabletHud.clearNewUnlockItem('wearable', wearableId);
       if (toggleEquipWearable(brain.profile, wearableId, winterSeasonActive)) {
         dinoActor.applyWearables(
           getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
@@ -3492,6 +3538,7 @@ async function bootstrap(): Promise<void> {
       updateTabletHint();
     },
     onToggleXylophone: () => {
+      overlay.clearNewUnlockItem('xylophone');
       toggleXylophoneAction();
     },
     onStartMoveNest: () => {
@@ -5790,22 +5837,27 @@ async function bootstrap(): Promise<void> {
         const requiredDwell = hit.kind === 'species' ? 0.38 : 0.16;
         if (ringTouchSlot === hit.kind) {
           ringTouchDwell += dt;
+          quickRing.setTouchDwellProgress(hit.kind, ringTouchDwell / requiredDwell);
           if (ringTouchDwell >= requiredDwell) {
+            quickRing.setTouchDwellProgress(null, 0);
             activateQuickRingSlot(hit.kind, rightHand.tipPos, 'carry');
             return;
           }
         } else {
           ringTouchSlot = hit.kind;
           ringTouchDwell = 0;
+          quickRing.setTouchDwellProgress(hit.kind, 0.05);
         }
       } else {
         ringTouchSlot = null;
         ringTouchDwell = 0;
+        quickRing.setTouchDwellProgress(null, 0);
       }
     } else {
       lastHoveredRingSlot = null;
       ringTouchSlot = null;
       ringTouchDwell = 0;
+      quickRing.setTouchDwellProgress(null, 0);
     }
 
     // 4. Floor Ball & Floor Treat Pickup (either hand: direct physical grab OR standing distance-pinch!)
@@ -6023,18 +6075,27 @@ async function bootstrap(): Promise<void> {
 
       pteroBrain.setHandPerchOffers(leftStim, rightStim);
 
-      // Show subtle golden-amber invite ring on offered palm(s) EXCEPT the hand already being perched on!
+      // Show pulsing golden-amber invite ring on offered palm(s) EXCEPT the hand already being perched on!
+      const pteroIncoming = pteroBrain.state === 'APPROACH_HAND_PERCH';
+      const perchPulse = pteroIncoming
+        ? 1.0 + Math.sin(performance.now() * 0.008) * 0.16
+        : 1.0 + Math.sin(performance.now() * 0.004) * 0.05;
+      const perchOpacity = pteroIncoming ? 0.78 : 0.45;
       arRightPerchRing.visible = Boolean(
         rightStim && !(pteroBrain.perchedOnHand && pteroBrain.perchedHandSide === 'right'),
       );
       if (arRightPerchRing.visible && rightStim) {
         arRightPerchRing.position.set(rightStim.x, rightStim.y + 0.005, rightStim.z);
+        arRightPerchRing.scale.setScalar(perchPulse);
+        (arRightPerchRing.material as THREE.MeshBasicMaterial).opacity = perchOpacity;
       }
       arLeftPerchRing.visible = Boolean(
         leftStim && !(pteroBrain.perchedOnHand && pteroBrain.perchedHandSide === 'left'),
       );
       if (arLeftPerchRing.visible && leftStim) {
         arLeftPerchRing.position.set(leftStim.x, leftStim.y + 0.005, leftStim.z);
+        arLeftPerchRing.scale.setScalar(perchPulse);
+        (arLeftPerchRing.material as THREE.MeshBasicMaterial).opacity = perchOpacity;
       }
     } else {
       activePteroSlot?.brain.setHandPerchOffers(null, null);
@@ -6064,11 +6125,23 @@ async function bootstrap(): Promise<void> {
           y: sparHand.palmPos.y,
           z: sparHand.palmPos.z,
         });
+        arSparShieldRing.visible = true;
+        arSparShieldRing.position.set(sparHand.palmPos.x, sparHand.palmPos.y, sparHand.palmPos.z);
+        arSparShieldRing.lookAt(activeTrikeSlot.brain.x, sparHand.palmPos.y, activeTrikeSlot.brain.z);
+        const charging =
+          activeTrikeSlot.brain.state === 'SPAR_PREP' || activeTrikeSlot.brain.state === 'SPAR_CHARGE';
+        const sparPulse = charging
+          ? 1.08 + Math.sin(performance.now() * 0.011) * 0.16
+          : 1.0 + Math.sin(performance.now() * 0.005) * 0.06;
+        arSparShieldRing.scale.setScalar(sparPulse);
+        arSparShieldRing.material.opacity = charging ? 0.85 : 0.52;
       } else {
         activeTrikeSlot.brain.setSparOfferStimulus(null);
+        arSparShieldRing.visible = false;
       }
     } else {
       activeTrikeSlot?.brain.setSparOfferStimulus(null);
+      arSparShieldRing.visible = false;
     }
 
     // 7. Pinching toward floor, couch, high shelf, or vertical wall with empty hand beckons/roosts/wall-clings!
@@ -6134,6 +6207,23 @@ async function bootstrap(): Promise<void> {
     const isLead = slot.speciesId === roster.activeSpeciesId;
     let caughtFishMidAirThisFrame = false;
 
+    const celebrateHerdTierUp = (
+      res: { tierUp: boolean; tier: 'curious_playmates' | 'best_buddies' | 'pack_family' },
+      x: number,
+      y: number,
+      z: number,
+    ): void => {
+      if (!res.tierUp) return;
+      audio.playHerdTierFanfare();
+      scratchPos.set(x, y + 0.14, z);
+      particles.burstGoldenHearts(scratchPos, 10);
+      const tierLabel = getHerdFamiliarityLabel(res.tier);
+      showBondToast(`💛 ${tierLabel}! Your dinos are closer friends!`, 3400, {
+        tone: 'celebration',
+        iconText: '🐾 💛 ✨',
+      });
+    };
+
     audio.withSpeciesVoice(sCfg.voicePitchMultiplier, isPtero, () => {
       for (const ev of events) {
         if (ev.type === 'egg_tap') {
@@ -6141,15 +6231,26 @@ async function bootstrap(): Promise<void> {
           audio.playEggTap(ev.progress);
           scratchPos.set(nestPos.x, nestPos.y + 0.16, nestPos.z);
           particles.burstSparkles(scratchPos, [0xffe37d, 0xf6eed4], 8);
+        } else if (ev.type === 'egg_wiggle_invite') {
+          eggNest.triggerEggInviteWiggle(ev.eggTaps / Math.max(1, sCfg.eggTapsToHatch));
+          if (isLead && !menuShowcaseActive) {
+            audio.playEggWigglePeep(ev.eggTaps);
+          }
         } else if (ev.type === 'egg_hatch') {
           eggNest.triggerHatchPop();
           audio.playHatchPop();
+          xrInput.pulseHaptics('left', 0.42, 70);
+          xrInput.pulseHaptics('right', 0.42, 70);
           scratchPos.set(nestPos.x, nestPos.y + 0.18, nestPos.z);
-          particles.burstSparkles(scratchPos, [0xffe37d, 0x45b7aa, 0xf6eed4, 0xefea9e], 28);
+          particles.burstGoldenHearts(scratchPos, 8);
+          particles.burstSparkles(scratchPos, [0xffe37d, 0x45b7aa, 0xf6eed4, 0xefea9e], 26);
           persistActiveRoster();
           syncPlaydateUi();
           if (canActivatePlaydate(roster) && !isPlaydateActive()) {
-            showBondToast('🎉 Hatched! Tap 🐾 Playdate to bring your dinos together!', 3600);
+            showBondToast('🎉 Hatched! Tap 🐾 Playdate to bring your dinos together!', 3600, {
+              tone: 'celebration',
+              iconText: '🎉 🐾 ✨',
+            });
           }
         } else if (ev.type === 'chirp') {
           if (isLead || audio.canPlayBuddyChirp()) {
@@ -6157,7 +6258,7 @@ async function bootstrap(): Promise<void> {
           }
         } else if (ev.type === 'happy_hop') {
           scratchPos.set(sBrain.x, sBrain.y + 0.32, sBrain.z);
-          particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 12);
+          particles.burstHearts(scratchPos, 4);
           if (winterSeasonActive && sBrain.profile.equippedHat === 'santa_hat') {
             audio.playSleighBellJingle(true);
           }
@@ -6166,14 +6267,17 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'wing_flap') {
           audio.playWingFlap(ev.intensity);
         } else if (ev.type === 'hand_perch_land') {
+          audio.playHandPerchTouchdown();
           xrInput.pulseHaptics(ev.side, 0.38, 65);
           scratchPos.set(sBrain.x, sBrain.y + 0.04, sBrain.z);
-          particles.burstSparkles(scratchPos, [0xf4c97a, 0xffe37d, 0xffffff], 14);
+          particles.burstSparkles(scratchPos, [0xf4c97a, 0xffe37d, 0xffffff], 12);
           persistActiveRoster();
         } else if (ev.type === 'hand_shuttle_land') {
+          audio.playHandPerchTouchdown();
           xrInput.pulseHaptics(ev.side, 0.55, 85);
           scratchPos.set(sBrain.x, sBrain.y + 0.08, sBrain.z);
-          particles.burstSparkles(scratchPos, [0x62d9cb, 0xf4c97a, 0xffffff], 22);
+          particles.burstGoldenHearts(scratchPos, 6);
+          particles.burstSparkles(scratchPos, [0x62d9cb, 0xf4c97a, 0xffffff], 18);
           persistActiveRoster();
         } else if (ev.type === 'hand_perch_takeoff') {
           audio.playWingFlap(0.95);
@@ -6302,24 +6406,33 @@ async function bootstrap(): Promise<void> {
           if (audio.canPlayBuddyChirp()) {
             audio.playChirp(0.85);
           }
-          recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
+          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
+          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstHearts(scratchPos, 5);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0x9bf6ff, 0xff9ec4], 8);
           persistActiveRoster();
         } else if (ev.type === 'buddy_spar_boop') {
           audio.playSparBoop();
-          recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
+          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
+          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstGoldenHearts(scratchPos, 6);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0xd86e46, 0x62d9cb, 0xffffff], 18);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0xd86e46, 0x62d9cb, 0xffffff], 14);
         } else if (ev.type === 'snow_brain_freeze') {
           snowballSim.popSnowball(ev.snowballId, { big: false, floorY: roomWorld.playArea.floorY });
           audio.playChomp(true);
           audio.playBrainFreezeShiver();
           scratchPos.set(ev.x, ev.y + 0.08, ev.z);
           particles.burstSnowFlurry(scratchPos, 14, false);
-          showBondToast('🥶 BRAIN FREEZE!!', 1900);
+          showBondToast('🥶 BRAIN FREEZE!!', 1900, { tone: 'action', iconText: '🥶 ❄️' });
+          persistActiveRoster();
+        } else if (ev.type === 'snow_neck_catch') {
+          snowballSim.popSnowball(ev.snowballId, { big: false, floorY: roomWorld.playArea.floorY });
+          audio.playSnowPoof(false);
+          audio.playBrachioPeekOrPuff(false);
+          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
+          particles.burstSnowFlurry(scratchPos, 16, false);
+          showBondToast('❄️ Frosty Neck Ring!!', 1900, { tone: 'action', iconText: '❄️ 🦕' });
           persistActiveRoster();
         } else if (ev.type === 'snow_frost_sneeze') {
           audio.playSneezeBlast();
@@ -6412,22 +6525,25 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'snowman_smash_impact') {
           snowballSim.smashSnowman(slot.speciesId);
           audio.playSnowmanSmash();
+          xrInput.pulseHaptics('left', 0.45, 75);
+          xrInput.pulseHaptics('right', 0.45, 75);
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstSnowmanExplosion(scratchPos);
-          showBondToast('☃️💥 SNOWMAN SMASH!!', 2400);
+          showBondToast('☃️💥 SNOWMAN SMASH!!', 2400, { tone: 'action', iconText: '☃️ 💥' });
           persistActiveRoster();
         } else if (ev.type === 'snow_buddy_shake') {
           audio.playGiggle();
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstSnowFlurry(scratchPos, 12, false);
-          showBondToast('🛡️ T-Rex & Trike Play-Spar Boop!!', 2000);
+          showBondToast('❄️ Snow Shake-Off!!', 1900, { tone: 'action', iconText: '❄️ ✨' });
           persistActiveRoster();
         } else if (ev.type === 'buddy_highfive_connect') {
           audio.playHighFiveSlap();
-          recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
+          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
+          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstGoldenHearts(scratchPos, 7);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff5b8, 0x62d9cb, 0xffffff], 18);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff5b8, 0x62d9cb, 0xffffff], 14);
           persistActiveRoster();
         } else if (ev.type === 'buddy_pose_ready') {
           scratchPos.set(ev.x, ev.y, ev.z);
@@ -6489,6 +6605,7 @@ async function bootstrap(): Promise<void> {
           audio.playSneezeInhale();
         } else if (ev.type === 'sneeze_blast') {
           audio.playSneezeBlast();
+          xrInput.pulseHaptics('right', 0.36, 55);
           sActor.getMouthWorldPosition(scratchPos);
           sActor.getForwardDirection(scratchDir);
           particles.burstSneezePuff(scratchPos, scratchDir);
@@ -6497,8 +6614,10 @@ async function bootstrap(): Promise<void> {
           }
         } else if (ev.type === 'ball_pickup') {
           toys.setBallCarriedByDino(true);
+          audio.playBallCatchYip();
         } else if (ev.type === 'ball_drop') {
           toys.dropBallAt(ev.x, roomWorld.playArea.floorY, ev.z);
+          audio.playBallDropPlop();
           if (isPlaydateActive()) {
             playdateDirector.notifyBallReturned(activeMembers, slot.speciesId);
           }
@@ -6510,17 +6629,39 @@ async function bootstrap(): Promise<void> {
           audio.playFireflyChime();
           persistActiveRoster();
         } else if (ev.type === 'hop_jump') {
-          scratchPos.set(sBrain.x, sBrain.y + 0.08, sBrain.z);
-          particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
+          audio.playHopBoing(ev.direction === 'up');
+          scratchPos.set(sBrain.x, sBrain.y + 0.05, sBrain.z);
+          particles.burstDustPuffs(scratchPos, 6, 0xe7dec8);
         } else if (ev.type === 'hop_land') {
           audio.playFootstep();
-          scratchPos.set(sBrain.x, sBrain.y + 0.04, sBrain.z);
-          particles.burstSparkles(scratchPos, [0xf4eead, 0x62d9cb], 8);
+          scratchPos.set(sBrain.x, sBrain.y + 0.03, sBrain.z);
+          particles.burstDustPuffs(scratchPos, 6, 0xe7dec8);
           persistActiveRoster();
         } else if (ev.type === 'hide_duck_in') {
           audio.playSneakyGiggle();
-          scratchPos.set(ev.x, ev.y + 0.06, ev.z);
-          particles.burstSparkles(scratchPos, [0xe6d8b5, 0xa78bfa], 8);
+          scratchPos.set(ev.x, ev.y + 0.04, ev.z);
+          particles.burstDustPuffs(scratchPos, 6, 0xd8c8f5);
+        } else if (ev.type === 'hide_rustle_giggle') {
+          if (isLead) audio.playSneakyGiggle();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstDustPuffs(scratchPos, 4, 0xd8c8f5);
+        } else if (ev.type === 'perch_locator_chirp') {
+          if (isLead || audio.canPlayBuddyChirp()) audio.playChirp(0.76);
+        } else if (ev.type === 'target_unreachable') {
+          audio.playConfusedQuestion();
+          sActor.getHeadWorldPosition(scratchPos);
+          particles.burstQuestionMarks(scratchPos, 2);
+        } else if (ev.type === 'quirk_emerged') {
+          const qLabel = getPersonalityQuirkLabel(ev.quirk);
+          audio.playWaveHello();
+          sActor.getHeadWorldPosition(scratchPos);
+          particles.burstGoldenHearts(scratchPos, 8);
+          if (qLabel) {
+            showBondToast(`✨ ${getPetDisplayName(sBrain.profile, true)} is a ${qLabel}!`, 3200, {
+              tone: 'celebration',
+              iconText: '✨ 💛',
+            });
+          }
         } else if (ev.type === 'hide_peek_out') {
           audio.playChirp(0.76);
           scratchPos.set(ev.x, ev.y + 0.08, ev.z);
@@ -6609,26 +6750,31 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'brachio_ring_catch') {
           toys.clearFlowerRing();
           audio.playBrachioRingCatch(ev.stackCount);
+          xrInput.pulseHaptics('right', 0.4, 55);
           scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 16 + ev.stackCount * 4);
-          showBondToast(`⭕ Flower Ring Catch! (${ev.stackCount}/3 on long neck!)`, 2400);
+          particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 14 + ev.stackCount * 4);
+          showBondToast(`⭕ Ring Catch! (${ev.stackCount}/3)`, 2200, {
+            tone: 'action',
+            iconText: `⭕ ${ev.stackCount}/3`,
+          });
           persistActiveRoster();
         } else if (ev.type === 'brachio_ring_shake') {
           audio.playBrachioRingShake();
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstGoldenHearts(scratchPos, 8);
           particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b, 0xa78bfa], 24);
-          showBondToast(`🌈 3-Ring Shake Celebration!!`, 2600);
+          showBondToast(`🌈 3-Ring Shake Celebration!!`, 2600, { tone: 'celebration', iconText: '🌈 ⭕ ✨' });
         } else if (ev.type === 'brachio_neck_hug') {
           audio.playBrachioNeckHug();
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstHearts(scratchPos, 10);
-          particles.burstSparkles(scratchPos, [0x6da6f2, 0xa78bfa, 0xffffff], 14);
         } else if (ev.type === 'brachio_stomp_beat') {
           audio.playBrachioStompBeat(ev.beat);
+          xrInput.pulseHaptics('left', 0.28, 40);
+          xrInput.pulseHaptics('right', 0.28, 40);
           toys.spawnStompRipple(ev.x, ev.y, ev.z);
           scratchPos.set(ev.x, ev.y + 0.08, ev.z);
-          particles.burstSparkles(scratchPos, [0x6da6f2, 0xa78bfa, 0xffe37d], 12);
+          particles.burstMusicalNotes(scratchPos, 3, true);
         } else if (ev.type === 'brachio_bubble_puff') {
           audio.playBrachioPeekOrPuff(true);
           for (let b = 0; b < 3; b++) {
@@ -6653,12 +6799,14 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'tummy_rumble') {
           audio.playTummyRumble();
         } else if (ev.type === 'welcome_back') {
+          audio.playWaveHello();
           sActor.getHeadWorldPosition(scratchPos);
           particles.burstHearts(scratchPos, 10);
           if (isLead) {
             overlay.setHint(`Welcome back! ${getPetDisplayName(sBrain.profile, false)} missed you!`);
           }
         } else if (ev.type === 'sleep_zzz') {
+          if (isLead) audio.playSleepSigh();
           sActor.getHeadWorldPosition(scratchPos);
           scratchPos.y += 0.05;
           particles.spawnSleepZzz(scratchPos);
@@ -6671,16 +6819,24 @@ async function bootstrap(): Promise<void> {
               sActor.getHeadWorldPosition(scratchPos);
               if (ev.earnedStamp) {
                 audio.playGoldenStampChime();
-                particles.launchHeartSparkArc(scratchPos, nestPos, 8);
+                xrInput.pulseHaptics('right', 0.36, 55);
+                // Aim arcing Heart Sparks directly at the specific Stamp Medallion tablet on the Nest!
+                const pillarIdx = ev.pillar ? ALL_BOND_PILLARS.indexOf(ev.pillar) : -1;
+                if (pillarIdx >= 0) {
+                  eggNest.getHotspotWorldPosition('stamp', pillarIdx, scratchStampTarget);
+                  particles.launchHeartSparkArc(scratchPos, scratchStampTarget, 8);
+                } else {
+                  particles.launchHeartSparkArc(scratchPos, nestPos, 8);
+                }
                 particles.burstGoldenHearts(scratchPos, 9);
                 const pillarMeta = ev.pillar ? BOND_PILLAR_META[ev.pillar] : null;
                 if (pillarMeta) {
                   const petName = getPetDisplayName(sBrain.profile, true);
-                  const sparkSuffix = ev.usedReunionSpark ? ' ✨ Welcome-Back Spark!' : '';
-                  showBondToast(
-                    `${pillarMeta.emoji} ${petName} loved ${pillarMeta.label} — a golden memory bloomed!${sparkSuffix}`,
-                    2800,
-                  );
+                  const sparkSuffix = ev.usedReunionSpark ? ' ✨2×!' : '';
+                  showBondToast(`${pillarMeta.emoji} ${petName} earned a Golden Stamp!${sparkSuffix}`, 2800, {
+                    tone: 'celebration',
+                    iconText: `${pillarMeta.emoji} ⭐${ev.usedReunionSpark ? '✨' : ''}`,
+                  });
                 }
               } else {
                 audio.playMoodMatchChime();
@@ -6689,6 +6845,14 @@ async function bootstrap(): Promise<void> {
                 particles.burstSparkles(scratchPos, [0xffd84d, 0xfff4b0, 0x62d9cb], 10);
               }
               if (isLead) pulseBondBar();
+            }
+          } else if (ev.amount > 0) {
+            // Gentle immediate confirmation for regular Extended-Play hearts (distinct from Golden Stamps!)
+            sActor.getHeadWorldPosition(scratchPos);
+            particles.burstHearts(scratchPos, 3);
+            if (isLead) {
+              audio.playWarmPlink(Math.floor(performance.now() * 0.004) % 5);
+              pulseBondBar();
             }
           }
           persistActiveRoster();
@@ -6716,10 +6880,10 @@ async function bootstrap(): Promise<void> {
           scratchPos.y += 0.08;
           particles.burstMusicalNotes(scratchPos, 6);
           audio.playContentedHum();
-          showBondToast(
-            `😋 ${getPetDisplayName(sBrain.profile, true)}'s tummy is cozily full! Play to work up an appetite!`,
-            2600,
-          );
+          showBondToast(`😋 ${getPetDisplayName(sBrain.profile, true)}'s tummy is happily full!`, 2600, {
+            tone: 'info',
+            iconText: '😋 🎵',
+          });
         } else if (ev.type === 'slow_chew_enjoy') {
           audio.playSlowChew();
         } else if (ev.type === 'reunion_spark_ready') {
@@ -6727,17 +6891,21 @@ async function bootstrap(): Promise<void> {
           sActor.getHeadWorldPosition(scratchPos);
           particles.burstGoldenHearts(scratchPos, 10);
           particles.launchHeartSparkArc(scratchPos, nestPos, 7);
-          showBondToast(
-            `✨ Welcome back! ${getPetDisplayName(sBrain.profile, true)}'s Golden Stamps shine 2× bright today!`,
-            3400,
-          );
+          showBondToast(`✨ Welcome back! Golden Stamps shine 2× bright!`, 3200, {
+            tone: 'celebration',
+            iconText: '✨ 💛 2×',
+          });
           persistActiveRoster();
         } else if (ev.type === 'milestone_unlocked') {
-          audio.playGoldenStampChime();
+          audio.playMilestoneStickerChime();
+          xrInput.pulseHaptics('right', 0.4, 60);
           sActor.getHeadWorldPosition(scratchPos);
           particles.burstGoldenHearts(scratchPos, 10);
           particles.launchHeartSparkArc(scratchPos, nestPos, 9);
-          showBondToast(`${ev.milestone.emoji} First Moment Sticker: ${ev.milestone.label}!`, 3000);
+          showBondToast(`${ev.milestone.emoji} Sticker: ${ev.milestone.label}!`, 3000, {
+            tone: 'celebration',
+            iconText: `${ev.milestone.emoji} ⭐`,
+          });
           persistActiveRoster();
         } else if (ev.type === 'milestone_invitation') {
           audio.playMoodMatchChime();
@@ -6745,38 +6913,73 @@ async function bootstrap(): Promise<void> {
           particles.burstSparkles(scratchPos, [0xffd84d, 0xfff5b8, 0xffffff], 14);
           showBondToast(
             `${ev.milestone.emoji} Ready to grow! ${ev.milestone.hintBySpecies[slot.speciesId]}`,
-            3800,
+            3600,
+            { tone: 'info', iconText: `${ev.milestone.emoji} ✨` },
           );
         } else if (ev.type === 'bond_level_up') {
           audio.playLevelUpFanfare();
+          xrInput.pulseHaptics('left', 0.46, 75);
+          xrInput.pulseHaptics('right', 0.46, 75);
           scratchPos.set(sBrain.x, sBrain.y + 0.35, sBrain.z);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0x45b7aa, 0xffffff], 36);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0x45b7aa, 0xffffff], 32);
           particles.burstGoldenHearts(scratchPos, 10);
           particles.launchHeartSparkArc(scratchPos, nestPos, 10);
           sActor.triggerLevelUpReveal(ev.unlockedWearables[0]);
           if (isLead) pulseBondBar();
+
+          // Light up pulsing ✨ NEW breadcrumbs into 🎭 Fun -> Tab -> Unlocked item (and Quest 3 QuickRing!)
+          const hasXyloUnlock = ev.level === 8;
+          tabletHud.markNewUnlocks({
+            tricks: ev.unlockedTricks,
+            wearables: ev.unlockedWearables,
+            xylophone: hasXyloUnlock,
+          });
+          overlay.markNewUnlocks({
+            tricks: ev.unlockedTricks,
+            wearables: ev.unlockedWearables,
+            xylophone: hasXyloUnlock,
+          });
+          if (hasXyloUnlock) quickRing.triggerUnlockBeacon('xylophone');
+          else if (ev.unlockedWearables.length > 0) quickRing.triggerUnlockBeacon('wearable');
+          else if (ev.unlockedTricks.length > 0) quickRing.triggerUnlockBeacon('trick');
+
           const details = getLevelUnlockDetails(ev.level);
           const unlockedNames = [
             ...details.wearables.map((w) => w.label),
             ...details.tricks.map((t) => t.label),
           ];
-          if (ev.level === 7) unlockedNames.push('Musical Rainbow Ball', 'Gift Bringer');
-          if (ev.level === 8) unlockedNames.push('Floor Mini-Xylophone', 'Sparkle Trail');
-          const unlockSuffix = unlockedNames.length > 0 ? ` Unlocked: ${unlockedNames.join(', ')}!` : '';
-          showBondToast(
-            `💛 ${getPetDisplayName(sBrain.profile, true)} Heart Stage ${ev.level} · ${ev.title}!${unlockSuffix}`,
-            3800,
-          );
+          if (ev.level === 7) unlockedNames.push('Rainbow Ball', 'Gift Bringer');
+          if (ev.level === 8) unlockedNames.push('Xylophone', 'Sparkle Trail');
+          const unlockSuffix = unlockedNames.length > 0 ? ` • New: ${unlockedNames.join(', ')}!` : '';
+          const preferDress = ev.unlockedWearables.length > 0;
+          const preferPlay = ev.unlockedTricks.length > 0 || hasXyloUnlock;
+          showBondToast(`💛 ${getPetDisplayName(sBrain.profile, true)} Lv ${ev.level}${unlockSuffix}`, 4200, {
+            tone: 'celebration',
+            iconText: `💛 Lv ${ev.level} ${preferDress ? '👑' : '🎪'} ✨`,
+            actionLabel: preferDress ? '👑 Try On!' : preferPlay ? '🎪 Try It!' : undefined,
+            onAction:
+              preferDress || preferPlay
+                ? () => {
+                    const targetTab = preferDress ? 'dressup' : 'play';
+                    if (tabletOverlayActive) tabletHud.openFunTab(targetTab);
+                    else if (desktopInteractive) overlay.openDesktopFunTab(targetTab);
+                  }
+                : undefined,
+          });
           persistActiveRoster();
         } else if (ev.type === 'keepsake_tier_up') {
-          audio.playLevelUpFanfare();
+          audio.playKeepsakeUnlockChime();
           scratchPos.set(nestPos.x, nestPos.y + 0.22, nestPos.z);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff09e, 0x62d9cb], 28);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff09e, 0x62d9cb], 24);
+          sBrain.reactToNestInteraction('bloom', roomWorld.playArea);
           if (isLead) pulseBondBar();
           const ksLabel = ev.keepsake
-            ? `${ev.keepsake.emoji} New Nest Keepsake: ${ev.keepsake.label}!`
-            : `✦ Cozy Keepsake #${ev.tier}! A golden firefly joined your nest!`;
-          showBondToast(ksLabel, 3600);
+            ? `${ev.keepsake.emoji} New Keepsake: ${ev.keepsake.label}!`
+            : `✦ Cozy Keepsake #${ev.tier}!`;
+          showBondToast(ksLabel, 3400, {
+            tone: 'celebration',
+            iconText: `${ev.keepsake?.emoji ?? '✦'} 🪺 ✨`,
+          });
           persistActiveRoster();
         } else if (ev.type === 'high_five_connect') {
           sActor.triggerMoodCheer();
@@ -7419,6 +7622,8 @@ async function bootstrap(): Promise<void> {
         slotSnap.scale,
         slotSnap.thoughtBubble,
         slotSnap.thoughtBubbleIsGolden,
+        slot.actor.getThoughtBubbleClearanceMeters(slotSnap.scale),
+        slotSnap.thoughtBubbleSource,
       );
 
       if (sb.carryingBall) ballCarrierActor = slot.actor;
@@ -7510,8 +7715,32 @@ async function bootstrap(): Promise<void> {
       snowballRenderer.sync(snowballSim, dt);
     }
 
+    // Sync Quest 3 QuickRing3D live active-tool & Desire beacon without moving fixed clock angles!
+    let ringDesireKind: QuickRingAction | null = null;
+    if (
+      snap.thoughtBubble &&
+      (snap.thoughtBubbleSource === 'desire' || snap.thoughtBubbleSource === 'milestone')
+    ) {
+      const tb = snap.thoughtBubble;
+      if (tb === 'food_berry') ringDesireKind = 'berry';
+      else if (tb === 'food_fish') ringDesireKind = 'fish';
+      else if (tb === 'food_fern') ringDesireKind = 'fern';
+      else if (tb === 'food_leaves') ringDesireKind = 'leaf_branch';
+      else if (tb === 'play_ball') ringDesireKind = 'ball';
+      else if (tb === 'play_bubbles') ringDesireKind = 'bubbles';
+      else if (tb === 'play_firefly') ringDesireKind = 'firefly';
+      else if (tb === 'play_melon') ringDesireKind = 'melon';
+      else if (tb === 'play_ring') ringDesireKind = 'flower_ring';
+      else if (tb === 'play_sky_hoops') ringDesireKind = 'hoop';
+      else if (tb === 'play_snowball') ringDesireKind = 'snowball';
+      else if (tb === 'wearable_hat') ringDesireKind = 'wearable';
+      else if (tb === 'trick_star' || tb === 'music_note') ringDesireKind = 'trick';
+    }
+    quickRing.setDesireBeacon(ringDesireKind);
+    quickRing.setActiveTool((heldItem?.kind as QuickRingAction | undefined) ?? null);
     quickRing.update(dt);
-    particles.update(dt);
+    const activeParticleCam = getActiveTabletCamera();
+    particles.update(dt, activeParticleCam.quaternion);
 
     // Optional Grown-Up Precautionary Cozy Break Timer: gently invites dinos into a cozy nest nap!
     const inActivePlaySession =
@@ -7538,8 +7767,31 @@ async function bootstrap(): Promise<void> {
     if (desktopInteractive || tabletOverlayActive) {
       const poseReady = isPlaydateActive() && playdateDirector.isGatherPoseReady(activeMembers);
       overlay.setGatherPhotoReady(poseReady && !isArActive && !tabletOverlayActive);
+
+      // Bi-directional Menu <-> Dino Synergy: Desire Dock Beacon + Live Portrait Micro-Badges!
+      const desireDockSlot = getDesireDockSlot(snap.thoughtBubble, snap.thoughtBubbleSource);
+      if (tabletOverlayActive) {
+        tabletHud.setDesireDockBeacon(desireDockSlot);
+      } else if (desktopInteractive) {
+        overlay.setDesireDockBeacon(desireDockSlot);
+      }
+      for (let i = 0; i < activeSlots.length; i++) {
+        const s = activeSlots[i];
+        const sSnap = s.lastSnapshot ?? s.brain.getSnapshot(roomWorld.playArea);
+        const badge = getPortraitMicroBadge({
+          hatched: sSnap.state !== 'EGG_IDLE',
+          state: sSnap.state,
+          mood: sSnap.mood,
+          thoughtBubble: sSnap.thoughtBubble,
+          thoughtBubbleSource: sSnap.thoughtBubbleSource,
+          tummyFullness01: sSnap.tummyFullness01,
+        });
+        if (tabletOverlayActive) tabletHud.setPortraitMicroBadge(s.speciesId, badge);
+        if (desktopInteractive) overlay.setPortraitMicroBadge(s.speciesId, badge);
+      }
+
       const activeToolKey = tabletOverlayActive ? tabletHud.getActiveTool() : overlay.getActiveTool();
-      const key = `${brain.profile.speciesId}:${brain.profile.nickname ?? ''}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${desktopRightHandOffered}:${desktopLeftHandOffered}:${tabletScreenPerchOffered}:${tabletLockingFloorForScan}:${tabletScanningRoom}:${tabletPlacingNest}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${activeToolKey}`;
+      const key = `${brain.profile.speciesId}:${brain.profile.nickname ?? ''}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${desktopRightHandOffered}:${desktopLeftHandOffered}:${tabletScreenPerchOffered}:${tabletLockingFloorForScan}:${tabletScanningRoom}:${tabletPlacingNest}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${brain.profile.equippedFace ?? ''}:${brain.profile.bondV3?.stampsToday?.length ?? 0}:${snap.pendingMilestone?.id ?? ''}:${snap.thoughtBubble ?? ''}:${activeToolKey}`;
       if (key !== lastReadoutKey) {
         lastReadoutKey = key;
         if (tabletOverlayActive) {
@@ -7570,6 +7822,7 @@ async function bootstrap(): Promise<void> {
           entry.worldY = nestPos.y + 0.22;
           entry.worldZ = nestPos.z;
           entry.charmEmoji = null;
+          entry.hasGoldenDesire = false;
           entry.lively = false;
         } else {
           slot.actor.getHeadWorldPosition(scratchOffscreenHead);
@@ -7577,29 +7830,29 @@ async function bootstrap(): Promise<void> {
           entry.worldY = scratchOffscreenHead.y;
           entry.worldZ = scratchOffscreenHead.z;
 
-          if (slotSnap.state === 'SLEEPING') {
-            entry.charmEmoji = '💤';
-            entry.lively = false;
-          } else if (slotSnap.carryingBall) {
-            entry.charmEmoji = '🎾';
-            entry.lively = true;
-          } else if (slotSnap.carryingTreasure) {
-            entry.charmEmoji = '💎';
-            entry.lively = true;
-          } else if (slotSnap.isFlying || slotSnap.roostLabel !== null || slotSnap.isWallClinging) {
-            entry.charmEmoji = '🪽';
-            entry.lively = slotSnap.isFlying;
-          } else if (slotSnap.mood === 'affectionate') {
-            entry.charmEmoji = '❤️';
-            entry.lively = false;
-          } else {
-            entry.charmEmoji = null;
-            entry.lively =
-              slotSnap.state === 'HAPPY_HOP' ||
-              slotSnap.state === 'FETCH_CHASE' ||
-              slotSnap.state === 'BUDDY_PLAY' ||
-              slotSnap.state === 'BUBBLE_CHASE';
-          }
+          const charm = deriveOffscreenCharm({
+            hatched: entry.hatched,
+            state: slotSnap.state,
+            mood: slotSnap.mood,
+            carryingBall: slotSnap.carryingBall,
+            carryingTreasure: slotSnap.carryingTreasure,
+            isFlying: slotSnap.isFlying,
+            roostLabel: slotSnap.roostLabel,
+            isWallClinging: slotSnap.isWallClinging,
+            thoughtBubble: slotSnap.thoughtBubble,
+            thoughtBubbleSource: slotSnap.thoughtBubbleSource,
+          });
+          entry.charmEmoji = charm.charmEmoji ?? null;
+          entry.hasGoldenDesire = charm.hasGoldenDesire;
+          entry.lively =
+            charm.hasGoldenDesire ||
+            slotSnap.carryingBall ||
+            slotSnap.carryingTreasure ||
+            slotSnap.isFlying ||
+            slotSnap.state === 'HAPPY_HOP' ||
+            slotSnap.state === 'FETCH_CHASE' ||
+            slotSnap.state === 'BUDDY_PLAY' ||
+            slotSnap.state === 'BUBBLE_CHASE';
         }
         offscreenActiveTargets.push(entry);
       }

@@ -9,6 +9,7 @@ import {
   getProxemicOrbitRadius,
   mapLegacyBondCategory,
   pickDesireCategory,
+  pickSuggestedVarietyCategory,
   refillCharges,
   syncBondV3CalendarAndOfflineRefill,
   type BondMilestoneId,
@@ -16,6 +17,8 @@ import {
   type BondPillar,
   type BondV3Category,
   type KeepsakeMeta,
+  type PetPersonalityQuirk,
+  type SatiationReason,
 } from './bondingV3.ts';
 import {
   addBondXp,
@@ -41,6 +44,7 @@ import {
   type PetMood,
   type PetProfile,
   type ThoughtBubbleKind,
+  type ThoughtBubbleSource,
   type TrickId,
   type WearableId,
 } from './petState.ts';
@@ -404,9 +408,16 @@ export type BrainEvent =
       title: string;
       unlockedTricks: TrickId[];
       unlockedWearables: WearableId[];
+      unlockedFeatures?: string[];
     }
   | { type: 'keepsake_tier_up'; tier: number; keepsake?: KeepsakeMeta | null }
-  | { type: 'happy_satiated'; category: BondV3Category; tummyFull?: boolean }
+  | {
+      type: 'happy_satiated';
+      category: BondV3Category;
+      tummyFull?: boolean;
+      reason?: SatiationReason | null;
+      suggestedCategory?: BondV3Category;
+    }
   | { type: 'tummy_full_decline'; treat: TreatType; treatId?: number }
   | { type: 'slow_chew_enjoy'; treat: TreatType }
   | { type: 'reunion_spark_ready'; reunionBank: number; daysAway: number }
@@ -486,7 +497,29 @@ export type BrainEvent =
   | { type: 'brachio_neck_hug'; x: number; y: number; z: number }
   | { type: 'brachio_stomp_beat'; beat: number; x: number; y: number; z: number }
   | { type: 'brachio_bubble_puff'; x: number; y: number; z: number }
-  | { type: 'snow_neck_shake'; x: number; y: number; z: number };
+  | { type: 'snow_neck_shake'; x: number; y: number; z: number }
+  | { type: 'snow_neck_catch'; snowballId: number; x: number; y: number; z: number }
+  | { type: 'egg_wiggle_invite'; eggTaps: number }
+  | {
+      type: 'target_unreachable';
+      targetKind:
+        | 'treat'
+        | 'ball'
+        | 'melon'
+        | 'bubble'
+        | 'ring'
+        | 'snowball'
+        | 'surface'
+        | 'hideout'
+        | 'xylophone';
+      x: number;
+      z: number;
+    }
+  | { type: 'desire_started'; category: BondV3Category; kind: ThoughtBubbleKind }
+  | { type: 'hide_rustle_giggle'; x: number; y: number; z: number }
+  | { type: 'perch_locator_chirp'; x: number; y: number; z: number }
+  | { type: 'quirk_emerged'; quirk: PetPersonalityQuirk }
+  | { type: 'menu_anticipation'; tool: string };
 
 export interface BrainSnapshot {
   state: BrainState;
@@ -534,8 +567,34 @@ export interface BrainSnapshot {
   thoughtBubble: ThoughtBubbleKind | null;
   /** True when the active Thought Bubble is an Expressive Desire or Guided Milestone Invitation! */
   thoughtBubbleIsGolden: boolean;
+  /** Semantic source of the active Thought Bubble so UI & 3D rendering frame Desires, Milestones, Moods, Full-Tummy, Confused, and Playdate distinctly. */
+  thoughtBubbleSource: ThoughtBubbleSource | null;
+  /** Active Expressive Desire category (or null) for Dock/QuickRing beaconing. */
+  activeDesireCategory: BondV3Category | null;
   /** Non-null when BP is ready for the next Heart Stage and awaiting its Guided First Moment. */
   pendingMilestone: BondMilestoneMeta | null;
+  /** Dominant mood intensity (0.05..1.0) for procedural posture, breathing & morph modulation. */
+  moodIntensity: number;
+  /** 0..1 tummy fullness indicator (1 = cozily full after 3 treats). */
+  tummyFullness01: number;
+  /** 0..1 live progress of an active petting/grooming/bubble/rest bout for rising shimmer cues. */
+  boutProgress01: number;
+  /** True when standing politely under a held treat waiting for the player to lower it to snout height. */
+  waitingForHeldTreat: boolean;
+  /** True when holding a paw up waiting for the player to tap a High-Five. */
+  awaitingHighFive: boolean;
+  /** Active gift kind while walking over in GIFT_BRING (or null). */
+  carryingGiftKind: WelcomeGiftKind | null;
+  /** Emergent personality quirk (or null before 6 bouts). */
+  quirk: PetPersonalityQuirk | null;
+  /** True when Welcome-Back Reunion Spark bonus bank is ready for 2x Golden Stamps. */
+  hasReunionSpark: boolean;
+  /** True during Treat #3 blissful slow-chew. */
+  isSlowChewing: boolean;
+  /** True briefly during Treat #4 cute puffed-cheek full-tummy decline. */
+  fullTummyDeclineActive: boolean;
+  /** True briefly right after a kid taps a tool in the Dock for instant character perk-up. */
+  menuAnticipationActive: boolean;
   /** Currently performing trick ID when in TRICK state (e.g. 'trick_serenade' for procedural singing!). */
   activeTrick: TrickId | null;
   /** Currently performing rare spontaneous surprise emote (or null). */
@@ -1012,6 +1071,19 @@ export class PetBrain {
   private lastSurpriseEmote: SurpriseEmoteId | null = null;
   private surpriseCooldown = 30;
 
+  // Kid-legible diegetic telltales & anticipation timers
+  private thoughtSource: ThoughtBubbleSource | null = null;
+  private desireElapsedSec = 0;
+  private lastKnownQuirk: PetPersonalityQuirk | null = null;
+  private eggInviteTimer = 3.8;
+  private hideRustleTimer = 2.1;
+  private perchChirpTimer = 3.6;
+  private slowChewActive = false;
+  private fullTummyDeclineTimer = 0;
+  private menuAnticipationTimer = 0;
+  private heldToyLookTarget: WorldPoint3 | null = null;
+  private heldTreatBegTimer = 0;
+
   constructor(
     profile: PetProfile,
     nestPos: Vec2 = { x: 0, z: 0 },
@@ -1240,9 +1312,16 @@ export class PetBrain {
     this.bubbleStreakCount = 0;
     this.bubbleStreakTimer = 0;
     this.activeThought = null;
+    this.thoughtSource = null;
     this.thoughtVisibleTimer = 0;
     this.recentThoughtKind = null;
     this.recentThoughtGraceTimer = 0;
+    this.desireElapsedSec = 0;
+    this.eggInviteTimer = 3.8;
+    this.fullTummyDeclineTimer = 0;
+    this.menuAnticipationTimer = 0;
+    this.slowChewActive = false;
+    this.heldToyLookTarget = null;
     this.buddyPartnerId = null;
     this.buddyLookTarget = null;
     this.buddyParadeFlying = false;
@@ -2854,9 +2933,42 @@ export class PetBrain {
         break;
     }
     this.activeThought = kind;
+    this.thoughtSource = 'stamp_hint';
     this.thoughtVisibleTimer = 5.5;
     this.pendingEvents.push({ type: 'chirp', energy: 0.72 });
     return kind;
+  }
+
+  /**
+   * Bi-directional Menu -> Dino anticipation: when a kid taps a toy or treat in the Dock
+   * (or opens Dress-Up), the dino immediately perks up toward the camera with a happy chirp (<= 50 ms!).
+   */
+  public triggerMenuAnticipation(tool: string): void {
+    if (!this.isHatchedAndReady()) return;
+    if (this.state === 'SLEEPING') return;
+    this.menuAnticipationTimer = 0.85;
+    this.pendingEvents.push({ type: 'menu_anticipation', tool });
+    if (this.state === 'IDLE' || this.state === 'WANDER' || this.state === 'HAND_PERCHED') {
+      this.pendingEvents.push({ type: 'chirp', energy: 0.76 });
+    }
+  }
+
+  /**
+   * Optional gaze cue when a player holds a toy (ball, ring, melon, amber, snowball) preparing to throw,
+   * so the dino eagerly tracks the held toy with its head and eyes!
+   */
+  public setHeldToyLookTarget(target: WorldPoint3 | null): void {
+    if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) || !Number.isFinite(target.z)) {
+      this.heldToyLookTarget = null;
+      return;
+    }
+    if (!this.heldToyLookTarget) {
+      this.heldToyLookTarget = { x: target.x, y: target.y, z: target.z };
+    } else {
+      this.heldToyLookTarget.x = target.x;
+      this.heldToyLookTarget.y = target.y;
+      this.heldToyLookTarget.z = target.z;
+    }
   }
 
   /**
@@ -3487,6 +3599,7 @@ export class PetBrain {
     this.stateTimer = 0;
     this.pathQueue = [];
     this.activeThought = 'buddy_hi';
+    this.thoughtSource = 'buddy';
     this.thoughtVisibleTimer = Math.min(2.2, durationSec);
     this.moods.affection = Math.min(1, this.moods.affection + 0.12);
     this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.1);
@@ -3541,6 +3654,7 @@ export class PetBrain {
     this.state = 'BUDDY_SPAR';
     this.stateTimer = 0;
     this.activeThought = 'buddy_spar';
+    this.thoughtSource = 'buddy';
     this.thoughtVisibleTimer = 2.6;
     this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
     this.moods.affection = Math.min(1, this.moods.affection + 0.1);
@@ -3581,6 +3695,7 @@ export class PetBrain {
     this.buddyFlybyExit = { x: safeExit.x, y: area.floorY + 1.05, z: safeExit.z };
     this.buddyFlybyPassedOver = false;
     this.activeThought = 'buddy_hi';
+    this.thoughtSource = 'buddy';
     this.thoughtVisibleTimer = 2.4;
     this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.15);
     if (this.isFlyingState()) {
@@ -3609,6 +3724,7 @@ export class PetBrain {
     this.buddyPartnerId = partnerId;
     this.buddyLookTarget = { x: targetX, y: targetY, z: targetZ };
     this.activeThought = 'buddy_hi';
+    this.thoughtSource = 'buddy';
     this.thoughtVisibleTimer = 2.4;
     this.grantBond(8, 'playdate');
     return true;
@@ -3718,6 +3834,7 @@ export class PetBrain {
     this.gatherWaveDelay = 0;
     this.gatherWaveActive = false;
     this.activeThought = 'buddy_party';
+    this.thoughtSource = 'buddy';
     this.thoughtVisibleTimer = 3.2;
 
     if (this.isFlyingSpecies()) {
@@ -3884,11 +4001,22 @@ export class PetBrain {
         this.state === 'WANDER' ||
         this.state === 'APPROACH_PLAYER' ||
         this.state === 'HIGH_ROOSTED' ||
+        this.state === 'WALL_CLINGING' ||
         this.state === 'HAND_PERCHED')
     );
   }
 
-  private updateThoughtBubble(dt: number): void {
+  private isPlaydateBubbleState(): boolean {
+    return (
+      this.state === 'BUDDY_GREET' ||
+      this.state === 'BUDDY_SPAR' ||
+      this.state === 'BUDDY_FLYBY' ||
+      this.state === 'BUDDY_PLAY' ||
+      this.state === 'BUDDY_GATHER_POSE'
+    );
+  }
+
+  private updateThoughtBubble(dt: number, hasHideout: boolean): void {
     if (this.recentThoughtGraceTimer > 0) {
       this.recentThoughtGraceTimer = Math.max(0, this.recentThoughtGraceTimer - dt);
       if (this.recentThoughtGraceTimer === 0) {
@@ -3901,10 +4029,28 @@ export class PetBrain {
       this.desireCooldownTimer = Math.max(0, this.desireCooldownTimer - dt);
     }
 
-    if (this.state === 'BUDDY_GREET') {
+    // Rotate stale unfulfilled Desires after 105s so they never starve other moods/desires
+    if (this.activeDesireCategory !== null) {
+      this.desireElapsedSec += dt;
+      if (this.desireElapsedSec >= 105) {
+        this.activeDesireCategory = null;
+        this.desireElapsedSec = 0;
+        this.desireCooldownTimer = 45 + this.rng() * 30;
+      }
+    }
+
+    // Preserve Playdate social bubbles AND transient full_tummy / confused tells across action states!
+    if (
+      this.isPlaydateBubbleState() ||
+      this.thoughtSource === 'full_tummy' ||
+      this.thoughtSource === 'confused'
+    ) {
       if (this.thoughtVisibleTimer > 0) {
         this.thoughtVisibleTimer = Math.max(0, this.thoughtVisibleTimer - dt);
-        if (this.thoughtVisibleTimer === 0) this.activeThought = null;
+        if (this.thoughtVisibleTimer === 0) {
+          this.activeThought = null;
+          this.thoughtSource = null;
+        }
       }
       return;
     }
@@ -3914,6 +4060,7 @@ export class PetBrain {
         this.recentThoughtKind = this.activeThought;
         this.recentThoughtGraceTimer = 4.0;
         this.activeThought = null;
+        this.thoughtSource = null;
         this.thoughtVisibleTimer = 0;
       }
       return;
@@ -3925,6 +4072,7 @@ export class PetBrain {
         this.recentThoughtKind = this.activeThought;
         this.recentThoughtGraceTimer = 4.0;
         this.activeThought = null;
+        this.thoughtSource = null;
         this.thoughtCooldownTimer = 10.0 + this.rng() * 5.0;
       }
       return;
@@ -3936,7 +4084,8 @@ export class PetBrain {
       const pending = getPendingMilestone(this.profile);
       if (pending) {
         this.activeThought = getThoughtBubbleForMilestone(pending.id, this.profile.speciesId);
-        this.thoughtVisibleTimer = 5.5;
+        this.thoughtSource = 'milestone';
+        this.thoughtVisibleTimer = 5.8;
         if (this.lastMilestonePrompted !== pending.id) {
           this.lastMilestonePrompted = pending.id;
           this.pendingEvents.push({ type: 'milestone_invitation', milestone: pending });
@@ -3955,12 +4104,21 @@ export class PetBrain {
           this.profile.speciesId,
           this.rng,
           this.playdateActiveHint,
+          { hasHideout },
         );
+        this.desireElapsedSec = 0;
+        const desireKind = getThoughtBubbleForDesire(this.activeDesireCategory, this.profile.speciesId);
+        this.pendingEvents.push({
+          type: 'desire_started',
+          category: this.activeDesireCategory,
+          kind: desireKind,
+        });
       }
 
       if (this.activeDesireCategory !== null) {
         this.activeThought = getThoughtBubbleForDesire(this.activeDesireCategory, this.profile.speciesId);
-        this.thoughtVisibleTimer = 5.2;
+        this.thoughtSource = 'desire';
+        this.thoughtVisibleTimer = 5.4;
         return;
       }
 
@@ -3974,6 +4132,7 @@ export class PetBrain {
           this.profile.speciesId,
           this.playThoughtToggle,
         );
+        this.thoughtSource = 'mood';
         this.thoughtVisibleTimer = 4.2;
       } else {
         this.thoughtCooldownTimer = 4.0;
@@ -4064,12 +4223,19 @@ export class PetBrain {
     if (leveledUp) {
       this.lastMilestonePrompted = null;
       const details = getLevelUnlockDetails(newLevel);
+      const unlockedFeatures: string[] = [];
+      if (newLevel === 7) {
+        unlockedFeatures.push('rainbow_ball', 'gift_bringer');
+      } else if (newLevel === 8) {
+        unlockedFeatures.push('xylophone', 'sparkle_trail');
+      }
       this.pendingEvents.push({
         type: 'bond_level_up',
         level: newLevel,
         title: details.title,
         unlockedTricks: details.tricks.map((t) => t.id),
         unlockedWearables: details.wearables.map((w) => w.id),
+        unlockedFeatures: unlockedFeatures.length > 0 ? unlockedFeatures : undefined,
       });
     } else if (xpRes.pendingMilestone && this.lastMilestonePrompted !== xpRes.pendingMilestone.id) {
       this.lastMilestonePrompted = xpRes.pendingMilestone.id;
@@ -4120,6 +4286,7 @@ export class PetBrain {
     });
 
     if (bout.slowChewCue) {
+      this.slowChewActive = true;
       this.pendingEvents.push({ type: 'slow_chew_enjoy', treat: this.eatingTreatType });
     }
 
@@ -4133,10 +4300,23 @@ export class PetBrain {
     }
 
     if (bout.satiated || bout.totalBp <= 0) {
+      let suggestedCategory: BondV3Category | undefined;
+      if (bout.satiationReason === 'variety_repeat') {
+        suggestedCategory = pickSuggestedVarietyCategory(
+          this.profile.bondV3,
+          this.profile.speciesId,
+          v3Category,
+        );
+        this.activeThought = getThoughtBubbleForDesire(suggestedCategory, this.profile.speciesId);
+        this.thoughtSource = 'stamp_hint';
+        this.thoughtVisibleTimer = 4.6;
+      }
       this.pendingEvents.push({
         type: 'happy_satiated',
         category: v3Category,
         tummyFull: bout.tummyFullCue,
+        reason: bout.satiationReason,
+        suggestedCategory,
       });
       if (inferredMilestone && !this.profile.bondV3.completedMilestones.includes(inferredMilestone)) {
         const res = addBondXp(this.profile, 0, { requireMilestones: true });
@@ -4147,6 +4327,7 @@ export class PetBrain {
 
     if (bout.fulfilledDesire) {
       this.activeDesireCategory = null;
+      this.desireElapsedSec = 0;
       this.desireCooldownTimer =
         BOND_V3_CONSTANTS.desireMinIntervalSec +
         this.rng() * (BOND_V3_CONSTANTS.desireMaxIntervalSec - BOND_V3_CONSTANTS.desireMinIntervalSec);
@@ -4154,15 +4335,29 @@ export class PetBrain {
 
     const res = addBondXp(this.profile, bout.totalBp, { requireMilestones: true });
 
+    // Surface emergent personality quirk once it crystallizes!
+    const nextQuirk = getPersonalityQuirk(this.profile.bondV3);
+    if (nextQuirk && nextQuirk !== this.lastKnownQuirk) {
+      const hadQuirk = this.lastKnownQuirk !== null;
+      this.lastKnownQuirk = nextQuirk;
+      if (!hadQuirk) {
+        this.pendingEvents.push({ type: 'quirk_emerged', quirk: nextQuirk });
+      }
+    }
+
     // Celebrate whenever the player fulfills an active or freshly faded Thought Bubble!
+    // Guard: if a golden Desire Bubble is active, only pop it when the Desire itself was fulfilled
+    // (never falsely pop a Ball Desire when blowing Bubbles!).
     const currentThought =
       this.activeThought ?? (this.recentThoughtGraceTimer > 0 ? this.recentThoughtKind : null);
-    if (
-      bout.fulfilledDesire ||
-      (currentThought && isThoughtFulfilledByCategory(currentThought, v3Category))
-    ) {
+    const matchesActiveMoodThought =
+      this.thoughtSource !== 'desire' &&
+      currentThought !== null &&
+      isThoughtFulfilledByCategory(currentThought, v3Category);
+    if (bout.fulfilledDesire || matchesActiveMoodThought) {
       const fulfilledKind = currentThought ?? getThoughtBubbleForDesire(v3Category, this.profile.speciesId);
       this.activeThought = null;
+      this.thoughtSource = null;
       this.thoughtVisibleTimer = 0;
       this.recentThoughtKind = null;
       this.recentThoughtGraceTimer = 0;
@@ -4462,12 +4657,24 @@ export class PetBrain {
         this.state === 'HOP_UP' ||
         this.isFlyingState();
       stepCozyMoods(this.moods, dt, this.state === 'SLEEPING', activePlay);
-      this.updateThoughtBubble(dt);
+      this.updateThoughtBubble(dt, (area.hideouts?.length ?? 0) > 0);
+    }
+    if (this.fullTummyDeclineTimer > 0) {
+      this.fullTummyDeclineTimer = Math.max(0, this.fullTummyDeclineTimer - dt);
+    }
+    if (this.menuAnticipationTimer > 0) {
+      this.menuAnticipationTimer = Math.max(0, this.menuAnticipationTimer - dt);
     }
 
     switch (this.state) {
       case 'EGG_IDLE':
         this.yaw = Math.atan2(playerPos.x - this.x, playerPos.z - this.z);
+        this.eggInviteTimer -= dt;
+        if (this.eggInviteTimer <= 0) {
+          // Faster playful wiggle-peeps as the egg gets closer to hatching!
+          this.eggInviteTimer = Math.max(2.6, 5.4 - this.eggTaps * 0.7) + this.rng() * 1.4;
+          this.pendingEvents.push({ type: 'egg_wiggle_invite', eggTaps: this.eggTaps });
+        }
         break;
 
       case 'EGG_HATCHING':
@@ -5332,6 +5539,11 @@ export class PetBrain {
       case 'HIGH_ROOSTED': {
         // Survey the living room vigilantly like a perched hawk, looking toward the player!
         this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 0.75);
+        this.perchChirpTimer -= dt;
+        if (this.perchChirpTimer <= 0) {
+          this.perchChirpTimer = 3.6 + this.rng() * 2.0;
+          this.pendingEvents.push({ type: 'perch_locator_chirp', x: this.x, y: this.y, z: this.z });
+        }
         const bestHand = this.getBestOfferedHand();
         if (bestHand && cfg.canPerchOnHand && this.handPerchCooldown <= 0) {
           this.targetPerchSide = bestHand.side;
@@ -5402,6 +5614,11 @@ export class PetBrain {
         this.x = wc.x + wc.nx * 0.14;
         this.y = wc.y - 0.04;
         this.z = wc.z + wc.nz * 0.14;
+        this.perchChirpTimer -= dt;
+        if (this.perchChirpTimer <= 0) {
+          this.perchChirpTimer = 3.8 + this.rng() * 2.0;
+          this.pendingEvents.push({ type: 'perch_locator_chirp', x: this.x, y: this.y, z: this.z });
+        }
         const targetYaw = Math.atan2(wc.nx, wc.nz);
         const diff = normalizeAngle(targetYaw - this.yaw);
         this.yaw = normalizeAngle(this.yaw + diff * (1 - Math.exp(-dt * 12)));
@@ -5666,9 +5883,13 @@ export class PetBrain {
           this.pathQueue = [];
 
           // Happy Fullness diegetic satiation: after 3 treats (feed charge < 1.0), non-pepper snacks
-          // trigger an adorable full-tummy yawn & gentle nuzzle-away (zero sickness, zero penalty!).
+          // trigger a cute puffed-cheek happy decline + full-tummy bubble (never looks sleepy, zero penalty!).
           const tummyFull = offeredType !== 'pepper' && this.profile.bondV3.charges.feed < 1.0 - 1e-6;
           if (tummyFull) {
+            this.fullTummyDeclineTimer = 1.65;
+            this.activeThought = 'full_tummy';
+            this.thoughtSource = 'full_tummy';
+            this.thoughtVisibleTimer = 3.6;
             this.pendingEvents.push({
               type: 'tummy_full_decline',
               treat: offeredType,
@@ -5678,12 +5899,14 @@ export class PetBrain {
               type: 'happy_satiated',
               category: 'feed',
               tummyFull: true,
+              reason: 'bucket_empty',
             });
-            this.performTrick('yawn_stretch', false);
+            this.performTrick('curious_tilt', false);
             break;
           }
 
           this.eatingTreatType = offeredType;
+          this.slowChewActive = false;
           this.state = 'EATING';
           this.stateTimer = 0;
           const isFavHerb =
@@ -5703,10 +5926,16 @@ export class PetBrain {
         if (horizDist <= 0.42 && (!withinVerticalReach || !canEatHeld)) {
           this.waitingForHeldTreat = true;
           this.pathQueue = [];
+          this.heldTreatBegTimer += dt;
+          if (this.heldTreatBegTimer >= 1.1) {
+            this.heldTreatBegTimer = -1.6;
+            this.pendingEvents.push({ type: 'chirp', energy: 0.82 });
+          }
           break;
         }
 
         this.waitingForHeldTreat = false;
+        this.heldTreatBegTimer = 0;
         if (this.shouldReplanToward(safeTreat.x, safeTreat.z)) {
           this.repathTimer = 0.35;
           if (this.currentSurfaceId === null) {
@@ -5718,7 +5947,8 @@ export class PetBrain {
             this.lastPathReachable = true;
           }
         }
-        const speed = horizDist > 0.85 ? cfg.runSpeedMps : cfg.walkSpeedMps * 1.15;
+        const foodieBoost = getPersonalityQuirk(this.profile.bondV3) === 'foodie' ? 1.12 : 1.0;
+        const speed = (horizDist > 0.85 ? cfg.runSpeedMps : cfg.walkSpeedMps * 1.15) * foodieBoost;
         const treatStatus = this.followPath(area, speed, dt, horizDist > 0.85);
         const realTreatDist = Math.hypot(this.activeTreat.x - this.x, this.activeTreat.z - this.z);
         // Zero dead zone: if stuck/unreachable/timed-out, either eat within snout reach (<= 0.44m) or give up cleanly!
@@ -5735,7 +5965,28 @@ export class PetBrain {
             this.activeTreat = null;
             this.treatWasHeld = false;
             this.pathQueue = [];
+            const fallbackFull = offeredType !== 'pepper' && this.profile.bondV3.charges.feed < 1.0 - 1e-6;
+            if (fallbackFull) {
+              this.fullTummyDeclineTimer = 1.65;
+              this.activeThought = 'full_tummy';
+              this.thoughtSource = 'full_tummy';
+              this.thoughtVisibleTimer = 3.6;
+              this.pendingEvents.push({
+                type: 'tummy_full_decline',
+                treat: offeredType,
+                treatId: consumedId,
+              });
+              this.pendingEvents.push({
+                type: 'happy_satiated',
+                category: 'feed',
+                tummyFull: true,
+                reason: 'bucket_empty',
+              });
+              this.performTrick('curious_tilt', false);
+              break;
+            }
             this.eatingTreatType = offeredType;
+            this.slowChewActive = false;
             this.state = 'EATING';
             this.stateTimer = 0;
             const isFavHerb =
@@ -5751,9 +6002,20 @@ export class PetBrain {
           } else {
             this.ignoredTreatPos = { x: this.activeTreat.x, z: this.activeTreat.z };
             this.treatGiveUpCooldown = 3.5;
+            const blockedX = this.activeTreat.x;
+            const blockedZ = this.activeTreat.z;
             this.activeTreat = null;
             this.pathQueue = [];
             this.resetStuckTracker();
+            this.activeThought = 'confused_blocked';
+            this.thoughtSource = 'confused';
+            this.thoughtVisibleTimer = 3.0;
+            this.pendingEvents.push({
+              type: 'target_unreachable',
+              targetKind: 'treat',
+              x: blockedX,
+              z: blockedZ,
+            });
             this.performTrick('curious_tilt', false);
           }
         }
@@ -5761,8 +6023,9 @@ export class PetBrain {
       }
 
       case 'EATING': {
-        const eatDuration = this.eatingTreatType === 'pepper' ? 0.45 : 1.12;
+        const eatDuration = this.eatingTreatType === 'pepper' ? 0.45 : this.slowChewActive ? 1.68 : 1.12;
         if (this.stateTimer >= eatDuration) {
+          this.slowChewActive = false;
           if (this.eatingTreatType === 'pepper') {
             this.state = 'SNEEZING';
             this.stateTimer = 0;
@@ -5862,10 +6125,21 @@ export class PetBrain {
             this.pendingEvents.push({ type: 'ball_pickup' });
             this.pendingEvents.push({ type: 'chirp', energy: 0.8 });
           } else {
-            this.ignoredBallPos = { x: this.activeBall.x, z: this.activeBall.z };
+            const bx = this.activeBall.x;
+            const bz = this.activeBall.z;
+            this.ignoredBallPos = { x: bx, z: bz };
             this.ballDropCooldown = 3.5;
             this.pathQueue = [];
             this.resetStuckTracker();
+            this.activeThought = 'confused_blocked';
+            this.thoughtSource = 'confused';
+            this.thoughtVisibleTimer = 3.0;
+            this.pendingEvents.push({
+              type: 'target_unreachable',
+              targetKind: 'ball',
+              x: bx,
+              z: bz,
+            });
             this.performTrick('curious_tilt', false);
           }
         }
@@ -6131,6 +6405,16 @@ export class PetBrain {
         }
         // Tucked completely beneath the tabletop — face gently toward the player's side!
         this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 0.85);
+        this.hideRustleTimer -= dt;
+        if (this.hideRustleTimer <= 0) {
+          this.hideRustleTimer = 2.1 + this.rng() * 1.1;
+          this.pendingEvents.push({
+            type: 'hide_rustle_giggle',
+            x: this.x,
+            y: area.floorY + 0.14,
+            z: this.z,
+          });
+        }
 
         // If user tosses a ball, treat, firefly, or melon, spring out playfully!
         if (
@@ -6522,6 +6806,7 @@ export class PetBrain {
           this.state = 'IDLE';
           this.stateTimer = 0;
           this.nextActionDelay = 1.2;
+          this.pendingEvents.push({ type: 'chirp', energy: 0.72 });
           break;
         }
         if (horizDist <= Math.max(0.32, bubble.radius + 0.25)) {
@@ -6894,7 +7179,7 @@ export class PetBrain {
             this.state = 'SNOW_REACT';
             this.stateTimer = 0;
             this.pendingEvents.push({
-              type: 'snow_brain_freeze',
+              type: 'snow_neck_catch',
               snowballId: sb.id,
               x: sb.x,
               y: sb.y,
@@ -6940,7 +7225,7 @@ export class PetBrain {
             this.state = 'SNOW_REACT';
             this.stateTimer = 0;
             this.pendingEvents.push({
-              type: 'snow_brain_freeze',
+              type: 'snow_neck_catch',
               snowballId: sb.id,
               x: sb.x,
               y: sb.y,
@@ -8265,6 +8550,17 @@ export class PetBrain {
         y: this.activeXylophone.y + 0.05,
         z: this.activeXylophone.z,
       };
+    } else if (this.state === 'RING_TOSS_CHASE' && this.activeFlowerRing?.active) {
+      lookAtWorldPoint = {
+        x: this.activeFlowerRing.x,
+        y: this.activeFlowerRing.y,
+        z: this.activeFlowerRing.z,
+      };
+    } else if (
+      this.heldToyLookTarget &&
+      (this.state === 'IDLE' || this.state === 'WANDER' || this.state === 'APPROACH_PLAYER')
+    ) {
+      lookAtWorldPoint = this.heldToyLookTarget;
     }
 
     const supportY = area ? this.getCurrentSupportY(area) : 0;
@@ -8281,12 +8577,39 @@ export class PetBrain {
     const liveOverheadCeilingY = area ? this.getDinoOverheadCeilingY(area) : null;
     const overheadCeilingY =
       liveOverheadCeilingY ?? (this.hideCrouchBlend > 0.01 ? this.lastOverheadCeilingY : null);
+    const dominantMood = getDominantMood(this.moods);
+    const moodIntensity = getMoodScore(this.moods, dominantMood);
+    const tummyFullness01 = Math.max(0, Math.min(1, 1 - this.profile.bondV3.charges.feed / 3));
+    const boutProgress01 =
+      this.state === 'PETTED' || this.state === 'TICKLED'
+        ? Math.min(1, this.petBoutSec / 1.5)
+        : this.state === 'GROOMING_PREEN'
+          ? Math.min(1, this.groomBoutSec / 1.8)
+          : this.state === 'SLEEPING' && this.restPresenceSec > 0
+            ? Math.min(1, this.restPresenceSec / 5.0)
+            : this.bubbleBurstPopCount > 0
+              ? Math.min(1, this.bubbleBurstPopCount / 3)
+              : 0;
+    const thoughtSource = this.activeThought ? this.thoughtSource : null;
+    const thoughtBubbleIsGolden =
+      this.activeThought !== null && (thoughtSource === 'desire' || thoughtSource === 'milestone');
 
     return {
       state: this.state,
       clip: this.getActiveClip(),
       clipNonce: this.clipNonce,
-      mood: getDominantMood(this.moods),
+      mood: dominantMood,
+      moodIntensity,
+      tummyFullness01,
+      boutProgress01,
+      waitingForHeldTreat: this.waitingForHeldTreat,
+      awaitingHighFive: this.isAwaitingHighFive(),
+      carryingGiftKind: this.state === 'GIFT_BRING' ? this.welcomeGiftKind : null,
+      quirk: getPersonalityQuirk(this.profile.bondV3),
+      hasReunionSpark: this.profile.bondV3.reunionBank > 0,
+      isSlowChewing: this.state === 'EATING' && this.slowChewActive,
+      fullTummyDeclineActive: this.fullTummyDeclineTimer > 0,
+      menuAnticipationActive: this.menuAnticipationTimer > 0,
       x: this.x,
       y: this.y,
       z: this.z,
@@ -8318,9 +8641,9 @@ export class PetBrain {
       overheadCeilingY,
       hideoutLabel: activeHideout?.label ?? null,
       thoughtBubble: this.activeThought,
-      thoughtBubbleIsGolden:
-        this.activeThought !== null &&
-        (getPendingMilestone(this.profile) !== null || this.activeDesireCategory !== null),
+      thoughtBubbleIsGolden,
+      thoughtBubbleSource: thoughtSource,
+      activeDesireCategory: this.activeDesireCategory,
       pendingMilestone: getPendingMilestone(this.profile),
       activeTrick: this.state === 'TRICK' ? this.activeTrick : null,
       activeSurprise: this.state === 'SURPRISE_EMOTE' ? this.activeSurprise : null,
@@ -8344,7 +8667,8 @@ export class PetBrain {
           this.state === 'BUDDY_GATHER_POSE' ||
           this.state === 'TABLE_PEEK' ||
           this.state === 'NECK_HUG' ||
-          this.state === 'STOMP_DANCE'),
+          this.state === 'STOMP_DANCE' ||
+          this.state === 'GIFT_BRING'),
       lookAtWorldPoint,
     };
   }

@@ -1,19 +1,17 @@
 import * as THREE from 'three';
-import type { ThoughtBubbleKind } from '../core/petState.ts';
+import type { ThoughtBubbleKind, ThoughtBubbleSource } from '../core/petState.ts';
 
 const ATLAS_COLS = 8;
-const ATLAS_ROWS = 2;
+const ATLAS_ROWS = 4;
 const CELL_SIZE = 128;
 
 const KIND_INDEX: Record<ThoughtBubbleKind, number> = {
   food_berry: 0,
   food_fish: 1,
   food_fern: 2,
-  food_leaves: 14,
   play_ball: 3,
   play_bubbles: 4,
   play_melon: 5,
-  play_ring: 15,
   pet_heart: 6,
   sleep_moon: 7,
   curious_sparkle: 8,
@@ -22,9 +20,87 @@ const KIND_INDEX: Record<ThoughtBubbleKind, number> = {
   buddy_party: 11,
   trick_star: 12,
   groom_brush: 13,
+  food_leaves: 14,
+  play_ring: 15,
+  full_tummy: 16,
+  confused_blocked: 17,
+  play_firefly: 18,
+  play_hide_seek: 19,
+  play_sky_hoops: 20,
+  play_hand_perch: 21,
+  music_note: 22,
+  wearable_hat: 23,
+  play_snowball: 24,
 };
 
 let sharedAtlasTexture: THREE.CanvasTexture | null = null;
+let sharedGoldenHaloTexture: THREE.CanvasTexture | null = null;
+
+function getSharedGoldenHaloTexture(): THREE.CanvasTexture | null {
+  if (sharedGoldenHaloTexture) return sharedGoldenHaloTexture;
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const cx = 80;
+  const cy = 80;
+
+  // Warm radial golden sunshine glow behind Expressive Desire & Guided Milestone bubbles!
+  const glow = ctx.createRadialGradient(cx, cy, 46, cx, cy, 78);
+  glow.addColorStop(0.0, 'rgba(255, 222, 89, 0.0)');
+  glow.addColorStop(0.62, 'rgba(255, 214, 70, 0.42)');
+  glow.addColorStop(0.78, 'rgba(255, 198, 45, 0.85)');
+  glow.addColorStop(0.88, 'rgba(255, 240, 150, 0.5)');
+  glow.addColorStop(1.0, 'rgba(255, 214, 70, 0.0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp double golden border ring
+  ctx.strokeStyle = 'rgba(255, 216, 77, 0.96)';
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 4 little golden sparkle stars around the halo rim
+  const drawMiniStar = (sx: number, sy: number, r: number) => {
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.fillStyle = '#fff5b8';
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const rr = i % 2 === 0 ? r : r * 0.38;
+      const a = (i * Math.PI) / 4;
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawMiniStar(cx + 50, cy - 42, 11);
+  drawMiniStar(cx - 52, cy - 34, 9);
+  drawMiniStar(cx + 48, cy + 44, 8);
+  drawMiniStar(cx - 46, cy + 46, 9);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  sharedGoldenHaloTexture = tex;
+  return tex;
+}
 
 function drawCloudBackdrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
   ctx.save();
@@ -405,6 +481,219 @@ function drawIcon(ctx: CanvasRenderingContext2D, kind: ThoughtBubbleKind, cx: nu
       }
       break;
     }
+    case 'full_tummy': {
+      // Cozy smiling full-tummy face with rosy cheeks & happy crescent eyes!
+      ctx.fillStyle = '#ffe5b8';
+      ctx.strokeStyle = '#e09a43';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 2, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 122, 148, 0.62)';
+      ctx.beginPath();
+      ctx.ellipse(-15, 7, 6.5, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(15, 7, 6.5, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#6c3e18';
+      ctx.lineWidth = 3.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(-10, -2, 5.5, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(10, -2, 5.5, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 7, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+      ctx.fillStyle = '#ff728a';
+      ctx.beginPath();
+      ctx.arc(4, 15, 3.8, 0, Math.PI);
+      ctx.fill();
+      break;
+    }
+    case 'confused_blocked': {
+      // Friendly chunky sky-amber "?" question mark (instant "I can't reach that!" tell)
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, -10, 13, Math.PI * 1.05, Math.PI * 2.2);
+      ctx.quadraticCurveTo(8, 2, 0, 8);
+      ctx.lineTo(0, 12);
+      ctx.stroke();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 6.5;
+      ctx.stroke();
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.arc(0, 24, 5.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(-1.2, 22.8, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'play_firefly': {
+      // Glowing golden firefly with delicate pale-cyan wings!
+      ctx.fillStyle = 'rgba(165, 243, 252, 0.85)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(-15, -6, 13, 7, -0.45, 0, Math.PI * 2);
+      ctx.ellipse(15, -6, 13, 7, 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const glow = ctx.createRadialGradient(0, 10, 2, 0, 10, 20);
+      glow.addColorStop(0, '#fffbeb');
+      glow.addColorStop(0.55, '#facc15');
+      glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 10, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.arc(0, -10, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.ellipse(0, 7, 8, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'play_hide_seek': {
+      // Cute wooden coffee-table arch with bright curious peeking eyes underneath!
+      ctx.fillStyle = '#b46936';
+      ctx.strokeStyle = '#783f18';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-27, -18, 54, 11, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillRect(-23, -7, 6, 26);
+      ctx.fillRect(17, -7, 6, 26);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(-8, 8, 7, 0, Math.PI * 2);
+      ctx.arc(8, 8, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(-7, 8, 3.3, 0, Math.PI * 2);
+      ctx.arc(9, 8, 3.3, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'play_sky_hoops': {
+      // Glowing golden-cyan aerial Sky Hoop with little wings!
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 8.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 20, 22, 0.12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 20, 22, 0.12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.ellipse(-25, -4, 9, 5, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(25, -4, 9, 5, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'play_hand_perch': {
+      // Friendly golden open palm inviting Mini Pterodactyl to land!
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-14, 0, 28, 22, 10);
+      ctx.fill();
+      ctx.stroke();
+      const fingers = [
+        [-12, -16, 6, 19],
+        [-4, -22, 6, 24],
+        [4, -20, 6, 22],
+        [11, -13, 5.5, 16],
+      ];
+      for (const [fx, fy, fw, fh] of fingers) {
+        ctx.beginPath();
+        ctx.roundRect(fx, fy, fw, fh, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'music_note': {
+      // Bright beamed turquoise-violet musical eighth notes (Sing-Along / Xylophone!)
+      ctx.fillStyle = '#8b5cf6';
+      ctx.strokeStyle = '#4c1d95';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(-12, 16, 9, 6.5, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(12, 11, 9, 6.5, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillRect(-5, -18, 5, 32);
+      ctx.fillRect(18, -22, 5, 31);
+      ctx.beginPath();
+      ctx.moveTo(-5, -18);
+      ctx.lineTo(23, -24);
+      ctx.lineTo(23, -15);
+      ctx.lineTo(-5, -9);
+      ctx.closePath();
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+    case 'wearable_hat': {
+      // Charming mini explorer/party hat for Dress-Up cravings!
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 28, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-18, 10);
+      ctx.quadraticCurveTo(-15, -18, 0, -20);
+      ctx.quadraticCurveTo(15, -18, 18, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(-16, 2, 32, 6);
+      break;
+    }
+    case 'play_snowball': {
+      // Sparkly frosty winter snowball!
+      const snowGrad = ctx.createRadialGradient(-8, -8, 3, 0, 0, 24);
+      snowGrad.addColorStop(0, '#ffffff');
+      snowGrad.addColorStop(0.7, '#dbeafe');
+      snowGrad.addColorStop(1, '#7dd3fc');
+      ctx.fillStyle = snowGrad;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, 2, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-8, -6, 5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
   }
   ctx.restore();
 }
@@ -443,14 +732,16 @@ function getSharedAtlasTexture(): THREE.CanvasTexture | null {
 
 /**
  * Lightweight, zero-GC-per-frame diegetic 3D Thought Bubble floating above a dino's head.
- * Uses one shared pre-baked 10-icon CanvasTexture atlas so Quest 3 stereo stays locked at 72–90 FPS
- * while giving even 4-year-old pre-readers instant emotional readability!
+ * Uses one shared pre-baked 25-icon CanvasTexture atlas + golden Desire/Milestone halo
+ * so Quest 3 stereo stays locked at 72–90 FPS while giving pre-readers instant readability!
  */
 export class ThoughtBubble3D {
   public readonly root = new THREE.Group();
   private readonly sprite: THREE.Sprite;
   private readonly spriteMat: THREE.SpriteMaterial;
   private readonly spriteTex: THREE.Texture | null;
+  private readonly haloSprite: THREE.Sprite;
+  private readonly haloMat: THREE.SpriteMaterial;
   private readonly dotLower: THREE.Mesh;
   private readonly dotUpper: THREE.Mesh;
   private readonly dotMat: THREE.MeshBasicMaterial;
@@ -471,6 +762,21 @@ export class ThoughtBubble3D {
       this.spriteTex.needsUpdate = true;
     }
 
+    // Dedicated golden sunshine halo + orbiting stars behind Golden Desires & Milestone Invitations!
+    this.haloMat = new THREE.SpriteMaterial({
+      map: getSharedGoldenHaloTexture(),
+      transparent: true,
+      opacity: 0,
+      depthTest: true,
+      depthWrite: false,
+    });
+    this.haloSprite = new THREE.Sprite(this.haloMat);
+    this.haloSprite.position.set(0, 0.135, -0.002);
+    this.haloSprite.scale.set(0.195, 0.195, 1);
+    this.haloSprite.renderOrder = 1;
+    this.haloSprite.visible = false;
+    this.root.add(this.haloSprite);
+
     this.spriteMat = new THREE.SpriteMaterial({
       map: this.spriteTex,
       transparent: true,
@@ -480,7 +786,7 @@ export class ThoughtBubble3D {
     });
     this.sprite = new THREE.Sprite(this.spriteMat);
     this.sprite.position.set(0, 0.135, 0);
-    this.sprite.scale.set(0.145, 0.145, 1);
+    this.sprite.scale.set(0.15, 0.15, 1);
     this.sprite.renderOrder = 2;
     this.root.add(this.sprite);
 
@@ -528,6 +834,8 @@ export class ThoughtBubble3D {
     dinoScale: number,
     kind: ThoughtBubbleKind | null,
     isGolden = false,
+    headClearanceMeters?: number,
+    source: ThoughtBubbleSource | null = null,
   ): void {
     this.clock += dt;
     this.setKind(kind);
@@ -542,16 +850,14 @@ export class ThoughtBubble3D {
 
     if (this.visibleAmount < 0.02 && this.popBurstTimer <= 0) {
       this.root.visible = false;
+      this.haloSprite.visible = false;
       return;
     }
 
     this.root.visible = true;
-    const bob = Math.sin(this.clock * (isGolden ? 4.0 : 3.1)) * (isGolden ? 0.015 : 0.012);
-    this.root.position.set(
-      headWorldPos.x,
-      headWorldPos.y + 0.14 * Math.max(0.85, dinoScale) + bob,
-      headWorldPos.z,
-    );
+    const bob = Math.sin(this.clock * (isGolden ? 3.8 : 3.0)) * (isGolden ? 0.016 : 0.012);
+    const clearance = headClearanceMeters ?? 0.14 * Math.max(0.85, dinoScale);
+    this.root.position.set(headWorldPos.x, headWorldPos.y + clearance + bob, headWorldPos.z);
 
     let s = this.visibleAmount;
     let alpha = this.visibleAmount;
@@ -561,23 +867,48 @@ export class ThoughtBubble3D {
       alpha = Math.max(0, 1 - u);
     } else if (target === 1 && this.visibleAmount < 0.98) {
       // Gentle elastic overshoot on appear
-      s = this.visibleAmount * (1 + Math.sin(this.visibleAmount * Math.PI) * 0.12);
+      s = this.visibleAmount * (1 + Math.sin(this.visibleAmount * Math.PI) * 0.14);
     } else if (isGolden) {
-      // Warm living shimmer pulse for Expressive Desire Bubbles & Guided Milestone Invitations!
-      s *= 1.05 + Math.sin(this.clock * 4.6) * 0.05;
+      // Warm living shimmer pulse (<= 0.7 Hz, comfortably outside 3-60 Hz flicker range)
+      s *= 1.08 + Math.sin(this.clock * 4.0) * 0.06;
     }
 
-    const clampedScale = Math.max(0.01, s * Math.max(0.85, Math.min(1.2, dinoScale)));
+    const clampedScale = Math.max(0.01, s * Math.max(0.85, Math.min(1.22, dinoScale)));
     this.root.scale.setScalar(clampedScale);
-    this.spriteMat.color.setHex(isGolden ? 0xfff2c2 : 0xffffff);
-    this.dotMat.color.setHex(isGolden ? 0xffe07a : 0xfffcf2);
-    this.spriteMat.opacity = Math.min(0.96, alpha * 0.96);
+
+    if (isGolden) {
+      this.spriteMat.color.setHex(0xfff7d6);
+      this.dotMat.color.setHex(0xffd84d);
+      this.haloSprite.visible = true;
+      this.haloMat.opacity = Math.min(0.95, alpha * (0.78 + Math.sin(this.clock * 3.8) * 0.16));
+      this.haloMat.rotation = this.clock * 0.45;
+      const haloScale = 0.205 + Math.sin(this.clock * 4.0) * 0.014;
+      this.haloSprite.scale.set(haloScale, haloScale, 1);
+    } else {
+      this.haloSprite.visible = false;
+      if (source === 'buddy') {
+        this.spriteMat.color.setHex(0xe8fffb);
+        this.dotMat.color.setHex(0x9beee2);
+      } else if (source === 'full_tummy') {
+        this.spriteMat.color.setHex(0xfff1f2);
+        this.dotMat.color.setHex(0xfda4af);
+      } else if (source === 'confused') {
+        this.spriteMat.color.setHex(0xfffbeb);
+        this.dotMat.color.setHex(0xfcd34d);
+      } else {
+        this.spriteMat.color.setHex(0xffffff);
+        this.dotMat.color.setHex(0xfffcf2);
+      }
+    }
+
+    this.spriteMat.opacity = Math.min(0.97, alpha * 0.97);
     this.dotMat.opacity = Math.min(0.88, alpha * 0.88);
   }
 
   public dispose(): void {
     this.root.parent?.remove(this.root);
     this.spriteMat.dispose();
+    this.haloMat.dispose();
     this.dotMat.dispose();
     this.dotLower.geometry.dispose();
     this.spriteTex?.dispose();

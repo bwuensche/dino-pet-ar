@@ -446,6 +446,8 @@ export interface BondV3State {
   keepsakes: string[];
 }
 
+export type SatiationReason = 'bucket_empty' | 'variety_repeat' | 'daily_pool_full';
+
 export interface BondBoutResult {
   /** Total Bond Points awarded across all 4 channels (0 when satiated/on-cooldown). */
   totalBp: number;
@@ -460,11 +462,13 @@ export interface BondBoutResult {
   fulfilledDesire: boolean;
   /** True when the bout hit 0 BP because satiation/variety/pool was full (still joyful!). */
   satiated: boolean;
+  /** Explains *why* satiated so the dino can give a clear diegetic tell (variety nudge vs cozy full). */
+  satiationReason: SatiationReason | null;
   /** True when silently ignored by the per-category min bout cooldown. */
   onCooldown: boolean;
   /** True on Treat #3 (last feed charge before tummy is full) for blissful slow-chew cue. */
   slowChewCue: boolean;
-  /** True when trying to feed while tummy is already full (charge < 1.0) for full-tummy yawn! */
+  /** True when trying to feed while tummy is already full (charge < 1.0) for full-tummy decline! */
   tummyFullCue: boolean;
   /** Remaining charge in this category's bucket after evaluation. */
   remainingCharge: number;
@@ -810,6 +814,7 @@ export function evaluateBondBout(
         usedReunionSpark: false,
         fulfilledDesire: false,
         satiated: chargeNow < 1.0,
+        satiationReason: chargeNow < 1.0 ? 'bucket_empty' : null,
         onCooldown: true,
         slowChewCue: false,
         tummyFullCue: category === 'feed' && chargeNow < 1.0,
@@ -898,6 +903,15 @@ export function evaluateBondBout(
     }
   }
 
+  const satiated = totalBp <= 0;
+  const satiationReason: SatiationReason | null = !satiated
+    ? null
+    : mPool <= 0
+      ? 'daily_pool_full'
+      : mVar <= 0
+        ? 'variety_repeat'
+        : 'bucket_empty';
+
   return {
     totalBp,
     stampBp,
@@ -909,7 +923,8 @@ export function evaluateBondBout(
     earnedStamp,
     usedReunionSpark,
     fulfilledDesire,
-    satiated: totalBp <= 0,
+    satiated,
+    satiationReason,
     onCooldown: false,
     slowChewCue,
     tummyFullCue,
@@ -918,15 +933,52 @@ export function evaluateBondBout(
 }
 
 /**
+ * Picks a friendly alternative category when a child hits the rolling variety repeat limit,
+ * letting the dino show a zero-text thought bubble suggesting a fresh game or treat!
+ */
+export function pickSuggestedVarietyCategory(
+  state: BondV3State,
+  speciesId: SpeciesId,
+  excludeCategory: BondV3Category,
+  hasHideout = false,
+): BondV3Category {
+  const pool: BondV3Category[] =
+    speciesId === 'ptero_mini'
+      ? ['feed', 'bubbles', 'pet', 'aerial_melon', 'groom', 'trick', 'fetch']
+      : speciesId === 'trike_baby'
+        ? ['aerial_melon', 'feed', 'bubbles', 'pet', 'groom', 'fetch', 'trick']
+        : speciesId === 'brachio_baby'
+          ? ['aerial_melon', 'feed', 'bubbles', 'pet', 'groom', 'trick', 'fetch']
+          : ['fetch', 'feed', 'bubbles', 'pet', 'fireflies', 'trick'];
+  if (hasHideout && speciesId !== 'ptero_mini') {
+    pool.push('hide_seek');
+  }
+  const filtered = pool.filter(
+    (c) =>
+      c !== excludeCategory &&
+      state.charges[c] >= 1.0 - 1e-6 &&
+      getVarietyMultiplier(c, state.recentCategories) > 0,
+  );
+  if (filtered.length > 0) {
+    const unstamped = filtered.find((c) => !state.stampsToday.includes(BOND_V3_CATEGORY_CONFIG[c].pillar));
+    return unstamped ?? filtered[0];
+  }
+  return pool.find((c) => c !== excludeCategory) ?? 'bubbles';
+}
+
+/**
  * Picks a fresh, species-appropriate category for an Expressive Desire Bubble,
- * strongly preferring categories with >= 1.0 satiation charge and unstamped pillars.
+ * strongly preferring categories with >= 1.0 satiation charge and unstamped pillars,
+ * and omitting room-dependent categories (like hide_seek) when no hideout table exists.
  */
 export function pickDesireCategory(
   state: BondV3State,
   speciesId: SpeciesId,
   rng: () => number,
   playdateActive = false,
+  opts?: { hasHideout?: boolean },
 ): BondV3Category {
+  const allowHideSeek = opts?.hasHideout ?? true;
   const speciesPool: BondV3Category[] =
     speciesId === 'ptero_mini'
       ? ['feed', 'pet', 'groom', 'bubbles', 'aerial_melon', 'fetch', 'trick', 'rest']
@@ -936,13 +988,15 @@ export function pickDesireCategory(
           ? ['feed', 'pet', 'groom', 'aerial_melon', 'bubbles', 'hide_seek', 'trick', 'rest']
           : ['feed', 'pet', 'fetch', 'bubbles', 'fireflies', 'hide_seek', 'trick', 'rest'];
 
+  const roomPool = allowHideSeek ? speciesPool : speciesPool.filter((c) => c !== 'hide_seek');
+
   if (playdateActive) {
-    speciesPool.push('playdate');
+    roomPool.push('playdate');
   }
 
   // Filter to categories that still have >= 1.0 satiation charge
-  const ready = speciesPool.filter((c) => state.charges[c] >= 1.0 - 1e-6);
-  const candidates = ready.length > 0 ? ready : speciesPool;
+  const ready = roomPool.filter((c) => state.charges[c] >= 1.0 - 1e-6);
+  const candidates = ready.length > 0 ? ready : roomPool;
 
   // Prefer unstamped pillars first to gently guide kids toward variety!
   const unstamped = candidates.filter((c) => !state.stampsToday.includes(BOND_V3_CATEGORY_CONFIG[c].pillar));
