@@ -568,22 +568,23 @@ def build_all_v1_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, {"happy_smile": 0.3}), (19, {"happy_smile": 1.0, "blink_crescent": 0.8}), (26, {"happy_smile": 0.3})],
     )
 
-    # 9. SNEEZE_PUFF (36 frames — puffy-cheek inhale -> snappy ACHOO hop -> cute head-shake!)
+    # 9. SNEEZE_PUFF (36 frames — puffy-cheek inhale -> snappy f18 ACHOO hop -> cute head-shake! Synced across all 4 species)
     _build_clip(
         arm_obj,
         "sneeze_puff",
         36,
         [
             (1, {"hips": {"loc": (0, 0, 0), "rot": (0, 0, 0)}, "spine": {"rot": (0, 0, 0)}, "head": {"rot": (-4, 0, 0)}, "jaw": {"rot": (8, 0, 0)}, "arm_L": {"rot": (0, 0, 0)}, "arm_R": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}}),
-            (10, {"hips": {"loc": (0, 0, 0.008), "rot": (-6, 0, 0)}, "spine": {"rot": (-6, 0, 0)}, "head": {"rot": (-10, 0, 0)}, "jaw": {"rot": (16, 0, 0)}, "arm_L": {"rot": (-25, 0, 15)}, "arm_R": {"rot": (-25, 0, -15)}}),
-            (19, {"hips": {"loc": (0, 0.015, 0.022), "rot": (-14, 0, 0)}, "spine": {"rot": (-12, 0, 0)}, "head": {"rot": (-20, 0, 0)}, "jaw": {"rot": (34, 0, 0)}, "eyelid_L": {"rot": (74, 0, 0)}, "eyelid_R": {"rot": (74, 0, 0)}, "arm_L": {"rot": (-50, 0, 24)}, "arm_R": {"rot": (-50, 0, -24)}, "tail_01": {"rot": (-14, 0, 0)}}),
-            (23, {"hips": {"loc": (0, 0.042, 0.052), "rot": (18, 0, 0)}, "spine": {"rot": (16, 0, 0)}, "head": {"rot": (20, 0, 0)}, "jaw": {"rot": (42, 0, 0)}, "eyelid_L": {"rot": (86, 0, 0)}, "eyelid_R": {"rot": (86, 0, 0)}, "arm_L": {"rot": (42, 0, 0)}, "arm_R": {"rot": (42, 0, 0)}, "thigh_L": {"rot": (16, 0, 0)}, "thigh_R": {"rot": (16, 0, 0)}, "tail_01": {"rot": (22, 0, 0)}}),
-            (29, {"hips": {"loc": (0, 0.022, -0.012), "rot": (6, 0, 0)}, "spine": {"rot": (4, 0, 0)}, "head": {"rot": (4, 14, 12)}, "jaw": {"rot": (10, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, -18)}}),
+            (8, {"hips": {"loc": (0, 0, 0.008), "rot": (-6, 0, 0)}, "spine": {"rot": (-6, 0, 0)}, "head": {"rot": (-10, 0, 0)}, "jaw": {"rot": (16, 0, 0)}, "arm_L": {"rot": (-25, 0, 15)}, "arm_R": {"rot": (-25, 0, -15)}}),
+            (14, {"hips": {"loc": (0, 0.015, 0.022), "rot": (-14, 0, 0)}, "spine": {"rot": (-12, 0, 0)}, "head": {"rot": (-20, 0, 0)}, "jaw": {"rot": (34, 0, 0)}, "eyelid_L": {"rot": (74, 0, 0)}, "eyelid_R": {"rot": (74, 0, 0)}, "arm_L": {"rot": (-50, 0, 24)}, "arm_R": {"rot": (-50, 0, -24)}, "tail_01": {"rot": (-14, 0, 0)}}),
+            (18, {"hips": {"loc": (0, 0.042, 0.052), "rot": (18, 0, 0)}, "spine": {"rot": (16, 0, 0)}, "head": {"rot": (20, 0, 0)}, "jaw": {"rot": (42, 0, 0)}, "eyelid_L": {"rot": (86, 0, 0)}, "eyelid_R": {"rot": (86, 0, 0)}, "arm_L": {"rot": (42, 0, 0)}, "arm_R": {"rot": (42, 0, 0)}, "thigh_L": {"rot": (16, 0, 0)}, "thigh_R": {"rot": (16, 0, 0)}, "tail_01": {"rot": (22, 0, 0)}}),
+            (25, {"hips": {"loc": (0, 0.022, -0.012), "rot": (6, 0, 0)}, "spine": {"rot": (4, 0, 0)}, "head": {"rot": (4, 14, 12)}, "jaw": {"rot": (10, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, -18)}}),
+            (30, {"hips": {"loc": (0, 0.008, 0), "rot": (2, 0, 0)}, "spine": {"rot": (0, 0, 0)}, "head": {"rot": (2, -12, -10)}, "jaw": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, 12)}}),
             (36, {"hips": {"loc": (0, 0, 0), "rot": (0, 0, 0)}, "spine": {"rot": (0, 0, 0)}, "head": {"rot": (0, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "eyelid_L": {"rot": (0, 0, 0)}, "eyelid_R": {"rot": (0, 0, 0)}, "arm_L": {"rot": (0, 0, 0)}, "arm_R": {"rot": (0, 0, 0)}, "thigh_L": {"rot": (0, 0, 0)}, "thigh_R": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, 0)}}),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, {"puff_cheeks": 0.0}), (17, {"puff_cheeks": 1.0}), (23, {"puff_cheeks": 0.0, "blink_crescent": 1.0}), (36, {"happy_smile": 0.3})],
+        morph_keys=[(1, {"puff_cheeks": 0.0}), (14, {"puff_cheeks": 1.0}), (18, {"puff_cheeks": 0.0, "blink_crescent": 1.0}), (36, {"happy_smile": 0.3})],
     )
 
     # 10. STALK_CROUCH (24 frames loop — grounded cat-like butt-wiggle crouch!)
@@ -662,6 +663,7 @@ def build_all_v1_animations(arm_obj, mesh_obj=None):
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
+        morph_keys=[(1, {"happy_smile": 0.3}), (16, {"happy_smile": 0.3})],
     )
 
     # 15. TRICK_RAWR (32 frames — puff-cheek inhale -> proud squeaky mini-roar -> damped settle!)
@@ -678,20 +680,20 @@ def build_all_v1_animations(arm_obj, mesh_obj=None):
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, {"happy_smile": 0.3}), (7, {"puff_cheeks": 0.9}), (14, {"happy_smile": 0.8}), (32, {"happy_smile": 0.3})],
+        morph_keys=[(1, {"happy_smile": 0.3, "brow_fierce": 0.0}), (7, {"puff_cheeks": 0.85, "brow_fierce": 0.7}), (14, {"happy_smile": 0.65, "brow_fierce": 0.9}), (32, {"happy_smile": 0.3, "brow_fierce": 0.0})],
     )
 
-    # 16. TRICK_SPIN (26 frames)
+    # 16. TRICK_SPIN (26 frames — upright 360° yaw on vertical root local +Y, zero cartwheeling!)
     _build_clip(
         arm_obj,
         "trick_spin",
         26,
         [
-            (1, {"hips": {"loc": (0, 0, 0), "rot": (0, 0, 0)}, "head": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, 0)}, "arm_L": {"rot": (0, 0, 0)}, "arm_R": {"rot": (0, 0, 0)}}),
-            (7, {"hips": {"loc": (0, 0, 0.040), "rot": (6, 0, 95)}, "head": {"rot": (-8, 0, 24)}, "jaw": {"rot": (22, 0, 0)}, "tail_01": {"rot": (8, 0, -32)}, "tail_02": {"rot": (6, 0, -32)}, "arm_L": {"rot": (-32, 0, 26)}, "arm_R": {"rot": (-32, 0, -26)}, "thigh_L": {"rot": (-20, 0, 0)}, "thigh_R": {"rot": (16, 0, 0)}}),
-            (13, {"hips": {"loc": (0, 0, 0.054), "rot": (4, 0, 185)}, "head": {"rot": (-10, 0, 28)}, "jaw": {"rot": (26, 0, 0)}, "tail_01": {"rot": (10, 0, -36)}, "thigh_L": {"rot": (18, 0, 0)}, "thigh_R": {"rot": (-22, 0, 0)}}),
-            (19, {"hips": {"loc": (0, 0, 0.036), "rot": (6, 0, 275)}, "head": {"rot": (-6, 0, 20)}, "jaw": {"rot": (20, 0, 0)}, "tail_01": {"rot": (8, 0, -26)}, "thigh_L": {"rot": (-18, 0, 0)}, "thigh_R": {"rot": (14, 0, 0)}}),
-            (26, {"hips": {"loc": (0, 0, 0), "rot": (0, 0, 360)}, "head": {"rot": (0, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, 0)}, "tail_02": {"rot": (0, 0, 0)}, "arm_L": {"rot": (0, 0, 0)}, "arm_R": {"rot": (0, 0, 0)}, "thigh_L": {"rot": (0, 0, 0)}, "thigh_R": {"rot": (0, 0, 0)}}),
+            (1, {"root": {"rot": (0, 0, 0)}, "hips": {"loc": (0, 0, 0), "rot": (0, 0, 0)}, "head": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, 0)}, "arm_L": {"rot": (0, 0, 0)}, "arm_R": {"rot": (0, 0, 0)}}),
+            (7, {"root": {"rot": (0, 95, 0)}, "hips": {"loc": (0, 0, 0.040), "rot": (6, 0, 0)}, "head": {"rot": (-8, 0, 24)}, "jaw": {"rot": (22, 0, 0)}, "tail_01": {"rot": (8, 0, -32)}, "tail_02": {"rot": (6, 0, -32)}, "arm_L": {"rot": (-32, 0, 26)}, "arm_R": {"rot": (-32, 0, -26)}, "thigh_L": {"rot": (-20, 0, 0)}, "thigh_R": {"rot": (16, 0, 0)}}),
+            (13, {"root": {"rot": (0, 185, 0)}, "hips": {"loc": (0, 0, 0.054), "rot": (4, 0, 0)}, "head": {"rot": (-10, 0, 28)}, "jaw": {"rot": (26, 0, 0)}, "tail_01": {"rot": (10, 0, -36)}, "thigh_L": {"rot": (18, 0, 0)}, "thigh_R": {"rot": (-22, 0, 0)}}),
+            (19, {"root": {"rot": (0, 275, 0)}, "hips": {"loc": (0, 0, 0.036), "rot": (6, 0, 0)}, "head": {"rot": (-6, 0, 20)}, "jaw": {"rot": (20, 0, 0)}, "tail_01": {"rot": (8, 0, -26)}, "thigh_L": {"rot": (-18, 0, 0)}, "thigh_R": {"rot": (14, 0, 0)}}),
+            (26, {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0), "rot": (0, 0, 0)}, "head": {"rot": (0, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, 0)}, "tail_02": {"rot": (0, 0, 0)}, "arm_L": {"rot": (0, 0, 0)}, "arm_R": {"rot": (0, 0, 0)}, "thigh_L": {"rot": (0, 0, 0)}, "thigh_R": {"rot": (0, 0, 0)}}),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
@@ -798,11 +800,11 @@ def build_all_v1_animations(arm_obj, mesh_obj=None):
         40,
         [
             (1, {"hips": {"loc": (0, 0, 0), "rot": (0, 0, 0)}, "spine": {"rot": (0, 0, 0)}, "chest": {"rot": (0, 0, 0)}, "neck": {"rot": (0, 0, 0)}, "head": {"rot": (0, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "arm_R": {"rot": (0, 0, 0)}, "forearm_R": {"rot": (0, 0, 0)}, "arm_L": {"rot": (0, 0, 0)}, "forearm_L": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, 0)}, "tail_02": {"rot": (0, 0, 0)}}),
-            (6, {"hips": {"loc": (0.006, 0, 0.004), "rot": (-4, 5, -4)}, "spine": {"rot": (-3, 4, 0)}, "chest": {"rot": (-3, 4, 0)}, "neck": {"rot": (-4, -4, 4)}, "head": {"rot": (-8, -10, 6)}, "jaw": {"rot": (18, 0, 0)}, "arm_L": {"rot": (-78, -22, 48)}, "forearm_L": {"rot": (-24, 0, 22)}, "arm_R": {"rot": (12, 0, -14)}, "tail_01": {"rot": (8, 0, -22)}, "tail_02": {"rot": (8, 0, -24)}}),
-            (12, {"hips": {"loc": (0.008, 0, 0.006), "rot": (-6, 6, -4)}, "spine": {"rot": (-4, 5, 0)}, "head": {"rot": (-10, -14, 8)}, "jaw": {"rot": (24, 0, 0)}, "arm_L": {"rot": (-92, 24, 16)}, "forearm_L": {"rot": (-36, 0, -20)}, "arm_R": {"rot": (12, 0, -16)}, "tail_01": {"rot": (10, 0, 22)}, "tail_02": {"rot": (8, 0, 26)}}),
-            (18, {"hips": {"loc": (0.005, 0, 0.003), "rot": (-4, 5, -2)}, "head": {"rot": (-8, -8, -4)}, "jaw": {"rot": (18, 0, 0)}, "arm_L": {"rot": (-74, -26, 54)}, "forearm_L": {"rot": (-20, 0, 26)}, "tail_01": {"rot": (8, 0, -24)}, "tail_02": {"rot": (8, 0, -26)}}),
-            (24, {"hips": {"loc": (0.008, 0, 0.006), "rot": (-6, 7, -4)}, "head": {"rot": (-10, -14, 8)}, "jaw": {"rot": (26, 0, 0)}, "arm_L": {"rot": (-94, 26, 14)}, "forearm_L": {"rot": (-38, 0, -22)}, "tail_01": {"rot": (10, 0, 24)}, "tail_02": {"rot": (10, 0, 28)}}),
-            (30, {"hips": {"loc": (0.004, 0, 0.003), "rot": (-3, 4, 0)}, "head": {"rot": (-6, -6, -4)}, "jaw": {"rot": (14, 0, 0)}, "arm_L": {"rot": (-72, -20, 44)}, "forearm_L": {"rot": (-18, 0, 18)}, "tail_01": {"rot": (6, 0, -16)}, "tail_02": {"rot": (4, 0, -18)}}),
+            (6, {"hips": {"loc": (-0.006, 0, 0.004), "rot": (-4, -5, 4)}, "spine": {"rot": (-3, -4, 0)}, "chest": {"rot": (-3, -4, 0)}, "neck": {"rot": (-4, 4, -4)}, "head": {"rot": (-8, 10, -6)}, "jaw": {"rot": (18, 0, 0)}, "arm_R": {"rot": (-78, 22, -48)}, "forearm_R": {"rot": (-24, 0, -22)}, "arm_L": {"rot": (12, 0, 14)}, "tail_01": {"rot": (8, 0, 22)}, "tail_02": {"rot": (8, 0, 24)}}),
+            (12, {"hips": {"loc": (-0.008, 0, 0.006), "rot": (-6, -6, 4)}, "spine": {"rot": (-4, -5, 0)}, "head": {"rot": (-10, 14, -8)}, "jaw": {"rot": (24, 0, 0)}, "arm_R": {"rot": (-92, -24, -16)}, "forearm_R": {"rot": (-36, 0, 20)}, "arm_L": {"rot": (12, 0, 16)}, "tail_01": {"rot": (10, 0, -22)}, "tail_02": {"rot": (8, 0, -26)}}),
+            (18, {"hips": {"loc": (-0.005, 0, 0.003), "rot": (-4, -5, 2)}, "head": {"rot": (-8, 8, 4)}, "jaw": {"rot": (18, 0, 0)}, "arm_R": {"rot": (-74, 26, -54)}, "forearm_R": {"rot": (-20, 0, -26)}, "tail_01": {"rot": (8, 0, 24)}, "tail_02": {"rot": (8, 0, 26)}}),
+            (24, {"hips": {"loc": (-0.008, 0, 0.006), "rot": (-6, -7, 4)}, "head": {"rot": (-10, 14, -8)}, "jaw": {"rot": (26, 0, 0)}, "arm_R": {"rot": (-94, -26, -14)}, "forearm_R": {"rot": (-38, 0, 22)}, "tail_01": {"rot": (10, 0, -24)}, "tail_02": {"rot": (10, 0, -28)}}),
+            (30, {"hips": {"loc": (-0.004, 0, 0.003), "rot": (-3, -4, 0)}, "head": {"rot": (-6, 6, 4)}, "jaw": {"rot": (14, 0, 0)}, "arm_R": {"rot": (-72, 20, -44)}, "forearm_R": {"rot": (-18, 0, -18)}, "tail_01": {"rot": (6, 0, 16)}, "tail_02": {"rot": (4, 0, 18)}}),
             (40, {"hips": {"loc": (0, 0, 0), "rot": (0, 0, 0)}, "spine": {"rot": (0, 0, 0)}, "chest": {"rot": (0, 0, 0)}, "neck": {"rot": (0, 0, 0)}, "head": {"rot": (0, 0, 0)}, "jaw": {"rot": (0, 0, 0)}, "arm_R": {"rot": (0, 0, 0)}, "forearm_R": {"rot": (0, 0, 0)}, "arm_L": {"rot": (0, 0, 0)}, "forearm_L": {"rot": (0, 0, 0)}, "tail_01": {"rot": (0, 0, 0)}, "tail_02": {"rot": (0, 0, 0)}}),
         ],
         is_loop=False,

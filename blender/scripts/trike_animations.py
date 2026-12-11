@@ -727,7 +727,7 @@ def build_all_trike_animations(arm_obj, mesh_obj=None):
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, {"brow_fierce": 0.0}), (18, {"blink_crescent": 1.0}), (36, {"happy_smile": 0.3})],
+        morph_keys=[(1, {"brow_fierce": 0.0, "puff_cheeks": 0.0}), (12, {"puff_cheeks": 1.0}), (18, {"puff_cheeks": 0.0, "blink_crescent": 1.0}), (36, {"happy_smile": 0.3})],
     )
 
     # 10. STALK_CROUCH (26 frames loop = grounded low play-bow crouch with eager butt-wiggle, zero floor dip!)
@@ -913,6 +913,7 @@ def build_all_trike_animations(arm_obj, mesh_obj=None):
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
+        morph_keys=[(1, {"happy_smile": 0.3}), (22, {"happy_smile": 0.3})],
     )
 
     # 15. TRICK_RAWR (32 frames = planted sturdy stance, proud lifted frill & wide open bellow!)
@@ -958,17 +959,17 @@ def build_all_trike_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, {"happy_smile": 0.25}), (8, {"brow_fierce": 0.85}), (16, {"brow_fierce": 0.9, "happy_smile": 0.4}), (32, {"happy_smile": 0.25})],
     )
 
-    # 16. TRICK_SPIN (27 frames = joyful 360° quadruped spin!)
+    # 16. TRICK_SPIN (27 frames = joyful upright 360° quadruped spin on vertical root local +Y!)
     _build_clip(
         arm_obj,
         "trick_spin",
         27,
         [
-            (1, {"hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, 16.0)}}),
-            (7, {"hips": {"loc": (0.0, 0.0, 0.032), "rot": (0.0, 0.0, 90.0)}, "head": {"rot": (0.0, 0.0, 14.0)}}),
-            (14, {"hips": {"loc": (0.0, 0.0, 0.044), "rot": (0.0, 0.0, 180.0)}, "jaw": {"rot": (18.0, 0.0, 0.0)}}),
-            (21, {"hips": {"loc": (0.0, 0.0, 0.028), "rot": (0.0, 0.0, 270.0)}, "head": {"rot": (0.0, 0.0, 10.0)}}),
-            (27, {"hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 360.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (0.0, 0.0, 0.0)}}),
+            (1, {"root": {"rot": (0.0, 0.0, 0.0)}, "hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (10.0, 0.0, 16.0)}}),
+            (7, {"root": {"rot": (0.0, 90.0, 0.0)}, "hips": {"loc": (0.0, 0.0, 0.032), "rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 14.0)}}),
+            (14, {"root": {"rot": (0.0, 180.0, 0.0)}, "hips": {"loc": (0.0, 0.0, 0.044), "rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (18.0, 0.0, 0.0)}}),
+            (21, {"root": {"rot": (0.0, 270.0, 0.0)}, "hips": {"loc": (0.0, 0.0, 0.028), "rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 10.0)}}),
+            (27, {"root": {"rot": (0.0, 360.0, 0.0)}, "hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}, "tail_01": {"rot": (0.0, 0.0, 0.0)}}),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,

@@ -2018,15 +2018,19 @@ def skin_wing_membranes(mem_obj):
 
 def add_ptero_shape_keys(ptero_mesh):
     """
-    Adds 3 lightweight glTF Morph Targets (<= 5 Quest 3 budget):
+    Adds 5 lightweight glTF Morph Targets (<= 5 Quest 3 budget):
       1. wing_fold_drape — softly pushes inner mid-patagium outward & pleated when folded (zero torso clipping!)
       2. blink_crescent  — warm relaxed lower-cheek lift during pet_purr & sleep_loop
       3. brow_fierce     — subtle predatory brow furrow during trick_rawr & stalk_crouch
+      4. happy_smile     — warm cheek/beak-corner lift for joy, singing & grooming!
+      5. puff_cheeks     — cute puffed cheek/gular pouch for full-tummy decline & sneeze inhale!
     """
     ptero_mesh.shape_key_add(name="Basis", from_mix=False)
     sk_drape = ptero_mesh.shape_key_add(name="wing_fold_drape", from_mix=False)
-    sk_smile = ptero_mesh.shape_key_add(name="blink_crescent", from_mix=False)
+    sk_blink = ptero_mesh.shape_key_add(name="blink_crescent", from_mix=False)
     sk_brow = ptero_mesh.shape_key_add(name="brow_fierce", from_mix=False)
+    sk_smile = ptero_mesh.shape_key_add(name="happy_smile", from_mix=False)
+    sk_puff = ptero_mesh.shape_key_add(name="puff_cheeks", from_mix=False)
 
     # Identify vertices belonging to mat_ptero_membrane & mat_ptero_body (never distort rigid eyeballs/eyelids!)
     mem_mat_idx = next(
@@ -2065,7 +2069,7 @@ def add_ptero_shape_keys(ptero_mesh):
             d_cheek = math.sqrt((ax - 0.015) ** 2 + (co.y + 0.076) ** 2 + (co.z - 0.215) ** 2)
             if d_cheek < 0.012:
                 t = (1.0 - d_cheek / 0.012) ** 2
-                sk_smile.data[idx].co.z += 0.0024 * t
+                sk_blink.data[idx].co.z += 0.0024 * t
 
             # 3. brow_fierce: subtle inner supraorbital brow furrow for fierce shriek/stalking (body skin only!)
             d_brow = math.sqrt((ax - 0.0145) ** 2 + (co.y + 0.080) ** 2 + (co.z - 0.2315) ** 2)
@@ -2073,6 +2077,21 @@ def add_ptero_shape_keys(ptero_mesh):
                 t = (1.0 - d_brow / 0.013) ** 2
                 sk_brow.data[idx].co.z -= 0.0020 * t
                 sk_brow.data[idx].co.y -= 0.0012 * t
+
+            # 4. happy_smile: warm upward lift at malar cheek & beak-corner base
+            d_smile = math.sqrt((ax - 0.016) ** 2 + (co.y + 0.082) ** 2 + (co.z - 0.210) ** 2)
+            if d_smile < 0.014:
+                t = (1.0 - d_smile / 0.014) ** 2
+                sk_smile.data[idx].co.z += 0.0032 * t
+                sk_smile.data[idx].co.x += s * 0.0014 * t
+                sk_smile.data[idx].co.y += 0.0014 * t
+
+            # 5. puff_cheeks: cute outward cheek & gular-pouch puff for full-tummy & sneeze inhale
+            d_puff = math.sqrt((ax - 0.016) ** 2 + (co.y + 0.072) ** 2 + (co.z - 0.208) ** 2)
+            if d_puff < 0.016:
+                t = (1.0 - d_puff / 0.016) ** 2
+                sk_puff.data[idx].co.x += s * 0.0046 * t
+                sk_puff.data[idx].co.y -= 0.0014 * t
 
 
 # ==============================================================================

@@ -1964,15 +1964,17 @@ def skin_brachio_body(body_obj):
 
 def add_brachio_shape_keys(brachio_mesh):
     """
-    Adds 3 lightweight Pixar facial morph targets (<= 5 Quest 3 budget) restricted to mat_brachio_body:
+    Adds 4 lightweight Pixar facial morph targets (<= 5 Quest 3 budget) restricted to mat_brachio_body:
       1. happy_smile    — lifts rosy baby cheeks & smiling mouth corners upward
       2. blink_crescent — lifts lower cheek rim softly under eyes during pet_purr / neck_hug / sleep
       3. puff_cheeks    — puffs chubby cheeks outward when blowing giant soap bubbles or nibbling leaves!
+      4. brow_fierce    — cute determined brow furrow for trick_rawr, BUDDY_SPAR & SNOWMAN_SMASH!
     """
     brachio_mesh.shape_key_add(name="Basis", from_mix=False)
     sk_smile = brachio_mesh.shape_key_add(name="happy_smile", from_mix=False)
     sk_blink = brachio_mesh.shape_key_add(name="blink_crescent", from_mix=False)
     sk_puff = brachio_mesh.shape_key_add(name="puff_cheeks", from_mix=False)
+    sk_brow = brachio_mesh.shape_key_add(name="brow_fierce", from_mix=False)
 
     skin_mat_idx = next(
         (i for i, m in enumerate(brachio_mesh.data.materials) if m and m.name == "mat_brachio_body"),
@@ -2006,6 +2008,13 @@ def add_brachio_shape_keys(brachio_mesh):
             t = (1.0 - d_puff / 0.028) ** 2
             sk_puff.data[idx].co.x += s * 0.0072 * t
             sk_puff.data[idx].co.y -= 0.0028 * t
+
+        # 4. brow_fierce: gentle determined supraorbital brow furrow for roar, spar & smash
+        d_brow = math.sqrt((ax - 0.038) ** 2 + (co.y + 0.145) ** 2 + (co.z - 0.418) ** 2)
+        if d_brow < 0.024:
+            t = (1.0 - d_brow / 0.024) ** 2
+            sk_brow.data[idx].co.z -= 0.0045 * t
+            sk_brow.data[idx].co.y -= 0.0022 * t
 
 
 # ==============================================================================

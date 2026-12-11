@@ -1833,15 +1833,17 @@ def skin_trike_body(body_obj):
 
 def add_trike_shape_keys(trike_mesh):
     """
-    Adds 3 lightweight facial morph targets (<= 5 Quest 3 budget) restricted to mat_trike_body:
+    Adds 4 lightweight facial morph targets (<= 5 Quest 3 budget) restricted to mat_trike_body:
       1. happy_smile    — lifts warm baby cheeks & smiling beak corners upward
       2. blink_crescent — lifts lower cheek rim softly under eyes during pet_purr / frill_groom / sleep
       3. brow_fierce    — cute determined brow furrow during spar_paw / spar_boop / trick_rawr!
+      4. puff_cheeks    — cute puffed cheeks for full-tummy decline & Spicy Pepper sneeze inhale!
     """
     trike_mesh.shape_key_add(name="Basis", from_mix=False)
     sk_smile = trike_mesh.shape_key_add(name="happy_smile", from_mix=False)
     sk_blink = trike_mesh.shape_key_add(name="blink_crescent", from_mix=False)
     sk_brow = trike_mesh.shape_key_add(name="brow_fierce", from_mix=False)
+    sk_puff = trike_mesh.shape_key_add(name="puff_cheeks", from_mix=False)
 
     skin_mat_idx = next(
         (i for i, m in enumerate(trike_mesh.data.materials) if m and m.name == "mat_trike_body"),
@@ -1875,6 +1877,13 @@ def add_trike_shape_keys(trike_mesh):
             t = (1.0 - d_brow / 0.022) ** 2
             sk_brow.data[idx].co.z -= 0.0046 * t
             sk_brow.data[idx].co.y -= 0.0024 * t
+
+        # 4. puff_cheeks: comedic outward puff of baby cheeks for full-tummy & sneeze inhale
+        d_puff = math.sqrt((ax - 0.048) ** 2 + (co.y + 0.206) ** 2 + (co.z - 0.163) ** 2)
+        if d_puff < 0.026:
+            t = (1.0 - d_puff / 0.026) ** 2
+            sk_puff.data[idx].co.x += s * 0.0076 * t
+            sk_puff.data[idx].co.y -= 0.0022 * t
 
 
 # ==============================================================================

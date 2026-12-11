@@ -1715,15 +1715,17 @@ def skin_seamless_body(body_obj):
 
 def add_rex_shape_keys(dino_mesh):
     """
-    Adds 3 lightweight Pixar facial morph targets (<= 5 Quest 3 budget):
+    Adds 4 lightweight Pixar facial morph targets (<= 5 Quest 3 budget):
       1. happy_smile    — lifts cheek corners & plump rosy cheeks warmly upward!
       2. blink_crescent — gently lifts lower cheek rim beneath eyes into a cozy Pixar squint!
-      3. puff_cheeks    — cute comedic puffed cheeks right before sneeze_puff & trick_rawr!
+      3. puff_cheeks    — cute comedic puffed cheeks right before sneeze_puff & full-tummy decline!
+      4. brow_fierce    — cute determined brow furrow for trick_rawr, BUDDY_SPAR & SNOWMAN_SMASH!
     """
     dino_mesh.shape_key_add(name="Basis", from_mix=False)
     sk_smile = dino_mesh.shape_key_add(name="happy_smile", from_mix=False)
     sk_blink = dino_mesh.shape_key_add(name="blink_crescent", from_mix=False)
     sk_puff = dino_mesh.shape_key_add(name="puff_cheeks", from_mix=False)
+    sk_brow = dino_mesh.shape_key_add(name="brow_fierce", from_mix=False)
 
     # Restrict facial morphs strictly to the skin material so eyeballs/eyelids never deform weirdly!
     skin_mat_idx = next(
@@ -1762,6 +1764,13 @@ def add_rex_shape_keys(dino_mesh):
             t = (1.0 - d_puff / 0.028) ** 2
             sk_puff.data[idx].co.x += s * 0.0085 * t
             sk_puff.data[idx].co.y -= 0.0025 * t
+
+        # 4. brow_fierce: cute determined supraorbital brow furrow for roar, spar & smash
+        d_brow = math.sqrt((ax - 0.038) ** 2 + (co.y + 0.064) ** 2 + (co.z - 0.348) ** 2)
+        if d_brow < 0.024:
+            t = (1.0 - d_brow / 0.024) ** 2
+            sk_brow.data[idx].co.z -= 0.0048 * t
+            sk_brow.data[idx].co.y -= 0.0022 * t
 
 
 # ==============================================================================

@@ -713,7 +713,13 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, fold_m(1.0)), (13, fold_m(0.1)), (26, fold_m(0.9)), (36, fold_m(1.0))],
+        morph_keys=[
+            (1, {"wing_fold_drape": 1.0, "puff_cheeks": 0.0}),
+            (13, {"wing_fold_drape": 0.1, "puff_cheeks": 0.95}),
+            (18, {"wing_fold_drape": 0.2, "puff_cheeks": 0.0, "blink_crescent": 0.9}),
+            (26, {"wing_fold_drape": 0.9, "happy_smile": 0.35}),
+            (36, {"wing_fold_drape": 1.0, "happy_smile": 0.25}),
+        ],
     )
 
     # 15. stalk_crouch (24f / 1.00s) — Low predatory crouch with subtle tail anticipation sway
@@ -823,21 +829,21 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         ],
     )
 
-    # 21. trick_spin (27f / 1.12s) — Joyful 360-degree wing-flourish pirouette!
+    # 21. trick_spin (27f / 1.12s) — Joyful upright 360-degree wing-flourish pirouette on vertical root local +Y!
     _build_clip(
         arm_obj,
         "trick_spin",
         27,
         [
             (1, _merge(_folded_wings(0.96), {"root": {"rot": (0, 0, 0)}})),
-            (7, _merge(_wings_sym(upper_flap=22, upper_sweep=10, fore_flap=8, hand_sweep=16), {"root": {"rot": (0, 0, 90)}, "hips": {"loc": (0, 0, 0.032)}})),
-            (14, _merge(_wings_sym(upper_flap=28, upper_sweep=6, fore_flap=10, hand_sweep=12), {"root": {"rot": (0, 0, 180)}, "hips": {"loc": (0, 0, 0.044)}})),
-            (21, _merge(_wings_sym(upper_flap=16, upper_sweep=14, fore_flap=4, hand_sweep=24), {"root": {"rot": (0, 0, 270)}, "hips": {"loc": (0, 0, 0.020)}})),
-            (27, _merge(_folded_wings(0.96), {"root": {"rot": (0, 0, 360)}, "hips": {"loc": (0, 0, 0.0)}})),
+            (7, _merge(_wings_sym(upper_flap=22, upper_sweep=10, fore_flap=8, hand_sweep=16), {"root": {"rot": (0, 90, 0)}, "hips": {"loc": (0, 0, 0.032)}})),
+            (14, _merge(_wings_sym(upper_flap=28, upper_sweep=6, fore_flap=10, hand_sweep=12), {"root": {"rot": (0, 180, 0)}, "hips": {"loc": (0, 0, 0.044)}})),
+            (21, _merge(_wings_sym(upper_flap=16, upper_sweep=14, fore_flap=4, hand_sweep=24), {"root": {"rot": (0, 270, 0)}, "hips": {"loc": (0, 0, 0.020)}})),
+            (27, _merge(_folded_wings(0.96), {"root": {"rot": (0, 360, 0)}, "hips": {"loc": (0, 0, 0.0)}})),
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, fold_m(1.0)), (7, fold_m(0.0)), (21, fold_m(0.2)), (27, fold_m(1.0))],
+        morph_keys=[(1, {"wing_fold_drape": 1.0, "happy_smile": 0.3}), (7, {"wing_fold_drape": 0.0, "happy_smile": 0.9}), (21, {"wing_fold_drape": 0.2, "happy_smile": 0.8}), (27, {"wing_fold_drape": 1.0, "happy_smile": 0.3})],
     )
 
     # 22. trick_highfive (29f / 1.21s) — Proudly lifts right wing-wrist for a high-five!
@@ -867,7 +873,7 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, fold_m(1.0)), (10, fold_m(0.5)), (29, fold_m(1.0))],
+        morph_keys=[(1, {"wing_fold_drape": 1.0, "happy_smile": 0.3}), (10, {"wing_fold_drape": 0.5, "happy_smile": 0.95}), (29, {"wing_fold_drape": 1.0, "happy_smile": 0.3})],
     )
 
     # 23. curious_tilt (32f / 1.33s) — Sharp hawk-like head tilt + crisp blink!
@@ -919,7 +925,13 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         ],
         is_loop=False,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, fold_m(0.8)), (9, fold_m(0.1)), (18, fold_m(0.8)), (27, fold_m(0.1)), (36, fold_m(1.0))],
+        morph_keys=[
+            (1, {"wing_fold_drape": 0.8, "happy_smile": 0.6}),
+            (9, {"wing_fold_drape": 0.1, "happy_smile": 0.95}),
+            (18, {"wing_fold_drape": 0.8, "happy_smile": 0.75}),
+            (27, {"wing_fold_drape": 0.1, "happy_smile": 0.95}),
+            (36, {"wing_fold_drape": 1.0, "happy_smile": 0.5}),
+        ],
     )
 
     # 26. shy_peek (38f / 1.58s) — Hides beak shyly behind curved wing cloak, then pops wings open!

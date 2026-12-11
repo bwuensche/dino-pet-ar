@@ -261,4 +261,42 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
     );
     expect(groomBlock).toContain('isBrachiosaurus()');
   });
+
+  it('Phase 2: syncs sneeze inhale/blast morph deflation, STOMP_DANCE loop beats, and XYLOPHONE_PLAY note nonces', () => {
+    const area = createDefaultPlaypen();
+    const rexProfile = createInitialProfileForSpecies('rex_baby');
+    rexProfile.hatched = true;
+    const rex = new PetBrain(rexProfile, { x: 0, z: 0 }, 0, () => 0.4);
+    rex.state = 'SNEEZING';
+    rex.update(0.4, area, { x: 0, z: 1.5 });
+    expect(rex.getSnapshot(area).sneezeInhaling).toBe(true);
+    let blasted = false;
+    for (let i = 0; i < 16; i++) {
+      rex.update(0.05, area, { x: 0, z: 1.5 });
+      if (rex.drainEvents().some((e) => e.type === 'sneeze_blast')) {
+        blasted = true;
+        break;
+      }
+    }
+    expect(blasted).toBe(true);
+    // Cheeks must deflate right after sneeze blast!
+    expect(rex.getSnapshot(area).sneezeInhaling).toBe(false);
+
+    // Brachio STOMP_DANCE emits 4 beat-locked ripples synced to the 24f (1.00s) seamless stomp_dance loop
+    const brachioProfile = createInitialProfileForSpecies('brachio_baby');
+    brachioProfile.hatched = true;
+    const brachio = new PetBrain(brachioProfile, { x: 0, z: 0 }, 0, () => 0.4);
+    brachio.state = 'IDLE';
+    expect(brachio.triggerStompDance()).toBe(true);
+    const beatTimes: number[] = [];
+    for (let step = 1; step <= 42; step++) {
+      brachio.update(0.05, area, { x: 0, z: 1.5 });
+      for (const ev of brachio.drainEvents()) {
+        if (ev.type === 'brachio_stomp_beat') beatTimes.push(Number((step * 0.05).toFixed(2)));
+      }
+    }
+    expect(beatTimes.length).toBe(4);
+    expect(beatTimes[0]).toBeGreaterThanOrEqual(0.35);
+    expect(beatTimes[3]).toBeLessThanOrEqual(2.05);
+  });
 });

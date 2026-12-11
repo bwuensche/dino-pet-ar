@@ -627,6 +627,11 @@ async function bootstrap(): Promise<void> {
     menuAnticipationActive: false,
     activeTrick: null,
     activeSurprise: null,
+    sneezeInhaling: false,
+    snowReactKind: null,
+    snowReactPhase: 0,
+    snowmanSmashPhase: null,
+    xylophoneNoteNonce: 0,
     lookAtPlayer: true,
     lookAtWorldPoint: null,
   };

@@ -191,6 +191,21 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       for (const clip of requiredClips) {
         expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
       }
+
+      // Unified 4-species facial morph contract (<= 5 Quest 3 budget)
+      const morphTargetNames = new Set<string>();
+      for (const mesh of glb.json.meshes ?? []) {
+        const extras = (mesh as { extras?: { targetNames?: string[] } }).extras;
+        for (const name of extras?.targetNames ?? []) {
+          morphTargetNames.add(name);
+        }
+      }
+      expect(morphTargetNames.size).toBeLessThanOrEqual(5);
+      for (const coreMorph of ['happy_smile', 'blink_crescent', 'puff_cheeks', 'brow_fierce'] as const) {
+        expect(morphTargetNames.has(coreMorph), `${speciesId} missing core facial morph "${coreMorph}"`).toBe(
+          true,
+        );
+      }
     });
   }
 

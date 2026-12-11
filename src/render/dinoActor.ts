@@ -144,6 +144,7 @@ const LOOPING_CLIPS = new Set<DinoClipName>([
   'frill_groom',
   'neck_hug',
   'table_peek',
+  'stomp_dance',
 ]);
 
 /**
@@ -164,6 +165,8 @@ export class DinoActor {
 
   private headBone: THREE.Object3D | null = null;
   private neckBone: THREE.Object3D | null = null;
+  private neck2Bone: THREE.Object3D | null = null;
+  private neck3Bone: THREE.Object3D | null = null;
   private jawBone: THREE.Object3D | null = null;
   private spineBone: THREE.Object3D | null = null;
   private tailBone1: THREE.Object3D | null = null;
@@ -196,6 +199,8 @@ export class DinoActor {
   private readonly scratchFootR = new THREE.Vector3();
   private readonly scratchSphere = new THREE.Sphere();
   private readonly neckRestQuat = new THREE.Quaternion();
+  private readonly neck2RestQuat = new THREE.Quaternion();
+  private readonly neck3RestQuat = new THREE.Quaternion();
   private readonly headRestQuat = new THREE.Quaternion();
   private readonly wingUpperLRestQuat = new THREE.Quaternion();
   private readonly wingUpperRRestQuat = new THREE.Quaternion();
@@ -205,6 +210,8 @@ export class DinoActor {
   private readonly tail1RestQuat = new THREE.Quaternion();
   private readonly tail2RestQuat = new THREE.Quaternion();
   private serenadeClock = 0;
+  private lastXyloNoteNonce = 0;
+  private xyloPeckTimer = 0;
   private expressionClock = 0;
   private blinkTimer = 2.6;
   private blinkProgress = 0;
@@ -353,6 +360,8 @@ export class DinoActor {
     this.modelRoot.traverse((obj) => {
       if (obj.name === 'head') this.headBone = obj;
       if (obj.name === 'neck') this.neckBone = obj;
+      if (obj.name === 'neck_02') this.neck2Bone = obj;
+      if (obj.name === 'neck_03') this.neck3Bone = obj;
       if (obj.name === 'jaw') this.jawBone = obj;
       if (obj.name === 'spine') this.spineBone = obj;
       if (obj.name === 'tail_01' || obj.name === 'tail1') this.tailBone1 = obj;
@@ -400,6 +409,8 @@ export class DinoActor {
 
     // Capture exact rest-pose quaternions BEFORE playing animations so additive overlays never drift!
     if (this.neckBone) this.neckRestQuat.copy(this.neckBone.quaternion);
+    if (this.neck2Bone) this.neck2RestQuat.copy(this.neck2Bone.quaternion);
+    if (this.neck3Bone) this.neck3RestQuat.copy(this.neck3Bone.quaternion);
     if (this.headBone) this.headRestQuat.copy(this.headBone.quaternion);
     if (this.jawBone) this.jawRestQuat.copy(this.jawBone.quaternion);
     if (this.tailBone1) this.tail1RestQuat.copy(this.tailBone1.quaternion);
@@ -585,6 +596,8 @@ export class DinoActor {
     this.currentClipNonce = -1;
     this.headBone = null;
     this.neckBone = null;
+    this.neck2Bone = null;
+    this.neck3Bone = null;
     this.jawBone = null;
     this.spineBone = null;
     this.tailBone1 = null;
@@ -1111,15 +1124,19 @@ export class DinoActor {
     return null;
   }
 
-  public playClip(name: DinoClipName, fadeSec = 0.18, clipNonce = -1): void {
+  public playClip(name: DinoClipName, fadeSec = 0.18, clipNonce = -1, forceLoop = false): void {
     if (!this.mixer) return;
+    const shouldLoop = forceLoop || LOOPING_CLIPS.has(name);
     // Never restart an already-playing clip on subsequent frames unless its one-shot nonce explicitly bumped!
-    if (this.currentClip === name && (LOOPING_CLIPS.has(name) || this.currentClipNonce === clipNonce)) {
+    if (this.currentClip === name && (shouldLoop || this.currentClipNonce === clipNonce)) {
       return;
     }
 
     const next = this.actions.get(name);
     if (!next) return;
+
+    next.setLoop(shouldLoop ? THREE.LoopRepeat : THREE.LoopOnce, shouldLoop ? Infinity : 1);
+    next.clampWhenFinished = !shouldLoop;
 
     const prev = this.currentClip ? this.actions.get(this.currentClip) : null;
     // Stop any lingering third-party actions so rapid state changes never accumulate competing fades!
@@ -1334,11 +1351,20 @@ export class DinoActor {
       shadowMat.opacity = contactFade;
     }
 
-    this.playClip(snapshot.clip, snapshot.clip === 'hatch_pop' ? 0.0 : 0.16, snapshot.clipNonce);
+    // Loop happy_dance seamlessly during Lv 6 trick_serenade (2.35s) so body never freezes on the final 0.85s!
+    const forceLoopSerenade = snapshot.activeTrick === 'trick_serenade' && snapshot.clip === 'happy_dance';
+    this.playClip(
+      snapshot.clip,
+      snapshot.clip === 'hatch_pop' ? 0.0 : 0.16,
+      snapshot.clipNonce,
+      forceLoopSerenade,
+    );
 
     // Reset procedural-overlay bones to rest pose BEFORE AnimationMixer updates so unkeyframed bones never accumulate drift!
     if (this.hasRestQuats) {
       if (this.neckBone) this.neckBone.quaternion.copy(this.neckRestQuat);
+      if (this.neck2Bone) this.neck2Bone.quaternion.copy(this.neck2RestQuat);
+      if (this.neck3Bone) this.neck3Bone.quaternion.copy(this.neck3RestQuat);
       if (this.headBone) this.headBone.quaternion.copy(this.headRestQuat);
       if (this.jawBone) this.jawBone.quaternion.copy(this.jawRestQuat);
       if (this.tailBone1) this.tailBone1.quaternion.copy(this.tail1RestQuat);
@@ -1405,22 +1431,71 @@ export class DinoActor {
     } else if (isBlissTouch) {
       targetSmile = 0.82;
       targetBlink = Math.max(targetBlink, 0.68);
-    } else if (snapshot.state === 'SNEEZING') {
-      targetPuff = 0.82;
+    } else if (snapshot.sneezeInhaling) {
+      // Only puff cheeks during inhale so baked cheek deflation plays cleanly on/after ACHOO blast!
+      targetPuff = 0.85;
+    } else if (snapshot.state === 'SNOW_REACT') {
+      if (snapshot.snowReactKind === 'brain_freeze' && snapshot.snowReactPhase === 1) {
+        targetFierce = 0.72;
+        targetPuff = 0.55;
+      } else if (snapshot.snowReactKind === 'horn_kebab' && snapshot.snowReactPhase >= 1) {
+        targetFierce = 0.75;
+      } else {
+        targetSmile = 0.58;
+      }
+    } else if (snapshot.state === 'SNOWMAN_SMASH') {
+      if (snapshot.snowmanSmashPhase === 'celebrate') {
+        targetSmile = 0.92;
+        targetBlink = Math.max(targetBlink, 0.38);
+      } else {
+        targetFierce = 0.88;
+      }
+    } else if (snapshot.state === 'TRICK') {
+      if (snapshot.activeTrick === 'trick_rawr') {
+        targetFierce = 0.85;
+      } else if (snapshot.activeTrick === 'yawn_stretch') {
+        targetBlink = Math.max(targetBlink, 0.78);
+      } else if (snapshot.activeTrick === 'trick_serenade') {
+        targetSmile = 0.82;
+        targetBlink = Math.max(targetBlink, 0.35);
+      } else if (snapshot.activeTrick === 'curious_tilt') {
+        targetSmile = 0.45;
+      } else {
+        targetSmile = 0.86;
+      }
+    } else if (
+      snapshot.state === 'SPAR_PREP' ||
+      snapshot.state === 'SPAR_CHARGE' ||
+      snapshot.state === 'BUDDY_SPAR' ||
+      snapshot.state === 'FIREFLY_STALK' ||
+      snapshot.state === 'MELON_CHASE'
+    ) {
+      targetFierce = snapshot.state === 'FIREFLY_STALK' || snapshot.state === 'MELON_CHASE' ? 0.65 : 0.85;
     } else if (
       snapshot.state === 'HAPPY_HOP' ||
       snapshot.state === 'STOMP_DANCE' ||
       snapshot.state === 'BUDDY_GREET' ||
+      snapshot.state === 'SPAR_BOOP' ||
+      snapshot.state === 'MELON_NUDGE' ||
+      snapshot.state === 'FIREFLY_POUNCE' ||
+      snapshot.state === 'BUBBLE_POP' ||
+      snapshot.state === 'RING_TOSS_CATCH' ||
+      snapshot.state === 'XYLOPHONE_PLAY' ||
+      snapshot.state === 'GIFT_BRING' ||
+      snapshot.state === 'THERMAL_SOAR' ||
+      snapshot.state === 'HOOP_RUN' ||
+      snapshot.state === 'BUDDY_PLAY' ||
+      snapshot.state === 'BUDDY_CHEER' ||
+      snapshot.state === 'BUDDY_GATHER_POSE' ||
+      snapshot.state === 'FETCH_CHASE' ||
+      snapshot.state === 'FETCH_RETURN' ||
+      snapshot.state === 'SURPRISE_EMOTE' ||
       snapshot.menuAnticipationActive ||
       snapshot.waitingForHeldTreat
     ) {
-      targetSmile = 0.74;
-    } else if (
-      snapshot.state === 'SPAR_PREP' ||
-      snapshot.state === 'SPAR_CHARGE' ||
-      snapshot.state === 'BUDDY_SPAR'
-    ) {
-      targetFierce = 0.85;
+      targetSmile = 0.76;
+    } else if (snapshot.state === 'UNDER_PEEK' || snapshot.state === 'TABLE_PEEK') {
+      targetSmile = 0.62;
     } else if (isCalmMoodState) {
       const mInt = Math.max(0.35, Math.min(1, snapshot.moodIntensity));
       if (snapshot.mood === 'affectionate') {
@@ -1507,11 +1582,15 @@ export class DinoActor {
       let targetYaw = 0;
       let targetPitch = 0;
       const hasWorldFocus = snapshot.lookAtWorldPoint !== null;
+      const allowTrickLook =
+        snapshot.state !== 'TRICK' ||
+        snapshot.activeTrick === 'trick_highfive' ||
+        snapshot.activeTrick === 'curious_tilt';
       const shouldLook =
         (hasWorldFocus || snapshot.lookAtPlayer) &&
         snapshot.state !== 'SNEEZING' &&
         snapshot.state !== 'SLEEPING' &&
-        snapshot.state !== 'TRICK' &&
+        allowTrickLook &&
         snapshot.state !== 'SURPRISE_EMOTE';
 
       if (shouldLook) {
@@ -1561,9 +1640,11 @@ export class DinoActor {
           moodHeadPitch = 0.06 + Math.sin(this.expressionClock * 2.4) * 0.04;
         }
       }
+      const hasLongNeck = Boolean(this.neck2Bone && this.neck3Bone);
+      const headWeight = hasLongNeck ? 0.35 : 0.65;
       this.scratchLookEuler.set(
-        -this.lookPitch * 0.65 + crouchFit.headDuckPitchRad * 0.55 + moodHeadPitch,
-        this.lookYaw * 0.65,
+        -this.lookPitch * headWeight + crouchFit.headDuckPitchRad * 0.55 + moodHeadPitch,
+        this.lookYaw * headWeight,
         moodHeadRoll,
         'YXZ',
       );
@@ -1571,12 +1652,69 @@ export class DinoActor {
       this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
 
       if (this.neckBone) {
+        const w1 = hasLongNeck ? 0.18 : 0.35;
         this.scratchLookEuler.set(
-          -this.lookPitch * 0.35 + crouchFit.headDuckPitchRad * 0.45,
-          this.lookYaw * 0.35,
+          -this.lookPitch * w1 + crouchFit.headDuckPitchRad * 0.45,
+          this.lookYaw * w1,
           0,
           'YXZ',
         );
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.neckBone.quaternion.multiply(this.scratchLookQuat).normalize();
+      }
+      if (this.neck2Bone) {
+        this.scratchLookEuler.set(-this.lookPitch * 0.22, this.lookYaw * 0.22, 0, 'YXZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.neck2Bone.quaternion.multiply(this.scratchLookQuat).normalize();
+      }
+      if (this.neck3Bone) {
+        this.scratchLookEuler.set(-this.lookPitch * 0.25, this.lookYaw * 0.25, 0, 'YXZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.neck3Bone.quaternion.multiply(this.scratchLookQuat).normalize();
+      }
+    }
+
+    // Smooth damped procedural beak/snout-peck during Lv 8 XYLOPHONE_PLAY (replaces hard 0-frame clip restart!)
+    if (snapshot.xylophoneNoteNonce !== this.lastXyloNoteNonce) {
+      this.lastXyloNoteNonce = snapshot.xylophoneNoteNonce;
+      if (snapshot.state === 'XYLOPHONE_PLAY') {
+        this.xyloPeckTimer = 0.26;
+      }
+    }
+    if (this.xyloPeckTimer > 0) {
+      this.xyloPeckTimer = Math.max(0, this.xyloPeckTimer - dt);
+      const peckPhase = 1 - this.xyloPeckTimer / 0.26;
+      const peckArc = Math.sin(peckPhase * Math.PI);
+      const peckPitch = peckArc * (this.currentSpeciesId === 'brachio_baby' ? 0.28 : 0.42);
+      if (this.neckBone) {
+        this.scratchLookEuler.set(peckPitch * 0.55, 0, 0, 'XYZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.neckBone.quaternion.multiply(this.scratchLookQuat).normalize();
+      }
+      if (this.headBone) {
+        this.scratchLookEuler.set(peckPitch * 0.45, 0, 0, 'XYZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
+      }
+    }
+
+    // Cold brain-freeze shiver & wet-dog snow shake-off overlays (strictly <= 1.45 Hz comfortable frequency!)
+    if (
+      snapshot.state === 'SNOW_REACT' &&
+      ((snapshot.snowReactKind === 'brain_freeze' && snapshot.snowReactPhase === 1) ||
+        snapshot.snowReactKind === 'buddy_shake')
+    ) {
+      const isFreeze = snapshot.snowReactKind === 'brain_freeze';
+      const shakeFreq = isFreeze ? 8.8 : 8.6;
+      const shakeAmt = isFreeze ? 0.22 : 0.34;
+      const wave = Math.sin(this.expressionClock * shakeFreq) * shakeAmt;
+      if (this.headBone) {
+        this.scratchLookEuler.set(isFreeze ? -0.14 : 0.04, wave * 0.7, wave, 'YXZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
+      }
+      if (this.neckBone) {
+        this.scratchLookEuler.set(0, -wave * 0.35, -wave * 0.45, 'YXZ');
         this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
         this.neckBone.quaternion.multiply(this.scratchLookQuat).normalize();
       }

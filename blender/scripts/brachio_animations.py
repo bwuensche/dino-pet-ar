@@ -976,6 +976,8 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
             }),
         ],
         is_loop=True,
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, {"brow_fierce": 0.45, "happy_smile": 0.25}), (26, {"brow_fierce": 0.45, "happy_smile": 0.25})],
     )
 
     # 11. POUNCE (24f = playful springy gentle-giant nose-boop lunge!)
@@ -1093,6 +1095,8 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
             }),
             (22, {"hips": {"loc": (0.0, 0.0, 0.0)}, "neck": {"rot": (0.0, 0.0, 0.0)}}),
         ],
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, {"happy_smile": 0.3}), (10, {"happy_smile": 0.85}), (22, {"happy_smile": 0.3})],
     )
     _build_clip(
         arm_obj,
@@ -1103,6 +1107,8 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
             (11, {"hips": {"loc": (0.0, 0.0, -0.014), "rot": (6.0, 0.0, 0.0)}, "neck": {"rot": (16.0, 0.0, 0.0)}, "head": {"rot": (-12.0, 0.0, 0.0)}}),
             (22, {"hips": {"loc": (0.0, 0.0, 0.0)}, "neck": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}}),
         ],
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, {"happy_smile": 0.3}), (22, {"happy_smile": 0.3})],
     )
 
     # 15. TRICK_RAWR (36f = grounded anticipation coil -> proud staggered 3-segment sky-bellow -> damped settle!)
@@ -1168,7 +1174,7 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
             (36, {"hips": {"loc": (0.0, 0.0, 0.0)}, "chest": {"rot": (0.0, 0.0, 0.0)}, "neck": {"rot": (0.0, 0.0, 0.0)}, "neck_02": {"rot": (0.0, 0.0, 0.0)}, "neck_03": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}, "jaw": {"rot": (0.0, 0.0, 0.0)}}),
         ],
         mesh_obj=mesh_obj,
-        morph_keys=[(1, {"happy_smile": 0.3}), (17, {"happy_smile": 0.9}), (36, {"happy_smile": 0.3})],
+        morph_keys=[(1, {"happy_smile": 0.3, "brow_fierce": 0.0}), (17, {"happy_smile": 0.65, "brow_fierce": 0.85}), (36, {"happy_smile": 0.3, "brow_fierce": 0.0})],
     )
 
     # 16. TRICK_SPIN (28f = joyful 360° celebratory spin!)
@@ -1246,6 +1252,8 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
             }),
             (32, {"neck": {"rot": (0.0, 0.0, 0.0)}, "neck_02": {"rot": (0.0, 0.0, 0.0)}, "head": {"rot": (0.0, 0.0, 0.0)}}),
         ],
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, {"happy_smile": 0.3}), (16, {"happy_smile": 0.5}), (32, {"happy_smile": 0.3})],
     )
 
     # 19. YAWN_STRETCH (44f = huge cozy cat-stretch + long-neck skyward yawn!)
@@ -1747,29 +1755,31 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
         morph_keys=[(1, {"happy_smile": 0.4}), (16, {"happy_smile": 1.0}), (34, {"happy_smile": 0.4})],
     )
 
-    # 29. STOMP_DANCE (36f = weighty anticipation -> high bent-knee left STOMP -> snappy impact squash + delayed neck whip -> right STOMP -> groovy finish!)
+    # 29. STOMP_DANCE (24f seamless loop = 1.00s cycle: Left stomp at f10=375ms, Right stomp at f22=875ms -> 4 synced beats over 2.05s with ZERO freeze!)
+    _stomp_base = {
+        "hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 0.0)},
+        "chest": {"rot": (0.0, 0.0, 0.0)},
+        "neck": {"rot": (0.0, 0.0, 0.0)},
+        "neck_02": {"rot": (0.0, 0.0, 0.0)},
+        "neck_03": {"rot": (0.0, 0.0, 0.0)},
+        "head": {"rot": (0.0, 0.0, 0.0)},
+        "jaw": {"rot": (8.0, 0.0, 0.0)},
+        "front_upper_L": {"rot": (0.0, 0.0, 0.0)},
+        "front_lower_L": {"rot": (0.0, 0.0, 0.0)},
+        "front_foot_L": {"rot": (0.0, 0.0, 0.0)},
+        "front_upper_R": {"rot": (0.0, 0.0, 0.0)},
+        "front_lower_R": {"rot": (0.0, 0.0, 0.0)},
+        "front_foot_R": {"rot": (0.0, 0.0, 0.0)},
+        "tail_01": {"rot": (6.0, 0.0, 0.0)},
+        "tail_02": {"rot": (4.0, 0.0, 0.0)},
+    }
     _build_clip(
         arm_obj,
         "stomp_dance",
-        36,
+        24,
         [
-            (1, {
-                "hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 0.0)},
-                "front_upper_L": {"rot": (0.0, 0.0, 0.0)},
-                "front_lower_L": {"rot": (0.0, 0.0, 0.0)},
-                "front_foot_L": {"rot": (0.0, 0.0, 0.0)},
-                "front_upper_R": {"rot": (0.0, 0.0, 0.0)},
-                "front_lower_R": {"rot": (0.0, 0.0, 0.0)},
-                "front_foot_R": {"rot": (0.0, 0.0, 0.0)},
-            }),
-            (5, {
-                # Weight-shift anticipation onto right leg
-                "hips": {"loc": (-0.008, 0.0, -0.004), "rot": (3.0, 4.0, 3.5)},
-                "chest": {"rot": (3.0, 3.0, 4.0)},
-                "neck": {"rot": (6.0, 4.0, 6.0)},
-                "head": {"rot": (-4.0, 4.0, 4.0)},
-            }),
-            (9, {
+            (1, _stomp_base),
+            (6, {
                 # HIGH BENT-KNEE LEFT PAW WIND-UP!
                 "hips": {"loc": (-0.009, 0.0, 0.012), "rot": (-6.0, 6.0, 7.0)},
                 "chest": {"rot": (-6.0, 4.0, 6.0)},
@@ -1783,8 +1793,8 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
                 "tail_01": {"rot": (10.0, 0.0, -16.0)},
                 "tail_02": {"rot": (10.0, 0.0, -20.0)},
             }),
-            (12, {
-                # SNAPPY 3-FRAME LEFT STOMP IMPACT!
+            (10, {
+                # SNAPPY LEFT STOMP IMPACT (f10 = 375ms)!
                 "hips": {"loc": (0.003, 0.0, -0.006), "rot": (5.5, -2.0, -2.0)},
                 "chest": {"rot": (5.5, -2.0, -2.0)},
                 "neck": {"rot": (12.0, -2.0, -4.0)},
@@ -1793,15 +1803,15 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
                 "front_upper_L": {"rot": (0.0, 0.0, 0.0)},
                 "front_lower_L": {"rot": (0.0, 0.0, 0.0)},
                 "front_foot_L": {"rot": (0.0, 0.0, 0.0)},
-                "jaw": {"rot": (18.0, 0.0, 0.0)},
+                "jaw": {"rot": (20.0, 0.0, 0.0)},
             }),
-            (14, {
+            (12, {
                 # Delayed neck-whip follow-through after left stomp!
                 "neck_02": {"rot": (12.0, -4.0, -6.0)},
                 "neck_03": {"rot": (10.0, -4.0, -6.0)},
                 "head": {"rot": (8.0, -6.0, -4.0)},
             }),
-            (19, {
+            (18, {
                 # HIGH BENT-KNEE RIGHT PAW WIND-UP!
                 "hips": {"loc": (0.009, 0.0, 0.012), "rot": (-6.0, -6.0, -7.0)},
                 "chest": {"rot": (-6.0, -4.0, -6.0)},
@@ -1816,7 +1826,7 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
                 "tail_02": {"rot": (10.0, 0.0, 20.0)},
             }),
             (22, {
-                # SNAPPY 3-FRAME RIGHT STOMP IMPACT!
+                # SNAPPY RIGHT STOMP IMPACT (f22 = 875ms)!
                 "hips": {"loc": (-0.003, 0.0, -0.006), "rot": (5.5, 2.0, 2.0)},
                 "chest": {"rot": (5.5, 2.0, 2.0)},
                 "neck": {"rot": (12.0, 2.0, 4.0)},
@@ -1827,33 +1837,11 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
                 "front_foot_R": {"rot": (0.0, 0.0, 0.0)},
                 "jaw": {"rot": (22.0, 0.0, 0.0)},
             }),
-            (24, {
-                # Delayed neck-whip follow-through after right stomp!
-                "neck_02": {"rot": (12.0, 4.0, 6.0)},
-                "neck_03": {"rot": (10.0, 4.0, 6.0)},
-                "head": {"rot": (8.0, 6.0, 4.0)},
-            }),
-            (29, {
-                # Joyful bouncy celebratory finish beat!
-                "hips": {"loc": (0.0, 0.0, 0.010), "rot": (-4.0, 0.0, 0.0)},
-                "neck": {"rot": (-8.0, 0.0, 0.0)},
-                "neck_02": {"rot": (-6.0, 0.0, 0.0)},
-                "head": {"rot": (-8.0, 6.0, 6.0)},
-                "jaw": {"rot": (14.0, 0.0, 0.0)},
-                "tail_01": {"rot": (8.0, 0.0, -14.0)},
-            }),
-            (36, {
-                "hips": {"loc": (0.0, 0.0, 0.0), "rot": (0.0, 0.0, 0.0)},
-                "chest": {"rot": (0.0, 0.0, 0.0)},
-                "neck": {"rot": (0.0, 0.0, 0.0)},
-                "neck_02": {"rot": (0.0, 0.0, 0.0)},
-                "neck_03": {"rot": (0.0, 0.0, 0.0)},
-                "head": {"rot": (0.0, 0.0, 0.0)},
-                "jaw": {"rot": (0.0, 0.0, 0.0)},
-            }),
+            (24, _stomp_base),
         ],
+        is_loop=True,
         mesh_obj=mesh_obj,
-        morph_keys=[(1, {"happy_smile": 0.4}), (12, {"happy_smile": 0.95}), (22, {"happy_smile": 1.0}), (36, {"happy_smile": 0.4})],
+        morph_keys=[(1, {"happy_smile": 0.6}), (10, {"happy_smile": 1.0}), (22, {"happy_smile": 1.0}), (24, {"happy_smile": 0.6})],
     )
 
     # 30. TABLE_PEEK (52f loop = grounded proud stance craning long neck gracefully OVER table/couch edge with curious scan & double-blink!)

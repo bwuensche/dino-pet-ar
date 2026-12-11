@@ -599,6 +599,15 @@ export interface BrainSnapshot {
   activeTrick: TrickId | null;
   /** Currently performing rare spontaneous surprise emote (or null). */
   activeSurprise: SurpriseEmoteId | null;
+  /** True strictly during sneeze inhale before the ACHOO blast (so cheeks deflate cleanly on blast!). */
+  sneezeInhaling: boolean;
+  /** Active Winter SNOW_REACT comedy kind & phase for dedicated cold-shiver / shake overlays. */
+  snowReactKind: 'brain_freeze' | 'nose_boop' | 'horn_kebab' | 'neck_snow_ring' | 'buddy_shake' | null;
+  snowReactPhase: number;
+  /** Active SNOWMAN_SMASH phase for fierce prep/charge vs joyful impact morphs. */
+  snowmanSmashPhase: 'prep' | 'charge' | 'celebrate' | null;
+  /** Monotonic note strike counter in XYLOPHONE_PLAY for smooth procedural head-pecks (zero clip snap!). */
+  xylophoneNoteNonce: number;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
 }
@@ -1065,6 +1074,10 @@ export class PetBrain {
   private xyloNotesLeft = 0;
   private xyloNoteTimer = 0;
   private xyloMelodyStep = 0;
+  private xylophoneNoteNonce = 0;
+  private snowReactActionSent = false;
+  private gatherWaveElapsed = 0;
+  private bubblePuffSent = false;
   private xyloApproachFlying = false;
 
   // Rare spontaneous kid-delight surprise animations (wave, wiggle dance, playful bow, tail chase!)
@@ -2104,7 +2117,8 @@ export class PetBrain {
     this.wantNap = false;
     this.pathQueue = [];
     this.stompBeatCount = 0;
-    this.stompBeatTimer = 0.22;
+    // Synced to the seamless 24f (1.00s) stomp_dance loop: f10 = 0.375s (Left), f22 = 0.875s (Right)!
+    this.stompBeatTimer = 0.375;
     this.clipNonce += 1;
     this.state = 'STOMP_DANCE';
     this.stateTimer = 0;
@@ -3774,7 +3788,7 @@ export class PetBrain {
     this.buddyTargetX = targetX;
     this.buddyTargetZ = targetZ;
     this.buddyDuration = durationSec;
-    this.buddyCheerClip = this.rng() < 0.6 ? 'stalk_crouch' : 'curious_tilt';
+    this.buddyCheerClip = this.rng() < 0.65 ? 'stalk_crouch' : 'curious_tilt';
     this.buddyLookTarget = { x: targetX, y: this.y + 0.2, z: targetZ };
     this.pathQueue = [];
     this.clipNonce += 1;
@@ -3905,6 +3919,7 @@ export class PetBrain {
     this.gatherWaveEmote = emote;
     this.gatherWaveDelay = Math.max(0, delaySec);
     this.gatherWaveActive = false;
+    this.gatherWaveElapsed = 0;
     return true;
   }
 
@@ -4796,7 +4811,7 @@ export class PetBrain {
       }
 
       case 'TAKEOFF': {
-        const dur = 0.68;
+        const dur = 0.78;
         const u = Math.min(1, this.stateTimer / dur);
         const eased = 1 - Math.pow(1 - u, 2);
         const targetLiftY = Math.min(
@@ -4952,7 +4967,7 @@ export class PetBrain {
       }
 
       case 'LANDING': {
-        const dur = 0.65;
+        const dur = 0.76;
         const perch = this.landToHand ? this.getTargetHandOffer() : null;
         // Track live hand position while flaring down onto the player's palm!
         if (this.landToHand) {
@@ -5538,7 +5553,7 @@ export class PetBrain {
           break;
         }
         this.faceToward(melon.x, melon.z, dt, cfg.turnSpeedRadPerSec * 2.2);
-        if (!this.melonNudgeSent && this.stateTimer >= 0.24) {
+        if (!this.melonNudgeSent && this.stateTimer >= 0.3) {
           this.melonNudgeSent = true;
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.18);
           if (melon.targetBlockX === undefined) {
@@ -5810,8 +5825,8 @@ export class PetBrain {
 
       case 'HOP_UP':
       case 'HOP_DOWN': {
-        const crouchLead = 0.14;
-        const landTail = 0.1;
+        const crouchLead = 0.22;
+        const landTail = 0.12;
         const flightDur = Math.max(0.15, this.hopDuration - crouchLead - landTail);
         const u = Math.max(0, Math.min(1, (this.stateTimer - crouchLead) / flightDur));
 
@@ -6101,7 +6116,10 @@ export class PetBrain {
       }
 
       case 'EATING': {
-        const eatDuration = this.eatingTreatType === 'pepper' ? 0.45 : this.slowChewActive ? 1.68 : 1.12;
+        const isBrachioLeaf = this.isBrachiosaurus() && this.eatingTreatType === 'leaf_branch';
+        const baseEatDur = isBrachioLeaf ? 1.55 : this.isBrachiosaurus() ? 1.38 : 1.12;
+        const eatDuration =
+          this.eatingTreatType === 'pepper' ? 0.45 : this.slowChewActive ? 1.68 : baseEatDur;
         if (this.stateTimer >= eatDuration) {
           this.slowChewActive = false;
           if (this.eatingTreatType === 'pepper') {
@@ -6120,11 +6138,12 @@ export class PetBrain {
       }
 
       case 'SNEEZING': {
-        if (!this.sneezeInhaled && this.stateTimer >= 0.42) {
+        // Synced across all 4 species: inhale at 0.36s, ACHOO blast right on f18 (0.71s)!
+        if (!this.sneezeInhaled && this.stateTimer >= 0.36) {
           this.sneezeInhaled = true;
           this.pendingEvents.push({ type: 'sneeze_inhale' });
         }
-        if (!this.sneezeBlasted && this.stateTimer >= 0.9) {
+        if (!this.sneezeBlasted && this.stateTimer >= 0.71) {
           this.sneezeBlasted = true;
           this.pendingEvents.push({ type: 'sneeze_blast' });
           const recoilX = this.x - Math.sin(this.yaw) * 0.07;
@@ -6542,17 +6561,19 @@ export class PetBrain {
         }
         this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.15);
 
-        if (!this.hidePeekSwapped && this.stateTimer >= 2.2) {
+        if (!this.hidePeekSwapped && this.stateTimer >= 1.58) {
           this.hidePeekSwapped = true;
           const standingH = cfg.baseHeightMeters * getPetScale(this.profile);
           const isLowTable = hideout.ceilingY - area.floorY < standingH + 0.12;
           this.hidePeekClip = isLowTable
-            ? this.hidePeekClip === 'curious_tilt'
-              ? 'stalk_crouch'
-              : 'curious_tilt'
+            ? 'stalk_crouch'
             : this.hidePeekClip === 'shy_peek'
               ? 'curious_tilt'
-              : 'shy_peek';
+              : 'stalk_crouch';
+          this.clipNonce += 1;
+        } else if (this.hidePeekSwapped && this.hidePeekClip !== 'stalk_crouch' && this.stateTimer >= 3.0) {
+          // Return to looping stalk_crouch instead of freezing on the final frame of curious_tilt!
+          this.hidePeekClip = 'stalk_crouch';
           this.clipNonce += 1;
         }
 
@@ -6569,7 +6590,7 @@ export class PetBrain {
       }
 
       case 'HIDE_POUNCE_OUT': {
-        const pounceDuration = 0.58;
+        const pounceDuration = 0.8;
         this.hidePounceProgress = Math.min(1, this.hidePounceProgress + dt / pounceDuration);
         const t = this.hidePounceProgress;
         const ease = 1 - (1 - t) * (1 - t);
@@ -6913,8 +6934,8 @@ export class PetBrain {
 
       case 'BUBBLE_POP': {
         this.faceToward(this.bubblePopPos.x, this.bubblePopPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
-        const dur = this.isTriceratops() ? 0.72 : 0.78;
-        const popMoment = this.isTriceratops() ? 0.26 : 0.3;
+        const dur = this.isBrachiosaurus() ? 1.15 : this.isTriceratops() ? 0.72 : 0.78;
+        const popMoment = this.isBrachiosaurus() ? 0.56 : this.isTriceratops() ? 0.3 : 0.3;
         // Cute upward leap arc for Baby T-Rex snapping a mid-low bubble (suppressed beneath overhead tables!)
         if (!this.isTriceratops() && !this.isBrachiosaurus()) {
           const u = Math.min(1, this.stateTimer / dur);
@@ -6924,6 +6945,7 @@ export class PetBrain {
         }
         if (!this.bubblePopDone && this.stateTimer >= popMoment) {
           this.bubblePopDone = true;
+          this.bubblePuffSent = false;
           this.bubbleStreakCount = Math.min(4, this.bubbleStreakCount + 1);
           this.bubbleStreakTimer = 8.0;
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.14);
@@ -6942,17 +6964,18 @@ export class PetBrain {
             y: this.bubblePopPos.y,
             z: this.bubblePopPos.z,
           });
-          // Extra-silly Baby Brachiosaurus comedy: puffs giant bubbles right back into the room!
-          if (this.isBrachiosaurus()) {
-            this.pendingEvents.push({
-              type: 'brachio_bubble_puff',
-              x: this.x + Math.sin(this.yaw) * 0.16,
-              y: this.y + 0.42 * getPetScale(this.profile),
-              z: this.z + Math.cos(this.yaw) * 0.16,
-            });
-          }
           this.pendingEvents.push({ type: 'chirp', energy: 0.94 });
           this.activeBubble = null;
+        }
+        // Extra-silly Baby Brachiosaurus comedy: puffs 3 giant bubbles right on neck_stretch f20 (0.78s) puff_cheeks beat!
+        if (this.isBrachiosaurus() && this.bubblePopDone && !this.bubblePuffSent && this.stateTimer >= 0.78) {
+          this.bubblePuffSent = true;
+          this.pendingEvents.push({
+            type: 'brachio_bubble_puff',
+            x: this.x + Math.sin(this.yaw) * 0.16,
+            y: this.y + 0.42 * getPetScale(this.profile),
+            z: this.z + Math.cos(this.yaw) * 0.16,
+          });
         }
         if (this.stateTimer >= dur) {
           this.y = this.getCurrentSupportY(area);
@@ -7093,6 +7116,11 @@ export class PetBrain {
 
       case 'BUDDY_CHEER': {
         this.faceToward(this.buddyTargetX, this.buddyTargetZ, dt, cfg.turnSpeedRadPerSec * 1.5);
+        // Never freeze on non-looping curious_tilt after its 1.33s finish — seamlessly blend into looping stalk_crouch!
+        if (this.buddyCheerClip === 'curious_tilt' && this.stateTimer >= 1.32) {
+          this.buddyCheerClip = 'stalk_crouch';
+          this.clipNonce += 1;
+        }
         if (this.stateTimer >= this.buddyDuration) {
           this.buddyLookTarget = null;
           this.state = 'IDLE';
@@ -7206,8 +7234,17 @@ export class PetBrain {
             this.gatherWaveDelay -= dt;
             if (this.gatherWaveDelay <= 0) {
               this.gatherWaveActive = true;
+              this.gatherWaveElapsed = 0;
               this.clipNonce += 1;
               this.pendingEvents.push({ type: 'trick_start', trick: this.gatherWaveEmote });
+            }
+          } else if (this.gatherWaveActive) {
+            this.gatherWaveElapsed += dt;
+            // Return smoothly to breathing idle once the one-shot group wave completes (zero 4-5s freeze!)
+            if (this.gatherWaveElapsed >= 1.48) {
+              this.gatherWaveActive = false;
+              this.gatherWaveEmote = null;
+              this.clipNonce += 1;
             }
           }
           if (this.gatherHoldTimer >= this.gatherHoldDuration) {
@@ -7341,14 +7378,18 @@ export class PetBrain {
       case 'SNOW_REACT': {
         this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
         if (this.snowReactKind === 'brain_freeze') {
-          // Phase 0 (0..0.55s): chomp snowball -> Phase 1 (0.55..1.35s): cold brain-freeze wiggle -> Phase 2 (1.35..2.15s): frosty ACHOO!
-          if (this.stateTimer >= 0.55 && this.snowReactPhase === 0) {
+          // Phase 0 (0..0.65s): chomp snowball -> Phase 1 (0.65..1.45s): cold brain-freeze shiver -> Phase 2 (1.45..2.90s): frosty ACHOO synced on f18 (+0.71s = 2.16s)!
+          if (this.stateTimer >= 0.65 && this.snowReactPhase === 0) {
             this.snowReactPhase = 1;
+            this.snowReactActionSent = false;
             this.clipNonce += 1;
             this.pendingEvents.push({ type: 'sneeze_inhale' });
-          } else if (this.stateTimer >= 1.35 && this.snowReactPhase === 1) {
+          } else if (this.stateTimer >= 1.45 && this.snowReactPhase === 1) {
             this.snowReactPhase = 2;
+            this.snowReactActionSent = false;
             this.clipNonce += 1;
+          } else if (this.snowReactPhase === 2 && !this.snowReactActionSent && this.stateTimer >= 2.16) {
+            this.snowReactActionSent = true;
             this.pendingEvents.push({
               type: 'snow_frost_sneeze',
               x: this.x,
@@ -7356,16 +7397,20 @@ export class PetBrain {
               z: this.z,
               flingBack: false,
             });
-          } else if (this.stateTimer >= 2.15) {
+          } else if (this.stateTimer >= 2.9) {
             this.snowCooldown = 1.8;
             this.celebrateHop();
           }
         } else if (this.snowReactKind === 'nose_boop') {
-          // Snow puff stuck on T-Rex snout -> curious tilt -> frosty sneeze flinging snow back!
+          // Snow puff stuck on T-Rex snout -> curious tilt (0..1.15s) -> frosty sneeze synced on f18 (+0.71s = 1.86s)!
           if (this.stateTimer >= 1.15 && this.snowReactPhase === 0) {
             this.snowReactPhase = 1;
-            this.snoutSnowVisible = false;
+            this.snowReactActionSent = false;
             this.clipNonce += 1;
+            this.pendingEvents.push({ type: 'sneeze_inhale' });
+          } else if (this.snowReactPhase === 1 && !this.snowReactActionSent && this.stateTimer >= 1.86) {
+            this.snowReactActionSent = true;
+            this.snoutSnowVisible = false;
             this.pendingEvents.push({
               type: 'snow_frost_sneeze',
               x: this.x,
@@ -7373,21 +7418,25 @@ export class PetBrain {
               z: this.z,
               flingBack: true,
             });
-          } else if (this.stateTimer >= 1.95) {
+          } else if (this.stateTimer >= 2.6) {
             this.snoutSnowVisible = false;
             this.snowCooldown = 1.6;
             this.celebrateHop();
           }
         } else if (this.snowReactKind === 'horn_kebab') {
-          // Snowball stuck on Trike's nose horn -> curious tilt (0..0.95s) -> frill paw shake (0.95..1.55s) -> FLING back!
+          // Snowball stuck on Trike's nose horn -> curious tilt (0..0.95s) -> frill paw scrape (0.95..1.55s) -> FLING synced on spar_boop f7 (+0.28s = 1.83s)!
           if (this.stateTimer >= 0.95 && this.snowReactPhase === 0) {
             this.snowReactPhase = 1;
+            this.snowReactActionSent = false;
             this.clipNonce += 1;
             this.pendingEvents.push({ type: 'spar_paw_scrape' });
           } else if (this.stateTimer >= 1.55 && this.snowReactPhase === 1) {
             this.snowReactPhase = 2;
-            this.hornSnowVisible = false;
+            this.snowReactActionSent = false;
             this.clipNonce += 1;
+          } else if (this.snowReactPhase === 2 && !this.snowReactActionSent && this.stateTimer >= 1.83) {
+            this.snowReactActionSent = true;
+            this.hornSnowVisible = false;
             this.pendingEvents.push({
               type: 'snow_horn_fling',
               x: this.x,
@@ -7397,24 +7446,27 @@ export class PetBrain {
               targetY: area.floorY + 1.1,
               targetZ: safePlayerPos.z,
             });
-          } else if (this.stateTimer >= 2.25) {
+          } else if (this.stateTimer >= 2.58) {
             this.hornSnowVisible = false;
             this.snowCooldown = 1.8;
             this.celebrateHop();
           }
         } else if (this.snowReactKind === 'neck_snow_ring') {
-          // Frosty snow ring caught around Brachio's long neck -> curious wiggle -> joyful snow shower shake!
+          // Frosty snow ring caught around Brachio's long neck -> curious tilt (0..1.10s) -> joyful snow shower shake synced at +0.36s!
           if (this.stateTimer >= 1.1 && this.snowReactPhase === 0) {
             this.snowReactPhase = 1;
-            this.neckSnowVisible = false;
+            this.snowReactActionSent = false;
             this.clipNonce += 1;
+          } else if (this.snowReactPhase === 1 && !this.snowReactActionSent && this.stateTimer >= 1.46) {
+            this.snowReactActionSent = true;
+            this.neckSnowVisible = false;
             this.pendingEvents.push({
               type: 'snow_neck_shake',
               x: this.x,
               y: this.y + 0.34 * getPetScale(this.profile),
               z: this.z,
             });
-          } else if (this.stateTimer >= 2.05) {
+          } else if (this.stateTimer >= 2.55) {
             this.neckSnowVisible = false;
             this.snowCooldown = 1.7;
             this.celebrateHop();
@@ -7589,15 +7641,12 @@ export class PetBrain {
           }
         } else if (this.snowmanSmashPhase === 'charge') {
           const dist = Math.hypot(tx - this.x, tz - this.z);
-          if (dist <= 0.36 && !this.snowmanSmashHitSent) {
-            this.snowmanSmashHitSent = true;
+          if (dist <= 0.42) {
+            // Start smash lunge/boop/stomp clip FIRST, then burst snowman right on the strike beat (+0.30s)!
             this.snowmanSmashPhase = 'celebrate';
             this.stateTimer = 0;
             this.clipNonce += 1;
             this.pathQueue = [];
-            this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.25);
-            this.grantBond(20, 'snowball', { milestoneTrigger: 'first_play_or_feed' });
-            this.pendingEvents.push({ type: 'snowman_smash_impact', x: tx, y: ty + 0.2, z: tz });
           } else {
             const status = this.followPath(area, cfg.runSpeedMps * 1.24, dt, true);
             if (status === 'stuck' || this.stateTimer > 4.0) {
@@ -7606,8 +7655,14 @@ export class PetBrain {
             }
           }
         } else {
-          // Smash pounce/boop impact follow-through -> triumphant Happy Hop!
-          if (this.stateTimer >= 0.62) {
+          // Smash pounce/boop/stomp impact beat (+0.30s anticipation) -> full follow-through -> triumphant Happy Hop!
+          if (!this.snowmanSmashHitSent && this.stateTimer >= 0.3) {
+            this.snowmanSmashHitSent = true;
+            this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.25);
+            this.grantBond(20, 'snowball', { milestoneTrigger: 'first_play_or_feed' });
+            this.pendingEvents.push({ type: 'snowman_smash_impact', x: tx, y: ty + 0.2, z: tz });
+          }
+          if (this.stateTimer >= (this.isBrachiosaurus() ? 1.0 : 0.92)) {
             this.snowCooldown = 2.4;
             this.celebrateHop();
           }
@@ -7700,7 +7755,7 @@ export class PetBrain {
 
       case 'RING_TOSS_CATCH': {
         this.faceToward(safePlayerPos.x, safePlayerPos.z, dt, cfg.turnSpeedRadPerSec * 1.3);
-        if (!this.ringCatchSent && this.stateTimer >= 0.32) {
+        if (!this.ringCatchSent && this.stateTimer >= 0.48) {
           this.ringCatchSent = true;
           this.stackedRingsCount = Math.min(3, this.stackedRingsCount + 1);
           this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.18);
@@ -7718,6 +7773,7 @@ export class PetBrain {
         }
         if (this.stackedRingsCount >= 3 && !this.ringShakeSent && this.stateTimer >= 1.15) {
           this.ringShakeSent = true;
+          this.clipNonce += 1;
           const popped = this.stackedRingsCount;
           this.stackedRingsCount = 0;
           this.pendingEvents.push({
@@ -7728,7 +7784,7 @@ export class PetBrain {
             z: this.z,
           });
         }
-        if (this.stateTimer >= (this.ringShakeSent ? 1.65 : 1.25)) {
+        if (this.stateTimer >= (this.ringShakeSent ? 2.1 : 1.35)) {
           this.ringCatchCooldown = 1.1;
           this.celebrateHop();
         }
@@ -7754,7 +7810,8 @@ export class PetBrain {
         this.stompBeatTimer -= dt;
         if (this.stompBeatTimer <= 0 && this.stompBeatCount < 4) {
           this.stompBeatCount += 1;
-          this.stompBeatTimer = 0.44;
+          // 0.375s, 0.875s, 1.375s, 1.875s -> 100% beat-locked to 24f (1.00s) looping stomp_dance!
+          this.stompBeatTimer = 0.5;
           this.pendingEvents.push({
             type: 'brachio_stomp_beat',
             beat: this.stompBeatCount,
@@ -7887,7 +7944,7 @@ export class PetBrain {
             const noteIdx = pat[(6 - this.xyloNotesLeft + pat.length) % pat.length];
             this.xyloNotesLeft -= 1;
             this.xyloNoteTimer = 0.38;
-            this.clipNonce += 1;
+            this.xylophoneNoteNonce += 1;
             this.pendingEvents.push({
               type: 'xylophone_note',
               barIndex: noteIdx,
@@ -8435,7 +8492,8 @@ export class PetBrain {
       case 'XYLOPHONE_APPROACH':
         return this.xyloApproachFlying ? 'fly_flap' : 'walk';
       case 'XYLOPHONE_PLAY':
-        return this.isTriceratops() ? 'spar_boop' : 'curious_tilt';
+        // Stay on breathing looping idle while DinoActor layers a smooth damped head-peck per xylophoneNoteNonce (zero 0-frame clip snap!)
+        return 'idle';
       case 'PETTED':
         return 'pet_purr';
       case 'GROOMING_PREEN':
@@ -8446,7 +8504,7 @@ export class PetBrain {
       case 'TABLE_PEEK':
         return 'table_peek';
       case 'RING_TOSS_CATCH':
-        return 'ring_catch';
+        return this.ringShakeSent ? 'silly_wiggle' : 'ring_catch';
       case 'NECK_HUG':
         return 'neck_hug';
       case 'STOMP_DANCE':
@@ -8468,7 +8526,7 @@ export class PetBrain {
       case 'SNOW_REACT':
         if (this.snowReactKind === 'brain_freeze') {
           if (this.snowReactPhase === 0) return 'eat_chomp';
-          if (this.snowReactPhase === 1) return 'tickle_squirm';
+          if (this.snowReactPhase === 1) return 'idle';
           return 'sneeze_puff';
         }
         if (this.snowReactKind === 'nose_boop') {
@@ -8482,11 +8540,11 @@ export class PetBrain {
         if (this.snowReactKind === 'neck_snow_ring') {
           return this.snowReactPhase === 0 ? 'curious_tilt' : 'silly_wiggle';
         }
-        return 'tickle_squirm';
+        return 'idle';
       case 'SNOWMAN_SMASH':
         if (this.snowmanSmashFlying) return 'fly_flap';
         if (this.snowmanSmashPhase === 'prep') {
-          return this.isTriceratops() ? 'spar_paw' : this.isBrachiosaurus() ? 'stomp_dance' : 'stalk_crouch';
+          return this.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
         }
         if (this.snowmanSmashPhase === 'charge') return 'run';
         return this.isTriceratops() ? 'spar_boop' : this.isBrachiosaurus() ? 'stomp_dance' : 'pounce';
@@ -8717,6 +8775,16 @@ export class PetBrain {
       pendingMilestone: getPendingMilestone(this.profile),
       activeTrick: this.state === 'TRICK' ? this.activeTrick : null,
       activeSurprise: this.state === 'SURPRISE_EMOTE' ? this.activeSurprise : null,
+      sneezeInhaling:
+        (this.state === 'SNEEZING' && !this.sneezeBlasted) ||
+        (this.state === 'SNOW_REACT' &&
+          !this.snowReactActionSent &&
+          ((this.snowReactKind === 'brain_freeze' && this.snowReactPhase === 2) ||
+            (this.snowReactKind === 'nose_boop' && this.snowReactPhase === 1))),
+      snowReactKind: this.state === 'SNOW_REACT' ? this.snowReactKind : null,
+      snowReactPhase: this.state === 'SNOW_REACT' ? this.snowReactPhase : 0,
+      snowmanSmashPhase: this.state === 'SNOWMAN_SMASH' ? this.snowmanSmashPhase : null,
+      xylophoneNoteNonce: this.xylophoneNoteNonce,
       lookAtPlayer:
         lookAtWorldPoint === null &&
         (this.state === 'IDLE' ||
