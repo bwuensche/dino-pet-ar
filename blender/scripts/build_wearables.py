@@ -1,9 +1,11 @@
 """Build hero-grade Cycles-baked KTX2 PBR `public/assets/models/wearables.glb` in headless Blender 5.3.
 
-Generates all 9 socket-mounted unlockable wearables with continuous sculpted cloth,
-knitted wool, pleated silk, beveled metal, and faceted gem geometry (zero bead-chains!),
-baked into 1 unified 1024^2 KTX2 PBR atlas (albedo, MikkTSpace tangent normal, packed ORM
-with per-pixel metallic separation, and selective gem/star emission).
+Generates all 11 unlockable wearables (plus a custom quadruped Triceratops Santa
+saddle-cloak variant = 12 meshes) with continuous sculpted cloth, knitted wool,
+pleated silk, plush Santa fur, beveled metal, and faceted gem geometry (zero
+bead-chains!), baked into 1 unified 1024^2 KTX2 PBR atlas (albedo, MikkTSpace
+tangent normal, packed ORM with per-pixel metallic separation, and selective
+gem/star emission).
 
 Run with:
   /Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_wearables.py
@@ -916,6 +918,328 @@ def build_aviator_goggles(mats: dict) -> bpy.types.Object:
     return join_parts(parts, "wearable_aviator_goggles")
 
 
+def build_santa_cloak(mats: dict) -> bpy.types.Object:
+    """Plush crimson velvet Santa cloak with fluffy white fur collar, fur-trimmed hem, gold belt clasp & sleigh bell."""
+    parts = []
+    # 1. Thick fluffy snow-white faux-fur collar around neck (matching santa_hat fur!)
+    collar = make_torus_sculpt(
+        "sck_fur_collar",
+        0.050,
+        0.0155,
+        28,
+        12,
+        mats["santa_fur"],
+        center=(0.0, 0.008, 0.004),
+        lump_amp=0.14,
+        squash_z=0.90,
+    )
+    parts.append(collar)
+
+    # 2. Cute crimson velvet chest mantle tab + Santa black-and-gold belt buckle & golden sleigh bell at front (-Y)
+    bib_rings = [
+        (Vector((0.0, -0.044, 0.002)), 0.028, 0.0075),
+        (Vector((0.0, -0.052, -0.014)), 0.032, 0.0068),
+        (Vector((0.0, -0.055, -0.028)), 0.026, 0.0058),
+    ]
+    parts.append(make_lofted_tube("sck_front_bib", bib_rings, 14, mats["santa_velvet"]))
+    # Fluffy white fur bottom border on the front chest bib
+    parts.append(
+        make_lofted_tube(
+            "sck_bib_fur",
+            [
+                (Vector((-0.025, -0.054, -0.028)), 0.0065, 0.0065),
+                (Vector((0.000, -0.058, -0.031)), 0.0072, 0.0072),
+                (Vector((0.025, -0.054, -0.028)), 0.0065, 0.0065),
+            ],
+            10,
+            mats["santa_fur"],
+            rib_count=5,
+            rib_amp=0.08,
+        )
+    )
+    # Mini black Santa belt strap + gold buckle frame + gleaming golden jingle bell on front chest!
+    parts.append(
+        make_beveled_box(
+            "sck_belt_tab", 0.044, 0.006, 0.011, 0.0016, mats["santa_belt_black"], (0.0, -0.057, -0.012)
+        )
+    )
+    parts.append(
+        make_beveled_box(
+            "sck_buckle_gold", 0.017, 0.0075, 0.015, 0.0020, mats["gold_metal"], (0.0, -0.0585, -0.012)
+        )
+    )
+    # Gleaming golden sleigh bell tucked just below collar knot
+    bm_bell = bmesh.new()
+    bmesh.ops.create_icosphere(bm_bell, subdivisions=2, radius=0.0095)
+    bmesh.ops.scale(bm_bell, vec=(1.0, 0.96, 1.04), verts=bm_bell.verts)
+    bmesh.ops.translate(bm_bell, vec=(0.0, -0.062, -0.026), verts=bm_bell.verts)
+    parts.append(new_mesh_obj("sck_jingle_bell", bm_bell, mats["gold_glow"]))
+
+    # 3. Continuous thickened draped crimson velvet Santa cloak sheet (11 cols x 8 rows, closed single-sided!)
+    bm = bmesh.new()
+    nu = 11
+    nv = 8
+    thick = 0.0048
+    top_grid = []
+    bot_grid = []
+
+    def cloak_pos(u: float, v: float) -> tuple[float, float, float]:
+        y_base = 0.048 + v * 0.130
+        z_base = 0.006 - (v**1.12) * 0.082 + math.sin(v * math.pi) * 0.011
+        half_w = 0.044 + (v**0.84) * 0.046
+        x = u * half_w
+        pleat = math.cos(u * math.pi * 2.5) * 0.0060 * (v**1.1)
+        arch = -0.014 * (u**2) * (1.0 - 0.30 * v)
+        y = y_base - 0.012 * (u**2) * (1.0 - v)
+        z = z_base + pleat + arch
+        return x, y, z
+
+    for j in range(nv):
+        v = j / (nv - 1)
+        t_row, b_row = [], []
+        for i in range(nu):
+            u = (i / (nu - 1)) * 2.0 - 1.0
+            x, y, z = cloak_pos(u, v)
+            t_row.append(bm.verts.new((x, y, z + thick * 0.5)))
+            b_row.append(bm.verts.new((x, y, z - thick * 0.5)))
+        top_grid.append(t_row)
+        bot_grid.append(b_row)
+
+    for j in range(nv - 1):
+        for i in range(nu - 1):
+            bm.faces.new((top_grid[j][i], top_grid[j][i + 1], top_grid[j + 1][i + 1], top_grid[j + 1][i]))
+            bm.faces.new((bot_grid[j][i + 1], bot_grid[j][i], bot_grid[j + 1][i], bot_grid[j + 1][i + 1]))
+    for i in range(nu - 1):
+        bm.faces.new((bot_grid[0][i], bot_grid[0][i + 1], top_grid[0][i + 1], top_grid[0][i]))
+        bm.faces.new((top_grid[-1][i], top_grid[-1][i + 1], bot_grid[-1][i + 1], bot_grid[-1][i]))
+    for j in range(nv - 1):
+        bm.faces.new((top_grid[j][0], top_grid[j + 1][0], bot_grid[j + 1][0], bot_grid[j][0]))
+        bm.faces.new((bot_grid[j][-1], bot_grid[j + 1][-1], top_grid[j + 1][-1], top_grid[j][-1]))
+
+    parts.append(new_mesh_obj("sck_velvet_sheet", bm, mats["santa_velvet"]))
+
+    # 4. Plush white faux-fur trim curving along left side -> lower hem -> right side!
+    trim_rings = []
+    # Left side descending (u = -1, v = 0.25 -> 1.0)
+    for k in range(4):
+        v = 0.25 + (k / 3.0) * 0.72
+        x, y, z = cloak_pos(-1.0, v)
+        trim_rings.append((Vector((x, y, z)), 0.0085, 0.0085))
+    # Lower hem sweeping left to right (v = 1.0, u = -1.0 -> +1.0)
+    for i in range(nu):
+        u = (i / (nu - 1)) * 2.0 - 1.0
+        x, y, z = cloak_pos(u, 1.0)
+        trim_rings.append((Vector((x, y + 0.003, z)), 0.0108, 0.0102))
+    # Right side ascending (u = +1, v = 0.97 -> 0.25)
+    for k in range(4):
+        v = 0.97 - (k / 3.0) * 0.72
+        x, y, z = cloak_pos(1.0, v)
+        trim_rings.append((Vector((x, y, z)), 0.0085, 0.0085))
+    parts.append(make_lofted_tube("sck_fur_trim", trim_rings, 10, mats["santa_fur"], rib_count=5, rib_amp=0.09))
+
+    return join_parts(parts, "wearable_santa_cloak")
+
+
+def build_santa_cloak_trike(mats: dict) -> bpy.types.Object:
+    """Quadruped-tailored Triceratops Santa Saddle-Cloak: chest fur collar + bell & fur-trimmed back mantle behind frill."""
+    parts = []
+    # Coordinates are in trike_baby's neckAnchor local space (origin = socket_neck at y=-0.132, z=+0.137, scale=1.12).
+    # 1. Cozy white faux-fur chest collar & crimson bell-bib visible below the frill from the front!
+    front_collar_rings = []
+    for k in range(9):
+        t = k / 8.0
+        ang = -math.pi * 0.94 + t * (math.pi * 0.88)  # sweeps across front chest (-Y) and tucks behind shoulders
+        cx = math.cos(ang) * 0.072
+        cy = math.sin(ang) * 0.056 + 0.012
+        cz = -0.006 + abs(math.cos(ang)) * 0.044
+        front_collar_rings.append((Vector((cx, cy, cz)), 0.0145, 0.0135))
+    parts.append(
+        make_lofted_tube("sckt_chest_fur", front_collar_rings, 12, mats["santa_fur"], rib_count=5, rib_amp=0.10)
+    )
+
+    # Front crimson velvet chest medallion + black-and-gold Santa buckle + gleaming jingle bell
+    parts.append(
+        make_beveled_box(
+            "sckt_chest_velvet", 0.042, 0.012, 0.026, 0.004, mats["santa_velvet"], (0.0, -0.056, -0.020)
+        )
+    )
+    parts.append(
+        make_beveled_box(
+            "sckt_chest_belt", 0.045, 0.006, 0.010, 0.0015, mats["santa_belt_black"], (0.0, -0.062, -0.018)
+        )
+    )
+    parts.append(
+        make_beveled_box(
+            "sckt_chest_buckle", 0.018, 0.007, 0.014, 0.0020, mats["gold_metal"], (0.0, -0.0635, -0.018)
+        )
+    )
+    bm_bell = bmesh.new()
+    bmesh.ops.create_icosphere(bm_bell, subdivisions=2, radius=0.0105)
+    bmesh.ops.translate(bm_bell, vec=(0.0, -0.065, -0.032), verts=bm_bell.verts)
+    parts.append(new_mesh_obj("sckt_chest_bell", bm_bell, mats["gold_glow"]))
+
+    # 2. Plush Crimson Velvet Santa Saddle-Blanket Cloak draped cleanly over Trike's broad back BEHIND the frill!
+    # Trike back ridge in neckAnchor local coords: y=+0.072..+0.205, z_top=+0.108, flank x_half=0.072.
+    bm = bmesh.new()
+    nu = 13  # across back from left flank (-1) -> spine (0) -> right flank (+1)
+    nv = 8   # front-behind-frill (0) -> rump hem (1)
+    thick = 0.0052
+    top_grid = []
+    bot_grid = []
+
+    def trike_saddle_pos(u: float, v: float) -> tuple[float, float, float]:
+        # Sweeps smoothly over Trike's round terracotta back with 8-12 mm clearance (zero body clipping!)
+        y = 0.066 + v * 0.140
+        # Dome profile hugging cylindrical torso cross-section cleanly
+        ang = u * 1.18  # -1.18..+1.18 rad around torso
+        rx = 0.088 + 0.005 * math.sin(v * math.pi)
+        rz = 0.078
+        center_z = 0.036 - 0.009 * (v**1.4)
+        x = math.sin(ang) * rx
+        pleat = math.cos(u * math.pi * 3.0) * 0.0038 * (v**1.2)
+        z = center_z + math.cos(ang) * rz + pleat
+        return x, y, z
+
+    for j in range(nv):
+        v = j / (nv - 1)
+        t_row, b_row = [], []
+        for i in range(nu):
+            u = (i / (nu - 1)) * 2.0 - 1.0
+            x, y, z = trike_saddle_pos(u, v)
+            # Outward normal direction approximately (sin(ang), 0, cos(ang))
+            ang = u * 1.18
+            nx, nz = math.sin(ang), math.cos(ang)
+            t_row.append(bm.verts.new((x + nx * thick * 0.5, y, z + nz * thick * 0.5)))
+            b_row.append(bm.verts.new((x - nx * thick * 0.5, y, z - nz * thick * 0.5)))
+        top_grid.append(t_row)
+        bot_grid.append(b_row)
+
+    for j in range(nv - 1):
+        for i in range(nu - 1):
+            bm.faces.new((top_grid[j][i], top_grid[j][i + 1], top_grid[j + 1][i + 1], top_grid[j + 1][i]))
+            bm.faces.new((bot_grid[j][i + 1], bot_grid[j][i], bot_grid[j + 1][i], bot_grid[j + 1][i + 1]))
+    for i in range(nu - 1):
+        bm.faces.new((bot_grid[0][i], bot_grid[0][i + 1], top_grid[0][i + 1], top_grid[0][i]))
+        bm.faces.new((top_grid[-1][i], top_grid[-1][i + 1], bot_grid[-1][i + 1], bot_grid[-1][i]))
+    for j in range(nv - 1):
+        bm.faces.new((top_grid[j][0], top_grid[j + 1][0], bot_grid[j + 1][0], bot_grid[j][0]))
+        bm.faces.new((bot_grid[j][-1], bot_grid[j + 1][-1], top_grid[j + 1][-1], top_grid[j][-1]))
+
+    parts.append(new_mesh_obj("sckt_saddle_velvet", bm, mats["santa_velvet"]))
+
+    # 3. Fluffy snow-white faux-fur border framing the entire saddle-cloak perimeter!
+    # Front ridge behind frill (v = 0)
+    front_trim = [
+        (Vector(trike_saddle_pos((i / 10.0) * 2.0 - 1.0, 0.0)), 0.0110, 0.0105) for i in range(11)
+    ]
+    parts.append(make_lofted_tube("sckt_fur_front", front_trim, 10, mats["santa_fur"], rib_count=5, rib_amp=0.09))
+    # Rear rump hem (v = 1)
+    back_trim = [
+        (Vector(trike_saddle_pos((i / 10.0) * 2.0 - 1.0, 1.0)), 0.0112, 0.0106) for i in range(11)
+    ]
+    parts.append(make_lofted_tube("sckt_fur_back", back_trim, 10, mats["santa_fur"], rib_count=5, rib_amp=0.09))
+    # Left & right flank lower fur edges
+    for side_idx, u_edge in enumerate((-1.0, 1.0)):
+        flank_trim = [
+            (Vector(trike_saddle_pos(u_edge, j / 6.0)), 0.0105, 0.0100) for j in range(7)
+        ]
+        parts.append(
+            make_lofted_tube(
+                f"sckt_fur_flank_{side_idx}", flank_trim, 10, mats["santa_fur"], rib_count=5, rib_amp=0.09
+            )
+        )
+
+    # 4. Festive Black-and-Gold Santa Belt strap cinching across the middle of the velvet saddle!
+    belt_rings = []
+    for i in range(11):
+        u = (i / 10.0) * 2.0 - 1.0
+        x, y, z = trike_saddle_pos(u, 0.48)
+        ang = u * 1.18
+        belt_rings.append((Vector((x + math.sin(ang) * 0.004, y, z + math.cos(ang) * 0.004)), 0.0042, 0.0095))
+    parts.append(make_lofted_tube("sckt_back_belt", belt_rings, 8, mats["santa_belt_black"]))
+    bx, by, bz = trike_saddle_pos(0.0, 0.48)
+    parts.append(
+        make_beveled_box(
+            "sckt_back_buckle", 0.022, 0.020, 0.008, 0.0022, mats["gold_metal"], (bx, by, bz + 0.007)
+        )
+    )
+
+    return join_parts(parts, "wearable_santa_cloak_trike")
+
+
+def build_santa_beard(mats: dict) -> bpy.types.Object:
+    """Plush snow-white Santa beard & jaunty curled mustache (origin = under-chin contact on jaw upright anchor)."""
+    parts = []
+
+    # 1. Continuous pillowy sculpted Santa beard cascade (concave back hugs dino chin cleanly!)
+    bm = bmesh.new()
+    segs = 20
+    # (z_pos, y_center, half_x, half_y_front, half_y_back, wave_amp)
+    beard_levels = [
+        (0.006, 0.002, 0.038, 0.014, 0.006, 0.0010),
+        (-0.006, -0.003, 0.044, 0.019, 0.007, 0.0020),
+        (-0.022, -0.006, 0.046, 0.022, 0.008, 0.0030),
+        (-0.039, -0.009, 0.039, 0.021, 0.008, 0.0032),
+        (-0.054, -0.013, 0.027, 0.017, 0.007, 0.0024),
+        (-0.065, -0.017, 0.014, 0.011, 0.005, 0.0012),
+    ]
+    rings = []
+    for z_pos, y_c, hx, hy_f, hy_b, w_amp in beard_levels:
+        ring = []
+        for s in range(segs):
+            ang = 2.0 * math.pi * s / segs
+            ca, sa = math.cos(ang), math.sin(ang)
+            # Front half (sa < 0 -> -Y) is plump & wavy; back half (sa > 0 -> +Y) is gently flattened/concave!
+            wave = w_amp * math.cos(3.0 * ang) if sa < 0.1 else 0.0
+            rx = hx + wave
+            ry = (hy_f + wave * 0.8) if sa < 0 else hy_b
+            # Gentle U-curve wrapping slightly back at sides (+Y) to hug the jawline
+            wrap_y = 0.010 * (ca**2)
+            x = ca * rx
+            y = y_c + sa * ry + wrap_y
+            ring.append(bm.verts.new((x, y, z_pos)))
+        rings.append(ring)
+
+    for i in range(len(rings) - 1):
+        for s in range(segs):
+            sn = (s + 1) % segs
+            bm.faces.new((rings[i][s], rings[i][sn], rings[i + 1][sn], rings[i + 1][s]))
+    # Watertight top & fluffy rounded bottom caps
+    c_top = bm.verts.new((0.0, 0.002, 0.008))
+    c_bot = bm.verts.new((0.0, -0.018, -0.070))
+    for s in range(segs):
+        sn = (s + 1) % segs
+        bm.faces.new((c_top, rings[0][sn], rings[0][s]))
+        bm.faces.new((c_bot, rings[-1][s], rings[-1][sn]))
+    parts.append(new_mesh_obj("sb_beard_main", bm, mats["santa_fur"]))
+
+    # 2. Jaunty curled Santa mustache (left & right Bishop-frame lofted swirls!)
+    for side_idx, sgn in enumerate((-1.0, 1.0)):
+        stache_rings = [
+            (Vector((sgn * 0.003, -0.014, 0.010)), 0.0085, 0.0075),
+            (Vector((sgn * 0.015, -0.016, 0.010)), 0.0108, 0.0088),
+            (Vector((sgn * 0.029, -0.012, 0.007)), 0.0095, 0.0078),
+            (Vector((sgn * 0.041, -0.005, 0.008)), 0.0072, 0.0064),
+            (Vector((sgn * 0.047, 0.002, 0.014)), 0.0048, 0.0045),
+            (Vector((sgn * 0.044, 0.005, 0.018)), 0.0028, 0.0028),
+        ]
+        parts.append(
+            make_lofted_tube(
+                f"sb_mustache_{side_idx}", stache_rings, 12, mats["santa_fur"], rib_count=4, rib_amp=0.06
+            )
+        )
+
+        # Cozy side cheek-whisker puff blending beard smoothly into jawline
+        whisker_rings = [
+            (Vector((sgn * 0.032, -0.002, 0.004)), 0.0105, 0.0090),
+            (Vector((sgn * 0.040, 0.011, 0.010)), 0.0090, 0.0080),
+            (Vector((sgn * 0.042, 0.022, 0.016)), 0.0060, 0.0055),
+        ]
+        parts.append(make_lofted_tube(f"sb_cheek_{side_idx}", whisker_rings, 10, mats["santa_fur"]))
+
+    return join_parts(parts, "wearable_santa_beard")
+
+
 # ---------------------------------------------------------------------------
 # Main Build & Bake Pipeline
 # ---------------------------------------------------------------------------
@@ -937,6 +1261,7 @@ def main() -> None:
         "gem_teal": make_proc_mat("src_teal", "#34E0D0", "#149C94", roughness=0.12, metallic=0.12, noise_scale=38.0, bump_strength=0.08, emit_hex="#42F0DF", emit_strength=0.52),
         "santa_velvet": make_proc_mat("src_santa_red", "#D92232", "#9A121F", roughness=0.72, noise_scale=78.0, bump_strength=0.28, emit_hex="#7A0E18", emit_strength=0.08),
         "santa_fur": make_proc_mat("src_santa_fur", "#F8FBFF", "#D9E8F6", roughness=0.90, noise_scale=95.0, bump_strength=0.42, pattern="fur", emit_hex="#DCEEFF", emit_strength=0.06),
+        "santa_belt_black": make_proc_mat("src_santa_belt", "#22242A", "#14161B", roughness=0.46, noise_scale=80.0, bump_strength=0.24, pattern="leather"),
         "shades_lens": make_proc_mat("src_shades_lens", "#1A5B73", "#3CE0D0", roughness=0.08, metallic=0.48, noise_scale=34.0, bump_strength=0.06, emit_hex="#3CE0D0", emit_strength=0.30),
         "cape_crimson": make_proc_mat("src_cape_red", "#D92638", "#961422", roughness=0.62, noise_scale=72.0, bump_strength=0.26, emit_hex="#78101C", emit_strength=0.08),
         "wiz_indigo": make_proc_mat("src_wiz_ind", "#252B70", "#161B4F", roughness=0.68, noise_scale=76.0, bump_strength=0.26, emit_hex="#1B2268", emit_strength=0.12),
@@ -950,19 +1275,22 @@ def main() -> None:
         build_bow_tie(mats),
         build_golden_crown(mats),
         build_santa_hat(mats),
+        build_santa_cloak(mats),
+        build_santa_cloak_trike(mats),
+        build_santa_beard(mats),
         build_star_shades(mats),
         build_superhero_cape(mats),
         build_wizard_hat(mats),
         build_aviator_goggles(mats),
     ]
 
-    # Bake ALL 9 wearables into 1 unified Cycles KTX2 PBR atlas (metallic separated per-pixel in ORM.B!)
+    # Bake ALL 12 wearable meshes into 1 unified Cycles KTX2 PBR atlas (metallic separated per-pixel in ORM.B!)
     bake_shared_pbr_atlas(
         wearables,
         prefix="wearables_atlas",
         tex_size=1024,
         orm_size=512,
-        island_margin=0.014,
+        island_margin=0.012,
         ao_tint_srgb=(0.30, 0.24, 0.22),
         ao_strength=0.44,
         ao_samples=16,
@@ -984,26 +1312,31 @@ def main() -> None:
         f"{total_tris:,} tris, {len(wearables)} wearables)"
     )
 
-    # Render clean studio gallery showcase of all 9 wearables!
+    # Render clean studio gallery showcase of all 12 wearable meshes!
     if os.environ.get("SKIP_PREVIEW") != "1":
         layout = [
-            (wearables[0], (-0.23, -0.15, 0.072)),  # cozy_scarf
-            (wearables[1], (0.00, -0.15, 0.012)),   # explorer_hat
-            (wearables[2], (0.21, -0.15, 0.032)),   # bow_tie
-            (wearables[3], (-0.22, 0.04, 0.004)),   # golden_crown
-            (wearables[4], (0.00, 0.03, 0.008)),    # santa_hat
-            (wearables[5], (0.21, 0.03, 0.036)),    # star_shades
-            (wearables[6], (-0.22, 0.28, 0.095)),   # superhero_cape
-            (wearables[7], (0.02, 0.22, 0.006)),    # wizard_hat
-            (wearables[8], (0.22, 0.21, 0.032)),    # aviator_goggles
+            (wearables[0], (-0.28, -0.18, 0.072)),  # cozy_scarf
+            (wearables[1], (-0.09, -0.18, 0.012)),  # explorer_hat
+            (wearables[2], (0.10, -0.18, 0.032)),   # bow_tie
+            (wearables[3], (0.28, -0.18, 0.004)),   # golden_crown
+            (wearables[4], (-0.28, 0.02, 0.008)),   # santa_hat
+            (wearables[5], (-0.08, 0.06, 0.092)),   # santa_cloak
+            (wearables[6], (0.12, 0.04, 0.045)),    # santa_cloak_trike
+            (wearables[7], (0.30, 0.02, 0.078)),    # santa_beard
+            (wearables[8], (-0.26, 0.24, 0.036)),   # star_shades
+            (wearables[9], (-0.06, 0.28, 0.095)),   # superhero_cape
+            (wearables[10], (0.12, 0.23, 0.006)),   # wizard_hat
+            (wearables[11], (0.29, 0.22, 0.032)),   # aviator_goggles
         ]
         for obj, loc in layout:
             obj.location = loc
-        # Turn superhero cape so its back star + pleats shine toward camera
-        wearables[6].rotation_euler = (0.0, 0.0, 2.75)
+        # Angle Santa Cloak, Trike Saddle-Cloak & Superhero Cape so fur trim, belt & stars shine toward camera
+        wearables[5].rotation_euler = (0.0, 0.0, 2.55)
+        wearables[6].rotation_euler = (0.0, 0.0, 0.65)
+        wearables[9].rotation_euler = (0.0, 0.0, 2.75)
         render_nest_studio_shot(
             PREVIEW_PNG,
-            cam_pos=Vector((0.00, -0.82, 0.48)),
+            cam_pos=Vector((0.00, -0.94, 0.54)),
             target=Vector((0.00, 0.03, 0.05)),
             lens=42.0,
             res=1024,

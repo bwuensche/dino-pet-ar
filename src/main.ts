@@ -12,7 +12,12 @@ import {
 } from './core/petBrain.ts';
 import { BubbleSim, type BubblePopEvent } from './core/bubbles.ts';
 import { SnowballSim, type DinoColliderInfo, type SnowballEvent } from './core/snowballs.ts';
-import { getEffectiveEquippedHat, isWinterSeason } from './core/seasons.ts';
+import {
+  getEffectiveEquippedHat,
+  getEffectiveEquippedWearable,
+  isSantaWearable,
+  isWinterSeason,
+} from './core/seasons.ts';
 import {
   canActivatePlaydate,
   getActiveCompanionIds,
@@ -299,9 +304,9 @@ async function bootstrap(): Promise<void> {
   dinoActor.setPropMeshPrototypes(toys.getMountedPropPrototypes());
   await dinoActor.loadWearables();
   dinoActor.applyWearables(
-    getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
-    brain.profile.equippedNeck,
-    brain.profile.equippedFace,
+    getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
+    getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
+    getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
   );
   const wearableSourceActor = dinoActor;
   const initialSlot: CompanionSlot = {
@@ -1070,18 +1075,18 @@ async function bootstrap(): Promise<void> {
       if (!existing.actor.isLoadedForSpecies(sid)) {
         await existing.actor.reloadSpecies(
           sid,
-          getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive),
-          prof.equippedNeck,
-          prof.equippedFace,
+          getEffectiveEquippedWearable(prof.equippedHat, winterSeasonActive),
+          getEffectiveEquippedWearable(prof.equippedNeck, winterSeasonActive),
+          getEffectiveEquippedWearable(prof.equippedFace, winterSeasonActive),
         );
       }
       if (!existing.actor.hasWearablesLoaded()) {
         existing.actor.shareWearablesFrom(wearableSourceActor);
       }
       existing.actor.applyWearables(
-        getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive),
-        prof.equippedNeck,
-        prof.equippedFace,
+        getEffectiveEquippedWearable(prof.equippedHat, winterSeasonActive),
+        getEffectiveEquippedWearable(prof.equippedNeck, winterSeasonActive),
+        getEffectiveEquippedWearable(prof.equippedFace, winterSeasonActive),
       );
       return existing;
     }
@@ -1090,9 +1095,9 @@ async function bootstrap(): Promise<void> {
     await newActor.load(cfg.modelPath, sid);
     newActor.shareWearablesFrom(wearableSourceActor);
     newActor.applyWearables(
-      getEffectiveEquippedHat(prof.equippedHat, winterSeasonActive),
-      prof.equippedNeck,
-      prof.equippedFace,
+      getEffectiveEquippedWearable(prof.equippedHat, winterSeasonActive),
+      getEffectiveEquippedWearable(prof.equippedNeck, winterSeasonActive),
+      getEffectiveEquippedWearable(prof.equippedFace, winterSeasonActive),
     );
     const newThought = new ThoughtBubble3D(scene);
     const newBrain = new PetBrain(prof, { x: nestPos.x, z: nestPos.z }, roomWorld.playArea.floorY);
@@ -1570,9 +1575,9 @@ async function bootstrap(): Promise<void> {
       slot.thoughtBubble.root.visible = false;
       slot.actor.resetVisualScale();
       slot.actor.applyWearables(
-        getEffectiveEquippedHat(kidPet.equippedHat, winterSeasonActive),
-        kidPet.equippedNeck,
-        kidPet.equippedFace,
+        getEffectiveEquippedWearable(kidPet.equippedHat, winterSeasonActive),
+        getEffectiveEquippedWearable(kidPet.equippedNeck, winterSeasonActive),
+        getEffectiveEquippedWearable(kidPet.equippedFace, winterSeasonActive),
       );
     }
 
@@ -2814,25 +2819,25 @@ async function bootstrap(): Promise<void> {
       overlay.clearNewUnlockItem('wearable', wearableId);
       if (toggleEquipWearable(brain.profile, wearableId, winterSeasonActive)) {
         dinoActor.applyWearables(
-          getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
-          brain.profile.equippedNeck,
-          brain.profile.equippedFace,
+          getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
+          getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
+          getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
         );
         dinoActor.getHeadWorldPosition(scratchPos);
+        const nowEquipped =
+          brain.profile.equippedHat === wearableId ||
+          brain.profile.equippedNeck === wearableId ||
+          brain.profile.equippedFace === wearableId;
         particles.burstSparkles(
           scratchPos,
-          wearableId === 'santa_hat' ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
+          isSantaWearable(wearableId) ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
           16,
         );
-        if (wearableId === 'santa_hat' && brain.profile.equippedHat === 'santa_hat') {
+        if (isSantaWearable(wearableId) && nowEquipped) {
           audio.playSleighBellJingle(false);
         }
         audio.playChirp(0.85);
-        if (
-          brain.profile.equippedHat === wearableId ||
-          brain.profile.equippedNeck === wearableId ||
-          brain.profile.equippedFace === wearableId
-        ) {
+        if (nowEquipped) {
           brain.notifyWearableEquipped();
         }
         persistActiveRoster();
@@ -3478,25 +3483,25 @@ async function bootstrap(): Promise<void> {
       tabletHud.clearNewUnlockItem('wearable', wearableId);
       if (toggleEquipWearable(brain.profile, wearableId, winterSeasonActive)) {
         dinoActor.applyWearables(
-          getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
-          brain.profile.equippedNeck,
-          brain.profile.equippedFace,
+          getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
+          getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
+          getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
         );
         dinoActor.getHeadWorldPosition(scratchPos);
+        const nowEquipped =
+          brain.profile.equippedHat === wearableId ||
+          brain.profile.equippedNeck === wearableId ||
+          brain.profile.equippedFace === wearableId;
         particles.burstSparkles(
           scratchPos,
-          wearableId === 'santa_hat' ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
+          isSantaWearable(wearableId) ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
           16,
         );
-        if (wearableId === 'santa_hat' && brain.profile.equippedHat === 'santa_hat') {
+        if (isSantaWearable(wearableId) && nowEquipped) {
           audio.playSleighBellJingle(false);
         }
         audio.playChirp(0.85);
-        if (
-          brain.profile.equippedHat === wearableId ||
-          brain.profile.equippedNeck === wearableId ||
-          brain.profile.equippedFace === wearableId
-        ) {
+        if (nowEquipped) {
           brain.notifyWearableEquipped();
         }
         persistActiveRoster();
@@ -5565,17 +5570,22 @@ async function bootstrap(): Promise<void> {
     } else if (slot === 'wearable') {
       const equippedId = cycleUnlockedWearable(brain.profile, winterSeasonActive);
       dinoActor.applyWearables(
-        getEffectiveEquippedHat(brain.profile.equippedHat, winterSeasonActive),
-        brain.profile.equippedNeck,
-        brain.profile.equippedFace,
+        getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
+        getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
+        getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
       );
       dinoActor.getHeadWorldPosition(scratchPos);
+      const anySantaEquipped =
+        isSantaWearable(equippedId) ||
+        isSantaWearable(brain.profile.equippedHat) ||
+        isSantaWearable(brain.profile.equippedNeck) ||
+        isSantaWearable(brain.profile.equippedFace);
       particles.burstSparkles(
         scratchPos,
-        equippedId === 'santa_hat' ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
+        anySantaEquipped ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
         16,
       );
-      if (equippedId === 'santa_hat') {
+      if (anySantaEquipped && equippedId) {
         audio.playSleighBellJingle(false);
       }
       audio.playChirp(0.9);
@@ -6420,7 +6430,12 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'happy_hop') {
           scratchPos.set(sBrain.x, sBrain.y + 0.32, sBrain.z);
           particles.burstHearts(scratchPos, 4);
-          if (winterSeasonActive && sBrain.profile.equippedHat === 'santa_hat') {
+          if (
+            winterSeasonActive &&
+            (isSantaWearable(sBrain.profile.equippedHat) ||
+              isSantaWearable(sBrain.profile.equippedNeck) ||
+              isSantaWearable(sBrain.profile.equippedFace))
+          ) {
             audio.playSleighBellJingle(true);
           }
         } else if (ev.type === 'footstep') {

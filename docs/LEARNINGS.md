@@ -21,6 +21,12 @@
 
 ## Section 1: Verified Project Learnings *(Encountered During Implementation)*
 
+### [2026-12-11] Blender glTF Importer Defaults to `QUATERNION` Rotation Mode & Runtime Wearable Fit Wrapper Groups
+- **Area:** Blender 5.3 / Three.js Wearables (`dinoActor.ts`, `check_wearable_fit.py`)
+- **Symptom:** (1) Setting `obj.rotation_euler = ...` on a mesh imported via `bpy.ops.import_scene.gltf()` in a Blender fit-verification script appeared to have zero effect. (2) Setting per-species position/rotation/scale directly on a mounted wearable `THREE.Object3D` in `DinoActor` gets overwritten every frame by `mesh.scale.setScalar(bloomMul)` during equip bloom & update loops.
+- **Root Cause:** Blender's glTF importer sets `obj.rotation_mode = 'QUATERNION'` on imported objects (ignoring `rotation_euler`), and `DinoActor.update()` directly drives `mesh.scale` on entries in `this.wearableMeshes`.
+- **Rule (Never Again):** Always set `obj.rotation_mode = 'XYZ'` before assigning `rotation_euler` on glTF-imported objects in Blender QA/fit scripts; and in `DinoActor.mountWearablesFromPrototypes()`, wrap any wearable needing per-species fit offsets/rotations/non-uniform scales inside a dedicated parent `fitGroup` (`THREE.Group`) so runtime elastic blooms and micro-motions on `mounted` never clobber species calibration.
+
 ### [2026-12-11] Cycles Mixed Cloth+Metal Atlas Baking, Bishop-Frame Curve Lofts & Joined Prop Origins
 - **Area:** Blender 5.3 / PBR Prop Baking (`nest_bake_utils.py`, `build_toys.py`, `build_wearables.py`)
 - **Symptom:** (1) Baking metallic materials (gold crown, brass goggles) into a shared PBR atlas via `bpy.ops.object.bake(type="DIFFUSE")` darkens metals because Cycles scales the `DIFFUSE` pass by `(1 - Metallic)`. (2) Lofting curved vertical-to-horizontal hat cones (`santa_hat`, `wizard_hat`) with a thresholded `up_ref` (`abs(tang.z) < 0.92`) introduced a sudden 90° twist mid-cone. (3) Joining multi-part grounded props (`snowman_stage_1..3`) with `transform_apply(location=False)` inherited `objs[0].location` onto the joined object origin, collapsing stacked stages when relocated.

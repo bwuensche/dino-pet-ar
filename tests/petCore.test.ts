@@ -1053,13 +1053,13 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     let sawCombo = false;
     let sawCleared = false;
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       cycleUnlockedWearable(profile);
-      const key = `${profile.equippedHat ?? 'none'}+${profile.equippedNeck ?? 'none'}`;
+      const key = `${profile.equippedHat ?? 'none'}+${profile.equippedNeck ?? 'none'}+${profile.equippedFace ?? 'none'}`;
       seenOutfits.add(key);
       if (profile.equippedHat === 'golden_crown') sawGoldenCrown = true;
       if (profile.equippedHat && profile.equippedNeck) sawCombo = true;
-      if (!profile.equippedHat && !profile.equippedNeck) {
+      if (!profile.equippedHat && !profile.equippedNeck && !profile.equippedFace) {
         sawCleared = true;
         break;
       }

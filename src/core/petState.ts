@@ -63,6 +63,8 @@ export type TrickId =
   | 'trick_serenade';
 export type WearableId =
   | 'santa_hat'
+  | 'santa_cloak'
+  | 'santa_beard'
   | 'cozy_scarf'
   | 'explorer_hat'
   | 'bow_tie'
@@ -107,6 +109,22 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     slot: 'hat',
     unlockLevel: 1,
     nodeName: 'wearable_santa_hat',
+    seasonal: 'winter',
+  },
+  {
+    id: 'santa_cloak',
+    label: 'Santa Cloak',
+    slot: 'neck',
+    unlockLevel: 1,
+    nodeName: 'wearable_santa_cloak',
+    seasonal: 'winter',
+  },
+  {
+    id: 'santa_beard',
+    label: 'Santa Beard',
+    slot: 'face',
+    unlockLevel: 1,
+    nodeName: 'wearable_santa_beard',
     seasonal: 'winter',
   },
   { id: 'cozy_scarf', label: 'Cozy Scarf', slot: 'neck', unlockLevel: 2, nodeName: 'wearable_cozy_scarf' },
@@ -277,7 +295,10 @@ export const BOND_LEVEL_BONUSES: Record<BondLevel, string> = {
 };
 
 const LEVEL_UNLOCKS: Record<BondLevel, { tricks: TrickId[]; wearables: WearableId[] }> = {
-  1: { tricks: ['curious_tilt', 'yawn_stretch', 'shy_peek'], wearables: ['santa_hat'] },
+  1: {
+    tricks: ['curious_tilt', 'yawn_stretch', 'shy_peek'],
+    wearables: ['santa_hat', 'santa_cloak', 'santa_beard'],
+  },
   2: { tricks: ['trick_rawr', 'happy_dance'], wearables: ['cozy_scarf'] },
   3: { tricks: ['trick_spin'], wearables: ['explorer_hat'] },
   4: { tricks: ['trick_highfive'], wearables: ['bow_tie'] },
@@ -325,7 +346,7 @@ export function createInitialProfile(
     bondXp: 0,
     bondLevel: 1,
     unlockedTricks: ['curious_tilt', 'yawn_stretch', 'shy_peek'],
-    unlockedWearables: ['santa_hat'],
+    unlockedWearables: ['santa_hat', 'santa_cloak', 'santa_beard'],
     equippedHat: null,
     equippedNeck: null,
     equippedFace: null,
@@ -741,9 +762,16 @@ export function cycleUnlockedWearable(profile: PetProfile, winterActive = true):
     profile.equippedHat && isWearableSeasonallyAvailable(profile.equippedHat as WearableId, winterActive)
       ? profile.equippedHat
       : null;
-  const effectiveFace = profile.equippedFace ?? null;
+  const effectiveNeck =
+    profile.equippedNeck && isWearableSeasonallyAvailable(profile.equippedNeck as WearableId, winterActive)
+      ? profile.equippedNeck
+      : null;
+  const effectiveFace =
+    profile.equippedFace && isWearableSeasonallyAvailable(profile.equippedFace as WearableId, winterActive)
+      ? profile.equippedFace
+      : null;
   const idx = presets.findIndex(
-    (p) => p.hat === effectiveHat && p.neck === profile.equippedNeck && p.face === effectiveFace,
+    (p) => p.hat === effectiveHat && p.neck === effectiveNeck && p.face === effectiveFace,
   );
   const next = presets[(idx + 1) % presets.length];
   profile.equippedHat = next.hat;

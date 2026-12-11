@@ -258,10 +258,13 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     }
   });
 
-  it('wearables.glb exports all 9 sculpted wearables in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
+  it('wearables.glb exports all 11 sculpted wearables (+ Trike saddle-cloak variant) in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/wearables.glb'));
     const requiredWearables = [
       'wearable_santa_hat',
+      'wearable_santa_cloak',
+      'wearable_santa_cloak_trike',
+      'wearable_santa_beard',
       'wearable_cozy_scarf',
       'wearable_explorer_hat',
       'wearable_bow_tie',
@@ -279,9 +282,10 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     expect(glb.byteLength, 'wearables.glb should stay <= 2.0 MiB').toBeLessThanOrEqual(2.0 * 1024 * 1024);
     expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
     expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
-    expect(prims.length, 'wearables.glb should stay 1 primitive per wearable (<= 10)').toBeLessThanOrEqual(
-      10,
-    );
+    expect(
+      prims.length,
+      'wearables.glb should stay 1 primitive per wearable mesh (<= 12)',
+    ).toBeLessThanOrEqual(12);
     const mats = (glb.json.materials ?? []) as Array<{
       doubleSided?: boolean;
       normalTexture?: unknown;

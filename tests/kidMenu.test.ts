@@ -180,6 +180,8 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
 
     // Ensure mismatched human/animal/piano/snorkel placeholders are replaced with item-accurate SVGs
     expect(getWearableIconHtml('santa_hat')).toContain('<svg');
+    expect(getWearableIconHtml('santa_cloak')).toContain('<svg');
+    expect(getWearableIconHtml('santa_beard')).toContain('<svg');
     expect(getWearableIconHtml('explorer_hat')).toContain('<svg');
     expect(getWearableIconHtml('bow_tie')).toContain('<svg');
     expect(getWearableIconHtml('star_shades')).toContain('<svg');

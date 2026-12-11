@@ -48,8 +48,8 @@ and mounts onto upright counter-rotated anchors in `src/render/dinoActor.ts`
 ## 2. 5-Stage Wearable Creation Workflow
 
 ### Stage 0 — Slot, Unlock & Single-Atlas Budget Check
-1. Check `WEARABLE_CATALOG` in `src/core/petState.ts` (`9` shipped wearables:
-   `santa_hat`, `cozy_scarf`, `explorer_hat`, `bow_tie`, `golden_crown`,
+1. Check `WEARABLE_CATALOG` in `src/core/petState.ts` (`11` shipped wearables + 1 species variant mesh:
+   `santa_hat`, `santa_cloak` (+ `wearable_santa_cloak_trike`), `santa_beard`, `cozy_scarf`, `explorer_hat`, `bow_tie`, `golden_crown`,
    `star_shades`, `superhero_cape`, `wizard_hat`, `aviator_goggles`).
 2. Decide unlock path:
    - **Bonding v3 Heart Stage** (`Lv 1–8` in `src/core/petState.ts` / `bondingV3.ts`),
@@ -58,10 +58,10 @@ and mounts onto upright counter-rotated anchors in `src/render/dinoActor.ts`
      Winter Lv 1 `santa_hat`).
 3. Check `wearables.glb` pack budgets (enforced in `tests/assetAndGuardrails.test.ts`):
    - **Total triangles:** `≤ 18,000` tris across ALL wearables (`~1,200–1,800` tris
-     per wearable; currently `12,612` tris across 9 wearables).
+     per wearable; currently `16,848` tris across 12 wearable meshes).
    - **Materials:** **`1` unified Cycles KTX2 PBR atlas material** (`mat_wearables_atlas`),
-     `1` primitive per wearable, `doubleSided: false`.
-   - **File size:** `≤ 2.0 MiB` KTX2 (currently `1.36 MiB`).
+     `1` primitive per wearable mesh, `doubleSided: false`.
+   - **File size:** `≤ 2.0 MiB` KTX2 (currently `1.52 MiB`).
 
 ### Stage 1 — Continuous Sculpting & Mixed Cloth+Metal Baking (`build_wearables.py`)
 1. **No Sphere Bead-Chains:** Build continuous watertight geometry:

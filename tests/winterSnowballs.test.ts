@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   getEffectiveEquippedHat,
+  getEffectiveEquippedWearable,
+  isSantaWearable,
   isWearableSeasonallyAvailable,
   isWinterSeason,
   parseWinterQueryOverride,
@@ -37,26 +39,48 @@ describe('Winter Season Gating & Lv 1 Santa Hat', () => {
     expect(isWinterSeason(dec, '?season=summer')).toBe(false);
   });
 
-  it('unlocks santa_hat immediately at Lv 1 and hides it non-destructively outside winter', () => {
+  it('unlocks full 3-slot Santa outfit (hat, cloak, beard) at Lv 1 and hides all 3 non-destructively outside winter', () => {
     const profile = createInitialProfileForSpecies('rex_baby');
-    expect(profile.unlockedWearables).toContain('santa_hat');
-    expect(isWearableSeasonallyAvailable('santa_hat', true)).toBe(true);
-    expect(isWearableSeasonallyAvailable('santa_hat', false)).toBe(false);
-    expect(getVisibleWearables(true).some((w) => w.id === 'santa_hat')).toBe(true);
-    expect(getVisibleWearables(false).some((w) => w.id === 'santa_hat')).toBe(false);
-
-    // Can equip during winter at Lv 1!
-    expect(toggleEquipWearable(profile, 'santa_hat', false)).toBe(false);
-    expect(toggleEquipWearable(profile, 'santa_hat', true)).toBe(true);
+    const santaIds = ['santa_hat', 'santa_cloak', 'santa_beard'] as const;
+    for (const id of santaIds) {
+      expect(isSantaWearable(id)).toBe(true);
+      expect(profile.unlockedWearables).toContain(id);
+      expect(isWearableSeasonallyAvailable(id, true)).toBe(true);
+      expect(isWearableSeasonallyAvailable(id, false)).toBe(false);
+      expect(getVisibleWearables(true).some((w) => w.id === id)).toBe(true);
+      expect(getVisibleWearables(false).some((w) => w.id === id)).toBe(false);
+      // Cannot equip outside winter, can equip immediately at Lv 1 during winter!
+      expect(toggleEquipWearable(profile, id, false)).toBe(false);
+      expect(toggleEquipWearable(profile, id, true)).toBe(true);
+    }
     expect(profile.equippedHat).toBe('santa_hat');
+    expect(profile.equippedNeck).toBe('santa_cloak');
+    expect(profile.equippedFace).toBe('santa_beard');
     expect(getEffectiveEquippedHat(profile.equippedHat, true)).toBe('santa_hat');
-    // Outside winter, visually tucked away while preserving saved preference
+    expect(getEffectiveEquippedWearable(profile.equippedNeck, true)).toBe('santa_cloak');
+    expect(getEffectiveEquippedWearable(profile.equippedFace, true)).toBe('santa_beard');
+    // Outside winter, all 3 slots tuck away non-destructively while preserving saved preferences
     expect(getEffectiveEquippedHat(profile.equippedHat, false)).toBeNull();
+    expect(getEffectiveEquippedWearable(profile.equippedNeck, false)).toBeNull();
+    expect(getEffectiveEquippedWearable(profile.equippedFace, false)).toBeNull();
 
-    // Quick Ring cycle includes santa_hat in winter and omits it outside winter
+    // Quick Ring cycle includes all 3 Santa pieces + full 3-slot Santa combo in winter and omits them outside winter
     profile.equippedHat = null;
+    profile.equippedNeck = null;
+    profile.equippedFace = null;
     expect(cycleUnlockedWearable(profile, false)).toBeNull();
-    expect(cycleUnlockedWearable(profile, true)).toBe('santa_hat');
+    let sawFullSantaTrio = false;
+    for (let i = 0; i < 10; i++) {
+      cycleUnlockedWearable(profile, true);
+      if (
+        profile.equippedHat === 'santa_hat' &&
+        profile.equippedNeck === 'santa_cloak' &&
+        profile.equippedFace === 'santa_beard'
+      ) {
+        sawFullSantaTrio = true;
+      }
+    }
+    expect(sawFullSantaTrio).toBe(true);
   });
 });
 

@@ -10,7 +10,44 @@ import { WEARABLE_CATALOG, type WearableId } from '../core/petState.ts';
 import { evaluateBloomScale } from '../core/nestInteractions.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 
-type WearableFlexMode = 'hat_cone' | 'cape_sheet' | 'scarf_tail';
+type WearableFlexMode = 'hat_cone' | 'cape_sheet' | 'trike_saddle' | 'scarf_tail' | 'beard_flow';
+
+interface WearableFitTransform {
+  pos: readonly [number, number, number];
+  rot: readonly [number, number, number];
+  scl: readonly [number, number, number];
+}
+
+// Per-species Santa outfit tailoring in glTF upright anchor space (+X right, +Y up, +Z forward):
+// - `santa_hat`: refined crown seating & jaunty tilt clearing Ptero's cranial crest & Trike's horns/frill
+// - `santa_cloak`: Ptero narrowed between wings; Trike swaps to custom `wearable_santa_cloak_trike`
+//   quadruped saddle-cloak; Brachio lifted & pitched smoothly onto its horizontal back ridge!
+// - `santa_beard`: mounted on `jaw_beard_upright_anchor` (moves naturally with lower jaw!)
+const SANTA_HAT_SPECIES_FIT: Record<SpeciesId, WearableFitTransform> = {
+  rex_baby: { pos: [0, -0.006, 0.002], rot: [-0.06, 0, -0.05], scl: [1.02, 1.02, 1.02] },
+  ptero_mini: { pos: [0, -0.005, 0.016], rot: [0.16, 0, -0.04], scl: [0.9, 0.9, 0.9] },
+  trike_baby: { pos: [0, 0.002, 0.014], rot: [0.1, 0, 0], scl: [0.94, 0.94, 0.94] },
+  brachio_baby: { pos: [0, -0.009, 0.004], rot: [-0.06, 0, -0.04], scl: [0.98, 0.98, 0.98] },
+};
+
+const SANTA_CLOAK_SPECIES_FIT: Record<SpeciesId, WearableFitTransform> = {
+  rex_baby: { pos: [0, 0, 0], rot: [0, 0, 0], scl: [1, 1, 1] },
+  ptero_mini: { pos: [0, 0.004, -0.002], rot: [0.1, 0, 0], scl: [0.7, 0.84, 0.84] },
+  trike_baby: { pos: [0, 0, 0], rot: [0, 0, 0], scl: [1, 1, 1] },
+  brachio_baby: { pos: [0, 0.013, 0], rot: [0.28, 0, 0], scl: [1.08, 1.0, 1.06] },
+};
+
+const SANTA_BEARD_SPECIES_FIT: Record<SpeciesId, WearableFitTransform> = {
+  rex_baby: { pos: [0, -0.015, 0.064], rot: [0.08, 0, 0], scl: [0.9, 0.82, 0.88] },
+  ptero_mini: { pos: [0, -0.002, 0.044], rot: [0.1, 0, 0], scl: [0.36, 0.5, 0.44] },
+  trike_baby: { pos: [0, -0.018, 0.068], rot: [0.14, 0, 0], scl: [0.86, 0.82, 0.86] },
+  brachio_baby: { pos: [0, -0.006, 0.054], rot: [0.06, 0, 0], scl: [0.76, 0.86, 0.78] },
+};
+
+const WEARABLE_SPECIES_VARIANT_NODES: ReadonlyArray<{
+  key: string;
+  nodeName: string;
+}> = [{ key: 'santa_cloak:trike_baby', nodeName: 'wearable_santa_cloak_trike' }];
 
 interface WearableFlexUniforms {
   uFlexPhase: { value: number };
@@ -41,7 +78,19 @@ function installWearableFlexShader(rootObj: THREE.Object3D, mode: WearableFlexMo
         transformed.y += (uFlexLift + sin(uFlexPhase - position.z * 26.0) * uFlexAmp) * wFlex;
         transformed.x += cos(uFlexPhase * 0.72 - position.z * 18.0) * uFlexAmp * 0.45 * wFlex;
       `
-        : /* glsl */ `
+        : mode === 'trike_saddle'
+          ? /* glsl */ `
+        float wFlex = smoothstep(0.145, 0.215, -position.z);
+        transformed.y += (uFlexLift * 0.45 + sin(uFlexPhase - position.z * 22.0) * uFlexAmp * 0.55) * wFlex;
+        transformed.x += cos(uFlexPhase * 0.72 - position.z * 16.0) * uFlexAmp * 0.30 * wFlex;
+      `
+          : mode === 'beard_flow'
+            ? /* glsl */ `
+        float wFlex = smoothstep(0.012, 0.064, -position.y);
+        transformed.x += sin(uFlexPhase) * uFlexAmp * wFlex;
+        transformed.z += cos(uFlexPhase * 0.82) * uFlexAmp * 0.58 * wFlex;
+      `
+            : /* glsl */ `
         float wFlex = smoothstep(0.012, 0.064, -position.y);
         transformed.x += sin(uFlexPhase) * uFlexAmp * wFlex;
         transformed.z += cos(uFlexPhase * 0.85) * uFlexAmp * 0.52 * wFlex;
@@ -266,6 +315,7 @@ export class DinoActor {
   private sockets: DinoSockets = { mouth: null, hat: null, neck: null };
   private wearableMeshes = new Map<WearableId, THREE.Object3D>();
   private wearablePrototypes = new Map<WearableId, THREE.Object3D>();
+  private wearableVariantPrototypes = new Map<string, THREE.Object3D>();
   private equippedHatId: WearableId | null = null;
   private currentSpeciesId: SpeciesId = 'rex_baby';
   private readonly loader = createConfiguredGltfLoader();
@@ -731,10 +781,16 @@ export class DinoActor {
   public async loadWearables(url = 'assets/models/wearables.glb'): Promise<void> {
     const gltf = await this.loader.loadAsync(url);
     this.wearablePrototypes.clear();
+    this.wearableVariantPrototypes.clear();
     for (const meta of WEARABLE_CATALOG) {
       const node = gltf.scene.getObjectByName(meta.nodeName);
       if (!node) continue;
       this.wearablePrototypes.set(meta.id, node.clone(true));
+    }
+    for (const variant of WEARABLE_SPECIES_VARIANT_NODES) {
+      const node = gltf.scene.getObjectByName(variant.nodeName);
+      if (!node) continue;
+      this.wearableVariantPrototypes.set(variant.key, node.clone(true));
     }
     this.mountWearablesFromPrototypes();
   }
@@ -753,6 +809,10 @@ export class DinoActor {
     this.wearablePrototypes.clear();
     for (const [id, proto] of other.wearablePrototypes.entries()) {
       this.wearablePrototypes.set(id, proto);
+    }
+    this.wearableVariantPrototypes.clear();
+    for (const [key, proto] of other.wearableVariantPrototypes.entries()) {
+      this.wearableVariantPrototypes.set(key, proto);
     }
     this.propPrototypes.clear();
     for (const [id, proto] of other.propPrototypes.entries()) {
@@ -863,12 +923,32 @@ export class DinoActor {
       faceAnchor.add(faceSlotGroup);
     }
 
+    // Jaw upright anchor specifically for `santa_beard` so the fluffy beard moves naturally with
+    // the lower jaw during roars, chomps, yawns, and sing-alongs (zero lower-jaw clipping!).
+    let jawBeardAnchor: THREE.Group | null = null;
+    if (this.jawBone) {
+      jawBeardAnchor = new THREE.Group();
+      jawBeardAnchor.name = 'jaw_beard_upright_anchor';
+      const restQuat = new THREE.Quaternion();
+      this.jawBone.getWorldQuaternion(restQuat);
+      const rootQuat = new THREE.Quaternion();
+      this.root.getWorldQuaternion(rootQuat);
+      restQuat.premultiply(rootQuat.invert());
+      jawBeardAnchor.quaternion.copy(restQuat).invert();
+      this.jawBone.add(jawBeardAnchor);
+    }
+
     for (const meta of WEARABLE_CATALOG) {
-      const proto = this.wearablePrototypes.get(meta.id);
+      const variantKey = `${meta.id}:${this.currentSpeciesId}`;
+      const proto = this.wearableVariantPrototypes.get(variantKey) ?? this.wearablePrototypes.get(meta.id);
       if (!proto) continue;
       const mounted = proto.clone(true);
       const castsSilhouetteShadow =
-        meta.slot === 'hat' || meta.id === 'superhero_cape' || meta.id === 'cozy_scarf';
+        meta.slot === 'hat' ||
+        meta.id === 'superhero_cape' ||
+        meta.id === 'santa_cloak' ||
+        meta.id === 'santa_beard' ||
+        meta.id === 'cozy_scarf';
       mounted.traverse((child) => {
         child.userData.isWearableInstance = true;
         if (child instanceof THREE.Mesh) {
@@ -883,13 +963,49 @@ export class DinoActor {
       } else if (meta.id === 'superhero_cape') {
         this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'cape_sheet'));
         this.wearableFlexPhases.set(meta.id, 0);
+      } else if (meta.id === 'santa_cloak') {
+        const cloakMode: WearableFlexMode =
+          this.currentSpeciesId === 'trike_baby' ? 'trike_saddle' : 'cape_sheet';
+        this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, cloakMode));
+        this.wearableFlexPhases.set(meta.id, 0);
+      } else if (meta.id === 'santa_beard') {
+        this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'beard_flow'));
+        this.wearableFlexPhases.set(meta.id, 0);
       } else if (meta.id === 'cozy_scarf') {
         this.wearableFlexUniforms.set(meta.id, installWearableFlexShader(mounted, 'scarf_tail'));
         this.wearableFlexPhases.set(meta.id, 0);
       }
-      const parent = meta.slot === 'hat' ? hatSlotGroup : meta.slot === 'face' ? faceSlotGroup : neckAnchor;
+
+      const fitTransform: WearableFitTransform | null =
+        meta.id === 'santa_hat'
+          ? SANTA_HAT_SPECIES_FIT[this.currentSpeciesId]
+          : meta.id === 'santa_cloak'
+            ? SANTA_CLOAK_SPECIES_FIT[this.currentSpeciesId]
+            : meta.id === 'santa_beard'
+              ? SANTA_BEARD_SPECIES_FIT[this.currentSpeciesId]
+              : null;
+
+      const parent =
+        meta.id === 'santa_beard'
+          ? (jawBeardAnchor ?? faceSlotGroup)
+          : meta.slot === 'hat'
+            ? hatSlotGroup
+            : meta.slot === 'face'
+              ? faceSlotGroup
+              : neckAnchor;
       if (parent) {
-        parent.add(mounted);
+        if (fitTransform) {
+          // Wrap in a dedicated species-fit group so runtime bloom scaling on `mounted` never clobbers fit transforms!
+          const fitGroup = new THREE.Group();
+          fitGroup.name = `${meta.id}_species_fit`;
+          fitGroup.position.set(fitTransform.pos[0], fitTransform.pos[1], fitTransform.pos[2]);
+          fitGroup.rotation.set(fitTransform.rot[0], fitTransform.rot[1], fitTransform.rot[2]);
+          fitGroup.scale.set(fitTransform.scl[0], fitTransform.scl[1], fitTransform.scl[2]);
+          fitGroup.add(mounted);
+          parent.add(fitGroup);
+        } else {
+          parent.add(mounted);
+        }
         this.wearableMeshes.set(meta.id, mounted);
       }
     }
@@ -2072,15 +2188,25 @@ export class DinoActor {
           u.uFlexAmp.value = livelyAction ? 0.012 : 0.0038;
         }
         mesh.scale.setScalar(bloomMul);
-      } else if (id === 'superhero_cape') {
+      } else if (id === 'superhero_cape' || id === 'santa_cloak') {
         const u = this.wearableFlexUniforms.get(id);
         if (u) {
           // Billows & ripples ONLY the trailing cloth sheet behind the collar (<= 1.19 Hz!)
           const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (racing ? 7.5 : 2.8);
           this.wearableFlexPhases.set(id, nextPhase);
           u.uFlexPhase.value = nextPhase;
-          u.uFlexAmp.value = racing ? 0.02 : 0.0055;
-          u.uFlexLift.value = racing ? 0.024 : 0.003;
+          u.uFlexAmp.value = racing ? 0.018 : 0.005;
+          u.uFlexLift.value = racing ? 0.022 : 0.003;
+        }
+        mesh.scale.setScalar(bloomMul);
+      } else if (id === 'santa_beard') {
+        const u = this.wearableFlexUniforms.get(id);
+        if (u) {
+          // Gentle jovial beard sway during hops, roars, and zoomies (<= 1.12 Hz!)
+          const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * (livelyAction ? 7.0 : 2.6);
+          this.wearableFlexPhases.set(id, nextPhase);
+          u.uFlexPhase.value = nextPhase;
+          u.uFlexAmp.value = livelyAction ? 0.0085 : 0.0024;
         }
         mesh.scale.setScalar(bloomMul);
       } else if (id === 'cozy_scarf') {

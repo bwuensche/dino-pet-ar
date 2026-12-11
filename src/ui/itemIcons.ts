@@ -142,6 +142,8 @@ const TOOL_SVG_ICONS: Partial<Record<KidToolId, string>> = {
 
 const WEARABLE_EMOJI_FALLBACK: Record<WearableId, string> = {
   santa_hat: '🎅',
+  santa_cloak: '🧥',
+  santa_beard: '🧔',
   cozy_scarf: '🧣',
   explorer_hat: '🤠',
   bow_tie: '🎀',
@@ -163,6 +165,24 @@ const WEARABLE_SVG_ICONS: Partial<Record<WearableId, string>> = {
       '<path d="M15 27 Q18 16 28 15" fill="none" stroke="#ff7a75" stroke-width="2.4" stroke-linecap="round"/>' +
       '<rect x="6" y="30" width="31" height="9" rx="4.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.8"/>' +
       '<circle cx="40" cy="21" r="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.8"/>',
+  ),
+
+  // Plush crimson velvet Santa Cloak with fluffy white fur collar, fur hem trim & golden sleigh bell
+  santa_cloak: svgIcon(
+    '<path d="M14 14 L34 14 L42 38 Q32 35 24 40 Q16 35 6 38 Z" fill="#e53935" stroke="#991b1b" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M16 17 L11 33 M32 17 L37 33" stroke="#ff7a75" stroke-width="2.2" stroke-linecap="round" opacity="0.72"/>' +
+      '<path d="M6 36 Q15 33 24 38 Q33 33 42 36 L42 41 Q33 38 24 43 Q15 38 6 41 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<rect x="11" y="9" width="26" height="9" rx="4.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.8"/>' +
+      '<rect x="18" y="17.5" width="12" height="5" rx="2" fill="#272a30"/>' +
+      '<rect x="21" y="16.5" width="6" height="7" rx="1.5" fill="#f7c948" stroke="#9c6c10" stroke-width="1.3"/>' +
+      '<circle cx="24" cy="26.5" r="3.6" fill="#ffe169" stroke="#a16c08" stroke-width="1.4"/>',
+  ),
+
+  // Fluffy snow-white Santa Beard & jaunty curled mustache (zero human face!)
+  santa_beard: svgIcon(
+    '<path d="M9 17 Q10 34 24 42 Q38 34 39 17 Q31 20 24 19 Q17 20 9 17 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M16 25 Q18 33 24 37 Q30 33 32 25" fill="none" stroke="#dbeafe" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M24 16 Q16 10 9 14 Q4 17 7 21 Q12 23 19 19 Q22 18 24 18 Q26 18 29 19 Q36 23 41 21 Q44 17 39 14 Q32 10 24 16 Z" fill="#f8fbff" stroke="#94a3b8" stroke-width="1.8" stroke-linejoin="round"/>',
   ),
 
   // Tan Safari Explorer Hat with dark brown leather hatband (not a cowboy smiley face!)

@@ -19,7 +19,7 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` + `nest_bake_utils.py` | `public/assets/models/egg_and_nest.glb` | `1.59 MiB` (KTX2 + `TANGENT`) · `13,984` tris · `4` prims · Pixar/Ghibli woven twig & moss Cozy Floor Nest + calcium-pored speckled egg |
 | `pnpm run assets:nest_upgrades` | `blender/scripts/build_nest_upgrades.py` + `nest_bake_utils.py` | `public/assets/models/nest_upgrades.glb` | `1.86 MiB` (KTX2 + `TANGENT`) · `6,670` tris · **22** sculpted Lv 2–8 sanctuary props, carved Heart Geodes, Stamp Tablets & Keepsake Nook charms |
 | `pnpm run assets:toys` | `blender/scripts/build_toys.py` + `palette_atlas.py` | `public/assets/models/toys.glb` | `387 KB` · **13** props (`20` prims / `9` mats; 11 static toys + xylo frame share 1 atlas) |
-| `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` + `palette_atlas.py` | `public/assets/models/wearables.glb` | `328 KB` · **9** accessories (`14,282` tris, `9` prims / `1` shared atlas material!) |
+| `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` + `nest_bake_utils.py` | `public/assets/models/wearables.glb` | `1.52 MiB` KTX2 · **11** wearables + Trike saddle-cloak variant (`16,848` tris, `12` prims / `1` unified PBR atlas!) |
 | `pnpm run assets:all` | Runs all 8 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
 Each character build script also renders rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) using EEVEE when a Metal GPU is available and automatically falling back to Cycles CPU + OIDN denoising in sandboxed/headless environments without Metal access, so geometry, eye catchlights, jaw rotation direction, and wing folding are verified crash-free every build.
@@ -204,8 +204,11 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
   - `toy_snowball` — Organic Hand-Packed Winter Snowball *(Winter Season + Trike horn-kebab)*
   - `toy_xylophone` — Carved Oak & Felt **Floor Mini-Xylophone** (`xylo_frame` + individually animatable `xylo_bar_0..5` with integrated bar dome caps so bounced bars never clip static pins, Lv 8 unlock!)
   - **10 Sculpted Runtime Props:** `toy_bowling_pin` (carved wooden totem pin for Triceratops Melon Bowling), `gift_star_pebble` / `gift_meadow_blossom` / `gift_sky_feather` / `gift_cloud_blossom` (4 species-specific Lv 7+ Welcome-Home Gifts), `snowman_stage_1..3` (3-stage sculpted Mini AR Snowman cutting 10 → 3 draw calls), `prop_snout_snow` (Rex snout snow puff), and `prop_neck_snow_ring` (Brachio bumpy snow collar)
-- **`wearables.glb`** (`build_wearables.py` — **Cycles-baked `1024²` KTX2 PBR unified atlas w/ per-pixel metallic ORM, `1.36 MiB`, `12,612` tris, `1` mat, `9` prims, `TANGENT`s, `doubleSided: false`** across 3 slots: `hat`, `neck`, `face`):
-  - `wearable_santa_hat` (`socket_hat`, Lv 1 — *Winter Season*, smooth Bishop-frame velvet cone + fluffy fur cuff/pom-pom)
+- **`wearables.glb`** (`build_wearables.py` — **Cycles-baked `1024²` KTX2 PBR unified atlas w/ per-pixel metallic ORM, `1.52 MiB`, `16,848` tris, `1` mat, `12` prims, `TANGENT`s, `doubleSided: false`** across 3 slots: `hat`, `neck`, `face`):
+  - `wearable_santa_hat` (`socket_hat`, Lv 1 — *Winter Season*, smooth Bishop-frame velvet cone + fluffy fur cuff/pom-pom, species-tailored seating & tilt)
+  - `wearable_santa_cloak` (`socket_neck`, Lv 1 — *Winter Season*, plush crimson velvet cloak with fluffy white fur collar & hem trim, black-and-gold Santa belt buckle & golden sleigh bell; narrowed between wings on `ptero_mini` & pitched over `brachio_baby`'s horizontal back)
+  - `wearable_santa_cloak_trike` (`socket_neck` variant for `trike_baby`, Lv 1 — *Winter Season*, custom quadruped Santa Saddle-Cloak with front fur chest collar + gold sleigh bell below the frill and fur-trimmed velvet saddle-blanket & Santa belt draped over Trike's back)
+  - `wearable_santa_beard` (`jaw` upright anchor, Lv 1 — *Winter Season*, pillowy snow-white Santa beard + jaunty curled mustache & cheek whiskers synced to lower-jaw animation across all 4 species)
   - `wearable_cozy_scarf` (`socket_neck`, Lv 2 — ribbed diagonal-knit torus + draped fringed chest tails)
   - `wearable_explorer_hat` (`socket_hat`, Lv 3 — pinched canvas safari crown + curved brim + leather band & brass buckle)
   - `wearable_bow_tie` (`socket_neck`, Lv 4 — pleated crimson satin butterfly wings + gold knot & neck ribbon)
