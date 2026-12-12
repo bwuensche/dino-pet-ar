@@ -12,17 +12,18 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 
 | Command | Script | Output `.glb` | Size / Specs |
 | :--- | :--- | :--- | :--- |
-| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `2.51 MiB` (KTX2 + `TANGENT`) · `17,368` tris · `27` bones · `3` morphs · `25` clips |
-| `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `3.49 MiB` (KTX2 + `TANGENT`) · `18,546` tris · `30` bones · `5` morphs · `30` clips |
-| `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `2.63 MiB` (KTX2 + `TANGENT`) · `16,738` tris · `29` bones · `3` morphs · `28` clips |
-| `pnpm run assets:brachio` | `blender/scripts/build_brachio_baby.py` + `brachio_animations.py` | `public/assets/models/brachio_baby.glb` | `2.79 MiB` (KTX2 + `TANGENT`) · `19,796` tris · `31` bones · `3` morphs · `30` clips |
+| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `2.60 MiB` (KTX2 + `TANGENT`) · `17,368` tris · `27` bones · `4` morphs · `26` clips |
+| `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `3.58 MiB` (KTX2 + `TANGENT`) · `18,546` tris · `30` bones · `5` morphs · `31` clips |
+| `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `2.78 MiB` (KTX2 + `TANGENT`) · `16,738` tris · `29` bones · `4` morphs · `29` clips |
+| `pnpm run assets:brachio` | `blender/scripts/build_brachio_baby.py` + `brachio_animations.py` | `public/assets/models/brachio_baby.glb` | `2.93 MiB` (KTX2 + `TANGENT`) · `19,796` tris · `31` bones · `4` morphs · `31` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` + `nest_bake_utils.py` | `public/assets/models/egg_and_nest.glb` | `1.59 MiB` (KTX2 + `TANGENT`) · `13,984` tris · `4` prims · Pixar/Ghibli woven twig & moss Cozy Floor Nest + calcium-pored speckled egg |
 | `pnpm run assets:nest_upgrades` | `blender/scripts/build_nest_upgrades.py` + `nest_bake_utils.py` | `public/assets/models/nest_upgrades.glb` | `1.86 MiB` (KTX2 + `TANGENT`) · `6,670` tris · **22** sculpted Lv 2–8 sanctuary props, carved Heart Geodes, Stamp Tablets & Keepsake Nook charms |
-| `pnpm run assets:toys` | `blender/scripts/build_toys.py` + `palette_atlas.py` | `public/assets/models/toys.glb` | `387 KB` · **13** props (`20` prims / `9` mats; 11 static toys + xylo frame share 1 atlas) |
+| `pnpm run assets:toys` | `blender/scripts/build_toys.py` + `nest_bake_utils.py` | `public/assets/models/toys.glb` | `2.96 MiB` KTX2 + `TANGENT` · **34** sculpted props (13 toys + 10 bite stages + 10 runtime props + Quest 3 held `toy_tambourine`, `25,321` tris, `10` mats) |
+| `pnpm run assets:band_instruments` | `blender/scripts/build_band_instruments.py` + `nest_bake_utils.py` | `public/assets/models/band_instruments.glb` | `0.91 MiB` KTX2 + `TANGENT` (lazy-loaded on Band Jam!) · **4** species orchestra instruments (`inst_rex_bongo`, `inst_trike_tambourine`, `inst_brachio_chimes`, `inst_ptero_panflute`, `3,312` tris, `4` prims, `1` unified PBR atlas!) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` + `nest_bake_utils.py` | `public/assets/models/wearables.glb` | `1.52 MiB` KTX2 · **11** universal & Winter wearables + Trike saddle-cloak variant (`16,848` tris, `12` prims / `1` unified PBR atlas!) |
 | `pnpm run assets:species_costumes` | `blender/scripts/build_species_costumes.py` + `nest_bake_utils.py` | `public/assets/models/species_costumes.glb` | `1.67 MiB` KTX2 · **12** tailored Lv 1 species costume pieces (`4 dinos × 3 slots`, `17,476` tris, `12` prims / `1` unified PBR atlas!) |
 | `pnpm run assets:living_room` | `blender/scripts/build_living_room.py` + `nest_bake_utils.py` | `public/assets/models/living_room.glb` | `2.38 MiB` (KTX2 + `TANGENT`, lazy-loaded in 3D Living Room only!) · `16,778` tris · `15` nodes · Pixar/Ghibli cutaway living-room diorama, real Cycles corner AO, dynamic portrait frames & 7 interactive Easter-Egg props |
-| `pnpm run assets:all` | Runs all 10 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
+| `pnpm run assets:all` | Runs all 11 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
 Each character build script also renders rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) using EEVEE when a Metal GPU is available and automatically falling back to Cycles CPU + OIDN denoising in sandboxed/headless environments without Metal access, so geometry, eye catchlights, jaw rotation direction, and wing folding are verified crash-free every build.
 
@@ -125,7 +126,7 @@ root
 
 ## 6. NLA Animation Clip Contracts
 
-### Standard 25 Clips (Required on **ALL** Species — `rex_baby.glb`, `ptero_mini.glb`, `trike_baby.glb`, `brachio_baby.glb`)
+### Standard 26 Clips (Required on **ALL** Species — `rex_baby.glb`, `ptero_mini.glb`, `trike_baby.glb`, `brachio_baby.glb`)
 
 | Category | Clip Name | Loop | Description |
 | :--- | :--- | :---: | :--- |
@@ -154,8 +155,9 @@ root
 | | `silly_wiggle` | No | Goofy hip/tail/shoulder shimmy groove + cheeky pop-up grin (`1.83 s`) |
 | | `playful_bow` | No | Wide flourish into deep puppy/hawk play-bow + wagging tail (`1.75 s`) |
 | | `tail_chase` | No | Glances back at tail → level 360° circle chase (`root` `+Y`) → dizzy blink (`1.92 s`) |
+| **Playdate Band Jam (1)** | `band_jam` | Yes | Seamless 24f (`1.00 s`, 120 BPM) species-tailored instrument groove (Rex bongo drumming, Trike snout-boop tambourine, Brachio long-neck chime sway, Ptero pan-flute hover-dance) |
 
-### Extra Flight & Falconry Clips (`+5` on `ptero_mini.glb` → `30` Clips Total)
+### Extra Flight & Falconry Clips (`+5` on `ptero_mini.glb` → `31` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -165,7 +167,7 @@ root
 | `land` | No | Upward wing-flare air-brake pitching feet/talons forward onto palm, perch, or floor |
 | `hand_perch` | Yes | Alert folded-wing avian perch with gentle balance sway (also used on High Roosts & Wall Clings) |
 
-### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `28` Clips Total)
+### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `29` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -173,7 +175,7 @@ root
 | `spar_boop` | No | Playful forward head-boop / melon nudge with bouncy comic recoil hop |
 | `frill_groom` | Yes | Closed eyes, blissful head-lean into frill & horn-base scratching |
 
-### Extra Brachiosaurus Clips (`+5` on `brachio_baby.glb` → `30` Clips Total)
+### Extra Brachiosaurus Clips (`+5` on `brachio_baby.glb` → `31` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -206,6 +208,11 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
   - `toy_snowball` — Organic Hand-Packed Winter Snowball *(Winter Season + Trike horn-kebab)*
   - `toy_xylophone` — Carved Oak & Felt **Floor Mini-Xylophone** (`xylo_frame` + individually animatable `xylo_bar_0..5` with integrated bar dome caps so bounced bars never clip static pins, Lv 8 unlock!)
   - **10 Sculpted Runtime Props:** `toy_bowling_pin` (carved wooden totem pin for Triceratops Melon Bowling), `gift_star_pebble` / `gift_meadow_blossom` / `gift_sky_feather` / `gift_cloud_blossom` (4 species-specific Lv 7+ Welcome-Home Gifts), `snowman_stage_1..3` (3-stage sculpted Mini AR Snowman cutting 10 → 3 draw calls), `prop_snout_snow` (Rex snout snow puff), and `prop_neck_snow_ring` (Brachio bumpy snow collar)
+- **`band_instruments.glb`** (`build_band_instruments.py` — **lazy-loaded on first Dino Band Jam, Cycles-baked `1024²` KTX2 PBR unified atlas w/ per-pixel metallic ORM, `0.91 MiB`, `3,312` tris, `1` mat, `4` prims, `TANGENT`s, `doubleSided: false`**):
+  - `inst_rex_bongo` — Grounded twin carved-oak Jungle Bongos with teal belly bands, brass hoops & raised amber paw dots (`rex_baby`)
+  - `inst_trike_tambourine` — Grounded carved-oak Tripod Stand holding a `+34°` tilted Amber-Jingle Dino Tambourine angled toward Trike's snout (`trike_baby`)
+  - `inst_brachio_chimes` — Tall grounded Golden Bamboo Chime Tree (`~0.45 m`) with emerald leaves, amber finials & 5 graduated chimes (`brachio_baby`)
+  - `inst_ptero_panflute` — Compact 6-pipe Golden Bamboo Pan-Flute with terracotta straps & amber clasp mounted beneath hovering Ptero's beak (`ptero_mini`)
 - **`wearables.glb`** (`build_wearables.py` — **Cycles-baked `1024²` KTX2 PBR unified atlas w/ per-pixel metallic ORM, `1.52 MiB`, `16,848` tris, `1` mat, `12` prims, `TANGENT`s, `doubleSided: false`** across 3 slots: `hat`, `neck`, `face`):
   - `wearable_santa_hat` (`socket_hat`, Lv 1 — *Winter Season*, smooth Bishop-frame velvet cone + fluffy fur cuff/pom-pom, species-tailored seating & tilt)
   - `wearable_santa_cloak` (`socket_neck`, Lv 1 — *Winter Season*, plush crimson velvet cloak with fluffy white fur collar & hem trim, black-and-gold Santa belt buckle & golden sleigh bell; narrowed between wings on `ptero_mini` & pitched over `brachio_baby`'s horizontal back)
@@ -256,7 +263,7 @@ Before committing any updated model in `public/assets/models/`:
 - [ ] Real-world neutral dimensions match `SPECIES_REGISTRY` (`~0.40 m` for `rex_baby`, `~0.285 m` perched / `0.687 m` span for `ptero_mini`, `~0.34–0.36 m` for `trike_baby`, `~0.465 m` for `brachio_baby`).
 - [ ] Model faces `+Z` in glTF (`-Y` in Blender; `lookAt` faces player cleanly).
 - [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`; plus `wing_upper/forearm_L/R` & `foot_L/R` for flyers) and all 3 sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist, with `≤ 4` bone influences/vertex.
-- [ ] All **25 required standard NLA clips** (plus species specials) are present, `jaw`/`eyelid` rotation signs verified via script assertion + `pose_stress_sheet.png`, and live-tested in Desktop Preview.
+- [ ] All **26 required standard NLA clips** (incl. `band_jam`, plus species specials) are present, `jaw`/`eyelid` rotation signs verified via script assertion + `pose_stress_sheet.png`, and live-tested in Desktop Preview.
 - [ ] Poly count `≤ 20,000` tris and bone count `≤ 32`.
 
 ---

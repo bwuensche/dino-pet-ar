@@ -52,6 +52,7 @@ REQUIRED_CLIPS = (
     "spar_paw",
     "spar_boop",
     "frill_groom",
+    "band_jam",
 )
 
 # Shared eye & eyelid centers/gaze vectors (imported by build_trike_baby.py for exact concentric rig!)
@@ -1632,6 +1633,67 @@ def build_all_trike_animations(arm_obj, mesh_obj=None):
         is_loop=False,
         mesh_obj=mesh_obj,
         morph_keys=[(1, {"happy_smile": 0.3}), (15, {"happy_smile": 1.0}), (28, {"happy_smile": 1.0}), (36, {"blink_crescent": 0.85, "happy_smile": 0.9}), (46, {"happy_smile": 0.3})],
+    )
+
+    # 29. BAND_JAM (24 frames / 1.00s seamless 120 BPM loop — rhythmic front-paw stomp & joyful snout tambourine boop!)
+    _trike_jam_base = {
+        "hips": {"loc": (0.0, 0.0, 0.008), "rot": (0.0, 0.0, 0.0)},
+        "chest": {"rot": (0.0, 0.0, 0.0)},
+        "neck": {"rot": (4.0, 0.0, 0.0)},
+        "head": {"rot": (4.0, 0.0, 0.0)},
+        "jaw": {"rot": (10.0, 0.0, 0.0)},
+        "front_upper_L": {"rot": (0.0, 0.0, 0.0)},
+        "front_lower_L": {"rot": (0.0, 0.0, 0.0)},
+        "front_upper_R": {"rot": (0.0, 0.0, 0.0)},
+        "front_lower_R": {"rot": (0.0, 0.0, 0.0)},
+        "tail_01": {"rot": (10.0, 0.0, 0.0)},
+        "tail_02": {"rot": (8.0, 0.0, 0.0)},
+    }
+    _build_clip(
+        arm_obj,
+        "band_jam",
+        24,
+        [
+            (1, _trike_jam_base),
+            (6, {
+                "hips": {"loc": (0.006, 0.0, 0.018), "rot": (-3.0, -4.0, -5.0)},
+                "chest": {"rot": (-2.0, -3.0, 0.0)},
+                "neck": {"rot": (-8.0, 6.0, 6.0)},
+                "head": {"rot": (-10.0, 8.0, 8.0)},
+                "jaw": {"rot": (18.0, 0.0, 0.0)},
+                "front_upper_R": {"rot": (34.0, 0.0, 0.0)},
+                "front_lower_R": {"rot": (-40.0, 0.0, 0.0)},
+                "tail_01": {"rot": (14.0, 0.0, 20.0)},
+                "tail_02": {"rot": (10.0, 0.0, 22.0)},
+            }),
+            (12, {
+                # Snappy playful snout-boop onto the Tripod Tambourine!
+                "hips": {"loc": (0.0, -0.010, 0.006), "rot": (5.0, 0.0, 0.0)},
+                "chest": {"rot": (5.0, 0.0, 0.0)},
+                "neck": {"rot": (16.0, 0.0, 0.0)},
+                "head": {"rot": (18.0, 0.0, 0.0)},
+                "jaw": {"rot": (14.0, 0.0, 0.0)},
+                "front_upper_R": {"rot": (0.0, 0.0, 0.0)},
+                "front_lower_R": {"rot": (0.0, 0.0, 0.0)},
+                "tail_01": {"rot": (12.0, 0.0, -8.0)},
+                "tail_02": {"rot": (8.0, 0.0, -10.0)},
+            }),
+            (18, {
+                "hips": {"loc": (-0.006, 0.0, 0.018), "rot": (-3.0, 4.0, 5.0)},
+                "chest": {"rot": (-2.0, 3.0, 0.0)},
+                "neck": {"rot": (-8.0, -6.0, -6.0)},
+                "head": {"rot": (-10.0, -8.0, -8.0)},
+                "jaw": {"rot": (20.0, 0.0, 0.0)},
+                "front_upper_L": {"rot": (34.0, 0.0, 0.0)},
+                "front_lower_L": {"rot": (-40.0, 0.0, 0.0)},
+                "tail_01": {"rot": (14.0, 0.0, -20.0)},
+                "tail_02": {"rot": (10.0, 0.0, -22.0)},
+            }),
+            (24, _trike_jam_base),
+        ],
+        is_loop=True,
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, {"happy_smile": 0.75}), (12, {"happy_smile": 1.0, "blink_crescent": 0.4}), (24, {"happy_smile": 0.75})],
     )
 
     arm_obj.animation_data.action = None

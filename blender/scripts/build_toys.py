@@ -1655,6 +1655,171 @@ def build_mounted_snow_props(mats: dict) -> list[bpy.types.Object]:
     return [snout, neck_ring]
 
 
+def build_tambourine(mats: dict[str, bpy.types.Material]) -> bpy.types.Object:
+    """Build sculpted Prehistoric Amber-Jingle Dino Tambourine (`toy_tambourine`, ~680 tris).
+
+    Centered at (0, 0, 0) with drumhead facing +Z (Three.js +Y):
+    - Beveled carved oak wooden hoop with outer jingle groove
+    - Slightly domed taut cream parchment drumhead
+    - Raised glowing amber 3-toe dino-paw emblem on top
+    - 6 pairs of metallic golden jingle zills + brass pins around the rim
+    """
+    parts: list[bpy.types.Object] = []
+
+    # 1. Carved oak hoop (revolved profile with rounded rims & recessed outer jingle channel)
+    hoop_bm = bmesh.new()
+    segs = 16
+    # Profile points (radius, z) in CCW order for outward-facing normals
+    profile = [
+        (0.068, -0.017),
+        (0.082, -0.016),
+        (0.080, -0.008),
+        (0.080, 0.008),
+        (0.082, 0.016),
+        (0.068, 0.017),
+    ]
+    n_p = len(profile)
+    ring_verts: list[list[bmesh.types.BMVert]] = []
+    for i in range(segs):
+        ang = (i / segs) * math.tau
+        ca, sa = math.cos(ang), math.sin(ang)
+        col = [hoop_bm.verts.new((r * ca, r * sa, z)) for (r, z) in profile]
+        ring_verts.append(col)
+    for i in range(segs):
+        ni = (i + 1) % segs
+        for p in range(n_p):
+            np_idx = (p + 1) % n_p
+            hoop_bm.faces.new((
+                ring_verts[i][p],
+                ring_verts[ni][p],
+                ring_verts[ni][np_idx],
+                ring_verts[i][np_idx],
+            ))
+    bmesh.ops.recalc_face_normals(hoop_bm, faces=hoop_bm.faces)
+    parts.append(new_mesh_obj("tamb_hoop", hoop_bm, mats["wood_oak"]))
+
+    # 2. Inner dark-oak trim ring framing the drumhead cleanly
+    trim_bm = bmesh.new()
+    bmesh.ops.create_cone(
+        trim_bm,
+        cap_ends=True,
+        cap_tris=False,
+        segments=16,
+        radius1=0.0715,
+        radius2=0.0715,
+        depth=0.006,
+    )
+    bmesh.ops.translate(trim_bm, verts=trim_bm.verts, vec=Vector((0.0, 0.0, 0.012)))
+    parts.append(new_mesh_obj("tamb_trim", trim_bm, mats["wood_dark"]))
+
+    # 3. Taut cream parchment drumhead (gently domed on top, clean solid back)
+    head_bm = bmesh.new()
+    bmesh.ops.create_cone(
+        head_bm,
+        cap_ends=True,
+        cap_tris=False,
+        segments=16,
+        radius1=0.0695,
+        radius2=0.0695,
+        depth=0.012,
+    )
+    for v in head_bm.verts:
+        r_xy = math.hypot(v.co.x, v.co.y)
+        if v.co.z > 0.0:
+            dome = max(0.0, 1.0 - (r_xy / 0.070) ** 2) * 0.0032
+            v.co.z = 0.0155 + dome
+        else:
+            v.co.z = 0.004
+    bmesh.ops.recalc_face_normals(head_bm, faces=head_bm.faces)
+    parts.append(new_mesh_obj("tamb_head", head_bm, mats["felt_cream"]))
+
+    # 4. Sculpted raised glowing amber 3-toe dino-paw emblem on the drumhead (compact bevelled domes)
+    def add_paw_pad(name: str, cx: float, cy: float, rx: float, ry: float, rz: float, yaw: float = 0.0) -> None:
+        bm = bmesh.new()
+        bmesh.ops.create_cone(
+            bm,
+            cap_ends=True,
+            cap_tris=False,
+            segments=8,
+            radius1=1.0,
+            radius2=0.72,
+            depth=1.0,
+        )
+        rot_m = Matrix.Rotation(yaw, 4, "Z")
+        for v in bm.verts:
+            p = Vector((v.co.x * rx, v.co.y * ry, (v.co.z + 0.5) * rz))
+            p = rot_m @ p
+            v.co = Vector((p.x + cx, p.y + cy, p.z + 0.0168))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        parts.append(new_mesh_obj(name, bm, mats["amber_gem"]))
+
+    add_paw_pad("tamb_paw_heel", 0.0, -0.011, 0.019, 0.015, 0.0042, 0.0)
+    add_paw_pad("tamb_paw_toe_l", -0.019, 0.012, 0.0075, 0.011, 0.0038, 0.28)
+    add_paw_pad("tamb_paw_toe_c", 0.0, 0.019, 0.0080, 0.012, 0.0040, 0.0)
+    add_paw_pad("tamb_paw_toe_r", 0.019, 0.012, 0.0075, 0.011, 0.0038, -0.28)
+
+    # 5. 6 pairs of shiny metallic golden jingle zills + brass pins + rim rivets
+    zill_count = 6
+    for idx in range(zill_count):
+        ang = (idx / zill_count) * math.tau + math.pi / 6.0
+        ca, sa = math.cos(ang), math.sin(ang)
+        zx = ca * 0.0815
+        zy = sa * 0.0815
+
+        # Vertical brass pin holding each zill pair inside the rim groove
+        pin_bm = bmesh.new()
+        bmesh.ops.create_cone(
+            pin_bm,
+            cap_ends=False,
+            segments=5,
+            radius1=0.0022,
+            radius2=0.0022,
+            depth=0.024,
+        )
+        bmesh.ops.translate(pin_bm, verts=pin_bm.verts, vec=Vector((zx, zy, 0.0)))
+        parts.append(new_mesh_obj(f"tamb_pin_{idx}", pin_bm, mats["gold_metal"]))
+
+        # Upper and lower cupped brass jingle zills
+        for pair_i, z_off in enumerate((-0.0036, 0.0036)):
+            z_bm = bmesh.new()
+            bmesh.ops.create_cone(
+                z_bm,
+                cap_ends=True,
+                cap_tris=False,
+                segments=8,
+                radius1=0.0135,
+                radius2=0.0115,
+                depth=0.0028,
+            )
+            bmesh.ops.translate(z_bm, verts=z_bm.verts, vec=Vector((zx, zy, z_off)))
+            parts.append(
+                new_mesh_obj(
+                    f"tamb_zill_{idx}_{pair_i}",
+                    z_bm,
+                    mats["gold_glow"] if pair_i == 1 else mats["gold_metal"],
+                )
+            )
+
+        # Decorative golden drumhead stud between zills on the upper wood rim
+        stud_ang = ang + math.pi / zill_count
+        sx = math.cos(stud_ang) * 0.0755
+        sy = math.sin(stud_ang) * 0.0755
+        stud_bm = bmesh.new()
+        bmesh.ops.create_cone(
+            stud_bm,
+            cap_ends=True,
+            cap_tris=False,
+            segments=6,
+            radius1=0.0038,
+            radius2=0.0024,
+            depth=0.0028,
+        )
+        bmesh.ops.translate(stud_bm, verts=stud_bm.verts, vec=Vector((sx, sy, 0.0185)))
+        parts.append(new_mesh_obj(f"tamb_stud_{idx}", stud_bm, mats["gold_metal"]))
+
+    return join_objects("toy_tambourine", parts)
+
+
 # ---------------------------------------------------------------------------
 # Main Build & Bake Pipeline
 # ---------------------------------------------------------------------------
@@ -1752,6 +1917,7 @@ def main() -> None:
     gift_cloud = build_gift_cloud_blossom(mats)
     snowman_stages = build_snowman_stages(mats)
     snow_props = build_mounted_snow_props(mats)
+    tambourine = build_tambourine(mats)
 
     # Bake Atlas 1: Core Toys & Treats (+ 10 sculpted bite-stage treat props sharing the same 1024^2 KTX2 atlas!)
     core_atlas_objs = [
@@ -1792,7 +1958,7 @@ def main() -> None:
         double_sided=False,
     )
 
-    # Bake Atlas 2: Sculpted World & Winter Props (Bowling Pin, 4 Welcome Gifts, 3-Stage Snowman, 2 Snow Props)
+    # Bake Atlas 2: Sculpted World, Playdate & Winter Props (Bowling Pin, 4 Welcome Gifts, 3-Stage Snowman, 2 Snow Props, Dino Tambourine)
     world_atlas_objs = [
         bowling_pin,
         gift_star,
@@ -1801,6 +1967,7 @@ def main() -> None:
         gift_cloud,
         *snowman_stages,
         *snow_props,
+        tambourine,
     ]
     bake_shared_pbr_atlas(
         world_atlas_objs,
@@ -1846,6 +2013,7 @@ def main() -> None:
         gift_cloud,
         *snowman_stages,
         *snow_props,
+        tambourine,
     ]
     raw_kb, stripped_kb = export_ktx2_glb(OUT_GLB, export_objs)
 
@@ -1883,6 +2051,7 @@ def main() -> None:
             (gift_cloud, (0.00, 0.18, 0.032)),
             (snow_props[0], (0.12, 0.18, 0.030)),
             (snow_props[1], (0.24, 0.18, 0.018)),
+            (tambourine, (-0.48, 0.18, 0.025)),
             (snowman_stages[0], (0.42, 0.24, 0.000)),
             (snowman_stages[1], (0.42, 0.24, 0.000)),
             (snowman_stages[2], (0.42, 0.24, 0.000)),

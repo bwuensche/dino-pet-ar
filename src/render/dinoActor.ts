@@ -309,6 +309,7 @@ export const LOOPING_CLIPS = new Set<DinoClipName>([
   'neck_hug',
   'table_peek',
   'stomp_dance',
+  'band_jam',
 ]);
 
 /**
@@ -385,6 +386,9 @@ export class DinoActor {
   private serenadeClock = 0;
   private lastXyloNoteNonce = 0;
   private xyloPeckTimer = 0;
+  private lastBandBeatNonce = 0;
+  private bandBounceTimer = 0;
+  private arriveBloomTimer = 0;
   private expressionClock = 0;
   private blinkTimer = 2.6;
   private blinkProgress = 0;
@@ -937,6 +941,10 @@ export class DinoActor {
 
   public hasWearablesLoaded(): boolean {
     return this.wearablePrototypes.size > 0;
+  }
+
+  public triggerArriveBloom(): void {
+    this.arriveBloomTimer = 0.34;
   }
 
   /** Briefly pulses a soft species-tinted floor halo (1.2s) when switching Lead Dino in Playdate Mode! */
@@ -1672,13 +1680,44 @@ export class DinoActor {
     const effectiveCheerLiftY = crouchFit.suppressVerticalBounce ? 0 : cheerLiftY;
     const effectiveCheerScaleY = crouchFit.suppressVerticalBounce ? 1 : cheerScaleY;
     const effectiveCheerScaleXZ = crouchFit.suppressVerticalBounce ? 1 : cheerScaleXZ;
-    const baseScale = this.visualScale * effectiveBounce;
+    if (this.arriveBloomTimer > 0) {
+      this.arriveBloomTimer = Math.max(0, this.arriveBloomTimer - dt);
+    }
+    const arriveMult =
+      this.arriveBloomTimer > 0
+        ? Math.max(
+            0.05,
+            1 -
+              Math.exp(-8.5 * (1 - this.arriveBloomTimer / 0.34)) *
+                Math.cos((1 - this.arriveBloomTimer / 0.34) * Math.PI * 2.2),
+          )
+        : 1;
+    const farewellP = snapshot.buddyFarewellProgress01;
+    const farewellMult = farewellP > 0.65 ? Math.max(0.02, 1 - (farewellP - 0.65) / 0.35) : 1;
+
+    if (snapshot.bandBeatNonce !== this.lastBandBeatNonce) {
+      this.lastBandBeatNonce = snapshot.bandBeatNonce;
+      if (snapshot.state === 'BUDDY_BAND_JAM') {
+        this.bandBounceTimer = 0.28;
+      }
+    }
+    let bandScaleY = 1;
+    let bandScaleXZ = 1;
+    if (this.bandBounceTimer > 0) {
+      this.bandBounceTimer = Math.max(0, this.bandBounceTimer - dt);
+      const bp = 1 - this.bandBounceTimer / 0.28;
+      const wave = Math.sin(bp * Math.PI);
+      bandScaleY = 1 + wave * 0.085;
+      bandScaleXZ = 1 / Math.sqrt(bandScaleY);
+    }
+
+    const baseScale = this.visualScale * effectiveBounce * arriveMult * farewellMult;
     this.root.position.set(safeX, safeY + effectiveCheerLiftY, safeZ);
     this.root.rotation.set(safePitch, safeYaw, safeRoll + cheerRoll, 'YXZ');
     this.root.scale.set(
-      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ,
-      baseScale * effectiveCheerScaleY * crouchFit.scaleY,
-      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ,
+      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ * bandScaleXZ,
+      baseScale * effectiveCheerScaleY * crouchFit.scaleY * bandScaleY,
+      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ * bandScaleXZ,
     );
 
     if (this.focusRingTimer > 0) {
@@ -1922,6 +1961,11 @@ export class DinoActor {
       snapshot.state === 'BUDDY_PLAY' ||
       snapshot.state === 'BUDDY_CHEER' ||
       snapshot.state === 'BUDDY_GATHER_POSE' ||
+      snapshot.state === 'BUDDY_PASS' ||
+      snapshot.state === 'BUDDY_CUDDLE_JOIN' ||
+      snapshot.state === 'BUDDY_BAND_JAM' ||
+      snapshot.state === 'BUDDY_SKY_BOOP' ||
+      snapshot.state === 'BUDDY_FAREWELL' ||
       snapshot.state === 'FETCH_CHASE' ||
       snapshot.state === 'FETCH_RETURN' ||
       snapshot.state === 'SURPRISE_EMOTE' ||
@@ -1943,6 +1987,14 @@ export class DinoActor {
       } else if (snapshot.mood === 'hungry') {
         targetSmile = 0.1;
       }
+    }
+
+    if (
+      snapshot.slowPetCalm01 > 0.2 &&
+      (snapshot.state === 'PETTED' || snapshot.state === 'GROOMING_PREEN')
+    ) {
+      targetBlink = Math.max(targetBlink, 0.35 + snapshot.slowPetCalm01 * 0.55);
+      targetSmile = Math.max(targetSmile, 0.72);
     }
 
     const mBlend = 1 - Math.exp(-dt * 9.0);
@@ -2131,6 +2183,21 @@ export class DinoActor {
         this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
         this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
       }
+    }
+
+    // Playdate 2.0: Gentle damped musical head-nod during Dino Band Jam & calm ~0.4 Hz lullaby sway!
+    if (this.bandBounceTimer > 0 && this.headBone) {
+      const bp = 1 - this.bandBounceTimer / 0.28;
+      const nod = Math.sin(bp * Math.PI) * 0.24;
+      this.scratchLookEuler.set(nod, 0, Math.sin(bp * Math.PI) * 0.08, 'XYZ');
+      this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+      this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
+    } else if (snapshot.slowPetCalm01 > 0.15 && this.headBone) {
+      // Strictly <= 0.45 Hz calm breathing lullaby sway (E7 Slow Light pattern)
+      const sway = Math.sin(this.expressionClock * 2.5) * 0.09 * snapshot.slowPetCalm01;
+      this.scratchLookEuler.set(0.08 * snapshot.slowPetCalm01, 0, sway, 'XYZ');
+      this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+      this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
     }
 
     // Cold brain-freeze shiver & wet-dog snow shake-off overlays (strictly <= 1.45 Hz comfortable frequency!)

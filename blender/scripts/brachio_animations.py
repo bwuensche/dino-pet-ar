@@ -58,6 +58,7 @@ REQUIRED_CLIPS = (
     "ring_catch",
     "stomp_dance",
     "table_peek",
+    "band_jam",
 )
 
 # Shared eye & eyelid centers/gaze vectors (imported by build_brachio_baby.py for exact concentric rig!)
@@ -1916,4 +1917,74 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
         is_loop=True,
         mesh_obj=mesh_obj,
         morph_keys=[(1, {"happy_smile": 0.55}), (26, {"happy_smile": 0.78}), (52, {"happy_smile": 0.55})],
+    )
+
+    # 31. BAND_JAM (24f / 1.00s seamless 120 BPM loop — graceful figure-8 long-neck chime sway & gentle bass foot-taps!)
+    _brachio_jam_base = {
+        "hips": {"loc": (0.0, 0.0, 0.004), "rot": (0.0, 0.0, 0.0)},
+        "chest": {"rot": (0.0, 0.0, 0.0)},
+        "neck": {"rot": (4.0, 0.0, 0.0)},
+        "neck_02": {"rot": (3.0, 0.0, 0.0)},
+        "neck_03": {"rot": (2.0, 0.0, 0.0)},
+        "head": {"rot": (-4.0, 0.0, 0.0)},
+        "jaw": {"rot": (10.0, 0.0, 0.0)},
+        "front_upper_L": {"rot": (0.0, 0.0, 0.0)},
+        "front_lower_L": {"rot": (0.0, 0.0, 0.0)},
+        "front_upper_R": {"rot": (0.0, 0.0, 0.0)},
+        "front_lower_R": {"rot": (0.0, 0.0, 0.0)},
+        "tail_01": {"rot": (6.0, 0.0, 0.0)},
+        "tail_02": {"rot": (4.0, 0.0, 0.0)},
+    }
+    _build_clip(
+        arm_obj,
+        "band_jam",
+        24,
+        [
+            (1, _brachio_jam_base),
+            (6, {
+                # Sweeps long neck gracefully LEFT across the Golden Bamboo Chimes + gentle left foot-tap!
+                "hips": {"loc": (-0.006, 0.0, 0.009), "rot": (-3.0, 4.0, 4.0)},
+                "chest": {"rot": (-3.0, 3.0, 4.0)},
+                "neck": {"rot": (8.0, 10.0, 12.0)},
+                "neck_02": {"rot": (6.0, 10.0, 10.0)},
+                "neck_03": {"rot": (4.0, 8.0, 8.0)},
+                "head": {"rot": (-10.0, 12.0, 8.0)},
+                "jaw": {"rot": (18.0, 0.0, 0.0)},
+                "front_upper_L": {"rot": (28.0, 0.0, 0.0)},
+                "front_lower_L": {"rot": (-30.0, 0.0, 0.0)},
+                "tail_01": {"rot": (8.0, 0.0, -14.0)},
+                "tail_02": {"rot": (6.0, 0.0, -18.0)},
+            }),
+            (12, {
+                "hips": {"loc": (0.0, 0.0, 0.003), "rot": (2.0, 0.0, 0.0)},
+                "chest": {"rot": (2.0, 0.0, 0.0)},
+                "neck": {"rot": (12.0, 0.0, 0.0)},
+                "neck_02": {"rot": (8.0, 0.0, 0.0)},
+                "neck_03": {"rot": (6.0, 0.0, 0.0)},
+                "head": {"rot": (-14.0, 0.0, 0.0)},
+                "jaw": {"rot": (12.0, 0.0, 0.0)},
+                "front_upper_L": {"rot": (0.0, 0.0, 0.0)},
+                "front_lower_L": {"rot": (0.0, 0.0, 0.0)},
+                "tail_01": {"rot": (6.0, 0.0, 0.0)},
+                "tail_02": {"rot": (4.0, 0.0, 0.0)},
+            }),
+            (18, {
+                # Sweeps long neck gracefully RIGHT across the Golden Bamboo Chimes + gentle right foot-tap!
+                "hips": {"loc": (0.006, 0.0, 0.009), "rot": (-3.0, -4.0, -4.0)},
+                "chest": {"rot": (-3.0, -3.0, -4.0)},
+                "neck": {"rot": (8.0, -10.0, -12.0)},
+                "neck_02": {"rot": (6.0, -10.0, -10.0)},
+                "neck_03": {"rot": (4.0, -8.0, -8.0)},
+                "head": {"rot": (-10.0, -12.0, -8.0)},
+                "jaw": {"rot": (18.0, 0.0, 0.0)},
+                "front_upper_R": {"rot": (28.0, 0.0, 0.0)},
+                "front_lower_R": {"rot": (-30.0, 0.0, 0.0)},
+                "tail_01": {"rot": (8.0, 0.0, 14.0)},
+                "tail_02": {"rot": (6.0, 0.0, 18.0)},
+            }),
+            (24, _brachio_jam_base),
+        ],
+        is_loop=True,
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, {"happy_smile": 0.75}), (6, {"happy_smile": 1.0, "blink_crescent": 0.45}), (18, {"happy_smile": 1.0, "blink_crescent": 0.45}), (24, {"happy_smile": 0.75})],
     )

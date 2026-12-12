@@ -6,10 +6,19 @@ import {
   computeGroupPoseSlots,
   getActiveCompanionIds,
   getFavoriteTreatForSpecies,
+  getPlaydateSelectionState,
   PlaydateDirector,
+  setPlaydateAll,
+  setPlaydateSolo,
+  togglePlaydateMember,
 } from '../src/core/playdateDirector.ts';
 import { createDefaultPlaypen, NEST_RADIUS_UPGRADED } from '../src/core/roomGraph.ts';
-import { createInitialRoster } from '../src/core/saveStore.ts';
+import {
+  createInitialRoster,
+  loadPetRoster,
+  savePetRoster,
+  type StorageLike,
+} from '../src/core/saveStore.ts';
 
 describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
   it('activates Playdate Mode only when 2+ species are hatched and active species is hatched', () => {
@@ -341,5 +350,202 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
         }
       }
     }
+  });
+
+  it('supports Choose-Your-Herd custom 2/3-dino Playdate subsets and persists them cleanly', () => {
+    const store = new Map<string, string>();
+    const storage: StorageLike = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => {
+        store.set(k, v);
+      },
+      removeItem: (k) => {
+        store.delete(k);
+      },
+    };
+    const roster = createInitialRoster('rex_baby');
+    roster.profiles.rex_baby.hatched = true;
+    roster.profiles.trike_baby.hatched = true;
+    roster.profiles.brachio_baby.hatched = true;
+    roster.profiles.ptero_mini.hatched = false;
+
+    // Invite just Brachiosaurus alongside T-Rex (2 of 3 hatched -> custom mode!)
+    const inv1 = togglePlaydateMember(roster, 'brachio_baby');
+    expect(inv1.changed).toBe(true);
+    expect(inv1.invited).toBe('brachio_baby');
+    expect(roster.displayMode).toBe('custom');
+    expect(getActiveCompanionIds(roster)).toEqual(['rex_baby', 'brachio_baby']);
+    expect(getPlaydateSelectionState(roster).mode).toBe('custom');
+
+    // Unhatched ptero_mini cannot be invited yet
+    expect(togglePlaydateMember(roster, 'ptero_mini').changed).toBe(false);
+
+    // Persists custom playdateMembers & displayMode cleanly across reload
+    savePetRoster(storage, roster);
+    const reloaded = loadPetRoster(storage);
+    expect(reloaded.displayMode).toBe('custom');
+    expect(getActiveCompanionIds(reloaded)).toEqual(['rex_baby', 'brachio_baby']);
+
+    // Dismissing the current Lead shifts Lead cleanly to the remaining buddy and collapses to solo
+    const remLead = togglePlaydateMember(reloaded, 'rex_baby');
+    expect(remLead.changed).toBe(true);
+    expect(remLead.removed).toBe('rex_baby');
+    expect(reloaded.activeSpeciesId).toBe('brachio_baby');
+    expect(reloaded.displayMode).toBe('single');
+    expect(getActiveCompanionIds(reloaded)).toEqual(['brachio_baby']);
+
+    // Guard: cannot dismiss the last remaining dino
+    expect(togglePlaydateMember(reloaded, 'brachio_baby').changed).toBe(false);
+
+    // 1-tap All and Solo helpers
+    expect(setPlaydateAll(reloaded)).toEqual(['rex_baby', 'trike_baby', 'brachio_baby']);
+    expect(reloaded.displayMode).toBe('all');
+    expect(setPlaydateSolo(reloaded, 'trike_baby')).toEqual(['trike_baby']);
+    expect(reloaded.displayMode).toBe('single');
+  });
+
+  it('orchestrates Dino Pass-Around Fetch with tap-to-call buddy targeting and buddy_ball_pass events', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const roster = createInitialRoster('rex_baby');
+    roster.profiles.rex_baby.hatched = true;
+    roster.profiles.trike_baby.hatched = true;
+    roster.profiles.brachio_baby.hatched = true;
+
+    const rex = new PetBrain(roster.profiles.rex_baby, { x: -0.7, z: 0 }, 0, () => 0.5);
+    const trike = new PetBrain(roster.profiles.trike_baby, { x: 0.7, z: 0.1 }, 0, () => 0.5);
+    const brachio = new PetBrain(roster.profiles.brachio_baby, { x: 0.0, z: -0.9 }, 0, () => 0.5);
+    rex.state = 'IDLE';
+    trike.state = 'IDLE';
+    brachio.state = 'IDLE';
+    rex.carryingBall = true;
+
+    const director = new PlaydateDirector(() => 0.5);
+    const members = [
+      { speciesId: 'rex_baby' as const, brain: rex },
+      { speciesId: 'trike_baby' as const, brain: trike },
+      { speciesId: 'brachio_baby' as const, brain: brachio },
+    ];
+
+    // Player taps Brachiosaurus mid-rally -> pass is directed specifically to Brachio!
+    director.callPassToBuddy('brachio_baby');
+    const pick = director.pickBallPassReceiver(members, 'rex_baby');
+    expect(pick?.receiver.speciesId).toBe('brachio_baby');
+    expect(pick?.rallyStep).toBe(1);
+    expect(rex.startBuddyPass('brachio_baby', brachio.x, brachio.z)).toBe(true);
+    expect(rex.state).toBe('BUDDY_PASS');
+
+    let passEmitted = false;
+    for (let i = 0; i < 20; i++) {
+      rex.update(0.05, area, { x: 0, z: 1.5 });
+      const evs = rex.drainEvents();
+      if (evs.some((e) => e.type === 'buddy_ball_pass' && e.receiverId === 'brachio_baby')) {
+        passEmitted = true;
+      }
+    }
+    expect(passEmitted).toBe(true);
+    expect(rex.carryingBall).toBe(false);
+  });
+
+  it('triggers Group Cuddle Chain, Slow-Pet Lullaby, Dino Band Jam, Brachio↔Ptero Sky Boop & player jump-ins', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const roster = createInitialRoster('rex_baby');
+    roster.profiles.rex_baby.hatched = true;
+    roster.profiles.trike_baby.hatched = true;
+    roster.profiles.brachio_baby.hatched = true;
+    roster.profiles.ptero_mini.hatched = true;
+
+    const rex = new PetBrain(roster.profiles.rex_baby, { x: -0.5, z: 0 }, 0, () => 0.25);
+    const trike = new PetBrain(roster.profiles.trike_baby, { x: 0.55, z: 0 }, 0, () => 0.25);
+    const brachio = new PetBrain(roster.profiles.brachio_baby, { x: 0.1, z: -0.7 }, 0, () => 0.25);
+    const ptero = new PetBrain(roster.profiles.ptero_mini, { x: 0.2, z: -1.4 }, 0, () => 0.25);
+    rex.state = 'IDLE';
+    trike.state = 'IDLE';
+    brachio.state = 'IDLE';
+    ptero.state = 'FLY_PATROL';
+    ptero.y = area.floorY + 1.0;
+
+    const director = new PlaydateDirector(() => 0.25);
+    const members = [
+      { speciesId: 'rex_baby' as const, brain: rex },
+      { speciesId: 'trike_baby' as const, brain: trike },
+      { speciesId: 'brachio_baby' as const, brain: brachio },
+      { speciesId: 'ptero_mini' as const, brain: ptero },
+    ];
+
+    // 1. Group Cuddle Chain pulls nearby ground buddies beside the petted dino
+    const joined = director.notifyBuddyPetting(members, 'rex_baby', 0, 1.5, area);
+    expect(joined.length).toBeGreaterThanOrEqual(1);
+    expect(
+      trike.getSnapshot(area).state === 'BUDDY_CUDDLE_JOIN' ||
+        brachio.getSnapshot(area).state === 'BUDDY_CUDDLE_JOIN',
+    ).toBe(true);
+
+    // 2. Slow-Pet Lullaby triggers after ~2.6s of calm petting (< 0.45 m/s)
+    let lullabyFired = false;
+    for (let i = 0; i < 65; i++) {
+      rex.applyPetting('head', 0.05, 0.01);
+      rex.update(0.05, area, { x: 0, z: 1.5 });
+      const evs = rex.drainEvents();
+      if (evs.some((e) => e.type === 'slow_pet_lullaby')) lullabyFired = true;
+    }
+    expect(lullabyFired).toBe(true);
+
+    // 3. Player-Conducted Dino Band Jam gathers all 4 and fires species beats + Solo Riff
+    rex.state = 'IDLE';
+    trike.state = 'IDLE';
+    brachio.state = 'IDLE';
+    const bandSlots = director.triggerBandJam(members, 0, 1.5, 0, -1, area, 12.0);
+    expect(bandSlots).toHaveLength(4);
+    expect(director.isBandJamActive(members)).toBe(true);
+    // Advance until all 4 arrive at their stage spots and verify each plays its custom `band_jam` clip!
+    for (let i = 0; i < 60; i++) {
+      for (const m of members) {
+        m.brain.update(0.05, area, { x: 0, z: 1.5 });
+      }
+    }
+    expect(rex.getSnapshot(area).clip).toBe('band_jam');
+    expect(trike.getSnapshot(area).clip).toBe('band_jam');
+    expect(brachio.getSnapshot(area).clip).toBe('band_jam');
+    expect(ptero.getSnapshot(area).clip).toBe('band_jam');
+    const answered = director.triggerBandBeat(members, 'brachio_baby');
+    expect(answered).toBeGreaterThanOrEqual(1);
+    expect(brachio.getSnapshot(area).bandBeatNonce).toBeGreaterThanOrEqual(1);
+    expect(brachio.getSnapshot(area).clip).toBe('stomp_dance');
+    // Normal band beat keeps non-solo buddies smoothly on their custom `band_jam` clip!
+    expect(rex.getSnapshot(area).clip).toBe('band_jam');
+    director.stopBandJam(members);
+    expect(director.isBandJamActive(members)).toBe(false);
+
+    // 4. Brachio ↔ Ptero Sky-High Nose Boop connects cleanly!
+    brachio.state = 'IDLE';
+    ptero.state = 'FLY_PATROL';
+    expect(ptero.startBuddySkyBoop('brachio_baby', brachio.x, area.floorY + 0.56, brachio.z, area)).toBe(
+      true,
+    );
+    expect(brachio.startBuddySkyBoop('ptero_mini', ptero.x, area.floorY + 0.56, ptero.z, area)).toBe(true);
+    let skyBoopConnected = false;
+    for (let i = 0; i < 60; i++) {
+      ptero.update(0.05, area, { x: 0, z: 1.5 });
+      const evP = ptero.drainEvents();
+      brachio.update(0.05, area, { x: 0, z: 1.5 });
+      if (evP.some((e) => e.type === 'buddy_sky_boop_connect')) skyBoopConnected = true;
+    }
+    expect(skyBoopConnected).toBe(true);
+
+    // 5. Player Jump-Ins: Play-Spar 3-Way High-Five & Ptero Flyby Turbo Boost
+    rex.state = 'IDLE';
+    trike.state = 'IDLE';
+    expect(rex.startBuddySpar('trike_baby', trike.x, trike.z, area)).toBe(true);
+    expect(trike.startBuddySpar('rex_baby', rex.x, rex.z, area)).toBe(true);
+    expect(director.trySparPlayerJumpIn(members, 0, 1.5)).toBe(true);
+    expect(rex.state).toBe('TRICK');
+    expect(trike.state).toBe('TRICK');
+
+    ptero.state = 'FLY_PATROL';
+    expect(ptero.startBuddyFlyby('rex_baby', rex.x, rex.z, 1.0, 0.5, area)).toBe(true);
+    expect(director.tryFlybyPlayerJumpIn(members)).toBe(true);
+    ptero.update(0.05, area, { x: 0, z: 1.5 });
+    const turboEvs = ptero.drainEvents();
+    expect(turboEvs.some((e) => e.type === 'buddy_flyby_turbo')).toBe(true);
   });
 });

@@ -6034,12 +6034,14 @@ canvas {
 .desktop-bond-badge,
 .desktop-top-right button {
   pointer-events: auto;
+  flex-shrink: 0;
 }
 
 .desktop-species-strip {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
@@ -7151,4 +7153,215 @@ canvas {
   .tab-bond-toast {
     animation: none !important;
   }
+}
+
+/* ============================================================================
+   Playdate 2.0 — Choose-Your-Herd "🐾 Friends" Picker Tray (Entry, Tablet, Desktop)
+   Frosted shell + high-contrast crisp portrait tiles (>= 7:1 contrast, 0–2px gutters)
+   ============================================================================ */
+.friends-picker-tray {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: rgba(14, 30, 36, 0.76);
+  border: 1.5px solid rgba(255, 224, 130, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  z-index: 45;
+  pointer-events: auto;
+}
+
+.friends-picker-tray.hidden {
+  display: none !important;
+}
+
+.entry-friends-tray {
+  margin: 0 0 10px;
+  flex-wrap: wrap;
+}
+
+.hud-friends-tray,
+.tab-friends-tray {
+  position: fixed;
+  top: 74px;
+  left: 14px;
+  max-width: calc(100vw - 28px);
+  flex-wrap: wrap;
+  z-index: 55;
+}
+
+body:has(.hud-friends-tray:not(.hidden)) .bond-toast,
+.xr-dom-overlay:has(.tab-friends-tray:not(.hidden)) .tab-bond-toast {
+  top: 176px;
+}
+
+@media (max-width: 1120px) {
+  .desktop-species-orb:not(.desktop-playdate-orb) .desktop-species-name {
+    display: none;
+  }
+
+  .desktop-species-orb:not(.desktop-playdate-orb) {
+    padding: 4px;
+  }
+}
+
+.friends-picker-orbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.friends-orb-btn {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 5px 6px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 40, 48, 0.86);
+  color: #f4fbfa;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.friends-orb-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(255, 225, 118, 0.72);
+}
+
+.friends-orb-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.friends-orb-btn.is-in-room {
+  background: rgba(22, 68, 66, 0.94);
+  border-color: #ffd84d;
+  box-shadow: 0 0 0 2px rgba(255, 216, 77, 0.28);
+}
+
+.friends-orb-btn.is-unhatched {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.55);
+}
+
+.friends-orb-btn .portrait-orb-img-wrap {
+  position: relative;
+  width: 40px;
+  height: 40px;
+}
+
+.friends-orb-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #1a4752;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.friends-orb-btn.is-in-room .friends-orb-badge {
+  background: #f5b82e;
+  color: #102428;
+}
+
+.friends-orb-name {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  color: #eefbf9;
+}
+
+.friends-picker-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.friends-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 48px;
+  min-width: 58px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 224, 130, 0.36);
+  background: rgba(28, 60, 70, 0.94);
+  color: #f4fbfa;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.friends-pill-icon {
+  filter: drop-shadow(0 0 3px rgba(255, 224, 130, 0.65));
+}
+
+.friends-pill-btn.active .friends-pill-icon {
+  filter: none;
+}
+
+.friends-pill-btn.active {
+  background: #ffd84d;
+  border-color: #fff3b0;
+  color: #102428;
+}
+
+/* Little Explorer (Ages 3-6): 100% picture-only big >= 74px touch targets */
+.is-little-explorer .friends-orb-name,
+.is-little-explorer .friends-pill-text {
+  display: none !important;
+}
+
+.is-little-explorer .friends-orb-btn {
+  min-width: 74px;
+  min-height: 74px;
+  border-radius: 20px;
+}
+
+.is-little-explorer .friends-orb-btn .portrait-orb-img-wrap {
+  width: 52px;
+  height: 52px;
+}
+
+.is-little-explorer .friends-orb-badge {
+  min-width: 24px;
+  height: 24px;
+  font-size: 13px;
+}
+
+.is-little-explorer .friends-pill-btn {
+  min-width: 66px;
+  min-height: 66px;
+  border-radius: 18px;
+  font-size: 24px;
 }

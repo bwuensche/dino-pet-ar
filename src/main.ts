@@ -22,8 +22,12 @@ import {
   canActivatePlaydate,
   getActiveCompanionIds,
   getHatchedSpeciesIds,
+  getPlaydateSelectionState,
   PlaydateDirector,
   recordHerdCoopMoment,
+  setPlaydateAll,
+  setPlaydateSolo,
+  togglePlaydateMember,
   type PlaydateMember,
 } from './core/playdateDirector.ts';
 import {
@@ -140,12 +144,12 @@ import { DinoActor } from './render/dinoActor.ts';
 import { EggNestActor } from './render/eggNestActor.ts';
 import { ParticlePool } from './render/particles.ts';
 import { AudioEngine } from './render/audioEngine.ts';
-import { ToyManager } from './render/toys.ts';
+import { ToyManager, type BandInstrumentLivePose, type BandInstrumentStageTarget } from './render/toys.ts';
 import { BubbleRenderer } from './render/bubbleRenderer.ts';
 import { SnowballRenderer } from './render/snowballRenderer.ts';
 import { ThoughtBubble3D } from './render/thoughtBubble.ts';
 import { OffscreenBubble3D } from './render/offscreenBubble3D.ts';
-import { QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
+import { friendActionToSpeciesId, QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
 import { RoomScanPanel3D } from './ui/roomScanPanel3D.ts';
 import { EntryOverlay, type DesktopTool } from './ui/entryOverlay.ts';
 import { TabletArHud, type CelebrationToastOptions } from './ui/tabletArHud.ts';
@@ -168,13 +172,18 @@ type HeldItem = {
     | 'melon'
     | 'ball'
     | 'bubbles'
-    | 'snowball';
+    | 'snowball'
+    | 'tambourine';
   side: HandSide;
   mode: HeldMode;
   heldElapsed: number;
   lostTrackTime: number;
   bubbleEmitTimer?: number;
 } | null;
+
+function speciesEmoji(sid: SpeciesId): string {
+  return sid === 'ptero_mini' ? '🦅' : sid === 'trike_baby' ? '🦕' : sid === 'brachio_baby' ? '🦒' : '🦖';
+}
 
 async function bootstrap(): Promise<void> {
   const bootParams = new URLSearchParams(window.location.search);
@@ -690,6 +699,9 @@ async function bootstrap(): Promise<void> {
     snowReactPhase: 0,
     snowmanSmashPhase: null,
     xylophoneNoteNonce: 0,
+    bandBeatNonce: 0,
+    slowPetCalm01: 0,
+    buddyFarewellProgress01: 0,
     lookAtPlayer: true,
     lookAtWorldPoint: null,
   };
@@ -1134,16 +1146,20 @@ async function bootstrap(): Promise<void> {
         audio.playBubbleBlow();
       });
     }
+    if (isPlaydateActive()) {
+      playdateDirector.tryFlybyPlayerJumpIn(activeMembers);
+    }
   };
 
   const isPlaydateActive = (): boolean => !menuShowcaseActive && activeSlots.length > 1;
 
   const syncPlaydateUi = (): void => {
-    const hatchedCount = getHatchedSpeciesIds(roster).length;
-    const active = roster.displayMode === 'all' && hatchedCount >= 2 && brain.profile.hatched;
-    overlay.syncPlaydateState(active, hatchedCount);
-    tabletHud.syncPlaydateState(active, hatchedCount);
+    const sel = getPlaydateSelectionState(roster);
+    const active = sel.isMulti && brain.profile.hatched;
+    overlay.syncPlaydateState(active, sel.hatchedIds.length, sel.activeIds, sel.hatchedIds, sel.leadId);
+    tabletHud.syncPlaydateState(active, sel.hatchedIds.length, sel.activeIds, sel.hatchedIds, sel.leadId);
     quickRing.setPlaydateActive(active);
+    quickRing.setPlaydateRosterState(sel.hatchedIds, sel.activeIds);
   };
 
   const ensureCompanionSlot = async (sid: SpeciesId): Promise<CompanionSlot> => {
@@ -1244,6 +1260,11 @@ async function bootstrap(): Promise<void> {
         slot.brain.z = clamped.z;
         slot.brain.y = roomWorld.playArea.floorY;
         slot.brain.state = 'HAPPY_HOP';
+        slot.actor.triggerArriveBloom();
+        const leadSlot = companions.get(roster.activeSpeciesId);
+        if (leadSlot && leadSlot !== slot && leadSlot.brain.isHatchedAndReady()) {
+          slot.brain.startBuddyGreet(leadSlot.speciesId, leadSlot.brain.x, leadSlot.brain.z, 2.1, false);
+        }
       }
       nextSlots.push(slot);
       nextMembers.push({ speciesId: sid, brain: slot.brain });
@@ -1498,6 +1519,258 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  const farewellTimers = new Map<SpeciesId, number>();
+  let bandJamLastBeatMs = 0;
+  const bandMouthPosScratch = new THREE.Vector3();
+  const bandStageTargetsPool: BandInstrumentStageTarget[] = [];
+  const bandLivePosePool: BandInstrumentLivePose[] = [
+    { speciesId: 'rex_baby', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
+    { speciesId: 'ptero_mini', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
+    { speciesId: 'trike_baby', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
+    { speciesId: 'brachio_baby', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
+  ];
+  const activeBandLivePoses: BandInstrumentLivePose[] = [];
+
+  const triggerBandJam = (holdPositionOverride?: THREE.Vector3): void => {
+    audio.unlock();
+    if (!isPlaydateActive()) {
+      showBondToast('🐾 Invite 2+ dinos for Dino Band Jam!', 2200, { iconText: '🥁 🐾' });
+      return;
+    }
+    if (
+      (toys.hasActiveBandInstruments() || toys.isTambourineActive()) &&
+      playdateDirector.isBandJamActive(activeMembers)
+    ) {
+      toys.hideTambourine();
+      toys.hideBandInstruments();
+      playdateDirector.stopBandJam(activeMembers);
+      showBondToast('🥁 Band Jam wrapped up! Great music!', 1900, { tone: 'info', iconText: '🥁 ✨' });
+      updateHintForState();
+      if (tabletOverlayActive) updateTabletHint();
+      return;
+    }
+    dismissFetchBallIfActive();
+    toys.setFireflyActive(false);
+
+    const activeCam = getActiveTabletCamera();
+    activeCam.getWorldPosition(scratchPos);
+    activeCam.getWorldDirection(scratchDir);
+    scratchDir.y = 0;
+    if (scratchDir.lengthSq() < 1e-4) scratchDir.set(0, 0, -1);
+    else scratchDir.normalize();
+
+    const slots = playdateDirector.triggerBandJam(
+      activeMembers,
+      scratchPos.x,
+      scratchPos.z,
+      scratchDir.x,
+      scratchDir.z,
+      roomWorld.playArea,
+      14.0,
+    );
+    if (slots.length > 0) {
+      bandStageTargetsPool.length = 0;
+      let cx = 0;
+      let cz = 0;
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i];
+        cx += s.x;
+        cz += s.z;
+        const prof = roster.profiles[s.speciesId];
+        bandStageTargetsPool.push({
+          speciesId: s.speciesId,
+          slotX: s.x,
+          slotZ: s.z,
+          faceX: s.faceX,
+          faceZ: s.faceZ,
+          scale: prof ? getPetScale(prof) : 1,
+        });
+      }
+      const targetsSnapshot = bandStageTargetsPool.slice();
+      const stageFloorY = roomWorld.playArea.floorY;
+      void toys.ensureBandInstrumentsLoaded().then(() => {
+        if (playdateDirector.isBandJamActive(activeMembers)) {
+          toys.spawnBandInstruments(targetsSnapshot, stageFloorY);
+        }
+      });
+
+      // Only spawn the hand-held conductor tambourine when explicitly held in Quest 3 hands/controllers
+      // (never floating disembodied in mid-air on Desktop / Tablet / Photo Playroom!)
+      if (holdPositionOverride) {
+        const yaw = Math.atan2(scratchPos.x - holdPositionOverride.x, scratchPos.z - holdPositionOverride.z);
+        toys.spawnTambourine(holdPositionOverride, yaw, true);
+      } else {
+        toys.hideTambourine();
+      }
+
+      scratchCarryPos.set(cx / slots.length, stageFloorY + 0.34, cz / slots.length);
+      audio.playTambourineJingle(true);
+      particles.burstMusicalNotes(scratchCarryPos, 8, true);
+      showBondToast('🥁 Dino Band Jam! Tap any dino or instrument for a Solo Riff!', 2800, {
+        tone: 'celebration',
+        iconText: '🥁 🐾 🎶',
+      });
+      updateHintForState();
+      if (tabletOverlayActive) updateTabletHint();
+    }
+  };
+
+  const hitBandJamBeat = (soloSpeciesId: SpeciesId | null = null): void => {
+    const nowMs = performance.now();
+    if (nowMs - bandJamLastBeatMs < 140) return;
+    bandJamLastBeatMs = nowMs;
+    audio.unlock();
+    const beatNum = playdateDirector.getBandBeatCount() + 1;
+    const isAccent = soloSpeciesId !== null || beatNum % 4 === 0;
+    if (toys.isTambourineActive()) {
+      toys.triggerTambourineBeat(isAccent);
+      toys.getTambourinePosition(scratchPos);
+      particles.burstMusicalNotes(scratchPos, isAccent ? 6 : 3, true);
+    }
+    if (toys.hasActiveBandInstruments()) {
+      toys.pulseBandInstrument(soloSpeciesId, isAccent);
+      if (soloSpeciesId !== null) {
+        if (toys.getBandInstrumentPosition(soloSpeciesId, scratchPos)) {
+          particles.burstMusicalNotes(scratchPos, 7, true);
+        }
+      } else {
+        for (let i = 0; i < activeSlots.length; i++) {
+          if (toys.getBandInstrumentPosition(activeSlots[i].speciesId, scratchPos)) {
+            particles.burstMusicalNotes(scratchPos, isAccent ? 4 : 2, true);
+          }
+        }
+      }
+    }
+    audio.playTambourineJingle(isAccent);
+    playdateDirector.triggerBandBeat(activeMembers, soloSpeciesId);
+    if (beatNum > 0 && beatNum % 4 === 0 && activeMembers.length >= 2) {
+      const res = recordHerdCoopMoment(roster, activeMembers[0].speciesId, activeMembers[1].speciesId);
+      if (res.tierUp) {
+        const tierLabel = getHerdFamiliarityLabel(res.tier);
+        scratchPos.set(nestPos.x, nestPos.y + 0.45, nestPos.z);
+        particles.burstGoldenHearts(scratchPos, 10);
+        showBondToast(`💛 Herd Bond Up! ${tierLabel}!`, 2600, {
+          tone: 'celebration',
+          iconText: '💛 🐾 ✨',
+        });
+      }
+      persistActiveRoster();
+    }
+  };
+
+  const togglePlaydateMemberInRoom = async (speciesId: SpeciesId): Promise<void> => {
+    audio.unlock();
+    if (!roster.profiles[speciesId]?.hatched) {
+      showBondToast('🥚 Hatch that egg first to invite them!', 2200, { iconText: '🥚 🐾' });
+      return;
+    }
+    // Cancel any pending farewell if re-invited mid-wave
+    const prevTimer = farewellTimers.get(speciesId);
+    if (prevTimer !== undefined) {
+      window.clearTimeout(prevTimer);
+      farewellTimers.delete(speciesId);
+    }
+
+    const res = togglePlaydateMember(roster, speciesId);
+    if (!res.changed) {
+      showBondToast('🐾 Keep at least 1 dino in your room!', 1900, { iconText: '🐾 💛' });
+      return;
+    }
+
+    if (res.removed && !menuShowcaseActive) {
+      toys.hideBandInstrumentForSpecies(res.removed);
+      const departing = companions.get(res.removed);
+      if (departing) {
+        departing.brain.startBuddyFarewell(playerHeadWorld.x, playerHeadWorld.z, 0.82);
+        audio.playWaveHello();
+        showBondToast(`👋 ${getPetDisplayName(departing.brain.profile, true)} waved bye for now!`, 2000, {
+          tone: 'info',
+          iconText: `👋 ${speciesEmoji(res.removed)}`,
+        });
+        focusLeadSpecies(roster.activeSpeciesId, false);
+        syncPlaydateUi();
+        persistActiveRoster();
+        const tid = window.setTimeout(() => {
+          farewellTimers.delete(res.removed!);
+          departing.actor.getHeadWorldPosition(scratchPos);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0x9bf6ff, 0xffffff], 14);
+          void syncActiveCompanions();
+        }, 820);
+        farewellTimers.set(res.removed, tid);
+        return;
+      }
+    }
+
+    await syncActiveCompanions();
+    persistActiveRoster();
+    if (res.invited && !menuShowcaseActive) {
+      const arrived = companions.get(res.invited);
+      if (arrived) {
+        arrived.actor.getHeadWorldPosition(scratchPos);
+        particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 20);
+        const cfg = getSpeciesConfig(res.invited);
+        audio.withSpeciesVoice(cfg.voicePitchMultiplier, res.invited === 'ptero_mini', () =>
+          audio.playChirp(0.95),
+        );
+        showBondToast(
+          `🐾 ${getPetDisplayName(arrived.brain.profile, true)} joined the Playdate! (${res.activeIds.length})`,
+          2200,
+          { tone: 'celebration', iconText: `🐾 ${speciesEmoji(res.invited)} ✨` },
+        );
+      }
+    }
+    updateHintForState();
+    if (tabletOverlayActive) updateTabletHint();
+  };
+
+  const inviteAllPlaydateFriends = async (): Promise<void> => {
+    audio.unlock();
+    if (!canActivatePlaydate(roster)) {
+      const count = getHatchedSpeciesIds(roster).length;
+      showBondToast(`🥚 Hatch 2+ eggs for Playdate! (${count}/${ALL_SPECIES_IDS.length})`, 2600, {
+        iconText: '🥚 🥚 🐾',
+      });
+      return;
+    }
+    for (const tid of farewellTimers.values()) window.clearTimeout(tid);
+    farewellTimers.clear();
+    setPlaydateAll(roster);
+    await syncActiveCompanions();
+    persistActiveRoster();
+    if (!menuShowcaseActive) {
+      scratchPos.set(nestPos.x, nestPos.y + 0.35, nestPos.z);
+      particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xd86e46, 0xffffff], 28);
+      showBondToast(`🐾 Playdate Party! All ${activeSlots.length} dinos together!`, 2400, {
+        tone: 'celebration',
+        iconText: '🐾 ✨ 💛',
+      });
+    }
+    updateHintForState();
+    if (tabletOverlayActive) updateTabletHint();
+  };
+
+  const setSoloPlaydateMode = async (): Promise<void> => {
+    audio.unlock();
+    for (const tid of farewellTimers.values()) window.clearTimeout(tid);
+    farewellTimers.clear();
+    if (toys.isTambourineActive() || toys.hasActiveBandInstruments()) {
+      toys.hideTambourine();
+      toys.hideBandInstruments();
+      playdateDirector.stopBandJam(activeMembers);
+    }
+    setPlaydateSolo(roster, roster.activeSpeciesId);
+    await syncActiveCompanions();
+    persistActiveRoster();
+    if (!menuShowcaseActive) {
+      showBondToast(`Single Dino Mode — ${getSpeciesConfig(roster.activeSpeciesId).shortName}`, 2000, {
+        tone: 'info',
+        iconText: '🦖 ✨',
+      });
+    }
+    updateHintForState();
+    if (tabletOverlayActive) updateTabletHint();
+  };
+
   const togglePlaydateMode = async (): Promise<boolean> => {
     audio.unlock();
     if (!canActivatePlaydate(roster)) {
@@ -1509,32 +1782,13 @@ async function bootstrap(): Promise<void> {
       return false;
     }
 
-    const wantAll = roster.displayMode !== 'all';
-    roster.displayMode = wantAll ? 'all' : 'single';
-    if (wantAll && !roster.profiles[roster.activeSpeciesId]?.hatched) {
-      const hatched = getHatchedSpeciesIds(roster);
-      if (hatched.length > 0) roster.activeSpeciesId = hatched[0];
+    const sel = getPlaydateSelectionState(roster);
+    if (sel.isMulti) {
+      await setSoloPlaydateMode();
+      return false;
     }
-
-    await syncActiveCompanions();
-    persistActiveRoster();
-
-    const activeNow = roster.displayMode === 'all' && activeSlots.length > 1;
-    if (activeNow) {
-      scratchPos.set(nestPos.x, nestPos.y + 0.35, nestPos.z);
-      particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xd86e46, 0xffffff], 28);
-      showBondToast(`🐾 Playdate Mode ON! ${activeSlots.length} dinos playing together!`, 2600, {
-        tone: 'celebration',
-        iconText: '🐾 ✨ 💛',
-      });
-    } else if (!menuShowcaseActive) {
-      showBondToast(`Single Dino Mode — ${getSpeciesConfig(roster.activeSpeciesId).shortName}`, 2000, {
-        tone: 'info',
-        iconText: '🦖 ✨',
-      });
-    }
-    updateHintForState();
-    return activeNow;
+    await inviteAllPlaydateFriends();
+    return isPlaydateActive();
   };
 
   const switchSpecies = async (nextId: SpeciesId): Promise<void> => {
@@ -1545,8 +1799,8 @@ async function bootstrap(): Promise<void> {
       persistActiveRoster();
       const nextProfile = roster.profiles[nextId] ?? createInitialProfileForSpecies(nextId);
 
-      // In Playdate Mode, tapping another ALREADY-HATCHED dino simply focuses it as Lead Dino!
-      if (isPlaydateActive() && nextProfile.hatched) {
+      // In Playdate Mode, tapping a dino ALREADY in the room focuses it as Lead Dino!
+      if (isPlaydateActive() && nextProfile.hatched && activeSlots.some((s) => s.speciesId === nextId)) {
         await ensureCompanionSlot(nextId);
         focusLeadSpecies(nextId, true);
         if (overlay.getActiveTool() !== 'bubbles') overlay.setActiveTool('hand');
@@ -1572,7 +1826,16 @@ async function bootstrap(): Promise<void> {
       toys.clearHoops();
       toys.hideTreasure();
       toys.clearMelonBowling();
+      if (toys.isTambourineActive() || toys.hasActiveBandInstruments()) {
+        toys.hideTambourine();
+        toys.hideBandInstruments();
+        playdateDirector.stopBandJam(activeMembers);
+      }
       heldItem = null;
+      if (roster.displayMode === 'custom') {
+        roster.displayMode = 'single';
+        roster.playdateMembers = [nextId];
+      }
       desktopRightHandOffered = false;
       desktopLeftHandOffered = false;
       desktopRightHand.group.visible = false;
@@ -1811,6 +2074,11 @@ async function bootstrap(): Promise<void> {
     toys.hideTreasure();
     toys.clearMelonBowling();
     if (toys.isXylophoneActive()) toys.clearXylophone();
+    if (toys.isTambourineActive() || toys.hasActiveBandInstruments()) {
+      toys.hideTambourine();
+      toys.hideBandInstruments();
+      playdateDirector.stopBandJam(activeMembers);
+    }
     toys.clearFlowerRing();
     if (bubbleSim.getActiveCount() > 0) bubbleSim.clear();
     if (snowballSim.hasActiveSnow()) snowballSim.clearAll();
@@ -1994,6 +2262,9 @@ async function bootstrap(): Promise<void> {
     if (!brain.isFlyingSpecies() || !brain.isHatchedAndReady()) return;
     dismissFetchBallIfActive();
     toys.spawnThermal(0.0, -0.22, nestPos.y);
+    if (isPlaydateActive()) {
+      playdateDirector.tryFlybyPlayerJumpIn(activeMembers);
+    }
     audio.playThermalWhoosh();
     scratchPos.set(0.0, nestPos.y + 0.35, -0.22);
     particles.burstSparkles(scratchPos, [0x8ef5e8, 0xffe49e, 0xffffff], 16);
@@ -2991,7 +3262,11 @@ async function bootstrap(): Promise<void> {
       handleRenamePet(speciesId, nickname);
     },
     onTogglePlaydate: async () => togglePlaydateMode(),
+    onTogglePlaydateMember: async (sid) => togglePlaydateMemberInRoom(sid),
+    onInviteAllPlaydate: async () => inviteAllPlaydateFriends(),
+    onSoloPlaydate: async () => setSoloPlaydateMode(),
     onTriggerPartyChorus: () => triggerPartyChorus(),
+    onTriggerBandJam: () => triggerBandJam(),
     onPicnicScatter: () => triggerPicnicScatter(),
     onGatherPose: () => triggerGatherPose(),
     onCapturePhoto: () => captureGroupPhoto(),
@@ -3863,8 +4138,21 @@ async function bootstrap(): Promise<void> {
       updateTabletHint();
       return active;
     },
+    onTogglePlaydateMember: async (sid) => {
+      await togglePlaydateMemberInRoom(sid);
+    },
+    onInviteAllPlaydate: async () => {
+      await inviteAllPlaydateFriends();
+    },
+    onSoloPlaydate: async () => {
+      await setSoloPlaydateMode();
+    },
     onTriggerPartyChorus: () => {
       triggerPartyChorus();
+      updateTabletHint();
+    },
+    onTriggerBandJam: () => {
+      triggerBandJam();
       updateTabletHint();
     },
     onPicnicScatter: () => {
@@ -4507,6 +4795,19 @@ async function bootstrap(): Promise<void> {
     }
     if (e.key === 'v' || e.key === 'V') {
       void togglePlaydateMode();
+      return;
+    }
+    if (e.key === 'z' || e.key === 'Z') {
+      if (isPlaydateActive()) {
+        if (
+          (toys.hasActiveBandInstruments() || toys.isTambourineActive()) &&
+          playdateDirector.isBandJamActive(activeMembers)
+        ) {
+          hitBandJamBeat(null);
+        } else {
+          triggerBandJam();
+        }
+      }
       return;
     }
     if (e.key === 'k' || e.key === 'K') {
@@ -5232,6 +5533,16 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
+    if (toys.hitTestTambourine(raycaster.ray)) {
+      hitBandJamBeat(null);
+      return;
+    }
+    const hitDesktopBandInst = toys.hitTestBandInstrument(raycaster.ray);
+    if (hitDesktopBandInst !== null) {
+      hitBandJamBeat(hitDesktopBandInst);
+      return;
+    }
+
     if (toys.hitTestBallRay(raycaster.ray, 0.14)) {
       toys.getBallPosition(scratchPos);
       toys.hideBall();
@@ -5246,6 +5557,39 @@ async function bootstrap(): Promise<void> {
     const hitTapPet = findActiveCompanionByPetRay(raycaster.ray);
     const hitSlot = hitTapPet?.slot ?? findActiveCompanionByHitRay();
     if (hitSlot) {
+      // Playdate 2.0: Tapping a dino during Band Jam spotlights a Solo Riff!
+      if (isPlaydateActive() && hitSlot.brain.state === 'BUDDY_BAND_JAM') {
+        hitBandJamBeat(hitSlot.speciesId);
+        return;
+      }
+      // Playdate 2.0: Tapping a sparring dino turns Rex <-> Trike Play-Spar into a 3-way Victory High-Five!
+      if (isPlaydateActive() && hitSlot.brain.state === 'BUDDY_SPAR') {
+        if (playdateDirector.trySparPlayerJumpIn(activeMembers, playerHeadWorld.x, playerHeadWorld.z)) {
+          persistActiveRoster();
+          return;
+        }
+      }
+      // Playdate 2.0: Tapping a waiting buddy during Playdate Fetch calls the next Pass-Around straight to them!
+      if (
+        isPlaydateActive() &&
+        (Boolean(toys.getBallStimulus()?.active) || activeSlots.some((s) => s.brain.carryingBall)) &&
+        !hitSlot.brain.carryingBall &&
+        !hitSlot.brain.isFlyingSpecies()
+      ) {
+        playdateDirector.callPassToBuddy(hitSlot.speciesId);
+        hitSlot.actor.pulseLeadFocusHalo(getSpeciesConfig(hitSlot.speciesId).accentHex);
+        hitSlot.actor.getHeadWorldPosition(scratchPos);
+        particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
+        const hCfg = getSpeciesConfig(hitSlot.speciesId);
+        audio.withSpeciesVoice(hCfg.voicePitchMultiplier, hitSlot.speciesId === 'ptero_mini', () =>
+          audio.playChirp(0.95),
+        );
+        showBondToast(`🎾 Passing next to ${getPetDisplayName(hitSlot.brain.profile, true)}!`, 1800, {
+          tone: 'action',
+          iconText: `🎾 ${speciesEmoji(hitSlot.speciesId)} ✨`,
+        });
+        return;
+      }
       // When a dino is napping inside the Cozy Floor Nest, tapping it delegates to the Bedtime Tuck-In soothe/wake ritual!
       if (
         hitSlot.brain.state === 'SLEEPING' &&
@@ -6002,6 +6346,16 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
+    if (toys.hitTestTambourine(raycaster.ray)) {
+      hitBandJamBeat(null);
+      return;
+    }
+    const hitTabletBandInst = toys.hitTestBandInstrument(raycaster.ray);
+    if (hitTabletBandInst !== null) {
+      hitBandJamBeat(hitTabletBandInst);
+      return;
+    }
+
     if (toys.hitTestBallRay(raycaster.ray, 0.24)) {
       toys.getBallPosition(scratchPos);
       toys.hideBall();
@@ -6015,6 +6369,36 @@ async function bootstrap(): Promise<void> {
     const hitTapPet = findActiveCompanionByPetRay(raycaster.ray);
     const hitSlot = hitTapPet?.slot ?? findActiveCompanionByHitRay();
     if (hitSlot) {
+      if (isPlaydateActive() && hitSlot.brain.state === 'BUDDY_BAND_JAM') {
+        hitBandJamBeat(hitSlot.speciesId);
+        return;
+      }
+      if (isPlaydateActive() && hitSlot.brain.state === 'BUDDY_SPAR') {
+        if (playdateDirector.trySparPlayerJumpIn(activeMembers, playerHeadWorld.x, playerHeadWorld.z)) {
+          persistActiveRoster();
+          return;
+        }
+      }
+      if (
+        isPlaydateActive() &&
+        (Boolean(toys.getBallStimulus()?.active) || activeSlots.some((s) => s.brain.carryingBall)) &&
+        !hitSlot.brain.carryingBall &&
+        !hitSlot.brain.isFlyingSpecies()
+      ) {
+        playdateDirector.callPassToBuddy(hitSlot.speciesId);
+        hitSlot.actor.pulseLeadFocusHalo(getSpeciesConfig(hitSlot.speciesId).accentHex);
+        hitSlot.actor.getHeadWorldPosition(scratchPos);
+        particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
+        const hCfg = getSpeciesConfig(hitSlot.speciesId);
+        audio.withSpeciesVoice(hCfg.voicePitchMultiplier, hitSlot.speciesId === 'ptero_mini', () =>
+          audio.playChirp(0.95),
+        );
+        showBondToast(`🎾 Passing next to ${getPetDisplayName(hitSlot.brain.profile, true)}!`, 1800, {
+          tone: 'action',
+          iconText: `🎾 ${speciesEmoji(hitSlot.speciesId)} ✨`,
+        });
+        return;
+      }
       if (
         hitSlot.brain.state === 'SLEEPING' &&
         Math.hypot(hitSlot.brain.x - nestPos.x, hitSlot.brain.z - nestPos.z) < 0.42
@@ -6236,6 +6620,19 @@ async function bootstrap(): Promise<void> {
     } else if (slot === 'xylophone') {
       const placeAt = scratchPos.set(handPos.x, roomWorld.playArea.floorY, handPos.z);
       toggleXylophoneAction(placeAt);
+    } else if (slot === 'tambourine') {
+      triggerBandJam(handPos);
+      if (toys.isTambourineActive()) {
+        heldItem = { kind: 'tambourine', side: 'right', mode: 'carry', heldElapsed: 0, lostTrackTime: 0 };
+      }
+    } else if (
+      slot === 'friend_rex' ||
+      slot === 'friend_ptero' ||
+      slot === 'friend_trike' ||
+      slot === 'friend_brachio'
+    ) {
+      const friendId = friendActionToSpeciesId(slot)!;
+      void togglePlaydateMemberInRoom(friendId);
     } else if (slot === 'firefly') {
       const nextActive = !toys.isFireflyActive();
       toys.setFireflyActive(nextActive, handPos);
@@ -6394,6 +6791,26 @@ async function bootstrap(): Promise<void> {
 
       const activeHand = heldItem.side === 'right' ? rightHand : leftHand;
       heldItem.heldElapsed += dt;
+
+      // Playdate 2.0: Held Dino Tambourine — shake in bare hands/controller to conduct the Dino Band!
+      if (heldItem.kind === 'tambourine') {
+        if (!toys.isTambourineActive()) {
+          heldItem = null;
+          return;
+        }
+        if (activeHand.tracked) {
+          const yaw = Math.atan2(
+            playerHeadWorld.x - activeHand.tipPos.x,
+            playerHeadWorld.z - activeHand.tipPos.z,
+          );
+          toys.setTambourinePose(activeHand.tipPos, yaw);
+          if (activeHand.speed > 0.65 || activeHand.pinchJustStarted) {
+            hitBandJamBeat(null);
+            xrInput.pulseHaptics(heldItem.side, 0.35, 36);
+          }
+        }
+        return;
+      }
 
       // Magic Bubble Wand: wave your pinched hand through the air to trail shimmering rainbow bubbles!
       if (heldItem.kind === 'bubbles') {
@@ -6800,6 +7217,15 @@ async function bootstrap(): Promise<void> {
           focusLeadSpecies(hitPet.slot.speciesId, true);
         }
         hitPet.slot.brain.applyPetting(hitPet.zone, dt, h.speed * dt);
+        if (isPlaydateActive()) {
+          playdateDirector.notifyBuddyPetting(
+            activeMembers,
+            hitPet.slot.speciesId,
+            playerHeadWorld.x,
+            playerHeadWorld.z,
+            roomWorld.playArea,
+          );
+        }
         const nowMs = performance.now();
         if (nowMs - lastPetHapticMs > 260) {
           lastPetHapticMs = nowMs;
@@ -7253,6 +7679,91 @@ async function bootstrap(): Promise<void> {
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstGoldenHearts(scratchPos, 6);
           particles.burstSparkles(scratchPos, [0xffd84d, 0xd86e46, 0x62d9cb, 0xffffff], 14);
+        } else if (ev.type === 'buddy_ball_pass') {
+          sActor.getMouthWorldPosition(scratchPos);
+          toys.launchBuddyPassBall(
+            scratchPos.x,
+            roomWorld.playArea.floorY,
+            scratchPos.z,
+            ev.toX,
+            ev.toZ,
+            ev.passStyle,
+          );
+          const rally = Math.max(1, playdateDirector.getBallPassRallyCount());
+          audio.playPassBounceChime(rally);
+          particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 14);
+          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.receiverId);
+          celebrateHerdTierUp(herdRes, scratchPos.x, scratchPos.y + 0.15, scratchPos.z);
+          const recvCfg = getSpeciesConfig(ev.receiverId);
+          showBondToast(`🎾 Dino Pass x${rally}! Over to ${recvCfg.shortName}!`, 1800, {
+            tone: 'action',
+            iconText: `🎾 ${speciesEmoji(slot.speciesId)} ${speciesEmoji(ev.receiverId)}`,
+          });
+          persistActiveRoster();
+        } else if (ev.type === 'buddy_sky_boop_connect') {
+          audio.playSkyBoopDuet();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstGoldenHearts(scratchPos, 8);
+          particles.burstSparkles(scratchPos, [0x7aa4f0, 0xf5c84b, 0xffffff], 16);
+          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
+          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
+          showBondToast('🦒🦅 Sky-High Nose Boop!!', 2200, { tone: 'celebration', iconText: '🦒 🦅 💛' });
+          persistActiveRoster();
+        } else if (ev.type === 'buddy_spar_highfive') {
+          audio.playHighFiveSlap();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstGoldenHearts(scratchPos, 8);
+          particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xd86e46, 0xffffff], 18);
+          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
+          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
+          showBondToast('🙌 3-Way Play-Spar High-Five!!', 2200, {
+            tone: 'celebration',
+            iconText: '🙌 🦖 🦕',
+          });
+          persistActiveRoster();
+        } else if (ev.type === 'buddy_flyby_turbo') {
+          audio.playThermalWhoosh();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSparkles(scratchPos, [0x7ef2e4, 0xffe37d, 0xffffff], 22);
+          showBondToast('🦅 Turbo Flyby Barrel-Roll!!', 2100, { tone: 'celebration', iconText: '🦅 🌪️ ✨' });
+          persistActiveRoster();
+        } else if (ev.type === 'buddy_band_riff') {
+          audio.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, ev.isSolo);
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstMusicalNotes(scratchPos, ev.isSolo ? 7 : 3, true);
+          if (slot.speciesId === 'brachio_baby') {
+            toys.spawnStompRipple(sBrain.x, roomWorld.playArea.floorY, sBrain.z);
+          }
+        } else if (ev.type === 'slow_pet_lullaby') {
+          audio.playLullabyHum();
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstSparkles(scratchPos, [0xffe37d, 0xa78bfa, 0xffffff], 14);
+          particles.burstGoldenHearts(scratchPos, 6);
+          if (isPlaydateActive()) {
+            playdateDirector.syncNapOffsets(activeMembers);
+            playdateDirector.notifyContagiousYawn(activeMembers, slot.speciesId, true);
+          }
+          sBrain.toggleNap(roomWorld.playArea);
+          showBondToast(
+            isPlaydateActive()
+              ? '🌙 Slow-Pet Lullaby… Cuddle-Pile Nap time!'
+              : `🌙 Slow-Pet Lullaby… ${getPetDisplayName(sBrain.profile, true)} is drifting to sleep!`,
+            2600,
+            { tone: 'celebration', iconText: '🌙 🐾 💛' },
+          );
+          persistActiveRoster();
+        } else if (ev.type === 'fast_tickle_giggle') {
+          if (isPlaydateActive()) {
+            const giggled = playdateDirector.notifyFastTickleGiggle(activeMembers, slot.speciesId);
+            if (giggled > 0) {
+              scratchPos.set(ev.x, ev.y, ev.z);
+              particles.burstHearts(scratchPos, 7);
+              showBondToast('😂 Contagious Tickle Giggles!!', 1900, {
+                tone: 'celebration',
+                iconText: '😂 🐾 💛',
+              });
+            }
+          }
         } else if (ev.type === 'snow_brain_freeze') {
           snowballSim.popSnowball(ev.snowballId, { big: false, floorY: roomWorld.playArea.floorY });
           audio.playChomp(true);
@@ -7506,6 +8017,16 @@ async function bootstrap(): Promise<void> {
         } else if (ev.type === 'ball_pickup') {
           toys.setBallCarriedByDino(true);
           audio.playBallCatchYip();
+          if (isPlaydateActive()) {
+            const passPick = playdateDirector.pickBallPassReceiver(activeMembers, slot.speciesId);
+            if (passPick) {
+              sBrain.startBuddyPass(
+                passPick.receiver.speciesId,
+                passPick.receiver.brain.x,
+                passPick.receiver.brain.z,
+              );
+            }
+          }
         } else if (ev.type === 'ball_drop') {
           toys.dropBallAt(ev.x, roomWorld.playArea.floorY, ev.z);
           audio.playBallDropPlop();
@@ -8465,11 +8986,24 @@ async function bootstrap(): Promise<void> {
           tone: 'action',
           iconText: '🦅 🐾 ✨',
         });
+      } else if (pdEvent?.type === 'buddy_sky_boop') {
+        showBondToast('🦒🦅 Sky-High Nose Boop incoming!', 1900, {
+          tone: 'action',
+          iconText: '🦒 🦅 ✨',
+        });
       } else if (pdEvent?.type === 'gather_pose_wave') {
         showBondToast('📸 Everyone’s ready! Say rawr!!', 2200, {
           tone: 'celebration',
           iconText: '📸 🐾 ✨',
         });
+      }
+      if (
+        (toys.isTambourineActive() || toys.hasActiveBandInstruments()) &&
+        !playdateDirector.isBandJamActive(activeMembers)
+      ) {
+        toys.hideTambourine();
+        toys.hideBandInstruments();
+        if (heldItem?.kind === 'tambourine') heldItem = null;
       }
     }
 
@@ -8557,6 +9091,15 @@ async function bootstrap(): Promise<void> {
         desktopPetLastZone = hitPet.zone;
         desktopPetLastHitMs = nowBoutMs;
         hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
+        if (isPlaydateActive()) {
+          playdateDirector.notifyBuddyPetting(
+            activeMembers,
+            hitPet.slot.speciesId,
+            playerHeadWorld.x,
+            playerHeadWorld.z,
+            roomWorld.playArea,
+          );
+        }
       } else if (
         desktopPetLastSlot &&
         activeSlots.includes(desktopPetLastSlot) &&
@@ -8582,6 +9125,15 @@ async function bootstrap(): Promise<void> {
         tabletPetLastZone = hitPet.zone;
         tabletPetLastHitMs = nowBoutMs;
         hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
+        if (isPlaydateActive()) {
+          playdateDirector.notifyBuddyPetting(
+            activeMembers,
+            hitPet.slot.speciesId,
+            playerHeadWorld.x,
+            playerHeadWorld.z,
+            roomWorld.playArea,
+          );
+        }
       } else if (
         tabletPetLastSlot &&
         activeSlots.includes(tabletPetLastSlot) &&
@@ -8722,6 +9274,40 @@ async function bootstrap(): Promise<void> {
     ballCarrierActor.getMouthWorldPosition(scratchMouth);
     pteroTalonActor.getTalonWorldPosition(scratchTalon);
     toys.update(dt, roomWorld.playArea, scratchMouth, scratchTalon);
+
+    if (toys.hasActiveBandInstruments()) {
+      activeBandLivePoses.length = 0;
+      for (let i = 0; i < activeSlots.length && i < bandLivePosePool.length; i++) {
+        const s = activeSlots[i];
+        const snapS = s.lastSnapshot;
+        if (
+          !snapS ||
+          (snapS.state !== 'BUDDY_BAND_JAM' && !(s.speciesId === 'ptero_mini' && snapS.state === 'TAKEOFF'))
+        ) {
+          continue;
+        }
+        const pose = bandLivePosePool[i];
+        pose.speciesId = s.speciesId;
+        pose.x = snapS.x;
+        pose.y = snapS.y;
+        pose.z = snapS.z;
+        pose.yaw = snapS.yaw;
+        pose.scale = snapS.scale;
+        pose.arrived =
+          snapS.state === 'BUDDY_BAND_JAM' &&
+          snapS.clip !== 'walk' &&
+          snapS.clip !== 'run' &&
+          snapS.clip !== 'fly_flap';
+        if (s.speciesId === 'ptero_mini') {
+          s.actor.getMouthWorldPosition(bandMouthPosScratch);
+          pose.mouthWorldPos = bandMouthPosScratch;
+        } else {
+          pose.mouthWorldPos = null;
+        }
+        activeBandLivePoses.push(pose);
+      }
+      toys.syncBandInstruments(dt, activeBandLivePoses, roomWorld.playArea.floorY);
+    }
 
     // Keep bitten treats anchored cleanly to each eating dino's mouth (and clean up any interrupted eats!)
     for (let i = 0; i < activeSlots.length; i++) {

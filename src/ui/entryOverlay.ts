@@ -89,7 +89,11 @@ export interface OverlayCallbacks {
   onDeleteProfile: (profileId: string) => Promise<boolean>;
   onRenamePet: (speciesId: SpeciesId, nickname: string | null) => void;
   onTogglePlaydate: () => Promise<boolean>;
+  onTogglePlaydateMember?: (speciesId: SpeciesId) => Promise<void>;
+  onInviteAllPlaydate?: () => Promise<void>;
+  onSoloPlaydate?: () => Promise<void>;
   onTriggerPartyChorus: () => void;
+  onTriggerBandJam?: () => void;
   onPicnicScatter: () => void;
   onGatherPose: () => void;
   onCapturePhoto: () => void;
@@ -306,6 +310,17 @@ export class EntryOverlay {
   private readonly xylophoneBtn: HTMLButtonElement;
   private readonly playdateEntryBtn: HTMLButtonElement;
   private readonly playdateHudBtn: HTMLButtonElement;
+  private readonly entryFriendsTray: HTMLDivElement;
+  private readonly entryFriendButtons = new Map<SpeciesId, HTMLButtonElement>();
+  private readonly entryFriendsAllBtn: HTMLButtonElement;
+  private readonly entryFriendsSoloBtn: HTMLButtonElement;
+  private readonly hudFriendsTray: HTMLDivElement;
+  private readonly hudFriendButtons = new Map<SpeciesId, HTMLButtonElement>();
+  private readonly hudFriendsAllBtn: HTMLButtonElement;
+  private readonly hudFriendsSoloBtn: HTMLButtonElement;
+  private entryFriendsOpen = false;
+  private hudFriendsOpen = false;
+  private lastPlaydateHatchedCount = 0;
   private readonly playdateDrawerSec: HTMLDivElement;
   private readonly aerialDrawerSec: HTMLDivElement;
   private readonly trikeDrawerSec: HTMLDivElement;
@@ -438,10 +453,23 @@ export class EntryOverlay {
 
         <div class="deck-heading-row">
           <h1>Pick Your Dino</h1>
-          <button class="playdate-entry-btn hidden" id="btn-entry-playdate" type="button">
+          <button class="playdate-entry-btn hidden" id="btn-entry-playdate" type="button" aria-expanded="false">
             <span class="playdate-emoji" aria-hidden="true">🐾</span>
-            <span class="playdate-text" id="entry-playdate-text">Playdate</span>
+            <span class="playdate-text" id="entry-playdate-text">Friends</span>
           </button>
+        </div>
+
+        <div class="friends-picker-tray entry-friends-tray hidden" id="entry-friends-tray" role="group" aria-label="Choose Playdate Friends">
+          <div class="friends-picker-orbs">
+            ${ALL_SPECIES_IDS.map((sid) => {
+              const cfg = getSpeciesConfig(sid);
+              return `<button type="button" class="friends-orb-btn" data-entry-friend="${sid}" aria-label="Invite ${cfg.shortName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /><span class="friends-orb-badge" data-entry-friend-badge="${sid}">+</span></span><span class="friends-orb-name">${cfg.shortName}</span></button>`;
+            }).join('')}
+          </div>
+          <div class="friends-picker-pills">
+            <button type="button" class="friends-pill-btn" id="entry-friends-all"><span class="friends-pill-icon">🐾</span><span class="friends-pill-text">All</span></button>
+            <button type="button" class="friends-pill-btn" id="entry-friends-solo"><span class="friends-pill-icon">1️⃣</span><span class="friends-pill-text">Solo</span></button>
+          </div>
         </div>
 
         <div class="species-picker" id="entry-species-picker">
@@ -928,6 +956,9 @@ export class EntryOverlay {
     this.spotlightStats = this.backdrop.querySelector('#spotlight-stats') as HTMLSpanElement;
     this.stageGreetBtn = this.backdrop.querySelector('#btn-stage-greet') as HTMLButtonElement;
     this.playdateEntryBtn = this.backdrop.querySelector('#btn-entry-playdate') as HTMLButtonElement;
+    this.entryFriendsTray = this.backdrop.querySelector('#entry-friends-tray') as HTMLDivElement;
+    this.entryFriendsAllBtn = this.backdrop.querySelector('#entry-friends-all') as HTMLButtonElement;
+    this.entryFriendsSoloBtn = this.backdrop.querySelector('#entry-friends-solo') as HTMLButtonElement;
     this.kidSwitcherBtn = this.backdrop.querySelector('#btn-kid-switcher') as HTMLButtonElement;
     this.kidSwitcherTray = this.backdrop.querySelector('#kid-switcher-tray') as HTMLDivElement;
     this.kidStrip = this.backdrop.querySelector('#kid-profile-strip') as HTMLDivElement;
@@ -1074,9 +1105,9 @@ export class EntryOverlay {
         <div class="desktop-top-left">
           <div class="desktop-species-strip" id="hud-species-bar">
             ${hudSpeciesHtml}
-            <button type="button" class="desktop-species-orb desktop-playdate-orb" id="hud-playdate-btn" title="Playdate Mode (V)">
+            <button type="button" class="desktop-species-orb desktop-playdate-orb" id="hud-playdate-btn" aria-expanded="false" title="Playdate Friends (V)">
               <span class="portrait-orb-emoji">🐾</span>
-              <span class="desktop-species-name" id="hud-playdate-label">All</span>
+              <span class="desktop-species-name" id="hud-playdate-label">Friends</span>
             </button>
           </div>
           <button type="button" class="tab-bond-badge desktop-bond-badge" id="desktop-bond-badge" title="Open Dino Stamp Card">
@@ -1094,6 +1125,19 @@ export class EntryOverlay {
         </div>
       </div>
 
+      <div class="friends-picker-tray hud-friends-tray hidden" id="hud-friends-tray" role="group" aria-label="Choose Playdate Friends">
+        <div class="friends-picker-orbs">
+          ${ALL_SPECIES_IDS.map((sid) => {
+            const cfg = getSpeciesConfig(sid);
+            return `<button type="button" class="friends-orb-btn" data-hud-friend="${sid}" aria-label="Invite ${cfg.shortName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /><span class="friends-orb-badge" data-hud-friend-badge="${sid}">+</span></span><span class="friends-orb-name">${cfg.shortName}</span></button>`;
+          }).join('')}
+        </div>
+        <div class="friends-picker-pills">
+          <button type="button" class="friends-pill-btn" id="hud-friends-all"><span class="friends-pill-icon">🐾</span><span class="friends-pill-text">All</span></button>
+          <button type="button" class="friends-pill-btn" id="hud-friends-solo"><span class="friends-pill-icon">1️⃣</span><span class="friends-pill-text">Solo</span></button>
+        </div>
+      </div>
+
       <div class="desktop-dev-popover hidden" id="desktop-dev-popover">
         <div class="desktop-dev-title">🛠️ Room &amp; Preview Tools</div>
         <div class="desktop-dev-grid">
@@ -1105,7 +1149,7 @@ export class EntryOverlay {
         <div class="desktop-dev-keys">
           <span><strong>1–6</strong> Pet/Treats/Ball/Firefly</span>
           <span><strong>U</strong> Bubbles · <strong>O</strong> Snow · <strong>Y</strong> Xylo</span>
-          <span><strong>V</strong> Playdate · <strong>K</strong> Picnic · <strong>J</strong> Pose</span>
+          <span><strong>V</strong> Playdate · <strong>Z</strong> Band Jam · <strong>K</strong> Picnic · <strong>J</strong> Pose</span>
           <span><strong>I</strong> Day/Night · <strong>X</strong> Hide · <strong>M</strong> Mesh · <strong>Right-drag</strong> Orbit</span>
         </div>
       </div>
@@ -1126,6 +1170,7 @@ export class EntryOverlay {
             <div class="tab-drawer-section hidden" id="desk-playdate-sec">
               <div class="tab-drawer-title"><span class="drawer-sec-badge">🐾</span><span class="drawer-sec-text">Playdate Party</span></div>
               <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-band-jam" aria-label="Dino Band Jam"><span class="tab-chip-emoji">${getActionIconHtml('band_jam')}</span><span class="tab-chip-text">Band Jam (Z)</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-picnic" aria-label="Picnic"><span class="tab-chip-emoji">${getActionIconHtml('picnic')}</span><span class="tab-chip-text">Picnic (K)</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-gather" aria-label="Gather Pose"><span class="tab-chip-emoji">${getActionIconHtml('gather_pose')}</span><span class="tab-chip-text">Gather Pose (J)</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="hud-party" aria-label="Party Dance"><span class="tab-chip-emoji">${getActionIconHtml('party_dance')}</span><span class="tab-chip-text">Party Dance</span></button>
@@ -1295,6 +1340,9 @@ export class EntryOverlay {
     this.tableHideBtn = this.desktopHud.querySelector('#hud-table-hide') as HTMLButtonElement;
     this.xylophoneBtn = this.desktopHud.querySelector('#hud-xylophone') as HTMLButtonElement;
     this.playdateHudBtn = this.desktopHud.querySelector('#hud-playdate-btn') as HTMLButtonElement;
+    this.hudFriendsTray = this.desktopHud.querySelector('#hud-friends-tray') as HTMLDivElement;
+    this.hudFriendsAllBtn = this.desktopHud.querySelector('#hud-friends-all') as HTMLButtonElement;
+    this.hudFriendsSoloBtn = this.desktopHud.querySelector('#hud-friends-solo') as HTMLButtonElement;
     this.partyHudBtn = this.desktopHud.querySelector('#hud-party') as HTMLButtonElement;
     this.picnicHudBtn = this.desktopHud.querySelector('#hud-picnic') as HTMLButtonElement;
     this.gatherHudBtn = this.desktopHud.querySelector('#hud-gather') as HTMLButtonElement;
@@ -1725,17 +1773,73 @@ export class EntryOverlay {
       closeFunAfter(() => callbacks.onToggleNap()),
     );
 
-    const handlePlaydateToggle = (): void => {
-      this.callbacks.onUiPop?.(1.1);
-      this.playdateEntryBtn.disabled = true;
-      this.playdateHudBtn.disabled = true;
-      void callbacks.onTogglePlaydate().finally(() => {
-        this.playdateEntryBtn.disabled = false;
-        this.playdateHudBtn.disabled = false;
+    const wireFriendButton = (btn: HTMLButtonElement, sid: SpeciesId): void => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.08);
+        btn.disabled = true;
+        void (callbacks.onTogglePlaydateMember?.(sid) ?? Promise.resolve()).finally(() => {
+          btn.disabled = false;
+        });
       });
     };
-    this.playdateEntryBtn.addEventListener('click', handlePlaydateToggle);
-    this.playdateHudBtn.addEventListener('click', handlePlaydateToggle);
+    for (const btn of this.entryFriendsTray.querySelectorAll<HTMLButtonElement>('[data-entry-friend]')) {
+      const sid = btn.dataset.entryFriend as SpeciesId;
+      this.entryFriendButtons.set(sid, btn);
+      wireFriendButton(btn, sid);
+    }
+    for (const btn of this.hudFriendsTray.querySelectorAll<HTMLButtonElement>('[data-hud-friend]')) {
+      const sid = btn.dataset.hudFriend as SpeciesId;
+      this.hudFriendButtons.set(sid, btn);
+      wireFriendButton(btn, sid);
+    }
+    const handleInviteAll = (): void => {
+      this.callbacks.onUiPop?.(1.14);
+      void (callbacks.onInviteAllPlaydate?.() ?? callbacks.onTogglePlaydate());
+    };
+    const handleSolo = (): void => {
+      this.callbacks.onUiPop?.(0.95);
+      void (callbacks.onSoloPlaydate?.() ?? Promise.resolve()).finally(() => {
+        this.setFriendsTraysOpen(false);
+      });
+    };
+    this.entryFriendsAllBtn.addEventListener('click', handleInviteAll);
+    this.hudFriendsAllBtn.addEventListener('click', handleInviteAll);
+    this.entryFriendsSoloBtn.addEventListener('click', handleSolo);
+    this.hudFriendsSoloBtn.addEventListener('click', handleSolo);
+
+    this.playdateEntryBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
+      if (this.lastPlaydateHatchedCount < 2 || !this.callbacks.onTogglePlaydateMember) {
+        this.playdateEntryBtn.disabled = true;
+        void callbacks.onTogglePlaydate().finally(() => {
+          this.playdateEntryBtn.disabled = false;
+        });
+        return;
+      }
+      this.entryFriendsOpen = !this.entryFriendsOpen;
+      this.entryFriendsTray.classList.toggle('hidden', !this.entryFriendsOpen);
+      this.playdateEntryBtn.setAttribute('aria-expanded', String(this.entryFriendsOpen));
+    });
+    this.playdateHudBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.1);
+      if (this.lastPlaydateHatchedCount < 2 || !this.callbacks.onTogglePlaydateMember) {
+        this.playdateHudBtn.disabled = true;
+        void callbacks.onTogglePlaydate().finally(() => {
+          this.playdateHudBtn.disabled = false;
+        });
+        return;
+      }
+      this.hudFriendsOpen = !this.hudFriendsOpen;
+      this.hudFriendsTray.classList.toggle('hidden', !this.hudFriendsOpen);
+      this.playdateHudBtn.setAttribute('aria-expanded', String(this.hudFriendsOpen));
+      if (this.hudFriendsOpen) {
+        this.setDesktopDevOpen(false);
+        this.setDesktopFunOpen(false);
+      }
+    });
+    (this.desktopHud.querySelector('#hud-band-jam') as HTMLButtonElement).addEventListener('click', () =>
+      closeFunAfter(() => callbacks.onTriggerBandJam?.()),
+    );
 
     this.debugBtn.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.0);
@@ -2793,27 +2897,93 @@ export class EntryOverlay {
       : '<span>🔍</span><span>Room Mesh: Off</span>';
   }
 
-  public syncPlaydateState(active: boolean, hatchedCount: number): void {
+  public setFriendsTraysOpen(open: boolean): void {
+    this.entryFriendsOpen = open && this.lastPlaydateHatchedCount >= 2;
+    this.hudFriendsOpen = open && this.lastPlaydateHatchedCount >= 2;
+    this.entryFriendsTray.classList.toggle('hidden', !this.entryFriendsOpen);
+    this.hudFriendsTray.classList.toggle('hidden', !this.hudFriendsOpen);
+    this.playdateEntryBtn.setAttribute('aria-expanded', String(this.entryFriendsOpen));
+    this.playdateHudBtn.setAttribute('aria-expanded', String(this.hudFriendsOpen));
+  }
+
+  public syncPlaydateState(
+    active: boolean,
+    hatchedCount: number,
+    activeIds?: readonly SpeciesId[],
+    hatchedIds?: readonly SpeciesId[],
+    leadId?: SpeciesId,
+  ): void {
+    this.lastPlaydateHatchedCount = hatchedCount;
     const canPlaydate = hatchedCount >= 2;
     const totalSpecies = ALL_SPECIES_IDS.length;
+    const activeList = activeIds ?? [];
+    const hatchedList = hatchedIds ?? [];
+    const activeCount = activeList.length;
+
     // Only show Playdate toggle on Entry Screen once 2+ dinos are hatched (zero locked teaser clutter!)
     this.playdateEntryBtn.classList.toggle('hidden', !canPlaydate);
     this.playdateEntryBtn.classList.toggle('active', active);
     const entryText = this.playdateEntryBtn.querySelector('#entry-playdate-text');
     if (entryText) {
-      entryText.textContent = active ? `Playdate ON (${hatchedCount})` : `Playdate (${hatchedCount})`;
+      entryText.textContent = !active
+        ? `Friends (${hatchedCount})`
+        : activeCount >= hatchedCount
+          ? `All (${activeCount})`
+          : `${activeCount} Playing`;
     }
 
     this.playdateHudBtn.classList.toggle('active', active);
     this.playdateHudBtn.classList.toggle('locked', !canPlaydate);
     const hudLabel = this.desktopHud.querySelector('#hud-playdate-label');
     if (hudLabel) {
-      hudLabel.textContent = active
-        ? `All (${hatchedCount})`
-        : canPlaydate
-          ? 'All'
-          : `${hatchedCount}/${totalSpecies}`;
+      hudLabel.textContent = !canPlaydate
+        ? `${hatchedCount}/${totalSpecies}`
+        : !active
+          ? 'Friends'
+          : activeCount >= hatchedCount
+            ? 'All'
+            : `${activeCount}`;
     }
+
+    if (!canPlaydate) {
+      this.setFriendsTraysOpen(false);
+    }
+
+    const syncButtons = (
+      map: Map<SpeciesId, HTMLButtonElement>,
+      attr: string,
+      allBtn: HTMLButtonElement,
+      soloBtn: HTMLButtonElement,
+    ): void => {
+      for (const [sid, btn] of map.entries()) {
+        const isHatched = hatchedList.length === 0 || hatchedList.includes(sid);
+        const isIn = activeList.includes(sid);
+        const isLead = sid === leadId;
+        btn.classList.toggle('is-in-room', isIn);
+        btn.classList.toggle('is-lead', isLead);
+        btn.classList.toggle('is-unhatched', !isHatched);
+        btn.disabled = !isHatched;
+        const badge = btn.querySelector(`[${attr}="${sid}"]`);
+        if (badge) {
+          badge.textContent = !isHatched ? '🥚' : isLead && isIn ? '⭐' : isIn ? '✓' : '+';
+        }
+      }
+      allBtn.classList.toggle('active', active && activeCount >= hatchedCount && canPlaydate);
+      soloBtn.classList.toggle('active', !active);
+    };
+    syncButtons(
+      this.entryFriendButtons,
+      'data-entry-friend-badge',
+      this.entryFriendsAllBtn,
+      this.entryFriendsSoloBtn,
+    );
+    syncButtons(
+      this.hudFriendButtons,
+      'data-hud-friend-badge',
+      this.hudFriendsAllBtn,
+      this.hudFriendsSoloBtn,
+    );
+
     this.playdateDrawerSec.classList.toggle('hidden', !active);
     if (!active) this.setGatherPhotoReady(false);
   }

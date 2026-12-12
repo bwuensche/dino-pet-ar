@@ -43,6 +43,7 @@ REQUIRED_CLIPS = (
     "silly_wiggle",
     "playful_bow",
     "tail_chase",
+    "band_jam",
 )
 
 EYE_CENTER_L = Vector((0.041, -0.056, 0.330))
@@ -890,6 +891,75 @@ def build_all_v1_animations(arm_obj, mesh_obj=None):
         is_loop=False,
         mesh_obj=mesh_obj,
         morph_keys=[(1, {"happy_smile": 0.3}), (14, {"happy_smile": 1.0}), (28, {"happy_smile": 1.0}), (34, {"blink_crescent": 0.85, "happy_smile": 0.9}), (46, {"happy_smile": 0.3})],
+    )
+
+    # 26. BAND_JAM (24 frames / 1.00s seamless 120 BPM loop — bouncy twin-bongo drumming with alternating paws & happy singing!)
+    _rex_jam_base = {
+        "hips": {"loc": (0.0, 0.0, 0.004), "rot": (6.0, 0.0, 0.0)},
+        "spine": {"rot": (6.0, 0.0, 0.0)},
+        "chest": {"rot": (4.0, 0.0, 0.0)},
+        "neck": {"rot": (-4.0, 0.0, 0.0)},
+        "head": {"rot": (-6.0, 0.0, 0.0)},
+        "jaw": {"rot": (12.0, 0.0, 0.0)},
+        "arm_L": {"rot": (-44.0, 0.0, 12.0)},
+        "forearm_L": {"rot": (-22.0, 0.0, 0.0)},
+        "arm_R": {"rot": (-24.0, 0.0, -10.0)},
+        "forearm_R": {"rot": (-14.0, 0.0, 0.0)},
+        "tail_01": {"rot": (8.0, 0.0, 0.0)},
+        "tail_02": {"rot": (6.0, 0.0, 0.0)},
+    }
+    _build_clip(
+        arm_obj,
+        "band_jam",
+        24,
+        [
+            (1, _rex_jam_base),
+            (6, {
+                "hips": {"loc": (0.010, 0.0, 0.014), "rot": (10.0, -5.0, -6.0)},
+                "spine": {"rot": (8.0, -4.0, 4.0)},
+                "chest": {"rot": (6.0, -4.0, 4.0)},
+                "neck": {"rot": (-6.0, 6.0, 4.0)},
+                "head": {"rot": (-10.0, 8.0, 6.0)},
+                "jaw": {"rot": (24.0, 0.0, 0.0)},
+                "arm_L": {"rot": (-12.0, 0.0, 8.0)},
+                "forearm_L": {"rot": (-6.0, 0.0, 0.0)},
+                "arm_R": {"rot": (-64.0, 0.0, -18.0)},
+                "forearm_R": {"rot": (-34.0, 0.0, 0.0)},
+                "tail_01": {"rot": (10.0, 0.0, 22.0)},
+                "tail_02": {"rot": (8.0, 0.0, 24.0)},
+            }),
+            (12, {
+                "hips": {"loc": (0.0, 0.0, 0.002), "rot": (5.0, 0.0, 0.0)},
+                "spine": {"rot": (5.0, 0.0, 0.0)},
+                "chest": {"rot": (4.0, 0.0, 0.0)},
+                "head": {"rot": (-2.0, 0.0, 0.0)},
+                "jaw": {"rot": (14.0, 0.0, 0.0)},
+                "arm_L": {"rot": (-62.0, 0.0, 18.0)},
+                "forearm_L": {"rot": (-32.0, 0.0, 0.0)},
+                "arm_R": {"rot": (-14.0, 0.0, -8.0)},
+                "forearm_R": {"rot": (-6.0, 0.0, 0.0)},
+                "tail_01": {"rot": (8.0, 0.0, -4.0)},
+                "tail_02": {"rot": (6.0, 0.0, -4.0)},
+            }),
+            (18, {
+                "hips": {"loc": (-0.010, 0.0, 0.014), "rot": (10.0, 5.0, 6.0)},
+                "spine": {"rot": (8.0, 4.0, -4.0)},
+                "chest": {"rot": (6.0, 4.0, -4.0)},
+                "neck": {"rot": (-6.0, -6.0, -4.0)},
+                "head": {"rot": (-10.0, -8.0, -6.0)},
+                "jaw": {"rot": (26.0, 0.0, 0.0)},
+                "arm_L": {"rot": (-14.0, 0.0, 8.0)},
+                "forearm_L": {"rot": (-6.0, 0.0, 0.0)},
+                "arm_R": {"rot": (-66.0, 0.0, -18.0)},
+                "forearm_R": {"rot": (-34.0, 0.0, 0.0)},
+                "tail_01": {"rot": (10.0, 0.0, -22.0)},
+                "tail_02": {"rot": (8.0, 0.0, -24.0)},
+            }),
+            (24, _rex_jam_base),
+        ],
+        is_loop=True,
+        mesh_obj=mesh_obj,
+        morph_keys=[(1, {"happy_smile": 0.75}), (6, {"happy_smile": 1.0}), (18, {"happy_smile": 1.0, "blink_crescent": 0.35}), (24, {"happy_smile": 0.75})],
     )
 
     arm_obj.animation_data.action = None

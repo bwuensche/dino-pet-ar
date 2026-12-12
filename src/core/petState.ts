@@ -51,7 +51,9 @@ export type ThoughtBubbleKind =
   | 'play_hand_perch'
   | 'music_note'
   | 'wearable_hat'
-  | 'play_snowball';
+  | 'play_snowball'
+  | 'buddy_pass'
+  | 'buddy_band';
 export type TrickId =
   | 'curious_tilt'
   | 'yawn_stretch'

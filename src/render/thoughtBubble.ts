@@ -31,6 +31,8 @@ const KIND_INDEX: Record<ThoughtBubbleKind, number> = {
   music_note: 22,
   wearable_hat: 23,
   play_snowball: 24,
+  buddy_pass: 25,
+  buddy_band: 26,
 };
 
 let sharedAtlasTexture: THREE.CanvasTexture | null = null;
@@ -692,6 +694,79 @@ function drawIcon(ctx: CanvasRenderingContext2D, kind: ThoughtBubbleKind, cx: nu
       ctx.beginPath();
       ctx.arc(-8, -6, 5, 0, Math.PI * 2);
       ctx.fill();
+      break;
+    }
+
+    case 'buddy_pass': {
+      // Turquoise-gold Fetch Ball with curved golden pass arrow!
+      ctx.fillStyle = '#38bfb0';
+      ctx.strokeStyle = '#156962';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(-7, 6, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe169';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-20, 6);
+      ctx.lineTo(6, 6);
+      ctx.stroke();
+      // Pass arc + arrowhead
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(4, 2, 22, -Math.PI * 0.78, -Math.PI * 0.14);
+      ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(26, -5);
+      ctx.lineTo(15, -14);
+      ctx.lineTo(14, -2);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+
+    case 'buddy_band': {
+      // Prehistoric Wooden Dino Tambourine with golden jingles & glowing musical note!
+      ctx.fillStyle = '#b97b42';
+      ctx.strokeStyle = '#6e4424';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(-3, 5, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f5e8ce';
+      ctx.beginPath();
+      ctx.arc(-3, 5, 14, 0, Math.PI * 2);
+      ctx.fill();
+      // Amber dino paw dot in center
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(-3, 7, 5, 0, Math.PI * 2);
+      ctx.fill();
+      // 4 shiny golden jingle zills around rim
+      ctx.fillStyle = '#ffe169';
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        ctx.beginPath();
+        ctx.arc(-3 + Math.cos(a) * 19, 5 + Math.sin(a) * 19, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Bright musical eighth-note floating upper-right
+      ctx.fillStyle = '#8b5cf6';
+      ctx.beginPath();
+      ctx.ellipse(15, -8, 6.5, 4.5, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#8b5cf6';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(20, -9);
+      ctx.lineTo(20, -25);
+      ctx.lineTo(29, -20);
+      ctx.stroke();
       break;
     }
   }

@@ -109,7 +109,7 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
-const STANDARD_25_CLIPS = [
+const STANDARD_26_CLIPS = [
   'idle',
   'walk',
   'run',
@@ -135,6 +135,7 @@ const STANDARD_25_CLIPS = [
   'silly_wiggle',
   'playful_bow',
   'tail_chase',
+  'band_jam',
 ] as const;
 
 const FLYING_5_CLIPS = ['fly_flap', 'fly_glide', 'takeoff', 'land', 'hand_perch'] as const;
@@ -183,12 +184,12 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       // Required NLA animation clips
       const requiredClips =
         config.locomotionMode === 'flying'
-          ? [...STANDARD_25_CLIPS, ...FLYING_5_CLIPS]
+          ? [...STANDARD_26_CLIPS, ...FLYING_5_CLIPS]
           : speciesId === 'trike_baby'
-            ? [...STANDARD_25_CLIPS, ...TRIKE_3_CLIPS]
+            ? [...STANDARD_26_CLIPS, ...TRIKE_3_CLIPS]
             : speciesId === 'brachio_baby'
-              ? [...STANDARD_25_CLIPS, ...BRACHIO_5_CLIPS]
-              : [...STANDARD_25_CLIPS];
+              ? [...STANDARD_26_CLIPS, ...BRACHIO_5_CLIPS]
+              : [...STANDARD_26_CLIPS];
       for (const clip of requiredClips) {
         expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
       }
@@ -252,16 +253,17 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'snowman_stage_3',
       'prop_snout_snow',
       'prop_neck_snow_ring',
+      'toy_tambourine',
     ];
     for (const nodeName of requiredNodes) {
       expect(glb.nodeNames.has(nodeName), `toys.glb missing node "${nodeName}"`).toBe(true);
     }
-    expect(glb.triangleCount, 'toys.glb should stay <= 25,000 tris').toBeLessThanOrEqual(25_000);
+    expect(glb.triangleCount, 'toys.glb should stay <= 26,500 tris').toBeLessThanOrEqual(26_500);
     expect(glb.byteLength, 'toys.glb should stay <= 3.2 MiB').toBeLessThanOrEqual(3.2 * 1024 * 1024);
     expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
     expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
     const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
-    expect(prims.length, 'toys.glb should stay compact <= 44 primitives').toBeLessThanOrEqual(44);
+    expect(prims.length, 'toys.glb should stay compact <= 45 primitives').toBeLessThanOrEqual(45);
     expect((glb.json.materials ?? []).length, 'toys.glb should stay <= 10 materials').toBeLessThanOrEqual(10);
     for (const prim of prims) {
       expect(prim.attributes?.TEXCOORD_0, 'toys.glb primitive missing TEXCOORD_0').toBeDefined();
@@ -354,6 +356,46 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       expect(
         prim.attributes?.TANGENT,
         'species_costumes.glb primitive missing precomputed TANGENT',
+      ).toBeDefined();
+    }
+  });
+
+  it('band_instruments.glb exports all 4 species orchestra instruments in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/band_instruments.glb'));
+    const requiredInstruments = [
+      'inst_rex_bongo',
+      'inst_trike_tambourine',
+      'inst_brachio_chimes',
+      'inst_ptero_panflute',
+    ];
+    for (const node of requiredInstruments) {
+      expect(glb.nodeNames.has(node), `band_instruments.glb missing node "${node}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(glb.triangleCount, 'band_instruments.glb should stay <= 6,000 tris').toBeLessThanOrEqual(6_000);
+    expect(glb.byteLength, 'band_instruments.glb should stay <= 1.6 MiB').toBeLessThanOrEqual(
+      1.6 * 1024 * 1024,
+    );
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    expect(
+      prims.length,
+      'band_instruments.glb should stay 1 primitive per instrument (<= 4)',
+    ).toBeLessThanOrEqual(4);
+    const mats = (glb.json.materials ?? []) as Array<{
+      doubleSided?: boolean;
+      normalTexture?: unknown;
+    }>;
+    expect(mats.length, 'band_instruments.glb should share 1 unified PBR atlas material').toBeLessThanOrEqual(
+      1,
+    );
+    expect(mats[0]?.normalTexture, 'band_instruments.glb atlas missing baked normalTexture').toBeDefined();
+    expect(mats[0]?.doubleSided, 'band_instruments.glb atlas should enable backface culling').not.toBe(true);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'band_instruments.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(
+        prim.attributes?.TANGENT,
+        'band_instruments.glb primitive missing precomputed TANGENT',
       ).toBeDefined();
     }
   });

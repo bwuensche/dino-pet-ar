@@ -54,6 +54,7 @@ REQUIRED_CLIPS = (
     "takeoff",
     "land",
     "hand_perch",
+    "band_jam",
 )
 
 EYE_CENTER_L = Vector((0.0132, -0.076, 0.2240))
@@ -1196,6 +1197,61 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
         is_loop=False,
         mesh_obj=mesh_obj,
         morph_keys=[(1, {"blink_crescent": 0.0}), (37, {"blink_crescent": 0.8}), (46, {"blink_crescent": 0.0})],
+    )
+
+    # 31. band_jam (24f / 1.00s seamless 120 BPM loop — joyful rhythmic pan-flute hover-dance with wings clear above Z=0!)
+    _ptero_jam_base = _merge(
+        _wings_sym(upper_flap=24, upper_sweep=8, fore_flap=10, hand_sweep=14),
+        {
+            "hips": {"loc": (0.0, 0.0, 0.022), "rot": (-4.0, 0.0, 0.0)},
+            "neck": {"rot": (4.0, 0.0, 0.0)},
+            "head": {"rot": (8.0, 0.0, 0.0)},
+            "jaw": {"rot": (12.0, 0.0, 0.0)},
+        },
+    )
+    _build_clip(
+        arm_obj,
+        "band_jam",
+        24,
+        [
+            (1, _ptero_jam_base),
+            (6, _merge(
+                _wings_sym(upper_flap=4, upper_sweep=14, fore_flap=2, hand_sweep=18),
+                {
+                    "hips": {"loc": (0.008, 0.0, 0.036), "rot": (-6.0, -5.0, -8.0)},
+                    "neck": {"rot": (12.0, 8.0, 8.0)},
+                    "head": {"rot": (14.0, 10.0, 10.0)},
+                    "jaw": {"rot": (20.0, 0.0, 0.0)},
+                },
+            )),
+            (12, _merge(
+                _wings_sym(upper_flap=28, upper_sweep=6, fore_flap=12, hand_sweep=12),
+                {
+                    "hips": {"loc": (0.0, 0.0, 0.018), "rot": (-2.0, 0.0, 0.0)},
+                    "neck": {"rot": (2.0, 0.0, 0.0)},
+                    "head": {"rot": (4.0, 0.0, 0.0)},
+                    "jaw": {"rot": (8.0, 0.0, 0.0)},
+                },
+            )),
+            (18, _merge(
+                _wings_sym(upper_flap=4, upper_sweep=14, fore_flap=2, hand_sweep=18),
+                {
+                    "hips": {"loc": (-0.008, 0.0, 0.036), "rot": (-6.0, 5.0, 8.0)},
+                    "neck": {"rot": (12.0, -8.0, -8.0)},
+                    "head": {"rot": (14.0, -10.0, -10.0)},
+                    "jaw": {"rot": (20.0, 0.0, 0.0)},
+                },
+            )),
+            (24, _ptero_jam_base),
+        ],
+        is_loop=True,
+        mesh_obj=mesh_obj,
+        morph_keys=[
+            (1, {"wing_fold_drape": 0.0, "happy_smile": 0.75}),
+            (6, {"wing_fold_drape": 0.0, "happy_smile": 1.0}),
+            (18, {"wing_fold_drape": 0.0, "happy_smile": 1.0, "blink_crescent": 0.35}),
+            (24, {"wing_fold_drape": 0.0, "happy_smile": 0.75}),
+        ],
     )
 
     arm_obj.animation_data.action = None

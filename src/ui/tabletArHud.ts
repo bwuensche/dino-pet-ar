@@ -56,7 +56,11 @@ import type { DesktopTool } from './entryOverlay.ts';
 export interface TabletArHudCallbacks {
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
   onTogglePlaydate: () => Promise<boolean>;
+  onTogglePlaydateMember?: (speciesId: SpeciesId) => Promise<void>;
+  onInviteAllPlaydate?: () => Promise<void>;
+  onSoloPlaydate?: () => Promise<void>;
   onTriggerPartyChorus: () => void;
+  onTriggerBandJam?: () => void;
   onPicnicScatter: () => void;
   onGatherPose: () => void;
   onSelectTool: (tool: DesktopTool) => void;
@@ -177,8 +181,16 @@ export class TabletArHud {
   private readonly snapPhotoBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly playdateBtn: HTMLButtonElement;
+  private readonly playdateLabelEl: HTMLSpanElement;
+  private readonly friendsTray: HTMLDivElement;
+  private readonly friendButtons = new Map<SpeciesId, HTMLButtonElement>();
+  private readonly friendsAllBtn: HTMLButtonElement;
+  private readonly friendsSoloBtn: HTMLButtonElement;
+  private friendsTrayOpen = false;
+  private lastHatchedCount = 0;
   private readonly playdateRow: HTMLDivElement;
   private readonly partyBtn: HTMLButtonElement;
+  private readonly bandJamBtn: HTMLButtonElement;
   private readonly picnicBtn: HTMLButtonElement;
   private readonly gatherBtn: HTMLButtonElement;
   private readonly bondBadge: HTMLButtonElement;
@@ -318,9 +330,9 @@ export class TabletArHud {
 
           <div class="tab-species-group" id="tab-species-group">
             ${speciesHtml}
-            <button type="button" class="tab-species-btn tab-playdate-btn" id="tab-playdate-btn" aria-label="Playdate Mode">
+            <button type="button" class="tab-species-btn tab-playdate-btn" id="tab-playdate-btn" aria-expanded="false" aria-label="Playdate Friends">
               <span class="portrait-orb-emoji">🐾</span>
-              <span class="tab-label">All</span>
+              <span class="tab-label" id="tab-playdate-label">Friends</span>
             </button>
           </div>
 
@@ -338,6 +350,19 @@ export class TabletArHud {
           <button type="button" class="tab-icon-btn" id="tab-move-nest" title="Move Nest" aria-label="Move Nest">📍</button>
           <button type="button" class="tab-icon-btn" id="tab-mute" title="Sound" aria-label="Toggle Sound">🔊</button>
           <button type="button" class="tab-icon-btn tab-exit-btn" id="tab-exit" title="Back to Menu" aria-label="Back to Menu">🏠</button>
+        </div>
+      </div>
+
+      <div class="friends-picker-tray tab-friends-tray hidden" id="tab-friends-tray" role="group" aria-label="Invite Friends to Playdate">
+        <div class="friends-picker-orbs">
+          ${ALL_SPECIES_IDS.map((sid) => {
+            const cfg = getSpeciesConfig(sid);
+            return `<button type="button" class="friends-orb-btn" data-tab-friend="${sid}" aria-label="Invite ${cfg.shortName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /><span class="friends-orb-badge" data-tab-friend-badge="${sid}">+</span></span><span class="friends-orb-name">${shortSpeciesLabel(sid)}</span></button>`;
+          }).join('')}
+        </div>
+        <div class="friends-picker-pills">
+          <button type="button" class="friends-pill-btn" id="tab-friends-all" aria-label="Invite All Hatched Dinos"><span class="friends-pill-icon">🐾</span><span class="friends-pill-text">All</span></button>
+          <button type="button" class="friends-pill-btn" id="tab-friends-solo" aria-label="Solo Dino"><span class="friends-pill-icon">1️⃣</span><span class="friends-pill-text">Solo</span></button>
         </div>
       </div>
 
@@ -371,6 +396,7 @@ export class TabletArHud {
             <div class="tab-drawer-section hidden" id="tab-playdate-row">
               <div class="tab-drawer-title"><span class="drawer-sec-badge">🐾</span><span class="drawer-sec-text">Playdate Party</span></div>
               <div class="tab-drawer-grid">
+                <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-band" aria-label="Dino Band Jam"><span class="tab-chip-emoji">${getActionIconHtml('band_jam')}</span><span class="tab-chip-text">Band Jam</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-picnic" aria-label="Picnic Snacks"><span class="tab-chip-emoji">${getActionIconHtml('picnic')}</span><span class="tab-chip-text">Picnic Snacks</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-gather" aria-label="Gather Pose"><span class="tab-chip-emoji">${getActionIconHtml('gather_pose')}</span><span class="tab-chip-text">Gather Pose</span></button>
                 <button type="button" class="tab-chip-btn tab-chip-flight" id="tab-act-party" aria-label="Party Dance"><span class="tab-chip-emoji">${getActionIconHtml('party_dance')}</span><span class="tab-chip-text">Party Dance</span></button>
@@ -557,8 +583,13 @@ export class TabletArHud {
     this.tableHideBtn = this.hudRoot.querySelector('#tab-act-hide') as HTMLButtonElement;
     this.xylophoneBtn = this.hudRoot.querySelector('#tab-act-xylo') as HTMLButtonElement;
     this.playdateBtn = this.hudRoot.querySelector('#tab-playdate-btn') as HTMLButtonElement;
+    this.playdateLabelEl = this.hudRoot.querySelector('#tab-playdate-label') as HTMLSpanElement;
+    this.friendsTray = this.hudRoot.querySelector('#tab-friends-tray') as HTMLDivElement;
+    this.friendsAllBtn = this.hudRoot.querySelector('#tab-friends-all') as HTMLButtonElement;
+    this.friendsSoloBtn = this.hudRoot.querySelector('#tab-friends-solo') as HTMLButtonElement;
     this.playdateRow = this.hudRoot.querySelector('#tab-playdate-row') as HTMLDivElement;
     this.partyBtn = this.hudRoot.querySelector('#tab-act-party') as HTMLButtonElement;
+    this.bandJamBtn = this.hudRoot.querySelector('#tab-act-band') as HTMLButtonElement;
     this.picnicBtn = this.hudRoot.querySelector('#tab-act-picnic') as HTMLButtonElement;
     this.gatherBtn = this.hudRoot.querySelector('#tab-act-gather') as HTMLButtonElement;
     this.scanBtn = this.hudRoot.querySelector('#tab-act-scan') as HTMLButtonElement;
@@ -695,10 +726,49 @@ export class TabletArHud {
     this.playdateBtn.addEventListener('click', () => {
       this.callbacks.onUiPop?.(1.1);
       this.setMobileSpeciesFanOpen(false);
-      this.playdateBtn.disabled = true;
-      void callbacks.onTogglePlaydate().finally(() => {
-        this.playdateBtn.disabled = false;
+      if (this.lastHatchedCount < 2 || !this.callbacks.onTogglePlaydateMember) {
+        this.playdateBtn.disabled = true;
+        void callbacks.onTogglePlaydate().finally(() => {
+          this.playdateBtn.disabled = false;
+        });
+        return;
+      }
+      this.setFriendsTrayOpen(!this.friendsTrayOpen);
+    });
+
+    for (const btn of this.friendsTray.querySelectorAll<HTMLButtonElement>('[data-tab-friend]')) {
+      const sid = btn.dataset.tabFriend as SpeciesId;
+      this.friendButtons.set(sid, btn);
+      btn.addEventListener('click', () => {
+        this.callbacks.onUiPop?.(1.08);
+        btn.disabled = true;
+        void (callbacks.onTogglePlaydateMember?.(sid) ?? Promise.resolve()).finally(() => {
+          btn.disabled = false;
+        });
       });
+    }
+
+    this.friendsAllBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.14);
+      this.friendsAllBtn.disabled = true;
+      void (callbacks.onInviteAllPlaydate?.() ?? callbacks.onTogglePlaydate()).finally(() => {
+        this.friendsAllBtn.disabled = false;
+      });
+    });
+
+    this.friendsSoloBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(0.95);
+      this.friendsSoloBtn.disabled = true;
+      void (callbacks.onSoloPlaydate?.() ?? Promise.resolve()).finally(() => {
+        this.friendsSoloBtn.disabled = false;
+        this.setFriendsTrayOpen(false);
+      });
+    });
+
+    this.bandJamBtn.addEventListener('click', () => {
+      this.callbacks.onUiPop?.(1.14);
+      callbacks.onTriggerBandJam?.();
+      this.setDrawerOpen(false);
     });
 
     this.partyBtn.addEventListener('click', () => {
@@ -1313,13 +1383,57 @@ export class TabletArHud {
       : '<span>🔍</span><span>Room Scan: Off</span>';
   }
 
-  public syncPlaydateState(active: boolean, hatchedCount: number): void {
-    const key = `${active ? 1 : 0}:${hatchedCount}`;
+  public setFriendsTrayOpen(open: boolean): void {
+    this.friendsTrayOpen = open && this.lastHatchedCount >= 2;
+    this.friendsTray.classList.toggle('hidden', !this.friendsTrayOpen);
+    this.playdateBtn.setAttribute('aria-expanded', String(this.friendsTrayOpen));
+    if (this.friendsTrayOpen) {
+      this.setDrawerOpen(false);
+      this.setOpenTray(null);
+    }
+  }
+
+  public syncPlaydateState(
+    active: boolean,
+    hatchedCount: number,
+    activeIds?: readonly SpeciesId[],
+    hatchedIds?: readonly SpeciesId[],
+    leadId?: SpeciesId,
+  ): void {
+    this.lastHatchedCount = hatchedCount;
+    const activeList = activeIds ?? [];
+    const hatchedList = hatchedIds ?? [];
+    const key = `${active ? 1 : 0}:${hatchedCount}:${activeList.join(',')}:${hatchedList.join(',')}:${leadId ?? ''}`;
     if (this.lastPlaydateKey === key) return;
     this.lastPlaydateKey = key;
     this.playdateBtn.classList.toggle('active', active);
     this.playdateBtn.classList.toggle('locked', hatchedCount < 2);
     this.playdateRow.classList.toggle('hidden', !active);
+    if (hatchedCount < 2 && this.friendsTrayOpen) {
+      this.setFriendsTrayOpen(false);
+    }
+    const activeCount = activeList.length;
+    this.playdateLabelEl.textContent = !active
+      ? 'Friends'
+      : activeCount >= hatchedCount
+        ? 'All'
+        : `${activeCount}`;
+
+    for (const [sid, btn] of this.friendButtons.entries()) {
+      const isHatched = hatchedList.length === 0 || hatchedList.includes(sid);
+      const isIn = activeList.includes(sid);
+      const isLead = sid === leadId;
+      btn.classList.toggle('is-in-room', isIn);
+      btn.classList.toggle('is-lead', isLead);
+      btn.classList.toggle('is-unhatched', !isHatched);
+      btn.disabled = !isHatched;
+      const badge = btn.querySelector(`[data-tab-friend-badge="${sid}"]`);
+      if (badge) {
+        badge.textContent = !isHatched ? '🥚' : isLead && isIn ? '⭐' : isIn ? '✓' : '+';
+      }
+    }
+    this.friendsAllBtn.classList.toggle('active', active && activeCount >= hatchedCount && hatchedCount >= 2);
+    this.friendsSoloBtn.classList.toggle('active', !active);
   }
 
   public setHasSavedRoom(saved: boolean): void {

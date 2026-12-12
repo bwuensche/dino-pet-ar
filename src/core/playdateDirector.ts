@@ -25,11 +25,15 @@ export interface PlaydateEvent {
     | 'buddy_tag'
     | 'buddy_spar'
     | 'buddy_flyby'
+    | 'buddy_sky_boop'
     | 'buddy_cheer'
     | 'buddy_parade'
     | 'buddy_yawn'
     | 'buddy_sneeze_startle'
     | 'buddy_highfive'
+    | 'buddy_pass'
+    | 'buddy_cuddle_join'
+    | 'buddy_band_started'
     | 'gather_pose_started'
     | 'gather_pose_wave'
     | 'chorus_started'
@@ -38,6 +42,14 @@ export interface PlaydateEvent {
   b?: SpeciesId;
   count?: number;
   tier?: HerdFamiliarityTier;
+}
+
+export interface PlaydateSelectionState {
+  mode: 'single' | 'custom' | 'all';
+  activeIds: SpeciesId[];
+  hatchedIds: SpeciesId[];
+  leadId: SpeciesId;
+  isMulti: boolean;
 }
 
 /**
@@ -94,18 +106,118 @@ export function canActivatePlaydate(roster: PetRosterSave): boolean {
 /**
  * Resolves which species should be live in the room right now:
  * - Single Mode (or if the currently selected species is still an unhatched egg): [activeSpeciesId]
- * - Playdate Mode (displayMode === 'all' with >= 2 hatched dinos): all hatched species!
+ * - Playdate 'all' Mode (>= 2 hatched dinos): all hatched species!
+ * - Playdate 'custom' Mode: chosen hatched subset (always including activeSpeciesId when hatched).
  */
 export function getActiveCompanionIds(roster: PetRosterSave): SpeciesId[] {
   const activeProfile = roster.profiles[roster.activeSpeciesId];
-  if (roster.displayMode !== 'all' || !activeProfile?.hatched) {
+  if (roster.displayMode === 'single' || !activeProfile?.hatched) {
     return [roster.activeSpeciesId];
   }
   const hatched = getHatchedSpeciesIds(roster);
   if (hatched.length < 2) {
     return [roster.activeSpeciesId];
   }
-  return hatched;
+  if (roster.displayMode === 'all') {
+    return hatched;
+  }
+  // Custom subset: keep canonical species order, validate hatched, and guarantee lead is included
+  const requested = new Set<SpeciesId>(roster.playdateMembers ?? []);
+  requested.add(roster.activeSpeciesId);
+  const chosen = hatched.filter((sid) => requested.has(sid));
+  if (chosen.length < 2) {
+    return [roster.activeSpeciesId];
+  }
+  return chosen;
+}
+
+export function getPlaydateSelectionState(roster: PetRosterSave): PlaydateSelectionState {
+  const hatchedIds = getHatchedSpeciesIds(roster);
+  const activeIds = getActiveCompanionIds(roster);
+  const isMulti = activeIds.length >= 2;
+  const mode: 'single' | 'custom' | 'all' = !isMulti
+    ? 'single'
+    : activeIds.length >= hatchedIds.length
+      ? 'all'
+      : 'custom';
+  return {
+    mode,
+    activeIds,
+    hatchedIds,
+    leadId: roster.activeSpeciesId,
+    isMulti,
+  };
+}
+
+/**
+ * Invites or dismisses a single hatched dino in the current Playdate session!
+ * - Never dismisses the last remaining companion in the room.
+ * - Automatically shifts `activeSpeciesId` if the current Lead Dino is dismissed.
+ * - Automatically collapses to `displayMode: 'single'` at 1 dino or `'all'` when all hatched are active.
+ */
+export function togglePlaydateMember(
+  roster: PetRosterSave,
+  speciesId: SpeciesId,
+): {
+  changed: boolean;
+  invited: SpeciesId | null;
+  removed: SpeciesId | null;
+  activeIds: SpeciesId[];
+} {
+  if (!roster.profiles[speciesId]?.hatched) {
+    return { changed: false, invited: null, removed: null, activeIds: getActiveCompanionIds(roster) };
+  }
+  const hatched = getHatchedSpeciesIds(roster);
+  const current = getActiveCompanionIds(roster).filter((sid) => roster.profiles[sid]?.hatched);
+  const isCurrentlyIn = current.includes(speciesId);
+
+  if (isCurrentlyIn) {
+    if (current.length <= 1) {
+      return { changed: false, invited: null, removed: null, activeIds: current };
+    }
+    const next = current.filter((sid) => sid !== speciesId);
+    if (roster.activeSpeciesId === speciesId) {
+      roster.activeSpeciesId = next[0];
+    }
+    roster.playdateMembers = next;
+    roster.displayMode = next.length <= 1 ? 'single' : next.length >= hatched.length ? 'all' : 'custom';
+    return { changed: true, invited: null, removed: speciesId, activeIds: getActiveCompanionIds(roster) };
+  }
+
+  // Inviting a hatched friend into the session!
+  const nextSet = new Set<SpeciesId>(current);
+  if (!roster.profiles[roster.activeSpeciesId]?.hatched && hatched.length > 0) {
+    roster.activeSpeciesId = speciesId;
+  }
+  nextSet.add(speciesId);
+  const next = hatched.filter((sid) => nextSet.has(sid));
+  roster.playdateMembers = next;
+  roster.displayMode = next.length <= 1 ? 'single' : next.length >= hatched.length ? 'all' : 'custom';
+  return { changed: true, invited: speciesId, removed: null, activeIds: getActiveCompanionIds(roster) };
+}
+
+export function setPlaydateAll(roster: PetRosterSave): SpeciesId[] {
+  const hatched = getHatchedSpeciesIds(roster);
+  if (hatched.length < 2) {
+    roster.displayMode = 'single';
+    roster.playdateMembers = [roster.activeSpeciesId];
+    return getActiveCompanionIds(roster);
+  }
+  if (!roster.profiles[roster.activeSpeciesId]?.hatched) {
+    roster.activeSpeciesId = hatched[0];
+  }
+  roster.displayMode = 'all';
+  roster.playdateMembers = [...hatched];
+  return getActiveCompanionIds(roster);
+}
+
+export function setPlaydateSolo(roster: PetRosterSave, speciesId?: SpeciesId): SpeciesId[] {
+  if (speciesId && roster.profiles[speciesId]) {
+    roster.activeSpeciesId = speciesId;
+  }
+  roster.displayMode = 'single';
+  roster.playdateMembers = [roster.activeSpeciesId];
+  return getActiveCompanionIds(roster);
 }
 
 /** Returns each species' favorite treat for Playdate Picnic Snack Scatter! */
@@ -233,7 +345,12 @@ export class PlaydateDirector {
   private tagCooldown = 10.0;
   private pairChemistryCooldown = 8.0;
   private yawnChainCooldown = 0;
+  private cuddleJoinCooldown = 0;
   private ballClaimedBy: SpeciesId | null = null;
+  private ballPassRallyCount = 0;
+  private ballPassPlayerTarget: SpeciesId | null = null;
+  private ballLastPasserId: SpeciesId | null = null;
+  private bandBeatCount = 0;
   private gatherPoseWavePending = false;
   private readonly rng: () => number;
 
@@ -245,8 +362,86 @@ export class PlaydateDirector {
     return this.ballClaimedBy;
   }
 
+  public setBallClaimedBy(speciesId: SpeciesId | null): void {
+    this.ballClaimedBy = speciesId;
+  }
+
   public clearBallClaim(): void {
     this.ballClaimedBy = null;
+    this.ballPassRallyCount = 0;
+    this.ballPassPlayerTarget = null;
+    this.ballLastPasserId = null;
+  }
+
+  public getBallPassRallyCount(): number {
+    return this.ballPassRallyCount;
+  }
+
+  /**
+   * Player-in-the-loop Pass-Around Fetch: tapping any buddy mid-rally calls the next pass directly to them!
+   */
+  public callPassToBuddy(targetId: SpeciesId): void {
+    this.ballPassPlayerTarget = targetId;
+  }
+
+  /**
+   * Decides whether a dino that just picked up the Fetch Ball in Playdate should pass it to a buddy
+   * instead of walking straight back solo.
+   */
+  public pickBallPassReceiver(
+    members: readonly PlaydateMember[],
+    holderId: SpeciesId,
+  ): { receiver: PlaydateMember; rallyStep: number } | null {
+    if (members.length < 2) return null;
+    const holder = members.find((m) => m.speciesId === holderId);
+    if (!holder) return null;
+    const maxPasses = this.ballPassPlayerTarget ? 4 : 2;
+    if (this.ballPassRallyCount >= maxPasses) {
+      this.ballPassPlayerTarget = null;
+      return null;
+    }
+
+    // 1. Honor explicit player tap-to-call buddy first!
+    if (this.ballPassPlayerTarget && this.ballPassPlayerTarget !== holderId) {
+      const requested = members.find((m) => m.speciesId === this.ballPassPlayerTarget);
+      this.ballPassPlayerTarget = null;
+      if (
+        requested &&
+        requested.brain.isHatchedAndReady() &&
+        !requested.brain.isFlyingSpecies() &&
+        requested.brain.state !== 'SLEEPING' &&
+        requested.brain.state !== 'EATING' &&
+        requested.brain.state !== 'SNEEZING'
+      ) {
+        this.ballPassRallyCount += 1;
+        this.ballLastPasserId = holderId;
+        this.ballClaimedBy = requested.speciesId;
+        return { receiver: requested, rallyStep: this.ballPassRallyCount };
+      }
+    }
+
+    // 2. Otherwise pick the best ready ground buddy within 0.65..3.4m (preferring a fresh buddy!)
+    let best: PlaydateMember | null = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === holderId || m.brain.isFlyingSpecies()) continue;
+      if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand || m.brain.currentSurfaceId !== null)
+        continue;
+      const d = Math.hypot(m.brain.x - holder.brain.x, m.brain.z - holder.brain.z);
+      if (d < 0.62 || d > 3.5) continue;
+      const repeatPenalty = m.speciesId === this.ballLastPasserId ? 0.9 : 0;
+      const score = Math.abs(d - 1.55) + repeatPenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        best = m;
+      }
+    }
+    if (!best) return null;
+    this.ballPassRallyCount += 1;
+    this.ballLastPasserId = holderId;
+    this.ballClaimedBy = best.speciesId;
+    return { receiver: best, rallyStep: this.ballPassRallyCount };
   }
 
   /**
@@ -320,7 +515,7 @@ export class PlaydateDirector {
 
   /** Celebrates with nearby buddies when one companion returns the Fetch Ball! */
   public notifyBallReturned(members: readonly PlaydateMember[], fetcherId: SpeciesId): void {
-    this.ballClaimedBy = null;
+    this.clearBallClaim();
     const fetcher = members.find((m) => m.speciesId === fetcherId);
     if (!fetcher) return;
     for (let i = 0; i < members.length; i++) {
@@ -332,6 +527,165 @@ export class PlaydateDirector {
         m.brain.awardBuddyBonus(5, true);
       }
     }
+  }
+
+  /**
+   * Playdate 2.0 — Group Cuddle Chain: when one dino is being petted steadily, up to 2 nearby calm
+   * ground buddies trot up beside it (mesh-safe 0.50m spacing) and lean in for multi-dino petting!
+   */
+  public notifyBuddyPetting(
+    members: readonly PlaydateMember[],
+    pettedId: SpeciesId,
+    playerX: number,
+    playerZ: number,
+    area: RoomPlayArea,
+  ): SpeciesId[] {
+    if (this.cuddleJoinCooldown > 0 || members.length < 2) return [];
+    const petted = members.find((m) => m.speciesId === pettedId);
+    if (!petted || petted.brain.isFlyingState() || petted.brain.currentSurfaceId !== null) return [];
+
+    // Compute lateral vector perpendicular to petted -> player so buddies flank cleanly on left/right!
+    const toPx = playerX - petted.brain.x;
+    const toPz = playerZ - petted.brain.z;
+    const len = Math.hypot(toPx, toPz);
+    const fx = len > 1e-4 ? toPx / len : 0;
+    const fz = len > 1e-4 ? toPz / len : 1;
+    const rx = -fz;
+    const rz = fx;
+
+    const joined: SpeciesId[] = [];
+    for (let i = 0; i < members.length && joined.length < 2; i++) {
+      const m = members[i];
+      if (m.speciesId === pettedId || m.brain.isFlyingSpecies()) continue;
+      if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand || m.brain.currentSurfaceId !== null)
+        continue;
+      const d = Math.hypot(m.brain.x - petted.brain.x, m.brain.z - petted.brain.z);
+      if (d < 0.38 || d > 2.35) continue;
+      const sideSign = joined.length === 0 ? -1 : 1;
+      const slotX = petted.brain.x + rx * 0.52 * sideSign + fx * 0.08;
+      const slotZ = petted.brain.z + rz * 0.52 * sideSign + fz * 0.08;
+      if (m.brain.startBuddyCuddleJoin(pettedId, slotX, slotZ, playerX, playerZ, area, 5.0)) {
+        joined.push(m.speciesId);
+      }
+    }
+    if (joined.length > 0) {
+      this.cuddleJoinCooldown = 9.5;
+    }
+    return joined;
+  }
+
+  /**
+   * Playdate 2.0 — Fast Belly Tickle Giggle Chain: ripples playful wiggles & giggles to nearby buddies!
+   */
+  public notifyFastTickleGiggle(members: readonly PlaydateMember[], tickledId: SpeciesId): number {
+    const tickled = members.find((m) => m.speciesId === tickledId);
+    if (!tickled || members.length < 2) return 0;
+    let giggled = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === tickledId || m.brain.perchedOnHand) continue;
+      if (!m.brain.isCalmForPlaydate() && m.brain.state !== 'BUDDY_CUDDLE_JOIN') continue;
+      const d = Math.hypot(m.brain.x - tickled.brain.x, m.brain.z - tickled.brain.z);
+      if (d <= 2.4) {
+        if (m.brain.triggerChorusEmote('happy_dance', 0.12 + giggled * 0.14)) {
+          giggled++;
+        }
+      }
+    }
+    return giggled;
+  }
+
+  /**
+   * Playdate 2.0 — Player-Conducted Dino Band Jam: gathers active companions into a musical arc facing
+   * the player's Dino Tambourine!
+   */
+  public triggerBandJam(
+    members: readonly PlaydateMember[],
+    playerX: number,
+    playerZ: number,
+    forwardX: number,
+    forwardZ: number,
+    area: RoomPlayArea,
+    durationSec = 13.0,
+  ): GroupPoseSlot[] {
+    const slots = computeGroupPoseSlots(members, playerX, playerZ, forwardX, forwardZ, area);
+    this.bandBeatCount = 0;
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      const m = members.find((mem) => mem.speciesId === s.speciesId);
+      if (m) {
+        m.brain.startBuddyBandJam(s.x, s.y, s.z, s.faceX, s.faceZ, area, durationSec);
+      }
+    }
+    return slots;
+  }
+
+  public isBandJamActive(members: readonly PlaydateMember[]): boolean {
+    for (let i = 0; i < members.length; i++) {
+      if (members[i].brain.state === 'BUDDY_BAND_JAM') return true;
+    }
+    return false;
+  }
+
+  public triggerBandBeat(members: readonly PlaydateMember[], soloSpeciesId: SpeciesId | null = null): number {
+    this.bandBeatCount += 1;
+    let answered = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.brain.state !== 'BUDDY_BAND_JAM') continue;
+      const isSolo = soloSpeciesId !== null && m.speciesId === soloSpeciesId;
+      if (soloSpeciesId !== null && !isSolo) {
+        // Non-solo buddies bob gently on the beat while spotlighting the tapped soloist!
+        m.brain.triggerBandBeat(this.bandBeatCount, false);
+        continue;
+      }
+      if (m.brain.triggerBandBeat(this.bandBeatCount, isSolo)) {
+        answered++;
+      }
+    }
+    return answered;
+  }
+
+  public getBandBeatCount(): number {
+    return this.bandBeatCount;
+  }
+
+  public stopBandJam(members: readonly PlaydateMember[]): void {
+    for (let i = 0; i < members.length; i++) {
+      members[i].brain.stopBuddyBandJam();
+    }
+  }
+
+  /**
+   * Player Jump-In during Rex ↔ Trike Play-Spar: turns the duel into a 3-Way Victory High-Five!
+   */
+  public trySparPlayerJumpIn(members: readonly PlaydateMember[], playerX: number, playerZ: number): boolean {
+    let triggered = false;
+    for (let i = 0; i < members.length; i++) {
+      if (members[i].brain.state === 'BUDDY_SPAR') {
+        if (members[i].brain.triggerSparPlayerHighFive(playerX, playerZ)) {
+          triggered = true;
+        }
+      }
+    }
+    return triggered;
+  }
+
+  /**
+   * Player Jump-In during Ptero Low Flyby: Thermal or Bubbles boost Ptero into a Turbo Barrel-Roll + buddy cheer!
+   */
+  public tryFlybyPlayerJumpIn(members: readonly PlaydateMember[]): boolean {
+    const ptero = members.find((m) => m.speciesId === 'ptero_mini' && m.brain.state === 'BUDDY_FLYBY');
+    if (!ptero) return false;
+    if (!ptero.brain.triggerFlybyTurboBoost()) return false;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === 'ptero_mini') continue;
+      if (m.brain.state === 'BUDDY_PLAY' || m.brain.isCalmForPlaydate()) {
+        m.brain.awardBuddyBonus(8, true);
+      }
+    }
+    return true;
   }
 
   /**
@@ -656,6 +1010,9 @@ export class PlaydateDirector {
     if (this.yawnChainCooldown > 0) {
       this.yawnChainCooldown = Math.max(0, this.yawnChainCooldown - dt);
     }
+    if (this.cuddleJoinCooldown > 0) {
+      this.cuddleJoinCooldown = Math.max(0, this.cuddleJoinCooldown - dt);
+    }
 
     // 1. Soft personal-space separation so grounded dinos never clip meshes into each other!
     const minSep = 0.44;
@@ -761,7 +1118,42 @@ export class PlaydateDirector {
         }
       }
 
-      // 3b. Mini Pterodactyl Low Flyby & "Chase My Shadow"!
+      // 3b. Brachiosaurus ↔ Mini Pterodactyl "Sky-High Nose Boop"!
+      const brachio = members.find((m) => m.speciesId === 'brachio_baby');
+      if (
+        ptero &&
+        brachio &&
+        !ptero.brain.perchedOnHand &&
+        (ptero.brain.state === 'FLY_PATROL' || ptero.brain.isCalmForPairChemistry()) &&
+        brachio.brain.isCalmForPairChemistry() &&
+        brachio.brain.currentSurfaceId === null
+      ) {
+        const d = Math.hypot(brachio.brain.x - ptero.brain.x, brachio.brain.z - ptero.brain.z);
+        if (d >= 0.45 && d <= 2.85 && this.rng() < 0.52) {
+          const boopY = area.floorY + 0.56;
+          const okP = ptero.brain.startBuddySkyBoop(
+            'brachio_baby',
+            brachio.brain.x,
+            boopY,
+            brachio.brain.z,
+            area,
+          );
+          const okB = brachio.brain.startBuddySkyBoop(
+            'ptero_mini',
+            ptero.brain.x,
+            boopY,
+            ptero.brain.z,
+            area,
+          );
+          if (okP && okB) {
+            this.pairChemistryCooldown = 21.0 + this.rng() * 9.0;
+            this.greetCooldown = Math.max(this.greetCooldown, 10.0);
+            return { type: 'buddy_sky_boop', a: 'ptero_mini', b: 'brachio_baby' };
+          }
+        }
+      }
+
+      // 3c. Mini Pterodactyl Low Flyby & "Chase My Shadow"!
       if (
         ptero &&
         !ptero.brain.perchedOnHand &&

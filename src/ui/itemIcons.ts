@@ -23,7 +23,8 @@ export type HudActionIconId =
   | 'hop_couch'
   | 'picnic'
   | 'gather_pose'
-  | 'party_dance';
+  | 'party_dance'
+  | 'band_jam';
 
 /**
  * Wraps crisp storybook vector paths in a consistent 48×48 inline SVG.
@@ -692,6 +693,22 @@ const ACTION_SVG_ICONS: Record<HudActionIconId, string> = {
       '<circle cx="29" cy="9" r="2.6" fill="#4ade80"/>' +
       '<circle cx="39" cy="14" r="2.6" fill="#ff846b"/>' +
       '<circle cx="38" cy="31" r="2.6" fill="#ffe169"/>',
+  ),
+
+  // Playdate Dino Band Jam: sculpted oak & parchment Tambourine with golden jingles + amber paw + musical note!
+  band_jam: svgIcon(
+    '<circle cx="22" cy="26" r="15" fill="#b87b44" stroke="#6e4424" stroke-width="2.2"/>' +
+      '<circle cx="22" cy="26" r="10.8" fill="#f5e9d2" stroke="#855228" stroke-width="1.4"/>' +
+      '<ellipse cx="22" cy="28" rx="4" ry="3.2" fill="#f59e0b"/>' +
+      '<circle cx="17.8" cy="23.4" r="1.9" fill="#f59e0b"/>' +
+      '<circle cx="22" cy="22" r="2" fill="#f59e0b"/>' +
+      '<circle cx="26.2" cy="23.4" r="1.9" fill="#f59e0b"/>' +
+      '<circle cx="11" cy="15" r="3" fill="#ffe169" stroke="#b47412" stroke-width="1.2"/>' +
+      '<circle cx="33" cy="15" r="3" fill="#ffe169" stroke="#b47412" stroke-width="1.2"/>' +
+      '<circle cx="11" cy="37" r="3" fill="#ffe169" stroke="#b47412" stroke-width="1.2"/>' +
+      '<circle cx="33" cy="37" r="3" fill="#ffe169" stroke="#b47412" stroke-width="1.2"/>' +
+      '<path d="M35 20 L35 8 L43 11" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<ellipse cx="32.5" cy="20.5" rx="3.8" ry="2.6" transform="rotate(-18 32.5 20.5)" fill="#a78bfa"/>',
   ),
 };
 

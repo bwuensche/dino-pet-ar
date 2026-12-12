@@ -38,7 +38,7 @@ Designed for **zero text reading** and effortless natural gestures for both kids
   - **280 ms Hand-Occlusion Grace:** Brief Quest 3 hand-over-hand tracking loss won't prematurely drop or fling your held item.
 - **3D Hand-Feeding:** Hold any treat at chest height and watch the dino trot over and look up politely; lower it into mouth reach (`treat.y <= dino.y + 0.44 × scale`, after `0.4 s` grace) for a fingertip chomp.
 - **Floor Item Re-Grab:** Pinch directly near a resting floor Fetch Ball (`< 22 cm`), Amber Gem (`< 20 cm`), or floor Treat (`< 18 cm`) — or **point-pinch from standing height** at the highlighted Fetch Ball — to pick it straight back up!
-- **Fixed-Angle Anti-Hold-Over Layout:** Core 8 ring slots stay permanently locked to fixed clock angles (`R = 12.5 cm`, `4.6 cm` capture radius, nudged `+5 cm` away from eyes for VAC comfort); seasonal **Winter Snowball**, **Lv 8 Xylophone**, and outer-wing **Fetch Ball** (for non-Rex species, including Lv 7 Rainbow Ball!) + **Spicy Pepper** (for Ptero & Brachio) appear on fixed outer bonus positions so core slots never shift under kids' fingers while every species keeps full gimmick access.
+- **Fixed-Angle Anti-Hold-Over Layout:** Core 8 ring slots stay permanently locked to fixed clock angles (`R = 12.5 cm`, `4.6 cm` capture radius, nudged `+5 cm` away from eyes for VAC comfort); seasonal **Winter Snowball**, **Lv 8 Xylophone**, **Playdate Dino Tambourine (`🥁`)**, **4-Orb Quest 3 Friend Arc** (poke any hatched species orb to invite/dismiss that dino individually!), and outer-wing **Fetch Ball** (for non-Rex species, including Lv 7 Rainbow Ball!) + **Spicy Pepper** (for Ptero & Brachio) appear on fixed outer bonus positions so core slots never shift under kids' fingers while every species keeps full gimmick access.
 - **Touch Plus Controller Parity:** `Y`/`B` toggles Quick Ring, **Trigger/Grip** grabs/throws/beckons, **`X`/`A` (hold)** offers Triceratops Play-Spar, **Thumbstick Click** triggers Clap Recall / Playdate Gather, **Upward Flick** conjures Thermal Updrafts, and **Steady Upright Hold** on either controller offers Hand Perch / Two-Hand Shuttle!
 
 ### All Bare-Hand Gestures Summary
@@ -186,8 +186,9 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`F`** | Command **Take Off / Fly** (launches off floor or hand) | `ptero_mini` |
 | **`U`** | **`🫧 Bubbles`** tool (click/drag to blow shimmering Soap Bubbles; click bubbles to pop!) | All |
 | **`O`** | **`❄️ Snowball`** tool *(Winter Season Dec–Feb / `?winter=1`)* — click dino to snow-boop, click floor to roll & build a Mini Snowman! | All *(Winter)* |
-| **`V`** | Toggle **🐾 Playdate Mode** (all hatched dinos roaming together!) | All (`2+` hatched) |
-| **`K`** | **🧺 Picnic Snack Scatter** (tosses Berry + Fish + Fern + Leaf-Branch for all hatched dinos!) | Playdate Mode |
+| **`V`** | Toggle **🐾 Playdate Mode** (all hatched dinos roaming together — or use the top-bar **`🐾 Friends`** picker to invite/dismiss individual dinos!) | All (`2+` hatched) |
+| **`Z`** | **🥁 Dino Band Jam** (every active dino plays its own grounded/beak-held instrument with a custom `band_jam` loop; press `Z` for full-band beats or click any dino / instrument for a **Solo Riff**!) | Playdate Mode |
+| **`K`** | **🧺 Picnic Snack Scatter** (tosses Berry + Fish + Fern + Leaf-Branch for all active dinos!) | Playdate Mode |
 | **`J`** | **📸 Gather Herd & Group Pose** (tiered photo formation + **📷 Save Photo**!) | Playdate Mode |
 | **`X`** | **🙈 Hide Under Table** (`rex_baby`, `trike_baby`) / **👀 Peek Over Table** (`brachio_baby`) | `rex_baby`, `trike_baby`, `brachio_baby` |
 | **`Y`** | **🎹 Floor Mini-Xylophone** *(Bond Lv 8 unlock)* — place/hide the 6-bar rainbow xylophone; click bars yourself or watch your dino jam! | All (`Lv 8+`) |

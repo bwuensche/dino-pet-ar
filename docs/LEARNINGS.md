@@ -21,6 +21,12 @@
 
 ## Section 1: Verified Project Learnings *(Encountered During Implementation)*
 
+### [2026-12-12] `savePlayerProfiles()` Silently Dropped Optional `PetRosterSave` Fields (`herdFamiliarity`, `playdateMembers`) on Save
+- **Area:** Persistence / `saveStore.ts`
+- **Symptom:** `normalizeRoster()` carefully loaded and sanitized `herdFamiliarity` and `playdateMembers`, yet `savePlayerProfiles()` reconstructed `roster` with only `{ activeSpeciesId, displayMode, profiles }` — silently dropping `herdFamiliarity` (and any newly added roster fields) on the very next save!
+- **Root Cause:** `savePlayerProfiles()` hand-copied a subset of `PetRosterSave` fields instead of preserving every persisted roster property.
+- **Rule (Never Again):** Whenever adding a persistent field to `PetRosterSave` (`playdateMembers`, `herdFamiliarity`, etc.), update BOTH `normalizeRoster()` AND `savePlayerProfiles()` in `src/core/saveStore.ts` and add a round-trip `savePetRoster → loadPetRoster` Vitest assertion in `tests/playdateDirector.test.ts` or `tests/saveStore.test.ts`.
+
 ### [2026-12-12] Ambient `pet_heart` Thought Bubble Refused to Clear When Petting After Satiation, Cooldown, or High `moods.affection`
 - **Area:** Gameplay / Moods, Thought Bubbles & Bonding v3 (`petBrain.ts`, `bondingV3.ts`, `petCore.test.ts`, `bondingV3.test.ts`)
 - **Symptom:** After playing a session (e.g., all 5 Daily Golden Stamps already earned and `pet`/`groom` charges spent or on short cooldown), the dino showed a white pink-heart Thought Bubble (`pet_heart`, `thoughtSource = 'mood'`) that vanished only while petting and immediately snapped right back the instant the player let go — never clearing no matter how much the player petted.

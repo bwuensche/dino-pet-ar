@@ -56,7 +56,7 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 - **Time-of-Day & Interactive Easter Eggs:** Tap the top-bar **`☀️` / `🌅` / `🌙`** icon, press **`I`**, or tap the **Pendulum Wall Clock** right inside the room to cycle **Morning Sun → Golden Hour → Cozy Night**! Tap the **Floor Lamp** to click the cozy light on/off, tap the **Window/Curtains** for a billowing breeze & curious dino tilt, squish the **Sofa Pillows**, rustle the **Potted Monstera** or **Woven Toy Basket**, or sparkle your **Framed Dino Portraits**!
 - **Camera:** **Right-drag** (or Middle-drag) to orbit around the living room; **scroll wheel** to zoom.
 - **Play:** **Left-drag** over your dino to pet/tickle/groom, **left-click** floors/couches/shelves/walls to beckon or throw the active tool.
-- **Quick Keys:** `1–6` core tools (`Pet`, `Berry`, `Biscuit`, `Spicy`, `Ball`, `Firefly`), `U` Soap Bubbles, `O` Winter Snowball *(Dec–Feb)*, `X` Hide Under Table, `V` Playdate Mode, `K` Picnic Snacks, `J` Gather Pose, `Y` Floor Mini-Xylophone *(Lv 8)*, `I` Time of Day, `M` Room Mesh debug view — plus Pterodactyl keys (`7`, `8`, `H`, `L`, `C`, `T`, `G`, `P`, `R`, `W`, `F`), Triceratops keys (`9`, `0`, `B`, `N`, `P`), and Brachiosaurus keys (`A`, `D`, `E`, `Q`, `S`, `P`).
+- **Quick Keys:** `1–6` core tools (`Pet`, `Berry`, `Biscuit`, `Spicy`, `Ball`, `Firefly`), `U` Soap Bubbles, `O` Winter Snowball *(Dec–Feb)*, `X` Hide Under Table, `V` Playdate Mode, `Z` Dino Band Jam, `K` Picnic Snacks, `J` Gather Pose, `Y` Floor Mini-Xylophone *(Lv 8)*, `I` Time of Day, `M` Room Mesh debug view — plus Pterodactyl keys (`7`, `8`, `H`, `L`, `C`, `T`, `G`, `P`, `R`, `W`, `F`), Triceratops keys (`9`, `0`, `B`, `N`, `P`), and Brachiosaurus keys (`A`, `D`, `E`, `Q`, `S`, `P`).
 
 > Want every single gesture, button, and shortcut in one table? See [`docs/CONTROLS.md`](./CONTROLS.md).
 
@@ -140,16 +140,18 @@ Tap your **💛 Lv badge** on Tablet/iOS/Desktop (or look at your **3D Cozy Floo
 
 ---
 
-## 6. Multi-Dino Playdate Mode (`🐾 All`)
+## 6. Multi-Dino Playdate Mode (`🐾 Friends`)
 
-Once you have hatched **2, 3, or all 4 dinosaurs**, turn on **Playdate Mode**!
-- **How to Toggle:** Tap **`🐾 All`** in the Tablet/iOS top bar, click **`🐾 Playdate Mode`** (or press **`V`**) on Desktop, or cycle the **3-Eggs Species icon** on the Quest 3 Quick Ring until its golden orbit ring lights up.
-- **What Happens Automatically:**
-  - All hatched dinos roam your living room together, building **Pairwise Herd Familiarity** (*Curious Playmates → Best Buddies → Pack Family*)!
-  - Watch for **Trio Chemistry**: T-Rex & Triceratops stage playful **Play-Spar Duels**, Pterodactyl swoops overhead for **"Chase My Shadow" flybys**, buddies cheer on Triceratops's **Melon Bowling strikes**, follow you in a **Follow-the-Leader Parade**, catch **contagious yawns** into a **cuddle-pile Nest nap**, get startled by **Spicy Pepper sneezes**, and copy each other's **Tricks & Buddy High-Fives**!
+Once you have hatched **2, 3, or all 4 dinosaurs**, host a custom **Playdate** with any mix of friends you choose!
+- **How to Invite Friends:** Tap **`🐾 Friends`** on the Entry Screen, Tablet/iOS Top Bar, or Desktop Top Bar (or poke the **4-Orb Friend Arc** on Quest 3's Quick Ring!) to invite or dismiss individual hatched dinos with 1 tap (`✓` / `+`), or use the quick **`🐾 All`** / **`1 Solo`** pills (or press **`V`** on Desktop). Newly invited dinos hop in beside your nest; dismissed dinos wave goodbye (`wave_hello`) before twinkling away!
+- **Interactive Co-Play & Chemistry:**
+  - **🎾 Dino Pass-Around Fetch:** Toss the Fetch Ball and watch your dinos pass it to each other with species flair — **tap any waiting buddy mid-rally** to call the next pass straight to them!
+  - **🤝 Group Cuddle Chain & Slow-Pet Lullaby:** Petting one dino draws nearby buddies over to lean in for multi-dino cuddles; slow, gentle strokes lull the whole huddled group into a Cozy Nest Cuddle-Pile Nap, while fast belly tickles spark contagious giggles!
+  - **✨ All-6-Pairs Chemistry + Jump-Ins:** Watch T-Rex & Triceratops stage **Play-Spar Duels** (*tap either dino to jump in for a 3-Way High-Five!*), Brachiosaurus & Pterodactyl share **Sky-High Nose Boops**, Pterodactyl swoop for **"Chase My Shadow" flybys** (*swipe a Thermal or blow Bubbles for a Turbo Barrel-Roll!*), buddies cheer on **Melon Bowling strikes**, follow you in a **Parade**, and build **Pairwise Herd Familiarity** (*Curious Playmates → Best Buddies → Pack Family*)!
 - **Playdate-Only Tools:**
-  - **🧺 Picnic Snack Scatter** (`K` on Desktop / Quick Ring Slot 1 / Tablet `🎭 Fun`): Tosses everyone's favorite snack at once (Berry + mid-air Fish + Crunchy Fern + Treetop Leaf-Branch) so all 4 scramble together!
-  - **📸 Gather Herd & Group Pose** (`J` on Desktop / **Clap both hands** on Quest 3 / Tablet `🎭 Fun`): Calls the whole crew into a tiered smiling photo semicircle — and shows a **📷 Save Photo** button on Desktop, Touch 3D Room, and iOS Camera AR!
+  - **🥁 Dino Band Jam** (`Z` on Desktop / `🥁 Band Jam` in `🎭 Fun` / grab & shake the hand-held **Dino Tambourine** on Quest 3!): Every dino pulls out its own instrument and grooves to a custom **`band_jam`** animation — **T-Rex** on grounded Jungle Bongos, **Triceratops** on a Tripod Tambourine Stand, **Brachiosaurus** on tall Golden Bamboo Chimes, and hovering **Pterodactyl** on a Golden Bamboo Pan-Flute! Press `Z` / shake to conduct the full band, or tap any dino or instrument directly for a **Solo Riff**!
+  - **🧺 Picnic Snack Scatter** (`K` on Desktop / Quick Ring Slot 1 / Tablet `🎭 Fun`): Tosses everyone's favorite snack at once (Berry + mid-air Fish + Crunchy Fern + Treetop Leaf-Branch) so active dinos scramble together!
+  - **📸 Gather Herd & Group Pose** (`J` on Desktop / **Clap both hands** on Quest 3 / Tablet `🎭 Fun`): Calls the active crew into a tiered smiling photo semicircle — and shows a **📷 Save Photo** button on Desktop, Touch 3D Room, and iOS Camera AR!
 
 ---
 

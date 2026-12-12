@@ -3122,4 +3122,169 @@ export class AudioEngine {
       crispness: 0.35,
     });
   }
+
+  /** Playdate 2.0: Crisp carved-oak drum tap + shimmering golden brass jingle zills (`toy_tambourine`)! */
+  public playTambourineJingle(accent = false): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const out = routeCueOutput(bus, 0.72);
+
+    // Warm parchment drumhead thump
+    const head = this.ctx.createOscillator();
+    const hg = this.ctx.createGain();
+    head.type = 'triangle';
+    head.frequency.setValueAtTime(accent ? 245 : 210, now);
+    head.frequency.exponentialRampToValueAtTime(118, now + 0.09);
+    hg.gain.setValueAtTime(0.001, now);
+    hg.gain.linearRampToValueAtTime(accent ? 0.16 : 0.12, now + 0.006);
+    hg.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    head.connect(hg).connect(out);
+    head.start(now);
+    head.stop(now + 0.12);
+
+    // Metallic brass jingle shimmer (high-band filtered crackle + twin harmonic pings)
+    playNoiseLayer(bus, 'crackle', {
+      startTime: now + 0.004,
+      duration: accent ? 0.24 : 0.16,
+      gain: accent ? 0.09 : 0.065,
+      filterType: 'bandpass',
+      freqStart: 4200,
+      freqEnd: 5800,
+      q: 2.4,
+      attack: 0.008,
+    });
+    const zills = accent ? [2637.0, 3136.0, 3951.0] : [2637.0, 3520.0];
+    zills.forEach((hz, i) => {
+      playCelestaNote(bus, {
+        freq: hz,
+        startTime: now + i * 0.018,
+        duration: accent ? 0.2 : 0.13,
+        gain: accent ? 0.048 : 0.036,
+      });
+    });
+  }
+
+  /** Playdate 2.0: Ascending pentatonic marimba bounce chime for Dino Pass-Around Fetch combos! */
+  public playPassBounceChime(comboStep: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const idx = Math.max(0, Math.min(pentatonic.length - 1, comboStep - 1));
+    const root = pentatonic[idx];
+    playKalimbaNote(bus, { freq: root, startTime: now, duration: 0.24, gain: 0.12 });
+    playCelestaNote(bus, { freq: root * 1.5, startTime: now + 0.055, duration: 0.26, gain: 0.065 });
+  }
+
+  /** Playdate 2.0: Warm pentatonic Slow-Pet Lullaby hum (E7 Slow Light calm bedtime cue!). */
+  public playLullabyHum(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    [329.63, 392.0, 493.88].forEach((hz, i) => {
+      playCelestaNote(bus, {
+        freq: hz,
+        startTime: now + i * 0.14,
+        duration: 0.52,
+        gain: 0.055,
+      });
+    });
+  }
+
+  /** Playdate 2.0: Brachio ↔ Ptero "Sky-High Nose Boop" duet harmonic trill! */
+  public playSkyBoopDuet(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    // Low gentle Brachio bass hum + high shimmering Ptero trill
+    playSpeciesVocal(bus, getSpeciesAudioProfile('brachio_baby'), {
+      startTime: now,
+      duration: 0.42,
+      baseHz: 185,
+      alreadyScaled: true,
+      pitchCurve: [
+        { at: 0, ratio: 0.98 },
+        { at: 0.5, ratio: 1.24 },
+        { at: 1, ratio: 1.12 },
+      ],
+      gain: 0.11,
+      attack: 0.05,
+    });
+    playSpeciesVocal(bus, getSpeciesAudioProfile('ptero_mini'), {
+      startTime: now + 0.08,
+      duration: 0.34,
+      baseHz: 680,
+      alreadyScaled: true,
+      pitchCurve: [
+        { at: 0, ratio: 0.94 },
+        { at: 0.5, ratio: 1.28 },
+        { at: 1, ratio: 1.1 },
+      ],
+      gain: 0.095,
+      attack: 0.03,
+    });
+    playCelestaNote(bus, { freq: 1046.5, startTime: now + 0.14, duration: 0.3, gain: 0.06 });
+  }
+
+  /** Playdate 2.0: Distinct 4-part Dino Band Jam species instrument riff on each Tambourine beat! */
+  public playBandSpeciesRiff(speciesId: SpeciesId, beatIndex: number, isSolo: boolean): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const notes = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
+    const step = beatIndex % notes.length;
+
+    if (speciesId === 'brachio_baby') {
+      this.playBrachioStompBeat(beatIndex);
+      if (isSolo) {
+        playKalimbaNote(bus, { freq: notes[step] * 0.5, startTime: now + 0.08, duration: 0.36, gain: 0.13 });
+      }
+      return;
+    }
+    if (speciesId === 'trike_baby') {
+      playWoodBlockTap(bus, {
+        startTime: now,
+        freq: isSolo ? 740 : 580,
+        gain: isSolo ? 0.12 : 0.09,
+        duration: 0.075,
+        crispness: 0.45,
+      });
+      if (isSolo) {
+        playWoodBlockTap(bus, {
+          startTime: now + 0.09,
+          freq: 880,
+          gain: 0.1,
+          duration: 0.07,
+          crispness: 0.4,
+        });
+      }
+      return;
+    }
+    if (speciesId === 'ptero_mini') {
+      const top = notes[step] * 2;
+      playCelestaNote(bus, { freq: top, startTime: now, duration: 0.24, gain: isSolo ? 0.09 : 0.065 });
+      if (isSolo) {
+        playCelestaNote(bus, { freq: top * 1.25, startTime: now + 0.09, duration: 0.28, gain: 0.085 });
+      }
+      return;
+    }
+    // Baby T-Rex melodic kalimba + joyful vocal pop
+    playKalimbaNote(bus, { freq: notes[step], startTime: now, duration: 0.26, gain: isSolo ? 0.13 : 0.095 });
+    if (isSolo) {
+      playSpeciesVocal(bus, getSpeciesAudioProfile('rex_baby'), {
+        startTime: now + 0.05,
+        duration: 0.28,
+        baseHz: 340,
+        alreadyScaled: true,
+        pitchCurve: [
+          { at: 0, ratio: 0.95 },
+          { at: 0.6, ratio: 1.28 },
+          { at: 1, ratio: 1.05 },
+        ],
+        gain: 0.1,
+        attack: 0.03,
+      });
+    }
+  }
 }

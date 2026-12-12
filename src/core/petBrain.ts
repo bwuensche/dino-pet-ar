@@ -142,6 +142,11 @@ export type BrainState =
   | 'BUDDY_CHEER'
   | 'BUDDY_PARADE'
   | 'BUDDY_GATHER_POSE'
+  | 'BUDDY_PASS'
+  | 'BUDDY_CUDDLE_JOIN'
+  | 'BUDDY_BAND_JAM'
+  | 'BUDDY_SKY_BOOP'
+  | 'BUDDY_FAREWELL'
   | 'SNOW_CHASE'
   | 'SNOW_REACT'
   | 'SNOW_BOMBER_SWOOP'
@@ -226,7 +231,8 @@ export type DinoClipName =
   | 'neck_hug'
   | 'ring_catch'
   | 'stomp_dance'
-  | 'table_peek';
+  | 'table_peek'
+  | 'band_jam';
 
 export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
 export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
@@ -510,6 +516,19 @@ export type BrainEvent =
   | { type: 'buddy_spar_boop'; partnerId: SpeciesId; x: number; y: number; z: number }
   | { type: 'buddy_highfive_connect'; partnerId: SpeciesId; x: number; y: number; z: number }
   | { type: 'buddy_pose_ready'; x: number; y: number; z: number }
+  | {
+      type: 'buddy_ball_pass';
+      receiverId: SpeciesId;
+      toX: number;
+      toZ: number;
+      passStyle: 'bat' | 'nudge' | 'arc' | 'aerial';
+    }
+  | { type: 'buddy_sky_boop_connect'; partnerId: SpeciesId; x: number; y: number; z: number }
+  | { type: 'buddy_spar_highfive'; partnerId: SpeciesId; x: number; y: number; z: number }
+  | { type: 'buddy_flyby_turbo'; x: number; y: number; z: number }
+  | { type: 'buddy_band_riff'; beatIndex: number; isSolo: boolean; x: number; y: number; z: number }
+  | { type: 'slow_pet_lullaby'; x: number; y: number; z: number }
+  | { type: 'fast_tickle_giggle'; x: number; y: number; z: number }
   | { type: 'snow_brain_freeze'; snowballId: number; x: number; y: number; z: number }
   | { type: 'snow_frost_sneeze'; x: number; y: number; z: number; flingBack: boolean }
   | {
@@ -674,6 +693,12 @@ export interface BrainSnapshot {
   snowmanSmashPhase: 'prep' | 'charge' | 'celebrate' | null;
   /** Monotonic note strike counter in XYLOPHONE_PLAY for smooth procedural head-pecks (zero clip snap!). */
   xylophoneNoteNonce: number;
+  /** Monotonic beat counter in BUDDY_BAND_JAM for smooth damped beat-bounce overlays (zero clip snap!). */
+  bandBeatNonce: number;
+  /** 0..1 calm rhythm buildup from Slow-Pet Lullaby strokes (soft ~0.4 Hz breathing + golden lullaby glow). */
+  slowPetCalm01: number;
+  /** 0..1 wave-bye departure fade progress when dismissed from a custom Playdate session. */
+  buddyFarewellProgress01: number;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
 }
@@ -908,6 +933,8 @@ export class PetBrain {
     | 'BUDDY_FLYBY'
     | 'BUDDY_PARADE'
     | 'BUDDY_GATHER_POSE'
+    | 'BUDDY_BAND_JAM'
+    | 'BUDDY_SKY_BOOP'
     | 'SNOW_BOMBER_SWOOP'
     | 'SNOWMAN_SMASH' = 'FLY_PATROL';
   private takeoffStartY = 0;
@@ -1180,6 +1207,35 @@ export class PetBrain {
   private menuAnticipationTimer = 0;
   private heldToyLookTarget: WorldPoint3 | null = null;
   private heldTreatBegTimer = 0;
+
+  // Playdate 2.0 state (Pass-Around Fetch, Group Cuddle + Slow-Pet Lullaby, Band Jam, Sky Boop, Wave-Bye!)
+  private buddyPassReceiverId: SpeciesId | null = null;
+  private buddyPassTargetX = 0;
+  private buddyPassTargetZ = 0;
+  private buddyPassSent = false;
+  private buddyCuddleArrived = false;
+  private buddyCuddleLookX = 0;
+  private buddyCuddleLookZ = 0;
+  private buddyBandSlot: WorldPoint3 = { x: 0, y: 0, z: 0 };
+  private buddyBandFaceX = 0;
+  private buddyBandFaceZ = 0;
+  private buddyBandFlying = false;
+  private buddyBandArrived = false;
+  private buddyBandHoldTimer = 0;
+  private buddyBandDuration = 11.0;
+  private buddyBandRiffClip: DinoClipName | null = null;
+  private buddyBandRiffTimer = 0;
+  private bandBeatNonce = 0;
+  private buddySkyBoopTarget: WorldPoint3 = { x: 0, y: 0, z: 0 };
+  private buddySkyBoopFlying = false;
+  private buddySkyBoopConnected = false;
+  private buddyFlybyTurboActive = false;
+  private buddyFarewellDuration = 0.85;
+  private slowPetSec = 0;
+  private slowPetCooldown = 0;
+  private slowPetHumTimer = 0;
+  private fastTickleSec = 0;
+  private fastTickleCooldown = 0;
 
   constructor(
     profile: PetProfile,
@@ -1546,6 +1602,8 @@ export class PetBrain {
       this.state === 'BUDDY_FLYBY' ||
       (this.state === 'BUDDY_PARADE' && this.buddyParadeFlying) ||
       (this.state === 'BUDDY_GATHER_POSE' && this.gatherFlying) ||
+      (this.state === 'BUDDY_BAND_JAM' && this.buddyBandFlying) ||
+      (this.state === 'BUDDY_SKY_BOOP' && this.buddySkyBoopFlying) ||
       this.state === 'SNOW_BOMBER_SWOOP' ||
       this.state === 'SNOW_BOMBER_FLY' ||
       (this.state === 'SNOWMAN_SMASH' && this.snowmanSmashFlying) ||
@@ -1813,6 +1871,8 @@ export class PetBrain {
       | 'BUDDY_FLYBY'
       | 'BUDDY_PARADE'
       | 'BUDDY_GATHER_POSE'
+      | 'BUDDY_BAND_JAM'
+      | 'BUDDY_SKY_BOOP'
       | 'SNOW_BOMBER_SWOOP'
       | 'SNOWMAN_SMASH',
   ): void {
@@ -2628,6 +2688,7 @@ export class PetBrain {
         this.petFeedbackCooldown = 0.7;
         this.pendingEvents.push({ type: 'groom_preen', zone: groomZone });
       }
+      this.updateSlowPetLullaby(dt, strokeTravelM);
       return;
     }
 
@@ -2646,6 +2707,24 @@ export class PetBrain {
 
     this.moods.affection = Math.min(1, this.moods.affection + dt * 0.25);
     this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
+    if (zone === 'belly') {
+      this.slowPetSec = Math.max(0, this.slowPetSec - dt * 1.4);
+      if (this.fastTickleCooldown <= 0) {
+        this.fastTickleSec += dt;
+        if (this.fastTickleSec >= 0.85) {
+          this.fastTickleSec = 0;
+          this.fastTickleCooldown = 6.5;
+          this.pendingEvents.push({
+            type: 'fast_tickle_giggle',
+            x: this.x,
+            y: this.y + 0.26 * getPetScale(this.profile),
+            z: this.z,
+          });
+        }
+      }
+    } else {
+      this.updateSlowPetLullaby(dt, strokeTravelM);
+    }
 
     // Unified Care & Cuddle bout gating (defeats single-frame grazes & Quest 3 static hand jitter):
     // Requires >= 0.55s stroke with >= 0.08m travel (or >= 0.75s continuous gentle rub/hold, 4.5s multi-stroke grace).
@@ -4237,6 +4316,345 @@ export class PetBrain {
   }
 
   /**
+   * Slow-Pet Lullaby (inspired by E7 Slow Light): calm, steady petting (< ~0.42 m/s or gentle hold)
+   * builds up a warm soothing rhythm that curls the dino (and huddled Playdate buddies) into a Cozy Nap!
+   */
+  private updateSlowPetLullaby(dt: number, strokeTravelM: number): void {
+    if (this.slowPetCooldown > 0) return;
+    const speed = dt > 1e-4 ? strokeTravelM / dt : 0;
+    if (speed <= 0.45) {
+      this.slowPetSec = Math.min(2.7, this.slowPetSec + dt);
+      this.slowPetHumTimer -= dt;
+      if (this.slowPetSec >= 0.9 && this.slowPetHumTimer <= 0) {
+        this.slowPetHumTimer = 0.95;
+        this.pendingEvents.push({ type: 'pet_purr', zone: 'head' });
+      }
+      if (this.slowPetSec >= 2.6) {
+        this.slowPetSec = 0;
+        this.slowPetCooldown = 14.0;
+        this.pendingEvents.push({
+          type: 'slow_pet_lullaby',
+          x: this.x,
+          y: this.y + 0.28 * getPetScale(this.profile),
+          z: this.z,
+        });
+      }
+    } else if (speed > 0.72) {
+      this.slowPetSec = Math.max(0, this.slowPetSec - dt * 1.2);
+    }
+  }
+
+  /**
+   * Playdate 2.0 — Dino Pass-Around Fetch: after catching the Fetch Ball, telegraphs (>= 350ms)
+   * looking at a buddy and launches a species-styled pass toward them!
+   */
+  public startBuddyPass(receiverId: SpeciesId, targetX: number, targetZ: number): boolean {
+    if (!this.isHatchedAndReady() || !this.carryingBall) return false;
+    this.buddyPassReceiverId = receiverId;
+    this.buddyPassTargetX = targetX;
+    this.buddyPassTargetZ = targetZ;
+    this.buddyPassSent = false;
+    this.buddyLookTarget = { x: targetX, y: this.y + 0.26, z: targetZ };
+    this.pathQueue = [];
+    this.clipNonce += 1;
+    this.state = 'BUDDY_PASS';
+    this.stateTimer = 0;
+    this.activeThought = 'buddy_pass';
+    this.thoughtSource = 'buddy';
+    this.thoughtVisibleTimer = 1.6;
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.14);
+    this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
+    return true;
+  }
+
+  /**
+   * Playdate 2.0 — Group Cuddle Chain: trots beside a petted buddy and leans in for multi-dino petting!
+   */
+  public startBuddyCuddleJoin(
+    partnerId: SpeciesId,
+    slotX: number,
+    slotZ: number,
+    lookX: number,
+    lookZ: number,
+    area: RoomPlayArea,
+    durationSec = 4.6,
+  ): boolean {
+    if (!this.isCalmForPlaydate() || this.isMidJump() || this.perchedOnHand) return false;
+    if (this.isFlyingSpecies() || this.currentSurfaceId !== null) return false;
+    const safe = clampToPlayArea(area, slotX, slotZ);
+    this.wantNap = false;
+    this.buddyPartnerId = partnerId;
+    this.buddyTargetX = safe.x;
+    this.buddyTargetZ = safe.z;
+    this.buddyCuddleLookX = lookX;
+    this.buddyCuddleLookZ = lookZ;
+    this.buddyCuddleArrived = Math.hypot(safe.x - this.x, safe.z - this.z) <= 0.24;
+    this.buddyDuration = durationSec;
+    this.buddyLookTarget = { x: lookX, y: this.y + 0.35, z: lookZ };
+    this.pathQueue = this.buddyCuddleArrived ? [] : findFloorPath(area, this.x, this.z, safe.x, safe.z);
+    this.isRunning = false;
+    this.clipNonce += 1;
+    this.state = 'BUDDY_CUDDLE_JOIN';
+    this.stateTimer = 0;
+    this.activeThought = 'pet_heart';
+    this.thoughtSource = 'buddy';
+    this.thoughtVisibleTimer = 2.6;
+    this.moods.affection = Math.min(1, this.moods.affection + 0.14);
+    return true;
+  }
+
+  /**
+   * Playdate 2.0 — Player-Conducted Dino Band Jam: gathers buddies into a musical arc facing the tambourine!
+   */
+  public startBuddyBandJam(
+    slotX: number,
+    slotY: number,
+    slotZ: number,
+    faceX: number,
+    faceZ: number,
+    area: RoomPlayArea,
+    durationSec = 12.0,
+  ): boolean {
+    if (!this.isHatchedAndReady() || this.isMidJump()) return false;
+    if (this.state === 'EATING' || this.state === 'SNEEZING') return false;
+    this.wantNap = false;
+    this.delayedReaction = null;
+    this.chorusPendingTrick = null;
+    this.activeFirefly = null;
+    this.perchedOnHand = false;
+    this.perchedHandSide = null;
+    this.activeWallCling = null;
+    this.currentRoostId = null;
+    if (this.carryingBall) this.dropBallHere();
+
+    const safe = clampToPlayArea(area, slotX, slotZ);
+    this.buddyBandSlot = { x: safe.x, y: slotY, z: safe.z };
+    this.buddyBandFaceX = faceX;
+    this.buddyBandFaceZ = faceZ;
+    this.buddyBandArrived = false;
+    this.buddyBandHoldTimer = 0;
+    this.buddyBandDuration = durationSec;
+    this.buddyBandRiffClip = null;
+    this.buddyBandRiffTimer = 0;
+    this.activeThought = 'buddy_band';
+    this.thoughtSource = 'buddy';
+    this.thoughtVisibleTimer = 3.4;
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.16);
+
+    if (this.isFlyingSpecies()) {
+      this.buddyBandFlying = true;
+      if (this.isFlyingState()) {
+        this.state = 'BUDDY_BAND_JAM';
+        this.stateTimer = 0;
+      } else {
+        this.startTakeoff('BUDDY_BAND_JAM');
+      }
+      return true;
+    }
+
+    this.buddyBandFlying = false;
+    if (this.currentSurfaceId !== null) {
+      this.initiateHopDown(area, () => {
+        this.pathQueue = findFloorPath(area, this.x, this.z, safe.x, safe.z);
+        this.isRunning = true;
+        this.state = 'BUDDY_BAND_JAM';
+        this.stateTimer = 0;
+      });
+      return true;
+    }
+
+    this.pathQueue = findFloorPath(area, this.x, this.z, safe.x, safe.z);
+    this.isRunning = true;
+    this.state = 'BUDDY_BAND_JAM';
+    this.stateTimer = 0;
+    return true;
+  }
+
+  /**
+   * Triggers a rhythmic species beat/solo riff during Dino Band Jam (extending hold cleanly!).
+   */
+  public triggerBandBeat(beatIndex: number, isSolo = false): boolean {
+    if (this.state !== 'BUDDY_BAND_JAM') return false;
+    this.buddyBandHoldTimer = Math.max(0, this.buddyBandHoldTimer - 2.6);
+    this.bandBeatNonce += 1;
+    // Keep every dino playing its custom `band_jam` instrument loop on normal beats;
+    // fire an expressive species flourish on player-tapped Solo Riffs!
+    if (isSolo) {
+      if (this.isBrachiosaurus()) {
+        this.buddyBandRiffClip = 'stomp_dance';
+        this.buddyBandRiffTimer = 1.05;
+      } else if (this.isTriceratops()) {
+        this.buddyBandRiffClip = 'spar_boop';
+        this.buddyBandRiffTimer = 0.92;
+      } else if (this.isFlyingSpecies()) {
+        this.buddyBandRiffClip = 'band_jam';
+        this.buddyBandRiffTimer = 0.9;
+      } else {
+        this.buddyBandRiffClip = 'trick_rawr';
+        this.buddyBandRiffTimer = 0.95;
+      }
+      this.clipNonce += 1;
+    }
+    this.activeThought = 'buddy_band';
+    this.thoughtSource = 'buddy';
+    this.thoughtVisibleTimer = 2.6;
+    this.pendingEvents.push({
+      type: 'buddy_band_riff',
+      beatIndex,
+      isSolo,
+      x: this.x,
+      y: this.y + 0.3 * getPetScale(this.profile),
+      z: this.z,
+    });
+    if (isSolo || beatIndex % 4 === 3) {
+      this.grantBond(isSolo ? 8 : 6, 'playdate');
+    }
+    return true;
+  }
+
+  public stopBuddyBandJam(): void {
+    if (this.state !== 'BUDDY_BAND_JAM') return;
+    this.buddyBandRiffClip = null;
+    this.buddyBandRiffTimer = 0;
+    if (this.buddyBandFlying) {
+      this.buddyBandFlying = false;
+      this.flyWaypointsLeft = 2;
+      this.state = 'FLY_PATROL';
+      this.stateTimer = 0;
+    } else {
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+      this.nextActionDelay = 1.5;
+    }
+  }
+
+  /**
+   * Playdate 2.0 — Brachio ↔ Ptero "Sky-High Nose Boop": Ptero swoops to Brachio's dome height
+   * while Brachio gently stretches its neck for an airborne snout-boop & duet trill!
+   */
+  public startBuddySkyBoop(
+    partnerId: SpeciesId,
+    targetX: number,
+    targetY: number,
+    targetZ: number,
+    area: RoomPlayArea,
+  ): boolean {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.perchedOnHand) return false;
+    if (this.isFlyingSpecies()) {
+      if (
+        this.state !== 'FLY_PATROL' &&
+        this.state !== 'IDLE' &&
+        this.state !== 'WANDER' &&
+        this.state !== 'HIGH_ROOSTED'
+      ) {
+        return false;
+      }
+      const safe = clampToPlayArea(area, targetX, targetZ);
+      this.wantNap = false;
+      this.buddyPartnerId = partnerId;
+      this.buddySkyBoopTarget = { x: safe.x, y: targetY, z: safe.z };
+      this.buddySkyBoopFlying = true;
+      this.buddySkyBoopConnected = false;
+      this.buddyLookTarget = { x: safe.x, y: targetY, z: safe.z };
+      this.activeThought = 'buddy_hi';
+      this.thoughtSource = 'buddy';
+      this.thoughtVisibleTimer = 2.8;
+      if (this.isFlyingState()) {
+        this.state = 'BUDDY_SKY_BOOP';
+        this.stateTimer = 0;
+      } else {
+        this.startTakeoff('BUDDY_SKY_BOOP');
+      }
+      return true;
+    }
+
+    if (!this.isCalmForPairChemistry() || this.currentSurfaceId !== null) return false;
+    this.wantNap = false;
+    this.buddyPartnerId = partnerId;
+    this.buddyTargetX = targetX;
+    this.buddyTargetZ = targetZ;
+    this.buddySkyBoopTarget = { x: targetX, y: targetY, z: targetZ };
+    this.buddySkyBoopFlying = false;
+    this.buddySkyBoopConnected = false;
+    this.buddyLookTarget = { x: targetX, y: targetY, z: targetZ };
+    this.pathQueue = [];
+    this.clipNonce += 1;
+    this.state = 'BUDDY_SKY_BOOP';
+    this.stateTimer = 0;
+    this.activeThought = 'buddy_hi';
+    this.thoughtSource = 'buddy';
+    this.thoughtVisibleTimer = 2.8;
+    return true;
+  }
+
+  /**
+   * Playdate 2.0 — Player Jump-In during Rex ↔ Trike Play-Spar: turns the duel into a 3-way Victory High-Five!
+   */
+  public triggerSparPlayerHighFive(playerX: number, playerZ: number): boolean {
+    if (this.state !== 'BUDDY_SPAR') return false;
+    const partner = this.buddyPartnerId ?? (this.isTriceratops() ? 'rex_baby' : 'trike_baby');
+    this.buddyPartnerId = null;
+    this.buddyLookTarget = null;
+    this.activeTrick = 'trick_highfive';
+    this.activeTrickDuration = 1.65;
+    this.yaw = Math.atan2(playerX - this.x, playerZ - this.z);
+    this.clipNonce += 1;
+    this.state = 'TRICK';
+    this.stateTimer = 0;
+    this.activeThought = 'buddy_party';
+    this.thoughtSource = 'buddy';
+    this.thoughtVisibleTimer = 2.2;
+    this.grantBond(12, 'playdate');
+    this.pendingEvents.push({
+      type: 'buddy_spar_highfive',
+      partnerId: partner,
+      x: this.x,
+      y: this.y + 0.3 * getPetScale(this.profile),
+      z: this.z,
+    });
+    return true;
+  }
+
+  /**
+   * Playdate 2.0 — Player Jump-In during Ptero Low Flyby: Thermal or Bubbles boost Ptero into a Turbo Barrel-Roll!
+   */
+  public triggerFlybyTurboBoost(): boolean {
+    if (this.state !== 'BUDDY_FLYBY' || this.buddyFlybyTurboActive) return false;
+    this.buddyFlybyTurboActive = true;
+    this.grantBond(10, 'playdate');
+    this.pendingEvents.push({
+      type: 'buddy_flyby_turbo',
+      x: this.x,
+      y: this.y + 0.14,
+      z: this.z,
+    });
+    return true;
+  }
+
+  /**
+   * Playdate 2.0 — Gentle wave-bye departure animation when a player removes a buddy from the room.
+   */
+  public startBuddyFarewell(playerX: number, playerZ: number, durationSec = 0.85): void {
+    if (!this.isHatchedAndReady()) return;
+    if (this.carryingBall) this.dropBallHere();
+    this.wantNap = false;
+    this.perchedOnHand = false;
+    this.perchedHandSide = null;
+    this.activeFirefly = null;
+    this.pathQueue = [];
+    this.buddyTargetX = playerX;
+    this.buddyTargetZ = playerZ;
+    this.buddyFarewellDuration = Math.max(0.45, durationSec);
+    this.clipNonce += 1;
+    this.state = 'BUDDY_FAREWELL';
+    this.stateTimer = 0;
+    this.activeThought = 'buddy_hi';
+    this.thoughtSource = 'buddy';
+    this.thoughtVisibleTimer = this.buddyFarewellDuration;
+    this.pendingEvents.push({ type: 'chirp', energy: 0.8 });
+  }
+
+  /**
    * Queues a staggered social reaction (Contagious Yawn -> Cuddle Nap, Pepper Startle,
    * Copycat Trick, or Buddy High-Five) so multi-dino reactions ripple organically!
    */
@@ -4377,7 +4795,12 @@ export class PetBrain {
       this.state === 'BUDDY_SPAR' ||
       this.state === 'BUDDY_FLYBY' ||
       this.state === 'BUDDY_PLAY' ||
-      this.state === 'BUDDY_GATHER_POSE'
+      this.state === 'BUDDY_GATHER_POSE' ||
+      this.state === 'BUDDY_PASS' ||
+      this.state === 'BUDDY_CUDDLE_JOIN' ||
+      this.state === 'BUDDY_BAND_JAM' ||
+      this.state === 'BUDDY_SKY_BOOP' ||
+      this.state === 'BUDDY_FAREWELL'
     );
   }
 
@@ -5193,6 +5616,9 @@ export class PetBrain {
         this.state === 'BUDDY_FLYBY' ||
         this.state === 'BUDDY_PARADE' ||
         this.state === 'BUDDY_GATHER_POSE' ||
+        this.state === 'BUDDY_PASS' ||
+        this.state === 'BUDDY_BAND_JAM' ||
+        this.state === 'BUDDY_SKY_BOOP' ||
         this.state === 'TRICK' ||
         this.state === 'HOP_UP' ||
         this.isFlyingState();
@@ -5204,6 +5630,18 @@ export class PetBrain {
     }
     if (this.menuAnticipationTimer > 0) {
       this.menuAnticipationTimer = Math.max(0, this.menuAnticipationTimer - dt);
+    }
+    if (this.slowPetCooldown > 0) {
+      this.slowPetCooldown = Math.max(0, this.slowPetCooldown - dt);
+    }
+    if (this.fastTickleCooldown > 0) {
+      this.fastTickleCooldown = Math.max(0, this.fastTickleCooldown - dt);
+    }
+    if (this.state !== 'PETTED' && this.state !== 'GROOMING_PREEN') {
+      this.slowPetSec = Math.max(0, this.slowPetSec - dt * 0.8);
+    }
+    if (this.state !== 'TICKLED') {
+      this.fastTickleSec = Math.max(0, this.fastTickleSec - dt * 1.1);
     }
 
     switch (this.state) {
@@ -5343,6 +5781,15 @@ export class PetBrain {
           );
         } else if (this.takeoffNextState === 'BUDDY_GATHER_POSE') {
           this.faceToward(this.gatherPoseSlot.x, this.gatherPoseSlot.z, dt, cfg.turnSpeedRadPerSec * 1.5);
+        } else if (this.takeoffNextState === 'BUDDY_BAND_JAM') {
+          this.faceToward(this.buddyBandSlot.x, this.buddyBandSlot.z, dt, cfg.turnSpeedRadPerSec * 1.5);
+        } else if (this.takeoffNextState === 'BUDDY_SKY_BOOP') {
+          this.faceToward(
+            this.buddySkyBoopTarget.x,
+            this.buddySkyBoopTarget.z,
+            dt,
+            cfg.turnSpeedRadPerSec * 1.6,
+          );
         }
         if (this.stateTimer >= dur) {
           this.state = this.takeoffNextState;
@@ -7682,12 +8129,16 @@ export class PetBrain {
           this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
         } else if (this.buddyFlybyPassedOver && (arrived || this.stateTimer >= 3.8)) {
           this.buddyPartnerId = null;
+          this.buddyFlybyTurboActive = false;
           this.flyWaypointsLeft = 2;
           this.flyGlideMode = true;
           this.flyGlideTimer = 1.6;
           this.flyTarget = this.sampleFlightPoint(area);
           this.state = 'FLY_PATROL';
           this.stateTimer = 0;
+        }
+        if (this.buddyFlybyTurboActive) {
+          this.roll = Math.sin(this.stateTimer * 7.5) * 1.15;
         }
         break;
       }
@@ -7833,6 +8284,206 @@ export class PetBrain {
             this.stateTimer = 0;
             this.nextActionDelay = 1.8 + this.rng() * 1.4;
           }
+        }
+        break;
+      }
+
+      case 'BUDDY_PASS': {
+        // >= 350ms anticipation telegraph looking straight at the buddy before launching a species-styled pass!
+        this.faceToward(this.buddyPassTargetX, this.buddyPassTargetZ, dt, cfg.turnSpeedRadPerSec * 2.4);
+        if (!this.buddyPassSent && this.stateTimer >= 0.42) {
+          this.buddyPassSent = true;
+          this.carryingBall = false;
+          this.ballDropCooldown = 1.5;
+          this.clipNonce += 1;
+          const passStyle: 'bat' | 'nudge' | 'arc' | 'aerial' = this.isTriceratops()
+            ? 'nudge'
+            : this.isBrachiosaurus()
+              ? 'arc'
+              : this.isFlyingSpecies()
+                ? 'aerial'
+                : 'bat';
+          if (this.buddyPassReceiverId) {
+            this.pendingEvents.push({
+              type: 'buddy_ball_pass',
+              receiverId: this.buddyPassReceiverId,
+              toX: this.buddyPassTargetX,
+              toZ: this.buddyPassTargetZ,
+              passStyle,
+            });
+          }
+          this.grantBond(8, 'playdate');
+        }
+        if (this.stateTimer >= 1.05) {
+          this.buddyPassReceiverId = null;
+          this.buddyLookTarget = null;
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay = 1.4 + this.rng() * 1.0;
+        }
+        break;
+      }
+
+      case 'BUDDY_CUDDLE_JOIN': {
+        if (!this.buddyCuddleArrived) {
+          const dist = Math.hypot(this.buddyTargetX - this.x, this.buddyTargetZ - this.z);
+          const status =
+            dist <= 0.2 || this.pathQueue.length === 0
+              ? 'arrived'
+              : this.followPath(area, cfg.walkSpeedMps * 1.15, dt, false);
+          if (status !== 'moving' || this.stateTimer >= 3.2) {
+            this.pathQueue = [];
+            this.buddyCuddleArrived = true;
+            this.clipNonce += 1;
+            this.pendingEvents.push({ type: 'pet_purr', zone: 'head' });
+            this.grantBond(6, 'playdate');
+          }
+        } else {
+          this.faceToward(this.buddyCuddleLookX, this.buddyCuddleLookZ, dt, cfg.turnSpeedRadPerSec * 1.6);
+        }
+        if (this.stateTimer >= this.buddyDuration) {
+          this.buddyPartnerId = null;
+          this.buddyLookTarget = null;
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay = 1.8 + this.rng() * 1.4;
+        }
+        break;
+      }
+
+      case 'BUDDY_BAND_JAM': {
+        if (this.buddyBandRiffTimer > 0) {
+          this.buddyBandRiffTimer = Math.max(0, this.buddyBandRiffTimer - dt);
+          if (this.buddyBandRiffTimer === 0) {
+            this.buddyBandRiffClip = null;
+            this.clipNonce += 1;
+          }
+        }
+        if (this.buddyBandFlying) {
+          if (!this.buddyBandArrived) {
+            const arrived = this.flyToward3D(area, this.buddyBandSlot, cfg.flightSpeedMps * 1.32, dt, false);
+            const dist3 = Math.hypot(
+              this.buddyBandSlot.x - this.x,
+              this.buddyBandSlot.y - this.y,
+              this.buddyBandSlot.z - this.z,
+            );
+            if (arrived || dist3 <= 0.16 || this.stateTimer >= 3.5) {
+              this.buddyBandArrived = true;
+              this.buddyBandHoldTimer = 0;
+              this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+            }
+          } else {
+            this.buddyBandHoldTimer += dt;
+            const hoverBlend = 1 - Math.exp(-dt * 8);
+            const bobY = this.buddyBandSlot.y + Math.sin(this.buddyBandHoldTimer * 3.8) * 0.05;
+            this.x += (this.buddyBandSlot.x - this.x) * hoverBlend;
+            this.y += (bobY - this.y) * hoverBlend;
+            this.z += (this.buddyBandSlot.z - this.z) * hoverBlend;
+            this.pitch += (0 - this.pitch) * hoverBlend;
+            this.roll += (0 - this.roll) * hoverBlend;
+            this.faceToward(this.buddyBandFaceX, this.buddyBandFaceZ, dt, cfg.turnSpeedRadPerSec * 2.4);
+            if (this.buddyBandHoldTimer >= this.buddyBandDuration) {
+              this.stopBuddyBandJam();
+            }
+          }
+          break;
+        }
+
+        if (!this.buddyBandArrived) {
+          const dist = Math.hypot(this.buddyBandSlot.x - this.x, this.buddyBandSlot.z - this.z);
+          const status =
+            dist <= 0.18 || this.pathQueue.length === 0
+              ? 'arrived'
+              : this.followPath(area, cfg.runSpeedMps * 1.0, dt, dist > 0.5);
+          if (status !== 'moving' || this.stateTimer >= 3.8) {
+            this.pathQueue = [];
+            this.isRunning = false;
+            this.buddyBandArrived = true;
+            this.buddyBandHoldTimer = 0;
+            this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
+          }
+        } else {
+          this.buddyBandHoldTimer += dt;
+          this.faceToward(this.buddyBandFaceX, this.buddyBandFaceZ, dt, cfg.turnSpeedRadPerSec * 2.4);
+          if (this.buddyBandHoldTimer >= this.buddyBandDuration) {
+            this.stopBuddyBandJam();
+          }
+        }
+        break;
+      }
+
+      case 'BUDDY_SKY_BOOP': {
+        if (this.buddySkyBoopFlying) {
+          const arrived = this.flyToward3D(
+            area,
+            this.buddySkyBoopTarget,
+            cfg.flightSpeedMps * 1.25,
+            dt,
+            false,
+          );
+          const dist3 = Math.hypot(
+            this.buddySkyBoopTarget.x - this.x,
+            this.buddySkyBoopTarget.y - this.y,
+            this.buddySkyBoopTarget.z - this.z,
+          );
+          if (!this.buddySkyBoopConnected && (arrived || dist3 <= 0.24 || this.stateTimer >= 1.7)) {
+            this.buddySkyBoopConnected = true;
+            this.grantBond(10, 'playdate');
+            if (this.buddyPartnerId) {
+              this.pendingEvents.push({
+                type: 'buddy_sky_boop_connect',
+                partnerId: this.buddyPartnerId,
+                x: this.buddySkyBoopTarget.x,
+                y: this.buddySkyBoopTarget.y,
+                z: this.buddySkyBoopTarget.z,
+              });
+            }
+          }
+          if (this.buddySkyBoopConnected) {
+            const hoverBlend = 1 - Math.exp(-dt * 6);
+            this.y +=
+              (this.buddySkyBoopTarget.y + Math.sin(this.stateTimer * 4.5) * 0.04 - this.y) * hoverBlend;
+            this.faceToward(
+              this.buddySkyBoopTarget.x,
+              this.buddySkyBoopTarget.z,
+              dt,
+              cfg.turnSpeedRadPerSec * 2.0,
+            );
+          }
+          if (this.stateTimer >= 3.1) {
+            this.buddyPartnerId = null;
+            this.buddyLookTarget = null;
+            this.buddySkyBoopFlying = false;
+            this.flyWaypointsLeft = 2;
+            this.flyTarget = this.sampleFlightPoint(area);
+            this.state = 'FLY_PATROL';
+            this.stateTimer = 0;
+          }
+          break;
+        }
+
+        // Ground side (Brachiosaurus): turns and gently stretches neck up to meet Ptero for an airborne nose-boop!
+        this.faceToward(this.buddyTargetX, this.buddyTargetZ, dt, cfg.turnSpeedRadPerSec * 1.8);
+        if (!this.buddySkyBoopConnected && this.stateTimer >= 1.45) {
+          this.buddySkyBoopConnected = true;
+          this.grantBond(10, 'playdate');
+          this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
+        }
+        if (this.stateTimer >= 3.0) {
+          this.buddyPartnerId = null;
+          this.buddyLookTarget = null;
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          this.nextActionDelay = 1.8 + this.rng() * 1.4;
+        }
+        break;
+      }
+
+      case 'BUDDY_FAREWELL': {
+        this.faceToward(this.buddyTargetX, this.buddyTargetZ, dt, cfg.turnSpeedRadPerSec * 2.6);
+        if (this.stateTimer >= this.buddyFarewellDuration) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
         }
         break;
       }
@@ -9178,6 +9829,25 @@ export class PetBrain {
         if (!this.gatherArrived) return this.isRunning ? 'run' : 'walk';
         if (this.gatherWaveActive && this.gatherWaveEmote) return this.gatherWaveEmote;
         return 'idle';
+      case 'BUDDY_PASS':
+        if (!this.buddyPassSent) {
+          return this.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
+        }
+        return this.isTriceratops() ? 'spar_boop' : 'happy_hop';
+      case 'BUDDY_CUDDLE_JOIN':
+        return this.buddyCuddleArrived ? 'pet_purr' : 'walk';
+      case 'BUDDY_BAND_JAM':
+        if (this.buddyBandFlying) {
+          if (!this.buddyBandArrived) return 'fly_flap';
+          return this.buddyBandRiffClip ?? 'band_jam';
+        }
+        if (!this.buddyBandArrived) return this.isRunning ? 'run' : 'walk';
+        return this.buddyBandRiffClip ?? 'band_jam';
+      case 'BUDDY_SKY_BOOP':
+        if (this.buddySkyBoopFlying) return 'fly_flap';
+        return this.isBrachiosaurus() ? 'neck_stretch' : 'curious_tilt';
+      case 'BUDDY_FAREWELL':
+        return 'wave_hello';
       case 'TICKLED':
         return 'tickle_squirm';
       case 'EATING':
@@ -9261,7 +9931,14 @@ export class PetBrain {
         y: this.snowmanSmashTarget.y + 0.2,
         z: this.snowmanSmashTarget.z,
       };
-    } else if (this.state === 'BUDDY_GREET' || this.state === 'BUDDY_SPAR' || this.state === 'BUDDY_CHEER') {
+    } else if (
+      this.state === 'BUDDY_GREET' ||
+      this.state === 'BUDDY_SPAR' ||
+      this.state === 'BUDDY_CHEER' ||
+      this.state === 'BUDDY_PASS' ||
+      this.state === 'BUDDY_CUDDLE_JOIN' ||
+      this.state === 'BUDDY_SKY_BOOP'
+    ) {
       lookAtWorldPoint = this.buddyLookTarget ?? {
         x: this.buddyTargetX,
         y: this.y + 0.25,
@@ -9393,6 +10070,12 @@ export class PetBrain {
       snowReactPhase: this.state === 'SNOW_REACT' ? this.snowReactPhase : 0,
       snowmanSmashPhase: this.state === 'SNOWMAN_SMASH' ? this.snowmanSmashPhase : null,
       xylophoneNoteNonce: this.xylophoneNoteNonce,
+      bandBeatNonce: this.bandBeatNonce,
+      slowPetCalm01: Math.max(0, Math.min(1, this.slowPetSec / 2.6)),
+      buddyFarewellProgress01:
+        this.state === 'BUDDY_FAREWELL'
+          ? Math.max(0, Math.min(1, this.stateTimer / Math.max(0.1, this.buddyFarewellDuration)))
+          : 0,
       lookAtPlayer:
         lookAtWorldPoint === null &&
         (this.state === 'IDLE' ||
@@ -9411,6 +10094,8 @@ export class PetBrain {
           this.state === 'UNDER_PEEK' ||
           this.state === 'HIDE_POUNCE_OUT' ||
           this.state === 'BUDDY_GATHER_POSE' ||
+          this.state === 'BUDDY_BAND_JAM' ||
+          this.state === 'BUDDY_FAREWELL' ||
           this.state === 'TABLE_PEEK' ||
           this.state === 'NECK_HUG' ||
           this.state === 'STOMP_DANCE' ||

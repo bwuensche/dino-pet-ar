@@ -259,6 +259,53 @@ function enableCastShadow(rootObj: THREE.Object3D, receive = false): void {
   });
 }
 
+export interface BandInstrumentStageTarget {
+  speciesId: SpeciesId;
+  slotX: number;
+  slotZ: number;
+  faceX: number;
+  faceZ: number;
+  scale: number;
+}
+
+export interface BandInstrumentLivePose {
+  speciesId: SpeciesId;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  scale: number;
+  arrived: boolean;
+  mouthWorldPos: THREE.Vector3 | null;
+}
+
+interface BandInstrumentEntry {
+  speciesId: SpeciesId;
+  root: THREE.Group;
+  mesh: THREE.Object3D | null;
+  rippleMesh: THREE.Mesh;
+  rippleMat: THREE.ShaderMaterial;
+  active: boolean;
+  revealed: boolean;
+  pos: THREE.Vector3;
+  baseYaw: number;
+  scale: number;
+  bloomAge: number;
+  bounce: number;
+  rippleAge: number;
+  hitOffsetY: number;
+  hitRadius: number;
+}
+
+const BAND_INSTRUMENT_NODES: Record<SpeciesId, string> = {
+  rex_baby: 'inst_rex_bongo',
+  trike_baby: 'inst_trike_tambourine',
+  brachio_baby: 'inst_brachio_chimes',
+  ptero_mini: 'inst_ptero_panflute',
+};
+
+const BAND_SPECIES_ORDER: readonly SpeciesId[] = ['rex_baby', 'trike_baby', 'brachio_baby', 'ptero_mini'];
+
 export type ToyIconKind =
   | 'berry'
   | 'biscuit'
@@ -272,7 +319,8 @@ export type ToyIconKind =
   | 'snowball'
   | 'xylophone'
   | 'leaf_branch'
-  | 'flower_ring';
+  | 'flower_ring'
+  | 'tambourine';
 
 const NODE_BY_KIND: Record<ToyIconKind, string> = {
   berry: 'toy_berry',
@@ -288,6 +336,7 @@ const NODE_BY_KIND: Record<ToyIconKind, string> = {
   xylophone: 'toy_xylophone',
   leaf_branch: 'toy_leaf_branch',
   flower_ring: 'toy_flower_ring',
+  tambourine: 'toy_tambourine',
 };
 
 const MAX_INDOOR_THROW_SPEED = 4.4;
@@ -589,6 +638,28 @@ export class ToyManager {
 
   // Baby Brachiosaurus Long-Neck Flower Ring-Toss prop & Stomp Dance expanding floor ripples (zero-GC!)
   private flowerRingMesh: THREE.Object3D | null = null;
+  // Playdate 2.0 Prehistoric Amber-Jingle Dino Tambourine (`toy_tambourine`)
+  private readonly tambourineRoot = new THREE.Group();
+  private tambourineMesh: THREE.Object3D | null = null;
+  private tambourineActive = false;
+  private tambourineHeld = false;
+  private tambourinePos = new THREE.Vector3();
+  private tambourineBaseYaw = 0;
+  private tambourineBloomAge = 1;
+  private tambourineBounce = 0;
+  private tambourineClock = 0;
+  private tambourineRippleAge = 1;
+  private readonly tambourineRippleMesh: THREE.Mesh;
+  private readonly tambourineRippleMat: THREE.ShaderMaterial;
+  private readonly tambourineHitSphere = new THREE.Sphere(new THREE.Vector3(), 0.16);
+  // Playdate 2.0 4-Piece Dino Orchestra (lazy-loaded `band_instruments.glb`, zero-GC!)
+  private bandInstrumentsLoaded = false;
+  private bandInstrumentsLoadPromise: Promise<void> | null = null;
+  private readonly bandInstruments = new Map<SpeciesId, BandInstrumentEntry>();
+  private bandInstrumentsClock = 0;
+  private readonly scratchBandHitSphere = new THREE.Sphere(new THREE.Vector3(), 0.17);
+  private readonly scratchPassPos = new THREE.Vector3();
+  private readonly scratchPassVel = new THREE.Vector3();
   private flowerRingActive = false;
   private flowerRingHeld = false;
   private flowerRingId = 0;
@@ -671,6 +742,82 @@ export class ToyManager {
     this.amberLight = new THREE.PointLight(0xffbf47, 0.3, 1.2, 1.0);
     this.amberLight.visible = false;
     this.scene.add(this.amberLight);
+
+    // Playdate 2.0 Dino Tambourine wrapper + 1-draw-call expanding musical pulse ring shader!
+    this.tambourineRoot.name = 'playdate_tambourine_root';
+    this.tambourineRoot.visible = false;
+    this.scene.add(this.tambourineRoot);
+    this.tambourineRippleMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uProgress: { value: 1 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uProgress;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          float ringR = mix(0.28, 0.94, uProgress);
+          float band = smoothstep(ringR - 0.11, ringR, r) * (1.0 - smoothstep(ringR, ringR + 0.11, r));
+          float ang = atan(p.y, p.x);
+          float shimmer = 0.72 + 0.28 * sin(ang * 6.0 + uProgress * 6.2831);
+          vec3 col = mix(vec3(1.0, 0.85, 0.36), vec3(0.54, 0.92, 0.96), 0.5 + 0.5 * sin(ang * 2.0));
+          float alpha = band * shimmer * (1.0 - uProgress) * 0.82;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const tambRingGeo = new THREE.PlaneGeometry(0.56, 0.56);
+    tambRingGeo.rotateX(-Math.PI / 2);
+    this.tambourineRippleMesh = new THREE.Mesh(tambRingGeo, this.tambourineRippleMat);
+    this.tambourineRippleMesh.visible = false;
+    this.tambourineRoot.add(this.tambourineRippleMesh);
+
+    // Pre-allocate zero-GC wrappers for the 4-piece Dino Band Orchestra instruments!
+    const bandRingGeo = new THREE.PlaneGeometry(0.46, 0.46);
+    bandRingGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < BAND_SPECIES_ORDER.length; i++) {
+      const sid = BAND_SPECIES_ORDER[i];
+      const root = new THREE.Group();
+      root.name = `band_instrument_${sid}`;
+      root.visible = false;
+      this.scene.add(root);
+      const rippleMat = this.tambourineRippleMat.clone();
+      rippleMat.uniforms = { uProgress: { value: 1 } };
+      const rippleMesh = new THREE.Mesh(bandRingGeo, rippleMat);
+      rippleMesh.position.y = sid === 'ptero_mini' ? 0 : 0.012;
+      rippleMesh.visible = false;
+      root.add(rippleMesh);
+      this.bandInstruments.set(sid, {
+        speciesId: sid,
+        root,
+        mesh: null,
+        rippleMesh,
+        rippleMat,
+        active: false,
+        revealed: false,
+        pos: new THREE.Vector3(),
+        baseYaw: 0,
+        scale: 1,
+        bloomAge: 1,
+        bounce: 0,
+        rippleAge: 1,
+        hitOffsetY:
+          sid === 'brachio_baby' ? 0.26 : sid === 'trike_baby' ? 0.16 : sid === 'rex_baby' ? 0.11 : 0,
+        hitRadius: sid === 'brachio_baby' ? 0.21 : sid === 'ptero_mini' ? 0.16 : 0.18,
+      });
+    }
 
     // Build zero-GC pool of 3 glowing Floating Sky Hoops (1 Fresnel shimmer shader mesh per hoop!)
     const hoopGeo = new THREE.TorusGeometry(SKY_HOOP_RADIUS, 0.02, 14, 48);
@@ -998,6 +1145,18 @@ export class ToyManager {
     enableCastShadow(this.flowerRingMesh);
     this.flowerRingMesh.visible = false;
     this.scene.add(this.flowerRingMesh);
+
+    const tambProto = this.prototypes.get('tambourine');
+    if (tambProto) {
+      this.tambourineMesh = tambProto.clone(true);
+    } else {
+      this.tambourineMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.082, 0.082, 0.032, 18),
+        new THREE.MeshStandardMaterial({ color: 0xb67c46, roughness: 0.55 }),
+      );
+    }
+    enableCastShadow(this.tambourineMesh);
+    this.tambourineRoot.add(this.tambourineMesh);
 
     const amberProto = this.prototypes.get('amber');
     if (amberProto) {
@@ -1831,6 +1990,428 @@ export class ToyManager {
       this.ballRoot.visible = true;
       this.ballRoot.position.copy(this.ballPos);
     }
+  }
+
+  /**
+   * Playdate 2.0 — Dino Pass-Around Fetch: launches the Fetch Ball directly toward a buddy
+   * with a species-authentic arc (`bat`, `nudge`, `arc`, `aerial`)!
+   */
+  public launchBuddyPassBall(
+    fromX: number,
+    fromY: number,
+    fromZ: number,
+    toX: number,
+    toZ: number,
+    passStyle: 'bat' | 'nudge' | 'arc' | 'aerial',
+  ): void {
+    const dx = toX - fromX;
+    const dz = toZ - fromZ;
+    const horizDist = Math.max(0.35, Math.hypot(dx, dz));
+    const baseTime = Math.max(0.46, Math.min(0.84, horizDist / 2.15));
+    const flightTime =
+      passStyle === 'nudge'
+        ? baseTime * 0.88
+        : passStyle === 'arc'
+          ? baseTime * 1.15
+          : passStyle === 'aerial'
+            ? baseTime * 0.96
+            : baseTime;
+    const vx = dx / flightTime;
+    const vz = dz / flightTime;
+    const vy =
+      passStyle === 'nudge'
+        ? 0.95
+        : passStyle === 'arc'
+          ? Math.min(3.2, 0.5 * Math.abs(GRAVITY) * flightTime * 0.95)
+          : passStyle === 'aerial'
+            ? 2.15
+            : Math.min(2.6, 0.5 * Math.abs(GRAVITY) * flightTime * 0.78);
+    this.scratchPassPos.set(fromX, fromY + (passStyle === 'arc' ? 0.28 : 0.14), fromZ);
+    this.scratchPassVel.set(vx, vy, vz);
+    // Keep pass gentle and indoor-friendly regardless of room width
+    const speed = Math.hypot(vx, vz);
+    if (speed > 2.95) {
+      const mul = 2.95 / speed;
+      this.scratchPassVel.x *= mul;
+      this.scratchPassVel.z *= mul;
+    }
+    this.throwBall(this.scratchPassPos, this.scratchPassVel);
+    this.ballSquash = 0.24;
+  }
+
+  public spawnTambourine(pos: THREE.Vector3, yaw = 0, held = false): void {
+    this.tambourineActive = true;
+    this.tambourineHeld = held;
+    this.tambourinePos.copy(pos);
+    this.tambourineBaseYaw = yaw;
+    this.tambourineBloomAge = 0;
+    this.tambourineBounce = 0.35;
+    this.tambourineRippleAge = 0;
+    this.tambourineRoot.visible = true;
+    this.tambourineRoot.position.copy(pos);
+    this.tambourineRoot.rotation.set(0.36, yaw, 0, 'YXZ');
+    this.tambourineRippleMesh.visible = true;
+  }
+
+  public setTambourinePose(pos: THREE.Vector3, yaw: number): void {
+    if (!this.tambourineActive) return;
+    this.tambourineHeld = true;
+    this.tambourinePos.copy(pos);
+    this.tambourineBaseYaw = yaw;
+  }
+
+  public hideTambourine(): void {
+    this.tambourineActive = false;
+    this.tambourineHeld = false;
+    this.tambourineRoot.visible = false;
+    this.tambourineRippleMesh.visible = false;
+  }
+
+  public isTambourineActive(): boolean {
+    return this.tambourineActive;
+  }
+
+  public getTambourinePosition(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.tambourinePos);
+  }
+
+  public hitTestTambourine(ray: THREE.Ray): boolean {
+    if (!this.tambourineActive) return false;
+    this.tambourineHitSphere.center.copy(this.tambourinePos);
+    this.tambourineHitSphere.radius = 0.17;
+    return ray.intersectsSphere(this.tambourineHitSphere);
+  }
+
+  public triggerTambourineBeat(accent = false): void {
+    if (!this.tambourineActive) return;
+    this.tambourineBounce = accent ? 0.55 : 0.38;
+    this.tambourineRippleAge = 0;
+    this.tambourineRippleMesh.visible = true;
+  }
+
+  /**
+   * Lazy-loads `public/assets/models/band_instruments.glb` on first Dino Band Jam so startup stays fast.
+   */
+  public ensureBandInstrumentsLoaded(url = 'assets/models/band_instruments.glb'): Promise<void> {
+    if (this.bandInstrumentsLoaded) return Promise.resolve();
+    if (this.bandInstrumentsLoadPromise) return this.bandInstrumentsLoadPromise;
+    const loader = createConfiguredGltfLoader();
+    this.bandInstrumentsLoadPromise = new Promise<void>((resolve) => {
+      loader.load(
+        url,
+        (gltf) => {
+          for (let i = 0; i < BAND_SPECIES_ORDER.length; i++) {
+            const sid = BAND_SPECIES_ORDER[i];
+            const entry = this.bandInstruments.get(sid);
+            if (!entry || entry.mesh) continue;
+            const node = gltf.scene.getObjectByName(BAND_INSTRUMENT_NODES[sid]);
+            if (node) {
+              const mesh = node.clone(true);
+              mesh.position.set(0, 0, 0);
+              mesh.rotation.set(0, 0, 0);
+              mesh.scale.setScalar(1);
+              enableCastShadow(mesh, false);
+              entry.mesh = mesh;
+              entry.root.add(mesh);
+            }
+          }
+          this.bandInstrumentsLoaded = true;
+          resolve();
+        },
+        undefined,
+        () => {
+          // Graceful geometric fallback if GLB fails to fetch
+          for (let i = 0; i < BAND_SPECIES_ORDER.length; i++) {
+            const sid = BAND_SPECIES_ORDER[i];
+            const entry = this.bandInstruments.get(sid);
+            if (!entry || entry.mesh) continue;
+            const fallback = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.06, 0.065, 0.14, 12),
+              new THREE.MeshStandardMaterial({ color: 0xd49c54, roughness: 0.45 }),
+            );
+            fallback.position.y = sid === 'ptero_mini' ? 0 : 0.07;
+            enableCastShadow(fallback, false);
+            entry.mesh = fallback;
+            entry.root.add(fallback);
+          }
+          this.bandInstrumentsLoaded = true;
+          resolve();
+        },
+      );
+    });
+    return this.bandInstrumentsLoadPromise;
+  }
+
+  /**
+   * Spawns grounded floor instruments right at each ground dino's stage spot and arms Ptero's beak pan-flute.
+   */
+  public spawnBandInstruments(targets: readonly BandInstrumentStageTarget[], floorY: number): void {
+    this.hideBandInstruments();
+    this.bandInstrumentsClock = 0;
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      const entry = this.bandInstruments.get(t.speciesId);
+      if (!entry) continue;
+      const yaw = Math.atan2(t.faceX - t.slotX, t.faceZ - t.slotZ);
+      entry.active = true;
+      entry.scale = t.scale;
+      entry.bloomAge = 0;
+      entry.bounce = 0.34;
+      entry.rippleAge = 0;
+      if (t.speciesId === 'ptero_mini') {
+        // Wait to reveal Ptero's pan-flute until Ptero arrives at its hover spot (zero floating empty prop!)
+        entry.revealed = false;
+        entry.root.visible = false;
+        entry.rippleMesh.visible = false;
+      } else {
+        this.computeGroundInstrumentPose(t.speciesId, t.slotX, t.slotZ, yaw, t.scale, floorY, entry.pos);
+        entry.baseYaw = this.computeGroundInstrumentYaw(t.speciesId, yaw);
+        entry.revealed = true;
+        entry.root.position.copy(entry.pos);
+        entry.root.rotation.set(0, entry.baseYaw, 0, 'YXZ');
+        entry.root.visible = true;
+        entry.rippleMesh.visible = true;
+      }
+    }
+  }
+
+  public hideBandInstrumentForSpecies(speciesId: SpeciesId): void {
+    const entry = this.bandInstruments.get(speciesId);
+    if (!entry) return;
+    entry.active = false;
+    entry.revealed = false;
+    entry.root.visible = false;
+    entry.rippleMesh.visible = false;
+  }
+
+  public hideBandInstruments(): void {
+    for (let i = 0; i < BAND_SPECIES_ORDER.length; i++) {
+      const entry = this.bandInstruments.get(BAND_SPECIES_ORDER[i]);
+      if (!entry) continue;
+      entry.active = false;
+      entry.revealed = false;
+      entry.root.visible = false;
+      entry.rippleMesh.visible = false;
+    }
+  }
+
+  public hasActiveBandInstruments(): boolean {
+    for (let i = 0; i < BAND_SPECIES_ORDER.length; i++) {
+      if (this.bandInstruments.get(BAND_SPECIES_ORDER[i])?.active) return true;
+    }
+    return false;
+  }
+
+  public pulseBandInstrument(speciesId: SpeciesId | null, accent = false): void {
+    for (let i = 0; i < BAND_SPECIES_ORDER.length; i++) {
+      const sid = BAND_SPECIES_ORDER[i];
+      if (speciesId !== null && sid !== speciesId) continue;
+      const entry = this.bandInstruments.get(sid);
+      if (!entry || !entry.active || !entry.revealed) continue;
+      entry.bounce = accent ? 0.56 : 0.34;
+      entry.rippleAge = 0;
+      entry.rippleMesh.visible = true;
+    }
+  }
+
+  public getBandInstrumentPosition(speciesId: SpeciesId, out: THREE.Vector3): boolean {
+    const entry = this.bandInstruments.get(speciesId);
+    if (!entry || !entry.active || !entry.revealed) return false;
+    out.set(entry.pos.x, entry.pos.y + entry.hitOffsetY * entry.scale, entry.pos.z);
+    return true;
+  }
+
+  public hitTestBandInstrument(ray: THREE.Ray): SpeciesId | null {
+    let bestSid: SpeciesId | null = null;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < BAND_SPECIES_ORDER.length; i++) {
+      const sid = BAND_SPECIES_ORDER[i];
+      const entry = this.bandInstruments.get(sid);
+      if (!entry || !entry.active || !entry.revealed) continue;
+      this.scratchBandHitSphere.center.set(
+        entry.pos.x,
+        entry.pos.y + entry.hitOffsetY * entry.scale,
+        entry.pos.z,
+      );
+      this.scratchBandHitSphere.radius = entry.hitRadius * Math.max(0.85, entry.scale);
+      if (ray.intersectsSphere(this.scratchBandHitSphere)) {
+        const dSq = ray.origin.distanceToSquared(this.scratchBandHitSphere.center);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestSid = sid;
+        }
+      }
+    }
+    return bestSid;
+  }
+
+  /**
+   * Synchronizes every active dino's instrument pose, rhythmic 120 BPM groove, elastic bloom & hit ripples (zero-GC).
+   */
+  public syncBandInstruments(dt: number, poses: readonly BandInstrumentLivePose[], floorY: number): void {
+    if (!this.hasActiveBandInstruments()) return;
+    this.bandInstrumentsClock += dt;
+    const groovePhase = this.bandInstrumentsClock * Math.PI * 2; // 1.00 s = 120 BPM matching `band_jam` clips!
+    const followBlend = 1 - Math.exp(-dt * 9.0);
+
+    for (let i = 0; i < poses.length; i++) {
+      const p = poses[i];
+      const entry = this.bandInstruments.get(p.speciesId);
+      if (!entry || !entry.active) continue;
+      entry.scale = p.scale;
+
+      if (p.speciesId === 'ptero_mini') {
+        if (!p.arrived) {
+          entry.revealed = false;
+          entry.root.visible = false;
+          continue;
+        }
+        if (!entry.revealed) {
+          entry.revealed = true;
+          entry.bloomAge = 0;
+          entry.bounce = 0.36;
+          entry.rippleAge = 0;
+          entry.root.visible = true;
+          entry.rippleMesh.visible = true;
+        }
+        const fx = Math.sin(p.yaw);
+        const fz = Math.cos(p.yaw);
+        const rx = fz;
+        const rz = -fx;
+        const swayAcrossPipes = Math.sin(groovePhase) * 0.022 * p.scale;
+        if (p.mouthWorldPos) {
+          entry.pos.set(
+            p.mouthWorldPos.x + fx * 0.016 * p.scale + rx * swayAcrossPipes,
+            p.mouthWorldPos.y - 0.044 * p.scale,
+            p.mouthWorldPos.z + fz * 0.016 * p.scale + rz * swayAcrossPipes,
+          );
+        } else {
+          entry.pos.set(
+            p.x + fx * 0.16 * p.scale + rx * swayAcrossPipes,
+            p.y + 0.15 * p.scale,
+            p.z + fz * 0.16 * p.scale + rz * swayAcrossPipes,
+          );
+        }
+        entry.baseYaw = p.yaw;
+      } else {
+        entry.revealed = true;
+        entry.root.visible = true;
+        if (p.arrived) {
+          this.computeGroundInstrumentPose(
+            p.speciesId,
+            p.x,
+            p.z,
+            p.yaw,
+            p.scale,
+            floorY,
+            this.scratchPassPos,
+          );
+          entry.pos.lerp(this.scratchPassPos, followBlend);
+          entry.pos.y = floorY;
+          const targetYaw = this.computeGroundInstrumentYaw(p.speciesId, p.yaw);
+          const dYaw = Math.atan2(Math.sin(targetYaw - entry.baseYaw), Math.cos(targetYaw - entry.baseYaw));
+          entry.baseYaw += dYaw * followBlend;
+        } else {
+          entry.pos.y = floorY;
+        }
+      }
+
+      if (entry.bloomAge < 0.45) {
+        entry.bloomAge = Math.min(0.45, entry.bloomAge + dt);
+      }
+      if (entry.bounce > 0) {
+        entry.bounce = Math.max(0, entry.bounce - dt * 2.5);
+      }
+
+      const bloom = Math.max(0.01, evaluateBloomScale(entry.bloomAge));
+      const groovePulse = p.arrived ? Math.abs(Math.sin(groovePhase)) : 0;
+      const bounceWave = Math.sin(entry.bounce * Math.PI * 2.0);
+      const sy = Math.max(0.82, Math.min(1.22, 1 - entry.bounce * 0.18 - groovePulse * 0.032));
+      const sxz = 1 / Math.sqrt(sy);
+      const instScale = Math.max(0.88, Math.min(1.22, p.scale));
+
+      entry.root.position.copy(entry.pos);
+      if (p.speciesId === 'ptero_mini') {
+        entry.root.rotation.set(
+          0.12 + bounceWave * 0.12,
+          entry.baseYaw + Math.sin(groovePhase) * 0.14,
+          Math.cos(groovePhase) * 0.12 + bounceWave * 0.14,
+          'YXZ',
+        );
+      } else if (p.speciesId === 'brachio_baby') {
+        // Subtle chime-tree resonance sway on beat hits (stays planted firmly on floorY!)
+        entry.root.rotation.set(
+          bounceWave * 0.045,
+          entry.baseYaw,
+          Math.sin(groovePhase) * (p.arrived ? 0.035 : 0) + bounceWave * 0.06,
+          'YXZ',
+        );
+      } else if (p.speciesId === 'rex_baby') {
+        // Lively left-right bongo drumming wobble anchored cleanly at floorY!
+        entry.root.rotation.set(
+          bounceWave * 0.055,
+          entry.baseYaw,
+          Math.sin(groovePhase * 2) * (p.arrived ? 0.045 : 0) + bounceWave * 0.07,
+          'YXZ',
+        );
+      } else {
+        // Trike tripod tambourine stand — crisp boop kickback rock anchored at floorY!
+        entry.root.rotation.set(
+          bounceWave * 0.075,
+          entry.baseYaw,
+          Math.sin(groovePhase) * (p.arrived ? 0.025 : 0) + bounceWave * 0.05,
+          'YXZ',
+        );
+      }
+
+      if (entry.mesh) {
+        entry.mesh.scale.set(bloom * sxz * instScale, bloom * sy * instScale, bloom * sxz * instScale);
+      }
+
+      if (entry.rippleAge < 0.56) {
+        entry.rippleAge = Math.min(0.56, entry.rippleAge + dt);
+        const u = entry.rippleAge / 0.56;
+        entry.rippleMat.uniforms.uProgress.value = u;
+        entry.rippleMesh.visible = u < 0.99;
+      } else if (entry.rippleMesh.visible) {
+        entry.rippleMesh.visible = false;
+      }
+    }
+  }
+
+  private computeGroundInstrumentPose(
+    speciesId: SpeciesId,
+    x: number,
+    z: number,
+    yaw: number,
+    scale: number,
+    floorY: number,
+    out: THREE.Vector3,
+  ): THREE.Vector3 {
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const rx = fz;
+    const rz = -fx;
+    let fwd = 0.22 * scale;
+    let right = 0;
+    if (speciesId === 'trike_baby') {
+      fwd = 0.31 * scale;
+    } else if (speciesId === 'brachio_baby') {
+      fwd = 0.25 * scale;
+      right = 0.045 * scale;
+    }
+    return out.set(x + fx * fwd + rx * right, floorY, z + fz * fwd + rz * right);
+  }
+
+  private computeGroundInstrumentYaw(speciesId: SpeciesId, dinoYaw: number): number {
+    if (speciesId === 'trike_baby') {
+      // Face the +34° tilted tambourine drumhead back toward Trike with a slight stage angle for the camera!
+      return dinoYaw + Math.PI - 0.28;
+    }
+    if (speciesId === 'brachio_baby') {
+      return dinoYaw + 0.16;
+    }
+    return dinoYaw;
   }
 
   public isBallGrabbable(): boolean {
@@ -2917,6 +3498,44 @@ export class ToyManager {
     if (anyStomp) {
       this.stompInstanced.instanceMatrix.needsUpdate = true;
       this.stompProgressAttr.needsUpdate = true;
+    }
+
+    // 12. Update Playdate 2.0 Prehistoric Dino Tambourine (elastic bloom, squash-jingle bounce & pulse ring!)
+    if (this.tambourineActive) {
+      this.tambourineClock += dt;
+      if (this.tambourineBloomAge < 0.45) {
+        this.tambourineBloomAge = Math.min(0.45, this.tambourineBloomAge + dt);
+      }
+      if (this.tambourineBounce > 0) {
+        this.tambourineBounce = Math.max(0, this.tambourineBounce - dt * 2.6);
+      }
+      const bloom = Math.max(0.01, evaluateBloomScale(this.tambourineBloomAge));
+      const hoverY = this.tambourineHeld ? 0 : Math.sin(this.tambourineClock * 2.8) * 0.022;
+      const bounceWave = Math.sin(this.tambourineBounce * Math.PI * 2.2);
+      const sy = Math.max(0.76, Math.min(1.26, 1 - this.tambourineBounce * 0.24));
+      const sxz = 1 / Math.sqrt(sy);
+      this.tambourineRoot.position.set(
+        this.tambourinePos.x,
+        this.tambourinePos.y + hoverY + this.tambourineBounce * 0.032,
+        this.tambourinePos.z,
+      );
+      this.tambourineRoot.rotation.set(
+        0.34 + bounceWave * 0.22,
+        this.tambourineBaseYaw + Math.sin(this.tambourineClock * 1.4) * 0.12,
+        bounceWave * 0.18,
+        'YXZ',
+      );
+      if (this.tambourineMesh) {
+        this.tambourineMesh.scale.set(bloom * sxz * 0.88, bloom * sy * 0.88, bloom * sxz * 0.88);
+      }
+      if (this.tambourineRippleAge < 0.58) {
+        this.tambourineRippleAge = Math.min(0.58, this.tambourineRippleAge + dt);
+        const u = this.tambourineRippleAge / 0.58;
+        this.tambourineRippleMat.uniforms.uProgress.value = u;
+        this.tambourineRippleMesh.visible = u < 0.99;
+      } else if (this.tambourineRippleMesh.visible) {
+        this.tambourineRippleMesh.visible = false;
+      }
     }
   }
 

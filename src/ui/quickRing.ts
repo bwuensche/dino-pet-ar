@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ToyManager } from '../render/toys.ts';
+import type { ToyIconKind, ToyManager } from '../render/toys.ts';
 import type { DinoActor } from '../render/dinoActor.ts';
 import { BubbleRenderer } from '../render/bubbleRenderer.ts';
 import { SPECIES_UI_THEME } from '../core/kidMenu.ts';
@@ -23,9 +23,22 @@ export type QuickRingAction =
   | 'bubbles'
   | 'snowball'
   | 'xylophone'
+  | 'tambourine'
+  | 'friend_rex'
+  | 'friend_ptero'
+  | 'friend_trike'
+  | 'friend_brachio'
   | 'trick'
   | 'wearable'
   | 'species';
+
+export function friendActionToSpeciesId(action: QuickRingAction): SpeciesId | null {
+  if (action === 'friend_rex') return 'rex_baby';
+  if (action === 'friend_ptero') return 'ptero_mini';
+  if (action === 'friend_trike') return 'trike_baby';
+  if (action === 'friend_brachio') return 'brachio_baby';
+  return null;
+}
 
 interface RingSlot {
   kind: QuickRingAction;
@@ -77,6 +90,8 @@ export class QuickRing3D {
   private readonly xylophoneSlot: RingSlot;
   private readonly bonusBallSlot: RingSlot;
   private readonly bonusPepperSlot: RingSlot;
+  private readonly bonusTambourineSlot: RingSlot;
+  private readonly friendSlots = new Map<SpeciesId, RingSlot>();
   private winterActive = false;
   private xylophoneUnlocked = false;
   private openAmount = 0;
@@ -335,7 +350,7 @@ export class QuickRing3D {
       } else if (kind === 'bubbles') {
         icon = BubbleRenderer.createQuickRingBubbleClusterIcon();
       } else {
-        icon = toys.cloneIcon(kind);
+        icon = toys.cloneIcon(kind as ToyIconKind);
         icon.scale.setScalar(0.64);
       }
       slotGroup.add(icon);
@@ -446,6 +461,76 @@ export class QuickRing3D {
     };
     this.slots.push(this.bonusPepperSlot);
 
+    // Fixed crown-top Playdate Dino Tambourine slot (visible when Playdate is active!)
+    const tambGroup = new THREE.Group();
+    tambGroup.visible = false;
+    tambGroup.position.set(0, 0.088, -0.118);
+    const tambHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.025, 12, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd84d,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      }),
+    );
+    const tambIcon = toys.cloneIcon('tambourine');
+    tambIcon.scale.setScalar(0.32);
+    tambIcon.rotation.x = 0.42;
+    tambGroup.add(tambHalo, tambIcon);
+    this.root.add(tambGroup);
+    this.bonusTambourineSlot = {
+      kind: 'tambourine',
+      group: tambGroup,
+      halo: tambHalo,
+      icon: tambIcon,
+      baseLocalPos: new THREE.Vector3(0, 0.088, -0.118),
+    };
+    this.slots.push(this.bonusTambourineSlot);
+
+    // Fixed front-arc 4-Orb Friend Picker (Quest 3 bare-hand invite/dismiss per hatched species, zero core-slot shift!)
+    const friendDefs: ReadonlyArray<{ sid: SpeciesId; kind: QuickRingAction; color: number; x: number }> = [
+      { sid: 'rex_baby', kind: 'friend_rex', color: 0x3ac8ba, x: -0.105 },
+      { sid: 'ptero_mini', kind: 'friend_ptero', color: 0xe6a84c, x: -0.035 },
+      { sid: 'trike_baby', kind: 'friend_trike', color: 0xd96b45, x: 0.035 },
+      { sid: 'brachio_baby', kind: 'friend_brachio', color: 0x7aa4f0, x: 0.105 },
+    ];
+    for (const def of friendDefs) {
+      const fGroup = new THREE.Group();
+      fGroup.visible = false;
+      fGroup.position.set(def.x, 0.045, 0.165);
+      const fHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.021, 10, 8),
+        new THREE.MeshBasicMaterial({
+          color: def.color,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+        }),
+      );
+      const fIcon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.014, 12, 10),
+        new THREE.MeshStandardMaterial({
+          color: def.color,
+          roughness: 0.34,
+          emissive: def.color,
+          emissiveIntensity: 0.22,
+        }),
+      );
+      fIcon.scale.set(0.86, 1.16, 0.86);
+      fGroup.add(fHalo, fIcon);
+      this.root.add(fGroup);
+      const fSlot: RingSlot = {
+        kind: def.kind,
+        group: fGroup,
+        halo: fHalo,
+        icon: fIcon,
+        baseLocalPos: new THREE.Vector3(def.x, 0.045, 0.165),
+      };
+      this.friendSlots.set(def.sid, fSlot);
+      this.slots.push(fSlot);
+    }
+
     // Center Hub Slot: Iridescent Floating Soap Bubble Cluster (11.4 cm clear of all outer slots!)
     const bubbleGroup = new THREE.Group();
     bubbleGroup.position.set(0, 0.02, 0);
@@ -512,6 +597,15 @@ export class QuickRing3D {
         slot.group.position.set(0.165, 0.064, -0.042);
         continue;
       }
+      if (slot === this.bonusTambourineSlot) {
+        slot.baseLocalPos.set(0, 0.088, -0.118);
+        slot.group.position.set(0, 0.088, -0.118);
+        continue;
+      }
+      if (friendActionToSpeciesId(slot.kind) !== null) {
+        slot.group.position.copy(slot.baseLocalPos);
+        continue;
+      }
       const angle = (coreIdx / SLOT_ORDER.length) * Math.PI * 2 - Math.PI * 0.5;
       const lx = Math.cos(angle) * RING_RADIUS;
       const lz = Math.sin(angle) * RING_RADIUS;
@@ -522,6 +616,7 @@ export class QuickRing3D {
   }
 
   public setPlaydateActive(active: boolean): void {
+    this.bonusTambourineSlot.group.visible = active;
     if (this.speciesOrbitMat) {
       this.speciesOrbitMat.color.setHex(active ? 0xffd84d : 0xffffff);
       this.speciesOrbitMat.opacity = active ? 0.96 : 0.72;
@@ -536,6 +631,23 @@ export class QuickRing3D {
         slot0.group.add(slot0.icon);
         (slot0.halo.material as THREE.MeshBasicMaterial).color.setHex(active ? 0xffd84d : 0x7be6da);
       }
+    }
+  }
+
+  /**
+   * Syncs the 4-Orb Quest 3 Friend Arc so bare-hand players can poke individual hatched species
+   * to invite or dismiss them from the live Playdate room!
+   */
+  public setPlaydateRosterState(hatchedIds: readonly SpeciesId[], activeIds: readonly SpeciesId[]): void {
+    const showArc = hatchedIds.length >= 2;
+    for (const [sid, slot] of this.friendSlots.entries()) {
+      const isHatched = hatchedIds.includes(sid);
+      const isInRoom = activeIds.includes(sid);
+      slot.group.visible = showArc && isHatched;
+      const haloMat = slot.halo.material as THREE.MeshBasicMaterial;
+      haloMat.color.setHex(isInRoom ? 0xffd84d : 0x62d9cb);
+      haloMat.opacity = isInRoom ? 0.52 : 0.16;
+      slot.icon.scale.set(isInRoom ? 1.0 : 0.72, isInRoom ? 1.32 : 0.96, isInRoom ? 1.0 : 0.72);
     }
   }
 

@@ -10,7 +10,7 @@ export const SAVE_STORAGE_KEY = 'ar_dino_pet.save.v1';
 export const MAX_PLAYER_PROFILES = 6;
 export const MAX_PLAYER_NAME_LENGTH = 16;
 
-export type RosterDisplayMode = 'single' | 'all';
+export type RosterDisplayMode = 'single' | 'custom' | 'all';
 
 export type ProfileAvatarId = 'dino' | 'egg' | 'rainbow' | 'star' | 'rocket' | 'flower' | 'fox' | 'crown';
 
@@ -42,8 +42,10 @@ export const PROFILE_COLORS: readonly string[] = [
 
 export interface PetRosterSave {
   activeSpeciesId: SpeciesId;
-  /** Simultaneous multi-pet Playdate room mode ('all') or solo companion ('single'). */
+  /** Simultaneous multi-pet Playdate room mode ('all' = all hatched, 'custom' = chosen subset, 'single' = solo). */
   displayMode: RosterDisplayMode;
+  /** Ordered subset of species invited into the current session when displayMode === 'custom'. */
+  playdateMembers?: SpeciesId[];
   profiles: Record<SpeciesId, PetProfile>;
   /** Pairwise Herd Familiarity counts per canonical species pair (e.g. "ptero_mini+rex_baby"). */
   herdFamiliarity?: Record<string, number>;
@@ -113,11 +115,28 @@ export function createInitialRoster(
   };
 }
 
+function sanitizePlaydateMembers(raw: unknown): SpeciesId[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SpeciesId[] = [];
+  for (const item of raw) {
+    if (isValidSpeciesId(item) && !out.includes(item)) {
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+function normalizeDisplayMode(raw: unknown): RosterDisplayMode {
+  if (raw === 'all' || raw === 'custom') return raw;
+  return 'single';
+}
+
 function normalizeRoster(raw: Partial<PetRosterSave> | null | undefined, nowIso: string): PetRosterSave {
   const activeSpeciesId: SpeciesId = isValidSpeciesId(raw?.activeSpeciesId)
     ? raw.activeSpeciesId
     : 'rex_baby';
-  const displayMode: RosterDisplayMode = raw?.displayMode === 'all' ? 'all' : 'single';
+  const displayMode: RosterDisplayMode = normalizeDisplayMode(raw?.displayMode);
+  const playdateMembers = sanitizePlaydateMembers(raw?.playdateMembers);
   const profiles = {} as Record<SpeciesId, PetProfile>;
   for (const sid of ALL_SPECIES_IDS) {
     const saved = raw?.profiles?.[sid];
@@ -140,7 +159,7 @@ function normalizeRoster(raw: Partial<PetRosterSave> | null | undefined, nowIso:
       }
     }
   }
-  return { activeSpeciesId, displayMode, profiles, herdFamiliarity };
+  return { activeSpeciesId, displayMode, playdateMembers, profiles, herdFamiliarity };
 }
 
 export function createDefaultPlayerProfile(
@@ -393,8 +412,10 @@ export function savePlayerProfiles(storage: StorageLike | null, state: PlayerPro
       createdAtIso: p.createdAtIso || nowIso,
       roster: {
         activeSpeciesId: isValidSpeciesId(p.roster.activeSpeciesId) ? p.roster.activeSpeciesId : 'rex_baby',
-        displayMode: p.roster.displayMode === 'all' ? 'all' : 'single',
+        displayMode: normalizeDisplayMode(p.roster.displayMode),
+        playdateMembers: sanitizePlaydateMembers(p.roster.playdateMembers),
         profiles: normalizedProfiles,
+        herdFamiliarity: p.roster.herdFamiliarity ? { ...p.roster.herdFamiliarity } : {},
       },
     };
   });
