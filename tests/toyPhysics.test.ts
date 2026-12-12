@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   buildBlockedGridFromMask,
@@ -5,7 +6,13 @@ import {
   setPlayAreaNestZone,
   type RoomPlayArea,
 } from '../src/core/roomGraph.ts';
-import { resolveToyRoomCollision, type ToyBounceResult } from '../src/core/toyPhysics.ts';
+import {
+  BOWLING_MELON_RADIUS,
+  computeGroundedSphereVisualY,
+  FETCH_BALL_RADIUS,
+  resolveToyRoomCollision,
+  type ToyBounceResult,
+} from '../src/core/toyPhysics.ts';
 
 function buildGridWithSolidWallAtX(wallX: number, inflateRadiusM = 0.22) {
   const res = 0.06;
@@ -267,5 +274,75 @@ describe('Toy ground physics & anti-flicker stability', () => {
     resolveToyRoomCollision(airPos, airVel, area, 0.06, 0.76, 1 / 72, airOut);
     expect(airOut.bounced).toBe(false);
     expect(airPos.z).toBeCloseTo(0.05, 5);
+  });
+
+  it('keeps rolled + squashed/highlighted/bloomed balls cleanly above the floor across all 3D roll orientations', () => {
+    const floorY = 0;
+    const outerWrapper = new THREE.Group();
+    const innerBall = new THREE.Object3D();
+    outerWrapper.add(innerBall);
+
+    // Sample 26 points on the sphere of radius FETCH_BALL_RADIUS (poles, equatorial belt, diagonals)
+    const spherePts: THREE.Vector3[] = [];
+    for (let xi = -1; xi <= 1; xi++) {
+      for (let yi = -1; yi <= 1; yi++) {
+        for (let zi = -1; zi <= 1; zi++) {
+          if (xi === 0 && yi === 0 && zi === 0) continue;
+          spherePts.push(new THREE.Vector3(xi, yi, zi).normalize().multiplyScalar(FETCH_BALL_RADIUS));
+        }
+      }
+    }
+
+    // Test impact squash (0.68), normal rest (1.0), bloom overshoot (1.12), hover highlight (1.15), and bounce stretch
+    const testCases: Array<{ centerY: number; scaleY: number; mul: number }> = [
+      { centerY: floorY + FETCH_BALL_RADIUS, scaleY: 0.68, mul: 1.0 },
+      { centerY: floorY + FETCH_BALL_RADIUS, scaleY: 1.0, mul: 1.0 },
+      { centerY: floorY + FETCH_BALL_RADIUS, scaleY: 1.0, mul: 1.15 },
+      { centerY: floorY + FETCH_BALL_RADIUS, scaleY: 1.0, mul: 1.12 },
+      { centerY: floorY + FETCH_BALL_RADIUS + 0.002, scaleY: 1.11, mul: 1.0 },
+      { centerY: floorY + FETCH_BALL_RADIUS * 0.5, scaleY: 1.0, mul: 1.0 }, // low hand / carried near floor
+    ];
+    const rollAngles = [0, Math.PI / 6, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI];
+
+    const worldPt = new THREE.Vector3();
+    const invQ = new THREE.Quaternion();
+    const localSouthPole = new THREE.Vector3();
+    let worstMinWorldY = Infinity;
+    let worstSquashGap = 0;
+    for (const tc of testCases) {
+      const sy = tc.scaleY;
+      const sxz = 1 / Math.sqrt(sy);
+      const effectiveScaleY = tc.mul * sy;
+      outerWrapper.scale.set(tc.mul * sxz, effectiveScaleY, tc.mul * sxz);
+      const visualY = computeGroundedSphereVisualY(tc.centerY, floorY, FETCH_BALL_RADIUS, effectiveScaleY);
+      outerWrapper.position.set(0, visualY, 0);
+
+      for (const rx of rollAngles) {
+        for (const rz of rollAngles) {
+          innerBall.rotation.set(rx, 0.37, rz);
+          outerWrapper.updateMatrixWorld(true);
+          // Exact geometric lowest point on the continuous rotated sphere + all 26 discrete sample points
+          invQ.copy(innerBall.quaternion).invert();
+          localSouthPole.set(0, -FETCH_BALL_RADIUS, 0).applyQuaternion(invQ);
+          let minWorldY = worldPt.copy(localSouthPole).applyMatrix4(innerBall.matrixWorld).y;
+          for (const p of spherePts) {
+            worldPt.copy(p).applyMatrix4(innerBall.matrixWorld);
+            if (worldPt.y < minWorldY) minWorldY = worldPt.y;
+          }
+          if (minWorldY < worstMinWorldY) worstMinWorldY = minWorldY;
+          // On floor impact squash, underside stays glued to floor (no floating gap!)
+          if (tc.centerY <= floorY + FETCH_BALL_RADIUS + 1e-5 && tc.scaleY < 1) {
+            worstSquashGap = Math.max(worstSquashGap, minWorldY - floorY);
+          }
+        }
+      }
+    }
+
+    // Every vertex of the rolled, squashed, or highlighted ball must stay >= floorY!
+    expect(worstMinWorldY).toBeGreaterThanOrEqual(floorY - 1e-5);
+    expect(worstSquashGap).toBeLessThanOrEqual(1e-4);
+
+    // Also verify bowling melon radius constant is sane
+    expect(BOWLING_MELON_RADIUS).toBeGreaterThanOrEqual(0.07);
   });
 });

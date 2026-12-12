@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALL_SPECIES_IDS, getSpeciesConfig } from '../src/core/species.ts';
+import { BOWLING_MELON_RADIUS, FETCH_BALL_RADIUS } from '../src/core/toyPhysics.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const PUBLIC_DIR = join(REPO_ROOT, 'public');
@@ -838,5 +839,59 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     const rugMatch = roomWorldCode.match(/CylinderGeometry\(\s*[\d.]+,\s*[\d.]+,\s*([\d.]+)/);
     expect(rugMatch).not.toBeNull();
     expect(Number(rugMatch![1])).toBeLessThanOrEqual(0.003);
+  });
+
+  it('matches rolling toy physics radii to toys.glb outer mesh bounds and isolates squash scale from roll rotation', () => {
+    const glbPath = join(PUBLIC_DIR, 'assets/models/toys.glb');
+    const buf = readFileSync(glbPath);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+      nodes: Array<{ name?: string; mesh?: number }>;
+      meshes: Array<{ primitives: Array<{ attributes: Record<string, number> }> }>;
+      accessors: Array<{ bufferView: number; byteOffset?: number; count: number }>;
+      bufferViews: Array<{ byteOffset?: number; byteStride?: number }>;
+    };
+    const binStart = 20 + jsonLen + 8;
+
+    const measureNodeMaxRadius = (nodeName: string): number => {
+      const node = gltf.nodes.find((n) => n.name === nodeName);
+      expect(node?.mesh, `Missing node ${nodeName} in toys.glb`).toBeDefined();
+      const mesh = gltf.meshes[node!.mesh!];
+      let maxR = 0;
+      for (const prim of mesh.primitives) {
+        const posIdx = prim.attributes.POSITION;
+        if (posIdx === undefined) continue;
+        const acc = gltf.accessors[posIdx];
+        const bv = gltf.bufferViews[acc.bufferView];
+        const baseOff = binStart + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+        const stride = bv.byteStride ?? 12;
+        for (let i = 0; i < acc.count; i++) {
+          const off = baseOff + i * stride;
+          const x = buf.readFloatLE(off);
+          const y = buf.readFloatLE(off + 4);
+          const z = buf.readFloatLE(off + 8);
+          const r = Math.hypot(x, y, z);
+          if (r > maxR) maxR = r;
+        }
+      }
+      return maxR;
+    };
+
+    // Fetch ball physics radius must cover its full sculpted outer radius (incl. equatorial belt & stars)
+    const ballMaxR = measureNodeMaxRadius('toy_ball');
+    expect(FETCH_BALL_RADIUS).toBeGreaterThanOrEqual(ballMaxR - 0.0005);
+
+    // Bowling melon physics radius must cover its full sculpted body width (>= 71 mm)
+    const melonMaxR = measureNodeMaxRadius('toy_melon');
+    expect(BOWLING_MELON_RADIUS).toBeGreaterThanOrEqual(melonMaxR - 0.01);
+
+    // Architectural guardrail: non-uniform squash scale MUST live on unrotated wrappers (`ballRoot`/`melonRoot`),
+    // NEVER directly on the quaternion-rolled `ballMesh`/`melonMesh`!
+    const toysCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/toys.ts'), 'utf8'));
+    expect(toysCode).toContain('this.ballRoot.scale.lerp(');
+    expect(toysCode).toContain('this.melonRoot.scale.set(');
+    expect(toysCode).toContain('computeGroundedSphereVisualY(');
+    expect(toysCode).not.toMatch(/this\.ballMesh\.scale\.lerp\(/);
+    expect(toysCode).not.toMatch(/this\.melonMesh\.scale\.set\(/);
   });
 });

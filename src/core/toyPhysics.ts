@@ -1,5 +1,11 @@
 import { isPointInBlockedGrid, type RoomPlayArea } from './roomGraph.ts';
 
+/** Exact sculpted outer radius of `toy_ball` in `toys.glb` (48 mm core + 5 mm raised golden belt). */
+export const FETCH_BALL_RADIUS = 0.053;
+
+/** Exact sculpted outer body radius of `toy_melon` in `toys.glb` (ribbed prehistoric bowling melon). */
+export const BOWLING_MELON_RADIUS = 0.071;
+
 export interface ToyVec3Like {
   x: number;
   y: number;
@@ -10,6 +16,35 @@ export interface ToyBounceResult {
   bounced: boolean;
   impactSpeed: number;
   onSurfaceTop: boolean;
+}
+
+/**
+ * Computes the world-space center Y for a rolling/bouncing spherical toy whose visual squash,
+ * bloom, or hover-highlight scale (`scaleY`) is applied on an unrotated outer wrapper group.
+ *
+ * Guarantees:
+ * - When squashing (`scaleY < 1`) at or near a support plane (`supportY`), glues the flattened
+ *   underside cleanly to `supportY` instead of hovering in mid-air.
+ * - When expanding (`scaleY > 1` from hover highlight, bloom overshoot, or vertical bounce stretch),
+ *   lifts the visual center to at least `supportY + baseRadius * scaleY` so the mesh never clips
+ *   below the floor or furniture surface.
+ */
+export function computeGroundedSphereVisualY(
+  physicsCenterY: number,
+  supportY: number,
+  baseRadius: number,
+  scaleY: number,
+  nearGroundBand = 0.012,
+): number {
+  const safeScaleY = Math.max(0.01, Number.isFinite(scaleY) ? scaleY : 1);
+  const minVisualCenterY = supportY + baseRadius * safeScaleY;
+  const clearanceAboveSupport = physicsCenterY - (supportY + baseRadius);
+
+  if (clearanceAboveSupport <= nearGroundBand && safeScaleY < 1) {
+    const t = Math.max(0, Math.min(1, clearanceAboveSupport / Math.max(1e-4, nearGroundBand)));
+    return minVisualCenterY + (physicsCenterY - minVisualCenterY) * t;
+  }
+  return Math.max(physicsCenterY, minVisualCenterY);
 }
 
 /**

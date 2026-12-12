@@ -15,7 +15,13 @@ import type {
 } from '../core/petBrain.ts';
 import { clampToPlayArea, type RoomPlayArea } from '../core/roomGraph.ts';
 import { evaluateBloomScale } from '../core/nestInteractions.ts';
-import { resolveToyRoomCollision, type ToyBounceResult } from '../core/toyPhysics.ts';
+import {
+  BOWLING_MELON_RADIUS,
+  computeGroundedSphereVisualY,
+  FETCH_BALL_RADIUS,
+  resolveToyRoomCollision,
+  type ToyBounceResult,
+} from '../core/toyPhysics.ts';
 import type { SpeciesId } from '../core/species.ts';
 import { getFavoriteTreatForSpecies } from '../core/playdateDirector.ts';
 
@@ -249,7 +255,7 @@ const MAX_SKY_HOOPS = 3;
 const SKY_HOOP_RADIUS = 0.34;
 const MAX_BOWLING_BLOCKS = 3;
 const MAX_ACTIVE_TREATS = 4;
-const MELON_RADIUS = 0.062;
+const MELON_RADIUS = BOWLING_MELON_RADIUS;
 
 interface TreatSlot {
   id: number;
@@ -350,6 +356,9 @@ export class ToyManager {
   private readonly scratchRollQuat = new THREE.Quaternion();
 
   // Active fetch ball instance (+ Lv 7 Musical Rainbow Fetch Ball mode!)
+  // `ballRoot` stays unrotated (world-space position + squash/stretch/bloom scale) while inner
+  // `ballMesh` carries ONLY the rolling quaternion so squash NEVER twists downward into the floor!
+  private readonly ballRoot = new THREE.Group();
   private ballMesh: THREE.Object3D | null = null;
   private ballCoreMat: THREE.MeshStandardMaterial | null = null;
   private ballStripeMat: THREE.MeshStandardMaterial | null = null;
@@ -371,7 +380,7 @@ export class ToyManager {
   private ballSquash = 0;
   private ballPos = new THREE.Vector3();
   private ballVel = new THREE.Vector3();
-  private readonly ballRadius = 0.048;
+  private readonly ballRadius = FETCH_BALL_RADIUS;
   private readonly scratchRayDiff = new THREE.Vector3();
   private readonly scratchScale = new THREE.Vector3();
   private readonly scratchBounce: ToyBounceResult = {
@@ -411,6 +420,8 @@ export class ToyManager {
   private amberBloomAge = 1;
 
   // Baby Triceratops Prehistoric Melon Bowling + 3 Soft Prehistoric Blocks (zero GC!)
+  // `melonRoot` stays unrotated (world-space position + squash/bloom scale) while inner `melonMesh` rolls.
+  private readonly melonRoot = new THREE.Group();
   private melonMesh: THREE.Object3D | null = null;
   private melonActive = false;
   private melonHeldByUser = false;
@@ -760,7 +771,9 @@ export class ToyManager {
     if (ballProto) {
       this.ballMesh = ballProto.clone(true);
       this.ballBaseScale.copy(this.ballMesh.scale);
-      this.ballMesh.visible = false;
+      this.ballMesh.scale.setScalar(1);
+      this.ballMesh.position.set(0, 0, 0);
+      this.ballMesh.visible = true;
       this.ballCoreMat = null;
       this.ballStripeMat = null;
       this.ballMesh.traverse((obj) => {
@@ -789,7 +802,11 @@ export class ToyManager {
           }
         }
       });
-      this.scene.add(this.ballMesh);
+      this.ballRoot.clear();
+      this.ballRoot.scale.copy(this.ballBaseScale);
+      this.ballRoot.visible = false;
+      this.ballRoot.add(this.ballMesh);
+      this.scene.add(this.ballRoot);
     }
 
     const xyloProto = this.prototypes.get('xylophone');
@@ -880,8 +897,13 @@ export class ToyManager {
       );
     }
     enableCastShadow(this.melonMesh);
-    this.melonMesh.visible = false;
-    this.scene.add(this.melonMesh);
+    this.melonMesh.position.set(0, 0, 0);
+    this.melonMesh.scale.setScalar(1);
+    this.melonMesh.visible = true;
+    this.melonRoot.clear();
+    this.melonRoot.visible = false;
+    this.melonRoot.add(this.melonMesh);
+    this.scene.add(this.melonRoot);
 
     // Upgrade bowling blocks from fallback cylinders to sculpted Cycles-baked `toy_bowling_pin`!
     const pinProto = this.extraPrototypes.get('toy_bowling_pin');
@@ -1674,8 +1696,8 @@ export class ToyManager {
     }
     this.ballVel.set(0, 0, 0);
     if (this.ballMesh) {
-      this.ballMesh.visible = true;
-      this.ballMesh.position.copy(this.ballPos);
+      this.ballRoot.visible = true;
+      this.ballRoot.position.copy(this.ballPos);
     }
   }
 
@@ -1715,8 +1737,8 @@ export class ToyManager {
       this.ballVel.setLength(MAX_INDOOR_THROW_SPEED);
     }
     if (this.ballMesh) {
-      this.ballMesh.visible = true;
-      this.ballMesh.position.copy(this.ballPos);
+      this.ballRoot.visible = true;
+      this.ballRoot.position.copy(this.ballPos);
     }
   }
 
@@ -1741,7 +1763,7 @@ export class ToyManager {
     this.ballFetchable = false;
     this.ballCarried = false;
     this.ballHeldByUser = false;
-    if (this.ballMesh) this.ballMesh.visible = false;
+    this.ballRoot.visible = false;
   }
 
   public getBallStimulus(): BallStimulus | null {
@@ -1821,8 +1843,8 @@ export class ToyManager {
     this.melonPos.copy(worldPos);
     this.melonVel.set(0, 0, 0);
     if (this.melonMesh) {
-      this.melonMesh.visible = true;
-      this.melonMesh.position.copy(worldPos);
+      this.melonRoot.visible = true;
+      this.melonRoot.position.copy(worldPos);
     }
   }
 
@@ -1837,8 +1859,8 @@ export class ToyManager {
       this.melonVel.multiplyScalar(3.6 / speed);
     }
     if (this.melonMesh) {
-      this.melonMesh.visible = true;
-      this.melonMesh.position.copy(origin);
+      this.melonRoot.visible = true;
+      this.melonRoot.position.copy(origin);
     }
     // If no standing bowling blocks exist, set up a fresh triangle ~0.95m along the throw direction!
     const hasStanding = this.bowlingBlocks.some((b) => b.active && !b.knocked);
@@ -1867,10 +1889,10 @@ export class ToyManager {
     this.melonPos.set(melonPt.x, area.floorY + MELON_RADIUS, melonPt.z);
     this.melonVel.set(0, 0, 0);
     if (this.melonMesh) {
-      this.melonMesh.visible = true;
-      this.melonMesh.position.copy(this.melonPos);
+      this.melonRoot.visible = true;
+      this.melonRoot.position.copy(this.melonPos);
+      this.melonRoot.scale.setScalar(0.01);
       this.melonMesh.quaternion.identity();
-      this.melonMesh.scale.setScalar(0.01);
     }
     this.spawnBowlingBlocksAt(pinsPt.x, pinsPt.z, dx, dz, area.floorY);
   }
@@ -1922,7 +1944,7 @@ export class ToyManager {
     this.melonActive = false;
     this.melonHeldByUser = false;
     this.melonVel.set(0, 0, 0);
-    if (this.melonMesh) this.melonMesh.visible = false;
+    this.melonRoot.visible = false;
     this.bowlingPendingKnocked = 0;
     this.bowlingStrikeBatchTimer = 0;
     for (const slot of this.bowlingBlocks) {
@@ -2294,14 +2316,14 @@ export class ToyManager {
       } else {
         this.ballSquash = 0;
       }
+      let ballSupportY = area.floorY;
       if (this.ballCarried) {
         this.ballPos.copy(dinoMouthWorld);
-        this.ballMesh.position.copy(this.ballPos);
       } else if (!this.ballHeldByUser) {
         this.ballVel.y += GRAVITY * dt;
         this.ballPos.addScaledVector(this.ballVel, dt);
 
-        // Floor bounce with volume-preserving squash!
+        // Floor bounce with volume-preserving world-space squash!
         const minY = area.floorY + this.ballRadius;
         if (this.ballPos.y < minY) {
           this.ballPos.y = minY;
@@ -2326,8 +2348,11 @@ export class ToyManager {
 
         // Wall & obstacle bounce!
         this.bounceAgainstRoomWalls(this.ballPos, this.ballVel, area, this.ballRadius, 0.76, true, dt);
+        if (this.scratchBounce.onSurfaceTop) {
+          ballSupportY = this.ballPos.y - this.ballRadius;
+        }
 
-        // Exact no-slip world-axis quaternion rolling (zero gimbal wobble!)
+        // Exact no-slip world-axis quaternion rolling on INNER `ballMesh` (zero squash twist!)
         rollObjectByVelocity(
           this.ballMesh,
           this.ballVel.x,
@@ -2337,10 +2362,9 @@ export class ToyManager {
           this.scratchRollAxis,
           this.scratchRollQuat,
         );
-        this.ballMesh.position.copy(this.ballPos);
       }
 
-      // Combine elastic spawn bloom, highlight pop, and volume-preserving bounce squash-and-stretch!
+      // Apply elastic bloom, highlight pop, and volume-preserving squash-and-stretch on UNROTATED `ballRoot`!
       const bBloom = evaluateBloomScale(this.ballBloomAge);
       const targetMul = (this.ballHighlighted ? 1.15 : 1.0) * bBloom;
       const airStretch =
@@ -2352,7 +2376,13 @@ export class ToyManager {
         this.ballBaseScale.y * targetMul * sy,
         this.ballBaseScale.z * targetMul * sxz,
       );
-      this.ballMesh.scale.lerp(this.scratchScale, 1 - Math.exp(-dt * 18));
+      this.ballRoot.scale.lerp(this.scratchScale, 1 - Math.exp(-dt * 18));
+      const actualBallScaleY = this.ballRoot.scale.y / Math.max(1e-4, this.ballBaseScale.y);
+      this.ballRoot.position.set(
+        this.ballPos.x,
+        computeGroundedSphereVisualY(this.ballPos.y, ballSupportY, this.ballRadius, actualBallScaleY),
+        this.ballPos.z,
+      );
 
       // Lv 7 Musical Rainbow Fetch Ball shimmering color cycle!
       if (this.ballRainbowMode && this.ballCoreMat) {
@@ -2495,6 +2525,7 @@ export class ToyManager {
     }
 
     // 7. Update Baby Triceratops Prehistoric Bowling Melon & Soft Pins (world-axis roll + elastic bloom + squash!)
+    let melonSupportY = area.floorY;
     if (this.melonActive && this.melonMesh) {
       if (this.melonBloomAge < 1) {
         this.melonBloomAge = Math.min(1, this.melonBloomAge + dt / 0.34);
@@ -2504,47 +2535,56 @@ export class ToyManager {
       } else {
         this.melonSquash = 0;
       }
+      if (!this.melonHeldByUser) {
+        this.melonVel.y += GRAVITY * dt;
+        this.melonPos.addScaledVector(this.melonVel, dt);
+        const minY = area.floorY + MELON_RADIUS;
+        if (this.melonPos.y < minY) {
+          this.melonPos.y = minY;
+          const impact = Math.abs(this.melonVel.y);
+          if (impact > 0.35) {
+            this.melonSquash = Math.min(0.24, impact * 0.075);
+            this.melonVel.y = impact * 0.35;
+            this.onBallBounce?.(Math.min(0.8, impact / 3.5));
+          } else {
+            this.melonVel.y = 0;
+          }
+          // Cozy floor rolling friction
+          const rollDrag = Math.exp(-dt * 1.45);
+          this.melonVel.x *= rollDrag;
+          this.melonVel.z *= rollDrag;
+          if (Math.hypot(this.melonVel.x, this.melonVel.z) < 0.04) {
+            this.melonVel.x = 0;
+            this.melonVel.z = 0;
+          }
+        }
+        this.bounceAgainstRoomWalls(this.melonPos, this.melonVel, area, MELON_RADIUS, 0.58, true, dt);
+        if (this.scratchBounce.onSurfaceTop) {
+          melonSupportY = this.melonPos.y - MELON_RADIUS;
+        }
+        // Exact world-axis quaternion rolling on INNER `melonMesh` (zero squash twist!)
+        rollObjectByVelocity(
+          this.melonMesh,
+          this.melonVel.x,
+          this.melonVel.z,
+          dt,
+          MELON_RADIUS,
+          this.scratchRollAxis,
+          this.scratchRollQuat,
+        );
+      }
       const mBloom = evaluateBloomScale(this.melonBloomAge);
       const mSy = Math.max(0.72, 1 - this.melonSquash);
       const mSxz = 1 / Math.sqrt(mSy);
-      this.melonMesh.scale.set(mBloom * mSxz, mBloom * mSy, mBloom * mSxz);
+      const melonScaleY = mBloom * mSy;
+      this.melonRoot.scale.set(mBloom * mSxz, melonScaleY, mBloom * mSxz);
+      this.melonRoot.position.set(
+        this.melonPos.x,
+        computeGroundedSphereVisualY(this.melonPos.y, melonSupportY, MELON_RADIUS, melonScaleY),
+        this.melonPos.z,
+      );
     }
     if (this.melonActive && this.melonMesh && !this.melonHeldByUser) {
-      this.melonVel.y += GRAVITY * dt;
-      this.melonPos.addScaledVector(this.melonVel, dt);
-      const minY = area.floorY + MELON_RADIUS;
-      if (this.melonPos.y < minY) {
-        this.melonPos.y = minY;
-        const impact = Math.abs(this.melonVel.y);
-        if (impact > 0.35) {
-          this.melonSquash = Math.min(0.24, impact * 0.075);
-          this.melonVel.y = impact * 0.35;
-          this.onBallBounce?.(Math.min(0.8, impact / 3.5));
-        } else {
-          this.melonVel.y = 0;
-        }
-        // Cozy floor rolling friction
-        const rollDrag = Math.exp(-dt * 1.45);
-        this.melonVel.x *= rollDrag;
-        this.melonVel.z *= rollDrag;
-        if (Math.hypot(this.melonVel.x, this.melonVel.z) < 0.04) {
-          this.melonVel.x = 0;
-          this.melonVel.z = 0;
-        }
-      }
-      this.bounceAgainstRoomWalls(this.melonPos, this.melonVel, area, MELON_RADIUS, 0.58, true, dt);
-      this.melonMesh.position.copy(this.melonPos);
-      // Exact world-axis quaternion rolling matching MELON_RADIUS (zero gimbal wobble!)
-      rollObjectByVelocity(
-        this.melonMesh,
-        this.melonVel.x,
-        this.melonVel.z,
-        dt,
-        MELON_RADIUS,
-        this.scratchRollAxis,
-        this.scratchRollQuat,
-      );
-
       // Collide rolling melon with standing Soft Bowling Blocks
       const melonSpeed = Math.hypot(this.melonVel.x, this.melonVel.z);
       if (melonSpeed > 0.18) {
