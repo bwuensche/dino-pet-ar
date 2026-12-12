@@ -1856,4 +1856,96 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
       getTreatEatingSpec('biscuit').totalDurationSec / SLOW_CHEW_ANIM_SCALE - 0.1,
     );
   });
+
+  it('fulfills golden pet_heart & groom_brush Desires across mixed pet/groom zones, awards CARE_TOUCH Cozy Stamp, and rewards triggerGroomPreen', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const playerPos = { x: 0, z: 1.4 };
+
+    // 1. Baby Brachiosaurus with a golden 'pet' (pet_heart) Desire:
+    //    Rubbing across dome -> long_neck -> head -> belly accumulates ONE unified bout,
+    //    earns the CARE_TOUCH Daily Cozy Stamp (+25 BP), awards the +15 BP Desire bonus, and pops the golden bubble!
+    const brachioProfile = createInitialProfileForSpecies('brachio_baby');
+    brachioProfile.hatched = true;
+    // Stamp FEED, PLAY, EXPRESS so only CARE_TOUCH & COZY_SOCIAL remain; RNG picks CARE_TOUCH -> 'pet'!
+    brachioProfile.bondV3.stampsToday = ['FEED', 'PLAY', 'EXPRESS'];
+    const brachio = new PetBrain(brachioProfile, { x: 0, z: 0 }, 0, () => 0.01);
+    brachio.state = 'IDLE';
+
+    // Advance until the first golden Desire bubble spawns (22s cooldown)
+    for (let i = 0; i < 650; i++) {
+      brachio.update(0.05, area, playerPos);
+      if (brachio.getSnapshot(area).activeDesireCategory !== null) break;
+    }
+    const snapBefore = brachio.getSnapshot(area);
+    expect(snapBefore.activeDesireCategory).toBe('pet');
+    expect(snapBefore.thoughtBubble).toBe('pet_heart');
+    expect(snapBefore.thoughtBubbleIsGolden).toBe(true);
+    brachio.drainEvents();
+
+    // Rub alternating across dome / long_neck (groom zones) & head / belly (pet zones) for 1.4s total!
+    const mixedZones = ['dome', 'long_neck', 'head', 'dome', 'belly', 'long_neck'] as const;
+    const events: ReturnType<PetBrain['drainEvents']> = [];
+    for (let i = 0; i < 28; i++) {
+      const z = mixedZones[i % mixedZones.length];
+      brachio.applyPetting(z, 0.05, 0.008);
+      brachio.update(0.05, area, playerPos);
+      events.push(...brachio.drainEvents());
+    }
+
+    const bondEv = events.find((e) => e.type === 'bond_xp_gained');
+    expect(bondEv).toBeDefined();
+    expect(bondEv?.type === 'bond_xp_gained' && bondEv.earnedStamp).toBe(true);
+    expect(bondEv?.type === 'bond_xp_gained' && bondEv.pillar).toBe('CARE_TOUCH');
+    expect(bondEv?.type === 'bond_xp_gained' && bondEv.fulfilledDesire).toBe(true);
+    expect(brachio.profile.bondV3.stampsToday).toContain('CARE_TOUCH');
+    expect(brachio.profile.bondV3.desiresRewardedToday).toBe(1);
+    expect(events.some((e) => e.type === 'thought_fulfilled')).toBe(true);
+    expect(brachio.getSnapshot(area).activeDesireCategory).toBeNull();
+    expect(brachio.getSnapshot(area).thoughtBubbleIsGolden).toBe(false);
+
+    // 2. One-click triggerGroomPreen() (Fun drawer / keyboard) completes and awards CARE_TOUCH Cozy Stamp!
+    const trikeProfile = createInitialProfileForSpecies('trike_baby');
+    trikeProfile.hatched = true;
+    const trike = new PetBrain(trikeProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    trike.state = 'IDLE';
+    trike.drainEvents();
+    expect(trike.triggerGroomPreen('frill')).toBe(true);
+    const trikeEvents: ReturnType<PetBrain['drainEvents']> = [];
+    for (let i = 0; i < 40; i++) {
+      trike.update(0.05, area, playerPos);
+      trikeEvents.push(...trike.drainEvents());
+    }
+    const trikeBond = trikeEvents.find((e) => e.type === 'bond_xp_gained');
+    expect(trikeBond?.type === 'bond_xp_gained' && trikeBond.pillar).toBe('CARE_TOUCH');
+    expect(trikeBond?.type === 'bond_xp_gained' && trikeBond.earnedStamp).toBe(true);
+    expect(trike.profile.bondV3.stampsToday).toContain('CARE_TOUCH');
+
+    // 3. Reverse cross-zone fulfillment: golden 'groom' (groom_brush) Desire fulfilled by petting head/belly!
+    const pteroProfile = createInitialProfileForSpecies('ptero_mini');
+    pteroProfile.hatched = true;
+    pteroProfile.bondV3.stampsToday = ['FEED', 'PLAY', 'EXPRESS', 'COZY_SOCIAL'];
+    // Unstamped candidates for ptero_mini are ['pet', 'groom']; rng() = 0.75 selects index 1 -> 'groom'!
+    const ptero = new PetBrain(pteroProfile, { x: 0, z: 0 }, 0, () => 0.75);
+    ptero.state = 'IDLE';
+    for (let i = 0; i < 650; i++) {
+      ptero.update(0.05, area, playerPos);
+      if (ptero.getSnapshot(area).activeDesireCategory !== null) break;
+    }
+    expect(ptero.getSnapshot(area).activeDesireCategory).toBe('groom');
+    expect(ptero.getSnapshot(area).thoughtBubble).toBe('groom_brush');
+    expect(ptero.getSnapshot(area).thoughtBubbleIsGolden).toBe(true);
+    ptero.drainEvents();
+
+    const pteroEvents: ReturnType<PetBrain['drainEvents']> = [];
+    for (let i = 0; i < 28; i++) {
+      ptero.applyPetting('head', 0.05, 0.008);
+      ptero.update(0.05, area, playerPos);
+      pteroEvents.push(...ptero.drainEvents());
+    }
+    const pteroBond = pteroEvents.find((e) => e.type === 'bond_xp_gained');
+    expect(pteroBond?.type === 'bond_xp_gained' && pteroBond.fulfilledDesire).toBe(true);
+    expect(pteroBond?.type === 'bond_xp_gained' && pteroBond.earnedStamp).toBe(true);
+    expect(ptero.profile.bondV3.stampsToday).toContain('CARE_TOUCH');
+    expect(ptero.getSnapshot(area).activeDesireCategory).toBeNull();
+  });
 });

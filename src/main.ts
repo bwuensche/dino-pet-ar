@@ -1250,7 +1250,7 @@ async function bootstrap(): Promise<void> {
   const findActiveCompanionByPetRay = (
     ray: THREE.Ray,
   ): { slot: CompanionSlot; zone: ReturnType<DinoActor['raycastPetZone']> } | null => {
-    // Check Lead Dino first, then buddies
+    // Check Lead Dino first, then buddies against fine bone-bound pet/groom zones
     const leadZone = dinoActor.raycastPetZone(ray);
     const leadSlot = companions.get(roster.activeSpeciesId);
     if (leadZone && leadSlot && activeSlots.includes(leadSlot)) {
@@ -1261,6 +1261,25 @@ async function bootstrap(): Promise<void> {
       if (slot === leadSlot || !slot.brain.isHatchedAndReady()) continue;
       const z = slot.actor.raycastPetZone(ray);
       if (z) return { slot, zone: z };
+    }
+    // Forgiving body fallback via each dino's hitTarget so stroking chest/back/sides never drops frames!
+    let bestSlot: CompanionSlot | null = null;
+    let bestDist = Infinity;
+    let bestHitY = 0;
+    for (let i = 0; i < activeSlots.length; i++) {
+      const slot = activeSlots[i];
+      if (!slot.brain.isHatchedAndReady()) continue;
+      const hits = raycaster.intersectObject(slot.actor.hitTarget, false);
+      if (hits.length > 0 && hits[0].distance < bestDist) {
+        bestDist = hits[0].distance;
+        bestSlot = slot;
+        bestHitY = hits[0].point.y;
+      }
+    }
+    if (bestSlot) {
+      const scale = bestSlot.actor.root.scale.y;
+      const fallbackZone = bestHitY > bestSlot.brain.y + 0.22 * scale ? 'head' : 'belly';
+      return { slot: bestSlot, zone: fallbackZone };
     }
     return null;
   };
@@ -4539,7 +4558,10 @@ async function bootstrap(): Promise<void> {
   let pointerDownX = 0;
   let pointerDownY = 0;
   let pointerIsDown = false;
-  let lastPetMoveMs = 0;
+  let desktopPetDownMs = 0;
+  let desktopPetClientX = 0;
+  let desktopPetClientY = 0;
+  let desktopPetPendingStrokePx = 0;
   let lastDesktopBubblePaintMs = 0;
   let lastBubbleWandAudioMs = 0;
   let lastBoutShimmerMs = 0;
@@ -4607,9 +4629,12 @@ async function bootstrap(): Promise<void> {
           focusLeadSpecies(hitPet.slot.speciesId, true);
         }
         desktopPettingActive = true;
+        desktopPetDownMs = performance.now();
+        desktopPetClientX = e.clientX;
+        desktopPetClientY = e.clientY;
+        desktopPetPendingStrokePx = 0;
         controls.enabled = false; // Keep camera steady while petting/tickling!
         hitPet.slot.brain.applyPetting(hitPet.zone, 0.05);
-        lastPetMoveMs = performance.now();
       }
     }
   });
@@ -4653,14 +4678,9 @@ async function bootstrap(): Promise<void> {
     }
 
     if (pointerIsDown && desktopPettingActive && tool === 'hand' && brain.isHatchedAndReady()) {
-      const nowMs = performance.now();
-      const dt = Math.min(0.08, Math.max(0.01, (nowMs - lastPetMoveMs) / 1000));
-      lastPetMoveMs = nowMs;
-      setRayFromPointer(e.clientX, e.clientY);
-      const hitPet = findActiveCompanionByPetRay(raycaster.ray);
-      if (hitPet && hitPet.zone) {
-        hitPet.slot.brain.applyPetting(hitPet.zone, dt);
-      }
+      desktopPetPendingStrokePx += Math.hypot(e.clientX - desktopPetClientX, e.clientY - desktopPetClientY);
+      desktopPetClientX = e.clientX;
+      desktopPetClientY = e.clientY;
       return;
     }
 
@@ -4944,15 +4964,17 @@ async function bootstrap(): Promise<void> {
     if (!desktopInteractive || isArActive) return;
     const wasPetting = desktopPettingActive;
     const wasBubbleDrag = desktopBubbleDragging;
+    const petHoldMs = wasPetting ? performance.now() - desktopPetDownMs : 0;
     pointerIsDown = false;
     desktopPettingActive = false;
+    desktopPetPendingStrokePx = 0;
     desktopBubbleDragging = false;
     controls.enabled = !desktopPhotoBackdropActive;
 
     if (wasBubbleDrag) return;
     const dragDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
     if (dragDist > 8) return; // Was either an orbit drag or a petting stroke
-    if (wasPetting && dragDist > 4) return;
+    if (wasPetting && (dragDist > 4 || petHoldMs >= 320)) return;
 
     audio.unlock();
     setRayFromPointer(e.clientX, e.clientY);
@@ -5249,9 +5271,23 @@ async function bootstrap(): Promise<void> {
     lastY: number;
     startTime: number;
   }
+  const clearDesktopPointerState = (): void => {
+    if (!pointerIsDown && !desktopPettingActive && !desktopBubbleDragging) return;
+    pointerIsDown = false;
+    desktopPettingActive = false;
+    desktopPetPendingStrokePx = 0;
+    desktopBubbleDragging = false;
+    controls.enabled = !desktopPhotoBackdropActive;
+  };
+  renderer.domElement.addEventListener('pointercancel', clearDesktopPointerState);
+  window.addEventListener('pointerup', clearDesktopPointerState);
+  window.addEventListener('blur', clearDesktopPointerState);
+
   const tabletTouches = new Map<number, ActiveTouchInfo>();
   let tabletPettingActive = false;
-  let lastTabletPetMs = 0;
+  let tabletPetClientX = 0;
+  let tabletPetClientY = 0;
+  let tabletPetPendingStrokePx = 0;
   let twoFingerThermalFired = false;
   let tabletTouchOrbiting = false;
   let lastPinchDist = 0;
@@ -5401,8 +5437,10 @@ async function bootstrap(): Promise<void> {
           focusLeadSpecies(hitPet.slot.speciesId, true);
         }
         tabletPettingActive = true;
+        tabletPetClientX = e.clientX;
+        tabletPetClientY = e.clientY;
+        tabletPetPendingStrokePx = 0;
         hitPet.slot.brain.applyPetting(hitPet.zone, 0.05);
-        lastTabletPetMs = performance.now();
         updateTabletHint();
       }
     } else if (tool === 'firefly' && tabletTouches.size === 1) {
@@ -5524,14 +5562,9 @@ async function bootstrap(): Promise<void> {
     }
 
     if (tabletPettingActive && tool === 'hand') {
-      const nowMs = performance.now();
-      const dt = Math.min(0.08, Math.max(0.01, (nowMs - lastTabletPetMs) / 1000));
-      lastTabletPetMs = nowMs;
-      setRayFromTabletScreen(e.clientX, e.clientY);
-      const hitPet = findActiveCompanionByPetRay(raycaster.ray);
-      if (hitPet && hitPet.zone) {
-        hitPet.slot.brain.applyPetting(hitPet.zone, dt);
-      }
+      tabletPetPendingStrokePx += Math.hypot(e.clientX - tabletPetClientX, e.clientY - tabletPetClientY);
+      tabletPetClientX = e.clientX;
+      tabletPetClientY = e.clientY;
     }
   });
 
@@ -5542,6 +5575,7 @@ async function bootstrap(): Promise<void> {
     const wasOrbiting = tabletTouchOrbiting;
     if (tabletTouches.size === 0) {
       tabletPettingActive = false;
+      tabletPetPendingStrokePx = 0;
       tabletTouchOrbiting = false;
       lastPinchDist = 0;
     }
@@ -5716,8 +5750,8 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // Ignore drag-release after petting/swiping
-    if (dist > 26 || (wasPetting && dist > 12)) return;
+    // Ignore drag-release or press-and-hold cuddle release after petting/swiping
+    if (dist > 26 || (wasPetting && (dist > 12 || durationMs >= 320))) return;
 
     // 4. Tap Actions
     setRayFromTabletScreen(e.clientX, e.clientY);
@@ -8446,6 +8480,41 @@ async function bootstrap(): Promise<void> {
       maxNestBondLevel,
       !hidingNestAndDinos && !menuShowcaseActive,
     );
+
+    // Continuous frame-loop petting for Desktop mouse & Tablet touch (smooth hold + stroke travel with zero dropped dt!)
+    if (
+      desktopInteractive &&
+      !isArActive &&
+      !menuShowcaseActive &&
+      pointerIsDown &&
+      desktopPettingActive &&
+      overlay.getActiveTool() === 'hand' &&
+      brain.isHatchedAndReady()
+    ) {
+      setRayFromPointer(desktopPetClientX, desktopPetClientY);
+      const hitPet = findActiveCompanionByPetRay(raycaster.ray);
+      const strokeTravelM = Math.min(0.08, desktopPetPendingStrokePx * 0.0024);
+      desktopPetPendingStrokePx = 0;
+      if (hitPet && hitPet.zone) {
+        hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
+      }
+    } else if (
+      tabletOverlayActive &&
+      !tabletScanningRoom &&
+      !tabletPlacingNest &&
+      tabletPettingActive &&
+      tabletHud.getActiveTool() === 'hand' &&
+      brain.isHatchedAndReady()
+    ) {
+      setRayFromTabletScreen(tabletPetClientX, tabletPetClientY);
+      const hitPet = findActiveCompanionByPetRay(raycaster.ray);
+      const strokeTravelM = Math.min(0.08, tabletPetPendingStrokePx * 0.0024);
+      tabletPetPendingStrokePx = 0;
+      if (hitPet && hitPet.zone) {
+        hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
+      }
+    }
+
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
       if (hidingNestAndDinos) {

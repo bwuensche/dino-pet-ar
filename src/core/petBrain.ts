@@ -1056,8 +1056,8 @@ export class PetBrain {
   private petBoutSec = 0;
   private petBoutTravelM = 0;
   private petBoutIdleDecay = 0;
-  private groomBoutSec = 0;
-  private groomBoutIdleDecay = 0;
+  private triggeredGroomActive = false;
+  private triggeredGroomAwarded = false;
   private bubbleBurstPopCount = 0;
   private bubbleBurstResetTimer = 0;
   private restPresenceSec = 0;
@@ -2042,18 +2042,24 @@ export class PetBrain {
       const targetZone: GroomZone = zone === 'wing' ? 'wing' : 'crest';
       this.applyPetting(targetZone, 0.08);
       this.petHoldTimer = 1.65;
+      this.triggeredGroomActive = true;
+      this.triggeredGroomAwarded = false;
       return true;
     }
     if (this.isTriceratops()) {
       const targetZone: GroomZone = zone === 'horns' ? 'horns' : 'frill';
       this.applyPetting(targetZone, 0.08);
       this.petHoldTimer = 1.75;
+      this.triggeredGroomActive = true;
+      this.triggeredGroomAwarded = false;
       return true;
     }
     if (this.isBrachiosaurus()) {
       const targetZone: GroomZone = zone === 'dome' ? 'dome' : 'long_neck';
       this.applyPetting(targetZone, 0.08);
       this.petHoldTimer = 1.85;
+      this.triggeredGroomActive = true;
+      this.triggeredGroomAwarded = false;
       return true;
     }
     return false;
@@ -2559,6 +2565,8 @@ export class PetBrain {
     this.wantNap = false;
 
     // #7 Species-Specific Grooming: Pterodactyl (`crest`/`wing`), Triceratops (`frill`/`horns`), or Brachio (`dome`/`long_neck`)!
+    // Shares the unified Care & Cuddle bout timer (`petBoutSec`) with head/chin/belly petting so stroking
+    // naturally across a dino's head, neck, frill, dome, and body never splits or resets bout progress!
     const isPteroGroom = this.isFlyingSpecies() && (zone === 'crest' || zone === 'wing');
     const isTrikeGroom = this.isTriceratops() && (zone === 'frill' || zone === 'horns');
     const isBrachioGroom = this.isBrachiosaurus() && (zone === 'dome' || zone === 'long_neck');
@@ -2572,14 +2580,21 @@ export class PetBrain {
         this.pathQueue = [];
         this.pendingHopTarget = null;
         this.petFeedbackCooldown = 0;
+        this.triggeredGroomActive = false;
+        this.triggeredGroomAwarded = false;
       }
       this.moods.affection = Math.min(1, this.moods.affection + dt * 0.32);
       this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
-      // Input-hygiene bout gating: instant warm animation/audio, BP awarded once continuous groom bout >= 1.8s!
-      this.groomBoutSec += dt;
-      this.groomBoutIdleDecay = 1.6;
-      if (this.groomBoutSec >= 1.8) {
-        this.groomBoutSec = 0;
+      // Unified Care & Cuddle bout gating (defeats brief tick-spam while feeling natural across multi-stroke rubs):
+      this.petBoutSec += dt;
+      this.petBoutTravelM += Math.max(0, strokeTravelM);
+      this.petBoutIdleDecay = 2.2;
+      const completedGroomBout =
+        (this.petBoutSec >= 1.15 && this.petBoutTravelM >= 0.14) || this.petBoutSec >= 1.35;
+      if (completedGroomBout) {
+        this.petBoutSec = 0;
+        this.petBoutTravelM = 0;
+        this.triggeredGroomAwarded = true;
         this.grantBond(14, 'groom', { milestoneTrigger: 'first_trust_touch' });
       }
       this.petFeedbackCooldown -= dt;
@@ -2591,6 +2606,8 @@ export class PetBrain {
     }
 
     this.activeGroomZone = null;
+    this.triggeredGroomActive = false;
+    this.triggeredGroomAwarded = false;
     this.petHoldTimer = 0.65;
     const nextState: BrainState = zone === 'belly' ? 'TICKLED' : 'PETTED';
     if (this.state !== nextState) {
@@ -2604,18 +2621,18 @@ export class PetBrain {
     this.moods.affection = Math.min(1, this.moods.affection + dt * 0.25);
     this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
 
-    // Input-hygiene petting bout gating (defeats 0.55s tick-spam & Quest 3 static hand jitter):
-    // Requires >= 1.5s stroke with >= 0.18m travel (or >= 1.65s continuous touch/mouse rub).
+    // Unified Care & Cuddle bout gating (defeats brief tick-spam & Quest 3 static hand jitter):
+    // Requires >= 1.15s stroke with >= 0.14m travel (or >= 1.35s continuous touch/mouse rub).
     this.petBoutSec += dt;
     this.petBoutTravelM += Math.max(0, strokeTravelM);
-    this.petBoutIdleDecay = 1.4;
+    this.petBoutIdleDecay = 2.2;
     const completedPetBout =
-      (this.petBoutSec >= 1.5 && this.petBoutTravelM >= 0.18) || this.petBoutSec >= 1.65;
+      (this.petBoutSec >= 1.15 && this.petBoutTravelM >= 0.14) || this.petBoutSec >= 1.35;
     if (completedPetBout) {
       this.petBoutSec = 0;
       this.petBoutTravelM = 0;
       this.grantBond(12, 'pet', {
-        milestoneTrigger: zone === 'belly' ? 'first_trust_touch' : undefined,
+        milestoneTrigger: 'first_trust_touch',
       });
     }
 
@@ -4480,6 +4497,7 @@ export class PetBrain {
       case 'bubbles':
       case 'fireflies':
         return 'first_play_or_feed';
+      case 'pet':
       case 'groom':
         return 'first_trust_touch';
       case 'aerial_melon':
@@ -4579,7 +4597,14 @@ export class PetBrain {
       return;
     }
 
-    const matchesDesire = this.activeDesireCategory !== null && this.activeDesireCategory === v3Category;
+    // Both 'pet' and 'groom' belong to Care & Cuddle and share the exact same tactile petting gesture
+    // (e.g. stroking Brachio's dome/neck, Trike's frill/horns, or Ptero's crest/wings), so either fulfills
+    // a golden pet_heart ('pet') or groom_brush ('groom') Desire seamlessly!
+    const matchesDesire =
+      this.activeDesireCategory !== null &&
+      (this.activeDesireCategory === v3Category ||
+        ((this.activeDesireCategory === 'pet' || this.activeDesireCategory === 'groom') &&
+          (v3Category === 'pet' || v3Category === 'groom')));
 
     const bout = evaluateBondBout(this.profile.bondV3, v3Category, {
       monotonicNowSec: this.bondClockSec,
@@ -4877,12 +4902,6 @@ export class PetBrain {
       if (this.petBoutIdleDecay === 0) {
         this.petBoutSec = 0;
         this.petBoutTravelM = 0;
-      }
-    }
-    if (this.groomBoutIdleDecay > 0) {
-      this.groomBoutIdleDecay = Math.max(0, this.groomBoutIdleDecay - dt);
-      if (this.groomBoutIdleDecay === 0) {
-        this.groomBoutSec = 0;
       }
     }
     if (this.bubbleBurstResetTimer > 0) {
@@ -5715,8 +5734,21 @@ export class PetBrain {
       case 'GROOMING_PREEN': {
         this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 0.65);
         this.petHoldTimer -= dt;
+        // One-click Groom triggers (Fun drawer / keyboard) advance the unified bout smoothly so they earn CARE_TOUCH BP/Stamps/Desires!
+        if (this.triggeredGroomActive && !this.triggeredGroomAwarded) {
+          this.petBoutSec += dt;
+          this.petBoutIdleDecay = 2.2;
+          if (this.petBoutSec >= 1.15 || this.petHoldTimer <= 0) {
+            this.triggeredGroomAwarded = true;
+            this.petBoutSec = 0;
+            this.petBoutTravelM = 0;
+            this.grantBond(14, 'groom', { milestoneTrigger: 'first_trust_touch' });
+          }
+        }
         if (this.petHoldTimer <= 0) {
           this.activeGroomZone = null;
+          this.triggeredGroomActive = false;
+          this.triggeredGroomAwarded = false;
           this.state = this.perchedOnHand ? 'HAND_PERCHED' : this.currentRoostId ? 'HIGH_ROOSTED' : 'IDLE';
           this.stateTimer = 0;
           this.nextActionDelay = 2.0 + this.rng() * 1.6;
@@ -9117,15 +9149,13 @@ export class PetBrain {
     const moodIntensity = getMoodScore(this.moods, dominantMood);
     const tummyFullness01 = Math.max(0, Math.min(1, 1 - this.profile.bondV3.charges.feed / 3));
     const boutProgress01 =
-      this.state === 'PETTED' || this.state === 'TICKLED'
-        ? Math.min(1, this.petBoutSec / 1.5)
-        : this.state === 'GROOMING_PREEN'
-          ? Math.min(1, this.groomBoutSec / 1.8)
-          : this.state === 'SLEEPING' && this.restPresenceSec > 0
-            ? Math.min(1, this.restPresenceSec / 5.0)
-            : this.bubbleBurstPopCount > 0
-              ? Math.min(1, this.bubbleBurstPopCount / 3)
-              : 0;
+      this.state === 'PETTED' || this.state === 'TICKLED' || this.state === 'GROOMING_PREEN'
+        ? Math.min(1, this.petBoutSec / 1.15)
+        : this.state === 'SLEEPING' && this.restPresenceSec > 0
+          ? Math.min(1, this.restPresenceSec / 5.0)
+          : this.bubbleBurstPopCount > 0
+            ? Math.min(1, this.bubbleBurstPopCount / 3)
+            : 0;
     const thoughtSource = this.activeThought ? this.thoughtSource : null;
     const thoughtBubbleIsGolden =
       this.activeThought !== null && (thoughtSource === 'desire' || thoughtSource === 'milestone');
