@@ -2342,6 +2342,9 @@ export class RoomWorld {
     while (this.debugOverlayGroup.children.length > 0) {
       const child = this.debugOverlayGroup.children.pop()!;
       if (child instanceof THREE.Mesh || child instanceof THREE.LineLoop) {
+        if (child instanceof THREE.InstancedMesh) {
+          child.dispose();
+        }
         child.geometry.dispose();
         if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
         else child.material.dispose();

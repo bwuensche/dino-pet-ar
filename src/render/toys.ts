@@ -284,6 +284,8 @@ interface TreatSlot {
   meshes: Map<TreatType, THREE.Object3D>;
   /** Sculpted bite-stage mesh arrays `[whole, bite_1, bite_2?]` per TreatType (zero extra draw calls!). */
   biteMeshes: Map<TreatType, THREE.Object3D[]>;
+  /** Per-slot reusable stimulus object (zero per-frame GC, safe across multi-dino Playdate!). */
+  stim: TreatStimulus;
 }
 
 const TREAT_BITE_STAGE_NODES: Record<TreatType, readonly string[]> = {
@@ -406,6 +408,74 @@ export class ToyManager {
   private nextHoopId = 1;
   private hoopClock = 0;
   private readonly hoopStimBuf: HoopStimulus[] = [];
+  private readonly hoopStimPool: HoopStimulus[] = Array.from({ length: MAX_SKY_HOOPS }, () => ({
+    id: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    nx: 0,
+    ny: 0,
+    nz: 1,
+    radius: SKY_HOOP_RADIUS,
+    passed: false,
+  }));
+
+  // Reusable zero-GC singleton stimulus objects (populated in place by get*Stimulus getters!)
+  private readonly scratchThermalStim: ThermalStimulus = {
+    active: true,
+    x: 0,
+    z: 0,
+    baseY: 0,
+    topY: 0,
+    radius: 0.56,
+  };
+  private readonly scratchTreasureStim: TreasureStimulus = {
+    active: true,
+    carriedByTalons: false,
+    heldByUser: false,
+    x: 0,
+    y: 0,
+    z: 0,
+  };
+  private readonly scratchBallStim: BallStimulus = {
+    active: true,
+    carried: false,
+    x: 0,
+    y: 0,
+    z: 0,
+  };
+  private readonly scratchFireflyStim: FireflyStimulus = {
+    active: true,
+    x: 0,
+    y: 0,
+    z: 0,
+  };
+  private readonly scratchXylophoneStim: XylophoneStimulus = {
+    active: true,
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+  };
+  private readonly scratchFlowerRingStim: FlowerRingStimulus = {
+    id: 0,
+    active: true,
+    heldByUser: false,
+    x: 0,
+    y: 0,
+    z: 0,
+  };
+  private readonly scratchMelonStim: MelonStimulus = {
+    active: true,
+    heldByUser: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    moving: false,
+    targetBlockX: undefined,
+    targetBlockZ: undefined,
+  };
+  private readonly scratchRingLaunchVel = new THREE.Vector3();
 
   // #6 Glinting Prehistoric Amber Treasure Stone (talon-fetch!)
   private amberMesh: THREE.Object3D | null = null;
@@ -535,6 +605,18 @@ export class ToyManager {
         group,
         meshes: new Map<TreatType, THREE.Object3D>(),
         biteMeshes: new Map<TreatType, THREE.Object3D[]>(),
+        stim: {
+          id: 0,
+          type: 'berry',
+          x: 0,
+          y: 0,
+          z: 0,
+          held: false,
+          airborne: false,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+        },
       });
     }
 
@@ -1408,18 +1490,18 @@ export class ToyManager {
   }
 
   private buildTreatStimulus(slot: TreatSlot): TreatStimulus {
-    return {
-      id: slot.id,
-      type: slot.type,
-      x: slot.pos.x,
-      y: slot.pos.y,
-      z: slot.pos.z,
-      held: slot.held,
-      airborne: slot.airborne,
-      vx: slot.vel.x,
-      vy: slot.vel.y,
-      vz: slot.vel.z,
-    };
+    const stim = slot.stim;
+    stim.id = slot.id;
+    stim.type = slot.type;
+    stim.x = slot.pos.x;
+    stim.y = slot.pos.y;
+    stim.z = slot.pos.z;
+    stim.held = slot.held;
+    stim.airborne = slot.airborne;
+    stim.vx = slot.vel.x;
+    stim.vy = slot.vel.y;
+    stim.vz = slot.vel.z;
+    return stim;
   }
 
   public getTreatStimulus(): TreatStimulus | null {
@@ -1481,14 +1563,13 @@ export class ToyManager {
 
   public getThermalStimulus(): ThermalStimulus | null {
     if (!this.thermalActive) return null;
-    return {
-      active: true,
-      x: this.thermalX,
-      z: this.thermalZ,
-      baseY: this.thermalBaseY,
-      topY: this.thermalTopY,
-      radius: this.thermalRadius,
-    };
+    this.scratchThermalStim.active = true;
+    this.scratchThermalStim.x = this.thermalX;
+    this.scratchThermalStim.z = this.thermalZ;
+    this.scratchThermalStim.baseY = this.thermalBaseY;
+    this.scratchThermalStim.topY = this.thermalTopY;
+    this.scratchThermalStim.radius = this.thermalRadius;
+    return this.scratchThermalStim;
   }
 
   // ---- #3 Floating Sky Hoops (Hand-Placed or 3-Ring Room Course!) ----
@@ -1547,19 +1628,21 @@ export class ToyManager {
 
   public getHoopStimuli(): HoopStimulus[] {
     this.hoopStimBuf.length = 0;
-    for (const s of this.skyHoops) {
+    let count = 0;
+    for (let i = 0; i < this.skyHoops.length; i++) {
+      const s = this.skyHoops[i];
       if (!s.active) continue;
-      this.hoopStimBuf.push({
-        id: s.id,
-        x: s.x,
-        y: s.y,
-        z: s.z,
-        nx: s.nx,
-        ny: s.ny,
-        nz: s.nz,
-        radius: SKY_HOOP_RADIUS,
-        passed: s.passed,
-      });
+      const out = this.hoopStimPool[count++];
+      out.id = s.id;
+      out.x = s.x;
+      out.y = s.y;
+      out.z = s.z;
+      out.nx = s.nx;
+      out.ny = s.ny;
+      out.nz = s.nz;
+      out.radius = SKY_HOOP_RADIUS;
+      out.passed = s.passed;
+      this.hoopStimBuf.push(out);
     }
     return this.hoopStimBuf;
   }
@@ -1666,14 +1749,13 @@ export class ToyManager {
     if (!this.amberActive || this.amberHeldByUser || (!this.amberFetchable && !this.amberCarriedByTalons)) {
       return null;
     }
-    return {
-      active: this.amberActive,
-      carriedByTalons: this.amberCarriedByTalons,
-      heldByUser: this.amberHeldByUser,
-      x: this.amberPos.x,
-      y: this.amberPos.y,
-      z: this.amberPos.z,
-    };
+    this.scratchTreasureStim.active = this.amberActive;
+    this.scratchTreasureStim.carriedByTalons = this.amberCarriedByTalons;
+    this.scratchTreasureStim.heldByUser = this.amberHeldByUser;
+    this.scratchTreasureStim.x = this.amberPos.x;
+    this.scratchTreasureStim.y = this.amberPos.y;
+    this.scratchTreasureStim.z = this.amberPos.z;
+    return this.scratchTreasureStim;
   }
 
   // ---- Room-Bouncing Fetch Ball ----
@@ -1768,13 +1850,12 @@ export class ToyManager {
 
   public getBallStimulus(): BallStimulus | null {
     if (!this.ballActive || this.ballHeldByUser || (!this.ballFetchable && !this.ballCarried)) return null;
-    return {
-      active: this.ballActive,
-      carried: this.ballCarried,
-      x: this.ballPos.x,
-      y: this.ballPos.y,
-      z: this.ballPos.z,
-    };
+    this.scratchBallStim.active = this.ballActive;
+    this.scratchBallStim.carried = this.ballCarried;
+    this.scratchBallStim.x = this.ballPos.x;
+    this.scratchBallStim.y = this.ballPos.y;
+    this.scratchBallStim.z = this.ballPos.z;
+    return this.scratchBallStim;
   }
 
   public isBallActive(): boolean {
@@ -1821,12 +1902,11 @@ export class ToyManager {
 
   public getFireflyStimulus(): FireflyStimulus | null {
     if (!this.fireflyActive) return null;
-    return {
-      active: true,
-      x: this.fireflyPos.x,
-      y: this.fireflyPos.y,
-      z: this.fireflyPos.z,
-    };
+    this.scratchFireflyStim.active = true;
+    this.scratchFireflyStim.x = this.fireflyPos.x;
+    this.scratchFireflyStim.y = this.fireflyPos.y;
+    this.scratchFireflyStim.z = this.fireflyPos.z;
+    return this.scratchFireflyStim;
   }
 
   public getFireflyPosition(out: THREE.Vector3): THREE.Vector3 {
@@ -2010,13 +2090,12 @@ export class ToyManager {
 
   public getXylophoneStimulus(): XylophoneStimulus | null {
     if (!this.xyloActive) return null;
-    return {
-      active: true,
-      x: this.xyloPos.x,
-      y: this.xyloPos.y,
-      z: this.xyloPos.z,
-      yaw: this.xyloYaw,
-    };
+    this.scratchXylophoneStim.active = true;
+    this.scratchXylophoneStim.x = this.xyloPos.x;
+    this.scratchXylophoneStim.y = this.xyloPos.y;
+    this.scratchXylophoneStim.z = this.xyloPos.z;
+    this.scratchXylophoneStim.yaw = this.xyloYaw;
+    return this.scratchXylophoneStim;
   }
 
   public strikeXylophoneBar(barIndex: number): boolean {
@@ -2164,7 +2243,8 @@ export class ToyManager {
       1.6,
       Math.min(3.4, (targetY - origin.y - 0.5 * FISH_GRAVITY * flightTime * flightTime) / flightTime),
     );
-    this.releaseFlowerRing(origin, new THREE.Vector3(vx, vy, vz));
+    this.scratchRingLaunchVel.set(vx, vy, vz);
+    this.releaseFlowerRing(origin, this.scratchRingLaunchVel);
   }
 
   public clearFlowerRing(): void {
@@ -2175,14 +2255,13 @@ export class ToyManager {
 
   public getFlowerRingStimulus(): FlowerRingStimulus | null {
     if (!this.flowerRingActive) return null;
-    return {
-      id: this.flowerRingId,
-      active: true,
-      heldByUser: this.flowerRingHeld,
-      x: this.flowerRingPos.x,
-      y: this.flowerRingPos.y,
-      z: this.flowerRingPos.z,
-    };
+    this.scratchFlowerRingStim.id = this.flowerRingId;
+    this.scratchFlowerRingStim.active = true;
+    this.scratchFlowerRingStim.heldByUser = this.flowerRingHeld;
+    this.scratchFlowerRingStim.x = this.flowerRingPos.x;
+    this.scratchFlowerRingStim.y = this.flowerRingPos.y;
+    this.scratchFlowerRingStim.z = this.flowerRingPos.z;
+    return this.scratchFlowerRingStim;
   }
 
   public spawnStompRipple(x: number, floorY: number, z: number): void {
@@ -2220,16 +2299,15 @@ export class ToyManager {
       }
     }
     const speed = Math.hypot(this.melonVel.x, this.melonVel.z);
-    return {
-      active: true,
-      heldByUser: this.melonHeldByUser,
-      x: this.melonPos.x,
-      y: this.melonPos.y,
-      z: this.melonPos.z,
-      moving: speed > 0.22,
-      targetBlockX: standing > 0 ? sumX / standing : undefined,
-      targetBlockZ: standing > 0 ? sumZ / standing : undefined,
-    };
+    this.scratchMelonStim.active = true;
+    this.scratchMelonStim.heldByUser = this.melonHeldByUser;
+    this.scratchMelonStim.x = this.melonPos.x;
+    this.scratchMelonStim.y = this.melonPos.y;
+    this.scratchMelonStim.z = this.melonPos.z;
+    this.scratchMelonStim.moving = speed > 0.22;
+    this.scratchMelonStim.targetBlockX = standing > 0 ? sumX / standing : undefined;
+    this.scratchMelonStim.targetBlockZ = standing > 0 ? sumZ / standing : undefined;
+    return this.scratchMelonStim;
   }
 
   public update(

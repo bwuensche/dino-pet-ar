@@ -333,6 +333,11 @@ export class LivingRoomActor {
   private readonly lampHaloMesh: THREE.Mesh;
   private readonly lampHaloMat: THREE.MeshBasicMaterial;
   private readonly fairyGroup = new THREE.Group();
+  private readonly frameOutput: {
+    bgColor: THREE.Color;
+    envIntensity: number;
+    targetAtmosphere: LivingRoomAtmosphere;
+  };
   private readonly fairyBulbInst: THREE.InstancedMesh;
   private readonly fairyBulbMat: THREE.MeshBasicMaterial;
   private readonly fairyBasePositions: THREE.Vector3[] = [];
@@ -521,6 +526,11 @@ export class LivingRoomActor {
     );
     this.fairyGroup.add(tubeA, tubeB, this.fairyBulbInst);
     this.root.add(this.fairyGroup);
+    this.frameOutput = {
+      bgColor: this.curBgColor,
+      envIntensity: this.currentEnvIntensity,
+      targetAtmosphere: getLivingRoomAtmosphere('morning', false, false),
+    };
   }
 
   public isLoaded(): boolean {
@@ -899,7 +909,10 @@ export class LivingRoomActor {
       }
     }
 
-    return { bgColor: this.curBgColor, envIntensity: this.currentEnvIntensity, targetAtmosphere: atmo };
+    this.frameOutput.bgColor = this.curBgColor;
+    this.frameOutput.envIntensity = this.currentEnvIntensity;
+    this.frameOutput.targetAtmosphere = atmo;
+    return this.frameOutput;
   }
 
   private animateSquishProp(

@@ -101,6 +101,7 @@ export class SnowballRenderer {
   private readonly snowmanBase: THREE.Group;
   private readonly snowmanTorso: THREE.Group;
   private readonly snowmanHead: THREE.Group;
+  private readonly snowmanStageGroups: readonly [THREE.Group, THREE.Group, THREE.Group];
   private readonly stageBloom: [number, number, number] = [0, 0, 0];
   private lastSnowmanStage = 0;
   private readonly buildRing: THREE.Mesh;
@@ -269,6 +270,7 @@ export class SnowballRenderer {
       this.snowmanHead.add(headBall, faceCoalMesh, nose);
       this.snowmanGroup.add(this.snowmanHead);
     }
+    this.snowmanStageGroups = [this.snowmanBase, this.snowmanTorso, this.snowmanHead];
 
     // Gentle glowing frosty ring while incomplete (Stage 1–2) inviting kids to toss another snowball!
     const ringGeo = new THREE.RingGeometry(0.14, 0.185, 32);
@@ -371,16 +373,16 @@ export class SnowballRenderer {
     const squashXZ = 1 / Math.sqrt(Math.max(0.55, stretchY));
     this.snowmanGroup.scale.set(squashXZ, stretchY, squashXZ);
 
-    const stageGroups = [this.snowmanBase, this.snowmanTorso, this.snowmanHead];
     for (let st = 0; st < 3; st++) {
+      const stageGroup = this.snowmanStageGroups[st];
       const visible = sm.stage >= st + 1;
-      stageGroups[st].visible = visible;
+      stageGroup.visible = visible;
       if (visible) {
         if (this.stageBloom[st] < 1) {
           this.stageBloom[st] = Math.min(1, this.stageBloom[st] + dt / 0.36);
         }
         const s = evaluateBloomScale(this.stageBloom[st]);
-        stageGroups[st].scale.setScalar(Math.max(0.001, s));
+        stageGroup.scale.setScalar(Math.max(0.001, s));
       } else {
         this.stageBloom[st] = 0;
       }

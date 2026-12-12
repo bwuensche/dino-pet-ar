@@ -153,7 +153,14 @@ export class EggNestActor {
   private readonly activeHotspotCache: THREE.Mesh[] = [];
 
   private hasReunionGlow = false;
-  private lastBondVisualKey = '';
+  private hasLastBondVisuals = false;
+  private lastBondHatched = false;
+  private lastBondLevel = -1;
+  private lastBondFilledCount = -1;
+  private lastBondKeepsakes = -1;
+  private lastBondStampMask = -1;
+  private lastBondReunion = false;
+  private lastBondUpgradesBuilt = false;
   private upgradesBuilt = false;
 
   constructor(scene: THREE.Scene) {
@@ -911,7 +918,7 @@ export class EggNestActor {
     }
 
     // Force immediate refresh of Heart Geodes, Stamp Medallions & Keepsake Nook now that meshes exist!
-    this.lastBondVisualKey = '';
+    this.hasLastBondVisuals = false;
   }
 
   public setWinterSeason(winter: boolean): void {
@@ -949,10 +956,32 @@ export class EggNestActor {
 
     const filledCount = Math.round(Math.max(0, Math.min(1, progress01)) * this.bondArcBeadCount);
     const clampedKeepsakes = Math.max(0, Math.min(this.maxKeepsakeOrbs, keepsakeTier));
-    const stampKey = ALL_BOND_PILLARS.map((p) => (stampsToday.includes(p) ? '1' : '0')).join('');
-    const key = `${hatched}:${bondLevel}:${filledCount}:${clampedKeepsakes}:${stampKey}:${hasReunionSpark}:${this.upgradesBuilt}`;
-    if (this.lastBondVisualKey === key) return bloomResult;
-    this.lastBondVisualKey = key;
+    let stampMask = 0;
+    for (let i = 0; i < ALL_BOND_PILLARS.length; i++) {
+      if (stampsToday.includes(ALL_BOND_PILLARS[i])) {
+        stampMask |= 1 << i;
+      }
+    }
+    if (
+      this.hasLastBondVisuals &&
+      this.lastBondHatched === hatched &&
+      this.lastBondLevel === bondLevel &&
+      this.lastBondFilledCount === filledCount &&
+      this.lastBondKeepsakes === clampedKeepsakes &&
+      this.lastBondStampMask === stampMask &&
+      this.lastBondReunion === hasReunionSpark &&
+      this.lastBondUpgradesBuilt === this.upgradesBuilt
+    ) {
+      return bloomResult;
+    }
+    this.hasLastBondVisuals = true;
+    this.lastBondHatched = hatched;
+    this.lastBondLevel = bondLevel;
+    this.lastBondFilledCount = filledCount;
+    this.lastBondKeepsakes = clampedKeepsakes;
+    this.lastBondStampMask = stampMask;
+    this.lastBondReunion = hasReunionSpark;
+    this.lastBondUpgradesBuilt = this.upgradesBuilt;
 
     this.bondArcGroup.visible = hatched;
     this.heartStonesGroup.visible = hatched;

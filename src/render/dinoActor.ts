@@ -134,6 +134,7 @@ function installWearableFlexShader(rootObj: THREE.Object3D, mode: WearableFlexMo
   const patchMat = (m: THREE.Material): THREE.Material => {
     if (!(m instanceof THREE.MeshStandardMaterial)) return m;
     const cloned = m.clone();
+    cloned.userData.isClonedWearableFlexMat = true;
     cloned.customProgramCacheKey = () => `wearable_flex_${mode}_v1`;
     cloned.onBeforeCompile = (shader) => {
       shader.uniforms.uFlexPhase = uniforms.uFlexPhase;
@@ -420,6 +421,7 @@ export class DinoActor {
   private unlockRevealTimer = 0;
   private unlockRevealDuration = 3.0;
   private unlockRevealChild: THREE.Object3D | null = null;
+  private unlockRevealOwnsFallback = false;
   private santaHatClock = 0;
   private readonly wearableFlexUniforms = new Map<WearableId, WearableFlexUniforms>();
   private readonly wearableFlexPhases = new Map<WearableId, number>();
@@ -831,7 +833,18 @@ export class DinoActor {
     if (this.modelRoot) {
       this.root.remove(this.modelRoot);
       this.modelRoot.traverse((obj) => {
-        if (obj.userData?.isWearableInstance) return;
+        if (obj.userData?.isWearableInstance) {
+          // Dispose ONLY per-species cloned flex materials (shared prototype geometries & KTX2 textures stay intact!)
+          if (obj instanceof THREE.Mesh) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const m of mats) {
+              if (m && m.userData?.isClonedWearableFlexMat) {
+                m.dispose();
+              }
+            }
+          }
+          return;
+        }
         if (obj instanceof THREE.Mesh) {
           obj.geometry?.dispose();
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -1525,12 +1538,23 @@ export class DinoActor {
     this.levelUpBounceTimer = 0.85;
     if (this.unlockRevealChild) {
       this.unlockRevealGroup.remove(this.unlockRevealChild);
+      if (this.unlockRevealOwnsFallback && this.unlockRevealChild instanceof THREE.Mesh) {
+        this.unlockRevealChild.geometry.dispose();
+        const mat = this.unlockRevealChild.material;
+        if (Array.isArray(mat)) {
+          for (const m of mat) m.dispose();
+        } else {
+          mat.dispose();
+        }
+      }
       this.unlockRevealChild = null;
+      this.unlockRevealOwnsFallback = false;
     }
     const preview = unlockedWearable ? this.cloneWearableIcon(unlockedWearable) : null;
     if (preview) {
       preview.scale.setScalar(1.35);
       this.unlockRevealChild = preview;
+      this.unlockRevealOwnsFallback = false;
     } else {
       const star = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.055, 0),
@@ -1542,6 +1566,7 @@ export class DinoActor {
         }),
       );
       this.unlockRevealChild = star;
+      this.unlockRevealOwnsFallback = true;
     }
     this.unlockRevealGroup.add(this.unlockRevealChild);
     this.unlockRevealGroup.visible = true;

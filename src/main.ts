@@ -215,7 +215,9 @@ async function bootstrap(): Promise<void> {
 
   // Lightweight precomputed PMREM RoomEnvironment (for AR passthrough) + Warm Storybook Living Room IBL (for 3D Living Room!)
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const arEnvTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const roomEnv = new RoomEnvironment();
+  const arEnvTex = pmrem.fromScene(roomEnv, 0.04).texture;
+  roomEnv.dispose();
   pmrem.dispose();
   const warmRoomEnvTex = createWarmLivingRoomEnvironment(renderer);
   scene.environment = warmRoomEnvTex;
@@ -261,8 +263,19 @@ async function bootstrap(): Promise<void> {
   }
   const initialSpeciesCfg = getSpeciesConfig(roster.activeSpeciesId);
   const roomWorld = new RoomWorld(scene);
+  const warmUpShaders = async (targetObj: THREE.Object3D): Promise<void> => {
+    if (typeof renderer.compileAsync !== 'function') return;
+    try {
+      const activeCam = isArActive ? renderer.xr.getCamera() : camera;
+      await renderer.compileAsync(targetObj, activeCam, scene);
+    } catch {
+      // Non-fatal: WebGL falls back cleanly to lazy compilation on first draw
+    }
+  };
+
   livingRoomActor.setOnLoaded(() => {
     roomWorld.setMockRoomFallbackVisualsVisible(false);
+    void warmUpShaders(livingRoomActor.root);
   });
   const nestPos = { x: 0, y: 0, z: 0 };
   interface CompanionSlot {
@@ -352,6 +365,8 @@ async function bootstrap(): Promise<void> {
   quickRing.setWinterMode(winterSeasonActive);
   quickRing.setXylophoneUnlocked(isXylophoneUnlocked(brain.profile.bondLevel));
   toys.setMusicalRainbowBallEnabled(isMusicalRainbowBallUnlocked(brain.profile.bondLevel));
+  // Precompile initial scene & mounted wearable flex shaders asynchronously via KHR_parallel_shader_compile!
+  void warmUpShaders(scene);
 
   // Cute brief Winter Snowball Fight Edge Frost Splash overlay (non-blocking, auto-melts in 1.5s!)
   const frostSplashEl = document.createElement('div');
@@ -1144,6 +1159,7 @@ async function bootstrap(): Promise<void> {
           getEffectiveEquippedWearable(prof.equippedNeck, winterSeasonActive),
           getEffectiveEquippedWearable(prof.equippedFace, winterSeasonActive),
         );
+        await warmUpShaders(existing.actor.root);
       }
       if (!existing.actor.hasWearablesLoaded()) {
         existing.actor.shareWearablesFrom(wearableSourceActor);
@@ -1164,6 +1180,7 @@ async function bootstrap(): Promise<void> {
       getEffectiveEquippedWearable(prof.equippedNeck, winterSeasonActive),
       getEffectiveEquippedWearable(prof.equippedFace, winterSeasonActive),
     );
+    await warmUpShaders(newActor.root);
     const newThought = new ThoughtBubble3D(scene);
     const newBrain = new PetBrain(prof, { x: nestPos.x, z: nestPos.z }, roomWorld.playArea.floorY);
     const slot: CompanionSlot = {
@@ -4539,7 +4556,8 @@ async function bootstrap(): Promise<void> {
   const scratchReticle = new THREE.Vector3();
   const scratchCarryPos = new THREE.Vector3();
   const scratchMat = new THREE.Matrix4();
-  const clock = new THREE.Clock();
+  const frameTimer = new THREE.Timer();
+  frameTimer.connect(document);
 
   const launchDesktopBallToward = (targetPt: THREE.Vector3): void => {
     scratchPos.copy(camera.position);
@@ -7917,7 +7935,8 @@ async function bootstrap(): Promise<void> {
   // ---- Main Render & Simulation Loop ----
   let lastReadoutKey = '';
   renderer.setAnimationLoop((_time, xrFrame) => {
-    const dt = Math.min(clock.getDelta(), 0.05);
+    frameTimer.update();
+    const dt = Math.max(0, Math.min(frameTimer.getDelta(), 0.05));
     getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
     audio.setListenerPose(
       scratchCamPos.x,

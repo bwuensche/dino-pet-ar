@@ -42,6 +42,9 @@ function disposeGroup(grp: THREE.Group): void {
   while (grp.children.length > 0) {
     const child = grp.children.pop()!;
     if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.LineLoop) {
+      if (child instanceof THREE.InstancedMesh) {
+        child.dispose();
+      }
       child.geometry.dispose();
       if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
       else child.material.dispose();

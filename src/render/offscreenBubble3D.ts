@@ -26,6 +26,9 @@ interface Bubble3DSlot {
   prevVisible: boolean;
   fade: number;
   lastPose: QuestPeripheralResult | null;
+  baseAngle: number;
+  angularOffsetRad: number;
+  activeTarget: OffscreenDinoTarget | null;
 }
 
 function paintCharmBadgeCanvas(canvas: HTMLCanvasElement, emoji: string, golden: boolean): void {
@@ -208,6 +211,8 @@ export class OffscreenBubble3D {
   private readonly scratchRight = new THREE.Vector3();
   private readonly scratchUp = new THREE.Vector3();
   private readonly scratchBack = new THREE.Vector3();
+  private readonly scratchWorldPos = { x: 0, y: 0, z: 0 };
+  private readonly activeSlotsBuf: Bubble3DSlot[] = [];
   private clock = 0;
 
   constructor(scene: THREE.Scene) {
@@ -288,6 +293,9 @@ export class OffscreenBubble3D {
         prevVisible: false,
         fade: 0,
         lastPose: null,
+        baseAngle: 0,
+        angularOffsetRad: 0,
+        activeTarget: null,
       });
     }
 
@@ -322,8 +330,14 @@ export class OffscreenBubble3D {
     this.scratchBasisMat.makeBasis(this.scratchRight, this.scratchUp, this.scratchBack);
     this.scratchCamPos.set(cam.pos.x, cam.pos.y, cam.pos.z);
 
+    // Reset per-frame slot links (zero allocations!)
+    this.activeSlotsBuf.length = 0;
+    for (const slot of this.slots.values()) {
+      slot.activeTarget = null;
+      slot.angularOffsetRad = 0;
+    }
+
     // First pass: evaluate base angles to spread colliding Playdate bubbles cleanly
-    const activeEntries: Array<{ slot: Bubble3DSlot; target: OffscreenDinoTarget; baseAngle: number }> = [];
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i];
       const slot = this.slots.get(target.speciesId);
@@ -331,48 +345,47 @@ export class OffscreenBubble3D {
         if (slot) slot.prevVisible = false;
         continue;
       }
-      const probe = computeQuestPeripheralBubblePose(
-        { x: target.worldX, y: target.worldY, z: target.worldZ },
-        cam,
-        slot.prevVisible,
-        0,
-      );
+      slot.activeTarget = target;
+      this.scratchWorldPos.x = target.worldX;
+      this.scratchWorldPos.y = target.worldY;
+      this.scratchWorldPos.z = target.worldZ;
+      const probe = computeQuestPeripheralBubblePose(this.scratchWorldPos, cam, slot.prevVisible, 0);
       slot.prevVisible = probe.visible;
       slot.lastPose = probe.visible ? probe : null;
       if (probe.visible) {
-        activeEntries.push({ slot, target, baseAngle: probe.pointerAngleRad });
+        slot.baseAngle = probe.pointerAngleRad;
+        this.activeSlotsBuf.push(slot);
       }
     }
 
     // Spread nearby Playdate bubbles along the peripheral oval ring
-    const angularOffsets = new Map<SpeciesId, number>();
-    if (activeEntries.length > 1) {
-      activeEntries.sort((a, b) => a.baseAngle - b.baseAngle);
+    if (this.activeSlotsBuf.length > 1) {
+      this.activeSlotsBuf.sort((a, b) => a.baseAngle - b.baseAngle);
       const spreadStep = 0.24;
-      const mid = (activeEntries.length - 1) * 0.5;
-      for (let i = 0; i < activeEntries.length; i++) {
-        angularOffsets.set(activeEntries[i].slot.speciesId, (i - mid) * spreadStep);
+      const mid = (this.activeSlotsBuf.length - 1) * 0.5;
+      for (let i = 0; i < this.activeSlotsBuf.length; i++) {
+        this.activeSlotsBuf[i].angularOffsetRad = (i - mid) * spreadStep;
       }
     }
 
     let idx = 0;
-    for (const [sid, slot] of this.slots.entries()) {
+    for (const slot of this.slots.values()) {
       idx += 1;
-      const target = targets.find((t) => t.speciesId === sid);
+      const target = slot.activeTarget;
       const wantVisible = Boolean(target && !target.suppressed && slot.prevVisible);
 
       if (wantVisible && target) {
         slot.fade = Math.min(1, slot.fade + dt * 7.0);
-        const offsetRad = angularOffsets.get(sid) ?? 0;
-        const pose =
-          offsetRad !== 0
-            ? computeQuestPeripheralBubblePose(
-                { x: target.worldX, y: target.worldY, z: target.worldZ },
-                cam,
-                true,
-                offsetRad,
-              )
-            : slot.lastPose;
+        const offsetRad = slot.angularOffsetRad;
+        let pose: QuestPeripheralResult | null;
+        if (offsetRad !== 0) {
+          this.scratchWorldPos.x = target.worldX;
+          this.scratchWorldPos.y = target.worldY;
+          this.scratchWorldPos.z = target.worldZ;
+          pose = computeQuestPeripheralBubblePose(this.scratchWorldPos, cam, true, offsetRad);
+        } else {
+          pose = slot.lastPose;
+        }
 
         if (pose && pose.visible) {
           if (slot.showingHatched !== target.hatched) {
