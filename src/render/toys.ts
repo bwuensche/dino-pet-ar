@@ -207,6 +207,49 @@ function rollObjectByVelocity(
   obj.quaternion.premultiply(scratchQuat);
 }
 
+function upgradeToIridescentPhysical(
+  mat: THREE.MeshStandardMaterial,
+  iridescence: number,
+  iridescenceIOR: number,
+  thicknessMin: number,
+  thicknessMax: number,
+): THREE.MeshPhysicalMaterial {
+  const phys = new THREE.MeshPhysicalMaterial();
+  THREE.MeshStandardMaterial.prototype.copy.call(phys, mat);
+  phys.iridescence = iridescence;
+  phys.iridescenceIOR = iridescenceIOR;
+  phys.iridescenceThicknessMinimum = thicknessMin;
+  phys.iridescenceThicknessMaximum = thicknessMax;
+  return phys;
+}
+
+function applyIridescenceToObject(
+  rootObj: THREE.Object3D,
+  iridescence: number,
+  iridescenceIOR: number,
+  thicknessMin: number,
+  thicknessMax: number,
+): void {
+  rootObj.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (Array.isArray(obj.material)) {
+      obj.material = obj.material.map((m) =>
+        m instanceof THREE.MeshStandardMaterial
+          ? upgradeToIridescentPhysical(m, iridescence, iridescenceIOR, thicknessMin, thicknessMax)
+          : m,
+      );
+    } else if (obj.material instanceof THREE.MeshStandardMaterial) {
+      obj.material = upgradeToIridescentPhysical(
+        obj.material,
+        iridescence,
+        iridescenceIOR,
+        thicknessMin,
+        thicknessMax,
+      );
+    }
+  });
+}
+
 function enableCastShadow(rootObj: THREE.Object3D, receive = false): void {
   rootObj.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
@@ -795,6 +838,9 @@ export class ToyManager {
         const proto = this.prototypes.get(t);
         if (proto) {
           const clone = proto.clone(true);
+          if (t === 'fish') {
+            applyIridescenceToObject(clone, 0.72, 1.35, 160, 420);
+          }
           enableCastShadow(clone);
           clone.visible = false;
           slot.meshes.set(t, clone);
@@ -901,11 +947,14 @@ export class ToyManager {
         const barObj = this.xyloRoot.getObjectByName(`xylo_bar_${i}`);
         if (barObj instanceof THREE.Mesh) {
           if (barObj.material instanceof THREE.MeshStandardMaterial) {
-            barObj.material = barObj.material.clone();
-            this.xyloBarMats.push(barObj.material);
+            const physBar = upgradeToIridescentPhysical(barObj.material, 0.38, 1.33, 180, 440);
+            barObj.material = physBar;
+            this.xyloBarMats.push(physBar);
           } else if (Array.isArray(barObj.material)) {
             const clonedArr = barObj.material.map((m) =>
-              m instanceof THREE.MeshStandardMaterial ? m.clone() : m,
+              m instanceof THREE.MeshStandardMaterial
+                ? upgradeToIridescentPhysical(m, 0.38, 1.33, 180, 440)
+                : m,
             );
             barObj.material = clonedArr;
             const firstStd = clonedArr.find(
@@ -953,6 +1002,7 @@ export class ToyManager {
     const amberProto = this.prototypes.get('amber');
     if (amberProto) {
       this.amberMesh = amberProto.clone(true);
+      applyIridescenceToObject(this.amberMesh, 0.55, 1.48, 200, 460);
     } else {
       this.amberMesh = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.032, 0),

@@ -815,10 +815,16 @@ export class EggNestActor {
       unlitMat.emissive.setHex(0x000000);
       unlitMat.emissiveIntensity = 0;
 
-      const amberMat = heartProto.material.clone();
+      const amberMat = new THREE.MeshPhysicalMaterial();
+      THREE.MeshStandardMaterial.prototype.copy.call(amberMat, heartProto.material);
       amberMat.color.setHex(0xffd27a);
       amberMat.emissive.setHex(0xe88a12);
       amberMat.emissiveIntensity = 0.78;
+      // Single-pass analytic thin-film iridescence (zero extra render pass, Quest 3 stereo-safe!)
+      amberMat.iridescence = 0.36;
+      amberMat.iridescenceIOR = 1.38;
+      amberMat.iridescenceThicknessMinimum = 220;
+      amberMat.iridescenceThicknessMaximum = 420;
 
       this.heartUnlitInst = new THREE.InstancedMesh(heartProto.geometry, unlitMat, 5);
       this.heartAmberInst = new THREE.InstancedMesh(heartProto.geometry, amberMat, 5);
@@ -834,10 +840,16 @@ export class EggNestActor {
       unlitPrismMat.emissive.setHex(0x000000);
       unlitPrismMat.emissiveIntensity = 0;
 
-      const litPrismMat = prismProto.material.clone();
+      const litPrismMat = new THREE.MeshPhysicalMaterial();
+      THREE.MeshStandardMaterial.prototype.copy.call(litPrismMat, prismProto.material);
       litPrismMat.color.setHex(0xdcc8ff);
       litPrismMat.emissive.setHex(0x8b5cf6);
       litPrismMat.emissiveIntensity = 0.92;
+      // Pearlescent starlight thin-film shimmer in the single forward PBR pass (r187 Minimum/Maximum API)
+      litPrismMat.iridescence = 0.85;
+      litPrismMat.iridescenceIOR = 1.45;
+      litPrismMat.iridescenceThicknessMinimum = 180;
+      litPrismMat.iridescenceThicknessMaximum = 480;
 
       this.prismUnlitInst = new THREE.InstancedMesh(prismProto.geometry, unlitPrismMat, 3);
       this.prismLitInst = new THREE.InstancedMesh(prismProto.geometry, litPrismMat, 3);
@@ -1173,6 +1185,10 @@ export class EggNestActor {
             obj.castShadow = true;
             obj.receiveShadow = true;
             if (obj.material instanceof THREE.MeshStandardMaterial) {
+              if (obj.material instanceof THREE.MeshPhysicalMaterial) {
+                // r187 EON rough diffuse adds velvety moss & walnut bark tactility without pale sheen washout
+                obj.material.diffuseRoughness = 0.52;
+              }
               this.nestBaseMaterials.push(obj.material);
             }
           }

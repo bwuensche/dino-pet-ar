@@ -125,6 +125,14 @@ export class SceneLightingRig {
   }
 
   /**
+   * Returns the smoothed key-light azimuth (radians around world +Y) so `scene.environmentRotation.y`
+   * can align IBL specular catchlights on dino eyes & scales with the detected real-room window/lamp!
+   */
+  public getKeyLightAzimuthRad(): number {
+    return Math.atan2(this.current.dirX, this.current.dirZ);
+  }
+
+  /**
    * Locks the directional shadow frustum to a static world-space volume (used in 3D Living Room mode so
    * static walls, window frames, shelves, and furniture never flicker or clip shadow-frustum borders
    * as dinos walk around). Pass `null` in AR / Photo Playroom modes to resume tight dino tracking.
@@ -242,6 +250,12 @@ export class SceneLightingRig {
     this.keyLight.color.setHex(this.current.keyHex);
     this.keyLight.intensity = this.current.keyIntensity;
     this.keyLight.shadow.radius = this.current.shadowSoftness;
+    // In 3D Living Room, soften shadow darkness smoothly by lighting directness without inflating ambient fill;
+    // in AR / Photo Playroom, keep shadow.intensity = 1.0 so ShadowMaterial.opacity owns catcher contrast cleanly.
+    this.keyLight.shadow.intensity =
+      this.fixedFrustum !== null
+        ? Math.max(0.68, Math.min(0.92, 0.68 + this.current.directness * 0.24))
+        : 1.0;
 
     // Complementary rim fill keeps shadowed side of Pixar dinos warm & readable without washing out floor shadows
     this.rimLight.color.setHex(this.current.warmth >= 0 ? 0xddeeff : 0xffe8c8);

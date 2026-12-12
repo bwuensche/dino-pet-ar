@@ -186,6 +186,8 @@ export interface BiologicalSkinProfile {
   envMapIntensity: number;
   clearcoatNormalScale: number;
   clearcoatRoughness: number;
+  /** Three.js r187 EON energy-preserving rough diffuse BRDF factor [0..1] (tactile pebbled hide without sheen washout). */
+  diffuseRoughness: number;
   /** Warm subdermal blood/tissue scatter RGB tint [0..1] (linear). */
   sssTint: readonly [number, number, number];
   /** Backlit grazing translucent rim RGB tint [0..1] (linear). */
@@ -212,6 +214,7 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     envMapIntensity: 0.9,
     clearcoatNormalScale: 0.85,
     clearcoatRoughness: 0.88,
+    diffuseRoughness: 0.38,
     // Warm sunlit teal-gold dermal scatter so shadows glow lush lagoon-emerald, never muddy gray
     sssTint: [0.58, 0.88, 0.66],
     rimTint: [0.84, 0.98, 0.86],
@@ -230,6 +233,7 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     envMapIntensity: 0.86,
     clearcoatNormalScale: 0.9,
     clearcoatRoughness: 0.92,
+    diffuseRoughness: 0.5,
     // Deep sunlit terracotta/sienna blood-scatter (warms armored hide & thin frill edges without peach washout)
     sssTint: [0.96, 0.44, 0.22],
     rimTint: [1.0, 0.74, 0.48],
@@ -249,6 +253,7 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     envMapIntensity: 0.86,
     clearcoatNormalScale: 0.82,
     clearcoatRoughness: 0.9,
+    diffuseRoughness: 0.48,
     // Subtle earthy sunlit scatter on dark olive scales + pycnofibers
     sssTint: [0.86, 0.64, 0.38],
     rimTint: [0.94, 0.82, 0.62],
@@ -273,6 +278,7 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     envMapIntensity: 0.9,
     clearcoatNormalScale: 0.88,
     clearcoatRoughness: 0.85,
+    diffuseRoughness: 0.42,
     sssTint: [0.9, 0.56, 0.5],
     rimTint: [0.876, 0.838, 0.814],
     bodySssStrength: 0.96,
@@ -704,6 +710,12 @@ export class DinoActor {
               mat.clearcoatRoughnessMap = mat.roughnessMap;
               mat.clearcoatRoughness = bioProfile.clearcoatRoughness;
             }
+            // Three.js r187 EON rough diffuse BRDF adds micro-scale tactile depth without chalky sheen washout
+            mat.diffuseRoughness = isMembrane
+              ? 0.28
+              : isEyelid
+                ? bioProfile.diffuseRoughness * 0.85
+                : bioProfile.diffuseRoughness;
           }
 
           const sssStrength = (
@@ -740,7 +752,7 @@ export class DinoActor {
           const variantTag = isMembrane ? 'membrane' : isEyelid ? 'eyelid' : 'skin';
 
           mat.customProgramCacheKey = () =>
-            `${bioProfile.cacheKeyPrefix}_${variantTag}_${isMembrane ? 'sss_v3' : 'sss_v1'}`;
+            `${bioProfile.cacheKeyPrefix}_${variantTag}_${isMembrane ? 'sss_v4' : 'sss_v2'}`;
           mat.onBeforeCompile = (shader) => {
             const anchor = '#include <lights_fragment_begin>';
             if (!shader.fragmentShader.includes(anchor)) return;
@@ -754,14 +766,14 @@ export class DinoActor {
   float bioAbsNL = abs( dot( geometryNormal, bioKeyDir ) );
   float bioSssBand = saturate( ( 1.0 - bioAbsNL ) * 0.62 );
   float bioTissueMask = 1.0 - 0.32 * material.roughness;
-  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseColor, 0.38 );
-  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseColor * ( bioSssBand * bioTissueMask * ${sssStrength} );
+  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseContribution, 0.38 );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseContribution * ( bioSssBand * bioTissueMask * ${sssStrength} );
 
   float bioBackScatter = pow( saturate( dot( geometryViewDir, -bioKeyDir ) ), 3.0 ) * ( 0.35 + 0.65 * ( 1.0 - bioAbsNL * 0.5 ) );
   float bioGrazing = pow( 1.0 - saturate( abs( dot( geometryNormal, geometryViewDir ) ) ), 2.6 );
   vec3 bioRimTint = vec3( ${rimRgb} );
   float bioRimWrap = 0.35 + 0.45 * ( 1.0 - bioAbsNL );
-  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseColor * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseContribution * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
 }
 #endif`
               : `${anchor}
@@ -774,8 +786,8 @@ export class DinoActor {
   float bioWrapNL = saturate( ( bioRawNL + 0.42 ) / 1.42 );
   float bioSssBand = saturate( bioWrapNL - saturate( bioRawNL ) );
   float bioTissueMask = 1.12 - 0.36 * material.roughness;
-  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseColor, 0.46 );
-  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseColor * ( bioSssBand * bioTissueMask * ${sssStrength} );
+  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseContribution, 0.46 );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseContribution * ( bioSssBand * bioTissueMask * ${sssStrength} );
 
   // Backlit translucent rim scatter along thin grazing silhouettes
   vec3 bioBackDir = normalize( bioKeyDir + geometryNormal * 0.42 );
@@ -783,7 +795,7 @@ export class DinoActor {
   float bioGrazing = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 2.2 );
   vec3 bioRimTint = vec3( ${rimRgb} );
   float bioRimWrap = saturate( bioRawNL * 0.5 + 0.55 );
-  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseColor * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseContribution * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
 }
 #endif`;
             shader.fragmentShader = shader.fragmentShader.replace(anchor, bioSnippet);

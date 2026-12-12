@@ -201,7 +201,8 @@ async function bootstrap(): Promise<void> {
   // Pass updateStyle=false so CSS width/height 100% owns layout across tablet rotations!
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.setClearColor(0x000000, 0);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // AgX matches Blender 5.3 Cycles view transform: preserves saturated terracotta/teal/gold hues cleanly!
+  renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local-floor');
@@ -213,10 +214,10 @@ async function bootstrap(): Promise<void> {
   const desktopBg = new THREE.Color(0xdbe8e6);
   scene.background = desktopBg;
 
-  // Lightweight precomputed PMREM RoomEnvironment (for AR passthrough) + Warm Storybook Living Room IBL (for 3D Living Room!)
+  // Lightweight precomputed r187 cube PMREM RoomEnvironment (128px saves 4x AR VRAM!) + Warm Storybook Living Room IBL
   const pmrem = new THREE.PMREMGenerator(renderer);
   const roomEnv = new RoomEnvironment();
-  const arEnvTex = pmrem.fromScene(roomEnv, 0.04).texture;
+  const arEnvTex = pmrem.fromScene(roomEnv, 0.04, 0.1, 100, { size: 128 }).texture;
   roomEnv.dispose();
   pmrem.dispose();
   const warmRoomEnvTex = createWarmLivingRoomEnvironment(renderer);
@@ -8335,6 +8336,7 @@ async function bootstrap(): Promise<void> {
         desktopBg.copy(roomFrame.bgColor);
         if (scene.environment !== warmRoomEnvTex) scene.environment = warmRoomEnvTex;
         scene.environmentIntensity = roomFrame.envIntensity;
+        scene.environmentRotation.set(0, 0, 0);
       } else {
         lightingRig.setFixedShadowFrustum(null);
         if (isPhotoPlayroomActive || desktopPhotoBackdropActive) {
@@ -8342,6 +8344,7 @@ async function bootstrap(): Promise<void> {
         }
         if (scene.environment !== arEnvTex) scene.environment = arEnvTex;
         scene.environmentIntensity = 0.44;
+        scene.environmentRotation.set(0, lightingRig.getKeyLightAzimuthRad(), 0);
       }
       eggNest.update(dt);
       dinoActor.update(dt, menuShowcaseSnap, playerHeadWorld);
@@ -9066,6 +9069,7 @@ async function bootstrap(): Promise<void> {
       desktopBg.copy(roomFrame.bgColor);
       if (scene.environment !== warmRoomEnvTex) scene.environment = warmRoomEnvTex;
       scene.environmentIntensity = roomFrame.envIntensity;
+      scene.environmentRotation.set(0, 0, 0);
     } else {
       lightingRig.setFixedShadowFrustum(null);
       if (isPhotoPlayroomActive || desktopPhotoBackdropActive) {
@@ -9073,6 +9077,7 @@ async function bootstrap(): Promise<void> {
       }
       if (scene.environment !== arEnvTex) scene.environment = arEnvTex;
       scene.environmentIntensity = 0.44;
+      scene.environmentRotation.set(0, lightingRig.getKeyLightAzimuthRad(), 0);
     }
     syncLivingRoomHudState();
     lightingRig.update(dt, shadowCenterX, shadowFloorY, shadowCenterZ, shadowFocusRadius);

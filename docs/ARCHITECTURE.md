@@ -146,7 +146,7 @@ ar-dino-pet/
 
 ### Headset AR vs. Handheld Android vs. iPhone/iPad Auto-Detection
 `isHandheldArSession(session)` and `detectIosDevice()` route a single URL cleanly across devices:
-- **Meta Quest 3:** World-space passthrough (`alpha: true`, `setClearColor(0x000000, 0)`, `ACESFilmicToneMapping`, procedural `RoomEnvironment` IBL).
+- **Meta Quest 3:** World-space passthrough (`alpha: true`, `setClearColor(0x000000, 0)`, `AgXToneMapping`, `128px` procedural cube-PMREM `RoomEnvironment` IBL synced to key-light azimuth).
 - **Android Tablet / Phone:** Auto-detected via `session.interactionMode === 'screen-space'` / `domOverlayState?.type === 'screen'`. Refreshes `subCam.projectionMatrixInverse` before every `raycaster.setFromCamera()` and cancels `beforexrselect` on every HUD control.
 - **iPhone / iPad Safari:** Detected via iOS UA or `Macintosh` + `maxTouchPoints > 1`; runs `CameraArSession` (rear `<video>` + smoothed 3DoF `DeviceOrientationEvent`, requested synchronously before `getUserMedia`) or zero-permission Touch 3D Living Room.
 - **Dual-Mode Local Server (`vite.config.ts`):**
