@@ -7588,6 +7588,7 @@ async function bootstrap(): Promise<void> {
               0.2 + b * 0.04,
               Math.cos(sBrain.yaw) * 0.42 - Math.sin(sBrain.yaw) * spread,
               'giant',
+              slot.speciesId,
             );
           }
           scratchPos.set(ev.x, ev.y, ev.z);

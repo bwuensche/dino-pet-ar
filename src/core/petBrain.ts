@@ -1149,6 +1149,7 @@ export class PetBrain {
   private snowReactActionSent = false;
   private gatherWaveElapsed = 0;
   private bubblePuffSent = false;
+  private bubblePopSpawnedBy: SpeciesId | null = null;
   private xyloApproachFlying = false;
 
   // Rare spontaneous kid-delight surprise animations (wave, wiggle dance, playful bow, tail chase!)
@@ -1421,6 +1422,8 @@ export class PetBrain {
     this.activeFirefly = null;
     this.activeBubble = null;
     this.bubblePopId = -1;
+    this.bubblePuffSent = false;
+    this.bubblePopSpawnedBy = null;
     this.bubbleChaseFlying = false;
     this.activeSurprise = null;
     this.lastSurpriseEmote = null;
@@ -3787,8 +3790,10 @@ export class PetBrain {
    * flying Pterodactyls take wing and swoop through ceiling bubbles!
    */
   public setBubbleStimulus(target: BubbleTarget | null): void {
-    this.activeBubble = target;
-    if (!target || !this.isHatchedAndReady() || this.isMidJump() || this.bubbleGiveUpCooldown > 0) return;
+    // Never chase bubbles puffed by this same species (defense-in-depth against self-puff loops!)
+    const safeTarget = target && target.spawnedBy === this.profile.speciesId ? null : target;
+    this.activeBubble = safeTarget;
+    if (!safeTarget || !this.isHatchedAndReady() || this.isMidJump() || this.bubbleGiveUpCooldown > 0) return;
     if (
       this.state === 'EATING' ||
       this.state === 'SNEEZING' ||
@@ -7274,6 +7279,7 @@ export class PetBrain {
         if (horizDist <= Math.max(0.32, bubble.radius + 0.25)) {
           this.bubblePopId = bubble.id;
           this.bubblePopPos = { x: bubble.x, y: bubble.y, z: bubble.z };
+          this.bubblePopSpawnedBy = bubble.spawnedBy ?? null;
           this.bubblePopDone = false;
           this.bubblePopStartY = this.y;
           this.pathQueue = [];
@@ -7335,7 +7341,14 @@ export class PetBrain {
           this.activeBubble = null;
         }
         // Extra-silly Baby Brachiosaurus comedy: puffs 3 giant bubbles right on neck_stretch f20 (0.78s) puff_cheeks beat!
-        if (this.isBrachiosaurus() && this.bubblePopDone && !this.bubblePuffSent && this.stateTimer >= 0.78) {
+        // Only puff back from player/ambient bubbles (never recursively from dino-puffed bubbles).
+        if (
+          this.isBrachiosaurus() &&
+          this.bubblePopDone &&
+          !this.bubblePuffSent &&
+          this.bubblePopSpawnedBy === null &&
+          this.stateTimer >= 0.78
+        ) {
           this.bubblePuffSent = true;
           this.pendingEvents.push({
             type: 'brachio_bubble_puff',

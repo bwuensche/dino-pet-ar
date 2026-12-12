@@ -177,7 +177,7 @@ In the `👑 Dress-Up` tab (`TabletArHud` & Desktop), items follow an empirical 
   - `rex_baby` chases reachable low bubbles (`≤ 0.78 m`) and leaps up (`pounce`) to snap them!
   - `ptero_mini` takes wing and swoops through high ceiling bubbles (`0.45–2.25 m`) in mid-air combos!
   - `trike_baby` trots after low & giant bubbles (`≤ 0.64 m`) and gently **nose-horn boops** (`spar_boop`) them!
-  - `brachio_baby` stretches its long neck tall (`≤ 0.94 m`, `neck_stretch`) to pop floating bubbles AND puffs **3 giant shimmering soap bubbles** right back into the room (`brachio_bubble_puff`)!
+  - `brachio_baby` stretches its long neck tall (`≤ 0.94 m`, `neck_stretch`) to pop player-blown bubbles AND puffs **3 giant shimmering soap bubbles** right back into the room (`brachio_bubble_puff`, tagged `spawnedBy: 'brachio_baby'` so players & Playdate buddies can pop them without triggering an endless Brachio self-chase loop)!
 - **Bonding v3:** Counts toward the `bubbles` category (`PLAY` pillar — requires a completed bout of `≥ 3` popped bubbles, awarding `14` base BP + `PLAY` digestion synergy for `feed`!).
 
 ### 4.7 Diegetic Zero-Text Thought Bubbles (`ThoughtBubble3D`)

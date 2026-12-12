@@ -21,6 +21,7 @@ export interface BubbleSlot {
   swayAmp: number;
   hueOffset: number;
   claimedBy: SpeciesId | null;
+  spawnedBy: SpeciesId | null;
 }
 
 export interface BubblePopEvent {
@@ -41,6 +42,7 @@ export interface BubbleTarget {
   z: number;
   radius: number;
   sizeTier: BubbleSizeTier;
+  spawnedBy?: SpeciesId | null;
 }
 
 export const MAX_SOAP_BUBBLES = 16;
@@ -87,6 +89,7 @@ export class BubbleSim {
         swayAmp: 0.08,
         hueOffset: 0,
         claimedBy: null,
+        spawnedBy: null,
       });
     }
   }
@@ -108,6 +111,7 @@ export class BubbleSim {
       const s = this.slots[i];
       s.active = false;
       s.claimedBy = null;
+      s.spawnedBy = null;
       s.y = -10;
     }
     this.popQueue.length = 0;
@@ -146,6 +150,7 @@ export class BubbleSim {
     vy = 0.14,
     vz = 0,
     sizeTier?: BubbleSizeTier,
+    spawnedBy: SpeciesId | null = null,
   ): BubbleSlot {
     const tier = sizeTier ?? this.pickRandomTier();
     const spec = TIER_PARAMS[tier];
@@ -167,6 +172,7 @@ export class BubbleSim {
     slot.swayAmp = 0.06 + this.rng() * 0.08;
     slot.hueOffset = this.rng();
     slot.claimedBy = null;
+    slot.spawnedBy = spawnedBy;
     return slot;
   }
 
@@ -327,6 +333,8 @@ export class BubbleSim {
       const s = this.slots[i];
       if (!s.active) continue;
       if (s.claimedBy && s.claimedBy !== speciesId) continue;
+      // Never chase bubbles puffed by this same species (prevents Brachiosaurus infinite puff-chase loops!)
+      if (s.spawnedBy === speciesId) continue;
 
       const relY = s.y - floorY;
       if (relY < minRelY || relY > maxRelY) continue;
@@ -359,6 +367,7 @@ export class BubbleSim {
       z: best.z,
       radius: best.radius,
       sizeTier: best.sizeTier,
+      spawnedBy: best.spawnedBy,
     };
   }
 
@@ -390,6 +399,7 @@ export class BubbleSim {
     };
     slot.active = false;
     slot.claimedBy = null;
+    slot.spawnedBy = null;
     slot.y = -10;
     this.popQueue.push(ev);
     return ev;

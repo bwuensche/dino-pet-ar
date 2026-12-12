@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BubbleSim, MAX_SOAP_BUBBLES } from '../src/core/bubbles.ts';
+import { PetBrain } from '../src/core/petBrain.ts';
 import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import { getThoughtBubbleForMood, isThoughtFulfilledByCategory } from '../src/core/petState.ts';
+import {
+  createInitialProfileForSpecies,
+  getThoughtBubbleForMood,
+  isThoughtFulfilledByCategory,
+} from '../src/core/petState.ts';
 
 describe('BubbleSim (Pure-TS Floating Soap Bubbles)', () => {
   it('spawns, drifts upward with buoyancy, bounces inside room walls, and self-pops near ceiling', () => {
@@ -54,6 +59,104 @@ describe('BubbleSim (Pure-TS Floating Soap Bubbles)', () => {
     expect(popped).not.toBeNull();
     expect(popped?.byPlayer).toBe(true);
     expect(sim.getActiveCount()).toBe(1);
+  });
+
+  it('prevents Brachiosaurus from chasing its own puffed bubbles while letting players & Playdate buddies pop them', () => {
+    const sim = new BubbleSim(() => 0.5);
+    const puffed = sim.spawnBubble(0.25, 0.52, 0.15, 0.1, 0.08, 0.1, 'giant', 'brachio_baby');
+
+    // Brachiosaurus ignores bubbles it puffed itself (no infinite puff -> chase -> puff loop!)
+    expect(sim.findTargetForSpecies('brachio_baby', 0, 0, 0, 0)).toBeNull();
+
+    // Playdate buddies CAN still chase and pop Brachio's giant puffed bubbles!
+    const rexTarget = sim.findTargetForSpecies('rex_baby', 0, 0, 0, 0);
+    expect(rexTarget?.id).toBe(puffed.id);
+    expect(rexTarget?.spawnedBy).toBe('brachio_baby');
+
+    // Player fingertip pop works normally on Brachio's puffed bubbles too!
+    const popped = sim.popNearPoint(puffed.x, puffed.y, puffed.z, 0.06, true);
+    expect(popped?.id).toBe(puffed.id);
+    expect(sim.getActiveCount()).toBe(0);
+  });
+
+  it('terminates cleanly after Brachiosaurus pops a player bubble and puffs 3 giant bubbles back', () => {
+    const sim = new BubbleSim(() => 0.5);
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    const profile = createInitialProfileForSpecies('brachio_baby');
+    profile.hatched = true;
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.5);
+    const playerPos = { x: 0, z: 1.4 };
+
+    // Spawn a single reachable player bubble right in front of Brachiosaurus
+    sim.spawnBubble(0.18, 0.52, 0.18, 0, 0.04, 0, 'medium');
+
+    let popEvents = 0;
+    let puffEvents = 0;
+    let sawSelfChaseAfterPuff = false;
+
+    for (let step = 0; step < 260; step++) {
+      const dt = 0.05;
+      sim.step(dt, area);
+      sim.drainPopEvents();
+
+      const target =
+        sim.getActiveCount() > 0
+          ? sim.findTargetForSpecies('brachio_baby', brain.x, brain.y, brain.z, area.floorY)
+          : null;
+      brain.setBubbleStimulus(target);
+      brain.update(dt, area, playerPos);
+
+      const events = brain.drainEvents();
+      for (const ev of events) {
+        if (ev.type === 'bubble_pop') {
+          popEvents += 1;
+          sim.popById(ev.bubbleId, false, 'brachio_baby');
+        } else if (ev.type === 'brachio_bubble_puff') {
+          puffEvents += 1;
+          for (let b = 0; b < 3; b++) {
+            const spread = (b - 1) * 0.24;
+            sim.spawnBubble(
+              ev.x + Math.cos(brain.yaw) * spread * 0.35,
+              ev.y + b * 0.04,
+              ev.z - Math.sin(brain.yaw) * spread * 0.35,
+              Math.sin(brain.yaw) * 0.42 + Math.cos(brain.yaw) * spread,
+              0.2 + b * 0.04,
+              Math.cos(brain.yaw) * 0.42 - Math.sin(brain.yaw) * spread,
+              'giant',
+              'brachio_baby',
+            );
+          }
+        }
+      }
+
+      if (puffEvents > 0 && brain.getSnapshot(area).state === 'BUBBLE_CHASE') {
+        sawSelfChaseAfterPuff = true;
+      }
+    }
+
+    expect(popEvents).toBe(1);
+    expect(puffEvents).toBe(1);
+    expect(sawSelfChaseAfterPuff).toBe(false);
+  });
+
+  it('rejects self-spawned bubble stimuli directly in PetBrain as defense-in-depth', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    const profile = createInitialProfileForSpecies('brachio_baby');
+    profile.hatched = true;
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.5);
+
+    brain.setBubbleStimulus({
+      id: 42,
+      x: 0.2,
+      y: 0.5,
+      z: 0.2,
+      radius: 0.075,
+      sizeTier: 'giant',
+      spawnedBy: 'brachio_baby',
+    });
+    brain.update(0.05, area, { x: 0, z: 1.4 });
+    expect(brain.getSnapshot(area).state).not.toBe('BUBBLE_CHASE');
+    expect(brain.getSnapshot(area).state).not.toBe('BUBBLE_POP');
   });
 });
 
