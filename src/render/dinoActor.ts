@@ -186,8 +186,6 @@ export interface BiologicalSkinProfile {
   envMapIntensity: number;
   clearcoatNormalScale: number;
   clearcoatRoughness: number;
-  /** Three.js r187 EON energy-preserving rough diffuse BRDF factor [0..1] (tactile pebbled hide without sheen washout). */
-  diffuseRoughness: number;
   /** Warm subdermal blood/tissue scatter RGB tint [0..1] (linear). */
   sssTint: readonly [number, number, number];
   /** Backlit grazing translucent rim RGB tint [0..1] (linear). */
@@ -214,7 +212,6 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     envMapIntensity: 0.9,
     clearcoatNormalScale: 0.85,
     clearcoatRoughness: 0.88,
-    diffuseRoughness: 0.38,
     // Warm sunlit teal-gold dermal scatter so shadows glow lush lagoon-emerald, never muddy gray
     sssTint: [0.58, 0.88, 0.66],
     rimTint: [0.84, 0.98, 0.86],
@@ -233,7 +230,6 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     envMapIntensity: 0.86,
     clearcoatNormalScale: 0.9,
     clearcoatRoughness: 0.92,
-    diffuseRoughness: 0.5,
     // Deep sunlit terracotta/sienna blood-scatter (warms armored hide & thin frill edges without peach washout)
     sssTint: [0.96, 0.44, 0.22],
     rimTint: [1.0, 0.74, 0.48],
@@ -253,7 +249,6 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     envMapIntensity: 0.86,
     clearcoatNormalScale: 0.82,
     clearcoatRoughness: 0.9,
-    diffuseRoughness: 0.48,
     // Subtle earthy sunlit scatter on dark olive scales + pycnofibers
     sssTint: [0.86, 0.64, 0.38],
     rimTint: [0.94, 0.82, 0.62],
@@ -278,7 +273,6 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     envMapIntensity: 0.9,
     clearcoatNormalScale: 0.88,
     clearcoatRoughness: 0.85,
-    diffuseRoughness: 0.42,
     sssTint: [0.9, 0.56, 0.5],
     rimTint: [0.876, 0.838, 0.814],
     bodySssStrength: 0.96,
@@ -723,12 +717,6 @@ export class DinoActor {
               mat.clearcoatRoughnessMap = mat.roughnessMap;
               mat.clearcoatRoughness = bioProfile.clearcoatRoughness;
             }
-            // Three.js r187 EON rough diffuse BRDF adds micro-scale tactile depth without chalky sheen washout
-            mat.diffuseRoughness = isMembrane
-              ? 0.28
-              : isEyelid
-                ? bioProfile.diffuseRoughness * 0.85
-                : bioProfile.diffuseRoughness;
           }
 
           const sssStrength = (

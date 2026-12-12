@@ -65,8 +65,7 @@ describe('SceneLightingRig 3D Living Room shadow stability', () => {
       expect(rig.keyLight.target.position.distanceTo(initialTarget)).toBeLessThan(1e-6);
       expect(rig.rimLight.position.distanceTo(initialRimPos)).toBeLessThan(1e-6);
       expect(rig.keyLight.shadow.camera.right).toBe(initialRight);
-      expect(rig.keyLight.shadow.intensity).toBeGreaterThanOrEqual(0.68);
-      expect(rig.keyLight.shadow.intensity).toBeLessThanOrEqual(0.92);
+      expect(rig.keyLight.shadow.intensity).toBe(1.0);
       expect(Number.isFinite(rig.getKeyLightAzimuthRad())).toBe(true);
 
       // Every corner of the 4.56m x 4.56m x 2.45m living room must project strictly inside [-1, 1] NDC

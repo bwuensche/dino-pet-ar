@@ -537,17 +537,15 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     expect(chunk).toContain('geometryViewDir');
     expect(chunk).toContain('directionalLights');
     expect(chunk).toContain('reflectedLight');
-    // r187 physical PBR splits raw albedo (diffuseColor) from dielectric diffuse (diffuseContribution) + EON diffuseRoughness
+    // r187 physical PBR splits raw albedo (diffuseColor) from dielectric diffuse (diffuseContribution)
     const physChunk = THREE.ShaderChunk.lights_physical_fragment;
     expect(physChunk).toContain('material.diffuseContribution');
-    expect(physChunk).toContain('diffuseRoughness');
 
     const actorCode = readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8');
     for (const speciesId of ALL_SPECIES_IDS) {
       expect(actorCode, `BIOLOGICAL_SKIN_PROFILES missing ${speciesId}`).toContain(`${speciesId}: {`);
     }
     expect(actorCode).toContain('material.diffuseContribution');
-    expect(actorCode).toContain('mat.diffuseRoughness');
   });
 
   it('DinoActor uses post-mixer *AnimQuat restore and SmoothClipBlender (prevents PropertyMixer 1-frame snaps and mid-crossfade weight jumps)', () => {

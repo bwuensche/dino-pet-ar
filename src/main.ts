@@ -201,8 +201,7 @@ async function bootstrap(): Promise<void> {
   // Pass updateStyle=false so CSS width/height 100% owns layout across tablet rotations!
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.setClearColor(0x000000, 0);
-  // AgX matches Blender 5.3 Cycles view transform: preserves saturated terracotta/teal/gold hues cleanly!
-  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local-floor');

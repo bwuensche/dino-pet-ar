@@ -1185,10 +1185,6 @@ export class EggNestActor {
             obj.castShadow = true;
             obj.receiveShadow = true;
             if (obj.material instanceof THREE.MeshStandardMaterial) {
-              if (obj.material instanceof THREE.MeshPhysicalMaterial) {
-                // r187 EON rough diffuse adds velvety moss & walnut bark tactility without pale sheen washout
-                obj.material.diffuseRoughness = 0.52;
-              }
               this.nestBaseMaterials.push(obj.material);
             }
           }

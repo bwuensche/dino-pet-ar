@@ -269,12 +269,6 @@ export class SceneLightingRig {
     this.keyLight.color.setHex(this.current.keyHex);
     this.keyLight.intensity = this.current.keyIntensity;
     this.keyLight.shadow.radius = this.current.shadowSoftness;
-    // In 3D Living Room, soften shadow darkness smoothly by lighting directness without inflating ambient fill;
-    // in AR / Photo Playroom, keep shadow.intensity = 1.0 so ShadowMaterial.opacity owns catcher contrast cleanly.
-    this.keyLight.shadow.intensity =
-      this.fixedFrustum !== null
-        ? Math.max(0.68, Math.min(0.92, 0.68 + this.current.directness * 0.24))
-        : 1.0;
 
     // Complementary rim fill keeps shadowed side of Pixar dinos warm & readable without washing out floor shadows
     this.rimLight.color.setHex(this.current.warmth >= 0 ? 0xddeeff : 0xffe8c8);
