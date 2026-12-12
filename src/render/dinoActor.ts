@@ -563,7 +563,20 @@ export class DinoActor {
       if (obj.name === 'socket_hat') this.sockets.hat = obj;
       if (obj.name === 'socket_neck') this.sockets.neck = obj;
       if (obj instanceof THREE.Mesh) {
-        obj.frustumCulled = false;
+        // Assign a generous precomputed local bounding sphere on SkinnedMeshes so off-screen
+        // Playdate companions are frustum-culled in O(1) without per-vertex CPU skinning or pop-in!
+        if (obj instanceof THREE.SkinnedMesh) {
+          const cullRadius =
+            this.currentSpeciesId === 'ptero_mini'
+              ? 1.05
+              : this.currentSpeciesId === 'brachio_baby'
+                ? 0.98
+                : 0.85;
+          obj.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.32, 0), cullRadius);
+          obj.frustumCulled = true;
+        } else {
+          obj.frustumCulled = false;
+        }
         obj.castShadow = true;
         if (obj.morphTargetDictionary && obj.morphTargetInfluences) {
           const dict = obj.morphTargetDictionary;

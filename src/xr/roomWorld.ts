@@ -139,6 +139,11 @@ export class RoomWorld {
   private readonly handheldFurnitureGroup = new THREE.Group();
   private readonly tabletopOcclusionGroup = new THREE.Group();
   private readonly surfaceShadowGroup = new THREE.Group();
+  private readonly tabletopOcclusionInst: THREE.InstancedMesh;
+  private readonly surfaceShadowInst: THREE.InstancedMesh;
+  private readonly instDummy = new THREE.Object3D();
+  private readonly maxInstancedSlabs = 32;
+  private readonly coveredCentersScratch: Array<{ x: number; z: number }> = [];
   private readonly floorShadowCatcher: THREE.Mesh;
   private readonly shadowCatcherMaterial: THREE.ShadowMaterial;
   private readonly handheldHitMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -246,6 +251,21 @@ export class RoomWorld {
     this.floorShadowCatcher.renderOrder = 0;
     this.floorShadowCatcher.position.set(0, 0.001, 0);
     this.surfaceShadowGroup.name = 'ar_surface_shadow_catchers';
+    const unitShadowPlaneGeo = new THREE.PlaneGeometry(1, 1);
+    unitShadowPlaneGeo.rotateX(-Math.PI / 2);
+    this.surfaceShadowInst = new THREE.InstancedMesh(
+      unitShadowPlaneGeo,
+      this.shadowCatcherMaterial,
+      this.maxInstancedSlabs,
+    );
+    this.surfaceShadowInst.name = 'ar_surface_shadow_catchers_instanced';
+    this.surfaceShadowInst.receiveShadow = true;
+    this.surfaceShadowInst.castShadow = false;
+    this.surfaceShadowInst.renderOrder = 0;
+    this.surfaceShadowInst.frustumCulled = false;
+    this.surfaceShadowInst.count = 0;
+    this.surfaceShadowInst.visible = false;
+    this.surfaceShadowGroup.add(this.surfaceShadowInst);
     this.shadowCatcherGroup.add(this.floorShadowCatcher);
     this.shadowCatcherGroup.add(this.surfaceShadowGroup);
 
@@ -279,6 +299,17 @@ export class RoomWorld {
     this.buildDesktopMockRoom();
     this.handheldFurnitureGroup.name = 'handheld_furniture_raycast_group';
     this.tabletopOcclusionGroup.name = 'ar_tabletop_occlusion_slabs';
+    this.tabletopOcclusionInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      this.occlusionMaterial,
+      this.maxInstancedSlabs,
+    );
+    this.tabletopOcclusionInst.name = 'ar_tabletop_occlusion_slabs_instanced';
+    this.tabletopOcclusionInst.renderOrder = -1; // CRITICAL: write tabletop depth BEFORE dino renders underneath!
+    this.tabletopOcclusionInst.frustumCulled = false;
+    this.tabletopOcclusionInst.count = 0;
+    this.tabletopOcclusionInst.visible = false;
+    this.tabletopOcclusionGroup.add(this.tabletopOcclusionInst);
     this.tabletopOcclusionGroup.visible = false;
     this.savedPreviewGroup.name = 'saved_room_alignment_preview';
     this.savedPreviewGroup.visible = false;
@@ -868,17 +899,37 @@ export class RoomWorld {
    * above while remaining visible lurking/peeking out from underneath the table edge!
    */
   private rebuildTabletopOcclusionSlabs(dinoX?: number, dinoZ?: number): void {
-    while (this.tabletopOcclusionGroup.children.length > 0) {
-      const child = this.tabletopOcclusionGroup.children.pop()!;
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-      }
+    if (this.tier === 'desktop_mock_room') {
+      this.tabletopOcclusionInst.count = 0;
+      this.tabletopOcclusionInst.visible = false;
+      this.surfaceShadowInst.count = 0;
+      this.surfaceShadowInst.visible = false;
+      return;
     }
-    if (this.tier === 'desktop_mock_room') return;
     // 1. Tightly-fitted oriented tabletop slabs for verified HideoutSpots (strictly >= 27cm above floor so
     //    open-floor dinos are NEVER sliced in half, aligned right below tabletop surface so dinos on top
     //    never have their feet clipped while dinos underneath stay 100% occluded out to the rim!)
-    const coveredCenters: Array<{ x: number; z: number }> = [];
+    let slabCount = 0;
+    const coveredCenters = this.coveredCentersScratch;
+    coveredCenters.length = 0;
+    const dummy = this.instDummy;
+    const pushSlab = (
+      x: number,
+      y: number,
+      z: number,
+      w: number,
+      h: number,
+      d: number,
+      yaw: number,
+    ): void => {
+      if (slabCount >= this.maxInstancedSlabs) return;
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(w, h, d);
+      dummy.updateMatrix();
+      this.tabletopOcclusionInst.setMatrixAt(slabCount++, dummy.matrix);
+    };
+
     if (this.playArea.hideouts) {
       for (const h of this.playArea.hideouts) {
         if (h.ceilingY < this.playArea.floorY + 0.27) continue;
@@ -888,12 +939,15 @@ export class RoomWorld {
         const w = Math.max(0.2, rawW - 0.02);
         const d = Math.max(0.2, rawD - 0.02);
         const slabThickness = 0.05;
-        const slabGeo = new THREE.BoxGeometry(w, slabThickness, d);
-        const slab = new THREE.Mesh(slabGeo, this.occlusionMaterial);
-        slab.renderOrder = -1; // CRITICAL: write tabletop depth BEFORE dino renders underneath!
-        slab.position.set(h.hideX, h.ceilingY - 0.012 + slabThickness * 0.5, h.hideZ);
-        if (h.obb) slab.rotation.y = -h.obb.yaw;
-        this.tabletopOcclusionGroup.add(slab);
+        pushSlab(
+          h.hideX,
+          h.ceilingY - 0.012 + slabThickness * 0.5,
+          h.hideZ,
+          w,
+          slabThickness,
+          d,
+          h.obb ? -h.obb.yaw : 0,
+        );
         coveredCenters.push({ x: h.hideX, z: h.hideZ });
       }
     }
@@ -913,11 +967,7 @@ export class RoomWorld {
       const d = Math.max(0.2, rawD - 0.02);
       const ceilY = this.playArea.floorY + Math.max(0.28, rawH - 0.045);
       const slabThickness = 0.05;
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, slabThickness, d), this.occlusionMaterial);
-      slab.renderOrder = -1;
-      slab.position.set(cx, ceilY - 0.012 + slabThickness * 0.5, cz);
-      if (obs.obb) slab.rotation.y = -obs.obb.yaw;
-      this.tabletopOcclusionGroup.add(slab);
+      pushSlab(cx, ceilY - 0.012 + slabThickness * 0.5, cz, w, slabThickness, d, obs.obb ? -obs.obb.yaw : 0);
     }
     // 2. Inset clean geometric OBB occluders ONLY for substantial solid furniture in handheld AR
     //    (height >= 0.34m & footprint >= 0.36 m² — never noisy low floor ripples, never overlapping a
@@ -936,57 +986,58 @@ export class RoomWorld {
         const h = Math.max(0.24, rawH - 0.04);
         const w = Math.max(0.16, obs.obb.hx * 2 - 0.08);
         const d = Math.max(0.16, obs.obb.hz * 2 - 0.08);
-        const prism = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.occlusionMaterial);
-        prism.renderOrder = -1;
-        prism.position.set(obs.obb.cx, this.playArea.floorY + h * 0.5, obs.obb.cz);
-        prism.rotation.y = -obs.obb.yaw;
-        this.tabletopOcclusionGroup.add(prism);
+        pushSlab(obs.obb.cx, this.playArea.floorY + h * 0.5, obs.obb.cz, w, h, d, -obs.obb.yaw);
       }
+    }
+    this.tabletopOcclusionInst.count = slabCount;
+    this.tabletopOcclusionInst.visible = slabCount > 0;
+    if (slabCount > 0) {
+      this.tabletopOcclusionInst.instanceMatrix.needsUpdate = true;
     }
     this.rebuildSurfaceShadowCatchers();
   }
 
   /**
    * Builds transparent `ShadowMaterial` shadow catchers on top of every scanned/photo `HopSurface`
-   * (couches, coffee tables) and `HighRoostSpot` (wall shelves) so dinos perched or flying above
-   * furniture cast true directional shadows right onto real couches, tables, and shelves!
+   * (couches, coffee tables) and `HighRoostSpot` (wall shelves) in 1 single InstancedMesh draw call
+   * so dinos perched or flying above furniture cast true directional shadows onto real furniture!
    */
   private rebuildSurfaceShadowCatchers(): void {
-    while (this.surfaceShadowGroup.children.length > 0) {
-      const child = this.surfaceShadowGroup.children.pop()!;
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-      }
+    if (this.tier === 'desktop_mock_room') {
+      this.surfaceShadowInst.count = 0;
+      this.surfaceShadowInst.visible = false;
+      return;
     }
-    if (this.tier === 'desktop_mock_room') return;
+
+    let catcherCount = 0;
+    const dummy = this.instDummy;
+    const pushCatcher = (x: number, y: number, z: number, w: number, d: number, yaw: number): void => {
+      if (catcherCount >= this.maxInstancedSlabs) return;
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(w, 1, d);
+      dummy.updateMatrix();
+      this.surfaceShadowInst.setMatrixAt(catcherCount++, dummy.matrix);
+    };
 
     for (const surf of this.playArea.hopSurfaces) {
       const w = Math.max(0.2, surf.obb ? surf.obb.hx * 2 : surf.maxX - surf.minX);
       const d = Math.max(0.2, surf.obb ? surf.obb.hz * 2 : surf.maxZ - surf.minZ);
       const cx = surf.obb ? surf.obb.cx : (surf.minX + surf.maxX) * 0.5;
       const cz = surf.obb ? surf.obb.cz : (surf.minZ + surf.maxZ) * 0.5;
-      const geo = new THREE.PlaneGeometry(w, d);
-      geo.rotateX(-Math.PI / 2);
-      const plane = new THREE.Mesh(geo, this.shadowCatcherMaterial);
-      plane.receiveShadow = true;
-      plane.castShadow = false;
-      plane.renderOrder = 0;
-      plane.position.set(cx, surf.surfaceY + 0.002, cz);
-      if (surf.obb) plane.rotation.y = -surf.obb.yaw;
-      this.surfaceShadowGroup.add(plane);
+      pushCatcher(cx, surf.surfaceY + 0.002, cz, w, d, surf.obb ? -surf.obb.yaw : 0);
     }
 
     for (const roost of this.playArea.highRoosts) {
       const w = Math.max(0.24, roost.maxX - roost.minX);
       const d = Math.max(0.18, roost.maxZ - roost.minZ);
-      const geo = new THREE.PlaneGeometry(w, d);
-      geo.rotateX(-Math.PI / 2);
-      const plane = new THREE.Mesh(geo, this.shadowCatcherMaterial);
-      plane.receiveShadow = true;
-      plane.castShadow = false;
-      plane.renderOrder = 0;
-      plane.position.set(roost.x, roost.y + 0.002, roost.z);
-      this.surfaceShadowGroup.add(plane);
+      pushCatcher(roost.x, roost.y + 0.002, roost.z, w, d, 0);
+    }
+
+    this.surfaceShadowInst.count = catcherCount;
+    this.surfaceShadowInst.visible = catcherCount > 0;
+    if (catcherCount > 0) {
+      this.surfaceShadowInst.instanceMatrix.needsUpdate = true;
     }
   }
 

@@ -38,6 +38,7 @@ export class SceneLightingRig {
   public readonly hemiLight: THREE.HemisphereLight;
   public readonly keyLight: THREE.DirectionalLight;
   public readonly rimLight: THREE.DirectionalLight;
+  public readonly lightProbe: THREE.LightProbe;
 
   private readonly renderer: THREE.WebGLRenderer;
   private qualityTier: ShadowQualityTier = 'high';
@@ -95,6 +96,11 @@ export class SceneLightingRig {
     this.rimLight = new THREE.DirectionalLight(0xffe7c4, 0.52);
     scene.add(this.rimLight);
 
+    // Optional real-world 9-band SH ambient bounce light probe (active when WebXR light-estimation streams SH)
+    this.lightProbe = new THREE.LightProbe();
+    this.lightProbe.intensity = 0;
+    scene.add(this.lightProbe);
+
     this.applyLightsToThree(0, 0, 0, 1.5);
   }
 
@@ -130,6 +136,19 @@ export class SceneLightingRig {
    */
   public getKeyLightAzimuthRad(): number {
     return Math.atan2(this.current.dirX, this.current.dirZ);
+  }
+
+  /**
+   * Feeds all 27 floats of WebXR L2 Spherical Harmonics into the scene's zero-GC `THREE.LightProbe`
+   * so dinos pick up real colored ambient bounce from living-room walls/floors in ARCore sessions.
+   */
+  public setSphericalHarmonics(sh: Float32Array | null, intensity = 0.28): void {
+    if (!sh || sh.length < 27) {
+      this.lightProbe.intensity = 0;
+      return;
+    }
+    this.lightProbe.sh.fromArray(sh);
+    this.lightProbe.intensity = intensity;
   }
 
   /**

@@ -28,14 +28,16 @@ export interface HandSnapshot {
   menuButtonPressed: boolean;
 }
 
-const PINCH_START_DIST = 0.025; // Per docs/LEARNINGS.md hysteresis guardrail
+const PINCH_START_DIST = 0.025; // Per docs/LEARNINGS.md hysteresis guardrail (adult baseline)
 const PINCH_END_DIST = 0.04;
+const ADULT_TIP_RADIUS_SUM = 0.018;
 const VELOCITY_WINDOW = 5;
 
 class SideTracker {
   public readonly snapshot: HandSnapshot;
   private readonly prevPos = new THREE.Vector3();
   private hasPrev = false;
+  private smoothedFingerRadiusSum = ADULT_TIP_RADIUS_SUM;
   private readonly velRing: THREE.Vector3[] = [];
   private velIndex = 0;
   private velCount = 0;
@@ -147,13 +149,25 @@ class SideTracker {
     this.snapshot.rayOrigin.copy(this.snapshot.tipPos);
     this.snapshot.rayDir.set(ip.x - wp.x, ip.y - wp.y, ip.z - wp.z).normalize();
 
-    // Pinch hysteresis
+    // Child-aware pinch hysteresis calibrated gently by XRJointPose.radius (ages 3-6 small fingers -> adult hands)
+    const idxRadius =
+      typeof idxPose.radius === 'number' && Number.isFinite(idxPose.radius) ? idxPose.radius : 0;
+    const thumbRadius =
+      typeof thumbPose.radius === 'number' && Number.isFinite(thumbPose.radius) ? thumbPose.radius : 0;
+    if (idxRadius > 0.003 && thumbRadius > 0.003) {
+      const rawSum = Math.max(0.01, Math.min(0.026, idxRadius + thumbRadius));
+      this.smoothedFingerRadiusSum += (rawSum - this.smoothedFingerRadiusSum) * Math.min(1, dt * 4.0);
+    }
+    const radiusScale = Math.max(0.76, Math.min(1.12, this.smoothedFingerRadiusSum / ADULT_TIP_RADIUS_SUM));
+    const pinchStartDist = PINCH_START_DIST * radiusScale;
+    const pinchEndDist = Math.max(pinchStartDist + 0.012, PINCH_END_DIST * radiusScale);
+
     const pinchDist = Math.hypot(ip.x - tp.x, ip.y - tp.y, ip.z - tp.z);
     const wasPinching = this.snapshot.pinching;
-    if (!wasPinching && pinchDist < PINCH_START_DIST) {
+    if (!wasPinching && pinchDist < pinchStartDist) {
       this.snapshot.pinching = true;
       this.snapshot.pinchJustStarted = true;
-    } else if (wasPinching && pinchDist > PINCH_END_DIST) {
+    } else if (wasPinching && pinchDist > pinchEndDist) {
       this.snapshot.pinching = false;
       this.snapshot.pinchJustEnded = true;
     }
@@ -433,11 +447,28 @@ export class XrInputAdapter {
 
   public pulseHaptics(side: HandSide, intensity = 0.35, durationMs = 45): void {
     const src = side === 'left' ? this.leftSource : this.rightSource;
-    const actuator = src?.gamepad?.hapticActuators?.[0] as
-      | { pulse?: (value: number, duration: number) => Promise<boolean> }
+    const gamepad = src?.gamepad as
+      | (Gamepad & {
+          hapticActuators?: Array<{ pulse?: (value: number, duration: number) => Promise<boolean> }>;
+          vibrationActuator?: {
+            playEffect?: (
+              type: string,
+              params: { duration: number; strongMagnitude: number; weakMagnitude: number },
+            ) => Promise<string>;
+          };
+        })
       | undefined;
+    const actuator = gamepad?.hapticActuators?.[0];
     if (actuator && typeof actuator.pulse === 'function') {
       void actuator.pulse(intensity, durationMs);
+      return;
+    }
+    if (gamepad?.vibrationActuator && typeof gamepad.vibrationActuator.playEffect === 'function') {
+      void gamepad.vibrationActuator.playEffect('dual-rumble', {
+        duration: durationMs,
+        strongMagnitude: intensity,
+        weakMagnitude: intensity * 0.7,
+      });
     }
   }
 }

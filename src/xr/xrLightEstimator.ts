@@ -35,6 +35,8 @@ export class XrLightEstimator {
   private active = false;
   private hasLiveEstimate = false;
   private readonly smoother = new RoomLightSmoother(DEFAULT_AR_FALLBACK_LIGHTING);
+  private readonly smoothedSh = new Float32Array(27);
+  private hasSh = false;
   private sampleCooldownSec = 0;
 
   // Reused scratch input object (zero per-frame GC!)
@@ -52,6 +54,14 @@ export class XrLightEstimator {
     return this.active && this.hasLiveEstimate;
   }
 
+  /**
+   * Returns the smoothed 9-band (27-float) real-world WebXR spherical harmonics buffer for
+   * `THREE.LightProbe` ambient color bounce, or `null` when unavailable. Zero per-frame GC.
+   */
+  public getSphericalHarmonics(): Float32Array | null {
+    return this.active && this.hasSh ? this.smoothedSh : null;
+  }
+
   public async attachToSession(session: XRSession): Promise<boolean> {
     this.detach();
     const ext = session as XRSessionWithLightEstimation;
@@ -67,6 +77,8 @@ export class XrLightEstimator {
       this.probe = await ext.requestLightProbe({ reflectionFormat: 'srgba8' });
       this.active = Boolean(this.probe);
       this.hasLiveEstimate = false;
+      this.hasSh = false;
+      this.smoothedSh.fill(0);
       this.sampleCooldownSec = 0;
       this.smoother.reset(DEFAULT_AR_FALLBACK_LIGHTING);
       return this.active;
@@ -90,6 +102,8 @@ export class XrLightEstimator {
     this.probe = null;
     this.active = false;
     this.hasLiveEstimate = false;
+    this.hasSh = false;
+    this.smoothedSh.fill(0);
     this.sampleCooldownSec = 0;
     this.smoother.reset(DEFAULT_AR_FALLBACK_LIGHTING);
   }
@@ -121,6 +135,28 @@ export class XrLightEstimator {
       this.scratchInput.intensityG = est.primaryLightIntensity.y;
       this.scratchInput.intensityB = est.primaryLightIntensity.z;
       this.scratchInput.shCoefficients = est.sphericalHarmonicsCoefficients ?? null;
+
+      const rawSh = est.sphericalHarmonicsCoefficients;
+      if (rawSh && rawSh.length >= 27) {
+        let allFinite = true;
+        for (let i = 0; i < 27; i++) {
+          if (!Number.isFinite(rawSh[i])) {
+            allFinite = false;
+            break;
+          }
+        }
+        if (allFinite) {
+          if (!this.hasSh) {
+            for (let i = 0; i < 27; i++) this.smoothedSh[i] = rawSh[i];
+            this.hasSh = true;
+          } else {
+            const blend = 1 - Math.exp(-Math.max(dt, 0.1) * 3.5);
+            for (let i = 0; i < 27; i++) {
+              this.smoothedSh[i] += (rawSh[i] - this.smoothedSh[i]) * blend;
+            }
+          }
+        }
+      }
 
       const parsed = estimateLightingFromXrData(this.scratchInput);
       if (!parsed) {

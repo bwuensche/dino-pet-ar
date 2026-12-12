@@ -2263,9 +2263,23 @@ async function bootstrap(): Promise<void> {
     // Enable 3×3 multi-ray hit-test probes on BOTH Android Tablet AND Quest 3 (instant fallback if Quest Space Setup is missing!)
     await roomWorld.ensureHitTest(session, true);
     await renderer.xr.setSession(session);
-    // Enable peripheral foveation on Quest 3/3S stereo passthrough for extra GPU headroom at 72–90 Hz
-    if (!isHandheldAr && typeof renderer.xr.setFoveation === 'function') {
-      renderer.xr.setFoveation(0.75);
+    // Enable peripheral foveation + locked 72 Hz target frame rate on Quest 3/3S stereo passthrough
+    // for extra GPU headroom and zero thermal ASW reprojection in 4-Dino Playdate
+    if (!isHandheldAr) {
+      if (typeof renderer.xr.setFoveation === 'function') {
+        renderer.xr.setFoveation(0.75);
+      }
+      const rateSession = session as XRSession & {
+        supportedFrameRates?: Float32Array | number[];
+        updateTargetFrameRate?: (rate: number) => Promise<void>;
+      };
+      if (
+        typeof rateSession.updateTargetFrameRate === 'function' &&
+        rateSession.supportedFrameRates &&
+        Array.from(rateSession.supportedFrameRates).includes(72)
+      ) {
+        void rateSession.updateTargetFrameRate(72).catch(() => {});
+      }
     }
     overlay.enterArMode();
 
@@ -2296,6 +2310,7 @@ async function bootstrap(): Promise<void> {
         activeXrSession = null;
       }
       xrLightEstimator.detach();
+      lightingRig.setSphericalHarmonics(null);
       lightingRig.setQualityTier('high');
       isArActive = false;
       isHandheldAr = false;
@@ -7956,6 +7971,7 @@ async function bootstrap(): Promise<void> {
       if (xrLight) {
         lightingRig.setTargetLighting(xrLight, false);
       }
+      lightingRig.setSphericalHarmonics(xrLightEstimator.getSphericalHarmonics());
       const refSpace = renderer.xr.getReferenceSpace();
       renderer.xr.getCamera().getWorldPosition(playerHeadWorld);
       if (refSpace) {

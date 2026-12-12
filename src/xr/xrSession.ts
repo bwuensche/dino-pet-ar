@@ -191,7 +191,15 @@ export async function requestArSession(domOverlayRoot?: HTMLElement): Promise<XR
   const isHandheld = detectHandheldBrowser();
 
   // Three.js r187+ fixes the r170 WebXRManager crash on cpu-optimized depth-sensing!
-  // Request platform-tailored optional depth-sensing (W3C enum values: 'raw' and 'smooth').
+  // Request cpu-optimized depth on Android ARCore handhelds; on Quest 3, gate experimental
+  // gpu-optimized depth behind `?questDepth=1` until per-material soft-occlusion shader is wired,
+  // avoiding wasted OS GPU depth compute and WebXRDepthSensing.init() mutating cameraXR.far to Infinity.
+  const wantQuestGpuDepth =
+    !isHandheld &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('questDepth') === '1';
+  const requestDepthSensing = isHandheld || wantQuestGpuDepth;
+
   const modernDepthInit: XRDepthSensingInit = isHandheld
     ? {
         usagePreference: ['cpu-optimized', 'gpu-optimized'],
@@ -213,19 +221,23 @@ export async function requestArSession(domOverlayRoot?: HTMLElement): Promise<XR
 
   const attempts: XRSessionInitWithExtras[] = [];
   if (domOverlayRoot) {
+    if (requestDepthSensing) {
+      attempts.push(
+        {
+          requiredFeatures: ['local-floor'],
+          optionalFeatures: [...baseOptional, 'depth-sensing', 'dom-overlay'],
+          domOverlay: { root: domOverlayRoot },
+          depthSensing: modernDepthInit,
+        },
+        {
+          requiredFeatures: ['local-floor'],
+          optionalFeatures: [...baseOptional, 'depth-sensing', 'dom-overlay'],
+          domOverlay: { root: domOverlayRoot },
+          depthSensing: compatDepthInit,
+        },
+      );
+    }
     attempts.push(
-      {
-        requiredFeatures: ['local-floor'],
-        optionalFeatures: [...baseOptional, 'depth-sensing', 'dom-overlay'],
-        domOverlay: { root: domOverlayRoot },
-        depthSensing: modernDepthInit,
-      },
-      {
-        requiredFeatures: ['local-floor'],
-        optionalFeatures: [...baseOptional, 'depth-sensing', 'dom-overlay'],
-        domOverlay: { root: domOverlayRoot },
-        depthSensing: compatDepthInit,
-      },
       {
         requiredFeatures: ['local-floor'],
         optionalFeatures: [...baseOptional, 'dom-overlay'],
@@ -238,17 +250,21 @@ export async function requestArSession(domOverlayRoot?: HTMLElement): Promise<XR
       },
     );
   }
+  if (requestDepthSensing) {
+    attempts.push(
+      {
+        requiredFeatures: ['local-floor'],
+        optionalFeatures: [...baseOptional, 'depth-sensing'],
+        depthSensing: modernDepthInit,
+      },
+      {
+        requiredFeatures: ['local-floor'],
+        optionalFeatures: [...baseOptional, 'depth-sensing'],
+        depthSensing: compatDepthInit,
+      },
+    );
+  }
   attempts.push(
-    {
-      requiredFeatures: ['local-floor'],
-      optionalFeatures: [...baseOptional, 'depth-sensing'],
-      depthSensing: modernDepthInit,
-    },
-    {
-      requiredFeatures: ['local-floor'],
-      optionalFeatures: [...baseOptional, 'depth-sensing'],
-      depthSensing: compatDepthInit,
-    },
     {
       requiredFeatures: ['local-floor'],
       optionalFeatures: baseOptional,

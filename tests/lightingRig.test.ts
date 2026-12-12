@@ -111,5 +111,18 @@ describe('SceneLightingRig 3D Living Room shadow stability', () => {
     expect(
       Math.hypot(rig.keyLight.target.position.x - 1.4, rig.keyLight.target.position.z + 0.8),
     ).toBeLessThan(0.1);
+
+    // Full 9-band WebXR SH LightProbe activates cleanly and resets to 0 when detached
+    expect(rig.lightProbe.intensity).toBe(0);
+    const sh = new Float32Array(27);
+    sh[0] = 0.6;
+    sh[1] = 0.55;
+    sh[2] = 0.48;
+    sh[3] = 0.12;
+    rig.setSphericalHarmonics(sh, 0.28);
+    expect(rig.lightProbe.intensity).toBeCloseTo(0.28, 5);
+    expect(rig.lightProbe.sh.coefficients[0].x).toBeCloseTo(0.6, 5);
+    rig.setSphericalHarmonics(null);
+    expect(rig.lightProbe.intensity).toBe(0);
   });
 });
