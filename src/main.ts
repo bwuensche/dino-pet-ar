@@ -4563,6 +4563,9 @@ async function bootstrap(): Promise<void> {
   let desktopPetClientX = 0;
   let desktopPetClientY = 0;
   let desktopPetPendingStrokePx = 0;
+  let desktopPetLastSlot: CompanionSlot | null = null;
+  let desktopPetLastZone: NonNullable<ReturnType<DinoActor['raycastPetZone']>> = 'head';
+  let desktopPetLastHitMs = 0;
   let lastDesktopBubblePaintMs = 0;
   let lastBubbleWandAudioMs = 0;
   let lastBoutShimmerMs = 0;
@@ -4634,6 +4637,9 @@ async function bootstrap(): Promise<void> {
         desktopPetClientX = e.clientX;
         desktopPetClientY = e.clientY;
         desktopPetPendingStrokePx = 0;
+        desktopPetLastSlot = hitPet.slot;
+        desktopPetLastZone = hitPet.zone;
+        desktopPetLastHitMs = desktopPetDownMs;
         controls.enabled = false; // Keep camera steady while petting/tickling!
         hitPet.slot.brain.applyPetting(hitPet.zone, 0.05);
       }
@@ -4969,6 +4975,7 @@ async function bootstrap(): Promise<void> {
     pointerIsDown = false;
     desktopPettingActive = false;
     desktopPetPendingStrokePx = 0;
+    desktopPetLastSlot = null;
     desktopBubbleDragging = false;
     controls.enabled = !desktopPhotoBackdropActive;
 
@@ -5203,7 +5210,8 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    const hitSlot = findActiveCompanionByHitRay();
+    const hitTapPet = findActiveCompanionByPetRay(raycaster.ray);
+    const hitSlot = hitTapPet?.slot ?? findActiveCompanionByHitRay();
     if (hitSlot) {
       // When a dino is napping inside the Cozy Floor Nest, tapping it delegates to the Bedtime Tuck-In soothe/wake ritual!
       if (
@@ -5220,7 +5228,8 @@ async function bootstrap(): Promise<void> {
         updateHintForState();
         return;
       }
-      hitSlot.brain.celebrateHop();
+      const earnedCarePat = hitSlot.brain.registerQuickPat(hitTapPet?.zone ?? 'head');
+      hitSlot.brain.celebrateHop(!earnedCarePat);
       persistActiveRoster();
       updateHintForState();
       return;
@@ -5277,6 +5286,7 @@ async function bootstrap(): Promise<void> {
     pointerIsDown = false;
     desktopPettingActive = false;
     desktopPetPendingStrokePx = 0;
+    desktopPetLastSlot = null;
     desktopBubbleDragging = false;
     controls.enabled = !desktopPhotoBackdropActive;
   };
@@ -5289,6 +5299,9 @@ async function bootstrap(): Promise<void> {
   let tabletPetClientX = 0;
   let tabletPetClientY = 0;
   let tabletPetPendingStrokePx = 0;
+  let tabletPetLastSlot: CompanionSlot | null = null;
+  let tabletPetLastZone: NonNullable<ReturnType<DinoActor['raycastPetZone']>> = 'head';
+  let tabletPetLastHitMs = 0;
   let twoFingerThermalFired = false;
   let tabletTouchOrbiting = false;
   let lastPinchDist = 0;
@@ -5441,6 +5454,9 @@ async function bootstrap(): Promise<void> {
         tabletPetClientX = e.clientX;
         tabletPetClientY = e.clientY;
         tabletPetPendingStrokePx = 0;
+        tabletPetLastSlot = hitPet.slot;
+        tabletPetLastZone = hitPet.zone;
+        tabletPetLastHitMs = performance.now();
         hitPet.slot.brain.applyPetting(hitPet.zone, 0.05);
         updateTabletHint();
       }
@@ -5577,6 +5593,7 @@ async function bootstrap(): Promise<void> {
     if (tabletTouches.size === 0) {
       tabletPettingActive = false;
       tabletPetPendingStrokePx = 0;
+      tabletPetLastSlot = null;
       tabletTouchOrbiting = false;
       lastPinchDist = 0;
     }
@@ -5962,7 +5979,8 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    const hitSlot = findActiveCompanionByHitRay();
+    const hitTapPet = findActiveCompanionByPetRay(raycaster.ray);
+    const hitSlot = hitTapPet?.slot ?? findActiveCompanionByHitRay();
     if (hitSlot) {
       if (
         hitSlot.brain.state === 'SLEEPING' &&
@@ -5978,7 +5996,8 @@ async function bootstrap(): Promise<void> {
         updateTabletHint();
         return;
       }
-      hitSlot.brain.celebrateHop();
+      const earnedCarePat = hitSlot.brain.registerQuickPat(hitTapPet?.zone ?? 'head');
+      hitSlot.brain.celebrateHop(!earnedCarePat);
       persistActiveRoster();
       updateTabletHint();
       return;
@@ -8482,7 +8501,7 @@ async function bootstrap(): Promise<void> {
       !hidingNestAndDinos && !menuShowcaseActive,
     );
 
-    // Continuous frame-loop petting for Desktop mouse & Tablet touch (smooth hold + stroke travel with zero dropped dt!)
+    // Continuous frame-loop petting for Desktop mouse & Tablet touch (smooth hold + stroke travel + 380ms rub-turnaround grace!)
     if (
       desktopInteractive &&
       !isArActive &&
@@ -8497,7 +8516,17 @@ async function bootstrap(): Promise<void> {
       const strokeTravelM = Math.min(0.08, desktopPetPendingStrokePx * 0.0024);
       desktopPetPendingStrokePx = 0;
       if (hitPet && hitPet.zone) {
+        desktopPetLastSlot = hitPet.slot;
+        desktopPetLastZone = hitPet.zone;
+        desktopPetLastHitMs = nowBoutMs;
         hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
+      } else if (
+        desktopPetLastSlot &&
+        activeSlots.includes(desktopPetLastSlot) &&
+        strokeTravelM > 0.002 &&
+        nowBoutMs - desktopPetLastHitMs <= 380
+      ) {
+        desktopPetLastSlot.brain.applyPetting(desktopPetLastZone, dt, strokeTravelM);
       }
     } else if (
       tabletOverlayActive &&
@@ -8512,7 +8541,17 @@ async function bootstrap(): Promise<void> {
       const strokeTravelM = Math.min(0.08, tabletPetPendingStrokePx * 0.0024);
       tabletPetPendingStrokePx = 0;
       if (hitPet && hitPet.zone) {
+        tabletPetLastSlot = hitPet.slot;
+        tabletPetLastZone = hitPet.zone;
+        tabletPetLastHitMs = nowBoutMs;
         hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
+      } else if (
+        tabletPetLastSlot &&
+        activeSlots.includes(tabletPetLastSlot) &&
+        strokeTravelM > 0.002 &&
+        nowBoutMs - tabletPetLastHitMs <= 380
+      ) {
+        tabletPetLastSlot.brain.applyPetting(tabletPetLastZone, dt, strokeTravelM);
       }
     }
 

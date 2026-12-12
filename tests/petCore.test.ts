@@ -1947,5 +1947,29 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(pteroBond?.type === 'bond_xp_gained' && pteroBond.earnedStamp).toBe(true);
     expect(ptero.profile.bondV3.stampsToday).toContain('CARE_TOUCH');
     expect(ptero.getSnapshot(area).activeDesireCategory).toBeNull();
+
+    // 4. Two deliberate quick pats (registerQuickPat) earn CARE_TOUCH without allowing a single-click exploit
+    const patProfile = createInitialProfileForSpecies('rex_baby');
+    patProfile.hatched = true;
+    const patBrain = new PetBrain(patProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    patBrain.state = 'IDLE';
+    patBrain.drainEvents();
+    expect(patBrain.registerQuickPat('head')).toBe(false);
+    expect(patBrain.profile.bondV3.stampsToday).not.toContain('CARE_TOUCH');
+    expect(patBrain.registerQuickPat('head')).toBe(true);
+    expect(patBrain.profile.bondV3.stampsToday).toContain('CARE_TOUCH');
+
+    // 5. Gently stroking a sleeping dino awards CARE_TOUCH without waking it!
+    const sleepProfile = createInitialProfileForSpecies('brachio_baby');
+    sleepProfile.hatched = true;
+    const sleepBrain = new PetBrain(sleepProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    sleepBrain.state = 'SLEEPING';
+    sleepBrain.drainEvents();
+    for (let i = 0; i < 16; i++) {
+      sleepBrain.applyPetting('head', 0.05, 0.01);
+      sleepBrain.update(0.05, area, playerPos);
+    }
+    expect(sleepBrain.state).toBe('SLEEPING');
+    expect(sleepBrain.profile.bondV3.stampsToday).toContain('CARE_TOUCH');
   });
 });

@@ -2546,10 +2546,20 @@ export class PetBrain {
       return;
     }
 
-    // Gentle stroke while sleeping counts toward Cozy Rest presence instead of waking the dino!
+    // Gentle stroke while sleeping counts toward Cozy Rest presence AND Care & Cuddle without waking the dino!
     if (this.state === 'SLEEPING') {
       this.restPresenceSec += dt * 1.5;
       this.moods.affection = Math.min(1, this.moods.affection + dt * 0.18);
+      this.petBoutSec += dt;
+      this.petBoutTravelM += Math.max(0, strokeTravelM);
+      this.petBoutIdleDecay = 4.5;
+      const completedSleepPet =
+        (this.petBoutSec >= 0.55 && this.petBoutTravelM >= 0.08) || this.petBoutSec >= 0.75;
+      if (completedSleepPet) {
+        this.petBoutSec = 0;
+        this.petBoutTravelM = 0;
+        this.grantBond(12, 'pet', { milestoneTrigger: 'first_trust_touch' });
+      }
       this.petFeedbackCooldown -= dt;
       if (this.petFeedbackCooldown <= 0) {
         this.petFeedbackCooldown = 1.2;
@@ -2585,12 +2595,12 @@ export class PetBrain {
       }
       this.moods.affection = Math.min(1, this.moods.affection + dt * 0.32);
       this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
-      // Unified Care & Cuddle bout gating (defeats brief tick-spam while feeling natural across multi-stroke rubs):
+      // Unified Care & Cuddle bout gating (defeats single-frame grazes while rewarding natural ~0.55–0.75s strokes):
       this.petBoutSec += dt;
       this.petBoutTravelM += Math.max(0, strokeTravelM);
-      this.petBoutIdleDecay = 2.2;
+      this.petBoutIdleDecay = 4.5;
       const completedGroomBout =
-        (this.petBoutSec >= 1.15 && this.petBoutTravelM >= 0.14) || this.petBoutSec >= 1.35;
+        (this.petBoutSec >= 0.55 && this.petBoutTravelM >= 0.08) || this.petBoutSec >= 0.75;
       if (completedGroomBout) {
         this.petBoutSec = 0;
         this.petBoutTravelM = 0;
@@ -2621,13 +2631,13 @@ export class PetBrain {
     this.moods.affection = Math.min(1, this.moods.affection + dt * 0.25);
     this.moods.sleepiness = Math.max(0.05, this.moods.sleepiness - dt * 0.1);
 
-    // Unified Care & Cuddle bout gating (defeats brief tick-spam & Quest 3 static hand jitter):
-    // Requires >= 1.15s stroke with >= 0.14m travel (or >= 1.35s continuous touch/mouse rub).
+    // Unified Care & Cuddle bout gating (defeats single-frame grazes & Quest 3 static hand jitter):
+    // Requires >= 0.55s stroke with >= 0.08m travel (or >= 0.75s continuous gentle rub/hold, 4.5s multi-stroke grace).
     this.petBoutSec += dt;
     this.petBoutTravelM += Math.max(0, strokeTravelM);
-    this.petBoutIdleDecay = 2.2;
+    this.petBoutIdleDecay = 4.5;
     const completedPetBout =
-      (this.petBoutSec >= 1.15 && this.petBoutTravelM >= 0.14) || this.petBoutSec >= 1.35;
+      (this.petBoutSec >= 0.55 && this.petBoutTravelM >= 0.08) || this.petBoutSec >= 0.75;
     if (completedPetBout) {
       this.petBoutSec = 0;
       this.petBoutTravelM = 0;
@@ -2645,6 +2655,23 @@ export class PetBrain {
         this.pendingEvents.push({ type: 'pet_purr', zone });
       }
     }
+  }
+
+  /**
+   * Registers a gentle quick pat/tap from the Pet (hand) tool.
+   * A single accidental click does not complete a bout (0.28s < 0.55s), while 2+ deliberate pats
+   * within the 4.5s grace window complete a Care & Cuddle bout and earn the CARE_TOUCH Cozy Stamp!
+   */
+  public registerQuickPat(zone: PetZone = 'head'): boolean {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingState()) return false;
+    if (this.state === 'EATING' || this.state === 'SNEEZING' || this.state === 'FIREFLY_POUNCE') return false;
+    if (this.state === 'UNDER_HIDE' || this.state === 'UNDER_PEEK') return false;
+    const prevEvents = this.pendingEvents.length;
+    this.applyPetting(zone, 0.28, 0.05);
+    for (let i = prevEvents; i < this.pendingEvents.length; i++) {
+      if (this.pendingEvents[i].type === 'bond_xp_gained') return true;
+    }
+    return false;
   }
 
   public setTreatStimulus(treat: TreatStimulus | null): void {
@@ -5737,8 +5764,8 @@ export class PetBrain {
         // One-click Groom triggers (Fun drawer / keyboard) advance the unified bout smoothly so they earn CARE_TOUCH BP/Stamps/Desires!
         if (this.triggeredGroomActive && !this.triggeredGroomAwarded) {
           this.petBoutSec += dt;
-          this.petBoutIdleDecay = 2.2;
-          if (this.petBoutSec >= 1.15 || this.petHoldTimer <= 0) {
+          this.petBoutIdleDecay = 4.5;
+          if (this.petBoutSec >= 0.75 || this.petHoldTimer <= 0) {
             this.triggeredGroomAwarded = true;
             this.petBoutSec = 0;
             this.petBoutTravelM = 0;
@@ -9150,7 +9177,7 @@ export class PetBrain {
     const tummyFullness01 = Math.max(0, Math.min(1, 1 - this.profile.bondV3.charges.feed / 3));
     const boutProgress01 =
       this.state === 'PETTED' || this.state === 'TICKLED' || this.state === 'GROOMING_PREEN'
-        ? Math.min(1, this.petBoutSec / 1.15)
+        ? Math.min(1, this.petBoutSec / 0.75)
         : this.state === 'SLEEPING' && this.restPresenceSec > 0
           ? Math.min(1, this.restPresenceSec / 5.0)
           : this.bubbleBurstPopCount > 0
