@@ -9,6 +9,7 @@ import {
   getLocalDayIndex,
   getPersonalityQuirk,
   getProxemicOrbitRadius,
+  pickSuggestedVarietyCategory,
   refillCharges,
   SPECIES_KEEPSAKES,
   syncBondV3CalendarAndOfflineRefill,
@@ -452,5 +453,52 @@ describe('Bonding System v3: Anti-Exploit Math, Pacing & Guided Milestones', () 
       expect(lv8Profile.bondLevel).toBe(8);
       expect(lv8Profile.bondV3.keepsakes.length).toBe(21);
     }
+  });
+
+  it('never blocks active Desires on short per-category cooldown and never suggests pet<->groom on variety_repeat', () => {
+    const start = new Date(2026, 11, 5, 10, 0, 0);
+    const state = createInitialBondV3State(start, true);
+    state.stampsToday = ['CARE_TOUCH', 'FEED', 'PLAY', 'EXPRESS', 'COZY_SOCIAL'];
+    const lastBout: Partial<Record<BondV3Category, number>> = {};
+
+    // First pet bout sets lastBout.pet = 10s
+    const first = evaluateBondBout(state, 'pet', {
+      monotonicNowSec: 10,
+      lastCategoryBoutSec: lastBout,
+      skipCalendarSync: true,
+    });
+    expect(first.onCooldown).toBe(false);
+
+    // 2s later without Desire: still blocked by 6s minCooldownSec anti-spam!
+    const spam = evaluateBondBout(state, 'pet', {
+      monotonicNowSec: 12,
+      lastCategoryBoutSec: lastBout,
+      matchesActiveDesire: false,
+      skipCalendarSync: true,
+    });
+    expect(spam.onCooldown).toBe(true);
+    expect(spam.totalBp).toBe(0);
+
+    // 2s later WITH a newly active golden Desire: succeeds immediately!
+    const desire = evaluateBondBout(state, 'pet', {
+      monotonicNowSec: 12,
+      lastCategoryBoutSec: lastBout,
+      matchesActiveDesire: true,
+      skipCalendarSync: true,
+    });
+    expect(desire.onCooldown).toBe(false);
+    expect(desire.fulfilledDesire).toBe(true);
+    expect(desire.desireBp).toBe(15);
+
+    // Variety repeat on 'groom' never suggests 'pet' (and vice versa), even if other charges are low!
+    const repeatState = createInitialBondV3State(start, true);
+    repeatState.stampsToday = ['FEED', 'PLAY', 'EXPRESS', 'COZY_SOCIAL']; // CARE_TOUCH unstamped!
+    repeatState.charges.aerial_melon = 0;
+    repeatState.charges.feed = 0;
+    repeatState.charges.bubbles = 0;
+    repeatState.charges.fetch = 0;
+    repeatState.charges.trick = 0;
+    expect(pickSuggestedVarietyCategory(repeatState, 'trike_baby', 'groom')).not.toBe('pet');
+    expect(pickSuggestedVarietyCategory(repeatState, 'trike_baby', 'pet')).not.toBe('groom');
   });
 });

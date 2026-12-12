@@ -1088,8 +1088,18 @@ export class PetBrain {
   private thoughtVisibleTimer = 0;
   private thoughtCooldownTimer = 4.5;
   private recentThoughtKind: ThoughtBubbleKind | null = null;
+  private recentThoughtSource: ThoughtBubbleSource | null = null;
   private recentThoughtGraceTimer = 0;
   private playThoughtToggle = false;
+  // Per-mood ambient thought suppression after the player satisfies that mood (prevents pet_heart/play loops
+  // when petting/playing boosts affection/playfulness to 1.0 while keeping warm facial expressions intact!).
+  private readonly moodThoughtCooldowns: Record<PetMood, number> = {
+    curious: 0,
+    playful: 0,
+    hungry: 0,
+    sleepy: 0,
+    affectionate: 0,
+  };
 
   // Multi-Dino Playdate Mode buddy chemistry state
   private buddyPartnerId: SpeciesId | null = null;
@@ -1435,7 +1445,13 @@ export class PetBrain {
     this.thoughtSource = null;
     this.thoughtVisibleTimer = 0;
     this.recentThoughtKind = null;
+    this.recentThoughtSource = null;
     this.recentThoughtGraceTimer = 0;
+    this.moodThoughtCooldowns.curious = 0;
+    this.moodThoughtCooldowns.playful = 0;
+    this.moodThoughtCooldowns.hungry = 0;
+    this.moodThoughtCooldowns.sleepy = 0;
+    this.moodThoughtCooldowns.affectionate = 0;
     this.desireElapsedSec = 0;
     this.eggInviteTimer = 3.8;
     this.fullTummyDeclineTimer = 0;
@@ -2669,7 +2685,8 @@ export class PetBrain {
     const prevEvents = this.pendingEvents.length;
     this.applyPetting(zone, 0.28, 0.05);
     for (let i = prevEvents; i < this.pendingEvents.length; i++) {
-      if (this.pendingEvents[i].type === 'bond_xp_gained') return true;
+      const t = this.pendingEvents[i].type;
+      if (t === 'bond_xp_gained' || t === 'happy_satiated' || t === 'thought_fulfilled') return true;
     }
     return false;
   }
@@ -3225,6 +3242,7 @@ export class PetBrain {
     if (!this.isHatchedAndReady() || this.state !== 'SLEEPING') return false;
     this.restPresenceSec += 2.2;
     this.moods.affection = Math.min(1, this.moods.affection + 0.16);
+    this.moodThoughtCooldowns.affectionate = Math.max(this.moodThoughtCooldowns.affectionate, 60);
     this.pendingEvents.push({ type: 'pet_purr', zone: 'head' });
     this.pendingEvents.push({ type: 'sleep_zzz' });
     return true;
@@ -4364,10 +4382,27 @@ export class PetBrain {
   }
 
   private updateThoughtBubble(dt: number, hasHideout: boolean): void {
+    if (this.moodThoughtCooldowns.curious > 0) {
+      this.moodThoughtCooldowns.curious = Math.max(0, this.moodThoughtCooldowns.curious - dt);
+    }
+    if (this.moodThoughtCooldowns.playful > 0) {
+      this.moodThoughtCooldowns.playful = Math.max(0, this.moodThoughtCooldowns.playful - dt);
+    }
+    if (this.moodThoughtCooldowns.hungry > 0) {
+      this.moodThoughtCooldowns.hungry = Math.max(0, this.moodThoughtCooldowns.hungry - dt);
+    }
+    if (this.moodThoughtCooldowns.sleepy > 0) {
+      this.moodThoughtCooldowns.sleepy = Math.max(0, this.moodThoughtCooldowns.sleepy - dt);
+    }
+    if (this.moodThoughtCooldowns.affectionate > 0) {
+      this.moodThoughtCooldowns.affectionate = Math.max(0, this.moodThoughtCooldowns.affectionate - dt);
+    }
+
     if (this.recentThoughtGraceTimer > 0) {
       this.recentThoughtGraceTimer = Math.max(0, this.recentThoughtGraceTimer - dt);
       if (this.recentThoughtGraceTimer === 0) {
         this.recentThoughtKind = null;
+        this.recentThoughtSource = null;
       }
     }
 
@@ -4405,7 +4440,11 @@ export class PetBrain {
     if (!this.isCalmForThoughtBubble()) {
       if (this.activeThought) {
         this.recentThoughtKind = this.activeThought;
+        this.recentThoughtSource = this.thoughtSource;
         this.recentThoughtGraceTimer = 4.0;
+        if (this.thoughtSource !== 'desire' && this.thoughtSource !== 'milestone') {
+          this.thoughtCooldownTimer = Math.max(this.thoughtCooldownTimer, 5.0);
+        }
         this.activeThought = null;
         this.thoughtSource = null;
         this.thoughtVisibleTimer = 0;
@@ -4417,6 +4456,7 @@ export class PetBrain {
       this.thoughtVisibleTimer -= dt;
       if (this.thoughtVisibleTimer <= 0) {
         this.recentThoughtKind = this.activeThought;
+        this.recentThoughtSource = this.thoughtSource;
         this.recentThoughtGraceTimer = 4.0;
         this.activeThought = null;
         this.thoughtSource = null;
@@ -4469,13 +4509,12 @@ export class PetBrain {
         return;
       }
 
-      // Priority 3: Cozy mood ambient thought bubble
-      const dominant = getDominantMood(this.moods);
-      const score = getMoodScore(this.moods, dominant);
-      if (score >= 0.56) {
+      // Priority 3: Cozy mood ambient thought bubble (skip moods recently satisfied by the player!)
+      const pickedMood = this.pickUnsatisfiedAmbientMood();
+      if (pickedMood !== null) {
         this.playThoughtToggle = !this.playThoughtToggle;
         this.activeThought = getThoughtBubbleForMood(
-          dominant,
+          pickedMood,
           this.profile.speciesId,
           this.playThoughtToggle,
         );
@@ -4485,6 +4524,84 @@ export class PetBrain {
         this.thoughtCooldownTimer = 4.0;
       }
     }
+  }
+
+  private pickUnsatisfiedAmbientMood(): PetMood | null {
+    let bestMood: PetMood | null = null;
+    let bestWeight = -1;
+    const consider = (mood: PetMood, score: number, weight: number): void => {
+      if (this.moodThoughtCooldowns[mood] > 0 || score < 0.56) return;
+      if (weight > bestWeight) {
+        bestWeight = weight;
+        bestMood = mood;
+      }
+    };
+    const sleepScore = this.moods.sleepiness;
+    consider('sleepy', sleepScore, sleepScore + (sleepScore >= 0.7 ? 0.09 : 0));
+    const hungerScore = this.moods.hunger;
+    consider('hungry', hungerScore, hungerScore + (hungerScore >= 0.7 ? 0.08 : 0));
+    consider('affectionate', this.moods.affection, this.moods.affection);
+    consider('playful', this.moods.playfulness, this.moods.playfulness);
+    consider('curious', this.moods.curiosity, this.moods.curiosity);
+    return bestMood;
+  }
+
+  private recordMoodSatisfaction(v3Category: BondV3Category): void {
+    switch (v3Category) {
+      case 'pet':
+      case 'groom':
+        this.moodThoughtCooldowns.affectionate = Math.max(this.moodThoughtCooldowns.affectionate, 90);
+        break;
+      case 'fetch':
+      case 'bubbles':
+      case 'fireflies':
+      case 'aerial_melon':
+      case 'hide_seek':
+        this.moodThoughtCooldowns.playful = Math.max(this.moodThoughtCooldowns.playful, 45);
+        break;
+      case 'trick':
+      case 'wearable':
+        this.moodThoughtCooldowns.curious = Math.max(this.moodThoughtCooldowns.curious, 40);
+        break;
+      case 'rest':
+        this.moodThoughtCooldowns.sleepy = Math.max(this.moodThoughtCooldowns.sleepy, 60);
+        break;
+      case 'feed':
+        this.moodThoughtCooldowns.hungry = Math.max(this.moodThoughtCooldowns.hungry, 45);
+        break;
+      case 'playdate':
+        this.moodThoughtCooldowns.affectionate = Math.max(this.moodThoughtCooldowns.affectionate, 45);
+        this.moodThoughtCooldowns.playful = Math.max(this.moodThoughtCooldowns.playful, 35);
+        break;
+    }
+  }
+
+  private tryFulfillNonDesireThoughtBubble(v3Category: BondV3Category): boolean {
+    const currentThought =
+      this.activeThought ?? (this.recentThoughtGraceTimer > 0 ? this.recentThoughtKind : null);
+    const currentSource =
+      this.activeThought !== null
+        ? this.thoughtSource
+        : this.recentThoughtGraceTimer > 0
+          ? this.recentThoughtSource
+          : null;
+    if (
+      currentThought !== null &&
+      currentSource !== 'desire' &&
+      currentSource !== 'milestone' &&
+      isThoughtFulfilledByCategory(currentThought, v3Category)
+    ) {
+      this.activeThought = null;
+      this.thoughtSource = null;
+      this.thoughtVisibleTimer = 0;
+      this.recentThoughtKind = null;
+      this.recentThoughtSource = null;
+      this.recentThoughtGraceTimer = 0;
+      this.thoughtCooldownTimer = 14 + this.rng() * 5;
+      this.pendingEvents.push({ type: 'thought_fulfilled', kind: currentThought });
+      return true;
+    }
+    return false;
   }
 
   private inferMilestoneForCategory(
@@ -4557,6 +4674,20 @@ export class PetBrain {
       if (mRes.completedNew) {
         const foundMeta = BOND_MILESTONES.find((m) => m.id === milestoneId) ?? BOND_MILESTONES[0];
         this.pendingEvents.push({ type: 'milestone_unlocked', milestone: foundMeta });
+        if (this.thoughtSource === 'milestone' || this.recentThoughtSource === 'milestone') {
+          const fulfilledKind =
+            this.activeThought ??
+            this.recentThoughtKind ??
+            getThoughtBubbleForMilestone(milestoneId, this.profile.speciesId);
+          this.activeThought = null;
+          this.thoughtSource = null;
+          this.thoughtVisibleTimer = 0;
+          this.recentThoughtKind = null;
+          this.recentThoughtSource = null;
+          this.recentThoughtGraceTimer = 0;
+          this.thoughtCooldownTimer = 14 + this.rng() * 5;
+          this.pendingEvents.push({ type: 'thought_fulfilled', kind: fulfilledKind });
+        }
       }
       if (mRes.leveledUp) {
         leveledUp = true;
@@ -4640,13 +4771,19 @@ export class PetBrain {
       now: new Date(),
     });
 
+    // Record ambient mood satisfaction for every completed bout (even when satiated or on cooldown)
+    // so petting/playing never traps the dino in a self-reinforcing pet_heart / play mood bubble loop!
+    this.recordMoodSatisfaction(v3Category);
+
     if (bout.slowChewCue) {
       this.slowChewActive = true;
       this.pendingEvents.push({ type: 'slow_chew_enjoy', treat: this.eatingTreatType });
     }
 
-    // Even if satiated or on cooldown, completing a Guided Memory Milestone still works seamlessly!
+    // Even if satiated or on cooldown, fulfilling a matching ambient/stamp-hint Thought Bubble
+    // or completing a Guided Memory Milestone still works seamlessly!
     if (bout.onCooldown) {
+      this.tryFulfillNonDesireThoughtBubble(v3Category);
       if (inferredMilestone && !this.profile.bondV3.completedMilestones.includes(inferredMilestone)) {
         const res = addBondXp(this.profile, 0, { requireMilestones: true });
         this.emitMilestoneAndLevelEvents(inferredMilestone, res);
@@ -4655,6 +4792,7 @@ export class PetBrain {
     }
 
     if (bout.satiated || bout.totalBp <= 0) {
+      const fulfilledThought = this.tryFulfillNonDesireThoughtBubble(v3Category);
       let suggestedCategory: BondV3Category | undefined;
       if (bout.satiationReason === 'variety_repeat') {
         suggestedCategory = pickSuggestedVarietyCategory(
@@ -4662,9 +4800,11 @@ export class PetBrain {
           this.profile.speciesId,
           v3Category,
         );
-        this.activeThought = getThoughtBubbleForDesire(suggestedCategory, this.profile.speciesId);
-        this.thoughtSource = 'stamp_hint';
-        this.thoughtVisibleTimer = 4.6;
+        if (!fulfilledThought) {
+          this.activeThought = getThoughtBubbleForDesire(suggestedCategory, this.profile.speciesId);
+          this.thoughtSource = 'stamp_hint';
+          this.thoughtVisibleTimer = 4.6;
+        }
       }
       this.pendingEvents.push({
         type: 'happy_satiated',
@@ -4703,21 +4843,20 @@ export class PetBrain {
     // Celebrate whenever the player fulfills an active or freshly faded Thought Bubble!
     // Guard: if a golden Desire Bubble is active, only pop it when the Desire itself was fulfilled
     // (never falsely pop a Ball Desire when blowing Bubbles!).
-    const currentThought =
-      this.activeThought ?? (this.recentThoughtGraceTimer > 0 ? this.recentThoughtKind : null);
-    const matchesActiveMoodThought =
-      this.thoughtSource !== 'desire' &&
-      currentThought !== null &&
-      isThoughtFulfilledByCategory(currentThought, v3Category);
-    if (bout.fulfilledDesire || matchesActiveMoodThought) {
+    if (bout.fulfilledDesire) {
+      const currentThought =
+        this.activeThought ?? (this.recentThoughtGraceTimer > 0 ? this.recentThoughtKind : null);
       const fulfilledKind = currentThought ?? getThoughtBubbleForDesire(v3Category, this.profile.speciesId);
       this.activeThought = null;
       this.thoughtSource = null;
       this.thoughtVisibleTimer = 0;
       this.recentThoughtKind = null;
+      this.recentThoughtSource = null;
       this.recentThoughtGraceTimer = 0;
       this.thoughtCooldownTimer = 14 + this.rng() * 5;
       this.pendingEvents.push({ type: 'thought_fulfilled', kind: fulfilledKind });
+    } else {
+      this.tryFulfillNonDesireThoughtBubble(v3Category);
     }
 
     this.pendingEvents.push({

@@ -797,8 +797,13 @@ export function evaluateBondBout(
   const cfg = BOND_V3_CATEGORY_CONFIG[category];
   const pillar = cfg.pillar;
 
-  // Silent per-category min bout cooldown (defeats rapid click/tick spam)
-  if (opts.lastCategoryBoutSec) {
+  // Silent per-category min bout cooldown (defeats rapid click/tick spam).
+  // Never block an unearned Daily Golden Stamp (max 1/day/pillar) or an active Expressive Desire
+  // (max 4/day, 180-240s apart) when a player immediately responds after a recent bout!
+  const canEarnStamp = !state.stampsToday.includes(pillar);
+  const canFulfillDesire =
+    Boolean(opts.matchesActiveDesire) && state.desiresRewardedToday < BOND_V3_CONSTANTS.desireMaxPerDay;
+  if (opts.lastCategoryBoutSec && !canEarnStamp && !canFulfillDesire) {
     const prevSec = opts.lastCategoryBoutSec[category];
     if (prevSec !== undefined && opts.monotonicNowSec - prevSec < cfg.minCooldownSec - 1e-6) {
       const chargeNow = state.charges[category];
@@ -953,17 +958,18 @@ export function pickSuggestedVarietyCategory(
   if (hasHideout && speciesId !== 'ptero_mini') {
     pool.push('hide_seek');
   }
+  const excludeCareTouch = excludeCategory === 'pet' || excludeCategory === 'groom';
+  const isExcluded = (c: BondV3Category): boolean =>
+    c === excludeCategory || (excludeCareTouch && (c === 'pet' || c === 'groom'));
   const filtered = pool.filter(
     (c) =>
-      c !== excludeCategory &&
-      state.charges[c] >= 1.0 - 1e-6 &&
-      getVarietyMultiplier(c, state.recentCategories) > 0,
+      !isExcluded(c) && state.charges[c] >= 1.0 - 1e-6 && getVarietyMultiplier(c, state.recentCategories) > 0,
   );
   if (filtered.length > 0) {
     const unstamped = filtered.find((c) => !state.stampsToday.includes(BOND_V3_CATEGORY_CONFIG[c].pillar));
     return unstamped ?? filtered[0];
   }
-  return pool.find((c) => c !== excludeCategory) ?? 'bubbles';
+  return pool.find((c) => !isExcluded(c)) ?? 'bubbles';
 }
 
 /**

@@ -1972,4 +1972,109 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(sleepBrain.state).toBe('SLEEPING');
     expect(sleepBrain.profile.bondV3.stampsToday).toContain('CARE_TOUCH');
   });
+
+  it('clears white pet_heart mood bubble when petting after full session (even when satiated or on cooldown) and does not immediately re-pop pet_heart', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const playerPos = { x: 0, z: 1.4 };
+
+    // 1. Satiated white pet_heart mood bubble (trike_baby Lv 2, all 5 stamps earned, charges spent):
+    //    Petting must emit thought_fulfilled and keep pet_heart cleared (no frame-1 snap-back or 14s loop!).
+    const profile = createInitialProfileForSpecies('trike_baby');
+    profile.hatched = true;
+    profile.bondLevel = 2;
+    profile.bondXp = 220;
+    profile.bondV3.stampsToday = ['CARE_TOUCH', 'FEED', 'PLAY', 'EXPRESS', 'COZY_SOCIAL'];
+    profile.bondV3.desiresRewardedToday = 4;
+    profile.bondV3.charges.pet = 0;
+    profile.bondV3.charges.groom = 0;
+
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.5);
+    brain.state = 'IDLE';
+    brain.moods.affection = 0.92;
+    brain.moods.hunger = 0.25;
+    brain.moods.sleepiness = 0.2;
+    brain.moods.playfulness = 0.55;
+    brain.moods.curiosity = 0.45;
+
+    for (let i = 0; i < 200; i++) {
+      brain.update(0.05, area, playerPos);
+      if (brain.getSnapshot(area).thoughtBubble === 'pet_heart') break;
+    }
+    const beforeSnap = brain.getSnapshot(area);
+    expect(beforeSnap.thoughtBubble).toBe('pet_heart');
+    expect(beforeSnap.thoughtBubbleIsGolden).toBe(false);
+    brain.drainEvents();
+
+    const petEvents: ReturnType<PetBrain['drainEvents']> = [];
+    for (let i = 0; i < 20; i++) {
+      brain.applyPetting(i % 2 === 0 ? 'frill' : 'head', 0.05, 0.01);
+      brain.update(0.05, area, playerPos);
+      petEvents.push(...brain.drainEvents());
+    }
+
+    expect(petEvents.some((e) => e.type === 'thought_fulfilled')).toBe(true);
+    // Warm affectionate facial mood stays intact while ambient pet_heart bubble stays satisfied!
+    expect(brain.moods.affection).toBeGreaterThanOrEqual(0.9);
+
+    let reappearedPetHeartAtSec: number | null = null;
+    for (let i = 0; i < 1200; i++) {
+      // Observe 60 seconds after petting
+      brain.update(0.05, area, playerPos);
+      if (brain.getSnapshot(area).thoughtBubble === 'pet_heart') {
+        reappearedPetHeartAtSec = (i + 1) * 0.05;
+        break;
+      }
+    }
+    expect(reappearedPetHeartAtSec).toBeNull();
+
+    // 2. Quick-patting twice while satiated also clears a white stamp_hint pet_heart and returns true!
+    expect(brain.showStampHintBubble('CARE_TOUCH')).toBe('pet_heart');
+    brain.drainEvents();
+    expect(brain.registerQuickPat('head')).toBe(false);
+    expect(brain.registerQuickPat('head')).toBe(true);
+    const quickEvents = brain.drainEvents();
+    expect(quickEvents.some((e) => e.type === 'thought_fulfilled')).toBe(true);
+
+    // 3. Even if the player petted <6s earlier (strictly inside pet's 6s minCooldownSec), a freshly
+    //    spawned golden pet_heart Desire is STILL fulfilled immediately without being dropped by onCooldown!
+    const desireProfile = createInitialProfileForSpecies('trike_baby');
+    desireProfile.hatched = true;
+    desireProfile.bondV3.stampsToday = ['CARE_TOUCH', 'FEED', 'PLAY', 'EXPRESS', 'COZY_SOCIAL'];
+    desireProfile.bondV3.desiresRewardedToday = 4; // Hold desire spawn until after initial 26s warmup
+    const desireBrain = new PetBrain(desireProfile, { x: 0, z: 0 }, 0, () => 0.01);
+    desireBrain.state = 'IDLE';
+    desireBrain.moods.curiosity = 0.3;
+    desireBrain.moods.playfulness = 0.3;
+    desireBrain.moods.affection = 0.3;
+    desireBrain.moods.hunger = 0.2;
+    desireBrain.moods.sleepiness = 0.2;
+    for (let i = 0; i < 520; i++) desireBrain.update(0.05, area, playerPos); // 26s: desireCooldownTimer === 0
+    // Regular pet bout sets lastCategoryBoutSec.pet right now
+    for (let i = 0; i < 16; i++) {
+      desireBrain.applyPetting('head', 0.05, 0.01);
+      desireBrain.update(0.05, area, playerPos);
+    }
+    // Enable Desire spawning and wait <= 4.5s (strictly inside pet's 6s minCooldownSec!)
+    desireBrain.profile.bondV3.desiresRewardedToday = 0;
+    desireBrain.profile.bondV3.stampsToday = ['FEED', 'PLAY', 'EXPRESS', 'COZY_SOCIAL'];
+    let waitedSec = 0;
+    for (let i = 0; i < 90; i++) {
+      desireBrain.update(0.05, area, playerPos);
+      waitedSec += 0.05;
+      if (desireBrain.getSnapshot(area).activeDesireCategory !== null) break;
+    }
+    expect(waitedSec).toBeLessThan(5.0);
+    expect(desireBrain.getSnapshot(area).activeDesireCategory).toBe('pet');
+    // Re-mark CARE_TOUCH as already stamped so ONLY the active Desire (not an unearned stamp) bypasses cooldown
+    desireBrain.profile.bondV3.stampsToday = ['CARE_TOUCH', 'FEED', 'PLAY', 'EXPRESS', 'COZY_SOCIAL'];
+    desireBrain.drainEvents();
+    const dEvents: ReturnType<PetBrain['drainEvents']> = [];
+    for (let i = 0; i < 16; i++) {
+      desireBrain.applyPetting('head', 0.05, 0.01);
+      desireBrain.update(0.05, area, playerPos);
+      dEvents.push(...desireBrain.drainEvents());
+    }
+    expect(dEvents.some((e) => e.type === 'thought_fulfilled')).toBe(true);
+    expect(desireBrain.getSnapshot(area).activeDesireCategory).toBeNull();
+  });
 });
