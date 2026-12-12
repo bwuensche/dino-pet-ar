@@ -81,6 +81,7 @@ ar-dino-pet/
 │   │   ├── photoRoomStore.ts        # Browser-persisted multi-room (up to 3) Photo Playroom snapshot + calibration library
 │   │   ├── lightEstimation.ts       # Pure-TS photo peak-cluster, live Camera AR & WebXR light-probe directional shadow estimator + smoother
 │   │   ├── livingRoom.ts            # Pure-TS 3D Living Room Time-of-Day atmosphere presets (Morning/Golden/Cozy Night) & 7 interactive Easter-Egg state machine
+│   │   ├── audioDesign.ts           # Pure-TS 4-species formant vocal profiles, 3D stereo pan/distance/muffle solver, pediatric EQ & celebration signatures
 │   │   ├── spatial/                 # 12-Strata 2.5D Bayesian spatial mapping subsystem
 │   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + Amanatides-Woo DDA ray carving + 2-pass EDT costmap
 │   │   │   ├── obb.ts               # Rotating Calipers minimum-area OBBs & non-convex L-sectional splitting
@@ -117,7 +118,8 @@ ar-dino-pet/
 │   │   ├── thoughtBubble.ts         # Zero-text pre-baked 14-icon floating Cartoon Thought / Desire / Milestone Bubbles
 │   │   ├── particles.ts             # Zero-GC instanced hearts, sparkles, arcing Nest sparks, pastel ♪ notes, sneeze smoke & zZz
 │   │   ├── offscreenBubble3D.ts     # Stereo-safe 3-slot Quest 3 peripheral 3D portrait indicator bubbles
-│   │   └── audioEngine.ts           # Procedural Web Audio synthesizer (35+ species-pitched cues + Playdate voice routing)
+│   │   ├── audioInstruments.ts      # Reusable Storybook acoustic instruments (Marimba/Kalimba/Celesta/Harp/Wood), formant creature synth & zero-GC noise/IR bank
+│   │   └── audioEngine.ts           # Storybook Acoustic Toy-Box Web Audio engine (101 spatialized cues, cozy room reverb, pediatric comfort EQ & -6 dB limiter)
 │   └── ui/
 │       ├── quickRing.ts             # Quest 3 Palm-Up 8-slot species-aware 3D Quick Ring + Center Bubble Hub
 │       ├── tabletArHud.ts           # Android/iOS/Photo Playroom Touch HUD, 2-step Room Scan & Fun Drawer
@@ -229,7 +231,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 | Skeleton Bones | **≤ 32 bones** | `rex_baby`: `27` bones · `ptero_mini`: `30` bones · `trike_baby`: `29` bones · `brachio_baby`: `31` bones |
 | Runtime `.glb` Size | Compact LAN / Pages load | KTX2 + precomputed `TANGENT` `2.51–3.51 MiB` per hero dino (`~8–13 MB` combined ASTC VRAM across all 4 species!) · palette-atlased props/nest/wearables `198–387 KB` (`wearables.glb` `9` prims / `1` mat, `toys.glb` `20` prims / `9` mats) |
 | Shadows & Thermal | Adaptive directional PCF shadows + mobile thermal cap | Single adaptive `PCFShadowMap` (`2048²` fixed full-room 3D Living Room · `1024²` texel-snapped Photo Playroom · `512²` Quest 3 stereo & live mobile Camera/ARCore with `1.5×` DPR & `720p` rear video cap) + `ShadowMaterial` catchers |
-| Audio & Privacy | Kid-safe loudness + zero-network production | `AudioEngine` master volume + `-6 dB` `DynamicsCompressorNode` soft limiter; `SpatialTraceRecorder` `/api/dev-trace` strictly gated behind `import.meta.env.DEV` |
+| Audio & Privacy | Kid-safe loudness + zero-network production | `AudioEngine` (`audioDesign.ts` + `audioInstruments.ts`) pre-baked zero-GC noise/reverb bank + `-2.8 dB` 3.6 kHz pediatric comfort EQ + master volume + `-6 dB` `DynamicsCompressorNode` soft limiter + 3D stereo panning & under-table muffle; `SpatialTraceRecorder` `/api/dev-trace` strictly gated behind `import.meta.env.DEV` |
 | GC Pressure | Zero per-frame allocations | Module-level scratch math + pre-allocated instanced particle, bubble, nest, hoop & bowling pools |
 
 ---
