@@ -320,9 +320,9 @@ def build_ptero_body_high_and_low():
         add_sculpt_capsule(bm, (s * 0.126, -0.026, 0.166), (s * 0.160, -0.0355, 0.168), 0.0074, 0.0064, scale_xy=(1.0, 0.82))
         # Rounded anatomical carpal wrist knuckle (clean hinge for 4th wing finger + anterior base for 3-finger hand!)
         add_sculpt_blob(bm, (s * 0.161, -0.0365, 0.168), (0.0074, 0.0078, 0.0068))
-        # Elongated 4th wing finger emerging from the outer-posterior carpal socket
-        add_sculpt_capsule(bm, (s * 0.164, -0.035, 0.168), (s * 0.258, -0.010, 0.172), 0.0062, 0.0042, scale_xy=(1.0, 0.76))
-        add_sculpt_capsule(bm, (s * 0.258, -0.010, 0.172), (s * 0.342, 0.036, 0.170), 0.0042, 0.0018, scale_xy=(1.0, 0.74))
+        # Elongated 4th wing finger emerging from the outer-posterior carpal socket (solid radius to tip -> zero membrane Z-fighting!)
+        add_sculpt_capsule(bm, (s * 0.164, -0.035, 0.168), (s * 0.258, -0.010, 0.172), 0.0064, 0.0048, scale_xy=(1.0, 0.84))
+        add_sculpt_capsule(bm, (s * 0.258, -0.010, 0.172), (s * 0.342, 0.036, 0.170), 0.0048, 0.0028, scale_xy=(1.0, 0.82))
 
     # ---- Compact Raptorial Hind Legs ----
     for s in (1.0, -1.0):
@@ -427,11 +427,11 @@ def eval_leading_edge(u: float, side_sign: float) -> Vector:
     so the arm bones NEVER pass through the membrane in spread OR folded poses!
     """
     pts = [
-        (0.00, Vector((side_sign * 0.032, -0.010, 0.157))),
-        (0.24, Vector((side_sign * 0.088, -0.009, 0.163))),
-        (0.50, Vector((side_sign * 0.162, -0.030, 0.167))),
-        (0.76, Vector((side_sign * 0.258, -0.006, 0.1715))),
-        (1.00, Vector((side_sign * 0.342, 0.037, 0.170))),
+        (0.00, Vector((side_sign * 0.032, -0.0110, 0.1570))),
+        (0.24, Vector((side_sign * 0.088, -0.0100, 0.1630))),
+        (0.50, Vector((side_sign * 0.162, -0.0330, 0.1675))),
+        (0.76, Vector((side_sign * 0.258, -0.0082, 0.1718))),
+        (1.00, Vector((side_sign * 0.342, 0.0368, 0.1700))),
     ]
     for i in range(len(pts) - 1):
         u0, p0 = pts[i]
@@ -752,15 +752,15 @@ def create_wing_membrane_material(tex_size=768):
 
     wire_packed_orm(nt, bsdf, orm_img)
 
-    # Living leathery patagium lighting response (hue-matched rich amber sheen — never chalky white!)
+    # Organic matte-satiny patagium leather (prevents mirror-white specular blowout when turning past window light!)
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.52
+        bsdf.inputs["Specular IOR Level"].default_value = 0.36
     if "Coat Weight" in bsdf.inputs:
-        bsdf.inputs["Coat Weight"].default_value = 0.12
-        bsdf.inputs["Coat Roughness"].default_value = 0.34
+        bsdf.inputs["Coat Weight"].default_value = 0.04
+        bsdf.inputs["Coat Roughness"].default_value = 0.62
     if "Sheen Weight" in bsdf.inputs:
-        bsdf.inputs["Sheen Weight"].default_value = 0.16
-        bsdf.inputs["Sheen Roughness"].default_value = 0.58
+        bsdf.inputs["Sheen Weight"].default_value = 0.12
+        bsdf.inputs["Sheen Roughness"].default_value = 0.68
         if "Sheen Tint" in bsdf.inputs:
             bsdf.inputs["Sheen Tint"].default_value = hex_rgba("#C88A44")
 
@@ -2227,16 +2227,15 @@ def add_ptero_shape_keys(ptero_mesh, arm_obj):
         p_lbs = m_skin @ co
         push = Vector((0.0, 0.0, 0.0))
         wrist_env = math.exp(-(((u - 0.54) / 0.17) ** 2))
-        trail_tuck = smoothstep_scalar(0.62, 1.0, v) * wrist_env
-        pleat = math.sin(u * math.pi * 6.0) * 0.0010 * math.sin(v * math.pi)
-        push.x += s * (pleat - 0.016 * trail_tuck) * blend_env
-        push.y += (0.028 * wrist_env * (1.0 - 0.40 * smoothstep_scalar(0.72, 1.0, v)) + 0.010 * math.sin(v * math.pi)) * blend_env
+        pleat = math.sin(u * math.pi * 6.0) * 0.0008 * math.sin(v * math.pi)
+        # Keep push.y strictly monotonic along v (no backward hook at v > 0.72 -> zero self-overlapping flap!)
+        push.x += s * (pleat - 0.008 * wrist_env * v) * blend_env
+        push.y += (0.025 * wrist_env + 0.009 * v) * blend_env
         if p_lbs.z < 0.064:
             push.z += (0.064 - p_lbs.z) * 0.72 * blend_env
-        push.z += 0.012 * trail_tuck * blend_env
         p_goal = p_lbs + push
         delta = (m_skin.inverted() @ p_goal) - co
-        max_delta = 0.050
+        max_delta = 0.048
         if delta.length > max_delta:
             delta = delta.normalized() * max_delta
         sk_drape.data[idx].co = co + delta

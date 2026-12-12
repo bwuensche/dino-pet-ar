@@ -527,11 +527,12 @@ export class ToyManager {
       });
     }
 
-    this.fireflyLight = new THREE.PointLight(0xffe478, 0.9, 1.4, 2);
+    // Gentle decay = 1.0 prevents extreme 1/d^2 near-field pure-white wing blowout when a dino walks past the firefly or amber stone!
+    this.fireflyLight = new THREE.PointLight(0xffe478, 0.34, 1.35, 1.0);
     this.fireflyLight.visible = false;
     this.scene.add(this.fireflyLight);
 
-    this.amberLight = new THREE.PointLight(0xffbf47, 0.85, 1.2, 2);
+    this.amberLight = new THREE.PointLight(0xffbf47, 0.3, 1.2, 1.0);
     this.amberLight.visible = false;
     this.scene.add(this.amberLight);
 

@@ -256,12 +256,12 @@ export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinP
     eyelidSssStrength: 0.56,
     eyelidBackStrength: 0.38,
     eyelidRimStrength: 0.14,
-    // Strong sunlit honey-crimson backlit translucency through thin veined leathery patagium membranes!
-    membraneSssTint: [1.0, 0.52, 0.22],
-    membraneRimTint: [1.0, 0.76, 0.42],
-    membraneSssStrength: 1.12,
-    membraneBackStrength: 1.52,
-    membraneRimStrength: 0.4,
+    // Warm sunlit honey-amber backlit translucency through thin veined leathery patagium membranes (balanced to avoid white blowout!)
+    membraneSssTint: [0.96, 0.48, 0.18],
+    membraneRimTint: [0.98, 0.68, 0.34],
+    membraneSssStrength: 0.34,
+    membraneBackStrength: 0.52,
+    membraneRimStrength: 0.16,
   },
   brachio_baby: {
     cacheKeyPrefix: 'brachio_bio',
@@ -364,20 +364,23 @@ export class DinoActor {
   private readonly scratchZone = new THREE.Vector3();
   private readonly scratchFootR = new THREE.Vector3();
   private readonly scratchSphere = new THREE.Sphere();
-  private readonly neckRestQuat = new THREE.Quaternion();
-  private readonly neck2RestQuat = new THREE.Quaternion();
-  private readonly neck3RestQuat = new THREE.Quaternion();
-  private readonly headRestQuat = new THREE.Quaternion();
-  private readonly wingUpperLRestQuat = new THREE.Quaternion();
-  private readonly wingUpperRRestQuat = new THREE.Quaternion();
-  private readonly wingForearmLRestQuat = new THREE.Quaternion();
-  private readonly wingForearmRRestQuat = new THREE.Quaternion();
+  // Saved post-mixer (pre-overlay) bone quaternions so procedural overlays never accumulate drift
+  // WITHOUT fighting Three.js PropertyMixer's dirty-check cache (resetting to T-pose restQuat before
+  // mixer.update() causes 1-frame 123-deg T-pose snaps whenever an animation holds a constant keyframe!).
+  private readonly neckAnimQuat = new THREE.Quaternion();
+  private readonly neck2AnimQuat = new THREE.Quaternion();
+  private readonly neck3AnimQuat = new THREE.Quaternion();
+  private readonly headAnimQuat = new THREE.Quaternion();
+  private readonly wingUpperLAnimQuat = new THREE.Quaternion();
+  private readonly wingUpperRAnimQuat = new THREE.Quaternion();
+  private readonly wingForearmLAnimQuat = new THREE.Quaternion();
+  private readonly wingForearmRAnimQuat = new THREE.Quaternion();
   private readonly wingHandLRestQuat = new THREE.Quaternion();
   private readonly wingHandRRestQuat = new THREE.Quaternion();
   private wingDrapeBlend = 1;
-  private readonly jawRestQuat = new THREE.Quaternion();
-  private readonly tail1RestQuat = new THREE.Quaternion();
-  private readonly tail2RestQuat = new THREE.Quaternion();
+  private readonly jawAnimQuat = new THREE.Quaternion();
+  private readonly tail1AnimQuat = new THREE.Quaternion();
+  private readonly tail2AnimQuat = new THREE.Quaternion();
   private serenadeClock = 0;
   private lastXyloNoteNonce = 0;
   private xyloPeckTimer = 0;
@@ -588,18 +591,18 @@ export class DinoActor {
 
     this.enhanceSpeciesMaterials();
 
-    // Capture exact rest-pose quaternions BEFORE playing animations so additive overlays never drift!
-    if (this.neckBone) this.neckRestQuat.copy(this.neckBone.quaternion);
-    if (this.neck2Bone) this.neck2RestQuat.copy(this.neck2Bone.quaternion);
-    if (this.neck3Bone) this.neck3RestQuat.copy(this.neck3Bone.quaternion);
-    if (this.headBone) this.headRestQuat.copy(this.headBone.quaternion);
-    if (this.jawBone) this.jawRestQuat.copy(this.jawBone.quaternion);
-    if (this.tailBone1) this.tail1RestQuat.copy(this.tailBone1.quaternion);
-    if (this.tailBone2) this.tail2RestQuat.copy(this.tailBone2.quaternion);
-    if (this.wingUpperL) this.wingUpperLRestQuat.copy(this.wingUpperL.quaternion);
-    if (this.wingUpperR) this.wingUpperRRestQuat.copy(this.wingUpperR.quaternion);
-    if (this.wingForearmL) this.wingForearmLRestQuat.copy(this.wingForearmL.quaternion);
-    if (this.wingForearmR) this.wingForearmRRestQuat.copy(this.wingForearmR.quaternion);
+    // Capture initial rest-pose quaternions BEFORE playing animations!
+    if (this.neckBone) this.neckAnimQuat.copy(this.neckBone.quaternion);
+    if (this.neck2Bone) this.neck2AnimQuat.copy(this.neck2Bone.quaternion);
+    if (this.neck3Bone) this.neck3AnimQuat.copy(this.neck3Bone.quaternion);
+    if (this.headBone) this.headAnimQuat.copy(this.headBone.quaternion);
+    if (this.jawBone) this.jawAnimQuat.copy(this.jawBone.quaternion);
+    if (this.tailBone1) this.tail1AnimQuat.copy(this.tailBone1.quaternion);
+    if (this.tailBone2) this.tail2AnimQuat.copy(this.tailBone2.quaternion);
+    if (this.wingUpperL) this.wingUpperLAnimQuat.copy(this.wingUpperL.quaternion);
+    if (this.wingUpperR) this.wingUpperRAnimQuat.copy(this.wingUpperR.quaternion);
+    if (this.wingForearmL) this.wingForearmLAnimQuat.copy(this.wingForearmL.quaternion);
+    if (this.wingForearmR) this.wingForearmRAnimQuat.copy(this.wingForearmR.quaternion);
     if (this.wingHandL) this.wingHandLRestQuat.copy(this.wingHandL.quaternion);
     if (this.wingHandR) this.wingHandRRestQuat.copy(this.wingHandR.quaternion);
     this.wingDrapeBlend = 1;
@@ -734,7 +737,7 @@ export class DinoActor {
           const variantTag = isMembrane ? 'membrane' : isEyelid ? 'eyelid' : 'skin';
 
           mat.customProgramCacheKey = () =>
-            `${bioProfile.cacheKeyPrefix}_${variantTag}_${isMembrane ? 'sss_v2' : 'sss_v1'}`;
+            `${bioProfile.cacheKeyPrefix}_${variantTag}_${isMembrane ? 'sss_v3' : 'sss_v1'}`;
           mat.onBeforeCompile = (shader) => {
             const anchor = '#include <lights_fragment_begin>';
             if (!shader.fragmentShader.includes(anchor)) return;
@@ -744,17 +747,17 @@ export class DinoActor {
 {
   vec3 bioKeyDir = directionalLights[ 0 ].direction;
   vec3 bioKeyCol = directionalLights[ 0 ].color;
-  // Front/back-symmetric thin-membrane translucency: strictly continuous across DoubleSide gl_FrontFacing flips!
+  // Energy-conserving front/back-symmetric thin-membrane translucency (continuous across DoubleSide flips, zero white blowout!)
   float bioAbsNL = abs( dot( geometryNormal, bioKeyDir ) );
-  float bioSssBand = saturate( ( 1.0 - bioAbsNL ) * 0.58 + 0.22 );
-  float bioTissueMask = 1.12 - 0.36 * material.roughness;
-  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseColor, 0.46 );
+  float bioSssBand = saturate( ( 1.0 - bioAbsNL ) * 0.62 );
+  float bioTissueMask = 1.0 - 0.32 * material.roughness;
+  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseColor, 0.38 );
   reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseColor * ( bioSssBand * bioTissueMask * ${sssStrength} );
 
-  float bioBackScatter = pow( saturate( dot( geometryViewDir, -bioKeyDir ) ), 2.6 ) * ( 0.45 + 0.55 * bioAbsNL );
-  float bioGrazing = pow( 1.0 - saturate( abs( dot( geometryNormal, geometryViewDir ) ) ), 2.2 );
+  float bioBackScatter = pow( saturate( dot( geometryViewDir, -bioKeyDir ) ), 3.0 ) * ( 0.35 + 0.65 * ( 1.0 - bioAbsNL * 0.5 ) );
+  float bioGrazing = pow( 1.0 - saturate( abs( dot( geometryNormal, geometryViewDir ) ) ), 2.6 );
   vec3 bioRimTint = vec3( ${rimRgb} );
-  float bioRimWrap = 0.42 + 0.58 * bioAbsNL;
+  float bioRimWrap = 0.35 + 0.45 * ( 1.0 - bioAbsNL );
   reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseColor * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
 }
 #endif`
@@ -1745,27 +1748,42 @@ export class DinoActor {
       snapshot.clip === 'hatch_pop' ? 0.0 : this.currentSpeciesId === 'ptero_mini' ? 0.22 : 0.16;
     this.playClip(snapshot.clip, clipFadeSec, snapshot.clipNonce, forceLoopSerenade);
 
-    // Reset procedural-overlay bones to rest pose BEFORE AnimationMixer updates so unkeyframed bones never accumulate drift!
+    // Restore ONLY previous frame's post-mixer (pre-overlay) quaternions before mixer.update().
+    // This undoes procedural overlays without overwriting with T-pose restQuat, so Three.js PropertyMixer's
+    // dirty-check cache (skipping setValue when keyframes hold constant) NEVER snaps bones to T-pose!
     if (this.hasRestQuats) {
-      if (this.neckBone) this.neckBone.quaternion.copy(this.neckRestQuat);
-      if (this.neck2Bone) this.neck2Bone.quaternion.copy(this.neck2RestQuat);
-      if (this.neck3Bone) this.neck3Bone.quaternion.copy(this.neck3RestQuat);
-      if (this.headBone) this.headBone.quaternion.copy(this.headRestQuat);
-      if (this.jawBone) this.jawBone.quaternion.copy(this.jawRestQuat);
-      if (this.tailBone1) this.tailBone1.quaternion.copy(this.tail1RestQuat);
-      if (this.tailBone2) this.tailBone2.quaternion.copy(this.tail2RestQuat);
-      if (this.wingUpperL) this.wingUpperL.quaternion.copy(this.wingUpperLRestQuat);
-      if (this.wingUpperR) this.wingUpperR.quaternion.copy(this.wingUpperRRestQuat);
-      if (this.wingForearmL) this.wingForearmL.quaternion.copy(this.wingForearmLRestQuat);
-      if (this.wingForearmR) this.wingForearmR.quaternion.copy(this.wingForearmRRestQuat);
-      if (this.wingHandL) this.wingHandL.quaternion.copy(this.wingHandLRestQuat);
-      if (this.wingHandR) this.wingHandR.quaternion.copy(this.wingHandRRestQuat);
+      if (this.neckBone) this.neckBone.quaternion.copy(this.neckAnimQuat);
+      if (this.neck2Bone) this.neck2Bone.quaternion.copy(this.neck2AnimQuat);
+      if (this.neck3Bone) this.neck3Bone.quaternion.copy(this.neck3AnimQuat);
+      if (this.headBone) this.headBone.quaternion.copy(this.headAnimQuat);
+      if (this.jawBone) this.jawBone.quaternion.copy(this.jawAnimQuat);
+      if (this.tailBone1) this.tailBone1.quaternion.copy(this.tail1AnimQuat);
+      if (this.tailBone2) this.tailBone2.quaternion.copy(this.tail2AnimQuat);
+      if (this.wingUpperL) this.wingUpperL.quaternion.copy(this.wingUpperLAnimQuat);
+      if (this.wingUpperR) this.wingUpperR.quaternion.copy(this.wingUpperRAnimQuat);
+      if (this.wingForearmL) this.wingForearmL.quaternion.copy(this.wingForearmLAnimQuat);
+      if (this.wingForearmR) this.wingForearmR.quaternion.copy(this.wingForearmRAnimQuat);
     }
 
     if (this.mixer) {
       // Visibly stretch chewing rhythm on Treat #3 slow-chew (synced with PetBrain's SLOW_CHEW_ANIM_SCALE!)
       const animDt = snapshot.isSlowChewing ? dt * SLOW_CHEW_ANIM_SCALE : dt;
       this.mixer.update(animDt);
+    }
+
+    // Snapshot post-mixer animated quaternions BEFORE layering procedural overlays
+    if (this.hasRestQuats) {
+      if (this.neckBone) this.neckAnimQuat.copy(this.neckBone.quaternion);
+      if (this.neck2Bone) this.neck2AnimQuat.copy(this.neck2Bone.quaternion);
+      if (this.neck3Bone) this.neck3AnimQuat.copy(this.neck3Bone.quaternion);
+      if (this.headBone) this.headAnimQuat.copy(this.headBone.quaternion);
+      if (this.jawBone) this.jawAnimQuat.copy(this.jawBone.quaternion);
+      if (this.tailBone1) this.tail1AnimQuat.copy(this.tailBone1.quaternion);
+      if (this.tailBone2) this.tail2AnimQuat.copy(this.tailBone2.quaternion);
+      if (this.wingUpperL) this.wingUpperLAnimQuat.copy(this.wingUpperL.quaternion);
+      if (this.wingUpperR) this.wingUpperRAnimQuat.copy(this.wingUpperR.quaternion);
+      if (this.wingForearmL) this.wingForearmLAnimQuat.copy(this.wingForearmL.quaternion);
+      if (this.wingForearmR) this.wingForearmRAnimQuat.copy(this.wingForearmR.quaternion);
     }
 
     // Living Mood Body Language, Procedural Blinking & Baked Morph-Target Expressions!
