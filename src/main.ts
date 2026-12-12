@@ -18,6 +18,7 @@ import {
   isSantaWearable,
   isWinterSeason,
 } from './core/seasons.ts';
+import { BAND_JAM_STEP_SEC, BAND_JAM_TOTAL_STEPS, getBandStepEvent } from './core/bandJamMusic.ts';
 import {
   canActivatePlaydate,
   getActiveCompanionIds,
@@ -1521,6 +1522,12 @@ async function bootstrap(): Promise<void> {
 
   const farewellTimers = new Map<SpeciesId, number>();
   let bandJamLastBeatMs = 0;
+  let bandJamMusicActive = false;
+  let bandJamStepAccum = 0;
+  let bandJamStepIndex = 0;
+  let bandJamSoloSpecies: SpeciesId | null = null;
+  let bandJamSoloTimer = 0;
+  const bandJamFinaleSpeciesScratch: SpeciesId[] = [];
   const bandMouthPosScratch = new THREE.Vector3();
   const bandStageTargetsPool: BandInstrumentStageTarget[] = [];
   const bandLivePosePool: BandInstrumentLivePose[] = [
@@ -1530,6 +1537,21 @@ async function bootstrap(): Promise<void> {
     { speciesId: 'brachio_baby', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
   ];
   const activeBandLivePoses: BandInstrumentLivePose[] = [];
+
+  const stopBandJamMusic = (playFinale: boolean): void => {
+    const wasActive = bandJamMusicActive;
+    bandJamMusicActive = false;
+    bandJamStepAccum = 0;
+    bandJamSoloSpecies = null;
+    bandJamSoloTimer = 0;
+    if (playFinale && wasActive) {
+      bandJamFinaleSpeciesScratch.length = 0;
+      for (let i = 0; i < activeSlots.length; i++) {
+        bandJamFinaleSpeciesScratch.push(activeSlots[i].speciesId);
+      }
+      audio.playBandFinaleCadence(bandJamFinaleSpeciesScratch);
+    }
+  };
 
   const triggerBandJam = (holdPositionOverride?: THREE.Vector3): void => {
     audio.unlock();
@@ -1544,7 +1566,8 @@ async function bootstrap(): Promise<void> {
       toys.hideTambourine();
       toys.hideBandInstruments();
       playdateDirector.stopBandJam(activeMembers);
-      showBondToast('🥁 Band Jam wrapped up! Great music!', 1900, { tone: 'info', iconText: '🥁 ✨' });
+      stopBandJamMusic(true);
+      showBondToast('🥁 Band Jam finale! Great music!!', 2000, { tone: 'info', iconText: '🥁 🎶 ✨' });
       updateHintForState();
       if (tabletOverlayActive) updateTabletHint();
       return;
@@ -1566,9 +1589,15 @@ async function bootstrap(): Promise<void> {
       scratchDir.x,
       scratchDir.z,
       roomWorld.playArea,
-      14.0,
+      16.5,
     );
     if (slots.length > 0) {
+      bandJamMusicActive = true;
+      bandJamStepAccum = 0;
+      bandJamStepIndex = 0;
+      bandJamSoloSpecies = null;
+      bandJamSoloTimer = 0;
+
       bandStageTargetsPool.length = 0;
       let cx = 0;
       let cz = 0;
@@ -1604,7 +1633,7 @@ async function bootstrap(): Promise<void> {
       }
 
       scratchCarryPos.set(cx / slots.length, stageFloorY + 0.34, cz / slots.length);
-      audio.playTambourineJingle(true);
+      audio.playBandCountIn();
       particles.burstMusicalNotes(scratchCarryPos, 8, true);
       showBondToast('🥁 Dino Band Jam! Tap any dino or instrument for a Solo Riff!', 2800, {
         tone: 'celebration',
@@ -1622,6 +1651,10 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     const beatNum = playdateDirector.getBandBeatCount() + 1;
     const isAccent = soloSpeciesId !== null || beatNum % 4 === 0;
+    if (soloSpeciesId !== null) {
+      bandJamSoloSpecies = soloSpeciesId;
+      bandJamSoloTimer = 1.35;
+    }
     if (toys.isTambourineActive()) {
       toys.triggerTambourineBeat(isAccent);
       toys.getTambourinePosition(scratchPos);
@@ -1641,7 +1674,9 @@ async function bootstrap(): Promise<void> {
         }
       }
     }
-    audio.playTambourineJingle(isAccent);
+    if (soloSpeciesId === null) {
+      audio.playBandConductorAccent(beatNum);
+    }
     playdateDirector.triggerBandBeat(activeMembers, soloSpeciesId);
     if (beatNum > 0 && beatNum % 4 === 0 && activeMembers.length >= 2) {
       const res = recordHerdCoopMoment(roster, activeMembers[0].speciesId, activeMembers[1].speciesId);
@@ -1757,6 +1792,7 @@ async function bootstrap(): Promise<void> {
       toys.hideTambourine();
       toys.hideBandInstruments();
       playdateDirector.stopBandJam(activeMembers);
+      stopBandJamMusic(false);
     }
     setPlaydateSolo(roster, roster.activeSpeciesId);
     await syncActiveCompanions();
@@ -1830,6 +1866,7 @@ async function bootstrap(): Promise<void> {
         toys.hideTambourine();
         toys.hideBandInstruments();
         playdateDirector.stopBandJam(activeMembers);
+        stopBandJamMusic(false);
       }
       heldItem = null;
       if (roster.displayMode === 'custom') {
@@ -2078,6 +2115,7 @@ async function bootstrap(): Promise<void> {
       toys.hideTambourine();
       toys.hideBandInstruments();
       playdateDirector.stopBandJam(activeMembers);
+      stopBandJamMusic(false);
     }
     toys.clearFlowerRing();
     if (bubbleSim.getActiveCount() > 0) bubbleSim.clear();
@@ -7728,7 +7766,15 @@ async function bootstrap(): Promise<void> {
           showBondToast('🦅 Turbo Flyby Barrel-Roll!!', 2100, { tone: 'celebration', iconText: '🦅 🌪️ ✨' });
           persistActiveRoster();
         } else if (ev.type === 'buddy_band_riff') {
-          audio.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, ev.isSolo);
+          if (ev.isSolo) {
+            audio.withWorldSource(ev.x, ev.y, ev.z, false, () => {
+              audio.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, true);
+            });
+          } else if (!bandJamMusicActive) {
+            audio.withWorldSource(ev.x, ev.y, ev.z, false, () => {
+              audio.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, false);
+            });
+          }
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstMusicalNotes(scratchPos, ev.isSolo ? 7 : 3, true);
           if (slot.speciesId === 'brachio_baby') {
@@ -8998,11 +9044,12 @@ async function bootstrap(): Promise<void> {
         });
       }
       if (
-        (toys.isTambourineActive() || toys.hasActiveBandInstruments()) &&
+        (toys.isTambourineActive() || toys.hasActiveBandInstruments() || bandJamMusicActive) &&
         !playdateDirector.isBandJamActive(activeMembers)
       ) {
         toys.hideTambourine();
         toys.hideBandInstruments();
+        stopBandJamMusic(true);
         if (heldItem?.kind === 'tambourine') heldItem = null;
       }
     }
@@ -9307,6 +9354,49 @@ async function bootstrap(): Promise<void> {
         activeBandLivePoses.push(pose);
       }
       toys.syncBandInstruments(dt, activeBandLivePoses, roomWorld.playArea.floorY);
+
+      // Playdate 2.0: Live 120 BPM 4-Piece Storybook Acoustic Band Sequencer (zero-GC, spatially panned per dino!)
+      if (bandJamMusicActive) {
+        if (bandJamSoloTimer > 0) {
+          bandJamSoloTimer = Math.max(0, bandJamSoloTimer - dt);
+          if (bandJamSoloTimer === 0) bandJamSoloSpecies = null;
+        }
+        let anyArrived = false;
+        for (let i = 0; i < activeBandLivePoses.length; i++) {
+          if (activeBandLivePoses[i].arrived) {
+            anyArrived = true;
+            break;
+          }
+        }
+        if (anyArrived) {
+          bandJamStepAccum += dt;
+          let stepsRun = 0;
+          while (bandJamStepAccum >= BAND_JAM_STEP_SEC && stepsRun < 2) {
+            bandJamStepAccum -= BAND_JAM_STEP_SEC;
+            stepsRun++;
+            const curStep = bandJamStepIndex;
+            for (let i = 0; i < activeBandLivePoses.length; i++) {
+              const p = activeBandLivePoses[i];
+              if (!p.arrived) continue;
+              const stepEv = getBandStepEvent(p.speciesId, curStep, bandJamSoloSpecies);
+              if (!stepEv) continue;
+              audio.withWorldSource(p.x, p.y + 0.24, p.z, false, () => {
+                audio.playBandStep(stepEv);
+              });
+              if (stepEv.accent && curStep % 4 === 0) {
+                toys.pulseBandInstrument(p.speciesId, false);
+              }
+              if (curStep % 8 === 0 && toys.getBandInstrumentPosition(p.speciesId, scratchPos)) {
+                particles.burstMusicalNotes(scratchPos, 2, true);
+              }
+              if (p.speciesId === 'brachio_baby' && stepEv.bassHz && curStep % 8 === 0) {
+                toys.spawnStompRipple(p.x, roomWorld.playArea.floorY, p.z);
+              }
+            }
+            bandJamStepIndex = (curStep + 1) % BAND_JAM_TOTAL_STEPS;
+          }
+        }
+      }
     }
 
     // Keep bitten treats anchored cleanly to each eating dino's mouth (and clean up any interrupted eats!)

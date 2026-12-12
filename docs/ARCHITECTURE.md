@@ -82,6 +82,7 @@ ar-dino-pet/
 │   │   ├── lightEstimation.ts       # Pure-TS photo peak-cluster, live Camera AR & WebXR light-probe directional shadow estimator + smoother
 │   │   ├── livingRoom.ts            # Pure-TS 3D Living Room Time-of-Day atmosphere presets (Morning/Golden/Cozy Night) & 7 interactive Easter-Egg state machine
 │   │   ├── audioDesign.ts           # Pure-TS 4-species formant vocal profiles, 3D stereo pan/distance/muffle solver, pediatric EQ & celebration signatures
+│   │   ├── bandJamMusic.ts          # Pure-TS 120 BPM 8-bar 4-piece Dino Band Jam musical score, live stem layering, solo ducking & Solo Riff arpeggios
 │   │   ├── spatial/                 # 12-Strata 2.5D Bayesian spatial mapping subsystem
 │   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + Amanatides-Woo DDA ray carving + 2-pass EDT costmap
 │   │   │   ├── obb.ts               # Rotating Calipers minimum-area OBBs & non-convex L-sectional splitting

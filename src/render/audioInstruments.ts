@@ -684,3 +684,276 @@ export function playSpeciesVocal(
     breathSrc.stop(stopAt);
   }
 }
+
+/**
+ * Twin Carved-Oak Jungle Bongos (`rex_baby` — `inst_rex_bongo`):
+ * Authentic taut-skin pitch drop + resonant wooden oak shell 2nd partial + crisp palm/slap transient!
+ */
+export function playBongoHit(
+  bus: AudioCueBus,
+  opts: { startTime: number; stroke: 'low' | 'high' | 'slap'; gain?: number },
+): void {
+  const { ctx } = bus;
+  const t = opts.startTime;
+  const gain = opts.gain ?? 0.14;
+  const out = routeCueOutput(bus, 0.72);
+
+  const isLow = opts.stroke === 'low';
+  const isSlap = opts.stroke === 'slap';
+  const fStart = isLow ? 258 : isSlap ? 465 : 395;
+  const fEnd = isLow ? 162 : isSlap ? 305 : 278;
+  const dur = isLow ? 0.19 : isSlap ? 0.13 : 0.15;
+
+  // Resonant drumhead membrane fundamental
+  const body = ctx.createOscillator();
+  const bodyG = ctx.createGain();
+  body.type = 'sine';
+  body.frequency.setValueAtTime(fStart, t);
+  body.frequency.exponentialRampToValueAtTime(fEnd, t + 0.048);
+  bodyG.gain.setValueAtTime(0.0008, t);
+  bodyG.gain.linearRampToValueAtTime(gain, t + 0.005);
+  bodyG.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  body.connect(bodyG).connect(out);
+  body.start(t);
+  body.stop(t + dur + 0.02);
+
+  // Carved-oak cavity 2nd partial (~1.62x) for warm woody hollow punch
+  const wood = ctx.createOscillator();
+  const woodG = ctx.createGain();
+  wood.type = 'triangle';
+  wood.frequency.setValueAtTime(fStart * 1.62, t);
+  wood.frequency.exponentialRampToValueAtTime(fEnd * 1.56, t + 0.042);
+  woodG.gain.setValueAtTime(0.0008, t);
+  woodG.gain.linearRampToValueAtTime(gain * (isSlap ? 0.42 : 0.28), t + 0.004);
+  woodG.gain.exponentialRampToValueAtTime(0.0008, t + dur * 0.62);
+  wood.connect(woodG).connect(out);
+  wood.start(t);
+  wood.stop(t + dur * 0.68 + 0.02);
+
+  // Palm / rim-slap skin transient using pre-baked noise bank
+  if (bus.noiseBank) {
+    playNoiseLayer(bus, isSlap ? 'crackle' : 'pink', {
+      startTime: t,
+      duration: isSlap ? 0.042 : 0.028,
+      gain: gain * (isSlap ? 0.56 : 0.3),
+      filterType: 'bandpass',
+      freqStart: isSlap ? 1680 : isLow ? 780 : 1220,
+      q: isSlap ? 2.1 : 1.4,
+      attack: 0.004,
+      reverbMul: 0.45,
+    });
+  }
+}
+
+/**
+ * Amber-Jingle Tripod Tambourine (`trike_baby` — `inst_trike_tambourine`):
+ * Warm parchment drumhead thump (on `thump`/`accent`) + sparkling brass zill jingle shimmer!
+ */
+export function playTambourineHit(
+  bus: AudioCueBus,
+  opts: { startTime: number; stroke: 'thump' | 'shake' | 'accent'; gain?: number },
+): void {
+  const { ctx } = bus;
+  const t = opts.startTime;
+  const gain = opts.gain ?? 0.12;
+  const out = routeCueOutput(bus, 0.85);
+  const isShakeOnly = opts.stroke === 'shake';
+  const isAccent = opts.stroke === 'accent';
+
+  if (!isShakeOnly) {
+    const head = ctx.createOscillator();
+    const hg = ctx.createGain();
+    head.type = 'triangle';
+    head.frequency.setValueAtTime(isAccent ? 248 : 215, t);
+    head.frequency.exponentialRampToValueAtTime(116, t + 0.085);
+    hg.gain.setValueAtTime(0.0008, t);
+    hg.gain.linearRampToValueAtTime(gain * (isAccent ? 1.1 : 0.88), t + 0.005);
+    hg.gain.exponentialRampToValueAtTime(0.0008, t + 0.115);
+    head.connect(hg).connect(out);
+    head.start(t);
+    head.stop(t + 0.13);
+  }
+
+  // Sparkling golden brass zill pairs (safely above 3.6 kHz pediatric notch and below 11.2 kHz rolloff)
+  const zillFreqs = isAccent ? [4180, 5420, 6680] : [4340, 5680];
+  const zillDur = isAccent ? 0.19 : isShakeOnly ? 0.085 : 0.14;
+  for (let i = 0; i < zillFreqs.length; i++) {
+    const z = ctx.createOscillator();
+    const zg = ctx.createGain();
+    z.type = 'sine';
+    z.frequency.setValueAtTime(zillFreqs[i], t + i * 0.008);
+    zg.gain.setValueAtTime(0.0008, t + i * 0.008);
+    zg.gain.linearRampToValueAtTime(gain * (isShakeOnly ? 0.16 : 0.24), t + i * 0.008 + 0.006);
+    zg.gain.exponentialRampToValueAtTime(0.0008, t + i * 0.008 + zillDur);
+    z.connect(zg).connect(out);
+    z.start(t + i * 0.008);
+    z.stop(t + i * 0.008 + zillDur + 0.02);
+  }
+
+  // Airy metallic zill brush transient
+  if (bus.noiseBank) {
+    playNoiseLayer(bus, 'white', {
+      startTime: t,
+      duration: isAccent ? 0.14 : isShakeOnly ? 0.075 : 0.105,
+      gain: gain * (isAccent ? 0.34 : isShakeOnly ? 0.22 : 0.26),
+      filterType: 'bandpass',
+      freqStart: isAccent ? 6200 : 5800,
+      q: 2.2,
+      attack: 0.005,
+      reverbMul: 0.7,
+    });
+  }
+}
+
+/**
+ * Golden Bamboo Wind-Chime Tree (`brachio_baby` — `inst_brachio_chimes`):
+ * Resonant hollow bamboo-and-brass tube (fundamental + authentic 2.756x free-bar overtone + gentle striker tap).
+ */
+export function playBambooChimeNote(bus: AudioCueBus, opts: AcousticNoteOpts): void {
+  const { ctx } = bus;
+  const t = opts.startTime;
+  const dur = Math.max(0.22, opts.duration ?? 0.56);
+  const gain = opts.gain ?? 0.095;
+  const hz = Math.max(220, Math.min(2800, opts.freq));
+  const out = routeCueOutput(bus, opts.reverbMul ?? 1.45);
+
+  // Singing tubular fundamental
+  const f1 = ctx.createOscillator();
+  const g1 = ctx.createGain();
+  f1.type = 'sine';
+  f1.frequency.setValueAtTime(hz * 1.006, t);
+  f1.frequency.exponentialRampToValueAtTime(hz, t + 0.025);
+  g1.gain.setValueAtTime(0.0008, t);
+  g1.gain.linearRampToValueAtTime(gain, t + 0.009);
+  g1.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  f1.connect(g1).connect(out);
+  f1.start(t);
+  f1.stop(t + dur + 0.03);
+
+  // Authentic free-free chime tube 2nd partial (~2.756x) for sunlit Studio Ghibli sparkle
+  if (hz * 2.756 < 9200) {
+    const f2 = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    f2.type = 'sine';
+    f2.frequency.setValueAtTime(hz * 2.756, t);
+    g2.gain.setValueAtTime(0.0008, t);
+    g2.gain.linearRampToValueAtTime(gain * 0.24, t + 0.005);
+    g2.gain.exponentialRampToValueAtTime(0.0008, t + dur * 0.42);
+    f2.connect(g2).connect(out);
+    f2.start(t);
+    f2.stop(t + dur * 0.46 + 0.02);
+  }
+
+  // Soft wooden clapper knock
+  if (bus.noiseBank) {
+    playNoiseLayer(bus, 'pink', {
+      startTime: t,
+      duration: 0.024,
+      gain: gain * 0.26,
+      filterType: 'bandpass',
+      freqStart: Math.min(3000, hz * 2.1),
+      q: 2.2,
+      attack: 0.004,
+      reverbMul: 0.5,
+    });
+  }
+}
+
+/**
+ * Warm Plush Storybook Upright-Bass / Gentle-Giant Foot Stomp (`brachio_baby` bass foundation):
+ * Deep rounded acoustic string/foot thump keeping the whole band grounded and groovy.
+ */
+export function playPlushBassNote(bus: AudioCueBus, opts: AcousticNoteOpts): void {
+  const { ctx } = bus;
+  const t = opts.startTime;
+  const dur = Math.max(0.18, opts.duration ?? 0.36);
+  const gain = opts.gain ?? 0.14;
+  const hz = Math.max(65, Math.min(260, opts.freq));
+  const out = routeCueOutput(bus, opts.reverbMul ?? 0.55);
+
+  const osc = ctx.createOscillator();
+  const lp = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(hz * 1.04, t);
+  osc.frequency.exponentialRampToValueAtTime(hz, t + 0.032);
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(hz * 4.2, t);
+  lp.frequency.exponentialRampToValueAtTime(Math.max(180, hz * 1.8), t + dur * 0.7);
+  g.gain.setValueAtTime(0.0008, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  osc.connect(lp).connect(g).connect(out);
+  osc.start(t);
+  osc.stop(t + dur + 0.025);
+}
+
+/**
+ * Beak-Held Golden Bamboo Pan-Flute (`ptero_mini` — `inst_ptero_panflute`):
+ * Lyrical Andean/Zelda blown bamboo pipe with organic breath chiff, closed-pipe 3rd harmonic,
+ * and gentle natural vibrato!
+ */
+export function playPanFluteNote(bus: AudioCueBus, opts: AcousticNoteOpts): void {
+  const { ctx } = bus;
+  const t = opts.startTime;
+  const dur = Math.max(0.12, opts.duration ?? 0.32);
+  const gain = opts.gain ?? 0.1;
+  const hz = Math.max(260, Math.min(2400, opts.freq));
+  const out = routeCueOutput(bus, opts.reverbMul ?? 1.45);
+
+  // Blown closed-pipe fundamental + soft odd 3rd harmonic
+  const f1 = ctx.createOscillator();
+  const f3 = ctx.createOscillator();
+  const f3Gain = ctx.createGain();
+  const env = ctx.createGain();
+
+  f1.type = 'sine';
+  f1.frequency.setValueAtTime(hz * 0.985, t);
+  f1.frequency.exponentialRampToValueAtTime(hz, t + 0.028);
+
+  f3.type = 'sine';
+  f3.frequency.setValueAtTime(Math.min(7800, hz * 3.0), t);
+  f3Gain.gain.value = 0.09;
+
+  // Expressive gentle vibrato fading in slightly after attack
+  const vib = ctx.createOscillator();
+  const vibG = ctx.createGain();
+  vib.type = 'sine';
+  vib.frequency.setValueAtTime(5.6, t);
+  vibG.gain.setValueAtTime(0, t);
+  vibG.gain.linearRampToValueAtTime(hz * 0.0085, t + Math.min(0.11, dur * 0.45));
+  vib.connect(vibG).connect(f1.frequency);
+
+  env.gain.setValueAtTime(0.0008, t);
+  env.gain.linearRampToValueAtTime(gain, t + 0.022);
+  if (dur > 0.12) {
+    env.gain.setTargetAtTime(gain * 0.78, t + 0.05, dur * 0.38);
+  }
+  env.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+
+  f1.connect(env);
+  f3.connect(f3Gain).connect(env);
+  env.connect(out);
+
+  const stopAt = t + dur + 0.03;
+  f1.start(t);
+  f3.start(t);
+  vib.start(t);
+  f1.stop(stopAt);
+  f3.stop(stopAt);
+  vib.stop(stopAt);
+
+  // Authentic breath-across-bamboo chiff transient
+  if (bus.noiseBank) {
+    playNoiseLayer(bus, 'pink', {
+      startTime: t,
+      duration: Math.min(0.11, dur * 0.55),
+      gain: gain * 0.32,
+      filterType: 'bandpass',
+      freqStart: Math.min(4200, hz * 1.48),
+      q: 2.8,
+      attack: 0.012,
+      reverbMul: 1.1,
+    });
+  }
+}

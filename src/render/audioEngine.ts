@@ -11,18 +11,29 @@ import {
   type SpatialAudioParams,
   type SpeciesAudioProfile,
 } from '../core/audioDesign.ts';
+import {
+  BAND_CONDUCTOR_CHORD_HZ,
+  BAND_FINALE_CADENCE_HZ,
+  getBandSoloRiffSequence,
+  type BandStepEvent,
+} from '../core/bandJamMusic.ts';
 import type { TreatType } from '../core/petBrain.ts';
 import type { SpeciesId } from '../core/species.ts';
 import {
   type AudioCueBus,
   type AudioNoiseBank,
   createAudioNoiseBank,
+  playBambooChimeNote,
+  playBongoHit,
   playCelestaNote,
   playHarpPluck,
   playKalimbaNote,
   playMarimbaNote,
   playNoiseLayer,
+  playPanFluteNote,
+  playPlushBassNote,
   playSpeciesVocal,
+  playTambourineHit,
   playWoodBlockTap,
   routeCueOutput,
 } from './audioInstruments.ts';
@@ -3227,63 +3238,311 @@ export class AudioEngine {
     playCelestaNote(bus, { freq: 1046.5, startTime: now + 0.14, duration: 0.3, gain: 0.06 });
   }
 
-  /** Playdate 2.0: Distinct 4-part Dino Band Jam species instrument riff on each Tambourine beat! */
-  public playBandSpeciesRiff(speciesId: SpeciesId, beatIndex: number, isSolo: boolean): void {
+  /**
+   * Playdate 2.0 Band Jam: Cheerful 3-tap acoustic count-in + bright welcome chord
+   * as dinos trot to their instruments!
+   */
+  public playBandCountIn(): void {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
     const bus = this.getBus();
-    const notes = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
-    const step = beatIndex % notes.length;
+    // Crisp upbeat 1-2-3 woody drumstick count-in!
+    playWoodBlockTap(bus, { startTime: now, freq: 620, gain: 0.1, duration: 0.06, crispness: 0.4 });
+    playWoodBlockTap(bus, { startTime: now + 0.17, freq: 620, gain: 0.1, duration: 0.06, crispness: 0.4 });
+    playWoodBlockTap(bus, { startTime: now + 0.34, freq: 780, gain: 0.125, duration: 0.07, crispness: 0.45 });
+    playTambourineHit(bus, { startTime: now + 0.48, stroke: 'accent', gain: 0.11 });
+    playBambooChimeNote(bus, { freq: 523.25, startTime: now + 0.49, duration: 0.42, gain: 0.07 });
+    playBambooChimeNote(bus, { freq: 659.25, startTime: now + 0.55, duration: 0.42, gain: 0.068 });
+    playBambooChimeNote(bus, { freq: 783.99, startTime: now + 0.61, duration: 0.46, gain: 0.072 });
+  }
 
-    if (speciesId === 'brachio_baby') {
-      this.playBrachioStompBeat(beatIndex);
-      if (isSolo) {
-        playKalimbaNote(bus, { freq: notes[step] * 0.5, startTime: now + 0.08, duration: 0.36, gain: 0.13 });
+  /**
+   * Playdate 2.0 Band Jam: Live 120 BPM acoustic groove step for one arrived dinosaur's real 3D instrument!
+   * Spatially panned to that dinosaur's world position when wrapped in `withWorldSource(...)`.
+   */
+  public playBandStep(ev: BandStepEvent): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const vel = Math.max(0.2, Math.min(1.25, ev.velocity));
+
+    if (ev.speciesId === 'rex_baby') {
+      if (ev.bongoStroke) {
+        playBongoHit(bus, {
+          startTime: now,
+          stroke: ev.bongoStroke,
+          gain: 0.135 * vel,
+        });
       }
-      return;
-    }
-    if (speciesId === 'trike_baby') {
-      playWoodBlockTap(bus, {
-        startTime: now,
-        freq: isSolo ? 740 : 580,
-        gain: isSolo ? 0.12 : 0.09,
-        duration: 0.075,
-        crispness: 0.45,
-      });
-      if (isSolo) {
-        playWoodBlockTap(bus, {
-          startTime: now + 0.09,
-          freq: 880,
-          gain: 0.1,
-          duration: 0.07,
-          crispness: 0.4,
+      if (ev.vocalAdLib) {
+        playSpeciesVocal(bus, getSpeciesAudioProfile('rex_baby'), {
+          startTime: now + 0.04,
+          duration: 0.24,
+          baseHz: 345,
+          alreadyScaled: true,
+          pitchCurve: [
+            { at: 0, ratio: 0.94 },
+            { at: 0.55, ratio: 1.24 },
+            { at: 1, ratio: 1.06 },
+          ],
+          gain: 0.078 * vel,
+          attack: 0.024,
         });
       }
       return;
     }
-    if (speciesId === 'ptero_mini') {
-      const top = notes[step] * 2;
-      playCelestaNote(bus, { freq: top, startTime: now, duration: 0.24, gain: isSolo ? 0.09 : 0.065 });
-      if (isSolo) {
-        playCelestaNote(bus, { freq: top * 1.25, startTime: now + 0.09, duration: 0.28, gain: 0.085 });
+
+    if (ev.speciesId === 'trike_baby') {
+      if (ev.tambourineStroke) {
+        playTambourineHit(bus, {
+          startTime: now,
+          stroke: ev.tambourineStroke,
+          gain: 0.115 * vel,
+        });
+      }
+      if (ev.vocalAdLib) {
+        playSpeciesVocal(bus, getSpeciesAudioProfile('trike_baby'), {
+          startTime: now + 0.03,
+          duration: 0.22,
+          baseHz: 265,
+          alreadyScaled: true,
+          pitchCurve: [
+            { at: 0, ratio: 0.92 },
+            { at: 0.5, ratio: 1.18 },
+            { at: 1, ratio: 1.0 },
+          ],
+          gain: 0.072 * vel,
+          attack: 0.025,
+        });
       }
       return;
     }
-    // Baby T-Rex melodic kalimba + joyful vocal pop
-    playKalimbaNote(bus, { freq: notes[step], startTime: now, duration: 0.26, gain: isSolo ? 0.13 : 0.095 });
-    if (isSolo) {
-      playSpeciesVocal(bus, getSpeciesAudioProfile('rex_baby'), {
+
+    if (ev.speciesId === 'brachio_baby') {
+      if (ev.bassHz) {
+        playPlushBassNote(bus, {
+          freq: ev.bassHz,
+          startTime: now,
+          duration: 0.38,
+          gain: 0.145 * vel,
+        });
+      }
+      if (ev.freqHz) {
+        playBambooChimeNote(bus, {
+          freq: ev.freqHz,
+          startTime: now + (ev.bassHz ? 0.015 : 0),
+          duration: ev.durationSec ?? 0.52,
+          gain: 0.088 * vel,
+        });
+      }
+      if (ev.vocalAdLib) {
+        playSpeciesVocal(bus, getSpeciesAudioProfile('brachio_baby'), {
+          startTime: now + 0.06,
+          duration: 0.42,
+          baseHz: 220,
+          alreadyScaled: true,
+          pitchCurve: [
+            { at: 0, ratio: 0.96 },
+            { at: 0.55, ratio: 1.12 },
+            { at: 1, ratio: 1.02 },
+          ],
+          gain: 0.075 * vel,
+          attack: 0.045,
+        });
+      }
+      return;
+    }
+
+    // `ptero_mini` — Soaring Golden Bamboo Pan-Flute lead melody!
+    if (ev.freqHz) {
+      playPanFluteNote(bus, {
+        freq: ev.freqHz,
+        startTime: now,
+        duration: ev.durationSec ?? 0.3,
+        gain: 0.105 * vel,
+      });
+    }
+    if (ev.vocalAdLib) {
+      playSpeciesVocal(bus, getSpeciesAudioProfile('ptero_mini'), {
         startTime: now + 0.05,
         duration: 0.28,
-        baseHz: 340,
+        baseHz: 710,
+        alreadyScaled: true,
+        pitchCurve: [
+          { at: 0, ratio: 0.94 },
+          { at: 0.45, ratio: 1.24 },
+          { at: 1, ratio: 1.12 },
+        ],
+        gain: 0.068 * vel,
+        attack: 0.022,
+      });
+    }
+  }
+
+  /**
+   * Playdate 2.0 Band Jam: Conductor Accent shimmer & sparkle chord on `Z` / Quest 3 tambourine shake!
+   */
+  public playBandConductorAccent(beatIndex: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const isBig = beatIndex % 4 === 0;
+    playTambourineHit(bus, {
+      startTime: now,
+      stroke: isBig ? 'accent' : 'thump',
+      gain: isBig ? 0.13 : 0.1,
+    });
+    const chordLen = isBig ? BAND_CONDUCTOR_CHORD_HZ.length : 2;
+    for (let i = 0; i < chordLen; i++) {
+      const idx = (beatIndex + i) % BAND_CONDUCTOR_CHORD_HZ.length;
+      playCelestaNote(bus, {
+        freq: BAND_CONDUCTOR_CHORD_HZ[idx],
+        startTime: now + i * 0.045,
+        duration: 0.34,
+        gain: isBig ? 0.068 : 0.054,
+      });
+    }
+  }
+
+  /**
+   * Playdate 2.0 Band Jam: Warm "Ta-Da!" 2-chord Storybook Finale Cadence when the band finishes its set!
+   */
+  public playBandFinaleCadence(activeSpecies: readonly SpeciesId[]): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+
+    // Beat 1: Bright G major pickup
+    const gChord = BAND_FINALE_CADENCE_HZ[0];
+    playBongoHit(bus, { startTime: now, stroke: 'high', gain: 0.11 });
+    playTambourineHit(bus, { startTime: now, stroke: 'thump', gain: 0.1 });
+    for (let i = 0; i < gChord.length; i++) {
+      playBambooChimeNote(bus, {
+        freq: gChord[i],
+        startTime: now + i * 0.028,
+        duration: 0.32,
+        gain: 0.058,
+      });
+    }
+
+    // Beat 2: Radiant C major "Ta-Da!" resolution + pan-flute flourish + happy mini-cheers!
+    const t2 = now + 0.24;
+    const cChord = BAND_FINALE_CADENCE_HZ[1];
+    playPlushBassNote(bus, { freq: 130.81, startTime: t2, duration: 0.62, gain: 0.16 });
+    playBongoHit(bus, { startTime: t2, stroke: 'slap', gain: 0.14 });
+    playTambourineHit(bus, { startTime: t2, stroke: 'accent', gain: 0.135 });
+    for (let i = 0; i < cChord.length; i++) {
+      playBambooChimeNote(bus, {
+        freq: cChord[i],
+        startTime: t2 + i * 0.036,
+        duration: 0.72,
+        gain: 0.072,
+      });
+    }
+    if (activeSpecies.includes('ptero_mini')) {
+      playPanFluteNote(bus, { freq: 1046.5, startTime: t2 + 0.05, duration: 0.56, gain: 0.095 });
+    }
+    // Quick joyful cheer voices from up to 2 participating dinos!
+    const cheerCount = Math.min(2, activeSpecies.length);
+    for (let i = 0; i < cheerCount; i++) {
+      const sid = activeSpecies[i];
+      const prof = getSpeciesAudioProfile(sid);
+      playSpeciesVocal(bus, prof, {
+        startTime: t2 + 0.12 + i * 0.09,
+        duration: 0.26,
+        baseHz: sid === 'ptero_mini' ? 760 : sid === 'brachio_baby' ? 245 : sid === 'trike_baby' ? 290 : 370,
         alreadyScaled: true,
         pitchCurve: [
           { at: 0, ratio: 0.95 },
-          { at: 0.6, ratio: 1.28 },
-          { at: 1, ratio: 1.05 },
+          { at: 0.55, ratio: 1.28 },
+          { at: 1, ratio: 1.15 },
         ],
-        gain: 0.1,
-        attack: 0.03,
+        gain: 0.078,
+        attack: 0.025,
+      });
+    }
+  }
+
+  /**
+   * Playdate 2.0: Distinct 4-part Dino Band Jam species Solo Riff / beat accent matched to each dino's real instrument!
+   */
+  public playBandSpeciesRiff(speciesId: SpeciesId, beatIndex: number, isSolo: boolean): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+
+    if (isSolo) {
+      const seq = getBandSoloRiffSequence(speciesId);
+      for (let i = 0; i < seq.length; i++) {
+        const n = seq[i];
+        const t = now + n.delaySec;
+        if (speciesId === 'rex_baby') {
+          playBongoHit(bus, { startTime: t, stroke: n.bongoStroke ?? 'high', gain: 0.15 * n.velocity });
+        } else if (speciesId === 'trike_baby') {
+          playTambourineHit(bus, {
+            startTime: t,
+            stroke: n.tambourineStroke ?? 'accent',
+            gain: 0.135 * n.velocity,
+          });
+        } else if (speciesId === 'brachio_baby') {
+          if (i === 0) {
+            playPlushBassNote(bus, { freq: 130.81, startTime: t, duration: 0.48, gain: 0.16 });
+          }
+          playBambooChimeNote(bus, {
+            freq: n.freqHz,
+            startTime: t,
+            duration: n.durationSec,
+            gain: 0.105 * n.velocity,
+          });
+        } else {
+          playPanFluteNote(bus, {
+            freq: n.freqHz,
+            startTime: t,
+            duration: n.durationSec,
+            gain: 0.12 * n.velocity,
+          });
+        }
+      }
+      // Signature joyful dino exclamation crowning every Solo Riff!
+      const prof = getSpeciesAudioProfile(speciesId);
+      playSpeciesVocal(bus, prof, {
+        startTime: now + 0.36,
+        duration: 0.3,
+        baseHz:
+          speciesId === 'ptero_mini'
+            ? 740
+            : speciesId === 'brachio_baby'
+              ? 240
+              : speciesId === 'trike_baby'
+                ? 285
+                : 355,
+        alreadyScaled: true,
+        pitchCurve: [
+          { at: 0, ratio: 0.94 },
+          { at: 0.55, ratio: 1.3 },
+          { at: 1, ratio: 1.1 },
+        ],
+        gain: 0.095,
+        attack: 0.025,
+      });
+      return;
+    }
+
+    // Crisp non-solo accent hit matched to each dino's real instrument
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const hz = scale[beatIndex % scale.length];
+    if (speciesId === 'brachio_baby') {
+      playPlushBassNote(bus, { freq: 130.81, startTime: now, duration: 0.34, gain: 0.13 });
+      playBambooChimeNote(bus, { freq: hz, startTime: now + 0.02, duration: 0.42, gain: 0.082 });
+    } else if (speciesId === 'trike_baby') {
+      playTambourineHit(bus, { startTime: now, stroke: 'thump', gain: 0.11 });
+    } else if (speciesId === 'ptero_mini') {
+      playPanFluteNote(bus, { freq: hz, startTime: now, duration: 0.24, gain: 0.095 });
+    } else {
+      playBongoHit(bus, {
+        startTime: now,
+        stroke: beatIndex % 2 === 0 ? 'low' : 'high',
+        gain: 0.125,
       });
     }
   }

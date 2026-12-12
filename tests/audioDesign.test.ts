@@ -11,6 +11,13 @@ import {
   PEDIATRIC_AUDIO_SAFETY,
   SPECIES_AUDIO_PROFILES,
 } from '../src/core/audioDesign.ts';
+import {
+  BAND_JAM_BPM,
+  BAND_JAM_STEP_SEC,
+  BAND_JAM_TOTAL_STEPS,
+  getBandSoloRiffSequence,
+  getBandStepEvent,
+} from '../src/core/bandJamMusic.ts';
 import { ALL_SPECIES_IDS } from '../src/core/species.ts';
 import { AudioEngine } from '../src/render/audioEngine.ts';
 
@@ -366,6 +373,19 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
     engine.playRoomClockChime(1);
     engine.playCushionSquish();
     engine.playBasketRustle();
+    engine.playBandCountIn();
+    engine.playBandConductorAccent(4);
+    for (const sid of ALL_SPECIES_IDS) {
+      for (let step = 0; step < BAND_JAM_TOTAL_STEPS; step += 4) {
+        const ev = getBandStepEvent(sid, step, null);
+        if (ev) {
+          engine.withWorldSource(0.6, 0.3, -1.2, false, () => engine.playBandStep(ev));
+        }
+      }
+      engine.playBandSpeciesRiff(sid, 1, false);
+      engine.playBandSpeciesRiff(sid, 2, true);
+    }
+    engine.playBandFinaleCadence(ALL_SPECIES_IDS);
 
     // Zero runtime AudioBuffer allocations after initial pre-bake!
     expect(mock.getCreateBufferCount()).toBe(initBuffers);
@@ -382,5 +402,44 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
     const raw = readFileSync(resolve(process.cwd(), 'src/render/audioInstruments.ts'), 'utf8');
     const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     expect(code).not.toMatch(/\.destination\b/);
+  });
+
+  it('Band Jam 120 BPM 4-piece score assigns distinct acoustic stems, solo ducking, and multi-note Solo Riffs to all 4 species', () => {
+    expect(BAND_JAM_BPM).toBe(120);
+    expect(BAND_JAM_STEP_SEC).toBeCloseTo(0.25, 6);
+    expect(BAND_JAM_TOTAL_STEPS).toBe(64);
+
+    for (const sid of ALL_SPECIES_IDS) {
+      let activeSteps = 0;
+      let adLibs = 0;
+      for (let step = 0; step < BAND_JAM_TOTAL_STEPS; step++) {
+        const normal = getBandStepEvent(sid, step, null);
+        if (!normal) continue;
+        activeSteps++;
+        if (normal.vocalAdLib) adLibs++;
+        expect(normal.velocity).toBeGreaterThan(0);
+        expect(normal.velocity).toBeLessThanOrEqual(1.25);
+
+        // Verify accompaniment gently ducks when another species is playing a Solo Riff
+        const otherSid = sid === 'rex_baby' ? 'brachio_baby' : 'rex_baby';
+        const ducked = getBandStepEvent(sid, step, otherSid);
+        expect(ducked).not.toBeNull();
+        expect(ducked!.velocity).toBeLessThan(normal.velocity);
+      }
+      expect(
+        activeSteps,
+        `${sid} should play active musical steps across the 8-bar score`,
+      ).toBeGreaterThanOrEqual(16);
+      expect(
+        adLibs,
+        `${sid} should include at least 1 vocal ad-lib phrase turnaround`,
+      ).toBeGreaterThanOrEqual(1);
+
+      const solo = getBandSoloRiffSequence(sid);
+      expect(solo.length, `${sid} solo riff should have >= 4 expressive notes`).toBeGreaterThanOrEqual(4);
+      for (let i = 1; i < solo.length; i++) {
+        expect(solo[i].delaySec).toBeGreaterThan(solo[i - 1].delaySec);
+      }
+    }
   });
 });
