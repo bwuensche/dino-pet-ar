@@ -1001,6 +1001,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const stampCard = new StampCardModal(document.body);
+  stampCard.setWinterSeason(winterSeasonActive);
   const openStampCard = (): void => {
     const targetParent = tabletOverlayActive ? tabletHud.overlayRoot : document.body;
     if (stampCard.root.parentElement !== targetParent) {

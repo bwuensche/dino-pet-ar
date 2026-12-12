@@ -3545,39 +3545,6 @@ canvas {
   color: #ffd5e3;
 }
 
-.stamp-adult-stats {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  font-size: 11.5px;
-  color: #c9dedb;
-}
-
-.stamp-adult-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px 12px;
-  margin-bottom: 6px;
-}
-
-.stamp-adult-charges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
-}
-
-.stamp-stat-chip {
-  font-size: 10.5px;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #b5d8d3;
-}
-
 .chip-btn.hidden,
 .tab-chip-btn.hidden {
   display: none;
@@ -5111,16 +5078,277 @@ canvas {
   color: #163d39;
 }
 
-.stamp-adult-stats {
-  background: #f3ead5;
-  border: 1.5px solid #dfd0ae;
-  color: #254044;
+.stamp-details-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.stamp-stat-chip {
+.stamp-details-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stamp-details-topbar .stamp-section-title {
+  margin-bottom: 0;
+}
+
+.stamp-details-back-btn {
+  border: 1.5px solid #dfd0ae;
+  background: rgba(255, 255, 255, 0.94);
+  color: #172e31;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(182, 166, 134, 0.32);
+}
+
+.stamp-details-back-btn:hover {
+  border-color: var(--accent);
+}
+
+.stamp-details-snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stamp-details-stat-tile {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid #e6d7b7;
+  border-radius: 14px;
+  padding: 9px 11px;
+  box-shadow: 0 2px 0 rgba(182, 166, 134, 0.25);
+}
+
+.stamp-details-stat-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #54696c;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.stamp-details-stat-val {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 900;
+  color: #172e31;
+  margin-top: 2px;
+}
+
+.stamp-details-stat-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5d7375;
+  margin-top: 1px;
+}
+
+.stamp-details-card {
+  background: rgba(255, 255, 255, 0.93);
+  border: 1.5px solid #e6d7b7;
+  border-radius: 16px;
+  padding: 11px 12px;
+  color: #1c3538;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stamp-details-card.stamp-details-next {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.96),
+    color-mix(in srgb, var(--accent) 11%, #fffaf0)
+  );
+  border-color: color-mix(in srgb, var(--accent) 60%, #e6d7b7);
+}
+
+.stamp-details-card.stamp-details-next.is-ready {
+  background: linear-gradient(155deg, #fffdf4, #fef3c7);
+  border-color: #d99b1e;
+}
+
+.stamp-details-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #172e31;
+}
+
+.stamp-details-badge {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff);
+  color: var(--accent-btn-end);
+  white-space: nowrap;
+}
+
+.stamp-details-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stamp-details-reward-pill,
+.stamp-details-highlight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
   background: #ffffff;
-  color: #1b363a;
-  border: 1px solid #dfd0ae;
+  border: 1.5px solid #e3d3b1;
+  color: #172e31;
+}
+
+.stamp-details-perk {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #214044;
+  line-height: 1.35;
+}
+
+.stamp-details-tip {
+  font-size: 12px;
+  font-weight: 700;
+  color: #466063;
+  background: rgba(245, 236, 218, 0.65);
+  border-radius: 10px;
+  padding: 6px 9px;
+  line-height: 1.35;
+}
+
+.stamp-details-reunion {
+  font-size: 12px;
+  font-weight: 800;
+  color: #5c2d06;
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 1px solid #d97706;
+  border-radius: 10px;
+  padding: 6px 9px;
+}
+
+.stamp-details-open-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stamp-details-open-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: #f9f3e5;
+  border: 1px solid #eadcc0;
+}
+
+.stamp-details-open-name {
+  font-weight: 800;
+  color: #172e31;
+  white-space: nowrap;
+}
+
+.stamp-details-open-hint {
+  font-weight: 600;
+  color: #435c5f;
+  text-align: right;
+}
+
+.stamp-details-all-done {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #5c3a04;
+  background: linear-gradient(155deg, #fff5cc, #fde28a);
+  border: 1px solid #d99b1e;
+  border-radius: 10px;
+  padding: 6px 9px;
+}
+
+.stamp-details-mood-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #365054;
+  line-height: 1.35;
+  padding-top: 2px;
+}
+
+.stamp-details-quirk-summary {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #214044;
+}
+
+.stamp-pillar-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stamp-pillar-bar-row {
+  display: grid;
+  grid-template-columns: 126px 1fr 28px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2c464a;
+}
+
+.stamp-pillar-bar-row.is-top {
+  color: #132c30;
+  font-weight: 900;
+}
+
+.stamp-pillar-bar-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stamp-pillar-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #ece0c7;
+  overflow: hidden;
+}
+
+.stamp-pillar-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 55%, #d9c59b);
+}
+
+.stamp-pillar-bar-row.is-top .stamp-pillar-bar-fill {
+  background: linear-gradient(90deg, var(--accent), var(--accent-btn-start));
+}
+
+.stamp-pillar-bar-count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #4b6366;
 }
 
 /* ---- Photo Playroom Progressive Disclosure ---- */

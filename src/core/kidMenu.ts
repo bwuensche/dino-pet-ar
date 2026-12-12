@@ -1,4 +1,17 @@
 import {
+  ALL_BOND_PILLARS,
+  BOND_PILLAR_META,
+  getMilestoneForLevel,
+  getPersonalityQuirk,
+  getPersonalityQuirkLabel,
+  getSoftPoolMultiplier,
+  SPECIES_KEEPSAKES,
+  type BondLevel,
+  type BondPillar,
+} from './bondingV3.ts';
+import {
+  getBondProgress,
+  getLevelUnlockDetails,
   isWearableAvailableForSpecies,
   isXylophoneUnlocked,
   TRICK_CATALOG,
@@ -12,7 +25,7 @@ import {
   type WearableMeta,
   type WearableSlot,
 } from './petState.ts';
-import type { SpeciesId } from './species.ts';
+import { getSpeciesConfig, type SpeciesHighlight, type SpeciesId } from './species.ts';
 
 export type PlayModeChoice = 'auto' | 'live_ar' | 'photo_room' | 'room_3d';
 export type ResolvedPlayMode = 'webxr_ar' | 'camera_ar' | 'photo_room' | 'touch_room' | 'desktop';
@@ -685,4 +698,237 @@ export class AutoHideHintController {
       this.timerId = null;
     }
   }
+}
+
+export interface DinoDetailsRewardItem {
+  emoji: string;
+  label: string;
+}
+
+export interface DinoDetailsNextStage {
+  level: BondLevel;
+  title: string;
+  statusBadge: string;
+  isMilestoneReady: boolean;
+  rewards: DinoDetailsRewardItem[];
+  perkSummary: string;
+  tip: string;
+}
+
+export interface DinoDetailsOpenStamp {
+  pillar: BondPillar;
+  emoji: string;
+  label: string;
+  hint: string;
+}
+
+export interface DinoDetailsPillarStat {
+  pillar: BondPillar;
+  emoji: string;
+  label: string;
+  count: number;
+  barPct: number;
+  isTop: boolean;
+}
+
+export interface DinoDetailsModel {
+  sizeLabel: string;
+  sizeSubLabel: string;
+  daysTogetherLabel: string;
+  tricksUnlocked: number;
+  tricksTotal: number;
+  wearablesUnlocked: number;
+  wearablesTotal: number;
+  nextStage: DinoDetailsNextStage | null;
+  maxStageKeepsakes: {
+    collected: number;
+    total: number;
+    nextPct: number;
+  } | null;
+  today: {
+    stampsEarned: number;
+    openStamps: DinoDetailsOpenStamp[];
+    hasReunionBonus: boolean;
+    playMoodEmoji: string;
+    playMoodText: string;
+  };
+  personality: {
+    quirkLabel: string | null;
+    summaryText: string;
+    totalMoments: number;
+    pillars: DinoDetailsPillarStat[];
+  };
+  highlights: readonly SpeciesHighlight[];
+}
+
+function getOpenStampHint(pillar: BondPillar, speciesId: SpeciesId): string {
+  switch (pillar) {
+    case 'CARE_TOUCH':
+      if (speciesId === 'trike_baby') return 'Pet or scratch its frill';
+      if (speciesId === 'ptero_mini') return 'Pet or groom its crest';
+      if (speciesId === 'brachio_baby') return 'Pet or give a neck hug';
+      return 'Pet or tickle its belly';
+    case 'FEED':
+      if (speciesId === 'trike_baby') return 'Feed a fern or berry';
+      if (speciesId === 'ptero_mini') return 'Toss a fish or berry';
+      if (speciesId === 'brachio_baby') return 'Share treetop leaves';
+      return 'Share a biscuit or berry';
+    case 'PLAY':
+      if (speciesId === 'trike_baby') return 'Bowl a melon or toss ball';
+      if (speciesId === 'ptero_mini') return 'Fly hoops or pop bubbles';
+      if (speciesId === 'brachio_baby') return 'Toss flower rings or ball';
+      return 'Play fetch or pop bubbles';
+    case 'EXPRESS':
+      return 'Try a trick or new outfit';
+    case 'COZY_SOCIAL':
+    default:
+      return 'Take a cozy nap or Playdate';
+  }
+}
+
+/**
+ * Pure-TS player-facing Dino Details view model for the Stamp Card's Details toggle (`📊`).
+ * Translates Bonding v3 progression, growth, unlocks, daily rhythm, and personality
+ * into clear, kid- & parent-friendly insights with zero internal jargon.
+ */
+export function buildDinoDetailsModel(profile: PetProfile, winterActive = false): DinoDetailsModel {
+  const cfg = getSpeciesConfig(profile.speciesId);
+  const info = getBondProgress(profile);
+  const v3 = profile.bondV3;
+
+  // 1. Current real-world AR size & collection snapshot
+  const scaleNow = cfg.scaleByBondLevel[info.level];
+  const scaleMax = cfg.scaleByBondLevel[8];
+  const isFlyer = cfg.wingspanMeters > 0;
+  const nowCm = Math.round((isFlyer ? cfg.wingspanMeters : cfg.baseHeightMeters) * scaleNow * 100);
+  const maxCm = Math.round((isFlyer ? cfg.wingspanMeters : cfg.baseHeightMeters) * scaleMax * 100);
+  const sizeLabel = isFlyer ? `${nowCm} cm span` : `${nowCm} cm tall`;
+  const sizeSubLabel = info.isMaxLevel ? 'Full grown!' : `Grows to ${maxCm} cm`;
+
+  const days = profile.hatched ? Math.max(1, profile.visitDays) : 0;
+  const daysTogetherLabel = days === 0 ? 'Egg' : days === 1 ? '1 day' : `${days} days`;
+
+  const tricksTotal = TRICK_CATALOG.length;
+  const tricksUnlocked = TRICK_CATALOG.filter((t) => profile.unlockedTricks.includes(t.id)).length;
+
+  const activeWearables = WEARABLE_CATALOG.filter((w) =>
+    isWearableAvailableForSpecies(w, profile.speciesId, winterActive),
+  );
+  const wearablesTotal = activeWearables.length;
+  const wearablesUnlocked = activeWearables.filter((w) => profile.unlockedWearables.includes(w.id)).length;
+
+  // 2. Coming Up Next (next Heart Stage preview) or Forever Legend Keepsake progress
+  let nextStage: DinoDetailsNextStage | null = null;
+  let maxStageKeepsakes: DinoDetailsModel['maxStageKeepsakes'] = null;
+  if (!info.isMaxLevel) {
+    const nextLevel = (info.level + 1) as BondLevel;
+    const unlocks = getLevelUnlockDetails(nextLevel);
+    const milestone = getMilestoneForLevel(nextLevel);
+    const pct = Math.round(info.progress01 * 100);
+    const rewards: DinoDetailsRewardItem[] = [
+      ...unlocks.tricks.map((t) => ({ emoji: '🎪', label: t.label })),
+      ...unlocks.wearables.map((w) => ({ emoji: '👒', label: w.label })),
+    ];
+    nextStage = {
+      level: nextLevel,
+      title: unlocks.title,
+      statusBadge: info.pendingMilestone ? 'First Moment ready!' : `${pct}% there`,
+      isMilestoneReady: Boolean(info.pendingMilestone),
+      rewards,
+      perkSummary: unlocks.bonusLabel,
+      tip: milestone.hintBySpecies[profile.speciesId],
+    };
+  } else {
+    const catalog = SPECIES_KEEPSAKES[profile.speciesId] ?? SPECIES_KEEPSAKES.rex_baby;
+    maxStageKeepsakes = {
+      collected: v3.keepsakes.length,
+      total: catalog.length,
+      nextPct: Math.round(info.progress01 * 100),
+    };
+  }
+
+  // 3. Today's Guide (actionable open stamps + plain-English cozy play mood)
+  const openStamps: DinoDetailsOpenStamp[] = ALL_BOND_PILLARS.filter(
+    (pillar) => !v3.stampsToday.includes(pillar),
+  ).map((pillar) => {
+    const meta = BOND_PILLAR_META[pillar];
+    return {
+      pillar,
+      emoji: meta.emoji,
+      label: meta.label,
+      hint: getOpenStampHint(pillar, profile.speciesId),
+    };
+  });
+
+  const poolMul = getSoftPoolMultiplier(v3.softPoolToday);
+  let playMoodEmoji = '💛';
+  let playMoodText = 'Fresh & eager — every new game boosts friendship fast!';
+  if (poolMul <= 0) {
+    playMoodEmoji = '🌙';
+    playMoodText = 'Cozy-full for today — still loves playing, and fresh stamps return tomorrow!';
+  } else if (poolMul <= 0.25) {
+    playMoodEmoji = '😌';
+    playMoodText = 'Getting cozy — try an open Golden Stamp or a new activity!';
+  } else if (poolMul <= 0.5) {
+    playMoodEmoji = '😊';
+    playMoodText = 'Happy & warming up — mix up snacks, games & tricks for extra hearts!';
+  }
+
+  // 4. Personality & Favorite Moments breakdown
+  const quirk = getPersonalityQuirk(v3);
+  const quirkLabel = getPersonalityQuirkLabel(quirk) || null;
+  let totalMoments = 0;
+  let maxCount = 0;
+  let topPillar: BondPillar | null = null;
+  for (const pillar of ALL_BOND_PILLARS) {
+    const c = Math.max(0, Math.round(v3.pillarTotals[pillar] ?? 0));
+    totalMoments += c;
+    if (c > maxCount) {
+      maxCount = c;
+      topPillar = pillar;
+    }
+  }
+  const pillars: DinoDetailsPillarStat[] = ALL_BOND_PILLARS.map((pillar) => {
+    const meta = BOND_PILLAR_META[pillar];
+    const count = Math.max(0, Math.round(v3.pillarTotals[pillar] ?? 0));
+    return {
+      pillar,
+      emoji: meta.emoji,
+      label: meta.label,
+      count,
+      barPct: maxCount > 0 ? Math.round((count / maxCount) * 100) : 0,
+      isTop: maxCount > 0 && pillar === topPillar,
+    };
+  });
+
+  const summaryText =
+    quirkLabel && topPillar
+      ? `${quirkLabel} — loves ${BOND_PILLAR_META[topPillar].label} most!`
+      : 'Share a few more moments together to discover your dino’s personality!';
+
+  return {
+    sizeLabel,
+    sizeSubLabel,
+    daysTogetherLabel,
+    tricksUnlocked,
+    tricksTotal,
+    wearablesUnlocked,
+    wearablesTotal,
+    nextStage,
+    maxStageKeepsakes,
+    today: {
+      stampsEarned: v3.stampsToday.length,
+      openStamps,
+      hasReunionBonus: v3.reunionBank > 0,
+      playMoodEmoji,
+      playMoodText,
+    },
+    personality: {
+      quirkLabel,
+      summaryText,
+      totalMoments,
+      pillars,
+    },
+    highlights: cfg.highlights,
+  };
 }

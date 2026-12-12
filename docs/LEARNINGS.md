@@ -21,6 +21,12 @@
 
 ## Section 1: Verified Project Learnings *(Encountered During Implementation)*
 
+### [2026-12-12] Below-the-Fold Modal Toggles & Raw Internal Engine Jargon in Player-Facing Details (`stampCardModal.ts`, `kidMenu.ts`)
+- **Area:** UX / Stamp Card Modal (`stampCardModal.ts`, `kidMenu.ts`, `style.css`)
+- **Symptom:** Clicking the `📊` Details button on the Picture-Book Stamp Card appeared to have no effect, and even if scrolled down, it displayed cryptic internal Bonding v3 variables (`aerial_melon: 0.8/3`, `Play Pool: 118/140`, `Desires: 2/4`).
+- **Root Cause:** `.stamp-adult-stats` was appended at the very bottom of a `max-height: min(86dvh, 660px); overflow-y: auto` modal that was already full height (so toggling it added content entirely below the visible fold without scrolling), and it rendered raw internal `BondV3Category` keys and soft-pool math instead of player-facing insights.
+- **Rule (Never Again):** Any secondary view toggle inside a height-capped modal (`StampCardModal`, etc.) MUST swap the active body view in place and reset `panel.scrollTop = 0` so toggling produces immediate above-the-fold feedback; and never expose raw internal engine keys/counters (`aerial_melon`, `softPoolToday`) in player-facing UI — translate them into plain-English, actionable insights (`buildDinoDetailsModel()` in `src/core/kidMenu.ts`: AR size, next-stage rewards & tips, open Golden Stamp hints, cozy play mood, and favorite-activity bars).
+
 ### [2026-12-12] Split Pet/Groom Bout Timers, Strict Desire Equality & `pointermove`-Only Petting Starved `CARE_TOUCH` Cozy Stamps & Golden Heart Rewards
 - **Area:** Gameplay / Bonding v3 & Desktop/Tablet Input (`petBrain.ts`, `main.ts`, `petCore.test.ts`)
 - **Symptom:** Petting a dinosaur (especially Baby Brachiosaurus, Triceratops, or Pterodactyl) while a golden heart Desire (`pet_heart`) was active — or while the `CARE_TOUCH` ("Care & Cuddle") Daily Cozy Stamp was still unearned — played purrs/grooming animations and hearts without awarding the `CARE_TOUCH` Cozy Stamp, `+15 BP` Desire bonus, or popping the golden thought bubble. Clicking the one-click Groom button (`triggerGroomPreen()`) also played the animation with zero Bond/Stamp reward.

@@ -1,10 +1,7 @@
 import {
   ALL_BOND_PILLARS,
-  ALL_BOND_V3_CATEGORIES,
   BOND_MILESTONES,
   BOND_PILLAR_META,
-  BOND_V3_CATEGORY_CONFIG,
-  BOND_V3_CONSTANTS,
   getHerdFamiliarityLabel,
   getHerdFamiliarityTier,
   getHerdPairKey,
@@ -12,6 +9,7 @@ import {
   getPersonalityQuirkLabel,
   SPECIES_KEEPSAKES,
 } from '../core/bondingV3.ts';
+import { buildDinoDetailsModel } from '../core/kidMenu.ts';
 import { getBondProgress, getPetDisplayName, type PetProfile } from '../core/petState.ts';
 import type { PetRosterSave } from '../core/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
@@ -27,21 +25,25 @@ function stopEventPropagation(ev: Event): void {
 
 /**
  * Illustrated, zero-literacy-friendly Picture-Book Stamp Card for Tablet/iOS AR & Desktop Preview.
- * Shows 5 Amber Heart Gems, Today's 5 Golden Stamp slots, Guided Milestone Invitation,
- * First-Moment Memory Stickers, Nest Keepsakes, Herd Familiarity, and an optional discreet
- * numeric stats toggle for adults!
+ * Shows 5 Amber + 3 Starlight Heart Gems, Today's 5 Golden Stamp slots, Guided Milestone Invitation,
+ * First-Moment Memory Stickers, Nest Keepsakes, Herd Familiarity, and an instant `📊` Dino Details
+ * view with player-friendly growth, next-unlock preview, today's guide, and favorite moments!
  */
 export class StampCardModal {
   public readonly root: HTMLDivElement;
   private readonly backdrop: HTMLDivElement;
+  private readonly panel: HTMLDivElement;
   private readonly bodyEl: HTMLDivElement;
   private readonly titleEl: HTMLDivElement;
   private readonly statsToggleBtn: HTMLButtonElement;
   private isOpen = false;
-  private showAdultStats = false;
+  private showDetails = false;
   private littleExplorerMode = false;
+  private winterSeasonActive = false;
   private lastProfile: PetProfile | null = null;
   private lastRoster: PetRosterSave | null = null;
+  private lastTitleHtml = '';
+  private lastBodyHtml = '';
 
   constructor(container: HTMLElement) {
     this.root = document.createElement('div');
@@ -52,7 +54,7 @@ export class StampCardModal {
         <div class="stamp-card-header">
           <div class="stamp-card-title" id="stamp-card-title">🦖 Dino</div>
           <div class="stamp-card-header-actions">
-            <button type="button" class="stamp-card-icon-btn" id="stamp-card-stats-btn" title="Details" aria-label="Show numeric details">📊</button>
+            <button type="button" class="stamp-card-icon-btn" id="stamp-card-stats-btn" title="Dino Details" aria-label="Toggle Dino Details" aria-pressed="false">📊</button>
             <button type="button" class="stamp-card-icon-btn stamp-card-close-btn" id="stamp-card-close-btn" aria-label="Close">✖️</button>
           </div>
         </div>
@@ -71,6 +73,7 @@ export class StampCardModal {
     this.root.addEventListener('touchstart', stopEventPropagation, { passive: true });
 
     this.backdrop = this.root.querySelector('.stamp-card-backdrop') as HTMLDivElement;
+    this.panel = this.root.querySelector('.stamp-card-panel') as HTMLDivElement;
     this.titleEl = this.root.querySelector('#stamp-card-title') as HTMLDivElement;
     this.bodyEl = this.root.querySelector('#stamp-card-body') as HTMLDivElement;
     this.statsToggleBtn = this.root.querySelector('#stamp-card-stats-btn') as HTMLButtonElement;
@@ -84,23 +87,45 @@ export class StampCardModal {
       }
     });
     this.statsToggleBtn.addEventListener('click', () => {
-      this.showAdultStats = !this.showAdultStats;
-      this.statsToggleBtn.classList.toggle('active', this.showAdultStats);
-      if (this.lastProfile) {
-        this.render(this.lastProfile, this.lastRoster);
+      this.setShowDetails(!this.showDetails);
+    });
+    this.bodyEl.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest('[data-stamp-back-overview]')) {
+        this.setShowDetails(false);
       }
     });
 
     container.appendChild(this.root);
   }
 
+  private setShowDetails(enabled: boolean): void {
+    this.showDetails = enabled && !this.littleExplorerMode;
+    this.statsToggleBtn.classList.toggle('active', this.showDetails);
+    this.statsToggleBtn.setAttribute('aria-pressed', this.showDetails ? 'true' : 'false');
+    this.statsToggleBtn.title = this.showDetails ? 'Back to Stamp Card' : 'Dino Details';
+    if (this.lastProfile) {
+      this.render(this.lastProfile, this.lastRoster);
+      this.panel.scrollTop = 0;
+    }
+  }
+
+  public setWinterSeason(active: boolean): void {
+    this.winterSeasonActive = active;
+    if (this.isOpen && this.lastProfile) {
+      this.render(this.lastProfile, this.lastRoster);
+    }
+  }
+
   public setLittleExplorerMode(enabled: boolean): void {
     this.littleExplorerMode = enabled;
     this.root.classList.toggle('is-little-explorer', enabled);
     this.statsToggleBtn.classList.toggle('hidden', enabled);
-    if (enabled && this.showAdultStats) {
-      this.showAdultStats = false;
+    if (enabled && this.showDetails) {
+      this.showDetails = false;
       this.statsToggleBtn.classList.remove('active');
+      this.statsToggleBtn.setAttribute('aria-pressed', 'false');
+      this.statsToggleBtn.title = 'Dino Details';
     }
     if (this.isOpen && this.lastProfile) {
       this.render(this.lastProfile, this.lastRoster);
@@ -112,11 +137,18 @@ export class StampCardModal {
     this.lastProfile = profile;
     this.lastRoster = roster;
     this.render(profile, roster);
+    this.panel.scrollTop = 0;
     this.root.classList.remove('hidden');
   }
 
   public close(): void {
     this.isOpen = false;
+    if (this.showDetails) {
+      this.showDetails = false;
+      this.statsToggleBtn.classList.remove('active');
+      this.statsToggleBtn.setAttribute('aria-pressed', 'false');
+      this.statsToggleBtn.title = 'Dino Details';
+    }
     this.root.classList.add('hidden');
   }
 
@@ -140,6 +172,132 @@ export class StampCardModal {
     }
   }
 
+  private renderDetailsBody(profile: PetProfile): string {
+    const details = buildDinoDetailsModel(profile, this.winterSeasonActive);
+
+    const nextStageHtml = details.nextStage
+      ? `<div class="stamp-details-card stamp-details-next${details.nextStage.isMilestoneReady ? ' is-ready' : ''}">
+           <div class="stamp-details-card-head">
+             <span>🎁 Next: Lv ${details.nextStage.level} · ${details.nextStage.title}</span>
+             <span class="stamp-details-badge">${details.nextStage.statusBadge}</span>
+           </div>
+           ${
+             details.nextStage.rewards.length > 0
+               ? `<div class="stamp-details-pill-row">
+                    ${details.nextStage.rewards
+                      .map((r) => `<span class="stamp-details-reward-pill">${r.emoji} ${r.label}</span>`)
+                      .join('')}
+                  </div>`
+               : ''
+           }
+           <div class="stamp-details-perk">✨ ${details.nextStage.perkSummary}</div>
+           <div class="stamp-details-tip">💡 ${details.nextStage.tip}</div>
+         </div>`
+      : details.maxStageKeepsakes
+        ? `<div class="stamp-details-card stamp-details-next is-ready">
+             <div class="stamp-details-card-head">
+               <span>🌟 Forever Legend (Max Stage!)</span>
+               <span class="stamp-details-badge">${details.maxStageKeepsakes.collected}/${details.maxStageKeepsakes.total} Keepsakes</span>
+             </div>
+             <div class="stamp-details-perk">Every friendship milestone adds a new treasure to your Cozy Nest (${details.maxStageKeepsakes.nextPct}% to next keepsake).</div>
+           </div>`
+        : '';
+
+    const openStampsHtml =
+      details.today.openStamps.length > 0
+        ? `<div class="stamp-details-open-list">
+             ${details.today.openStamps
+               .map(
+                 (s) => `<div class="stamp-details-open-row">
+                   <span class="stamp-details-open-name">${s.emoji} ${s.label}</span>
+                   <span class="stamp-details-open-hint">${s.hint}</span>
+                 </div>`,
+               )
+               .join('')}
+           </div>`
+        : `<div class="stamp-details-all-done">🌟 All 5 Golden Stamps earned today!</div>`;
+
+    const reunionHtml = details.today.hasReunionBonus
+      ? `<div class="stamp-details-reunion">✨ Welcome-Back Bonus active — next Golden Stamps shine 2× bright!</div>`
+      : '';
+
+    const pillarsHtml = details.personality.pillars
+      .map(
+        (p) => `<div class="stamp-pillar-bar-row${p.isTop ? ' is-top' : ''}">
+          <span class="stamp-pillar-bar-label">${p.emoji} ${p.label}</span>
+          <div class="stamp-pillar-bar-track"><div class="stamp-pillar-bar-fill" style="width:${p.barPct}%"></div></div>
+          <span class="stamp-pillar-bar-count">${p.count}</span>
+        </div>`,
+      )
+      .join('');
+
+    const highlightsHtml = details.highlights
+      .map((h) => `<span class="stamp-details-highlight-pill">${h.emoji} ${h.label}</span>`)
+      .join('');
+
+    return `
+      <div class="stamp-details-view">
+        <div class="stamp-details-topbar">
+          <div class="stamp-section-title">📊 Dino Details</div>
+          <button type="button" class="stamp-details-back-btn" data-stamp-back-overview="1">← Stamps</button>
+        </div>
+
+        <div class="stamp-details-snapshot-grid">
+          <div class="stamp-details-stat-tile">
+            <div class="stamp-details-stat-label">📏 Size</div>
+            <div class="stamp-details-stat-val">${details.sizeLabel}</div>
+            <div class="stamp-details-stat-sub">${details.sizeSubLabel}</div>
+          </div>
+          <div class="stamp-details-stat-tile">
+            <div class="stamp-details-stat-label">📅 Together</div>
+            <div class="stamp-details-stat-val">${details.daysTogetherLabel}</div>
+            <div class="stamp-details-stat-sub">${details.personality.totalMoments} moments</div>
+          </div>
+          <div class="stamp-details-stat-tile">
+            <div class="stamp-details-stat-label">🎪 Tricks</div>
+            <div class="stamp-details-stat-val">${details.tricksUnlocked} / ${details.tricksTotal}</div>
+            <div class="stamp-details-stat-sub">Learned</div>
+          </div>
+          <div class="stamp-details-stat-tile">
+            <div class="stamp-details-stat-label">👒 Wardrobe</div>
+            <div class="stamp-details-stat-val">${details.wearablesUnlocked} / ${details.wearablesTotal}</div>
+            <div class="stamp-details-stat-sub">Unlocked</div>
+          </div>
+        </div>
+
+        ${nextStageHtml}
+
+        <div class="stamp-details-card">
+          <div class="stamp-details-card-head">
+            <span>🌟 Today's Guide</span>
+            <span class="stamp-details-badge">${details.today.stampsEarned}/5 Stamps</span>
+          </div>
+          ${reunionHtml}
+          ${openStampsHtml}
+          <div class="stamp-details-mood-row">
+            <span>${details.today.playMoodEmoji}</span>
+            <span>${details.today.playMoodText}</span>
+          </div>
+        </div>
+
+        <div class="stamp-details-card">
+          <div class="stamp-details-card-head">
+            <span>💛 Favorite Activities</span>
+          </div>
+          <div class="stamp-details-quirk-summary">${details.personality.summaryText}</div>
+          <div class="stamp-pillar-bars">${pillarsHtml}</div>
+        </div>
+
+        <div class="stamp-details-card">
+          <div class="stamp-details-card-head">
+            <span>⭐ Signature Moves</span>
+          </div>
+          <div class="stamp-details-pill-row">${highlightsHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
   private render(profile: PetProfile, roster: PetRosterSave | null): void {
     const info = getBondProgress(profile);
     const v3 = profile.bondV3;
@@ -149,18 +307,20 @@ export class StampCardModal {
     const isLittle = this.littleExplorerMode;
 
     this.root.dataset.species = profile.speciesId;
-    if (isLittle) {
-      const quirkEmoji = quirkLabel ? quirkLabel.trim().split(/\s+/)[0] : '';
-      this.titleEl.innerHTML = `
+    const quirkEmoji = quirkLabel ? quirkLabel.trim().split(/\s+/)[0] : '';
+    const nextTitleHtml = isLittle
+      ? `
         ${speciesPortraitBadge(profile.speciesId, 'stamp-portrait-lg')}
         ${quirkEmoji ? `<span class="stamp-card-quirk-pill stamp-quirk-icon-only">${quirkEmoji}</span>` : ''}
-      `;
-    } else {
-      this.titleEl.innerHTML = `
+      `
+      : `
         ${speciesPortraitBadge(profile.speciesId, 'stamp-portrait-lg')}
         <span class="stamp-title-name">${displayName}</span>
         ${quirkLabel ? `<span class="stamp-card-quirk-pill">✨ ${quirkLabel}</span>` : ''}
       `;
+    if (nextTitleHtml !== this.lastTitleHtml) {
+      this.lastTitleHtml = nextTitleHtml;
+      this.titleEl.innerHTML = nextTitleHtml;
     }
 
     // 1. 5 Amber Heart Gems (Lv 1..5) + 3 Starlight Prism Gems (Lv 6..8)!
@@ -175,6 +335,25 @@ export class StampCardModal {
       .join('');
 
     const pct = Math.round(info.progress01 * 100);
+    const cfg = getSpeciesConfig(profile.speciesId);
+
+    const heroHtml = `
+      <div class="stamp-stage-hero">
+        <div class="stamp-hearts-row">${heartGemsHtml}</div>
+        ${isLittle ? '' : `<div class="stamp-stage-subtitle">Lv ${info.level} · ${info.title} (${cfg.shortName})</div>`}
+        <div class="stamp-progress-track"><div class="stamp-progress-fill" style="width:${pct}%"></div></div>
+      </div>
+    `;
+
+    // When Dino Details view is active, immediately swap the card body below the hero!
+    if (this.showDetails && !isLittle) {
+      const detailsBodyHtml = `${heroHtml}${this.renderDetailsBody(profile)}`;
+      if (detailsBodyHtml !== this.lastBodyHtml) {
+        this.lastBodyHtml = detailsBodyHtml;
+        this.bodyEl.innerHTML = detailsBodyHtml;
+      }
+      return;
+    }
 
     // 2. Guided Milestone Invitation Card (when BP is banked & ready for a First Moment!)
     const pendingHtml = info.pendingMilestone
@@ -273,38 +452,8 @@ export class StampCardModal {
       }
     }
 
-    // 7. Optional Discreet Adult Numeric Diagnostics (hidden in Little Explorer mode)
-    let adultStatsHtml = '';
-    if (this.showAdultStats && !isLittle) {
-      const chargeDots = ALL_BOND_V3_CATEGORIES.map((cat) => {
-        const cfg = BOND_V3_CATEGORY_CONFIG[cat];
-        const ch = v3.charges[cat] ?? cfg.maxCharges;
-        return `<span class="stamp-stat-chip">${cat}: ${ch.toFixed(1)}/${cfg.maxCharges}</span>`;
-      }).join('');
-      adultStatsHtml = `
-        <div class="stamp-adult-stats">
-          <div class="stamp-adult-row">
-            <span>Bond Points: <strong>${Math.round(profile.bondXp)} BP</strong>${info.nextLevelThreshold ? ` / ${info.nextLevelThreshold}` : ' (Max)'}</span>
-            <span>Visit Days: <strong>${profile.visitDays}</strong></span>
-          </div>
-          <div class="stamp-adult-row">
-            <span>Daily Stamps: <strong>${v3.stampsToday.length}/5</strong></span>
-            <span>Desires: <strong>${v3.desiresRewardedToday}/${BOND_V3_CONSTANTS.desireMaxPerDay}</strong></span>
-            <span>Play Pool: <strong>${Math.round(v3.softPoolToday)}/${BOND_V3_CONSTANTS.softPoolMaxPerDay}</strong></span>
-            <span>Reunion Bank: <strong>+${v3.reunionBank}</strong></span>
-          </div>
-          <div class="stamp-adult-charges">${chargeDots}</div>
-        </div>
-      `;
-    }
-
-    const cfg = getSpeciesConfig(profile.speciesId);
-    this.bodyEl.innerHTML = `
-      <div class="stamp-stage-hero">
-        <div class="stamp-hearts-row">${heartGemsHtml}</div>
-        ${isLittle ? '' : `<div class="stamp-stage-subtitle">Lv ${info.level} · ${info.title} (${cfg.shortName})</div>`}
-        <div class="stamp-progress-track"><div class="stamp-progress-fill" style="width:${pct}%"></div></div>
-      </div>
+    const overviewBodyHtml = `
+      ${heroHtml}
       ${pendingHtml}
       ${reunionHtml}
       <div class="stamp-section">
@@ -317,7 +466,10 @@ export class StampCardModal {
       </div>
       ${keepsakesHtml}
       ${herdHtml}
-      ${adultStatsHtml}
     `;
+    if (overviewBodyHtml !== this.lastBodyHtml) {
+      this.lastBodyHtml = overviewBodyHtml;
+      this.bodyEl.innerHTML = overviewBodyHtml;
+    }
   }
 }

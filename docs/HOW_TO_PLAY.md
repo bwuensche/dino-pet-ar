@@ -136,7 +136,7 @@ Tap your **💛 Lv badge** on Tablet/iOS/Desktop (or look at your **3D Cozy Floo
    - **Play Directly With Your Nest!** Tap or poke the **moss cushion** anytime for a **Bedtime Tuck-In** (neatly tucks away ongoing toys like the Firefly or Bubbles and calls your dino(s) home for a cozy nap or Playdate cuddle-pile — pat again to soothe or wake!), rustle **Lv 2 Ferns** for fireflies, puff **Lv 4 Blossoms**, play tunes on the **Lv 6 Musical Toadstool Drums** (3 notes make your dino dance!), splash the **Lv 7 Wishing Pond** for Wishing Bubbles, ring the **Lv 8 Vine Lanterns**, tap any unlit **carved Stamp Medallion** to see what your dino wants next, and tap your **Keepsake Treasure Nook** (Lv 5+) to chime your sculpted mini charms!
    - Along the journey from **Lv 5 through Lv 8+**, every `+250 BP` unlocks a collectible species **Nest Keepsake** (`24` per species!) and reveals your dino's emergent **Personality Quirk** (*Cuddlebug*, *Spark Chaser*, *Foodie*, *Show-Off*, or *Pack Pal*).
 
-> **Parents / Adults:** Tap the discreet **`📊`** icon in the top-right corner of the **Picture-Book Stamp Card** to view exact Bond Point totals, daily stamp counts, and satiation bucket meters.
+> **Dino Details (`📊`):** Tap the **`📊`** icon in the top-right corner of the **Picture-Book Stamp Card** to switch instantly to your dino's **Details** page — showing its current real-world AR size, days together, tricks & wardrobe counts, what unlocks at the next Heart Stage, tips for today's open Golden Stamps, and your dino's favorite activities!
 
 ---
 

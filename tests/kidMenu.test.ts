@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AutoHideHintController,
+  buildDinoDetailsModel,
   formatLittleExplorerActionIcon,
   formatLittleExplorerBondBadge,
   formatLittleExplorerToast,
@@ -514,5 +515,70 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
     expect(ctrl.isVisible()).toBe(true);
     advance(HINT_AUTO_HIDE_MS);
     expect(ctrl.isVisible()).toBe(false);
+  });
+
+  it('builds a player-friendly Dino Details view model with growth, next unlocks, open stamp tips & personality', () => {
+    const trike = createInitialProfileForSpecies('trike_baby');
+    trike.hatched = true;
+    trike.bondLevel = 2;
+    trike.bondXp = 260;
+    trike.visitDays = 3;
+    trike.unlockedTricks = ['curious_tilt', 'yawn_stretch', 'shy_peek', 'trick_rawr', 'happy_dance'];
+    trike.unlockedWearables = ['sheriff_hat', 'sheriff_bandana', 'sheriff_mask', 'cozy_scarf'];
+    trike.bondV3.stampsToday = ['FEED', 'PLAY', 'EXPRESS', 'COZY_SOCIAL'];
+    trike.bondV3.softPoolToday = 118;
+    trike.bondV3.pillarTotals = {
+      CARE_TOUCH: 3,
+      FEED: 5,
+      PLAY: 11,
+      EXPRESS: 2,
+      COZY_SOCIAL: 1,
+    };
+
+    const details = buildDinoDetailsModel(trike, false);
+    expect(details.sizeLabel).toBe('31 cm tall');
+    expect(details.sizeSubLabel).toBe('Grows to 40 cm');
+    expect(details.daysTogetherLabel).toBe('3 days');
+    expect(details.tricksUnlocked).toBe(5);
+    expect(details.tricksTotal).toBe(TRICK_CATALOG.length);
+    expect(details.wearablesUnlocked).toBe(4);
+    expect(details.wearablesTotal).toBe(11); // 3 signature + 8 universal (off-season)
+
+    // Next Heart Stage preview (Lv 3 · Trusted Friend)
+    expect(details.nextStage).not.toBeNull();
+    expect(details.nextStage?.level).toBe(3);
+    expect(details.nextStage?.title).toBe('Trusted Friend');
+    expect(details.nextStage?.rewards.map((r) => r.label)).toEqual(['Happy Spin', 'Explorer Hat']);
+    expect(details.nextStage?.tip).toContain('frill');
+
+    // Today's Guide translates missing stamps & daily play mood into plain English (no internal keys!)
+    expect(details.today.stampsEarned).toBe(4);
+    expect(details.today.openStamps).toHaveLength(1);
+    expect(details.today.openStamps[0]?.pillar).toBe('CARE_TOUCH');
+    expect(details.today.openStamps[0]?.hint).toContain('frill');
+    expect(details.today.playMoodText).not.toMatch(/aerial_melon|softPool|118\/140/i);
+
+    // Personality & favorite moments
+    expect(details.personality.quirkLabel).toBe('Spark-Chaser');
+    expect(details.personality.summaryText).toContain('Spark-Chaser');
+    expect(details.personality.totalMoments).toBe(22);
+    const playBar = details.personality.pillars.find((p) => p.pillar === 'PLAY');
+    expect(playBar?.isTop).toBe(true);
+    expect(playBar?.barPct).toBe(100);
+    expect(details.highlights).toHaveLength(4);
+
+    // Flyer sizing uses wingspan + Winter wardrobe count includes Santa set
+    const ptero = createInitialProfileForSpecies('ptero_mini');
+    ptero.hatched = true;
+    ptero.bondLevel = 8;
+    ptero.bondXp = 7750;
+    ptero.bondV3.keepsakes = ['ptero_amber_pendant'];
+    const pteroDetails = buildDinoDetailsModel(ptero, true);
+    expect(pteroDetails.sizeLabel).toContain('cm span');
+    expect(pteroDetails.sizeSubLabel).toBe('Full grown!');
+    expect(pteroDetails.wearablesTotal).toBe(14); // 3 signature + 8 universal + 3 winter Santa
+    expect(pteroDetails.nextStage).toBeNull();
+    expect(pteroDetails.maxStageKeepsakes?.collected).toBe(1);
+    expect(pteroDetails.maxStageKeepsakes?.total).toBe(24);
   });
 });
