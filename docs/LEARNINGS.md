@@ -21,6 +21,12 @@
 
 ## Section 1: Verified Project Learnings *(Encountered During Implementation)*
 
+### [2026-12-12] Three.js `AnimationAction.fadeOut()` Hardcodes `startWeight = 1` & Clamped One-Shots Report `isRunning() === false`
+- **Area:** Three.js r187 / Animation Crossfading (`smoothClipBlender.ts`, `dinoActor.ts`, `animationQuality.test.ts`)
+- **Symptom:** Interrupting an in-progress crossfade (e.g. rapid taps transitioning `idle → walk → curious_tilt → fly_flap` within `80–160 ms`) caused outgoing action weights to briefly jump up to `1.0` on frame 0 (`~29°` 1-frame wing snap on `ptero_mini`), finished `clampWhenFinished` one-shot clips still drove the skeleton even though `action.isRunning()` returned `false`, and interrupting `360°` spin clips (`trick_spin`, `tail_chase`) near `180°` yaw caused a `~153°` quaternion antipode flip in shortest-path SLERP.
+- **Root Cause:** Three.js's `fadeOut(d)` calls `_scheduleFading(d, 1, 0)` (ignoring `getEffectiveWeight()`), `isRunning()` returns `false` whenever `paused === true` (including clamped finished one-shots), and a still-advancing `root` bone crossing `180°` yaw during a fade-out flips SLERP hemisphere from CW to CCW in 1 frame.
+- **Rule (Never Again):** Route all character clip transitions through `SmoothClipBlender` (`src/render/smoothClipBlender.ts`), which tracks explicit active/clamped weights (`playing`, `weight`), ramps linearly from each action's exact current weight while locking `sum(weights) === 1.0`, freezes `timeScale = 0` on outgoing `360°` full-spin clips (`trick_spin`, `tail_chase`) during fade-out, and is verified across all 4 playable species (`113` clips + rapid mid-blend interruptions) by `tests/animationQuality.test.ts` on every `pnpm run check` / CI run!
+
 ### [2026-12-12] Three.js `PropertyMixer.apply()` Dirty-Check Cache Caused 1-Frame `123°` T-Pose Wing Snaps on Constant Keyframe Holds
 - **Area:** Three.js r187 / AnimationMixer & Procedural Bone Overlays (`dinoActor.ts`)
 - **Symptom:** While Mini Pterodactyl stood on the ground (`idle` at `t = 0.633 s` — and also during `curious_tilt`, `eat_chomp`, `tail_chase`, `silly_wiggle`), a single wing arm (`wing_hand_R`, viewer's left wing) abruptly snapped **`123.3°` upward** into its outstretched rest pose for 1–2 frames (`~33 ms`) and immediately snapped back down to normal.

@@ -31,7 +31,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-STANDARD_21_CLIPS = (
+STANDARD_25_CLIPS = (
     "idle",
     "walk",
     "run",
@@ -53,6 +53,10 @@ STANDARD_21_CLIPS = (
     "yawn_stretch",
     "happy_dance",
     "shy_peek",
+    "wave_hello",
+    "silly_wiggle",
+    "tail_chase",
+    "playful_bow",
 )
 FLYING_5_CLIPS = ("fly_flap", "fly_glide", "takeoff", "land", "hand_perch")
 LOOPING_CLIPS = {
@@ -68,7 +72,24 @@ LOOPING_CLIPS = {
     "hand_perch",
     "spar_paw",
     "frill_groom",
+    "neck_hug",
+    "table_peek",
+    "stomp_dance",
 }
+THIN_DOUBLE_SIDED_KEYWORDS = (
+    "membrane",
+    "patagium",
+    "wing_sheet",
+    "leaf",
+    "fern",
+    "cape",
+    "cloak",
+    "scarf",
+    "ribbon",
+    "lash",
+    "feather",
+    "petal",
+)
 GROUND_LOCO_CLIPS = {"walk", "run", "idle", "happy_dance", "stalk_crouch", "spar_paw"}
 MANDATORY_BONES = (
     "head",
@@ -484,6 +505,113 @@ def audit_eyelid_geometry_and_color(mesh_objs, arm_obj, clip_names):
     return result
 
 
+def audit_wing_membrane_clearance(mesh_objs, arm_obj, clip_names):
+    """
+    For flyers with wing membranes, casts BVH rays along each articulated wing segment
+    (upper arm, forearm, carpal hand) against the evaluated membrane mesh across sampled
+    frames of every clip to guarantee 0 arm-through-wing penetrations.
+    """
+    if arm_obj is None:
+        return {}
+    bone_names = {b.name for b in arm_obj.data.bones}
+    if not {"wing_upper_L", "wing_forearm_L", "wing_upper_R", "wing_forearm_R"}.issubset(bone_names):
+        return {}
+
+    membrane_objs = []
+    for obj in mesh_objs:
+        has_mem_mat = any(
+            m is not None and ("membrane" in m.name.lower() or "patagium" in m.name.lower())
+            for m in obj.data.materials
+        )
+        if has_mem_mat or "membrane" in obj.name.lower() or "patagium" in obj.name.lower():
+            membrane_objs.append(obj)
+    if not membrane_objs:
+        return {}
+
+    total_hits = 0
+    worst_clips = []
+    frames_checked = 0
+
+    for cname in clip_names:
+        f0, f1 = get_clip_frame_range(arm_obj, cname)
+        sample_frames = sorted({f0, f0 + (f1 - f0) * 0.25, f0 + (f1 - f0) * 0.5, f0 + (f1 - f0) * 0.75, f1})
+        clip_hits = 0
+        for fr in sample_frames:
+            activate_clip_at_frame(arm_obj, cname, fr)
+            deps = bpy.context.evaluated_depsgraph_get()
+            arm_ev = arm_obj.evaluated_get(deps)
+            frames_checked += 1
+
+            # Build combined world-space BVH of evaluated membrane triangles
+            mem_verts = []
+            mem_polys = []
+            v_offset = 0
+            for m_obj in membrane_objs:
+                ev = m_obj.evaluated_get(deps)
+                me = ev.to_mesh()
+                me.calc_loop_triangles()
+                wm = ev.matrix_world
+                mem_mat_slots = {
+                    idx
+                    for idx, mat in enumerate(me.materials)
+                    if mat is not None and ("membrane" in mat.name.lower() or "patagium" in mat.name.lower())
+                }
+                for v in me.vertices:
+                    mem_verts.append(wm @ v.co)
+                for tri in me.loop_triangles:
+                    if mem_mat_slots and tri.material_index not in mem_mat_slots:
+                        continue
+                    mem_polys.append((tri.vertices[0] + v_offset, tri.vertices[1] + v_offset, tri.vertices[2] + v_offset))
+                v_offset += len(me.vertices)
+                ev.to_mesh_clear()
+
+            if not mem_polys:
+                continue
+            bvh = BVHTree.FromPolygons(mem_verts, mem_polys, epsilon=1e-5)
+
+            # Probe interior of forearm bone & carpal wrist-to-hand interior segment
+            for side in ("L", "R"):
+                pb_up = arm_ev.pose.bones.get(f"wing_upper_{side}")
+                pb_fa = arm_ev.pose.bones.get(f"wing_forearm_{side}")
+                if pb_up is None or pb_fa is None:
+                    continue
+                p_sh = arm_ev.matrix_world @ pb_up.head
+                p_el = arm_ev.matrix_world @ pb_fa.head
+                p_wr = arm_ev.matrix_world @ pb_fa.tail
+                for a, b in ((p_sh, p_el), (p_el, p_wr)):
+                    seg = b - a
+                    seg_len = seg.length
+                    if seg_len < 0.015:
+                        continue
+                    # Trim 14% off joint endpoints where membrane attaches to shoulder/wrist
+                    p0 = a + seg * 0.14
+                    p1 = b - seg * 0.14
+                    d_vec = p1 - p0
+                    d_len = d_vec.length
+                    if d_len < 0.006:
+                        continue
+                    hit_loc, _norm, _idx, hit_dist = bvh.ray_cast(p0, d_vec.normalized(), d_len)
+                    if hit_loc is not None and 0.002 < hit_dist < (d_len - 0.002):
+                        clip_hits += 1
+
+        if clip_hits > 0:
+            total_hits += clip_hits
+            worst_clips.append(f"{cname}({clip_hits})")
+
+    reset_armature_pose(arm_obj)
+    return {
+        "membrane_meshes": [o.name for o in membrane_objs],
+        "frames_checked": frames_checked,
+        "arm_through_membrane_hits": total_hits,
+        "clips_with_hits": worst_clips,
+    }
+
+
+def _quat_angle_deg(q0, q1) -> float:
+    """Shortest-path orientation difference in degrees (invariant to quaternion +/-q sign)."""
+    return math.degrees(2.0 * math.acos(min(1.0, abs(float(q0.dot(q1))))))
+
+
 def compute_evaluated_bbox(mesh_objs):
     deps = bpy.context.evaluated_depsgraph_get()
     mins = Vector((1e9, 1e9, 1e9))
@@ -527,6 +655,7 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
     morph_names = []
 
     mat_names = []
+    double_sided_solid_mats = []
     seen_mats = set()
     uses_transmission = False
     tex_info = []
@@ -605,6 +734,9 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
                 continue
             seen_mats.add(mat.name)
             mat_names.append(mat.name)
+            mat_lower = mat.name.lower()
+            if not mat.use_backface_culling and not any(kw in mat_lower for kw in THIN_DOUBLE_SIDED_KEYWORDS):
+                double_sided_solid_mats.append(mat.name)
             if mat.node_tree:
                 for node in mat.node_tree.nodes:
                     if node.type == "BSDF_PRINCIPLED":
@@ -659,8 +791,10 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
     clip_names = list_clip_names(arm_obj) if is_character else []
     missing_clips = []
     clips_report = {}
+    worst_frame_rot_deg = 0.0
+    worst_frame_rot_info = ""
     if is_character:
-        req_clips = list(STANDARD_21_CLIPS) + (list(FLYING_5_CLIPS) if is_flyer else [])
+        req_clips = list(STANDARD_25_CLIPS) + (list(FLYING_5_CLIPS) if is_flyer else [])
         clip_set = set(clip_names)
         missing_clips = [c for c in req_clips if c not in clip_set]
 
@@ -674,25 +808,55 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
                 "is_loop": is_loop,
             }
 
-            if is_loop and f1 > f0:
-                activate_clip_at_frame(arm_obj, cname, f0)
-                arm_ev0 = arm_obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-                start_mats = {pb.name: pb.matrix.copy() for pb in arm_ev0.pose.bones}
-                activate_clip_at_frame(arm_obj, cname, f1)
-                arm_ev1 = arm_obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-                max_pos_d = 0.0
-                max_rot_d = 0.0
-                for pb in arm_ev1.pose.bones:
-                    m0 = start_mats[pb.name]
-                    m1 = pb.matrix
-                    pos_d = (m1.translation - m0.translation).length
-                    q0 = m0.to_quaternion()
-                    q1 = m1.to_quaternion()
-                    rot_d = math.degrees(q0.rotation_difference(q1).angle)
-                    max_pos_d = max(max_pos_d, pos_d)
-                    max_rot_d = max(max_rot_d, rot_d)
-                entry["loop_pos_delta_m"] = round(max_pos_d, 5)
-                entry["loop_rot_delta_deg"] = round(max_rot_d, 3)
+            if f1 > f0:
+                # Per-frame angular & linear bone velocity check across the entire clip
+                f_start_i = int(round(f0))
+                f_end_i = int(round(f1))
+                prev_bone_mats = None
+                prev_local_quats = None
+                first_bone_mats = None
+                clip_max_rot = 0.0
+                clip_max_rot_bone = ""
+                clip_max_pos = 0.0
+                for fr_i in range(f_start_i, f_end_i + 1):
+                    activate_clip_at_frame(arm_obj, cname, float(fr_i))
+                    arm_ev = arm_obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                    cur_mats = {pb.name: pb.matrix.copy() for pb in arm_ev.pose.bones}
+                    cur_local_quats = {pb.name: pb.matrix_basis.to_quaternion() for pb in arm_ev.pose.bones}
+                    if first_bone_mats is None:
+                        first_bone_mats = cur_mats
+                    if prev_bone_mats is not None:
+                        for bname, m1 in cur_mats.items():
+                            m0 = prev_bone_mats[bname]
+                            pos_d = (m1.translation - m0.translation).length
+                            rot_d = _quat_angle_deg(prev_local_quats[bname], cur_local_quats[bname])
+                            if pos_d > clip_max_pos:
+                                clip_max_pos = pos_d
+                            if rot_d > clip_max_rot:
+                                clip_max_rot = rot_d
+                                clip_max_rot_bone = bname
+                    prev_bone_mats = cur_mats
+                    prev_local_quats = cur_local_quats
+
+                entry["max_frame_rot_deg"] = round(clip_max_rot, 2)
+                entry["max_frame_rot_bone"] = clip_max_rot_bone
+                entry["max_frame_pos_m"] = round(clip_max_pos, 5)
+                if clip_max_rot > worst_frame_rot_deg:
+                    worst_frame_rot_deg = clip_max_rot
+                    worst_frame_rot_info = f"{cname}:{clip_max_rot_bone} ({clip_max_rot:.1f}deg/frame)"
+
+                if is_loop and first_bone_mats is not None and prev_bone_mats is not None:
+                    max_pos_d = 0.0
+                    max_rot_d = 0.0
+                    for bname, m1 in prev_bone_mats.items():
+                        m0 = first_bone_mats[bname]
+                        max_pos_d = max(max_pos_d, (m1.translation - m0.translation).length)
+                        max_rot_d = max(
+                            max_rot_d,
+                            _quat_angle_deg(m0.to_quaternion(), m1.to_quaternion()),
+                        )
+                    entry["loop_pos_delta_m"] = round(max_pos_d, 5)
+                    entry["loop_rot_delta_deg"] = round(max_rot_d, 3)
 
             if cname in GROUND_LOCO_CLIPS and f1 > f0:
                 min_clip_z = 1e9
@@ -709,6 +873,7 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
         reset_armature_pose(arm_obj)
 
     eyelid_audit = audit_eyelid_geometry_and_color(mesh_objs, arm_obj, clip_names) if is_character else {}
+    wing_clearance_audit = audit_wing_membrane_clearance(mesh_objs, arm_obj, clip_names) if is_flyer else {}
 
     # Evaluate Hard Failures & Warnings
     hard_failures = []
@@ -757,6 +922,11 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
             warnings.append(
                 f"Flat eyelid material luminance is {eyelid_audit['eyelid_to_skin_lum_ratio']}x brighter than skin texture (closed lid may read like a pale eyeball)"
             )
+        if wing_clearance_audit.get("arm_through_membrane_hits", 0) > 0:
+            hard_failures.append(
+                f"Wing arm penetrates wing membrane ({wing_clearance_audit['arm_through_membrane_hits']} hits across "
+                f"{', '.join(wing_clearance_audit.get('clips_with_hits', []))})"
+            )
         if len(morph_names) > 5:
             warnings.append(f"{len(morph_names)} morph targets exceed recommended <= 5 Quest 3 budget")
         if unweighted_verts > 0:
@@ -779,6 +949,11 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
         warnings.append(f"{uv_zero_area_tris} zero-area UV triangles (can cause texture bleed/seams)")
     if len(mat_names) > 6:
         warnings.append(f"{len(mat_names)} materials (aim for <= 6 draw calls on Quest 3)")
+    if double_sided_solid_mats:
+        warnings.append(
+            f"{len(double_sided_solid_mats)} solid material(s) exported doubleSided ({', '.join(double_sided_solid_mats[:4])}"
+            f"{'...' if len(double_sided_solid_mats) > 4 else ''}) — enable backface culling for Quest 3 fill-rate savings"
+        )
 
     for cname, cdata in clips_report.items():
         if cdata.get("is_loop"):
@@ -787,6 +962,16 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
                     f"Loop '{cname}' frame_start vs frame_end mismatch "
                     f"(pos={cdata.get('loop_pos_delta_m')}m, rot={cdata.get('loop_rot_delta_deg')}deg)"
                 )
+        max_rot = cdata.get("max_frame_rot_deg", 0.0)
+        max_bone = cdata.get("max_frame_rot_bone", "")
+        if max_rot > 60.0 and not max_bone.startswith("eyelid"):
+            hard_failures.append(
+                f"Clip '{cname}' has severe 1-frame bone pop on '{max_bone}' ({max_rot:.1f}deg/frame)"
+            )
+        elif max_rot > 45.0 and not max_bone.startswith("eyelid"):
+            warnings.append(
+                f"Clip '{cname}' has high 1-frame bone velocity on '{max_bone}' ({max_rot:.1f}deg/frame)"
+            )
         if "min_mesh_z_m" in cdata and cdata["min_mesh_z_m"] < -0.008:
             warnings.append(
                 f"Clip '{cname}' dips below floor Z=0 (min_mesh_z={cdata['min_mesh_z_m']:.4f}m — add IK foot-plant lock)"
@@ -833,6 +1018,7 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
         "materials": {
             "names": mat_names,
             "uses_transmission": uses_transmission,
+            "double_sided_solid_materials": double_sided_solid_mats,
             "textures": tex_info,
         },
         "rig": {
@@ -843,10 +1029,13 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
             "unnormalized_vertices": unnormalized_verts,
             "axis_probes": axis_probes,
             "eyelid_audit": eyelid_audit,
+            "wing_clearance_audit": wing_clearance_audit,
         },
         "animations": {
             "clip_count": len(clip_names),
             "missing_required_clips": missing_clips,
+            "worst_frame_rot_deg": round(worst_frame_rot_deg, 2),
+            "worst_frame_rot_info": worst_frame_rot_info,
             "clips": clips_report,
         },
     }
@@ -1469,6 +1658,14 @@ def main():
             parts.append(f"Lid/Skin Lum: {ea['eyelid_to_skin_lum_ratio']}x")
         if parts:
             print(f"  Eyelid Audit: {' | '.join(parts)}")
+    wc = report["rig"].get("wing_clearance_audit", {})
+    if wc:
+        print(
+            f"  Wing Clearance: {wc.get('arm_through_membrane_hits', 0)} arm-through-membrane hits "
+            f"({wc.get('frames_checked', 0)} frames audited)"
+        )
+    if report["animations"].get("worst_frame_rot_info"):
+        print(f"  Worst Frame Vel: {report['animations']['worst_frame_rot_info']}")
     if report["hard_failures"]:
         print("  HARD FAILURES:")
         for item in report["hard_failures"]:

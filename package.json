@@ -27,7 +27,8 @@
     "assets:species_costumes": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_species_costumes.py",
     "assets:living_room": "/Applications/Blender.app/Contents/MacOS/Blender --background --python blender/scripts/build_living_room.py",
     "assets:all": "pnpm run assets:rex && pnpm run assets:ptero && pnpm run assets:trike && pnpm run assets:brachio && pnpm run assets:egg && pnpm run assets:nest_upgrades && pnpm run assets:toys && pnpm run assets:wearables && pnpm run assets:species_costumes && pnpm run assets:living_room",
-    "assets:qa": "/Applications/Blender.app/Contents/MacOS/Blender --background --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py --"
+    "assets:qa": "/Applications/Blender.app/Contents/MacOS/Blender --background --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py --",
+    "assets:qa:all": "pnpm run assets:qa public/assets/models/rex_baby.glb --skip-renders && pnpm run assets:qa public/assets/models/ptero_mini.glb --skip-renders && pnpm run assets:qa public/assets/models/trike_baby.glb --skip-renders && pnpm run assets:qa public/assets/models/brachio_baby.glb --skip-renders"
   },
   "dependencies": {
     "three": "0.187.0"

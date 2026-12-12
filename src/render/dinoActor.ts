@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createConfiguredGltfLoader } from './gltfLoaders.ts';
+import { SmoothClipBlender } from './smoothClipBlender.ts';
 import {
   computeUnderFurnitureCrouch,
   SLOW_CHEW_ANIM_SCALE,
@@ -291,7 +292,7 @@ function enableMountedPropShadows(obj: THREE.Object3D): void {
   });
 }
 
-const LOOPING_CLIPS = new Set<DinoClipName>([
+export const LOOPING_CLIPS = new Set<DinoClipName>([
   'idle',
   'walk',
   'run',
@@ -321,8 +322,7 @@ export class DinoActor {
   private modelRoot: THREE.Object3D | null = null;
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
-  private currentClip: DinoClipName | null = null;
-  private currentClipNonce = -1;
+  private readonly clipBlender = new SmoothClipBlender();
   private shadowMesh: THREE.Mesh;
 
   private headBone: THREE.Object3D | null = null;
@@ -630,6 +630,7 @@ export class DinoActor {
       action.clampWhenFinished = !isLoop;
       this.actions.set(clip.name, action);
     }
+    this.clipBlender.bind(this.actions);
 
     // Re-mount already-loaded wearables onto the newly loaded species sockets!
     if (this.wearablePrototypes.size > 0) {
@@ -798,8 +799,7 @@ export class DinoActor {
     }
     this.mixer = null;
     this.actions.clear();
-    this.currentClip = null;
-    this.currentClipNonce = -1;
+    this.clipBlender.clear();
     this.headBone = null;
     this.neckBone = null;
     this.neck2Bone = null;
@@ -1513,37 +1513,7 @@ export class DinoActor {
   public playClip(name: DinoClipName, fadeSec = 0.18, clipNonce = -1, forceLoop = false): void {
     if (!this.mixer) return;
     const shouldLoop = forceLoop || LOOPING_CLIPS.has(name);
-    // Never restart an already-playing clip on subsequent frames unless its one-shot nonce explicitly bumped!
-    if (this.currentClip === name && (shouldLoop || this.currentClipNonce === clipNonce)) {
-      return;
-    }
-
-    const next = this.actions.get(name);
-    if (!next) return;
-
-    next.setLoop(shouldLoop ? THREE.LoopRepeat : THREE.LoopOnce, shouldLoop ? Infinity : 1);
-    next.clampWhenFinished = !shouldLoop;
-
-    const prev = this.currentClip ? this.actions.get(this.currentClip) : null;
-    // Gently fade out any lingering third-party actions instead of hard-stopping mid-blend
-    // (hard-stopping while `prev` has weight < 1 dips total bone weight below 1 toward T-pose rest!)
-    for (const [k, act] of this.actions.entries()) {
-      if (k !== name && act !== prev && act.isRunning()) {
-        if (fadeSec > 0 && act.getEffectiveWeight() >= 0.02) {
-          act.fadeOut(Math.min(fadeSec, 0.14));
-        } else {
-          act.stop();
-        }
-      }
-    }
-    next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
-    if (prev && prev !== next && fadeSec > 0) {
-      prev.crossFadeTo(next, fadeSec, false);
-    } else if (prev && prev !== next) {
-      prev.stop();
-    }
-    this.currentClip = name;
-    this.currentClipNonce = clipNonce;
+    this.clipBlender.play(name, fadeSec, shouldLoop, clipNonce);
   }
 
   /**
@@ -1768,6 +1738,7 @@ export class DinoActor {
     if (this.mixer) {
       // Visibly stretch chewing rhythm on Treat #3 slow-chew (synced with PetBrain's SLOW_CHEW_ANIM_SCALE!)
       const animDt = snapshot.isSlowChewing ? dt * SLOW_CHEW_ANIM_SCALE : dt;
+      this.clipBlender.step(animDt);
       this.mixer.update(animDt);
     }
 

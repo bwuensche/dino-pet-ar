@@ -173,7 +173,7 @@ verify zero loop continuity errors or floor-clipping warnings in `qa_report.json
 
 ### Stage 7 — Automated QA Harness & Runtime Verification
 Read [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md).
-1. Run the reusable headless Blender QA harness on the exported `.glb`:
+1. Run the reusable headless Blender QA harness on the exported `.glb` (checks geometry/UV/weights, eyelid clearance, flyer BVH arm-through-membrane clearance across all clips, per-clip local-bone angular velocity & loop seams, and solid-material `doubleSided` hygiene):
    ```bash
    /Applications/Blender.app/Contents/MacOS/Blender --background \
      --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py \
@@ -181,16 +181,15 @@ Read [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md
      --out-dir blender/work/qa_<species_id> \
      --clips walk,run,idle,trick_rawr
    ```
-   *(Add `--wearables public/assets/models/wearables.glb --toys public/assets/models/toys.glb` to auto-verify sockets!)*
+   *(Add `--wearables public/assets/models/wearables.glb --toys public/assets/models/toys.glb` to auto-verify sockets, or run `pnpm run assets:qa:all` for a fast quantitative `--skip-renders` sweep across all 4 species!)*
 2. Visually inspect **every generated sheet** (`turnaround_sheet.png`,
    `topology_uv_sheet.png`, `pose_stress_sheet.png`, `anim_filmstrip_*.png`)
    and review `qa_report.json` until **all hard checks PASS** and warnings are
    understood or resolved.
-3. Run repo verification:
+3. Run repo verification (includes `tests/animationQuality.test.ts` 60 FPS Three.js `AnimationMixer` + `SmoothClipBlender` rapid-crossfade regression suite across all species):
    ```bash
    pnpm run lint:py
-   pnpm test
-   pnpm run build
+   pnpm run check
    ```
 4. Live-verify in **Desktop Preview** (`pnpm run dev:http`, both default view
    and `?tabletUi=1`) checking Three.js `RoomEnvironment` IBL look-dev, `lookAt`,

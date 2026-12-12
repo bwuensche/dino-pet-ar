@@ -543,133 +543,17 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     }
   });
 
-  it('DinoActor never resets bones to T-pose restQuat before mixer.update() (prevents PropertyMixer 1-frame 123-deg wing snaps)', async () => {
+  it('DinoActor uses post-mixer *AnimQuat restore and SmoothClipBlender (prevents PropertyMixer 1-frame snaps and mid-crossfade weight jumps)', () => {
     const actorCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8'));
-    // Guardrail: wingHandL/R must never be overwritten before mixer.update(), and pre-mixer restore must use *AnimQuat (post-mixer snapshot), never *RestQuat!
+    // Guardrail 1: wingHandL/R must never be overwritten before mixer.update(), and pre-mixer restore must use *AnimQuat, never *RestQuat!
     expect(actorCode).not.toMatch(/this\.wingHand[LR]\.quaternion\.copy\(/);
     expect(actorCode).not.toMatch(/\.quaternion\.copy\(this\.\w+RestQuat\)/);
     expect(actorCode).toContain('this.wingUpperLAnimQuat.copy(this.wingUpperL.quaternion)');
-
-    // Execute real Three.js AnimationMixer at 60 FPS on ptero_mini.glb clips with constant keyframe holds
-    const THREE = await import('three');
-    const buf = readFileSync(join(PUBLIC_DIR, 'assets/models/ptero_mini.glb'));
-    const jsonLen = buf.readUInt32LE(12);
-    const gltf = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen)) as {
-      nodes: Array<{
-        name?: string;
-        children?: number[];
-        translation?: number[];
-        rotation?: number[];
-        scale?: number[];
-      }>;
-      accessors: Array<{ bufferView: number; byteOffset?: number; count: number; type: string }>;
-      bufferViews: Array<{ byteOffset?: number; byteStride?: number }>;
-      animations: Array<{
-        name: string;
-        channels: Array<{ sampler: number; target: { node?: number; path: string } }>;
-        samplers: Array<{ input: number; output: number }>;
-      }>;
-    };
-    const binStart = 20 + jsonLen + 8;
-    const readAcc = (idx: number): Float32Array => {
-      const acc = gltf.accessors[idx];
-      const bv = gltf.bufferViews[acc.bufferView];
-      const off = binStart + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
-      const ncomp = acc.type === 'SCALAR' ? 1 : acc.type === 'VEC3' ? 3 : 4;
-      const out = new Float32Array(acc.count * ncomp);
-      for (let i = 0; i < acc.count * ncomp; i++) out[i] = buf.readFloatLE(off + i * 4);
-      return out;
-    };
-
-    const nodes = gltf.nodes.map((n, i) => {
-      const o = new THREE.Object3D();
-      o.name = n.name ?? `node_${i}`;
-      if (n.translation) o.position.fromArray(n.translation);
-      if (n.rotation) o.quaternion.fromArray(n.rotation);
-      if (n.scale) o.scale.fromArray(n.scale);
-      return o;
-    });
-    const root = new THREE.Group();
-    const hasParent = new Set<number>();
-    gltf.nodes.forEach((n, i) => {
-      n.children?.forEach((c) => {
-        nodes[i].add(nodes[c]);
-        hasParent.add(c);
-      });
-    });
-    nodes.forEach((o, i) => {
-      if (!hasParent.has(i)) root.add(o);
-    });
-
-    const wingBones = [
-      'wing_upper_L',
-      'wing_forearm_L',
-      'wing_hand_L',
-      'wing_upper_R',
-      'wing_forearm_R',
-      'wing_hand_R',
-    ];
-    const overlayBones = new Set(['wing_upper_L', 'wing_upper_R', 'wing_forearm_L', 'wing_forearm_R']);
-    const boneMap = new Map<string, InstanceType<typeof THREE.Object3D>>();
-    const animQuats = new Map<string, InstanceType<typeof THREE.Quaternion>>();
-    root.traverse((o) => {
-      if (wingBones.includes(o.name)) {
-        boneMap.set(o.name, o);
-        if (overlayBones.has(o.name)) animQuats.set(o.name, o.quaternion.clone());
-      }
-    });
-
-    const mixer = new THREE.AnimationMixer(root);
-    const overlayQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0, -0.08, 'XYZ'));
-    for (const clipName of ['idle', 'walk', 'curious_tilt', 'eat_chomp', 'tail_chase', 'silly_wiggle']) {
-      const anim = gltf.animations.find((a) => a.name === clipName);
-      expect(anim, `Missing ${clipName}`).toBeDefined();
-      if (!anim) continue;
-      const tracks: Array<InstanceType<typeof THREE.KeyframeTrack>> = [];
-      for (const ch of anim.channels) {
-        if (ch.target.node === undefined || ch.target.path !== 'rotation') continue;
-        const bname = nodes[ch.target.node].name;
-        const samp = anim.samplers[ch.sampler];
-        tracks.push(
-          new THREE.QuaternionKeyframeTrack(`${bname}.quaternion`, readAcc(samp.input), readAcc(samp.output)),
-        );
-      }
-      const clip = new THREE.AnimationClip(clipName, -1, tracks);
-      mixer.stopAllAction();
-      const action = mixer.clipAction(clip);
-      const isLoop = clipName === 'idle' || clipName === 'walk';
-      action.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce, isLoop ? Infinity : 1);
-      action.clampWhenFinished = !isLoop;
-      action.play();
-      mixer.update(0);
-      for (const [bn, q] of animQuats) q.copy(boneMap.get(bn)!.quaternion);
-
-      const prevQ = new Map<string, InstanceType<typeof THREE.Quaternion>>();
-      const dt = 1 / 60;
-      const frames = Math.ceil(clip.duration * 60) * (isLoop ? 2 : 1) + 5;
-      let maxSnapDeg = 0;
-      let worstSnap = `${clipName} clean`;
-      for (let f = 0; f < frames; f++) {
-        for (const [bn, q] of animQuats) boneMap.get(bn)!.quaternion.copy(q);
-        mixer.update(dt);
-        for (const [bn, q] of animQuats) q.copy(boneMap.get(bn)!.quaternion);
-        boneMap.get('wing_upper_L')!.quaternion.multiply(overlayQ);
-
-        for (const bn of wingBones) {
-          const curQ = boneMap.get(bn)!.quaternion;
-          const pq = prevQ.get(bn);
-          if (pq) {
-            const deg = THREE.MathUtils.radToDeg(pq.angleTo(curQ));
-            if (deg > maxSnapDeg) {
-              maxSnapDeg = deg;
-              worstSnap = `${clipName} f${f} ${bn} snapped ${deg.toFixed(1)} deg in 1 frame`;
-            }
-          }
-          prevQ.set(bn, curQ.clone());
-        }
-      }
-      expect(maxSnapDeg < 25 ? 'ok' : worstSnap).toBe('ok');
-    }
+    // Guardrail 2: crossfades must go through SmoothClipBlender, never raw Three.js crossFadeTo/fadeOut (which hardcode startWeight=1)!
+    expect(actorCode).toContain('SmoothClipBlender');
+    expect(actorCode).toContain('this.clipBlender.step(');
+    expect(actorCode).not.toMatch(/\.crossFadeTo\(/);
+    expect(actorCode).not.toMatch(/\.fadeOut\(/);
   });
 });
 
