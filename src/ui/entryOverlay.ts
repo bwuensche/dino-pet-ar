@@ -205,6 +205,11 @@ export class EntryOverlay {
   private grownUpHoldTriggered = false;
   private readonly questSafetyNote: HTMLDivElement;
   private readonly grownUpModal: HTMLDivElement;
+  private readonly grownUpCard: HTMLDivElement;
+  private readonly grownUpBody: HTMLDivElement;
+  private readonly grownUpPrivacyAccordion: HTMLDetailsElement;
+  private readonly grownUpAutoSaveHint: HTMLSpanElement;
+  private grownUpSaveHintTimer: number | null = null;
   private readonly grownUpVolRange: HTMLInputElement;
   private readonly grownUpVolLabel: HTMLSpanElement;
   private readonly grownUpAgeStandardBtn: HTMLButtonElement;
@@ -587,71 +592,83 @@ export class EntryOverlay {
       </div>
 
       <div class="entry-modal-backdrop hidden" id="grownup-modal" role="dialog" aria-modal="true" aria-labelledby="grownup-modal-title">
-        <div class="entry-modal-card grownup-modal-card">
-          <div class="entry-modal-head">
+        <div class="entry-modal-card grownup-modal-card" id="grownup-modal-card">
+          <div class="entry-modal-head grownup-modal-head">
             <h2 id="grownup-modal-title">⚙️ Grown-Up Corner</h2>
             <button type="button" class="modal-close-btn" id="btn-grownup-close" aria-label="Close">✖️</button>
           </div>
 
-          <div class="grownup-section">
-            <div class="modal-field-label">🧒 Kid Play Style</div>
-            <div class="grownup-age-grid">
-              <button type="button" class="grownup-age-btn active" id="btn-age-standard">
-                <strong>🦖 Dino Trainer (7+)</strong>
-                <span>Full toys, tricks &amp; room tools</span>
-              </button>
-              <button type="button" class="grownup-age-btn" id="btn-age-little">
-                <strong>🧒 Little Explorer (3–6)</strong>
-                <span>All toys &amp; gimmicks • 100% picture-only (zero reading)</span>
-              </button>
+          <div class="grownup-body-wrap">
+            <div class="grownup-body" id="grownup-body">
+              <div class="grownup-section">
+                <div class="modal-field-label">🧒 Kid Play Style</div>
+                <div class="grownup-age-grid">
+                  <button type="button" class="grownup-age-btn active" id="btn-age-standard">
+                    <strong>🦖 Dino Trainer (7+)</strong>
+                    <span>Full toys, tricks &amp; room tools</span>
+                  </button>
+                  <button type="button" class="grownup-age-btn" id="btn-age-little">
+                    <strong>🧒 Little Explorer (3–6)</strong>
+                    <span>All toys &amp; gimmicks • 100% picture-only (zero reading)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="grownup-section">
+                <div class="grownup-row-head">
+                  <label class="modal-field-label" for="grownup-volume-range">🔊 Volume</label>
+                  <span class="grownup-val-pill" id="grownup-volume-label">85%</span>
+                </div>
+                <input type="range" class="grownup-range" id="grownup-volume-range" min="10" max="100" step="5" value="85" />
+                <p class="grownup-note">Includes a built-in soft limiter to protect young ears on speakers &amp; headphones.</p>
+              </div>
+
+              <div class="grownup-section">
+                <div class="modal-field-label">🌙 Precautionary Cozy Break Timer</div>
+                <div class="grownup-timer-strip" id="grownup-timer-strip">
+                  <button type="button" class="grownup-timer-btn active" data-break-min="0">Off</button>
+                  <button type="button" class="grownup-timer-btn" data-break-min="10">10 min</button>
+                  <button type="button" class="grownup-timer-btn" data-break-min="15">15 min</button>
+                  <button type="button" class="grownup-timer-btn" data-break-min="20">20 min</button>
+                  <button type="button" class="grownup-timer-btn" data-break-min="30">30 min</button>
+                </div>
+                <p class="grownup-note">When time is up, dinos gently yawn and curl up for a cozy nest nap. For first Quest sessions, try a 5 → 10 → 20 min ramp with 15-min breaks.</p>
+              </div>
+
+              <div class="grownup-section">
+                <div class="modal-field-label">📲 App, Room Photo &amp; Egg Management</div>
+                <div class="grownup-tools-row">
+                  <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-grownup-photo-room">🖼️ Setup Room Photo</button>
+                  <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-install-app">📲 Save as App</button>
+                  <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-reset-entry">🥚 Reset Dino to Egg</button>
+                </div>
+              </div>
+
+              <details class="grownup-section grownup-accordion" id="grownup-privacy-accordion">
+                <summary class="grownup-accordion-summary">
+                  <span class="grownup-accordion-copy">
+                    <span class="modal-field-label">🔒 On-Device Privacy &amp; Saved Data</span>
+                    <span class="grownup-accordion-sub">100% local · Clear scans, photos, or reset device</span>
+                  </span>
+                  <span class="grownup-accordion-chevron" aria-hidden="true">▾</span>
+                </summary>
+                <div class="grownup-accordion-body">
+                  <p class="grownup-note">Zero accounts, zero ads, zero analytics, zero cloud uploads. Saves, room scans, and room photos stay strictly inside this browser's local storage.</p>
+                  <div class="grownup-delete-stack">
+                    <button type="button" class="modal-btn modal-btn-ghost grownup-del-btn" id="btn-grownup-clear-scans">🗑️ Clear Saved Room Scans</button>
+                    <button type="button" class="modal-btn modal-btn-ghost grownup-del-btn" id="btn-grownup-clear-photos">🗑️ Clear All Saved Room Photos</button>
+                    <button type="button" class="modal-btn modal-btn-danger grownup-del-btn" id="btn-grownup-reset-all">⚠️ Reset All Data on This Device</button>
+                  </div>
+                  <p class="grownup-status hidden" id="grownup-status" role="status"></p>
+                </div>
+              </details>
             </div>
+            <div class="grownup-scroll-fade" aria-hidden="true"></div>
           </div>
 
-          <div class="grownup-section">
-            <div class="grownup-row-head">
-              <label class="modal-field-label" for="grownup-volume-range">🔊 Volume</label>
-              <span class="grownup-val-pill" id="grownup-volume-label">85%</span>
-            </div>
-            <input type="range" class="grownup-range" id="grownup-volume-range" min="10" max="100" step="5" value="85" />
-            <p class="grownup-note">Includes a built-in soft limiter to protect young ears on speakers &amp; headphones.</p>
-          </div>
-
-          <div class="grownup-section">
-            <div class="modal-field-label">🌙 Precautionary Cozy Break Timer</div>
-            <div class="grownup-timer-strip" id="grownup-timer-strip">
-              <button type="button" class="grownup-timer-btn active" data-break-min="0">Off</button>
-              <button type="button" class="grownup-timer-btn" data-break-min="10">10 min</button>
-              <button type="button" class="grownup-timer-btn" data-break-min="15">15 min</button>
-              <button type="button" class="grownup-timer-btn" data-break-min="20">20 min</button>
-              <button type="button" class="grownup-timer-btn" data-break-min="30">30 min</button>
-            </div>
-            <p class="grownup-note">When time is up, dinos gently yawn and curl up for a cozy nest nap. For first Quest sessions, try a 5 → 10 → 20 min ramp with 15-min breaks.</p>
-          </div>
-
-          <div class="grownup-section">
-            <div class="modal-field-label">📲 App, Room Photo &amp; Egg Management</div>
-            <div class="grownup-tools-row">
-              <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-grownup-photo-room">🖼️ Setup Room Photo</button>
-              <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-install-app">📲 Save as App</button>
-              <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-reset-entry">🥚 Reset Dino to Egg</button>
-            </div>
-          </div>
-
-          <div class="grownup-section">
-            <div class="modal-field-label">🔒 On-Device Privacy &amp; Saved Data</div>
-            <p class="grownup-note">Zero accounts, zero ads, zero analytics, zero cloud uploads. Saves, room scans, and room photos stay strictly inside this browser's local storage.</p>
-            <div class="grownup-delete-stack">
-              <button type="button" class="modal-btn modal-btn-ghost grownup-del-btn" id="btn-grownup-clear-scans">🗑️ Clear Saved Room Scans</button>
-              <button type="button" class="modal-btn modal-btn-ghost grownup-del-btn" id="btn-grownup-clear-photos">🗑️ Clear All Saved Room Photos</button>
-              <button type="button" class="modal-btn modal-btn-danger grownup-del-btn" id="btn-grownup-reset-all">⚠️ Reset All Data on This Device</button>
-            </div>
-            <p class="grownup-status hidden" id="grownup-status" role="status"></p>
-          </div>
-
-          <div class="entry-modal-actions">
-            <div class="entry-modal-actions-right">
-              <button type="button" class="modal-btn modal-btn-primary" id="btn-grownup-done">Done</button>
-            </div>
+          <div class="entry-modal-actions grownup-modal-footer">
+            <span class="grownup-autosave-hint" id="grownup-autosave-hint" role="status" aria-live="polite">✓ Changes save automatically</span>
+            <button type="button" class="modal-btn modal-btn-primary grownup-done-btn" id="btn-grownup-done">Done</button>
           </div>
         </div>
       </div>
@@ -672,6 +689,12 @@ export class EntryOverlay {
     this.grownUpHoldTip = this.backdrop.querySelector('#grownup-hold-tip') as HTMLSpanElement;
     this.questSafetyNote = this.backdrop.querySelector('#quest-safety-note') as HTMLDivElement;
     this.grownUpModal = this.backdrop.querySelector('#grownup-modal') as HTMLDivElement;
+    this.grownUpCard = this.backdrop.querySelector('#grownup-modal-card') as HTMLDivElement;
+    this.grownUpBody = this.backdrop.querySelector('#grownup-body') as HTMLDivElement;
+    this.grownUpPrivacyAccordion = this.backdrop.querySelector(
+      '#grownup-privacy-accordion',
+    ) as HTMLDetailsElement;
+    this.grownUpAutoSaveHint = this.backdrop.querySelector('#grownup-autosave-hint') as HTMLSpanElement;
     this.grownUpVolRange = this.backdrop.querySelector('#grownup-volume-range') as HTMLInputElement;
     this.grownUpVolLabel = this.backdrop.querySelector('#grownup-volume-label') as HTMLSpanElement;
     this.grownUpAgeStandardBtn = this.backdrop.querySelector('#btn-age-standard') as HTMLButtonElement;
@@ -688,9 +711,14 @@ export class EntryOverlay {
     const openGrownUpCorner = (): void => {
       this.callbacks.onUiOpen?.();
       this.disarmGrownUpDelete();
+      this.resetGrownUpSavedHint();
+      this.grownUpPrivacyAccordion.open = false;
       this.grownUpStatus.classList.add('hidden');
       this.renderGrownUpModalState();
       this.grownUpModal.classList.remove('hidden');
+      this.grownUpBody.scrollTop = 0;
+      this.updateGrownUpScrollState();
+      window.requestAnimationFrame(() => this.updateGrownUpScrollState());
     };
     const showHoldWhisper = (): void => {
       this.grownUpHoldTip.classList.remove('hidden');
@@ -764,6 +792,7 @@ export class EntryOverlay {
       this.applyLittleExplorerDesktopClasses();
       this.renderGrownUpModalState();
       this.refreshHeroCtaCopy();
+      this.flashGrownUpSavedHint();
       this.callbacks.onSetLittleExplorerMode?.(false);
     });
     this.grownUpAgeLittleBtn.addEventListener('click', () => {
@@ -772,6 +801,7 @@ export class EntryOverlay {
       this.applyLittleExplorerDesktopClasses();
       this.renderGrownUpModalState();
       this.refreshHeroCtaCopy();
+      this.flashGrownUpSavedHint();
       this.callbacks.onSetLittleExplorerMode?.(true);
     });
 
@@ -782,6 +812,7 @@ export class EntryOverlay {
         this.callbacks.onUiPop?.(1.0);
         this.grownUpBreakTimerMin = mins;
         this.renderGrownUpModalState();
+        this.flashGrownUpSavedHint();
         callbacks.onSetBreakTimerMin(mins);
       });
     }
@@ -789,7 +820,42 @@ export class EntryOverlay {
       const pct = Math.max(10, Math.min(100, Number(this.grownUpVolRange.value) || 85));
       this.grownUpVolume01 = pct / 100;
       this.grownUpVolLabel.textContent = `${pct}%`;
+      this.flashGrownUpSavedHint();
       callbacks.onSetMasterVolume(this.grownUpVolume01);
+    });
+    this.grownUpBody.addEventListener(
+      'scroll',
+      () => {
+        this.updateGrownUpScrollState();
+      },
+      { passive: true },
+    );
+    window.addEventListener(
+      'resize',
+      () => {
+        if (!this.grownUpModal.classList.contains('hidden')) {
+          this.updateGrownUpScrollState();
+        }
+      },
+      { passive: true },
+    );
+    this.grownUpPrivacyAccordion.addEventListener('toggle', () => {
+      if (!this.grownUpPrivacyAccordion.open) {
+        this.disarmGrownUpDelete();
+        this.updateGrownUpScrollState();
+        return;
+      }
+      this.callbacks.onUiPop?.(0.94);
+      window.requestAnimationFrame(() => {
+        const reducedMotion =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.grownUpPrivacyAccordion.scrollIntoView({
+          block: 'nearest',
+          behavior: reducedMotion ? 'auto' : 'smooth',
+        });
+        this.updateGrownUpScrollState();
+      });
     });
     const armOrRunGrownUpDelete = (
       kind: 'scans' | 'photos' | 'all',
@@ -842,8 +908,7 @@ export class EntryOverlay {
       );
     });
     const closeGrownUpModal = (): void => {
-      this.disarmGrownUpDelete();
-      this.grownUpModal.classList.add('hidden');
+      this.closeGrownUpModal();
     };
     this.backdrop.querySelector('#btn-grownup-close')?.addEventListener('click', closeGrownUpModal);
     this.backdrop.querySelector('#btn-grownup-done')?.addEventListener('click', closeGrownUpModal);
@@ -1970,6 +2035,43 @@ export class EntryOverlay {
     this.resetModal.classList.remove('hidden');
   }
 
+  private closeGrownUpModal(): void {
+    this.disarmGrownUpDelete();
+    this.resetGrownUpSavedHint();
+    this.grownUpPrivacyAccordion.open = false;
+    this.grownUpModal.classList.add('hidden');
+  }
+
+  private updateGrownUpScrollState(): void {
+    const el = this.grownUpBody;
+    const hasAbove = el.scrollTop > 4;
+    const hasBelow = el.scrollHeight - el.scrollTop - el.clientHeight > 6;
+    this.grownUpCard.classList.toggle('has-more-above', hasAbove);
+    this.grownUpCard.classList.toggle('has-more-below', hasBelow);
+  }
+
+  private resetGrownUpSavedHint(): void {
+    if (this.grownUpSaveHintTimer !== null) {
+      window.clearTimeout(this.grownUpSaveHintTimer);
+      this.grownUpSaveHintTimer = null;
+    }
+    this.grownUpAutoSaveHint.textContent = '✓ Changes save automatically';
+    this.grownUpAutoSaveHint.classList.remove('is-saved');
+  }
+
+  private flashGrownUpSavedHint(label = '✓ Saved!'): void {
+    if (this.grownUpSaveHintTimer !== null) {
+      window.clearTimeout(this.grownUpSaveHintTimer);
+    }
+    this.grownUpAutoSaveHint.textContent = label;
+    this.grownUpAutoSaveHint.classList.add('is-saved');
+    this.grownUpSaveHintTimer = window.setTimeout(() => {
+      this.grownUpSaveHintTimer = null;
+      this.grownUpAutoSaveHint.textContent = '✓ Changes save automatically';
+      this.grownUpAutoSaveHint.classList.remove('is-saved');
+    }, 1600);
+  }
+
   private disarmGrownUpDelete(): void {
     this.grownUpArmedAction = null;
     if (this.grownUpArmTimer !== null) {
@@ -2652,7 +2754,7 @@ export class EntryOverlay {
     this.nickModal.classList.add('hidden');
     this.pwaModal.classList.add('hidden');
     this.resetModal.classList.add('hidden');
-    this.grownUpModal.classList.add('hidden');
+    this.closeGrownUpModal();
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.remove('hidden');
     this.hintBanner.classList.remove('hidden');
@@ -2669,7 +2771,7 @@ export class EntryOverlay {
     this.nickModal.classList.add('hidden');
     this.pwaModal.classList.add('hidden');
     this.resetModal.classList.add('hidden');
-    this.grownUpModal.classList.add('hidden');
+    this.closeGrownUpModal();
     this.backdrop.classList.add('hidden');
     this.desktopHud.classList.add('hidden');
     this.hintBanner.classList.add('hidden');
