@@ -12,6 +12,7 @@ Verified local bone rotation signs in Blender 5.2:
 import math
 
 import bpy
+from anim_ground_lock import enforce_clip_ground_contact
 from mathutils import Vector
 
 REQUIRED_SOCKETS = ("socket_mouth", "socket_hat", "socket_neck")
@@ -235,6 +236,7 @@ def _build_clip(
         _key_pose_bones(arm_obj, frame, pose_dict)
 
     _polish_action_fcurves(action, slot, is_loop=is_loop)
+    enforce_clip_ground_contact(arm_obj, mesh_obj, clip_name, frame_end, is_loop=is_loop, slot=slot)
 
     track = arm_obj.animation_data.nla_tracks.new()
     track.name = clip_name

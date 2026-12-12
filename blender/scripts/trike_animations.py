@@ -17,6 +17,7 @@ Bone roll & space conventions:
 import math
 
 import bpy
+from anim_ground_lock import enforce_clip_ground_contact
 from mathutils import Vector
 
 REQUIRED_SOCKETS = ("socket_mouth", "socket_hat", "socket_neck")
@@ -255,6 +256,7 @@ def _build_clip(
         _key_pose_bones(arm_obj, frame, pose_dict)
 
     _polish_action_fcurves(action, slot, is_loop=is_loop)
+    enforce_clip_ground_contact(arm_obj, mesh_obj, clip_name, frame_end, is_loop=is_loop, slot=slot)
 
     track = arm_obj.animation_data.nla_tracks.new()
     track.name = clip_name
@@ -721,10 +723,10 @@ def build_all_trike_animations(arm_obj, mesh_obj=None):
                 "eyelid_L": {"rot": (45.0, 0.0, 0.0)}, "eyelid_R": {"rot": (45.0, 0.0, 0.0)},
             }),
             (18, {
-                "hips": {"loc": (0.0, 0.045, 0.036), "rot": (14.0, 0.0, 0.0)},
-                "spine": {"rot": (14.0, 0.0, 0.0)},
-                "neck": {"rot": (22.0, 0.0, 0.0)},
-                "head": {"rot": (26.0, 0.0, 0.0)},
+                "hips": {"loc": (0.0, 0.045, 0.036), "rot": (10.0, 0.0, 0.0)},
+                "spine": {"rot": (10.0, 0.0, 0.0)},
+                "neck": {"rot": (14.0, 0.0, 0.0)},
+                "head": {"rot": (16.0, 0.0, 0.0)},
                 "jaw": {"rot": (38.0, 0.0, 0.0)},
                 "eyelid_L": {"rot": (86.0, 0.0, 0.0)}, "eyelid_R": {"rot": (86.0, 0.0, 0.0)},
                 "front_upper_L": {"rot": (26.0, 0.0, 0.0)}, "front_upper_R": {"rot": (26.0, 0.0, 0.0)},

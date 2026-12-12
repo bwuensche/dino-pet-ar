@@ -568,7 +568,9 @@ def build_room_shell_and_furniture(mats: dict) -> list:
         )
     )
 
-    # 3. Braided Cozy Rug (Three.js (0, 0.004, 0.05) -> Blender (0, -0.05, 0.004))
+    # 3. Braided Cozy Flatweave Rug (flush 2.0 mm thickness so top sits at Z = +0.002 m — zero Z-fighting
+    # against the Z = 0.0 oak floor, keeps DinoActor contact shadow at y = 0.003 m cleanly visible, and
+    # never buries delicate Mini Pterodactyl talons or ground toys!)
     bm_rug = bmesh.new()
     bmesh.ops.create_cone(
         bm_rug,
@@ -576,21 +578,21 @@ def build_room_shell_and_furniture(mats: dict) -> list:
         cap_tris=False,
         segments=48,
         radius1=1.38,
-        radius2=1.34,
-        depth=0.012,
+        radius2=1.36,
+        depth=0.002,
     )
-    # Soft rounded outer cushion bevel on top rim
-    top_edges = [e for e in bm_rug.edges if all(v.co.z > 0.002 for v in e.verts)]
+    # Soft micro-bevel on outer rim
+    top_edges = [e for e in bm_rug.edges if all(v.co.z > 0.0004 for v in e.verts)]
     bmesh.ops.bevel(
         bm_rug,
         geom=top_edges,
-        offset=0.008,
+        offset=0.0015,
         segments=2,
         profile=0.5,
         affect="EDGES",
         clamp_overlap=True,
     )
-    bmesh.ops.translate(bm_rug, vec=(0.0, -0.05, 0.006), verts=bm_rug.verts)
+    bmesh.ops.translate(bm_rug, vec=(0.0, -0.05, 0.001), verts=bm_rug.verts)
     parts.append(create_mesh_object("braided_rug", bm_rug, mat=mats["braided_rug"], smooth=True))
 
     # 4. Back Wall (Y = +2.20..+2.36) + Right Wall (X = +2.20..+2.36)

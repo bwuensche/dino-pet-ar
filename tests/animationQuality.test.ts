@@ -26,9 +26,13 @@ const PROCEDURAL_OVERLAY_BONES = new Set([
   'wing_forearm_R',
 ]);
 
+/** Strictly airborne clips where mid-air wingbeats intentionally sweep below local origin. */
+const AIRBORNE_CLIPS = new Set(['fly_flap', 'fly_glide']);
+
 interface GltfAccessor {
   bufferView: number;
   byteOffset?: number;
+  componentType: number;
   count: number;
   type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4' | 'MAT4';
 }
@@ -36,6 +40,7 @@ interface GltfAccessor {
 interface GltfBufferView {
   byteOffset?: number;
   byteLength: number;
+  byteStride?: number;
 }
 
 interface GltfNode {
@@ -45,6 +50,16 @@ interface GltfNode {
   rotation?: [number, number, number, number];
   scale?: [number, number, number];
   mesh?: number;
+  skin?: number;
+}
+
+interface GltfMesh {
+  primitives: Array<{ attributes: Record<string, number> }>;
+}
+
+interface GltfSkin {
+  joints: number[];
+  inverseBindMatrices?: number;
 }
 
 interface GltfAnimation {
@@ -58,14 +73,33 @@ interface GltfAnimation {
 
 interface GltfJson {
   nodes: GltfNode[];
+  meshes?: GltfMesh[];
+  skins?: GltfSkin[];
   accessors: GltfAccessor[];
   bufferViews: GltfBufferView[];
   animations: GltfAnimation[];
 }
 
+interface SkinnedSampleVertex {
+  px: number;
+  py: number;
+  pz: number;
+  j0: number;
+  j1: number;
+  j2: number;
+  j3: number;
+  w0: number;
+  w1: number;
+  w2: number;
+  w3: number;
+}
+
 interface LoadedRig {
   root: THREE.Group;
   bones: THREE.Object3D[];
+  jointNodes: THREE.Object3D[];
+  inverseBindMatrices: THREE.Matrix4[];
+  skinnedSamples: SkinnedSampleVertex[];
   restQuats: Map<string, THREE.Quaternion>;
   restPositions: Map<string, THREE.Vector3>;
   clips: Map<string, THREE.AnimationClip>;
@@ -84,11 +118,49 @@ function loadRigFromGlb(speciesId: SpeciesId): LoadedRig {
   const readFloatAccessor = (idx: number): Float32Array => {
     const acc = gltf.accessors[idx];
     const bv = gltf.bufferViews[acc.bufferView];
-    const off = binStart + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
-    const ncomp = acc.type === 'SCALAR' ? 1 : acc.type === 'VEC2' ? 2 : acc.type === 'VEC3' ? 3 : 4;
+    const baseOff = binStart + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+    const ncomp =
+      acc.type === 'SCALAR'
+        ? 1
+        : acc.type === 'VEC2'
+          ? 2
+          : acc.type === 'VEC3'
+            ? 3
+            : acc.type === 'VEC4'
+              ? 4
+              : 16;
+    const compSize = acc.componentType === 5121 ? 1 : acc.componentType === 5123 ? 2 : 4;
+    const stride = bv.byteStride ?? ncomp * compSize;
     const out = new Float32Array(acc.count * ncomp);
-    for (let i = 0; i < acc.count * ncomp; i++) {
-      out[i] = buf.readFloatLE(off + i * 4);
+    for (let i = 0; i < acc.count; i++) {
+      const elemOff = baseOff + i * stride;
+      for (let c = 0; c < ncomp; c++) {
+        if (acc.componentType === 5121) {
+          out[i * ncomp + c] = buf.readUInt8(elemOff + c) / 255;
+        } else if (acc.componentType === 5123) {
+          out[i * ncomp + c] = buf.readUInt16LE(elemOff + c * 2) / 65535;
+        } else {
+          out[i * ncomp + c] = buf.readFloatLE(elemOff + c * 4);
+        }
+      }
+    }
+    return out;
+  };
+
+  const readUintAccessor = (idx: number): Uint16Array => {
+    const acc = gltf.accessors[idx];
+    const bv = gltf.bufferViews[acc.bufferView];
+    const baseOff = binStart + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+    const ncomp = acc.type === 'SCALAR' ? 1 : acc.type === 'VEC4' ? 4 : 3;
+    const compSize = acc.componentType === 5121 ? 1 : 2;
+    const stride = bv.byteStride ?? ncomp * compSize;
+    const out = new Uint16Array(acc.count * ncomp);
+    for (let i = 0; i < acc.count; i++) {
+      const elemOff = baseOff + i * stride;
+      for (let c = 0; c < ncomp; c++) {
+        out[i * ncomp + c] =
+          acc.componentType === 5121 ? buf.readUInt8(elemOff + c) : buf.readUInt16LE(elemOff + c * 2);
+      }
     }
     return out;
   };
@@ -158,7 +230,172 @@ function loadRigFromGlb(speciesId: SpeciesId): LoadedRig {
     clips.set(anim.name, new THREE.AnimationClip(anim.name, -1, tracks));
   }
 
-  return { root, bones, restQuats, restPositions, clips, clipRotBoneSets, morphTracks };
+  // Extract skin joints, inverse bind matrices, and a compact exact-coverage vertex subset
+  // (all lower-body vertices with rest y <= 0.16m + 6 axis-extremal vertices per joint so feet,
+  // claws, belly, tail, snout, and wingtips are all covered during 60 FPS LBS floor-contact QA!)
+  const skin = gltf.skins?.[0];
+  const jointNodes: THREE.Object3D[] = skin ? skin.joints.map((ni) => nodes[ni]) : [];
+  const inverseBindMatrices: THREE.Matrix4[] = [];
+  if (skin && skin.inverseBindMatrices !== undefined) {
+    const ibmFloats = readFloatAccessor(skin.inverseBindMatrices);
+    for (let j = 0; j < jointNodes.length; j++) {
+      const m = new THREE.Matrix4();
+      m.fromArray(ibmFloats, j * 16);
+      inverseBindMatrices.push(m);
+    }
+  } else {
+    for (let j = 0; j < jointNodes.length; j++) {
+      inverseBindMatrices.push(new THREE.Matrix4());
+    }
+  }
+
+  const skinnedSamples: SkinnedSampleVertex[] = [];
+  if (skin && gltf.meshes) {
+    const meshNode = gltf.nodes.find((n) => n.mesh !== undefined && n.skin !== undefined);
+    const meshDef = meshNode?.mesh !== undefined ? gltf.meshes[meshNode.mesh] : gltf.meshes[0];
+    if (meshDef) {
+      for (const prim of meshDef.primitives) {
+        const posIdx = prim.attributes.POSITION;
+        const jntIdx = prim.attributes.JOINTS_0;
+        const wgtIdx = prim.attributes.WEIGHTS_0;
+        if (posIdx === undefined || jntIdx === undefined || wgtIdx === undefined) continue;
+        const pos = readFloatAccessor(posIdx);
+        const jnt = readUintAccessor(jntIdx);
+        const wgt = readFloatAccessor(wgtIdx);
+        const vCount = Math.floor(pos.length / 3);
+
+        // Track 6 axis-extremal vertices per dominant bone so any limb/snout/tail dip is captured
+        const boneExtremes = new Map<
+          number,
+          { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }
+        >();
+        const selected = new Set<number>();
+
+        for (let v = 0; v < vCount; v++) {
+          const px = pos[v * 3];
+          const py = pos[v * 3 + 1];
+          const pz = pos[v * 3 + 2];
+          if (py <= 0.16) selected.add(v);
+
+          // Dominant joint
+          let domJ = jnt[v * 4];
+          let domW = wgt[v * 4];
+          for (let k = 1; k < 4; k++) {
+            if (wgt[v * 4 + k] > domW) {
+              domW = wgt[v * 4 + k];
+              domJ = jnt[v * 4 + k];
+            }
+          }
+          let ex = boneExtremes.get(domJ);
+          if (!ex) {
+            ex = { minX: v, maxX: v, minY: v, maxY: v, minZ: v, maxZ: v };
+            boneExtremes.set(domJ, ex);
+          } else {
+            if (px < pos[ex.minX * 3]) ex.minX = v;
+            if (px > pos[ex.maxX * 3]) ex.maxX = v;
+            if (py < pos[ex.minY * 3 + 1]) ex.minY = v;
+            if (py > pos[ex.maxY * 3 + 1]) ex.maxY = v;
+            if (pz < pos[ex.minZ * 3 + 2]) ex.minZ = v;
+            if (pz > pos[ex.maxZ * 3 + 2]) ex.maxZ = v;
+          }
+        }
+        for (const ex of boneExtremes.values()) {
+          selected.add(ex.minX);
+          selected.add(ex.maxX);
+          selected.add(ex.minY);
+          selected.add(ex.maxY);
+          selected.add(ex.minZ);
+          selected.add(ex.maxZ);
+        }
+        for (const v of selected) {
+          skinnedSamples.push({
+            px: pos[v * 3],
+            py: pos[v * 3 + 1],
+            pz: pos[v * 3 + 2],
+            j0: jnt[v * 4],
+            j1: jnt[v * 4 + 1],
+            j2: jnt[v * 4 + 2],
+            j3: jnt[v * 4 + 3],
+            w0: wgt[v * 4],
+            w1: wgt[v * 4 + 1],
+            w2: wgt[v * 4 + 2],
+            w3: wgt[v * 4 + 3],
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    root,
+    bones,
+    jointNodes,
+    inverseBindMatrices,
+    skinnedSamples,
+    restQuats,
+    restPositions,
+    clips,
+    clipRotBoneSets,
+    morphTracks,
+  };
+}
+
+/** Evaluates exact GPU-equivalent Linear Blend Skinning world-space minY for a loaded rig. */
+function computeSkinnedMinY(rig: LoadedRig, bonePalette: Float32Array): number {
+  rig.root.updateMatrixWorld(true);
+  const tmpMat = new THREE.Matrix4();
+  const nJoints = rig.jointNodes.length;
+  for (let j = 0; j < nJoints; j++) {
+    tmpMat.multiplyMatrices(rig.jointNodes[j].matrixWorld, rig.inverseBindMatrices[j]);
+    // Store only row 1 (world Y row: elements 1, 5, 9, 13 in column-major THREE.Matrix4!)
+    const e = tmpMat.elements;
+    bonePalette[j * 4] = e[1];
+    bonePalette[j * 4 + 1] = e[5];
+    bonePalette[j * 4 + 2] = e[9];
+    bonePalette[j * 4 + 3] = e[13];
+  }
+
+  let minY = Infinity;
+  const samples = rig.skinnedSamples;
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    const b0 = s.j0 * 4;
+    let y =
+      s.w0 *
+      (bonePalette[b0] * s.px +
+        bonePalette[b0 + 1] * s.py +
+        bonePalette[b0 + 2] * s.pz +
+        bonePalette[b0 + 3]);
+    if (s.w1 > 0) {
+      const b1 = s.j1 * 4;
+      y +=
+        s.w1 *
+        (bonePalette[b1] * s.px +
+          bonePalette[b1 + 1] * s.py +
+          bonePalette[b1 + 2] * s.pz +
+          bonePalette[b1 + 3]);
+    }
+    if (s.w2 > 0) {
+      const b2 = s.j2 * 4;
+      y +=
+        s.w2 *
+        (bonePalette[b2] * s.px +
+          bonePalette[b2 + 1] * s.py +
+          bonePalette[b2 + 2] * s.pz +
+          bonePalette[b2 + 3]);
+    }
+    if (s.w3 > 0) {
+      const b3 = s.j3 * 4;
+      y +=
+        s.w3 *
+        (bonePalette[b3] * s.px +
+          bonePalette[b3 + 1] * s.py +
+          bonePalette[b3 + 2] * s.pz +
+          bonePalette[b3 + 3]);
+    }
+    if (y < minY) minY = y;
+  }
+  return minY;
 }
 
 describe('All-Species Runtime Animation & Crossfade Quality Suite (60 FPS Three.js)', () => {
@@ -336,17 +573,24 @@ describe('All-Species Runtime Animation & Crossfade Quality Suite (60 FPS Three.
       const prevQ = new Map<string, THREE.Quaternion>();
       for (const b of rig.bones) prevQ.set(b.name, b.quaternion.clone());
 
+      const bonePalette = new Float32Array(rig.jointNodes.length * 4);
       let worstRotDeg = 0;
       let worstRotInfo = 'ok';
       let worstWeightDrift = 0;
       let worstWeightInfo = 'ok';
+      let worstBlendMinY = Infinity;
+      let worstBlendMinYInfo = 'ok';
       const dt = 1 / 60;
       let nonce = 1;
 
       let prevClipName = 'idle';
+      let recentAirborneFrames = 0;
       for (let stepIdx = 0; stepIdx < schedule.length; stepIdx++) {
         const step = schedule[stepIdx];
         const isLoop = LOOPING_CLIPS.has(step.clip as DinoClipName);
+        if (AIRBORNE_CLIPS.has(step.clip) || AIRBORNE_CLIPS.has(prevClipName)) {
+          recentAirborneFrames = 24;
+        }
         blender.play(step.clip, fadeSec, isLoop, nonce++);
 
         for (let f = 0; f < step.frames; f++) {
@@ -368,12 +612,63 @@ describe('All-Species Runtime Animation & Crossfade Quality Suite (60 FPS Three.
             }
             prevQ.set(b.name, b.quaternion.clone());
           }
+
+          if (recentAirborneFrames > 0) {
+            recentAirborneFrames--;
+          } else {
+            const minY = computeSkinnedMinY(rig, bonePalette);
+            if (minY < worstBlendMinY) {
+              worstBlendMinY = minY;
+              worstBlendMinYInfo = `step ${stepIdx} (${prevClipName}->${step.clip}) f${f} minY=${(minY * 1000).toFixed(2)}mm`;
+            }
+          }
         }
         prevClipName = step.clip;
       }
 
       expect(worstWeightDrift < 0.015 ? 'ok' : worstWeightInfo).toBe('ok');
       expect(worstRotDeg < 25 ? 'ok' : worstRotInfo).toBe('ok');
+      expect(worstBlendMinY >= -0.009 ? 'ok' : worstBlendMinYInfo).toBe('ok');
+    });
+
+    it('all non-airborne clips keep skinned feet and body cleanly above floor Y=0 at 60 FPS (zero ground clipping)', () => {
+      expect(rig.skinnedSamples.length).toBeGreaterThan(200);
+      const mixer = new THREE.AnimationMixer(rig.root);
+      const bonePalette = new Float32Array(rig.jointNodes.length * 4);
+      const dt = 1 / 60;
+
+      let worstMinY = Infinity;
+      let worstInfo = 'ok';
+
+      for (const [clipName, clip] of rig.clips.entries()) {
+        if (AIRBORNE_CLIPS.has(clipName)) continue;
+
+        mixer.stopAllAction();
+        for (const b of rig.bones) {
+          b.quaternion.copy(rig.restQuats.get(b.name)!);
+          b.position.copy(rig.restPositions.get(b.name)!);
+        }
+
+        const isLoop = LOOPING_CLIPS.has(clipName as DinoClipName);
+        const action = mixer.clipAction(clip);
+        action.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce, isLoop ? Infinity : 1);
+        action.clampWhenFinished = !isLoop;
+        action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+        mixer.update(0);
+
+        const totalFrames = Math.max(2, Math.round(clip.duration * 60)) + 2;
+        for (let f = 0; f < totalFrames; f++) {
+          if (f > 0) mixer.update(dt);
+          const minY = computeSkinnedMinY(rig, bonePalette);
+          if (minY < worstMinY) {
+            worstMinY = minY;
+            worstInfo = `${clipName} f${f}/${totalFrames} minY=${(minY * 1000).toFixed(2)}mm`;
+          }
+        }
+      }
+
+      // Every ground/perch clip must stay >= -2.5 mm across every 60 FPS frame!
+      expect(worstMinY >= -0.0025 ? 'ok' : worstInfo).toBe('ok');
     });
   });
 });

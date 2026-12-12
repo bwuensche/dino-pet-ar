@@ -17,6 +17,7 @@ Verified bone roll conventions:
 import math
 
 import bpy
+from anim_ground_lock import enforce_clip_ground_contact
 from mathutils import Vector
 
 REQUIRED_SOCKETS = ("socket_mouth", "socket_hat", "socket_neck")
@@ -370,6 +371,7 @@ def _build_clip(
         _key_pose_bones(arm_obj, frame, pose_dict)
 
     _polish_action_fcurves(action, slot, is_loop=is_loop)
+    enforce_clip_ground_contact(arm_obj, mesh_obj, clip_name, frame_end, is_loop=is_loop, slot=slot)
 
     # Sample exact frame-by-frame wing_fold_drape directly from the evaluated wing bones
     # BEFORE clearing the active action so morph and skeleton stay 100% locked together!

@@ -300,8 +300,8 @@ export class RoomWorld {
     this.mockRoomGroup.add(floor);
 
     const rugMat = new THREE.MeshStandardMaterial({ color: 0xf0eadc, roughness: 0.95 });
-    const rug = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.38, 0.006, 48), rugMat);
-    rug.position.set(0, 0.003, 0.05);
+    const rug = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.38, 0.002, 48), rugMat);
+    rug.position.set(0, 0.001, 0.05);
     rug.receiveShadow = true;
     this.mockRoomGroup.add(rug);
 

@@ -233,9 +233,9 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
 
 For creating or upgrading any dinosaur model, prop, wearable, or animation, follow the **7-Stage Studio Pipeline** in [`.agents/skills/studio-3d-asset-workflow/SKILL.md`](../.agents/skills/studio-3d-asset-workflow/SKILL.md) and run both layers of the automated QA pipeline:
 
-1. **Layer 1 — Fast CI / Vitest 60 FPS Runtime Animation & Crossfade Suite (`pnpm test`, `< 0.5 s`):**
-   - [`tests/animationQuality.test.ts`](../tests/animationQuality.test.ts) automatically tests **every species in `ALL_SPECIES_IDS`** (`113+` clips) in real Three.js `AnimationMixer` at 60 FPS with active procedural overlays (`*AnimQuat` restore/capture), verifying consistent bone-track coverage, finite smooth morph tracks (`≤ 0.35/frame`), zero single-frame bone snaps (`< 25°/frame`, `< 4 cm/frame`), clean loop seams (`< 18°`), and continuous `SmoothClipBlender` crossfades (including rapid mid-blend interruptions and `360°` spin unwinds with `sum(weights) === 1.0`).
-   - [`tests/assetAndGuardrails.test.ts`](../tests/assetAndGuardrails.test.ts) locks `.glb` budgets, sockets, KTX2/TANGENT contracts, and `DinoActor` static invariants.
+1. **Layer 1 — Fast CI / Vitest 60 FPS Runtime Animation & Crossfade Suite (`pnpm test`, `< 0.6 s`):**
+   - [`tests/animationQuality.test.ts`](../tests/animationQuality.test.ts) automatically tests **every species in `ALL_SPECIES_IDS`** (`113+` clips) in real Three.js `AnimationMixer` at 60 FPS with active procedural overlays (`*AnimQuat` restore/capture), verifying consistent bone-track coverage, finite smooth morph tracks (`≤ 0.35/frame`), zero single-frame bone snaps (`< 25°/frame`, `< 4 cm/frame`), clean loop seams (`< 18°`), continuous `SmoothClipBlender` crossfades (including rapid mid-blend interruptions and `360°` spin unwinds with `sum(weights) === 1.0`), and **exact 60 FPS Linear Blend Skinning floor-contact bounds** (`minY ≥ -2.5 mm` on all non-airborne clips and `≥ -9.0 mm` during mid-blend crossfades, guaranteed in Blender by `blender/scripts/anim_ground_lock.py`).
+   - [`tests/assetAndGuardrails.test.ts`](../tests/assetAndGuardrails.test.ts) locks `.glb` budgets, sockets, KTX2/TANGENT contracts, `DinoActor` static invariants, and flush `living_room.glb` / `roomWorld.ts` rug thickness (`≤ 3.0 mm` above `floorY = 0`).
 2. **Layer 2 — Headless Blender 5.3 Studio QA & Visual Contact-Sheet Harness (`pnpm run assets:qa` / `pnpm run assets:qa:all`):**
 
 ```bash
@@ -244,11 +244,11 @@ pnpm run assets:qa -- public/assets/models/<species_id>.glb \
   --wearables public/assets/models/wearables.glb \
   --toys public/assets/models/toys.glb
 
-# Fast quantitative-only QA sweep across all 4 playable species (~8 s):
+# Fast quantitative-only QA sweep across all 4 playable species (~11 s):
 pnpm run assets:qa:all
 ```
 
-This generates `qa_report.json` (geometry/UV/weight hygiene, eyelid clearance, flyer BVH arm-through-membrane penetration audit across all clips, per-clip local-bone angular velocity & loop seams, and solid-material `doubleSided` audit) plus `turnaround_sheet.png`, `topology_uv_sheet.png`, `pose_stress_sheet.png`, and `anim_filmstrip_*.png` into `blender/work/qa_<species_id>/`.
+This generates `qa_report.json` (geometry/UV/weight hygiene, eyelid clearance, flyer BVH arm-through-membrane penetration audit across all clips, per-clip local-bone angular velocity & loop seams, **half-frame evaluated-mesh floor-penetration audit across all non-airborne clips with `-3.0 mm` hard failure**, and solid-material `doubleSided` audit) plus `turnaround_sheet.png`, `topology_uv_sheet.png`, `pose_stress_sheet.png`, and `anim_filmstrip_*.png` into `blender/work/qa_<species_id>/`.
 
 Before committing any updated model in `public/assets/models/`:
 - [ ] QA harness reports zero hard failures (`status: PASS` or understood `WARN`) and all generated visual sheets have been inspected.

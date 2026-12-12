@@ -788,4 +788,55 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     const quickRingCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/quickRing.ts'), 'utf8'));
     expect(quickRingCode).toContain('coreIdx / SLOT_ORDER.length');
   });
+
+  it('keeps the 3D Living Room braided rug flush (<= 3.0 mm above floorY = 0) so dino talons and contact shadows never clip', () => {
+    const glbPath = join(PUBLIC_DIR, 'assets/models/living_room.glb');
+    const buf = readFileSync(glbPath);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+      nodes: Array<{ name?: string; mesh?: number }>;
+      meshes: Array<{ primitives: Array<{ attributes: Record<string, number> }> }>;
+      accessors: Array<{ bufferView: number; byteOffset?: number; count: number }>;
+      bufferViews: Array<{ byteOffset?: number; byteStride?: number }>;
+    };
+    const binStart = 20 + jsonLen + 8;
+
+    const archNode = gltf.nodes.find((n) => n.name === 'room_architecture');
+    expect(archNode?.mesh).toBeDefined();
+    const archMesh = gltf.meshes[archNode!.mesh!];
+
+    let maxRugSurfaceY = 0;
+    let foundRugVerts = 0;
+    for (const prim of archMesh.primitives) {
+      const posIdx = prim.attributes.POSITION;
+      if (posIdx === undefined) continue;
+      const acc = gltf.accessors[posIdx];
+      const bv = gltf.bufferViews[acc.bufferView];
+      const baseOff = binStart + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+      const stride = bv.byteStride ?? 12;
+      for (let i = 0; i < acc.count; i++) {
+        const off = baseOff + i * stride;
+        const x = buf.readFloatLE(off);
+        const y = buf.readFloatLE(off + 4);
+        const z = buf.readFloatLE(off + 8);
+        // Central rug disc in Three.js Y-up space: centered at (0, z=+0.05), radius <= 1.38 m.
+        // Inspect the clear front half (z > 0.3) so sofa/coffee-table legs are excluded.
+        const rRug = Math.hypot(x, z - 0.05);
+        if (z > 0.3 && rRug >= 1.3 && rRug <= 1.385 && y > 0.0004 && y < 0.035) {
+          foundRugVerts++;
+          if (y > maxRugSurfaceY) maxRugSurfaceY = y;
+        }
+      }
+    }
+
+    expect(foundRugVerts).toBeGreaterThan(30);
+    // Rug top must stay <= 3.0 mm so DinoActor contact shadow (y = 3.0 mm) stays visible and Ptero talons never sink!
+    expect(maxRugSurfaceY).toBeLessThanOrEqual(0.003);
+
+    // Fallback procedural rug in src/xr/roomWorld.ts must match flush thickness too!
+    const roomWorldCode = readFileSync(join(REPO_ROOT, 'src/xr/roomWorld.ts'), 'utf8');
+    const rugMatch = roomWorldCode.match(/CylinderGeometry\(\s*[\d.]+,\s*[\d.]+,\s*([\d.]+)/);
+    expect(rugMatch).not.toBeNull();
+    expect(Number(rugMatch![1])).toBeLessThanOrEqual(0.003);
+  });
 });

@@ -90,7 +90,7 @@ THIN_DOUBLE_SIDED_KEYWORDS = (
     "feather",
     "petal",
 )
-GROUND_LOCO_CLIPS = {"walk", "run", "idle", "happy_dance", "stalk_crouch", "spar_paw"}
+AIRBORNE_CLIPS = {"fly_flap", "fly_glide"}
 MANDATORY_BONES = (
     "head",
     "neck",
@@ -793,6 +793,8 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
     clips_report = {}
     worst_frame_rot_deg = 0.0
     worst_frame_rot_info = ""
+    worst_ground_z_m = 1e9
+    worst_ground_clip = ""
     if is_character:
         req_clips = list(STANDARD_25_CLIPS) + (list(FLYING_5_CLIPS) if is_flyer else [])
         clip_set = set(clip_names)
@@ -858,15 +860,38 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
                     entry["loop_pos_delta_m"] = round(max_pos_d, 5)
                     entry["loop_rot_delta_deg"] = round(max_rot_d, 3)
 
-            if cname in GROUND_LOCO_CLIPS and f1 > f0:
+            if cname not in AIRBORNE_CLIPS and f1 > f0:
+                deps = bpy.context.evaluated_depsgraph_get()
                 min_clip_z = 1e9
-                sample_count = 6
-                for i in range(sample_count):
-                    fr = f0 + (f1 - f0) * (i / max(1, sample_count - 1))
-                    activate_clip_at_frame(arm_obj, cname, fr)
-                    bmin, _ = compute_evaluated_bbox(mesh_objs)
-                    min_clip_z = min(min_clip_z, bmin.z)
+                worst_clip_fr = f0
+                activate_clip_at_frame(arm_obj, cname, f0)
+                n_half_steps = max(2, int(round((f1 - f0) * 2.0)) + 1)
+                for hi in range(n_half_steps):
+                    fr = f0 + (f1 - f0) * (hi / max(1, n_half_steps - 1))
+                    fi = int(math.floor(fr))
+                    bpy.context.scene.frame_set(fi, subframe=float(fr - fi))
+                    arm_obj.update_tag(refresh={"DATA", "TIME"})
+                    bpy.context.view_layer.update()
+                    deps.update()
+                    for m_obj in mesh_objs:
+                        eo = m_obj.evaluated_get(deps)
+                        me = eo.to_mesh()
+                        nv = len(me.vertices)
+                        if nv > 0:
+                            co = np.empty(nv * 3, dtype=np.float32)
+                            me.vertices.foreach_get("co", co)
+                            co = co.reshape(-1, 3)
+                            mw = np.array(eo.matrix_world, dtype=np.float32)
+                            zmin = float((co[:, 0] * mw[2, 0] + co[:, 1] * mw[2, 1] + co[:, 2] * mw[2, 2] + mw[2, 3]).min())
+                            if zmin < min_clip_z:
+                                min_clip_z = zmin
+                                worst_clip_fr = fr
+                        eo.to_mesh_clear()
                 entry["min_mesh_z_m"] = round(min_clip_z, 5)
+                entry["min_mesh_z_frame"] = round(worst_clip_fr, 2)
+                if min_clip_z < worst_ground_z_m:
+                    worst_ground_z_m = min_clip_z
+                    worst_ground_clip = f"{cname}@f{worst_clip_fr:.1f}"
 
             clips_report[cname] = entry
 
@@ -972,10 +997,17 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
             warnings.append(
                 f"Clip '{cname}' has high 1-frame bone velocity on '{max_bone}' ({max_rot:.1f}deg/frame)"
             )
-        if "min_mesh_z_m" in cdata and cdata["min_mesh_z_m"] < -0.008:
-            warnings.append(
-                f"Clip '{cname}' dips below floor Z=0 (min_mesh_z={cdata['min_mesh_z_m']:.4f}m — add IK foot-plant lock)"
-            )
+        if "min_mesh_z_m" in cdata:
+            mz = cdata["min_mesh_z_m"]
+            if mz < -0.003:
+                hard_failures.append(
+                    f"Clip '{cname}' penetrates floor Z=0 by {-mz * 1000.0:.2f} mm "
+                    f"(min_mesh_z={mz:.5f}m @ f{cdata.get('min_mesh_z_frame', 0)} — run anim_ground_lock.py!)"
+                )
+            elif mz < -0.001:
+                warnings.append(
+                    f"Clip '{cname}' dips slightly below floor Z=0 ({mz * 1000.0:.2f} mm @ f{cdata.get('min_mesh_z_frame', 0)})"
+                )
 
     status = "FAIL" if hard_failures else ("WARN" if warnings else "PASS")
 
@@ -1036,6 +1068,8 @@ def run_quantitative_audit(glb_path: str, mesh_objs, arm_obj):
             "missing_required_clips": missing_clips,
             "worst_frame_rot_deg": round(worst_frame_rot_deg, 2),
             "worst_frame_rot_info": worst_frame_rot_info,
+            "worst_ground_min_z_mm": round(worst_ground_z_m * 1000.0, 2) if worst_ground_z_m < 1e8 else None,
+            "worst_ground_clip": worst_ground_clip,
             "clips": clips_report,
         },
     }
