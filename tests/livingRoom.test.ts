@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   getLivingRoomAtmosphere,
+  getNextRecordTrack,
   getNextTimeOfDay,
+  getRecordStepNotes,
   LivingRoomController,
+  RECORD_TRACK_META,
+  RECORD_TRACK_ORDER,
   resolveInitialTimeOfDay,
   ROOM_TIME_OF_DAY_META,
   ROOM_TIME_OF_DAY_ORDER,
@@ -127,5 +131,81 @@ describe('3D Living Room Time-of-Day & Interactive Easter Eggs (Pure TS)', () =>
     ctrl.triggerSympatheticPillowBounce();
     expect(ctrl.pillowBounceTimerL).toBeGreaterThan(0.5);
     expect(ctrl.pillowBounceTimerR).toBeGreaterThan(0.5);
+  });
+
+  it('cycles Record Player tracks, schedules acoustic beat notes, and resets cleanly on stopRecordPlayer()', () => {
+    expect(RECORD_TRACK_ORDER).toEqual(['off', 'sunny_bossa', 'dino_ragtime', 'cozy_lullaby']);
+    expect(getNextRecordTrack('off')).toBe('sunny_bossa');
+    expect(getNextRecordTrack('cozy_lullaby')).toBe('off');
+    for (const id of RECORD_TRACK_ORDER) {
+      const meta = RECORD_TRACK_META[id];
+      expect(/[a-zA-Z]/.test(meta.toastIconText)).toBe(false);
+    }
+
+    const ctrl = new LivingRoomController('morning');
+    const t1 = ctrl.handleHotspotTap('record_player', 'left', { nowSec: 1.0, winter: false });
+    expect(t1).toEqual({ type: 'record_player_cycled', track: 'sunny_bossa', playing: true, vibe: 'dance' });
+    // Cooldown prevents accidental double-tap
+    expect(ctrl.handleHotspotTap('record_player', 'left', { nowSec: 1.1, winter: false })).toBeNull();
+
+    // Advancing steps produces real acoustic notes & spins the vinyl disc + pivots tonearm onto groove
+    const firstNotes = ctrl.advanceRecordPlayerStep(0.05, false);
+    expect(firstNotes && firstNotes.length).toBeGreaterThan(0);
+    const winterStep0 = getRecordStepNotes('sunny_bossa', 0, true);
+    const summerStep0 = getRecordStepNotes('sunny_bossa', 0, false);
+    expect(winterStep0.length).toBe(summerStep0.length + 1);
+
+    for (let i = 0; i < 20; i++) ctrl.step(0.05, false);
+    expect(ctrl.recordArm01).toBeGreaterThan(0.8);
+    expect(ctrl.recordDiscAngle).toBeGreaterThan(0);
+
+    const t2 = ctrl.handleHotspotTap('record_player', 'left', { nowSec: 2.0, winter: false });
+    expect(t2).toEqual({ type: 'record_player_cycled', track: 'dino_ragtime', playing: true, vibe: 'dance' });
+    const t3 = ctrl.handleHotspotTap('record_player', 'left', { nowSec: 3.0, winter: false });
+    expect(t3).toEqual({
+      type: 'record_player_cycled',
+      track: 'cozy_lullaby',
+      playing: true,
+      vibe: 'lullaby',
+    });
+
+    ctrl.stopRecordPlayer();
+    expect(ctrl.recordTrack).toBe('off');
+    expect(ctrl.advanceRecordPlayerStep(0.05, false)).toBeNull();
+  });
+
+  it('handles Starlight Globe, Sunlit Window Bench, Cuckoo Birdie, Kid-Art Corkboard, and Floor Pouf hotspots', () => {
+    const ctrl = new LivingRoomController('morning');
+
+    // Starlight Projector Globe toggles on/off and smoothly ramps glow + continuous rotation
+    const globeOn = ctrl.handleHotspotTap('star_globe', 'right', { nowSec: 1.0, winter: false });
+    expect(globeOn).toEqual({ type: 'star_globe_toggled', projectorOn: true });
+    for (let i = 0; i < 30; i++) ctrl.step(0.05, false);
+    expect(ctrl.starProjectorGlow01).toBeGreaterThan(0.9);
+    expect(ctrl.starGlobeAngle).toBeGreaterThan(0);
+
+    const globeOff = ctrl.handleHotspotTap('star_globe', 'right', { nowSec: 2.0, winter: false });
+    expect(globeOff).toEqual({ type: 'star_globe_toggled', projectorOn: false });
+
+    // Cuckoo Clock pops out the carved wooden birdie alongside cycling Time-of-Day
+    const clk = ctrl.handleHotspotTap('wall_clock', 'right', { nowSec: 3.0, winter: false });
+    expect(clk).toEqual({ type: 'clock_cycle_time', nextTimeOfDay: 'golden' });
+    expect(ctrl.clockBirdieTimer).toBeGreaterThan(2.0);
+
+    // Sunlit Window Bench, Kid-Art Corkboard & Knitted Floor Pouf hotspots
+    expect(ctrl.handleHotspotTap('window_bench', 'left', { nowSec: 4.0, winter: false })).toEqual({
+      type: 'window_bench_hop',
+    });
+    expect(ctrl.windowBenchBounceTimer).toBeGreaterThan(0.5);
+
+    expect(ctrl.handleHotspotTap('corkboard', 'right', { nowSec: 5.0, winter: false })).toEqual({
+      type: 'corkboard_chime',
+    });
+    expect(ctrl.corkboardWiggleTimer).toBeGreaterThan(0.5);
+
+    expect(ctrl.handleHotspotTap('floor_pouf', 'left', { nowSec: 6.0, winter: false })).toEqual({
+      type: 'floor_pouf_squish',
+    });
+    expect(ctrl.floorPoufSquishTimer).toBeGreaterThan(0.5);
   });
 });

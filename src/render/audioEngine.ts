@@ -3134,6 +3134,126 @@ export class AudioEngine {
     });
   }
 
+  /** Cozy vintage turntable needle drop & warm vinyl crackle cue! */
+  public playRecordNeedleDrop(starting: boolean): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    playWoodBlockTap(bus, {
+      startTime: now,
+      freq: starting ? 980 : 720,
+      gain: 0.085,
+      duration: 0.032,
+      crispness: 0.5,
+    });
+    playNoiseLayer(bus, 'crackle', {
+      startTime: now + 0.02,
+      duration: 0.22,
+      gain: 0.035,
+      filterType: 'bandpass',
+      freqStart: 2200,
+      freqEnd: 1400,
+      q: 1.8,
+      attack: 0.015,
+    });
+    const notes = starting ? [523.25, 659.25, 783.99] : [659.25, 523.25];
+    notes.forEach((hz, i) => {
+      playHarpPluck(bus, { freq: hz, startTime: now + 0.05 + i * 0.055, duration: 0.28, gain: 0.055 });
+    });
+  }
+
+  /** Plays a single zero-GC acoustic note from the back-left living room Record Player! */
+  public playRecordBeatNote(
+    instrument: 'marimba' | 'kalimba' | 'celesta' | 'harp',
+    freqHz: number,
+    duration: number,
+    gain: number,
+  ): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    if (instrument === 'marimba') {
+      playMarimbaNote(bus, { freq: freqHz, startTime: now, duration, gain, reverbMul: 1.1 });
+    } else if (instrument === 'kalimba') {
+      playKalimbaNote(bus, { freq: freqHz, startTime: now, duration, gain, reverbMul: 1.25 });
+    } else if (instrument === 'celesta') {
+      playCelestaNote(bus, { freq: freqHz, startTime: now, duration, gain, reverbMul: 1.35 });
+    } else {
+      playHarpPluck(bus, { freq: freqHz, startTime: now, duration, gain, reverbMul: 1.2 });
+    }
+  }
+
+  /** Dreamy shimmering celestial chime when toggling the back-right Starlight Projector Globe! */
+  public playStarProjectorToggle(on: boolean): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const notes = on ? [523.25, 659.25, 783.99, 1046.5, 1318.51] : [1046.5, 783.99, 523.25];
+    notes.forEach((hz, i) => {
+      playCelestaNote(bus, {
+        freq: hz,
+        startTime: now + i * 0.068,
+        duration: 0.48,
+        gain: on ? 0.068 : 0.052,
+        reverbMul: 1.45,
+      });
+      if (on && i % 2 === 0) {
+        playHarpPluck(bus, { freq: hz * 0.5, startTime: now + i * 0.068, duration: 0.45, gain: 0.048 });
+      }
+    });
+  }
+
+  /** Playful storybook 2-note wooden Cuckoo-Birdie chirp ("cuck-oo!") atop the wall clock! */
+  public playCuckooChirp(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const out = routeCueOutput(bus, 0.95);
+    const notes: readonly [number, number, number][] = [
+      [0.24, 987.77, 0.13], // B5 ("cuck-")
+      [0.44, 783.99, 0.2], // G5 ("-oo!")
+    ];
+    for (const [offset, freq, dur] of notes) {
+      const t = now + offset;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * 1.03, t);
+      osc.frequency.exponentialRampToValueAtTime(freq, t + dur * 0.7);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.088, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(g).connect(out);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+  }
+
+  /** Sparkling storybook stamp-board chime scaling cleanly with today's earned Daily Golden Stamps! */
+  public playCorkboardChime(earnedCount: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 1046.5];
+    const count = Math.max(2, Math.min(5, earnedCount));
+    for (let i = 0; i < count; i++) {
+      playKalimbaNote(bus, {
+        freq: pentatonic[i],
+        startTime: now + i * 0.075,
+        duration: 0.34,
+        gain: 0.075,
+        reverbMul: 1.25,
+      });
+      playCelestaNote(bus, {
+        freq: pentatonic[i] * 2,
+        startTime: now + i * 0.075 + 0.02,
+        duration: 0.3,
+        gain: 0.036,
+        reverbMul: 1.35,
+      });
+    }
+  }
+
   /** Playdate 2.0: Crisp carved-oak drum tap + shimmering golden brass jingle zills (`toy_tambourine`)! */
   public playTambourineJingle(accent = false): void {
     if (this.muted || !this.ctx) return;

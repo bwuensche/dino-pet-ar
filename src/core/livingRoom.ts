@@ -99,7 +99,201 @@ export type LivingRoomHotspotKind =
   | 'cushion'
   | 'portrait_frame'
   | 'toy_basket'
-  | 'wall_clock';
+  | 'wall_clock'
+  | 'record_player'
+  | 'star_globe'
+  | 'window_bench'
+  | 'corkboard'
+  | 'floor_pouf';
+
+export type RecordTrackId = 'off' | 'sunny_bossa' | 'dino_ragtime' | 'cozy_lullaby';
+
+export const RECORD_TRACK_ORDER: readonly RecordTrackId[] = [
+  'off',
+  'sunny_bossa',
+  'dino_ragtime',
+  'cozy_lullaby',
+] as const;
+
+export interface RecordTrackMeta {
+  id: RecordTrackId;
+  emoji: string;
+  label: string;
+  bpm: number;
+  vibe: 'off' | 'dance' | 'lullaby';
+  toastText: string;
+  toastIconText: string;
+}
+
+export const RECORD_TRACK_META: Record<RecordTrackId, RecordTrackMeta> = {
+  off: {
+    id: 'off',
+    emoji: '🔇',
+    label: 'Off',
+    bpm: 0,
+    vibe: 'off',
+    toastText: '🎵 Record player paused',
+    toastIconText: '🎵 ⏸️',
+  },
+  sunny_bossa: {
+    id: 'sunny_bossa',
+    emoji: '🎵',
+    label: 'Sunny Marimba',
+    bpm: 108,
+    vibe: 'dance',
+    toastText: '🎵 Spinning "Sunny Marimba" — dance time!',
+    toastIconText: '🎵 💃 ✨',
+  },
+  dino_ragtime: {
+    id: 'dino_ragtime',
+    emoji: '🎶',
+    label: 'Dino Ragtime',
+    bpm: 124,
+    vibe: 'dance',
+    toastText: '🎶 Spinning "Dino Ragtime" — stomp & boogie!',
+    toastIconText: '🎶 🦖 💃',
+  },
+  cozy_lullaby: {
+    id: 'cozy_lullaby',
+    emoji: '🌙',
+    label: 'Starlight Lullaby',
+    bpm: 78,
+    vibe: 'lullaby',
+    toastText: '🌙 Spinning "Starlight Lullaby" — cozy snooze vibes!',
+    toastIconText: '🎵 🌙 💤',
+  },
+};
+
+export interface RecordBeatNote {
+  readonly instrument: 'marimba' | 'kalimba' | 'celesta' | 'harp';
+  readonly freqHz: number;
+  readonly duration: number;
+  readonly gain: number;
+}
+
+const EMPTY_NOTES: readonly RecordBeatNote[] = [];
+
+// Cozy 16-step eighth-note storybook patterns (C major / G pentatonic, zero GC pre-allocated!)
+const SUNNY_BOSSA_STEPS: readonly (readonly RecordBeatNote[])[] = [
+  [
+    { instrument: 'marimba', freqHz: 523.25, duration: 0.24, gain: 0.068 },
+    { instrument: 'harp', freqHz: 261.63, duration: 0.36, gain: 0.052 },
+  ],
+  EMPTY_NOTES,
+  [{ instrument: 'marimba', freqHz: 659.25, duration: 0.22, gain: 0.06 }],
+  [{ instrument: 'kalimba', freqHz: 783.99, duration: 0.2, gain: 0.048 }],
+  [
+    { instrument: 'marimba', freqHz: 587.33, duration: 0.24, gain: 0.064 },
+    { instrument: 'harp', freqHz: 293.66, duration: 0.34, gain: 0.048 },
+  ],
+  EMPTY_NOTES,
+  [{ instrument: 'marimba', freqHz: 659.25, duration: 0.22, gain: 0.058 }],
+  [{ instrument: 'celesta', freqHz: 1046.5, duration: 0.26, gain: 0.034 }],
+  [
+    { instrument: 'marimba', freqHz: 698.46, duration: 0.24, gain: 0.065 },
+    { instrument: 'harp', freqHz: 349.23, duration: 0.36, gain: 0.052 },
+  ],
+  EMPTY_NOTES,
+  [{ instrument: 'marimba', freqHz: 880.0, duration: 0.22, gain: 0.06 }],
+  [{ instrument: 'kalimba', freqHz: 783.99, duration: 0.22, gain: 0.048 }],
+  [
+    { instrument: 'marimba', freqHz: 783.99, duration: 0.26, gain: 0.064 },
+    { instrument: 'harp', freqHz: 392.0, duration: 0.36, gain: 0.05 },
+  ],
+  EMPTY_NOTES,
+  [{ instrument: 'marimba', freqHz: 659.25, duration: 0.22, gain: 0.058 }],
+  [{ instrument: 'celesta', freqHz: 1174.66, duration: 0.28, gain: 0.032 }],
+];
+
+const DINO_RAGTIME_STEPS: readonly (readonly RecordBeatNote[])[] = [
+  [
+    { instrument: 'marimba', freqHz: 523.25, duration: 0.18, gain: 0.072 },
+    { instrument: 'harp', freqHz: 261.63, duration: 0.24, gain: 0.056 },
+  ],
+  [{ instrument: 'marimba', freqHz: 659.25, duration: 0.16, gain: 0.052 }],
+  [{ instrument: 'marimba', freqHz: 783.99, duration: 0.18, gain: 0.066 }],
+  [{ instrument: 'celesta', freqHz: 1046.5, duration: 0.2, gain: 0.038 }],
+  [
+    { instrument: 'marimba', freqHz: 880.0, duration: 0.18, gain: 0.068 },
+    { instrument: 'harp', freqHz: 349.23, duration: 0.26, gain: 0.054 },
+  ],
+  [{ instrument: 'marimba', freqHz: 783.99, duration: 0.16, gain: 0.054 }],
+  [{ instrument: 'marimba', freqHz: 659.25, duration: 0.18, gain: 0.062 }],
+  EMPTY_NOTES,
+  [
+    { instrument: 'marimba', freqHz: 587.33, duration: 0.18, gain: 0.068 },
+    { instrument: 'harp', freqHz: 293.66, duration: 0.26, gain: 0.054 },
+  ],
+  [{ instrument: 'marimba', freqHz: 659.25, duration: 0.16, gain: 0.052 }],
+  [{ instrument: 'marimba', freqHz: 783.99, duration: 0.18, gain: 0.064 }],
+  [{ instrument: 'kalimba', freqHz: 1174.66, duration: 0.2, gain: 0.044 }],
+  [
+    { instrument: 'marimba', freqHz: 783.99, duration: 0.2, gain: 0.07 },
+    { instrument: 'harp', freqHz: 392.0, duration: 0.28, gain: 0.056 },
+  ],
+  [{ instrument: 'celesta', freqHz: 987.77, duration: 0.18, gain: 0.038 }],
+  [{ instrument: 'marimba', freqHz: 1046.5, duration: 0.24, gain: 0.068 }],
+  EMPTY_NOTES,
+];
+
+const COZY_LULLABY_STEPS: readonly (readonly RecordBeatNote[])[] = [
+  [
+    { instrument: 'kalimba', freqHz: 523.25, duration: 0.52, gain: 0.058 },
+    { instrument: 'harp', freqHz: 261.63, duration: 0.65, gain: 0.042 },
+  ],
+  EMPTY_NOTES,
+  [{ instrument: 'celesta', freqHz: 659.25, duration: 0.48, gain: 0.036 }],
+  EMPTY_NOTES,
+  [{ instrument: 'kalimba', freqHz: 783.99, duration: 0.52, gain: 0.054 }],
+  EMPTY_NOTES,
+  [{ instrument: 'celesta', freqHz: 659.25, duration: 0.46, gain: 0.034 }],
+  EMPTY_NOTES,
+  [
+    { instrument: 'kalimba', freqHz: 698.46, duration: 0.52, gain: 0.056 },
+    { instrument: 'harp', freqHz: 349.23, duration: 0.65, gain: 0.042 },
+  ],
+  EMPTY_NOTES,
+  [{ instrument: 'celesta', freqHz: 587.33, duration: 0.48, gain: 0.036 }],
+  EMPTY_NOTES,
+  [
+    { instrument: 'kalimba', freqHz: 523.25, duration: 0.56, gain: 0.054 },
+    { instrument: 'harp', freqHz: 392.0, duration: 0.65, gain: 0.04 },
+  ],
+  EMPTY_NOTES,
+  [{ instrument: 'celesta', freqHz: 1046.5, duration: 0.58, gain: 0.03 }],
+  EMPTY_NOTES,
+];
+
+const WINTER_BELL_ACCENT: RecordBeatNote = {
+  instrument: 'celesta',
+  freqHz: 1567.98,
+  duration: 0.34,
+  gain: 0.028,
+};
+
+export function getNextRecordTrack(current: RecordTrackId): RecordTrackId {
+  const idx = RECORD_TRACK_ORDER.indexOf(current);
+  return RECORD_TRACK_ORDER[(idx + 1) % RECORD_TRACK_ORDER.length];
+}
+
+export function getRecordStepNotes(
+  track: RecordTrackId,
+  stepIndex: number,
+  winter: boolean,
+): readonly RecordBeatNote[] {
+  if (track === 'off') return EMPTY_NOTES;
+  const idx = ((stepIndex % 16) + 16) % 16;
+  const base =
+    track === 'sunny_bossa'
+      ? SUNNY_BOSSA_STEPS[idx]
+      : track === 'dino_ragtime'
+        ? DINO_RAGTIME_STEPS[idx]
+        : COZY_LULLABY_STEPS[idx];
+  if (winter && (idx === 0 || idx === 8)) {
+    return [...base, WINTER_BELL_ACCENT];
+  }
+  return base;
+}
 
 export interface LivingRoomTapContext {
   nowSec: number;
@@ -113,7 +307,17 @@ export type LivingRoomInteractionOutcome =
   | { type: 'cushion_squish'; side: 'left' | 'right' }
   | { type: 'portrait_sparkle'; side: 'left' | 'right' }
   | { type: 'basket_rustle' }
-  | { type: 'clock_cycle_time'; nextTimeOfDay: RoomTimeOfDay };
+  | { type: 'clock_cycle_time'; nextTimeOfDay: RoomTimeOfDay }
+  | {
+      type: 'record_player_cycled';
+      track: RecordTrackId;
+      playing: boolean;
+      vibe: 'off' | 'dance' | 'lullaby';
+    }
+  | { type: 'star_globe_toggled'; projectorOn: boolean }
+  | { type: 'window_bench_hop' }
+  | { type: 'corkboard_chime' }
+  | { type: 'floor_pouf_squish' };
 
 /**
  * Resolves the initial 3D Living Room Time-of-Day, honoring `?timeOfDay=morning|golden|cozy_night`
@@ -270,6 +474,8 @@ export function getLivingRoomAtmosphere(
 export class LivingRoomController {
   public timeOfDay: RoomTimeOfDay;
   public lampOn = true;
+  public recordTrack: RecordTrackId = 'off';
+  public starProjectorOn = false;
 
   // Interactive spring animation timers (seconds remaining, >= 0)
   public lampClickTimer = 0;
@@ -281,10 +487,25 @@ export class LivingRoomController {
   public frameSparkleTimerR = 0;
   public basketWiggleTimer = 0;
   public clockChimeTimer = 0;
+  public clockBirdieTimer = 0;
+  public recordTapTimer = 0;
+  public starGlobeTapTimer = 0;
+  public windowBenchBounceTimer = 0;
+  public corkboardWiggleTimer = 0;
+  public floorPoufSquishTimer = 0;
 
-  // Smooth visual blend scalars
+  // Smooth visual blend scalars & continuous mechanical angles
   public lampGlow01 = 0.22;
   public nightFactor01 = 0;
+  public recordDiscAngle = 0;
+  public recordArm01 = 0;
+  public starProjectorGlow01 = 0;
+  public starGlobeAngle = 0;
+
+  // Record player acoustic beat scheduler
+  private recordStepAccumSec = 0;
+  private recordStepIndex = 0;
+  private recordNoteVisualTimer = 0;
 
   private readonly lastTriggerSec: Record<string, number> = {};
 
@@ -313,6 +534,44 @@ export class LivingRoomController {
   public triggerSympatheticPillowBounce(): void {
     this.pillowBounceTimerL = Math.max(this.pillowBounceTimerL, 0.72);
     this.pillowBounceTimerR = Math.max(this.pillowBounceTimerR, 0.65);
+  }
+
+  /** Pauses the corner record player cleanly (e.g., when starting Band Jam or leaving the 3D Living Room). */
+  public stopRecordPlayer(): void {
+    this.recordTrack = 'off';
+    this.recordStepAccumSec = 0;
+    this.recordStepIndex = 0;
+  }
+
+  /** Advances the record player 8th-note step clock; returns notes to play on step tick (or null). */
+  public advanceRecordPlayerStep(dt: number, winter: boolean): readonly RecordBeatNote[] | null {
+    if (this.recordTrack === 'off') return null;
+    const meta = RECORD_TRACK_META[this.recordTrack];
+    if (meta.bpm <= 0) return null;
+    const safeDt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0.016;
+    const stepDurSec = 30 / meta.bpm; // eighth-note duration
+    this.recordStepAccumSec += safeDt;
+    if (this.recordStepAccumSec < stepDurSec) return null;
+    this.recordStepAccumSec -= stepDurSec;
+    if (this.recordStepAccumSec > stepDurSec) this.recordStepAccumSec = 0;
+    const notes = getRecordStepNotes(this.recordTrack, this.recordStepIndex, winter);
+    this.recordStepIndex = (this.recordStepIndex + 1) % 16;
+    return notes.length > 0 ? notes : null;
+  }
+
+  /** Returns true on periodic musical note particle pulses (~1.15 s) while the record player is spinning. */
+  public consumeRecordNoteParticlePulse(dt: number): boolean {
+    if (this.recordTrack === 'off') {
+      this.recordNoteVisualTimer = 0;
+      return false;
+    }
+    const safeDt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0.016;
+    this.recordNoteVisualTimer -= safeDt;
+    if (this.recordNoteVisualTimer <= 0) {
+      this.recordNoteVisualTimer = this.recordTrack === 'cozy_lullaby' ? 1.55 : 1.05;
+      return true;
+    }
+    return false;
   }
 
   public handleHotspotTap(
@@ -371,7 +630,44 @@ export class LivingRoomController {
         if (!this.consumeCooldown('wall_clock', now, 0.55)) return null;
         const nextTimeOfDay = this.cycleTimeOfDay();
         this.clockChimeTimer = 0.95;
+        this.clockBirdieTimer = 2.35;
         return { type: 'clock_cycle_time', nextTimeOfDay };
+      }
+      case 'record_player': {
+        if (!this.consumeCooldown('record_player', now, 0.42)) return null;
+        this.recordTrack = getNextRecordTrack(this.recordTrack);
+        this.recordTapTimer = 0.65;
+        this.recordStepAccumSec = 0.99; // trigger opening chord promptly after needle drop!
+        this.recordStepIndex = 0;
+        this.recordNoteVisualTimer = 0.25;
+        const meta = RECORD_TRACK_META[this.recordTrack];
+        return {
+          type: 'record_player_cycled',
+          track: this.recordTrack,
+          playing: this.recordTrack !== 'off',
+          vibe: meta.vibe,
+        };
+      }
+      case 'star_globe': {
+        if (!this.consumeCooldown('star_globe', now, 0.45)) return null;
+        this.starProjectorOn = !this.starProjectorOn;
+        this.starGlobeTapTimer = 1.05;
+        return { type: 'star_globe_toggled', projectorOn: this.starProjectorOn };
+      }
+      case 'window_bench': {
+        if (!this.consumeCooldown('window_bench', now, 0.55)) return null;
+        this.windowBenchBounceTimer = 0.75;
+        return { type: 'window_bench_hop' };
+      }
+      case 'corkboard': {
+        if (!this.consumeCooldown('corkboard', now, 0.5)) return null;
+        this.corkboardWiggleTimer = 0.85;
+        return { type: 'corkboard_chime' };
+      }
+      case 'floor_pouf': {
+        if (!this.consumeCooldown('floor_pouf', now, 0.45)) return null;
+        this.floorPoufSquishTimer = 0.8;
+        return { type: 'floor_pouf_squish' };
       }
     }
     return null;
@@ -388,11 +684,36 @@ export class LivingRoomController {
     if (this.frameSparkleTimerR > 0) this.frameSparkleTimerR = Math.max(0, this.frameSparkleTimerR - safeDt);
     if (this.basketWiggleTimer > 0) this.basketWiggleTimer = Math.max(0, this.basketWiggleTimer - safeDt);
     if (this.clockChimeTimer > 0) this.clockChimeTimer = Math.max(0, this.clockChimeTimer - safeDt);
+    if (this.clockBirdieTimer > 0) this.clockBirdieTimer = Math.max(0, this.clockBirdieTimer - safeDt);
+    if (this.recordTapTimer > 0) this.recordTapTimer = Math.max(0, this.recordTapTimer - safeDt);
+    if (this.starGlobeTapTimer > 0) this.starGlobeTapTimer = Math.max(0, this.starGlobeTapTimer - safeDt);
+    if (this.windowBenchBounceTimer > 0)
+      this.windowBenchBounceTimer = Math.max(0, this.windowBenchBounceTimer - safeDt);
+    if (this.corkboardWiggleTimer > 0)
+      this.corkboardWiggleTimer = Math.max(0, this.corkboardWiggleTimer - safeDt);
+    if (this.floorPoufSquishTimer > 0)
+      this.floorPoufSquishTimer = Math.max(0, this.floorPoufSquishTimer - safeDt);
 
     const targetAtmo = getLivingRoomAtmosphere(this.timeOfDay, this.lampOn, winter);
     const blend = 1 - Math.exp(-safeDt * 4.5);
     this.lampGlow01 += (targetAtmo.lampGlow - this.lampGlow01) * blend;
     this.nightFactor01 += (targetAtmo.nightFactor - this.nightFactor01) * blend;
+
+    const recordTarget = this.recordTrack !== 'off' ? 1 : 0;
+    this.recordArm01 += (recordTarget - this.recordArm01) * (1 - Math.exp(-safeDt * 6.5));
+    if (this.recordArm01 > 0.02) {
+      // Smooth 33⅓ RPM (~3.5 rad/s) vinyl spin!
+      const speed = this.recordTrack === 'cozy_lullaby' ? 2.4 : 3.5;
+      this.recordDiscAngle = (this.recordDiscAngle + safeDt * speed * this.recordArm01) % (Math.PI * 2);
+    }
+
+    const starTarget = this.starProjectorOn ? 1 : 0;
+    this.starProjectorGlow01 += (starTarget - this.starProjectorGlow01) * (1 - Math.exp(-safeDt * 3.8));
+    const globeSpinSpeed =
+      (this.starProjectorOn ? 0.55 : 0.0) + (this.starGlobeTapTimer > 0 ? this.starGlobeTapTimer * 2.8 : 0.0);
+    if (globeSpinSpeed > 0.001) {
+      this.starGlobeAngle = (this.starGlobeAngle + safeDt * globeSpinSpeed) % (Math.PI * 2);
+    }
   }
 
   private consumeCooldown(key: string, nowSec: number, cooldownSec: number): boolean {

@@ -439,6 +439,13 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'room_toy_basket',
       'room_wall_clock',
       'room_clock_pendulum',
+      'room_clock_birdie',
+      'room_record_disc',
+      'room_record_arm',
+      'room_star_globe',
+      'room_window_bench',
+      'room_floor_pouf',
+      'room_corkboard',
       'room_frame_L',
       'room_frame_R',
       'room_portrait_L',
@@ -449,7 +456,7 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       expect(glb.nodeNames.has(reqNode), `living_room.glb missing node "${reqNode}"`).toBe(true);
     }
     const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
-    expect(prims.length).toBeLessThanOrEqual(20);
+    expect(prims.length).toBeLessThanOrEqual(24);
     for (const prim of prims) {
       expect(prim.attributes?.TEXCOORD_0, 'living_room.glb primitive missing TEXCOORD_0').toBeDefined();
       expect(prim.attributes?.TANGENT, 'living_room.glb primitive missing precomputed TANGENT').toBeDefined();

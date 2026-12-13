@@ -16,7 +16,96 @@ export interface LivingRoomHotspotHit {
 
 const LIVING_ROOM_MODEL_URL = './assets/models/living_room.glb';
 const DUST_MOTE_COUNT = 44;
-const FAIRY_BULB_COUNT = 18;
+const FAIRY_BULB_COUNT = 26;
+const CORKBOARD_STAMP_COUNT = 5;
+
+const STAR_PROJ_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const STAR_PROJ_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform float uIntensity;
+  varying vec2 vUv;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.5);
+    return fract(p.x * p.y);
+  }
+
+  float starShape(vec2 p, float r) {
+    float d = length(p);
+    float core = 1.0 - smoothstep(r * 0.25, r, d);
+    float rays = max(0.0, 1.0 - abs(p.x) / (r * 0.42)) * max(0.0, 1.0 - abs(p.y) / (r * 1.45))
+               + max(0.0, 1.0 - abs(p.y) / (r * 0.42)) * max(0.0, 1.0 - abs(p.x) / (r * 1.45));
+    return clamp(core + rays * 0.55, 0.0, 1.0);
+  }
+
+  void main() {
+    // Soft fade near bottom chair rail & side seams so constellations float organically on upper walls!
+    float edgeFade = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.86, vUv.y)
+                   * smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+
+    // Slow celestial drift across the walls (strictly soothing <= 0.6 Hz twinkle!)
+    vec2 driftUv = vec2(vUv.x + uTime * 0.022, vUv.y + sin(uTime * 0.18 + vUv.x * 3.0) * 0.015);
+    vec2 gridA = floor(driftUv * vec2(14.0, 5.0));
+    vec2 cellA = fract(driftUv * vec2(14.0, 5.0)) - 0.5;
+    float hA = hash21(gridA);
+
+    vec3 col = vec3(0.0);
+    float alpha = 0.0;
+    if (hA > 0.52) {
+      vec2 off = vec2(hash21(gridA + 7.3) - 0.5, hash21(gridA + 19.1) - 0.5) * 0.46;
+      float tw = 0.62 + 0.38 * sin(uTime * (1.4 + hA * 1.8) + hA * 25.0);
+      float s = starShape(cellA - off, 0.12 + hA * 0.08) * tw;
+      vec3 tint = mix(vec3(1.0, 0.91, 0.62), vec3(0.66, 0.88, 1.0), fract(hA * 7.3));
+      col += tint * s;
+      alpha += s * 0.88;
+    }
+
+    // Secondary layer of delicate pastel nebula sparkles & crescent moons
+    vec2 driftB = vec2(vUv.x - uTime * 0.014 + 0.37, vUv.y + 0.21);
+    vec2 gridB = floor(driftB * vec2(9.0, 3.5));
+    vec2 cellB = fract(driftB * vec2(9.0, 3.5)) - 0.5;
+    float hB = hash21(gridB + 41.2);
+    if (hB > 0.64) {
+      float halo = exp(-length(cellB) * 5.2) * (0.45 + 0.35 * sin(uTime * 1.2 + hB * 14.0));
+      vec3 neb = mix(vec3(0.75, 0.68, 1.0), vec3(0.55, 0.94, 0.88), fract(hB * 5.1));
+      col += neb * halo * 0.65;
+      alpha += halo * 0.42;
+    }
+
+    gl_FragColor = vec4(col, clamp(alpha * edgeFade * uIntensity, 0.0, 0.88));
+  }
+`;
+
+const COCOA_STEAM_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const COCOA_STEAM_FRAG = /* glsl */ `
+  uniform float uTime;
+  varying vec2 vUv;
+
+  void main() {
+    float y = vUv.y;
+    float wave = sin(y * 7.5 - uTime * 2.1) * 0.14 * y;
+    float xDist = abs((vUv.x - 0.5) - wave);
+    float wisp = 1.0 - smoothstep(0.04, 0.24 + y * 0.18, xDist);
+    float fade = smoothstep(0.0, 0.18, y) * (1.0 - smoothstep(0.45, 1.0, y));
+    float puff = 0.72 + 0.28 * sin(uTime * 1.3 + y * 4.0);
+    gl_FragColor = vec4(1.0, 0.98, 0.95, wisp * fade * puff * 0.26);
+  }
+`;
 
 const WINDOW_SKY_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -287,6 +376,13 @@ export class LivingRoomActor {
   private toyBasketObj: THREE.Object3D | null = null;
   private wallClockObj: THREE.Object3D | null = null;
   private clockPendulumObj: THREE.Object3D | null = null;
+  private clockBirdieObj: THREE.Object3D | null = null;
+  private recordDiscObj: THREE.Object3D | null = null;
+  private recordArmObj: THREE.Object3D | null = null;
+  private starGlobeObj: THREE.Object3D | null = null;
+  private windowBenchObj: THREE.Object3D | null = null;
+  private floorPoufObj: THREE.Object3D | null = null;
+  private corkboardObj: THREE.Object3D | null = null;
   private winterDecorObj: THREE.Object3D | null = null;
 
   // Rest transforms captured right after GLB load (zero drift!)
@@ -332,6 +428,16 @@ export class LivingRoomActor {
   private readonly lampLight: THREE.PointLight;
   private readonly lampHaloMesh: THREE.Mesh;
   private readonly lampHaloMat: THREE.MeshBasicMaterial;
+  private readonly starGlobeHaloMesh: THREE.Mesh;
+  private readonly starGlobeHaloMat: THREE.MeshBasicMaterial;
+  private readonly recordGlowMesh: THREE.Mesh;
+  private readonly recordGlowMat: THREE.MeshBasicMaterial;
+  private readonly starProjGroup = new THREE.Group();
+  private readonly starProjUniforms: { uTime: { value: number }; uIntensity: { value: number } };
+  private readonly steamUniforms: { uTime: { value: number } };
+  private readonly corkStampInst: THREE.InstancedMesh;
+  private readonly corkStampColorScratch = new THREE.Color();
+  private earnedDailyStampCount = 0;
   private readonly fairyGroup = new THREE.Group();
   private readonly frameOutput: {
     bgColor: THREE.Color;
@@ -466,9 +572,9 @@ export class LivingRoomActor {
     this.root.add(this.dustPoints);
 
     // 4. Warm Arched Floor Lamp Point Light + Soft Additive Glow Halo inside shade
-    // Shade top mount in Blender (-1.48, +1.48, 1.78) -> Three.js (-1.48, 1.78, -1.48)
+    // Shade top mount in Blender (-1.58, +1.56, 1.78) -> Three.js (-1.58, 1.78, -1.56)
     this.lampLight = new THREE.PointLight(0xffca7a, 0.35, 4.8, 1.55);
-    this.lampLight.position.set(-1.48, 1.58, -1.48);
+    this.lampLight.position.set(-1.58, 1.58, -1.56);
     this.lampLight.castShadow = false;
     this.root.add(this.lampLight);
 
@@ -480,14 +586,121 @@ export class LivingRoomActor {
       blending: THREE.AdditiveBlending,
     });
     this.lampHaloMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), this.lampHaloMat);
-    this.lampHaloMesh.position.set(-1.48, 1.6, -1.48);
+    this.lampHaloMesh.position.set(-1.58, 1.6, -1.56);
     this.lampHaloMesh.renderOrder = 2;
     this.root.add(this.lampHaloMesh);
 
-    // 5. Warm Fairy String Lights draped gracefully above the window and floating wall shelf!
+    // 4B. Starlight Projector Globe Inner Glow + Upper-Wall Drifting Constellation Projection!
+    // Globe center in Blender (+1.60, +1.94, 1.095) -> Three.js (+1.60, 1.095, -1.94)
+    this.starGlobeHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xaed4ff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.starGlobeHaloMesh = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 12), this.starGlobeHaloMat);
+    this.starGlobeHaloMesh.position.set(1.6, 1.095, -1.94);
+    this.starGlobeHaloMesh.renderOrder = 2;
+    this.starGlobeHaloMesh.visible = false;
+    this.root.add(this.starGlobeHaloMesh);
+
+    this.starProjUniforms = {
+      uTime: { value: 0 },
+      uIntensity: { value: 0 },
+    };
+    const starProjMat = new THREE.ShaderMaterial({
+      vertexShader: STAR_PROJ_VERT,
+      fragmentShader: STAR_PROJ_FRAG,
+      uniforms: this.starProjUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    // Project stars cleanly across the upper plaster of the back, left, and right walls!
+    const backStars = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 1.38), starProjMat);
+    backStars.position.set(0, 1.66, -2.186);
+    const leftStars = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 1.38), starProjMat);
+    leftStars.position.set(-2.186, 1.66, 0);
+    leftStars.rotation.y = Math.PI * 0.5;
+    const rightStars = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 1.38), starProjMat);
+    rightStars.position.set(2.186, 1.66, 0);
+    rightStars.rotation.y = -Math.PI * 0.5;
+    for (const sPlane of [backStars, leftStars, rightStars]) {
+      sPlane.renderOrder = 2;
+      this.starProjGroup.add(sPlane);
+    }
+    this.starProjGroup.visible = false;
+    this.root.add(this.starProjGroup);
+
+    // 4C. Warm Turntable Playing Glow Halo + Generous Invisible Kid-Friendly Tap Hitboxes!
+    this.recordGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xffc978,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.recordGlowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.145, 20), this.recordGlowMat);
+    this.recordGlowMesh.rotation.x = -Math.PI * 0.5;
+    this.recordGlowMesh.position.set(-1.49, 0.616, -1.86);
+    this.recordGlowMesh.renderOrder = 2;
+    this.recordGlowMesh.visible = false;
+    this.root.add(this.recordGlowMesh);
+
+    const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
+    const recordHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.56, 0.42), hitboxMat);
+    recordHitbox.name = 'room_record_player_hitbox';
+    recordHitbox.position.set(-1.46, 0.44, -1.88);
+    this.root.add(recordHitbox);
+    this.registerHotspotObject(recordHitbox, 'record_player', 'left');
+
+    const globeHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.36), hitboxMat);
+    globeHitbox.name = 'room_star_globe_hitbox';
+    globeHitbox.position.set(1.6, 1.09, -1.94);
+    this.root.add(globeHitbox);
+    this.registerHotspotObject(globeHitbox, 'star_globe', 'right');
+
+    // 4D. Gentle Rising Animated Steam Wisps above the Coffee Table Cocoa Mug!
+    // Mug top in Blender (1.68, 0.32, 0.558) -> Three.js (1.68, 0.558, -0.32)
+    this.steamUniforms = { uTime: { value: 0 } };
+    const steamMat = new THREE.ShaderMaterial({
+      vertexShader: COCOA_STEAM_VERT,
+      fragmentShader: COCOA_STEAM_FRAG,
+      uniforms: this.steamUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const steamA = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.22), steamMat);
+    steamA.position.set(1.68, 0.67, -0.32);
+    steamA.renderOrder = 3;
+    const steamB = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.22), steamMat);
+    steamB.position.set(1.68, 0.67, -0.32);
+    steamB.rotation.y = Math.PI * 0.5;
+    steamB.renderOrder = 3;
+    this.root.add(steamA, steamB);
+
+    // 4E. 5 Live Golden Stamp Stars mounted along the bottom rail of the Right-Wall Kid-Art Corkboard!
+    // Corkboard strip in Blender (2.156, 0.14, 1.385) -> Three.js (2.142, 1.385, -0.14)
+    const stampStarGeo = new THREE.OctahedronGeometry(0.017, 0);
+    const stampStarMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.32,
+      metalness: 0.45,
+      emissive: 0x3b2806,
+      emissiveIntensity: 0.25,
+    });
+    this.corkStampInst = new THREE.InstancedMesh(stampStarGeo, stampStarMat, CORKBOARD_STAMP_COUNT);
+    this.corkStampInst.name = 'room_corkboard_stamps';
+    this.corkStampInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.root.add(this.corkStampInst);
+    this.refreshCorkboardStampColors();
+
+    // 5. Warm Fairy String Lights draped gracefully above the window and across the full back wall!
     const fairyCordMat = new THREE.MeshBasicMaterial({ color: 0x5c4a3c });
     // Segment A: along left window top (z from -1.04 to +0.34, y ~ 2.02)
-    // Segment B: along back wall above shelf (x from -0.82 to +0.82, y ~ 1.98)
+    // Segment B: along back wall from back-left lamp corner (-1.94) to back-right curiosity shelf (+1.94)!
     const bulbGeo = new THREE.SphereGeometry(0.018, 8, 6);
     this.fairyBulbMat = new THREE.MeshBasicMaterial({
       color: 0xffe49e,
@@ -507,11 +720,12 @@ export class LivingRoomActor {
       this.fairyBasePositions.push(p.clone());
     }
     const cordPtsB: THREE.Vector3[] = [];
-    for (let i = 0; i < 9; i++) {
-      const u = i / 8;
-      const x = -0.78 + u * 1.56;
-      const sag = Math.sin(u * Math.PI) * 0.11;
-      const p = new THREE.Vector3(x, 1.96 - sag, -2.14);
+    for (let i = 0; i < 17; i++) {
+      const u = i / 16;
+      const x = -1.94 + u * 3.88;
+      // 3 graceful scalloped swags spanning left corner -> center shelf -> right corner!
+      const sag = Math.abs(Math.sin(u * Math.PI * 3)) * 0.115;
+      const p = new THREE.Vector3(x, 2.06 - sag, -2.14);
       cordPtsB.push(p);
       this.fairyBasePositions.push(p.clone());
     }
@@ -581,6 +795,13 @@ export class LivingRoomActor {
         this.toyBasketObj = scene.getObjectByName('room_toy_basket') ?? null;
         this.wallClockObj = scene.getObjectByName('room_wall_clock') ?? null;
         this.clockPendulumObj = scene.getObjectByName('room_clock_pendulum') ?? null;
+        this.clockBirdieObj = scene.getObjectByName('room_clock_birdie') ?? null;
+        this.recordDiscObj = scene.getObjectByName('room_record_disc') ?? null;
+        this.recordArmObj = scene.getObjectByName('room_record_arm') ?? null;
+        this.starGlobeObj = scene.getObjectByName('room_star_globe') ?? null;
+        this.windowBenchObj = scene.getObjectByName('room_window_bench') ?? null;
+        this.floorPoufObj = scene.getObjectByName('room_floor_pouf') ?? null;
+        this.corkboardObj = scene.getObjectByName('room_corkboard') ?? null;
         this.winterDecorObj = scene.getObjectByName('room_winter_decor') ?? null;
 
         // Capture rest transforms for clean additive spring animations
@@ -596,6 +817,13 @@ export class LivingRoomActor {
           this.toyBasketObj,
           this.wallClockObj,
           this.clockPendulumObj,
+          this.clockBirdieObj,
+          this.recordDiscObj,
+          this.recordArmObj,
+          this.starGlobeObj,
+          this.windowBenchObj,
+          this.floorPoufObj,
+          this.corkboardObj,
         ]) {
           if (obj) {
             this.restRotations.set(obj, obj.rotation.clone());
@@ -627,6 +855,13 @@ export class LivingRoomActor {
         if (this.toyBasketObj) this.registerHotspotObject(this.toyBasketObj, 'toy_basket', 'right');
         if (this.wallClockObj) this.registerHotspotObject(this.wallClockObj, 'wall_clock', 'right');
         if (this.clockPendulumObj) this.registerHotspotObject(this.clockPendulumObj, 'wall_clock', 'right');
+        if (this.clockBirdieObj) this.registerHotspotObject(this.clockBirdieObj, 'wall_clock', 'right');
+        if (this.recordDiscObj) this.registerHotspotObject(this.recordDiscObj, 'record_player', 'left');
+        if (this.recordArmObj) this.registerHotspotObject(this.recordArmObj, 'record_player', 'left');
+        if (this.starGlobeObj) this.registerHotspotObject(this.starGlobeObj, 'star_globe', 'right');
+        if (this.windowBenchObj) this.registerHotspotObject(this.windowBenchObj, 'window_bench', 'left');
+        if (this.floorPoufObj) this.registerHotspotObject(this.floorPoufObj, 'floor_pouf', 'left');
+        if (this.corkboardObj) this.registerHotspotObject(this.corkboardObj, 'corkboard', 'right');
 
         this.root.add(scene);
         this.loaded = true;
@@ -649,6 +884,25 @@ export class LivingRoomActor {
 
     this.loadingPromise = pending;
     return pending;
+  }
+
+  /** Syncs the 5 live 3D Golden Star pins along the Right-Wall Corkboard to today's earned Daily Golden Stamps! */
+  public setEarnedDailyStampCount(count: number): void {
+    const clamped = Math.max(0, Math.min(CORKBOARD_STAMP_COUNT, Math.floor(count)));
+    if (clamped === this.earnedDailyStampCount) return;
+    this.earnedDailyStampCount = clamped;
+    this.refreshCorkboardStampColors();
+  }
+
+  private refreshCorkboardStampColors(): void {
+    for (let i = 0; i < CORKBOARD_STAMP_COUNT; i++) {
+      const earned = i < this.earnedDailyStampCount;
+      this.corkStampColorScratch.setHex(earned ? 0xffd24c : 0xcbbba4);
+      this.corkStampInst.setColorAt(i, this.corkStampColorScratch);
+    }
+    if (this.corkStampInst.instanceColor) {
+      this.corkStampInst.instanceColor.needsUpdate = true;
+    }
   }
 
   /** Updates the 2 framed oak wall pictures with the player's hatched dinos (or latest Save Photo snapshot!). */
@@ -887,7 +1141,7 @@ export class LivingRoomActor {
     // 6. Woven Toy Basket: bouncy wiggle on the floor
     this.animateSquishProp(this.toyBasketObj, controller.basketWiggleTimer, 0.85, 0.14, 0.0);
 
-    // 7. Storybook Wall Clock & Continuous Brass Pendulum Swing!
+    // 7. Storybook Cuckoo Clock, Continuous Brass Pendulum & Pop-Out Baby Pterodactyl Birdie!
     if (this.clockPendulumObj) {
       const rr = this.restRotations.get(this.clockPendulumObj)!;
       const boost = controller.clockChimeTimer > 0 ? 1 + (controller.clockChimeTimer / 0.95) * 1.4 : 1;
@@ -908,6 +1162,106 @@ export class LivingRoomActor {
         this.wallClockObj.scale.copy(rs);
       }
     }
+    if (this.clockBirdieObj) {
+      const rp = this.restPositions.get(this.clockBirdieObj)!;
+      const rr = this.restRotations.get(this.clockBirdieObj)!;
+      const rs = this.restScales.get(this.clockBirdieObj)!;
+      if (controller.clockBirdieTimer > 0) {
+        const p = 1 - controller.clockBirdieTimer / 2.35;
+        // Quick pop-out (0..0.16), joyful chirp hold (0.16..0.78), smooth tuck-back (0.78..1.0)
+        const out01 =
+          p < 0.16
+            ? Math.sin((p / 0.16) * Math.PI * 0.5)
+            : p > 0.78
+              ? Math.cos(((p - 0.78) / 0.22) * Math.PI * 0.5)
+              : 1;
+        const chirpBob = out01 * Math.sin(p * Math.PI * 6.0);
+        this.clockBirdieObj.position.set(rp.x - out01 * 0.088, rp.y + Math.abs(chirpBob) * 0.012, rp.z);
+        this.clockBirdieObj.rotation.set(rr.x, rr.y, rr.z + chirpBob * 0.16);
+        this.clockBirdieObj.scale.setScalar(1 + out01 * 0.12);
+      } else {
+        this.clockBirdieObj.position.copy(rp);
+        this.clockBirdieObj.rotation.copy(rr);
+        this.clockBirdieObj.scale.copy(rs);
+      }
+    }
+
+    // 8. Back-Left Vintage Record Player: Spinning Vinyl LP, Pivoting Tonearm & Warm Glow!
+    if (this.recordDiscObj) {
+      const rr = this.restRotations.get(this.recordDiscObj)!;
+      const rs = this.restScales.get(this.recordDiscObj)!;
+      this.recordDiscObj.rotation.set(rr.x, rr.y - controller.recordDiscAngle, rr.z);
+      if (controller.recordTapTimer > 0) {
+        const p = 1 - controller.recordTapTimer / 0.65;
+        const pop = 1 + Math.exp(-5.0 * p) * Math.sin(p * Math.PI * 3.0) * 0.08;
+        this.recordDiscObj.scale.set(rs.x * pop, rs.y * pop, rs.z * pop);
+      } else {
+        this.recordDiscObj.scale.copy(rs);
+      }
+    }
+    if (this.recordArmObj) {
+      const rr = this.restRotations.get(this.recordArmObj)!;
+      // Arm pivots smoothly inward onto vinyl groove as recordArm01 -> 1!
+      this.recordArmObj.rotation.set(rr.x, rr.y + (1 - controller.recordArm01) * -0.46, rr.z);
+    }
+    const showRecordGlow = controller.recordArm01 > 0.04;
+    this.recordGlowMesh.visible = showRecordGlow;
+    if (showRecordGlow) {
+      const pulse = 0.72 + 0.28 * Math.sin(elapsedSec * 4.5);
+      this.recordGlowMat.opacity = controller.recordArm01 * 0.24 * pulse;
+    }
+
+    // 9. Back-Right Starlight Projector Globe & Drifting Upper-Wall Constellations!
+    if (this.starGlobeObj) {
+      const rr = this.restRotations.get(this.starGlobeObj)!;
+      const rs = this.restScales.get(this.starGlobeObj)!;
+      this.starGlobeObj.rotation.set(rr.x, rr.y + controller.starGlobeAngle, rr.z);
+      if (controller.starGlobeTapTimer > 0) {
+        const p = 1 - controller.starGlobeTapTimer / 1.05;
+        const osc = Math.exp(-4.0 * p) * Math.sin(p * Math.PI * 3.0);
+        const sc = 1 + osc * 0.1;
+        this.starGlobeObj.scale.set(rs.x * sc, rs.y * sc, rs.z * sc);
+      } else {
+        this.starGlobeObj.scale.copy(rs);
+      }
+    }
+    const starGlow = controller.starProjectorGlow01;
+    const showStars = starGlow > 0.015;
+    this.starGlobeHaloMesh.visible = showStars;
+    this.starProjGroup.visible = showStars;
+    if (showStars) {
+      const todBoost =
+        0.42 + controller.nightFactor01 * 0.58 + (controller.timeOfDay === 'golden' ? 0.26 : 0);
+      this.starGlobeHaloMat.opacity = starGlow * (0.28 + 0.12 * Math.sin(elapsedSec * 2.4));
+      this.starProjUniforms.uTime.value = elapsedSec;
+      this.starProjUniforms.uIntensity.value = Math.min(1, starGlow * todBoost);
+    }
+
+    // 10. Sunlit Window Bench Cushion, Front-Left Knitted Floor Pouf & Kid-Art Corkboard!
+    this.animateSquishProp(this.windowBenchObj, controller.windowBenchBounceTimer, 0.75, 0.14, 0.022);
+    this.animateSquishProp(this.floorPoufObj, controller.floorPoufSquishTimer, 0.8, 0.22, 0.025);
+    this.animateFrameWiggle(this.corkboardObj, controller.corkboardWiggleTimer, 0.85);
+
+    // 11. Rising Coffee-Table Cocoa Steam + Live Golden Stamp Pins on the Corkboard!
+    this.steamUniforms.uTime.value = elapsedSec;
+    for (let i = 0; i < CORKBOARD_STAMP_COUNT; i++) {
+      const earned = i < this.earnedDailyStampCount;
+      const z = -0.3 + i * 0.08;
+      const pulse = earned ? 1.08 + 0.12 * Math.sin(elapsedSec * 3.2 + i * 0.9) : 0.72;
+      const chimePop =
+        controller.corkboardWiggleTimer > 0 && earned
+          ? 1 + Math.sin((1 - controller.corkboardWiggleTimer / 0.85) * Math.PI) * 0.35
+          : 1;
+      this.fairyTempPos.set(2.142, 1.385, z);
+      this.fairyTempQuat.setFromAxisAngle(
+        THREE.Object3D.DEFAULT_UP,
+        earned ? elapsedSec * 1.1 + i * 0.7 : 0.4,
+      );
+      this.fairyTempScale.setScalar(pulse * chimePop);
+      this.fairyTempMatrix.compose(this.fairyTempPos, this.fairyTempQuat, this.fairyTempScale);
+      this.corkStampInst.setMatrixAt(i, this.fairyTempMatrix);
+    }
+    this.corkStampInst.instanceMatrix.needsUpdate = true;
 
     this.frameOutput.bgColor = this.curBgColor;
     this.frameOutput.envIntensity = this.currentEnvIntensity;

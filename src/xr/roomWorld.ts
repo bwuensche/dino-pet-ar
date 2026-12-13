@@ -527,6 +527,43 @@ export class RoomWorld {
     this.playArea.obstacles = [
       { id: 'mock_sofa', label: 'couch', minX: -0.92, maxX: 0.92, minZ: -1.96, maxZ: -1.24, height: 0.43 },
       { id: 'mock_table', label: 'table', minX: 1.06, maxX: 1.82, minZ: -0.78, maxZ: -0.12, height: 0.48 },
+      {
+        id: 'mock_window_bench',
+        label: 'couch',
+        minX: -2.15,
+        maxX: -1.73,
+        minZ: -0.91,
+        maxZ: 0.21,
+        height: 0.42,
+      },
+      {
+        id: 'mock_record_cabinet',
+        label: 'cabinet',
+        minX: -1.78,
+        maxX: -1.16,
+        minZ: -2.07,
+        maxZ: -1.69,
+        height: 0.9,
+      },
+      {
+        id: 'mock_curiosity_shelf',
+        label: 'shelf',
+        minX: 1.2,
+        maxX: 1.88,
+        minZ: -2.13,
+        maxZ: -1.78,
+        height: 1.15,
+      },
+      {
+        id: 'mock_plant_stand',
+        label: 'plant',
+        minX: 1.72,
+        maxX: 2.12,
+        minZ: -1.35,
+        maxZ: -0.95,
+        height: 0.95,
+      },
+      { id: 'mock_floor_pouf', label: 'pouf', minX: -1.98, maxX: -1.54, minZ: 0.6, maxZ: 1.04, height: 0.21 },
     ];
     this.playArea.highRoosts = [
       {
@@ -576,7 +613,7 @@ export class RoomWorld {
         label: 'right wall',
         x: 2.14,
         y: 1.46,
-        z: -0.35,
+        z: 0.62,
         nx: -1,
         nz: 0,
       },

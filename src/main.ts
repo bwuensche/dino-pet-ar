@@ -128,6 +128,7 @@ import {
   getLivingRoomAtmosphere,
   LIVING_ROOM_SHADOW_BOUNDS,
   LivingRoomController,
+  RECORD_TRACK_META,
   resolveInitialTimeOfDay,
   ROOM_TIME_OF_DAY_META,
   ROOM_TIME_OF_DAY_ORDER,
@@ -1592,6 +1593,7 @@ async function bootstrap(): Promise<void> {
       16.5,
     );
     if (slots.length > 0) {
+      livingRoomController.stopRecordPlayer();
       bandJamMusicActive = true;
       bandJamStepAccum = 0;
       bandJamStepIndex = 0;
@@ -5240,6 +5242,8 @@ async function bootstrap(): Promise<void> {
     return handleNestHotspotActivation(ud.nestHotspot, ud.nestHotspotIndex ?? 0);
   };
 
+  let basketSurpriseToggle = 0;
+
   const tryInteractLivingRoomByRay = (ray: THREE.Raycaster): boolean => {
     if (!livingRoomActor.root.visible) return false;
     const hit = livingRoomActor.hitTestHotspot(ray);
@@ -5264,7 +5268,7 @@ async function bootstrap(): Promise<void> {
         if (outcome.suggestCozySleep) {
           showBondToast('🌙 Cozy night-light dimmed — sleepy dino time!', 2200, {
             tone: 'info',
-            iconText: '🌙 💡 zZz',
+            iconText: '🌙 💡 💤',
           });
           for (let i = 0; i < activeSlots.length; i++) {
             activeSlots[i].brain.triggerSurpriseEmote('playful_bow');
@@ -5305,18 +5309,154 @@ async function bootstrap(): Promise<void> {
       }
       case 'basket_rustle': {
         audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playBasketRustle());
-        particles.burstSparkles(hit.worldPoint, [0x62d9cb, 0xf59e0b, 0xff8577], 14);
+        particles.burstSparkles(hit.worldPoint, [0x62d9cb, 0xf59e0b, 0xff8577], 16);
+        // Surprise Toy Pop! Alternates popping 3 playful Soap Bubbles or a bouncy Fetch Ball out onto the rug!
+        if (brain.isHatchedAndReady()) {
+          basketSurpriseToggle = (basketSurpriseToggle + 1) % 2;
+          if (basketSurpriseToggle === 1) {
+            for (let b = 0; b < 3; b++) {
+              bubbleSim.spawnBubble(
+                1.68 - b * 0.06,
+                0.34 + b * 0.05,
+                0.42 - b * 0.06,
+                -0.48 - b * 0.08,
+                0.36 + b * 0.06,
+                -0.22 + (b - 1) * 0.14,
+                b === 1 ? 'giant' : 'medium',
+                null,
+              );
+            }
+            showBondToast('🧺 Surprise bubbles popped out of the toy basket!', 2200, {
+              tone: 'info',
+              iconText: '🧺 🫧 ✨',
+            });
+          } else {
+            scratchPos.set(1.66, 0.36, 0.4);
+            scratchVel.set(-1.35, 1.85, -0.58);
+            toys.throwBall(scratchPos, scratchVel);
+            audio.withWorldSource(1.66, 0.36, 0.4, false, () => audio.playThrowWhoosh());
+            showBondToast('🧺 Surprise fetch ball bounced out of the basket!', 2200, {
+              tone: 'info',
+              iconText: '🧺 🎾 ✨',
+            });
+          }
+        }
         return true;
       }
       case 'clock_cycle_time': {
         const meta = ROOM_TIME_OF_DAY_META[outcome.nextTimeOfDay];
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () =>
-          audio.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(outcome.nextTimeOfDay)),
-        );
-        particles.burstSparkles(hit.worldPoint, [0xffe066, 0xf6c453, 0xffffff], 14);
+        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => {
+          audio.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(outcome.nextTimeOfDay));
+          audio.playCuckooChirp();
+        });
+        particles.burstSparkles(hit.worldPoint, [0xffe066, 0xf6c453, 0xffffff], 16);
         restoreDefaultLighting(false, false);
         syncLivingRoomHudState();
+        for (let i = 0; i < activeSlots.length; i++) {
+          if (activeSlots[i].brain.isHatchedAndReady()) {
+            activeSlots[i].brain.triggerSurpriseEmote('wave_hello');
+          }
+        }
         showBondToast(meta.toastText, 2400, { tone: 'info', iconText: meta.toastIconText });
+        return true;
+      }
+      case 'record_player_cycled': {
+        const meta = RECORD_TRACK_META[outcome.track];
+        if (outcome.playing && bandJamMusicActive) {
+          stopBandJamMusic(false);
+        }
+        audio.withWorldSource(-1.46, 0.62, -1.88, false, () => audio.playRecordNeedleDrop(outcome.playing));
+        scratchPos.set(-1.46, 0.72, -1.88);
+        if (outcome.playing) {
+          particles.burstMusicalNotes(scratchPos, 6, true);
+        } else {
+          particles.burstSparkles(scratchPos, [0xffe066, 0xd8c3a5], 10);
+        }
+        for (let i = 0; i < activeSlots.length; i++) {
+          const sBrain = activeSlots[i].brain;
+          if (!sBrain.isHatchedAndReady()) continue;
+          if (outcome.vibe === 'dance') {
+            if (activeSlots[i].speciesId === 'brachio_baby') {
+              sBrain.triggerStompDance();
+            } else {
+              sBrain.triggerSurpriseEmote(i % 2 === 0 ? 'silly_wiggle' : 'tail_chase');
+            }
+          } else if (outcome.vibe === 'lullaby') {
+            sBrain.triggerSurpriseEmote('playful_bow');
+          }
+        }
+        showBondToast(meta.toastText, 2400, { tone: 'info', iconText: meta.toastIconText });
+        return true;
+      }
+      case 'star_globe_toggled': {
+        audio.withWorldSource(1.6, 1.1, -1.94, false, () =>
+          audio.playStarProjectorToggle(outcome.projectorOn),
+        );
+        scratchPos.set(1.6, 1.15, -1.94);
+        particles.burstSparkles(
+          scratchPos,
+          outcome.projectorOn ? [0xffe57f, 0x8be9fd, 0xc3a6ff, 0xffffff] : [0x7b8ec4, 0xdbe6ff],
+          outcome.projectorOn ? 22 : 12,
+        );
+        if (outcome.projectorOn) {
+          for (let i = 0; i < activeSlots.length; i++) {
+            const sBrain = activeSlots[i].brain;
+            if (!sBrain.isHatchedAndReady()) continue;
+            if (activeSlots[i].speciesId === 'brachio_baby') {
+              sBrain.triggerStompDance();
+            } else if (activeSlots[i].speciesId === 'ptero_mini') {
+              sBrain.triggerSurpriseEmote('wave_hello');
+            } else {
+              sBrain.celebrateHop(false);
+            }
+          }
+          showBondToast('✨ Starlight Globe on — drifting dino constellations!', 2400, {
+            tone: 'info',
+            iconText: '✨ 🌌 ⭐',
+          });
+        } else {
+          showBondToast('🌙 Starlight Globe paused', 1900, {
+            tone: 'info',
+            iconText: '🌙 ✨',
+          });
+        }
+        return true;
+      }
+      case 'window_bench_hop': {
+        audio.withWorldSource(-1.94, 0.44, -0.35, false, () => audio.playCushionSquish());
+        scratchPos.set(-1.94, 0.48, -0.35);
+        particles.burstSparkles(scratchPos, [0xfff2b2, 0xffe066, 0x99e2b4], 16);
+        if (brain.isHatchedAndReady()) {
+          brain.hopToSurface(roomWorld.playArea, 'mock_window_bench', { x: -1.94, z: -0.26 });
+          showBondToast('☀️ Hopping up to sunbathe on the window bench!', 2300, {
+            tone: 'info',
+            iconText: '☀️ 🛋️ ✨',
+          });
+        }
+        return true;
+      }
+      case 'corkboard_chime': {
+        const earned = brain.profile.bondV3?.stampsToday?.length ?? 0;
+        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playCorkboardChime(earned));
+        particles.burstSparkles(hit.worldPoint, [0xffd24c, 0x62d9cb, 0xff9a8b, 0xffffff], 18);
+        if (brain.isHatchedAndReady()) {
+          brain.celebrateHop(false);
+        }
+        showBondToast(
+          earned > 0
+            ? `⭐ Dino Art Board — ${earned}/5 Golden Stamps shining today!`
+            : '⭐ Dino Art Board — earn Golden Stamps to light up the stars!',
+          2400,
+          { tone: 'info', iconText: '⭐ 🖼️ ✨' },
+        );
+        return true;
+      }
+      case 'floor_pouf_squish': {
+        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playCushionSquish());
+        particles.burstHearts(hit.worldPoint, 5);
+        if (brain.isHatchedAndReady()) {
+          brain.triggerSurpriseEmote('silly_wiggle');
+        }
         return true;
       }
     }
@@ -8908,6 +9048,7 @@ async function bootstrap(): Promise<void> {
         lightingRig.setQualityTier('living_room');
         lightingRig.setFixedShadowFrustum(LIVING_ROOM_SHADOW_BOUNDS);
         void livingRoomActor.ensureLoaded();
+        livingRoomActor.setEarnedDailyStampCount(brain.profile.bondV3?.stampsToday?.length ?? 0);
         livingRoomController.step(dt, winterSeasonActive);
         const roomFrame = livingRoomActor.update(
           dt,
@@ -9750,7 +9891,24 @@ async function bootstrap(): Promise<void> {
       lightingRig.setQualityTier('living_room');
       lightingRig.setFixedShadowFrustum(LIVING_ROOM_SHADOW_BOUNDS);
       void livingRoomActor.ensureLoaded();
+      livingRoomActor.setEarnedDailyStampCount(brain.profile.bondV3?.stampsToday?.length ?? 0);
       livingRoomController.step(dt, winterSeasonActive);
+      // Drive the back-left Vintage Record Player acoustic loop & floating musical notes!
+      if (!bandJamMusicActive && livingRoomController.recordTrack !== 'off') {
+        const beatNotes = livingRoomController.advanceRecordPlayerStep(dt, winterSeasonActive);
+        if (beatNotes) {
+          audio.withWorldSource(-1.46, 0.62, -1.88, false, () => {
+            for (let ni = 0; ni < beatNotes.length; ni++) {
+              const bn = beatNotes[ni];
+              audio.playRecordBeatNote(bn.instrument, bn.freqHz, bn.duration, bn.gain);
+            }
+          });
+        }
+        if (livingRoomController.consumeRecordNoteParticlePulse(dt)) {
+          scratchPos.set(-1.46, 0.72, -1.88);
+          particles.burstMusicalNotes(scratchPos, 2, true);
+        }
+      }
       const roomFrame = livingRoomActor.update(
         dt,
         performance.now() * 0.001,
@@ -9762,6 +9920,9 @@ async function bootstrap(): Promise<void> {
       scene.environmentIntensity = roomFrame.envIntensity;
       scene.environmentRotation.set(0, 0, 0);
     } else {
+      if (livingRoomController.recordTrack !== 'off') {
+        livingRoomController.stopRecordPlayer();
+      }
       lightingRig.setFixedShadowFrustum(null);
       if (isPhotoPlayroomActive || desktopPhotoBackdropActive) {
         lightingRig.setQualityTier('high');

@@ -1158,7 +1158,7 @@ def build_room_shell_and_furniture(mats: dict) -> list:
                 mat=mats["brass"],
             )
         )
-    # Cozy storybook & ceramic cocoa mug neatly tucked on the far back-right corner of the table
+    # Cozy storybook & ceramic cocoa mug + mini biscuit plate neatly tucked on the far back-right corner of the table
     # (Leaves the whole left/center of the tabletop open for dino hops!)
     parts.append(
         make_beveled_box(
@@ -1177,33 +1177,262 @@ def build_room_shell_and_furniture(mats: dict) -> list:
     parts.append(
         make_cylinder("table_mug", 0.034, 0.038, 0.072, (1.68, 0.32, 0.522), segs=16, mat=mats["ceramic_cream"])
     )
+    # Tiny glazed biscuit saucer + mini dino biscuit beside the cocoa mug
+    parts.append(
+        make_cylinder("table_saucer", 0.052, 0.062, 0.010, (1.53, 0.26, 0.485), segs=16, mat=mats["ceramic_cream"])
+    )
+    parts.append(
+        make_cylinder("table_biscuit", 0.032, 0.030, 0.012, (1.53, 0.26, 0.496), segs=12, mat=mats["oak_furniture"])
+    )
 
-    # 11. Arched Brass & Oak Floor Lamp Stand (tucked cleanly into back-left corner so it NEVER obscures Frame L!)
-    parts.append(make_cylinder("lamp_base_wood", 0.19, 0.17, 0.042, (-1.82, 1.82, 0.021), segs=22, mat=mats["walnut_dark"]))
-    parts.append(make_cylinder("lamp_base_ring", 0.13, 0.11, 0.024, (-1.82, 1.82, 0.052), segs=18, mat=mats["brass"]))
+    # 11. Arched Brass & Oak Floor Lamp Stand (tucked cleanly into back-left corner illuminating the Record Credenza!)
+    parts.append(make_cylinder("lamp_base_wood", 0.165, 0.148, 0.040, (-1.92, 1.92, 0.020), segs=20, mat=mats["walnut_dark"]))
+    parts.append(make_cylinder("lamp_base_ring", 0.115, 0.098, 0.022, (-1.92, 1.92, 0.050), segs=16, mat=mats["brass"]))
     lamp_arch_pts = [
-        Vector((-1.82, 1.82, 0.06)),
-        Vector((-1.82, 1.82, 0.96)),
-        Vector((-1.80, 1.80, 1.48)),
-        Vector((-1.72, 1.72, 1.78)),
-        Vector((-1.58, 1.58, 1.88)),
-        Vector((-1.48, 1.48, 1.78)),
+        Vector((-1.92, 1.92, 0.06)),
+        Vector((-1.92, 1.92, 0.98)),
+        Vector((-1.90, 1.90, 1.50)),
+        Vector((-1.82, 1.80, 1.80)),
+        Vector((-1.68, 1.66, 1.89)),
+        Vector((-1.58, 1.56, 1.78)),
     ]
-    lamp_arch_rad = [0.017, 0.015, 0.014, 0.013, 0.012, 0.011]
-    parts.append(make_lofted_tube("lamp_brass_arch", lamp_arch_pts, lamp_arch_rad, ring_segs=10, mat=mats["brass"]))
+    lamp_arch_rad = [0.016, 0.014, 0.013, 0.012, 0.011, 0.010]
+    parts.append(make_lofted_tube("lamp_brass_arch", lamp_arch_pts, lamp_arch_rad, ring_segs=8, mat=mats["brass"]))
 
-    # 12. Terracotta Plant Pot & Oak Stand (back-right corner Blender (1.72, +1.72, 0))
+    # 11B. Back-Left Vintage Oak Record Player Credenza & Vinyl Collection (-1.46, +1.88, top Z = 0.56m)
+    # 4 tapered oak legs + brass feet
+    for lx, ly in ((-1.71, 1.74), (-1.21, 1.74), (-1.71, 2.02), (-1.21, 2.02)):
+        parts.append(make_cylinder(f"rec_leg_{lx:.2f}_{ly:.2f}", 0.014, 0.021, 0.14, (lx, ly, 0.07), segs=8, mat=mats["oak_furniture"]))
+        parts.append(make_cylinder(f"rec_foot_{lx:.2f}_{ly:.2f}", 0.015, 0.016, 0.024, (lx, ly, 0.012), segs=8, mat=mats["brass"]))
+    # Credenza carcass (bottom slab, top slab, back panel, side walls & center divider)
+    parts.append(make_beveled_box("rec_bot", (0.60, 0.36, 0.030), (-1.46, 1.88, 0.155), bevel_w=0.006, bevel_segs=1, mat=mats["oak_furniture"]))
+    parts.append(make_beveled_box("rec_top", (0.62, 0.38, 0.032), (-1.46, 1.88, 0.544), bevel_w=0.008, bevel_segs=2, mat=mats["oak_furniture"]))
+    parts.append(make_beveled_box("rec_back", (0.58, 0.022, 0.38), (-1.46, 2.05, 0.35), bevel_w=0.004, bevel_segs=1, mat=mats["walnut_dark"]))
+    for sx in (-1.745, -1.175):
+        parts.append(make_beveled_box(f"rec_side_{sx:.2f}", (0.028, 0.35, 0.38), (sx, 1.88, 0.35), bevel_w=0.005, bevel_segs=1, mat=mats["oak_furniture"]))
+    parts.append(make_beveled_box("rec_div", (0.024, 0.33, 0.36), (-1.38, 1.88, 0.35), bevel_w=0.004, bevel_segs=1, mat=mats["oak_furniture"]))
+    # Cozy right-side drawer front + brass pull knob
+    parts.append(make_beveled_box("rec_drawer", (0.18, 0.022, 0.15), (-1.275, 1.71, 0.25), bevel_w=0.005, bevel_segs=1, mat=mats["cream_trim"]))
+    parts.append(make_cylinder("rec_knob", 0.012, 0.014, 0.022, (-1.275, 1.692, 0.25), segs=10, mat=mats["brass"], rot_euler=(math.pi * 0.5, 0.0, 0.0)))
+    # Horizontal stacked storybooks in upper-right cubby
+    parts.append(make_beveled_box("rec_cubby_book_1", (0.16, 0.22, 0.026), (-1.275, 1.86, 0.36), bevel_w=0.004, bevel_segs=1, mat=mats["book_coral"]))
+    parts.append(make_beveled_box("rec_cubby_book_2", (0.14, 0.20, 0.024), (-1.275, 1.85, 0.387), bevel_w=0.004, bevel_segs=1, mat=mats["book_mustard"], rot_euler=(0.0, 0.0, 0.08)))
+    # 6 colorful leaning vinyl LP sleeves in the left cubby!
+    vinyl_specs = [
+        (-1.69, 0.02, mats["book_teal"]),
+        (-1.65, 0.04, mats["book_mustard"]),
+        (-1.61, 0.06, mats["book_coral"]),
+        (-1.57, 0.09, mats["cream_trim"]),
+        (-1.52, 0.14, mats["pillow_sage"]),
+        (-1.46, 0.20, mats["book_teal"]),
+    ]
+    for vi, (vx, vtilt, vmat) in enumerate(vinyl_specs):
+        parts.append(
+            make_beveled_box(
+                f"rec_vinyl_{vi}",
+                (0.014, 0.27, 0.28),
+                (vx, 1.86, 0.312),
+                bevel_w=0.003,
+                bevel_segs=1,
+                mat=vmat,
+                rot_euler=(0.0, vtilt, 0.0),
+            )
+        )
+    # Vintage Walnut Turntable Plinth sitting on top of the credenza (top at Z = 0.602m)
+    parts.append(make_beveled_box("turntable_plinth", (0.37, 0.29, 0.042), (-1.46, 1.87, 0.581), bevel_w=0.007, bevel_segs=2, mat=mats["walnut_dark"]))
+    parts.append(make_cylinder("turntable_platter", 0.122, 0.122, 0.008, (-1.49, 1.86, 0.604), segs=24, mat=mats["brass"]))
+    # Front brass control dials on turntable
+    for kx in (-1.33, -1.295):
+        parts.append(make_cylinder(f"turntable_knob_{kx:.3f}", 0.011, 0.010, 0.014, (kx, 1.76, 0.608), segs=10, mat=mats["brass"]))
+    # Small ceramic candle beside turntable on right edge of credenza
+    parts.append(make_cylinder("rec_candle_jar", 0.032, 0.035, 0.062, (-1.21, 1.89, 0.591), segs=12, mat=mats["ceramic_cream"]))
+    parts.append(make_cylinder("rec_candle_wax", 0.026, 0.026, 0.012, (-1.21, 1.89, 0.620), segs=10, mat=mats["pillow_mustard"]))
+
+    # 11C. Cozy Woven Macrame Wall Hanging on Left Wall Back Pier (X = -2.16, Y = 1.68, Z = 1.52)
+    parts.append(
+        make_cylinder(
+            "macrame_dowel",
+            0.011,
+            0.011,
+            0.40,
+            (-2.165, 1.68, 1.72),
+            segs=8,
+            mat=mats["oak_furniture"],
+            rot_euler=(math.pi * 0.5, 0.0, 0.0),
+        )
+    )
+    # Hanging triangular cord from brass wall pin
+    parts.append(make_cylinder("macrame_pin", 0.012, 0.012, 0.018, (-2.178, 1.68, 1.84), segs=8, mat=mats["brass"], rot_euler=(0.0, math.pi * 0.5, 0.0)))
+    for sy_dir in (-1.0, 1.0):
+        parts.append(
+            make_lofted_tube(
+                f"macrame_cord_{sy_dir:.0f}",
+                [Vector((-2.17, 1.68, 1.84)), Vector((-2.165, 1.68 + sy_dir * 0.16, 1.72))],
+                [0.004, 0.004],
+                ring_segs=5,
+                mat=mats["knit_cream"],
+            )
+        )
+    # Layered chevron tapestry cloth + terracotta woven accent band + 5 hanging fringe tassels
+    parts.append(make_beveled_box("macrame_body", (0.018, 0.30, 0.34), (-2.168, 1.68, 1.53), bevel_w=0.005, bevel_segs=1, mat=mats["knit_cream"]))
+    parts.append(make_beveled_box("macrame_band", (0.022, 0.28, 0.068), (-2.164, 1.68, 1.55), bevel_w=0.004, bevel_segs=1, mat=mats["sofa_terracotta"]))
+    parts.append(make_beveled_box("macrame_diamond", (0.024, 0.09, 0.09), (-2.162, 1.68, 1.55), bevel_w=0.004, bevel_segs=1, mat=mats["pillow_mustard"], rot_euler=(math.pi * 0.25, 0.0, 0.0)))
+    for fi in range(5):
+        fy = 1.55 + fi * 0.065
+        drop = 0.13 + (0.055 if fi == 2 else (0.03 if fi in (1, 3) else 0.0))
+        parts.append(make_cylinder(f"macrame_fringe_{fi}", 0.007, 0.011, drop, (-2.166, fy, 1.36 - drop * 0.5), segs=6, mat=mats["knit_cream"]))
+
+    # 11D. Sunlit Window Bench Oak Frame (under left window at X = -1.94, Y = +0.35; cushion top sits strictly at Z = 0.42m!)
+    for lx, ly in ((-2.10, -0.15), (-1.78, -0.15), (-2.10, 0.85), (-1.78, 0.85)):
+        parts.append(make_cylinder(f"bench_leg_{lx:.2f}_{ly:.2f}", 0.016, 0.024, 0.30, (lx, ly, 0.15), segs=8, mat=mats["oak_furniture"]))
+        parts.append(make_cylinder(f"bench_foot_{lx:.2f}_{ly:.2f}", 0.017, 0.018, 0.026, (lx, ly, 0.013), segs=8, mat=mats["brass"]))
+    parts.append(
+        make_beveled_box(
+            "window_bench_frame",
+            (0.42, 1.12, 0.054),
+            (-1.94, 0.35, 0.315),
+            bevel_w=0.010,
+            bevel_segs=2,
+            mat=mats["oak_furniture"],
+        )
+    )
+    # Lower wooden slat shelf under window bench (tidy folded blanket rolled underneath!)
+    parts.append(
+        make_beveled_box(
+            "window_bench_shelf",
+            (0.32, 0.96, 0.022),
+            (-1.94, 0.35, 0.115),
+            bevel_w=0.004,
+            bevel_segs=1,
+            mat=mats["oak_furniture"],
+        )
+    )
+    parts.append(
+        make_cylinder(
+            "window_bench_roll",
+            0.055,
+            0.055,
+            0.34,
+            (-1.94, 0.58, 0.178),
+            segs=12,
+            mat=mats["pillow_sage"],
+            rot_euler=(0.0, math.pi * 0.5, 0.12),
+        )
+    )
+
+    # 11E. Cute Tiny Kid-Sized Lagoon Teal Dino Slippers neatly tucked beside the left sofa front!
+    for si, (sx, sy, srot) in enumerate(((-0.68, 1.13, 0.18), (-0.56, 1.11, -0.10))):
+        bm_sl = bmesh.new()
+        bmesh.ops.create_uvsphere(bm_sl, u_segments=10, v_segments=8, radius=1.0)
+        bmesh.ops.scale(bm_sl, vec=(0.040, 0.072, 0.028), verts=bm_sl.verts)
+        bmesh.ops.rotate(bm_sl, matrix=Euler((0.0, 0.0, srot), "XYZ").to_matrix(), verts=bm_sl.verts)
+        bmesh.ops.translate(bm_sl, vec=(sx, sy, 0.026), verts=bm_sl.verts)
+        parts.append(create_mesh_object(f"dino_slipper_{si}", bm_sl, mat=mats["book_teal"]))
+
+    # 12. Back-Right 3-Tier Mid-Century Curiosity Bookshelf (+1.54, +1.96, top Z = 0.90m, cleanly framed beside Monstera!)
+    for lx, ly in ((1.24, 1.82), (1.84, 1.82), (1.24, 2.10), (1.84, 2.10)):
+        parts.append(make_cylinder(f"shelf3_leg_{lx:.2f}_{ly:.2f}", 0.013, 0.018, 0.14, (lx, ly, 0.07), segs=8, mat=mats["oak_furniture"]))
+        parts.append(make_cylinder(f"shelf3_foot_{lx:.2f}_{ly:.2f}", 0.014, 0.015, 0.022, (lx, ly, 0.011), segs=8, mat=mats["brass"]))
+        # Slender vertical brass frame posts connecting all 3 oak tiers!
+        parts.append(make_cylinder(f"shelf3_post_{lx:.2f}_{ly:.2f}", 0.008, 0.008, 0.78, (lx, ly, 0.52), segs=8, mat=mats["brass"]))
+    for ti, tz in enumerate((0.14, 0.52, 0.90)):
+        parts.append(
+            make_beveled_box(
+                f"curio_tier_{ti}",
+                (0.68, 0.34, 0.030),
+                (1.54, 1.96, tz),
+                bevel_w=0.007,
+                bevel_segs=2,
+                mat=mats["oak_furniture"],
+            )
+        )
+    # Tier 1 (bottom, Z=0.155): cozy wicker storage box + rolled explorer map scrolls!
+    parts.append(make_beveled_box("curio_box", (0.26, 0.24, 0.19), (1.38, 1.96, 0.25), bevel_w=0.010, bevel_segs=2, mat=mats["wicker"]))
+    for mi, (mx, mz) in enumerate(((1.67, 0.185), (1.74, 0.185), (1.705, 0.238))):
+        parts.append(
+            make_cylinder(
+                f"curio_scroll_{mi}",
+                0.025,
+                0.025,
+                0.24,
+                (mx, 1.95, mz),
+                segs=10,
+                mat=mats["cream_trim"],
+                rot_euler=(math.pi * 0.5, 0.0, 0.05 * (mi - 1)),
+            )
+        )
+    # Tier 2 (middle, Z=0.535): 4 colorful field journals + golden Ammonite Fossil + mini ceramic dino egg!
+    curio_books = [
+        (1.27, 0.032, 0.18, 0.21, 0.0, mats["book_teal"]),
+        (1.31, 0.030, 0.17, 0.19, 0.03, mats["book_coral"]),
+        (1.35, 0.032, 0.18, 0.22, -0.02, mats["book_mustard"]),
+        (1.40, 0.028, 0.16, 0.17, -0.16, mats["pillow_sage"]),
+    ]
+    for bi, (bx, bw, bd, bh, btilt, bmat) in enumerate(curio_books):
+        parts.append(
+            make_beveled_box(
+                f"curio_book_{bi}",
+                (bw, bd, bh),
+                (bx, 1.96, 0.535 + bh * 0.5),
+                bevel_w=0.004,
+                bevel_segs=1,
+                mat=bmat,
+                rot_euler=(0.0, btilt, 0.0),
+            )
+        )
+    # Sculpted Golden Ammonite Spiral Fossil on display stand!
+    ammo_pts = []
+    ammo_rad = []
+    for ai in range(15):
+        t = ai / 14.0
+        ang = t * math.pi * 3.1
+        rad = 0.010 + t * 0.044
+        ammo_pts.append(Vector((1.60 + math.cos(ang) * rad, 1.95, 0.605 + math.sin(ang) * rad)))
+        ammo_rad.append(0.008 + t * 0.013)
+    parts.append(make_lofted_tube("curio_ammonite", ammo_pts, ammo_rad, ring_segs=7, mat=mats["brass"]))
+    parts.append(make_cylinder("curio_ammo_base", 0.034, 0.028, 0.020, (1.60, 1.95, 0.545), segs=10, mat=mats["walnut_dark"]))
+    # Tiny cream speckled ceramic keepsake egg on right side of middle shelf
+    bm_egg = bmesh.new()
+    bmesh.ops.create_uvsphere(bm_egg, u_segments=12, v_segments=10, radius=1.0)
+    bmesh.ops.scale(bm_egg, vec=(0.042, 0.042, 0.058), verts=bm_egg.verts)
+    bmesh.ops.translate(bm_egg, vec=(1.76, 1.95, 0.592), verts=bm_egg.verts)
+    parts.append(create_mesh_object("curio_egg", bm_egg, mat=mats["ceramic_cream"]))
+    # Tier 3 (top, Z=0.915): Warm glowing Amber Crystal cluster on left + brass pedestal base for Starlight Globe!
+    for ci, (cx, cy, ch, cr, tilt_x, tilt_y) in enumerate(
+        [
+            (1.32, 1.96, 0.115, 0.026, 0.10, -0.14),
+            (1.36, 1.93, 0.085, 0.020, -0.15, 0.22),
+            (1.29, 1.93, 0.070, 0.018, 0.18, 0.12),
+        ]
+    ):
+        parts.append(
+            make_cylinder(
+                f"curio_amber_{ci}",
+                cr,
+                cr * 0.28,
+                ch,
+                (cx, cy, 0.915 + ch * 0.45),
+                segs=6,
+                mat=mats["amber_gem"],
+                smooth=False,
+                rot_euler=(tilt_x, tilt_y, ci * 0.9),
+            )
+        )
+    parts.append(make_cylinder("globe_stand_base", 0.072, 0.056, 0.024, (1.60, 1.94, 0.927), segs=16, mat=mats["walnut_dark"]))
+    parts.append(make_cylinder("globe_stand_neck", 0.020, 0.016, 0.055, (1.60, 1.94, 0.962), segs=12, mat=mats["brass"]))
+
+    # 12B. Terracotta Plant Pot & Oak Stand (shifted cleanly along right wall at (1.92, +1.15, 0) below the Cuckoo Clock!)
     # 3-legged oak plant stand
     for i in range(3):
         ang = i * (2.0 * math.pi / 3.0) + 0.35
-        lx = 1.72 + math.cos(ang) * 0.145
-        ly = 1.72 + math.sin(ang) * 0.145
+        lx = 1.92 + math.cos(ang) * 0.145
+        ly = 1.15 + math.sin(ang) * 0.145
         parts.append(make_cylinder(f"plant_stand_leg_{i}", 0.015, 0.018, 0.28, (lx, ly, 0.14), segs=8, mat=mats["oak_furniture"]))
-    parts.append(make_cylinder("plant_stand_cross", 0.145, 0.145, 0.022, (1.72, 1.72, 0.13), segs=14, mat=mats["oak_furniture"]))
+    parts.append(make_cylinder("plant_stand_cross", 0.145, 0.145, 0.022, (1.92, 1.15, 0.13), segs=14, mat=mats["oak_furniture"]))
     # Ceramic ribbed planter + dark soil mound
-    parts.append(make_cylinder("plant_pot_body", 0.13, 0.175, 0.28, (1.72, 1.72, 0.28), segs=20, mat=mats["terracotta_pot"]))
-    parts.append(make_cylinder("plant_pot_rim", 0.184, 0.184, 0.036, (1.72, 1.72, 0.41), segs=20, mat=mats["ceramic_cream"]))
-    parts.append(make_cylinder("plant_soil", 0.16, 0.155, 0.02, (1.72, 1.72, 0.405), segs=16, mat=mats["soil"]))
+    parts.append(make_cylinder("plant_pot_body", 0.13, 0.175, 0.28, (1.92, 1.15, 0.28), segs=20, mat=mats["terracotta_pot"]))
+    parts.append(make_cylinder("plant_pot_rim", 0.184, 0.184, 0.036, (1.92, 1.15, 0.41), segs=20, mat=mats["ceramic_cream"]))
+    parts.append(make_cylinder("plant_soil", 0.16, 0.155, 0.02, (1.92, 1.15, 0.405), segs=16, mat=mats["soil"]))
 
     return parts
 
@@ -1214,8 +1443,8 @@ def build_room_shell_and_furniture(mats: dict) -> list:
 
 
 def build_lamp_shade(mats: dict):
-    """Scalloped warm cream linen drum shade + brass finial & pull-chain bead. Pivot at top mount (-1.48, 1.48, 1.78)."""
-    pivot = (-1.48, 1.48, 1.78)
+    """Scalloped warm cream linen drum shade + brass finial & pull-chain bead. Pivot at top mount (-1.58, 1.56, 1.78)."""
+    pivot = (-1.58, 1.56, 1.78)
     parts = []
     # Open hollow drum shade (outer + inner surface via solidify!)
     bm = bmesh.new()
@@ -1289,23 +1518,23 @@ def build_curtain(name: str, y_center: float, side_sign: float, mats: dict):
 
 
 def build_plant_foliage(mats: dict):
-    """Lush arched tropical Monstera/Fern fronds springing from pot soil center (1.72, 1.72, 0.40)."""
-    pivot = (1.72, 1.72, 0.40)
+    """Lush arched tropical Monstera/Fern fronds springing from pot soil center (1.92, 1.15, 0.40)."""
+    pivot = (1.92, 1.15, 0.40)
     parts = []
-    # 11 varied radiating fronds (lower outer ring + taller inner crown)
+    # 11 varied radiating fronds (compact lush silhouette keeping the Curiosity Bookshelf 100% clear!)
     frond_configs = [
-        (0.0, 0.46, 0.36, 0.14),
-        (0.95, 0.50, 0.38, 0.15),
-        (1.85, 0.44, 0.34, 0.13),
-        (2.85, 0.48, 0.36, 0.14),
-        (3.80, 0.45, 0.34, 0.13),
-        (4.75, 0.50, 0.37, 0.15),
-        (5.55, 0.44, 0.33, 0.13),
+        (0.0, 0.34, 0.35, 0.13),
+        (0.95, 0.38, 0.37, 0.14),
+        (1.85, 0.36, 0.34, 0.13),
+        (2.85, 0.42, 0.36, 0.14),
+        (3.80, 0.40, 0.34, 0.13),
+        (4.75, 0.42, 0.37, 0.14),
+        (5.55, 0.36, 0.33, 0.13),
         # Tall inner leaves
-        (0.45, 0.32, 0.54, 0.14),
-        (2.15, 0.30, 0.56, 0.15),
-        (3.65, 0.32, 0.52, 0.14),
-        (5.15, 0.30, 0.58, 0.15),
+        (0.45, 0.26, 0.52, 0.13),
+        (2.15, 0.26, 0.54, 0.14),
+        (3.65, 0.28, 0.50, 0.13),
+        (5.15, 0.26, 0.56, 0.14),
     ]
     for idx, (ang, reach, h_peak, leaf_w) in enumerate(frond_configs):
         dx = math.cos(ang)
@@ -1549,6 +1778,51 @@ def build_wall_clock(mats: dict):
             rot_euler=(0.0, math.pi * 0.5, 0.0),
         )
     )
+    # Charming carved oak storybook Cuckoo Chalet roof gable + tiny recessed bird doorway above dial!
+    parts.append(
+        make_beveled_box(
+            "clock_cuckoo_box",
+            (0.068, 0.14, 0.115),
+            (pivot[0] + 0.002, pivot[1], pivot[2] + 0.215),
+            bevel_w=0.006,
+            bevel_segs=1,
+            mat=mats["oak_furniture"],
+        )
+    )
+    parts.append(
+        make_beveled_box(
+            "clock_cuckoo_door_recess",
+            (0.016, 0.066, 0.074),
+            (pivot[0] - 0.032, pivot[1], pivot[2] + 0.212),
+            bevel_w=0.003,
+            bevel_segs=1,
+            mat=mats["walnut_dark"],
+        )
+    )
+    # Peaked storybook chalet roof eaves (left & right sloped walnut planks forming a crisp ^ peak!)
+    for side_y, slope in ((-0.056, 0.58), (0.056, -0.58)):
+        parts.append(
+            make_beveled_box(
+                f"clock_roof_{side_y:.2f}",
+                (0.095, 0.145, 0.018),
+                (pivot[0] - 0.004, pivot[1] + side_y, pivot[2] + 0.292),
+                bevel_w=0.004,
+                bevel_segs=1,
+                mat=mats["walnut_dark"],
+                rot_euler=(slope, 0.0, 0.0),
+            )
+        )
+    parts.append(
+        make_cylinder(
+            "clock_roof_finial",
+            0.013,
+            0.006,
+            0.032,
+            (pivot[0] - 0.006, pivot[1], pivot[2] + 0.342),
+            segs=8,
+            mat=mats["brass"],
+        )
+    )
     clock_obj = join_objects(parts, "room_wall_clock", pivot=pivot)
 
     # Independent swinging brass pendulum hanging below the clock!
@@ -1567,7 +1841,283 @@ def build_wall_clock(mats: dict):
         ),
     ]
     pend_obj = join_objects(pend_parts, "room_clock_pendulum", pivot=pend_pivot)
-    return clock_obj, pend_obj
+
+    # Cute miniature carved wooden Baby Pterodactyl Cuckoo Birdie tucked inside doorway (pops out along -X on chime!)
+    bird_pivot = (pivot[0] - 0.018, pivot[1], pivot[2] + 0.210)
+    bird_parts = []
+    # Plump teal carved body + head + beak + crest + tiny swept wings facing -X
+    bm_bb = bmesh.new()
+    bmesh.ops.create_uvsphere(bm_bb, u_segments=10, v_segments=8, radius=1.0)
+    bmesh.ops.scale(bm_bb, vec=(0.026, 0.018, 0.020), verts=bm_bb.verts)
+    bmesh.ops.translate(bm_bb, vec=bird_pivot, verts=bm_bb.verts)
+    bird_parts.append(create_mesh_object("birdie_body", bm_bb, mat=mats["book_teal"]))
+    bm_bh = bmesh.new()
+    bmesh.ops.create_uvsphere(bm_bh, u_segments=8, v_segments=6, radius=0.014)
+    bmesh.ops.translate(bm_bh, vec=(bird_pivot[0] - 0.020, bird_pivot[1], bird_pivot[2] + 0.015), verts=bm_bh.verts)
+    bird_parts.append(create_mesh_object("birdie_head", bm_bh, mat=mats["book_teal"]))
+    bird_parts.append(
+        make_cylinder(
+            "birdie_beak",
+            0.008,
+            0.002,
+            0.022,
+            (bird_pivot[0] - 0.038, bird_pivot[1], bird_pivot[2] + 0.015),
+            segs=8,
+            mat=mats["book_mustard"],
+            rot_euler=(0.0, -math.pi * 0.5, 0.0),
+        )
+    )
+    bird_parts.append(
+        make_cylinder(
+            "birdie_crest",
+            0.007,
+            0.002,
+            0.020,
+            (bird_pivot[0] - 0.008, bird_pivot[1], bird_pivot[2] + 0.024),
+            segs=6,
+            mat=mats["book_coral"],
+            rot_euler=(0.0, 0.85, 0.0),
+        )
+    )
+    for wy, wrot in ((-0.024, 0.42), (0.024, -0.42)):
+        bird_parts.append(
+            make_beveled_box(
+                f"birdie_wing_{wy:.2f}",
+                (0.022, 0.036, 0.006),
+                (bird_pivot[0] - 0.004, bird_pivot[1] + wy, bird_pivot[2] + 0.006),
+                bevel_w=0.002,
+                bevel_segs=1,
+                mat=mats["book_mustard"],
+                rot_euler=(wrot, 0.0, 0.0),
+            )
+        )
+    bird_obj = join_objects(bird_parts, "room_clock_birdie", pivot=bird_pivot)
+    return clock_obj, pend_obj, bird_obj
+
+
+def build_record_player_parts(mats: dict):
+    """Independent spinning Vinyl Record disc + pivoting brass Tonearm sitting atop the back-left credenza."""
+    disc_pivot = (-1.49, 1.86, 0.610)
+    disc_parts = [
+        make_cylinder("vinyl_lp", 0.114, 0.114, 0.005, disc_pivot, segs=24, mat=mats["vinyl_black"]),
+        make_cylinder("vinyl_label", 0.042, 0.042, 0.0065, (disc_pivot[0], disc_pivot[1], disc_pivot[2] + 0.001), segs=18, mat=mats["book_coral"]),
+        # Off-center tiny mustard stripe dot on label so vinyl rotation is visibly delightful!
+        make_cylinder(
+            "vinyl_label_dot",
+            0.011,
+            0.011,
+            0.0075,
+            (disc_pivot[0] + 0.022, disc_pivot[1], disc_pivot[2] + 0.0015),
+            segs=8,
+            mat=mats["book_mustard"],
+        ),
+        make_cylinder("vinyl_spindle", 0.005, 0.004, 0.018, (disc_pivot[0], disc_pivot[1], disc_pivot[2] + 0.008), segs=8, mat=mats["brass"]),
+    ]
+    disc_obj = join_objects(disc_parts, "room_record_disc", pivot=disc_pivot)
+
+    arm_pivot = (-1.32, 1.94, 0.614)
+    arm_pts = [
+        Vector((arm_pivot[0], arm_pivot[1], arm_pivot[2] + 0.018)),
+        Vector((arm_pivot[0] - 0.02, arm_pivot[1] - 0.075, arm_pivot[2] + 0.018)),
+        Vector((arm_pivot[0] - 0.075, arm_pivot[1] - 0.125, arm_pivot[2] + 0.010)),
+    ]
+    arm_parts = [
+        make_cylinder("tonearm_base", 0.018, 0.015, 0.028, (arm_pivot[0], arm_pivot[1], arm_pivot[2] + 0.008), segs=10, mat=mats["brass"]),
+        make_lofted_tube("tonearm_rod", arm_pts, [0.005, 0.004, 0.004], ring_segs=6, mat=mats["brass"]),
+        make_beveled_box(
+            "tonearm_headshell",
+            (0.022, 0.014, 0.012),
+            (arm_pivot[0] - 0.082, arm_pivot[1] - 0.130, arm_pivot[2] + 0.008),
+            bevel_w=0.002,
+            bevel_segs=1,
+            mat=mats["book_coral"],
+            rot_euler=(0.0, 0.0, 0.65),
+        ),
+    ]
+    arm_obj = join_objects(arm_parts, "room_record_arm", pivot=arm_pivot)
+    return disc_obj, arm_obj
+
+
+def build_star_globe(mats: dict):
+    """Rotating Brass & Celestial Indigo Starlight Projector Globe atop the back-right Curiosity Bookshelf."""
+    pivot = (1.60, 1.94, 1.095)
+    parts = []
+    # Midnight-indigo celestial sphere
+    bm_g = bmesh.new()
+    bmesh.ops.create_icosphere(bm_g, subdivisions=2, radius=0.098)
+    bmesh.ops.translate(bm_g, vec=pivot, verts=bm_g.verts)
+    parts.append(create_mesh_object("star_globe_orb", bm_g, mat=mats["celestial_indigo"], smooth=True))
+
+    # Raised golden brass equatorial band + meridian arc ring around the orb
+    segs = 22
+    for ring_idx, tilt_rot in enumerate(((0.0, 0.32, 0.0), (math.pi * 0.5, 0.32, 0.25))):
+        bm_r = bmesh.new()
+        r_maj = 0.114 if ring_idx == 1 else 0.101
+        r_min = 0.0065 if ring_idx == 1 else 0.005
+        t_rings = []
+        rot_m = Euler(tilt_rot, "XYZ").to_matrix()
+        for s in range(segs):
+            ang = 2.0 * math.pi * s / segs
+            c_local = Vector((math.cos(ang) * r_maj, math.sin(ang) * r_maj, 0.0))
+            rad_dir = Vector((math.cos(ang), math.sin(ang), 0.0))
+            ring = []
+            for k in range(6):
+                ka = 2.0 * math.pi * k / 6.0
+                off = rad_dir * (math.cos(ka) * r_min) + Vector((0.0, 0.0, math.sin(ka) * r_min))
+                ring.append(bm_r.verts.new(Vector(pivot) + rot_m @ (c_local + off)))
+            t_rings.append(ring)
+        for s in range(segs):
+            s2 = (s + 1) % segs
+            for k in range(6):
+                k2 = (k + 1) % 6
+                bm_r.faces.new((t_rings[s][k], t_rings[s2][k], t_rings[s2][k2], t_rings[s][k2]))
+        parts.append(create_mesh_object(f"star_globe_ring_{ring_idx}", bm_r, mat=mats["brass"], smooth=True))
+
+    # Raised golden star studs twinkling around the celestial globe surface!
+    star_dirs = [
+        (0.55, 0.45, 0.70),
+        (-0.62, 0.35, 0.70),
+        (0.18, -0.82, 0.54),
+        (-0.35, -0.78, -0.52),
+        (0.76, -0.42, -0.49),
+        (-0.78, -0.30, 0.55),
+        (0.25, 0.85, -0.46),
+        (-0.45, 0.65, -0.61),
+        (0.86, 0.12, 0.49),
+        (-0.15, -0.92, 0.36),
+    ]
+    for si, d in enumerate(star_dirs):
+        v_dir = Vector(d).normalized()
+        bm_s = bmesh.new()
+        bmesh.ops.create_icosphere(bm_s, subdivisions=1, radius=0.0115)
+        bmesh.ops.translate(bm_s, vec=Vector(pivot) + v_dir * 0.099, verts=bm_s.verts)
+        parts.append(create_mesh_object(f"star_globe_stud_{si}", bm_s, mat=mats["amber_gem"], smooth=False))
+
+    return join_objects(parts, "room_star_globe", pivot=pivot)
+
+
+def build_window_bench_cushion(mats: dict):
+    """Plush sage-cream tufted seat cushion (top strictly Z = 0.42m!) + cozy back-end star pillow on Window Bench."""
+    pivot = (-1.94, 0.35, 0.345)
+    parts = [
+        make_beveled_box(
+            "bench_seat_cushion",
+            (0.41, 1.08, 0.082),
+            (-1.94, 0.35, 0.379),
+            bevel_w=0.024,
+            bevel_segs=2,
+            mat=mats["knit_cream"],
+        ),
+        # Cute small mustard accent pillow tucked cleanly at far back end (Y = +0.78, leaving center open for sunbathing!)
+        build_throw_pillow(
+            "bench_mini_pillow",
+            center=(-1.98, 0.77, 0.50),
+            rot_euler=(0.18, 0.24, 0.45),
+            size=(0.16, 0.20, 0.20),
+            mat=mats["pillow_mustard"],
+        ),
+    ]
+    return join_objects(parts, "room_window_bench", pivot=pivot)
+
+
+def build_floor_pouf(mats: dict):
+    """Plump ribbed mustard-cream knitted floor pouf tucked in the front-left corner (-1.76, -0.82, 0)."""
+    pivot = (-1.76, -0.82, 0.0)
+    bm = bmesh.new()
+    rings = 8
+    segs = 20
+    grid = []
+    for r in range(rings):
+        t = r / (rings - 1)
+        z = 0.008 + t * 0.205
+        # Soft pillowed ottoman profile
+        rad = 0.165 + 0.062 * math.sin(t * math.pi)
+        ring = []
+        for s in range(segs):
+            ang = 2.0 * math.pi * s / segs
+            rib = 0.006 * math.cos(ang * 10.0) * math.sin(t * math.pi)
+            ring.append(bm.verts.new(Vector((pivot[0] + math.cos(ang) * (rad + rib), pivot[1] + math.sin(ang) * (rad + rib), z))))
+        grid.append(ring)
+    for r in range(rings - 1):
+        for s in range(segs):
+            s2 = (s + 1) % segs
+            bm.faces.new((grid[r][s], grid[r][s2], grid[r + 1][s2], grid[r + 1][s]))
+    bm.faces.new(list(reversed(grid[0])))
+    bm.faces.new(grid[-1])
+    pouf_body = create_mesh_object("pouf_knit_body", bm, mat=mats["pillow_mustard"], smooth=True)
+    # Cute woven center top button
+    pouf_btn = make_cylinder("pouf_button", 0.022, 0.022, 0.012, (pivot[0], pivot[1], 0.214), segs=10, mat=mats["knit_cream"])
+    return join_objects([pouf_body, pouf_btn], "room_floor_pouf", pivot=pivot)
+
+
+def build_corkboard(mats: dict):
+    """Carved oak Kid-Art & Live Daily Stamp Corkboard on the Right Wall at (2.16, +0.14, 1.48) facing -X."""
+    cx, cy, cz = 2.162, 0.14, 1.48
+    pivot = (cx, cy, cz + 0.21)
+    w_y, h_z = 0.54, 0.42
+    bar = 0.032
+    depth = 0.026
+    parts = [
+        make_beveled_box("cork_top", (depth, w_y, bar), (cx, cy, cz + h_z * 0.5 - bar * 0.5), bevel_w=0.005, bevel_segs=1, mat=mats["oak_furniture"]),
+        make_beveled_box("cork_bot", (depth, w_y, bar), (cx, cy, cz - h_z * 0.5 + bar * 0.5), bevel_w=0.005, bevel_segs=1, mat=mats["oak_furniture"]),
+        make_beveled_box("cork_l", (depth, bar, h_z - bar * 2), (cx, cy - w_y * 0.5 + bar * 0.5, cz), bevel_w=0.005, bevel_segs=1, mat=mats["oak_furniture"]),
+        make_beveled_box("cork_r", (depth, bar, h_z - bar * 2), (cx, cy + w_y * 0.5 - bar * 0.5, cz), bevel_w=0.005, bevel_segs=1, mat=mats["oak_furniture"]),
+        make_beveled_box("cork_backing", (0.014, w_y - bar * 1.7, h_z - bar * 1.7), (cx + 0.004, cy, cz), bevel_w=0.002, bevel_segs=1, mat=mats["cork_warm"]),
+    ]
+    # 3 cheerful pinned kid-art paper cards across the upper half (bottom strip left clear for 5 live Golden Stamp stars!)
+    card_specs = [
+        (cy - 0.14, cz + 0.065, 0.13, 0.15, 0.06, mats["cream_trim"], mats["book_teal"]),
+        (cy + 0.005, cz + 0.075, 0.14, 0.15, -0.04, mats["cream_trim"], mats["book_coral"]),
+        (cy + 0.15, cz + 0.060, 0.12, 0.14, 0.08, mats["cream_trim"], mats["book_mustard"]),
+    ]
+    for ci, (py, pz, pw, ph, prot, pmat, accent_mat) in enumerate(card_specs):
+        parts.append(
+            make_beveled_box(
+                f"cork_card_{ci}",
+                (0.006, pw, ph),
+                (cx - 0.007, py, pz),
+                bevel_w=0.001,
+                bevel_segs=1,
+                mat=pmat,
+                rot_euler=(prot, 0.0, 0.0),
+            )
+        )
+        # Cute stylized crayon art patch + brass pushpin on each card
+        parts.append(
+            make_beveled_box(
+                f"cork_art_{ci}",
+                (0.005, pw * 0.56, ph * 0.44),
+                (cx - 0.011, py, pz - 0.008),
+                bevel_w=0.001,
+                bevel_segs=1,
+                mat=accent_mat,
+                rot_euler=(prot, 0.0, 0.0),
+            )
+        )
+        parts.append(
+            make_cylinder(
+                f"cork_pin_{ci}",
+                0.008,
+                0.006,
+                0.012,
+                (cx - 0.013, py, pz + ph * 0.36),
+                segs=8,
+                mat=mats["brass"],
+                rot_euler=(0.0, math.pi * 0.5, 0.0),
+            )
+        )
+    # Neat wooden ledge rail along bottom strip framing the 5 live Golden Stamp pin slots!
+    parts.append(
+        make_beveled_box(
+            "cork_stamp_strip",
+            (0.010, 0.42, 0.062),
+            (cx - 0.006, cy, cz - 0.095),
+            bevel_w=0.003,
+            bevel_segs=1,
+            mat=mats["cream_trim"],
+        )
+    )
+    return join_objects(parts, "room_corkboard", pivot=pivot)
 
 
 def build_gallery_frame(name: str, portrait_name: str, center_x: float, mats: dict):
@@ -1686,6 +2236,10 @@ def main() -> None:
         "book_teal": make_plaster_wall_mat("src_book_teal", "#5EA39E", "#46837F", roughness=0.68),
         "book_mustard": make_plaster_wall_mat("src_book_mustard", "#DFAC52", "#BE8B35", roughness=0.68),
         "book_coral": make_plaster_wall_mat("src_book_coral", "#D4715E", "#B25544", roughness=0.68),
+        "vinyl_black": make_ceramic_mat("src_vinyl_black", "#26282E", roughness=0.28),
+        "celestial_indigo": make_ceramic_mat("src_celestial_indigo", "#293968", roughness=0.24),
+        "amber_gem": make_ceramic_mat("src_amber_gem", "#F2A83B", roughness=0.22),
+        "cork_warm": make_plaster_wall_mat("src_cork_warm", "#C99A6B", "#AE7D4E", roughness=0.90),
     }
 
     print("[living_room] Building sculpted Pixar/Ghibli architectural shell & furniture...")
@@ -1712,7 +2266,12 @@ def main() -> None:
         mat=mats["pillow_sage"],
     )
     room_toy_basket = build_toy_basket(mats)
-    room_wall_clock, room_clock_pendulum = build_wall_clock(mats)
+    room_wall_clock, room_clock_pendulum, room_clock_birdie = build_wall_clock(mats)
+    room_record_disc, room_record_arm = build_record_player_parts(mats)
+    room_star_globe = build_star_globe(mats)
+    room_window_bench = build_window_bench_cushion(mats)
+    room_floor_pouf = build_floor_pouf(mats)
+    room_corkboard = build_corkboard(mats)
     room_frame_L, room_portrait_L = build_gallery_frame("room_frame_L", "room_portrait_L", -1.04, mats)
     room_frame_R, room_portrait_R = build_gallery_frame("room_frame_R", "room_portrait_R", 1.04, mats)
     room_winter_decor = build_winter_decor(mats)
@@ -1748,6 +2307,13 @@ def main() -> None:
         room_toy_basket,
         room_wall_clock,
         room_clock_pendulum,
+        room_clock_birdie,
+        room_record_disc,
+        room_record_arm,
+        room_star_globe,
+        room_window_bench,
+        room_floor_pouf,
+        room_corkboard,
         room_frame_L,
         room_frame_R,
         room_winter_decor,
@@ -1823,6 +2389,14 @@ def main() -> None:
         os.path.join(PREVIEW_DIR, "living_room_window_side.png"),
         cam_pos=Vector((2.15, -2.55, 1.75)),
         target=Vector((-0.85, 0.65, 0.85)),
+        lens=34.0,
+        res=960,
+        samples=24,
+    )
+    render_nest_studio_shot(
+        os.path.join(PREVIEW_DIR, "living_room_right_side.png"),
+        cam_pos=Vector((-2.05, -2.55, 1.75)),
+        target=Vector((0.95, 0.72, 0.88)),
         lens=34.0,
         res=960,
         samples=24,
