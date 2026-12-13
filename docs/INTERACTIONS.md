@@ -374,4 +374,4 @@ Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pilla
 - [HOW_TO_PLAY.md](./HOW_TO_PLAY.md) — Plain-language Player's Guide for kids & adults
 - [SPECIES.md](./SPECIES.md) — Profiles, visual styles, scale curves, and speeds for `rex_baby`, `ptero_mini`, `trike_baby` & `brachio_baby`
 - [CONTROLS.md](./CONTROLS.md) — Exact Quest 3 hand gestures, Touch Plus controls, Android/iOS touch HUD, and Desktop shortcuts
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — `PetBrain` 55-state machine, 12-strata spatial mapping, and persistence
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — `PetBrain` 79-state machine, 12-strata spatial mapping, and persistence

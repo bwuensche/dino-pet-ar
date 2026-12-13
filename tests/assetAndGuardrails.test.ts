@@ -1287,5 +1287,27 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     const saveCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/core/saveStore.ts'), 'utf8'));
     const satisfiesMatches = saveCode.match(/satisfies\s+Required<PetRosterSave>/g) ?? [];
     expect(satisfiesMatches.length).toBeGreaterThanOrEqual(2);
+
+    // 8. PetBrain + src/core/brain/* remain 100% pure TS, zero Map/Set hot allocations, and exhaustive
+    const brainFiles = [
+      join(REPO_ROOT, 'src/core/petBrain.ts'),
+      ...walkTs(join(REPO_ROOT, 'src/core/brain')),
+    ];
+    expect(brainFiles.length).toBeGreaterThanOrEqual(10);
+    for (const file of brainFiles) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} must stay pure TS with zero Three.js imports`).not.toMatch(
+        /from\s+['"]three(?:\/|['"])/,
+      );
+      expect(code, `${file} must stay DOM/WebXR-free`).not.toMatch(/\b(window|document|XRSession|XRFrame)\b/);
+      expect(code, `${file} must avoid Map/Set allocations in brain hot paths`).not.toMatch(
+        /\bnew\s+(?:Map|Set)\s*\(/,
+      );
+    }
+    const registryCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/core/brain/stateRegistry.ts'), 'utf8'),
+    );
+    expect(registryCode).toContain('STATE_HANDLERS: Record<BrainState, StateStepFn>');
+    expect(registryCode).toContain('CLEAR_GIMMICK_HANDLERS: Record<');
   });
 });

@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), headless HUD state machines (`hudState.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`418` Vitest tests** and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 79-state behavior machine (`petBrain.ts` facade + `src/core/brain/*` internal modules), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), headless HUD state machines (`hudState.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`461` Vitest tests** and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -69,7 +69,17 @@ ar-dino-pet/
 │   │   ├── species.ts               # SpeciesId ('rex_baby' | 'ptero_mini' | 'trike_baby' | 'brachio_baby') & SPECIES_REGISTRY
 │   │   ├── petState.ts              # Cozy moods, Heart Stages (Lv 1–5 + Keepsakes), 7 tricks, 4 wearables, Thought Bubbles
 │   │   ├── bondingV3.ts             # Bonding System v3 (5 Daily Golden Stamps, Reunion Spark, Desire Bubbles, W=6 buffer, satiation buckets, Milestones, Quirks, Herd Familiarity)
-│   │   ├── petBrain.ts              # 55-state Hierarchical Behavior State Machine + pose self-healing
+│   │   ├── petBrain.ts              # 79-state deep public facade (~1,762 LOC): pre-allocated state bags, in-place resetToEgg(), exhaustive O(1) dispatch & re-exports
+│   │   ├── brain/                   # 100% pure-TS zero-GC internal PetBrain modules (acyclic DAG)
+│   │   │   ├── types.ts             # BrainState, BRAIN_STATE_PRIORITY, BrainEvent, BrainSnapshot, 12 stimuli, crouch solver, 9 pre-allocated state bags + reset*State() & BrainContext
+│   │   │   ├── stateRegistry.ts     # Compile-time exhaustive STATE_HANDLERS (79 states), getActiveClipForBrain() & CLEAR_GIMMICK_HANDLERS (24 gimmicks)
+│   │   │   ├── locomotion.ts        # Pure-Pursuit followPath, moveToward, flyToward3D, sanitizePose, faceToward, jump/nest/takeoff/landing helpers
+│   │   │   ├── bondAndThoughts.ts   # Bonding v3 grantBond, Thought/Desire/Milestone bubble lifecycle & mood satisfaction cooldowns
+│   │   │   ├── coreStateHandlers.ts # 30 core states & commands (egg, idle, wander, pet/tickle, eat/sneeze, fetch, firefly, hop, hideout, tricks, surprise, sleep, bubbles, xylophone, gift)
+│   │   │   ├── flightHandlers.ts    # 16 Pterodactyl aerial, takeoff, land, two-hand falconry, air-fish, thermal, clap recall, sky hoops, amber, roost & wall-cling states
+│   │   │   ├── speciesGimmickHandlers.ts # 16 species-exclusive states (grooming, Trike play-spar & melon bowling, Brachio table-peek/ring-toss/neck-hug/stomp, Rex tug-of-war)
+│   │   │   ├── winterHandlers.ts    # 5 Winter Snowball & Mini AR Snowman Smash states
+│   │   │   └── playdateHandlers.ts  # 12 Multi-Dino Playdate BUDDY_* states & coordinated chemistry commands
 │   │   ├── playdateDirector.ts      # Multi-Dino Playdate choreography, Trio Chemistry, Contagious Chains & Herd Familiarity
 │   │   ├── bubbles.ts               # Zero-GC 16-slot Floating Soap Bubble simulation
 │   │   ├── toyPhysics.ts            # Zero-GC OBB/wall-plane/EDT ground-item collision & anti-flicker settling
@@ -154,7 +164,7 @@ ar-dino-pet/
 │   ├── dev/                         # Lazy-loaded interactive developer QA sandboxes
 │   │   ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │   │   └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 40 Vitest suites (418 tests) covering pure-TS core (incl. hudState), exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, .glb contracts, spatial benchmarks & doc guardrails
+└── tests/                           # 41 Vitest suites (461 tests) covering pure-TS core (incl. hudState & petBrainInvariants), exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, .glb contracts, spatial benchmarks & doc guardrails
 ```
 
 ---
@@ -213,15 +223,16 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 
 ---
 
-## 6. `PetBrain` (55-State Machine), `PlaydateDirector` & `DinoActor`
+## 6. `PetBrain` (79-State Machine), `PlaydateDirector` & `DinoActor`
 
-### Hierarchical Behavior State Machine (`src/core/petBrain.ts`)
-`PetBrain` ticks with clamped `dt <= 0.05s`, runs `sanitizePose()` self-healing every frame against non-finite inputs, integrates **Bonding System v3** bout gating + proxemic orbit radii (`1.38 m → 0.38 m`), and manages **55 states**:
+### Hierarchical Behavior State Machine (`src/core/petBrain.ts` + `src/core/brain/*`)
+`PetBrain` ticks with clamped `dt <= 0.05s`, runs `sanitizePose()` self-healing every frame against non-finite inputs, groups all transient feature fields into **9 pre-allocated state bags** (allocated once in the constructor and reset in-place inside `resetToEgg()` for zero field leaks and zero steady-state GC), integrates **Bonding System v3** bout gating + proxemic orbit radii (`1.38 m → 0.38 m`), and dispatches all **79 states** via compile-time exhaustive `STATE_HANDLERS: Record<BrainState, StateStepFn>` and `CLEAR_GIMMICK_HANDLERS: Record<GimmickId, ...>` in `src/core/brain/stateRegistry.ts`:
 
-- **Lifecycle, Core Ground & Under-Table Hideout (`24`):** `EGG_IDLE`, `EGG_HATCHING`, `IDLE`, `WANDER`, `APPROACH_PLAYER`, `HAPPY_HOP`, `PETTED`, `TICKLED`, `SEEK_TREAT`, `EATING`, `SNEEZING`, `FETCH_CHASE`, `FETCH_RETURN`, `FIREFLY_STALK`, `FIREFLY_POUNCE`, `HOP_APPROACH`, `HOP_UP`, `HOP_DOWN`, `HIDE_APPROACH`, `UNDER_HIDE`, `UNDER_PEEK`, `HIDE_POUNCE_OUT`, `TRICK`, `SLEEPING`.
-- **3D Flight & Pterodactyl Falconry (`17`):** `TAKEOFF`, `FLY_PATROL`, `FLY_TO_TARGET`, `LANDING`, `APPROACH_HAND_PERCH`, `HAND_PERCHED`, `AIR_FISH_INTERCEPT`, `THERMAL_SOAR`, `CLAP_RECALL`, `HOOP_RUN`, `TREASURE_SWOOP`, `TREASURE_RETURN`, `GROOMING_PREEN`, `FLY_TO_ROOST`, `HIGH_ROOSTED`, `FLY_TO_WALL`, `WALL_CLINGING`.
-- **Triceratops Signatures & Soap Bubbles (`7`):** `SPAR_PREP`, `SPAR_CHARGE`, `SPAR_BOOP`, `MELON_CHASE`, `MELON_NUDGE`, `BUBBLE_CHASE`, `BUBBLE_POP`.
-- **Multi-Dino Playdate Chemistry (`7`):** `BUDDY_GREET`, `BUDDY_PLAY`, `BUDDY_SPAR`, `BUDDY_FLYBY`, `BUDDY_CHEER`, `BUDDY_PARADE`, `BUDDY_GATHER_POSE`.
+- **Core Ground, Hideout, Bubbles, Gift & Xylophone (`30`, `coreStateHandlers.ts`):** `EGG_IDLE`, `EGG_HATCHING`, `IDLE`, `WANDER`, `APPROACH_PLAYER`, `HAPPY_HOP`, `PETTED`, `TICKLED`, `SEEK_TREAT`, `EATING`, `SNEEZING`, `FETCH_CHASE`, `FETCH_RETURN`, `FIREFLY_STALK`, `FIREFLY_POUNCE`, `HOP_APPROACH`, `HOP_UP`, `HOP_DOWN`, `HIDE_APPROACH`, `UNDER_HIDE`, `UNDER_PEEK`, `HIDE_POUNCE_OUT`, `TRICK`, `SURPRISE_EMOTE`, `SLEEPING`, `BUBBLE_CHASE`, `BUBBLE_POP`, `XYLOPHONE_APPROACH`, `XYLOPHONE_PLAY`, `GIFT_BRING`.
+- **3D Flight & Pterodactyl Falconry (`16`, `flightHandlers.ts`):** `TAKEOFF`, `FLY_PATROL`, `FLY_TO_TARGET`, `LANDING`, `APPROACH_HAND_PERCH`, `HAND_PERCHED`, `AIR_FISH_INTERCEPT`, `THERMAL_SOAR`, `CLAP_RECALL`, `HOOP_RUN`, `TREASURE_SWOOP`, `TREASURE_RETURN`, `FLY_TO_ROOST`, `HIGH_ROOSTED`, `FLY_TO_WALL`, `WALL_CLINGING`.
+- **Species-Exclusive Gimmicks (`16`, `speciesGimmickHandlers.ts`):** `GROOMING_PREEN`, `SPAR_PREP`, `SPAR_CHARGE`, `SPAR_BOOP`, `MELON_CHASE`, `MELON_NUDGE`, `TABLE_PEEK_APPROACH`, `TABLE_PEEK`, `RING_TOSS_CHASE`, `RING_TOSS_CATCH`, `NECK_HUG`, `STOMP_DANCE`, `TUG_APPROACH`, `TUG_PULL`, `TUG_TUMBLE`, `TUG_RETURN`.
+- **Winter Snowball & Snowman Smash (`5`, `winterHandlers.ts`):** `SNOW_CHASE`, `SNOW_REACT`, `SNOW_BOMBER_SWOOP`, `SNOW_BOMBER_FLY`, `SNOWMAN_SMASH`.
+- **Multi-Dino Playdate Chemistry (`12`, `playdateHandlers.ts`):** `BUDDY_GREET`, `BUDDY_PLAY`, `BUDDY_SPAR`, `BUDDY_FLYBY`, `BUDDY_CHEER`, `BUDDY_PARADE`, `BUDDY_GATHER_POSE`, `BUDDY_PASS`, `BUDDY_CUDDLE_JOIN`, `BUDDY_BAND_JAM`, `BUDDY_SKY_BOOP`, `BUDDY_FAREWELL`.
 
 `BrainSnapshot` emits a monotonic `clipNonce` whenever a one-shot animation triggers so `DinoActor.playClip()` never restarts one-shot clips every frame yet cleanly replays repeated actions.
 
@@ -264,7 +275,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 
 Because `public/assets/models/*.glb` strictly follow glTF 2.0 contracts and `src/core/` has zero Three.js/DOM dependencies, porting to a native standalone Quest 3 APK in **Godot 4 + OpenXR** requires:
 1. **3D Assets:** Drop `public/assets/models/*.glb` straight into Godot 4 (all bones, Cycles PBR maps, morph targets, sockets, and NLA clips import natively).
-2. **Core Domain (`src/core/`):** Translate pure-TS `species.ts`, `petState.ts`, `bondingV3.ts`, `petBrain.ts`, `playdateDirector.ts`, `bubbles.ts`, `roomGraph.ts`, `src/core/spatial/*`, and `saveStore.ts` 1:1 into GDScript or C#.
+2. **Core Domain (`src/core/`):** Translate pure-TS `species.ts`, `petState.ts`, `bondingV3.ts`, `petBrain.ts` + `src/core/brain/*`, `playdateDirector.ts`, `bubbles.ts`, `roomGraph.ts`, `src/core/spatial/*`, and `saveStore.ts` 1:1 into GDScript or C#.
 3. **Engine Boundary:** Replace only `src/xr/` (Godot OpenXR Meta Scene API + Depth API + Hand Tracking) and `src/render/` (`Node3D` / `AnimationTree` / `AudioStreamPlayer3D`).
 
 ---
