@@ -4,7 +4,7 @@ import {
   type SpatialAudioParams,
   type SpeciesAudioProfile,
 } from '../../core/audio/audioDesign.ts';
-import { type AudioCueBus, routeCueOutput } from '../audioInstruments.ts';
+import { type AudioCueBus, routeCueOutput } from './audioInstruments.ts';
 
 /**
  * Shared runtime bus & species context handed by `AudioEngine` to every modular cue pack.

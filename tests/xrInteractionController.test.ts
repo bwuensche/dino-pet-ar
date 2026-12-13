@@ -7,7 +7,7 @@ import {
 } from '../src/app/xrInteractionController.ts';
 import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
 import { XR_DROP_REGRAB_COOLDOWN_SEC, XR_OCCLUSION_GRACE_SEC } from '../src/core/input/xrHeldItem.ts';
-import type { QuickRingAction } from '../src/render/xrUi/quickRing.ts';
+import type { QuickRingAction } from '../src/render/xrUi/quickRing3D.ts';
 import type { HandSnapshot } from '../src/xr/inputAdapter.ts';
 
 function createHandSnapshot(side: 'left' | 'right', overrides?: Partial<HandSnapshot>): HandSnapshot {

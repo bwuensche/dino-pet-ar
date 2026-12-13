@@ -22,7 +22,7 @@ import {
   rollObjectByVelocity,
   type BallBounceCallback,
   type ToyGpuDisposalRegistry,
-} from '../toyShaders.ts';
+} from './toyShaders.ts';
 
 export type { BallBounceCallback };
 

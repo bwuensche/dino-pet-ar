@@ -9,17 +9,17 @@ import {
   PEDIATRIC_AUDIO_SAFETY,
   type SpatialAudioParams,
   type SpeciesAudioProfile,
-} from '../core/audio/audioDesign.ts';
-import type { BandStepEvent } from '../core/audio/bandJamMusic.ts';
-import type { TreatType } from '../core/brain/petBrain.ts';
-import type { SpeciesId } from '../core/domain/species.ts';
+} from '../../core/audio/audioDesign.ts';
+import type { BandStepEvent } from '../../core/audio/bandJamMusic.ts';
+import type { TreatType } from '../../core/brain/petBrain.ts';
+import type { SpeciesId } from '../../core/domain/species.ts';
 import { type AudioCueBus, type AudioNoiseBank, createAudioNoiseBank } from './audioInstruments.ts';
-import * as bandCues from './audio/bandAndMusicCues.ts';
-import * as gimmickCues from './audio/speciesGimmickCues.ts';
-import * as toyCues from './audio/toyAndFoodCues.ts';
-import type { AudioBusContext } from './audio/types.ts';
-import * as vocalCues from './audio/vocalCues.ts';
-import * as worldCues from './audio/worldAndUiCues.ts';
+import * as bandCues from './bandAndMusicCues.ts';
+import * as gimmickCues from './speciesGimmickCues.ts';
+import * as toyCues from './toyAndFoodCues.ts';
+import type { AudioBusContext } from './types.ts';
+import * as vocalCues from './vocalCues.ts';
+import * as worldCues from './worldAndUiCues.ts';
 
 /**
  * Storybook Acoustic Toy-Box Web Audio Engine (Mastering & Routing Facade).

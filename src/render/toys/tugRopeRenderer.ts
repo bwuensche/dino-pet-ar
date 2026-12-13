@@ -15,7 +15,7 @@ import {
   type TugRopeEvent,
   type TugRopeMode,
 } from '../../core/sims/tugRopeSim.ts';
-import { disposeObject3DTree, enableCastShadow, type ToyGpuDisposalRegistry } from '../toyShaders.ts';
+import { disposeObject3DTree, enableCastShadow, type ToyGpuDisposalRegistry } from './toyShaders.ts';
 
 const EMPTY_TUG_EVENTS: TugRopeEvent[] = [];
 

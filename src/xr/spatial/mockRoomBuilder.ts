@@ -4,7 +4,7 @@ import {
   rebuildHopSurfaces,
   setPlayAreaNestZone,
   type RoomPlayArea,
-} from '../core/navigation/roomGraph.ts';
+} from '../../core/navigation/roomGraph.ts';
 
 export interface MockRoomMeshes {
   readonly desktopHopMeshes: THREE.Mesh[];

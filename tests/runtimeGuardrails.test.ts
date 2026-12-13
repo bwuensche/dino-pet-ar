@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it, vi } from 'vitest';
-import { DinoActor } from '../src/render/dinoActor.ts';
-import { createToyGpuDisposalRegistry } from '../src/render/toyShaders.ts';
-import type { ToyManager } from '../src/render/toys.ts';
+import { DinoActor } from '../src/render/dino/dinoActor.ts';
+import { createToyGpuDisposalRegistry } from '../src/render/toys/toyShaders.ts';
+import type { ToyManager } from '../src/render/toys/toyManager.ts';
 import { BandInstrumentRenderer } from '../src/render/toys/bandInstrumentRenderer.ts';
-import { WearableMountController } from '../src/render/wearableMount.ts';
-import { QuickRing3D } from '../src/render/xrUi/quickRing.ts';
+import { WearableMountController } from '../src/render/dino/wearableMount.ts';
+import { QuickRing3D } from '../src/render/xrUi/quickRing3D.ts';
 import { XrInputAdapter } from '../src/xr/inputAdapter.ts';
-import { RoomWorld, SOLID_OCCLUSION_LABELS } from '../src/xr/roomWorld.ts';
+import { RoomWorld, SOLID_OCCLUSION_LABELS } from '../src/xr/spatial/roomWorld.ts';
 
 function createMockToyManager(): ToyManager {
   return {

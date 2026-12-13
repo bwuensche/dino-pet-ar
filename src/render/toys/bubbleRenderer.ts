@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { MAX_SOAP_BUBBLES, type BubbleSim, type BubbleSlot } from '../core/sims/bubbleSim.ts';
-import { evaluateBloomScale } from '../core/gameplay/nestInteractions.ts';
+import { MAX_SOAP_BUBBLES, type BubbleSim, type BubbleSlot } from '../../core/sims/bubbleSim.ts';
+import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 
 /**
  * Lightweight Quest 3 stereo-safe iridescent soap bubble shader.

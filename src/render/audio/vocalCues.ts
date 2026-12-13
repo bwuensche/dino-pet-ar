@@ -14,7 +14,7 @@ import {
   playSpeciesVocal,
   playWoodBlockTap,
   routeCueOutput,
-} from '../audioInstruments.ts';
+} from './audioInstruments.ts';
 import { type AudioBusContext, playPitchSweepTone } from './types.ts';
 
 const FOOTSTEP_BRUSH_NOISE: Record<SpeciesId, 'pink' | 'brown'> = {

@@ -14,7 +14,7 @@ import {
   disposeObject3DTree,
   enableCastShadow,
   type ToyGpuDisposalRegistry,
-} from '../toyShaders.ts';
+} from './toyShaders.ts';
 
 const MAX_INDOOR_THROW_SPEED = 4.4;
 const FISH_GRAVITY = -4.0;

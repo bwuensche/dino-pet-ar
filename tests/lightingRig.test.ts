@@ -5,7 +5,7 @@ import {
   LIVING_ROOM_SHADOW_BOUNDS,
   ROOM_TIME_OF_DAY_ORDER,
 } from '../src/core/gameplay/livingRoom.ts';
-import { SceneLightingRig } from '../src/render/lightingRig.ts';
+import { SceneLightingRig } from '../src/render/scene/lightingRig.ts';
 
 function createMockRenderer(maxTextureSize = 4096): THREE.WebGLRenderer {
   return {

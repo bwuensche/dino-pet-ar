@@ -7,7 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { upgradeToIridescentPhysical } from './gltfLoaders.ts';
+import { upgradeToIridescentPhysical } from '../scene/gltfLoaders.ts';
 
 export { upgradeToIridescentPhysical };
 

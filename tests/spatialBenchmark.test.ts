@@ -28,7 +28,7 @@ import {
   isInsideSyntheticRoomXZ,
   isPointInOrientedBoxXZ,
 } from '../src/sim/syntheticRooms.ts';
-import { QuestSoftOcclusionController } from '../src/xr/questSoftOcclusion.ts';
+import { QuestSoftOcclusionController } from '../src/xr/spatial/questSoftOcclusion.ts';
 
 describe('Spatial OBB, EDT & Binary .ardtrace Codec', () => {
   it('Rotating Calipers OBB achieves >0.95 IoU on a 35-deg rotated couch vs <0.50 for AABB', () => {

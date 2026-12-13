@@ -612,17 +612,22 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     const physChunk = THREE.ShaderChunk.lights_physical_fragment;
     expect(physChunk).toContain('material.diffuseContribution');
 
-    const renderProfilesCode = readFileSync(join(REPO_ROOT, 'src/render/speciesRenderProfiles.ts'), 'utf8');
+    const renderProfilesCode = readFileSync(
+      join(REPO_ROOT, 'src/render/dino/speciesRenderProfiles.ts'),
+      'utf8',
+    );
     for (const speciesId of ALL_SPECIES_IDS) {
       expect(renderProfilesCode, `SPECIES_RENDER_PROFILES missing ${speciesId}`).toContain(`${speciesId}: {`);
     }
-    const skinShaderCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/skinShader.ts'), 'utf8'));
+    const skinShaderCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/dino/skinShader.ts'), 'utf8'),
+    );
     expect(skinShaderCode).toContain('material.diffuseContribution');
     expect(skinShaderCode).not.toMatch(/\bdiffuseRoughness\b/);
   });
 
   it('DinoActor uses post-mixer *AnimQuat restore and SmoothClipBlender (prevents PropertyMixer 1-frame snaps and mid-crossfade weight jumps)', () => {
-    const actorCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8'));
+    const actorCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/dino/dinoActor.ts'), 'utf8'));
     // Guardrail 1: wingHandL/R must never be overwritten before mixer.update(), and pre-mixer restore must use *AnimQuat, never *RestQuat!
     expect(actorCode).not.toMatch(/this\.wingHand[LR]\.quaternion\.copy\(/);
     expect(actorCode).not.toMatch(/\.quaternion\.copy\(this\.\w+RestQuat\)/);
@@ -651,8 +656,8 @@ describe('Architecture & LEARNINGS.md Guardrails', () => {
     }
   });
 
-  it('src/xr/xrSession.ts keeps only local-floor required and uses valid W3C depthTypeRequest enum values', () => {
-    const code = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/xrSession.ts'), 'utf8'));
+  it('src/xr/sessions/xrSession.ts keeps only local-floor required and uses valid W3C depthTypeRequest enum values', () => {
+    const code = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/sessions/xrSession.ts'), 'utf8'));
     // Guardrail from docs/LEARNINGS.md: only 'local-floor' in requiredFeatures
     const requiredMatches = [...code.matchAll(/requiredFeatures\s*:\s*\[([^\]]*)\]/g)];
     expect(requiredMatches.length).toBeGreaterThan(0);
@@ -829,18 +834,22 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
   });
 
   it('routes AudioEngine cues through a master soft limiter and DEV-gates traceRecorder uploads', () => {
-    const audioCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/audioEngine.ts'), 'utf8'));
+    const audioCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/audio/audioEngine.ts'), 'utf8'),
+    );
     expect(audioCode).toContain('createDynamicsCompressor');
     expect(audioCode).toContain('getOutputNode()');
     const rawDestConnects = audioCode.match(/\.connect\(\s*this\.ctx\.destination\s*\)/g) ?? [];
     // Only the master limiter + fallback masterGain in unlock() may connect directly to ctx.destination
     expect(rawDestConnects.length).toBeLessThanOrEqual(2);
 
-    const traceCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/traceRecorder.ts'), 'utf8'));
+    const traceCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/xr/spatial/traceRecorder.ts'), 'utf8'),
+    );
     expect(traceCode).toContain('import.meta.env.DEV');
 
     const quickRingCode = stripJsComments(
-      readFileSync(join(REPO_ROOT, 'src/render/xrUi/quickRing.ts'), 'utf8'),
+      readFileSync(join(REPO_ROOT, 'src/render/xrUi/quickRing3D.ts'), 'utf8'),
     );
     expect(quickRingCode).toContain('coreIdx / SLOT_ORDER.length');
   });
@@ -889,8 +898,8 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     // Rug top must stay <= 3.0 mm so DinoActor contact shadow (y = 3.0 mm) stays visible and Ptero talons never sink!
     expect(maxRugSurfaceY).toBeLessThanOrEqual(0.003);
 
-    // Fallback procedural rug in src/xr/mockRoomBuilder.ts must match flush thickness too!
-    const mockRoomCode = readFileSync(join(REPO_ROOT, 'src/xr/mockRoomBuilder.ts'), 'utf8');
+    // Fallback procedural rug in src/xr/spatial/mockRoomBuilder.ts must match flush thickness too!
+    const mockRoomCode = readFileSync(join(REPO_ROOT, 'src/xr/spatial/mockRoomBuilder.ts'), 'utf8');
     const rugMatch = mockRoomCode.match(/CylinderGeometry\(\s*[\d.]+,\s*[\d.]+,\s*([\d.]+)/);
     expect(rugMatch).not.toBeNull();
     expect(Number(rugMatch![1])).toBeLessThanOrEqual(0.003);
@@ -986,12 +995,12 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(sessionCode).toContain('camera.clearViewOffset()');
 
     const photoSessionCode = stripJsComments(
-      readFileSync(join(REPO_ROOT, 'src/xr/photoPlayroomSession.ts'), 'utf8'),
+      readFileSync(join(REPO_ROOT, 'src/xr/sessions/photoPlayroomSession.ts'), 'utf8'),
     );
     expect(photoSessionCode).toContain('camera.clearViewOffset()');
 
     // DinoActor atomic load (await loadAsync BEFORE disposeCurrentModel), no diffuseRoughness, acne-free eyes/membranes
-    const actorCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8'));
+    const actorCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/dino/dinoActor.ts'), 'utf8'));
     const loadFnStart = actorCode.indexOf('public async load(');
     expect(loadFnStart).toBeGreaterThan(-1);
     const loadAsyncIdx = actorCode.indexOf('await this.loader.loadAsync(', loadFnStart);
@@ -1004,13 +1013,13 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
 
     // Runtime TextureLoader maps applied onto Blender glTF meshes must set flipY = false
     const roomActorCode = stripJsComments(
-      readFileSync(join(REPO_ROOT, 'src/render/livingRoomActor.ts'), 'utf8'),
+      readFileSync(join(REPO_ROOT, 'src/render/scene/livingRoomActor.ts'), 'utf8'),
     );
     expect(roomActorCode).toContain('tex.flipY = false');
 
     // Shared self-hosted KTX2 transcoder path + offline PWA precache
     const gltfLoadersCode = stripJsComments(
-      readFileSync(join(REPO_ROOT, 'src/render/gltfLoaders.ts'), 'utf8'),
+      readFileSync(join(REPO_ROOT, 'src/render/scene/gltfLoaders.ts'), 'utf8'),
     );
     expect(gltfLoadersCode).toContain("setTranscoderPath('./assets/basis/')");
     const swCode = readFileSync(join(PUBLIC_DIR, 'sw.js'), 'utf8');
@@ -1100,7 +1109,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       readFileSync(join(REPO_ROOT, 'src/core/gameplay/gimmickCoordinator.ts'), 'utf8'),
     );
     const adapterCode = stripJsComments(
-      readFileSync(join(REPO_ROOT, 'src/render/gimmickAdapter.ts'), 'utf8'),
+      readFileSync(join(REPO_ROOT, 'src/render/toys/gimmickAdapter.ts'), 'utf8'),
     );
 
     // Pure-TS src/core/gameplay/gimmickCoordinator.ts must never import Three.js, DOM, or WebXR
@@ -1211,8 +1220,10 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     ).toEqual([]);
 
     // 3. AudioEngine & modular audio cue packs must never use setTimeout/setInterval, and cue packs must never allocate AudioBuffers or bypass master bus
-    const audioPackFiles = walkTs(join(REPO_ROOT, 'src/render/audio'));
-    const audioFiles = [join(REPO_ROOT, 'src/render/audioEngine.ts'), ...audioPackFiles];
+    const audioFiles = walkTs(join(REPO_ROOT, 'src/render/audio'));
+    const audioPackFiles = audioFiles.filter(
+      (f) => !f.endsWith('/audioEngine.ts') && !f.endsWith('/audioInstruments.ts'),
+    );
     for (const file of audioFiles) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
       expect(code, `${file} must use WebAudio clock scheduling, never setTimeout`).not.toMatch(
@@ -1234,7 +1245,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
 
     // 4. Biological skin membrane ceilings (<= 0.35 SSS, <= 0.55 backlit) & near-ground PointLight caps (decay = 1.0, intensity <= 0.34)
     const profilesCode = stripJsComments(
-      readFileSync(join(REPO_ROOT, 'src/render/speciesRenderProfiles.ts'), 'utf8'),
+      readFileSync(join(REPO_ROOT, 'src/render/dino/speciesRenderProfiles.ts'), 'utf8'),
     );
     const sssMatches = [...profilesCode.matchAll(/membraneSssStrength:\s*([\d.]+)/g)];
     const backMatches = [...profilesCode.matchAll(/membraneBackStrength:\s*([\d.]+)/g)];
@@ -1246,7 +1257,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     for (const m of backMatches) {
       expect(Number(m[1]), 'membraneBackStrength must stay <= 0.55').toBeLessThanOrEqual(0.55);
     }
-    const toyFiles = [join(REPO_ROOT, 'src/render/toys.ts'), ...walkTs(join(REPO_ROOT, 'src/render/toys'))];
+    const toyFiles = walkTs(join(REPO_ROOT, 'src/render/toys'));
     const pointLights: RegExpExecArray[] = [];
     for (const file of toyFiles) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
@@ -1299,7 +1310,9 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(mainCode).toContain('compileAsync(');
     expect(sessionCode).toContain('Math.min(window.devicePixelRatio, 1.5)');
 
-    const camArCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/cameraArSession.ts'), 'utf8'));
+    const camArCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/xr/sessions/cameraArSession.ts'), 'utf8'),
+    );
     expect(camArCode).toMatch(/height:\s*\{\s*ideal:\s*720\s*\}/);
     const reqPermIdx = camArCode.indexOf('this.requestMotionPermission()');
     const getUserMediaIdx = camArCode.indexOf('navigator.mediaDevices.getUserMedia(');

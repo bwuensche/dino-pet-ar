@@ -60,20 +60,24 @@ import {
 import { getEffectiveEquippedWearable } from '../core/domain/seasons.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
-import type { AudioEngine } from '../render/audioEngine.ts';
-import { DinoActor } from '../render/dinoActor.ts';
-import type { EggNestActor } from '../render/eggNestActor.ts';
-import type { LivingRoomActor } from '../render/livingRoomActor.ts';
-import type { ParticlePool } from '../render/particles.ts';
-import type { BandInstrumentLivePose, BandInstrumentStageTarget, ToyManager } from '../render/toys.ts';
-import type { QuickRing3D } from '../render/xrUi/quickRing.ts';
-import { ThoughtBubble3D } from '../render/xrUi/thoughtBubble.ts';
+import type { AudioEngine } from '../render/audio/audioEngine.ts';
+import { DinoActor } from '../render/dino/dinoActor.ts';
+import type { EggNestActor } from '../render/scene/eggNestActor.ts';
+import type { LivingRoomActor } from '../render/scene/livingRoomActor.ts';
+import type { ParticlePool } from '../render/scene/particlePool.ts';
+import type {
+  BandInstrumentLivePose,
+  BandInstrumentStageTarget,
+  ToyManager,
+} from '../render/toys/toyManager.ts';
+import type { QuickRing3D } from '../render/xrUi/quickRing3D.ts';
+import { ThoughtBubble3D } from '../render/xrUi/thoughtBubble3D.ts';
 import type { EntryScreen } from '../ui/entryScreen.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
 import type { StampCardModal } from '../ui/stampCardModal.ts';
-import type { CameraArSession } from '../xr/cameraArSession.ts';
-import type { PhotoPlayroomSession } from '../xr/photoPlayroomSession.ts';
-import type { RoomWorld } from '../xr/roomWorld.ts';
+import type { CameraArSession } from '../xr/sessions/cameraArSession.ts';
+import type { PhotoPlayroomSession } from '../xr/sessions/photoPlayroomSession.ts';
+import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
 import type { CompanionSlotView, CompanionZoneHit } from './xrInteractionController.ts';
 
 const EMPTY_STAMPS: readonly BondPillar[] = [];

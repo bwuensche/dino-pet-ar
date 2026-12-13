@@ -1,5 +1,5 @@
 /**
- * Exhaustive Three.js Render Profiles per Dinosaur Species (`src/render/speciesRenderProfiles.ts`).
+ * Exhaustive Three.js Render Profiles per Dinosaur Species (`src/render/dino/speciesRenderProfiles.ts`).
  *
  * Single authoritative Three.js presentation registry (`Record<SpeciesId, SpeciesRenderProfile>`)
  * holding biological SSS skin parameters, frustum cull radii, tap colliders, upright wearable
@@ -7,8 +7,8 @@
  * ring offsets. Adding a new `SpeciesId` fails `tsc` until calibrated here!
  */
 
-import type { PetZone } from '../core/brain/types.ts';
-import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import type { PetZone } from '../../core/brain/types.ts';
+import { getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
 
 export type TouchZoneBoneKey = 'head' | 'neck' | 'jaw' | 'spine' | 'wings';
 

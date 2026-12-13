@@ -15,7 +15,7 @@ import {
   disposeObject3DTree,
   enableCastShadow,
   type ToyGpuDisposalRegistry,
-} from '../toyShaders.ts';
+} from './toyShaders.ts';
 
 const ALL_TREAT_TYPES: readonly TreatType[] = ['berry', 'biscuit', 'pepper', 'fish', 'fern', 'leaf_branch'];
 

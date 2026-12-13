@@ -48,15 +48,19 @@ import {
   type HeldItemState,
   type HeldMode,
 } from '../core/input/xrHeldItem.ts';
-import type { AudioEngine } from '../render/audioEngine.ts';
-import type { DinoActor } from '../render/dinoActor.ts';
-import type { EggNestActor } from '../render/eggNestActor.ts';
-import type { ParticlePool } from '../render/particles.ts';
-import type { ToyManager } from '../render/toys.ts';
-import { friendActionToSpeciesId, type QuickRing3D, type QuickRingAction } from '../render/xrUi/quickRing.ts';
+import type { AudioEngine } from '../render/audio/audioEngine.ts';
+import type { DinoActor } from '../render/dino/dinoActor.ts';
+import type { EggNestActor } from '../render/scene/eggNestActor.ts';
+import type { ParticlePool } from '../render/scene/particlePool.ts';
+import type { ToyManager } from '../render/toys/toyManager.ts';
+import {
+  friendActionToSpeciesId,
+  type QuickRing3D,
+  type QuickRingAction,
+} from '../render/xrUi/quickRing3D.ts';
 import type { RoomScanPanel3D } from '../render/xrUi/roomScanPanel3D.ts';
 import type { HandSnapshot, XrInputAdapter } from '../xr/inputAdapter.ts';
-import type { RoomWorld } from '../xr/roomWorld.ts';
+import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
 import type { WorldHotspotController } from './worldHotspots.ts';
 
 export type HeldItem = HeldItemState | null;

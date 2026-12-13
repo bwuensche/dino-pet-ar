@@ -1,5 +1,5 @@
 /**
- * Wearable Mounting, GPU Cloth Flex & Winter/Ring Prop Attachments (`src/render/wearableMount.ts`).
+ * Wearable Mounting, GPU Cloth Flex & Winter/Ring Prop Attachments (`src/render/dino/wearableMount.ts`).
  *
  * Extracted from `DinoActor` to provide:
  * 1. One shared `createUprightBoneAnchor(bone, actorRoot, name, scale)` helper (eliminating 6x
@@ -12,10 +12,10 @@
  */
 
 import * as THREE from 'three';
-import { evaluateBloomScale } from '../core/gameplay/nestInteractions.ts';
-import type { BrainSnapshot } from '../core/brain/types.ts';
-import { getWearableAnchorBone, WEARABLE_CATALOG, type WearableId } from '../core/domain/petState.ts';
-import type { SpeciesId } from '../core/domain/species.ts';
+import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
+import type { BrainSnapshot } from '../../core/brain/types.ts';
+import { getWearableAnchorBone, WEARABLE_CATALOG, type WearableId } from '../../core/domain/petState.ts';
+import type { SpeciesId } from '../../core/domain/species.ts';
 import { getSpeciesRenderProfile } from './speciesRenderProfiles.ts';
 
 const TWO_PI = Math.PI * 2;

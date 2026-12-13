@@ -4,22 +4,22 @@ import {
   isFiniteNestPose,
   resolveNestAnchorPose,
   type NestPose3,
-} from '../core/spatial/nestAnchorPolicy.ts';
+} from '../../core/spatial/nestAnchorPolicy.ts';
 import {
   buildPlayAreaFromPhotoRoom,
   type PhotoRoomBuildResult,
   type PhotoRoomCalibration,
-} from '../core/spatial/photoRoomScanner.ts';
+} from '../../core/spatial/photoRoomScanner.ts';
 import {
   createDefaultPlaypen,
   expandPlayAreaToInclude,
   rebuildHopSurfaces,
   setPlayAreaNestZone,
   type RoomPlayArea,
-} from '../core/navigation/roomGraph.ts';
-import type { SavedRoomScan } from '../core/persistence/roomScanStore.ts';
-import { SpatialMapper } from '../core/spatial/spatialMapper.ts';
-import type { ExclusionCircleXZ } from '../core/spatial/strataGrid.ts';
+} from '../../core/navigation/roomGraph.ts';
+import type { SavedRoomScan } from '../../core/persistence/roomScanStore.ts';
+import { SpatialMapper } from '../../core/spatial/spatialMapper.ts';
+import type { ExclusionCircleXZ } from '../../core/spatial/strataGrid.ts';
 import {
   buildPlaypenFallbackWallClings,
   evaluateReticleHit,
@@ -28,7 +28,7 @@ import {
   type ReticleHitCandidate,
   type ReticleVec3,
   type RoomTier,
-} from '../core/spatial/spatialPolicy.ts';
+} from '../../core/spatial/spatialPolicy.ts';
 import { pauseDepthSensingSafely, resumeDepthSensingSafely } from './androidDepthSampler.ts';
 import { HandheldSpatialIngest, type HandheldScanStats } from './handheldSpatialIngest.ts';
 import {

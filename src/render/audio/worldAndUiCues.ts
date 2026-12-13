@@ -7,7 +7,7 @@ import {
   playNoiseLayer,
   playSpeciesVocal,
   playWoodBlockTap,
-} from '../audioInstruments.ts';
+} from './audioInstruments.ts';
 import { type AudioBusContext, playPitchSweepTone } from './types.ts';
 import { playChirpAt } from './vocalCues.ts';
 

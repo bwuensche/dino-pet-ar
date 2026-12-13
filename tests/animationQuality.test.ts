@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ALL_SPECIES_IDS, SPECIES_REGISTRY, type SpeciesId } from '../src/core/domain/species.ts';
 import type { DinoClipName } from '../src/core/brain/petBrain.ts';
-import { AMBIENT_BLINK_SUPPRESSED_CLIPS, LOOPING_CLIPS } from '../src/render/dinoActor.ts';
-import { SmoothClipBlender } from '../src/render/smoothClipBlender.ts';
+import { AMBIENT_BLINK_SUPPRESSED_CLIPS, LOOPING_CLIPS } from '../src/render/dino/dinoActor.ts';
+import { SmoothClipBlender } from '../src/render/dino/smoothClipBlender.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 

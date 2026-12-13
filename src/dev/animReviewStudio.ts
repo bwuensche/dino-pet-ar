@@ -12,8 +12,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { formatAnimReviewQuery, type AnimReviewTarget } from '../core/platform/animReviewParams.ts';
 import { COSTUME_SETS, type CostumeSetId } from '../core/domain/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
-import { DinoActor, LOOPING_CLIPS } from '../render/dinoActor.ts';
-import { initSharedGltfLoaders } from '../render/gltfLoaders.ts';
+import { DinoActor, LOOPING_CLIPS } from '../render/dino/dinoActor.ts';
+import { initSharedGltfLoaders } from '../render/scene/gltfLoaders.ts';
 import type { DinoClipName } from '../core/brain/petBrain.ts';
 
 type CameraPreset = '34' | 'side' | 'front' | 'top' | 'head';

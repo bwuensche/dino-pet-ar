@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { DepthObstacleMap } from '../core/spatial/depthObstacles.ts';
-import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
-import { nestLocalToWorldXZ, type SavedRoomScan } from '../core/persistence/roomScanStore.ts';
+import { DepthObstacleMap } from '../../core/spatial/depthObstacles.ts';
+import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
+import { nestLocalToWorldXZ, type SavedRoomScan } from '../../core/persistence/roomScanStore.ts';
 import {
   createIdentityMat4,
   matrix4ToPose,
@@ -10,14 +10,14 @@ import {
   type SpatialMeshSample,
   type SpatialPlaneSample,
   type SpatialSensorFrame,
-} from '../core/spatial/sensorFrame.ts';
-import type { SpatialMapper } from '../core/spatial/spatialMapper.ts';
-import type { ExclusionCircleXZ } from '../core/spatial/strataGrid.ts';
+} from '../../core/spatial/sensorFrame.ts';
+import type { SpatialMapper } from '../../core/spatial/spatialMapper.ts';
+import type { ExclusionCircleXZ } from '../../core/spatial/strataGrid.ts';
 import {
   buildSavedRoomScan,
   findLowestHandheldFloorY,
   mergeSavedScanWithLive,
-} from '../core/spatial/spatialPolicy.ts';
+} from '../../core/spatial/spatialPolicy.ts';
 import { AndroidCpuDepthSampler } from './androidDepthSampler.ts';
 import {
   syncDetectedXrPlanes,

@@ -42,16 +42,16 @@ import {
   resolveHandTapAction,
   shouldHonorNestCushionOverTool,
 } from '../core/input/tapPriority.ts';
-import type { AudioEngine } from '../render/audioEngine.ts';
-import type { BubbleRenderer } from '../render/bubbleRenderer.ts';
-import type { DinoActor } from '../render/dinoActor.ts';
-import type { EggNestActor } from '../render/eggNestActor.ts';
-import type { ParticlePool } from '../render/particles.ts';
-import type { ToyManager } from '../render/toys.ts';
+import type { AudioEngine } from '../render/audio/audioEngine.ts';
+import type { BubbleRenderer } from '../render/toys/bubbleRenderer.ts';
+import type { DinoActor } from '../render/dino/dinoActor.ts';
+import type { EggNestActor } from '../render/scene/eggNestActor.ts';
+import type { ParticlePool } from '../render/scene/particlePool.ts';
+import type { ToyManager } from '../render/toys/toyManager.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
-import type { CameraArSession } from '../xr/cameraArSession.ts';
-import type { PhotoPlayroomSession } from '../xr/photoPlayroomSession.ts';
-import type { RoomWorld } from '../xr/roomWorld.ts';
+import type { CameraArSession } from '../xr/sessions/cameraArSession.ts';
+import type { PhotoPlayroomSession } from '../xr/sessions/photoPlayroomSession.ts';
+import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
 import type { WorldHotspotController } from './worldHotspots.ts';
 import type { CompanionSlotView, CompanionZoneHit } from './xrInteractionController.ts';
 

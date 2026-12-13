@@ -5,13 +5,13 @@
  * (`POST /api/dev-trace` -> `tests/fixtures/traces/*.ardtrace.gz`) or downloads locally.
  */
 
-import type { SpatialSensorFrame } from '../core/spatial/sensorFrame.ts';
+import type { SpatialSensorFrame } from '../../core/spatial/sensorFrame.ts';
 import {
   decodeTrace,
   encodeTrace,
   type DecodedTrace,
   type TraceMetadata,
-} from '../core/spatial/traceCodec.ts';
+} from '../../core/spatial/traceCodec.ts';
 
 export async function gzipBytes(raw: Uint8Array): Promise<Uint8Array> {
   if (typeof CompressionStream === 'undefined') return raw;

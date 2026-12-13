@@ -62,7 +62,7 @@ export interface CelebrationToastOptions {
   onAction?: () => void;
 }
 
-/** Pure-TS union of all Meta Quest 3 QuickRing3D slot actions (re-exported by `src/render/xrUi/quickRing.ts`). */
+/** Pure-TS union of all Meta Quest 3 QuickRing3D slot actions (re-exported by `src/render/xrUi/quickRing3D.ts`). */
 export type QuickRingAction =
   | 'berry'
   | 'picnic'

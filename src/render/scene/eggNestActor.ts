@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createConfiguredGltfLoader, upgradeToIridescentPhysical } from './gltfLoaders.ts';
-import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../core/domain/bondingV3.ts';
+import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../../core/domain/bondingV3.ts';
 import {
   evaluateBloomScale,
   KEEPSAKE_CHARM_SLOTS,
@@ -8,7 +8,7 @@ import {
   TOADSTOOL_COUNT,
   type NestHotspotKind,
   type NestUpgradeTier,
-} from '../core/gameplay/nestInteractions.ts';
+} from '../../core/gameplay/nestInteractions.ts';
 
 interface StaticInstanceSpec {
   pos: THREE.Vector3;

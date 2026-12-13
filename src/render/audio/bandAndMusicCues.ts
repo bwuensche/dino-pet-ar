@@ -19,7 +19,7 @@ import {
   playSpeciesVocal,
   playTambourineHit,
   playWoodBlockTap,
-} from '../audioInstruments.ts';
+} from './audioInstruments.ts';
 import { type AudioBusContext, playPitchSweepTone } from './types.ts';
 
 const BAND_FINALE_CHEER_HZ: Record<SpeciesId, number> = {

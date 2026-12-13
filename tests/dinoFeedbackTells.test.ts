@@ -194,7 +194,7 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
   });
 
   it('guardrail: AudioEngine routes 100% of cues through masterGain + limiter with zero per-tap buffer allocs', () => {
-    const src = readFileSync(resolve(process.cwd(), 'src/render/audioEngine.ts'), 'utf8');
+    const src = readFileSync(resolve(process.cwd(), 'src/render/audio/audioEngine.ts'), 'utf8');
     // Only the master bus setup (limiter + masterGain fallback) may ever connect directly to ctx.destination
     const destLines = src
       .split('\n')
@@ -256,8 +256,6 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
   });
 
   it('guardrail: photosensitive safety caps firefly, wearables, and AR shield pulses strictly <= 1.5 Hz', () => {
-    const toysSrc = readFileSync(resolve(process.cwd(), 'src/render/toys.ts'), 'utf8');
-    expect(toysSrc).not.toContain('fireflyClock * 24');
     const toysDir = resolve(process.cwd(), 'src/render/toys');
     for (const entry of readdirSync(toysDir)) {
       if (!entry.endsWith('.ts')) continue;
@@ -266,7 +264,7 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
         'fireflyClock * 24',
       );
     }
-    for (const rel of ['src/render/dinoActor.ts', 'src/render/wearableMount.ts']) {
+    for (const rel of ['src/render/dino/dinoActor.ts', 'src/render/dino/wearableMount.ts']) {
       const src = readFileSync(resolve(process.cwd(), rel), 'utf8').replace(
         /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
         '',

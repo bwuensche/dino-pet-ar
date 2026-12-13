@@ -67,21 +67,21 @@ import {
 } from '../core/hud/showcaseCamera.ts';
 import type { SpeciesId } from '../core/domain/species.ts';
 import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
-import type { AudioEngine } from '../render/audioEngine.ts';
-import type { EggNestActor } from '../render/eggNestActor.ts';
-import type { SceneLightingRig } from '../render/lightingRig.ts';
-import type { ParticlePool } from '../render/particles.ts';
-import type { QuickRing3D } from '../render/xrUi/quickRing.ts';
+import type { AudioEngine } from '../render/audio/audioEngine.ts';
+import type { EggNestActor } from '../render/scene/eggNestActor.ts';
+import type { SceneLightingRig } from '../render/scene/lightingRig.ts';
+import type { ParticlePool } from '../render/scene/particlePool.ts';
+import type { QuickRing3D } from '../render/xrUi/quickRing3D.ts';
 import type { RoomScanPanel3D } from '../render/xrUi/roomScanPanel3D.ts';
 import type { EntryScreen } from '../ui/entryScreen.ts';
 import { captureAndScanVideoFrame } from '../ui/photoCapture.ts';
 import type { PhotoPlayroomModal } from '../ui/photoPlayroomModal.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
-import { ShowcaseCameraPreview, type CameraArSession } from '../xr/cameraArSession.ts';
-import type { PhotoPlayroomSession } from '../xr/photoPlayroomSession.ts';
-import type { RoomWorld } from '../xr/roomWorld.ts';
-import type { XrLightEstimator } from '../xr/xrLightEstimator.ts';
-import { isHandheldArSession, requestArSession } from '../xr/xrSession.ts';
+import { ShowcaseCameraPreview, type CameraArSession } from '../xr/sessions/cameraArSession.ts';
+import type { PhotoPlayroomSession } from '../xr/sessions/photoPlayroomSession.ts';
+import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
+import type { XrLightEstimator } from '../xr/sessions/xrLightEstimator.ts';
+import { isHandheldArSession, requestArSession } from '../xr/sessions/xrSession.ts';
 import type { CompanionPool } from './companionPool.ts';
 
 const SHOWCASE_GREET_EMOTES: Record<SpeciesId, readonly { clip: DinoClipName; dur: number }[]> = {

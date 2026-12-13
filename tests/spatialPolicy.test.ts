@@ -31,8 +31,8 @@ import {
   type PlaneEntry,
   type SharedSpatialRegistry,
   type XRDetectedPlane,
-} from '../src/xr/questSpatialIngest.ts';
-import { RoomWorld } from '../src/xr/roomWorld.ts';
+} from '../src/xr/spatial/questSpatialIngest.ts';
+import { RoomWorld } from '../src/xr/spatial/roomWorld.ts';
 
 function makePlane(overrides: Partial<QuestFloorPlaneCandidate> = {}): QuestFloorPlaneCandidate {
   return {

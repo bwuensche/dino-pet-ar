@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { ToyIconKind, ToyManager } from '../toys.ts';
-import type { DinoActor } from '../dinoActor.ts';
-import { BubbleRenderer } from '../bubbleRenderer.ts';
+import type { ToyIconKind, ToyManager } from '../toys/toyManager.ts';
+import type { DinoActor } from '../dino/dinoActor.ts';
+import { BubbleRenderer } from '../toys/bubbleRenderer.ts';
 import { SPECIES_UI_THEME, type QuickRingAction } from '../../core/hud/kidMenu.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
+import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
 import {
   createIdentityMat4,
   matrix4ToPose,
@@ -8,16 +8,16 @@ import {
   type SpatialMeshSample,
   type SpatialPlaneSample,
   type SpatialSensorFrame,
-} from '../core/spatial/sensorFrame.ts';
-import type { SpatialMapper } from '../core/spatial/spatialMapper.ts';
-import type { ExclusionCircleXZ } from '../core/spatial/strataGrid.ts';
+} from '../../core/spatial/sensorFrame.ts';
+import type { SpatialMapper } from '../../core/spatial/spatialMapper.ts';
+import type { ExclusionCircleXZ } from '../../core/spatial/strataGrid.ts';
 import {
   HOPPABLE_LABELS,
   pickBestQuestFloorPlane,
   SOLID_OCCLUSION_LABELS,
   type QuestFloorPlaneCandidate,
   type RoomTier,
-} from '../core/spatial/spatialPolicy.ts';
+} from '../../core/spatial/spatialPolicy.ts';
 import type { SpatialTraceRecorder } from './traceRecorder.ts';
 
 export interface XRAnchorLike {

@@ -8,8 +8,8 @@ import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import type { WelcomeGiftKind, XylophoneStimulus } from '../../core/brain/petBrain.ts';
 import { clampToPlayArea, type RoomPlayArea } from '../../core/navigation/roomGraph.ts';
-import { upgradeToIridescentPhysical } from '../gltfLoaders.ts';
-import { disposeObject3DTree, enableCastShadow, type ToyGpuDisposalRegistry } from '../toyShaders.ts';
+import { upgradeToIridescentPhysical } from '../scene/gltfLoaders.ts';
+import { disposeObject3DTree, enableCastShadow, type ToyGpuDisposalRegistry } from './toyShaders.ts';
 
 function getWelcomeGiftColors(kind: WelcomeGiftKind): { colorHex: number; emitHex: number } {
   switch (kind) {

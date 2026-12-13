@@ -5,8 +5,8 @@ import {
   type LivingRoomAtmosphere,
   type LivingRoomController,
   type LivingRoomHotspotKind,
-} from '../core/gameplay/livingRoom.ts';
-import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+} from '../../core/gameplay/livingRoom.ts';
+import { getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
 
 export interface LivingRoomHotspotHit {
   kind: LivingRoomHotspotKind;

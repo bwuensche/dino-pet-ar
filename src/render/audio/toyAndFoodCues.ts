@@ -9,7 +9,7 @@ import {
   playPlushBassNote,
   playSpeciesVocal,
   playWoodBlockTap,
-} from '../audioInstruments.ts';
+} from './audioInstruments.ts';
 import { type AudioBusContext, playPitchSweepTone } from './types.ts';
 import { playChirpAt, playGiggleCue } from './vocalCues.ts';
 import { playSleighBellJingleCue } from './worldAndUiCues.ts';

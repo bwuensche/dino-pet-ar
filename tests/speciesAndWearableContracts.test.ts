@@ -14,7 +14,10 @@ import {
 import { isSantaWearable } from '../src/core/domain/seasons.ts';
 import { getShowcaseHatExtraHeightM } from '../src/core/hud/showcaseCamera.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, SPECIES_REGISTRY } from '../src/core/domain/species.ts';
-import { BIOLOGICAL_SKIN_PROFILES, SPECIES_RENDER_PROFILES } from '../src/render/speciesRenderProfiles.ts';
+import {
+  BIOLOGICAL_SKIN_PROFILES,
+  SPECIES_RENDER_PROFILES,
+} from '../src/render/dino/speciesRenderProfiles.ts';
 
 describe('Species & Wearable Single-Source-of-Truth Registry Contracts', () => {
   it('covers every SpeciesId exhaustively across core, UI theme, audio, nicknames, and Three.js render profiles', () => {

@@ -5,7 +5,7 @@
  * and Chrome 139+ runtime `pauseDepthSensing()` / `resumeDepthSensing()`.
  */
 
-import type { SpatialCpuDepthSample } from '../core/spatial/sensorFrame.ts';
+import type { SpatialCpuDepthSample } from '../../core/spatial/sensorFrame.ts';
 
 interface XRSessionDepthExt extends XRSession {
   depthUsage?: 'cpu-optimized' | 'gpu-optimized';

@@ -1,5 +1,5 @@
 /**
- * Biological Multi-Scale Dinosaur Skin & Thin Membrane Shader Patcher (`src/render/skinShader.ts`).
+ * Biological Multi-Scale Dinosaur Skin & Thin Membrane Shader Patcher (`src/render/dino/skinShader.ts`).
  *
  * Extracted from `DinoActor`:
  * - Enables 4x anisotropic filtering across PBR texture maps for crisp grazing reptilian normals.
@@ -13,7 +13,7 @@
  */
 
 import * as THREE from 'three';
-import type { SpeciesId } from '../core/domain/species.ts';
+import type { SpeciesId } from '../../core/domain/species.ts';
 import { BIOLOGICAL_SKIN_PROFILES, type BiologicalSkinProfile } from './speciesRenderProfiles.ts';
 
 export const MEMBRANE_SSS_STRENGTH_MAX = 0.35;

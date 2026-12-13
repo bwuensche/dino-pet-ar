@@ -13,8 +13,8 @@ import {
   resolveToyRoomCollision,
   type ToyBounceResult,
 } from '../src/core/sims/toyPhysics.ts';
-import { createToyGpuDisposalRegistry, disposeObject3DTree } from '../src/render/toyShaders.ts';
-import { ToyManager } from '../src/render/toys.ts';
+import { createToyGpuDisposalRegistry, disposeObject3DTree } from '../src/render/toys/toyShaders.ts';
+import { ToyManager } from '../src/render/toys/toyManager.ts';
 
 function buildGridWithSolidWallAtX(wallX: number, inflateRadiusM = 0.22) {
   const res = 0.06;

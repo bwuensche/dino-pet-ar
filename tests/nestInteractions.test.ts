@@ -399,7 +399,7 @@ describe('NestInteractionController & Bloom Ceremony', () => {
 
   it('guards nest bedtime tuck-in to dismiss ongoing gimmicks via GimmickCoordinator and honor cushion taps over active tools', () => {
     const hotspotsSrc = readFileSync(resolve(process.cwd(), 'src/app/worldHotspots.ts'), 'utf8');
-    const adapterSrc = readFileSync(resolve(process.cwd(), 'src/render/gimmickAdapter.ts'), 'utf8');
+    const adapterSrc = readFileSync(resolve(process.cwd(), 'src/render/toys/gimmickAdapter.ts'), 'utf8');
     // Bedtime tuck-in calls the unified bedtime routine that delegates to GimmickCoordinator
     const tuckInIdx = hotspotsSrc.indexOf("case 'tuck_in_call':");
     expect(tuckInIdx).toBeGreaterThan(-1);

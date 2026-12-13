@@ -20,7 +20,7 @@ import {
   getBandStepEvent,
 } from '../src/core/audio/bandJamMusic.ts';
 import { ALL_SPECIES_IDS } from '../src/core/domain/species.ts';
-import { AudioEngine } from '../src/render/audioEngine.ts';
+import { AudioEngine } from '../src/render/audio/audioEngine.ts';
 
 /**
  * Lightweight mock Web Audio AudioContext verifying that EVERY single AudioEngine cue:
@@ -440,7 +440,7 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
   });
 
   it('guardrail: audioInstruments.ts never references ctx.destination directly', () => {
-    const raw = readFileSync(resolve(process.cwd(), 'src/render/audioInstruments.ts'), 'utf8');
+    const raw = readFileSync(resolve(process.cwd(), 'src/render/audio/audioInstruments.ts'), 'utf8');
     const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     expect(code).not.toMatch(/\.destination\b/);
   });
@@ -625,10 +625,12 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
 
   it('guardrail: modular src/render/audio/*.ts cue packs contain zero setTimeout, setInterval, createBuffer, direct destination connects, or legacy voicePitch/isPterosaur fields', () => {
     const audioDir = resolve(process.cwd(), 'src/render/audio');
-    const packFiles = readdirSync(audioDir).filter((f) => f.endsWith('.ts'));
-    expect(packFiles).toHaveLength(6);
-    expect(new Set(packFiles)).toEqual(
+    const allAudioFiles = readdirSync(audioDir).filter((f) => f.endsWith('.ts'));
+    expect(allAudioFiles).toHaveLength(8);
+    expect(new Set(allAudioFiles)).toEqual(
       new Set([
+        'audioEngine.ts',
+        'audioInstruments.ts',
         'bandAndMusicCues.ts',
         'speciesGimmickCues.ts',
         'toyAndFoodCues.ts',
@@ -637,6 +639,8 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
         'worldAndUiCues.ts',
       ]),
     );
+    const packFiles = allAudioFiles.filter((f) => f !== 'audioEngine.ts' && f !== 'audioInstruments.ts');
+    expect(packFiles).toHaveLength(6);
 
     for (const file of packFiles) {
       const raw = readFileSync(resolve(audioDir, file), 'utf8');
@@ -652,7 +656,7 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
       );
     }
 
-    const engineRaw = readFileSync(resolve(process.cwd(), 'src/render/audioEngine.ts'), 'utf8');
+    const engineRaw = readFileSync(resolve(process.cwd(), 'src/render/audio/audioEngine.ts'), 'utf8');
     const engineCode = engineRaw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     expect(engineCode).not.toMatch(/\bprivate\s+(?:voicePitch|isPterosaur)\b/);
     expect(engineCode).not.toMatch(/\bsetInterval\s*\(/);

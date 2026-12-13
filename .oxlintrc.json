@@ -106,11 +106,11 @@
             "paths": [
               {
                 "name": "three/examples/jsm/loaders/KTX2Loader.js",
-                "message": "Use the single shared self-hosted KTX2Loader via src/render/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
               },
               {
                 "name": "three/examples/jsm/loaders/GLTFLoader.js",
-                "message": "Use createConfiguredGltfLoader() from src/render/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
               }
             ],
             "patterns": [
@@ -148,11 +148,11 @@
             "paths": [
               {
                 "name": "three/examples/jsm/loaders/KTX2Loader.js",
-                "message": "Use the single shared self-hosted KTX2Loader via src/render/gltfLoaders.ts."
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts."
               },
               {
                 "name": "three/examples/jsm/loaders/GLTFLoader.js",
-                "message": "Use createConfiguredGltfLoader() from src/render/gltfLoaders.ts."
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts."
               }
             ],
             "patterns": [
@@ -216,11 +216,11 @@
             "paths": [
               {
                 "name": "three/examples/jsm/loaders/KTX2Loader.js",
-                "message": "Use the single shared self-hosted KTX2Loader via src/render/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
               },
               {
                 "name": "three/examples/jsm/loaders/GLTFLoader.js",
-                "message": "Use createConfiguredGltfLoader() from src/render/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
               }
             ]
           }
@@ -228,15 +228,31 @@
       }
     },
     {
-      "files": ["src/render/gltfLoaders.ts"],
+      "files": ["src/render/scene/gltfLoaders.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               {
-                "group": ["../ui/*", "../xr/*", "../app/*", "../dev/*", "../sim/*"],
-                "message": "src/render/gltfLoaders.ts must still respect src/render/ layer isolation."
+                "group": [
+                  "../ui/*",
+                  "../../ui/*",
+                  "../../../ui/*",
+                  "../xr/*",
+                  "../../xr/*",
+                  "../../../xr/*",
+                  "../app/*",
+                  "../../app/*",
+                  "../../../app/*",
+                  "../dev/*",
+                  "../../dev/*",
+                  "../../../dev/*",
+                  "../sim/*",
+                  "../../sim/*",
+                  "../../../sim/*"
+                ],
+                "message": "src/render/scene/gltfLoaders.ts must still respect src/render/ layer isolation."
               }
             ]
           }

@@ -1,5 +1,5 @@
 /**
- * Public `ToyManager` facade composing 8 focused Three.js sub-renderers under `src/render/toys/`
+ * Public `ToyManager` facade composing focused Three.js sub-renderers under `src/render/toys/`
  * and pure-TS simulations (`TreatPoolSim`, `BowlingSim`, `TugRopeSim`) with zero per-frame
  * allocations and full cascading GPU `dispose()`.
  */
@@ -18,24 +18,24 @@ import type {
   TugRopeStimulus,
   WelcomeGiftKind,
   XylophoneStimulus,
-} from '../core/brain/petBrain.ts';
-import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
-import type { SpeciesId } from '../core/domain/species.ts';
-import type { TugRopeEvent, TugRopeMode } from '../core/sims/tugRopeSim.ts';
-import { createConfiguredGltfLoader } from './gltfLoaders.ts';
+} from '../../core/brain/petBrain.ts';
+import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
+import type { SpeciesId } from '../../core/domain/species.ts';
+import type { TugRopeEvent, TugRopeMode } from '../../core/sims/tugRopeSim.ts';
+import { createConfiguredGltfLoader } from '../scene/gltfLoaders.ts';
 import { createToyGpuDisposalRegistry, disposeObject3DTree } from './toyShaders.ts';
-import { AerialToyRenderer, type AerialToyCallbacks } from './toys/aerialToyRenderer.ts';
+import { AerialToyRenderer, type AerialToyCallbacks } from './aerialToyRenderer.ts';
 import {
   BandInstrumentRenderer,
   type BandInstrumentLivePose,
   type BandInstrumentStageTarget,
-} from './toys/bandInstrumentRenderer.ts';
-import { BowlingRenderer } from './toys/bowlingRenderer.ts';
-import { BrachioToyRenderer } from './toys/brachioToyRenderer.ts';
-import { FetchBallRenderer } from './toys/fetchBallRenderer.ts';
-import { TreatRenderer } from './toys/treatRenderer.ts';
-import { TugRopeRenderer } from './toys/tugRopeRenderer.ts';
-import { XylophoneAndGiftRenderer } from './toys/xylophoneAndGiftRenderer.ts';
+} from './bandInstrumentRenderer.ts';
+import { BowlingRenderer } from './bowlingRenderer.ts';
+import { BrachioToyRenderer } from './brachioToyRenderer.ts';
+import { FetchBallRenderer } from './fetchBallRenderer.ts';
+import { TreatRenderer } from './treatRenderer.ts';
+import { TugRopeRenderer } from './tugRopeRenderer.ts';
+import { XylophoneAndGiftRenderer } from './xylophoneAndGiftRenderer.ts';
 
 export type { BandInstrumentLivePose, BandInstrumentStageTarget };
 

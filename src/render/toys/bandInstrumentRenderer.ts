@@ -6,14 +6,14 @@
 import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
-import { createConfiguredGltfLoader } from '../gltfLoaders.ts';
+import { createConfiguredGltfLoader } from '../scene/gltfLoaders.ts';
 import {
   createTambourineRippleMaterial,
   createToyGpuDisposalRegistry,
   disposeObject3DTree,
   enableCastShadow,
   type ToyGpuDisposalRegistry,
-} from '../toyShaders.ts';
+} from './toyShaders.ts';
 
 export interface BandInstrumentStageTarget {
   speciesId: SpeciesId;

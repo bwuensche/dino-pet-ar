@@ -19,7 +19,7 @@ import {
   type SyntheticRoomId,
   type SyntheticRoomSpec,
 } from '../sim/syntheticRooms.ts';
-import { decodeTraceFileBytes } from '../xr/traceRecorder.ts';
+import { decodeTraceFileBytes } from '../xr/spatial/traceRecorder.ts';
 
 type StrataViewMode =
   | 'blocked'

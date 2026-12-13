@@ -23,11 +23,11 @@ import type { PetBrain } from '../core/brain/petBrain.ts';
 import { getBondProgress } from '../core/domain/petState.ts';
 import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
 import type { SpeciesId } from '../core/domain/species.ts';
-import type { AudioEngine } from '../render/audioEngine.ts';
-import type { EggNestActor } from '../render/eggNestActor.ts';
-import type { LivingRoomActor } from '../render/livingRoomActor.ts';
-import type { ParticlePool } from '../render/particles.ts';
-import type { ToyManager } from '../render/toys.ts';
+import type { AudioEngine } from '../render/audio/audioEngine.ts';
+import type { EggNestActor } from '../render/scene/eggNestActor.ts';
+import type { LivingRoomActor } from '../render/scene/livingRoomActor.ts';
+import type { ParticlePool } from '../render/scene/particlePool.ts';
+import type { ToyManager } from '../render/toys/toyManager.ts';
 
 export interface HotspotCompanionSlot {
   readonly speciesId: SpeciesId;

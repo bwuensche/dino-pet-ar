@@ -8,17 +8,17 @@ import {
   resetFacialMorphState,
   stepFacialMorphs,
   stepWingFoldDrape,
-} from '../core/brain/facialMorphSolver.ts';
+} from '../../core/brain/facialMorphSolver.ts';
 import {
   computeUnderFurnitureCrouch,
   SLOW_CHEW_ANIM_SCALE,
   type BrainSnapshot,
   type DinoClipName,
   type PetZone,
-} from '../core/brain/petBrain.ts';
-import { getWearableHatClearanceM, type WearableId } from '../core/domain/petState.ts';
-import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
-import { createConfiguredGltfLoader } from './gltfLoaders.ts';
+} from '../../core/brain/petBrain.ts';
+import { getWearableHatClearanceM, type WearableId } from '../../core/domain/petState.ts';
+import { getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
+import { createConfiguredGltfLoader } from '../scene/gltfLoaders.ts';
 import { enhanceSpeciesMaterials } from './skinShader.ts';
 import { SmoothClipBlender } from './smoothClipBlender.ts';
 import {

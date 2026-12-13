@@ -1,7 +1,7 @@
 /**
  * Engine-agnostic WebXR spatial sensor frame contract shared by:
- * - Live Android ARCore (`src/xr/roomWorld.ts` + `src/xr/androidDepthSampler.ts`)
- * - Live Meta Quest 3 (`src/xr/roomWorld.ts`)
+ * - Live Android ARCore (`src/xr/spatial/roomWorld.ts` + `src/xr/spatial/androidDepthSampler.ts`)
+ * - Live Meta Quest 3 (`src/xr/spatial/roomWorld.ts`)
  * - Deterministic Synthetic Sensor Simulators (`src/sim/sensorSim.ts`)
  * - Real-device `.ardtrace` binary trace replayer (`src/core/spatial/traceCodec.ts`)
  *

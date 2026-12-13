@@ -1,5 +1,5 @@
-import { isAppleMobilePlatform, isHandheldTouchDevice } from '../core/platform/cameraArMath.ts';
-import type { XrCapabilityReport } from '../core/platform/sessionState.ts';
+import { isAppleMobilePlatform, isHandheldTouchDevice } from '../../core/platform/cameraArMath.ts';
+import type { XrCapabilityReport } from '../../core/platform/sessionState.ts';
 
 export type { XrCapabilityReport };
 
