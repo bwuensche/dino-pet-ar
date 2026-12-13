@@ -3666,4 +3666,117 @@ export class AudioEngine {
       });
     }
   }
+
+  /** Playful Baby T-Rex jaw-clamp onto the Tug-of-War Rope! */
+  public playTugBite(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const profile = this.getProfile();
+
+    playWoodBlockTap(bus, { startTime: now, freq: 310, gain: 0.12, duration: 0.055, crispness: 0.25 });
+    playSpeciesVocal(bus, profile, {
+      startTime: now + 0.02,
+      duration: 0.22,
+      baseHz: 255,
+      pitchCurve: [
+        { at: 0, ratio: 0.88 },
+        { at: 0.45, ratio: 1.24 },
+        { at: 1, ratio: 0.96 },
+      ],
+      gain: 0.11,
+      attack: 0.015,
+      vowelOpenStart: 0.72,
+      vowelOpenEnd: 0.58,
+      vibratoScale: 1.2,
+    });
+  }
+
+  /** Cozy muffled puppy tug-growl + taut braided rope creak scaled by live tension! */
+  public playTugGrowlCreak(tension01: number): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const profile = this.getProfile();
+    const t = Math.max(0, Math.min(1, tension01));
+
+    // Playful low muffled terrier "grrr-rawr!" growl
+    playSpeciesVocal(bus, profile, {
+      startTime: now,
+      duration: 0.26 + t * 0.12,
+      baseHz: 185 + t * 55,
+      pitchCurve: [
+        { at: 0, ratio: 0.92 },
+        { at: 0.35, ratio: 1.14 },
+        { at: 0.7, ratio: 0.95 },
+        { at: 1, ratio: 1.06 },
+      ],
+      gain: 0.085 + t * 0.045,
+      attack: 0.025,
+      vowelOpenStart: 0.45,
+      vowelOpenEnd: 0.55,
+      vibratoScale: 1.75,
+    });
+
+    // Subtle woven rope stretch creak using shared noise buffer!
+    playNoiseLayer(bus, 'crackle', {
+      startTime: now + 0.03,
+      duration: 0.14 + t * 0.08,
+      gain: 0.035 + t * 0.035,
+      filterType: 'bandpass',
+      freqStart: 420 + t * 320,
+      freqEnd: 680 + t * 440,
+      q: 3.4,
+      attack: 0.02,
+      reverbMul: 0.4,
+    });
+  }
+
+  /** Elastic cartoon rubbery BOING + sparkle chime when player tugs the rope free! */
+  public playTugPopBoing(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const profile = this.getProfile();
+
+    playMarimbaNote(bus, {
+      freq: 293.66,
+      startTime: now,
+      duration: 0.34,
+      gain: 0.145,
+      bendFromRatio: 0.62,
+    });
+    playMarimbaNote(bus, {
+      freq: 587.33,
+      startTime: now + 0.055,
+      duration: 0.28,
+      gain: 0.125,
+      bendFromRatio: 0.82,
+    });
+    playCelestaNote(bus, { freq: 1046.5, startTime: now + 0.08, duration: 0.36, gain: 0.085 });
+    playCelestaNote(bus, { freq: 1318.51, startTime: now + 0.15, duration: 0.38, gain: 0.075 });
+    this.playChirpAt(now + 0.12, 0.96, bus, profile);
+  }
+
+  /** Hilarious soft cushioned rump-plop + delighted baby giggle when Rex tumbles backward! */
+  public playTugTumblePlop(): void {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bus = this.getBus();
+    const profile = this.getProfile();
+
+    // Cushioned comedic boing-thump on rump landing
+    playPlushBassNote(bus, { freq: 110, startTime: now, duration: 0.24, gain: 0.16 });
+    playMarimbaNote(bus, {
+      freq: 220,
+      startTime: now + 0.02,
+      duration: 0.22,
+      gain: 0.11,
+      bendFromRatio: 1.38,
+    });
+    // Happy bouncy giggle chirp right after the plop!
+    this.playChirpAt(now + 0.18, 0.95, bus, profile);
+    playCelestaNote(bus, { freq: 880, startTime: now + 0.24, duration: 0.28, gain: 0.07 });
+    playCelestaNote(bus, { freq: 1174.66, startTime: now + 0.33, duration: 0.3, gain: 0.075 });
+  }
 }

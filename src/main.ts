@@ -171,6 +171,7 @@ type HeldItem = {
     | 'fern'
     | 'leaf_branch'
     | 'flower_ring'
+    | 'tug_rope'
     | 'amber'
     | 'melon'
     | 'ball'
@@ -660,6 +661,9 @@ async function bootstrap(): Promise<void> {
     scale: 1,
     eggTapProgress: 0,
     carryingBall: false,
+    carryingTugRope: false,
+    tugTension01: 0,
+    tugLift01: 0,
     carryingTreasure: false,
     carryingSnowballInTalons: false,
     snoutSnowVisible: false,
@@ -1000,21 +1004,23 @@ async function bootstrap(): Promise<void> {
                       ? 'Click anywhere to hold/toss a Treetop Leaf-Branch — watch Baby Brachio stretch high to nibble it!'
                       : activeTool === 'flower_ring'
                         ? 'Click to toss a glowing Flower Ring onto Baby Brachio’s long neck!'
-                        : activeTool === 'ball'
-                          ? 'Click anywhere in the room to throw the Fetch Ball!'
-                          : activeTool === 'pepper'
-                            ? 'Click on the floor to toss a Spicy Volcano Pepper!'
-                            : activeTool === 'berry' || activeTool === 'biscuit'
-                              ? `Click on the floor to toss a ${activeTool === 'berry' ? 'Prehistoric Berry' : 'Dino-Biscuit'}!`
-                              : cfg.canPerchOnHand
-                                ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber!'
-                                : brain.isTriceratops()
-                                  ? 'B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon • Drag over frill or horns!'
-                                  : brain.isBrachiosaurus()
-                                    ? 'A = Leaf Branch • D = Flower Ring • E = Peek Table • Q = Neck Hug • S = Stomp Dance • P = Rub Neck!'
-                                    : snap.currentSurfaceId
-                                      ? 'Perched up high! Click the floor to hop down, or pet & play up here!'
-                                      : 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!';
+                        : activeTool === 'tug_rope'
+                          ? 'Click & drag to wiggle and tug! Pull hard to pop free, or let go mid-tug to watch T-Rex tumble!'
+                          : activeTool === 'ball'
+                            ? 'Click anywhere in the room to throw the Fetch Ball!'
+                            : activeTool === 'pepper'
+                              ? 'Click on the floor to toss a Spicy Volcano Pepper!'
+                              : activeTool === 'berry' || activeTool === 'biscuit'
+                                ? `Click on the floor to toss a ${activeTool === 'berry' ? 'Prehistoric Berry' : 'Dino-Biscuit'}!`
+                                : cfg.canPerchOnHand
+                                  ? 'H/L = Hand Shuttle • C = Clap • T = Thermal • G = Hoops • R = High Roost • W = Wall Cling • P = Groom • 7 = Fish • 8 = Amber!'
+                                  : brain.isTriceratops()
+                                    ? 'B = Play-Spar Boop • N = Melon Bowling • P = Scratch Frill • 9 = Fern • 0 = Melon • Drag over frill or horns!'
+                                    : brain.isBrachiosaurus()
+                                      ? 'A = Leaf Branch • D = Flower Ring • E = Peek Table • Q = Neck Hug • S = Stomp Dance • P = Rub Neck!'
+                                      : snap.currentSurfaceId
+                                        ? 'Perched up high! Click the floor to hop down, or pet & play up here!'
+                                        : 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!';
 
     const surfaceTag = snap.isHandPerched
       ? ` • Perched on ${snap.perchedHandSide === 'left' ? 'Left' : 'Right'} Hand`
@@ -2134,6 +2140,7 @@ async function bootstrap(): Promise<void> {
       stopBandJamMusic(false);
     }
     toys.clearFlowerRing();
+    toys.hideTugRope();
     if (bubbleSim.getActiveCount() > 0) bubbleSim.clear();
     if (snowballSim.hasActiveSnow()) snowballSim.clearAll();
     heldItem = null;
@@ -2161,6 +2168,7 @@ async function bootstrap(): Promise<void> {
       sb.setTreasureStimulus(null);
       sb.setMelonStimulus(null);
       sb.setFlowerRingStimulus(null);
+      sb.stopTugCleanly();
       sb.setXylophoneStimulus(null);
       sb.setBubbleStimulus(null);
       sb.setHandPerchOffers(null, null);
@@ -3820,6 +3828,10 @@ async function bootstrap(): Promise<void> {
       tabletHud.setHint('🌿 Flick up or tap to toss a Treetop Leaf-Branch for Baby Brachio!');
     } else if (tool === 'flower_ring') {
       tabletHud.setHint('⭕ Flick up or tap to toss a glowing Flower Ring onto Brachio’s long neck!');
+    } else if (tool === 'tug_rope') {
+      tabletHud.setHint(
+        '🪢 Hold & drag to play Tug-of-War — lift your finger mid-tug to watch T-Rex tumble!',
+      );
     } else if (tool === 'berry' || tool === 'biscuit' || tool === 'pepper') {
       tabletHud.setHint(
         tool === 'pepper'
@@ -4783,7 +4795,12 @@ async function bootstrap(): Promise<void> {
       return;
     }
     if (e.key === 'r' || e.key === 'R') {
-      triggerDesktopHighRoost();
+      if (brain.isRex()) {
+        overlay.setActiveTool('tug_rope');
+        selectDesktopTool('tug_rope');
+      } else {
+        triggerDesktopHighRoost();
+      }
       return;
     }
     if (e.key === 'w' || e.key === 'W') {
@@ -4930,6 +4947,8 @@ async function bootstrap(): Promise<void> {
   const scratchTalon = new THREE.Vector3();
   const scratchReticle = new THREE.Vector3();
   const scratchCarryPos = new THREE.Vector3();
+  const scratchTugMouth = new THREE.Vector3();
+  const scratchTugBuddyMouth = new THREE.Vector3();
   const scratchMat = new THREE.Matrix4();
   const frameTimer = new THREE.Timer();
   frameTimer.connect(document);
@@ -4958,6 +4977,42 @@ async function bootstrap(): Promise<void> {
   let desktopPetPendingStrokePx = 0;
   let desktopPetLastSlot: CompanionSlot | null = null;
   let desktopPetLastZone: NonNullable<ReturnType<DinoActor['raycastPetZone']>> = 'head';
+  let desktopTugDragging = false;
+  let tabletTugDragging = false;
+  let tugFloorIdleTimer = 0;
+
+  const computeTugAnchorFromRay = (
+    ray: THREE.Raycaster,
+    floorY: number,
+    out: THREE.Vector3,
+  ): THREE.Vector3 => {
+    const floorHits = ray.intersectObject(roomWorld.floorHitPlane, false);
+    if (floorHits.length > 0) {
+      out.copy(floorHits[0].point);
+    } else {
+      out.copy(ray.ray.origin).addScaledVector(ray.ray.direction, 1.35);
+    }
+    const a = roomWorld.playArea;
+    out.x = Math.max(a.centerX - a.halfWidth + 0.16, Math.min(a.centerX + a.halfWidth - 0.16, out.x));
+    out.z = Math.max(a.centerZ - a.halfDepth + 0.16, Math.min(a.centerZ + a.halfDepth - 0.16, out.z));
+    out.y = floorY + 0.3;
+    return out;
+  };
+
+  const handleTugPlayerRelease = (): void => {
+    const rexSlot = getActiveSlotBySpecies('rex_baby');
+    const result = toys.releaseTugPlayer(nestPos.y, rexSlot?.brain.yaw ?? brain.yaw);
+    if (result === 'rex_tumble_win' && rexSlot) {
+      rexSlot.brain.notifyTugRexTumbleWin();
+      persistActiveRoster();
+      showBondToast('🪢 Baby T-Rex won the Tug-of-War!', 2400, {
+        tone: 'celebration',
+        iconText: '🪢 🦖 💨',
+      });
+    }
+    updateHintForState();
+    updateTabletHint();
+  };
   let desktopPetLastHitMs = 0;
   let lastDesktopBubblePaintMs = 0;
   let lastBubbleWandAudioMs = 0;
@@ -4988,8 +5043,44 @@ async function bootstrap(): Promise<void> {
     pointerDownY = e.clientY;
     pointerIsDown = true;
     desktopBubbleDragging = false;
+    desktopTugDragging = false;
 
     const tool = overlay.getActiveTool();
+    if (tool === 'tug_rope' && brain.isHatchedAndReady()) {
+      audio.unlock();
+      setRayFromPointer(e.clientX, e.clientY);
+      if (hitsNestCushionByRay(raycaster)) {
+        return;
+      }
+      desktopTugDragging = true;
+      controls.enabled = false;
+      computeTugAnchorFromRay(raycaster, nestPos.y, scratchPos);
+      if (toys.getTugRopeMode() === 'tug_player') {
+        toys.updateTugPlayerAnchor(scratchPos, nestPos.y);
+      } else {
+        // If buddies were tugging on the floor, smoothly hand the player end straight into the player's tug!
+        if (toys.getTugRopeMode() === 'tug_buddy') {
+          for (let i = 0; i < activeSlots.length; i++) {
+            if (activeSlots[i].speciesId !== 'rex_baby') {
+              activeSlots[i].brain.stopTugCleanly();
+            }
+          }
+          const rexSlot = getActiveSlotBySpecies('rex_baby');
+          if (rexSlot) {
+            rexSlot.actor.getMouthWorldPosition(scratchMouth);
+            toys.startTugInvite(scratchPos, nestPos.y);
+            toys.startTugPlayerPull(scratchMouth);
+          } else {
+            toys.startTugInvite(scratchPos, nestPos.y);
+          }
+        } else {
+          toys.startTugInvite(scratchPos, nestPos.y);
+        }
+        particles.burstSparkles(scratchPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
+        audio.playUiPop(1.06);
+      }
+      return;
+    }
     if (tool === 'bubbles' && brain.isHatchedAndReady()) {
       audio.unlock();
       setRayFromPointer(e.clientX, e.clientY);
@@ -5043,6 +5134,13 @@ async function bootstrap(): Promise<void> {
     if (!desktopInteractive || isArActive) return;
     const tool = overlay.getActiveTool();
 
+    if (pointerIsDown && desktopTugDragging && tool === 'tug_rope' && brain.isHatchedAndReady()) {
+      setRayFromPointer(e.clientX, e.clientY);
+      computeTugAnchorFromRay(raycaster, nestPos.y, scratchPos);
+      toys.updateTugPlayerAnchor(scratchPos, nestPos.y);
+      return;
+    }
+
     if (pointerIsDown && desktopBubbleDragging && tool === 'bubbles' && brain.isHatchedAndReady()) {
       const nowMs = performance.now();
       if (nowMs - lastDesktopBubblePaintMs >= 145) {
@@ -5087,6 +5185,7 @@ async function bootstrap(): Promise<void> {
     if (tool === 'hand' && !pointerIsDown && brain.isHatchedAndReady()) {
       setRayFromPointer(e.clientX, e.clientY);
       toys.setBallHighlight(toys.hitTestBallRay(raycaster.ray, 0.14));
+      toys.setFloorTugRopeHighlighted(toys.hitTestFloorTugRope(raycaster.ray, 0.2));
     }
   });
 
@@ -5502,14 +5601,20 @@ async function bootstrap(): Promise<void> {
     if (!desktopInteractive || isArActive) return;
     const wasPetting = desktopPettingActive;
     const wasBubbleDrag = desktopBubbleDragging;
+    const wasTugDrag = desktopTugDragging;
     const petHoldMs = wasPetting ? performance.now() - desktopPetDownMs : 0;
     pointerIsDown = false;
     desktopPettingActive = false;
     desktopPetPendingStrokePx = 0;
     desktopPetLastSlot = null;
     desktopBubbleDragging = false;
+    desktopTugDragging = false;
     controls.enabled = !desktopPhotoBackdropActive;
 
+    if (wasTugDrag) {
+      handleTugPlayerRelease();
+      return;
+    }
     if (wasBubbleDrag) return;
     const dragDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
     if (dragDist > 8) return; // Was either an orbit drag or a petting stroke
@@ -5754,6 +5859,17 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
+    if (toys.hitTestFloorTugRope(raycaster.ray, 0.22) && getActiveSlotBySpecies('rex_baby')) {
+      if (roster.activeSpeciesId !== 'rex_baby') {
+        focusLeadSpecies('rex_baby', true);
+      }
+      overlay.setActiveTool('tug_rope');
+      selectDesktopTool('tug_rope');
+      audio.playUiPop(1.08);
+      overlay.setHint('Picked up the Tug Rope! Click & drag to play Tug-of-War with Baby T-Rex!');
+      return;
+    }
+
     const hitTapPet = findActiveCompanionByPetRay(raycaster.ray);
     const hitSlot = hitTapPet?.slot ?? findActiveCompanionByHitRay();
     if (hitSlot) {
@@ -5859,13 +5975,16 @@ async function bootstrap(): Promise<void> {
     startTime: number;
   }
   const clearDesktopPointerState = (): void => {
-    if (!pointerIsDown && !desktopPettingActive && !desktopBubbleDragging) return;
+    if (!pointerIsDown && !desktopPettingActive && !desktopBubbleDragging && !desktopTugDragging) return;
+    const wasTug = desktopTugDragging;
     pointerIsDown = false;
     desktopPettingActive = false;
     desktopPetPendingStrokePx = 0;
     desktopPetLastSlot = null;
     desktopBubbleDragging = false;
+    desktopTugDragging = false;
     controls.enabled = !desktopPhotoBackdropActive;
+    if (wasTug) handleTugPlayerRelease();
   };
   renderer.domElement.addEventListener('pointercancel', clearDesktopPointerState);
   window.addEventListener('pointerup', clearDesktopPointerState);
@@ -5995,6 +6114,38 @@ async function bootstrap(): Promise<void> {
     if (tabletScanningRoom || tabletPlacingNest || !brain.isHatchedAndReady()) return;
 
     const tool = tabletHud.getActiveTool();
+    if (tool === 'tug_rope' && tabletTouches.size === 1) {
+      setRayFromTabletScreen(e.clientX, e.clientY);
+      if (hitsNestCushionByRay(raycaster)) {
+        return;
+      }
+      tabletTugDragging = true;
+      computeTugAnchorFromRay(raycaster, nestPos.y, scratchPos);
+      if (toys.getTugRopeMode() === 'tug_player') {
+        toys.updateTugPlayerAnchor(scratchPos, nestPos.y);
+      } else {
+        if (toys.getTugRopeMode() === 'tug_buddy') {
+          for (let i = 0; i < activeSlots.length; i++) {
+            if (activeSlots[i].speciesId !== 'rex_baby') {
+              activeSlots[i].brain.stopTugCleanly();
+            }
+          }
+          const rexSlot = getActiveSlotBySpecies('rex_baby');
+          if (rexSlot) {
+            rexSlot.actor.getMouthWorldPosition(scratchTugMouth);
+            toys.startTugInvite(scratchPos, nestPos.y);
+            toys.startTugPlayerPull(scratchTugMouth);
+          } else {
+            toys.startTugInvite(scratchPos, nestPos.y);
+          }
+        } else {
+          toys.startTugInvite(scratchPos, nestPos.y);
+        }
+        particles.burstSparkles(scratchPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
+        audio.playUiPop(1.06);
+      }
+      return;
+    }
     if (tool === 'bubbles' && tabletTouches.size === 1) {
       setRayFromTabletScreen(e.clientX, e.clientY);
       if (hitsNestCushionByRay(raycaster)) {
@@ -6125,6 +6276,13 @@ async function bootstrap(): Promise<void> {
 
     if (tabletScanningRoom || tabletPlacingNest || !brain.isHatchedAndReady()) return;
 
+    if (tool === 'tug_rope' && tabletTugDragging && tabletTouches.size === 1) {
+      setRayFromTabletScreen(e.clientX, e.clientY);
+      computeTugAnchorFromRay(raycaster, nestPos.y, scratchPos);
+      toys.updateTugPlayerAnchor(scratchPos, nestPos.y);
+      return;
+    }
+
     if (tool === 'bubbles' && tabletTouches.size === 1) {
       const nowMs = performance.now();
       if (nowMs - lastTabletBubblePaintMs >= 150) {
@@ -6166,12 +6324,18 @@ async function bootstrap(): Promise<void> {
     tabletTouches.delete(e.pointerId);
     const wasPetting = tabletPettingActive;
     const wasOrbiting = tabletTouchOrbiting;
+    const wasTugDragging = tabletTugDragging;
     if (tabletTouches.size === 0) {
       tabletPettingActive = false;
       tabletPetPendingStrokePx = 0;
       tabletPetLastSlot = null;
       tabletTouchOrbiting = false;
+      tabletTugDragging = false;
       lastPinchDist = 0;
+    }
+    if (wasTugDragging && tabletTouches.size === 0) {
+      handleTugPlayerRelease();
+      return;
     }
     if (!tabletOverlayActive || cancelled || !rec || wasOrbiting) return;
 
@@ -6868,6 +7032,12 @@ async function bootstrap(): Promise<void> {
       toys.holdFlowerRing(handPos);
       particles.burstSparkles(handPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 10);
       audio.playChirp(0.86);
+    } else if (slot === 'tug_rope') {
+      toys.setFireflyActive(false);
+      heldItem = { kind: 'tug_rope', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+      toys.startTugInvite(handPos, nestPos.y);
+      particles.burstSparkles(handPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
+      audio.playUiPop(1.08);
     } else if (slot === 'stomp_dance') {
       toys.setFireflyActive(false);
       triggerBrachioStompDanceAction();
@@ -6906,6 +7076,7 @@ async function bootstrap(): Promise<void> {
     if (
       slot === 'amber' ||
       slot === 'flower_ring' ||
+      slot === 'tug_rope' ||
       slot === 'bubbles' ||
       slot === 'firefly' ||
       slot === 'melon'
@@ -7113,6 +7284,8 @@ async function bootstrap(): Promise<void> {
             toys.throwMelon(scratchCarryPos, scratchVel, roomWorld.playArea);
           } else if (heldItem.kind === 'flower_ring') {
             toys.releaseFlowerRing(scratchCarryPos, scratchVel);
+          } else if (heldItem.kind === 'tug_rope') {
+            handleTugPlayerRelease();
           } else {
             toys.getTreatPosition(scratchCarryPos);
             toys.tossTreat(heldItem.kind, scratchCarryPos, scratchVel);
@@ -7143,6 +7316,8 @@ async function bootstrap(): Promise<void> {
           toys.holdMelon(scratchCarryPos);
         } else if (heldItem.kind === 'flower_ring') {
           toys.holdFlowerRing(scratchCarryPos);
+        } else if (heldItem.kind === 'tug_rope') {
+          toys.updateTugPlayerAnchor(scratchCarryPos, nestPos.y);
         } else {
           toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
         }
@@ -7205,6 +7380,8 @@ async function bootstrap(): Promise<void> {
           toys.holdMelon(scratchCarryPos);
         } else if (heldItem.kind === 'flower_ring') {
           toys.holdFlowerRing(scratchCarryPos);
+        } else if (heldItem.kind === 'tug_rope') {
+          toys.updateTugPlayerAnchor(scratchCarryPos, nestPos.y);
         } else {
           toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
         }
@@ -7268,6 +7445,9 @@ async function bootstrap(): Promise<void> {
         toys.releaseFlowerRing(scratchCarryPos, scratchVel);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(heldItem.side, 0.45, 55);
+      } else if (heldItem.kind === 'tug_rope') {
+        handleTugPlayerRelease();
+        xrInput.pulseHaptics(heldItem.side, 0.42, 50);
       } else {
         if (scratchVel.length() < 0.35) {
           // Gentle underhand drop right in front of you instead of launching across the room
@@ -7379,6 +7559,18 @@ async function bootstrap(): Promise<void> {
         heldItem = { kind: 'ball', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
         toys.holdBall(h.tipPos, dt);
         toys.setBallHighlight(false);
+        return;
+      }
+
+      // Direct physical or ray-pinch re-grab of a resting floor Tug-of-War Rope!
+      if (!quickRing.isVisible() && h.pinchJustStarted && toys.hitTestFloorTugRope(raycaster.ray, 0.24)) {
+        audio.unlock();
+        particles.burstSparkles(h.tipPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
+        audio.playUiPop(1.08);
+        xrInput.pulseHaptics(h.side, 0.42, 50);
+        toys.setFireflyActive(false);
+        heldItem = { kind: 'tug_rope', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
+        toys.startTugInvite(h.tipPos, nestPos.y);
         return;
       }
 
@@ -8495,6 +8687,48 @@ async function bootstrap(): Promise<void> {
             iconText: `${'⭕'.repeat(Math.min(3, Math.max(1, ev.stackCount)))} ✨`,
           });
           persistActiveRoster();
+        } else if (ev.type === 'tug_bite') {
+          sActor.getMouthWorldPosition(scratchTugMouth);
+          if (!ev.isBuddyTug) {
+            toys.startTugPlayerPull(scratchTugMouth);
+          }
+          audio.playTugBite();
+          xrInput.pulseHaptics('right', 0.48, 60);
+          particles.burstSparkles(scratchTugMouth, [0xeb654b, 0xe6b56a, 0x42beb0], 14);
+          if (isPlaydateActive()) {
+            playdateDirector.notifyTugStart(activeMembers, slot.speciesId, sBrain.x, sBrain.z);
+          }
+        } else if (ev.type === 'tug_skid_dust') {
+          scratchPos.set(ev.x, ev.y + 0.03, ev.z);
+          particles.burstDustPuffs(scratchPos, 5);
+        } else if (ev.type === 'tug_tumble_plop') {
+          audio.playTugTumblePlop();
+          scratchPos.set(ev.x, ev.y + 0.05, ev.z);
+          particles.burstDustPuffs(scratchPos, 11);
+          particles.burstSparkles(scratchPos, [0xffe37d, 0xeb654b, 0x62d9cb], 14);
+          if (isPlaydateActive()) {
+            playdateDirector.notifyTugTumble(activeMembers, slot.speciesId, ev.x, ev.z);
+          }
+        } else if (ev.type === 'tug_pop_win') {
+          audio.playTugPopBoing();
+          xrInput.pulseHaptics('right', 0.55, 70);
+          scratchPos.set(ev.x, ev.y, ev.z);
+          particles.burstGoldenHearts(scratchPos, 6);
+          particles.burstSparkles(scratchPos, [0xeb654b, 0xffe37d, 0x42beb0, 0xffffff], 22);
+          showBondToast('🪢 BOING! You tugged it free!', 2300, {
+            tone: 'celebration',
+            iconText: '🪢 🦖 ✨',
+          });
+          persistActiveRoster();
+        } else if (ev.type === 'tug_floor_pickup') {
+          sActor.getMouthWorldPosition(scratchTugMouth);
+          toys.startTugRexCarry(scratchTugMouth);
+          audio.playTugBite();
+        } else if (ev.type === 'tug_drop') {
+          scratchPos.set(ev.x, ev.y, ev.z);
+          toys.placeTugOnFloor(scratchPos, nestPos.y, sBrain.yaw);
+          audio.playUiPop(0.95);
+          particles.burstSparkles(scratchPos, [0xe6b56a, 0x42beb0], 8);
         } else if (ev.type === 'brachio_ring_shake') {
           audio.playBrachioRingShake();
           scratchPos.set(ev.x, ev.y, ev.z);
@@ -9334,6 +9568,7 @@ async function bootstrap(): Promise<void> {
     const fireflyStim = toys.getFireflyStimulus();
     const melonStim = toys.getMelonStimulus();
     const flowerRingStim = toys.getFlowerRingStimulus();
+    const tugRopeStim = toys.getTugRopeStimulus();
     const ballChaserId =
       ballStim && ballStim.active
         ? playdateDirector.pickBallChaser(activeMembers, ballStim.x, ballStim.z, roster.activeSpeciesId)
@@ -9350,6 +9585,7 @@ async function bootstrap(): Promise<void> {
         heldItem.kind === 'amber' ||
         heldItem.kind === 'melon' ||
         heldItem.kind === 'flower_ring' ||
+        heldItem.kind === 'tug_rope' ||
         heldItem.kind === 'snowball')
     ) {
       const activeHeldHand = heldItem.side === 'left' ? xrInput.left.snapshot : xrInput.right.snapshot;
@@ -9491,6 +9727,7 @@ async function bootstrap(): Promise<void> {
       sb.setFireflyStimulus(fireflyStim);
       sb.setMelonStimulus(isTrike ? melonStim : null);
       sb.setFlowerRingStimulus(isBrachio ? flowerRingStim : null);
+      sb.setTugRopeStimulus(slot.speciesId === 'rex_baby' ? tugRopeStim : null);
       sb.setXylophoneStimulus(toys.getXylophoneStimulus());
 
       let bubbleTarget: BubbleTarget | null = null;
@@ -9599,6 +9836,81 @@ async function bootstrap(): Promise<void> {
     ballCarrierActor.getMouthWorldPosition(scratchMouth);
     pteroTalonActor.getTalonWorldPosition(scratchTalon);
     toys.update(dt, roomWorld.playArea, scratchMouth, scratchTalon);
+
+    // Baby T-Rex Dino Tug-of-War Rope live flexing physics + Playdate Dino-vs-Dino tug chemistry!
+    if (toys.isTugRopeActive()) {
+      const rexSlot = getActiveSlotBySpecies('rex_baby');
+      let rexMouthVec: THREE.Vector3 | null = null;
+      if (rexSlot) {
+        rexSlot.actor.getMouthWorldPosition(scratchTugMouth);
+        rexMouthVec = scratchTugMouth;
+      }
+      const tugBuddySid = toys.getTugBuddySpecies();
+      const tugBuddySlot = tugBuddySid ? getActiveSlotBySpecies(tugBuddySid) : undefined;
+      let buddyMouthVec: THREE.Vector3 | null = null;
+      if (tugBuddySlot) {
+        tugBuddySlot.actor.getMouthWorldPosition(scratchTugBuddyMouth);
+        buddyMouthVec = scratchTugBuddyMouth;
+      }
+
+      // Autonomous Playdate Dino-vs-Dino Tug when rope rests on the floor near Rex + a calm ground buddy!
+      if (isPlaydateActive() && toys.getTugRopeMode() === 'floor_rest' && rexMouthVec) {
+        tugFloorIdleTimer += dt;
+        if (tugFloorIdleTimer >= 1.4) {
+          tugFloorIdleTimer = 0;
+          const stim = toys.getTugRopeStimulus();
+          if (stim) {
+            const pickedBuddy = playdateDirector.tryStartBuddyTug(activeMembers, stim.x, stim.z);
+            if (pickedBuddy) {
+              const bSlot = getActiveSlotBySpecies(pickedBuddy);
+              if (bSlot) {
+                bSlot.actor.getMouthWorldPosition(scratchTugBuddyMouth);
+                toys.startTugBuddyPull(rexMouthVec, scratchTugBuddyMouth, pickedBuddy, 4.0);
+                audio.playTugBite();
+                showBondToast(
+                  `🪢 ${getPetDisplayName(rexSlot!.brain.profile, true)} & ${getPetDisplayName(bSlot.brain.profile, true)} Tug-of-War!`,
+                  2400,
+                  {
+                    tone: 'action',
+                    iconText: `🪢 🦖 ${speciesEmoji(pickedBuddy)}`,
+                  },
+                );
+              }
+            }
+          }
+        }
+      } else {
+        tugFloorIdleTimer = 0;
+      }
+
+      const tugEvents = toys.updateTugRope(
+        dt,
+        roomWorld.playArea.floorY,
+        rexMouthVec,
+        rexSlot?.brain.yaw ?? brain.yaw,
+        buddyMouthVec,
+      );
+      for (let ti = 0; ti < tugEvents.length; ti++) {
+        const tev = tugEvents[ti];
+        if (tev.type === 'tug_creak') {
+          audio.playTugGrowlCreak(tev.tension01);
+          if (heldItem?.kind === 'tug_rope') {
+            xrInput.pulseHaptics(heldItem.side, 0.25 + tev.intensity01 * 0.42, 48);
+          }
+        } else if (tev.type === 'tug_player_pop_win') {
+          rexSlot?.brain.notifyTugPlayerPopWin();
+        } else if (tev.type === 'tug_buddy_finish') {
+          rexSlot?.brain.notifyTugRexTumbleWin();
+          if (tugBuddySlot) {
+            tugBuddySlot.brain.celebrateHop();
+            tugBuddySlot.brain.awardBuddyBonus(10, false);
+          }
+          persistActiveRoster();
+        }
+      }
+    } else {
+      tugFloorIdleTimer = 0;
+    }
 
     if (toys.hasActiveBandInstruments()) {
       activeBandLivePoses.length = 0;
@@ -9797,6 +10109,7 @@ async function bootstrap(): Promise<void> {
       else if (tb === 'play_firefly') ringDesireKind = 'firefly';
       else if (tb === 'play_melon') ringDesireKind = 'melon';
       else if (tb === 'play_ring') ringDesireKind = 'flower_ring';
+      else if (tb === 'play_tug_rope') ringDesireKind = 'tug_rope';
       else if (tb === 'play_sky_hoops') ringDesireKind = 'hoop';
       else if (tb === 'play_snowball') ringDesireKind = 'snowball';
       else if (tb === 'wearable_hat') ringDesireKind = 'wearable';

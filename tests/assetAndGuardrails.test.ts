@@ -145,6 +145,7 @@ const STANDARD_33_CLIPS = [
   'pass_toss',
 ] as const;
 
+const REX_2_CLIPS = ['tug_pull', 'tug_tumble'] as const;
 const FLYING_6_CLIPS = ['fly_flap', 'fly_glide', 'takeoff', 'land', 'hand_perch', 'sky_boop_hover'] as const;
 const TRIKE_3_CLIPS = ['spar_paw', 'spar_boop', 'frill_groom'] as const;
 const BRACHIO_5_CLIPS = ['neck_stretch', 'neck_hug', 'ring_catch', 'stomp_dance', 'table_peek'] as const;
@@ -196,7 +197,7 @@ describe('3D .glb Asset Pipeline Contracts', () => {
             ? [...STANDARD_33_CLIPS, ...TRIKE_3_CLIPS]
             : speciesId === 'brachio_baby'
               ? [...STANDARD_33_CLIPS, ...BRACHIO_5_CLIPS]
-              : [...STANDARD_33_CLIPS];
+              : [...STANDARD_33_CLIPS, ...REX_2_CLIPS];
       for (const clip of requiredClips) {
         expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
       }
@@ -261,16 +262,18 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'prop_snout_snow',
       'prop_neck_snow_ring',
       'toy_tambourine',
+      'toy_tug_rope',
+      'toy_tug_knot',
     ];
     for (const nodeName of requiredNodes) {
       expect(glb.nodeNames.has(nodeName), `toys.glb missing node "${nodeName}"`).toBe(true);
     }
-    expect(glb.triangleCount, 'toys.glb should stay <= 26,500 tris').toBeLessThanOrEqual(26_500);
+    expect(glb.triangleCount, 'toys.glb should stay <= 29,500 tris').toBeLessThanOrEqual(29_500);
     expect(glb.byteLength, 'toys.glb should stay <= 3.2 MiB').toBeLessThanOrEqual(3.2 * 1024 * 1024);
     expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
     expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
     const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
-    expect(prims.length, 'toys.glb should stay compact <= 45 primitives').toBeLessThanOrEqual(45);
+    expect(prims.length, 'toys.glb should stay compact <= 47 primitives').toBeLessThanOrEqual(47);
     expect((glb.json.materials ?? []).length, 'toys.glb should stay <= 10 materials').toBeLessThanOrEqual(10);
     for (const prim of prims) {
       expect(prim.attributes?.TEXCOORD_0, 'toys.glb primitive missing TEXCOORD_0').toBeDefined();

@@ -22,7 +22,7 @@ Designed for **zero text reading** and effortless natural gestures for both kids
 | **1** | **Prehistoric Berry** *(or **🧺 Picnic** in Playdate)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | **Prehistoric Berry** *(or **🧺 Picnic**)* | Hold/carry Berry — or scatter everyone's favorite snack (Berry + Fish + Fern + Leaf-Branch) in Playdate Mode! |
 | **2** | **Crunchy Dino-Biscuit** | **Silvery Prehistoric Fish** | **Crunchy Leafy Fern** | **Treetop Leaf-Branch** | Hand-feed/toss species treat (biscuit / floaty mid-air fish / herbivore fern / high-reach leaf-branch!) |
 | **3** | **Spicy Volcano Pepper** | **Floating Sky Hoop** | **Spicy Volcano Pepper** | **🥁 Stomp Dance** | Hand-feed spicy pepper, place a glowing Sky Hoop, or start Brachio's ripple-ring **Stomp Dance**! |
-| **4** | **Glowing Fetch Ball** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | **⭕ Flower Ring-Toss** | Throw ball, toss talon-fetch Amber Gem, spawn Melon Bowling, or toss stackable Flower Rings onto Brachio's neck! |
+| **4** | **🪢 Dino Tug-of-War Rope** | **Prehistoric Amber Gem** | **Prehistoric Melon Bowling** | **⭕ Flower Ring-Toss** | Hold/pull Tug Rope with Baby T-Rex (release mid-tug for rump-tumble!), toss talon-fetch Amber Gem, spawn Melon Bowling, or toss stackable Flower Rings onto Brachio's neck! |
 | **5** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | **Floating Firefly** | Toggle floating firefly on/off; aim with right index finger ray |
 | **6** | **Tricks Star** | **Tricks Star** | **Tricks Star** | **Tricks Star** | Cycles & performs your unlocked tricks/emotes |
 | **7** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | **Wearables Crown** | Cycles outfits starting with your dino's **1-tap Full Signature Costume** (`Rescue Rex` / `Sky Courier` / `Sheriff Bumpy` / `Stargazer`), **Winter Santa Set** (Dec–Feb), universal favorites & off |
@@ -38,7 +38,7 @@ Designed for **zero text reading** and effortless natural gestures for both kids
   - **280 ms Hand-Occlusion Grace:** Brief Quest 3 hand-over-hand tracking loss won't prematurely drop or fling your held item.
 - **3D Hand-Feeding:** Hold any treat at chest height and watch the dino trot over and look up politely; lower it into mouth reach (`treat.y <= dino.y + 0.44 × scale`, after `0.4 s` grace) for a fingertip chomp.
 - **Floor Item Re-Grab:** Pinch directly near a resting floor Fetch Ball (`< 22 cm`), Amber Gem (`< 20 cm`), or floor Treat (`< 18 cm`) — or **point-pinch from standing height** at the highlighted Fetch Ball — to pick it straight back up!
-- **Fixed-Angle Anti-Hold-Over Layout:** Core 8 ring slots stay permanently locked to fixed clock angles (`R = 12.5 cm`, `4.6 cm` capture radius, nudged `+5 cm` away from eyes for VAC comfort); seasonal **Winter Snowball**, **Lv 8 Xylophone**, **Playdate Dino Tambourine (`🥁`)**, **4-Orb Quest 3 Friend Arc** (poke any hatched species orb to invite/dismiss that dino individually!), and outer-wing **Fetch Ball** (for non-Rex species, including Lv 7 Rainbow Ball!) + **Spicy Pepper** (for Ptero & Brachio) appear on fixed outer bonus positions so core slots never shift under kids' fingers while every species keeps full gimmick access.
+- **Fixed-Angle Anti-Hold-Over Layout:** Core 8 ring slots stay permanently locked to fixed clock angles (`R = 12.5 cm`, `4.6 cm` capture radius, nudged `+5 cm` away from eyes for VAC comfort); seasonal **Winter Snowball**, **Lv 8 Xylophone**, **Playdate Dino Tambourine (`🥁`)**, **4-Orb Quest 3 Friend Arc** (poke any hatched species orb to invite/dismiss that dino individually!), and outer-wing **Fetch Ball** (for all 4 species, including Lv 7 Rainbow Ball!) + **Spicy Pepper** (for Ptero & Brachio) appear on fixed outer bonus positions so core slots never shift under kids' fingers while every species keeps full gimmick access.
 - **Touch Plus Controller Parity:** `Y`/`B` toggles Quick Ring, **Trigger/Grip** grabs/throws/beckons, **`X`/`A` (hold)** offers Triceratops Play-Spar, **Thumbstick Click** triggers Clap Recall / Playdate Gather, **Upward Flick** conjures Thermal Updrafts, and **Steady Upright Hold** on either controller offers Hand Perch / Two-Hand Shuttle!
 
 ### All Bare-Hand Gestures Summary
@@ -113,7 +113,7 @@ Auto-detected via WebXR `screen-space` / `dom-overlay` (zero impact on Quest 3).
 - **Zero-Scroll Fixed 5-Slot Bottom Toy Dock** (collapsible via `🐾` paw button; permanent positions prevent child hold-over mis-taps and keep every species' signature toys immediately visible on every screen!):
   1. **`🤚 Pet`** — Pet, tickle, groom, or call over
   2. **Treats (Bone Biscuit / Fish / Fern / Star-Fruit Leaf Branch)** — Defaults to the active species' favorite treat with an upward pop-up mini-tray for **Species Favorite · `🫐 Berry` · `🌶️ Spicy`**
-  3. **Play Toy (Teal-Gold Fetch Ball / Golden Amber Gem / Striped Melon / Green-Vine Flower Toss Ring)** — Highlights the active species' signature toy right up front with item-matched storybook icons (with upward mini-tray alongside **Fetch Ball**)
+  3. **Play Toy (Braided Tug-of-War Rope / Golden Amber Gem / Striped Melon / Green-Vine Flower Toss Ring)** — Highlights the active species' signature toy right up front with item-matched storybook icons (with upward mini-tray alongside **Fetch Ball**)
   4. **Magic (`🫧` Bubbles / Glowing Firefly / Round Snowball)** — 1-tap **Soap Bubbles** + upward mini-tray for **Firefly** & **Snowball** *(Winter Dec–Feb)*
   5. **`🎭 Fun`** — Opens the **3-Tab Picture-Book Drawer**
 - **3-Tab Picture-Book `🎭 Fun` Drawer (Zero Lock-Wall Clutter):**
@@ -181,7 +181,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 | **`T`** | Spawn **Thermal Updraft** spiral column | `ptero_mini` |
 | **`G`** | Spawn 3-hoop **Sky Hoops** aerial course | `ptero_mini` |
 | **`P`** | Trigger **Groom Crest** (`ptero_mini`), **Scratch Frill** (`trike_baby`), or **Rub Neck** (`brachio_baby`) | `ptero_mini`, `trike_baby`, `brachio_baby` |
-| **`R`** | Command **High Roost** (fly to wall shelf / high perch) | `ptero_mini` |
+| **`R`** | Select **🪢 Tug-of-War Rope** (`rex_baby` — click & drag to tug, release mid-tug for tumble!) or command **High Roost** (`ptero_mini`) | `rex_baby`, `ptero_mini` |
 | **`W`** | Command **Wall Cling** (fly & cling to wall / window frame) | `ptero_mini` |
 | **`F`** | Command **Take Off / Fly** (launches off floor or hand) | `ptero_mini` |
 | **`U`** | **`🫧 Bubbles`** tool (click/drag to blow shimmering Soap Bubbles; click bubbles to pop!) | All |

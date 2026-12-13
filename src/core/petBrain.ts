@@ -161,7 +161,11 @@ export type BrainState =
   | 'RING_TOSS_CHASE'
   | 'RING_TOSS_CATCH'
   | 'NECK_HUG'
-  | 'STOMP_DANCE';
+  | 'STOMP_DANCE'
+  | 'TUG_APPROACH'
+  | 'TUG_PULL'
+  | 'TUG_TUMBLE'
+  | 'TUG_RETURN';
 
 export type SurpriseEmoteId = 'wave_hello' | 'silly_wiggle' | 'playful_bow' | 'tail_chase';
 
@@ -240,7 +244,9 @@ export type DinoClipName =
   | 'startle_giggle'
   | 'cuddle_nuzzle'
   | 'pass_toss'
-  | 'sky_boop_hover';
+  | 'sky_boop_hover'
+  | 'tug_pull'
+  | 'tug_tumble';
 
 export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
 export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
@@ -295,6 +301,7 @@ export type BondActivityCategory =
   | 'groom'
   | 'feed'
   | 'fetch'
+  | 'tug_rope'
   | 'firefly'
   | 'trick'
   | 'wearable'
@@ -427,6 +434,20 @@ export interface MelonStimulus {
   /** Optional target center of standing Bowling Blocks so the Triceratops aims its head-nudge! */
   targetBlockX?: number;
   targetBlockZ?: number;
+}
+
+export interface TugRopeStimulus {
+  active: boolean;
+  mode: 'held_invite' | 'floor_rest' | 'tug_player' | 'tug_buddy' | 'carried_rex';
+  x: number;
+  y: number;
+  z: number;
+  playerEndX: number;
+  playerEndY: number;
+  playerEndZ: number;
+  tension01: number;
+  liftFactor01: number;
+  isBuddyTug?: boolean;
 }
 
 export type BrainEvent =
@@ -597,10 +618,17 @@ export type BrainEvent =
         | 'snowball'
         | 'surface'
         | 'hideout'
-        | 'xylophone';
+        | 'xylophone'
+        | 'tug_rope';
       x: number;
       z: number;
     }
+  | { type: 'tug_bite'; isBuddyTug: boolean; x: number; y: number; z: number }
+  | { type: 'tug_skid_dust'; x: number; y: number; z: number }
+  | { type: 'tug_tumble_plop'; x: number; y: number; z: number }
+  | { type: 'tug_pop_win'; x: number; y: number; z: number }
+  | { type: 'tug_floor_pickup'; x: number; y: number; z: number }
+  | { type: 'tug_drop'; x: number; y: number; z: number }
   | { type: 'desire_started'; category: BondV3Category; kind: ThoughtBubbleKind }
   | { type: 'hide_rustle_giggle'; x: number; y: number; z: number }
   | { type: 'perch_locator_chirp'; x: number; y: number; z: number }
@@ -624,6 +652,9 @@ export interface BrainSnapshot {
   scale: number;
   eggTapProgress: number;
   carryingBall: boolean;
+  carryingTugRope: boolean;
+  tugTension01: number;
+  tugLift01: number;
   carryingTreasure: boolean;
   carryingSnowballInTalons: boolean;
   snoutSnowVisible: boolean;
@@ -1008,6 +1039,19 @@ export class PetBrain {
   private activeFlowerRing: FlowerRingStimulus | null = null;
   private stackedRingsCount = 0;
   private ringCatchCooldown = 0;
+
+  // Baby T-Rex signature gimmick: Dino Tug-of-War Rope (+ Playdate Dino-vs-Dino tug!)
+  public carryingTugRope = false;
+  private activeTugRope: TugRopeStimulus | null = null;
+  private tugCooldown = 0;
+  private tugStalkPhase = false;
+  private tugStalkTimer = 0;
+  private tugSkidDustTimer = 0;
+  private tugTumblePlopSent = false;
+  private tugIsBuddyPull = false;
+  private tugBuddyTargetX = 0;
+  private tugBuddyTargetZ = 0;
+  private tugBuddyDuration = 4.2;
   private ringCatchSent = false;
   private ringShakeSent = false;
   private ringCatchId = 0;
@@ -1368,7 +1412,8 @@ export class PetBrain {
       | 'snowball'
       | 'surface'
       | 'hideout'
-      | 'xylophone',
+      | 'xylophone'
+      | 'tug_rope',
     x: number,
     z: number,
   ): void {
@@ -1481,6 +1526,14 @@ export class PetBrain {
     this.activeFlowerRing = null;
     this.stackedRingsCount = 0;
     this.ringCatchCooldown = 0;
+    this.carryingTugRope = false;
+    this.activeTugRope = null;
+    this.tugCooldown = 0;
+    this.tugStalkPhase = false;
+    this.tugStalkTimer = 0;
+    this.tugSkidDustTimer = 0;
+    this.tugTumblePlopSent = false;
+    this.tugIsBuddyPull = false;
     this.ringCatchSent = false;
     this.ringShakeSent = false;
     this.snowBomberDropped = false;
@@ -1583,6 +1636,10 @@ export class PetBrain {
 
   public isFlyingSpecies(): boolean {
     return getSpeciesConfig(this.profile.speciesId).locomotionMode === 'flying';
+  }
+
+  public isRex(): boolean {
+    return this.profile.speciesId === 'rex_baby';
   }
 
   public isTriceratops(): boolean {
@@ -2405,6 +2462,119 @@ export class PetBrain {
       this.state = 'MELON_CHASE';
       this.stateTimer = 0;
       this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
+    }
+  }
+
+  /**
+   * Feeds the active Dino Tug-of-War Rope into Baby T-Rex's pure-TS brain.
+   * When held/wiggled near Rex, Rex stalks, clamps on, and plays live Tug-of-War!
+   */
+  public setTugRopeStimulus(rope: TugRopeStimulus | null): void {
+    this.activeTugRope = rope;
+    if (!rope || !rope.active) {
+      if (this.state === 'TUG_APPROACH' || this.state === 'TUG_PULL' || this.state === 'TUG_RETURN') {
+        this.carryingTugRope = false;
+        this.tugIsBuddyPull = false;
+        this.state = 'IDLE';
+        this.stateTimer = 0;
+      }
+      return;
+    }
+    if (!this.isRex() || !this.isHatchedAndReady() || this.isMidJump() || this.tugCooldown > 0) {
+      return;
+    }
+    if (rope.mode === 'tug_player' || rope.mode === 'tug_buddy' || rope.mode === 'carried_rex') {
+      return;
+    }
+    if (
+      this.state === 'IDLE' ||
+      this.state === 'WANDER' ||
+      this.state === 'APPROACH_PLAYER' ||
+      this.state === 'HAPPY_HOP'
+    ) {
+      this.wantNap = false;
+      this.pathQueue = [];
+      this.pendingHopTarget = null;
+      this.tugStalkPhase = false;
+      this.tugStalkTimer = 0;
+      this.tugIsBuddyPull = false;
+      this.state = 'TUG_APPROACH';
+      this.stateTimer = 0;
+      this.activeThought = 'play_tug_rope';
+      this.thoughtSource = 'mood';
+      this.thoughtVisibleTimer = 2.4;
+      this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+    }
+  }
+
+  /** Called when the player pulls taut enough to pop the rope free with a rubbery BOING! */
+  public notifyTugPlayerPopWin(): void {
+    if (!this.isHatchedAndReady()) return;
+    this.carryingTugRope = false;
+    this.tugIsBuddyPull = false;
+    this.tugCooldown = 1.25;
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.22);
+    this.grantBond(20, 'tug_rope', { milestoneTrigger: 'first_signature_triumph' });
+    this.pendingEvents.push({
+      type: 'tug_pop_win',
+      x: this.x,
+      y: this.y + 0.26 * getPetScale(this.profile),
+      z: this.z,
+    });
+    this.celebrateHop();
+  }
+
+  /** Called when the player lets go mid-tug -> Rex tumbles backward onto its rump with the rope! */
+  public notifyTugRexTumbleWin(): void {
+    if (!this.isHatchedAndReady()) return;
+    this.carryingTugRope = true;
+    this.tugIsBuddyPull = false;
+    this.tugTumblePlopSent = false;
+    this.pathQueue = [];
+    this.pendingHopTarget = null;
+    this.clipNonce += 1;
+    this.state = 'TUG_TUMBLE';
+    this.stateTimer = 0;
+    this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.24);
+    this.grantBond(22, 'tug_rope', { milestoneTrigger: 'first_signature_triumph' });
+    this.pendingEvents.push({ type: 'chirp', energy: 0.96 });
+  }
+
+  /** Starts a Playdate Dino-vs-Dino Tug-of-War pull on either Rex or a participating ground buddy! */
+  public startBuddyTug(partnerX: number, partnerZ: number, durationSec = 4.2): boolean {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.isFlyingSpecies()) return false;
+    this.wantNap = false;
+    this.pathQueue = [];
+    this.pendingHopTarget = null;
+    this.tugIsBuddyPull = true;
+    this.tugBuddyTargetX = partnerX;
+    this.tugBuddyTargetZ = partnerZ;
+    this.tugBuddyDuration = Math.max(2.6, Math.min(5.6, durationSec));
+    this.tugSkidDustTimer = 0.28;
+    this.clipNonce += 1;
+    this.state = 'TUG_PULL';
+    this.stateTimer = 0;
+    this.activeThought = 'play_tug_rope';
+    this.thoughtSource = 'buddy';
+    this.thoughtVisibleTimer = 2.6;
+    this.pendingEvents.push({ type: 'chirp', energy: 0.92 });
+    return true;
+  }
+
+  /** Cleanly exits any active tug state (e.g., when switching tools or tucking into bed). */
+  public stopTugCleanly(): void {
+    this.activeTugRope = null;
+    this.carryingTugRope = false;
+    this.tugIsBuddyPull = false;
+    if (
+      this.state === 'TUG_APPROACH' ||
+      this.state === 'TUG_PULL' ||
+      this.state === 'TUG_TUMBLE' ||
+      this.state === 'TUG_RETURN'
+    ) {
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+      this.tugCooldown = 0.6;
     }
   }
 
@@ -3235,6 +3405,9 @@ export class PetBrain {
     this.activeTreasure = null;
     this.activeMelon = null;
     this.activeFlowerRing = null;
+    this.activeTugRope = null;
+    this.carryingTugRope = false;
+    this.tugIsBuddyPull = false;
     this.activeXylophone = null;
     this.activeBubble = null;
     this.activeSnowball = null;
@@ -5737,6 +5910,10 @@ export class PetBrain {
         this.state === 'SPAR_BOOP' ||
         this.state === 'MELON_CHASE' ||
         this.state === 'MELON_NUDGE' ||
+        this.state === 'TUG_APPROACH' ||
+        this.state === 'TUG_PULL' ||
+        this.state === 'TUG_TUMBLE' ||
+        this.state === 'TUG_RETURN' ||
         this.state === 'BUBBLE_CHASE' ||
         this.state === 'BUBBLE_POP' ||
         this.state === 'BUDDY_PLAY' ||
@@ -5758,6 +5935,9 @@ export class PetBrain {
     }
     if (this.menuAnticipationTimer > 0) {
       this.menuAnticipationTimer = Math.max(0, this.menuAnticipationTimer - dt);
+    }
+    if (this.tugCooldown > 0) {
+      this.tugCooldown = Math.max(0, this.tugCooldown - dt);
     }
     if (this.slowPetCooldown > 0) {
       this.slowPetCooldown = Math.max(0, this.slowPetCooldown - dt);
@@ -9212,6 +9392,193 @@ export class PetBrain {
         break;
       }
 
+      case 'TUG_APPROACH': {
+        const rope = this.activeTugRope;
+        if (!rope || !rope.active || (rope.mode !== 'held_invite' && rope.mode !== 'floor_rest')) {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        if (this.shouldHopDownForTarget(area, rope.x, rope.y, rope.z)) {
+          this.initiateHopDown(
+            area,
+            () => {
+              if (this.activeTugRope?.active) {
+                this.state = 'TUG_APPROACH';
+                this.stateTimer = 0;
+              }
+            },
+            { x: rope.x, z: rope.z },
+          );
+          break;
+        }
+        const safeGoal = clampToPlayArea(area, rope.x, rope.z);
+        const dist = Math.hypot(safeGoal.x - this.x, safeGoal.z - this.z);
+        const biteRange = rope.mode === 'held_invite' ? 0.44 : 0.3;
+        if (dist <= biteRange) {
+          this.pathQueue = [];
+          this.faceToward(rope.x, rope.z, dt, cfg.turnSpeedRadPerSec * 2.4);
+          if (rope.mode === 'floor_rest') {
+            this.carryingTugRope = true;
+            this.state = 'TUG_RETURN';
+            this.stateTimer = 0;
+            this.pendingEvents.push({
+              type: 'tug_floor_pickup',
+              x: this.x,
+              y: this.y + 0.24 * getPetScale(this.profile),
+              z: this.z,
+            });
+            break;
+          }
+          // Crisp >= 340 ms stalking crouch telegraph before clamping onto the player's rope!
+          if (!this.tugStalkPhase) {
+            this.tugStalkPhase = true;
+            this.tugStalkTimer = 0;
+            this.clipNonce += 1;
+          }
+          this.tugStalkTimer += dt;
+          if (this.tugStalkTimer >= 0.34) {
+            this.tugStalkPhase = false;
+            this.tugSkidDustTimer = 0.22;
+            this.clipNonce += 1;
+            this.state = 'TUG_PULL';
+            this.stateTimer = 0;
+            this.pendingEvents.push({
+              type: 'tug_bite',
+              isBuddyTug: false,
+              x: rope.x,
+              y: rope.y,
+              z: rope.z,
+            });
+          }
+          break;
+        }
+        this.tugStalkPhase = false;
+        if (this.shouldReplanToward(safeGoal.x, safeGoal.z)) {
+          this.repathTimer = 0.24;
+          this.pathQueue = findFloorPath(area, this.x, this.z, safeGoal.x, safeGoal.z);
+        }
+        const status = this.followPath(area, cfg.runSpeedMps * 1.05, dt, true);
+        if (status === 'stuck') {
+          this.tugCooldown = 2.6;
+          this.emitTargetUnreachable('tug_rope', rope.x, rope.z);
+        }
+        break;
+      }
+
+      case 'TUG_PULL': {
+        if (this.tugIsBuddyPull) {
+          this.faceToward(this.tugBuddyTargetX, this.tugBuddyTargetZ, dt, cfg.turnSpeedRadPerSec * 2.2);
+          this.tugSkidDustTimer -= dt;
+          if (this.tugSkidDustTimer <= 0) {
+            this.tugSkidDustTimer = 0.52;
+            this.pendingEvents.push({ type: 'tug_skid_dust', x: this.x, y: area.floorY, z: this.z });
+          }
+          if (this.stateTimer >= this.tugBuddyDuration) {
+            this.tugIsBuddyPull = false;
+            this.tugCooldown = 1.6;
+            if (this.isRex()) {
+              this.notifyTugRexTumbleWin();
+            } else {
+              this.celebrateHop();
+            }
+          }
+          break;
+        }
+
+        const rope = this.activeTugRope;
+        if (!rope || !rope.active || rope.mode !== 'tug_player') {
+          this.state = 'IDLE';
+          this.stateTimer = 0;
+          break;
+        }
+        this.faceToward(rope.playerEndX, rope.playerEndZ, dt, cfg.turnSpeedRadPerSec * 2.6);
+
+        // When player pulls hard past taut threshold, Rex digs in & skids gently across the floor with dust puffs!
+        const dx = rope.playerEndX - this.x;
+        const dz = rope.playerEndZ - this.z;
+        const horizDist = Math.hypot(dx, dz);
+        if (rope.tension01 > 0.42 && horizDist > 0.36) {
+          const skidSpeed = (0.16 + (rope.tension01 - 0.42) * 0.46) * dt;
+          const step = stepFloorSafe(
+            area,
+            this.x,
+            this.z,
+            this.x + (dx / horizDist) * skidSpeed,
+            this.z + (dz / horizDist) * skidSpeed,
+          );
+          this.x = step.x;
+          this.z = step.z;
+          this.tugSkidDustTimer -= dt;
+          if (this.tugSkidDustTimer <= 0) {
+            this.tugSkidDustTimer = 0.36;
+            this.pendingEvents.push({ type: 'tug_skid_dust', x: this.x, y: area.floorY, z: this.z });
+          }
+        }
+        break;
+      }
+
+      case 'TUG_TUMBLE': {
+        // Scoot backward cleanly onto rump during f5..f14 (0.18s..0.54s) of 48f tug_tumble!
+        if (this.stateTimer >= 0.18 && this.stateTimer <= 0.54) {
+          const backSpeed = 0.46 * dt;
+          const step = stepFloorSafe(
+            area,
+            this.x,
+            this.z,
+            this.x - Math.sin(this.yaw) * backSpeed,
+            this.z - Math.cos(this.yaw) * backSpeed,
+          );
+          this.x = step.x;
+          this.z = step.z;
+        }
+        if (!this.tugTumblePlopSent && this.stateTimer >= 0.5) {
+          this.tugTumblePlopSent = true;
+          this.pendingEvents.push({ type: 'tug_tumble_plop', x: this.x, y: area.floorY, z: this.z });
+        }
+        // Exact 2.00s match to 48f tug_tumble -> immediately trot proudly to player with trophy rope!
+        if (this.stateTimer >= 2.0) {
+          this.pathQueue = [];
+          this.state = 'TUG_RETURN';
+          this.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'TUG_RETURN': {
+        const toDinoX = this.x - safePlayerPos.x;
+        const toDinoZ = this.z - safePlayerPos.z;
+        const len = Math.max(0.01, Math.hypot(toDinoX, toDinoZ));
+        const dropTarget = clampToPlayArea(
+          area,
+          safePlayerPos.x + (toDinoX / len) * 0.58,
+          safePlayerPos.z + (toDinoZ / len) * 0.58,
+        );
+        const dist = Math.hypot(dropTarget.x - this.x, dropTarget.z - this.z);
+        if (dist <= 0.24 || this.stateTimer >= 3.6) {
+          this.pathQueue = [];
+          this.carryingTugRope = false;
+          this.tugCooldown = 1.4;
+          const dropX = this.x + Math.sin(this.yaw) * 0.16;
+          const dropZ = this.z + Math.cos(this.yaw) * 0.16;
+          this.pendingEvents.push({ type: 'tug_drop', x: dropX, y: area.floorY, z: dropZ });
+          this.celebrateHop();
+          break;
+        }
+        if (this.shouldReplanToward(dropTarget.x, dropTarget.z)) {
+          this.repathTimer = 0.3;
+          this.pathQueue = findFloorPath(area, this.x, this.z, dropTarget.x, dropTarget.z);
+        }
+        const status = this.followPath(area, cfg.walkSpeedMps * 1.15, dt, false);
+        if (status === 'stuck') {
+          this.carryingTugRope = false;
+          this.tugCooldown = 1.8;
+          this.pendingEvents.push({ type: 'tug_drop', x: this.x, y: area.floorY, z: this.z });
+          this.celebrateHop();
+        }
+        break;
+      }
+
       case 'GIFT_BRING': {
         // Lv 7+ Welcome-Home Gift Bringer: trots or swoops up to the player & drops a sparkling gift at their feet!
         const deliverDist = 0.62;
@@ -9924,6 +10291,15 @@ export class PetBrain {
         return 'neck_hug';
       case 'STOMP_DANCE':
         return 'stomp_dance';
+      case 'TUG_APPROACH':
+        return this.tugStalkPhase ? 'stalk_crouch' : 'run';
+      case 'TUG_PULL':
+        if (this.isRex()) return 'tug_pull';
+        return this.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
+      case 'TUG_TUMBLE':
+        return this.isRex() ? 'tug_tumble' : 'happy_hop';
+      case 'TUG_RETURN':
+        return 'walk';
       case 'SPAR_PREP':
         return 'spar_paw';
       case 'SPAR_CHARGE':
@@ -10135,6 +10511,26 @@ export class PetBrain {
         y: this.activeFlowerRing.y,
         z: this.activeFlowerRing.z,
       };
+    } else if (this.state === 'TUG_APPROACH' && this.activeTugRope?.active) {
+      lookAtWorldPoint = {
+        x: this.activeTugRope.x,
+        y: this.activeTugRope.y,
+        z: this.activeTugRope.z,
+      };
+    } else if (this.state === 'TUG_PULL') {
+      if (this.tugIsBuddyPull) {
+        lookAtWorldPoint = {
+          x: this.tugBuddyTargetX,
+          y: this.y + 0.24,
+          z: this.tugBuddyTargetZ,
+        };
+      } else if (this.activeTugRope?.active) {
+        lookAtWorldPoint = {
+          x: this.activeTugRope.playerEndX,
+          y: this.activeTugRope.playerEndY,
+          z: this.activeTugRope.playerEndZ,
+        };
+      }
     } else if (
       this.heldToyLookTarget &&
       (this.state === 'IDLE' || this.state === 'WANDER' || this.state === 'APPROACH_PLAYER')
@@ -10200,6 +10596,15 @@ export class PetBrain {
       scale: getPetScale(this.profile),
       eggTapProgress: Math.min(1, this.eggTaps / cfg.eggTapsToHatch),
       carryingBall: this.carryingBall,
+      carryingTugRope: this.carryingTugRope,
+      tugTension01:
+        this.state === 'TUG_PULL'
+          ? this.tugIsBuddyPull
+            ? 0.68
+            : (this.activeTugRope?.tension01 ?? 0.45)
+          : 0,
+      tugLift01:
+        this.state === 'TUG_PULL' && !this.tugIsBuddyPull ? (this.activeTugRope?.liftFactor01 ?? 0) : 0,
       carryingTreasure: this.carryingTreasure,
       carryingSnowballInTalons: this.carryingSnowballInTalons,
       snoutSnowVisible: this.snoutSnowVisible,
@@ -10267,6 +10672,8 @@ export class PetBrain {
           this.state === 'TABLE_PEEK' ||
           this.state === 'NECK_HUG' ||
           this.state === 'STOMP_DANCE' ||
+          this.state === 'TUG_TUMBLE' ||
+          this.state === 'TUG_RETURN' ||
           this.state === 'GIFT_BRING'),
       lookAtWorldPoint,
     };

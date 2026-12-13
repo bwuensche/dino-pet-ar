@@ -198,7 +198,7 @@ describe('Diegetic Thought Bubbles (Pure-TS Mood Mapping)', () => {
     expect(getThoughtBubbleForMood('hungry', 'trike_baby')).toBe('food_fern');
     expect(getThoughtBubbleForMood('hungry', 'brachio_baby')).toBe('food_leaves');
 
-    expect(getThoughtBubbleForMood('playful', 'rex_baby')).toBe('play_ball');
+    expect(getThoughtBubbleForMood('playful', 'rex_baby')).toBe('play_tug_rope');
     expect(getThoughtBubbleForMood('playful', 'rex_baby', true)).toBe('play_bubbles');
     expect(getThoughtBubbleForMood('playful', 'ptero_mini')).toBe('play_bubbles');
     expect(getThoughtBubbleForMood('playful', 'trike_baby')).toBe('play_melon');

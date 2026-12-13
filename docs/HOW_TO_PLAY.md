@@ -56,7 +56,7 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 - **Time-of-Day & 12 Tailored Room Interactions:** Tap the top-bar **`☀️` / `🌅` / `🌙`** icon, press **`I`**, or tap the **Cuckoo Wall Clock** (a tiny wooden baby pterodactyl pops out and chirps *"cuck-oo!"*) to cycle **Morning Sun → Golden Hour → Cozy Night**! Tap the **Back-Left Record Player** to spin 3 cozy acoustic vinyl tracks (*Sunny Marimba*, *Dino Ragtime*, *Starlight Lullaby*) that make dinos dance or snooze, tap the **Back-Right Starlight Globe** to project drifting constellations across the walls, tap the **Sunlit Window Bench** to call your dino up for a warm sunbeam lounge, tap the **Woven Toy Basket** to pop surprise bubbles or a bouncy fetch ball onto the rug, tap the **Kid-Art Corkboard** to chime your live Golden Stamps, click the **Floor Lamp**, billow the **Window/Curtains**, squish the **Sofa Pillows** or **Floor Pouf**, rustle the **Potted Monstera**, or sparkle your **Framed Dino Portraits**!
 - **Camera:** **Right-drag** (or Middle-drag) to orbit around the living room; **scroll wheel** to zoom.
 - **Play:** **Left-drag** over your dino to pet/tickle/groom, **left-click** floors/couches/shelves/walls to beckon or throw the active tool.
-- **Quick Keys:** `1–6` core tools (`Pet`, `Berry`, `Biscuit`, `Spicy`, `Ball`, `Firefly`), `U` Soap Bubbles, `O` Winter Snowball *(Dec–Feb)*, `X` Hide Under Table, `V` Playdate Mode, `Z` Dino Band Jam, `K` Picnic Snacks, `J` Gather Pose, `Y` Floor Mini-Xylophone *(Lv 8)*, `I` Time of Day, `M` Room Mesh debug view — plus Pterodactyl keys (`7`, `8`, `H`, `L`, `C`, `T`, `G`, `P`, `R`, `W`, `F`), Triceratops keys (`9`, `0`, `B`, `N`, `P`), and Brachiosaurus keys (`A`, `D`, `E`, `Q`, `S`, `P`).
+- **Quick Keys:** `1–6` core tools (`Pet`, `Berry`, `Biscuit`, `Spicy`, `Ball`, `Firefly`), `R` Tug Rope *(T-Rex)* / High Roost *(Ptero)*, `U` Soap Bubbles, `O` Winter Snowball *(Dec–Feb)*, `X` Hide Under Table, `V` Playdate Mode, `Z` Dino Band Jam, `K` Picnic Snacks, `J` Gather Pose, `Y` Floor Mini-Xylophone *(Lv 8)*, `I` Time of Day, `M` Room Mesh debug view — plus Pterodactyl keys (`7`, `8`, `H`, `L`, `C`, `T`, `G`, `P`, `W`, `F`), Triceratops keys (`9`, `0`, `B`, `N`, `P`), and Brachiosaurus keys (`A`, `D`, `E`, `Q`, `S`, `P`).
 
 > Want every single gesture, button, and shortcut in one table? See [`docs/CONTROLS.md`](./CONTROLS.md).
 
@@ -81,7 +81,8 @@ Welcome to **AR Dino Pet**! This guide walks kids, parents, and adults through y
 
 ## 4. Meet Each Dinosaur's Signature Moves
 
-### 🦖 Lagoon Teal Baby T-Rex (`rex_baby`) — *Playful Ground Runner*
+### 🦖 Lagoon Teal Baby T-Rex (`rex_baby`) — *Playful Ground Runner & Tug-of-War Pup*
+- **🪢 Dino Tug-of-War Rope (`R` / Play Toy Slot 2 / Quest 3 Quick Ring Slot 4):** Hold or drag the braided vine rope near Baby T-Rex to make it stalk, clamp on, and wrestle back with fierce-cute terrier head-shakes, puppy growls, and floor heel-skids! Pull hard to pop it free with a *BOING!* — or **let go mid-tug** to watch T-Rex hilariously **tumble backward onto its rump**, pop up beaming, and trot the rope back to your feet! *(Drop it on the floor in Playdate Mode for autonomous Dino-vs-Dino Tug-of-War!)*
 - **Couch & Table Hopping:** Launches onto real scanned couches, beds, and coffee tables (`0.16–0.82 m` tall) to explore or nap.
 - **Under-Table Peek-a-Boo:** Ducks under tables/desks and peeks out at you before springing out with a giggle.
 - **Comedy Classics:** Big toothy *Tiny Rawr*, dramatic **Spicy Pepper** smoke-puff sneezes, and clumsy sprinting fetch!

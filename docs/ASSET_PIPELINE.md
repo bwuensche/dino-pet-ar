@@ -12,13 +12,13 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 
 | Command | Script | Output `.glb` | Size / Specs |
 | :--- | :--- | :--- | :--- |
-| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `2.60 MiB` (KTX2 + `TANGENT`) · `17,368` tris · `27` bones · `4` morphs · `26` clips |
+| `pnpm run assets:rex` | `blender/scripts/build_rex_baby.py` + `rex_animations.py` | `public/assets/models/rex_baby.glb` | `2.83 MiB` (KTX2 + `TANGENT`) · `17,368` tris · `27` bones · `4` morphs · `35` clips |
 | `pnpm run assets:ptero` | `blender/scripts/build_ptero_mini.py` + `ptero_animations.py` | `public/assets/models/ptero_mini.glb` | `3.58 MiB` (KTX2 + `TANGENT`) · `18,546` tris · `30` bones · `5` morphs · `31` clips |
 | `pnpm run assets:trike` | `blender/scripts/build_trike_baby.py` + `trike_animations.py` | `public/assets/models/trike_baby.glb` | `2.78 MiB` (KTX2 + `TANGENT`) · `16,738` tris · `29` bones · `4` morphs · `29` clips |
 | `pnpm run assets:brachio` | `blender/scripts/build_brachio_baby.py` + `brachio_animations.py` | `public/assets/models/brachio_baby.glb` | `2.93 MiB` (KTX2 + `TANGENT`) · `19,796` tris · `31` bones · `4` morphs · `31` clips |
 | `pnpm run assets:egg` | `blender/scripts/build_egg_and_nest.py` + `nest_bake_utils.py` | `public/assets/models/egg_and_nest.glb` | `1.59 MiB` (KTX2 + `TANGENT`) · `13,984` tris · `4` prims · Pixar/Ghibli woven twig & moss Cozy Floor Nest + calcium-pored speckled egg |
 | `pnpm run assets:nest_upgrades` | `blender/scripts/build_nest_upgrades.py` + `nest_bake_utils.py` | `public/assets/models/nest_upgrades.glb` | `1.86 MiB` (KTX2 + `TANGENT`) · `6,670` tris · **22** sculpted Lv 2–8 sanctuary props, carved Heart Geodes, Stamp Tablets & Keepsake Nook charms |
-| `pnpm run assets:toys` | `blender/scripts/build_toys.py` + `nest_bake_utils.py` | `public/assets/models/toys.glb` | `2.96 MiB` KTX2 + `TANGENT` · **34** sculpted props (13 toys + 10 bite stages + 10 runtime props + Quest 3 held `toy_tambourine`, `25,321` tris, `10` mats) |
+| `pnpm run assets:toys` | `blender/scripts/build_toys.py` + `nest_bake_utils.py` | `public/assets/models/toys.glb` | `3.14 MiB` KTX2 + `TANGENT` · **36** sculpted props (14 toys incl. `toy_tug_rope` + 10 bite stages + 12 runtime props incl. `toy_tambourine` & `toy_tug_knot`, `27,901` tris, `10` mats) |
 | `pnpm run assets:band_instruments` | `blender/scripts/build_band_instruments.py` + `nest_bake_utils.py` | `public/assets/models/band_instruments.glb` | `0.91 MiB` KTX2 + `TANGENT` (lazy-loaded on Band Jam!) · **4** species orchestra instruments (`inst_rex_bongo`, `inst_trike_tambourine`, `inst_brachio_chimes`, `inst_ptero_panflute`, `3,312` tris, `4` prims, `1` unified PBR atlas!) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` + `nest_bake_utils.py` | `public/assets/models/wearables.glb` | `1.52 MiB` KTX2 · **11** universal & Winter wearables + Trike saddle-cloak variant (`16,848` tris, `12` prims / `1` unified PBR atlas!) |
 | `pnpm run assets:species_costumes` | `blender/scripts/build_species_costumes.py` + `nest_bake_utils.py` | `public/assets/models/species_costumes.glb` | `1.67 MiB` KTX2 · **12** tailored Lv 1 species costume pieces (`4 dinos × 3 slots`, `17,476` tris, `12` prims / `1` unified PBR atlas!) |
@@ -183,6 +183,13 @@ root
 | `spar_boop` | No | Playful forward head-boop / melon nudge with bouncy comic recoil hop |
 | `frill_groom` | Yes | Closed eyes, blissful head-lean into frill & horn-base scratching |
 
+### Extra Baby T-Rex Clips (`+2` on `rex_baby.glb` → `35` Clips Total)
+
+| Clip Name | Loop | Description |
+| :--- | :---: | :--- |
+| `tug_pull` | Yes | Grounded braced terrier tug-of-war pull & side-to-side head-shake (`0.75 Hz`, clamped jaw, flailing stubby arms, `brow_fierce`) |
+| `tug_tumble` | No | Hilarious slack-rope backward butt-plop tumble, kicking feet, surprised double-blink, spring back up & proud victory hop (`48f` / `2.00 s`) |
+
 ### Extra Brachiosaurus Clips (`+5` on `brachio_baby.glb` → `38` Clips Total)
 
 | Clip Name | Loop | Description |
@@ -215,6 +222,7 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
   - `toy_firefly` — Prehistoric Firefly with separate `firefly_body`, `firefly_wing_L`, `firefly_wing_R` for independent wing flutter
   - `toy_snowball` — Organic Hand-Packed Winter Snowball *(Winter Season + Trike horn-kebab)*
   - `toy_xylophone` — Carved Oak & Felt **Floor Mini-Xylophone** (`xylo_frame` + individually animatable `xylo_bar_0..5` with integrated bar dome caps so bounced bars never clip static pins, Lv 8 unlock!)
+  - `toy_tug_rope` (+ `toy_tug_knot`) — Braided 3-strand coral/hemp/teal prehistoric vine **Dino Tug-of-War Rope** with golden twine collars, chunky woven monkey-fist knots & thickened emerald leaf tassels (plus single-end `toy_tug_knot` caps mounted onto the live flexing 14-segment catenary cord during `rex_baby` Tug-of-War!)
   - **10 Sculpted Runtime Props:** `toy_bowling_pin` (carved wooden totem pin for Triceratops Melon Bowling), `gift_star_pebble` / `gift_meadow_blossom` / `gift_sky_feather` / `gift_cloud_blossom` (4 species-specific Lv 7+ Welcome-Home Gifts), `snowman_stage_1..3` (3-stage sculpted Mini AR Snowman cutting 10 → 3 draw calls), `prop_snout_snow` (Rex snout snow puff), and `prop_neck_snow_ring` (Brachio bumpy snow collar)
 - **`band_instruments.glb`** (`build_band_instruments.py` — **lazy-loaded on first Dino Band Jam, Cycles-baked `1024²` KTX2 PBR unified atlas w/ per-pixel metallic ORM, `0.91 MiB`, `3,312` tris, `1` mat, `4` prims, `TANGENT`s, `doubleSided: false`**):
   - `inst_rex_bongo` — Grounded twin carved-oak Jungle Bongos with teal belly bands, brass hoops & raised amber paw dots (`rex_baby`)

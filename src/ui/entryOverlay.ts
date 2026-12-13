@@ -2673,6 +2673,9 @@ export class EntryOverlay {
     if (!isBrachio && (this.activeTool === 'leaf_branch' || this.activeTool === 'flower_ring')) {
       this.setActiveTool('hand');
     }
+    if (speciesId !== 'rex_baby' && this.activeTool === 'tug_rope') {
+      this.setActiveTool('hand');
+    }
     if (!this.winterSeasonActive && this.activeTool === 'snowball') {
       this.setActiveTool('hand');
     }

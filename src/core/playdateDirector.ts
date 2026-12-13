@@ -816,6 +816,92 @@ export class PlaydateDirector {
   }
 
   /**
+   * Baby T-Rex Tug-of-War Cheer Squad: nearby calm buddies watch and cheer as T-Rex tugs!
+   */
+  public notifyTugStart(
+    members: readonly PlaydateMember[],
+    tuggerId: SpeciesId,
+    targetX: number,
+    targetZ: number,
+  ): number {
+    let cheering = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === tuggerId || m.brain.isFlyingSpecies()) continue;
+      if (!m.brain.isCalmForPairChemistry()) continue;
+      const d = Math.hypot(m.brain.x - targetX, m.brain.z - targetZ);
+      if (d <= 3.0 && m.brain.startBuddyCheer(targetX, targetZ, 4.5, tuggerId)) {
+        cheering++;
+      }
+    }
+    return cheering;
+  }
+
+  /**
+   * Baby T-Rex Tug-of-War Tumble Giggle: when Rex tumbles onto its rump, watching buddies burst into giggles!
+   */
+  public notifyTugTumble(
+    members: readonly PlaydateMember[],
+    tuggerId: SpeciesId,
+    rexX: number,
+    rexZ: number,
+  ): number {
+    let giggled = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === tuggerId) continue;
+      if (m.brain.state === 'BUDDY_CHEER' || m.brain.isCalmForPlaydate()) {
+        m.brain.queueDelayedReaction('pepper_startle', 0.16 + giggled * 0.14, {
+          partnerId: tuggerId,
+          targetX: rexX,
+          targetZ: rexZ,
+        });
+        m.brain.awardBuddyBonus(8, false);
+        giggled++;
+      }
+    }
+    return giggled;
+  }
+
+  /**
+   * Autonomous Playdate Dino-vs-Dino Tug-of-War: if the Tug Rope rests on the floor near Rex and
+   * another calm ground buddy (Trike or Brachio), both clamp opposite ends for a 4s tug match!
+   */
+  public tryStartBuddyTug(
+    members: readonly PlaydateMember[],
+    ropeX: number,
+    ropeZ: number,
+  ): SpeciesId | null {
+    const rex = members.find((m) => m.speciesId === 'rex_baby');
+    if (!rex || !rex.brain.isHatchedAndReady()) return null;
+    if (!rex.brain.isCalmForPairChemistry() && rex.brain.state !== 'TUG_APPROACH') return null;
+
+    let bestBuddy: PlaydateMember | null = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === 'rex_baby' || m.brain.isFlyingSpecies()) continue;
+      if (!m.brain.isCalmForPairChemistry()) continue;
+      const d = Math.hypot(m.brain.x - ropeX, m.brain.z - ropeZ);
+      const sep = Math.hypot(m.brain.x - rex.brain.x, m.brain.z - rex.brain.z);
+      if (d <= 1.25 && sep >= 0.28 && sep <= 1.35 && d < bestDist) {
+        bestDist = d;
+        bestBuddy = m;
+      }
+    }
+    if (!bestBuddy) return null;
+
+    const okRex = rex.brain.startBuddyTug(bestBuddy.brain.x, bestBuddy.brain.z, 4.0);
+    const okBuddy = bestBuddy.brain.startBuddyTug(rex.brain.x, rex.brain.z, 4.0);
+    if (!okRex || !okBuddy) {
+      rex.brain.stopTugCleanly();
+      bestBuddy.brain.stopTugCleanly();
+      return null;
+    }
+    return bestBuddy.speciesId;
+  }
+
+  /**
    * Pillar 2.1 — Follow-the-Leader Parade: when the Lead Dino is beckoned or led across the room,
    * calm buddies fall into a trailing conga line (and Ptero flies escort overhead)!
    */

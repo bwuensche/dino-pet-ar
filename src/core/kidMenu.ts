@@ -44,6 +44,7 @@ export type KidToolId =
   | 'melon'
   | 'leaf_branch'
   | 'flower_ring'
+  | 'tug_rope'
   | 'ball'
   | 'firefly'
   | 'bubbles'
@@ -101,6 +102,7 @@ export const KID_TOOL_META: Record<KidToolId, KidToolMeta> = {
   melon: { id: 'melon', emoji: '🍈', label: 'Melon Bowl', shortLabel: 'Melon' },
   leaf_branch: { id: 'leaf_branch', emoji: '🌿', label: 'Leaf Branch', shortLabel: 'Leaves' },
   flower_ring: { id: 'flower_ring', emoji: '⭕', label: 'Flower Ring', shortLabel: 'Rings' },
+  tug_rope: { id: 'tug_rope', emoji: '🪢', label: 'Tug Rope', shortLabel: 'Tug Rope' },
   ball: { id: 'ball', emoji: '🎾', label: 'Fetch Ball', shortLabel: 'Ball' },
   firefly: { id: 'firefly', emoji: '✨', label: 'Firefly', shortLabel: 'Firefly' },
   bubbles: { id: 'bubbles', emoji: '🫧', label: 'Bubbles', shortLabel: 'Bubbles' },
@@ -127,7 +129,7 @@ export function getPlayToysForSpecies(speciesId: SpeciesId): KidToolId[] {
   if (speciesId === 'ptero_mini') return ['amber', 'ball'];
   if (speciesId === 'trike_baby') return ['melon', 'ball'];
   if (speciesId === 'brachio_baby') return ['flower_ring', 'ball'];
-  return ['ball'];
+  return ['tug_rope', 'ball'];
 }
 
 /**
@@ -153,7 +155,13 @@ export function getDockSlotForTool(tool: KidToolId): ToyDockSlotId {
   ) {
     return 'treats';
   }
-  if (tool === 'ball' || tool === 'amber' || tool === 'melon' || tool === 'flower_ring') {
+  if (
+    tool === 'ball' ||
+    tool === 'amber' ||
+    tool === 'melon' ||
+    tool === 'flower_ring' ||
+    tool === 'tug_rope'
+  ) {
     return 'play_toy';
   }
   return 'magic';
@@ -214,6 +222,8 @@ export function getDesireActionTarget(
       return { dockSlot: 'play_toy', trayTool: 'melon' };
     case 'play_ring':
       return { dockSlot: 'play_toy', trayTool: 'flower_ring' };
+    case 'play_tug_rope':
+      return { dockSlot: 'play_toy', trayTool: 'tug_rope' };
     case 'play_bubbles':
       return { dockSlot: 'magic', trayTool: 'bubbles' };
     case 'play_firefly':
@@ -347,6 +357,8 @@ export function getThoughtBubbleEmoji(kind: ThoughtBubbleKind): string {
       return '🍈';
     case 'play_ring':
       return '🌸';
+    case 'play_tug_rope':
+      return '🪢';
     case 'play_firefly':
       return '🪲';
     case 'play_hide_seek':
@@ -402,6 +414,9 @@ export function getPortraitMicroBadge(params: {
     return { emoji: '🙈', tone: 'hide' };
   }
   if (params.state === 'TABLE_PEEK') return { emoji: '👀', tone: 'hide' };
+  if (params.state === 'TUG_PULL' || params.state === 'TUG_TUMBLE' || params.state === 'TUG_RETURN') {
+    return { emoji: '🪢', tone: 'love' };
+  }
   if (params.thoughtBubbleSource === 'confused' || params.thoughtBubble === 'confused_blocked') {
     return { emoji: '❓', tone: 'confused' };
   }

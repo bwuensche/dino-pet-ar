@@ -43,6 +43,30 @@ function svgIcon(body: string): string {
  * and round frosty Snowball).
  */
 const TOOL_SVG_ICONS: Partial<Record<KidToolId, string>> = {
+  // Baby T-Rex braided coral-hemp-teal Tug-of-War Rope with golden twine collars, knots & emerald leaf tassels!
+  tug_rope: svgIcon(
+    '<g transform="rotate(-24 24 24)">' +
+      // Emerald leaf tassels flaring from left & right knots
+      '<ellipse cx="5.5" cy="20" rx="4.6" ry="2.2" transform="rotate(-26 5.5 20)" fill="#39b85c" stroke="#1d6e35" stroke-width="1"/>' +
+      '<ellipse cx="5.5" cy="28" rx="4.6" ry="2.2" transform="rotate(26 5.5 28)" fill="#52d977" stroke="#1d6e35" stroke-width="1"/>' +
+      '<ellipse cx="42.5" cy="20" rx="4.6" ry="2.2" transform="rotate(26 42.5 20)" fill="#39b85c" stroke="#1d6e35" stroke-width="1"/>' +
+      '<ellipse cx="42.5" cy="28" rx="4.6" ry="2.2" transform="rotate(-26 42.5 28)" fill="#52d977" stroke="#1d6e35" stroke-width="1"/>' +
+      // Braided 3-strand wavy cord
+      '<path d="M12 24 C17 19 23 29 28 24 C32 20 35 24 36 24" fill="none" stroke="#996426" stroke-width="7.8" stroke-linecap="round"/>' +
+      '<path d="M12 24 C17 19 23 29 28 24 C32 20 35 24 36 24" fill="none" stroke="#e8ba70" stroke-width="5.2" stroke-linecap="round"/>' +
+      '<path d="M13 25 C18 28 23 19 29 24 C33 27 35 24 36 24" fill="none" stroke="#eb654b" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<path d="M13 22.5 C18 20 24 28 30 22.5 C33 21 35 23 36 23.5" fill="none" stroke="#42beb0" stroke-width="2.6" stroke-linecap="round"/>' +
+      // Left & right golden twine collars + chunky woven knots
+      '<rect x="12.5" y="19.2" width="3.4" height="9.6" rx="1.6" fill="#f5c84b" stroke="#9e6d14" stroke-width="1"/>' +
+      '<rect x="32.1" y="19.2" width="3.4" height="9.6" rx="1.6" fill="#f5c84b" stroke="#9e6d14" stroke-width="1"/>' +
+      '<circle cx="10.2" cy="24" r="5" fill="#eb654b" stroke="#8a2c1a" stroke-width="1.4"/>' +
+      '<path d="M7.8 22.4 C9.6 20.8 11.4 22.6 12.6 24.8" fill="none" stroke="#f0c87c" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<path d="M8.4 26.2 C9.8 24.4 11.4 23.2 12.2 21.8" fill="none" stroke="#42beb0" stroke-width="2" stroke-linecap="round"/>' +
+      '<circle cx="37.8" cy="24" r="5" fill="#eb654b" stroke="#8a2c1a" stroke-width="1.4"/>' +
+      '<path d="M35.4 22.4 C37.2 20.8 39 22.6 40.2 24.8" fill="none" stroke="#f0c87c" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<path d="M36 26.2 C37.4 24.4 39 23.2 39.8 21.8" fill="none" stroke="#42beb0" stroke-width="2" stroke-linecap="round"/>' +
+      '</g>',
+  ),
   // Woven green vine toss ring with clear open center hole + pastel blossoms on the rim!
   flower_ring: svgIcon(
     '<circle cx="24" cy="24" r="16" fill="none" stroke="#1e7a41" stroke-width="9.5"/>' +

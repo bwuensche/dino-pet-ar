@@ -314,6 +314,7 @@ export const LOOPING_CLIPS = new Set<DinoClipName>([
   'parade_march',
   'cuddle_nuzzle',
   'sky_boop_hover',
+  'tug_pull',
 ]);
 
 /**
@@ -326,6 +327,7 @@ export const AMBIENT_BLINK_SUPPRESSED_CLIPS = new Set<DinoClipName>([
   'startle_giggle',
   'cuddle_nuzzle',
   'sky_boop_hover',
+  'tug_tumble',
 ]);
 
 /**
@@ -1728,8 +1730,10 @@ export class DinoActor {
     }
 
     const baseScale = this.visualScale * effectiveBounce * arriveMult * farewellMult;
-    this.root.position.set(safeX, safeY + effectiveCheerLiftY, safeZ);
-    this.root.rotation.set(safePitch, safeYaw, safeRoll + cheerRoll, 'YXZ');
+    const tugLiftY = snapshot.tugLift01 * 0.024;
+    const tugLiftPitch = -snapshot.tugLift01 * 0.16;
+    this.root.position.set(safeX, safeY + effectiveCheerLiftY + tugLiftY, safeZ);
+    this.root.rotation.set(safePitch + tugLiftPitch, safeYaw, safeRoll + cheerRoll, 'YXZ');
     this.root.scale.set(
       baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ * bandScaleXZ,
       baseScale * effectiveCheerScaleY * crouchFit.scaleY * bandScaleY,
@@ -1955,6 +1959,13 @@ export class DinoActor {
       } else {
         targetSmile = 0.86;
       }
+    } else if (snapshot.state === 'TUG_PULL') {
+      targetFierce = 0.72 + snapshot.tugTension01 * 0.25;
+      targetSmile = 0.34;
+      targetPuff = snapshot.tugTension01 * 0.24;
+    } else if (snapshot.state === 'TUG_APPROACH') {
+      targetFierce = 0.68;
+      targetSmile = 0.42;
     } else if (
       snapshot.state === 'SPAR_PREP' ||
       snapshot.state === 'SPAR_CHARGE' ||
@@ -1966,6 +1977,7 @@ export class DinoActor {
     } else if (
       snapshot.state === 'HAPPY_HOP' ||
       snapshot.state === 'STOMP_DANCE' ||
+      snapshot.state === 'TUG_RETURN' ||
       snapshot.state === 'BUDDY_GREET' ||
       snapshot.state === 'SPAR_BOOP' ||
       snapshot.state === 'MELON_NUDGE' ||

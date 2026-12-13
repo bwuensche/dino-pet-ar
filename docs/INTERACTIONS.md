@@ -226,7 +226,19 @@ Automatically active during **Winter Season** (`Dec 1 – Feb 28/29` local time,
 
 ---
 
-## 5. Mini Pterodactyl-Exclusive Aerial & Falconry Gimmicks (`7` Traits)
+## 5. Baby T-Rex Signature Gimmick: 🪢 Dino Tug-of-War Rope (`TugRopeSim` + `tug_pull` / `tug_tumble`)
+
+Unlocked immediately at **Lv 1** as `rex_baby`'s signature Play Toy (Fixed Dock Slot 2 `Play Toy` → `['tug_rope', 'ball']`, Quest 3 Quick Ring Slot 4, Desktop `R` key):
+- **Live Flexing Braided Rope (`toy_tug_rope` + `toy_tug_knot`):** Renders a zero-GC 14-segment Bishop-frame braided coral-hemp-teal catenary cord connecting your live hand/cursor to Rex's `socket_mouth` (sagging gently when slack, snapping taut with AR-safe elastic vibration `≤ 1.35 Hz` when pulled!).
+- **Stalk, Clamp & Terrier Pull (`TUG_APPROACH` → `TUG_PULL`):** Wiggle or hold the rope near T-Rex → it pops a `play_tug_rope` Thought Bubble, drops into a `0.34 s` stalking crouch, and clamps on (`playTugBite`) into a seamless `tug_pull` terrier head-shake loop with `brow_fierce` squints, muffled puppy *"grrr-rawr!"* growl-creaks (`playTugGrowlCreak`), Touch Plus tug haptics, heel-skid floor dust puffs, and playful front-end tiptoe lift when lifted slightly on Quest 3!
+- **Two Hilarious Endings (`PLAY` pillar, `tug_rope` → `aerial_melon` category + `first_signature_triumph` milestone):**
+  1. **Pull Taut to Pop Free (`tug_player_pop_win`):** Tug steadily or wiggle energetically to peak the tension meter → the rope snaps free with a cartoon rubbery **BOING!** (`playTugPopBoing`), golden hearts, and a startled happy-hop!
+  2. **Let Go Mid-Tug (`TUG_TUMBLE` → `TUG_RETURN`):** Release your finger/mouse/pinch mid-tug → Rex loses balance and **tumbles backward onto its cushioned rump** (`tug_tumble` 48f / `2.00 s`) with a goofy butt-plop thud & dust burst (`playTugTumblePlop`), blinks in surprise, springs back up beaming, and trots the rope proudly back to your feet for Round 2!
+- **Playdate Chemistry:** Nearby buddies watch and cheer (`BUDDY_CHEER`) during your tug and burst into contagious `startle_giggle` laughs when Rex tumbles! Dropping the rope on the floor in Playdate Mode near a calm ground buddy (`trike_baby` or `brachio_baby`) triggers an autonomous **Dino-vs-Dino Tug-of-War** (tap/grab mid-tug to jump right in!).
+
+---
+
+## 5A. Mini Pterodactyl-Exclusive Aerial & Falconry Gimmicks (`7` Traits)
 
 All 7 traits below are exclusive to flying species (`ptero_mini`). See [CONTROLS.md](./CONTROLS.md) for the exact gesture/button for each on Quest 3, Android/iOS, and Desktop!
 
@@ -349,7 +361,7 @@ Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pilla
 | `fetch` | `🎾 Playtime` | **16 BP** | `3` | `6 min` | `10 s` | Room-bouncing Fetch Ball return |
 | `bubbles` | `🎾 Playtime` | **14 BP** | `3` | `6 min` | `8 s` | Floating Soap Bubbles bout (`≥ 3` popped bubbles) |
 | `fireflies` | `🎾 Playtime` | **15 BP** | `3` | `6 min` | `10 s` | Floating Firefly stalk & pounce |
-| `aerial_melon` | `🎾 Playtime` | **18 BP** | `3` | `6 min` | `12 s` | Sky Hoops, Thermal Barrel Roll, Hand Perch / Shuttle, Amber Delivery, Play-Spar Boop, Melon Bowling Strike, Flower Ring-Toss Catch, Stomp Dance, Winter Snowball Fight & Snowman Smash |
+| `aerial_melon` | `🎾 Playtime` | **18 BP** | `3` | `6 min` | `12 s` | **Baby T-Rex Dino Tug-of-War Rope** (`tug_rope`), Sky Hoops, Thermal Barrel Roll, Hand Perch / Shuttle, Amber Delivery, Play-Spar Boop, Melon Bowling Strike, Flower Ring-Toss Catch, Stomp Dance, Winter Snowball Fight & Snowman Smash |
 | `hide_seek` | `🎾 Playtime` | **18 BP** | `2` | `7 min` | `15 s` | Under-Table Hideout Peek-a-Boo pounce, Over-Table / Over-Couch Peek (`brachio_baby`), Couch/Table Hop, High Roost, Wall Cling |
 | `trick` | `⭐ Tricks & Style` | **14 BP** | `3` | `6 min` | `8 s` | Any of the 7 unlocked Tricks/Emotes, Happy Hop, Interactive Lv 4+ High-Five |
 | `wearable` | `⭐ Tricks & Style` | **12 BP** | `1` | `15 min` | `15 s` | Equipping/changing a Hat or Neck wearable |

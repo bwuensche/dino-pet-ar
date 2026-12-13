@@ -53,7 +53,7 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
     expect(getTreatToolsForSpecies('trike_baby')[0]).toBe('fern');
     expect(getTreatToolsForSpecies('brachio_baby')[0]).toBe('leaf_branch');
 
-    expect(getPlayToysForSpecies('rex_baby')).toEqual(['ball']);
+    expect(getPlayToysForSpecies('rex_baby')).toEqual(['tug_rope', 'ball']);
     expect(getPlayToysForSpecies('ptero_mini')[0]).toBe('amber');
     expect(getPlayToysForSpecies('trike_baby')[0]).toBe('melon');
     expect(getPlayToysForSpecies('brachio_baby')[0]).toBe('flower_ring');

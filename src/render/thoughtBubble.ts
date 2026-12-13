@@ -33,6 +33,7 @@ const KIND_INDEX: Record<ThoughtBubbleKind, number> = {
   play_snowball: 24,
   buddy_pass: 25,
   buddy_band: 26,
+  play_tug_rope: 27,
 };
 
 let sharedAtlasTexture: THREE.CanvasTexture | null = null;
@@ -233,6 +234,54 @@ function drawIcon(ctx: CanvasRenderingContext2D, kind: ThoughtBubbleKind, cx: nu
       ctx.arc(-2, -3, 7, 0, Math.PI * 2);
       ctx.arc(13, -15, 6.5, 0, Math.PI * 2);
       ctx.fill();
+      break;
+    }
+    case 'play_tug_rope': {
+      // Braided coral-hemp-teal Tug-of-War Rope with chunky end knots & leaf tassels!
+      ctx.save();
+      ctx.rotate(-0.24);
+      // Leaf tassels flaring off left & right knots
+      ctx.fillStyle = '#3ec265';
+      for (const sx of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(sx * 24, -6, 6.5, 3.2, sx * -0.45, 0, Math.PI * 2);
+        ctx.ellipse(sx * 25, 4, 6.5, 3.2, sx * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Braided wavy rope cord
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#e6b56a';
+      ctx.beginPath();
+      ctx.moveTo(-15, 0);
+      ctx.bezierCurveTo(-6, -6, 6, 6, 15, 0);
+      ctx.stroke();
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#eb654b';
+      ctx.beginPath();
+      ctx.moveTo(-14, 1);
+      ctx.bezierCurveTo(-5, 6, 5, -6, 14, -1);
+      ctx.stroke();
+      ctx.strokeStyle = '#42beb0';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-13, -2);
+      ctx.bezierCurveTo(-3, -5, 3, 5, 13, 2);
+      ctx.stroke();
+      // Left & right chunky knots + gold twine collars
+      for (const sx of [-1, 1]) {
+        ctx.fillStyle = '#f5c84b';
+        ctx.fillRect(sx * 13 - 2.2, -6.5, 4.4, 13);
+        ctx.fillStyle = '#eb654b';
+        ctx.beginPath();
+        ctx.arc(sx * 18.5, 0, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e6b56a';
+        ctx.beginPath();
+        ctx.arc(sx * 18.5, -1.5, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
       break;
     }
     case 'play_ring': {

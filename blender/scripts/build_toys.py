@@ -324,6 +324,74 @@ def make_lofted_tube(
     return new_mesh_obj(name, bm, mat)
 
 
+def make_bishop_tube(
+    name: str,
+    centers: list[Vector],
+    radius: float,
+    segs: int,
+    mat: bpy.types.Material,
+    closed: bool = False,
+    cap_start: bool = True,
+    cap_end: bool = True,
+    taper_end: float = 1.0,
+) -> bpy.types.Object:
+    """Build a twist-free curved tube via Parallel Transport (Bishop frame)."""
+    bm = bmesh.new()
+    n = len(centers)
+    vert_rings: list[list[bmesh.types.BMVert]] = []
+
+    def tangent_at(idx: int) -> Vector:
+        if closed:
+            return (centers[(idx + 1) % n] - centers[(idx - 1) % n]).normalized()
+        if idx == 0:
+            return (centers[1] - centers[0]).normalized()
+        if idx == n - 1:
+            return (centers[-1] - centers[-2]).normalized()
+        return (centers[idx + 1] - centers[idx - 1]).normalized()
+
+    prev_tang = tangent_at(0)
+    up_init = Vector((0.0, 0.0, 1.0)) if abs(prev_tang.z) < 0.90 else Vector((1.0, 0.0, 0.0))
+    normal = prev_tang.cross(up_init).normalized()
+
+    for i in range(n):
+        tang = tangent_at(i)
+        if i > 0:
+            rot_q = prev_tang.rotation_difference(tang)
+            normal = (rot_q @ normal).normalized()
+            normal = (normal - tang * normal.dot(tang)).normalized()
+            prev_tang = tang
+        binorm = tang.cross(normal).normalized()
+        t = i / max(1, n - 1)
+        rad = radius * (1.0 + (taper_end - 1.0) * t)
+        ring: list[bmesh.types.BMVert] = []
+        for s in range(segs):
+            ang = 2.0 * math.pi * s / segs
+            p = centers[i] + (normal * math.cos(ang) + binorm * math.sin(ang)) * rad
+            ring.append(bm.verts.new(p))
+        vert_rings.append(ring)
+
+    ring_count = n if closed else n - 1
+    for i in range(ring_count):
+        r0 = vert_rings[i]
+        r1 = vert_rings[(i + 1) % n]
+        for s in range(segs):
+            sn = (s + 1) % segs
+            bm.faces.new((r0[s], r0[sn], r1[sn], r1[s]))
+
+    if not closed and cap_start:
+        c0 = bm.verts.new(centers[0])
+        for s in range(segs):
+            sn = (s + 1) % segs
+            bm.faces.new((c0, vert_rings[0][sn], vert_rings[0][s]))
+    if not closed and cap_end:
+        c1 = bm.verts.new(centers[-1])
+        for s in range(segs):
+            sn = (s + 1) % segs
+            bm.faces.new((c1, vert_rings[-1][s], vert_rings[-1][sn]))
+
+    return new_mesh_obj(name, bm, mat)
+
+
 def make_lathe(
     name: str,
     profile: list[tuple[float, float]],
@@ -1818,6 +1886,142 @@ def build_tambourine(mats: dict[str, bpy.types.Material]) -> bpy.types.Object:
     return join_objects("toy_tambourine", parts)
 
 
+def _build_tug_knot_parts(
+    prefix: str,
+    mats: dict[str, bpy.types.Material],
+) -> list[bpy.types.Object]:
+    """Build one sculpted monkey-fist braided knot + woven collar + leaf/cord tassels along +Z."""
+    parts: list[bpy.types.Object] = []
+
+    # Woven golden twine collar ring seated at Z = 0..0.010
+    collar_profile = [
+        (0.0125, -0.003),
+        (0.0158, 0.000),
+        (0.0168, 0.004),
+        (0.0152, 0.009),
+        (0.0120, 0.011),
+    ]
+    parts.append(make_lathe(f"{prefix}_collar", collar_profile, segs=10, mat=mats["gold_metal"]))
+
+    # Chunky 3-loop woven monkey-fist knot centered around (0, 0, 0.024)
+    knot_center = Vector((0.0, 0.0, 0.024))
+    knot_specs = [
+        (mats["rope_coral"], Euler((0.18, 0.0, 0.0)), 0.0155, 0.0145),
+        (mats["rope_hemp"], Euler((math.pi * 0.5, 0.22, math.pi / 3.0)), 0.0158, 0.0140),
+        (mats["rope_teal"], Euler((math.pi * 0.5, -0.22, -math.pi / 3.0)), 0.0152, 0.0146),
+    ]
+    for idx, (kmat, eul, rx, ry) in enumerate(knot_specs):
+        rot_m = eul.to_matrix()
+        loop_pts: list[Vector] = []
+        steps = 9
+        for i in range(steps):
+            ang = 2.0 * math.pi * i / steps
+            wob = 0.0022 * math.sin(2.0 * ang)
+            local = Vector((math.cos(ang) * rx, math.sin(ang) * ry, wob))
+            loop_pts.append(knot_center + rot_m @ local)
+        parts.append(
+            make_bishop_tube(
+                f"{prefix}_knot_loop_{idx}",
+                loop_pts,
+                radius=0.0074,
+                segs=5,
+                mat=kmat,
+                closed=True,
+                cap_start=False,
+                cap_end=False,
+            )
+        )
+
+    # 3 sculpted thickened emerald jungle leaf tassels flaring from the knot tip
+    for i in range(3):
+        az = i * (2.0 * math.pi / 3.0) + 0.35
+        leaf = make_sculpted_leaf(
+            f"{prefix}_leaf_{i}",
+            length=0.038,
+            width=0.0145,
+            thickness=0.0032,
+            arch=0.0075,
+            mat=mats["canopy_leaf"],
+        )
+        # Rotate leaf from +Y up toward +Z with cheerful outward flare
+        leaf.rotation_euler = (math.radians(58.0), 0.0, az)
+        leaf.location = (math.cos(az) * 0.007, math.sin(az) * 0.007, 0.036)
+        parts.append(leaf)
+
+    # 3 short braided cord fringe tips nestled between the leaves
+    fringe_mats = [mats["rope_hemp"], mats["rope_coral"], mats["rope_teal"]]
+    for i in range(3):
+        az = i * (2.0 * math.pi / 3.0) + math.pi / 3.0 + 0.35
+        dx = math.cos(az)
+        dy = math.sin(az)
+        pts = [
+            Vector((dx * 0.005, dy * 0.005, 0.034)),
+            Vector((dx * 0.013, dy * 0.013, 0.044)),
+            Vector((dx * 0.022, dy * 0.022, 0.052)),
+            Vector((dx * 0.029, dy * 0.029, 0.056)),
+        ]
+        parts.append(
+            make_bishop_tube(
+                f"{prefix}_fringe_{i}",
+                pts,
+                radius=0.0046,
+                segs=5,
+                mat=fringe_mats[i],
+                closed=False,
+                taper_end=0.55,
+            )
+        )
+
+    return parts
+
+
+def build_tug_knot(mats: dict[str, bpy.types.Material]) -> bpy.types.Object:
+    """Single sculpted tug-rope knot cap (origin at collar, knot/tassels along +Z) for live flexing rope."""
+    parts = _build_tug_knot_parts("tug_knot_cap", mats)
+    return join_objects("toy_tug_knot", parts)
+
+
+def build_tug_rope(mats: dict[str, bpy.types.Material]) -> bpy.types.Object:
+    """Sculpted full braided prehistoric vine Tug-of-War Rope aligned along X (for floor/mouth/Quick Ring)."""
+    parts: list[bpy.types.Object] = []
+
+    # 3 intertwined helical braided strands spanning x = -0.090 .. +0.090 with a playful S-curve
+    strand_mats = [mats["rope_hemp"], mats["rope_coral"], mats["rope_teal"]]
+    steps = 16
+    half_len = 0.090
+    for s_idx, smat in enumerate(strand_mats):
+        phase = s_idx * (2.0 * math.pi / 3.0)
+        pts: list[Vector] = []
+        for i in range(steps):
+            t = i / (steps - 1)
+            x = -half_len + t * (2.0 * half_len)
+            s_curve_y = 0.011 * math.sin(t * math.pi * 2.0)
+            s_curve_z = 0.003 * math.sin(t * math.pi)
+            ang = phase + t * (2.0 * math.pi * 2.4)
+            hr = 0.0054
+            pts.append(Vector((x, s_curve_y + math.cos(ang) * hr, s_curve_z + math.sin(ang) * hr)))
+        parts.append(
+            make_bishop_tube(
+                f"tug_strand_{s_idx}",
+                pts,
+                radius=0.0058,
+                segs=5,
+                mat=smat,
+                closed=False,
+            )
+        )
+
+    # Left & Right knotted tassel ends aligned along -X and +X
+    for side_label, sign in (("R", 1.0), ("L", -1.0)):
+        end_parts = _build_tug_knot_parts(f"tug_end_{side_label}", mats)
+        end_joined = join_objects(f"tug_end_tmp_{side_label}", end_parts)
+        end_joined.rotation_euler = (0.0, sign * math.pi * 0.5, 0.0)
+        end_joined.location = (sign * 0.088, 0.0, 0.0)
+        parts.append(end_joined)
+
+    return join_objects("toy_tug_rope", parts)
+
+
 # ---------------------------------------------------------------------------
 # Main Build & Bake Pipeline
 # ---------------------------------------------------------------------------
@@ -1863,6 +2067,9 @@ def main() -> None:
         "sky_feather": make_proc_mat("src_sky_fth", "#58DCF0", "#2E8BE0", roughness=0.26, metallic=0.52, noise_scale=52.0, bump_strength=0.28, pattern="wave", emit_hex="#4ED8F5", emit_strength=0.35),
         "sky_feather_tip": make_proc_mat("src_sky_tip", "#B8F8FF", "#5CDCF2", roughness=0.20, metallic=0.65, noise_scale=42.0, bump_strength=0.22, emit_hex="#8CF2FF", emit_strength=0.58),
         "cloud_cream": make_proc_mat("src_cloud", "#EBF3FF", "#A8C7FF", roughness=0.56, noise_scale=48.0, bump_strength=0.24, emit_hex="#A8CBFF", emit_strength=0.22),
+        "rope_hemp": make_proc_mat("src_rope_hemp", "#E6B56A", "#B9803A", roughness=0.80, noise_scale=78.0, bump_strength=0.42, pattern="knit"),
+        "rope_coral": make_proc_mat("src_rope_coral", "#EB654B", "#B83B24", roughness=0.76, noise_scale=78.0, bump_strength=0.40, pattern="knit"),
+        "rope_teal": make_proc_mat("src_rope_teal", "#42BEB0", "#1F867C", roughness=0.76, noise_scale=78.0, bump_strength=0.40, pattern="knit"),
     }
 
     # Runtime-animated standalone PBR materials (kept separate for Three.js live tint/emissive!)
@@ -1916,6 +2123,8 @@ def main() -> None:
     snowman_stages = build_snowman_stages(mats)
     snow_props = build_mounted_snow_props(mats)
     tambourine = build_tambourine(mats)
+    tug_rope = build_tug_rope(mats)
+    tug_knot = build_tug_knot(mats)
 
     # Bake Atlas 1: Core Toys & Treats (+ 10 sculpted bite-stage treat props sharing the same 1024^2 KTX2 atlas!)
     core_atlas_objs = [
@@ -1966,6 +2175,8 @@ def main() -> None:
         *snowman_stages,
         *snow_props,
         tambourine,
+        tug_rope,
+        tug_knot,
     ]
     bake_shared_pbr_atlas(
         world_atlas_objs,
@@ -2012,6 +2223,8 @@ def main() -> None:
         *snowman_stages,
         *snow_props,
         tambourine,
+        tug_rope,
+        tug_knot,
     ]
     raw_kb, stripped_kb = export_ktx2_glb(OUT_GLB, export_objs)
 
@@ -2050,6 +2263,8 @@ def main() -> None:
             (snow_props[0], (0.12, 0.18, 0.030)),
             (snow_props[1], (0.24, 0.18, 0.018)),
             (tambourine, (-0.48, 0.18, 0.025)),
+            (tug_rope, (-0.04, -0.34, 0.026)),
+            (tug_knot, (0.20, -0.34, 0.024)),
             (snowman_stages[0], (0.42, 0.24, 0.000)),
             (snowman_stages[1], (0.42, 0.24, 0.000)),
             (snowman_stages[2], (0.42, 0.24, 0.000)),

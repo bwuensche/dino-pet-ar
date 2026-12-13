@@ -252,7 +252,7 @@ export const BOND_MILESTONES: readonly BondMilestoneMeta[] = [
     emoji: '🌟',
     label: 'Signature Triumph',
     hintBySpecies: {
-      rex_baby: 'Play Hide-and-Seek, Couch Hop, or Fetch together!',
+      rex_baby: 'Play Tug-of-War Rope, Hide-and-Seek, or Fetch together!',
       ptero_mini: 'Fly through a Sky Hoop, Thermal, or catch a Fish!',
       trike_baby: 'Knock down Melon Bowling pins or Play-Spar!',
       brachio_baby: 'Catch Flower Rings, Peek Over a Table, or Stomp Dance!',
@@ -954,7 +954,7 @@ export function pickSuggestedVarietyCategory(
         ? ['aerial_melon', 'feed', 'bubbles', 'pet', 'groom', 'fetch', 'trick']
         : speciesId === 'brachio_baby'
           ? ['aerial_melon', 'feed', 'bubbles', 'pet', 'groom', 'trick', 'fetch']
-          : ['fetch', 'feed', 'bubbles', 'pet', 'fireflies', 'trick'];
+          : ['aerial_melon', 'fetch', 'feed', 'bubbles', 'pet', 'fireflies', 'trick'];
   if (hasHideout && speciesId !== 'ptero_mini') {
     pool.push('hide_seek');
   }
@@ -992,7 +992,7 @@ export function pickDesireCategory(
         ? ['feed', 'pet', 'groom', 'aerial_melon', 'bubbles', 'fetch', 'hide_seek', 'trick', 'rest']
         : speciesId === 'brachio_baby'
           ? ['feed', 'pet', 'groom', 'aerial_melon', 'bubbles', 'hide_seek', 'trick', 'rest']
-          : ['feed', 'pet', 'fetch', 'bubbles', 'fireflies', 'hide_seek', 'trick', 'rest'];
+          : ['feed', 'pet', 'aerial_melon', 'fetch', 'bubbles', 'fireflies', 'hide_seek', 'trick', 'rest'];
 
   const roomPool = allowHideSeek ? speciesPool : speciesPool.filter((c) => c !== 'hide_seek');
 
@@ -1129,6 +1129,7 @@ export function mapLegacyBondCategory(raw: string): BondV3Category {
     case 'spar':
     case 'bowling':
     case 'snowball':
+    case 'tug_rope':
     case 'explore':
     case 'aerial_melon':
       return 'aerial_melon';

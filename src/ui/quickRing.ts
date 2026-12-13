@@ -14,6 +14,7 @@ export type QuickRingAction =
   | 'fern'
   | 'leaf_branch'
   | 'flower_ring'
+  | 'tug_rope'
   | 'stomp_dance'
   | 'melon'
   | 'hoop'
@@ -82,6 +83,7 @@ export class QuickRing3D {
   private readonly pepperIcon: THREE.Object3D;
   private readonly hoopIcon: THREE.Object3D;
   private readonly ballIcon: THREE.Object3D;
+  private readonly tugRopeIcon: THREE.Object3D;
   private readonly amberIcon: THREE.Object3D;
   private readonly melonIcon: THREE.Object3D;
   private readonly snowballIcon: THREE.Object3D;
@@ -142,6 +144,9 @@ export class QuickRing3D {
     this.leafBranchIcon.scale.setScalar(0.54);
     this.flowerRingIcon = toys.cloneIcon('flower_ring');
     this.flowerRingIcon.scale.setScalar(0.32);
+    this.tugRopeIcon = toys.cloneIcon('tug_rope');
+    this.tugRopeIcon.scale.setScalar(0.24);
+    this.tugRopeIcon.rotation.z = 0.32;
     const stompGroup = new THREE.Group();
     const stompOuter = new THREE.Mesh(
       new THREE.TorusGeometry(0.019, 0.0036, 8, 24),
@@ -688,13 +693,19 @@ export class QuickRing3D {
     );
     swapSlot(
       3,
-      isPtero ? 'amber' : isTrike ? 'melon' : isBrachio ? 'stomp_dance' : 'ball',
-      isPtero ? this.amberIcon : isTrike ? this.melonIcon : isBrachio ? this.stompDanceIcon : this.ballIcon,
-      isPtero ? 0xffbf47 : isTrike ? 0x8ce076 : isBrachio ? 0x7db3ff : 0x7be6da,
+      isPtero ? 'amber' : isTrike ? 'melon' : isBrachio ? 'stomp_dance' : 'tug_rope',
+      isPtero
+        ? this.amberIcon
+        : isTrike
+          ? this.melonIcon
+          : isBrachio
+            ? this.stompDanceIcon
+            : this.tugRopeIcon,
+      isPtero ? 0xffbf47 : isTrike ? 0x8ce076 : isBrachio ? 0x7db3ff : 0xeb654b,
     );
     // Keep Fetch Ball (incl. Lv 7 Rainbow Ball!) and Spicy Pepper reachable on Quest 3 for all 4 species
     // on fixed outer wing slots without shifting any of the 8 core clock angles!
-    this.bonusBallSlot.group.visible = speciesId !== 'rex_baby';
+    this.bonusBallSlot.group.visible = true;
     this.bonusPepperSlot.group.visible = isPtero || isBrachio;
   }
 

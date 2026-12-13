@@ -35,6 +35,7 @@ export type ThoughtBubbleKind =
   | 'play_bubbles'
   | 'play_melon'
   | 'play_ring'
+  | 'play_tug_rope'
   | 'pet_heart'
   | 'sleep_moon'
   | 'curious_sparkle'
@@ -1112,6 +1113,7 @@ export function getThoughtBubbleForMood(
       if (preferBubblesForPlay || speciesId === 'ptero_mini') return 'play_bubbles';
       if (speciesId === 'trike_baby') return 'play_melon';
       if (speciesId === 'brachio_baby') return 'play_ring';
+      if (speciesId === 'rex_baby') return 'play_tug_rope';
       return 'play_ball';
     case 'affectionate':
       return 'pet_heart';
@@ -1144,7 +1146,7 @@ export function getThoughtBubbleForDesire(category: BondV3Category, speciesId: S
       if (speciesId === 'trike_baby') return 'play_melon';
       if (speciesId === 'brachio_baby') return 'play_ring';
       if (speciesId === 'ptero_mini') return 'play_sky_hoops';
-      return 'play_ball';
+      return 'play_tug_rope';
     case 'hide_seek':
       return 'play_hide_seek';
     case 'trick':
@@ -1173,7 +1175,7 @@ export function getThoughtBubbleForMilestone(
       if (speciesId === 'trike_baby') return 'play_melon';
       if (speciesId === 'brachio_baby') return 'play_ring';
       if (speciesId === 'ptero_mini') return 'play_hand_perch';
-      return 'play_ball';
+      return 'play_tug_rope';
     case 'first_cozy_huddle':
       return 'sleep_moon';
     case 'first_musical_heartbeat':
@@ -1202,6 +1204,8 @@ export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: 
       return category === 'aerial_melon' || category === 'bowling' || category === 'spar';
     case 'play_ring':
       return category === 'aerial_melon' || category === 'fetch';
+    case 'play_tug_rope':
+      return category === 'aerial_melon' || category === 'tug_rope' || category === 'fetch';
     case 'play_firefly':
       return category === 'fireflies' || category === 'firefly';
     case 'play_hide_seek':
