@@ -9,12 +9,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { formatAnimReviewQuery, type AnimReviewTarget } from '../core/animReviewParams.ts';
-import { COSTUME_SETS, type CostumeSetId } from '../core/petState.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import { formatAnimReviewQuery, type AnimReviewTarget } from '../core/platform/animReviewParams.ts';
+import { COSTUME_SETS, type CostumeSetId } from '../core/domain/petState.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { DinoActor, LOOPING_CLIPS } from '../render/dinoActor.ts';
 import { initSharedGltfLoaders } from '../render/gltfLoaders.ts';
-import type { DinoClipName } from '../core/petBrain.ts';
+import type { DinoClipName } from '../core/brain/petBrain.ts';
 
 type CameraPreset = '34' | 'side' | 'front' | 'top' | 'head';
 type OutfitPreset = 'none' | 'species_costume' | 'santa' | 'explorer' | 'royal';

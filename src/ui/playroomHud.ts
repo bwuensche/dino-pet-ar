@@ -7,7 +7,7 @@ import {
   ToyDockState,
   TwoTapConfirmMachine,
   type SubTraySlotId,
-} from '../core/hudState.ts';
+} from '../core/hud/hudState.ts';
 import {
   AutoHideHintController,
   getNextMysteryTrick,
@@ -24,8 +24,8 @@ import {
   type KidToolId,
   type PortraitMicroBadge,
   type ToyDockSlotId,
-} from '../core/kidMenu.ts';
-import type { HandPerchSide } from '../core/petBrain.ts';
+} from '../core/hud/kidMenu.ts';
+import type { HandPerchSide } from '../core/brain/petBrain.ts';
 import {
   COSTUME_SETS,
   getPetDisplayName,
@@ -39,9 +39,9 @@ import {
   type TrickId,
   type WearableId,
   type WearableSlot,
-} from '../core/petState.ts';
-import type { PetRosterSave } from '../core/saveStore.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+} from '../core/domain/petState.ts';
+import type { PetRosterSave } from '../core/persistence/saveStore.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { buildFriendsTrayHtml, syncFriendsTrayButtons } from './friendsTray.ts';
 import {
   getActionIconHtml,
@@ -343,7 +343,7 @@ function buildToyDockHtml(layout: PlayroomHudLayout): string {
  *
  * 100% DOM-only (zero Three.js) — delegates all pure HUD state machines (FIFO toasts,
  * Little Explorer ASCII-free sanitization, two-tap confirms, 5-slot dock + species-tool
- * invalidation, memoized unlock & Playdate diff keys) to `src/core/hudState.ts`.
+ * invalidation, memoized unlock & Playdate diff keys) to `src/core/hud/hudState.ts`.
  */
 export class PlayroomHud {
   public readonly layout: PlayroomHudLayout;

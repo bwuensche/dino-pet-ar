@@ -2,7 +2,7 @@
 
 > **Navigation:** [README](../README.md) · [How to Play](./HOW_TO_PLAY.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · [Interactions & Bond](./INTERACTIONS.md) · **Controls & Gestures** · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
 
-AR Dino Pet runs from a single URL across **five input modes** — **Meta Quest 3 Bare Hand Tracking**, **Meta Quest Touch Plus Controllers**, **Android Tablet / Phone Handheld AR**, **iPhone & iPad (Safari Camera AR & Touch 3D Room)**, and **Desktop Preview Mode** — unified behind clean gameplay intents in [`src/xr/inputAdapter.ts`](../src/xr/inputAdapter.ts), [`src/core/tabletGestures.ts`](../src/core/tabletGestures.ts), [`src/core/cameraArMath.ts`](../src/core/cameraArMath.ts), and [`src/main.ts`](../src/main.ts).
+AR Dino Pet runs from a single URL across **five input modes** — **Meta Quest 3 Bare Hand Tracking**, **Meta Quest Touch Plus Controllers**, **Android Tablet / Phone Handheld AR**, **iPhone & iPad (Safari Camera AR & Touch 3D Room)**, and **Desktop Preview Mode** — unified behind clean gameplay intents in [`src/xr/inputAdapter.ts`](../src/xr/inputAdapter.ts), [`src/core/input/tabletGestures.ts`](../src/core/input/tabletGestures.ts), [`src/core/platform/cameraArMath.ts`](../src/core/platform/cameraArMath.ts), and [`src/main.ts`](../src/main.ts).
 
 ---
 

@@ -5,16 +5,16 @@
  */
 
 import * as THREE from 'three';
-import { evaluateBloomScale } from '../../core/nestInteractions.ts';
-import type { TugRopeStimulus } from '../../core/petBrain.ts';
-import type { SpeciesId } from '../../core/species.ts';
+import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
+import type { TugRopeStimulus } from '../../core/brain/petBrain.ts';
+import type { SpeciesId } from '../../core/domain/species.ts';
 import {
   sampleTugRopeCurve,
   TUG_CURVE_SEGMENTS,
   TugRopeSim,
   type TugRopeEvent,
   type TugRopeMode,
-} from '../../core/tugRope.ts';
+} from '../../core/sims/tugRopeSim.ts';
 import { disposeObject3DTree, enableCastShadow, type ToyGpuDisposalRegistry } from '../toyShaders.ts';
 
 const EMPTY_TUG_EVENTS: TugRopeEvent[] = [];

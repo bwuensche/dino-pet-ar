@@ -5,7 +5,7 @@
  * WebXR/Three.js sessions.
  */
 
-import { analyzeRoomPhoto, type PhotoRoomCalibration } from '../core/photoRoomScanner.ts';
+import { analyzeRoomPhoto, type PhotoRoomCalibration } from '../core/spatial/photoRoomScanner.ts';
 
 const MAX_PHOTO_DIM = 2048;
 const SCAN_W = 160;

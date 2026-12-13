@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ThoughtBubbleKind, ThoughtBubbleSource } from '../../core/petState.ts';
+import type { ThoughtBubbleKind, ThoughtBubbleSource } from '../../core/domain/petState.ts';
 
 const ATLAS_COLS = 8;
 const ATLAS_ROWS = 4;

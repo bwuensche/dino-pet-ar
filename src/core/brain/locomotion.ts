@@ -1,5 +1,5 @@
-import { getSpeciesConfig } from '../species.ts';
-import { getPetScale } from '../petState.ts';
+import { getSpeciesConfig } from '../domain/species.ts';
+import { getPetScale } from '../domain/petState.ts';
 import {
   clampToHopSurface,
   clampToPlayArea,
@@ -22,7 +22,7 @@ import {
   type HopSurface,
   type RoomPlayArea,
   type Vec2,
-} from '../roomGraph.ts';
+} from '../navigation/roomGraph.ts';
 import {
   normalizeAngle,
   type BallStimulus,

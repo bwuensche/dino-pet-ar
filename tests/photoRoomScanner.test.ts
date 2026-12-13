@@ -8,7 +8,7 @@ import {
   sanitizePhotoCalibration,
   worldToPhotoUv,
   type PhotoRoomCalibration,
-} from '../src/core/photoRoomScanner.ts';
+} from '../src/core/spatial/photoRoomScanner.ts';
 import {
   clearPhotoRoom,
   deleteSavedPhotoRoom,
@@ -22,7 +22,7 @@ import {
   summarizePhotoRoom,
   upsertPhotoRoom,
   type StorageLike,
-} from '../src/core/photoRoomStore.ts';
+} from '../src/core/persistence/photoRoomStore.ts';
 
 function makeMemoryStorage(): StorageLike {
   const map = new Map<string, string>();

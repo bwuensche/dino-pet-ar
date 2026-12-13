@@ -1,6 +1,6 @@
-import type { SnowballStimulus, SnowmanStimulus } from '../snowballs.ts';
-import { getPetScale } from '../petState.ts';
-import { clampToPlayArea, findFloorPath, type Vec2 } from '../roomGraph.ts';
+import type { SnowballStimulus, SnowmanStimulus } from '../sims/snowballSim.ts';
+import { getPetScale } from '../domain/petState.ts';
+import { clampToPlayArea, findFloorPath, type Vec2 } from '../navigation/roomGraph.ts';
 import { grantBond } from './bondAndThoughts.ts';
 import {
   emitTargetUnreachable,

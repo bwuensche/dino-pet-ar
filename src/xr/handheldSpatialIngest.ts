@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { DepthObstacleMap } from '../core/depthObstacles.ts';
-import type { RoomPlayArea } from '../core/roomGraph.ts';
-import { nestLocalToWorldXZ, type SavedRoomScan } from '../core/roomScanStore.ts';
+import { DepthObstacleMap } from '../core/spatial/depthObstacles.ts';
+import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
+import { nestLocalToWorldXZ, type SavedRoomScan } from '../core/persistence/roomScanStore.ts';
 import {
   createIdentityMat4,
   matrix4ToPose,
@@ -17,7 +17,7 @@ import {
   buildSavedRoomScan,
   findLowestHandheldFloorY,
   mergeSavedScanWithLive,
-} from '../core/spatialPolicy.ts';
+} from '../core/spatial/spatialPolicy.ts';
 import { AndroidCpuDepthSampler } from './androidDepthSampler.ts';
 import {
   syncDetectedXrPlanes,

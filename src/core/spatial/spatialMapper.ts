@@ -31,7 +31,7 @@ import {
   type RoomPlayArea,
   type WallClingSpot,
   type WallPlaneBound,
-} from '../roomGraph.ts';
+} from '../navigation/roomGraph.ts';
 import {
   computeSquaredEDT,
   extractOrientedClusters,

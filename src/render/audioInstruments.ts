@@ -2,7 +2,7 @@ import {
   PEDIATRIC_AUDIO_SAFETY,
   type SpatialAudioParams,
   type SpeciesAudioProfile,
-} from '../core/audioDesign.ts';
+} from '../core/audio/audioDesign.ts';
 
 /**
  * Reusable Storybook Acoustic Instruments, Biological Formant Creature Voice Synth,

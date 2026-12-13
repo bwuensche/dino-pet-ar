@@ -8,10 +8,10 @@
  * zero forgotten cleanups across Desktop, Tablet/iOS, Photo Playroom, and Quest 3.
  */
 
-import type { BubbleSim } from '../core/bubbles.ts';
-import type { DismissReason, GimmickId, GimmickRuntimeAdapter } from '../core/gimmickCoordinator.ts';
-import type { PlaydateDirector } from '../core/playdateDirector.ts';
-import type { SnowballSim } from '../core/snowballs.ts';
+import type { BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { DismissReason, GimmickId, GimmickRuntimeAdapter } from '../core/gameplay/gimmickCoordinator.ts';
+import type { PlaydateDirector } from '../core/gameplay/playdateDirector.ts';
+import type { SnowballSim } from '../core/sims/snowballSim.ts';
 import type { ToyManager } from './toys.ts';
 
 export interface ProductionGimmickAdapterDeps {

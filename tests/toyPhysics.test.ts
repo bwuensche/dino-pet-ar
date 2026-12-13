@@ -5,14 +5,14 @@ import {
   createDefaultPlaypen,
   setPlayAreaNestZone,
   type RoomPlayArea,
-} from '../src/core/roomGraph.ts';
+} from '../src/core/navigation/roomGraph.ts';
 import {
   BOWLING_MELON_RADIUS,
   computeGroundedSphereVisualY,
   FETCH_BALL_RADIUS,
   resolveToyRoomCollision,
   type ToyBounceResult,
-} from '../src/core/toyPhysics.ts';
+} from '../src/core/sims/toyPhysics.ts';
 import { createToyGpuDisposalRegistry, disposeObject3DTree } from '../src/render/toyShaders.ts';
 import { ToyManager } from '../src/render/toys.ts';
 

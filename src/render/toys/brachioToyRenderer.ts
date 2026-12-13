@@ -5,10 +5,10 @@
  */
 
 import * as THREE from 'three';
-import { evaluateBloomScale } from '../../core/nestInteractions.ts';
-import type { FlowerRingStimulus } from '../../core/petBrain.ts';
-import type { RoomPlayArea } from '../../core/roomGraph.ts';
-import { resolveToyRoomCollision, type ToyBounceResult } from '../../core/toyPhysics.ts';
+import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
+import type { FlowerRingStimulus } from '../../core/brain/petBrain.ts';
+import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
+import { resolveToyRoomCollision, type ToyBounceResult } from '../../core/sims/toyPhysics.ts';
 import {
   createInstancedStompRippleMaterial,
   disposeObject3DTree,

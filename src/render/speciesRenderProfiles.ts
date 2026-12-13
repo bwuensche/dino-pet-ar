@@ -8,7 +8,7 @@
  */
 
 import type { PetZone } from '../core/brain/types.ts';
-import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 
 export type TouchZoneBoneKey = 'head' | 'neck' | 'jaw' | 'spine' | 'wings';
 

@@ -10,11 +10,11 @@ import {
   stepWingFoldDrape,
   WING_FOLD_DRAPE_MAX_RAD,
   WING_FOLD_DRAPE_MIN_RAD,
-} from '../src/core/facialMorphSolver.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createInitialProfileForSpecies, WEARABLE_CATALOG } from '../src/core/petState.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import { ALL_SPECIES_IDS } from '../src/core/species.ts';
+} from '../src/core/brain/facialMorphSolver.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createInitialProfileForSpecies, WEARABLE_CATALOG } from '../src/core/domain/petState.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import { ALL_SPECIES_IDS } from '../src/core/domain/species.ts';
 import { DinoActor } from '../src/render/dinoActor.ts';
 import {
   buildBiologicalSkinSnippet,
@@ -42,7 +42,7 @@ function makeBaseSnapshot(speciesId: (typeof ALL_SPECIES_IDS)[number]) {
   return brain.getSnapshot(area);
 }
 
-describe('Pure-TS Facial Morph & Wing-Fold Drape Solver (src/core/facialMorphSolver.ts)', () => {
+describe('Pure-TS Facial Morph & Wing-Fold Drape Solver (src/core/brain/facialMorphSolver.ts)', () => {
   it('produces finite [0, 1] weights with zero-GC in-place mutation across all 79 BrainStates x 4 species', () => {
     expect(ALL_BRAIN_STATES.length).toBe(79);
 

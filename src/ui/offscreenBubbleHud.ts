@@ -5,8 +5,8 @@ import {
   type CameraBasis,
   type OffscreenDinoTarget,
   type ViewportSafeInsets,
-} from '../core/offscreenIndicator.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+} from '../core/hud/offscreenIndicator.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 
 export type { OffscreenDinoTarget };
 

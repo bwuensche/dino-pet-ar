@@ -8,7 +8,7 @@
  *  - Per-frame XR hand & controller interactions (`processFrame` / `processCurrentSnapshots`):
  *    Room Scan panel poke, bare-hand egg tap, floor toy pickup, xylophone poke, welcome-gift pickup,
  *    firefly ray-aim, bubble popping, nest hotspot poke/ray, Bond Lv 4+ High-Five, Playdate Jump-Ins
- *    (routed via `src/core/tapPriority.ts`), petting/tickling, clap recall / Playdate gather,
+ *    (routed via `src/core/input/tapPriority.ts`), petting/tickling, clap recall / Playdate gather,
  *    thermal swipe, dual-palm falconry perching, Triceratops shield-palm Play-Spar, and beckoning.
  *  - WebXR controller `selectstart` fallback (`attachControllers` / `dispose`).
  *
@@ -18,22 +18,26 @@
  */
 
 import * as THREE from 'three';
-import type { BubblePopEvent, BubbleSim } from '../core/bubbles.ts';
+import type { BubblePopEvent, BubbleSim } from '../core/sims/bubbleSim.ts';
 import {
   QUICK_RING_TO_GIMMICK,
   type GimmickCoordinator,
   type GimmickId,
   type GimmickTransitionContext,
-} from '../core/gimmickCoordinator.ts';
-import type { CelebrationToastOptions } from '../core/kidMenu.ts';
-import type { HandPerchStimulus, PetBrain, PetZone, SparOfferStimulus } from '../core/petBrain.ts';
-import { cycleUnlockedWearable, getPetDisplayName, type TrickId } from '../core/petState.ts';
-import { canActivatePlaydate, type PlaydateDirector, type PlaydateMember } from '../core/playdateDirector.ts';
-import type { PetRosterSave } from '../core/saveStore.ts';
-import { getEffectiveEquippedWearable, isSantaWearable } from '../core/seasons.ts';
-import type { SnowballSim } from '../core/snowballs.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
-import { resolveDinoTapBehavior } from '../core/tapPriority.ts';
+} from '../core/gameplay/gimmickCoordinator.ts';
+import type { CelebrationToastOptions } from '../core/hud/kidMenu.ts';
+import type { HandPerchStimulus, PetBrain, PetZone, SparOfferStimulus } from '../core/brain/petBrain.ts';
+import { cycleUnlockedWearable, getPetDisplayName, type TrickId } from '../core/domain/petState.ts';
+import {
+  canActivatePlaydate,
+  type PlaydateDirector,
+  type PlaydateMember,
+} from '../core/gameplay/playdateDirector.ts';
+import type { PetRosterSave } from '../core/persistence/saveStore.ts';
+import { getEffectiveEquippedWearable, isSantaWearable } from '../core/domain/seasons.ts';
+import type { SnowballSim } from '../core/sims/snowballSim.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { resolveDinoTapBehavior } from '../core/input/tapPriority.ts';
 import {
   getQuickRingDwellSec,
   HELD_ITEM_TO_GIMMICK,
@@ -43,7 +47,7 @@ import {
   XR_DROP_REGRAB_COOLDOWN_SEC,
   type HeldItemState,
   type HeldMode,
-} from '../core/xrHeldItem.ts';
+} from '../core/input/xrHeldItem.ts';
 import type { AudioEngine } from '../render/audioEngine.ts';
 import type { DinoActor } from '../render/dinoActor.ts';
 import type { EggNestActor } from '../render/eggNestActor.ts';

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { RoomPlayArea } from '../core/roomGraph.ts';
+import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
 import {
   createIdentityMat4,
   matrix4ToPose,
@@ -17,7 +17,7 @@ import {
   SOLID_OCCLUSION_LABELS,
   type QuestFloorPlaneCandidate,
   type RoomTier,
-} from '../core/spatialPolicy.ts';
+} from '../core/spatial/spatialPolicy.ts';
 import type { SpatialTraceRecorder } from './traceRecorder.ts';
 
 export interface XRAnchorLike {

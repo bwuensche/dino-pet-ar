@@ -4,10 +4,14 @@ import {
   computeForwardFloorSpot,
   computeScreenPerchPose,
   isUpwardFlick,
-} from '../src/core/tabletGestures.ts';
-import { clampToPlayArea, createDefaultPlaypen, expandPlayAreaToInclude } from '../src/core/roomGraph.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
+} from '../src/core/input/tabletGestures.ts';
+import {
+  clampToPlayArea,
+  createDefaultPlaypen,
+  expandPlayAreaToInclude,
+} from '../src/core/navigation/roomGraph.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
 
 describe('tabletGestures pure math', () => {
   it('recognizes brisk upward flicks while rejecting taps, slow drags, and horizontal swipes', () => {

@@ -7,7 +7,7 @@ import {
   isRunningAsInstalledApp,
   shouldTriggerSwUpdateCheck,
   SW_UPDATE_CHECK_MIN_INTERVAL_MS,
-} from '../src/core/pwaInstall.ts';
+} from '../src/core/platform/pwaInstall.ts';
 
 describe('PWA Platform Detection & Install Guide', () => {
   it('detects Meta Quest Browser separately from Android and Desktop', () => {

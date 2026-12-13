@@ -1,13 +1,13 @@
-import { getSpeciesConfig } from '../species.ts';
-import type { BubbleTarget } from '../bubbles.ts';
-import { getPersonalityQuirk, getProxemicOrbitRadius } from '../bondingV3.ts';
+import { getSpeciesConfig } from '../domain/species.ts';
+import type { BubbleTarget } from '../sims/bubbleSim.ts';
+import { getPersonalityQuirk, getProxemicOrbitRadius } from '../domain/bondingV3.ts';
 import {
   getPendingMilestone,
   getPetScale,
   isGiftBringerUnlocked,
   TRICK_CATALOG,
   type TrickId,
-} from '../petState.ts';
+} from '../domain/petState.ts';
 import {
   clampToHopSurface,
   clampToPlayArea,
@@ -29,7 +29,7 @@ import {
   type HideoutSpot,
   type RoomPlayArea,
   type Vec2,
-} from '../roomGraph.ts';
+} from '../navigation/roomGraph.ts';
 import { emitFullTummyDecline, grantBond } from './bondAndThoughts.ts';
 import {
   beginNestHopIn,

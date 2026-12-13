@@ -6,7 +6,7 @@
  * an injected `BrainEventHost` seam (Production Three.js/WebXR/DOM adapter vs. Headless
  * Vitest test adapter).
  *
- * Adding any new `BrainEvent` variant to `src/core/petBrain.ts` is a TypeScript compile
+ * Adding any new `BrainEvent` variant to `src/core/brain/petBrain.ts` is a TypeScript compile
  * error here until registered in `BRAIN_EVENT_HANDLERS: BrainEventHandlerMap`!
  */
 
@@ -16,25 +16,30 @@ import {
   BOND_PILLAR_META,
   getHerdFamiliarityLabel,
   getPersonalityQuirkLabel,
-} from '../core/bondingV3.ts';
-import type { BubblePopEvent, BubbleSim } from '../core/bubbles.ts';
-import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gimmickCoordinator.ts';
-import type { CelebrationToastOptions, FunDrawerTab, QuickRingAction } from '../core/kidMenu.ts';
-import type { LivingRoomController } from '../core/livingRoom.ts';
-import type { BrainEvent, BrainSnapshot, PetBrain } from '../core/petBrain.ts';
-import { getLevelUnlockDetails, getPetDisplayName, type TrickId, type WearableId } from '../core/petState.ts';
+} from '../core/domain/bondingV3.ts';
+import type { BubblePopEvent, BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
+import type { CelebrationToastOptions, FunDrawerTab, QuickRingAction } from '../core/hud/kidMenu.ts';
+import type { LivingRoomController } from '../core/gameplay/livingRoom.ts';
+import type { BrainEvent, BrainSnapshot, PetBrain } from '../core/brain/petBrain.ts';
+import {
+  getLevelUnlockDetails,
+  getPetDisplayName,
+  type TrickId,
+  type WearableId,
+} from '../core/domain/petState.ts';
 import {
   canActivatePlaydate,
   recordHerdCoopMoment,
   type PlaydateDirector,
   type PlaydateMember,
-} from '../core/playdateDirector.ts';
-import type { RoomPlayArea } from '../core/roomGraph.ts';
-import type { PetRosterSave } from '../core/saveStore.ts';
-import { isSantaWearable } from '../core/seasons.ts';
-import type { SnowballSim } from '../core/snowballs.ts';
-import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
-import { isConsumableTreatKind, type HeldItemKind } from '../core/xrHeldItem.ts';
+} from '../core/gameplay/playdateDirector.ts';
+import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
+import type { PetRosterSave } from '../core/persistence/saveStore.ts';
+import { isSantaWearable } from '../core/domain/seasons.ts';
+import type { SnowballSim } from '../core/sims/snowballSim.ts';
+import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { isConsumableTreatKind, type HeldItemKind } from '../core/input/xrHeldItem.ts';
 import type { AudioEngine } from '../render/audioEngine.ts';
 import type { DinoActor } from '../render/dinoActor.ts';
 import type { EggNestActor } from '../render/eggNestActor.ts';
@@ -151,7 +156,7 @@ export interface BrainEventDispatchContext {
 
 /**
  * Compile-time exhaustive handler map over EVERY `BrainEvent` union member.
- * Adding a new event to `src/core/petBrain.ts` without wiring it here fails `tsc`!
+ * Adding a new event to `src/core/brain/petBrain.ts` without wiring it here fails `tsc`!
  */
 export type BrainEventHandlerMap = {
   [K in BrainEvent['type']]: (ev: Extract<BrainEvent, { type: K }>, ctx: BrainEventDispatchContext) => void;

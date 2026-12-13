@@ -7,7 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { createDefaultPlaypen, findFloorPath, type RoomPlayArea } from '../core/roomGraph.ts';
+import { createDefaultPlaypen, findFloorPath, type RoomPlayArea } from '../core/navigation/roomGraph.ts';
 import { SpatialMapper } from '../core/spatial/spatialMapper.ts';
 import type { SpatialSensorFrame } from '../core/spatial/sensorFrame.ts';
 import { ALL_SENSOR_PROFILES, simulateRoomScan, type SensorProfileId } from '../sim/sensorSim.ts';

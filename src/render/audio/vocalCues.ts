@@ -3,8 +3,8 @@ import {
   getSpeciesAudioProfile,
   microJitter,
   type SpeciesAudioProfile,
-} from '../../core/audioDesign.ts';
-import type { SpeciesId } from '../../core/species.ts';
+} from '../../core/audio/audioDesign.ts';
+import type { SpeciesId } from '../../core/domain/species.ts';
 import {
   type AudioCueBus,
   playCelestaNote,

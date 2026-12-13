@@ -1,6 +1,6 @@
-import { getSpeciesConfig, type SpeciesId } from '../species.ts';
-import { getPetScale, TRICK_CATALOG, type TrickId } from '../petState.ts';
-import { clampToPlayArea, findFloorPath, stepFloorSafe, type RoomPlayArea } from '../roomGraph.ts';
+import { getSpeciesConfig, type SpeciesId } from '../domain/species.ts';
+import { getPetScale, TRICK_CATALOG, type TrickId } from '../domain/petState.ts';
+import { clampToPlayArea, findFloorPath, stepFloorSafe, type RoomPlayArea } from '../navigation/roomGraph.ts';
 import { grantBond } from './bondAndThoughts.ts';
 import {
   clampToCurrentSurface,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DesktopTool } from '../src/core/kidMenu.ts';
+import type { DesktopTool } from '../src/core/hud/kidMenu.ts';
 import {
   isFlickThrowableTool,
   isFloorTreatTool,
@@ -8,7 +8,7 @@ import {
   resolveHandTapAction,
   shouldHonorNestCushionOverTool,
   type HandTapProbes,
-} from '../src/core/tapPriority.ts';
+} from '../src/core/input/tapPriority.ts';
 
 function emptyHandProbes(overrides?: Partial<HandTapProbes>): HandTapProbes {
   return {
@@ -30,7 +30,7 @@ function emptyHandProbes(overrides?: Partial<HandTapProbes>): HandTapProbes {
   };
 }
 
-describe('Canonical Tap Priority Rules (src/core/tapPriority.ts)', () => {
+describe('Canonical Tap Priority Rules (src/core/input/tapPriority.ts)', () => {
   it('resolves hand-tool taps in strict canonical precedence order and lazily short-circuits lower probes', () => {
     const lowerSpy = vi.fn<() => boolean>(() => true);
 

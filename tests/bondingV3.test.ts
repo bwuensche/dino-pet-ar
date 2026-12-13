@@ -14,7 +14,7 @@ import {
   SPECIES_KEEPSAKES,
   syncBondV3CalendarAndOfflineRefill,
   type BondV3Category,
-} from '../src/core/bondingV3.ts';
+} from '../src/core/domain/bondingV3.ts';
 import {
   addBondXp,
   BOND_XP_THRESHOLDS,
@@ -29,10 +29,10 @@ import {
   isXylophoneUnlocked,
   KEEPSAKE_STEP_XP,
   toggleEquipWearable,
-} from '../src/core/petState.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import { loadPetRoster, SAVE_STORAGE_KEY, type StorageLike } from '../src/core/saveStore.ts';
+} from '../src/core/domain/petState.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import { loadPetRoster, SAVE_STORAGE_KEY, type StorageLike } from '../src/core/persistence/saveStore.ts';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();

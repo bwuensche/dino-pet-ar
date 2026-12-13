@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { computeDeviceOrientationQuaternion, computeYawAlignmentOffset } from '../core/cameraArMath.ts';
+import {
+  computeDeviceOrientationQuaternion,
+  computeYawAlignmentOffset,
+} from '../core/platform/cameraArMath.ts';
 import {
   DEFAULT_AR_FALLBACK_LIGHTING,
   estimateLightingFromCameraFrame,
   RoomLightSmoother,
   type CameraWorldBasis,
   type EstimatedRoomLighting,
-} from '../core/lightEstimation.ts';
+} from '../core/spatial/lightEstimation.ts';
 
 const LIGHT_SAMPLE_W = 48;
 const LIGHT_SAMPLE_H = 36;

@@ -12,10 +12,10 @@
  */
 
 import * as THREE from 'three';
-import { evaluateBloomScale } from '../core/nestInteractions.ts';
+import { evaluateBloomScale } from '../core/gameplay/nestInteractions.ts';
 import type { BrainSnapshot } from '../core/brain/types.ts';
-import { getWearableAnchorBone, WEARABLE_CATALOG, type WearableId } from '../core/petState.ts';
-import type { SpeciesId } from '../core/species.ts';
+import { getWearableAnchorBone, WEARABLE_CATALOG, type WearableId } from '../core/domain/petState.ts';
+import type { SpeciesId } from '../core/domain/species.ts';
 import { getSpeciesRenderProfile } from './speciesRenderProfiles.ts';
 
 const TWO_PI = Math.PI * 2;

@@ -2,42 +2,46 @@
  * Unified Desktop & Handheld Touch Input Director (`src/app/inputDirector.ts`).
  *
  * Deep module owning:
- *  - Desktop keyboard shortcuts (`src/core/desktopShortcuts.ts`)
+ *  - Desktop keyboard shortcuts (`src/core/input/desktopShortcuts.ts`)
  *  - Desktop pointer drag/pet/bubble/tug/tap handling
  *  - Handheld Tablet AR / iOS Camera AR / Photo Playroom / Touch 3D Living Room touch gestures
  *    (rub-to-pet, upward-flick throws, 2-finger thermal swipe, 1/2-finger orbit & pinch-zoom,
  *     Photo Playroom tap-to-place nest, and tap actions)
- *  - Shared Desktop + Handheld tap resolution (`src/core/tapPriority.ts`) — single source of truth
+ *  - Shared Desktop + Handheld tap resolution (`src/core/input/tapPriority.ts`) — single source of truth
  *  - Continuous zero-GC per-frame petting stroke flush (`stepPettingStrokes`)
  *  - Idempotent `attach()` / `dispose()` lifecycle with full listener & `window.blur` cleanup.
  */
 
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { BubblePopEvent, BubbleSim } from '../core/bubbles.ts';
-import { applyTouchOrbitDelta } from '../core/cameraArMath.ts';
-import { resolveDesktopShortcut } from '../core/desktopShortcuts.ts';
-import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gimmickCoordinator.ts';
-import type { CelebrationToastOptions, DesktopTool } from '../core/kidMenu.ts';
-import type { HandPerchSide, PetBrain, PetZone } from '../core/petBrain.ts';
-import { getPetDisplayName } from '../core/petState.ts';
-import { worldToPhotoUv, type PhotoRoomCalibration } from '../core/photoRoomScanner.ts';
-import { upsertPhotoRoom, type SavedPhotoRoom, type SavedPhotoRoomLibrary } from '../core/photoRoomStore.ts';
-import type { PlaydateDirector, PlaydateMember } from '../core/playdateDirector.ts';
-import type { PetRosterSave, StorageLike } from '../core/saveStore.ts';
-import type { SnowballSim } from '../core/snowballs.ts';
-import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import type { BubblePopEvent, BubbleSim } from '../core/sims/bubbleSim.ts';
+import { applyTouchOrbitDelta } from '../core/platform/cameraArMath.ts';
+import { resolveDesktopShortcut } from '../core/input/desktopShortcuts.ts';
+import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
+import type { CelebrationToastOptions, DesktopTool } from '../core/hud/kidMenu.ts';
+import type { HandPerchSide, PetBrain, PetZone } from '../core/brain/petBrain.ts';
+import { getPetDisplayName } from '../core/domain/petState.ts';
+import { worldToPhotoUv, type PhotoRoomCalibration } from '../core/spatial/photoRoomScanner.ts';
+import {
+  upsertPhotoRoom,
+  type SavedPhotoRoom,
+  type SavedPhotoRoomLibrary,
+} from '../core/persistence/photoRoomStore.ts';
+import type { PlaydateDirector, PlaydateMember } from '../core/gameplay/playdateDirector.ts';
+import type { PetRosterSave, StorageLike } from '../core/persistence/saveStore.ts';
+import type { SnowballSim } from '../core/sims/snowballSim.ts';
+import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import {
   computeFlickLaunchVelocity,
   computeForwardFloorSpot,
   isUpwardFlick,
-} from '../core/tabletGestures.ts';
+} from '../core/input/tabletGestures.ts';
 import {
   isFlickThrowableTool,
   resolveDinoTapBehavior,
   resolveHandTapAction,
   shouldHonorNestCushionOverTool,
-} from '../core/tapPriority.ts';
+} from '../core/input/tapPriority.ts';
 import type { AudioEngine } from '../render/audioEngine.ts';
 import type { BubbleRenderer } from '../render/bubbleRenderer.ts';
 import type { DinoActor } from '../render/dinoActor.ts';
@@ -663,7 +667,7 @@ export class InputDirector {
     return null;
   }
 
-  // ---- Shared Desktop + Handheld Tap Dispatch (Driven by src/core/tapPriority.ts) ----
+  // ---- Shared Desktop + Handheld Tap Dispatch (Driven by src/core/input/tapPriority.ts) ----
 
   public handleToolOrHandTap(mode: TapSurfaceMode, tool: DesktopTool, rayOverride?: THREE.Raycaster): void {
     const {
@@ -952,7 +956,7 @@ export class InputDirector {
         break;
     }
 
-    // ---- Default 'hand' tool: lazy single-source-of-truth priority chain (`src/core/tapPriority.ts`) ----
+    // ---- Default 'hand' tool: lazy single-source-of-truth priority chain (`src/core/input/tapPriority.ts`) ----
     let hitTapPet: CompanionZoneHit | null = null;
     let hitSlot: CompanionSlotView | null = null;
 

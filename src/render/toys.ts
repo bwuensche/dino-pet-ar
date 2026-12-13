@@ -18,10 +18,10 @@ import type {
   TugRopeStimulus,
   WelcomeGiftKind,
   XylophoneStimulus,
-} from '../core/petBrain.ts';
-import type { RoomPlayArea } from '../core/roomGraph.ts';
-import type { SpeciesId } from '../core/species.ts';
-import type { TugRopeEvent, TugRopeMode } from '../core/tugRope.ts';
+} from '../core/brain/petBrain.ts';
+import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
+import type { SpeciesId } from '../core/domain/species.ts';
+import type { TugRopeEvent, TugRopeMode } from '../core/sims/tugRopeSim.ts';
 import { createConfiguredGltfLoader } from './gltfLoaders.ts';
 import { createToyGpuDisposalRegistry, disposeObject3DTree } from './toyShaders.ts';
 import { AerialToyRenderer, type AerialToyCallbacks } from './toys/aerialToyRenderer.ts';

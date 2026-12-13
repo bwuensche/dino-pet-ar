@@ -13,13 +13,13 @@ import {
   MIN_LIGHT_ELEVATION_RAD,
   RoomLightSmoother,
   type CameraWorldBasis,
-} from '../src/core/lightEstimation.ts';
+} from '../src/core/spatial/lightEstimation.ts';
 import {
   DEFAULT_PHOTO_LIGHTING,
   photoLightingToEstimatedRoomLighting,
   sanitizePhotoCalibration,
   type PhotoRoomCalibration,
-} from '../src/core/photoRoomScanner.ts';
+} from '../src/core/spatial/photoRoomScanner.ts';
 
 function makePhotoBuffer(
   width: number,

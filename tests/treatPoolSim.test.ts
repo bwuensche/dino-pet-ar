@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import type { SpeciesId } from '../src/core/species.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import type { SpeciesId } from '../src/core/domain/species.ts';
 import {
   MAX_ACTIVE_TREATS,
   MAX_TREAT_THROW_SPEED,
@@ -9,7 +9,7 @@ import {
   TREAT_MID_AIR_SWALLOW_SEC,
   TREAT_PREFERRED_RESERVE_SEC,
   TreatPoolSim,
-} from '../src/core/treatPoolSim.ts';
+} from '../src/core/sims/treatPoolSim.ts';
 
 describe('TreatPoolSim (Pure-TS 4-Slot Picnic Treat Pool)', () => {
   it('supports 4 simultaneous Playdate Picnic Scatter slots with species reservations and expiry fallback', () => {

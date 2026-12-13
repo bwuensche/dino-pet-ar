@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { TreatType } from '../core/petBrain.ts';
+import type { TreatType } from '../core/brain/petBrain.ts';
 
 type ParticleStyle = 'sparkle' | 'heart' | 'smoke' | 'note' | 'zzz' | 'question';
 

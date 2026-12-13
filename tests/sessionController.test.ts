@@ -7,13 +7,13 @@ import {
   GimmickCoordinator,
   type DismissReason,
   type GimmickId,
-} from '../src/core/gimmickCoordinator.ts';
-import { LivingRoomController } from '../src/core/livingRoom.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { DEFAULT_PHOTO_LIGHTING, type PhotoRoomCalibration } from '../src/core/photoRoomScanner.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import type { StorageLike } from '../src/core/saveStore.ts';
+} from '../src/core/gameplay/gimmickCoordinator.ts';
+import { LivingRoomController } from '../src/core/gameplay/livingRoom.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
+import { DEFAULT_PHOTO_LIGHTING, type PhotoRoomCalibration } from '../src/core/spatial/photoRoomScanner.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import type { StorageLike } from '../src/core/persistence/saveStore.ts';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();

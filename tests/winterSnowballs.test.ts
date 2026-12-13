@@ -6,16 +6,16 @@ import {
   isWearableSeasonallyAvailable,
   isWinterSeason,
   parseWinterQueryOverride,
-} from '../src/core/seasons.ts';
+} from '../src/core/domain/seasons.ts';
 import {
   createInitialProfileForSpecies,
   cycleUnlockedWearable,
   getVisibleWearables,
   toggleEquipWearable,
-} from '../src/core/petState.ts';
-import { BASE_SNOWBALL_RADIUS, MAX_SNOWBALL_RADIUS, SnowballSim } from '../src/core/snowballs.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
+} from '../src/core/domain/petState.ts';
+import { BASE_SNOWBALL_RADIUS, MAX_SNOWBALL_RADIUS, SnowballSim } from '../src/core/sims/snowballSim.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
 
 describe('Winter Season Gating & Lv 1 Santa Hat', () => {
   it('activates winter season during Dec–Feb and stays inactive Mar–Nov', () => {

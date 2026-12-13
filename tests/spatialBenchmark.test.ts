@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createInitialProfile } from '../src/core/petState.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createInitialProfile } from '../src/core/domain/petState.ts';
 import {
   buildBlockedGridFromMask,
   createDefaultPlaypen,
@@ -10,7 +10,7 @@ import {
   isPointWalkable,
   sampleWanderPoint,
   stepFloorSafe,
-} from '../src/core/roomGraph.ts';
+} from '../src/core/navigation/roomGraph.ts';
 import {
   computeOBBIoU,
   computeSquaredEDT,

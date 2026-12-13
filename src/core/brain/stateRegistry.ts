@@ -1,4 +1,4 @@
-import type { GimmickId } from '../gimmickTypes.ts';
+import type { GimmickId } from '../domain/gimmickTypes.ts';
 import {
   stepBubbleChase,
   stepBubblePop,

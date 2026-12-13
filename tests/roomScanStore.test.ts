@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DepthObstacleMap } from '../src/core/depthObstacles.ts';
+import { DepthObstacleMap } from '../src/core/spatial/depthObstacles.ts';
 import {
   clearSavedRoomScan,
   hasSavedRoomContent,
@@ -14,7 +14,7 @@ import {
   worldRectToLocalCornersXZ,
   worldToNestLocalXZ,
   type SavedRoomScan,
-} from '../src/core/roomScanStore.ts';
+} from '../src/core/persistence/roomScanStore.ts';
 
 function createMemoryStorage(): Storage {
   const data = new Map<string, string>();

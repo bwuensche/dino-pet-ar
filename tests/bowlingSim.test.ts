@@ -7,9 +7,9 @@ import {
   BOWLING_STRIKE_BATCH_SEC,
   BowlingSim,
   MAX_BOWLING_PINS,
-} from '../src/core/bowlingSim.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import { BOWLING_MELON_RADIUS } from '../src/core/toyPhysics.ts';
+} from '../src/core/sims/bowlingSim.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import { BOWLING_MELON_RADIUS } from '../src/core/sims/toyPhysics.ts';
 
 describe('BowlingSim (Pure-TS Melon Bowling Physics)', () => {
   it('places a neat 3-pin bowling triangle ahead of the melon in spawnLane()', () => {

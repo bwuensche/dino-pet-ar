@@ -1,4 +1,4 @@
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 
 export interface FriendsTrayMarkupOptions {
   /** Extra layout class applied alongside `friends-picker-tray` (e.g. `tab-friends-tray`, `hud-friends-tray`, `entry-friends-tray`). */

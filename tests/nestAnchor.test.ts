@@ -5,9 +5,9 @@ import {
   resolveQuestAutoNestPosition,
   shouldHideNestBeforeInitialPlacement,
   shouldSnapQuestInitialFloor,
-} from '../src/core/nestAnchor.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createInitialProfile } from '../src/core/petState.ts';
+} from '../src/core/spatial/nestAnchorPolicy.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createInitialProfile } from '../src/core/domain/petState.ts';
 
 describe('Nest anchor stabilization & static placement rules', () => {
   it('computes a zero-snap offset when attaching to an adjacent hit-test anchor', () => {

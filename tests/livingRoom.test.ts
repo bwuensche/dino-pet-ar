@@ -10,7 +10,7 @@ import {
   resolveInitialTimeOfDay,
   ROOM_TIME_OF_DAY_META,
   ROOM_TIME_OF_DAY_ORDER,
-} from '../src/core/livingRoom.ts';
+} from '../src/core/gameplay/livingRoom.ts';
 
 describe('3D Living Room Time-of-Day & Interactive Easter Eggs (Pure TS)', () => {
   it('resolves initial Time-of-Day from query flags with clean defaults and aliases', () => {

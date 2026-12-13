@@ -12,19 +12,19 @@ import {
   ToastQueue,
   ToyDockState,
   TwoTapConfirmMachine,
-} from '../src/core/hudState.ts';
-import { formatLittleExplorerActionIcon, KID_TOOL_META, type KidToolId } from '../src/core/kidMenu.ts';
+} from '../src/core/hud/hudState.ts';
+import { formatLittleExplorerActionIcon, KID_TOOL_META, type KidToolId } from '../src/core/hud/kidMenu.ts';
 import {
   addBondXp,
   BOND_XP_THRESHOLDS,
   createInitialProfileForSpecies,
   type BondLevel,
-} from '../src/core/petState.ts';
-import { ALL_SPECIES_IDS, type SpeciesId } from '../src/core/species.ts';
+} from '../src/core/domain/petState.ts';
+import { ALL_SPECIES_IDS, type SpeciesId } from '../src/core/domain/species.ts';
 
 const ALL_BOND_LEVELS: readonly BondLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
-describe('Pure-TS HUD State Machines (src/core/hudState.ts)', () => {
+describe('Pure-TS HUD State Machines (src/core/hud/hudState.ts)', () => {
   describe('ToastQueue & Little Explorer ASCII/digit-free sanitizer', () => {
     it('delivers toasts in FIFO order, deduplicates by message and iconText, and caps backlog at 3', () => {
       const q = new ToastQueue();

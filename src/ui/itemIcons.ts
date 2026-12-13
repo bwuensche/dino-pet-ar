@@ -1,5 +1,5 @@
-import { KID_TOOL_META, type KidToolId } from '../core/kidMenu.ts';
-import type { CostumeSetId, TrickId, WearableId, WearableSlot } from '../core/petState.ts';
+import { KID_TOOL_META, type KidToolId } from '../core/hud/kidMenu.ts';
+import type { CostumeSetId, TrickId, WearableId, WearableSlot } from '../core/domain/petState.ts';
 
 export type HudActionIconId =
   | 'xylophone'

@@ -6,7 +6,7 @@ import {
   type BubbleScreenSlot,
   type CameraBasis,
   type ViewportSafeInsets,
-} from '../src/core/offscreenIndicator.ts';
+} from '../src/core/hud/offscreenIndicator.ts';
 
 const BASE_CAM: CameraBasis = {
   pos: { x: 0, y: 1.0, z: 0 },

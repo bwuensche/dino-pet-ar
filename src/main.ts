@@ -2,30 +2,34 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
-import { parseAnimReviewParams } from './core/animReviewParams.ts';
-import { BubbleSim } from './core/bubbles.ts';
-import { GimmickCoordinator } from './core/gimmickCoordinator.ts';
+import { parseAnimReviewParams } from './core/platform/animReviewParams.ts';
+import { BubbleSim } from './core/sims/bubbleSim.ts';
+import { GimmickCoordinator } from './core/gameplay/gimmickCoordinator.ts';
 import {
   clearGrownUpPrefs,
   CozyBreakTimer,
   loadGrownUpPrefs as loadStoredGrownUpPrefs,
   persistGrownUpPrefs as persistStoredGrownUpPrefs,
-} from './core/grownUpPrefs.ts';
-import { LivingRoomController, resolveInitialTimeOfDay } from './core/livingRoom.ts';
-import { PetBrain } from './core/petBrain.ts';
+} from './core/persistence/grownUpPrefsStore.ts';
+import { LivingRoomController, resolveInitialTimeOfDay } from './core/gameplay/livingRoom.ts';
+import { PetBrain } from './core/brain/petBrain.ts';
 import {
   addBondXp,
   BOND_XP_THRESHOLDS,
   isMusicalRainbowBallUnlocked,
   isXylophoneUnlocked,
   type BondLevel,
-} from './core/petState.ts';
-import { PlaydateDirector } from './core/playdateDirector.ts';
-import { getActivePlayerProfile, loadPlayerProfiles, SAVE_STORAGE_KEY } from './core/saveStore.ts';
-import { getEffectiveEquippedWearable, isWinterSeason } from './core/seasons.ts';
-import type { ShowcaseStageRect } from './core/showcaseCamera.ts';
-import { SnowballSim } from './core/snowballs.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig } from './core/species.ts';
+} from './core/domain/petState.ts';
+import { PlaydateDirector } from './core/gameplay/playdateDirector.ts';
+import {
+  getActivePlayerProfile,
+  loadPlayerProfiles,
+  SAVE_STORAGE_KEY,
+} from './core/persistence/saveStore.ts';
+import { getEffectiveEquippedWearable, isWinterSeason } from './core/domain/seasons.ts';
+import type { ShowcaseStageRect } from './core/hud/showcaseCamera.ts';
+import { SnowballSim } from './core/sims/snowballSim.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig } from './core/domain/species.ts';
 import { AudioEngine } from './render/audioEngine.ts';
 import { BubbleRenderer } from './render/bubbleRenderer.ts';
 import { DinoActor } from './render/dinoActor.ts';

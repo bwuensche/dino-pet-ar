@@ -6,8 +6,8 @@ import {
   getSpeciesShowcaseExtents,
   isShowcasePortraitStacked,
   type ShowcaseStageRect,
-} from '../src/core/showcaseCamera.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../src/core/species.ts';
+} from '../src/core/hud/showcaseCamera.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../src/core/domain/species.ts';
 
 function projectPointToCssPixels(
   camera: THREE.PerspectiveCamera,

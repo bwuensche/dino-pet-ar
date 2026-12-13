@@ -5,12 +5,16 @@ import {
   TUG_CURVE_SEGMENTS,
   TUG_ROPE_FLOOR_RADIUS,
   TugRopeSim,
-} from '../src/core/tugRope.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import { getDesireActionTarget, getPlayToysForSpecies, getPortraitMicroBadge } from '../src/core/kidMenu.ts';
-import { PlaydateDirector, type PlaydateMember } from '../src/core/playdateDirector.ts';
+} from '../src/core/sims/tugRopeSim.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import {
+  getDesireActionTarget,
+  getPlayToysForSpecies,
+  getPortraitMicroBadge,
+} from '../src/core/hud/kidMenu.ts';
+import { PlaydateDirector, type PlaydateMember } from '../src/core/gameplay/playdateDirector.ts';
 
 function makeHatchedBrain(speciesId: 'rex_baby' | 'trike_baby' | 'brachio_baby' | 'ptero_mini') {
   const profile = createInitialProfileForSpecies(speciesId);

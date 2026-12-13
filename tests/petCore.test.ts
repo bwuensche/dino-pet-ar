@@ -9,8 +9,8 @@ import {
   getPetScale,
   KEEPSAKE_STEP_XP,
   toggleEquipWearable,
-} from '../src/core/petState.ts';
-import { getSpeciesConfig } from '../src/core/species.ts';
+} from '../src/core/domain/petState.ts';
+import { getSpeciesConfig } from '../src/core/domain/species.ts';
 import {
   buildBlockedGridFromPoints,
   clampToPlayArea,
@@ -20,7 +20,7 @@ import {
   isPointWalkable,
   rebuildHopSurfaces,
   sampleWanderPoint,
-} from '../src/core/roomGraph.ts';
+} from '../src/core/navigation/roomGraph.ts';
 import {
   computeUnderFurnitureCrouch,
   getTreatEatingSpec,
@@ -29,9 +29,9 @@ import {
   SURPRISE_EMOTE_CATALOG,
   SURPRISE_EMOTE_TIMING,
   type DinoClipName,
-} from '../src/core/petBrain.ts';
-import { ALL_SPECIES_IDS } from '../src/core/species.ts';
-import type { WearableId } from '../src/core/petState.ts';
+} from '../src/core/brain/petBrain.ts';
+import { ALL_SPECIES_IDS } from '../src/core/domain/species.ts';
+import type { WearableId } from '../src/core/domain/petState.ts';
 import {
   clearPetProfile,
   createInitialRoster,
@@ -41,7 +41,7 @@ import {
   savePetProfile,
   savePetRoster,
   type StorageLike,
-} from '../src/core/saveStore.ts';
+} from '../src/core/persistence/saveStore.ts';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();

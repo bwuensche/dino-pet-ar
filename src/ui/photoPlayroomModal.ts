@@ -1,4 +1,4 @@
-import { computeShadowProjectionVector, lightDirectionFromPhotoUv } from '../core/lightEstimation.ts';
+import { computeShadowProjectionVector, lightDirectionFromPhotoUv } from '../core/spatial/lightEstimation.ts';
 import {
   buildPlayAreaFromPhotoRoom,
   sanitizePhotoCalibration,
@@ -6,7 +6,7 @@ import {
   type PhotoRoomCalibration,
   type PhotoRoomZone,
   type PhotoZoneKind,
-} from '../core/photoRoomScanner.ts';
+} from '../core/spatial/photoRoomScanner.ts';
 import {
   getActivePhotoRoom,
   MAX_ROOM_NAME_LENGTH,
@@ -14,7 +14,7 @@ import {
   sanitizeRoomName,
   type SavedPhotoRoom,
   type SavedPhotoRoomLibrary,
-} from '../core/photoRoomStore.ts';
+} from '../core/persistence/photoRoomStore.ts';
 import {
   captureHighResCameraSnapshot,
   decodeAndScanRoomPhotoFile,

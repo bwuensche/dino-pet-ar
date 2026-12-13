@@ -1,11 +1,11 @@
-import { CELEBRATION_SIGNATURES, getSpeciesAudioProfile } from '../../core/audioDesign.ts';
+import { CELEBRATION_SIGNATURES, getSpeciesAudioProfile } from '../../core/audio/audioDesign.ts';
 import {
   BAND_CONDUCTOR_CHORD_HZ,
   BAND_FINALE_CADENCE_HZ,
   getBandSoloRiffSequence,
   type BandStepEvent,
-} from '../../core/bandJamMusic.ts';
-import type { SpeciesId } from '../../core/species.ts';
+} from '../../core/audio/bandJamMusic.ts';
+import type { SpeciesId } from '../../core/domain/species.ts';
 import {
   playBambooChimeNote,
   playBongoHit,

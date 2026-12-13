@@ -13,7 +13,7 @@
  */
 
 import * as THREE from 'three';
-import type { SpeciesId } from '../core/species.ts';
+import type { SpeciesId } from '../core/domain/species.ts';
 import { BIOLOGICAL_SKIN_PROFILES, type BiologicalSkinProfile } from './speciesRenderProfiles.ts';
 
 export const MEMBRANE_SSS_STRENGTH_MAX = 0.35;

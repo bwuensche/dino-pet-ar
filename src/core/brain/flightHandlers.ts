@@ -1,5 +1,5 @@
-import { getSpeciesConfig, type SpeciesConfig } from '../species.ts';
-import { getPetScale } from '../petState.ts';
+import { getSpeciesConfig, type SpeciesConfig } from '../domain/species.ts';
+import { getPetScale } from '../domain/petState.ts';
 import {
   clampToHighRoost,
   clampToPlayArea,
@@ -13,7 +13,7 @@ import {
   type RoomPlayArea,
   type Vec2,
   type WallClingSpot,
-} from '../roomGraph.ts';
+} from '../navigation/roomGraph.ts';
 import { emitFullTummyDecline, grantBond } from './bondAndThoughts.ts';
 import {
   faceToward,

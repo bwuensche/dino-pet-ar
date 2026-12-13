@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ALL_SPECIES_IDS, SPECIES_REGISTRY, type SpeciesId } from '../src/core/species.ts';
-import type { DinoClipName } from '../src/core/petBrain.ts';
+import { ALL_SPECIES_IDS, SPECIES_REGISTRY, type SpeciesId } from '../src/core/domain/species.ts';
+import type { DinoClipName } from '../src/core/brain/petBrain.ts';
 import { AMBIENT_BLINK_SUPPRESSED_CLIPS, LOOPING_CLIPS } from '../src/render/dinoActor.ts';
 import { SmoothClipBlender } from '../src/render/smoothClipBlender.ts';
 

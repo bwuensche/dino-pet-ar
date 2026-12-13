@@ -9,7 +9,7 @@ import {
   type BondMilestoneId,
   type BondPillar,
   type BondV3Category,
-} from '../bondingV3.ts';
+} from '../domain/bondingV3.ts';
 import {
   addBondXp,
   completeBondMilestone,
@@ -21,7 +21,7 @@ import {
   isThoughtFulfilledByCategory,
   type PetMood,
   type ThoughtBubbleKind,
-} from '../petState.ts';
+} from '../domain/petState.ts';
 import type { BondActivityCategory, BrainContext, TreatType } from './types.ts';
 
 function isCalmForThoughtBubble(ctx: BrainContext): boolean {

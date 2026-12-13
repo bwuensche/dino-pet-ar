@@ -7,7 +7,7 @@
  * Pure TypeScript — zero Three.js or DOM imports.
  */
 
-import { createDefaultPlaypen, findFloorPath, type RoomPlayArea } from '../core/roomGraph.ts';
+import { createDefaultPlaypen, findFloorPath, type RoomPlayArea } from '../core/navigation/roomGraph.ts';
 import { computeMaxProtrusionOutsideOBB, computeOBBIoU, type OBB2D } from '../core/spatial/obb.ts';
 import type { SpatialMapper } from '../core/spatial/spatialMapper.ts';
 import {

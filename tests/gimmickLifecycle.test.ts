@@ -10,13 +10,13 @@ import {
   type GimmickRuntimeAdapter,
   type GimmickTransitionContext,
   type LifecycleTrigger,
-} from '../src/core/gimmickCoordinator.ts';
-import { KID_TOOL_META, type KidToolId } from '../src/core/kidMenu.ts';
-import { BRAIN_STATE_PRIORITY, PetBrain, type BrainState } from '../src/core/petBrain.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import { ALL_SPECIES_IDS, type SpeciesId } from '../src/core/species.ts';
-import { TugRopeSim } from '../src/core/tugRope.ts';
+} from '../src/core/gameplay/gimmickCoordinator.ts';
+import { KID_TOOL_META, type KidToolId } from '../src/core/hud/kidMenu.ts';
+import { BRAIN_STATE_PRIORITY, PetBrain, type BrainState } from '../src/core/brain/petBrain.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import { ALL_SPECIES_IDS, type SpeciesId } from '../src/core/domain/species.ts';
+import { TugRopeSim } from '../src/core/sims/tugRopeSim.ts';
 
 function makeHatchedBrain(speciesId: SpeciesId): PetBrain {
   const profile = createInitialProfileForSpecies(speciesId);

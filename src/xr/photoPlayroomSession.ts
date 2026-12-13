@@ -3,7 +3,7 @@ import {
   computePhotoCameraParams,
   sanitizePhotoCalibration,
   type PhotoRoomCalibration,
-} from '../core/photoRoomScanner.ts';
+} from '../core/spatial/photoRoomScanner.ts';
 
 /**
  * Self-contained "Photo Playroom" session for Tablets, Smartphones, and Desktop.

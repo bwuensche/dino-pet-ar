@@ -15,28 +15,28 @@
 
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { BubbleSim, BubbleTarget } from '../core/bubbles.ts';
-import type { GimmickCoordinator } from '../core/gimmickCoordinator.ts';
-import type { CozyBreakTimer, GrownUpPrefs } from '../core/grownUpPrefs.ts';
+import type { BubbleSim, BubbleTarget } from '../core/sims/bubbleSim.ts';
+import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
+import type { CozyBreakTimer, GrownUpPrefs } from '../core/persistence/grownUpPrefsStore.ts';
 import {
   getDesireActionTarget,
   getPortraitMicroBadge,
   type CelebrationToastOptions,
-} from '../core/kidMenu.ts';
-import { LIVING_ROOM_SHADOW_BOUNDS, type LivingRoomController } from '../core/livingRoom.ts';
+} from '../core/hud/kidMenu.ts';
+import { LIVING_ROOM_SHADOW_BOUNDS, type LivingRoomController } from '../core/gameplay/livingRoom.ts';
 import {
   shouldHideNestBeforeInitialPlacement,
   shouldSnapQuestInitialFloor,
   type NestVisibilityInput,
   type QuestInitialFloorSnapInput,
-} from '../core/nestAnchor.ts';
+} from '../core/spatial/nestAnchorPolicy.ts';
 import {
   deriveOffscreenCharm,
   type CameraBasis,
   type OffscreenDinoTarget,
   type ViewportSafeInsets,
-} from '../core/offscreenIndicator.ts';
-import type { BrainSnapshot, HandPerchStimulus, HoopStimulus } from '../core/petBrain.ts';
+} from '../core/hud/offscreenIndicator.ts';
+import type { BrainSnapshot, HandPerchStimulus, HoopStimulus } from '../core/brain/petBrain.ts';
 import {
   getPetDisplayName,
   getPetScale,
@@ -44,11 +44,11 @@ import {
   type PetMood,
   type ThoughtBubbleKind,
   type ThoughtBubbleSource,
-} from '../core/petState.ts';
-import type { PlaydateDirector } from '../core/playdateDirector.ts';
-import type { DinoColliderInfo, SnowballEvent, SnowballSim } from '../core/snowballs.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
-import { computeForwardFloorSpot, computeScreenPerchPose } from '../core/tabletGestures.ts';
+} from '../core/domain/petState.ts';
+import type { PlaydateDirector } from '../core/gameplay/playdateDirector.ts';
+import type { DinoColliderInfo, SnowballEvent, SnowballSim } from '../core/sims/snowballSim.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { computeForwardFloorSpot, computeScreenPerchPose } from '../core/input/tabletGestures.ts';
 import type { AudioEngine } from '../render/audioEngine.ts';
 import type { BubbleRenderer } from '../render/bubbleRenderer.ts';
 import type { DinoActor } from '../render/dinoActor.ts';

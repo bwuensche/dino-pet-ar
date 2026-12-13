@@ -2,7 +2,7 @@
 
 > **Navigation:** [README](../README.md) · [How to Play](./HOW_TO_PLAY.md) · [Design](./DESIGN.md) · [Species](./SPECIES.md) · **Interactions & Bond** · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
 
-This document is the complete, code-verified reference for every gameplay loop, gimmick, cozy mood rhythm, **Bonding System v3** mechanic, unlockable trick/emote, and wearable in **AR Dino Pet** (verified against [`src/core/bondingV3.ts`](../src/core/bondingV3.ts), [`src/core/petState.ts`](../src/core/petState.ts), and [`src/core/petBrain.ts`](../src/core/petBrain.ts)).
+This document is the complete, code-verified reference for every gameplay loop, gimmick, cozy mood rhythm, **Bonding System v3** mechanic, unlockable trick/emote, and wearable in **AR Dino Pet** (verified against [`src/core/domain/bondingV3.ts`](../src/core/domain/bondingV3.ts), [`src/core/domain/petState.ts`](../src/core/domain/petState.ts), and [`src/core/brain/petBrain.ts`](../src/core/brain/petBrain.ts)).
 
 ---
 
@@ -32,7 +32,7 @@ Every species starts as a warm speckled **Prehistoric Egg** (~22 cm tall) nestle
 
 ## 2. Cozy, Non-Punishing Mood System
 
-Your dino shifts naturally among **5 moods** (`curious`, `playful`, `hungry`, `sleepy`, `affectionate`), driven by `stepCozyMoods()` in [`src/core/petState.ts`](../src/core/petState.ts). Scores stay gently clamped in `[0.05, 1.0]` with **zero punishing decay** — leaving for a week never hurts or saddens your pet!
+Your dino shifts naturally among **5 moods** (`curious`, `playful`, `hungry`, `sleepy`, `affectionate`), driven by `stepCozyMoods()` in [`src/core/domain/petState.ts`](../src/core/domain/petState.ts). Scores stay gently clamped in `[0.05, 1.0]` with **zero punishing decay** — leaving for a week never hurts or saddens your pet!
 
 | Mood | Diegetic Cues | Autonomous Behavior |
 | :--- | :--- | :--- |
@@ -50,7 +50,7 @@ Your dino shifts naturally among **5 moods** (`curious`, `playful`, `hungry`, `s
 
 ## 3. Bonding System v3 ("Heart Moments & Cozy Rhythm"), Keepsakes, Tricks & Wearables
 
-Positive interactions build your bond independently per species through **Bonding System v3** ([`src/core/bondingV3.ts`](../src/core/bondingV3.ts) + [`src/core/petState.ts`](../src/core/petState.ts)), designed for **meaningful multi-session companionship** that stops button-mashing and A/B ping-pong exploits while staying **100% zero-guilt and joyful** for kids and adults!
+Positive interactions build your bond independently per species through **Bonding System v3** ([`src/core/domain/bondingV3.ts`](../src/core/domain/bondingV3.ts) + [`src/core/domain/petState.ts`](../src/core/domain/petState.ts)), designed for **meaningful multi-session companionship** that stops button-mashing and A/B ping-pong exploits while staying **100% zero-guilt and joyful** for kids and adults!
 
 ### Four Additive Reward Channels (`325 BP/day` Normal Ceiling)
 1. **Daily Golden Heart Stamps (`125 BP/day` max):** All 12 activity categories map onto **5 Care Pillars** (`CARE_TOUCH`, `FEED`, `PLAY`, `EXPRESS`, `COZY_SOCIAL`). Your first completed bout in each pillar each local calendar day flips that pillar's pictorial **Golden Stamp Medallion** on the 3D Cozy Floor Nest (and Stamp Card) to gold for **`+25 BP`** unconditionally.

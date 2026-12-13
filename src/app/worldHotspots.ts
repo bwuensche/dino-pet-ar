@@ -9,20 +9,20 @@
  */
 
 import * as THREE from 'three';
-import type { BubbleSim } from '../core/bubbles.ts';
-import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gimmickCoordinator.ts';
-import type { CelebrationToastOptions } from '../core/kidMenu.ts';
+import type { BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
+import type { CelebrationToastOptions } from '../core/hud/kidMenu.ts';
 import {
   RECORD_TRACK_META,
   ROOM_TIME_OF_DAY_META,
   ROOM_TIME_OF_DAY_ORDER,
   type LivingRoomController,
-} from '../core/livingRoom.ts';
-import type { NestHotspotKind } from '../core/nestInteractions.ts';
-import type { PetBrain } from '../core/petBrain.ts';
-import { getBondProgress } from '../core/petState.ts';
-import type { RoomPlayArea } from '../core/roomGraph.ts';
-import type { SpeciesId } from '../core/species.ts';
+} from '../core/gameplay/livingRoom.ts';
+import type { NestHotspotKind } from '../core/gameplay/nestInteractions.ts';
+import type { PetBrain } from '../core/brain/petBrain.ts';
+import { getBondProgress } from '../core/domain/petState.ts';
+import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
+import type { SpeciesId } from '../core/domain/species.ts';
 import type { AudioEngine } from '../render/audioEngine.ts';
 import type { EggNestActor } from '../render/eggNestActor.ts';
 import type { LivingRoomActor } from '../render/livingRoomActor.ts';

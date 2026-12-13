@@ -2,7 +2,7 @@
  * Cross-Device Session, Mode State Machine, Lighting & Spatial Scan Controller (`src/app/sessionController.ts`).
  *
  * Deep module owning:
- *  - Canonical `PlaySessionMode` state (`src/core/sessionState.ts`) updated strictly on transitions
+ *  - Canonical `PlaySessionMode` state (`src/core/platform/sessionState.ts`) updated strictly on transitions
  *    (zero per-frame allocations!)
  *  - All 10 play-mode entry/exit transitions across Meta Quest 3 WebXR, Android ARCore Handheld AR,
  *    iPhone/iPad Camera AR, Photo Playroom, Touch 3D Living Room, Desktop Preview & 3D Entry Showcase
@@ -14,19 +14,22 @@
 
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { GimmickCoordinator } from '../core/gimmickCoordinator.ts';
-import { resolveShowcaseBackdropMode, type CelebrationToastOptions } from '../core/kidMenu.ts';
-import { DEFAULT_AR_FALLBACK_LIGHTING } from '../core/lightEstimation.ts';
+import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
+import { resolveShowcaseBackdropMode, type CelebrationToastOptions } from '../core/hud/kidMenu.ts';
+import { DEFAULT_AR_FALLBACK_LIGHTING } from '../core/spatial/lightEstimation.ts';
 import {
   getLivingRoomAtmosphere,
   ROOM_TIME_OF_DAY_META,
   ROOM_TIME_OF_DAY_ORDER,
   type LivingRoomController,
-} from '../core/livingRoom.ts';
-import { resolveQuestAutoNestPosition } from '../core/nestAnchor.ts';
-import type { DinoClipName } from '../core/petBrain.ts';
-import { getPetScale } from '../core/petState.ts';
-import { photoLightingToEstimatedRoomLighting, type PhotoRoomCalibration } from '../core/photoRoomScanner.ts';
+} from '../core/gameplay/livingRoom.ts';
+import { resolveQuestAutoNestPosition } from '../core/spatial/nestAnchorPolicy.ts';
+import type { DinoClipName } from '../core/brain/petBrain.ts';
+import { getPetScale } from '../core/domain/petState.ts';
+import {
+  photoLightingToEstimatedRoomLighting,
+  type PhotoRoomCalibration,
+} from '../core/spatial/photoRoomScanner.ts';
 import {
   clearPhotoRoom,
   deleteSavedPhotoRoom,
@@ -36,17 +39,17 @@ import {
   upsertPhotoRoom,
   type SavedPhotoRoom,
   type SavedPhotoRoomLibrary,
-} from '../core/photoRoomStore.ts';
-import { clampToPlayArea, getNestFrontEntryPoint } from '../core/roomGraph.ts';
+} from '../core/persistence/photoRoomStore.ts';
+import { clampToPlayArea, getNestFrontEntryPoint } from '../core/navigation/roomGraph.ts';
 import {
   clearSavedRoomScan,
   hasSavedRoomContent,
   loadSavedRoomScan,
   saveSavedRoomScan,
   type SavedRoomScan,
-} from '../core/roomScanStore.ts';
-import type { StorageLike } from '../core/saveStore.ts';
-import { getEffectiveEquippedHat } from '../core/seasons.ts';
+} from '../core/persistence/roomScanStore.ts';
+import type { StorageLike } from '../core/persistence/saveStore.ts';
+import { getEffectiveEquippedHat } from '../core/domain/seasons.ts';
 import {
   derivePlaySessionMode,
   isActivePlaySessionMode,
@@ -55,15 +58,15 @@ import {
   shouldHideEntitiesUntilPlaced,
   uses3DLivingRoomEnvironment,
   type PlaySessionMode,
-} from '../core/sessionState.ts';
+} from '../core/platform/sessionState.ts';
 import {
   computeShowcaseCameraFrame,
   getShowcaseHatExtraHeightM,
   isShowcasePortraitStacked,
   type ShowcaseStageRect,
-} from '../core/showcaseCamera.ts';
-import type { SpeciesId } from '../core/species.ts';
-import { computeForwardFloorSpot } from '../core/tabletGestures.ts';
+} from '../core/hud/showcaseCamera.ts';
+import type { SpeciesId } from '../core/domain/species.ts';
+import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
 import type { AudioEngine } from '../render/audioEngine.ts';
 import type { EggNestActor } from '../render/eggNestActor.ts';
 import type { SceneLightingRig } from '../render/lightingRig.ts';

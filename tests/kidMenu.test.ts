@@ -22,7 +22,7 @@ import {
   SPECIES_UI_THEME,
   WEARABLE_SLOT_ORDER,
   type KidToolId,
-} from '../src/core/kidMenu.ts';
+} from '../src/core/hud/kidMenu.ts';
 import {
   clearAllWearables,
   COSTUME_SETS,
@@ -35,8 +35,8 @@ import {
   toggleEquipWearable,
   TRICK_CATALOG,
   WEARABLE_CATALOG,
-} from '../src/core/petState.ts';
-import { ALL_SPECIES_IDS } from '../src/core/species.ts';
+} from '../src/core/domain/petState.ts';
+import { ALL_SPECIES_IDS } from '../src/core/domain/species.ts';
 import {
   getActionIconHtml,
   getCostumeSetIconHtml,

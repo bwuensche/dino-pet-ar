@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DepthObstacleMap, unprojectDepthSampleToWorld } from '../src/core/depthObstacles.ts';
+import { DepthObstacleMap, unprojectDepthSampleToWorld } from '../src/core/spatial/depthObstacles.ts';
 import {
   buildBlockedGridFromPoints,
   createDefaultPlaypen,
   isPointInBlockedGrid,
   sampleFilledPolygonXZ,
-} from '../src/core/roomGraph.ts';
+} from '../src/core/navigation/roomGraph.ts';
 
 describe('depthObstacles pure math & filtering', () => {
   it('unprojects normalized screen coordinates and depth into accurate 3D world space', () => {

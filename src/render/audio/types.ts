@@ -3,7 +3,7 @@ import {
   type CueCooldownCategory,
   type SpatialAudioParams,
   type SpeciesAudioProfile,
-} from '../../core/audioDesign.ts';
+} from '../../core/audio/audioDesign.ts';
 import { type AudioCueBus, routeCueOutput } from '../audioInstruments.ts';
 
 /**

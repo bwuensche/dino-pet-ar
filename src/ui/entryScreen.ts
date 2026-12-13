@@ -1,19 +1,19 @@
-import { computePlaydateSyncKey, TwoTapConfirmMachine } from '../core/hudState.ts';
+import { computePlaydateSyncKey, TwoTapConfirmMachine } from '../core/hud/hudState.ts';
 import {
   resolvePrimaryPlayMode,
   type CelebrationToastOptions,
   type PlayModeChoice,
   type ResolvedPlayMode,
-} from '../core/kidMenu.ts';
+} from '../core/hud/kidMenu.ts';
 import {
   getBondProgress,
   getPetDisplayName,
   MAX_PET_NICKNAME_LENGTH,
   PET_NICKNAME_PRESETS,
-} from '../core/petState.ts';
-import type { SavedPhotoRoom } from '../core/photoRoomStore.ts';
-import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/pwaInstall.ts';
-import { summarizeSavedRoom, type SavedRoomScan } from '../core/roomScanStore.ts';
+} from '../core/domain/petState.ts';
+import type { SavedPhotoRoom } from '../core/persistence/photoRoomStore.ts';
+import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/platform/pwaInstall.ts';
+import { summarizeSavedRoom, type SavedRoomScan } from '../core/persistence/roomScanStore.ts';
 import {
   getActivePlayerProfile,
   getProfileAvatarEmoji,
@@ -25,10 +25,10 @@ import {
   type PlayerProfile,
   type PlayerProfilesSave,
   type ProfileAvatarId,
-} from '../core/saveStore.ts';
-import type { XrCapabilityReport } from '../core/sessionState.ts';
-import type { ShowcaseStageRect } from '../core/showcaseCamera.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+} from '../core/persistence/saveStore.ts';
+import type { XrCapabilityReport } from '../core/platform/sessionState.ts';
+import type { ShowcaseStageRect } from '../core/hud/showcaseCamera.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { buildFriendsTrayHtml, syncFriendsTrayButtons } from './friendsTray.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
 

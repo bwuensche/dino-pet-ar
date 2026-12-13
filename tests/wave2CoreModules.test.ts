@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { WorldHotspotController, type WorldHotspotHost } from '../src/app/worldHotspots.ts';
-import { BAND_JAM_STEP_SEC, BAND_JAM_TOTAL_STEPS } from '../src/core/bandJamMusic.ts';
+import { BAND_JAM_STEP_SEC, BAND_JAM_TOTAL_STEPS } from '../src/core/audio/bandJamMusic.ts';
 import {
   BAND_BEAT_DEBOUNCE_MS,
   BAND_SOLO_DURATION_SEC,
   BandJamSequencer,
   type BandSequencerPose,
-} from '../src/core/bandJamSequencer.ts';
-import { DESKTOP_SHORTCUTS, resolveDesktopShortcut } from '../src/core/desktopShortcuts.ts';
+} from '../src/core/audio/bandJamSequencer.ts';
+import { DESKTOP_SHORTCUTS, resolveDesktopShortcut } from '../src/core/input/desktopShortcuts.ts';
 import {
   clearGrownUpPrefs,
   CozyBreakTimer,
@@ -16,12 +16,12 @@ import {
   GROWNUP_PREFS_KEY,
   loadGrownUpPrefs,
   persistGrownUpPrefs,
-} from '../src/core/grownUpPrefs.ts';
-import { LivingRoomController } from '../src/core/livingRoom.ts';
-import { NestInteractionController } from '../src/core/nestInteractions.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import type { StorageLike } from '../src/core/saveStore.ts';
+} from '../src/core/persistence/grownUpPrefsStore.ts';
+import { LivingRoomController } from '../src/core/gameplay/livingRoom.ts';
+import { NestInteractionController } from '../src/core/gameplay/nestInteractions.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import type { StorageLike } from '../src/core/persistence/saveStore.ts';
 import {
   derivePlaySessionMode,
   isActivePlaySessionMode,
@@ -29,7 +29,7 @@ import {
   requiresMobileArThermalCap,
   shouldHideEntitiesUntilPlaced,
   uses3DLivingRoomEnvironment,
-} from '../src/core/sessionState.ts';
+} from '../src/core/platform/sessionState.ts';
 import {
   getQuickRingDwellSec,
   HELD_ITEM_TO_GIMMICK,
@@ -39,7 +39,7 @@ import {
   stepHeldItemTracking,
   XR_OCCLUSION_GRACE_SEC,
   type HeldItemState,
-} from '../src/core/xrHeldItem.ts';
+} from '../src/core/input/xrHeldItem.ts';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();
@@ -54,7 +54,7 @@ function createMemoryStorage(): StorageLike {
   };
 }
 
-describe('GrownUpPrefs & CozyBreakTimer (src/core/grownUpPrefs.ts)', () => {
+describe('GrownUpPrefs & CozyBreakTimer (src/core/persistence/grownUpPrefsStore.ts)', () => {
   it('sanitizes out-of-range volume, invalid break intervals, and malformed JSON', () => {
     const storage = createMemoryStorage();
     expect(loadGrownUpPrefs(storage)).toEqual(DEFAULT_GROWNUP_PREFS);
@@ -112,7 +112,7 @@ describe('GrownUpPrefs & CozyBreakTimer (src/core/grownUpPrefs.ts)', () => {
   });
 });
 
-describe('BandJamSequencer (src/core/bandJamSequencer.ts)', () => {
+describe('BandJamSequencer (src/core/audio/bandJamSequencer.ts)', () => {
   const poses: BandSequencerPose[] = [
     { speciesId: 'rex_baby', arrived: true, x: 0, y: 0, z: 0 },
     { speciesId: 'trike_baby', arrived: true, x: 0.5, y: 0, z: 0 },
@@ -169,7 +169,7 @@ describe('BandJamSequencer (src/core/bandJamSequencer.ts)', () => {
   });
 });
 
-describe('Quest 3 Held-Item & Quick Ring Dwell Rules (src/core/xrHeldItem.ts)', () => {
+describe('Quest 3 Held-Item & Quick Ring Dwell Rules (src/core/input/xrHeldItem.ts)', () => {
   it('enforces 280 ms hand-tracking occlusion grace before dropping', () => {
     const item: HeldItemState = {
       kind: 'berry',

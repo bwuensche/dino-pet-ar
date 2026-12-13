@@ -11,15 +11,15 @@ import {
   PEDIATRIC_AUDIO_SAFETY,
   resolveSpeciesVocalFrequencies,
   SPECIES_AUDIO_PROFILES,
-} from '../src/core/audioDesign.ts';
+} from '../src/core/audio/audioDesign.ts';
 import {
   BAND_JAM_BPM,
   BAND_JAM_STEP_SEC,
   BAND_JAM_TOTAL_STEPS,
   getBandSoloRiffSequence,
   getBandStepEvent,
-} from '../src/core/bandJamMusic.ts';
-import { ALL_SPECIES_IDS } from '../src/core/species.ts';
+} from '../src/core/audio/bandJamMusic.ts';
+import { ALL_SPECIES_IDS } from '../src/core/domain/species.ts';
 import { AudioEngine } from '../src/render/audioEngine.ts';
 
 /**

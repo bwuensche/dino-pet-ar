@@ -5,11 +5,11 @@
  */
 
 import * as THREE from 'three';
-import { evaluateBloomScale } from '../../core/nestInteractions.ts';
-import type { TreatStimulus, TreatType } from '../../core/petBrain.ts';
-import type { RoomPlayArea } from '../../core/roomGraph.ts';
-import type { SpeciesId } from '../../core/species.ts';
-import { MAX_ACTIVE_TREATS, TreatPoolSim, type TreatSlotState } from '../../core/treatPoolSim.ts';
+import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
+import type { TreatStimulus, TreatType } from '../../core/brain/petBrain.ts';
+import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
+import type { SpeciesId } from '../../core/domain/species.ts';
+import { MAX_ACTIVE_TREATS, TreatPoolSim, type TreatSlotState } from '../../core/sims/treatPoolSim.ts';
 import {
   applyIridescenceToObject,
   disposeObject3DTree,

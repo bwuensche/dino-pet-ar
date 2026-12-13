@@ -4,8 +4,8 @@ import {
   MAX_FROST_PATCHES,
   MAX_SNOWBALLS,
   type SnowballSim,
-} from '../core/snowballs.ts';
-import { evaluateBloomScale } from '../core/nestInteractions.ts';
+} from '../core/sims/snowballSim.ts';
+import { evaluateBloomScale } from '../core/gameplay/nestInteractions.ts';
 import type { ToyManager } from './toys.ts';
 
 function enableSnowShadows(obj: THREE.Object3D): void {

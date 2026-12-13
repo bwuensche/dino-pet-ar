@@ -1,4 +1,4 @@
-import { getSpeciesAudioProfile, microJitter } from '../../core/audioDesign.ts';
+import { getSpeciesAudioProfile, microJitter } from '../../core/audio/audioDesign.ts';
 import {
   playCelestaNote,
   playHarpPluck,

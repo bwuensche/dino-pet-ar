@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DESKTOP_SHORTCUTS } from '../src/core/desktopShortcuts.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig } from '../src/core/species.ts';
-import { BOWLING_MELON_RADIUS, FETCH_BALL_RADIUS } from '../src/core/toyPhysics.ts';
+import { DESKTOP_SHORTCUTS } from '../src/core/input/desktopShortcuts.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig } from '../src/core/domain/species.ts';
+import { BOWLING_MELON_RADIUS, FETCH_BALL_RADIUS } from '../src/core/sims/toyPhysics.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const PUBLIC_DIR = join(REPO_ROOT, 'public');
@@ -1097,13 +1097,13 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
 
   it('enforces centralized GimmickCoordinator teardowns (bans bypassed toys.hide*/clear* & ad-hoc dismiss*IfActive in main.ts & src/app/)', () => {
     const coordCode = stripJsComments(
-      readFileSync(join(REPO_ROOT, 'src/core/gimmickCoordinator.ts'), 'utf8'),
+      readFileSync(join(REPO_ROOT, 'src/core/gameplay/gimmickCoordinator.ts'), 'utf8'),
     );
     const adapterCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/render/gimmickAdapter.ts'), 'utf8'),
     );
 
-    // Pure-TS src/core/gimmickCoordinator.ts must never import Three.js, DOM, or WebXR
+    // Pure-TS src/core/gameplay/gimmickCoordinator.ts must never import Three.js, DOM, or WebXR
     expect(coordCode).not.toMatch(/from\s+['"]three['"]/);
     expect(coordCode).not.toMatch(/\b(window|document|XRSession|XRFrame)\b/);
 
@@ -1307,16 +1307,15 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(getUserMediaIdx).toBeGreaterThan(reqPermIdx);
 
     // 7. saveStore.ts preserves every PetRosterSave field via satisfies Required<PetRosterSave>
-    const saveCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/core/saveStore.ts'), 'utf8'));
+    const saveCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/core/persistence/saveStore.ts'), 'utf8'),
+    );
     const satisfiesMatches = saveCode.match(/satisfies\s+Required<PetRosterSave>/g) ?? [];
     expect(satisfiesMatches.length).toBeGreaterThanOrEqual(2);
 
-    // 8. PetBrain + src/core/brain/* remain 100% pure TS, zero Map/Set hot allocations, and exhaustive
-    const brainFiles = [
-      join(REPO_ROOT, 'src/core/petBrain.ts'),
-      ...walkTs(join(REPO_ROOT, 'src/core/brain')),
-    ];
-    expect(brainFiles.length).toBeGreaterThanOrEqual(10);
+    // 8. src/core/brain/* (including petBrain.ts & facialMorphSolver.ts) remain 100% pure TS, zero Map/Set hot allocations, and exhaustive
+    const brainFiles = walkTs(join(REPO_ROOT, 'src/core/brain'));
+    expect(brainFiles.length).toBeGreaterThanOrEqual(11);
     for (const file of brainFiles) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
       expect(code, `${file} must stay pure TS with zero Three.js imports`).not.toMatch(

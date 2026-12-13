@@ -3,18 +3,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompanionPool } from '../src/app/companionPool.ts';
 import { PlayroomActions, type PlayroomActionsHost } from '../src/app/playroomActions.ts';
 import type { SessionController } from '../src/app/sessionController.ts';
-import { BubbleSim } from '../src/core/bubbles.ts';
+import { BubbleSim } from '../src/core/sims/bubbleSim.ts';
 import {
   ALL_GIMMICK_IDS,
   GimmickCoordinator,
   type DismissReason,
   type GimmickId,
-} from '../src/core/gimmickCoordinator.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { addBondXp, BOND_XP_THRESHOLDS, createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { PlaydateDirector } from '../src/core/playdateDirector.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import type { SpeciesId } from '../src/core/species.ts';
+} from '../src/core/gameplay/gimmickCoordinator.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import {
+  addBondXp,
+  BOND_XP_THRESHOLDS,
+  createInitialProfileForSpecies,
+} from '../src/core/domain/petState.ts';
+import { PlaydateDirector } from '../src/core/gameplay/playdateDirector.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import type { SpeciesId } from '../src/core/domain/species.ts';
 
 function createActionsHarness(opts?: {
   speciesId?: SpeciesId;

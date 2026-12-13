@@ -2,7 +2,7 @@
 
 > **Navigation:** [README](../README.md) · [How to Play](./HOW_TO_PLAY.md) · [Design](./DESIGN.md) · **Species** · [Interactions & Bond](./INTERACTIONS.md) · [Controls & Gestures](./CONTROLS.md) · [Architecture](./ARCHITECTURE.md) · [Asset Pipeline](./ASSET_PIPELINE.md)
 
-AR Dino Pet currently ships with **four distinct, Cycles-PBR studio-rigged dinosaur companions** backed by a multi-species registry ([`src/core/species.ts`](../src/core/species.ts)) and v3 multi-player save roster ([`src/core/saveStore.ts`](../src/core/saveStore.ts)). Each species has its own independent egg hatching state, optional nickname, Heart Stage (Bond Lv 1–8 + Cozy Keepsakes), unlocked tricks, equipped wearables, voice pitch, and locomotion style — and you can switch between them anytime or play with all hatched dinos together in **Multi-Dino Playdate Mode** across Quest 3 AR, Android/iOS AR, and Desktop Preview.
+AR Dino Pet currently ships with **four distinct, Cycles-PBR studio-rigged dinosaur companions** backed by a multi-species registry ([`src/core/domain/species.ts`](../src/core/domain/species.ts)) and v3 multi-player save roster ([`src/core/persistence/saveStore.ts`](../src/core/persistence/saveStore.ts)). Each species has its own independent egg hatching state, optional nickname, Heart Stage (Bond Lv 1–8 + Cozy Keepsakes), unlocked tricks, equipped wearables, voice pitch, and locomotion style — and you can switch between them anytime or play with all hatched dinos together in **Multi-Dino Playdate Mode** across Quest 3 AR, Android/iOS AR, and Desktop Preview.
 
 ---
 

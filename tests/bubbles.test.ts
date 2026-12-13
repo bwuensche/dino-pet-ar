@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BubbleSim, MAX_SOAP_BUBBLES } from '../src/core/bubbles.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
+import { BubbleSim, MAX_SOAP_BUBBLES } from '../src/core/sims/bubbleSim.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
 import {
   createInitialProfileForSpecies,
   getThoughtBubbleForMood,
   isThoughtFulfilledByCategory,
-} from '../src/core/petState.ts';
+} from '../src/core/domain/petState.ts';
 
 describe('BubbleSim (Pure-TS Floating Soap Bubbles)', () => {
   it('spawns, drifts upward with buoyancy, bounces inside room walls, and self-pops near ceiling', () => {

@@ -9,10 +9,10 @@ import {
   PEDIATRIC_AUDIO_SAFETY,
   type SpatialAudioParams,
   type SpeciesAudioProfile,
-} from '../core/audioDesign.ts';
-import type { BandStepEvent } from '../core/bandJamMusic.ts';
-import type { TreatType } from '../core/petBrain.ts';
-import type { SpeciesId } from '../core/species.ts';
+} from '../core/audio/audioDesign.ts';
+import type { BandStepEvent } from '../core/audio/bandJamMusic.ts';
+import type { TreatType } from '../core/brain/petBrain.ts';
+import type { SpeciesId } from '../core/domain/species.ts';
 import { type AudioCueBus, type AudioNoiseBank, createAudioNoiseBank } from './audioInstruments.ts';
 import * as bandCues from './audio/bandAndMusicCues.ts';
 import * as gimmickCues from './audio/speciesGimmickCues.ts';

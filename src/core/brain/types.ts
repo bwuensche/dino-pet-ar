@@ -1,11 +1,9 @@
-import { getSpeciesConfig, type SpeciesConfig, type SpeciesId } from '../species.ts';
-import type { BubbleTarget } from '../bubbles.ts';
-import type { SnowballStimulus, SnowmanStimulus } from '../snowballs.ts';
-import type { BrainStimulusPriority, TreatType } from '../gimmickTypes.ts';
-import type { MelonStimulus } from '../bowlingSim.ts';
-import type { TreatStimulus } from '../treatPoolSim.ts';
-
-export type { MelonStimulus, TreatStimulus, TreatType };
+import { getSpeciesConfig, type SpeciesConfig, type SpeciesId } from '../domain/species.ts';
+import type { BubbleTarget } from '../sims/bubbleSim.ts';
+import type { SnowballStimulus, SnowmanStimulus } from '../sims/snowballSim.ts';
+import type { BrainStimulusPriority, TreatType } from '../domain/gimmickTypes.ts';
+import type { MelonStimulus } from '../sims/bowlingSim.ts';
+import type { TreatStimulus } from '../sims/treatPoolSim.ts';
 import type {
   BondMilestoneId,
   BondMilestoneMeta,
@@ -14,7 +12,7 @@ import type {
   KeepsakeMeta,
   PetPersonalityQuirk,
   SatiationReason,
-} from '../bondingV3.ts';
+} from '../domain/bondingV3.ts';
 import {
   getWearableCrouchHatExtraM,
   type BondLevel,
@@ -25,14 +23,16 @@ import {
   type ThoughtBubbleSource,
   type TrickId,
   type WearableId,
-} from '../petState.ts';
+} from '../domain/petState.ts';
 import type {
   HighRoostSpot,
   ObstacleClearanceResult,
   RoomPlayArea,
   Vec2,
   WallClingSpot,
-} from '../roomGraph.ts';
+} from '../navigation/roomGraph.ts';
+
+export type { MelonStimulus, TreatStimulus, TreatType };
 
 export type BrainState =
   | 'EGG_IDLE'

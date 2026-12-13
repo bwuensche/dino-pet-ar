@@ -7,9 +7,9 @@ import {
   PILLAR_TO_HINT_ICON,
   TOADSTOOL_NOTE_FREQS_HZ,
   type NestTapContext,
-} from '../src/core/nestInteractions.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
+} from '../src/core/gameplay/nestInteractions.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
 import {
   createDefaultPlaypen,
   findFloorPath,
@@ -19,7 +19,7 @@ import {
   sampleWanderPoint,
   setPlayAreaNestZone,
   stepFloorSafe,
-} from '../src/core/roomGraph.ts';
+} from '../src/core/navigation/roomGraph.ts';
 
 function makeCtx(overrides: Partial<NestTapContext> = {}): NestTapContext {
   return {

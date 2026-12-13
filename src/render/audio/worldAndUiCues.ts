@@ -1,4 +1,4 @@
-import { CELEBRATION_SIGNATURES, microJitter, NEUTRAL_SPATIAL_PARAMS } from '../../core/audioDesign.ts';
+import { CELEBRATION_SIGNATURES, microJitter, NEUTRAL_SPATIAL_PARAMS } from '../../core/audio/audioDesign.ts';
 import {
   playCelestaNote,
   playHarpPluck,

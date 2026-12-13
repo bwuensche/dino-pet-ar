@@ -17,12 +17,12 @@
 
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { BandJamSequencer } from '../core/bandJamSequencer.ts';
-import { getHerdFamiliarityLabel, type BondPillar } from '../core/bondingV3.ts';
-import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gimmickCoordinator.ts';
-import type { CelebrationToastOptions } from '../core/kidMenu.ts';
-import type { LivingRoomController } from '../core/livingRoom.ts';
-import { PetBrain, type BrainSnapshot } from '../core/petBrain.ts';
+import { BandJamSequencer } from '../core/audio/bandJamSequencer.ts';
+import { getHerdFamiliarityLabel, type BondPillar } from '../core/domain/bondingV3.ts';
+import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
+import type { CelebrationToastOptions } from '../core/hud/kidMenu.ts';
+import type { LivingRoomController } from '../core/gameplay/livingRoom.ts';
+import { PetBrain, type BrainSnapshot } from '../core/brain/petBrain.ts';
 import {
   createInitialProfileForSpecies,
   getBondProgress,
@@ -31,7 +31,7 @@ import {
   isMusicalRainbowBallUnlocked,
   isXylophoneUnlocked,
   sanitizePetNickname,
-} from '../core/petState.ts';
+} from '../core/domain/petState.ts';
 import {
   canActivatePlaydate,
   getActiveCompanionIds,
@@ -43,8 +43,8 @@ import {
   togglePlaydateMember,
   type PlaydateDirector,
   type PlaydateMember,
-} from '../core/playdateDirector.ts';
-import { clampToPlayArea } from '../core/roomGraph.ts';
+} from '../core/gameplay/playdateDirector.ts';
+import { clampToPlayArea } from '../core/navigation/roomGraph.ts';
 import {
   createPlayerProfile,
   deletePlayerProfile,
@@ -56,10 +56,10 @@ import {
   type PlayerProfilesSave,
   type ProfileAvatarId,
   type StorageLike,
-} from '../core/saveStore.ts';
-import { getEffectiveEquippedWearable } from '../core/seasons.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
-import { computeForwardFloorSpot } from '../core/tabletGestures.ts';
+} from '../core/persistence/saveStore.ts';
+import { getEffectiveEquippedWearable } from '../core/domain/seasons.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
 import type { AudioEngine } from '../render/audioEngine.ts';
 import { DinoActor } from '../render/dinoActor.ts';
 import type { EggNestActor } from '../render/eggNestActor.ts';

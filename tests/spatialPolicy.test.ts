@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { createDefaultPlaypen, type HideoutSpot, type RectObstacle } from '../src/core/roomGraph.ts';
-import type { SavedRoomScan } from '../src/core/roomScanStore.ts';
+import {
+  createDefaultPlaypen,
+  type HideoutSpot,
+  type RectObstacle,
+} from '../src/core/navigation/roomGraph.ts';
+import type { SavedRoomScan } from '../src/core/persistence/roomScanStore.ts';
 import {
   buildPlaypenFallbackWallClings,
   buildSavedRoomScan,
@@ -19,7 +23,7 @@ import {
   type CoveredCenterXZ,
   type OcclusionSlabSpec,
   type QuestFloorPlaneCandidate,
-} from '../src/core/spatialPolicy.ts';
+} from '../src/core/spatial/spatialPolicy.ts';
 import { matrix4ToPose, type RigidPose, type SpatialPlaneSample } from '../src/core/spatial/sensorFrame.ts';
 import {
   extractXrPlanePolygon,
@@ -44,7 +48,7 @@ function makePlane(overrides: Partial<QuestFloorPlaneCandidate> = {}): QuestFloo
   };
 }
 
-describe('Quest 3 & Handheld Floor-Plane Scoring (src/core/spatialPolicy.ts)', () => {
+describe('Quest 3 & Handheld Floor-Plane Scoring (src/core/spatial/spatialPolicy.ts)', () => {
   it('scores valid horizontal floor planes by area + 1000 nest containment bonus (with 15 cm pad)', () => {
     const p = makePlane({ minX: -1, maxX: 1, minZ: -1.5, maxZ: 1.5 }); // area = 2 * 3 = 6
     expect(scoreQuestFloorPlane(p, 0, 0)).toBeCloseTo(1006, 6);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getPetDisplayName, sanitizePetNickname } from '../src/core/petState.ts';
+import { getPetDisplayName, sanitizePetNickname } from '../src/core/domain/petState.ts';
 import {
   createInitialPlayerProfiles,
   createPlayerProfile,
@@ -14,7 +14,7 @@ import {
   setActivePlayerProfile,
   updatePlayerProfile,
   type StorageLike,
-} from '../src/core/saveStore.ts';
+} from '../src/core/persistence/saveStore.ts';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();

@@ -8,15 +8,15 @@
  */
 
 import * as THREE from 'three';
-import { evaluateBloomScale } from '../../core/nestInteractions.ts';
-import type { BallStimulus } from '../../core/petBrain.ts';
-import type { RoomPlayArea } from '../../core/roomGraph.ts';
+import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
+import type { BallStimulus } from '../../core/brain/petBrain.ts';
+import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
 import {
   computeGroundedSphereVisualY,
   FETCH_BALL_RADIUS,
   resolveToyRoomCollision,
   type ToyBounceResult,
-} from '../../core/toyPhysics.ts';
+} from '../../core/sims/toyPhysics.ts';
 import {
   disposeObject3DTree,
   rollObjectByVelocity,

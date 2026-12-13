@@ -5,8 +5,8 @@ import {
   type CompanionSlotView,
   type XrInteractionHost,
 } from '../src/app/xrInteractionController.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { XR_DROP_REGRAB_COOLDOWN_SEC, XR_OCCLUSION_GRACE_SEC } from '../src/core/xrHeldItem.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
+import { XR_DROP_REGRAB_COOLDOWN_SEC, XR_OCCLUSION_GRACE_SEC } from '../src/core/input/xrHeldItem.ts';
 import type { QuickRingAction } from '../src/render/xrUi/quickRing.ts';
 import type { HandSnapshot } from '../src/xr/inputAdapter.ts';
 

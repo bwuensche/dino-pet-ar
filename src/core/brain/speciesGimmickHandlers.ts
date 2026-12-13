@@ -1,4 +1,4 @@
-import { getPetScale } from '../petState.ts';
+import { getPetScale } from '../domain/petState.ts';
 import {
   clampToPlayArea,
   findFloorPath,
@@ -8,7 +8,7 @@ import {
   type HopSurface,
   type RoomPlayArea,
   type Vec2,
-} from '../roomGraph.ts';
+} from '../navigation/roomGraph.ts';
 import { grantBond } from './bondAndThoughts.ts';
 import {
   clampToCurrentSurface,

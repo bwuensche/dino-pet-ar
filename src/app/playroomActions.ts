@@ -12,10 +12,10 @@
 
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { BubblePopEvent, BubbleSim } from '../core/bubbles.ts';
-import type { GimmickCoordinator, GimmickId } from '../core/gimmickCoordinator.ts';
-import type { CelebrationToastOptions, DesktopTool } from '../core/kidMenu.ts';
-import type { BrainState, HandPerchSide } from '../core/petBrain.ts';
+import type { BubblePopEvent, BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { GimmickCoordinator, GimmickId } from '../core/gameplay/gimmickCoordinator.ts';
+import type { CelebrationToastOptions, DesktopTool } from '../core/hud/kidMenu.ts';
+import type { BrainState, HandPerchSide } from '../core/brain/petBrain.ts';
 import {
   clearAllWearables,
   getBondProgress,
@@ -26,11 +26,11 @@ import {
   type CostumeSetId,
   type TrickId,
   type WearableId,
-} from '../core/petState.ts';
-import type { PlaydateDirector } from '../core/playdateDirector.ts';
-import { getEffectiveEquippedWearable, isSantaWearable } from '../core/seasons.ts';
-import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
-import { computeForwardFloorSpot } from '../core/tabletGestures.ts';
+} from '../core/domain/petState.ts';
+import type { PlaydateDirector } from '../core/gameplay/playdateDirector.ts';
+import { getEffectiveEquippedWearable, isSantaWearable } from '../core/domain/seasons.ts';
+import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
 import type { AudioEngine } from '../render/audioEngine.ts';
 import type { ParticlePool } from '../render/particles.ts';
 import type { ToyManager } from '../render/toys.ts';

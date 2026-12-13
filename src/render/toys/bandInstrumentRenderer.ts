@@ -4,8 +4,8 @@
  */
 
 import * as THREE from 'three';
-import { evaluateBloomScale } from '../../core/nestInteractions.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../../core/species.ts';
+import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
 import { createConfiguredGltfLoader } from '../gltfLoaders.ts';
 import {
   createTambourineRippleMaterial,

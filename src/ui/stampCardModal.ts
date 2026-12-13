@@ -8,11 +8,11 @@ import {
   getPersonalityQuirk,
   getPersonalityQuirkLabel,
   SPECIES_KEEPSAKES,
-} from '../core/bondingV3.ts';
-import { buildDinoDetailsModel } from '../core/kidMenu.ts';
-import { getBondProgress, getPetDisplayName, type PetProfile } from '../core/petState.ts';
-import type { PetRosterSave } from '../core/saveStore.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+} from '../core/domain/bondingV3.ts';
+import { buildDinoDetailsModel } from '../core/hud/kidMenu.ts';
+import { getBondProgress, getPetDisplayName, type PetProfile } from '../core/domain/petState.ts';
+import type { PetRosterSave } from '../core/persistence/saveStore.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 
 function speciesPortraitBadge(sid: SpeciesId, sizeClass = 'stamp-portrait-sm'): string {
   const cfg = getSpeciesConfig(sid);

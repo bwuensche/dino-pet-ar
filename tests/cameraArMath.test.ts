@@ -6,7 +6,7 @@ import {
   forwardFromQuaternion,
   isAppleMobilePlatform,
   isHandheldTouchDevice,
-} from '../src/core/cameraArMath.ts';
+} from '../src/core/platform/cameraArMath.ts';
 
 describe('Platform detection (iPhone / iPad / Android / Quest 3 / Desktop)', () => {
   it('detects iPhone and classic iPad user agents', () => {

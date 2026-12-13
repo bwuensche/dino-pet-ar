@@ -4,7 +4,7 @@ import {
   RoomLightSmoother,
   type EstimatedRoomLighting,
   type XrLightEstimateInput,
-} from '../core/lightEstimation.ts';
+} from '../core/spatial/lightEstimation.ts';
 
 interface XRLightProbeLike {
   readonly probeSpace?: XRSpace;

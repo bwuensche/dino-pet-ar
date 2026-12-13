@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { InputDirector, type InputDirectorHost } from '../src/app/inputDirector.ts';
 import type { CompanionSlotView, CompanionZoneHit } from '../src/app/xrInteractionController.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
 
 function createInputHarness(opts?: {
   winter?: boolean;

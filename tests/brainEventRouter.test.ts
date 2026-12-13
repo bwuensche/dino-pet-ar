@@ -7,14 +7,14 @@ import {
   type CompanionEventSlot,
   type HeldItemRef,
 } from '../src/app/brainEventRouter.ts';
-import { BOND_MILESTONES } from '../src/core/bondingV3.ts';
-import { GimmickCoordinator } from '../src/core/gimmickCoordinator.ts';
-import { resolveToastDisplay } from '../src/core/hudState.ts';
-import type { BrainEvent } from '../src/core/petBrain.ts';
-import { createInitialProfileForSpecies } from '../src/core/petState.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
-import { createInitialRoster } from '../src/core/saveStore.ts';
-import type { SpeciesId } from '../src/core/species.ts';
+import { BOND_MILESTONES } from '../src/core/domain/bondingV3.ts';
+import { GimmickCoordinator } from '../src/core/gameplay/gimmickCoordinator.ts';
+import { resolveToastDisplay } from '../src/core/hud/hudState.ts';
+import type { BrainEvent } from '../src/core/brain/petBrain.ts';
+import { createInitialProfileForSpecies } from '../src/core/domain/petState.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
+import { createInitialRoster } from '../src/core/persistence/saveStore.ts';
+import type { SpeciesId } from '../src/core/domain/species.ts';
 
 function createRecordingProxy(log: string[], prefix: string): Record<string, unknown> {
   return new Proxy(
@@ -240,7 +240,7 @@ function createHarness(overrides: Partial<BrainEventHost> = {}) {
 
 /**
  * Exhaustively typed fixture table covering EVERY `BrainEvent` union member.
- * Adding a new `BrainEvent` variant to `src/core/petBrain.ts` fails `tsc` here until tested!
+ * Adding a new `BrainEvent` variant to `src/core/brain/petBrain.ts` fails `tsc` here until tested!
  */
 const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent, { type: K }> } = {
   egg_tap: { type: 'egg_tap', progress: 0.5, taps: 2, required: 4 },

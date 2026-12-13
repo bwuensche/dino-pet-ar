@@ -4,8 +4,8 @@ import {
   type CameraBasis,
   type OffscreenDinoTarget,
   type QuestPeripheralResult,
-} from '../../core/offscreenIndicator.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../../core/species.ts';
+} from '../../core/hud/offscreenIndicator.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
 
 interface Bubble3DSlot {
   speciesId: SpeciesId;

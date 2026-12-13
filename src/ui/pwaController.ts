@@ -4,7 +4,7 @@ import {
   SW_UPDATE_POLL_INTERVAL_MS,
   type PwaEnvironmentInput,
   type PwaInstallUiState,
-} from '../core/pwaInstall.ts';
+} from '../core/platform/pwaInstall.ts';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;

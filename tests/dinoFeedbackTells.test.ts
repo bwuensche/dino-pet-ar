@@ -1,10 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { evaluateBondBout, pickDesireCategory, pickSuggestedVarietyCategory } from '../src/core/bondingV3.ts';
-import { getDesireDockSlot, getPortraitMicroBadge } from '../src/core/kidMenu.ts';
-import { deriveOffscreenCharm } from '../src/core/offscreenIndicator.ts';
-import { PetBrain } from '../src/core/petBrain.ts';
+import {
+  evaluateBondBout,
+  pickDesireCategory,
+  pickSuggestedVarietyCategory,
+} from '../src/core/domain/bondingV3.ts';
+import { getDesireDockSlot, getPortraitMicroBadge } from '../src/core/hud/kidMenu.ts';
+import { deriveOffscreenCharm } from '../src/core/hud/offscreenIndicator.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
 import {
   createInitialMoods,
   createInitialProfileForSpecies,
@@ -13,8 +17,8 @@ import {
   getThoughtBubbleForMilestone,
   isThoughtFulfilledByCategory,
   stepCozyMoods,
-} from '../src/core/petState.ts';
-import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
+} from '../src/core/domain/petState.ts';
+import { createDefaultPlaypen } from '../src/core/navigation/roomGraph.ts';
 
 describe('Dino Feedback System & Diegetic Telltales', () => {
   it('allows hungry and sleepy moods to surface cleanly instead of freezing on curiosity/playfulness', () => {

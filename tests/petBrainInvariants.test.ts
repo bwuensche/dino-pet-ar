@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ALL_GIMMICK_IDS, GIMMICK_CATALOG } from '../src/core/gimmickCoordinator.ts';
+import { ALL_GIMMICK_IDS, GIMMICK_CATALOG } from '../src/core/gameplay/gimmickCoordinator.ts';
 import {
   BRAIN_STATE_PRIORITY,
   getTreatEatingSpec,
@@ -9,12 +9,12 @@ import {
   PetBrain,
   SURPRISE_EMOTE_CATALOG,
   type BrainState,
-} from '../src/core/petBrain.ts';
+} from '../src/core/brain/petBrain.ts';
 import { CLEAR_GIMMICK_HANDLERS, STATE_HANDLERS } from '../src/core/brain/stateRegistry.ts';
 import type { TakeoffNextState } from '../src/core/brain/types.ts';
-import { createInitialProfileForSpecies, TRICK_CATALOG } from '../src/core/petState.ts';
-import { createDefaultPlaypen, rebuildHopSurfaces } from '../src/core/roomGraph.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../src/core/species.ts';
+import { createInitialProfileForSpecies, TRICK_CATALOG } from '../src/core/domain/petState.ts';
+import { createDefaultPlaypen, rebuildHopSurfaces } from '../src/core/navigation/roomGraph.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../src/core/domain/species.ts';
 
 const REPO_ROOT = join(import.meta.dirname, '..');
 

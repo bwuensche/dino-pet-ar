@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { basename, join, relative, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
-import { SW_BUILD_VERSION_PLACEHOLDER } from './src/core/pwaInstall.ts';
+import { SW_BUILD_VERSION_PLACEHOLDER } from './src/core/platform/pwaInstall.ts';
 
 const disableSsl = process.env.VITE_NO_SSL === '1';
 

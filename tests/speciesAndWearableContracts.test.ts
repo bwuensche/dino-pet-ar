@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SPECIES_AUDIO_PROFILES } from '../src/core/audioDesign.ts';
-import { SPECIES_UI_THEME } from '../src/core/kidMenu.ts';
+import { SPECIES_AUDIO_PROFILES } from '../src/core/audio/audioDesign.ts';
+import { SPECIES_UI_THEME } from '../src/core/hud/kidMenu.ts';
 import {
   COSTUME_SETS,
   getWearableAnchorBone,
@@ -10,10 +10,10 @@ import {
   PET_NICKNAME_PRESETS,
   WEARABLE_BY_ID,
   WEARABLE_CATALOG,
-} from '../src/core/petState.ts';
-import { isSantaWearable } from '../src/core/seasons.ts';
-import { getShowcaseHatExtraHeightM } from '../src/core/showcaseCamera.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, SPECIES_REGISTRY } from '../src/core/species.ts';
+} from '../src/core/domain/petState.ts';
+import { isSantaWearable } from '../src/core/domain/seasons.ts';
+import { getShowcaseHatExtraHeightM } from '../src/core/hud/showcaseCamera.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, SPECIES_REGISTRY } from '../src/core/domain/species.ts';
 import { BIOLOGICAL_SKIN_PROFILES, SPECIES_RENDER_PROFILES } from '../src/render/speciesRenderProfiles.ts';
 
 describe('Species & Wearable Single-Source-of-Truth Registry Contracts', () => {

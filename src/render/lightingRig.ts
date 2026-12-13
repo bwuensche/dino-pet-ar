@@ -4,7 +4,7 @@ import {
   DEFAULT_MOCK_ROOM_LIGHTING,
   lerpHexColor,
   type EstimatedRoomLighting,
-} from '../core/lightEstimation.ts';
+} from '../core/spatial/lightEstimation.ts';
 
 export type ShadowQualityTier = 'high' | 'quest_stereo' | 'living_room';
 

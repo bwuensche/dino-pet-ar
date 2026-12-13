@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import type { DepthObstacleMap } from '../core/depthObstacles.ts';
-import type { RoomPlayArea } from '../core/roomGraph.ts';
-import { localCornersToWorldBoundsXZ, type SavedRoomScan } from '../core/roomScanStore.ts';
+import type { DepthObstacleMap } from '../core/spatial/depthObstacles.ts';
+import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
+import { localCornersToWorldBoundsXZ, type SavedRoomScan } from '../core/persistence/roomScanStore.ts';
 import {
   collectOcclusionSlabs,
   type CoveredCenterXZ,
   type OcclusionSlabSpec,
   type RoomTier,
-} from '../core/spatialPolicy.ts';
+} from '../core/spatial/spatialPolicy.ts';
 
 function createRectLoopGeometry(
   minX: number,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PetBrain } from '../src/core/petBrain.ts';
+import { PetBrain } from '../src/core/brain/petBrain.ts';
 import {
   canActivatePlaydate,
   computeCuddleNapOffset,
@@ -11,14 +11,14 @@ import {
   setPlaydateAll,
   setPlaydateSolo,
   togglePlaydateMember,
-} from '../src/core/playdateDirector.ts';
-import { createDefaultPlaypen, NEST_RADIUS_UPGRADED } from '../src/core/roomGraph.ts';
+} from '../src/core/gameplay/playdateDirector.ts';
+import { createDefaultPlaypen, NEST_RADIUS_UPGRADED } from '../src/core/navigation/roomGraph.ts';
 import {
   createInitialRoster,
   loadPetRoster,
   savePetRoster,
   type StorageLike,
-} from '../src/core/saveStore.ts';
+} from '../src/core/persistence/saveStore.ts';
 
 describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
   it('activates Playdate Mode only when 2+ species are hatched and active species is hatched', () => {

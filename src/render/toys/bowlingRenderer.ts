@@ -12,10 +12,10 @@ import {
   MAX_BOWLING_PINS,
   type BowlingStepResult,
   type MelonStimulus,
-} from '../../core/bowlingSim.ts';
-import { evaluateBloomScale } from '../../core/nestInteractions.ts';
-import type { RoomPlayArea } from '../../core/roomGraph.ts';
-import { BOWLING_MELON_RADIUS, computeGroundedSphereVisualY } from '../../core/toyPhysics.ts';
+} from '../../core/sims/bowlingSim.ts';
+import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
+import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
+import { BOWLING_MELON_RADIUS, computeGroundedSphereVisualY } from '../../core/sims/toyPhysics.ts';
 import {
   disposeObject3DTree,
   enableCastShadow,
