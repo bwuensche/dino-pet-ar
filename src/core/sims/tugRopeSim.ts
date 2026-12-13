@@ -60,11 +60,18 @@ export function sampleTugRopeCurve(
   outFlat: Float32Array,
   segments: number = TUG_CURVE_SEGMENTS,
 ): void {
-  const dx = endB.x - endA.x;
-  const dy = endB.y - endA.y;
-  const dz = endB.z - endA.z;
+  const safeFloorY = Number.isFinite(floorY) ? floorY : 0;
+  const ax = Number.isFinite(endA.x) ? endA.x : 0;
+  const ay = Number.isFinite(endA.y) ? endA.y : safeFloorY + TUG_ROPE_FLOOR_RADIUS;
+  const az = Number.isFinite(endA.z) ? endA.z : 0;
+  const bx = Number.isFinite(endB.x) ? endB.x : 0;
+  const by = Number.isFinite(endB.y) ? endB.y : safeFloorY + TUG_ROPE_FLOOR_RADIUS;
+  const bz = Number.isFinite(endB.z) ? endB.z : TUG_ROPE_REST_LEN;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
   const dist = Math.hypot(dx, dy, dz);
-  const clampedTension = Math.max(0, Math.min(1, tension01));
+  const clampedTension = Number.isFinite(tension01) ? Math.max(0, Math.min(1, tension01)) : 0;
 
   // Slack sag drops cleanly as tension increases; never dips below floorY + radius.
   const slack = Math.max(0, 1 - clampedTension);
@@ -75,16 +82,18 @@ export function sampleTugRopeCurve(
   const horizLen = Math.hypot(dx, dz);
   const perpX = horizLen > 1e-4 ? -dz / horizLen : 0;
   const perpZ = horizLen > 1e-4 ? dx / horizLen : 1;
-  const vib = Math.sin(twangPhase) * twangAmp * clampedTension * 0.012;
+  const safePhase = Number.isFinite(twangPhase) ? twangPhase : 0;
+  const safeAmp = Number.isFinite(twangAmp) ? twangAmp : 0;
+  const vib = Math.sin(safePhase) * safeAmp * clampedTension * 0.012;
 
-  const minY = floorY + TUG_ROPE_FLOOR_RADIUS;
+  const minY = safeFloorY + TUG_ROPE_FLOOR_RADIUS;
 
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
     const parabola = 4 * t * (1 - t); // 0 at ends, 1 at midpoint
-    const x = endA.x + dx * t + perpX * vib * parabola;
-    let y = endA.y + dy * t - sagDepth * parabola + vib * 0.45 * parabola;
-    const z = endA.z + dz * t + perpZ * vib * parabola;
+    const x = ax + dx * t + perpX * vib * parabola;
+    let y = ay + dy * t - sagDepth * parabola + vib * 0.45 * parabola;
+    const z = az + dz * t + perpZ * vib * parabola;
     if (i > 0 && i < segments && y < minY) {
       y = minY;
     }
@@ -152,6 +161,10 @@ export class TugRopeSim {
 
   /** Player picks up / dangles the rope to invite Baby T-Rex. */
   public startPlayerInvite(handPos: TugVec3, floorY: number): void {
+    const safeFloorY = Number.isFinite(floorY) ? floorY : 0;
+    const hx = Number.isFinite(handPos.x) ? handPos.x : 0;
+    const hy = Number.isFinite(handPos.y) ? handPos.y : safeFloorY + 0.25;
+    const hz = Number.isFinite(handPos.z) ? handPos.z : 0;
     this.mode = 'held_invite';
     this.buddySpecies = null;
     this.tension01 = 0;
@@ -160,12 +173,12 @@ export class TugRopeSim {
     this.activeTugSec = 0;
     this.recentPeakTension = 0;
     this.twangAmp = 0.2;
-    this.endB.x = handPos.x;
-    this.endB.y = Math.max(floorY + 0.08, handPos.y);
-    this.endB.z = handPos.z;
+    this.endB.x = hx;
+    this.endB.y = Math.max(safeFloorY + 0.08, hy);
+    this.endB.z = hz;
     // Dangling free end hangs naturally below player's hand
     this.endA.x = this.endB.x;
-    this.endA.y = Math.max(floorY + TUG_ROPE_FLOOR_RADIUS, this.endB.y - TUG_ROPE_REST_LEN * 0.88);
+    this.endA.y = Math.max(safeFloorY + TUG_ROPE_FLOOR_RADIUS, this.endB.y - TUG_ROPE_REST_LEN * 0.88);
     this.endA.z = this.endB.z;
     this.prevPlayerEnd.x = this.endB.x;
     this.prevPlayerEnd.y = this.endB.y;
@@ -175,13 +188,18 @@ export class TugRopeSim {
 
   /** Update player's hand/cursor anchor while inviting or actively tugging. */
   public setPlayerAnchor(handPos: TugVec3, floorY: number): void {
-    this.endB.x = handPos.x;
-    this.endB.y = Math.max(floorY + 0.06, handPos.y);
-    this.endB.z = handPos.z;
+    const safeFloorY = Number.isFinite(floorY) ? floorY : 0;
+    if (Number.isFinite(handPos.x)) this.endB.x = handPos.x;
+    if (Number.isFinite(handPos.y)) this.endB.y = Math.max(safeFloorY + 0.06, handPos.y);
+    if (Number.isFinite(handPos.z)) this.endB.z = handPos.z;
   }
 
   /** Place the rope resting on the floor (from drop, toss, or win). */
   public placeOnFloor(pos: TugVec3, floorY: number, yaw = 0): void {
+    const safeFloorY = Number.isFinite(floorY) ? floorY : 0;
+    const px = Number.isFinite(pos.x) ? pos.x : 0;
+    const pz = Number.isFinite(pos.z) ? pos.z : 0;
+    const safeYaw = Number.isFinite(yaw) ? yaw : 0;
     this.mode = 'floor_rest';
     this.buddySpecies = null;
     this.tension01 = 0;
@@ -191,28 +209,28 @@ export class TugRopeSim {
     this.recentPeakTension = 0;
     this.twangAmp = 0;
     this.hasPrevPlayerEnd = false;
-    this.floorPos.x = pos.x;
-    this.floorPos.y = floorY + TUG_ROPE_FLOOR_RADIUS;
-    this.floorPos.z = pos.z;
-    this.floorYaw = yaw;
+    this.floorPos.x = px;
+    this.floorPos.y = safeFloorY + TUG_ROPE_FLOOR_RADIUS;
+    this.floorPos.z = pz;
+    this.floorYaw = safeYaw;
     const half = TUG_ROPE_REST_LEN * 0.45;
-    const c = Math.cos(yaw);
-    const s = Math.sin(yaw);
-    this.endA.x = pos.x - c * half;
+    const c = Math.cos(safeYaw);
+    const s = Math.sin(safeYaw);
+    this.endA.x = px - c * half;
     this.endA.y = this.floorPos.y;
-    this.endA.z = pos.z + s * half;
-    this.endB.x = pos.x + c * half;
+    this.endA.z = pz + s * half;
+    this.endB.x = px + c * half;
     this.endB.y = this.floorPos.y;
-    this.endB.z = pos.z - s * half;
+    this.endB.z = pz - s * half;
   }
 
   /** Baby T-Rex clamps onto the player-held rope -> LIVE TUG-OF-WAR! */
   public startPlayerTug(rexMouth: TugVec3): void {
     this.mode = 'tug_player';
     this.buddySpecies = null;
-    this.endA.x = rexMouth.x;
-    this.endA.y = rexMouth.y;
-    this.endA.z = rexMouth.z;
+    if (Number.isFinite(rexMouth.x)) this.endA.x = rexMouth.x;
+    if (Number.isFinite(rexMouth.y)) this.endA.y = rexMouth.y;
+    if (Number.isFinite(rexMouth.z)) this.endA.z = rexMouth.z;
     this.activeTugSec = 0;
     this.pullMeter01 = 0.06;
     this.recentPeakTension = 0.18;
@@ -234,17 +252,18 @@ export class TugRopeSim {
   ): void {
     this.mode = 'tug_buddy';
     this.buddySpecies = buddySpecies;
-    this.endA.x = rexMouth.x;
-    this.endA.y = rexMouth.y;
-    this.endA.z = rexMouth.z;
-    this.endB.x = buddyMouth.x;
-    this.endB.y = buddyMouth.y;
-    this.endB.z = buddyMouth.z;
+    if (Number.isFinite(rexMouth.x)) this.endA.x = rexMouth.x;
+    if (Number.isFinite(rexMouth.y)) this.endA.y = rexMouth.y;
+    if (Number.isFinite(rexMouth.z)) this.endA.z = rexMouth.z;
+    if (Number.isFinite(buddyMouth.x)) this.endB.x = buddyMouth.x;
+    if (Number.isFinite(buddyMouth.y)) this.endB.y = buddyMouth.y;
+    if (Number.isFinite(buddyMouth.z)) this.endB.z = buddyMouth.z;
     this.activeTugSec = 0;
     this.pullMeter01 = 0;
     this.tension01 = 0.45;
     this.recentPeakTension = 0.5;
-    this.buddyDuration = Math.max(2.6, Math.min(5.6, durationSec));
+    const safeDur = Number.isFinite(durationSec) ? durationSec : 4.2;
+    this.buddyDuration = Math.max(2.6, Math.min(5.6, safeDur));
     this.twangAmp = 0.65;
     this.creakCooldown = 0.35;
     this.events.push({ type: 'tug_bite', isBuddyTug: true });
@@ -257,9 +276,9 @@ export class TugRopeSim {
     this.tension01 = 0;
     this.pullMeter01 = 0;
     this.liftFactor01 = 0;
-    this.endA.x = rexMouth.x;
-    this.endA.y = rexMouth.y;
-    this.endA.z = rexMouth.z;
+    if (Number.isFinite(rexMouth.x)) this.endA.x = rexMouth.x;
+    if (Number.isFinite(rexMouth.y)) this.endA.y = rexMouth.y;
+    if (Number.isFinite(rexMouth.z)) this.endA.z = rexMouth.z;
   }
 
   /**
@@ -301,7 +320,22 @@ export class TugRopeSim {
     rexMouth: TugVec3 | null,
     buddyMouth: TugVec3 | null,
   ): TugRopeEvent[] {
+    if (!Number.isFinite(dt) || dt <= 0) {
+      return [];
+    }
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
+    const safeFloorY = Number.isFinite(floorY) ? floorY : 0;
+    const validRexMouth =
+      rexMouth && Number.isFinite(rexMouth.x) && Number.isFinite(rexMouth.y) && Number.isFinite(rexMouth.z)
+        ? rexMouth
+        : null;
+    const validBuddyMouth =
+      buddyMouth &&
+      Number.isFinite(buddyMouth.x) &&
+      Number.isFinite(buddyMouth.y) &&
+      Number.isFinite(buddyMouth.z)
+        ? buddyMouth
+        : null;
     this.creakCooldown = Math.max(0, this.creakCooldown - safeDt);
 
     // Strictly <= 1.35 Hz (8.48 rad/s) AR-safe phase integration
@@ -313,7 +347,7 @@ export class TugRopeSim {
       // Gentle swinging pendulum dangle under the player's hand/cursor
       const swing = Math.sin(this.twangPhase * 0.72) * 0.042;
       const targetAx = this.endB.x + swing;
-      const targetAy = Math.max(floorY + TUG_ROPE_FLOOR_RADIUS, this.endB.y - TUG_ROPE_REST_LEN * 0.88);
+      const targetAy = Math.max(safeFloorY + TUG_ROPE_FLOOR_RADIUS, this.endB.y - TUG_ROPE_REST_LEN * 0.88);
       const targetAz = this.endB.z + Math.cos(this.twangPhase * 0.55) * 0.025;
       const blend = Math.min(1, safeDt * 11);
       this.endA.x += (targetAx - this.endA.x) * blend;
@@ -321,10 +355,10 @@ export class TugRopeSim {
       this.endA.z += (targetAz - this.endA.z) * blend;
       this.tension01 = 0.04;
       this.liftFactor01 = 0;
-    } else if (this.mode === 'tug_player' && rexMouth) {
-      this.endA.x = rexMouth.x;
-      this.endA.y = rexMouth.y;
-      this.endA.z = rexMouth.z;
+    } else if (this.mode === 'tug_player' && validRexMouth) {
+      this.endA.x = validRexMouth.x;
+      this.endA.y = validRexMouth.y;
+      this.endA.z = validRexMouth.z;
       this.activeTugSec += safeDt;
 
       const dx = this.endB.x - this.endA.x;
@@ -387,17 +421,17 @@ export class TugRopeSim {
           z: (this.endA.z + this.endB.z) * 0.5,
         };
         // Keep the rope in the player's hand ready for Round 2!
-        this.startPlayerInvite(this.endB, floorY);
+        this.startPlayerInvite(this.endB, safeFloorY);
         this.twangAmp = 1.0;
         this.events.push({ type: 'tug_player_pop_win', pos: popPos });
       }
-    } else if (this.mode === 'tug_buddy' && rexMouth && buddyMouth && this.buddySpecies) {
-      this.endA.x = rexMouth.x;
-      this.endA.y = rexMouth.y;
-      this.endA.z = rexMouth.z;
-      this.endB.x = buddyMouth.x;
-      this.endB.y = buddyMouth.y;
-      this.endB.z = buddyMouth.z;
+    } else if (this.mode === 'tug_buddy' && validRexMouth && validBuddyMouth && this.buddySpecies) {
+      this.endA.x = validRexMouth.x;
+      this.endA.y = validRexMouth.y;
+      this.endA.z = validRexMouth.z;
+      this.endB.x = validBuddyMouth.x;
+      this.endB.y = validBuddyMouth.y;
+      this.endB.z = validBuddyMouth.z;
       this.activeTugSec += safeDt;
 
       const dist = Math.hypot(
@@ -421,13 +455,13 @@ export class TugRopeSim {
           y: (this.endA.y + this.endB.y) * 0.5,
           z: (this.endA.z + this.endB.z) * 0.5,
         };
-        this.startRexCarry(rexMouth);
+        this.startRexCarry(validRexMouth);
         this.events.push({ type: 'tug_buddy_finish', pos: midPos, buddySpecies: buddy });
       }
-    } else if (this.mode === 'carried_rex' && rexMouth) {
-      this.endA.x = rexMouth.x;
-      this.endA.y = rexMouth.y;
-      this.endA.z = rexMouth.z;
+    } else if (this.mode === 'carried_rex' && validRexMouth) {
+      this.endA.x = validRexMouth.x;
+      this.endA.y = validRexMouth.y;
+      this.endA.z = validRexMouth.z;
       this.tension01 = 0;
       this.liftFactor01 = 0;
     }

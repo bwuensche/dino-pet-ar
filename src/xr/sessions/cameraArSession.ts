@@ -339,6 +339,10 @@ export class CameraArSession {
     }
     return true;
   }
+
+  public dispose(): void {
+    this.stop();
+  }
 }
 
 /**
@@ -407,6 +411,10 @@ export class ShowcaseCameraPreview {
       this.videoEl = null;
     }
     this.active = false;
+  }
+
+  public dispose(): void {
+    this.stop();
   }
 
   private async startInternal(seq: number, userInitiated: boolean): Promise<boolean> {

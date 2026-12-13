@@ -36,15 +36,19 @@ export function computeGroundedSphereVisualY(
   scaleY: number,
   nearGroundBand = 0.012,
 ): number {
+  const safeSupportY = Number.isFinite(supportY) ? supportY : 0;
+  const safeRadius = Number.isFinite(baseRadius) && baseRadius > 0 ? baseRadius : 0.05;
+  const safePhysY = Number.isFinite(physicsCenterY) ? physicsCenterY : safeSupportY + safeRadius;
   const safeScaleY = Math.max(0.01, Number.isFinite(scaleY) ? scaleY : 1);
-  const minVisualCenterY = supportY + baseRadius * safeScaleY;
-  const clearanceAboveSupport = physicsCenterY - (supportY + baseRadius);
+  const safeBand = Number.isFinite(nearGroundBand) ? Math.max(1e-4, nearGroundBand) : 0.012;
+  const minVisualCenterY = safeSupportY + safeRadius * safeScaleY;
+  const clearanceAboveSupport = safePhysY - (safeSupportY + safeRadius);
 
-  if (clearanceAboveSupport <= nearGroundBand && safeScaleY < 1) {
-    const t = Math.max(0, Math.min(1, clearanceAboveSupport / Math.max(1e-4, nearGroundBand)));
-    return minVisualCenterY + (physicsCenterY - minVisualCenterY) * t;
+  if (clearanceAboveSupport <= safeBand && safeScaleY < 1) {
+    const t = Math.max(0, Math.min(1, clearanceAboveSupport / safeBand));
+    return minVisualCenterY + (safePhysY - minVisualCenterY) * t;
   }
-  return Math.max(physicsCenterY, minVisualCenterY);
+  return Math.max(safePhysY, minVisualCenterY);
 }
 
 /**
@@ -73,7 +77,19 @@ export function resolveToyRoomCollision(
   out.impactSpeed = 0;
   out.onSurfaceTop = false;
 
-  const safeDt = Math.min(0.05, Math.max(0, dt));
+  const safeRadius = Number.isFinite(radius) && radius > 0 ? radius : 0.05;
+  const safeRestitution = Number.isFinite(restitution) ? Math.max(0, Math.min(1, restitution)) : 0.5;
+  const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.05, dt) : 0;
+
+  if (!Number.isFinite(pos.x)) pos.x = area.centerX;
+  if (!Number.isFinite(pos.y)) pos.y = area.floorY + safeRadius;
+  if (!Number.isFinite(pos.z)) pos.z = area.centerZ;
+  if (!Number.isFinite(vel.x)) vel.x = 0;
+  if (!Number.isFinite(vel.y)) vel.y = 0;
+  if (!Number.isFinite(vel.z)) vel.z = 0;
+
+  radius = safeRadius;
+  restitution = safeRestitution;
 
   // 1. Furniture obstacles (OBB-exact when available, AABB fallback):
   //    bounce/settle on top cushion OR deflect horizontally off solid sides (skipping open under-table voids).

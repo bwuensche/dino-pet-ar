@@ -231,9 +231,9 @@ export class SnowballSim {
     slot.active = true;
     slot.owner = 'player';
     slot.mode = 'held';
-    slot.x = x;
-    slot.y = y;
-    slot.z = z;
+    slot.x = Number.isFinite(x) ? x : 0;
+    slot.y = Number.isFinite(y) ? y : BASE_SNOWBALL_RADIUS;
+    slot.z = Number.isFinite(z) ? z : 0;
     slot.vx = 0;
     slot.vy = 0;
     slot.vz = 0;
@@ -271,19 +271,25 @@ export class SnowballSim {
       slot = this.allocSnowballSlot();
       slot.id = this.nextId++;
     }
-    const speed = Math.hypot(vx, vy, vz);
+    const svx = Number.isFinite(vx) ? vx : 0;
+    const svy = Number.isFinite(vy) ? vy : 0;
+    const svz = Number.isFinite(vz) ? vz : 0;
+    const speed = Math.hypot(svx, svy, svz);
     const scale = speed > SNOWBALL_MAX_SPEED ? SNOWBALL_MAX_SPEED / speed : 1;
 
     slot.active = true;
     slot.owner = opts?.owner ?? 'player';
     slot.mode = 'airborne';
-    slot.x = x;
-    slot.y = y;
-    slot.z = z;
-    slot.vx = vx * scale;
-    slot.vy = vy * scale;
-    slot.vz = vz * scale;
-    slot.radius = opts?.radius ?? BASE_SNOWBALL_RADIUS;
+    slot.x = Number.isFinite(x) ? x : 0;
+    slot.y = Number.isFinite(y) ? y : BASE_SNOWBALL_RADIUS;
+    slot.z = Number.isFinite(z) ? z : 0;
+    slot.vx = svx * scale;
+    slot.vy = svy * scale;
+    slot.vz = svz * scale;
+    slot.radius =
+      opts?.radius !== undefined && Number.isFinite(opts.radius) && opts.radius > 0
+        ? opts.radius
+        : BASE_SNOWBALL_RADIUS;
     slot.growing = false;
     slot.rollDistance = 0;
     slot.age = 0;
@@ -306,15 +312,16 @@ export class SnowballSim {
   ): number {
     const slot = this.allocSnowballSlot();
     slot.id = this.nextId++;
+    const safeFloorY = Number.isFinite(floorY) ? floorY : 0;
     slot.active = true;
     slot.owner = owner;
     slot.mode = 'rolling';
-    slot.x = x;
-    slot.y = floorY + BASE_SNOWBALL_RADIUS;
-    slot.z = z;
-    slot.vx = vx;
+    slot.x = Number.isFinite(x) ? x : 0;
+    slot.y = safeFloorY + BASE_SNOWBALL_RADIUS;
+    slot.z = Number.isFinite(z) ? z : 0;
+    slot.vx = Number.isFinite(vx) ? vx : 0;
     slot.vy = 0;
-    slot.vz = vz;
+    slot.vz = Number.isFinite(vz) ? vz : 0;
     slot.radius = BASE_SNOWBALL_RADIUS;
     slot.growing = false;
     slot.rollDistance = 0;
@@ -599,7 +606,13 @@ export class SnowballSim {
     playerHead: { x: number; y: number; z: number },
   ): readonly SnowballEvent[] {
     this.events.length = 0;
-    const safeDt = Math.min(0.05, Math.max(0, dt));
+    if (!Number.isFinite(dt) || dt <= 0) {
+      return this.events;
+    }
+    const safeDt = Math.min(0.05, dt);
+    const safeHeadX = Number.isFinite(playerHead.x) ? playerHead.x : area.centerX;
+    const safeHeadY = Number.isFinite(playerHead.y) ? playerHead.y : area.floorY + 1.4;
+    const safeHeadZ = Number.isFinite(playerHead.z) ? playerHead.z : area.centerZ;
 
     // 1. Update melting frost patches
     for (let i = 0; i < this.frostPatches.length; i++) {
@@ -666,7 +679,7 @@ export class SnowballSim {
 
       // Check player splash from dino-thrown / bomber snowballs!
       if ((s.owner === 'dino' || s.owner === 'bomber') && s.mode === 'airborne') {
-        const distPlayer = Math.hypot(s.x - playerHead.x, s.y - playerHead.y, s.z - playerHead.z);
+        const distPlayer = Math.hypot(s.x - safeHeadX, s.y - safeHeadY, s.z - safeHeadZ);
         if (distPlayer < 0.48) {
           s.active = false;
           this.events.push({
@@ -755,15 +768,7 @@ export class SnowballSim {
         ) {
           const tiers = s.radius >= 0.105 ? 2 : 1;
           s.active = false;
-          this.addSnowmanTier(
-            this.snowman.x,
-            area.floorY,
-            this.snowman.z,
-            playerHead.x,
-            playerHead.z,
-            area,
-            tiers,
-          );
+          this.addSnowmanTier(this.snowman.x, area.floorY, this.snowman.z, safeHeadX, safeHeadZ, area, tiers);
           this.events.push({
             type: 'poof',
             x: this.snowman.x,

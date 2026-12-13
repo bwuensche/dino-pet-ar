@@ -9,7 +9,7 @@
  */
 
 import type { DesktopTool } from '../hud/kidMenu.ts';
-import type { BrainState } from '../brain/petBrain.ts';
+import type { BrainState } from '../brain/types.ts';
 import type { SpeciesId } from '../domain/species.ts';
 
 export const NEST_SLEEP_DELEGATE_RADIUS_M = 0.42;

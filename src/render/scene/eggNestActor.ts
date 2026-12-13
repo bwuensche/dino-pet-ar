@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { createConfiguredGltfLoader, upgradeToIridescentPhysical } from './gltfLoaders.ts';
+import {
+  createConfiguredGltfLoader,
+  disposeObject3DTree,
+  upgradeToIridescentPhysical,
+} from './gltfLoaders.ts';
 import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../../core/domain/bondingV3.ts';
 import {
   evaluateBloomScale,
@@ -162,6 +166,7 @@ export class EggNestActor {
   private lastBondReunion = false;
   private lastBondUpgradesBuilt = false;
   private upgradesBuilt = false;
+  private disposed = false;
 
   constructor(scene: THREE.Scene) {
     this.root.name = 'egg_and_nest_root';
@@ -1157,6 +1162,7 @@ export class EggNestActor {
     baseUrl = 'assets/models/egg_and_nest.glb',
     upgradesUrl = 'assets/models/nest_upgrades.glb',
   ): Promise<void> {
+    if (this.disposed) return;
     const loader = createConfiguredGltfLoader();
     const [baseGltf, upgradesGltf] = await Promise.all([
       loader.loadAsync(baseUrl),
@@ -1165,6 +1171,12 @@ export class EggNestActor {
         return null;
       }),
     ]);
+
+    if (this.disposed) {
+      disposeObject3DTree(baseGltf.scene);
+      if (upgradesGltf) disposeObject3DTree(upgradesGltf.scene);
+      return;
+    }
 
     const children = [...baseGltf.scene.children];
     for (const child of children) {
@@ -1621,5 +1633,13 @@ export class EggNestActor {
     // Keep unused scratch field referenced cleanly for future expansion
     void this.scratchWorldPos;
     void KEEPSAKE_CHARM_SLOTS;
+  }
+
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    disposeObject3DTree(this.root);
+    this.root.removeFromParent();
+    this.root.clear();
   }
 }

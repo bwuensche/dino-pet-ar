@@ -251,9 +251,11 @@ export class BowlingSim {
 
   public nudgeMelon(dirX: number, dirZ: number): void {
     if (!this.melonActive || this.melonHeldByUser) return;
-    const len = Math.hypot(dirX, dirZ);
-    const nx = len > 1e-4 ? dirX / len : 0;
-    const nz = len > 1e-4 ? dirZ / len : 1;
+    const safeDirX = Number.isFinite(dirX) ? dirX : 0;
+    const safeDirZ = Number.isFinite(dirZ) ? dirZ : 1;
+    const len = Math.hypot(safeDirX, safeDirZ);
+    const nx = len > 1e-4 ? safeDirX / len : 0;
+    const nz = len > 1e-4 ? safeDirZ / len : 1;
     this.melonVel.x = nx * 2.15;
     this.melonVel.y = 0.28;
     this.melonVel.z = nz * 2.15;

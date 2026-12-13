@@ -259,4 +259,17 @@ export class RoomScanPanel3D {
 
     this.cardTexture.needsUpdate = true;
   }
+
+  public dispose(): void {
+    this.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) m.dispose();
+      }
+    });
+    this.cardTexture?.dispose();
+    this.root.removeFromParent();
+    this.root.clear();
+  }
 }

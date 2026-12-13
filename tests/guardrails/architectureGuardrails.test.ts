@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALL_SPECIES_IDS } from '../../src/core/domain/species.ts';
 import { DESKTOP_SHORTCUTS } from '../../src/core/input/desktopShortcuts.ts';
@@ -308,7 +308,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
   });
 
   it('enforces layer boundaries, zero-GC render hot loops, audio setTimeout ban, Quest thermal caps & skin/light ceilings', () => {
-    // 1. Strict layer direction: src/ui/ is DOM-only (zero Three.js, zero render/app/dev/sim), src/render/ never imports ui/xr/app/dev/sim
+    // 1. Strict layer direction: src/ui/ is DOM-only (zero Three.js, zero xr/render/app/dev/sim), src/render/ never imports ui/xr/app/dev/sim, src/xr/ never imports render/ui/app/dev/sim
     for (const file of walkTs(join(REPO_ROOT, 'src/ui'))) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
       expect(code, `${file} (src/ui/) must stay DOM-only with zero Three.js imports`).not.toMatch(
@@ -316,8 +316,8 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       );
       expect(
         code,
-        `${file} (src/ui/) must not import src/render/, src/app/, src/dev/, or src/sim/`,
-      ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:render|app|dev|sim)\//);
+        `${file} (src/ui/) must not import src/xr/, src/render/, src/app/, src/dev/, or src/sim/`,
+      ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:xr|render|app|dev|sim)\//);
     }
     for (const file of walkTs(join(REPO_ROOT, 'src/render'))) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
@@ -326,14 +326,22 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
         `${file} (src/render/) must not import src/ui/, src/xr/, src/app/, src/dev/, or src/sim/`,
       ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:ui|xr|app|dev|sim)\//);
     }
+    for (const file of walkTs(join(REPO_ROOT, 'src/xr'))) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(
+        code,
+        `${file} (src/xr/) must not import src/render/, src/ui/, src/app/, src/dev/, or src/sim/`,
+      ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:render|ui|app|dev|sim)\//);
+    }
 
-    // 2. Zero per-frame Three.js math/raycaster allocations inside hot-loop update*/sync*/step* methods in src/render/ & src/app/playroomLoop.ts
+    // 2. Zero per-frame Three.js math/raycaster allocations inside hot-loop update*/sync*/step* methods in src/render/, src/xr/spatial/, & src/app/playroomLoop.ts
     const hotAllocRe = /\bnew\s+THREE\.(?:Vector[234]|Quaternion|Matrix[34]|Euler|Box3|Color|Raycaster)\b/;
     const hotMethodStartRe =
       /^\s{2}(?:public|private|protected)?\s*(?:async\s+)?(?:update|sync|step)\w*\s*\(/;
     const hotLoopAllocs: string[] = [];
     for (const file of [
       ...walkTs(join(REPO_ROOT, 'src/render')),
+      ...walkTs(join(REPO_ROOT, 'src/xr/spatial')),
       join(REPO_ROOT, 'src/app/playroomLoop.ts'),
     ]) {
       const lines = stripJsComments(readFileSync(file, 'utf8')).split('\n');
@@ -368,7 +376,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     }
     expect(
       hotLoopAllocs,
-      'Hot-loop Three.js allocations found in src/render/ or src/app/playroomLoop.ts',
+      'Hot-loop Three.js allocations found in src/render/, src/xr/spatial/, or src/app/playroomLoop.ts',
     ).toEqual([]);
 
     // 3. AudioEngine & modular audio cue packs must never use setTimeout/setInterval, and cue packs must never allocate AudioBuffers or bypass master bus
@@ -479,23 +487,417 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     const satisfiesMatches = saveCode.match(/satisfies\s+Required<PetRosterSave>/g) ?? [];
     expect(satisfiesMatches.length).toBeGreaterThanOrEqual(2);
 
-    // 8. src/core/brain/* (including petBrain.ts & facialMorphSolver.ts) remain 100% pure TS, zero Map/Set hot allocations, and exhaustive
+    // 8. src/core/brain/*, src/core/sims/*, and src/core/navigation/* runtime hot paths stay 100% pure TS with zero Map/Set hot allocations
+    const mapSetAllocRe = /\bnew\s+(?:Map|Set)\s*[(<]/;
+    const indentedMapSetAllocRe = /^\s{2,}.*\bnew\s+(?:Map|Set)\s*[(<]/;
     const brainFiles = walkTs(join(REPO_ROOT, 'src/core/brain'));
     expect(brainFiles.length).toBeGreaterThanOrEqual(11);
+    const brainHotMapSetAllocs: string[] = [];
     for (const file of brainFiles) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
       expect(code, `${file} must stay pure TS with zero Three.js imports`).not.toMatch(
         /from\s+['"]three(?:\/|['"])/,
       );
       expect(code, `${file} must stay DOM/WebXR-free`).not.toMatch(/\b(window|document|XRSession|XRFrame)\b/);
-      expect(code, `${file} must avoid Map/Set allocations in brain hot paths`).not.toMatch(
-        /\bnew\s+(?:Map|Set)\s*\(/,
-      );
+      const lines = code.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        // Module-level static clip Sets (e.g. AMBIENT_BLINK_SUPPRESSED_CLIPS) are allowed; function/method-body Map/Set allocations are banned!
+        if (indentedMapSetAllocRe.test(lines[i])) {
+          brainHotMapSetAllocs.push(`${file}:${i + 1}: ${lines[i].trim()}`);
+        }
+      }
     }
+    expect(
+      brainHotMapSetAllocs,
+      'Must not allocate Map/Set inside src/core/brain/ runtime functions',
+    ).toEqual([]);
+    const simFiles = walkTs(join(REPO_ROOT, 'src/core/sims'));
+    expect(simFiles.length).toBeGreaterThanOrEqual(6);
+    for (const file of simFiles) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} must avoid Map/Set allocations in sim hot paths`).not.toMatch(mapSetAllocRe);
+    }
+    const navFiles = walkTs(join(REPO_ROOT, 'src/core/navigation'));
+    expect(navFiles.length).toBeGreaterThanOrEqual(7);
+    const navHotMapSetAllocs: string[] = [];
+    for (const file of navFiles) {
+      const lines = stripJsComments(readFileSync(file, 'utf8')).split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        // Module-level static label Sets are allowed; function/method-body Map/Set allocations are banned!
+        if (indentedMapSetAllocRe.test(lines[i])) {
+          navHotMapSetAllocs.push(`${file}:${i + 1}: ${lines[i].trim()}`);
+        }
+      }
+    }
+    expect(
+      navHotMapSetAllocs,
+      'Must not allocate Map/Set inside src/core/navigation/ runtime functions',
+    ).toEqual([]);
     const registryCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/core/brain/stateRegistry.ts'), 'utf8'),
     );
     expect(registryCode).toContain('STATE_HANDLERS: Record<BrainState, StateStepFn>');
     expect(registryCode).toContain('CLEAR_GIMMICK_HANDLERS: Record<');
+  });
+});
+
+function toPosix(p: string): string {
+  return p.replace(/\\/g, '/');
+}
+
+function walkDirs(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [dir];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      out.push(...walkDirs(join(dir, entry.name)));
+    }
+  }
+  return out;
+}
+
+function findStronglyConnectedComponents(graph: Map<string, Set<string>>): string[][] {
+  let index = 0;
+  const indices = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const sccs: string[][] = [];
+
+  const strongConnect = (node: string): void => {
+    indices.set(node, index);
+    lowlink.set(node, index);
+    index += 1;
+    stack.push(node);
+    onStack.add(node);
+
+    const neighbors = graph.get(node);
+    if (neighbors) {
+      for (const next of neighbors) {
+        if (!indices.has(next)) {
+          strongConnect(next);
+          lowlink.set(node, Math.min(lowlink.get(node)!, lowlink.get(next)!));
+        } else if (onStack.has(next)) {
+          lowlink.set(node, Math.min(lowlink.get(node)!, indices.get(next)!));
+        }
+      }
+    }
+
+    if (lowlink.get(node) === indices.get(node)) {
+      const comp: string[] = [];
+      let w = '';
+      do {
+        w = stack.pop()!;
+        onStack.delete(w);
+        comp.push(w);
+      } while (w !== node);
+      if (comp.length > 1) {
+        comp.sort();
+        sccs.push(comp);
+      }
+    }
+  };
+
+  const sortedNodes = [...graph.keys()];
+  sortedNodes.sort();
+  for (const node of sortedNodes) {
+    if (!indices.has(node)) {
+      strongConnect(node);
+    }
+  }
+  return sccs;
+}
+
+function extractRelativeSpecifiers(source: string): string[] {
+  const code = stripJsComments(source);
+  const specs: string[] = [];
+  // Separate non-overlapping patterns so statements cannot cross `;` boundaries:
+  // 1) `import/export ... from '...'`, 2) bare side-effect `import '...'`, 3) dynamic `import('...')`
+  const patterns = [
+    /\b(?:import|export)\s+(?:type\s+)?[^;'"]*\s+from\s+['"](\.[^'"]+)['"]/g,
+    /\bimport\s+['"](\.[^'"]+)['"]/g,
+    /\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g,
+  ];
+  for (const re of patterns) {
+    for (const m of code.matchAll(re)) {
+      specs.push(m[1]);
+    }
+  }
+  return specs;
+}
+
+describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', () => {
+  it('enforces max directory depth <= 3, root hygiene, zero index.ts barrels, max 14 files/dir, and strict naming taxonomy', () => {
+    const srcRoot = join(REPO_ROOT, 'src');
+    const allSrcFiles = walkTs(srcRoot);
+    expect(allSrcFiles.length).toBeGreaterThan(100);
+
+    // 1. Max depth <= 3 (src/<layer>/<domain>/<file>.ts) & zero anonymous index.ts barrels
+    for (const abs of allSrcFiles) {
+      const relFromSrc = toPosix(relative(srcRoot, abs));
+      const segments = relFromSrc.split('/');
+      expect(segments.length, `${relFromSrc} exceeds max folder depth <= 3 under src/`).toBeLessThanOrEqual(
+        3,
+      );
+      expect(basename(abs), `${relFromSrc} must not use an anonymous index.ts barrel`).not.toBe('index.ts');
+    }
+
+    // 2. Root hygiene: zero stray .ts files in src/core/ & src/render/; src/xr/ root allows ONLY inputAdapter.ts
+    const listRootTs = (relDir: string): string[] => {
+      const names = readdirSync(join(REPO_ROOT, relDir), { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith('.ts'))
+        .map((e) => e.name);
+      names.sort();
+      return names;
+    };
+
+    expect(listRootTs('src/core'), 'src/core/ root must contain zero stray .ts files').toEqual([]);
+    expect(listRootTs('src/render'), 'src/render/ root must contain zero stray .ts files').toEqual([]);
+    expect(listRootTs('src/xr'), 'src/xr/ root must contain only inputAdapter.ts').toEqual([
+      'inputAdapter.ts',
+    ]);
+
+    // 3. Strict naming suffix gates per folder
+    for (const name of listRootTs('src/core/persistence')) {
+      expect(name, `src/core/persistence/${name} must end with Store.ts`).toMatch(/Store\.ts$/);
+    }
+    for (const name of listRootTs('src/core/sims')) {
+      expect(name, `src/core/sims/${name} must be toyPhysics.ts or end with Sim.ts`).toMatch(
+        /^(?:toyPhysics|.*Sim)\.ts$/,
+      );
+    }
+    for (const name of listRootTs('src/render/xrUi')) {
+      expect(name, `src/render/xrUi/${name} must end with 3D.ts`).toMatch(/3D\.ts$/);
+    }
+    for (const name of listRootTs('src/render/audio')) {
+      expect(
+        name,
+        `src/render/audio/${name} must be audioEngine.ts, audioInstruments.ts, types.ts, or end with Cues.ts`,
+      ).toMatch(/^(?:audioEngine|audioInstruments|types|.*Cues)\.ts$/);
+    }
+
+    // 4. Max files per directory under src/ <= 14
+    for (const dir of walkDirs(srcRoot)) {
+      const filesInDir = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile());
+      const relDir = toPosix(relative(REPO_ROOT, dir));
+      expect(
+        filesInDir.length,
+        `${relDir} has ${filesInDir.length} files (exceeds max 14 files/directory cap)`,
+      ).toBeLessThanOrEqual(14);
+    }
+  });
+
+  it('enforces 0 file-level cycles, 0 domain-folder-level cycles, and 0 unresolved relative imports across src/', () => {
+    const srcRoot = join(REPO_ROOT, 'src');
+    const allSrcFiles = walkTs(srcRoot).map((f) => toPosix(relative(REPO_ROOT, f)));
+    const fileSet = new Set(allSrcFiles);
+    const fileGraph = new Map<string, Set<string>>();
+    const domainGraph = new Map<string, Set<string>>();
+    const unresolved: string[] = [];
+
+    for (const relFile of allSrcFiles) {
+      fileGraph.set(relFile, new Set());
+      const fromDomain = toPosix(dirname(relFile));
+      if (!domainGraph.has(fromDomain)) domainGraph.set(fromDomain, new Set());
+
+      const absFile = join(REPO_ROOT, relFile);
+      const specs = extractRelativeSpecifiers(readFileSync(absFile, 'utf8'));
+      for (const spec of specs) {
+        // Ignore non-TS static asset imports (e.g. ./style.css)
+        if (spec.endsWith('.css')) continue;
+        const resolvedBase = resolve(dirname(absFile), spec);
+        const candidates = spec.endsWith('.ts') ? [resolvedBase] : [resolvedBase, `${resolvedBase}.ts`];
+        const foundAbs = candidates.find((c) => existsSync(c));
+        if (!foundAbs) {
+          unresolved.push(`${relFile} -> ${spec}`);
+          continue;
+        }
+        const targetRel = toPosix(relative(REPO_ROOT, foundAbs));
+        if (!fileSet.has(targetRel)) continue;
+
+        fileGraph.get(relFile)!.add(targetRel);
+
+        const toDomain = toPosix(dirname(targetRel));
+        if (fromDomain !== toDomain) {
+          // Single explicitly documented leaf edge: src/core/navigation/* -> src/core/spatial/obb.ts
+          const isAllowedLeafObbEdge =
+            fromDomain === 'src/core/navigation' && targetRel === 'src/core/spatial/obb.ts';
+          if (!isAllowedLeafObbEdge) {
+            if (!domainGraph.has(toDomain)) domainGraph.set(toDomain, new Set());
+            domainGraph.get(fromDomain)!.add(toDomain);
+          }
+        }
+      }
+    }
+
+    expect(unresolved, 'Unresolved relative imports found in src/').toEqual([]);
+    expect(findStronglyConnectedComponents(fileGraph), 'File-level import cycles found in src/').toEqual([]);
+    expect(
+      findStronglyConnectedComponents(domainGraph),
+      'Domain-folder-level import cycles found in src/',
+    ).toEqual([]);
+  });
+
+  it('enforces src/main.ts <= 620 LOC and soft-cap LOC ratchet across all src/**/*.ts files', () => {
+    const mainLoc = readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8').split('\n').length;
+    expect(mainLoc, 'src/main.ts must remain a thin <= 620-LOC composition root').toBeLessThanOrEqual(620);
+
+    const DEFAULT_SOFT_CAP = 950;
+    const LEGACY_LARGE_FILE_CAPS: Record<string, number> = {
+      'src/app/brainEventRouter.ts': 1600,
+      'src/app/companionPool.ts': 1650,
+      'src/app/inputDirector.ts': 2000,
+      'src/app/playroomActions.ts': 1450,
+      'src/app/playroomLoop.ts': 2050,
+      'src/app/sessionController.ts': 2000,
+      'src/app/xrInteractionController.ts': 1550,
+      'src/core/brain/coreStateHandlers.ts': 2550,
+      'src/core/brain/flightHandlers.ts': 1300,
+      'src/core/brain/petBrain.ts': 1850,
+      'src/core/brain/playdateHandlers.ts': 1350,
+      'src/core/brain/speciesGimmickHandlers.ts': 1050,
+      'src/core/brain/types.ts': 2200,
+      'src/core/domain/bondingV3.ts': 1200,
+      'src/core/domain/petState.ts': 1450,
+      'src/core/gameplay/gimmickCoordinator.ts': 1000,
+      'src/core/gameplay/playdateDirector.ts': 1600,
+      'src/core/hud/kidMenu.ts': 1100,
+      'src/core/sims/snowballSim.ts': 1050,
+      'src/core/spatial/lightEstimation.ts': 1100,
+      'src/core/spatial/photoRoomScanner.ts': 1300,
+      'src/core/spatial/spatialMapper.ts': 1350,
+      'src/core/spatial/spatialPolicy.ts': 1150,
+      'src/core/spatial/strataGrid.ts': 1100,
+      'src/render/audio/audioInstruments.ts': 1050,
+      'src/render/audio/vocalCues.ts': 1000,
+      'src/render/dino/dinoActor.ts': 1650,
+      'src/render/dino/wearableMount.ts': 1200,
+      'src/render/scene/eggNestActor.ts': 1700,
+      'src/render/scene/livingRoomActor.ts': 1450,
+      'src/render/xrUi/thoughtBubble3D.ts': 1100,
+      'src/ui/entryScreen.ts': 2050,
+      'src/ui/photoPlayroomModal.ts': 1400,
+      'src/ui/playroomHud.ts': 2200,
+      'src/xr/spatial/roomWorld.ts': 1050,
+    };
+
+    const allSrcFiles = walkTs(join(REPO_ROOT, 'src'));
+    const existingSet = new Set(allSrcFiles.map((f) => toPosix(relative(REPO_ROOT, f))));
+
+    for (const relPath of Object.keys(LEGACY_LARGE_FILE_CAPS)) {
+      expect(
+        existingSet.has(relPath),
+        `Stale entry "${relPath}" in LEGACY_LARGE_FILE_CAPS — remove or update it`,
+      ).toBe(true);
+    }
+
+    for (const abs of allSrcFiles) {
+      const relPath = toPosix(relative(REPO_ROOT, abs));
+      const loc = readFileSync(abs, 'utf8').split('\n').length;
+      const cap = LEGACY_LARGE_FILE_CAPS[relPath] ?? DEFAULT_SOFT_CAP;
+      expect(
+        loc,
+        `${relPath} is ${loc} LOC (exceeds soft cap of ${cap} LOC — decompose into a focused module instead of growing a monolith)`,
+      ).toBeLessThanOrEqual(cap);
+    }
+  });
+
+  it('enforces automatic dispose(), InstancedMesh cleanup, and late-async GLB cancellation guards', () => {
+    const srcFiles = walkTs(join(REPO_ROOT, 'src'));
+    const lifecycleFileRe =
+      /(?:Actor|Renderer|Session|3D|Hud|Modal)\.ts$|^(?:toyManager|roomWorld|particlePool)\.ts$/;
+    const missingDispose: string[] = [];
+    const missingInstancedDispose: string[] = [];
+    const missingAsyncCancel: string[] = [];
+
+    for (const abs of srcFiles) {
+      const relPath = toPosix(relative(REPO_ROOT, abs));
+      const code = stripJsComments(readFileSync(abs, 'utf8'));
+
+      // 1. Every stateful class matching GPU/DOM lifecycle suffixes must expose a dispose() method
+      if (lifecycleFileRe.test(basename(abs)) && /\bexport\s+class\b/.test(code)) {
+        if (!/^\s*(?:public\s+)?dispose\s*\(/m.test(code)) {
+          missingDispose.push(relPath);
+        }
+      }
+
+      // 2. Every file constructing new THREE.InstancedMesh must dispose its instance buffers
+      if (code.includes('new THREE.InstancedMesh(')) {
+        const disposesInstanced =
+          code.includes('disposeObject3DTree(') ||
+          code.includes('instanceof THREE.InstancedMesh') ||
+          /\b\w*inst(?:anced)?\w*\s*\.\s*dispose\s*\(\s*\)/i.test(code);
+        if (!disposesInstanced) {
+          missingInstancedDispose.push(relPath);
+        }
+      }
+
+      // 3. Every file loading a GLB via loadAsync() / loader.load() must track a `disposed` cancellation flag
+      if (/(?:loader|Loader|gltf|Gltf)[^\n]*\.(?:loadAsync|load)\s*\(|\bloadAsync\s*\(/.test(code)) {
+        if (!/\bdisposed\b/.test(code)) {
+          missingAsyncCancel.push(relPath);
+        }
+      }
+    }
+
+    expect(missingDispose, 'Stateful GPU/DOM lifecycle classes missing a dispose() method').toEqual([]);
+    expect(
+      missingInstancedDispose,
+      'Files constructing new THREE.InstancedMesh without disposing instance buffers',
+    ).toEqual([]);
+    expect(
+      missingAsyncCancel,
+      'Files loading GLBs via loadAsync()/.load() must track a `disposed` guard to dispose late-arriving GLBs',
+    ).toEqual([]);
+  });
+
+  it('enforces test tree hygiene (zero root .test.ts) and 1:1 test mirroring for core/sims & core/persistence', () => {
+    const testsRoot = join(REPO_ROOT, 'tests');
+    const rootTestFiles = readdirSync(testsRoot, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith('.test.ts'))
+      .map((e) => e.name);
+    expect(rootTestFiles, 'Zero stray .test.ts files allowed at tests/ root').toEqual([]);
+
+    const allowedTopDirs = new Set(['unit', 'integration', 'guardrails', 'benchmarks']);
+    for (const abs of walkTs(testsRoot)) {
+      if (!abs.endsWith('.test.ts')) continue;
+      const rel = toPosix(relative(testsRoot, abs));
+      const top = rel.split('/')[0];
+      expect(
+        allowedTopDirs.has(top),
+        `tests/${rel} must live inside tests/{unit,integration,guardrails,benchmarks}/`,
+      ).toBe(true);
+    }
+
+    // 1:1 mirror: every src/core/sims/<name>.ts has tests/unit/sims/<name>.test.ts
+    for (const abs of walkTs(join(REPO_ROOT, 'src/core/sims'))) {
+      const stem = basename(abs, '.ts');
+      const expectedTest = join(REPO_ROOT, 'tests/unit/sims', `${stem}.test.ts`);
+      expect(
+        existsSync(expectedTest),
+        `src/core/sims/${stem}.ts must have matching tests/unit/sims/${stem}.test.ts`,
+      ).toBe(true);
+    }
+
+    // Persistence store coverage mapping
+    const PERSISTENCE_TEST_COVERAGE: Record<string, string> = {
+      'saveStore.ts': 'tests/unit/platform/playerProfiles.test.ts',
+      'grownUpPrefsStore.ts': 'tests/unit/platform/corePolicies.test.ts',
+      'photoRoomStore.ts': 'tests/unit/spatial/photoRoomScanner.test.ts',
+      'roomScanStore.ts': 'tests/unit/spatial/roomScanStore.test.ts',
+    };
+    for (const abs of walkTs(join(REPO_ROOT, 'src/core/persistence'))) {
+      const name = basename(abs);
+      const stem = basename(abs, '.ts');
+      const mapped = PERSISTENCE_TEST_COVERAGE[name];
+      const directMatch = walkTs(join(REPO_ROOT, 'tests/unit')).some(
+        (t) => basename(t) === `${stem}.test.ts`,
+      );
+      const mappedExists = mapped ? existsSync(join(REPO_ROOT, mapped)) : false;
+      expect(
+        directMatch || mappedExists,
+        `src/core/persistence/${name} must have a matching *.test.ts or mapped test suite`,
+      ).toBe(true);
+    }
   });
 });

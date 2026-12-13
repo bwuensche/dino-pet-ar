@@ -305,4 +305,12 @@ export class OffscreenBubbleHud {
       slot.btn.style.opacity = slot.fade.toFixed(3);
     }
   }
+
+  public dispose(): void {
+    this.hideAll();
+    this.slots.clear();
+    this.computedBySpecies.clear();
+    this.activeScreenSlots.length = 0;
+    this.root.remove();
+  }
 }

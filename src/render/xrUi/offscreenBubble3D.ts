@@ -438,4 +438,25 @@ export class OffscreenBubble3D {
       }
     }
   }
+
+  public dispose(): void {
+    const geos = new Set<THREE.BufferGeometry>();
+    for (const slot of this.slots.values()) {
+      slot.group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          geos.add(obj.geometry);
+        }
+      });
+      slot.orbMat.dispose();
+      slot.tailMat.dispose();
+      slot.charmMat.dispose();
+      slot.charmTex.dispose();
+      slot.portraitTex.dispose();
+      slot.eggTex.dispose();
+    }
+    for (const geo of geos) geo.dispose();
+    this.slots.clear();
+    this.root.removeFromParent();
+    this.root.clear();
+  }
 }

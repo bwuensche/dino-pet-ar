@@ -1,7 +1,21 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it, vi } from 'vitest';
+import { createDefaultPlaypen } from '../../src/core/navigation/roomGraph.ts';
+import { BowlingSim } from '../../src/core/sims/bowlingSim.ts';
+import { BubbleSim } from '../../src/core/sims/bubbleSim.ts';
+import { SnowballSim } from '../../src/core/sims/snowballSim.ts';
+import {
+  computeGroundedSphereVisualY,
+  FETCH_BALL_RADIUS,
+  resolveToyRoomCollision,
+  type ToyBounceResult,
+} from '../../src/core/sims/toyPhysics.ts';
+import { TreatPoolSim } from '../../src/core/sims/treatPoolSim.ts';
+import { sampleTugRopeCurve, TUG_CURVE_SEGMENTS, TugRopeSim } from '../../src/core/sims/tugRopeSim.ts';
 import { DinoActor } from '../../src/render/dino/dinoActor.ts';
+import { EggNestActor } from '../../src/render/scene/eggNestActor.ts';
+import { LivingRoomActor } from '../../src/render/scene/livingRoomActor.ts';
 import { createToyGpuDisposalRegistry } from '../../src/render/toys/toyShaders.ts';
 import type { ToyManager } from '../../src/render/toys/toyManager.ts';
 import { BandInstrumentRenderer } from '../../src/render/toys/bandInstrumentRenderer.ts';
@@ -544,5 +558,232 @@ describe('RoomWorld Quest 3 occlusion allowlist, renderOrder & InstancedMesh dis
 
     internal.rebuildDebugOverlay();
     expect(instDisposeSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Scene actor late-async GLB cancellation guards (EggNestActor & LivingRoomActor)', () => {
+  it('disposes late-arriving GLBs if EggNestActor.dispose() or LivingRoomActor.dispose() runs while load is in flight', async () => {
+    const scene = new THREE.Scene();
+    const eggNest = new EggNestActor(scene);
+    const livingRoom = new LivingRoomActor();
+
+    const pendingResolvers: Array<(gltf: GLTF) => void> = [];
+    const loadAsyncSpy = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(
+      () =>
+        new Promise<GLTF>((res) => {
+          pendingResolvers.push(res);
+        }),
+    );
+
+    try {
+      const nestTask = eggNest.load();
+      const roomTask = livingRoom.ensureLoaded();
+      expect(pendingResolvers.length).toBe(3);
+
+      // Dispose both actors BEFORE their async GLB loads settle
+      eggNest.dispose();
+      livingRoom.dispose();
+
+      const spies: Array<ReturnType<typeof vi.spyOn>> = [];
+      for (const resolveGltf of pendingResolvers) {
+        const geo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+        const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+        const mat = new THREE.MeshStandardMaterial({ map: tex });
+        const root = new THREE.Group();
+        root.add(new THREE.Mesh(geo, mat));
+        spies.push(vi.spyOn(geo, 'dispose'), vi.spyOn(mat, 'dispose'), vi.spyOn(tex, 'dispose'));
+        resolveGltf({ scene: root, animations: [] } as unknown as GLTF);
+      }
+
+      await Promise.all([nestTask, roomTask]);
+      expect(livingRoom.isLoaded()).toBe(false);
+      for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      loadAsyncSpy.mockRestore();
+    }
+  });
+});
+
+describe('Pure-TS Simulation NaN & Extreme-dt Fuzz Guardrails (src/core/sims/*)', () => {
+  const HOSTILE_DTS = [0, -0.05, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 10] as const;
+
+  it('keeps BubbleSim, SnowballSim, TugRopeSim, BowlingSim, TreatPoolSim & toyPhysics 100% finite across hostile dt and non-finite inputs', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+
+    // 1. BubbleSim
+    const bubbles = new BubbleSim(() => 0.5);
+    bubbles.spawnBubble(0.2, 0.5, -0.3, 0.2, 0.1, -0.1, 'medium');
+    bubbles.spawnBubble(
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      Number.NaN,
+      Number.NaN,
+      Number.NaN,
+    );
+    for (const dt of HOSTILE_DTS) {
+      expect(() => bubbles.step(dt, area)).not.toThrow();
+    }
+    bubbles.step(0.016, area);
+    for (const slot of bubbles.getSlots()) {
+      expect(Number.isFinite(slot.x)).toBe(true);
+      expect(Number.isFinite(slot.y)).toBe(true);
+      expect(Number.isFinite(slot.z)).toBe(true);
+      expect(Number.isFinite(slot.vx)).toBe(true);
+      expect(Number.isFinite(slot.vy)).toBe(true);
+      expect(Number.isFinite(slot.vz)).toBe(true);
+      expect(Number.isFinite(slot.age)).toBe(true);
+    }
+
+    // 2. SnowballSim
+    const snow = new SnowballSim();
+    snow.throwSnowball(0.1, 0.8, -0.2, 1.2, 0.6, -1.0);
+    snow.throwSnowball(
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NaN,
+    );
+    snow.rollSnowballOnFloor(Number.NaN, Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, Number.NaN);
+    const dinos = [
+      { speciesId: 'rex_baby' as const, x: 0.4, y: 0, z: -0.4, scale: 1, isFlying: false, hatched: true },
+    ];
+    for (const dt of HOSTILE_DTS) {
+      expect(() =>
+        snow.step(dt, area, dinos, { x: Number.NaN, y: Number.POSITIVE_INFINITY, z: 0 }),
+      ).not.toThrow();
+    }
+    snow.step(0.016, area, dinos, { x: 0, y: 1.4, z: 0.6 });
+    for (const sb of snow.snowballs) {
+      expect(Number.isFinite(sb.x)).toBe(true);
+      expect(Number.isFinite(sb.y)).toBe(true);
+      expect(Number.isFinite(sb.z)).toBe(true);
+      expect(Number.isFinite(sb.vx)).toBe(true);
+      expect(Number.isFinite(sb.vy)).toBe(true);
+      expect(Number.isFinite(sb.vz)).toBe(true);
+      expect(Number.isFinite(sb.radius)).toBe(true);
+    }
+
+    // 3. TugRopeSim & sampleTugRopeCurve
+    const tug = new TugRopeSim();
+    tug.startPlayerInvite(
+      { x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NEGATIVE_INFINITY },
+      Number.NaN,
+    );
+    tug.startPlayerTug({ x: 0.1, y: 0.25, z: 0.1 });
+    tug.setPlayerAnchor({ x: Number.NaN, y: 0.3, z: Number.POSITIVE_INFINITY }, 0);
+    for (const dt of HOSTILE_DTS) {
+      expect(() =>
+        tug.update(
+          dt,
+          Number.NaN,
+          { x: Number.NaN, y: 0.25, z: 0 },
+          { x: 0.3, y: Number.POSITIVE_INFINITY, z: 0 },
+        ),
+      ).not.toThrow();
+    }
+    tug.update(0.016, 0, { x: 0.1, y: 0.25, z: 0.1 }, null);
+    const snap = tug.getSnapshot();
+    for (const val of [
+      snap.endA.x,
+      snap.endA.y,
+      snap.endA.z,
+      snap.endB.x,
+      snap.endB.y,
+      snap.endB.z,
+      snap.tension01,
+      snap.pullMeter01,
+      snap.liftFactor01,
+      snap.twangPhase,
+    ]) {
+      expect(Number.isFinite(val)).toBe(true);
+    }
+    const curveBuf = new Float32Array((TUG_CURVE_SEGMENTS + 1) * 3);
+    sampleTugRopeCurve(
+      { x: Number.NaN, y: Number.POSITIVE_INFINITY, z: 0 },
+      { x: 0.3, y: Number.NaN, z: Number.NEGATIVE_INFINITY },
+      Number.NaN,
+      Number.NaN,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      curveBuf,
+    );
+    for (let i = 0; i < curveBuf.length; i++) {
+      expect(Number.isFinite(curveBuf[i])).toBe(true);
+    }
+
+    // 4. BowlingSim
+    const bowling = new BowlingSim(() => 0.5);
+    bowling.spawnLane(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, Number.NEGATIVE_INFINITY, area);
+    bowling.nudgeMelon(Number.POSITIVE_INFINITY, Number.NaN);
+    for (const dt of HOSTILE_DTS) {
+      expect(() => bowling.step(dt, area)).not.toThrow();
+    }
+    bowling.step(0.016, area);
+    expect(Number.isFinite(bowling.melonPos.x)).toBe(true);
+    expect(Number.isFinite(bowling.melonPos.y)).toBe(true);
+    expect(Number.isFinite(bowling.melonPos.z)).toBe(true);
+    expect(Number.isFinite(bowling.melonVel.x)).toBe(true);
+    expect(Number.isFinite(bowling.melonVel.y)).toBe(true);
+    expect(Number.isFinite(bowling.melonVel.z)).toBe(true);
+    for (const pin of bowling.pins) {
+      expect(Number.isFinite(pin.pos.x)).toBe(true);
+      expect(Number.isFinite(pin.pos.y)).toBe(true);
+      expect(Number.isFinite(pin.pos.z)).toBe(true);
+    }
+
+    // 5. TreatPoolSim
+    const treats = new TreatPoolSim(() => 0.5);
+    treats.holdTreat('berry', Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN);
+    treats.tossTreat(
+      'fish',
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      Number.NaN,
+      Number.NEGATIVE_INFINITY,
+    );
+    for (const dt of HOSTILE_DTS) {
+      expect(() => treats.step(dt, area)).not.toThrow();
+    }
+    treats.step(0.016, area);
+    for (const slot of treats.slots) {
+      expect(Number.isFinite(slot.pos.x)).toBe(true);
+      expect(Number.isFinite(slot.pos.y)).toBe(true);
+      expect(Number.isFinite(slot.pos.z)).toBe(true);
+      expect(Number.isFinite(slot.vel.x)).toBe(true);
+      expect(Number.isFinite(slot.vel.y)).toBe(true);
+      expect(Number.isFinite(slot.vel.z)).toBe(true);
+    }
+
+    // 6. toyPhysics (resolveToyRoomCollision & computeGroundedSphereVisualY)
+    const bounceOut: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+    for (const dt of HOSTILE_DTS) {
+      const pos = { x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NEGATIVE_INFINITY };
+      const vel = { x: Number.POSITIVE_INFINITY, y: Number.NaN, z: Number.NEGATIVE_INFINITY };
+      expect(() =>
+        resolveToyRoomCollision(pos, vel, area, FETCH_BALL_RADIUS, 0.65, dt, bounceOut),
+      ).not.toThrow();
+      expect(Number.isFinite(pos.x)).toBe(true);
+      expect(Number.isFinite(pos.y)).toBe(true);
+      expect(Number.isFinite(pos.z)).toBe(true);
+      expect(Number.isFinite(vel.x)).toBe(true);
+      expect(Number.isFinite(vel.y)).toBe(true);
+      expect(Number.isFinite(vel.z)).toBe(true);
+    }
+    expect(
+      Number.isFinite(
+        computeGroundedSphereVisualY(
+          Number.NaN,
+          Number.POSITIVE_INFINITY,
+          Number.NaN,
+          Number.NaN,
+          Number.NaN,
+        ),
+      ),
+    ).toBe(true);
   });
 });

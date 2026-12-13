@@ -296,6 +296,12 @@ export class PhotoPlayroomModal {
     this.bindEvents();
   }
 
+  private readonly onWindowResize = (): void => {
+    if (this.isOpen() && !this.editorStage.classList.contains('hidden')) {
+      this.resizeCanvasToWrap();
+    }
+  };
+
   public isOpen(): boolean {
     return !this.backdrop.classList.contains('hidden');
   }
@@ -1329,10 +1335,19 @@ export class PhotoPlayroomModal {
     this.canvas.addEventListener('pointerup', endDrag);
     this.canvas.addEventListener('pointercancel', endDrag);
 
-    window.addEventListener('resize', () => {
-      if (this.isOpen() && !this.editorStage.classList.contains('hidden')) {
-        this.resizeCanvasToWrap();
-      }
-    });
+    window.addEventListener('resize', this.onWindowResize);
+  }
+
+  public dispose(): void {
+    if (this.isOpen()) {
+      this.close();
+    } else {
+      this.stopCameraStream();
+      this.stopScanAnim();
+      this.dragTarget = null;
+      this.backdrop.classList.add('hidden');
+    }
+    window.removeEventListener('resize', this.onWindowResize);
+    this.backdrop.remove();
   }
 }

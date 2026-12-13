@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ToyIconKind, ToyManager } from '../toys/toyManager.ts';
 import type { DinoActor } from '../dino/dinoActor.ts';
+import { disposeObject3DTree } from '../scene/gltfLoaders.ts';
 import { BubbleRenderer } from '../toys/bubbleRenderer.ts';
 import { SPECIES_UI_THEME, type QuickRingAction } from '../../core/hud/kidMenu.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
@@ -87,6 +88,7 @@ export class QuickRing3D {
   private lastBondHubKey = '';
   private ringMat: THREE.MeshBasicMaterial | null = null;
   private speciesOrbitMat: THREE.MeshBasicMaterial | null = null;
+  private readonly ownedObjects: THREE.Object3D[] = [];
 
   constructor(scene: THREE.Scene, toys: ToyManager, dinoActor?: DinoActor) {
     this.root.name = 'palm_quick_ring_3d';
@@ -155,6 +157,7 @@ export class QuickRing3D {
     stompGem.position.y = 0.011;
     stompGroup.add(stompOuter, stompInner, stompGem);
     this.stompDanceIcon = stompGroup;
+    this.ownedObjects.push(this.stompDanceIcon);
     this.pepperIcon = toys.cloneIcon('pepper');
     this.pepperIcon.scale.setScalar(0.64);
     this.hoopIcon = new THREE.Mesh(
@@ -166,6 +169,7 @@ export class QuickRing3D {
         roughness: 0.25,
       }),
     );
+    this.ownedObjects.push(this.hoopIcon);
     this.ballIcon = toys.cloneIcon('ball');
     this.ballIcon.scale.setScalar(0.46);
     this.amberIcon = toys.cloneIcon('amber');
@@ -185,7 +189,9 @@ export class QuickRing3D {
       opacity: 0.68,
     });
     this.ringMat = ringMat;
-    this.root.add(new THREE.Mesh(ringGeo, ringMat));
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    this.ownedObjects.push(ringMesh);
+    this.root.add(ringMesh);
 
     // Diegetic inner Bond progress ring (12 glowing beads in 1 InstancedMesh draw call!)
     const hubGeo = new THREE.SphereGeometry(0.0042, 7, 6);
@@ -279,6 +285,7 @@ export class QuickRing3D {
             roughness: 0.22,
           }),
         );
+        this.ownedObjects.push(icon);
       } else if (kind === 'species') {
         const switcher = new THREE.Group();
         const eggGeo = new THREE.SphereGeometry(0.0096, 12, 10);
@@ -313,14 +320,18 @@ export class QuickRing3D {
         swapOrbit.rotation.x = Math.PI * 0.35;
         switcher.add(rexEgg, pteroEgg, trikeEgg, brachioEgg, swapOrbit);
         icon = switcher;
+        this.ownedObjects.push(icon);
       } else if (kind === 'wearable') {
         const crown = dinoActor?.cloneWearableIcon('golden_crown');
-        icon =
-          crown ??
-          new THREE.Mesh(
+        if (crown) {
+          icon = crown;
+        } else {
+          icon = new THREE.Mesh(
             new THREE.ConeGeometry(0.02, 0.028, 8),
             new THREE.MeshStandardMaterial({ color: 0xf7c948, roughness: 0.3 }),
           );
+          this.ownedObjects.push(icon);
+        }
         icon.scale.setScalar(0.65);
       } else if (kind === 'hoop') {
         icon = this.hoopIcon;
@@ -328,6 +339,7 @@ export class QuickRing3D {
         icon = this.stompDanceIcon;
       } else if (kind === 'bubbles') {
         icon = BubbleRenderer.createQuickRingBubbleClusterIcon();
+        this.ownedObjects.push(icon);
       } else {
         icon = toys.cloneIcon(kind as ToyIconKind);
         icon.scale.setScalar(0.64);
@@ -497,6 +509,7 @@ export class QuickRing3D {
         }),
       );
       fIcon.scale.set(0.86, 1.16, 0.86);
+      this.ownedObjects.push(fIcon);
       fGroup.add(fHalo, fIcon);
       this.root.add(fGroup);
       const fSlot: RingSlot = {
@@ -523,6 +536,7 @@ export class QuickRing3D {
       }),
     );
     const bubbleIcon = BubbleRenderer.createQuickRingBubbleClusterIcon();
+    this.ownedObjects.push(bubbleIcon);
     bubbleGroup.add(bubbleHalo, bubbleIcon);
     this.root.add(bubbleGroup);
     this.slots.push({
@@ -833,5 +847,33 @@ export class QuickRing3D {
         slot.halo.scale.setScalar(1.0);
       }
     }
+  }
+
+  public dispose(): void {
+    const halos = new Set<THREE.BufferGeometry>();
+    for (const slot of this.slots) {
+      halos.add(slot.halo.geometry);
+      if (slot.halo.material instanceof THREE.Material) {
+        slot.halo.material.dispose();
+      }
+    }
+    for (const geo of halos) geo.dispose();
+
+    for (const obj of this.ownedObjects) {
+      disposeObject3DTree(obj);
+    }
+    this.ownedObjects.length = 0;
+
+    if (this.bondHubMesh instanceof THREE.InstancedMesh) {
+      this.bondHubMesh.dispose();
+    }
+    this.bondHubMesh.geometry.dispose();
+    if (this.bondHubMesh.material instanceof THREE.Material) {
+      this.bondHubMesh.material.dispose();
+    }
+    this.ringMat = null;
+    this.speciesOrbitMat = null;
+    this.root.removeFromParent();
+    this.root.clear();
   }
 }

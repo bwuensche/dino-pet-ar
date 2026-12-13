@@ -57,3 +57,70 @@ export function upgradeToIridescentPhysical(
   phys.iridescenceThicknessMaximum = thicknessMax;
   return phys;
 }
+
+const DISPOSABLE_TEXTURE_KEYS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'aoMap',
+  'emissiveMap',
+  'alphaMap',
+  'bumpMap',
+  'clearcoatMap',
+  'clearcoatNormalMap',
+  'clearcoatRoughnessMap',
+  'sheenColorMap',
+  'sheenRoughnessMap',
+  'specularMap',
+  'envMap',
+] as const;
+
+/**
+ * Deduplicated GPU disposal helper for owned Three.js subtrees (Mesh, InstancedMesh, Points, Line).
+ * Disposes each unique BufferGeometry, Material, and Material texture once, and calls
+ * `InstancedMesh.dispose()` so Three.js r187 instanceMatrix/instanceColor buffers never leak.
+ */
+export function disposeObject3DTree(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const instancedMeshes: THREE.InstancedMesh[] = [];
+
+  root.traverse((obj) => {
+    if (obj instanceof THREE.InstancedMesh) {
+      instancedMeshes.push(obj);
+    }
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
+      if (obj.geometry instanceof THREE.BufferGeometry) {
+        geometries.add(obj.geometry);
+      }
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.Material) {
+          materials.add(mat);
+          const rec = mat as unknown as Record<string, unknown>;
+          for (const key of DISPOSABLE_TEXTURE_KEYS) {
+            const tex = rec[key];
+            if (tex instanceof THREE.Texture) {
+              textures.add(tex);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  for (const inst of instancedMeshes) {
+    inst.dispose();
+  }
+  for (const geo of geometries) {
+    geo.dispose();
+  }
+  for (const tex of textures) {
+    tex.dispose();
+  }
+  for (const mat of materials) {
+    mat.dispose();
+  }
+}

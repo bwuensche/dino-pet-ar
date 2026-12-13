@@ -11,7 +11,7 @@ import {
   type SpeciesAudioProfile,
 } from '../../core/audio/audioDesign.ts';
 import type { BandStepEvent } from '../../core/audio/bandJamMusic.ts';
-import type { TreatType } from '../../core/brain/petBrain.ts';
+import type { TreatType } from '../../core/domain/gimmickTypes.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
 import { type AudioCueBus, type AudioNoiseBank, createAudioNoiseBank } from './audioInstruments.ts';
 import * as bandCues from './bandAndMusicCues.ts';

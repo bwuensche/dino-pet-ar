@@ -44,6 +44,11 @@ export class StampCardModal {
   private lastRoster: PetRosterSave | null = null;
   private lastTitleHtml = '';
   private lastBodyHtml = '';
+  private readonly onWindowKeyDown = (ev: KeyboardEvent): void => {
+    if (ev.key === 'Escape' && this.isOpen) {
+      this.close();
+    }
+  };
 
   constructor(container: HTMLElement) {
     this.root = document.createElement('div');
@@ -81,11 +86,7 @@ export class StampCardModal {
 
     this.backdrop.addEventListener('click', () => this.close());
     closeBtn.addEventListener('click', () => this.close());
-    window.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape' && this.isOpen) {
-        this.close();
-      }
-    });
+    window.addEventListener('keydown', this.onWindowKeyDown);
     this.statsToggleBtn.addEventListener('click', () => {
       this.setShowDetails(!this.showDetails);
     });
@@ -471,5 +472,11 @@ export class StampCardModal {
       this.lastBodyHtml = overviewBodyHtml;
       this.bodyEl.innerHTML = overviewBodyHtml;
     }
+  }
+
+  public dispose(): void {
+    this.close();
+    window.removeEventListener('keydown', this.onWindowKeyDown);
+    this.root.remove();
   }
 }

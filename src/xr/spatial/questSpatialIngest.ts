@@ -451,25 +451,7 @@ export class QuestSpatialIngest {
           geo.computeBoundingBox();
 
           if (!entry) {
-            const occ = new THREE.Mesh(geo, this.host.occlusionMaterial);
-            occ.renderOrder = -1; // CRITICAL: write room depth BEFORE dino & toys!
-            occ.matrixAutoUpdate = false;
-            occ.visible = SOLID_OCCLUSION_LABELS.has(label);
-
-            const wire = new THREE.Mesh(geo, this.host.wireframeMaterial);
-            wire.matrixAutoUpdate = false;
-            wire.visible = this.host.isDebugWireframeEnabled();
-
-            this.host.occlusionGroup.add(occ);
-            this.host.occlusionGroup.add(wire);
-
-            entry = {
-              occlusionMesh: occ,
-              wireframeMesh: wire,
-              lastChangedTime: xrMesh.lastChangedTime,
-              label,
-              worldBox: new THREE.Box3(),
-            };
+            entry = this.createXrMeshEntry(geo, label, xrMesh.lastChangedTime);
             this.xrMeshEntries.set(xrMesh, entry);
           } else {
             entry.occlusionMesh.geometry.dispose();
@@ -615,5 +597,31 @@ export class QuestSpatialIngest {
     if (this.host.isDebugWireframeEnabled()) {
       this.host.rebuildDebugOverlay();
     }
+  }
+
+  private createXrMeshEntry(
+    geo: THREE.BufferGeometry,
+    label: string,
+    lastChangedTime: number,
+  ): OcclusionMeshEntry {
+    const occ = new THREE.Mesh(geo, this.host.occlusionMaterial);
+    occ.renderOrder = -1; // CRITICAL: write room depth BEFORE dino & toys!
+    occ.matrixAutoUpdate = false;
+    occ.visible = SOLID_OCCLUSION_LABELS.has(label);
+
+    const wire = new THREE.Mesh(geo, this.host.wireframeMaterial);
+    wire.matrixAutoUpdate = false;
+    wire.visible = this.host.isDebugWireframeEnabled();
+
+    this.host.occlusionGroup.add(occ);
+    this.host.occlusionGroup.add(wire);
+
+    return {
+      occlusionMesh: occ,
+      wireframeMesh: wire,
+      lastChangedTime,
+      label,
+      worldBox: new THREE.Box3(),
+    };
   }
 }

@@ -39,29 +39,29 @@
             ],
             "patterns": [
               {
-                "group": ["three/*"],
+                "group": ["three/*", "three/**"],
                 "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
               },
               {
                 "group": [
-                  "../render/*",
-                  "../../render/*",
-                  "../../../render/*",
-                  "../xr/*",
-                  "../../xr/*",
-                  "../../../xr/*",
-                  "../ui/*",
-                  "../../ui/*",
-                  "../../../ui/*",
-                  "../app/*",
-                  "../../app/*",
-                  "../../../app/*",
-                  "../dev/*",
-                  "../../dev/*",
-                  "../../../dev/*",
-                  "../sim/*",
-                  "../../sim/*",
-                  "../../../sim/*"
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
                 ],
                 "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
               }
@@ -98,6 +98,656 @@
       }
     },
     {
+      "files": ["src/core/domain/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../audio/**",
+                  "../platform/**",
+                  "../hud/**",
+                  "../spatial/**",
+                  "../navigation/**",
+                  "../persistence/**",
+                  "../sims/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/domain/ is a leaf domain and may only import within src/core/domain/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/audio/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../platform/**",
+                  "../hud/**",
+                  "../spatial/**",
+                  "../navigation/**",
+                  "../persistence/**",
+                  "../sims/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/audio/ may only depend on src/core/domain/ and src/core/audio/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/platform/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../audio/**",
+                  "../hud/**",
+                  "../spatial/**",
+                  "../navigation/**",
+                  "../persistence/**",
+                  "../sims/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/platform/ may only depend on src/core/domain/ and src/core/platform/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/hud/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../audio/**",
+                  "../spatial/**",
+                  "../navigation/**",
+                  "../persistence/**",
+                  "../sims/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/hud/ may only depend on src/core/domain/, src/core/platform/, and src/core/hud/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/spatial/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../domain/**",
+                  "../audio/**",
+                  "../platform/**",
+                  "../hud/**",
+                  "../persistence/**",
+                  "../sims/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/spatial/ may only depend on src/core/spatial/ and src/core/navigation/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/navigation/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../domain/**",
+                  "../audio/**",
+                  "../platform/**",
+                  "../hud/**",
+                  "../persistence/**",
+                  "../sims/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**",
+                  "../spatial/sensorFrame*",
+                  "../spatial/strataGrid*",
+                  "../spatial/spatialMapper*",
+                  "../spatial/traceCodec*",
+                  "../spatial/depthObstacles*",
+                  "../spatial/spatialPolicy*",
+                  "../spatial/photoRoomScanner*",
+                  "../spatial/lightEstimation*",
+                  "../spatial/nestAnchorPolicy*"
+                ],
+                "message": "src/core/navigation/ may only depend on src/core/navigation/ and leaf src/core/spatial/obb.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/persistence/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../audio/**",
+                  "../hud/**",
+                  "../navigation/**",
+                  "../sims/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/persistence/ may only depend on domain/, platform/, spatial/, and persistence/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/sims/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../audio/**",
+                  "../platform/**",
+                  "../hud/**",
+                  "../spatial/**",
+                  "../persistence/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/sims/ may only depend on domain/, navigation/, and sims/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/brain/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../audio/**",
+                  "../platform/**",
+                  "../hud/**",
+                  "../spatial/**",
+                  "../persistence/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/brain/ may only depend on domain/, navigation/, sims/, and brain/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/gameplay/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": ["../audio/**", "../platform/**", "../sims/**", "../input/**"],
+                "message": "src/core/gameplay/ must not import from core/audio/, core/platform/, core/sims/, or core/input/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/input/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../audio/**",
+                  "../platform/**",
+                  "../spatial/**",
+                  "../navigation/**",
+                  "../persistence/**",
+                  "../sims/**",
+                  "../brain/petBrain*",
+                  "../brain/bondAndThoughts*",
+                  "../brain/coreStateHandlers*",
+                  "../brain/facialMorphSolver*",
+                  "../brain/flightHandlers*",
+                  "../brain/locomotion*",
+                  "../brain/playdateHandlers*",
+                  "../brain/speciesGimmickHandlers*",
+                  "../brain/stateRegistry*",
+                  "../brain/winterHandlers*"
+                ],
+                "message": "src/core/input/ may only depend on domain/, hud/, brain/types.ts, gameplay/, and input/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/render/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
@@ -116,23 +766,312 @@
             "patterns": [
               {
                 "group": [
-                  "../ui/*",
-                  "../../ui/*",
-                  "../../../ui/*",
-                  "../xr/*",
-                  "../../xr/*",
-                  "../../../xr/*",
-                  "../app/*",
-                  "../../app/*",
-                  "../../../app/*",
-                  "../dev/*",
-                  "../../dev/*",
-                  "../../../dev/*",
-                  "../sim/*",
-                  "../../sim/*",
-                  "../../../sim/*"
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
                 ],
                 "message": "src/render/ must depend only on src/core/ and src/render/ (never src/ui/, src/xr/, src/app/, src/dev/, or src/sim/)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/render/scene/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/render/ must depend only on src/core/ and src/render/ (never src/ui/, src/xr/, src/app/, src/dev/, or src/sim/)."
+              },
+              {
+                "group": ["../dino/**", "../toys/**", "../audio/**", "../xrUi/**"],
+                "message": "src/render/scene/ must not import from sibling render domains (dino/, toys/, audio/, xrUi/)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/render/dino/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/render/ must depend only on src/core/ and src/render/ (never src/ui/, src/xr/, src/app/, src/dev/, or src/sim/)."
+              },
+              {
+                "group": ["../toys/**", "../audio/**", "../xrUi/**"],
+                "message": "src/render/dino/ may only depend on src/core/, src/render/scene/, and src/render/dino/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/render/toys/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/render/ must depend only on src/core/ and src/render/ (never src/ui/, src/xr/, src/app/, src/dev/, or src/sim/)."
+              },
+              {
+                "group": ["../dino/**", "../audio/**", "../xrUi/**"],
+                "message": "src/render/toys/ may only depend on src/core/, src/render/scene/, and src/render/toys/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/render/xrUi/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/render/ must depend only on src/core/ and src/render/ (never src/ui/, src/xr/, src/app/, src/dev/, or src/sim/)."
+              },
+              {
+                "group": ["../audio/**"],
+                "message": "src/render/xrUi/ must not import from src/render/audio/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/render/audio/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/render/audio/ must stay pure WebAudio with zero Three.js imports."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/render/audio/ must stay pure WebAudio with zero Three.js imports."
+              },
+              {
+                "group": [
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/render/ must depend only on src/core/ and src/render/ (never src/ui/, src/xr/, src/app/, src/dev/, or src/sim/)."
+              },
+              {
+                "group": [
+                  "../scene/**",
+                  "../dino/**",
+                  "../toys/**",
+                  "../xrUi/**",
+                  "../../core/gameplay/**",
+                  "../../core/hud/**",
+                  "../../core/input/**",
+                  "../../core/navigation/**",
+                  "../../core/persistence/**",
+                  "../../core/platform/**",
+                  "../../core/sims/**",
+                  "../../core/spatial/**",
+                  "../../core/brain/petBrain*",
+                  "../../core/brain/bondAndThoughts*",
+                  "../../core/brain/coreStateHandlers*",
+                  "../../core/brain/facialMorphSolver*",
+                  "../../core/brain/flightHandlers*",
+                  "../../core/brain/locomotion*",
+                  "../../core/brain/playdateHandlers*",
+                  "../../core/brain/speciesGimmickHandlers*",
+                  "../../core/brain/stateRegistry*",
+                  "../../core/brain/winterHandlers*"
+                ],
+                "message": "src/render/audio/ may only depend on src/core/{audio,domain,brain/types} and src/render/audio/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/render/scene/gltfLoaders.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/render/scene/gltfLoaders.ts must still respect src/render/ layer isolation."
+              },
+              {
+                "group": ["../dino/**", "../toys/**", "../audio/**", "../xrUi/**"],
+                "message": "src/render/scene/gltfLoaders.ts must not import from sibling render domains (dino/, toys/, audio/, xrUi/)."
               }
             ]
           }
@@ -158,14 +1097,161 @@
             "patterns": [
               {
                 "group": [
-                  "../ui/*",
-                  "../../ui/*",
-                  "../app/*",
-                  "../../app/*",
-                  "../dev/*",
-                  "../../dev/*"
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
                 ],
-                "message": "src/xr/ must not import from src/ui/, src/app/, or src/dev/."
+                "message": "src/xr/ must not import from src/render/, src/ui/, src/app/, src/dev/, or src/sim/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/xr/sessions/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/xr/ must not import from src/render/, src/ui/, src/app/, src/dev/, or src/sim/."
+              },
+              {
+                "group": ["../spatial/**", "../inputAdapter*"],
+                "message": "src/xr/sessions/ must not import from src/xr/spatial/ or src/xr/inputAdapter.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/xr/spatial/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/xr/ must not import from src/render/, src/ui/, src/app/, src/dev/, or src/sim/."
+              },
+              {
+                "group": ["../sessions/**", "../inputAdapter*"],
+                "message": "src/xr/spatial/ must not import from src/xr/sessions/ or src/xr/inputAdapter.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/xr/inputAdapter.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/xr/ must not import from src/render/, src/ui/, src/app/, src/dev/, or src/sim/."
+              },
+              {
+                "group": ["./sessions/**", "./spatial/**"],
+                "message": "src/xr/inputAdapter.ts must not import from src/xr/sessions/ or src/xr/spatial/."
               }
             ]
           }
@@ -186,21 +1272,28 @@
             ],
             "patterns": [
               {
-                "group": ["three/*"],
+                "group": ["three/*", "three/**"],
                 "message": "src/ui/ must stay DOM-only (zero Three.js). Put 3D XR widgets in src/render/xrUi/ and dev studios in src/dev/."
               },
               {
                 "group": [
-                  "../render/*",
-                  "../../render/*",
-                  "../app/*",
-                  "../../app/*",
-                  "../dev/*",
-                  "../../dev/*",
-                  "../sim/*",
-                  "../../sim/*"
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
                 ],
-                "message": "src/ui/ must not import from src/render/, src/app/, src/dev/, or src/sim/."
+                "message": "src/ui/ must not import from src/xr/, src/render/, src/app/, src/dev/, or src/sim/."
               }
             ]
           }
@@ -208,7 +1301,76 @@
       }
     },
     {
-      "files": ["src/main.ts", "src/app/**/*.ts", "src/dev/**/*.ts"],
+      "files": ["src/sim/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/sim/ must stay pure TypeScript with zero Three.js imports."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/sim/ must stay pure TypeScript with zero Three.js imports."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**"
+                ],
+                "message": "src/sim/ must depend only on src/core/ and src/sim/."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "window",
+            "message": "src/sim/ must stay DOM-free."
+          },
+          {
+            "name": "document",
+            "message": "src/sim/ must stay DOM-free."
+          },
+          {
+            "name": "navigator",
+            "message": "src/sim/ must stay DOM-free."
+          },
+          {
+            "name": "localStorage",
+            "message": "src/sim/ must stay DOM-free."
+          },
+          {
+            "name": "sessionStorage",
+            "message": "src/sim/ must stay DOM-free."
+          },
+          {
+            "name": "requestAnimationFrame",
+            "message": "src/sim/ must stay DOM-free."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/dev/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -222,37 +1384,75 @@
                 "name": "three/examples/jsm/loaders/GLTFLoader.js",
                 "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
               }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../main.ts",
+                  "../main"
+                ],
+                "message": "src/dev/ lazy QA studios must stay standalone and never import src/app/, src/ui/, or src/main.ts."
+              }
             ]
           }
         ]
       }
     },
     {
-      "files": ["src/render/scene/gltfLoaders.ts"],
+      "files": ["src/app/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+              }
+            ],
             "patterns": [
               {
                 "group": [
-                  "../ui/*",
-                  "../../ui/*",
-                  "../../../ui/*",
-                  "../xr/*",
-                  "../../xr/*",
-                  "../../../xr/*",
-                  "../app/*",
-                  "../../app/*",
-                  "../../../app/*",
-                  "../dev/*",
-                  "../../dev/*",
-                  "../../../dev/*",
-                  "../sim/*",
-                  "../../sim/*",
-                  "../../../sim/*"
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**",
+                  "../main.ts",
+                  "../main"
                 ],
-                "message": "src/render/scene/gltfLoaders.ts must still respect src/render/ layer isolation."
+                "message": "src/app/ production orchestrators must not import src/dev/, src/sim/, or src/main.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/main.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/scene/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/scene/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
               }
             ]
           }

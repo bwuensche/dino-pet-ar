@@ -87,6 +87,10 @@ export class PhotoPlayroomSession {
     }
   }
 
+  public dispose(): void {
+    this.stop();
+  }
+
   /**
    * Zero-GC perspective camera lock: keeps the 3D floor, nest, couches, tables, and shelves
    * pixel-aligned to the `object-fit: cover` room photo across any screen aspect ratio or rotation!

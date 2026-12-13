@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createConfiguredGltfLoader } from './gltfLoaders.ts';
+import { createConfiguredGltfLoader, disposeObject3DTree } from './gltfLoaders.ts';
 import {
   getLivingRoomAtmosphere,
   type LivingRoomAtmosphere,
@@ -361,6 +361,7 @@ export class LivingRoomActor {
   public readonly root = new THREE.Group();
 
   private loaded = false;
+  private disposed = false;
   private loadingPromise: Promise<void> | null = null;
   private onLoadedCallback: (() => void) | null = null;
 
@@ -761,7 +762,7 @@ export class LivingRoomActor {
 
   /** Lazy-loads `living_room.glb` only when 3D Living Room mode is active (zero AR overhead!). */
   public ensureLoaded(): Promise<void> {
-    if (this.loaded) return Promise.resolve();
+    if (this.disposed || this.loaded) return Promise.resolve();
     if (this.loadingPromise) return this.loadingPromise;
 
     const loader = createConfiguredGltfLoader();
@@ -769,6 +770,10 @@ export class LivingRoomActor {
       .loadAsync(LIVING_ROOM_MODEL_URL)
       .then((gltf) => {
         const scene = gltf.scene;
+        if (this.disposed) {
+          disposeObject3DTree(scene);
+          return;
+        }
         scene.name = 'living_room_glb_root';
 
         scene.traverse((obj) => {
@@ -919,7 +924,12 @@ export class LivingRoomActor {
 
   /** Displays a player-captured living-room photo snapshot right inside the right-hand oak gallery frame! */
   public setCapturedPhotoSnapshot(dataUrl: string): void {
+    if (this.disposed) return;
     this.textureLoader.load(dataUrl, (tex) => {
+      if (this.disposed) {
+        tex.dispose();
+        return;
+      }
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.flipY = false;
       tex.center.set(0.5, 0.5);
@@ -956,13 +966,17 @@ export class LivingRoomActor {
   }
 
   private loadAndAssignPortrait(mesh: THREE.Mesh | null, url: string): void {
-    if (!mesh || !url || url === '__custom_photo__') return;
+    if (this.disposed || !mesh || !url || url === '__custom_photo__') return;
     const cached = this.portraitTextureCache.get(url);
     if (cached) {
       this.assignTextureToMesh(mesh, cached);
       return;
     }
     this.textureLoader.load(url, (tex) => {
+      if (this.disposed) {
+        tex.dispose();
+        return;
+      }
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.flipY = false;
       tex.anisotropy = 4;
@@ -1322,5 +1336,27 @@ export class LivingRoomActor {
         this.hotspotLookup.set(child, { kind, variant });
       }
     });
+  }
+
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.onLoadedCallback = null;
+    if (this.customPhotoTexture) {
+      this.customPhotoTexture.dispose();
+      this.customPhotoTexture = null;
+    }
+    for (const tex of this.portraitTextureCache.values()) {
+      tex.dispose();
+    }
+    this.portraitTextureCache.clear();
+    disposeObject3DTree(this.root);
+    this.root.removeFromParent();
+    this.root.clear();
+    this.interactiveMeshes.length = 0;
+    this.hotspotLookup.clear();
+    this.restPositions.clear();
+    this.restRotations.clear();
+    this.restScales.clear();
   }
 }

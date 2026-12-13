@@ -106,6 +106,7 @@ export class SnowballRenderer {
   private lastSnowmanStage = 0;
   private readonly buildRing: THREE.Mesh;
   private readonly buildRingMat: THREE.MeshBasicMaterial;
+  private readonly ownsSnowmanGeos: boolean;
   private clock = 0;
 
   constructor(scene: THREE.Scene, toys: ToyManager) {
@@ -167,6 +168,7 @@ export class SnowballRenderer {
     this.snowmanHead = new THREE.Group();
 
     if (sculptedStage1 && sculptedStage2 && sculptedStage3) {
+      this.ownsSnowmanGeos = false;
       enableSnowShadows(sculptedStage1);
       enableSnowShadows(sculptedStage2);
       enableSnowShadows(sculptedStage3);
@@ -175,6 +177,7 @@ export class SnowballRenderer {
       this.snowmanHead.add(sculptedStage3);
       this.snowmanGroup.add(this.snowmanBase, this.snowmanTorso, this.snowmanHead);
     } else {
+      this.ownsSnowmanGeos = true;
       const snowMat = new THREE.MeshStandardMaterial({
         color: 0xf4fbff,
         emissive: 0xc2e9ff,
@@ -393,5 +396,32 @@ export class SnowballRenderer {
       this.buildRing.scale.set(pulse, 1, pulse);
       this.buildRingMat.opacity = 0.35 + Math.sin(this.clock * 4.5) * 0.2;
     }
+  }
+
+  public dispose(): void {
+    this.root.removeFromParent();
+    this.patchInstanced.dispose();
+    this.patchInstanced.geometry.dispose();
+    this.patchMat.dispose();
+    this.buildRing.geometry.dispose();
+    this.buildRingMat.dispose();
+
+    if (this.ownsSnowmanGeos) {
+      const geos = new Set<THREE.BufferGeometry>();
+      const mats = new Set<THREE.Material>();
+      this.snowmanGroup.traverse((obj) => {
+        if (obj instanceof THREE.InstancedMesh) {
+          obj.dispose();
+        }
+        if (obj instanceof THREE.Mesh) {
+          geos.add(obj.geometry);
+          const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of list) mats.add(m);
+        }
+      });
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+    }
+    this.root.clear();
   }
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { TreatType } from '../../core/brain/petBrain.ts';
+import type { TreatType } from '../../core/domain/gimmickTypes.ts';
 
 type ParticleStyle = 'sparkle' | 'heart' | 'smoke' | 'note' | 'zzz' | 'question';
 
@@ -817,5 +817,32 @@ export class ParticlePool {
     if (anyNote) this.noteMesh.instanceMatrix.needsUpdate = true;
     if (anyZzz) this.zzzMesh.instanceMatrix.needsUpdate = true;
     if (anyQuestion) this.questionMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  public dispose(): void {
+    const meshes = [
+      this.sparkleMesh,
+      this.puffMesh,
+      this.heartMesh,
+      this.noteMesh,
+      this.zzzMesh,
+      this.questionMesh,
+    ];
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    for (const mesh of meshes) {
+      mesh.removeFromParent();
+      if (mesh instanceof THREE.InstancedMesh) {
+        mesh.dispose();
+      }
+      if (!disposedGeos.has(mesh.geometry)) {
+        disposedGeos.add(mesh.geometry);
+        mesh.geometry.dispose();
+      }
+      const mat = mesh.material;
+      if (mat instanceof THREE.MeshBasicMaterial) {
+        mat.map?.dispose();
+        mat.dispose();
+      }
+    }
   }
 }

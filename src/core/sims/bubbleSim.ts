@@ -157,12 +157,12 @@ export class BubbleSim {
     const slot = this.pickSlot();
     slot.id = this.nextId++;
     slot.active = true;
-    slot.x = x;
-    slot.y = y;
-    slot.z = z;
-    slot.vx = vx;
-    slot.vy = vy;
-    slot.vz = vz;
+    slot.x = Number.isFinite(x) ? x : 0;
+    slot.y = Number.isFinite(y) ? y : 0.4;
+    slot.z = Number.isFinite(z) ? z : 0;
+    slot.vx = Number.isFinite(vx) ? vx : 0;
+    slot.vy = Number.isFinite(vy) ? vy : 0.14;
+    slot.vz = Number.isFinite(vz) ? vz : 0;
     slot.radius = spec.radius * (0.92 + this.rng() * 0.16);
     slot.sizeTier = tier;
     slot.age = 0;
@@ -201,7 +201,10 @@ export class BubbleSim {
   }
 
   public step(dt: number, area: RoomPlayArea): number {
-    const clampedDt = Math.min(Math.max(dt, 0), 0.05);
+    if (!Number.isFinite(dt) || dt <= 0) {
+      return this.getActiveCount();
+    }
+    const clampedDt = Math.min(dt, 0.05);
     const minX = area.centerX - Math.max(0.5, area.halfWidth - 0.12);
     const maxX = area.centerX + Math.max(0.5, area.halfWidth - 0.12);
     const minZ = area.centerZ - Math.max(0.5, area.halfDepth - 0.12);

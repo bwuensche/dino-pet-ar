@@ -1,5 +1,5 @@
 import { CELEBRATION_SIGNATURES, microJitter } from '../../core/audio/audioDesign.ts';
-import type { TreatType } from '../../core/brain/petBrain.ts';
+import type { TreatType } from '../../core/domain/gimmickTypes.ts';
 import {
   playCelestaNote,
   playHarpPluck,
