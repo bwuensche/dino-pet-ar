@@ -640,10 +640,6 @@ export function createSyntheticRoom(id: SyntheticRoomId): SyntheticRoomSpec {
         ],
       };
     }
-    default: {
-      const exhaustive: never = id;
-      throw new Error(`Unknown synthetic room: ${String(exhaustive)}`);
-    }
   }
 }
 

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DESKTOP_SHORTCUTS } from '../src/core/desktopShortcuts.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig } from '../src/core/species.ts';
 import { BOWLING_MELON_RADIUS, FETCH_BALL_RADIUS } from '../src/core/toyPhysics.ts';
 
@@ -100,6 +101,17 @@ function parseGlb(filePath: string): ParsedGlb {
 
 function stripJsComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+}
+
+function walkTs(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkTs(full));
+    else if (entry.name.endsWith('.ts')) out.push(full);
+  }
+  return out;
 }
 
 function readPngDimensions(filePath: string): { width: number; height: number } {
@@ -600,10 +612,11 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     const physChunk = THREE.ShaderChunk.lights_physical_fragment;
     expect(physChunk).toContain('material.diffuseContribution');
 
-    const actorCode = readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8');
+    const renderProfilesCode = readFileSync(join(REPO_ROOT, 'src/render/speciesRenderProfiles.ts'), 'utf8');
     for (const speciesId of ALL_SPECIES_IDS) {
-      expect(actorCode, `BIOLOGICAL_SKIN_PROFILES missing ${speciesId}`).toContain(`${speciesId}: {`);
+      expect(renderProfilesCode, `SPECIES_RENDER_PROFILES missing ${speciesId}`).toContain(`${speciesId}: {`);
     }
+    const actorCode = readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8');
     expect(actorCode).toContain('material.diffuseContribution');
   });
 
@@ -623,15 +636,6 @@ describe('3D .glb Asset Pipeline Contracts', () => {
 
 describe('Architecture & LEARNINGS.md Guardrails', () => {
   it('src/core/ (including subdirectories) stays 100% pure TypeScript (zero Three.js or DOM/WebXR dependencies)', () => {
-    const walkTs = (dir: string): string[] => {
-      const out: string[] = [];
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = join(dir, entry.name);
-        if (entry.isDirectory()) out.push(...walkTs(full));
-        else if (entry.name.endsWith('.ts')) out.push(full);
-      }
-      return out;
-    };
     const coreDir = join(REPO_ROOT, 'src/core');
     const files = walkTs(coreDir);
     expect(files.length).toBeGreaterThan(0);
@@ -766,27 +770,12 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     }
   });
 
-  it('documents every Desktop keyboard shortcut from src/main.ts in docs/CONTROLS.md', () => {
-    const mainCode = readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8');
-    const keydownStart = mainCode.indexOf("window.addEventListener('keydown'");
-    expect(keydownStart).toBeGreaterThan(-1);
-    const keydownEnd = mainCode.indexOf('\n  });', keydownStart);
-    expect(keydownEnd).toBeGreaterThan(keydownStart);
-    const keydownBlock = mainCode.slice(keydownStart, keydownEnd);
-
-    const detectedKeys = new Set<string>();
-    for (const match of keydownBlock.matchAll(/e\.key\s*===\s*'([a-zA-Z0-9])'/g)) {
-      detectedKeys.add(match[1].toUpperCase());
-    }
-    for (const match of keydownBlock.matchAll(/'([0-9])'\s*:\s*'/g)) {
-      detectedKeys.add(match[1]);
-    }
-    expect(detectedKeys.size).toBeGreaterThanOrEqual(20);
-
+  it('documents every Desktop keyboard shortcut from DESKTOP_SHORTCUTS in docs/CONTROLS.md', () => {
+    expect(DESKTOP_SHORTCUTS.length).toBeGreaterThanOrEqual(30);
     const controlsDoc = readFileSync(join(REPO_ROOT, 'docs/CONTROLS.md'), 'utf8');
-    for (const key of detectedKeys) {
-      expect(controlsDoc, `docs/CONTROLS.md must document Desktop shortcut key "${key}"`).toContain(
-        `|\t**\`${key}\`**`.replace('\t', ' '),
+    for (const shortcut of DESKTOP_SHORTCUTS) {
+      expect(controlsDoc, `docs/CONTROLS.md must document Desktop shortcut key "${shortcut.key}"`).toContain(
+        `| **\`${shortcut.key}\`**`,
       );
     }
   });
@@ -849,7 +838,9 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     const traceCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/traceRecorder.ts'), 'utf8'));
     expect(traceCode).toContain('import.meta.env.DEV');
 
-    const quickRingCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/quickRing.ts'), 'utf8'));
+    const quickRingCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/xrUi/quickRing.ts'), 'utf8'),
+    );
     expect(quickRingCode).toContain('coreIdx / SLOT_ORDER.length');
   });
 
@@ -959,16 +950,6 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
   });
 
   it('enforces Three.js r187 rendering, passthrough canvas, atomic load, flipY=false & shared KTX2 precache guardrails', () => {
-    const walkTs = (dir: string): string[] => {
-      const out: string[] = [];
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = join(dir, entry.name);
-        if (entry.isDirectory()) out.push(...walkTs(full));
-        else if (entry.name.endsWith('.ts')) out.push(full);
-      }
-      return out;
-    };
-
     for (const file of walkTs(join(REPO_ROOT, 'src'))) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
       expect(code, `${file} must use THREE.Timer instead of deprecated THREE.Clock`).not.toMatch(
@@ -1141,5 +1122,146 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
 
     // Confirm production adapter owns the exhaustive teardown table
     expect(adapterCode).toContain('Record<GimmickId, (reason: DismissReason) => void>');
+  });
+
+  it('enforces layer boundaries, zero-GC render hot loops, audio setTimeout ban, Quest thermal caps & skin/light ceilings', () => {
+    // 1. Strict layer direction: src/ui/ is DOM-only (zero Three.js, zero render/app/dev/sim), src/render/ never imports ui/xr/app/dev/sim
+    for (const file of walkTs(join(REPO_ROOT, 'src/ui'))) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} (src/ui/) must stay DOM-only with zero Three.js imports`).not.toMatch(
+        /from\s+['"]three(?:\/|['"])/,
+      );
+      expect(
+        code,
+        `${file} (src/ui/) must not import src/render/, src/app/, src/dev/, or src/sim/`,
+      ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:render|app|dev|sim)\//);
+    }
+    for (const file of walkTs(join(REPO_ROOT, 'src/render'))) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(
+        code,
+        `${file} (src/render/) must not import src/ui/, src/xr/, src/app/, src/dev/, or src/sim/`,
+      ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:ui|xr|app|dev|sim)\//);
+    }
+
+    // 2. Zero per-frame Three.js math/raycaster allocations inside hot-loop update*/sync*/step* methods in src/render/
+    const hotAllocRe = /\bnew\s+THREE\.(?:Vector[234]|Quaternion|Matrix[34]|Euler|Box3|Color|Raycaster)\b/;
+    const hotMethodStartRe =
+      /^\s{2}(?:public|private|protected)?\s*(?:async\s+)?(?:update|sync|step)\w*\s*\(/;
+    const hotLoopAllocs: string[] = [];
+    for (const file of walkTs(join(REPO_ROOT, 'src/render'))) {
+      const lines = stripJsComments(readFileSync(file, 'utf8')).split('\n');
+      let inHot = false;
+      let sawOpeningBrace = false;
+      let braceDepth = 0;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const noStrings = line.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '""');
+        if (!inHot && hotMethodStartRe.test(line)) {
+          inHot = true;
+          sawOpeningBrace = false;
+          braceDepth = 0;
+        }
+        if (inHot) {
+          for (const ch of noStrings) {
+            if (ch === '{') {
+              braceDepth++;
+              sawOpeningBrace = true;
+            } else if (ch === '}') {
+              braceDepth--;
+            }
+          }
+          if (hotAllocRe.test(noStrings)) {
+            hotLoopAllocs.push(`${file}:${i + 1}: ${line.trim()}`);
+          }
+          if (sawOpeningBrace && braceDepth <= 0) {
+            inHot = false;
+          }
+        }
+      }
+    }
+    expect(hotLoopAllocs, 'Hot-loop Three.js allocations found in src/render/').toEqual([]);
+
+    // 3. AudioEngine must never use setTimeout (prevents Playdate voice-leak regressions)
+    const audioFiles = [
+      join(REPO_ROOT, 'src/render/audioEngine.ts'),
+      ...walkTs(join(REPO_ROOT, 'src/render/audio')),
+    ];
+    for (const file of audioFiles) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} must use WebAudio clock scheduling, never setTimeout`).not.toMatch(
+        /\bsetTimeout\s*\(/,
+      );
+    }
+
+    // 4. Biological skin membrane ceilings (<= 0.35 SSS, <= 0.55 backlit) & near-ground PointLight caps (decay = 1.0, intensity <= 0.34)
+    const profilesCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/speciesRenderProfiles.ts'), 'utf8'),
+    );
+    const sssMatches = [...profilesCode.matchAll(/membraneSssStrength:\s*([\d.]+)/g)];
+    const backMatches = [...profilesCode.matchAll(/membraneBackStrength:\s*([\d.]+)/g)];
+    expect(sssMatches.length, 'Expected membraneSssStrength profile entries').toBeGreaterThan(0);
+    expect(backMatches.length, 'Expected membraneBackStrength profile entries').toBeGreaterThan(0);
+    for (const m of sssMatches) {
+      expect(Number(m[1]), 'membraneSssStrength must stay <= 0.35').toBeLessThanOrEqual(0.35);
+    }
+    for (const m of backMatches) {
+      expect(Number(m[1]), 'membraneBackStrength must stay <= 0.55').toBeLessThanOrEqual(0.55);
+    }
+    const toysCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/toys.ts'), 'utf8'));
+    const pointLights = [
+      ...toysCode.matchAll(/new\s+THREE\.PointLight\(\s*[^,]+,\s*([\d.]+),\s*[\d.]+,\s*([\d.]+)\s*\)/g),
+    ];
+    expect(pointLights.length).toBeGreaterThan(0);
+    for (const m of pointLights) {
+      expect(Number(m[1]), 'Near-ground PointLight intensity must stay <= 0.34').toBeLessThanOrEqual(0.34);
+      expect(Number(m[2]), 'Near-ground PointLight decay must be 1.0').toBe(1.0);
+    }
+
+    // 5. Global TextureLoader flipY = false, RoomEnvironment .dispose(), & InstancedMesh disposal audit
+    const missingFlipY: string[] = [];
+    const missingRoomEnvDispose: string[] = [];
+    const missingInstancedDispose: string[] = [];
+    for (const file of walkTs(join(REPO_ROOT, 'src'))) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      if (code.includes('TextureLoader') && !code.includes('flipY = false')) {
+        missingFlipY.push(file);
+      }
+      if (code.includes('new RoomEnvironment(') && !code.includes('.dispose()')) {
+        missingRoomEnvDispose.push(file);
+      }
+      if (
+        code.includes('new THREE.InstancedMesh(') &&
+        code.includes('.geometry.dispose()') &&
+        !code.includes('instanceof THREE.InstancedMesh') &&
+        !/\binstancedMesh\.dispose\s*\(/.test(code)
+      ) {
+        missingInstancedDispose.push(file);
+      }
+    }
+    expect(missingFlipY, 'Files using TextureLoader must set flipY = false for glTF UVs').toEqual([]);
+    expect(missingRoomEnvDispose, 'Files instantiating RoomEnvironment must call .dispose()').toEqual([]);
+    expect(
+      missingInstancedDispose,
+      'Files disposing geometry alongside InstancedMesh must call InstancedMesh.dispose()',
+    ).toEqual([]);
+
+    // 6. Quest 3 foveation, shader precompile, mobile AR thermal caps & iOS motion permission ordering
+    const mainCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8'));
+    expect(mainCode).toContain('setFoveation(0.75)');
+    expect(mainCode).toContain('compileAsync(');
+    expect(mainCode).toContain('Math.min(window.devicePixelRatio, 1.5)');
+
+    const camArCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/cameraArSession.ts'), 'utf8'));
+    expect(camArCode).toMatch(/height:\s*\{\s*ideal:\s*720\s*\}/);
+    const reqPermIdx = camArCode.indexOf('this.requestMotionPermission()');
+    const getUserMediaIdx = camArCode.indexOf('navigator.mediaDevices.getUserMedia(');
+    expect(reqPermIdx).toBeGreaterThan(-1);
+    expect(getUserMediaIdx).toBeGreaterThan(reqPermIdx);
+
+    // 7. saveStore.ts preserves every PetRosterSave field via satisfies Required<PetRosterSave>
+    const saveCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/core/saveStore.ts'), 'utf8'));
+    const satisfiesMatches = saveCode.match(/satisfies\s+Required<PetRosterSave>/g) ?? [];
+    expect(satisfiesMatches.length).toBeGreaterThanOrEqual(2);
   });
 });

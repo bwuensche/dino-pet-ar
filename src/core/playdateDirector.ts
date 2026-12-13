@@ -3,7 +3,7 @@ import type { PetBrain, TreatType } from './petBrain.ts';
 import type { TrickId } from './petState.ts';
 import { clampToPlayArea, type RoomPlayArea } from './roomGraph.ts';
 import type { PetRosterSave } from './saveStore.ts';
-import { ALL_SPECIES_IDS, type SpeciesId } from './species.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from './species.ts';
 
 export interface PlaydateMember {
   speciesId: SpeciesId;
@@ -222,10 +222,7 @@ export function setPlaydateSolo(roster: PetRosterSave, speciesId?: SpeciesId): S
 
 /** Returns each species' favorite treat for Playdate Picnic Snack Scatter! */
 export function getFavoriteTreatForSpecies(speciesId: SpeciesId): TreatType {
-  if (speciesId === 'ptero_mini') return 'fish';
-  if (speciesId === 'trike_baby') return 'fern';
-  if (speciesId === 'brachio_baby') return 'leaf_branch';
-  return 'berry';
+  return getSpeciesConfig(speciesId).favoriteTreat;
 }
 
 /**
@@ -275,11 +272,13 @@ export function computeGroupPoseSlots(
   const groundMembers = members.filter((m) => !m.brain.isFlyingSpecies() && m.brain.isHatchedAndReady());
   const flyMembers = members.filter((m) => m.brain.isFlyingSpecies() && m.brain.isHatchedAndReady());
 
-  // Put tall gentle Baby Brachiosaurus slightly behind the front row when 3+ ground dinos pose together!
+  // Put tall back-row species (e.g. Baby Brachiosaurus) slightly behind the front row when 3+ ground dinos pose together!
   const frontGround = groundMembers.filter(
-    (m) => !(groundMembers.length >= 3 && m.speciesId === 'brachio_baby'),
+    (m) => !(groundMembers.length >= 3 && getSpeciesConfig(m.speciesId).playdateRow === 'back'),
   );
-  const backGround = groundMembers.filter((m) => groundMembers.length >= 3 && m.speciesId === 'brachio_baby');
+  const backGround = groundMembers.filter(
+    (m) => groundMembers.length >= 3 && getSpeciesConfig(m.speciesId).playdateRow === 'back',
+  );
 
   const slots: GroupPoseSlot[] = [];
   const frontCount = frontGround.length;

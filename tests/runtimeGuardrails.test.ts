@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToyManager } from '../src/render/toys.ts';
 import { DinoActor } from '../src/render/dinoActor.ts';
-import { QuickRing3D } from '../src/ui/quickRing.ts';
+import { QuickRing3D } from '../src/render/xrUi/quickRing.ts';
 import { XrInputAdapter } from '../src/xr/inputAdapter.ts';
 import { RoomWorld, SOLID_OCCLUSION_LABELS } from '../src/xr/roomWorld.ts';
 

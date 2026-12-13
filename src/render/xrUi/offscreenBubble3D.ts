@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import {
   computeQuestPeripheralBubblePose,
   type CameraBasis,
+  type OffscreenDinoTarget,
   type QuestPeripheralResult,
-} from '../core/offscreenIndicator.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
-import type { OffscreenDinoTarget } from '../ui/offscreenBubbleHud.ts';
+} from '../../core/offscreenIndicator.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../../core/species.ts';
 
 interface Bubble3DSlot {
   speciesId: SpeciesId;

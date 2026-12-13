@@ -341,6 +341,9 @@ export function createWarmLivingRoomEnvironment(renderer: THREE.WebGLRenderer): 
   const tex = pmrem.fromScene(envScene, 0.045).texture;
   pmrem.dispose();
   envScene.traverse((obj) => {
+    if (obj instanceof THREE.InstancedMesh) {
+      obj.dispose();
+    }
     if (obj instanceof THREE.Mesh) {
       obj.geometry.dispose();
       (obj.material as THREE.Material).dispose();

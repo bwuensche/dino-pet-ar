@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import type { ToyIconKind, ToyManager } from '../render/toys.ts';
-import type { DinoActor } from '../render/dinoActor.ts';
-import { BubbleRenderer } from '../render/bubbleRenderer.ts';
-import { SPECIES_UI_THEME, type QuickRingAction } from '../core/kidMenu.ts';
-import type { SpeciesId } from '../core/species.ts';
+import type { ToyIconKind, ToyManager } from '../toys.ts';
+import type { DinoActor } from '../dinoActor.ts';
+import { BubbleRenderer } from '../bubbleRenderer.ts';
+import { SPECIES_UI_THEME, type QuickRingAction } from '../../core/kidMenu.ts';
+import type { SpeciesId } from '../../core/species.ts';
 
 export type { QuickRingAction };
 

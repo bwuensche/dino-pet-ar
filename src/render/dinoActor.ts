@@ -8,9 +8,21 @@ import {
   type DinoClipName,
   type PetZone,
 } from '../core/petBrain.ts';
-import { WEARABLE_CATALOG, type WearableId } from '../core/petState.ts';
+import {
+  getWearableAnchorBone,
+  getWearableHatClearanceM,
+  WEARABLE_CATALOG,
+  type WearableId,
+} from '../core/petState.ts';
 import { evaluateBloomScale } from '../core/nestInteractions.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+import {
+  BIOLOGICAL_SKIN_PROFILES,
+  getSpeciesRenderProfile,
+  type BiologicalSkinProfile,
+} from './speciesRenderProfiles.ts';
+
+export { BIOLOGICAL_SKIN_PROFILES, type BiologicalSkinProfile };
 
 type WearableFlexMode =
   | 'hat_cone'
@@ -169,120 +181,6 @@ export interface DinoSockets {
   hat: THREE.Object3D | null;
   neck: THREE.Object3D | null;
 }
-
-/**
- * Opt-in real-time biological skin PBR lighting profile for any dinosaur species
- * (see `.agents/skills/realistic-dino-skin-lighting/SKILL.md`).
- * Binds micro-scale normal/roughness maps to clearcoat and injects zero-extra-pass
- * dermal SSS terminator wrap + backlit translucent rim scatter (Quest 3 72-90 FPS safe).
- */
-export interface BiologicalSkinProfile {
-  cacheKeyPrefix: string;
-  bodyMaterials: readonly string[];
-  eyelidMaterials: readonly string[];
-  /** Optional thin translucent wing/frill membrane materials receiving boosted backlit scatter. */
-  membraneMaterials?: readonly string[];
-  aoMapIntensity: number;
-  envMapIntensity: number;
-  clearcoatNormalScale: number;
-  clearcoatRoughness: number;
-  /** Warm subdermal blood/tissue scatter RGB tint [0..1] (linear). */
-  sssTint: readonly [number, number, number];
-  /** Backlit grazing translucent rim RGB tint [0..1] (linear). */
-  rimTint: readonly [number, number, number];
-  bodySssStrength: number;
-  bodyBackStrength: number;
-  bodyRimStrength: number;
-  eyelidSssStrength: number;
-  eyelidBackStrength: number;
-  eyelidRimStrength: number;
-  membraneSssTint?: readonly [number, number, number];
-  membraneRimTint?: readonly [number, number, number];
-  membraneSssStrength?: number;
-  membraneBackStrength?: number;
-  membraneRimStrength?: number;
-}
-
-export const BIOLOGICAL_SKIN_PROFILES: Partial<Record<SpeciesId, BiologicalSkinProfile>> = {
-  rex_baby: {
-    cacheKeyPrefix: 'rex_bio',
-    bodyMaterials: ['mat_rex_hero_skin'],
-    eyelidMaterials: ['mat_eyelid_teal'],
-    aoMapIntensity: 1.15,
-    envMapIntensity: 0.9,
-    clearcoatNormalScale: 0.85,
-    clearcoatRoughness: 0.88,
-    // Warm sunlit teal-gold dermal scatter so shadows glow lush lagoon-emerald, never muddy gray
-    sssTint: [0.58, 0.88, 0.66],
-    rimTint: [0.84, 0.98, 0.86],
-    bodySssStrength: 0.88,
-    bodyBackStrength: 0.72,
-    bodyRimStrength: 0.24,
-    eyelidSssStrength: 0.72,
-    eyelidBackStrength: 0.48,
-    eyelidRimStrength: 0.18,
-  },
-  trike_baby: {
-    cacheKeyPrefix: 'trike_bio',
-    bodyMaterials: ['mat_trike_body'],
-    eyelidMaterials: ['mat_trike_eyelid'],
-    aoMapIntensity: 1.18,
-    envMapIntensity: 0.86,
-    clearcoatNormalScale: 0.9,
-    clearcoatRoughness: 0.92,
-    // Deep sunlit terracotta/sienna blood-scatter (warms armored hide & thin frill edges without peach washout)
-    sssTint: [0.96, 0.44, 0.22],
-    rimTint: [1.0, 0.74, 0.48],
-    bodySssStrength: 0.84,
-    bodyBackStrength: 0.78,
-    bodyRimStrength: 0.22,
-    eyelidSssStrength: 0.68,
-    eyelidBackStrength: 0.48,
-    eyelidRimStrength: 0.16,
-  },
-  ptero_mini: {
-    cacheKeyPrefix: 'ptero_bio',
-    bodyMaterials: ['mat_ptero_body'],
-    eyelidMaterials: ['mat_ptero_dark_scales'],
-    membraneMaterials: ['mat_ptero_membrane'],
-    aoMapIntensity: 1.15,
-    envMapIntensity: 0.86,
-    clearcoatNormalScale: 0.82,
-    clearcoatRoughness: 0.9,
-    // Subtle earthy sunlit scatter on dark olive scales + pycnofibers
-    sssTint: [0.86, 0.64, 0.38],
-    rimTint: [0.94, 0.82, 0.62],
-    bodySssStrength: 0.72,
-    bodyBackStrength: 0.62,
-    bodyRimStrength: 0.2,
-    eyelidSssStrength: 0.56,
-    eyelidBackStrength: 0.38,
-    eyelidRimStrength: 0.14,
-    // Warm sunlit honey-amber backlit translucency through thin veined leathery patagium membranes (balanced to avoid white blowout!)
-    membraneSssTint: [0.96, 0.48, 0.18],
-    membraneRimTint: [0.98, 0.68, 0.34],
-    membraneSssStrength: 0.34,
-    membraneBackStrength: 0.52,
-    membraneRimStrength: 0.16,
-  },
-  brachio_baby: {
-    cacheKeyPrefix: 'brachio_bio',
-    bodyMaterials: ['mat_brachio_body'],
-    eyelidMaterials: ['mat_brachio_eyelid'],
-    aoMapIntensity: 1.18,
-    envMapIntensity: 0.9,
-    clearcoatNormalScale: 0.88,
-    clearcoatRoughness: 0.85,
-    sssTint: [0.9, 0.56, 0.5],
-    rimTint: [0.876, 0.838, 0.814],
-    bodySssStrength: 0.96,
-    bodyBackStrength: 0.76,
-    bodyRimStrength: 0.28,
-    eyelidSssStrength: 0.78,
-    eyelidBackStrength: 0.52,
-    eyelidRimStrength: 0.2,
-  },
-};
 
 function enableMountedPropShadows(obj: THREE.Object3D): void {
   obj.traverse((child) => {
@@ -582,12 +480,7 @@ export class DinoActor {
         // Assign a generous precomputed local bounding sphere on SkinnedMeshes so off-screen
         // Playdate companions are frustum-culled in O(1) without per-vertex CPU skinning or pop-in!
         if (obj instanceof THREE.SkinnedMesh) {
-          const cullRadius =
-            this.currentSpeciesId === 'ptero_mini'
-              ? 1.05
-              : this.currentSpeciesId === 'brachio_baby'
-                ? 0.98
-                : 0.85;
+          const cullRadius = getSpeciesRenderProfile(this.currentSpeciesId).cullRadiusM;
           obj.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.32, 0), cullRadius);
           obj.frustumCulled = true;
         } else {
@@ -648,16 +541,9 @@ export class DinoActor {
     this.lookPitch = 0;
 
     // Fit tap/raycast collider to species silhouette (especially tall Brachiosaurus!)
-    if (speciesId === 'brachio_baby') {
-      this.hitTarget.scale.set(1.18, 1.48, 1.18);
-      this.hitTarget.position.set(0, 0.29, 0);
-    } else if (speciesId === 'ptero_mini') {
-      this.hitTarget.scale.set(1.05, 0.92, 1.05);
-      this.hitTarget.position.set(0, 0.19, 0);
-    } else {
-      this.hitTarget.scale.set(1, 1, 1);
-      this.hitTarget.position.set(0, 0.21, 0);
-    }
+    const hitCollider = getSpeciesRenderProfile(speciesId).hitCollider;
+    this.hitTarget.scale.set(hitCollider.scale[0], hitCollider.scale[1], hitCollider.scale[2]);
+    this.hitTarget.position.set(0, hitCollider.yOffset, 0);
 
     this.mixer = new THREE.AnimationMixer(this.modelRoot);
     for (const clip of gltf.animations) {
@@ -1004,30 +890,32 @@ export class DinoActor {
       restQuat.premultiply(rootQuat.invert());
       anchor.quaternion.copy(restQuat).invert();
       // Scale wearables cleanly per species skull/neck proportions
-      if (this.currentSpeciesId === 'ptero_mini') {
-        anchor.scale.setScalar(0.56);
-      } else if (this.currentSpeciesId === 'trike_baby') {
-        anchor.scale.setScalar(bone.name === 'socket_hat' ? 0.86 : 1.12);
-      } else if (this.currentSpeciesId === 'brachio_baby') {
-        anchor.scale.setScalar(bone.name === 'socket_hat' ? 0.88 : 0.96);
+      const renderProfile = getSpeciesRenderProfile(this.currentSpeciesId);
+      const socketScale =
+        bone.name === 'socket_hat' ? renderProfile.hatSocketScale : renderProfile.neckSocketScale;
+      if (socketScale !== 1.0) {
+        anchor.scale.setScalar(socketScale);
       }
       bone.add(anchor);
       return anchor;
     };
 
+    const speciesRender = getSpeciesRenderProfile(this.currentSpeciesId);
     const hatAnchor = mountSocketAnchor(this.sockets.hat);
     const neckAnchor = mountSocketAnchor(this.sockets.neck);
 
     // Calibrate per-species hat crown seating so hats rest snugly on the skull dome without floating!
-    // (In upright anchor local space: +Y = up, +Z = forward toward snout; trike_baby's socket_hat bone
-    // sits ~24 mm above the skull crown at y=-0.172, so seat hats snugly -28 mm down & +12 mm forward.)
     let hatSlotGroup: THREE.Group | null = hatAnchor;
-    if (hatAnchor && this.currentSpeciesId === 'trike_baby') {
-      const trikeHatOffset = new THREE.Group();
-      trikeHatOffset.name = 'trike_hat_seat_offset';
-      trikeHatOffset.position.set(0, -0.0325, 0.014);
-      hatAnchor.add(trikeHatOffset);
-      hatSlotGroup = trikeHatOffset;
+    if (hatAnchor && speciesRender.hatSeatOffset) {
+      const hatOffset = new THREE.Group();
+      hatOffset.name = `${this.currentSpeciesId}_hat_seat_offset`;
+      hatOffset.position.set(
+        speciesRender.hatSeatOffset[0],
+        speciesRender.hatSeatOffset[1],
+        speciesRender.hatSeatOffset[2],
+      );
+      hatAnchor.add(hatOffset);
+      hatSlotGroup = hatOffset;
     }
 
     // 3rd wearable slot (`face`: Star Shades & Aviator Goggles) mounted on upright headBone anchor
@@ -1046,19 +934,12 @@ export class DinoActor {
 
       faceSlotGroup = new THREE.Group();
       faceSlotGroup.name = 'face_slot_offset';
-      if (this.currentSpeciesId === 'ptero_mini') {
-        faceSlotGroup.position.set(0, 0.011, 0.036);
-        faceSlotGroup.scale.setScalar(0.54);
-      } else if (this.currentSpeciesId === 'trike_baby') {
-        faceSlotGroup.position.set(0, 0.016, 0.072);
-        faceSlotGroup.scale.setScalar(1.42);
-      } else if (this.currentSpeciesId === 'brachio_baby') {
-        faceSlotGroup.position.set(0, 0.022, 0.075);
-        faceSlotGroup.scale.setScalar(1.06);
-      } else {
-        faceSlotGroup.position.set(0, 0.045, 0.068);
-        faceSlotGroup.scale.setScalar(1.22);
-      }
+      faceSlotGroup.position.set(
+        speciesRender.faceSlot.pos[0],
+        speciesRender.faceSlot.pos[1],
+        speciesRender.faceSlot.pos[2],
+      );
+      faceSlotGroup.scale.setScalar(speciesRender.faceSlot.scale);
       faceAnchor.add(faceSlotGroup);
     }
 
@@ -1141,14 +1022,21 @@ export class DinoActor {
               ? SANTA_BEARD_SPECIES_FIT[this.currentSpeciesId]
               : null);
 
-      const parent =
-        meta.id === 'santa_beard'
-          ? (jawBeardAnchor ?? faceSlotGroup)
-          : meta.slot === 'hat'
-            ? hatSlotGroup
-            : meta.slot === 'face'
-              ? faceSlotGroup
-              : neckAnchor;
+      let parent: THREE.Group | null;
+      switch (getWearableAnchorBone(meta)) {
+        case 'jaw_beard':
+          parent = jawBeardAnchor ?? faceSlotGroup;
+          break;
+        case 'socket_hat':
+          parent = hatSlotGroup;
+          break;
+        case 'face_bridge':
+          parent = faceSlotGroup;
+          break;
+        case 'socket_neck':
+          parent = neckAnchor;
+          break;
+      }
       if (parent) {
         if (fitTransform) {
           // Wrap in a dedicated species-fit group so runtime bloom scaling on `mounted` never clobbers fit transforms!
@@ -1358,23 +1246,8 @@ export class DinoActor {
    */
   public getThoughtBubbleClearanceMeters(dinoScale: number): number {
     const s = Math.max(0.82, dinoScale);
-    const speciesBase =
-      this.currentSpeciesId === 'trike_baby'
-        ? 0.175
-        : this.currentSpeciesId === 'brachio_baby'
-          ? 0.16
-          : this.currentSpeciesId === 'ptero_mini'
-            ? 0.145
-            : 0.14;
-    let hatExtra = 0;
-    if (this.equippedHatId === 'wizard_hat') hatExtra = 0.115;
-    else if (this.equippedHatId === 'santa_hat') hatExtra = 0.095;
-    else if (this.equippedHatId === 'rescue_helmet') hatExtra = 0.072;
-    else if (this.equippedHatId === 'stargazer_beret') hatExtra = 0.068;
-    else if (this.equippedHatId === 'sheriff_hat') hatExtra = 0.062;
-    else if (this.equippedHatId === 'explorer_hat') hatExtra = 0.055;
-    else if (this.equippedHatId === 'golden_crown') hatExtra = 0.048;
-    else if (this.equippedHatId === 'courier_cap') hatExtra = 0.042;
+    const speciesBase = getSpeciesRenderProfile(this.currentSpeciesId).thoughtBubbleBaseY;
+    const hatExtra = getWearableHatClearanceM(this.equippedHatId);
     return (speciesBase + hatExtra) * s;
   }
 
@@ -1754,12 +1627,7 @@ export class DinoActor {
     if (this.cheerHaloTimer > 0) {
       this.cheerHaloTimer = Math.max(0, this.cheerHaloTimer - dt);
       const t = 1 - this.cheerHaloTimer / this.cheerHaloDuration;
-      const baseH =
-        this.currentSpeciesId === 'brachio_baby'
-          ? 0.54
-          : this.currentSpeciesId === 'ptero_mini'
-            ? 0.34
-            : 0.42;
+      const baseH = getSpeciesRenderProfile(this.currentSpeciesId).cheerHaloBaseY;
       this.cheerHaloMesh.position.set(0, baseH + t * 0.14, 0);
       this.cheerHaloMesh.scale.setScalar(0.42 + t * 1.15);
       this.cheerHaloMat.opacity = Math.sin(t * Math.PI) * 0.85;
@@ -1774,12 +1642,7 @@ export class DinoActor {
       const fadeIn = Math.min(1, elapsed / 0.25);
       const fadeOut = Math.min(1, this.unlockRevealTimer / 0.45);
       const popScale = Math.max(0.001, fadeIn * fadeOut);
-      const baseH =
-        this.currentSpeciesId === 'brachio_baby'
-          ? 0.66
-          : this.currentSpeciesId === 'ptero_mini'
-            ? 0.46
-            : 0.56;
+      const baseH = getSpeciesRenderProfile(this.currentSpeciesId).unlockRevealBaseY;
       this.unlockRevealGroup.position.set(0, baseH + Math.sin(elapsed * 4.2) * 0.025 + elapsed * 0.02, 0);
       this.unlockRevealGroup.rotation.y = elapsed * 2.8;
       this.unlockRevealGroup.scale.setScalar(popScale);
@@ -1794,14 +1657,7 @@ export class DinoActor {
     const showContactAo = !snapshot.isHandPerched && !snapshot.isWallClinging && contactFade > 0.02;
     this.shadowMesh.visible = showContactAo;
     if (showContactAo) {
-      const baseScaleAo =
-        this.currentSpeciesId === 'brachio_baby'
-          ? 1.12
-          : this.currentSpeciesId === 'trike_baby'
-            ? 1.06
-            : this.currentSpeciesId === 'ptero_mini'
-              ? 0.85
-              : 1.0;
+      const baseScaleAo = getSpeciesRenderProfile(this.currentSpeciesId).contactShadowScale;
       const sleepStretch = snapshot.state === 'SLEEPING' ? 1.15 : 1.0;
       this.shadowMesh.scale.setScalar(baseScaleAo * sleepStretch * (0.85 + 0.15 * contactFade));
       this.shadowMesh.position.y = 0.003;
@@ -2425,14 +2281,8 @@ export class DinoActor {
     // Diegetic 3D High-Five paw-glow invite ring so pre-readers & Quest 3 players immediately see to tap the raised paw!
     if (snapshot.awaitingHighFive) {
       this.highFiveRingMesh.visible = true;
-      const pawY =
-        this.currentSpeciesId === 'brachio_baby'
-          ? 0.34
-          : this.currentSpeciesId === 'trike_baby'
-            ? 0.22
-            : 0.25;
-      const pawZ = this.currentSpeciesId === 'brachio_baby' ? 0.24 : 0.19;
-      this.highFiveRingMesh.position.set(0.06, pawY, pawZ);
+      const paw = getSpeciesRenderProfile(this.currentSpeciesId).highFivePawOffset;
+      this.highFiveRingMesh.position.set(0.06, paw.y, paw.z);
       const pulse = 1.0 + Math.sin(this.santaHatClock * 6.8) * 0.14;
       this.highFiveRingMesh.scale.setScalar(pulse);
       this.highFiveRingMat.opacity = 0.56 + Math.sin(this.santaHatClock * 6.8) * 0.24;

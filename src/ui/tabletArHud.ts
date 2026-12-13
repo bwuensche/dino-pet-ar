@@ -26,7 +26,9 @@ import {
   getTreatToolsForSpecies,
   KID_TOOL_META,
   WEARABLE_SLOT_ORDER,
+  type CelebrationToastOptions,
   type DesireActionTarget,
+  type DesktopTool,
   type DockBeaconTarget,
   type FunDrawerTab,
   type HintDisplayOptions,
@@ -34,15 +36,6 @@ import {
   type PortraitMicroBadge,
   type ToyDockSlotId,
 } from '../core/kidMenu.ts';
-
-export interface CelebrationToastOptions {
-  tone?: 'celebration' | 'info' | 'action';
-  /** Short icon/emoji-only badge shown in Little Explorer (3–6) zero-reading mode. */
-  iconText?: string;
-  /** Optional tappable CTA button right inside the celebration banner (e.g. "👑 Try On!"). */
-  actionLabel?: string;
-  onAction?: () => void;
-}
 import {
   getActionIconHtml,
   getCostumeSetIconHtml,
@@ -51,7 +44,8 @@ import {
   getWearableIconHtml,
   getWearableSlotMeta,
 } from './itemIcons.ts';
-import type { DesktopTool } from './entryOverlay.ts';
+
+export type { CelebrationToastOptions };
 
 export interface TabletArHudCallbacks {
   onSelectSpecies: (speciesId: SpeciesId) => Promise<void>;
@@ -106,10 +100,7 @@ export interface TabletArHudCallbacks {
 }
 
 function shortSpeciesLabel(sid: SpeciesId): string {
-  if (sid === 'ptero_mini') return 'Ptero';
-  if (sid === 'trike_baby') return 'Trike';
-  if (sid === 'brachio_baby') return 'Brachio';
-  return 'T-Rex';
+  return getSpeciesConfig(sid).compactShortName;
 }
 
 /**

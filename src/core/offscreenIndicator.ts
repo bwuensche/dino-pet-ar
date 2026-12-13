@@ -4,6 +4,25 @@
  */
 import { getThoughtBubbleEmoji } from './kidMenu.ts';
 import type { PetMood, ThoughtBubbleKind, ThoughtBubbleSource } from './petState.ts';
+import type { SpeciesId } from './species.ts';
+
+export interface OffscreenDinoTarget {
+  speciesId: SpeciesId;
+  worldX: number;
+  worldY: number;
+  worldZ: number;
+  hatched: boolean;
+  /** Optional kid-chosen nickname (omitted when null so the bubble stays ultra-clean). */
+  nickname: string | null;
+  /** Optional tiny activity charm sticker (e.g. '💤', '⚾', '💎', '🪽', '❤️', '🙈'). */
+  charmEmoji: string | null;
+  /** True when dino currently has an active Golden Desire or Milestone waiting! */
+  hasGoldenDesire?: boolean;
+  /** True when dino is doing something lively (carrying ball/gem, hopping, soaring). */
+  lively: boolean;
+  /** Suppress bubble when dino is perched right on hand or screen. */
+  suppressed: boolean;
+}
 
 export interface OffscreenCharmInfo {
   charmEmoji?: string;

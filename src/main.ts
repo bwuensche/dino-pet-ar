@@ -20,12 +20,17 @@ import {
 } from './core/seasons.ts';
 import {
   GimmickCoordinator,
-  QUICK_RING_TO_GIMMICK,
   type GimmickId,
   type GimmickTransitionContext,
 } from './core/gimmickCoordinator.ts';
 import { createProductionGimmickAdapter } from './render/gimmickAdapter.ts';
-import { BAND_JAM_STEP_SEC, BAND_JAM_TOTAL_STEPS, getBandStepEvent } from './core/bandJamMusic.ts';
+import { BandJamSequencer } from './core/bandJamSequencer.ts';
+import {
+  clearGrownUpPrefs,
+  CozyBreakTimer,
+  loadGrownUpPrefs as loadStoredGrownUpPrefs,
+  persistGrownUpPrefs as persistStoredGrownUpPrefs,
+} from './core/grownUpPrefs.ts';
 import {
   canActivatePlaydate,
   getActiveCompanionIds,
@@ -38,20 +43,13 @@ import {
   togglePlaydateMember,
   type PlaydateMember,
 } from './core/playdateDirector.ts';
-import {
-  ALL_BOND_PILLARS,
-  BOND_PILLAR_META,
-  getHerdFamiliarityLabel,
-  getPersonalityQuirkLabel,
-} from './core/bondingV3.ts';
+import { getHerdFamiliarityLabel } from './core/bondingV3.ts';
 import {
   addBondXp,
   BOND_XP_THRESHOLDS,
   clearAllWearables,
   createInitialProfileForSpecies,
-  cycleUnlockedWearable,
   getBondProgress,
-  getLevelUnlockDetails,
   getPetDisplayName,
   getPetScale,
   isMusicalRainbowBallUnlocked,
@@ -67,12 +65,7 @@ import {
 } from './core/petState.ts';
 import { getSpeciesConfig, ALL_SPECIES_IDS, type SpeciesId } from './core/species.ts';
 import { parseAnimReviewParams } from './core/animReviewParams.ts';
-import {
-  getDesireActionTarget,
-  getPortraitMicroBadge,
-  resolveShowcaseBackdropMode,
-  type PlayModeChoice,
-} from './core/kidMenu.ts';
+import { getDesireActionTarget, getPortraitMicroBadge, resolveShowcaseBackdropMode } from './core/kidMenu.ts';
 import {
   createPlayerProfile,
   deletePlayerProfile,
@@ -101,24 +94,14 @@ import {
   type SavedPhotoRoom,
   type SavedPhotoRoomLibrary,
 } from './core/photoRoomStore.ts';
-import {
-  photoLightingToEstimatedRoomLighting,
-  worldToPhotoUv,
-  type PhotoRoomCalibration,
-} from './core/photoRoomScanner.ts';
+import { photoLightingToEstimatedRoomLighting, type PhotoRoomCalibration } from './core/photoRoomScanner.ts';
 import { DEFAULT_AR_FALLBACK_LIGHTING } from './core/lightEstimation.ts';
 import {
   deriveOffscreenCharm,
   type CameraBasis,
   type ViewportSafeInsets,
 } from './core/offscreenIndicator.ts';
-import {
-  computeFlickLaunchVelocity,
-  computeForwardFloorSpot,
-  computeScreenPerchPose,
-  isUpwardFlick,
-} from './core/tabletGestures.ts';
-import { applyTouchOrbitDelta } from './core/cameraArMath.ts';
+import { computeForwardFloorSpot, computeScreenPerchPose } from './core/tabletGestures.ts';
 import {
   computeShowcaseCameraFrame,
   getShowcaseHatExtraHeightM,
@@ -131,12 +114,10 @@ import {
   shouldHideNestBeforeInitialPlacement,
   shouldSnapQuestInitialFloor,
 } from './core/nestAnchor.ts';
-import type { NestHotspotKind } from './core/nestInteractions.ts';
 import {
   getLivingRoomAtmosphere,
   LIVING_ROOM_SHADOW_BOUNDS,
   LivingRoomController,
-  RECORD_TRACK_META,
   resolveInitialTimeOfDay,
   ROOM_TIME_OF_DAY_META,
   ROOM_TIME_OF_DAY_ORDER,
@@ -146,7 +127,7 @@ import { XrLightEstimator } from './xr/xrLightEstimator.ts';
 import { CameraArSession, ShowcaseCameraPreview } from './xr/cameraArSession.ts';
 import { captureAndScanVideoFrame, PhotoPlayroomSession } from './xr/photoPlayroomSession.ts';
 import { RoomWorld } from './xr/roomWorld.ts';
-import { XrInputAdapter, type HandSide } from './xr/inputAdapter.ts';
+import { XrInputAdapter } from './xr/inputAdapter.ts';
 import { SceneLightingRig } from './render/lightingRig.ts';
 import { createWarmLivingRoomEnvironment, LivingRoomActor } from './render/livingRoomActor.ts';
 import { initSharedGltfLoaders } from './render/gltfLoaders.ts';
@@ -157,62 +138,27 @@ import { AudioEngine } from './render/audioEngine.ts';
 import { ToyManager, type BandInstrumentLivePose, type BandInstrumentStageTarget } from './render/toys.ts';
 import { BubbleRenderer } from './render/bubbleRenderer.ts';
 import { SnowballRenderer } from './render/snowballRenderer.ts';
-import { ThoughtBubble3D } from './render/thoughtBubble.ts';
-import { OffscreenBubble3D } from './render/offscreenBubble3D.ts';
-import { friendActionToSpeciesId, QuickRing3D, type QuickRingAction } from './ui/quickRing.ts';
-import { RoomScanPanel3D } from './ui/roomScanPanel3D.ts';
-import { EntryOverlay, type DesktopTool } from './ui/entryOverlay.ts';
-import { TabletArHud, type CelebrationToastOptions } from './ui/tabletArHud.ts';
+import { ThoughtBubble3D } from './render/xrUi/thoughtBubble.ts';
+import { OffscreenBubble3D } from './render/xrUi/offscreenBubble3D.ts';
+import { QuickRing3D, type QuickRingAction } from './render/xrUi/quickRing.ts';
+import { RoomScanPanel3D } from './render/xrUi/roomScanPanel3D.ts';
+import { EntryOverlay } from './ui/entryOverlay.ts';
+import { TabletArHud } from './ui/tabletArHud.ts';
 import { PhotoPlayroomModal } from './ui/photoPlayroomModal.ts';
 import { StampCardModal } from './ui/stampCardModal.ts';
-import { OffscreenBubbleHud, type OffscreenDinoTarget } from './ui/offscreenBubbleHud.ts';
+import { OffscreenBubbleHud } from './ui/offscreenBubbleHud.ts';
 import { PwaInstallController } from './ui/pwaController.ts';
-
-type HeldMode = 'pinch' | 'carry';
-type HeldItem = {
-  kind:
-    | 'berry'
-    | 'biscuit'
-    | 'pepper'
-    | 'fish'
-    | 'fern'
-    | 'leaf_branch'
-    | 'flower_ring'
-    | 'tug_rope'
-    | 'amber'
-    | 'melon'
-    | 'ball'
-    | 'bubbles'
-    | 'snowball'
-    | 'tambourine';
-  side: HandSide;
-  mode: HeldMode;
-  heldElapsed: number;
-  lostTrackTime: number;
-  bubbleEmitTimer?: number;
-} | null;
-
-const HELD_ITEM_TO_GIMMICK: Record<NonNullable<HeldItem>['kind'], GimmickId> = {
-  berry: 'treat',
-  biscuit: 'treat',
-  pepper: 'treat',
-  fish: 'treat',
-  fern: 'treat',
-  leaf_branch: 'treat',
-  flower_ring: 'flower_ring',
-  tug_rope: 'tug_rope',
-  amber: 'amber_treasure',
-  melon: 'melon_bowling',
-  ball: 'fetch_ball',
-  bubbles: 'bubbles',
-  snowball: 'snowball',
-  tambourine: 'band_jam',
-};
+import type { CelebrationToastOptions, DesktopTool } from './core/kidMenu.ts';
+import type { OffscreenDinoTarget } from './core/offscreenIndicator.ts';
+import { BrainEventRouter, BUBBLE_RAINBOW_COLORS } from './app/brainEventRouter.ts';
+import { InputDirector } from './app/inputDirector.ts';
+import { WorldHotspotController } from './app/worldHotspots.ts';
+import { XrInteractionController, type CompanionZoneHit } from './app/xrInteractionController.ts';
 
 const EMPTY_HOOP_STIMS: ReturnType<ToyManager['getHoopStimuli']> = [];
 
 function speciesEmoji(sid: SpeciesId): string {
-  return sid === 'ptero_mini' ? '🦅' : sid === 'trike_baby' ? '🦕' : sid === 'brachio_baby' ? '🦒' : '🦖';
+  return getSpeciesConfig(sid).emoji;
 }
 
 async function bootstrap(): Promise<void> {
@@ -222,13 +168,13 @@ async function bootstrap(): Promise<void> {
   const qaBondLevelOverride: BondLevel | null =
     Number.isInteger(rawQaBond) && rawQaBond >= 1 && rawQaBond <= 8 ? (rawQaBond as BondLevel) : null;
   if (bootParams.get('testground') === '1') {
-    const { launchSpatialTestGround } = await import('./ui/spatialTestGround.ts');
+    const { launchSpatialTestGround } = await import('./dev/spatialTestGround.ts');
     launchSpatialTestGround();
     return;
   }
   const animReviewTarget = parseAnimReviewParams(window.location.search);
   if (animReviewTarget.active) {
-    const { launchAnimReviewStudio } = await import('./ui/animReviewStudio.ts');
+    const { launchAnimReviewStudio } = await import('./dev/animReviewStudio.ts');
     await launchAnimReviewStudio(animReviewTarget);
     return;
   }
@@ -488,7 +434,6 @@ async function bootstrap(): Promise<void> {
   );
   arSparShieldRing.visible = false;
   scene.add(arSparShieldRing);
-  const scratchStampTarget = new THREE.Vector3();
 
   // Desktop Preview Virtual Falconry Hands (Right + Left for Two-Hand Shuttling!)
   const makeDesktopPerchHand = (
@@ -585,53 +530,10 @@ async function bootstrap(): Promise<void> {
   let questScanningRoom = false;
   let questFallbackAutoLoaded = false;
   let questSessionElapsed = 0;
-  let playSessionElapsedSec = 0;
-  let cozyBreakPromptedInSession = false;
-  const GROWNUP_PREFS_KEY = 'ar_dino_pet_grownup_prefs_v1';
-  const loadGrownUpPrefs = (): {
-    volume01: number;
-    breakTimerMin: number;
-    littleExplorerMode: boolean;
-    preferredPlayMode: PlayModeChoice;
-  } => {
-    try {
-      const raw = storage?.getItem(GROWNUP_PREFS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          volume01?: unknown;
-          breakTimerMin?: unknown;
-          littleExplorerMode?: unknown;
-          preferredPlayMode?: unknown;
-        };
-        const vol =
-          typeof parsed.volume01 === 'number' && Number.isFinite(parsed.volume01)
-            ? Math.max(0.1, Math.min(1, parsed.volume01))
-            : 0.85;
-        const mins =
-          typeof parsed.breakTimerMin === 'number' && [0, 10, 15, 20, 30].includes(parsed.breakTimerMin)
-            ? parsed.breakTimerMin
-            : 0;
-        const little = parsed.littleExplorerMode === true;
-        const pref: PlayModeChoice =
-          parsed.preferredPlayMode === 'live_ar' ||
-          parsed.preferredPlayMode === 'photo_room' ||
-          parsed.preferredPlayMode === 'room_3d'
-            ? parsed.preferredPlayMode
-            : 'auto';
-        return { volume01: vol, breakTimerMin: mins, littleExplorerMode: little, preferredPlayMode: pref };
-      }
-    } catch {
-      // Ignore malformed prefs
-    }
-    return { volume01: 0.85, breakTimerMin: 0, littleExplorerMode: false, preferredPlayMode: 'auto' };
-  };
-  const grownUpPrefs = loadGrownUpPrefs();
+  const cozyBreakTimer = new CozyBreakTimer();
+  const grownUpPrefs = loadStoredGrownUpPrefs(storage);
   const persistGrownUpPrefs = (): void => {
-    try {
-      storage?.setItem(GROWNUP_PREFS_KEY, JSON.stringify(grownUpPrefs));
-    } catch {
-      // Ignore quota errors
-    }
+    persistStoredGrownUpPrefs(storage, grownUpPrefs);
   };
   audio.setMasterVolume(grownUpPrefs.volume01);
   let questPanelPokeLockUntilMs = 0;
@@ -666,8 +568,6 @@ async function bootstrap(): Promise<void> {
   let questNeedsInitialPlacement = false;
   let questFloorSnapped = false;
   const scratchAnchorPos = new THREE.Vector3();
-  let heldItem: HeldItem = null;
-  let desktopPettingActive = false;
   let desktopRightHandOffered = false;
   let desktopLeftHandOffered = false;
   let isSwitchingSpecies = false;
@@ -1086,8 +986,6 @@ async function bootstrap(): Promise<void> {
     livingRoomActor.setPortraitSpecies(leadId, otherHatched ?? fallbackBuddy);
   };
 
-  let lastMoodMatchCueMs = 0;
-  let lastSatiatedCueMs = 0;
   const syncBondVisuals = (): void => {
     syncLivingRoomPortraits();
     const p = getBondProgress(brain.profile);
@@ -1158,8 +1056,6 @@ async function bootstrap(): Promise<void> {
       overlay.showCelebrationToast(msg, durationMs, opts);
     }
   };
-
-  const BUBBLE_RAINBOW_COLORS = [0x9bf6ff, 0xffc6ff, 0xfdffb6, 0xa0c4ff, 0xffffff];
 
   const popBubbleWithJuice = (ev: BubblePopEvent, streak = 1): void => {
     scratchPos.set(ev.x, ev.y, ev.z);
@@ -1335,52 +1231,75 @@ async function bootstrap(): Promise<void> {
     syncPlaydateUi();
   };
 
+  const companionHitBuf: THREE.Intersection[] = [];
+
   const findActiveCompanionByPetRay = (
-    ray: THREE.Ray,
-  ): { slot: CompanionSlot; zone: ReturnType<DinoActor['raycastPetZone']> } | null => {
+    rc: THREE.Raycaster,
+    out?: CompanionZoneHit,
+  ): CompanionZoneHit | null => {
+    const ray = rc.ray;
     // Check Lead Dino first, then buddies against fine bone-bound pet/groom zones
     const leadZone = dinoActor.raycastPetZone(ray);
     const leadSlot = companions.get(roster.activeSpeciesId);
     if (leadZone && leadSlot && activeSlots.includes(leadSlot)) {
+      if (out) {
+        out.slot = leadSlot;
+        out.zone = leadZone;
+        return out;
+      }
       return { slot: leadSlot, zone: leadZone };
     }
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
       if (slot === leadSlot || !slot.brain.isHatchedAndReady()) continue;
       const z = slot.actor.raycastPetZone(ray);
-      if (z) return { slot, zone: z };
+      if (z) {
+        if (out) {
+          out.slot = slot;
+          out.zone = z;
+          return out;
+        }
+        return { slot, zone: z };
+      }
     }
-    // Forgiving body fallback via each dino's hitTarget so stroking chest/back/sides never drops frames!
+    // Forgiving body fallback via each dino's hitTarget using caller's raycaster (never stale local raycaster!)
     let bestSlot: CompanionSlot | null = null;
     let bestDist = Infinity;
     let bestHitY = 0;
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
       if (!slot.brain.isHatchedAndReady()) continue;
-      const hits = raycaster.intersectObject(slot.actor.hitTarget, false);
-      if (hits.length > 0 && hits[0].distance < bestDist) {
-        bestDist = hits[0].distance;
+      companionHitBuf.length = 0;
+      rc.intersectObject(slot.actor.hitTarget, false, companionHitBuf);
+      if (companionHitBuf.length > 0 && companionHitBuf[0].distance < bestDist) {
+        bestDist = companionHitBuf[0].distance;
         bestSlot = slot;
-        bestHitY = hits[0].point.y;
+        bestHitY = companionHitBuf[0].point.y;
       }
     }
     if (bestSlot) {
       const scale = bestSlot.actor.root.scale.y;
       const fallbackZone = bestHitY > bestSlot.brain.y + 0.22 * scale ? 'head' : 'belly';
+      if (out) {
+        out.slot = bestSlot;
+        out.zone = fallbackZone;
+        return out;
+      }
       return { slot: bestSlot, zone: fallbackZone };
     }
     return null;
   };
 
-  const findActiveCompanionByHitRay = (): CompanionSlot | null => {
+  const findActiveCompanionByHitRay = (rc: THREE.Raycaster = raycaster): CompanionSlot | null => {
     let best: CompanionSlot | null = null;
     let bestDist = Infinity;
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
       if (!slot.brain.isHatchedAndReady()) continue;
-      const hits = raycaster.intersectObject(slot.actor.hitTarget, false);
-      if (hits.length > 0 && hits[0].distance < bestDist) {
-        bestDist = hits[0].distance;
+      companionHitBuf.length = 0;
+      rc.intersectObject(slot.actor.hitTarget, false, companionHitBuf);
+      if (companionHitBuf.length > 0 && companionHitBuf[0].distance < bestDist) {
+        bestDist = companionHitBuf[0].distance;
         best = slot;
       }
     }
@@ -1389,12 +1308,20 @@ async function bootstrap(): Promise<void> {
 
   const findActiveCompanionByPoint = (
     worldPoint: THREE.Vector3,
-  ): { slot: CompanionSlot; zone: ReturnType<DinoActor['hitTestPointZone']> } | null => {
+    out?: CompanionZoneHit,
+  ): CompanionZoneHit | null => {
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
       if (!slot.brain.isHatchedAndReady()) continue;
       const z = slot.actor.hitTestPointZone(worldPoint);
-      if (z) return { slot, zone: z };
+      if (z) {
+        if (out) {
+          out.slot = slot;
+          out.zone = z;
+          return out;
+        }
+        return { slot, zone: z };
+      }
     }
     return null;
   };
@@ -1570,12 +1497,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const farewellTimers = new Map<SpeciesId, number>();
-  let bandJamLastBeatMs = 0;
-  let bandJamMusicActive = false;
-  let bandJamStepAccum = 0;
-  let bandJamStepIndex = 0;
-  let bandJamSoloSpecies: SpeciesId | null = null;
-  let bandJamSoloTimer = 0;
+  const bandJamSequencer = new BandJamSequencer();
   const bandJamFinaleSpeciesScratch: SpeciesId[] = [];
   const bandMouthPosScratch = new THREE.Vector3();
   const bandStageTargetsPool: BandInstrumentStageTarget[] = [];
@@ -1588,11 +1510,7 @@ async function bootstrap(): Promise<void> {
   const activeBandLivePoses: BandInstrumentLivePose[] = [];
 
   const stopBandJamMusic = (playFinale: boolean): void => {
-    const wasActive = bandJamMusicActive;
-    bandJamMusicActive = false;
-    bandJamStepAccum = 0;
-    bandJamSoloSpecies = null;
-    bandJamSoloTimer = 0;
+    const wasActive = bandJamSequencer.stop();
     if (playFinale && wasActive) {
       bandJamFinaleSpeciesScratch.length = 0;
       for (let i = 0; i < activeSlots.length; i++) {
@@ -1638,11 +1556,7 @@ async function bootstrap(): Promise<void> {
     );
     if (slots.length > 0) {
       livingRoomController.stopRecordPlayer();
-      bandJamMusicActive = true;
-      bandJamStepAccum = 0;
-      bandJamStepIndex = 0;
-      bandJamSoloSpecies = null;
-      bandJamSoloTimer = 0;
+      bandJamSequencer.start();
 
       bandStageTargetsPool.length = 0;
       let cx = 0;
@@ -1689,16 +1603,10 @@ async function bootstrap(): Promise<void> {
   };
 
   const hitBandJamBeat = (soloSpeciesId: SpeciesId | null = null): void => {
-    const nowMs = performance.now();
-    if (nowMs - bandJamLastBeatMs < 140) return;
-    bandJamLastBeatMs = nowMs;
+    if (!bandJamSequencer.triggerBeat(performance.now(), soloSpeciesId)) return;
     audio.unlock();
     const beatNum = playdateDirector.getBandBeatCount() + 1;
     const isAccent = soloSpeciesId !== null || beatNum % 4 === 0;
-    if (soloSpeciesId !== null) {
-      bandJamSoloSpecies = soloSpeciesId;
-      bandJamSoloTimer = 1.35;
-    }
     if (toys.isTambourineActive()) {
       toys.triggerTambourineBeat(isAccent);
       toys.getTambourinePosition(scratchPos);
@@ -1910,7 +1818,7 @@ async function bootstrap(): Promise<void> {
       targetSlot.actor.resetVisualScale();
 
       gimmicks.transition('species_switch', getGimmickCtx());
-      heldItem = null;
+      xrInteractions.clearHeldItem();
       if (roster.displayMode === 'custom') {
         roster.displayMode = 'single';
         roster.playdateMembers = [nextId];
@@ -1993,7 +1901,7 @@ async function bootstrap(): Promise<void> {
 
   const applyActivePlayerProfile = async (): Promise<void> => {
     gimmicks.transition('profile_reset', getGimmickCtx());
-    heldItem = null;
+    xrInteractions.clearHeldItem();
 
     const activeKid = getActivePlayerProfile(profilesState);
     roster = activeKid.roster;
@@ -2105,8 +2013,6 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  let desktopTugDragging = false;
-  let tabletTugDragging = false;
   let tugFloorIdleTimer = 0;
 
   // Pre-allocated zero-GC GimmickCoordinator context & scoped audio timer registry
@@ -2175,8 +2081,7 @@ async function bootstrap(): Promise<void> {
       snowballSim,
       playdateDirector,
       clearTugInputState: () => {
-        desktopTugDragging = false;
-        tabletTugDragging = false;
+        inputDirector.clearTugDragState();
         tugFloorIdleTimer = 0;
       },
       clearHandPerchOffers: clearHandPerchOffersState,
@@ -2185,9 +2090,7 @@ async function bootstrap(): Promise<void> {
         stopBandJamMusic(playFinale);
       },
       clearHeldInputIfMatches: (id) => {
-        if (heldItem && HELD_ITEM_TO_GIMMICK[heldItem.kind] === id) {
-          heldItem = null;
-        }
+        xrInteractions.clearHeldItemForGimmick(id);
       },
       cancelScopedAudio: (id, reason) => {
         cancelGimmickAudioTimers(id);
@@ -2201,7 +2104,7 @@ async function bootstrap(): Promise<void> {
   /** Calls the lead dino (and all active Playdate buddies into cuddle-pile slots) to sleep in the Cozy Nest. */
   const callDinosToBedtime = (): void => {
     gimmicks.transition('bedtime', getGimmickCtx());
-    heldItem = null;
+    xrInteractions.clearHeldItem();
     if (overlay.getActiveTool() !== 'hand') overlay.setActiveTool('hand');
     if (tabletHud.getActiveTool() !== 'hand') tabletHud.setActiveTool('hand');
     if (isPlaydateActive()) {
@@ -2264,7 +2167,7 @@ async function bootstrap(): Promise<void> {
       dinoActor.applyWearables(null, null, null);
       dinoActor.resetVisualScale();
       gimmicks.transition('egg_reset', getGimmickCtx());
-      heldItem = null;
+      xrInteractions.clearHeldItem();
       eggNest.interactions.resetForSpeciesSwitch();
       eggNest.setHatchedImmediate(false);
       overlay.setActiveTool('hand');
@@ -2566,7 +2469,7 @@ async function bootstrap(): Promise<void> {
     questFloorSnapped = false;
     roomWorld.clearNestAnchor();
     gimmicks.transition('session_change', getGimmickCtx());
-    heldItem = null;
+    xrInteractions.clearHeldItem();
     scene.background = null; // Transparent AR passthrough!
     controls.enabled = false;
 
@@ -2673,7 +2576,7 @@ async function bootstrap(): Promise<void> {
       lastXrFbHeight = 0;
       xrOrientationMismatch = false;
       gimmicks.transition('session_change', getGimmickCtx());
-      heldItem = null;
+      xrInteractions.clearHeldItem();
       quickRing.setTargetPose(false);
       roomScanPanel3D.setVisible(false);
       arRightPerchRing.visible = false;
@@ -2940,7 +2843,7 @@ async function bootstrap(): Promise<void> {
     overlay.setRoomDebugLabel(false);
     tabletHud.setRoomScanActive(false);
     gimmicks.transition('session_change', getGimmickCtx());
-    heldItem = null;
+    xrInteractions.clearHeldItem();
     tabletHud.show(false);
     restoreDefaultLighting();
     scene.background = desktopBg;
@@ -3007,7 +2910,7 @@ async function bootstrap(): Promise<void> {
     tabletScreenPerchOffered = false;
     arNestPlaced = true;
     gimmicks.transition('session_change', getGimmickCtx());
-    heldItem = null;
+    xrInteractions.clearHeldItem();
     scene.background = null; // Transparent canvas over crisp scanned room photo!
     controls.enabled = false;
 
@@ -3147,7 +3050,7 @@ async function bootstrap(): Promise<void> {
     tabletScreenPerchOffered = false;
     roomWorld.setManualReticlePosition(0, 0, 0, false);
     gimmicks.transition('session_change', getGimmickCtx());
-    heldItem = null;
+    xrInteractions.clearHeldItem();
     tabletHud.show(false);
     scene.background = desktopBg;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -3196,7 +3099,7 @@ async function bootstrap(): Promise<void> {
     tabletScreenPerchOffered = false;
     arNestPlaced = false;
     gimmicks.transition('session_change', getGimmickCtx());
-    heldItem = null;
+    xrInteractions.clearHeldItem();
     scene.background = null; // Transparent canvas over live rear camera video!
     controls.enabled = false;
 
@@ -3651,8 +3554,7 @@ async function bootstrap(): Promise<void> {
     },
     onSetBreakTimerMin: (minutes) => {
       grownUpPrefs.breakTimerMin = minutes;
-      playSessionElapsedSec = 0;
-      cozyBreakPromptedInSession = false;
+      cozyBreakTimer.reset();
       persistGrownUpPrefs();
     },
     onSetLittleExplorerMode: (enabled) => {
@@ -3686,7 +3588,7 @@ async function bootstrap(): Promise<void> {
       clearPhotoRoom(storage);
       try {
         storage?.removeItem(SAVE_STORAGE_KEY);
-        storage?.removeItem(GROWNUP_PREFS_KEY);
+        clearGrownUpPrefs(storage);
       } catch {
         // Ignore storage errors
       }
@@ -3728,8 +3630,6 @@ async function bootstrap(): Promise<void> {
   const scratchCamFwd = new THREE.Vector3();
   const scratchCamRight = new THREE.Vector3();
   const scratchCamUp = new THREE.Vector3();
-  const scratchEggCenter = new THREE.Vector3();
-  const scratchEggSphere = new THREE.Sphere();
   const tabletPerchStim: HandPerchStimulus = {
     side: 'right',
     offered: true,
@@ -4762,50 +4662,105 @@ async function bootstrap(): Promise<void> {
     updateTabletHint();
   };
 
-  // ---- Desktop Keyboard Shortcuts (1-7, H=Right Hand, L=Left Hand, C=Clap Recall, T=Thermal, F=Fly, M=Room Mesh) ----
-  window.addEventListener('keydown', (e) => {
-    if (!desktopInteractive || isArActive) return;
-    if (e.key === 'h' || e.key === 'H') {
-      const offered = toggleDesktopHandPerch('right');
-      overlay.setHandPerchOffered('right', offered);
-      return;
-    }
-    if (e.key === 'l' || e.key === 'L') {
-      const offered = toggleDesktopHandPerch('left');
-      overlay.setHandPerchOffered('left', offered);
-      return;
-    }
-    if (e.key === 'c' || e.key === 'C') {
-      triggerDesktopClapRecall();
-      return;
-    }
-    if (e.key === 't' || e.key === 'T') {
-      spawnDesktopThermal();
-      return;
-    }
-    if (e.key === 'g' || e.key === 'G') {
-      spawnDesktopHoops();
-      return;
-    }
-    if (e.key === 'p' || e.key === 'P') {
-      triggerDesktopGroom();
-      return;
-    }
-    if (e.key === 'r' || e.key === 'R') {
-      if (brain.isRex()) {
-        overlay.setActiveTool('tug_rope');
-        selectDesktopTool('tug_rope');
-      } else {
-        triggerDesktopHighRoost();
-      }
-      return;
-    }
-    if (e.key === 'w' || e.key === 'W') {
-      triggerDesktopWallCling();
-      return;
-    }
-    if (e.key === 'f' || e.key === 'F') {
-      audio.unlock();
+  // ---- Reusable Scratch Objects (Zero Per-Frame Allocations) ----
+  const raycaster = new THREE.Raycaster();
+  const cameraArCenterNdc = new THREE.Vector2(0, 0);
+  const playerHeadWorld = new THREE.Vector3();
+  const scratchPos = new THREE.Vector3();
+  const scratchDir = new THREE.Vector3();
+  const scratchMouth = new THREE.Vector3();
+  const scratchTalon = new THREE.Vector3();
+  const scratchReticle = new THREE.Vector3();
+  const scratchCarryPos = new THREE.Vector3();
+  const scratchTugMouth = new THREE.Vector3();
+  const scratchTugBuddyMouth = new THREE.Vector3();
+  const frameTimer = new THREE.Timer();
+  frameTimer.connect(document);
+  let lastBoutShimmerMs = 0;
+
+  const worldHotspots = new WorldHotspotController({
+    audio,
+    particles,
+    eggNest,
+    livingRoomActor,
+    livingRoomController,
+    toys,
+    bubbleSim,
+    gimmicks,
+    nestPos,
+    getLeadBrain: () => brain,
+    getActiveSlots: () => activeSlots,
+    getRoomPlayArea: () => roomWorld.playArea,
+    isPlaydateActive,
+    isWinterSeasonActive: () => winterSeasonActive,
+    isBandJamMusicActive: () => bandJamSequencer.isActive(),
+    stopBandJamMusic,
+    getGimmickCtx,
+    callDinosToBedtime,
+    spawnBubbleFountain,
+    restoreDefaultLighting,
+    syncLivingRoomHudState,
+    showBondToast,
+    persistActiveRoster,
+    refreshHints: () => {
+      updateHintForState();
+      updateTabletHint();
+    },
+    nowSec: () => performance.now() * 0.001,
+  });
+
+  // ---- Unified Desktop & Handheld Touch Input Director ----
+  const inputDirector = new InputDirector({
+    renderer,
+    camera,
+    controls,
+    overlay,
+    tabletHud,
+    roomWorld,
+    eggNest,
+    worldHotspots,
+    toys,
+    bubbleSim,
+    bubbleRenderer,
+    snowballSim,
+    particles,
+    audio,
+    gimmicks,
+    playdateDirector,
+    cameraAr,
+    photoPlayroom,
+    storage,
+    playerHeadWorld,
+    nestPos,
+    getRoster: () => roster,
+    getLeadBrain: () => brain,
+    getLeadActor: () => dinoActor,
+    getActiveSlots: () => activeSlots,
+    getActiveMembers: () => activeMembers,
+    getActiveSlotBySpecies,
+    findActiveCompanionByPetRay,
+    findActiveCompanionByHitRay,
+    isDesktopInteractive: () => desktopInteractive,
+    isMenuShowcaseActive: () => menuShowcaseActive,
+    isArActive: () => isArActive,
+    isTabletOverlayActive: () => tabletOverlayActive,
+    isTouchLivingRoom: () => isTouchLivingRoom,
+    isCameraArActive: () => isCameraArActive,
+    isPhotoPlayroomActive: () => isPhotoPlayroomActive,
+    isDesktopPhotoBackdropActive: () => desktopPhotoBackdropActive,
+    isTabletScanningRoom: () => tabletScanningRoom,
+    isTabletPlacingNest: () => tabletPlacingNest,
+    setTabletPlacingNest: (placing) => {
+      tabletPlacingNest = placing;
+    },
+    isPlaydateActive,
+    isWinterSeasonActive: () => winterSeasonActive,
+    getSavedPhotoRoom: () => savedPhotoRoom,
+    syncPhotoRoomLibraryState,
+    getActiveTabletCamera,
+    getActiveCameraBasis,
+    getGimmickCtx,
+    clearDesktopHandPerchOffers: () => {
       if (desktopRightHandOffered) {
         desktopRightHandOffered = false;
         desktopRightHand.group.visible = false;
@@ -4816,3158 +4771,140 @@ async function bootstrap(): Promise<void> {
         desktopLeftHand.group.visible = false;
         overlay.setHandPerchOffered('left', false);
       }
-      brain.commandTakeoff(roomWorld.playArea);
-      updateHintForState();
-      return;
-    }
-    if (e.key === 'b' || e.key === 'B') {
-      triggerPlaySparAction();
-      return;
-    }
-    if (e.key === 'n' || e.key === 'N') {
-      spawnMelonBowlingAction();
-      return;
-    }
-    if (e.key === 'a' || e.key === 'A') {
-      if (brain.isBrachiosaurus()) {
-        overlay.setActiveTool('leaf_branch');
-        selectDesktopTool('leaf_branch');
-      }
-      return;
-    }
-    if (e.key === 'd' || e.key === 'D') {
-      if (brain.isBrachiosaurus()) {
-        overlay.setActiveTool('flower_ring');
-        selectDesktopTool('flower_ring');
-      }
-      return;
-    }
-    if (e.key === 'e' || e.key === 'E') {
-      triggerBrachioTablePeekAction();
-      return;
-    }
-    if (e.key === 'q' || e.key === 'Q') {
-      triggerBrachioNeckHugAction();
-      return;
-    }
-    if (e.key === 's' || e.key === 'S') {
-      triggerBrachioStompDanceAction();
-      return;
-    }
-    if (e.key === 'u' || e.key === 'U') {
-      overlay.setActiveTool('bubbles');
-      selectDesktopTool('bubbles');
-      return;
-    }
-    if (e.key === 'o' || e.key === 'O') {
-      if (winterSeasonActive) {
-        overlay.setActiveTool('snowball');
-        selectDesktopTool('snowball');
-      }
-      return;
-    }
-    if (e.key === 'v' || e.key === 'V') {
-      void togglePlaydateMode();
-      return;
-    }
-    if (e.key === 'z' || e.key === 'Z') {
-      if (isPlaydateActive()) {
-        if (
-          (toys.hasActiveBandInstruments() || toys.isTambourineActive()) &&
-          playdateDirector.isBandJamActive(activeMembers)
-        ) {
-          hitBandJamBeat(null);
-        } else {
-          triggerBandJam();
-        }
-      }
-      return;
-    }
-    if (e.key === 'k' || e.key === 'K') {
-      if (isPlaydateActive()) triggerPicnicScatter();
-      return;
-    }
-    if (e.key === 'j' || e.key === 'J') {
-      if (isPlaydateActive()) triggerGatherPose();
-      return;
-    }
-    if (e.key === 'x' || e.key === 'X') {
-      audio.unlock();
-      gimmicks.activate('table_hide', getGimmickCtx());
-      brain.hideUnderTable(roomWorld.playArea, { x: playerHeadWorld.x, z: playerHeadWorld.z });
-      updateHintForState();
-      return;
-    }
-    if (e.key === 'y' || e.key === 'Y') {
-      toggleXylophoneAction();
-      return;
-    }
-    if (e.key === 'm' || e.key === 'M') {
-      const next = !roomWorld.isDebugWireframeEnabled();
-      roomWorld.setDebugWireframe(next);
-      overlay.setRoomDebugLabel(next);
-      return;
-    }
-    if (e.key === 'i' || e.key === 'I') {
-      cycleRoomTimeOfDay();
-      return;
-    }
-    const keyMap: Record<string, DesktopTool> = {
-      '1': 'hand',
-      '2': 'berry',
-      '3': 'biscuit',
-      '4': 'pepper',
-      '5': 'ball',
-      '6': 'firefly',
-      '7': 'fish',
-      '8': 'amber',
-      '9': 'fern',
-      '0': 'melon',
-    };
-    const tool = keyMap[e.key];
-    if (tool) {
-      if ((tool === 'fish' || tool === 'amber') && !brain.isFlyingSpecies()) return;
-      if ((tool === 'fern' || tool === 'melon') && !brain.isTriceratops()) return;
-      overlay.setActiveTool(tool);
-      selectDesktopTool(tool);
-    }
-  });
-
-  // ---- Reusable Scratch Objects (Zero Per-Frame Allocations) ----
-  const raycaster = new THREE.Raycaster();
-  const pointerNdc = new THREE.Vector2();
-  const playerHeadWorld = new THREE.Vector3();
-  const scratchPos = new THREE.Vector3();
-  const scratchDir = new THREE.Vector3();
-  const scratchVel = new THREE.Vector3();
-  const scratchMouth = new THREE.Vector3();
-  const scratchTalon = new THREE.Vector3();
-  const scratchReticle = new THREE.Vector3();
-  const scratchCarryPos = new THREE.Vector3();
-  const scratchTugMouth = new THREE.Vector3();
-  const scratchTugBuddyMouth = new THREE.Vector3();
-  const scratchMat = new THREE.Matrix4();
-  const frameTimer = new THREE.Timer();
-  frameTimer.connect(document);
-
-  const launchDesktopBallToward = (targetPt: THREE.Vector3): void => {
-    scratchPos.copy(camera.position);
-    scratchPos.y -= 0.14;
-    // Compute cozy parabolic throw arc landing near targetPt and bouncing across the room!
-    scratchVel.subVectors(targetPt, scratchPos);
-    const dist = Math.max(0.4, Math.hypot(scratchVel.x, scratchVel.z));
-    const flightTime = Math.min(0.85, Math.max(0.35, dist / 2.6));
-    scratchVel.x /= flightTime;
-    scratchVel.z /= flightTime;
-    scratchVel.y = (targetPt.y + 0.08 - scratchPos.y + 0.5 * 7.8 * flightTime * flightTime) / flightTime;
-    gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'active' });
-    toys.throwBall(scratchPos, scratchVel);
-    audio.playThrowWhoosh();
-  };
-
-  // ---- Desktop Pointer Handling (Pet/Tickle Drag, Click Treats/Ball, Firefly Glide) ----
-  let pointerDownX = 0;
-  let pointerDownY = 0;
-  let pointerIsDown = false;
-  let desktopPetDownMs = 0;
-  let desktopPetClientX = 0;
-  let desktopPetClientY = 0;
-  let desktopPetPendingStrokePx = 0;
-  let desktopPetLastSlot: CompanionSlot | null = null;
-  let desktopPetLastZone: NonNullable<ReturnType<DinoActor['raycastPetZone']>> = 'head';
-
-  const computeTugAnchorFromRay = (
-    ray: THREE.Raycaster,
-    floorY: number,
-    out: THREE.Vector3,
-  ): THREE.Vector3 => {
-    const floorHits = ray.intersectObject(roomWorld.floorHitPlane, false);
-    if (floorHits.length > 0) {
-      out.copy(floorHits[0].point);
-    } else {
-      out.copy(ray.ray.origin).addScaledVector(ray.ray.direction, 1.35);
-    }
-    const a = roomWorld.playArea;
-    out.x = Math.max(a.centerX - a.halfWidth + 0.16, Math.min(a.centerX + a.halfWidth - 0.16, out.x));
-    out.z = Math.max(a.centerZ - a.halfDepth + 0.16, Math.min(a.centerZ + a.halfDepth - 0.16, out.z));
-    out.y = floorY + 0.3;
-    return out;
-  };
-
-  const handleTugPlayerRelease = (): void => {
-    const rexSlot = getActiveSlotBySpecies('rex_baby');
-    const result = toys.releaseTugPlayer(nestPos.y, rexSlot?.brain.yaw ?? brain.yaw);
-    if (result === 'rex_tumble_win' && rexSlot) {
-      rexSlot.brain.notifyTugRexTumbleWin();
-      persistActiveRoster();
-      showBondToast('🪢 Baby T-Rex won the Tug-of-War!', 2400, {
-        tone: 'celebration',
-        iconText: '🪢 🦖 💨',
-      });
-    } else if (result === 'dropped') {
-      gimmicks.enterRest('tug_rope', { allowAutonomousTrigger: true });
-    }
-    updateHintForState();
-    updateTabletHint();
-  };
-  let desktopPetLastHitMs = 0;
-  let lastDesktopBubblePaintMs = 0;
-  let lastBubbleWandAudioMs = 0;
-  let lastBoutShimmerMs = 0;
-  let playdateTrickCycleIdx = 0;
-  let desktopBubbleDragging = false;
-  let lastTabletBubblePaintMs = 0;
-
-  const setRayFromPointer = (clientX: number, clientY: number): void => {
-    pointerNdc.x = (clientX / window.innerWidth) * 2 - 1;
-    pointerNdc.y = -(clientY / window.innerHeight) * 2 + 1;
-    raycaster.setFromCamera(pointerNdc, camera);
-  };
-
-  renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (menuShowcaseActive && !isArActive) {
-      if (e.button === 0) {
-        pointerDownX = e.clientX;
-        pointerDownY = e.clientY;
-        pointerIsDown = true;
-      }
-      return;
-    }
-    if (!desktopInteractive || isArActive) return;
-    if (e.button !== 0) return;
-    overlay.closeDesktopPopovers();
-    pointerDownX = e.clientX;
-    pointerDownY = e.clientY;
-    pointerIsDown = true;
-    desktopBubbleDragging = false;
-    desktopTugDragging = false;
-
-    const tool = overlay.getActiveTool();
-    if (tool === 'tug_rope' && brain.isHatchedAndReady()) {
-      audio.unlock();
-      setRayFromPointer(e.clientX, e.clientY);
-      if (hitsNestCushionByRay(raycaster)) {
-        return;
-      }
-      desktopTugDragging = true;
-      controls.enabled = false;
-      computeTugAnchorFromRay(raycaster, nestPos.y, scratchPos);
-      if (toys.getTugRopeMode() === 'tug_player') {
-        toys.updateTugPlayerAnchor(scratchPos, nestPos.y);
-      } else {
-        gimmicks.activate('tug_rope', getGimmickCtx(), { phase: 'held' });
-        // If buddies were tugging on the floor, smoothly hand the player end straight into the player's tug!
-        if (toys.getTugRopeMode() === 'tug_buddy') {
-          for (let i = 0; i < activeSlots.length; i++) {
-            if (activeSlots[i].speciesId !== 'rex_baby') {
-              activeSlots[i].brain.clearGimmick('tug_rope');
-            }
-          }
-          const rexSlot = getActiveSlotBySpecies('rex_baby');
-          if (rexSlot) {
-            rexSlot.actor.getMouthWorldPosition(scratchMouth);
-            toys.startTugInvite(scratchPos, nestPos.y);
-            toys.startTugPlayerPull(scratchMouth);
-            gimmicks.activate('tug_rope', getGimmickCtx(), { phase: 'active' });
-          } else {
-            toys.startTugInvite(scratchPos, nestPos.y);
-          }
-        } else {
-          toys.startTugInvite(scratchPos, nestPos.y);
-        }
-        particles.burstSparkles(scratchPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
-        audio.playUiPop(1.06);
-      }
-      return;
-    }
-    if (tool === 'bubbles' && brain.isHatchedAndReady()) {
-      audio.unlock();
-      setRayFromPointer(e.clientX, e.clientY);
-      if (hitsNestCushionByRay(raycaster)) {
-        return;
-      }
-      desktopBubbleDragging = true;
-      controls.enabled = false;
-      const hitBubbleId = bubbleRenderer.raycastBubbleId(
-        raycaster.ray.origin,
-        raycaster.ray.direction,
-        bubbleSim,
-      );
-      if (hitBubbleId !== null) {
-        const popped = bubbleSim.popById(hitBubbleId, true, null);
-        if (popped) popBubbleWithJuice(popped, 1);
-      } else {
-        const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-        const pt =
-          hits.length > 0
-            ? hits[0].point
-            : scratchCarryPos.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 1.35);
-        spawnBubbleFountain(pt.x, Math.max(nestPos.y + 0.25, pt.y + 0.22), pt.z, 5);
-        lastDesktopBubblePaintMs = performance.now();
-      }
-      return;
-    }
-    if (tool === 'hand' && brain.isHatchedAndReady()) {
-      setRayFromPointer(e.clientX, e.clientY);
-      const hitPet = findActiveCompanionByPetRay(raycaster.ray);
-      if (hitPet && hitPet.zone) {
-        audio.unlock();
-        if (hitPet.slot.speciesId !== roster.activeSpeciesId) {
-          focusLeadSpecies(hitPet.slot.speciesId, true);
-        }
-        desktopPettingActive = true;
-        desktopPetDownMs = performance.now();
-        desktopPetClientX = e.clientX;
-        desktopPetClientY = e.clientY;
-        desktopPetPendingStrokePx = 0;
-        desktopPetLastSlot = hitPet.slot;
-        desktopPetLastZone = hitPet.zone;
-        desktopPetLastHitMs = desktopPetDownMs;
-        controls.enabled = false; // Keep camera steady while petting/tickling!
-        hitPet.slot.brain.applyPetting(hitPet.zone, 0.05);
-      }
-    }
-  });
-
-  renderer.domElement.addEventListener('pointermove', (e) => {
-    if (!desktopInteractive || isArActive) return;
-    const tool = overlay.getActiveTool();
-
-    if (pointerIsDown && desktopTugDragging && tool === 'tug_rope' && brain.isHatchedAndReady()) {
-      setRayFromPointer(e.clientX, e.clientY);
-      computeTugAnchorFromRay(raycaster, nestPos.y, scratchPos);
-      toys.updateTugPlayerAnchor(scratchPos, nestPos.y);
-      return;
-    }
-
-    if (pointerIsDown && desktopBubbleDragging && tool === 'bubbles' && brain.isHatchedAndReady()) {
-      const nowMs = performance.now();
-      if (nowMs - lastDesktopBubblePaintMs >= 145) {
-        lastDesktopBubblePaintMs = nowMs;
-        setRayFromPointer(e.clientX, e.clientY);
-        const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-        const pt =
-          hits.length > 0
-            ? hits[0].point
-            : scratchCarryPos.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 1.35);
-        spawnBubbleFountain(pt.x, Math.max(nestPos.y + 0.25, pt.y + 0.24), pt.z, 2, 0, 0.16, 0, false);
-        if (nowMs - lastBubbleWandAudioMs >= 220) {
-          lastBubbleWandAudioMs = nowMs;
-          audio.playBubbleWandShimmer();
-        }
-      }
-      return;
-    }
-
-    if (tool === 'firefly' && toys.isFireflyActive()) {
-      setRayFromPointer(e.clientX, e.clientY);
-      const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-      if (hits.length > 0) {
-        const pt = hits[0].point;
-        scratchPos.set(
-          Math.max(-1.85, Math.min(1.85, pt.x)),
-          pt.y + 0.14,
-          Math.max(-1.95, Math.min(1.85, pt.z)),
-        );
-        toys.setFireflyTarget(scratchPos);
-      }
-      return;
-    }
-
-    if (pointerIsDown && desktopPettingActive && tool === 'hand' && brain.isHatchedAndReady()) {
-      desktopPetPendingStrokePx += Math.hypot(e.clientX - desktopPetClientX, e.clientY - desktopPetClientY);
-      desktopPetClientX = e.clientX;
-      desktopPetClientY = e.clientY;
-      return;
-    }
-
-    if (tool === 'hand' && !pointerIsDown && brain.isHatchedAndReady()) {
-      setRayFromPointer(e.clientX, e.clientY);
-      toys.setBallHighlight(toys.hitTestBallRay(raycaster.ray, 0.14));
-      toys.setFloorTugRopeHighlighted(toys.hitTestFloorTugRope(raycaster.ray, 0.2));
-    }
-  });
-
-  const handleNestHotspotActivation = (kind: NestHotspotKind, index: number): boolean => {
-    let bestLevel = brain.profile.bondLevel;
-    let bestKeepsake = getBondProgress(brain.profile).keepsakeTier;
-    for (let i = 0; i < activeSlots.length; i++) {
-      const sp = activeSlots[i].brain.profile;
-      if (!sp.hatched) continue;
-      const prog = getBondProgress(sp);
-      if (prog.level > bestLevel) bestLevel = prog.level;
-      if (prog.keepsakeTier > bestKeepsake) bestKeepsake = prog.keepsakeTier;
-    }
-    const outcome = eggNest.interactions.handleHotspotTap(kind, index, {
-      hatched: brain.profile.hatched || isPlaydateActive(),
-      bondLevel: bestLevel,
-      keepsakeCount: bestKeepsake,
-      stampsToday: brain.profile.bondV3?.stampsToday ?? [],
-      dinoState: brain.state,
-      dinoDistToNestM: Math.hypot(brain.x - nestPos.x, brain.z - nestPos.z),
-      nowSec: performance.now() * 0.001,
-    });
-    if (!outcome) return false;
-
-    audio.unlock();
-    eggNest.getHotspotWorldPosition(kind, index, scratchPos);
-
-    audio.withWorldSource(scratchPos.x, scratchPos.y, scratchPos.z, false, () => {
-      switch (outcome.type) {
-        case 'tuck_in_call':
-          audio.playNestTuckInLullaby(false);
-          particles.burstSparkles(scratchPos, [0xffe37d, 0xa8e6cf, 0xffffff], 14);
-          callDinosToBedtime();
-          showBondToast('🌙 Cozy bedtime! Calling your buddy to the nest...', 2400, {
-            iconText: '🌙 🪺 zZz',
-          });
-          break;
-
-        case 'tuck_in_soothe':
-          audio.playNestTuckInLullaby(false);
-          particles.burstHearts(scratchPos, 5);
-          for (let i = 0; i < activeSlots.length; i++) {
-            activeSlots[i].brain.sootheSleepingInNest();
-          }
-          showBondToast('💛 Sweet dreams! Tap the nest again to wake up.', 2200, {
-            iconText: '💛 🌙 zZz',
-          });
-          break;
-
-        case 'wake_up_call':
-          audio.playNestTuckInLullaby(true);
-          particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
-          for (let i = 0; i < activeSlots.length; i++) {
-            if (activeSlots[i].brain.state === 'SLEEPING') {
-              activeSlots[i].brain.toggleNap(roomWorld.playArea);
-            }
-          }
-          showBondToast('☀️ Good morning! Big cozy stretch!', 2200, {
-            iconText: '☀️ 🦖 ✨',
-          });
-          break;
-
-        case 'fern_fireflies':
-          audio.playNestFernRustle();
-          for (let i = 0; i < 6; i++) {
-            scratchCarryPos.set(
-              scratchPos.x + (Math.random() - 0.5) * 0.16,
-              scratchPos.y + 0.06 + Math.random() * 0.12,
-              scratchPos.z + (Math.random() - 0.5) * 0.16,
-            );
-            particles.spawnFireflyMote(scratchCarryPos);
-          }
-          particles.burstSparkles(scratchPos, [0x8ce06c, 0xffe875, 0xffffff], 12);
-          scratchCarryPos.set(scratchPos.x, scratchPos.y + 0.18, scratchPos.z);
-          gimmicks.activate('firefly', getGimmickCtx());
-          toys.setFireflyActive(true);
-          toys.setFireflyTarget(scratchCarryPos);
-          break;
-
-        case 'blossom_petals':
-          audio.playNestBlossomPop();
-          particles.burstSparkles(scratchPos, [0xff8a7a, 0xffe066, 0xffb3c6, 0xffffff], 18);
-          if (outcome.triggerSniffSneeze) {
-            brain.reactToNestInteraction('blossom_sneeze', roomWorld.playArea);
-          }
-          break;
-
-        case 'mushroom_note':
-          audio.playNestToadstoolNote(outcome.freqHz);
-          particles.burstMusicalNotes(scratchPos, 4, true);
-          particles.burstSparkles(
-            scratchPos,
-            outcome.index % 2 === 0 ? [0x5eead4, 0xd8fff9] : [0xc084fc, 0xf0e0ff],
-            8,
-          );
-          if (outcome.melodyDance) {
-            for (let i = 0; i < activeSlots.length; i++) {
-              activeSlots[i].brain.reactToNestInteraction('melody', roomWorld.playArea);
-            }
-          }
-          break;
-
-        case 'pond_wish':
-          audio.playNestPondSplash();
-          particles.burstSparkles(scratchPos, [0x67e8f9, 0x5eead4, 0xffffff], 16);
-          if (outcome.spawnWishingBubble) {
-            spawnBubbleFountain(scratchPos.x, scratchPos.y + 0.08, scratchPos.z, 2, 0, 0.22, 0, false);
-          }
-          brain.reactToNestInteraction('pond_peek', roomWorld.playArea);
-          break;
-
-        case 'aurora_chime':
-          audio.playNestAuroraChime();
-          particles.burstSparkles(scratchPos, [0x67e8f9, 0xc084fc, 0xfde047, 0xf9a8d4], 22);
-          particles.burstMusicalNotes(scratchPos, 5, true);
-          break;
-
-        case 'stamp_tap':
-          audio.playNestKeepsakeChime();
-          particles.burstSparkles(
-            scratchPos,
-            outcome.alreadyEarned ? [0xffe066, 0xffb703] : [0x62d9cb, 0xffffff],
-            10,
-          );
-          if (!outcome.alreadyEarned) {
-            brain.showStampHintBubble(outcome.pillar);
-          }
-          break;
-
-        case 'keepsake_chime':
-          audio.playNestKeepsakeChime();
-          particles.burstGoldenHearts(scratchPos, 6);
-          particles.burstSparkles(scratchPos, [0xffe066, 0x67e8f9, 0xf472b6], 14);
-          showBondToast(
-            `✨ Keepsake Treasure Nook — ${outcome.visibleCharms} sculpted charm${outcome.visibleCharms === 1 ? '' : 's'}!`,
-            2400,
-            {
-              tone: 'celebration',
-              iconText: `✨ 🪺 ${'💎'.repeat(Math.min(3, Math.max(1, outcome.visibleCharms)))}`,
-            },
-          );
-          break;
-      }
-    });
-
-    persistActiveRoster();
-    updateHintForState();
-    updateTabletHint();
-    return true;
-  };
-
-  const hitsNestCushionByRay = (ray: THREE.Raycaster): boolean => {
-    const hotspotMeshes = eggNest.getInteractiveHotspotMeshes();
-    if (hotspotMeshes.length === 0) return false;
-    const hits = ray.intersectObjects(hotspotMeshes, false);
-    if (hits.length === 0) return false;
-    const ud = hits[0].object.userData as { nestHotspot?: NestHotspotKind };
-    return ud.nestHotspot === 'cushion';
-  };
-
-  const tryInteractNestCushionByRay = (ray: THREE.Raycaster): boolean => {
-    if (!hitsNestCushionByRay(ray)) return false;
-    return handleNestHotspotActivation('cushion', 0);
-  };
-
-  const tryInteractNestByRay = (ray: THREE.Raycaster): boolean => {
-    const hotspotMeshes = eggNest.getInteractiveHotspotMeshes();
-    if (hotspotMeshes.length === 0) return false;
-    const hits = ray.intersectObjects(hotspotMeshes, false);
-    if (hits.length === 0) return false;
-    const ud = hits[0].object.userData as { nestHotspot?: NestHotspotKind; nestHotspotIndex?: number };
-    if (!ud.nestHotspot) return false;
-    return handleNestHotspotActivation(ud.nestHotspot, ud.nestHotspotIndex ?? 0);
-  };
-
-  let basketSurpriseToggle = 0;
-
-  const tryInteractLivingRoomByRay = (ray: THREE.Raycaster): boolean => {
-    if (!livingRoomActor.root.visible) return false;
-    const hit = livingRoomActor.hitTestHotspot(ray);
-    if (!hit) return false;
-    const outcome = livingRoomController.handleHotspotTap(hit.kind, hit.variant, {
-      nowSec: performance.now() * 0.001,
-      winter: winterSeasonActive,
-    });
-    if (!outcome) return false;
-
-    audio.unlock();
-    const wp = hit.worldPoint;
-    switch (outcome.type) {
-      case 'lamp_toggled': {
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playLampSwitch(outcome.lampOn));
-        particles.burstSparkles(
-          hit.worldPoint,
-          outcome.lampOn ? [0xffdf8a, 0xffb347, 0xffffff] : [0x8ea4d8, 0xdce6ff],
-          14,
-        );
-        restoreDefaultLighting(false, false);
-        if (outcome.suggestCozySleep) {
-          showBondToast('🌙 Cozy night-light dimmed — sleepy dino time!', 2200, {
-            tone: 'info',
-            iconText: '🌙 💡 💤',
-          });
-          for (let i = 0; i < activeSlots.length; i++) {
-            activeSlots[i].brain.triggerSurpriseEmote('playful_bow');
-          }
-        }
-        return true;
-      }
-      case 'window_breeze': {
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playWindowBreeze(outcome.winter));
-        particles.burstSparkles(
-          hit.worldPoint,
-          outcome.winter ? [0xe8f6ff, 0xa5d8ff, 0xffffff] : [0xfff4c2, 0x99e2b4, 0xffffff],
-          16,
-        );
-        for (let i = 0; i < activeSlots.length; i++) {
-          activeSlots[i].brain.triggerSurpriseEmote('wave_hello');
-        }
-        return true;
-      }
-      case 'plant_rustle': {
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playNestFernRustle());
-        particles.burstSparkles(hit.worldPoint, [0x74c67a, 0xb7e48a, 0xffe066], 14);
-        return true;
-      }
-      case 'cushion_squish': {
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playCushionSquish());
-        particles.burstHearts(hit.worldPoint, 4);
-        return true;
-      }
-      case 'portrait_sparkle': {
-        audio.playUiPop(1.22);
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playDesireChime());
-        particles.burstSparkles(hit.worldPoint, [0xffe066, 0x62d9cb, 0xff9a8b], 16);
-        if (brain.isHatchedAndReady()) {
-          brain.celebrateHop(false);
-        }
-        return true;
-      }
-      case 'basket_rustle': {
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playBasketRustle());
-        particles.burstSparkles(hit.worldPoint, [0x62d9cb, 0xf59e0b, 0xff8577], 16);
-        // Surprise Toy Pop! Alternates popping 3 playful Soap Bubbles or a bouncy Fetch Ball out onto the rug!
-        if (brain.isHatchedAndReady()) {
-          basketSurpriseToggle = (basketSurpriseToggle + 1) % 2;
-          if (basketSurpriseToggle === 1) {
-            gimmicks.activate('bubbles', getGimmickCtx());
-            for (let b = 0; b < 3; b++) {
-              bubbleSim.spawnBubble(
-                1.68 - b * 0.06,
-                0.34 + b * 0.05,
-                0.42 - b * 0.06,
-                -0.48 - b * 0.08,
-                0.36 + b * 0.06,
-                -0.22 + (b - 1) * 0.14,
-                b === 1 ? 'giant' : 'medium',
-                null,
-              );
-            }
-            showBondToast('🧺 Surprise bubbles popped out of the toy basket!', 2200, {
-              tone: 'info',
-              iconText: '🧺 🫧 ✨',
-            });
-          } else {
-            gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'active' });
-            scratchPos.set(1.66, 0.36, 0.4);
-            scratchVel.set(-1.35, 1.85, -0.58);
-            toys.throwBall(scratchPos, scratchVel);
-            audio.withWorldSource(1.66, 0.36, 0.4, false, () => audio.playThrowWhoosh());
-            showBondToast('🧺 Surprise fetch ball bounced out of the basket!', 2200, {
-              tone: 'info',
-              iconText: '🧺 🎾 ✨',
-            });
-          }
-        }
-        return true;
-      }
-      case 'clock_cycle_time': {
-        const meta = ROOM_TIME_OF_DAY_META[outcome.nextTimeOfDay];
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => {
-          audio.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(outcome.nextTimeOfDay));
-          audio.playCuckooChirp();
-        });
-        particles.burstSparkles(hit.worldPoint, [0xffe066, 0xf6c453, 0xffffff], 16);
-        restoreDefaultLighting(false, false);
-        syncLivingRoomHudState();
-        for (let i = 0; i < activeSlots.length; i++) {
-          if (activeSlots[i].brain.isHatchedAndReady()) {
-            activeSlots[i].brain.triggerSurpriseEmote('wave_hello');
-          }
-        }
-        showBondToast(meta.toastText, 2400, { tone: 'info', iconText: meta.toastIconText });
-        return true;
-      }
-      case 'record_player_cycled': {
-        const meta = RECORD_TRACK_META[outcome.track];
-        if (outcome.playing && bandJamMusicActive) {
-          stopBandJamMusic(false);
-        }
-        audio.withWorldSource(-1.46, 0.62, -1.88, false, () => audio.playRecordNeedleDrop(outcome.playing));
-        scratchPos.set(-1.46, 0.72, -1.88);
-        if (outcome.playing) {
-          particles.burstMusicalNotes(scratchPos, 6, true);
-        } else {
-          particles.burstSparkles(scratchPos, [0xffe066, 0xd8c3a5], 10);
-        }
-        for (let i = 0; i < activeSlots.length; i++) {
-          const sBrain = activeSlots[i].brain;
-          if (!sBrain.isHatchedAndReady()) continue;
-          if (outcome.vibe === 'dance') {
-            if (activeSlots[i].speciesId === 'brachio_baby') {
-              sBrain.triggerStompDance();
-            } else {
-              sBrain.triggerSurpriseEmote(i % 2 === 0 ? 'silly_wiggle' : 'tail_chase');
-            }
-          } else if (outcome.vibe === 'lullaby') {
-            sBrain.triggerSurpriseEmote('playful_bow');
-          }
-        }
-        showBondToast(meta.toastText, 2400, { tone: 'info', iconText: meta.toastIconText });
-        return true;
-      }
-      case 'star_globe_toggled': {
-        audio.withWorldSource(1.6, 1.1, -1.94, false, () =>
-          audio.playStarProjectorToggle(outcome.projectorOn),
-        );
-        scratchPos.set(1.6, 1.15, -1.94);
-        particles.burstSparkles(
-          scratchPos,
-          outcome.projectorOn ? [0xffe57f, 0x8be9fd, 0xc3a6ff, 0xffffff] : [0x7b8ec4, 0xdbe6ff],
-          outcome.projectorOn ? 22 : 12,
-        );
-        if (outcome.projectorOn) {
-          for (let i = 0; i < activeSlots.length; i++) {
-            const sBrain = activeSlots[i].brain;
-            if (!sBrain.isHatchedAndReady()) continue;
-            if (activeSlots[i].speciesId === 'brachio_baby') {
-              sBrain.triggerStompDance();
-            } else if (activeSlots[i].speciesId === 'ptero_mini') {
-              sBrain.triggerSurpriseEmote('wave_hello');
-            } else {
-              sBrain.celebrateHop(false);
-            }
-          }
-          showBondToast('✨ Starlight Globe on — drifting dino constellations!', 2400, {
-            tone: 'info',
-            iconText: '✨ 🌌 ⭐',
-          });
-        } else {
-          showBondToast('🌙 Starlight Globe paused', 1900, {
-            tone: 'info',
-            iconText: '🌙 ✨',
-          });
-        }
-        return true;
-      }
-      case 'window_bench_hop': {
-        audio.withWorldSource(-1.94, 0.44, -0.35, false, () => audio.playCushionSquish());
-        scratchPos.set(-1.94, 0.48, -0.35);
-        particles.burstSparkles(scratchPos, [0xfff2b2, 0xffe066, 0x99e2b4], 16);
-        if (brain.isHatchedAndReady()) {
-          brain.hopToSurface(roomWorld.playArea, 'mock_window_bench', { x: -1.94, z: -0.26 });
-          showBondToast('☀️ Hopping up to sunbathe on the window bench!', 2300, {
-            tone: 'info',
-            iconText: '☀️ 🛋️ ✨',
-          });
-        }
-        return true;
-      }
-      case 'corkboard_chime': {
-        const earned = brain.profile.bondV3?.stampsToday?.length ?? 0;
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playCorkboardChime(earned));
-        particles.burstSparkles(hit.worldPoint, [0xffd24c, 0x62d9cb, 0xff9a8b, 0xffffff], 18);
-        if (brain.isHatchedAndReady()) {
-          brain.celebrateHop(false);
-        }
-        showBondToast(
-          earned > 0
-            ? `⭐ Dino Art Board — ${earned}/5 Golden Stamps shining today!`
-            : '⭐ Dino Art Board — earn Golden Stamps to light up the stars!',
-          2400,
-          { tone: 'info', iconText: '⭐ 🖼️ ✨' },
-        );
-        return true;
-      }
-      case 'floor_pouf_squish': {
-        audio.withWorldSource(wp.x, wp.y, wp.z, false, () => audio.playCushionSquish());
-        particles.burstHearts(hit.worldPoint, 5);
-        if (brain.isHatchedAndReady()) {
-          brain.triggerSurpriseEmote('silly_wiggle');
-        }
-        return true;
-      }
-    }
-    return false;
-  };
-
-  renderer.domElement.addEventListener('pointerup', (e) => {
-    if (menuShowcaseActive && !isArActive) {
-      if (pointerIsDown) {
-        pointerIsDown = false;
-        const dragDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
-        if (dragDist <= 8) {
-          setRayFromPointer(e.clientX, e.clientY);
-          const hitDino =
-            raycaster.intersectObject(dinoActor.hitTarget, false).length > 0 ||
-            dinoActor.raycastPetZone(raycaster.ray) !== null;
-          if (hitDino) {
-            triggerMenuShowcaseGreet(true);
-          }
-        }
-      }
-      return;
-    }
-    if (!desktopInteractive || isArActive) return;
-    const wasPetting = desktopPettingActive;
-    const wasBubbleDrag = desktopBubbleDragging;
-    const wasTugDrag = desktopTugDragging;
-    const petHoldMs = wasPetting ? performance.now() - desktopPetDownMs : 0;
-    pointerIsDown = false;
-    desktopPettingActive = false;
-    desktopPetPendingStrokePx = 0;
-    desktopPetLastSlot = null;
-    desktopBubbleDragging = false;
-    desktopTugDragging = false;
-    controls.enabled = !desktopPhotoBackdropActive;
-
-    if (wasTugDrag) {
-      handleTugPlayerRelease();
-      return;
-    }
-    if (wasBubbleDrag) return;
-    const dragDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
-    if (dragDist > 8) return; // Was either an orbit drag or a petting stroke
-    if (wasPetting && (dragDist > 4 || petHoldMs >= 320)) return;
-
-    audio.unlock();
-    setRayFromPointer(e.clientX, e.clientY);
-
-    // 1. Egg hatching always takes priority when unhatched
-    if (brain.state === 'EGG_IDLE') {
-      const eggHits = raycaster.intersectObject(eggNest.eggTapTarget, false);
-      if (eggHits.length > 0) {
-        brain.tapEgg();
-        persistActiveRoster();
-        updateHintForState();
-      }
-      return;
-    }
-
-    if (!brain.isHatchedAndReady()) return;
-
-    const tool = overlay.getActiveTool();
-    if (tool !== 'hand' && tryInteractNestCushionByRay(raycaster)) {
-      return;
-    }
-    const surfaceHits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-    const floorHits = raycaster.intersectObject(roomWorld.floorHitPlane, false);
-
-    if (tool === 'fish') {
-      // Toss a shimmering fish in a high floaty arc into the center of the room for a mid-air swoop-catch!
-      scratchPos.copy(camera.position);
-      scratchPos.y -= 0.16;
-      if (surfaceHits.length > 0) {
-        scratchCarryPos.copy(surfaceHits[0].point);
-        scratchCarryPos.y = Math.max(nestPos.y + 0.95, scratchCarryPos.y + 0.85);
-      } else {
-        scratchCarryPos.set(0, nestPos.y + 1.15, -0.2);
-      }
-      gimmicks.activate('treat', getGimmickCtx(), { phase: 'active', uses: 1 });
-      toys.launchFishArc(scratchPos, scratchCarryPos);
-      particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb], 8);
-      audio.playThrowWhoosh();
-      updateHintForState();
-      return;
-    }
-
-    if (tool === 'amber') {
-      // Toss a glinting Prehistoric Amber Gem across the room for Pterodactyl talon-fetch & gift delivery!
-      gimmicks.activate('amber_treasure', getGimmickCtx(), { phase: 'active' });
-      if (surfaceHits.length > 0) {
-        const pt = surfaceHits[0].point;
-        toys.spawnTreasureInRoom(pt.x, nestPos.y, pt.z);
-        particles.burstSparkles(pt, [0xffd466, 0xf5a623, 0xffffff], 14);
-      } else {
-        toys.spawnTreasureInRoom(0.65, nestPos.y, -0.65);
-      }
-      audio.playTreasureGlint();
-      updateHintForState();
-      return;
-    }
-
-    if (tool === 'melon') {
-      if (floorHits.length > 0) {
-        const pt = floorHits[0].point;
-        gimmicks.activate('melon_bowling', getGimmickCtx(), { phase: 'active' });
-        scratchPos.set(pt.x, nestPos.y + 0.08, pt.z);
-        scratchDir.set(pt.x - brain.x, 0, pt.z - brain.z);
-        if (scratchDir.lengthSq() < 0.04) scratchDir.set(Math.sin(brain.yaw), 0, Math.cos(brain.yaw));
-        scratchDir.normalize();
-        toys.spawnMelonBowlingLane(
-          scratchCarryPos.set(pt.x - scratchDir.x * 0.52, nestPos.y, pt.z - scratchDir.z * 0.52),
-          scratchDir,
-          roomWorld.playArea,
-        );
-        if (isPlaydateActive()) {
-          playdateDirector.notifyMelonBowlingStart(activeMembers, 'trike_baby', pt.x, pt.z);
-        }
-        particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
-        audio.playThrowWhoosh();
-        updateHintForState();
-      }
-      return;
-    }
-
-    if (tool === 'flower_ring') {
-      const targetPt =
-        floorHits.length > 0 ? floorHits[0].point : scratchCarryPos.set(brain.x, nestPos.y, brain.z);
-      const brachioSlot = getActiveSlotBySpecies('brachio_baby');
-      const bBrain = brachioSlot?.brain ?? brain;
-      camera.getWorldPosition(scratchCamPos);
-      camera.getWorldDirection(scratchCamFwd);
-      scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.35);
-      scratchPos.y = Math.max(nestPos.y + 0.55, scratchPos.y - 0.12);
-      const aimX = bBrain.isBrachiosaurus() ? bBrain.x * 0.7 + targetPt.x * 0.3 : targetPt.x;
-      const aimZ = bBrain.isBrachiosaurus() ? bBrain.z * 0.7 + targetPt.z * 0.3 : targetPt.z;
-      gimmicks.activate('flower_ring', getGimmickCtx(), { phase: 'active', uses: 1 });
-      toys.tossFlowerRingToward(scratchPos, aimX, nestPos.y + 0.42, aimZ);
-      particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
-      audio.playThrowWhoosh();
-      updateHintForState();
-      return;
-    }
-
-    if (
-      tool === 'berry' ||
-      tool === 'biscuit' ||
-      tool === 'pepper' ||
-      tool === 'fern' ||
-      tool === 'leaf_branch'
-    ) {
-      if (floorHits.length > 0) {
-        const pt = floorHits[0].point;
-        gimmicks.activate('treat', getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
-        particles.burstSparkles(
-          pt,
-          tool === 'pepper'
-            ? [0xff5722, 0xffd166]
-            : tool === 'fern' || tool === 'leaf_branch'
-              ? [0x45b85a, 0x8ce06c, 0xffe37d]
-              : [0xffe37d, 0x62d9cb],
-          8,
-        );
-        audio.playUiPop(1.06);
-        updateHintForState();
-      }
-      return;
-    }
-
-    if (tool === 'ball') {
-      if (surfaceHits.length > 0) {
-        launchDesktopBallToward(surfaceHits[0].point);
-        updateHintForState();
-      }
-      return;
-    }
-
-    if (tool === 'snowball' && winterSeasonActive) {
-      // Aim directly at a dino for a playful direct snow-boop, or at the floor to roll & build a Snowman!
-      const dinoTargets = activeSlots.map((s) => s.actor.hitTarget);
-      const dinoHits = raycaster.intersectObjects(dinoTargets, false);
-      scratchPos.copy(camera.position);
-      scratchPos.y -= 0.14;
-      if (dinoHits.length > 0) {
-        gimmicks.activate('snowball', getGimmickCtx(), { phase: 'active', uses: 4 });
-        const hitPt = dinoHits[0].point;
-        scratchVel.subVectors(hitPt, scratchPos);
-        const dist = Math.max(0.45, scratchVel.length());
-        const ft = Math.min(0.58, Math.max(0.24, dist / 3.4));
-        scratchVel.x /= ft;
-        scratchVel.z /= ft;
-        scratchVel.y = (hitPt.y - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-        snowballSim.throwSnowball(
-          scratchPos.x,
-          scratchPos.y,
-          scratchPos.z,
-          scratchVel.x,
-          scratchVel.y,
-          scratchVel.z,
-        );
-        audio.playSnowFling();
-        updateHintForState();
-        return;
-      }
-      if (surfaceHits.length > 0) {
-        gimmicks.activate('snowball', getGimmickCtx(), { phase: 'active', uses: 4 });
-        const pt = surfaceHits[0].point;
-        scratchVel.subVectors(pt, scratchPos);
-        const dist = Math.max(0.45, Math.hypot(scratchVel.x, scratchVel.z));
-        const ft = Math.min(0.82, Math.max(0.36, dist / 2.6));
-        scratchVel.x /= ft;
-        scratchVel.z /= ft;
-        scratchVel.y = (pt.y + 0.06 - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-        snowballSim.throwSnowball(
-          scratchPos.x,
-          scratchPos.y,
-          scratchPos.z,
-          scratchVel.x,
-          scratchVel.y,
-          scratchVel.z,
-        );
-        audio.playSnowFling();
-        updateHintForState();
-      }
-      return;
-    }
-
-    if (tool === 'firefly') {
-      if (surfaceHits.length > 0) {
-        const pt = surfaceHits[0].point;
-        scratchPos.set(pt.x, pt.y + 0.15, pt.z);
-        toys.setFireflyTarget(scratchPos);
-        audio.playFireflyChime();
-      }
-      return;
-    }
-
-    // Default 'hand' tool: tap Floor Mini-Xylophone keys, collect Welcome Gift, pop bubble, grab ball, tap dino, tap Cozy Nest, or beckon!
-    const clickedXyloBar = toys.hitTestXylophoneRay(raycaster);
-    if (clickedXyloBar !== null) {
-      gimmicks.touchActivity('xylophone');
-      toys.strikeXylophoneBar(clickedXyloBar);
-      const xyloStim = toys.getXylophoneStimulus();
-      if (xyloStim && brain.state !== 'XYLOPHONE_PLAY' && brain.state !== 'XYLOPHONE_APPROACH') {
-        brain.inviteToXylophone(xyloStim, roomWorld.playArea);
-      }
-      return;
-    }
-
-    if (toys.tryCollectWelcomeGiftRay(raycaster, scratchPos)) {
-      gimmicks.recordUse('welcome_gift', getGimmickCtx());
-      particles.burstGoldenHearts(scratchPos, 10);
-      particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
-      audio.playWelcomeGiftDrop();
-      showBondToast('🎁 Collected your dino’s welcome gift! 💛', 2400, {
-        tone: 'celebration',
-        iconText: '🎁 💛 ✨',
-      });
-      return;
-    }
-
-    const clickedBubbleId = bubbleRenderer.raycastBubbleId(
-      raycaster.ray.origin,
-      raycaster.ray.direction,
-      bubbleSim,
-    );
-    if (clickedBubbleId !== null) {
-      const popped = bubbleSim.popById(clickedBubbleId, true, null);
-      if (popped) popBubbleWithJuice(popped, 1);
-      return;
-    }
-
-    if (toys.hitTestTambourine(raycaster.ray)) {
-      hitBandJamBeat(null);
-      return;
-    }
-    const hitDesktopBandInst = toys.hitTestBandInstrument(raycaster.ray);
-    if (hitDesktopBandInst !== null) {
-      hitBandJamBeat(hitDesktopBandInst);
-      return;
-    }
-
-    if (toys.hitTestBallRay(raycaster.ray, 0.14)) {
-      toys.getBallPosition(scratchPos);
-      gimmicks.dismiss('fetch_ball', 'manual_toggle', getGimmickCtx());
-      particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
-      audio.playChirp(0.85);
-      overlay.setActiveTool('ball');
-      selectDesktopTool('ball');
-      overlay.setHint('Picked up the Fetch Ball! Click anywhere in the room to throw it again!');
-      return;
-    }
-
-    if (toys.hitTestFloorTugRope(raycaster.ray, 0.22) && getActiveSlotBySpecies('rex_baby')) {
-      if (roster.activeSpeciesId !== 'rex_baby') {
-        focusLeadSpecies('rex_baby', true);
-      }
-      overlay.setActiveTool('tug_rope');
-      selectDesktopTool('tug_rope');
-      audio.playUiPop(1.08);
-      overlay.setHint('Picked up the Tug Rope! Click & drag to play Tug-of-War with Baby T-Rex!');
-      return;
-    }
-
-    const hitTapPet = findActiveCompanionByPetRay(raycaster.ray);
-    const hitSlot = hitTapPet?.slot ?? findActiveCompanionByHitRay();
-    if (hitSlot) {
-      // Playdate 2.0: Tapping a dino during Band Jam spotlights a Solo Riff!
-      if (isPlaydateActive() && hitSlot.brain.state === 'BUDDY_BAND_JAM') {
-        hitBandJamBeat(hitSlot.speciesId);
-        return;
-      }
-      // Playdate 2.0: Tapping a sparring dino turns Rex <-> Trike Play-Spar into a 3-way Victory High-Five!
-      if (isPlaydateActive() && hitSlot.brain.state === 'BUDDY_SPAR') {
-        if (playdateDirector.trySparPlayerJumpIn(activeMembers, playerHeadWorld.x, playerHeadWorld.z)) {
-          persistActiveRoster();
-          return;
-        }
-      }
-      // Playdate 2.0: Tapping a waiting buddy during Playdate Fetch calls the next Pass-Around straight to them!
-      if (
-        isPlaydateActive() &&
-        (Boolean(toys.getBallStimulus()?.active) || activeSlots.some((s) => s.brain.carryingBall)) &&
-        !hitSlot.brain.carryingBall &&
-        !hitSlot.brain.isFlyingSpecies()
-      ) {
-        playdateDirector.callPassToBuddy(hitSlot.speciesId);
-        hitSlot.actor.pulseLeadFocusHalo(getSpeciesConfig(hitSlot.speciesId).accentHex);
-        hitSlot.actor.getHeadWorldPosition(scratchPos);
-        particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
-        const hCfg = getSpeciesConfig(hitSlot.speciesId);
-        audio.withSpeciesVoice(hCfg.voicePitchMultiplier, hitSlot.speciesId === 'ptero_mini', () =>
-          audio.playChirp(0.95),
-        );
-        showBondToast(`🎾 Passing next to ${getPetDisplayName(hitSlot.brain.profile, true)}!`, 1800, {
-          tone: 'action',
-          iconText: `🎾 ${speciesEmoji(hitSlot.speciesId)} ✨`,
-        });
-        return;
-      }
-      // When a dino is napping inside the Cozy Floor Nest, tapping it delegates to the Bedtime Tuck-In soothe/wake ritual!
-      if (
-        hitSlot.brain.state === 'SLEEPING' &&
-        Math.hypot(hitSlot.brain.x - nestPos.x, hitSlot.brain.z - nestPos.z) < 0.42
-      ) {
-        if (handleNestHotspotActivation('cushion', 0)) return;
-      }
-      if (hitSlot.speciesId !== roster.activeSpeciesId) {
-        focusLeadSpecies(hitSlot.speciesId, true);
-      }
-      if (hitSlot.brain.tryCompleteHighFive()) {
-        persistActiveRoster();
-        updateHintForState();
-        return;
-      }
-      const earnedCarePat = hitSlot.brain.registerQuickPat(hitTapPet?.zone ?? 'head');
-      hitSlot.brain.celebrateHop(!earnedCarePat);
-      persistActiveRoster();
-      updateHintForState();
-      return;
-    }
-
-    if (tryInteractNestByRay(raycaster)) {
-      return;
-    }
-
-    if (tryInteractLivingRoomByRay(raycaster)) {
-      return;
-    }
-
-    if (surfaceHits.length > 0) {
-      const pt = surfaceHits[0].point;
-      brain.beckonTo(roomWorld.playArea, pt.x, pt.z, pt.y);
-      if (isPlaydateActive()) {
-        playdateDirector.notifyLeaderMove(
-          activeMembers,
-          roster.activeSpeciesId,
-          pt.x,
-          pt.z,
-          roomWorld.playArea,
-        );
-      }
-      particles.burstSparkles(pt, [0x62d9cb, 0xf4eead], 8);
-      audio.playUiPop(1.12);
-      updateHintForState();
-      return;
-    }
-
-    // For flying species, clicking directly on high wall shelves, sofa backs, or vertical walls/windows commands roost or wall-cling!
-    if (brain.isFlyingSpecies()) {
-      const aerialHits = raycaster.intersectObjects(roomWorld.getAerialRaycastTargets(), false);
-      if (aerialHits.length > 0) {
-        const pt = aerialHits[0].point;
-        brain.beckonTo(roomWorld.playArea, pt.x, pt.z, pt.y);
-        particles.burstSparkles(pt, [0xfbbf24, 0xe879f9, 0xffffff], 10);
-        updateHintForState();
-      }
-    }
-  });
-
-  // ---- Handheld Tablet AR Touch Gesture Engine (Petting, Flick Throws, Firefly Drag, Floor Taps) ----
-  interface ActiveTouchInfo {
-    startX: number;
-    startY: number;
-    lastX: number;
-    lastY: number;
-    startTime: number;
-  }
-  const clearDesktopPointerState = (): void => {
-    if (!pointerIsDown && !desktopPettingActive && !desktopBubbleDragging && !desktopTugDragging) return;
-    const wasTug = desktopTugDragging;
-    pointerIsDown = false;
-    desktopPettingActive = false;
-    desktopPetPendingStrokePx = 0;
-    desktopPetLastSlot = null;
-    desktopBubbleDragging = false;
-    desktopTugDragging = false;
-    controls.enabled = !desktopPhotoBackdropActive;
-    if (wasTug) handleTugPlayerRelease();
-  };
-  renderer.domElement.addEventListener('pointercancel', clearDesktopPointerState);
-  window.addEventListener('pointerup', clearDesktopPointerState);
-  window.addEventListener('blur', clearDesktopPointerState);
-
-  const tabletTouches = new Map<number, ActiveTouchInfo>();
-  let tabletPettingActive = false;
-  let tabletPetClientX = 0;
-  let tabletPetClientY = 0;
-  let tabletPetPendingStrokePx = 0;
-  let tabletPetLastSlot: CompanionSlot | null = null;
-  let tabletPetLastZone: NonNullable<ReturnType<DinoActor['raycastPetZone']>> = 'head';
-  let tabletPetLastHitMs = 0;
-  let twoFingerThermalFired = false;
-  let tabletTouchOrbiting = false;
-  let lastPinchDist = 0;
-  let lastPinchMidX = 0;
-  let lastPinchMidY = 0;
-  const touchOrbitSpherical = new THREE.Spherical();
-  const touchOrbitOffset = new THREE.Vector3();
-  const cameraArCenterNdc = new THREE.Vector2(0, 0);
-
-  const orbitTouchLivingRoomCamera = (dxPx: number, dyPx: number, pinchScale = 1.0): void => {
-    const minDim = Math.min(window.innerWidth || 400, window.innerHeight || 400);
-    touchOrbitOffset.subVectors(camera.position, controls.target);
-    touchOrbitSpherical.setFromVector3(touchOrbitOffset);
-    const next = applyTouchOrbitDelta(
-      {
-        theta: touchOrbitSpherical.theta,
-        phi: touchOrbitSpherical.phi,
-        radius: touchOrbitSpherical.radius,
-      },
-      dxPx,
-      dyPx,
-      pinchScale,
-      minDim,
-    );
-    touchOrbitSpherical.set(next.radius, next.phi, next.theta);
-    touchOrbitOffset.setFromSpherical(touchOrbitSpherical);
-    camera.position.copy(controls.target).add(touchOrbitOffset);
-    camera.lookAt(controls.target);
-    controls.update();
-  };
-
-  const setRayFromTabletScreen = (clientX: number, clientY: number): void => {
-    const rect = tabletHud.overlayRoot.getBoundingClientRect();
-    const w = rect.width > 0 ? rect.width : window.innerWidth;
-    const h = rect.height > 0 ? rect.height : window.innerHeight;
-    pointerNdc.x = ((clientX - rect.left) / w) * 2 - 1;
-    pointerNdc.y = -((clientY - rect.top) / h) * 2 + 1;
-    raycaster.setFromCamera(pointerNdc, getActiveTabletCamera());
-  };
-
-  const resolveTabletFloorPoint = (
-    hits: THREE.Intersection[],
-    outPt: THREE.Vector3,
-    maxDist = 4.5,
-  ): THREE.Vector3 => {
-    getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-    if (hits.length > 0) {
-      const hitPt = hits[0].point;
-      const dx = hitPt.x - scratchCamPos.x;
-      const dz = hitPt.z - scratchCamPos.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > maxDist && dist > 1e-3) {
-        const s = maxDist / dist;
-        outPt.set(scratchCamPos.x + dx * s, nestPos.y, scratchCamPos.z + dz * s);
-      } else {
-        outPt.copy(hitPt);
-      }
-      return outPt;
-    }
-
-    // Ray aimed near or above the horizon: project cleanly ~1.55m forward along the tapped ray onto floorY!
-    const hLen = Math.hypot(raycaster.ray.direction.x, raycaster.ray.direction.z);
-    if (hLen > 0.05) {
-      outPt.set(
-        scratchCamPos.x + (raycaster.ray.direction.x / hLen) * 1.55,
-        nestPos.y,
-        scratchCamPos.z + (raycaster.ray.direction.z / hLen) * 1.55,
-      );
-    } else {
-      const spot = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, nestPos.y, 1.45);
-      outPt.set(spot.x, nestPos.y, spot.z);
-    }
-    return outPt;
-  };
-
-  const launchTabletBallToward = (targetPt: THREE.Vector3): void => {
-    roomWorld.ensureArPlaypenIncludes(targetPt.x, targetPt.z, brain.x, brain.z);
-    getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-    scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.26).addScaledVector(scratchCamUp, -0.12);
-    scratchVel.subVectors(targetPt, scratchPos);
-    const dist = Math.max(0.4, Math.hypot(scratchVel.x, scratchVel.z));
-    const flightTime = Math.min(0.85, Math.max(0.35, dist / 2.6));
-    scratchVel.x /= flightTime;
-    scratchVel.z /= flightTime;
-    scratchVel.y = (targetPt.y + 0.08 - scratchPos.y + 0.5 * 7.8 * flightTime * flightTime) / flightTime;
-    gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'active' });
-    toys.throwBall(scratchPos, scratchVel);
-    audio.playThrowWhoosh();
-  };
-
-  tabletHud.touchStage.addEventListener('pointerdown', (e) => {
-    if (!tabletOverlayActive) return;
-    audio.unlock();
-    tabletHud.setDrawerOpen(false);
-
-    tabletTouches.set(e.pointerId, {
-      startX: e.clientX,
-      startY: e.clientY,
-      lastX: e.clientX,
-      lastY: e.clientY,
-      startTime: performance.now(),
-    });
-    if (tabletTouches.size === 1) {
-      twoFingerThermalFired = false;
-      tabletTouchOrbiting = false;
-      lastPinchDist = 0;
-    } else if (tabletTouches.size === 2) {
-      const pts = Array.from(tabletTouches.values());
-      lastPinchDist = Math.hypot(pts[1].lastX - pts[0].lastX, pts[1].lastY - pts[0].lastY);
-      lastPinchMidX = (pts[0].lastX + pts[1].lastX) * 0.5;
-      lastPinchMidY = (pts[0].lastY + pts[1].lastY) * 0.5;
-      tabletPettingActive = false;
-    }
-
-    if (tabletScanningRoom || tabletPlacingNest || !brain.isHatchedAndReady()) return;
-
-    const tool = tabletHud.getActiveTool();
-    if (tool === 'tug_rope' && tabletTouches.size === 1) {
-      setRayFromTabletScreen(e.clientX, e.clientY);
-      if (hitsNestCushionByRay(raycaster)) {
-        return;
-      }
-      tabletTugDragging = true;
-      computeTugAnchorFromRay(raycaster, nestPos.y, scratchPos);
-      if (toys.getTugRopeMode() === 'tug_player') {
-        toys.updateTugPlayerAnchor(scratchPos, nestPos.y);
-      } else {
-        gimmicks.activate('tug_rope', getGimmickCtx(), { phase: 'held' });
-        if (toys.getTugRopeMode() === 'tug_buddy') {
-          for (let i = 0; i < activeSlots.length; i++) {
-            if (activeSlots[i].speciesId !== 'rex_baby') {
-              activeSlots[i].brain.clearGimmick('tug_rope');
-            }
-          }
-          const rexSlot = getActiveSlotBySpecies('rex_baby');
-          if (rexSlot) {
-            rexSlot.actor.getMouthWorldPosition(scratchTugMouth);
-            toys.startTugInvite(scratchPos, nestPos.y);
-            toys.startTugPlayerPull(scratchTugMouth);
-            gimmicks.activate('tug_rope', getGimmickCtx(), { phase: 'active' });
-          } else {
-            toys.startTugInvite(scratchPos, nestPos.y);
-          }
-        } else {
-          toys.startTugInvite(scratchPos, nestPos.y);
-        }
-        particles.burstSparkles(scratchPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
-        audio.playUiPop(1.06);
-      }
-      return;
-    }
-    if (tool === 'bubbles' && tabletTouches.size === 1) {
-      setRayFromTabletScreen(e.clientX, e.clientY);
-      if (hitsNestCushionByRay(raycaster)) {
-        return;
-      }
-      const hitBubbleId = bubbleRenderer.raycastBubbleId(
-        raycaster.ray.origin,
-        raycaster.ray.direction,
-        bubbleSim,
-        0.06,
-      );
-      if (hitBubbleId !== null) {
-        const popped = bubbleSim.popById(hitBubbleId, true, null);
-        if (popped) popBubbleWithJuice(popped, 1);
-      } else {
-        const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-        const pt =
-          hits.length > 0
-            ? hits[0].point
-            : scratchCarryPos.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 1.25);
-        spawnBubbleFountain(pt.x, Math.max(nestPos.y + 0.28, pt.y + 0.22), pt.z, 5);
-        lastTabletBubblePaintMs = performance.now();
-      }
-      return;
-    }
-    if (tool === 'hand' && tabletTouches.size === 1) {
-      setRayFromTabletScreen(e.clientX, e.clientY);
-      const hitPet = findActiveCompanionByPetRay(raycaster.ray);
-      if (hitPet && hitPet.zone) {
-        if (hitPet.slot.speciesId !== roster.activeSpeciesId) {
-          focusLeadSpecies(hitPet.slot.speciesId, true);
-        }
-        tabletPettingActive = true;
-        tabletPetClientX = e.clientX;
-        tabletPetClientY = e.clientY;
-        tabletPetPendingStrokePx = 0;
-        tabletPetLastSlot = hitPet.slot;
-        tabletPetLastZone = hitPet.zone;
-        tabletPetLastHitMs = performance.now();
-        hitPet.slot.brain.applyPetting(hitPet.zone, 0.05);
-        updateTabletHint();
-      }
-    } else if (tool === 'firefly' && tabletTouches.size === 1) {
-      setRayFromTabletScreen(e.clientX, e.clientY);
-      if (hitsNestCushionByRay(raycaster)) {
-        return;
-      }
-      if (!toys.isFireflyActive()) {
-        gimmicks.activate('firefly', getGimmickCtx());
-        const startPos = new THREE.Vector3(brain.x + 0.3, nestPos.y + 0.18, brain.z + 0.3);
-        toys.setFireflyActive(true, startPos);
-        audio.playFireflyChime();
-      }
-      const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-      const pt = resolveTabletFloorPoint(hits, scratchCarryPos, 4.2);
-      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      scratchPos.set(pt.x, pt.y + 0.16, pt.z);
-      toys.setFireflyTarget(scratchPos);
-    }
-  });
-
-  tabletHud.touchStage.addEventListener('pointermove', (e) => {
-    if (!tabletOverlayActive) return;
-    const rec = tabletTouches.get(e.pointerId);
-    if (!rec) return;
-    const prevX = rec.lastX;
-    const prevY = rec.lastY;
-    rec.lastX = e.clientX;
-    rec.lastY = e.clientY;
-
-    // Bonus 2-finger upward swipe conjures a Pterodactyl Thermal Updraft!
-    if (
-      tabletTouches.size >= 2 &&
-      !twoFingerThermalFired &&
-      !tabletScanningRoom &&
-      !tabletPlacingNest &&
-      Boolean(getActiveSlotBySpecies('ptero_mini')?.brain.isHatchedAndReady())
-    ) {
-      let allUp = true;
-      for (const t of tabletTouches.values()) {
-        if (t.lastY - t.startY > -55 || Math.abs(t.lastX - t.startX) > 48) {
-          allUp = false;
-          break;
-        }
-      }
-      if (allUp) {
-        twoFingerThermalFired = true;
-        spawnTabletThermal();
-        return;
-      }
-    }
-
-    // 2-finger pinch-zoom + orbit in Touch 3D Living Room (iPhone/iPad)
-    if (tabletTouches.size === 2 && isTouchLivingRoom) {
-      const pts = Array.from(tabletTouches.values());
-      const curDist = Math.hypot(pts[1].lastX - pts[0].lastX, pts[1].lastY - pts[0].lastY);
-      const midX = (pts[0].lastX + pts[1].lastX) * 0.5;
-      const midY = (pts[0].lastY + pts[1].lastY) * 0.5;
-      const pinchScale = lastPinchDist > 12 ? curDist / lastPinchDist : 1.0;
-      const midDx = midX - lastPinchMidX;
-      const midDy = midY - lastPinchMidY;
-      if (Math.abs(curDist - lastPinchDist) > 1.5 || Math.hypot(midDx, midDy) > 1.5) {
-        tabletTouchOrbiting = true;
-        orbitTouchLivingRoomCamera(midDx * 0.75, midDy * 0.75, pinchScale);
-      }
-      lastPinchDist = curDist;
-      lastPinchMidX = midX;
-      lastPinchMidY = midY;
-      return;
-    }
-
-    const tool = tabletHud.getActiveTool();
-
-    // 1-finger background drag orbits the 3D Living Room (or pans fallback Camera AR when gyro is unavailable)
-    if (tabletTouches.size === 1 && !tabletPettingActive && !tabletPlacingNest && tool === 'hand') {
-      const totalDrag = Math.hypot(rec.lastX - rec.startX, rec.lastY - rec.startY);
-      if (isTouchLivingRoom && (tabletTouchOrbiting || totalDrag > 10)) {
-        tabletTouchOrbiting = true;
-        orbitTouchLivingRoomCamera(rec.lastX - prevX, rec.lastY - prevY, 1.0);
-        return;
-      }
-      if (isCameraArActive && !cameraAr.isGyroActive() && (tabletTouchOrbiting || totalDrag > 10)) {
-        tabletTouchOrbiting = true;
-        const minDim = Math.min(window.innerWidth || 400, window.innerHeight || 400);
-        cameraAr.applyTouchLook(rec.lastX - prevX, rec.lastY - prevY, minDim);
-        return;
-      }
-    }
-
-    if (tabletScanningRoom || tabletPlacingNest || !brain.isHatchedAndReady()) return;
-
-    if (tool === 'tug_rope' && tabletTugDragging && tabletTouches.size === 1) {
-      setRayFromTabletScreen(e.clientX, e.clientY);
-      computeTugAnchorFromRay(raycaster, nestPos.y, scratchPos);
-      toys.updateTugPlayerAnchor(scratchPos, nestPos.y);
-      return;
-    }
-
-    if (tool === 'bubbles' && tabletTouches.size === 1) {
-      const nowMs = performance.now();
-      if (nowMs - lastTabletBubblePaintMs >= 150) {
-        lastTabletBubblePaintMs = nowMs;
-        setRayFromTabletScreen(e.clientX, e.clientY);
-        const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-        const pt =
-          hits.length > 0
-            ? hits[0].point
-            : scratchCarryPos.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 1.25);
-        spawnBubbleFountain(pt.x, Math.max(nestPos.y + 0.28, pt.y + 0.24), pt.z, 2, 0, 0.16, 0, false);
-        if (nowMs - lastBubbleWandAudioMs >= 220) {
-          lastBubbleWandAudioMs = nowMs;
-          audio.playBubbleWandShimmer();
-        }
-      }
-      return;
-    }
-
-    if (tool === 'firefly' && toys.isFireflyActive()) {
-      setRayFromTabletScreen(e.clientX, e.clientY);
-      const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-      const pt = resolveTabletFloorPoint(hits, scratchCarryPos, 4.2);
-      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      scratchPos.set(pt.x, pt.y + 0.16, pt.z);
-      toys.setFireflyTarget(scratchPos);
-      return;
-    }
-
-    if (tabletPettingActive && tool === 'hand') {
-      tabletPetPendingStrokePx += Math.hypot(e.clientX - tabletPetClientX, e.clientY - tabletPetClientY);
-      tabletPetClientX = e.clientX;
-      tabletPetClientY = e.clientY;
-    }
-  });
-
-  const handleTabletPointerEnd = (e: PointerEvent, cancelled: boolean): void => {
-    const rec = tabletTouches.get(e.pointerId);
-    tabletTouches.delete(e.pointerId);
-    const wasPetting = tabletPettingActive;
-    const wasOrbiting = tabletTouchOrbiting;
-    const wasTugDragging = tabletTugDragging;
-    if (tabletTouches.size === 0) {
-      tabletPettingActive = false;
-      tabletPetPendingStrokePx = 0;
-      tabletPetLastSlot = null;
-      tabletTouchOrbiting = false;
-      tabletTugDragging = false;
-      lastPinchDist = 0;
-    }
-    if (wasTugDragging && tabletTouches.size === 0) {
-      handleTugPlayerRelease();
-      return;
-    }
-    if (!tabletOverlayActive || cancelled || !rec || wasOrbiting) return;
-
-    const dx = e.clientX - rec.startX;
-    const dy = e.clientY - rec.startY;
-    const dist = Math.hypot(dx, dy);
-    const durationMs = Math.max(16, performance.now() - rec.startTime);
-    const viewportHeight = tabletHud.overlayRoot.clientHeight || window.innerHeight;
-    const flickInput = { dxPx: dx, dyPx: dy, durationMs, viewportHeight };
-
-    // 0. Guided Room Scan Mode: ignore world taps while panning around furniture
-    if (tabletScanningRoom) {
-      return;
-    }
-
-    // 0b. Nest Placement Mode: tapping anywhere places the nest right on the floor reticle (or tapped floor spot in Photo Playroom)!
-    if (tabletPlacingNest) {
-      if (dist <= 28) {
-        if (isPhotoPlayroomActive) {
-          setRayFromTabletScreen(e.clientX, e.clientY);
-          const hits = raycaster.intersectObject(roomWorld.floorHitPlane, false);
-          if (hits.length > 0) {
-            const pt = hits[0].point;
-            const a = roomWorld.playArea;
-            const nx = Math.max(
-              a.centerX - a.halfWidth + a.margin,
-              Math.min(a.centerX + a.halfWidth - a.margin, pt.x),
-            );
-            const nz = Math.max(
-              a.centerZ - a.halfDepth + a.margin,
-              Math.min(a.centerZ + a.halfDepth - a.margin, pt.z),
-            );
-            nestPos.x = nx;
-            nestPos.y = a.floorY;
-            nestPos.z = nz;
-            roomWorld.setNestAnchorXZ(nx, nz);
-            eggNest.setPosition(nx, a.floorY, nz);
-            for (let i = 0; i < activeSlots.length; i++) {
-              activeSlots[i].brain.setNestPosition(nx, a.floorY, nz);
-            }
-            const curCal = photoPlayroom.getCalibration();
-            const curImg = photoPlayroom.getImageDataUrl();
-            if (curCal && curImg) {
-              const uv = worldToPhotoUv(curCal, nx, a.floorY, nz);
-              if (uv.inFront) {
-                const updatedCal: PhotoRoomCalibration = { ...curCal, nestU: uv.u, nestV: uv.v };
-                photoPlayroom.updateCalibration(updatedCal);
-                const persisted = upsertPhotoRoom(storage, curImg, updatedCal, {
-                  roomId: savedPhotoRoom?.id ?? null,
-                  name: savedPhotoRoom?.name,
-                });
-                if (persisted) {
-                  syncPhotoRoomLibraryState(persisted.library);
-                }
-              }
-            }
-            particles.burstSparkles(
-              scratchPos.set(nx, a.floorY + 0.1, nz),
-              [0x62d9cb, 0xffe37d, 0xffffff],
-              14,
-            );
-            audio.playChirp(0.9);
-          }
-          tabletPlacingNest = false;
-          tabletHud.setPlacementMode(false, false, 'place');
-          updateTabletHint();
-        } else {
-          confirmTabletNestPlacement();
-        }
-      }
-      return;
-    }
-
-    // 1. Egg Hatching (generous sphere + mesh tap target for small kid fingers!)
-    if (brain.state === 'EGG_IDLE') {
-      if (dist <= 32) {
-        setRayFromTabletScreen(e.clientX, e.clientY);
-        const eggHits = raycaster.intersectObject(eggNest.eggTapTarget, false);
-        scratchEggCenter.set(nestPos.x, nestPos.y + 0.15, nestPos.z);
-        scratchEggSphere.set(scratchEggCenter, 0.24);
-        if (eggHits.length > 0 || raycaster.ray.intersectsSphere(scratchEggSphere)) {
-          brain.tapEgg();
-          persistActiveRoster();
-          updateTabletHint();
-        }
-      }
-      return;
-    }
-
-    if (!brain.isHatchedAndReady()) return;
-
-    // 2. Swipe upward while Pterodactyl is perched close to launch it back into flight!
-    if (brain.perchedOnHand && isUpwardFlick(flickInput)) {
+    },
+    clearTabletScreenPerchOffer: () => {
       tabletScreenPerchOffered = false;
       tabletHud.setScreenPerchActive(false);
-      brain.commandTakeoff(roomWorld.playArea);
-      updateTabletHint();
-      return;
-    }
+    },
+    toggleDesktopHandPerch,
+    triggerDesktopClapRecall,
+    spawnDesktopThermal,
+    spawnDesktopHoops,
+    triggerDesktopGroom,
+    triggerDesktopHighRoost,
+    triggerDesktopWallCling,
+    triggerPlaySparAction,
+    spawnMelonBowlingAction,
+    triggerBrachioTablePeekAction,
+    triggerBrachioNeckHugAction,
+    triggerBrachioStompDanceAction,
+    togglePlaydateMode,
+    triggerBandJam,
+    hitBandJamBeat,
+    triggerPicnicScatter,
+    triggerGatherPose,
+    toggleXylophoneAction,
+    cycleRoomTimeOfDay,
+    selectDesktopTool,
+    applySelectedTool,
+    triggerMenuShowcaseGreet,
+    spawnTabletThermal,
+    confirmTabletNestPlacement,
+    focusLeadSpecies,
+    popBubbleWithJuice,
+    spawnBubbleFountain,
+    showBondToast,
+    persistActiveRoster,
+    updateHintForState,
+    updateTabletHint,
+  });
+  inputDirector.attach();
 
-    const tool = tabletHud.getActiveTool();
-
-    // 3. Pokémon-GO-style Upward Flick Throws for Ball, Fish, Amber, Melon & Treats!
-    if (
-      (tool === 'ball' ||
-        tool === 'snowball' ||
-        tool === 'fish' ||
-        tool === 'amber' ||
-        tool === 'melon' ||
-        tool === 'berry' ||
-        tool === 'biscuit' ||
-        tool === 'pepper' ||
-        tool === 'fern' ||
-        tool === 'leaf_branch' ||
-        tool === 'flower_ring') &&
-      isUpwardFlick(flickInput)
-    ) {
-      getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-      const landingApprox = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, nestPos.y, 2.6);
-      roomWorld.ensureArPlaypenIncludes(landingApprox.x, landingApprox.z, brain.x, brain.z);
-      scratchPos
-        .copy(scratchCamPos)
-        .addScaledVector(scratchCamFwd, 0.28)
-        .addScaledVector(scratchCamUp, -0.12);
-      const launch = computeFlickLaunchVelocity(tool, scratchCamFwd, scratchCamRight, flickInput);
-      scratchVel.set(launch.x, launch.y, launch.z);
-
-      if (tool === 'ball') {
-        gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'active' });
-        toys.throwBall(scratchPos, scratchVel);
-        audio.playThrowWhoosh();
-      } else if (tool === 'snowball') {
-        gimmicks.activate('snowball', getGimmickCtx(), { phase: 'active', uses: 4 });
-        snowballSim.throwSnowball(
-          scratchPos.x,
-          scratchPos.y,
-          scratchPos.z,
-          scratchVel.x,
-          scratchVel.y,
-          scratchVel.z,
-        );
-        particles.burstSnowFlurry(scratchPos, 8, false);
-        audio.playSnowFling();
-      } else if (tool === 'amber') {
-        gimmicks.activate('amber_treasure', getGimmickCtx(), { phase: 'active' });
-        toys.throwTreasure(scratchPos, scratchVel);
-        particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 12);
-        audio.playTreasureGlint();
-      } else if (tool === 'melon') {
-        gimmicks.activate('melon_bowling', getGimmickCtx(), { phase: 'active' });
-        toys.throwMelon(scratchPos, scratchVel, roomWorld.playArea);
-        particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 12);
-        audio.playMelonRollNudge();
-      } else if (tool === 'flower_ring') {
-        gimmicks.activate('flower_ring', getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.releaseFlowerRing(scratchPos, scratchVel);
-        particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
-        audio.playThrowWhoosh();
+  // ---- Quest 3 AR Hand Tracking + Touch Plus Frame Interaction Controller ----
+  const xrInteractions = new XrInteractionController({
+    renderer,
+    scene,
+    xrInput,
+    quickRing,
+    roomScanPanel3D,
+    roomWorld,
+    eggNest,
+    worldHotspots,
+    toys,
+    bubbleSim,
+    snowballSim,
+    particles,
+    audio,
+    gimmicks,
+    playdateDirector,
+    playerHeadWorld,
+    nestPos,
+    arRightPerchRing,
+    arLeftPerchRing,
+    arSparShieldRing,
+    getRoster: () => roster,
+    getLeadBrain: () => brain,
+    getLeadActor: () => dinoActor,
+    getActiveSlots: () => activeSlots,
+    getActiveMembers: () => activeMembers,
+    getActiveSlotBySpecies,
+    findActiveCompanionByPoint,
+    findActiveCompanionByPetRay,
+    findActiveCompanionByHitRay,
+    isArActive: () => isArActive,
+    isTabletOverlayActive: () => tabletOverlayActive,
+    isArNestPlaced: () => arNestPlaced,
+    placeQuestNestAtReticle: (reticle) => {
+      arNestPlaced = true;
+      questNeedsInitialPlacement = false;
+      questFloorSnapped = roomWorld.hasQuestNativeFloorPlane();
+      nestPos.x = reticle.x;
+      nestPos.z = reticle.z;
+      if (roomWorld.hasQuestNativeSpatialData()) {
+        // Keep Quest 3 native Space Setup intact and never let a slightly noisy hit-test sink the egg below the floor plane!
+        const floorY = roomWorld.playArea.floorY;
+        nestPos.y = Math.abs(reticle.y - floorY) <= 0.25 ? Math.max(reticle.y, floorY) : reticle.y;
+        roomWorld.setNestAnchorXZ(nestPos.x, nestPos.z);
       } else {
-        gimmicks.activate('treat', getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.tossTreat(tool, scratchPos, scratchVel);
-        particles.burstSparkles(
-          scratchPos,
-          tool === 'fish'
-            ? [0xa6f0ff, 0xe8fbff, 0x62d9cb]
-            : tool === 'pepper'
-              ? [0xff5722, 0xffd166]
-              : tool === 'fern' || tool === 'leaf_branch'
-                ? [0x45b85a, 0x8ce06c, 0xffe37d]
-                : [0xffe37d, 0x62d9cb],
-          10,
-        );
-        audio.playThrowWhoosh();
+        nestPos.y = reticle.y;
+        if (roomWorld.hasHandheldScanData()) {
+          roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
+        } else {
+          roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
+        }
       }
-      updateTabletHint();
-      return;
-    }
-
-    // Ignore drag-release or press-and-hold cuddle release after petting/swiping
-    if (dist > 26 || (wasPetting && (dist > 12 || durationMs >= 320))) return;
-
-    // 4. Tap Actions
-    setRayFromTabletScreen(e.clientX, e.clientY);
-    if (tool !== 'hand' && tryInteractNestCushionByRay(raycaster)) {
-      return;
-    }
-    const surfaceHits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-    const floorHits = raycaster.intersectObject(roomWorld.floorHitPlane, false);
-
-    if (tool === 'fish') {
-      getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-      scratchPos
-        .copy(scratchCamPos)
-        .addScaledVector(scratchCamFwd, 0.25)
-        .addScaledVector(scratchCamUp, -0.14);
-      if (surfaceHits.length > 0) {
-        scratchCarryPos.copy(surfaceHits[0].point);
-        scratchCarryPos.y = Math.max(nestPos.y + 0.95, scratchCarryPos.y + 0.85);
-      } else {
-        const spot = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, nestPos.y, 1.25);
-        scratchCarryPos.set(spot.x, nestPos.y + 1.12, spot.z);
+      roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
+      eggNest.root.visible = true;
+      eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
+      eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
+      for (let slotIdx = 0; slotIdx < activeSlots.length; slotIdx++) {
+        activeSlots[slotIdx].brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
       }
-      gimmicks.activate('treat', getGimmickCtx(), { phase: 'active', uses: 1 });
-      toys.launchFishArc(scratchPos, scratchCarryPos);
-      particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb], 8);
-      audio.playThrowWhoosh();
-      updateTabletHint();
-      return;
-    }
-
-    if (tool === 'amber') {
-      const pt = resolveTabletFloorPoint(surfaceHits, scratchCarryPos, 4.2);
-      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      gimmicks.activate('amber_treasure', getGimmickCtx(), { phase: 'active' });
-      toys.spawnTreasureInRoom(pt.x, nestPos.y, pt.z);
-      particles.burstSparkles(pt, [0xffd466, 0xf5a623, 0xffffff], 14);
-      audio.playTreasureGlint();
-      updateTabletHint();
-      return;
-    }
-
-    if (tool === 'melon') {
-      const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
-      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      gimmicks.activate('melon_bowling', getGimmickCtx(), { phase: 'active' });
-      scratchDir.set(pt.x - brain.x, 0, pt.z - brain.z);
-      if (scratchDir.lengthSq() < 0.04) scratchDir.set(Math.sin(brain.yaw), 0, Math.cos(brain.yaw));
-      scratchDir.normalize();
-      toys.spawnMelonBowlingLane(
-        scratchPos.set(pt.x - scratchDir.x * 0.52, nestPos.y, pt.z - scratchDir.z * 0.52),
-        scratchDir,
-        roomWorld.playArea,
-      );
-      if (isPlaydateActive()) {
-        playdateDirector.notifyMelonBowlingStart(activeMembers, 'trike_baby', pt.x, pt.z);
-      }
-      particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
-      audio.playThrowWhoosh();
-      updateTabletHint();
-      return;
-    }
-
-    if (tool === 'flower_ring') {
-      const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
-      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-      scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.28).addScaledVector(scratchCamUp, -0.1);
-      const brachioSlot = getActiveSlotBySpecies('brachio_baby');
-      const bBrain = brachioSlot?.brain ?? brain;
-      const aimX = bBrain.isBrachiosaurus() ? bBrain.x * 0.7 + pt.x * 0.3 : pt.x;
-      const aimZ = bBrain.isBrachiosaurus() ? bBrain.z * 0.7 + pt.z * 0.3 : pt.z;
-      gimmicks.activate('flower_ring', getGimmickCtx(), { phase: 'active', uses: 1 });
-      toys.tossFlowerRingToward(scratchPos, aimX, nestPos.y + 0.42, aimZ);
-      particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
-      audio.playThrowWhoosh();
-      updateTabletHint();
-      return;
-    }
-
-    if (
-      tool === 'berry' ||
-      tool === 'biscuit' ||
-      tool === 'pepper' ||
-      tool === 'fern' ||
-      tool === 'leaf_branch'
-    ) {
-      const pt = resolveTabletFloorPoint(floorHits, scratchCarryPos, 4.2);
-      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      gimmicks.activate('treat', getGimmickCtx(), { phase: 'active', uses: 1 });
-      toys.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
-      particles.burstSparkles(
-        pt,
-        tool === 'pepper'
-          ? [0xff5722, 0xffd166]
-          : tool === 'fern' || tool === 'leaf_branch'
-            ? [0x45b85a, 0x8ce06c, 0xffe37d]
-            : [0xffe37d, 0x62d9cb],
-        8,
-      );
-      audio.playUiPop(1.06);
-      updateTabletHint();
-      return;
-    }
-
-    if (tool === 'ball') {
-      const pt = resolveTabletFloorPoint(surfaceHits, scratchCarryPos, 4.2);
-      launchTabletBallToward(pt);
-      updateTabletHint();
-      return;
-    }
-
-    if (tool === 'snowball' && winterSeasonActive) {
-      getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-      scratchPos
-        .copy(scratchCamPos)
-        .addScaledVector(scratchCamFwd, 0.25)
-        .addScaledVector(scratchCamUp, -0.12);
-      const dinoTargets = activeSlots.map((s) => s.actor.hitTarget);
-      const dinoHits = raycaster.intersectObjects(dinoTargets, false);
-      if (dinoHits.length > 0) {
-        gimmicks.activate('snowball', getGimmickCtx(), { phase: 'active', uses: 4 });
-        const hitPt = dinoHits[0].point;
-        scratchVel.subVectors(hitPt, scratchPos);
-        const snowDist = Math.max(0.45, scratchVel.length());
-        const ft = Math.min(0.58, Math.max(0.24, snowDist / 3.4));
-        scratchVel.x /= ft;
-        scratchVel.z /= ft;
-        scratchVel.y = (hitPt.y - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-        snowballSim.throwSnowball(
-          scratchPos.x,
-          scratchPos.y,
-          scratchPos.z,
-          scratchVel.x,
-          scratchVel.y,
-          scratchVel.z,
-        );
-        audio.playSnowFling();
-        updateTabletHint();
-        return;
-      }
-      gimmicks.activate('snowball', getGimmickCtx(), { phase: 'active', uses: 4 });
-      const pt = resolveTabletFloorPoint(surfaceHits, scratchCarryPos, 4.2);
-      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      scratchVel.subVectors(pt, scratchPos);
-      const snowFloorDist = Math.max(0.45, Math.hypot(scratchVel.x, scratchVel.z));
-      const ft = Math.min(0.82, Math.max(0.36, snowFloorDist / 2.6));
-      scratchVel.x /= ft;
-      scratchVel.z /= ft;
-      scratchVel.y = (pt.y + 0.06 - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-      snowballSim.throwSnowball(
-        scratchPos.x,
-        scratchPos.y,
-        scratchPos.z,
-        scratchVel.x,
-        scratchVel.y,
-        scratchVel.z,
-      );
-      audio.playSnowFling();
-      updateTabletHint();
-      return;
-    }
-
-    if (tool === 'firefly') {
-      const pt = resolveTabletFloorPoint(surfaceHits, scratchCarryPos, 4.2);
-      roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      scratchPos.set(pt.x, pt.y + 0.16, pt.z);
-      toys.setFireflyTarget(scratchPos);
-      audio.playFireflyChime();
-      return;
-    }
-
-    if (tool === 'bubbles') {
-      return;
-    }
-
-    // Default 'hand' tool: tap Floor Mini-Xylophone keys, collect Welcome Gift, pop bubble, grab ball, tap dino, tap Cozy Nest, or beckon!
-    const tapXyloBar = toys.hitTestXylophoneRay(raycaster);
-    if (tapXyloBar !== null) {
-      gimmicks.touchActivity('xylophone');
-      toys.strikeXylophoneBar(tapXyloBar);
-      const xyloStim = toys.getXylophoneStimulus();
-      if (xyloStim && brain.state !== 'XYLOPHONE_PLAY' && brain.state !== 'XYLOPHONE_APPROACH') {
-        brain.inviteToXylophone(xyloStim, roomWorld.playArea);
-      }
-      return;
-    }
-
-    if (toys.tryCollectWelcomeGiftRay(raycaster, scratchPos)) {
-      gimmicks.recordUse('welcome_gift', getGimmickCtx());
-      particles.burstGoldenHearts(scratchPos, 10);
-      particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
-      audio.playWelcomeGiftDrop();
-      showBondToast('🎁 Collected your dino’s welcome gift! 💛', 2400, {
-        tone: 'celebration',
-        iconText: '🎁 💛 ✨',
-      });
-      return;
-    }
-
-    const tapBubbleId = bubbleRenderer.raycastBubbleId(
-      raycaster.ray.origin,
-      raycaster.ray.direction,
-      bubbleSim,
-      0.065,
-    );
-    if (tapBubbleId !== null) {
-      const popped = bubbleSim.popById(tapBubbleId, true, null);
-      if (popped) popBubbleWithJuice(popped, 1);
-      return;
-    }
-
-    if (toys.hitTestTambourine(raycaster.ray)) {
-      hitBandJamBeat(null);
-      return;
-    }
-    const hitTabletBandInst = toys.hitTestBandInstrument(raycaster.ray);
-    if (hitTabletBandInst !== null) {
-      hitBandJamBeat(hitTabletBandInst);
-      return;
-    }
-
-    if (toys.hitTestBallRay(raycaster.ray, 0.24)) {
-      toys.getBallPosition(scratchPos);
-      gimmicks.dismiss('fetch_ball', 'manual_toggle', getGimmickCtx());
+      scratchPos.set(nestPos.x, nestPos.y + 0.08, nestPos.z);
       particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
-      audio.playChirp(0.85);
-      tabletHud.setActiveTool('ball');
-      applySelectedTool('ball');
-      tabletHud.setHint('🎾 Picked up the ball! Flick up to throw!');
-      return;
-    }
-
-    const hitTapPet = findActiveCompanionByPetRay(raycaster.ray);
-    const hitSlot = hitTapPet?.slot ?? findActiveCompanionByHitRay();
-    if (hitSlot) {
-      if (isPlaydateActive() && hitSlot.brain.state === 'BUDDY_BAND_JAM') {
-        hitBandJamBeat(hitSlot.speciesId);
-        return;
-      }
-      if (isPlaydateActive() && hitSlot.brain.state === 'BUDDY_SPAR') {
-        if (playdateDirector.trySparPlayerJumpIn(activeMembers, playerHeadWorld.x, playerHeadWorld.z)) {
-          persistActiveRoster();
-          return;
-        }
-      }
-      if (
-        isPlaydateActive() &&
-        (Boolean(toys.getBallStimulus()?.active) || activeSlots.some((s) => s.brain.carryingBall)) &&
-        !hitSlot.brain.carryingBall &&
-        !hitSlot.brain.isFlyingSpecies()
-      ) {
-        playdateDirector.callPassToBuddy(hitSlot.speciesId);
-        hitSlot.actor.pulseLeadFocusHalo(getSpeciesConfig(hitSlot.speciesId).accentHex);
-        hitSlot.actor.getHeadWorldPosition(scratchPos);
-        particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
-        const hCfg = getSpeciesConfig(hitSlot.speciesId);
-        audio.withSpeciesVoice(hCfg.voicePitchMultiplier, hitSlot.speciesId === 'ptero_mini', () =>
-          audio.playChirp(0.95),
-        );
-        showBondToast(`🎾 Passing next to ${getPetDisplayName(hitSlot.brain.profile, true)}!`, 1800, {
-          tone: 'action',
-          iconText: `🎾 ${speciesEmoji(hitSlot.speciesId)} ✨`,
-        });
-        return;
-      }
-      if (
-        hitSlot.brain.state === 'SLEEPING' &&
-        Math.hypot(hitSlot.brain.x - nestPos.x, hitSlot.brain.z - nestPos.z) < 0.42
-      ) {
-        if (handleNestHotspotActivation('cushion', 0)) return;
-      }
-      if (hitSlot.speciesId !== roster.activeSpeciesId) {
-        focusLeadSpecies(hitSlot.speciesId, true);
-      }
-      if (hitSlot.brain.tryCompleteHighFive()) {
-        persistActiveRoster();
-        updateTabletHint();
-        return;
-      }
-      const earnedCarePat = hitSlot.brain.registerQuickPat(hitTapPet?.zone ?? 'head');
-      hitSlot.brain.celebrateHop(!earnedCarePat);
-      persistActiveRoster();
-      updateTabletHint();
-      return;
-    }
-
-    if (tryInteractNestByRay(raycaster)) {
-      return;
-    }
-
-    if (tryInteractLivingRoomByRay(raycaster)) {
-      return;
-    }
-
-    // For flying species, tapping high surfaces/walls commands roost or wall-cling first
-    if (brain.isFlyingSpecies() && surfaceHits.length === 0) {
-      const aerialHits = raycaster.intersectObjects(roomWorld.getAerialRaycastTargets(), false);
-      if (aerialHits.length > 0) {
-        const pt = aerialHits[0].point;
-        roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-        brain.beckonTo(roomWorld.playArea, pt.x, pt.z, pt.y);
-        particles.burstSparkles(pt, [0xfbbf24, 0xe879f9, 0xffffff], 12);
-        tabletHud.setHint('🦅 Flying right over!');
-        return;
-      }
-    }
-
-    // Always resolve a visible floor spot (even if tapped far across the room or near horizon!)
-    const targetPt = resolveTabletFloorPoint(surfaceHits, scratchCarryPos, 4.5);
-    roomWorld.ensureArPlaypenIncludes(targetPt.x, targetPt.z, brain.x, brain.z);
-    brain.beckonTo(roomWorld.playArea, targetPt.x, targetPt.z, targetPt.y);
-    if (isPlaydateActive()) {
-      playdateDirector.notifyLeaderMove(
-        activeMembers,
-        roster.activeSpeciesId,
-        targetPt.x,
-        targetPt.z,
-        roomWorld.playArea,
-      );
-    }
-    particles.burstSparkles(targetPt, [0x62d9cb, 0xf4eead, 0xffffff], 12);
-    audio.playUiPop(1.12);
-    tabletHud.setHint(brain.isFlyingSpecies() ? '🦅 Flying right over!' : '🐾 Running right over!');
-  };
-
-  tabletHud.touchStage.addEventListener('pointerup', (e) => handleTabletPointerEnd(e, false));
-  tabletHud.touchStage.addEventListener('pointercancel', (e) => handleTabletPointerEnd(e, true));
-
-  // ---- WebXR Select Fallback (Quest 3 Controller & Non-Overlay Screen Fallback) ----
-  for (let i = 0; i < 2; i++) {
-    const controller = renderer.xr.getController(i);
-    controller.addEventListener('selectstart', () => {
-      if (!isArActive || tabletOverlayActive) return;
-      audio.unlock();
-
-      if (questScanningRoom) {
-        scratchMat.identity().extractRotation(controller.matrixWorld);
-        scratchPos.setFromMatrixPosition(controller.matrixWorld);
-        scratchDir.set(0, 0, -1).applyMatrix4(scratchMat).normalize();
-        if (roomScanPanel3D.isRayHittingDone(scratchPos, scratchDir)) {
-          finishQuestRoomScan();
-        }
-        return;
-      }
-
-      if (!arNestPlaced && roomWorld.getReticlePosition(scratchReticle)) {
+    },
+    isPlaydateActive,
+    isWinterSeasonActive: () => winterSeasonActive,
+    isQuestScanningRoom: () => questScanningRoom,
+    getQuestPanelPokeLockUntilMs: () => questPanelPokeLockUntilMs,
+    getGimmickCtx,
+    finishQuestRoomScan,
+    markQuestEggAnchorPlaced: () => {
+      if (!arNestPlaced) {
         arNestPlaced = true;
         questNeedsInitialPlacement = false;
         questFloorSnapped = roomWorld.hasQuestNativeFloorPlane();
-        nestPos.x = scratchReticle.x;
-        nestPos.z = scratchReticle.z;
-        if (roomWorld.hasQuestNativeSpatialData()) {
-          // Keep Quest 3 native Space Setup intact and never let a slightly noisy hit-test sink the egg below the floor plane!
-          const floorY = roomWorld.playArea.floorY;
-          nestPos.y =
-            Math.abs(scratchReticle.y - floorY) <= 0.25
-              ? Math.max(scratchReticle.y, floorY)
-              : scratchReticle.y;
-          roomWorld.setNestAnchorXZ(nestPos.x, nestPos.z);
-        } else {
-          nestPos.y = scratchReticle.y;
-          if (roomWorld.hasHandheldScanData()) {
-            roomWorld.recenterArNestPreservingScan(nestPos.x, nestPos.z, nestPos.y);
-          } else {
-            roomWorld.configureArMode(nestPos.x, nestPos.z, nestPos.y);
-          }
-        }
         roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
-        eggNest.root.visible = true;
-        eggNest.setHatchedImmediate(brain.profile.hatched || isPlaydateActive());
-        eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
-        for (let slotIdx = 0; slotIdx < activeSlots.length; slotIdx++) {
-          activeSlots[slotIdx].brain.setNestPosition(nestPos.x, nestPos.y, nestPos.z);
-        }
-        scratchPos.set(nestPos.x, nestPos.y + 0.08, nestPos.z);
-        particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
-        return;
       }
-
-      if (brain.state === 'EGG_IDLE') {
-        scratchMat.identity().extractRotation(controller.matrixWorld);
-        scratchPos.setFromMatrixPosition(controller.matrixWorld);
-        scratchDir.set(0, 0, -1).applyMatrix4(scratchMat).normalize();
-        raycaster.set(scratchPos, scratchDir);
-        const directHit = raycaster.intersectObject(eggNest.eggTapTarget, false);
-        if (directHit.length > 0 || scratchPos.distanceTo(eggNest.root.position) < 0.65) {
-          brain.tapEgg();
-          persistActiveRoster();
-        }
-      }
-    });
-    scene.add(controller);
-  }
-
-  // ---- Quest 3 AR Hand Tracking + Touch Plus Frame Interaction Logic ----
-  let lastHandEggTapMs = 0;
-  let lastPetHapticMs = 0;
-  let lastHoveredRingSlot: QuickRingAction | null = null;
-  let ringTouchSlot: QuickRingAction | null = null;
-  let ringTouchDwell = 0;
-  let lastRingTriggerMs = 0;
-  let dropRegrabCooldown = 0;
-
-  const activateQuickRingSlot = (slot: QuickRingAction, handPos: THREE.Vector3, mode: HeldMode): void => {
-    audio.unlock();
-    xrInput.pulseHaptics('right', 0.45, 50);
-    xrInput.closeControllerRing();
-    lastRingTriggerMs = performance.now();
-    ringTouchSlot = null;
-    ringTouchDwell = 0;
-
-    const ringGimmickId = QUICK_RING_TO_GIMMICK[slot];
-    if (ringGimmickId && slot !== 'firefly' && slot !== 'xylophone' && slot !== 'tambourine') {
-      const holdPhase =
-        slot === 'amber' ||
-        slot === 'flower_ring' ||
-        slot === 'tug_rope' ||
-        slot === 'ball' ||
-        slot === 'snowball' ||
-        slot === 'berry' ||
-        slot === 'biscuit' ||
-        slot === 'pepper' ||
-        slot === 'fish' ||
-        slot === 'fern' ||
-        slot === 'leaf_branch';
-      if (slot !== 'snowball' || winterSeasonActive) {
-        gimmicks.activate(ringGimmickId, getGimmickCtx(), {
-          phase: holdPhase ? 'held' : 'active',
-          uses: slot === 'hoop' ? 3 : slot === 'snowball' ? 4 : undefined,
-        });
-      }
-    }
-
-    if (slot === 'picnic') {
-      triggerPicnicScatter(handPos);
-    } else if (slot === 'trick') {
-      if (isPlaydateActive()) {
-        const unlocked = brain.profile.unlockedTricks;
-        const pickTrick: TrickId =
-          unlocked.length > 0
-            ? (unlocked[playdateTrickCycleIdx % unlocked.length] as TrickId)
-            : 'happy_dance';
-        playdateTrickCycleIdx += 1;
-        playdateDirector.triggerCopycatTricks(activeMembers, pickTrick, roster.activeSpeciesId);
-      } else {
-        brain.cycleAndPerformTrick();
-      }
-      persistActiveRoster();
-    } else if (slot === 'bubbles') {
-      // Center Bubble Hub: immediate 5-bubble fountain + wave-to-stream Bubble Wand when pinched!
-      spawnBubbleFountain(handPos.x, handPos.y + 0.06, handPos.z, 5, 0, 0.2, 0, true);
-      if (mode === 'pinch') {
-        heldItem = {
-          kind: 'bubbles',
-          side: 'right',
-          mode: 'pinch',
-          heldElapsed: 0,
-          lostTrackTime: 0,
-          bubbleEmitTimer: 0.14,
-        };
-      }
-    } else if (slot === 'species') {
-      const idx = ALL_SPECIES_IDS.indexOf(roster.activeSpeciesId);
-      const atLastSpecies = idx === ALL_SPECIES_IDS.length - 1;
-      if (isPlaydateActive()) {
-        // Leave Playdate -> cycle cleanly back to first species in Single mode
-        roster.displayMode = 'single';
-        void switchSpecies(ALL_SPECIES_IDS[0]);
-      } else if (atLastSpecies && canActivatePlaydate(roster)) {
-        // After cycling through all species, enter Multi-Dino Playdate Mode!
-        void togglePlaydateMode();
-      } else {
-        const nextId = ALL_SPECIES_IDS[(idx + 1) % ALL_SPECIES_IDS.length];
-        void switchSpecies(nextId);
-      }
-    } else if (slot === 'wearable') {
-      const equippedId = cycleUnlockedWearable(brain.profile, winterSeasonActive);
-      dinoActor.applyWearables(
-        getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
-        getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
-        getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
-      );
-      dinoActor.getHeadWorldPosition(scratchPos);
-      const anySantaEquipped =
-        isSantaWearable(equippedId) ||
-        isSantaWearable(brain.profile.equippedHat) ||
-        isSantaWearable(brain.profile.equippedNeck) ||
-        isSantaWearable(brain.profile.equippedFace);
-      particles.burstSparkles(
-        scratchPos,
-        anySantaEquipped ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],
-        16,
-      );
-      if (anySantaEquipped && equippedId) {
-        audio.playSleighBellJingle(false);
-      }
-      audio.playChirp(0.9);
-      if (equippedId) {
-        brain.notifyWearableEquipped();
-      }
-      persistActiveRoster();
-    } else if (slot === 'xylophone') {
-      const placeAt = scratchPos.set(handPos.x, roomWorld.playArea.floorY, handPos.z);
-      toggleXylophoneAction(placeAt);
-    } else if (slot === 'tambourine') {
-      triggerBandJam(handPos);
-      if (toys.isTambourineActive()) {
-        heldItem = { kind: 'tambourine', side: 'right', mode: 'carry', heldElapsed: 0, lostTrackTime: 0 };
-      }
-    } else if (
-      slot === 'friend_rex' ||
-      slot === 'friend_ptero' ||
-      slot === 'friend_trike' ||
-      slot === 'friend_brachio'
-    ) {
-      const friendId = friendActionToSpeciesId(slot)!;
-      void togglePlaydateMemberInRoom(friendId);
-    } else if (slot === 'firefly') {
-      if (toys.isFireflyActive()) {
-        gimmicks.dismiss('firefly', 'manual_toggle', getGimmickCtx());
-      } else {
-        gimmicks.activate('firefly', getGimmickCtx());
-        toys.setFireflyActive(true, handPos);
-        audio.playFireflyChime();
-      }
-    } else if (slot === 'hoop') {
-      // Place a floating Sky Hoop right in front of the player's hand facing them!
-      const dx = playerHeadWorld.x - handPos.x;
-      const dz = playerHeadWorld.z - handPos.z;
-      const len = Math.max(0.05, Math.hypot(dx, dz));
-      const hoopX = handPos.x - (dx / len) * 0.25;
-      const hoopY = Math.max(nestPos.y + 0.85, handPos.y + 0.08);
-      const hoopZ = handPos.z - (dz / len) * 0.25;
-      const facingYaw = Math.atan2(dx, dz);
-      toys.spawnHoop(hoopX, hoopY, hoopZ, facingYaw);
-      scratchPos.set(hoopX, hoopY, hoopZ);
-      particles.burstSparkles(scratchPos, [0xe6b450, 0x7ef2e4, 0xffffff], 14);
-      audio.playHoopWhooshChime(1);
-    } else if (slot === 'amber') {
-      heldItem = { kind: 'amber', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
-      toys.holdTreasure(handPos);
-      particles.burstSparkles(handPos, [0xffd466, 0xf5a623, 0xffffff], 10);
-      audio.playTreasureGlint();
-    } else if (slot === 'melon') {
-      // Spawn Prehistoric Melon Bowling lane directly in front of the Triceratops!
-      spawnMelonBowlingAction();
-    } else if (slot === 'flower_ring') {
-      heldItem = { kind: 'flower_ring', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
-      toys.holdFlowerRing(handPos);
-      particles.burstSparkles(handPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 10);
-      audio.playChirp(0.86);
-    } else if (slot === 'tug_rope') {
-      heldItem = { kind: 'tug_rope', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
-      toys.startTugInvite(handPos, nestPos.y);
-      particles.burstSparkles(handPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
-      audio.playUiPop(1.08);
-    } else if (slot === 'stomp_dance') {
-      triggerBrachioStompDanceAction();
-    } else if (slot === 'ball') {
-      heldItem = { kind: 'ball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
-      toys.holdBall(handPos);
-      particles.burstSparkles(handPos, [0x62d9cb, 0xffe37d], 8);
-      audio.playUiPop(1.08);
-      brain.triggerMenuAnticipation('ball');
-    } else if (slot === 'snowball' && winterSeasonActive) {
-      heldItem = { kind: 'snowball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
-      snowballSim.holdSnowball(handPos.x, handPos.y, handPos.z);
-      particles.burstSnowFlurry(handPos, 8, false);
-      audio.playSnowCrunchRoll();
-      brain.triggerMenuAnticipation('snowball');
-    } else if (slot === 'snowball') {
-      return;
-    } else {
-      heldItem = { kind: slot, side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
-      toys.holdTreat(slot, handPos);
-      particles.burstSparkles(
-        handPos,
-        slot === 'pepper'
-          ? [0xff7043, 0xffd166]
-          : slot === 'fern' || slot === 'leaf_branch'
-            ? [0x45b85a, 0x8ce06c, 0xffe37d]
-            : [0xffe37d, 0x62d9cb],
-        8,
-      );
-      audio.playUiPop(1.04);
-      brain.triggerMenuAnticipation(slot);
-    }
-    if (
-      slot === 'amber' ||
-      slot === 'flower_ring' ||
-      slot === 'tug_rope' ||
-      slot === 'bubbles' ||
-      slot === 'firefly' ||
-      slot === 'melon'
-    ) {
-      brain.triggerMenuAnticipation(slot);
-    }
-  };
-
-  const processXrInteractions = (frame: XRFrame, refSpace: XRReferenceSpace, dt: number): void => {
-    xrInput.update(frame, refSpace, playerHeadWorld, dt);
-
-    const leftHand = xrInput.left.snapshot;
-    const rightHand = xrInput.right.snapshot;
-
-    // 0. Meta Quest 3 Guided Room Scan / Verification Panel (direct fingertip poke OR ray-pinch on "✅ Done")
-    if (questScanningRoom) {
-      quickRing.setTargetPose(false);
-      let anyHover = false;
-      const nowMs = performance.now();
-      for (const h of [rightHand, leftHand]) {
-        if (!h.tracked) continue;
-        const touching = roomScanPanel3D.isPointTouchingDone(h.tipPos);
-        const rayHit = roomScanPanel3D.isRayHittingDone(h.rayOrigin, h.rayDir);
-        if (touching || rayHit) {
-          anyHover = true;
-          if (
-            (rayHit && h.pinchJustStarted) ||
-            (touching && (h.pinchJustStarted || nowMs >= questPanelPokeLockUntilMs))
-          ) {
-            xrInput.pulseHaptics(h.side, 0.5, 55);
-            finishQuestRoomScan();
-            return;
-          }
-        }
-      }
-      roomScanPanel3D.setHovered(anyHover);
-      return;
-    }
-
-    // 1. Bare-hand egg touch before hatching (still allow Quick Ring 'species' slot so you can always switch back!)
-    if (brain.state === 'EGG_IDLE') {
-      const ringReqEgg = xrInput.isQuickRingRequested();
-      quickRing.setTargetPose(ringReqEgg, leftHand.palmPos, playerHeadWorld);
-      if (quickRing.isVisible() && rightHand.tracked) {
-        const hit = quickRing.hitTestSlotWithDist(rightHand.tipPos);
-        if (hit?.kind === 'species' && rightHand.pinchJustStarted) {
-          activateQuickRingSlot('species', rightHand.tipPos, 'pinch');
-          return;
-        }
-      }
-      const nowMs = performance.now();
-      if (nowMs - lastHandEggTapMs >= 420) {
-        for (const h of [rightHand, leftHand]) {
-          if (!h.tracked) continue;
-          const dist = Math.hypot(
-            h.tipPos.x - nestPos.x,
-            h.tipPos.y - (nestPos.y + 0.13),
-            h.tipPos.z - nestPos.z,
-          );
-          if (dist < 0.17) {
-            if (!arNestPlaced) {
-              arNestPlaced = true;
-              questNeedsInitialPlacement = false;
-              questFloorSnapped = roomWorld.hasQuestNativeFloorPlane();
-              roomWorld.scheduleNestAnchor(nestPos.x, nestPos.y, nestPos.z);
-            }
-            lastHandEggTapMs = nowMs;
-            xrInput.pulseHaptics(h.side, 0.4, 45);
-            brain.tapEgg();
-            persistActiveRoster();
-            return;
-          }
-        }
-      }
-      return;
-    }
-
-    if (!brain.isHatchedAndReady()) return;
-
-    // 2. Held Treat or Fetch Ball (supports both Pinch-Hold AND Touch/Tap Carry + occlusion grace!)
-    if (heldItem) {
-      toys.setBallHighlight(false);
-
-      const activeHand = heldItem.side === 'right' ? rightHand : leftHand;
-      heldItem.heldElapsed += dt;
-
-      // Playdate 2.0: Held Dino Tambourine — shake to conduct, poke/ray-pinch any dino or instrument for a Solo Riff,
-      // or poke the Quick Ring tambourine slot to wrap up Band Jam cleanly!
-      if (heldItem.kind === 'tambourine') {
-        if (!toys.isTambourineActive()) {
-          heldItem = null;
-          return;
-        }
-        const ringReqTamb = xrInput.isQuickRingRequested();
-        quickRing.setTargetPose(ringReqTamb, leftHand.palmPos, playerHeadWorld);
-        if (quickRing.isVisible() && rightHand.tracked) {
-          const hit = quickRing.hitTestSlotWithDist(rightHand.tipPos);
-          if (hit?.kind === 'tambourine' && rightHand.pinchJustStarted) {
-            activateQuickRingSlot('tambourine', rightHand.tipPos, 'pinch');
-            if (!toys.isTambourineActive()) heldItem = null;
-            return;
-          }
-        }
-        if (activeHand.tracked) {
-          const yaw = Math.atan2(
-            playerHeadWorld.x - activeHand.tipPos.x,
-            playerHeadWorld.z - activeHand.tipPos.z,
-          );
-          toys.setTambourinePose(activeHand.tipPos, yaw);
-        }
-        // Check either hand tapping/ray-pinching a 3D Band Instrument or Band Jam dino for a Solo Riff!
-        let soloTriggered = false;
-        for (const h of [leftHand, rightHand]) {
-          if (!h.tracked) continue;
-          const directPet = h.speed > 0.06 ? findActiveCompanionByPoint(h.tipPos) : null;
-          if (directPet && directPet.slot.brain.state === 'BUDDY_BAND_JAM') {
-            hitBandJamBeat(directPet.slot.speciesId);
-            xrInput.pulseHaptics(h.side, 0.42, 42);
-            soloTriggered = true;
-            break;
-          }
-          if (h.pinchJustStarted && !quickRing.isVisible()) {
-            raycaster.set(h.rayOrigin, h.rayDir);
-            const hitBandInst = toys.hitTestBandInstrument(raycaster.ray);
-            if (hitBandInst !== null) {
-              hitBandJamBeat(hitBandInst);
-              xrInput.pulseHaptics(h.side, 0.42, 42);
-              soloTriggered = true;
-              break;
-            }
-            const rayPet = findActiveCompanionByPetRay(raycaster.ray)?.slot ?? findActiveCompanionByHitRay();
-            if (rayPet && rayPet.brain.state === 'BUDDY_BAND_JAM') {
-              hitBandJamBeat(rayPet.speciesId);
-              xrInput.pulseHaptics(h.side, 0.42, 42);
-              soloTriggered = true;
-              break;
-            }
-          }
-        }
-        if (
-          !soloTriggered &&
-          activeHand.tracked &&
-          (activeHand.speed > 0.65 || activeHand.pinchJustStarted)
-        ) {
-          hitBandJamBeat(null);
-          xrInput.pulseHaptics(heldItem.side, 0.35, 36);
-        }
-        return;
-      }
-
-      // Keep Quick Ring tucked away cleanly while holding an object so it never gets in the way
-      quickRing.setTargetPose(false);
-
-      // Magic Bubble Wand: wave your pinched hand through the air to trail shimmering rainbow bubbles!
-      if (heldItem.kind === 'bubbles') {
-        if (!activeHand.tracked || !activeHand.pinching) {
-          heldItem = null;
-          return;
-        }
-        heldItem.bubbleEmitTimer = (heldItem.bubbleEmitTimer ?? 0) - dt;
-        if (heldItem.bubbleEmitTimer <= 0 && (activeHand.speed > 0.12 || heldItem.heldElapsed > 0.35)) {
-          heldItem.bubbleEmitTimer = activeHand.speed > 0.45 ? 0.1 : 0.2;
-          spawnBubbleFountain(
-            activeHand.tipPos.x,
-            activeHand.tipPos.y + 0.03,
-            activeHand.tipPos.z,
-            2,
-            activeHand.velocity.x * 0.25,
-            0.16,
-            activeHand.velocity.z * 0.25,
-            false,
-          );
-          const nowWandMs = performance.now();
-          if (nowWandMs - lastBubbleWandAudioMs >= 220) {
-            lastBubbleWandAudioMs = nowWandMs;
-            audio.playBubbleWandShimmer();
-          }
-          xrInput.pulseHaptics(heldItem.side, 0.14, 18);
-        }
-        return;
-      }
-
-      if (!activeHand.tracked) {
-        // 280ms tracking-loss grace prevents hand-over-hand Quest 3 occlusion from dropping treats!
-        heldItem.lostTrackTime += dt;
-        if (heldItem.lostTrackTime >= 0.28) {
-          scratchVel.set(0, 0.18, 0);
-          if (heldItem.kind === 'ball') {
-            gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'active' });
-            toys.getBallPosition(scratchCarryPos);
-            toys.throwBall(scratchCarryPos, scratchVel);
-          } else if (heldItem.kind === 'snowball') {
-            gimmicks.activate('snowball', getGimmickCtx(), { phase: 'active', uses: 4 });
-            snowballSim.throwSnowball(
-              scratchCarryPos.x,
-              scratchCarryPos.y,
-              scratchCarryPos.z,
-              scratchVel.x,
-              scratchVel.y,
-              scratchVel.z,
-              { reuseHeld: true },
-            );
-          } else if (heldItem.kind === 'amber') {
-            gimmicks.activate('amber_treasure', getGimmickCtx(), { phase: 'active' });
-            toys.getTreasurePosition(scratchCarryPos);
-            toys.throwTreasure(scratchCarryPos, scratchVel);
-          } else if (heldItem.kind === 'melon') {
-            gimmicks.activate('melon_bowling', getGimmickCtx(), { phase: 'active' });
-            toys.throwMelon(scratchCarryPos, scratchVel, roomWorld.playArea);
-          } else if (heldItem.kind === 'flower_ring') {
-            gimmicks.activate('flower_ring', getGimmickCtx(), { phase: 'active', uses: 1 });
-            toys.releaseFlowerRing(scratchCarryPos, scratchVel);
-          } else if (heldItem.kind === 'tug_rope') {
-            handleTugPlayerRelease();
-          } else {
-            gimmicks.activate('treat', getGimmickCtx(), { phase: 'active', uses: 1 });
-            toys.getTreatPosition(scratchCarryPos);
-            toys.tossTreat(heldItem.kind, scratchCarryPos, scratchVel);
-          }
-          heldItem = null;
-          dropRegrabCooldown = 0.35;
-        }
-        return;
-      }
-
-      heldItem.lostTrackTime = 0;
-
-      // In 'carry' mode nestle slightly toward palm; in 'pinch' mode glue cleanly to fingertips
-      if (heldItem.mode === 'carry') {
-        scratchCarryPos.lerpVectors(activeHand.tipPos, activeHand.palmPos, 0.35);
-      } else {
-        scratchCarryPos.copy(activeHand.tipPos);
-      }
-
-      if (heldItem.mode === 'carry') {
-        if (heldItem.kind === 'ball') {
-          toys.holdBall(scratchCarryPos, dt);
-        } else if (heldItem.kind === 'snowball') {
-          snowballSim.holdSnowball(scratchCarryPos.x, scratchCarryPos.y, scratchCarryPos.z);
-        } else if (heldItem.kind === 'amber') {
-          toys.holdTreasure(scratchCarryPos, dt);
-        } else if (heldItem.kind === 'melon') {
-          toys.holdMelon(scratchCarryPos);
-        } else if (heldItem.kind === 'flower_ring') {
-          toys.holdFlowerRing(scratchCarryPos);
-        } else if (heldItem.kind === 'tug_rope') {
-          toys.updateTugPlayerAnchor(scratchCarryPos, nestPos.y);
-        } else {
-          toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
-        }
-
-        // Pinching while carrying transitions smoothly to pinch-hold so releasing throws it!
-        if (activeHand.pinchJustStarted) {
-          heldItem.mode = 'pinch';
-          heldItem.heldElapsed = Math.max(heldItem.heldElapsed, 0.28);
-          xrInput.pulseHaptics(heldItem.side, 0.25, 25);
-          return;
-        }
-
-        // Brisk throwing flick while carrying the ball, snowball, fish, or amber gem launches it directly!
-        if (
-          (heldItem.kind === 'ball' ||
-            heldItem.kind === 'snowball' ||
-            heldItem.kind === 'fish' ||
-            heldItem.kind === 'amber') &&
-          heldItem.heldElapsed > 0.35 &&
-          activeHand.speed > (heldItem.kind === 'ball' ? 1.55 : 1.35)
-        ) {
-          scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
-          if (heldItem.kind === 'ball') {
-            gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'active' });
-            toys.throwBall(scratchCarryPos, scratchVel);
-            audio.playThrowWhoosh();
-          } else if (heldItem.kind === 'snowball') {
-            gimmicks.activate('snowball', getGimmickCtx(), { phase: 'active', uses: 4 });
-            snowballSim.throwSnowball(
-              scratchCarryPos.x,
-              scratchCarryPos.y,
-              scratchCarryPos.z,
-              scratchVel.x,
-              scratchVel.y,
-              scratchVel.z,
-              { reuseHeld: true },
-            );
-            audio.playSnowFling();
-          } else if (heldItem.kind === 'amber') {
-            gimmicks.activate('amber_treasure', getGimmickCtx(), { phase: 'active' });
-            toys.throwTreasure(scratchCarryPos, scratchVel);
-            audio.playThrowWhoosh();
-          } else {
-            gimmicks.activate('treat', getGimmickCtx(), { phase: 'active', uses: 1 });
-            toys.tossTreat('fish', scratchCarryPos, scratchVel);
-            audio.playThrowWhoosh();
-          }
-          xrInput.pulseHaptics(heldItem.side, 0.5, 65);
-          heldItem = null;
-          dropRegrabCooldown = 0.35;
-        }
-        return;
-      }
-
-      // 'pinch' mode: keep holding while pinching; release throws (or converts quick menu tap to carry!)
-      if (activeHand.pinching) {
-        if (heldItem.kind === 'ball') {
-          toys.holdBall(scratchCarryPos, dt);
-        } else if (heldItem.kind === 'snowball') {
-          snowballSim.holdSnowball(scratchCarryPos.x, scratchCarryPos.y, scratchCarryPos.z);
-        } else if (heldItem.kind === 'amber') {
-          toys.holdTreasure(scratchCarryPos, dt);
-        } else if (heldItem.kind === 'melon') {
-          toys.holdMelon(scratchCarryPos);
-        } else if (heldItem.kind === 'flower_ring') {
-          toys.holdFlowerRing(scratchCarryPos);
-        } else if (heldItem.kind === 'tug_rope') {
-          toys.updateTugPlayerAnchor(scratchCarryPos, nestPos.y);
-        } else {
-          toys.holdTreat(heldItem.kind, scratchCarryPos, dt);
-        }
-        return;
-      }
-
-      // Smart Quick-Tap Protection: a brief pinch-tap (< 240ms) with slow hand right out of the menu
-      // keeps the treat/ball safely in your hand ('carry') instead of flinging it away!
-      if (heldItem.heldElapsed < 0.24 && activeHand.speed < 0.55) {
-        heldItem.mode = 'carry';
-        return;
-      }
-
-      // Genuine release: launch with smoothed 5-frame rolling hand velocity (gentle drop/lob if hand was still)
-      scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
-      if (heldItem.kind === 'ball') {
-        if (scratchVel.length() < 0.35) {
-          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.45);
-          scratchVel.y = Math.max(scratchVel.y, 0.78);
-        }
-        gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'active' });
-        toys.throwBall(scratchCarryPos, scratchVel);
-        audio.playThrowWhoosh();
-        xrInput.pulseHaptics(heldItem.side, 0.5, 65);
-      } else if (heldItem.kind === 'snowball') {
-        if (scratchVel.length() < 0.35) {
-          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.55);
-          scratchVel.y = Math.max(scratchVel.y, 0.72);
-        }
-        gimmicks.activate('snowball', getGimmickCtx(), { phase: 'active', uses: 4 });
-        snowballSim.throwSnowball(
-          scratchCarryPos.x,
-          scratchCarryPos.y,
-          scratchCarryPos.z,
-          scratchVel.x,
-          scratchVel.y,
-          scratchVel.z,
-          { reuseHeld: true },
-        );
-        audio.playSnowFling();
-        xrInput.pulseHaptics(heldItem.side, 0.45, 55);
-      } else if (heldItem.kind === 'amber') {
-        if (scratchVel.length() < 0.35) {
-          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.35);
-          scratchVel.y = Math.max(scratchVel.y, 0.82);
-        }
-        gimmicks.activate('amber_treasure', getGimmickCtx(), { phase: 'active' });
-        toys.throwTreasure(scratchCarryPos, scratchVel);
-        audio.playThrowWhoosh();
-        xrInput.pulseHaptics(heldItem.side, 0.45, 55);
-      } else if (heldItem.kind === 'melon') {
-        if (scratchVel.length() < 0.35) {
-          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.25);
-          scratchVel.y = Math.max(scratchVel.y, 0.45);
-        }
-        gimmicks.activate('melon_bowling', getGimmickCtx(), { phase: 'active' });
-        toys.throwMelon(scratchCarryPos, scratchVel, roomWorld.playArea);
-        audio.playThrowWhoosh();
-        xrInput.pulseHaptics(heldItem.side, 0.45, 55);
-      } else if (heldItem.kind === 'flower_ring') {
-        if (scratchVel.length() < 0.35) {
-          scratchVel.copy(activeHand.rayDir).multiplyScalar(1.45);
-          scratchVel.y = Math.max(scratchVel.y, 0.95);
-        }
-        gimmicks.activate('flower_ring', getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.releaseFlowerRing(scratchCarryPos, scratchVel);
-        audio.playThrowWhoosh();
-        xrInput.pulseHaptics(heldItem.side, 0.45, 55);
-      } else if (heldItem.kind === 'tug_rope') {
-        handleTugPlayerRelease();
-        xrInput.pulseHaptics(heldItem.side, 0.42, 50);
-      } else {
-        if (scratchVel.length() < 0.35) {
-          // Gentle underhand drop right in front of you instead of launching across the room
-          scratchVel.copy(activeHand.rayDir).multiplyScalar(0.45);
-          scratchVel.y = Math.max(0.22, scratchVel.y);
-        }
-        gimmicks.activate('treat', getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.tossTreat(heldItem.kind, scratchCarryPos, scratchVel);
-        audio.playThrowWhoosh();
-        xrInput.pulseHaptics(heldItem.side, 0.3, 40);
-      }
-      heldItem = null;
-      dropRegrabCooldown = 0.35;
-      return;
-    }
-
-    // 3. Palm-Up 3D Quick Ring above left palm (or toggled via Y/B on Touch Plus)
-    const ringRequested = xrInput.isQuickRingRequested();
-    quickRing.setTargetPose(ringRequested, leftHand.palmPos, playerHeadWorld);
-
-    // Check right hand (or controller) pinching OR touching icons straight out of the 3D Quick Ring!
-    if (quickRing.isVisible() && rightHand.tracked) {
-      const hit = quickRing.hitTestSlotWithDist(rightHand.tipPos);
-      const hoveredSlot = hit?.kind ?? null;
-      if (hoveredSlot && hoveredSlot !== lastHoveredRingSlot) {
-        xrInput.pulseHaptics('right', 0.14, 18);
-      }
-      lastHoveredRingSlot = hoveredSlot;
-
-      const nowMs = performance.now();
-      if (hoveredSlot && rightHand.pinchJustStarted) {
-        activateQuickRingSlot(hoveredSlot, rightHand.tipPos, 'pinch');
-        return;
-      }
-
-      // Direct fingertip touch without pinching (longer 380ms dwell on 'species' so you don't switch dinos accidentally!)
-      if (hit && hit.dist < 0.042 && !rightHand.pinching && nowMs - lastRingTriggerMs >= 480) {
-        const requiredDwell = hit.kind === 'species' ? 0.38 : 0.16;
-        if (ringTouchSlot === hit.kind) {
-          ringTouchDwell += dt;
-          quickRing.setTouchDwellProgress(hit.kind, ringTouchDwell / requiredDwell);
-          if (ringTouchDwell >= requiredDwell) {
-            quickRing.setTouchDwellProgress(null, 0);
-            activateQuickRingSlot(hit.kind, rightHand.tipPos, 'carry');
-            return;
-          }
-        } else {
-          ringTouchSlot = hit.kind;
-          ringTouchDwell = 0;
-          quickRing.setTouchDwellProgress(hit.kind, 0.05);
-        }
-      } else {
-        ringTouchSlot = null;
-        ringTouchDwell = 0;
-        quickRing.setTouchDwellProgress(null, 0);
-      }
-    } else {
-      lastHoveredRingSlot = null;
-      ringTouchSlot = null;
-      ringTouchDwell = 0;
-      quickRing.setTouchDwellProgress(null, 0);
-    }
-
-    // 4. Floor Ball & Floor Treat Pickup (either hand: direct physical grab OR standing distance-pinch!)
-    if (dropRegrabCooldown > 0) {
-      dropRegrabCooldown = Math.max(0, dropRegrabCooldown - dt);
-    }
-    let ballHovered = false;
-    for (const h of [rightHand, leftHand]) {
-      if (!h.tracked) continue;
-      // Direct fingertip poke on Lv 8 Floor Mini-Xylophone keys or Welcome-Home Gift pickup!
-      const pokedBar = toys.hitTestXylophonePoint(h.tipPos);
-      if (pokedBar !== null) {
-        audio.unlock();
-        if (toys.strikeXylophoneBar(pokedBar)) {
-          gimmicks.touchActivity('xylophone');
-          xrInput.pulseHaptics(h.side, 0.35, 35);
-          const xyloStim = toys.getXylophoneStimulus();
-          if (xyloStim && brain.state !== 'XYLOPHONE_PLAY' && brain.state !== 'XYLOPHONE_APPROACH') {
-            brain.inviteToXylophone(xyloStim, roomWorld.playArea);
-          }
-        }
-      }
-      if (toys.tryCollectWelcomeGiftPoint(h.tipPos, scratchPos)) {
-        audio.unlock();
-        gimmicks.recordUse('welcome_gift', getGimmickCtx());
-        particles.burstGoldenHearts(scratchPos, 10);
-        particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
-        audio.playWelcomeGiftDrop();
-        xrInput.pulseHaptics(h.side, 0.5, 55);
-      }
-      raycaster.set(h.rayOrigin, h.rayDir);
-      const nearBall = toys.hitTestBallPoint(h.tipPos, 0.22);
-      const aimedBall = !quickRing.isVisible() && toys.hitTestBallRay(raycaster.ray, 0.18);
-      if (nearBall || aimedBall) {
-        ballHovered = true;
-      }
-
-      if (dropRegrabCooldown > 0) continue;
-
-      const wantGrabBall =
-        (nearBall || aimedBall) &&
-        (h.pinchJustStarted || (h.pinching && toys.hitTestBallPoint(h.tipPos, 0.14)));
-
-      if (wantGrabBall) {
-        audio.unlock();
-        toys.getBallPosition(scratchPos);
-        particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
-        audio.playChirp(0.8);
-        xrInput.pulseHaptics(h.side, 0.45, 55);
-        gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'held' });
-        heldItem = { kind: 'ball', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
-        toys.holdBall(h.tipPos, dt);
-        toys.setBallHighlight(false);
-        return;
-      }
-
-      // Direct physical or ray-pinch re-grab of a resting floor Tug-of-War Rope!
-      if (!quickRing.isVisible() && h.pinchJustStarted && toys.hitTestFloorTugRope(raycaster.ray, 0.24)) {
-        audio.unlock();
-        particles.burstSparkles(h.tipPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
-        audio.playUiPop(1.08);
-        xrInput.pulseHaptics(h.side, 0.42, 50);
-        gimmicks.activate('tug_rope', getGimmickCtx(), { phase: 'held' });
-        heldItem = { kind: 'tug_rope', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
-        toys.startTugInvite(h.tipPos, nestPos.y);
-        return;
-      }
-
-      // Direct physical pickup of a delivered Amber Gem (to re-toss!)
-      if (h.pinchJustStarted && toys.hitTestTreasurePoint(h.tipPos, 0.2)) {
-        audio.unlock();
-        toys.getTreasurePosition(scratchPos);
-        particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 10);
-        audio.playTreasureGlint();
-        xrInput.pulseHaptics(h.side, 0.4, 45);
-        gimmicks.activate('amber_treasure', getGimmickCtx(), { phase: 'held' });
-        heldItem = { kind: 'amber', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
-        toys.holdTreasure(h.tipPos, dt);
-        toys.setBallHighlight(false);
-        return;
-      }
-
-      // Direct physical pickup of a treat resting on the floor (before the dino reaches it)
-      if (h.pinchJustStarted && toys.hitTestTreatPoint(h.tipPos, 0.18)) {
-        audio.unlock();
-        const treatKind = toys.getActiveTreatType();
-        toys.getTreatPosition(scratchPos);
-        particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb], 8);
-        xrInput.pulseHaptics(h.side, 0.35, 45);
-        gimmicks.activate('treat', getGimmickCtx(), { phase: 'held' });
-        heldItem = { kind: treatKind, side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
-        toys.holdTreat(treatKind, h.tipPos, dt);
-        toys.setBallHighlight(false);
-        return;
-      }
-    }
-    toys.setBallHighlight(ballHovered);
-
-    // 5. Floating Firefly Aiming (index finger or controller ray onto floor OR real Quest couch/table!)
-    if (toys.isFireflyActive() && rightHand.tracked) {
-      raycaster.set(rightHand.rayOrigin, rightHand.rayDir);
-      const hits = raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false);
-      if (hits.length > 0) {
-        const pt = hits[0].point;
-        scratchPos.set(pt.x, pt.y + 0.15, pt.z);
-        toys.setFireflyTarget(scratchPos);
-      }
-    }
-
-    // 6. Direct Hand / Controller Petting, Tickling, Fingertip Bubble Popping & Bond Lv 4+ Interactive 3D High-Five!
-    let nestHandledThisFrame = false;
-    for (const h of [rightHand, leftHand]) {
-      if (!h.tracked) continue;
-      // Pop any floating soap bubble directly with bare fingertips!
-      const handPop = bubbleSim.popNearPoint(h.tipPos.x, h.tipPos.y, h.tipPos.z, 0.055, true, null);
-      if (handPop) {
-        popBubbleWithJuice(handPop, 1);
-        xrInput.pulseHaptics(h.side, 0.24, 24);
-      }
-      // Poke or tap interactive Cozy Floor Nest upgrades directly with bare fingertips (or ray pinch!)
-      const nestPoke = eggNest.resolveHandPokeHotspot(h.tipPos);
-      if (nestPoke && (h.speed > 0.04 || h.pinchJustStarted)) {
-        if (handleNestHotspotActivation(nestPoke.kind, nestPoke.index)) {
-          nestHandledThisFrame = true;
-          xrInput.pulseHaptics(h.side, 0.28, 30);
-        }
-      } else if (h.pinchJustStarted && !heldItem) {
-        raycaster.set(h.rayOrigin, h.rayDir);
-        const nestHandled = toys.isFireflyActive()
-          ? tryInteractNestCushionByRay(raycaster)
-          : tryInteractNestByRay(raycaster);
-        if (nestHandled) {
-          nestHandledThisFrame = true;
-          xrInput.pulseHaptics(h.side, 0.24, 28);
-        }
-      }
-      let highFiveDone = false;
-      for (let i = 0; i < activeSlots.length; i++) {
-        const s = activeSlots[i];
-        if (s.brain.isAwaitingHighFive() && s.brain.tryCompleteHighFive(h.tipPos)) {
-          xrInput.pulseHaptics(h.side, 0.55, 60);
-          highFiveDone = true;
-          break;
-        }
-      }
-      if (highFiveDone) continue;
-      // Playdate 2.0 Quest 3 Jump-Ins: fingertip-touch OR empty-hand ray-pinch a sparring dino (3-Way High-Five)
-      // or a waiting ground buddy during Fetch (Pass-Around Tap-to-Call)!
-      if (isPlaydateActive()) {
-        const directHitSlot =
-          h.speed > 0.05 || h.pinchJustStarted ? (findActiveCompanionByPoint(h.tipPos)?.slot ?? null) : null;
-        let rayHitSlot: CompanionSlot | null = null;
-        if (!directHitSlot && h.pinchJustStarted && !quickRing.isVisible()) {
-          raycaster.set(h.rayOrigin, h.rayDir);
-          rayHitSlot = findActiveCompanionByPetRay(raycaster.ray)?.slot ?? findActiveCompanionByHitRay();
-        }
-        const jumpInSlot = directHitSlot ?? rayHitSlot;
-        if (jumpInSlot) {
-          if (jumpInSlot.brain.state === 'BUDDY_SPAR') {
-            if (playdateDirector.trySparPlayerJumpIn(activeMembers, playerHeadWorld.x, playerHeadWorld.z)) {
-              xrInput.pulseHaptics(h.side, 0.55, 60);
-              nestHandledThisFrame = true;
-              persistActiveRoster();
-              continue;
-            }
-          }
-          if (
-            (Boolean(toys.getBallStimulus()?.active) || activeSlots.some((s) => s.brain.carryingBall)) &&
-            !jumpInSlot.brain.carryingBall &&
-            !jumpInSlot.brain.isFlyingSpecies()
-          ) {
-            playdateDirector.callPassToBuddy(jumpInSlot.speciesId);
-            jumpInSlot.actor.pulseLeadFocusHalo(getSpeciesConfig(jumpInSlot.speciesId).accentHex);
-            jumpInSlot.actor.getHeadWorldPosition(scratchPos);
-            particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
-            const hCfg = getSpeciesConfig(jumpInSlot.speciesId);
-            audio.withSpeciesVoice(hCfg.voicePitchMultiplier, jumpInSlot.speciesId === 'ptero_mini', () =>
-              audio.playChirp(0.95),
-            );
-            xrInput.pulseHaptics(h.side, 0.35, 40);
-            showBondToast(`🎾 Passing next to ${getPetDisplayName(jumpInSlot.brain.profile, true)}!`, 1800, {
-              tone: 'action',
-              iconText: `🎾 ${speciesEmoji(jumpInSlot.speciesId)} ✨`,
-            });
-            nestHandledThisFrame = true;
-            continue;
-          }
-        }
-      }
-      const hitPet = findActiveCompanionByPoint(h.tipPos);
-      if (hitPet && hitPet.zone && (h.speed > 0.05 || h.pinching)) {
-        if (hitPet.slot.speciesId !== roster.activeSpeciesId) {
-          focusLeadSpecies(hitPet.slot.speciesId, true);
-        }
-        hitPet.slot.brain.applyPetting(hitPet.zone, dt, h.speed * dt);
-        if (isPlaydateActive()) {
-          playdateDirector.notifyBuddyPetting(
-            activeMembers,
-            hitPet.slot.speciesId,
-            playerHeadWorld.x,
-            playerHeadWorld.z,
-            roomWorld.playArea,
-          );
-        }
-        const nowMs = performance.now();
-        if (nowMs - lastPetHapticMs > 260) {
-          lastPetHapticMs = nowMs;
-          xrInput.pulseHaptics(h.side, hitPet.zone === 'belly' ? 0.35 : 0.2, 35);
-        }
-      }
-    }
-
-    // 6.4 Falconry Bare-Hand Clap Recall (or Playdate Gather & Group Pose when Playdate Mode is ON!)
-    if (xrInput.clapJustDetected && !heldItem && isPlaydateActive()) {
-      audio.unlock();
-      xrInput.pulseHaptics('left', 0.45, 50);
-      xrInput.pulseHaptics('right', 0.45, 50);
-      triggerGatherPose();
-    } else {
-      const activePteroSlot = getActiveSlotBySpecies('ptero_mini');
-      if (activePteroSlot && activePteroSlot.brain.isHatchedAndReady()) {
-        const pteroBrain = activePteroSlot.brain;
-        if (xrInput.clapJustDetected && !heldItem) {
-          audio.unlock();
-          audio.playClapSound();
-          xrInput.pulseHaptics('left', 0.45, 50);
-          xrInput.pulseHaptics('right', 0.45, 50);
-          pteroBrain.triggerClapRecall(
-            roomWorld.playArea,
-            { x: playerHeadWorld.x, z: playerHeadWorld.z },
-            playerHeadWorld.y,
-          );
-        }
-      }
-    }
-
-    const activePteroSlot = getActiveSlotBySpecies('ptero_mini');
-    if (activePteroSlot && activePteroSlot.brain.isHatchedAndReady()) {
-      const pteroBrain = activePteroSlot.brain;
-      if (!heldItem && !pteroBrain.perchedOnHand && !quickRing.isVisible()) {
-        const swipeHand = rightHand.updraftJustSwiped
-          ? rightHand
-          : leftHand.updraftJustSwiped
-            ? leftHand
-            : null;
-        if (swipeHand) {
-          audio.unlock();
-          gimmicks.activate('thermal', getGimmickCtx());
-          toys.spawnThermal(swipeHand.palmPos.x, swipeHand.palmPos.z, nestPos.y);
-          if (isPlaydateActive()) {
-            playdateDirector.tryFlybyPlayerJumpIn(activeMembers);
-          }
-          audio.playThermalWhoosh();
-          xrInput.pulseHaptics(swipeHand.side, 0.35, 55);
-          particles.burstSparkles(swipeHand.palmPos, [0x8ef5e8, 0xffe49e, 0xffffff], 14);
-        }
-      }
-    }
-
-    // 6.5 Falconry Hand-Perch & Two-Hand Shuttle Detection on BOTH Left & Right Open Steady Palms!
-    if (activePteroSlot && activePteroSlot.brain.isHatchedAndReady() && !heldItem) {
-      const pteroBrain = activePteroSlot.brain;
-      const rightOffered = rightHand.tracked && rightHand.perchOfferHeld && !quickRing.isVisible();
-      const leftOffered = leftHand.tracked && leftHand.perchOfferHeld && !quickRing.isVisible();
-
-      const rightStim: HandPerchStimulus | null = rightOffered
-        ? {
-            side: 'right',
-            offered: true,
-            x: rightHand.perchPos.x,
-            y: rightHand.perchPos.y,
-            z: rightHand.perchPos.z,
-            facingYaw: Math.atan2(
-              playerHeadWorld.x - rightHand.perchPos.x,
-              playerHeadWorld.z - rightHand.perchPos.z,
-            ),
-            handSpeed: rightHand.speed,
-            handVelY: rightHand.velocity.y,
-          }
-        : null;
-
-      const leftStim: HandPerchStimulus | null = leftOffered
-        ? {
-            side: 'left',
-            offered: true,
-            x: leftHand.perchPos.x,
-            y: leftHand.perchPos.y,
-            z: leftHand.perchPos.z,
-            facingYaw: Math.atan2(
-              playerHeadWorld.x - leftHand.perchPos.x,
-              playerHeadWorld.z - leftHand.perchPos.z,
-            ),
-            handSpeed: leftHand.speed,
-            handVelY: leftHand.velocity.y,
-          }
-        : null;
-
-      pteroBrain.setHandPerchOffers(leftStim, rightStim);
-
-      // Show pulsing golden-amber invite ring on offered palm(s) EXCEPT the hand already being perched on!
-      const pteroIncoming = pteroBrain.state === 'APPROACH_HAND_PERCH';
-      const perchPulse = pteroIncoming
-        ? 1.0 + Math.sin(performance.now() * 0.008) * 0.16
-        : 1.0 + Math.sin(performance.now() * 0.004) * 0.05;
-      const perchOpacity = pteroIncoming ? 0.78 : 0.45;
-      arRightPerchRing.visible = Boolean(
-        rightStim && !(pteroBrain.perchedOnHand && pteroBrain.perchedHandSide === 'right'),
-      );
-      if (arRightPerchRing.visible && rightStim) {
-        arRightPerchRing.position.set(rightStim.x, rightStim.y + 0.005, rightStim.z);
-        arRightPerchRing.scale.setScalar(perchPulse);
-        (arRightPerchRing.material as THREE.MeshBasicMaterial).opacity = perchOpacity;
-      }
-      arLeftPerchRing.visible = Boolean(
-        leftStim && !(pteroBrain.perchedOnHand && pteroBrain.perchedHandSide === 'left'),
-      );
-      if (arLeftPerchRing.visible && leftStim) {
-        arLeftPerchRing.position.set(leftStim.x, leftStim.y + 0.005, leftStim.z);
-        arLeftPerchRing.scale.setScalar(perchPulse);
-        (arLeftPerchRing.material as THREE.MeshBasicMaterial).opacity = perchOpacity;
-      }
-    } else {
-      activePteroSlot?.brain.setHandPerchOffers(null, null);
-      arRightPerchRing.visible = false;
-      arLeftPerchRing.visible = false;
-    }
-
-    // 6B. Bare-Hand Vertical "Shield Palm" Play-Spar Offer (auto-routes to active Baby Triceratops!)
-    const activeTrikeSlot = getActiveSlotBySpecies('trike_baby');
-    if (
-      activeTrikeSlot &&
-      activeTrikeSlot.brain.isHatchedAndReady() &&
-      !quickRing.isVisible() &&
-      !toys.isFireflyActive()
-    ) {
-      const sparHand =
-        rightHand.tracked && rightHand.sparOfferHeld
-          ? rightHand
-          : leftHand.tracked && leftHand.sparOfferHeld
-            ? leftHand
-            : null;
-      if (sparHand) {
-        activeTrikeSlot.brain.setSparOfferStimulus({
-          offered: true,
-          side: sparHand.side,
-          x: sparHand.palmPos.x,
-          y: sparHand.palmPos.y,
-          z: sparHand.palmPos.z,
-        });
-        arSparShieldRing.visible = true;
-        arSparShieldRing.position.set(sparHand.palmPos.x, sparHand.palmPos.y, sparHand.palmPos.z);
-        arSparShieldRing.lookAt(activeTrikeSlot.brain.x, sparHand.palmPos.y, activeTrikeSlot.brain.z);
-        const charging =
-          activeTrikeSlot.brain.state === 'SPAR_PREP' || activeTrikeSlot.brain.state === 'SPAR_CHARGE';
-        const sparPulse = charging
-          ? 1.08 + Math.sin(performance.now() * 0.0072) * 0.14
-          : 1.0 + Math.sin(performance.now() * 0.005) * 0.06;
-        arSparShieldRing.scale.setScalar(sparPulse);
-        arSparShieldRing.material.opacity = charging ? 0.85 : 0.52;
-      } else {
-        activeTrikeSlot.brain.setSparOfferStimulus(null);
-        arSparShieldRing.visible = false;
-      }
-    } else {
-      activeTrikeSlot?.brain.setSparOfferStimulus(null);
-      arSparShieldRing.visible = false;
-    }
-
-    // 7. Pinching toward floor, couch, high shelf, or vertical wall with empty hand beckons/roosts/wall-clings!
-    if (
-      !nestHandledThisFrame &&
-      rightHand.tracked &&
-      rightHand.pinchJustStarted &&
-      !quickRing.isVisible() &&
-      !toys.isFireflyActive() &&
-      !brain.perchedOnHand
-    ) {
-      raycaster.set(rightHand.rayOrigin, rightHand.rayDir);
-      const targets = brain.isFlyingSpecies()
-        ? roomWorld.getAerialRaycastTargets()
-        : roomWorld.getSurfaceRaycastTargets();
-      const hits = raycaster.intersectObjects(targets, false);
-      if (hits.length > 0) {
-        const pt = hits[0].point;
-        brain.beckonTo(roomWorld.playArea, pt.x, pt.z, pt.y);
-        if (isPlaydateActive()) {
-          playdateDirector.notifyLeaderMove(
-            activeMembers,
-            roster.activeSpeciesId,
-            pt.x,
-            pt.z,
-            roomWorld.playArea,
-          );
-        }
-        particles.burstSparkles(pt, [0x62d9cb, 0xfbbf24], 8);
-        audio.playUiPop(1.12);
-      }
-    }
-  };
+    },
+    focusLeadSpecies,
+    switchSpecies,
+    togglePlaydateMode,
+    togglePlaydateMemberInRoom,
+    triggerPicnicScatter,
+    triggerGatherPose,
+    triggerBandJam,
+    hitBandJamBeat,
+    toggleXylophoneAction,
+    spawnMelonBowlingAction,
+    triggerBrachioStompDanceAction,
+    handleTugPlayerRelease: () => inputDirector.handleTugPlayerRelease(),
+    popBubbleWithJuice,
+    spawnBubbleFountain,
+    showBondToast,
+    persistActiveRoster,
+  });
+  xrInteractions.attachControllers();
 
   // ---- Resize & Tablet Orientation Change Handler ----
   const handleViewportResize = (): void => {
@@ -7994,1080 +4931,57 @@ async function bootstrap(): Promise<void> {
 
   const scratchHeadBubblePos = new THREE.Vector3();
 
+  const brainEventRouter = new BrainEventRouter({
+    audio,
+    particles,
+    eggNest,
+    toys,
+    bubbleSim,
+    snowballSim,
+    playdateDirector,
+    gimmicks,
+    xrInput,
+    livingRoomController,
+    isLivingRoomVisible: () => livingRoomActor.root.visible,
+    quickRing,
+    hud: {
+      markNewUnlocks: (payload) => {
+        tabletHud.markNewUnlocks(payload);
+        overlay.markNewUnlocks(payload);
+      },
+      openFunTab: (targetTab) => {
+        if (tabletOverlayActive) tabletHud.openFunTab(targetTab);
+        else if (desktopInteractive) overlay.openDesktopFunTab(targetTab);
+      },
+      setHint: (text) => overlay.setHint(text),
+      pulseBondBar,
+      showBondToast,
+    },
+    nestPos,
+    playerHeadWorld,
+    getRoomPlayArea: () => roomWorld.playArea,
+    getRoster: () => roster,
+    getActiveMembers: () => activeMembers,
+    getActiveSlots: () => activeSlots,
+    getCompanionBySpecies: (sid) => companions.get(sid),
+    getActiveSlotBySpecies,
+    isPlaydateActive,
+    isWinterSeasonActive: () => winterSeasonActive,
+    isMenuShowcaseActive: () => menuShowcaseActive,
+    isBandJamMusicActive: () => bandJamSequencer.isActive(),
+    getHeldItem: () => xrInteractions.getHeldItem(),
+    clearHeldItem: () => {
+      xrInteractions.clearHeldItem();
+    },
+    getGimmickCtx,
+    popBubbleWithJuice,
+    syncPlaydateUi,
+    persistActiveRoster,
+    nowMs: () => performance.now(),
+  });
+
   const processCompanionEvents = (slot: CompanionSlot, events: readonly BrainEvent[]): void => {
-    const sBrain = slot.brain;
-    const sActor = slot.actor;
-    const sCfg = getSpeciesConfig(slot.speciesId);
-    const isLead = slot.speciesId === roster.activeSpeciesId;
-    let caughtFishMidAirThisFrame = false;
-
-    const celebrateHerdTierUp = (
-      res: { tierUp: boolean; tier: 'curious_playmates' | 'best_buddies' | 'pack_family' },
-      x: number,
-      y: number,
-      z: number,
-    ): void => {
-      if (!res.tierUp) return;
-      audio.playHerdTierFanfare();
-      scratchPos.set(x, y + 0.14, z);
-      particles.burstGoldenHearts(scratchPos, 10);
-      const tierLabel = getHerdFamiliarityLabel(res.tier);
-      showBondToast(`💛 ${tierLabel}! Your dinos are closer friends!`, 3400, {
-        tone: 'celebration',
-        iconText: '🐾 💛 ✨',
-      });
-    };
-
-    const isUnderTableMuffled = sBrain.state === 'UNDER_HIDE' || sBrain.state === 'UNDER_PEEK';
-    const soundY = sBrain.y + sCfg.baseHeightMeters * 0.68;
-    audio.withSpeciesAndPosition(slot.speciesId, sBrain.x, soundY, sBrain.z, isUnderTableMuffled, () => {
-      for (const ev of events) {
-        if (ev.type === 'egg_tap') {
-          eggNest.onEggTap(ev.progress);
-          audio.playEggTap(ev.progress);
-          scratchPos.set(nestPos.x, nestPos.y + 0.16, nestPos.z);
-          particles.burstSparkles(scratchPos, [0xffe37d, 0xf6eed4], 8);
-        } else if (ev.type === 'egg_wiggle_invite') {
-          eggNest.triggerEggInviteWiggle(ev.eggTaps / Math.max(1, sCfg.eggTapsToHatch));
-          if (isLead && !menuShowcaseActive) {
-            audio.playEggWigglePeep(ev.eggTaps);
-          }
-        } else if (ev.type === 'egg_hatch') {
-          eggNest.triggerHatchPop();
-          audio.playHatchPop();
-          xrInput.pulseHaptics('left', 0.42, 70);
-          xrInput.pulseHaptics('right', 0.42, 70);
-          scratchPos.set(nestPos.x, nestPos.y + 0.18, nestPos.z);
-          particles.burstGoldenHearts(scratchPos, 8);
-          particles.burstSparkles(scratchPos, [0xffe37d, 0x45b7aa, 0xf6eed4, 0xefea9e], 26);
-          persistActiveRoster();
-          syncPlaydateUi();
-          if (canActivatePlaydate(roster) && !isPlaydateActive()) {
-            showBondToast('🎉 Hatched! Tap 🐾 Playdate to bring your dinos together!', 3600, {
-              tone: 'celebration',
-              iconText: '🎉 🐾 ✨',
-            });
-          }
-        } else if (ev.type === 'chirp') {
-          if (isLead || audio.canPlayBuddyChirp()) {
-            audio.playChirp(ev.energy);
-          }
-        } else if (ev.type === 'happy_hop') {
-          scratchPos.set(sBrain.x, sBrain.y + 0.32, sBrain.z);
-          particles.burstHearts(scratchPos, 4);
-          if (
-            winterSeasonActive &&
-            (isSantaWearable(sBrain.profile.equippedHat) ||
-              isSantaWearable(sBrain.profile.equippedNeck) ||
-              isSantaWearable(sBrain.profile.equippedFace))
-          ) {
-            audio.playSleighBellJingle(true);
-          }
-        } else if (ev.type === 'footstep') {
-          if (isLead) audio.playFootstep();
-        } else if (ev.type === 'wing_flap') {
-          audio.playWingFlap(ev.intensity);
-        } else if (ev.type === 'hand_perch_land') {
-          audio.playHandPerchTouchdown();
-          xrInput.pulseHaptics(ev.side, 0.38, 65);
-          scratchPos.set(sBrain.x, sBrain.y + 0.04, sBrain.z);
-          particles.burstSparkles(scratchPos, [0xf4c97a, 0xffe37d, 0xffffff], 12);
-          persistActiveRoster();
-        } else if (ev.type === 'hand_shuttle_land') {
-          audio.playHandPerchTouchdown();
-          xrInput.pulseHaptics(ev.side, 0.55, 85);
-          scratchPos.set(sBrain.x, sBrain.y + 0.08, sBrain.z);
-          particles.burstGoldenHearts(scratchPos, 6);
-          particles.burstSparkles(scratchPos, [0x62d9cb, 0xf4c97a, 0xffffff], 18);
-          persistActiveRoster();
-        } else if (ev.type === 'hand_perch_takeoff') {
-          audio.playWingFlap(0.95);
-          xrInput.pulseHaptics('right', 0.42, 50);
-        } else if (ev.type === 'air_fish_catch') {
-          caughtFishMidAirThisFrame = true;
-          audio.playFishCatchSnap();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb, 0xffe37d], 26);
-          xrInput.pulseHaptics('right', 0.48, 70);
-        } else if (ev.type === 'thermal_barrel_roll') {
-          audio.playBarrelRollTrill();
-          scratchPos.set(sBrain.x, sBrain.y + 0.14, sBrain.z);
-          particles.burstSparkles(scratchPos, [0x8ef5e8, 0xffe49e, 0xffffff], 24);
-          persistActiveRoster();
-        } else if (ev.type === 'clap_recall_shriek') {
-          audio.playClapRecallShriek();
-          scratchPos.set(sBrain.x, sBrain.y + 0.18, sBrain.z);
-          particles.burstSparkles(scratchPos, [0xf4c97a, 0xffe37d, 0xffffff], 14);
-        } else if (ev.type === 'hoop_pass') {
-          toys.markHoopPassed(ev.hoopId);
-          if (!toys.hasActiveHoops()) {
-            gimmicks.recordUse('sky_hoops', getGimmickCtx(), 3);
-          }
-          audio.playHoopWhooshChime(ev.combo);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0xe6b450, 0x7ef2e4, 0xffffff], 24);
-          xrInput.pulseHaptics('right', 0.45, 65);
-          persistActiveRoster();
-        } else if (ev.type === 'treasure_pickup') {
-          toys.setTreasureCarriedByTalons(true);
-          audio.playTreasureGlint();
-          sActor.getTalonWorldPosition(scratchPos);
-          particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 16);
-        } else if (ev.type === 'treasure_deliver') {
-          let deliverX = ev.x;
-          let deliverZ = ev.z;
-          if (!ev.toHand && isPlaydateActive()) {
-            const buddyGift = playdateDirector.pickAmberBuddyTarget(
-              activeMembers,
-              slot.speciesId,
-              roomWorld.playArea,
-            );
-            if (buddyGift) {
-              deliverX = buddyGift.x;
-              deliverZ = buddyGift.z;
-              const buddySlot = getActiveSlotBySpecies(buddyGift.partnerId);
-              buddySlot?.brain.awardBuddyBonus(6, true);
-            }
-          }
-          toys.deliverTreasureAt(deliverX, ev.y, deliverZ, ev.toHand);
-          gimmicks.enterRest('amber_treasure');
-          audio.playTreasureDeliverChime();
-          scratchPos.set(deliverX, ev.y, deliverZ);
-          particles.burstGoldenHearts(scratchPos, 5);
-          particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0x7ef2e4, 0xffffff], 22);
-          xrInput.pulseHaptics('right', 0.5, 75);
-          persistActiveRoster();
-        } else if (ev.type === 'groom_preen') {
-          if (ev.zone === 'frill' || ev.zone === 'horns') {
-            audio.playFrillPurrRumble(ev.zone);
-          } else if (ev.zone === 'dome' || ev.zone === 'long_neck') {
-            audio.playBrachioNeckHug();
-          } else {
-            audio.playAvianPreenTrill(ev.zone);
-          }
-          sActor.getHeadWorldPosition(scratchPos);
-          scratchPos.y += 0.04;
-          particles.burstSparkles(
-            scratchPos,
-            ev.zone === 'frill' || ev.zone === 'horns'
-              ? [0xd86e46, 0xf0c975, 0xffffff]
-              : ev.zone === 'dome' || ev.zone === 'long_neck'
-                ? [0x6da6f2, 0xa78bfa, 0xffe37d, 0xffffff]
-                : [0xf4c97a, 0xffe49e, 0xffffff],
-            10,
-          );
-          particles.burstHearts(scratchPos, 4);
-          persistActiveRoster();
-        } else if (ev.type === 'spar_paw_scrape') {
-          audio.playSparPawScrape();
-          scratchPos.set(sBrain.x, sBrain.y + 0.04, sBrain.z);
-          particles.burstDustPuffs(scratchPos, 6, 0xe6c391);
-        } else if (ev.type === 'spar_boop_hit') {
-          audio.playSparBoop();
-          audio.playChirp(0.95);
-          xrInput.pulseHaptics(ev.side, 0.72, 95);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0xf0c975, 0xd86e46, 0xffffff], 22);
-          particles.burstHearts(scratchPos, 5);
-          showBondToast('🛡️ BOOP! Play-Spar!', 1800, {
-            tone: 'action',
-            iconText: '🛡️ 🦕 💥',
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'melon_nudge') {
-          toys.nudgeMelon(ev.dirX, ev.dirZ);
-          audio.playMelonRollNudge();
-          if (isPlaydateActive()) {
-            playdateDirector.notifyMelonBowlingStart(activeMembers, slot.speciesId, ev.x, ev.z);
-          }
-          scratchPos.set(ev.x, ev.y + 0.06, ev.z);
-          particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 14);
-          persistActiveRoster();
-        } else if (ev.type === 'melon_strike') {
-          audio.playBowlingBlocksClatter(ev.pinsKnocked);
-          scratchPos.set(ev.x, ev.y + 0.1, ev.z);
-          particles.burstSparkles(
-            scratchPos,
-            ev.pinsKnocked >= 3 ? [0xffd84d, 0x8ce076, 0xd86e46, 0xffffff] : [0x8ce076, 0xf0c975],
-            ev.pinsKnocked >= 3 ? 28 : 16,
-          );
-          showBondToast(
-            ev.pinsKnocked >= 3
-              ? '🎳 STRIKE!! All 3 Blocks Down!'
-              : `🎳 Knocked ${ev.pinsKnocked} block${ev.pinsKnocked > 1 ? 's' : ''}!`,
-            2200,
-            {
-              tone: ev.pinsKnocked >= 3 ? 'celebration' : 'action',
-              iconText:
-                ev.pinsKnocked >= 3
-                  ? '🎳 💥 ✨'
-                  : `${'🎳'.repeat(Math.min(3, Math.max(1, ev.pinsKnocked)))} ✨`,
-            },
-          );
-          persistActiveRoster();
-        } else if (ev.type === 'bubble_pop') {
-          const popped = bubbleSim.popById(ev.bubbleId, false, slot.speciesId);
-          if (popped) {
-            popBubbleWithJuice(popped, ev.streak);
-          } else {
-            scratchPos.set(ev.x, ev.y, ev.z);
-            particles.burstSparkles(scratchPos, BUBBLE_RAINBOW_COLORS, 12);
-            audio.playBubblePop('medium', ev.streak);
-          }
-          persistActiveRoster();
-        } else if (ev.type === 'thought_fulfilled') {
-          slot.thoughtBubble.triggerFulfilledPop();
-          audio.playThoughtFulfilledChime();
-          sActor.getHeadWorldPosition(scratchPos);
-          scratchPos.y += 0.12;
-          particles.burstGoldenHearts(scratchPos, 7);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff5b8, 0x9bf6ff], 14);
-        } else if (ev.type === 'buddy_greet_chirp') {
-          if (audio.canPlayBuddyChirp()) {
-            audio.playChirp(0.85);
-          }
-          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
-          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstHearts(scratchPos, 5);
-          persistActiveRoster();
-        } else if (ev.type === 'buddy_spar_boop') {
-          audio.playSparBoop();
-          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
-          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstGoldenHearts(scratchPos, 6);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0xd86e46, 0x62d9cb, 0xffffff], 14);
-        } else if (ev.type === 'buddy_ball_pass') {
-          sActor.getMouthWorldPosition(scratchPos);
-          gimmicks.activate('fetch_ball', getGimmickCtx(), { phase: 'active' });
-          toys.launchBuddyPassBall(
-            scratchPos.x,
-            roomWorld.playArea.floorY,
-            scratchPos.z,
-            ev.toX,
-            ev.toZ,
-            ev.passStyle,
-          );
-          const rally = Math.max(1, playdateDirector.getBallPassRallyCount());
-          audio.playPassBounceChime(rally);
-          particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 14);
-          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.receiverId);
-          celebrateHerdTierUp(herdRes, scratchPos.x, scratchPos.y + 0.15, scratchPos.z);
-          const recvCfg = getSpeciesConfig(ev.receiverId);
-          showBondToast(`🎾 Dino Pass x${rally}! Over to ${recvCfg.shortName}!`, 1800, {
-            tone: 'action',
-            iconText: `🎾 ${speciesEmoji(slot.speciesId)} ${speciesEmoji(ev.receiverId)}`,
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'buddy_sky_boop_connect') {
-          audio.playSkyBoopDuet();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstGoldenHearts(scratchPos, 8);
-          particles.burstSparkles(scratchPos, [0x7aa4f0, 0xf5c84b, 0xffffff], 16);
-          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
-          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
-          showBondToast('🦒🦅 Sky-High Nose Boop!!', 2200, { tone: 'celebration', iconText: '🦒 🦅 💛' });
-          persistActiveRoster();
-        } else if (ev.type === 'buddy_spar_highfive') {
-          audio.playHighFiveSlap();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstGoldenHearts(scratchPos, 8);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xd86e46, 0xffffff], 18);
-          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
-          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
-          showBondToast('🙌 3-Way Play-Spar High-Five!!', 2200, {
-            tone: 'celebration',
-            iconText: '🙌 🦖 🦕',
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'buddy_flyby_turbo') {
-          audio.playThermalWhoosh();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0x7ef2e4, 0xffe37d, 0xffffff], 22);
-          showBondToast('🦅 Turbo Flyby Barrel-Roll!!', 2100, { tone: 'celebration', iconText: '🦅 🌪️ ✨' });
-          persistActiveRoster();
-        } else if (ev.type === 'buddy_band_riff') {
-          if (ev.isSolo) {
-            audio.withWorldSource(ev.x, ev.y, ev.z, false, () => {
-              audio.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, true);
-            });
-          } else if (!bandJamMusicActive) {
-            audio.withWorldSource(ev.x, ev.y, ev.z, false, () => {
-              audio.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, false);
-            });
-          }
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstMusicalNotes(scratchPos, ev.isSolo ? 7 : 3, true);
-          if (slot.speciesId === 'brachio_baby') {
-            toys.spawnStompRipple(sBrain.x, roomWorld.playArea.floorY, sBrain.z);
-          }
-        } else if (ev.type === 'slow_pet_lullaby') {
-          audio.playLullabyHum();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0xffe37d, 0xa78bfa, 0xffffff], 14);
-          particles.burstGoldenHearts(scratchPos, 6);
-          if (isPlaydateActive()) {
-            playdateDirector.syncNapOffsets(activeMembers);
-            playdateDirector.notifyContagiousYawn(activeMembers, slot.speciesId, true);
-          }
-          sBrain.toggleNap(roomWorld.playArea);
-          showBondToast(
-            isPlaydateActive()
-              ? '🌙 Slow-Pet Lullaby… Cuddle-Pile Nap time!'
-              : `🌙 Slow-Pet Lullaby… ${getPetDisplayName(sBrain.profile, true)} is drifting to sleep!`,
-            2600,
-            { tone: 'celebration', iconText: '🌙 🐾 💛' },
-          );
-          persistActiveRoster();
-        } else if (ev.type === 'fast_tickle_giggle') {
-          if (isPlaydateActive()) {
-            const giggled = playdateDirector.notifyFastTickleGiggle(activeMembers, slot.speciesId);
-            if (giggled > 0) {
-              scratchPos.set(ev.x, ev.y, ev.z);
-              particles.burstHearts(scratchPos, 7);
-              showBondToast('😂 Contagious Tickle Giggles!!', 1900, {
-                tone: 'celebration',
-                iconText: '😂 🐾 💛',
-              });
-            }
-          }
-        } else if (ev.type === 'snow_brain_freeze') {
-          snowballSim.popSnowball(ev.snowballId, { big: false, floorY: roomWorld.playArea.floorY });
-          audio.playChomp(true);
-          audio.playBrainFreezeShiver();
-          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
-          particles.burstSnowFlurry(scratchPos, 14, false);
-          showBondToast('🥶 BRAIN FREEZE!!', 1900, { tone: 'action', iconText: '🥶 ❄️' });
-          persistActiveRoster();
-        } else if (ev.type === 'snow_neck_catch') {
-          snowballSim.popSnowball(ev.snowballId, { big: false, floorY: roomWorld.playArea.floorY });
-          audio.playSnowPoof(false);
-          audio.playBrachioPeekOrPuff(false);
-          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
-          particles.burstSnowFlurry(scratchPos, 16, false);
-          showBondToast('❄️ Frosty Neck Ring!!', 1900, { tone: 'action', iconText: '❄️ 🦕' });
-          persistActiveRoster();
-        } else if (ev.type === 'snow_frost_sneeze') {
-          audio.playSneezeBlast();
-          audio.playSnowPoof(false);
-          sActor.getMouthWorldPosition(scratchPos);
-          sActor.getForwardDirection(scratchDir);
-          particles.burstFrostSneeze(scratchPos, scratchDir);
-          if (ev.flingBack) {
-            // T-Rex sneezes a playful snowball right back toward the player!
-            scratchVel.set(playerHeadWorld.x - scratchPos.x, 0, playerHeadWorld.z - scratchPos.z);
-            const dist = Math.max(0.6, Math.hypot(scratchVel.x, scratchVel.z));
-            const ft = Math.min(0.75, Math.max(0.38, dist / 2.6));
-            scratchVel.x /= ft;
-            scratchVel.z /= ft;
-            scratchVel.y = (playerHeadWorld.y - 0.1 - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-            snowballSim.throwSnowball(
-              scratchPos.x,
-              scratchPos.y,
-              scratchPos.z,
-              scratchVel.x,
-              scratchVel.y,
-              scratchVel.z,
-              { owner: 'dino', sourceSpecies: slot.speciesId, canBuildSnowman: false },
-            );
-            audio.playSnowFling();
-          }
-          persistActiveRoster();
-        } else if (ev.type === 'snow_kick') {
-          snowballSim.kickSnowballToward(ev.snowballId, ev.targetX, ev.targetY, ev.targetZ, slot.speciesId);
-          audio.playSnowFling();
-          audio.playChirp(0.95);
-          scratchPos.set(ev.x, ev.y + 0.06, ev.z);
-          particles.burstSnowFlurry(scratchPos, 12, false);
-          showBondToast('❄️ Snowball Fight! Incoming!!', 1800, {
-            tone: 'action',
-            iconText: '❄️ 🦖 💨',
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'snow_trike_push') {
-          snowballSim.pushSnowballGrowing(ev.snowballId, ev.dirX, ev.dirZ, 1.72);
-          audio.playSparBoop();
-          audio.playSnowCrunchRoll();
-          scratchPos.set(ev.x, ev.y + 0.06, ev.z);
-          particles.burstSnowFlurry(scratchPos, 14, false);
-          showBondToast('🦕 Giant Growing Snowball Roll!!', 2000, {
-            tone: 'action',
-            iconText: '🦕 ❄️ ⛄',
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'snow_horn_fling') {
-          sActor.getHeadWorldPosition(scratchPos);
-          scratchVel.set(ev.targetX - scratchPos.x, 0, ev.targetZ - scratchPos.z);
-          const dist = Math.max(0.6, Math.hypot(scratchVel.x, scratchVel.z));
-          const ft = Math.min(0.75, Math.max(0.38, dist / 2.8));
-          scratchVel.x /= ft;
-          scratchVel.z /= ft;
-          scratchVel.y = (ev.targetY - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-          snowballSim.throwSnowball(
-            scratchPos.x,
-            scratchPos.y + 0.08,
-            scratchPos.z,
-            scratchVel.x,
-            scratchVel.y,
-            scratchVel.z,
-            { owner: 'dino', sourceSpecies: slot.speciesId, canBuildSnowman: false },
-          );
-          audio.playSnowFling();
-          audio.playChirp(0.92);
-          particles.burstSnowFlurry(scratchPos, 14, false);
-          showBondToast('🦕 Horn-Kebab FLING!! ❄️', 1900, {
-            tone: 'action',
-            iconText: '🦕 ❄️ 💨',
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'snow_bomber_grab') {
-          snowballSim.attachToTalons(ev.snowballId, slot.speciesId);
-          audio.playSnowCrunchRoll();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSnowFlurry(scratchPos, 10, false);
-          showBondToast('🦅 Snowball Bomber taking off!! ❄️', 2000, {
-            tone: 'action',
-            iconText: '🦅 ❄️ ☁️',
-          });
-        } else if (ev.type === 'snow_bomber_drop') {
-          snowballSim.dropFromTalons(slot.speciesId, ev.vx, ev.vz);
-          if (isPlaydateActive()) {
-            playdateDirector.advanceSnowBomberTarget(activeMembers.length);
-          }
-          audio.playSnowFling();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSnowFlurry(scratchPos, 12, false);
-          persistActiveRoster();
-        } else if (ev.type === 'snow_air_shred') {
-          snowballSim.popSnowball(ev.snowballId, {
-            big: true,
-            fromShred: true,
-            floorY: roomWorld.playArea.floorY,
-          });
-          audio.playSnowPoof(true);
-          audio.playSleighBellJingle(true);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSnowCurtain(scratchPos);
-          showBondToast('🦅 Mid-Air Snow Shred!! ✨❄️', 2100, {
-            tone: 'action',
-            iconText: '🦅 ❄️ ✨',
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'snowman_smash_impact') {
-          snowballSim.smashSnowman(slot.speciesId);
-          audio.playSnowmanSmash();
-          xrInput.pulseHaptics('left', 0.45, 75);
-          xrInput.pulseHaptics('right', 0.45, 75);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSnowmanExplosion(scratchPos);
-          showBondToast('☃️💥 SNOWMAN SMASH!!', 2400, { tone: 'action', iconText: '☃️ 💥' });
-          persistActiveRoster();
-        } else if (ev.type === 'snow_buddy_shake') {
-          audio.playGiggle();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSnowFlurry(scratchPos, 12, false);
-          showBondToast('❄️ Snow Shake-Off!!', 1900, { tone: 'action', iconText: '❄️ ✨' });
-          persistActiveRoster();
-        } else if (ev.type === 'buddy_highfive_connect') {
-          audio.playHighFiveSlap();
-          const herdRes = recordHerdCoopMoment(roster, slot.speciesId, ev.partnerId);
-          celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstGoldenHearts(scratchPos, 7);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff5b8, 0x62d9cb, 0xffffff], 14);
-          persistActiveRoster();
-        } else if (ev.type === 'buddy_pose_ready') {
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0x9bf6ff, 0xff9ec4, 0xffffff], 14);
-          persistActiveRoster();
-        } else if (ev.type === 'high_roost_land') {
-          audio.playHighRoostLand();
-          scratchPos.set(sBrain.x, sBrain.y + 0.04, sBrain.z);
-          particles.burstDustPuffs(scratchPos, 6, 0xf4e3c2);
-          persistActiveRoster();
-        } else if (ev.type === 'wall_cling_grab') {
-          audio.playWallClawCling();
-          scratchPos.set(sBrain.x, sBrain.y + 0.14, sBrain.z);
-          particles.burstDustPuffs(scratchPos, 6, 0xe8dff0);
-          xrInput.pulseHaptics('right', 0.3, 45);
-          persistActiveRoster();
-        } else if (ev.type === 'wall_cling_release') {
-          audio.playWingFlap(0.85);
-        } else if (ev.type === 'pet_purr') {
-          audio.playPurr(slot.lastSnapshot?.boutProgress01 ?? 0);
-          sActor.getHeadWorldPosition(scratchPos);
-          scratchPos.y += 0.06;
-          particles.burstHearts(scratchPos, 5);
-          persistActiveRoster();
-        } else if (ev.type === 'tickle_giggle') {
-          audio.playGiggle();
-          sActor.getHeadWorldPosition(scratchPos);
-          particles.burstHearts(scratchPos, 6);
-          persistActiveRoster();
-        } else if (ev.type === 'treat_consumed') {
-          if (caughtFishMidAirThisFrame) {
-            // Mid-air fish catch: flash the silvery bitten tail-half wiggling out of Ptero's beak before gulp!
-            toys.startMidAirFishSwallow(ev.treatId, slot.speciesId);
-          } else {
-            // Phased eating: claim treat so it stays visible through Bite #1 -> Bite #2 -> Final Gulp!
-            const keepHeld = Boolean(
-              ev.wasHeld &&
-              heldItem &&
-              heldItem.kind !== 'ball' &&
-              heldItem.kind !== 'bubbles' &&
-              heldItem.kind !== 'snowball',
-            );
-            toys.claimTreatForEating(ev.treatId, slot.speciesId, keepHeld);
-          }
-          if (isPlaydateActive()) {
-            playdateDirector.notifyTreatEaten(activeMembers, slot.speciesId, toys.getActiveTreatCount() > 0);
-          }
-          persistActiveRoster();
-        } else if (ev.type === 'treat_bite') {
-          sActor.getMouthWorldPosition(scratchPos);
-          sActor.getForwardDirection(scratchDir);
-          audio.playTreatBite(ev.treat, ev.biteIndex, ev.totalBites, ev.slowChew);
-          particles.burstFoodCrumbs(scratchPos, ev.treat, scratchDir, ev.isFinalBite ? 11 : 8);
-
-          const isHoldingTreat =
-            heldItem &&
-            heldItem.kind !== 'ball' &&
-            heldItem.kind !== 'bubbles' &&
-            heldItem.kind !== 'snowball';
-
-          if (ev.treat === 'pepper') {
-            // Cheeky tip-bite: reveal fiery orange core & glowing seeds for the 0.33s realization beat before SNEEZING!
-            toys.advanceTreatBite(ev.treatId, 1, !isHoldingTreat);
-            particles.burstSparkles(scratchPos, [0xff5722, 0xffd166], 10);
-            if (isHoldingTreat && heldItem) {
-              xrInput.pulseHaptics(heldItem.side, 0.36, 48);
-            }
-          } else if (ev.isFinalBite) {
-            // Final chomp vanishes the last tiny morsel right as jaws snap shut!
-            toys.consumeTreat(ev.treatId);
-            if (toys.getActiveTreatCount() === 0) {
-              gimmicks.recordUse('treat', getGimmickCtx(), 4);
-            }
-            particles.burstSparkles(
-              scratchPos,
-              ev.treat === 'fern' || ev.treat === 'leaf_branch'
-                ? [0x45b85a, 0x8ce06c, 0xffe37d]
-                : [0xffe37d, 0x62d9cb, 0xff9ec4],
-              10,
-            );
-            if (isHoldingTreat && heldItem) {
-              xrInput.pulseHaptics(heldItem.side, 0.44, 58);
-              heldItem = null;
-            }
-          } else {
-            // Intermediate bite: switch to sculpted half-eaten / last-morsel mesh + elastic bite bounce!
-            toys.advanceTreatBite(ev.treatId, ev.biteIndex, !isHoldingTreat);
-            if (isHoldingTreat && heldItem) {
-              xrInput.pulseHaptics(heldItem.side, 0.28, 36);
-            }
-          }
-        } else if (ev.type === 'treat_gulp') {
-          audio.playGulp(ev.slowChew);
-          sActor.getHeadWorldPosition(scratchPos);
-          scratchPos.y += 0.05;
-          particles.burstHearts(scratchPos, ev.slowChew ? 4 : 3);
-        } else if (ev.type === 'treat_eat_finished') {
-          toys.finishEatenTreatsBy(slot.speciesId, false);
-          if (ev.treat === 'pepper' && heldItem && heldItem.kind === 'pepper') {
-            heldItem = null;
-          }
-        } else if (ev.type === 'sneeze_inhale') {
-          audio.playSneezeInhale();
-        } else if (ev.type === 'sneeze_blast') {
-          audio.playSneezeBlast();
-          xrInput.pulseHaptics('right', 0.36, 55);
-          sActor.getMouthWorldPosition(scratchPos);
-          sActor.getForwardDirection(scratchDir);
-          particles.burstSneezePuff(scratchPos, scratchDir);
-          if (isPlaydateActive()) {
-            playdateDirector.notifyPepperSneeze(activeMembers, slot.speciesId);
-          }
-        } else if (ev.type === 'ball_pickup') {
-          toys.setBallCarriedByDino(true);
-          audio.playBallCatchYip();
-          if (isPlaydateActive()) {
-            const passPick = playdateDirector.pickBallPassReceiver(activeMembers, slot.speciesId);
-            if (passPick) {
-              sBrain.startBuddyPass(
-                passPick.receiver.speciesId,
-                passPick.receiver.brain.x,
-                passPick.receiver.brain.z,
-              );
-              // Joyful receive-pass anticipation: receiver turns toward passer & cheers during the 0.42s wind-up!
-              passPick.receiver.brain.startBuddyCheer(sBrain.x, sBrain.z, 0.42, slot.speciesId);
-              const recvSlot = companions.get(passPick.receiver.speciesId);
-              recvSlot?.actor.triggerMoodCheer();
-            }
-          }
-        } else if (ev.type === 'ball_drop') {
-          toys.dropBallAt(ev.x, roomWorld.playArea.floorY, ev.z);
-          gimmicks.enterRest('fetch_ball');
-          audio.playBallDropPlop();
-          if (isPlaydateActive()) {
-            playdateDirector.notifyBallReturned(activeMembers, slot.speciesId);
-          }
-          persistActiveRoster();
-        } else if (ev.type === 'firefly_pounce') {
-          toys.getFireflyPosition(scratchPos);
-          particles.burstSparkles(scratchPos, [0xffe97d, 0x62d9cb, 0xffffff], 16);
-          toys.nudgeFireflyPlayfully(roomWorld.playArea);
-          audio.playFireflyChime();
-          persistActiveRoster();
-        } else if (ev.type === 'hop_jump') {
-          audio.playHopBoing(ev.direction === 'up');
-          scratchPos.set(sBrain.x, sBrain.y + 0.05, sBrain.z);
-          particles.burstDustPuffs(scratchPos, 6, 0xe7dec8);
-        } else if (ev.type === 'hop_land') {
-          audio.playFootstep();
-          scratchPos.set(sBrain.x, sBrain.y + 0.03, sBrain.z);
-          particles.burstDustPuffs(scratchPos, 6, 0xe7dec8);
-          if (livingRoomActor.root.visible && sBrain.y > 0.25 && sBrain.z < -1.0) {
-            livingRoomController.triggerSympatheticPillowBounce();
-          }
-          persistActiveRoster();
-        } else if (ev.type === 'hide_duck_in') {
-          audio.playSneakyGiggle();
-          scratchPos.set(ev.x, ev.y + 0.04, ev.z);
-          particles.burstDustPuffs(scratchPos, 6, 0xd8c8f5);
-        } else if (ev.type === 'hide_rustle_giggle') {
-          if (isLead) audio.playSneakyGiggle();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstDustPuffs(scratchPos, 4, 0xd8c8f5);
-        } else if (ev.type === 'perch_locator_chirp') {
-          if (isLead || audio.canPlayBuddyChirp()) audio.playChirp(0.76);
-        } else if (ev.type === 'target_unreachable') {
-          audio.playConfusedQuestion();
-          sActor.getHeadWorldPosition(scratchPos);
-          particles.burstQuestionMarks(scratchPos, 2);
-        } else if (ev.type === 'desire_started') {
-          if (isLead) {
-            audio.playDesireChime();
-          }
-        } else if (ev.type === 'quirk_emerged') {
-          const qLabel = getPersonalityQuirkLabel(ev.quirk);
-          audio.playWaveHello();
-          sActor.getHeadWorldPosition(scratchPos);
-          particles.burstGoldenHearts(scratchPos, 8);
-          if (qLabel) {
-            showBondToast(`✨ ${getPetDisplayName(sBrain.profile, true)} is a ${qLabel}!`, 3200, {
-              tone: 'celebration',
-              iconText: '✨ 💛',
-            });
-          }
-        } else if (ev.type === 'hide_peek_out') {
-          audio.playChirp(0.76);
-          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
-          particles.burstSparkles(scratchPos, [0xa78bfa, 0xffe37d, 0xffffff], 8);
-        } else if (ev.type === 'hide_peekaboo_pounce') {
-          audio.playPeekabooPop();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0x62d9cb, 0xa78bfa, 0xffe37d, 0xffffff], 22);
-          showBondToast('🙈 Peek-a-BOO!!', 2000, { tone: 'action', iconText: '🙈 👀 ✨' });
-          persistActiveRoster();
-        } else if (ev.type === 'trick_start') {
-          sActor.getHeadWorldPosition(scratchPos);
-          if (ev.trick === 'trick_rawr') {
-            audio.playTinyRawr();
-            particles.burstSparkles(scratchPos, [0xff8c42, 0xffd166, 0x62d9cb], 16);
-          } else if (ev.trick === 'trick_spin') {
-            audio.playSpinWhoosh();
-            particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
-          } else if (ev.trick === 'curious_tilt') {
-            audio.playCuriousTilt();
-            particles.burstSparkles(scratchPos, [0x62d9cb, 0xf4eead], 8);
-          } else if (ev.trick === 'yawn_stretch') {
-            audio.playCozyYawn();
-            particles.burstDustPuffs(scratchPos, 5, 0xf4eead);
-            if (isPlaydateActive()) {
-              playdateDirector.notifyContagiousYawn(activeMembers, slot.speciesId, false);
-            }
-          } else if (ev.trick === 'happy_dance') {
-            audio.playDanceBeat();
-            particles.burstMusicalNotes(scratchPos, 4, true);
-            particles.burstSparkles(scratchPos, [0x62d9cb, 0xffd166, 0xff9ec4, 0xffffff], 14);
-          } else if (ev.trick === 'shy_peek') {
-            audio.playPeekABoo();
-            particles.burstHearts(scratchPos, 6);
-          } else if (ev.trick === 'trick_serenade') {
-            const partIdx = (activeSlots.findIndex((s) => s.speciesId === slot.speciesId) % 3) as 0 | 1 | 2;
-            audio.playDinoSerenade(partIdx);
-            particles.burstMusicalNotes(scratchPos, 8, true);
-            if (isLead) {
-              showBondToast(
-                isPlaydateActive()
-                  ? '🎵🎶 Dino 3-Part Harmony Chorus!!'
-                  : `🎵 ${getPetDisplayName(sBrain.profile, true)} is singing a serenade!`,
-                2400,
-                {
-                  tone: 'celebration',
-                  iconText: isPlaydateActive() ? '🎵 🎶 🐾' : '🎵 🎶 ✨',
-                },
-              );
-            }
-          } else {
-            audio.playHighFiveSlap();
-            particles.burstHearts(scratchPos, 7);
-          }
-          persistActiveRoster();
-        } else if (ev.type === 'surprise_emote') {
-          sActor.getHeadWorldPosition(scratchPos);
-          if (ev.emote === 'wave_hello') {
-            audio.playWaveHello();
-            particles.burstHearts(scratchPos, 6);
-            particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
-          } else if (ev.emote === 'silly_wiggle') {
-            audio.playSillyWiggle();
-            particles.burstSparkles(scratchPos, [0xff9ec4, 0xffd166, 0x62d9cb, 0xa78bfa], 18);
-          } else if (ev.emote === 'playful_bow') {
-            audio.playPlayfulBow();
-            particles.burstSparkles(scratchPos, [0xffe37d, 0xf4c97a, 0xffffff], 16);
-          } else {
-            audio.playTailChase();
-            particles.burstSparkles(scratchPos, [0x62d9cb, 0xffd166, 0xff9ec4], 15);
-          }
-        } else if (ev.type === 'xylophone_note') {
-          gimmicks.touchActivity('xylophone');
-          toys.strikeXylophoneBar(ev.barIndex);
-        } else if (ev.type === 'welcome_gift_start') {
-          gimmicks.activate('welcome_gift', getGimmickCtx(), { phase: 'active', uses: 1 });
-          toys.showWelcomeGiftCarried(ev.giftKind, sBrain.isFlyingSpecies());
-        } else if (ev.type === 'welcome_gift_deliver') {
-          toys.dropWelcomeGiftAt(ev.x, ev.y, ev.z);
-          audio.playWelcomeGiftDrop();
-          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
-          particles.burstGoldenHearts(scratchPos, 10);
-          particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 18);
-          showBondToast(
-            `🎁 ${getPetDisplayName(sBrain.profile, true)} brought you a welcome-home gift!`,
-            3200,
-            { tone: 'celebration', iconText: '🎁 💛 ✨' },
-          );
-          persistActiveRoster();
-        } else if (ev.type === 'brachio_table_peek') {
-          audio.playBrachioPeekOrPuff(false);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0x6da6f2, 0xa78bfa, 0xffe37d], 14);
-        } else if (ev.type === 'brachio_ring_catch') {
-          gimmicks.recordUse('flower_ring', getGimmickCtx());
-          audio.playBrachioRingCatch(ev.stackCount);
-          xrInput.pulseHaptics('right', 0.4, 55);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 14 + ev.stackCount * 4);
-          showBondToast(`⭕ Ring Catch! (${ev.stackCount}/3)`, 2200, {
-            tone: 'action',
-            iconText: `${'⭕'.repeat(Math.min(3, Math.max(1, ev.stackCount)))} ✨`,
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'tug_bite') {
-          sActor.getMouthWorldPosition(scratchTugMouth);
-          if (!ev.isBuddyTug) {
-            gimmicks.activate('tug_rope', getGimmickCtx(), { phase: 'active' });
-            toys.startTugPlayerPull(scratchTugMouth);
-          }
-          audio.playTugBite();
-          xrInput.pulseHaptics('right', 0.48, 60);
-          particles.burstSparkles(scratchTugMouth, [0xeb654b, 0xe6b56a, 0x42beb0], 14);
-          if (isPlaydateActive()) {
-            playdateDirector.notifyTugStart(activeMembers, slot.speciesId, sBrain.x, sBrain.z);
-          }
-        } else if (ev.type === 'tug_skid_dust') {
-          scratchPos.set(ev.x, ev.y + 0.03, ev.z);
-          particles.burstDustPuffs(scratchPos, 5);
-        } else if (ev.type === 'tug_tumble_plop') {
-          audio.playTugTumblePlop();
-          scratchPos.set(ev.x, ev.y + 0.05, ev.z);
-          particles.burstDustPuffs(scratchPos, 11);
-          particles.burstSparkles(scratchPos, [0xffe37d, 0xeb654b, 0x62d9cb], 14);
-          if (isPlaydateActive()) {
-            playdateDirector.notifyTugTumble(activeMembers, slot.speciesId, ev.x, ev.z);
-          }
-        } else if (ev.type === 'tug_pop_win') {
-          audio.playTugPopBoing();
-          xrInput.pulseHaptics('right', 0.55, 70);
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstGoldenHearts(scratchPos, 6);
-          particles.burstSparkles(scratchPos, [0xeb654b, 0xffe37d, 0x42beb0, 0xffffff], 22);
-          showBondToast('🪢 BOING! You tugged it free!', 2300, {
-            tone: 'celebration',
-            iconText: '🪢 🦖 ✨',
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'tug_floor_pickup') {
-          sActor.getMouthWorldPosition(scratchTugMouth);
-          toys.startTugRexCarry(scratchTugMouth);
-          audio.playTugBite();
-        } else if (ev.type === 'tug_drop') {
-          scratchPos.set(ev.x, ev.y, ev.z);
-          toys.placeTugOnFloor(scratchPos, nestPos.y, sBrain.yaw);
-          gimmicks.enterRest('tug_rope', { allowAutonomousTrigger: false });
-          audio.playUiPop(0.95);
-          particles.burstSparkles(scratchPos, [0xe6b56a, 0x42beb0], 8);
-        } else if (ev.type === 'brachio_ring_shake') {
-          audio.playBrachioRingShake();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstGoldenHearts(scratchPos, 8);
-          particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b, 0xa78bfa], 24);
-          showBondToast(`🌈 3-Ring Shake Celebration!!`, 2600, { tone: 'celebration', iconText: '🌈 ⭕ ✨' });
-        } else if (ev.type === 'brachio_neck_hug') {
-          audio.playBrachioNeckHug();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstHearts(scratchPos, 10);
-        } else if (ev.type === 'brachio_stomp_beat') {
-          audio.playBrachioStompBeat(ev.beat);
-          xrInput.pulseHaptics('left', 0.28, 40);
-          xrInput.pulseHaptics('right', 0.28, 40);
-          toys.spawnStompRipple(ev.x, ev.y, ev.z);
-          if (livingRoomActor.root.visible) {
-            livingRoomController.triggerSympatheticPillowBounce();
-          }
-          scratchPos.set(ev.x, ev.y + 0.08, ev.z);
-          particles.burstMusicalNotes(scratchPos, 3, true);
-        } else if (ev.type === 'brachio_bubble_puff') {
-          audio.playBrachioPeekOrPuff(true);
-          for (let b = 0; b < 3; b++) {
-            const spread = (b - 1) * 0.24;
-            bubbleSim.spawnBubble(
-              ev.x + Math.cos(sBrain.yaw) * spread * 0.35,
-              ev.y + b * 0.04,
-              ev.z - Math.sin(sBrain.yaw) * spread * 0.35,
-              Math.sin(sBrain.yaw) * 0.42 + Math.cos(sBrain.yaw) * spread,
-              0.2 + b * 0.04,
-              Math.cos(sBrain.yaw) * 0.42 - Math.sin(sBrain.yaw) * spread,
-              'giant',
-              slot.speciesId,
-            );
-          }
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSparkles(scratchPos, [0x7dc4ff, 0xe8fbff, 0xa78bfa], 12);
-        } else if (ev.type === 'snow_neck_shake') {
-          audio.playSnowPoof(true);
-          audio.playBrachioRingShake();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstSnowFlurry(scratchPos, 24, false);
-        } else if (ev.type === 'tummy_rumble') {
-          audio.playTummyRumble();
-        } else if (ev.type === 'welcome_back') {
-          audio.playWaveHello();
-          sActor.getHeadWorldPosition(scratchPos);
-          particles.burstHearts(scratchPos, 10);
-          if (isLead) {
-            overlay.setHint(`Welcome back! ${getPetDisplayName(sBrain.profile, false)} missed you!`);
-          }
-        } else if (ev.type === 'sleep_zzz') {
-          if (isLead) audio.playSleepSigh();
-          sActor.getHeadWorldPosition(scratchPos);
-          scratchPos.y += 0.05;
-          particles.spawnSleepZzz(scratchPos);
-        } else if (ev.type === 'autonomous_nap_start') {
-          if (isPlaydateActive()) {
-            playdateDirector.syncNapOffsets(activeMembers);
-            playdateDirector.notifyContagiousYawn(activeMembers, slot.speciesId, true);
-          }
-        } else if (ev.type === 'bond_xp_gained') {
-          if (ev.earnedStamp || ev.fulfilledDesire || ev.moodMatch) {
-            const nowMs = performance.now();
-            if (ev.earnedStamp || nowMs - lastMoodMatchCueMs > 1800) {
-              lastMoodMatchCueMs = nowMs;
-              sActor.triggerMoodCheer();
-              sActor.getHeadWorldPosition(scratchPos);
-              if (ev.earnedStamp) {
-                audio.playGoldenStampChime();
-                xrInput.pulseHaptics('right', 0.36, 55);
-                // Aim arcing Heart Sparks directly at the specific Stamp Medallion tablet on the Nest!
-                const pillarIdx = ev.pillar ? ALL_BOND_PILLARS.indexOf(ev.pillar) : -1;
-                if (pillarIdx >= 0) {
-                  eggNest.getHotspotWorldPosition('stamp', pillarIdx, scratchStampTarget);
-                  particles.launchHeartSparkArc(scratchPos, scratchStampTarget, 8);
-                } else {
-                  particles.launchHeartSparkArc(scratchPos, nestPos, 8);
-                }
-                particles.burstGoldenHearts(scratchPos, 9);
-                const pillarMeta = ev.pillar ? BOND_PILLAR_META[ev.pillar] : null;
-                if (pillarMeta) {
-                  const petName = getPetDisplayName(sBrain.profile, true);
-                  const sparkSuffix = ev.usedReunionSpark ? ' ✨2×!' : '';
-                  showBondToast(`${pillarMeta.emoji} ${petName} earned a Golden Stamp!${sparkSuffix}`, 2800, {
-                    tone: 'celebration',
-                    iconText: `${pillarMeta.emoji} ⭐${ev.usedReunionSpark ? '✨' : ''}`,
-                  });
-                }
-              } else {
-                audio.playMoodMatchChime();
-                audio.playChirp(0.92);
-                particles.burstGoldenHearts(scratchPos, 8);
-                particles.burstSparkles(scratchPos, [0xffd84d, 0xfff4b0, 0x62d9cb], 10);
-              }
-              if (isLead) pulseBondBar();
-            }
-          } else if (ev.amount > 0) {
-            // Gentle immediate confirmation for regular Extended-Play hearts (distinct from Golden Stamps!)
-            sActor.getHeadWorldPosition(scratchPos);
-            particles.burstHearts(scratchPos, 3);
-            if (isLead) {
-              audio.playWarmPlink(Math.floor(performance.now() * 0.004) % 5);
-              pulseBondBar();
-            }
-          }
-          persistActiveRoster();
-        } else if (ev.type === 'happy_satiated') {
-          const nowMs = performance.now();
-          if (nowMs - lastSatiatedCueMs > 1600) {
-            lastSatiatedCueMs = nowMs;
-            sActor.getHeadWorldPosition(scratchPos);
-            scratchPos.y += 0.08;
-            particles.burstMusicalNotes(scratchPos, 5);
-            audio.playContentedHum();
-          }
-        } else if (ev.type === 'tummy_full_decline') {
-          toys.consumeTreat(ev.treatId);
-          if (toys.getActiveTreatCount() === 0) {
-            gimmicks.recordUse('treat', getGimmickCtx(), 4);
-          }
-          if (
-            heldItem &&
-            heldItem.kind !== 'ball' &&
-            heldItem.kind !== 'bubbles' &&
-            heldItem.kind !== 'snowball'
-          ) {
-            xrInput.pulseHaptics(heldItem.side, 0.2, 35);
-            heldItem = null;
-          }
-          sActor.getHeadWorldPosition(scratchPos);
-          scratchPos.y += 0.08;
-          particles.burstMusicalNotes(scratchPos, 6);
-          audio.playContentedHum();
-          showBondToast(`😋 ${getPetDisplayName(sBrain.profile, true)}'s tummy is happily full!`, 2600, {
-            tone: 'info',
-            iconText: '😋 🎵',
-          });
-        } else if (ev.type === 'slow_chew_enjoy') {
-          audio.playSlowChew();
-        } else if (ev.type === 'reunion_spark_ready') {
-          audio.playReunionSparkFanfare();
-          sActor.getHeadWorldPosition(scratchPos);
-          particles.burstGoldenHearts(scratchPos, 10);
-          particles.launchHeartSparkArc(scratchPos, nestPos, 7);
-          showBondToast(`✨ Welcome back! Golden Stamps shine 2× bright!`, 3200, {
-            tone: 'celebration',
-            iconText: '✨ 💛 💛',
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'milestone_unlocked') {
-          audio.playMilestoneStickerChime();
-          xrInput.pulseHaptics('right', 0.4, 60);
-          sActor.getHeadWorldPosition(scratchPos);
-          particles.burstGoldenHearts(scratchPos, 10);
-          particles.launchHeartSparkArc(scratchPos, nestPos, 9);
-          showBondToast(`${ev.milestone.emoji} Sticker: ${ev.milestone.label}!`, 3000, {
-            tone: 'celebration',
-            iconText: `${ev.milestone.emoji} ⭐`,
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'milestone_invitation') {
-          audio.playMoodMatchChime();
-          sActor.getHeadWorldPosition(scratchPos);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff5b8, 0xffffff], 14);
-          showBondToast(
-            `${ev.milestone.emoji} Ready to grow! ${ev.milestone.hintBySpecies[slot.speciesId]}`,
-            3600,
-            { tone: 'info', iconText: `${ev.milestone.emoji} ✨` },
-          );
-        } else if (ev.type === 'bond_level_up') {
-          audio.playLevelUpFanfare();
-          xrInput.pulseHaptics('left', 0.46, 75);
-          xrInput.pulseHaptics('right', 0.46, 75);
-          scratchPos.set(sBrain.x, sBrain.y + 0.35, sBrain.z);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0x45b7aa, 0xffffff], 32);
-          particles.burstGoldenHearts(scratchPos, 10);
-          particles.launchHeartSparkArc(scratchPos, nestPos, 10);
-          sActor.triggerLevelUpReveal(ev.unlockedWearables[0]);
-          if (isLead) pulseBondBar();
-
-          // Light up pulsing ✨ NEW breadcrumbs into 🎭 Fun -> Tab -> Unlocked item (and Quest 3 QuickRing!)
-          const hasXyloUnlock = ev.level === 8;
-          tabletHud.markNewUnlocks({
-            tricks: ev.unlockedTricks,
-            wearables: ev.unlockedWearables,
-            xylophone: hasXyloUnlock,
-          });
-          overlay.markNewUnlocks({
-            tricks: ev.unlockedTricks,
-            wearables: ev.unlockedWearables,
-            xylophone: hasXyloUnlock,
-          });
-          if (hasXyloUnlock) quickRing.triggerUnlockBeacon('xylophone');
-          else if (ev.unlockedWearables.length > 0) quickRing.triggerUnlockBeacon('wearable');
-          else if (ev.unlockedTricks.length > 0) quickRing.triggerUnlockBeacon('trick');
-
-          const details = getLevelUnlockDetails(ev.level);
-          const unlockedNames = [
-            ...details.wearables.map((w) => w.label),
-            ...details.tricks.map((t) => t.label),
-          ];
-          if (ev.level === 7) unlockedNames.push('Rainbow Ball', 'Gift Bringer');
-          if (ev.level === 8) unlockedNames.push('Xylophone', 'Sparkle Trail');
-          const unlockSuffix = unlockedNames.length > 0 ? ` • New: ${unlockedNames.join(', ')}!` : '';
-          const preferDress = ev.unlockedWearables.length > 0;
-          const preferPlay = ev.unlockedTricks.length > 0 || hasXyloUnlock;
-          showBondToast(`💛 ${getPetDisplayName(sBrain.profile, true)} Lv ${ev.level}${unlockSuffix}`, 4200, {
-            tone: 'celebration',
-            iconText: `💛 Lv ${ev.level} ${preferDress ? '👑' : '🎪'} ✨`,
-            actionLabel: preferDress ? '👑 Try On!' : preferPlay ? '🎪 Try It!' : undefined,
-            onAction:
-              preferDress || preferPlay
-                ? () => {
-                    const targetTab = preferDress ? 'dressup' : 'play';
-                    if (tabletOverlayActive) tabletHud.openFunTab(targetTab);
-                    else if (desktopInteractive) overlay.openDesktopFunTab(targetTab);
-                  }
-                : undefined,
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'keepsake_tier_up') {
-          audio.playKeepsakeUnlockChime();
-          scratchPos.set(nestPos.x, nestPos.y + 0.22, nestPos.z);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0xfff09e, 0x62d9cb], 24);
-          sBrain.reactToNestInteraction('bloom', roomWorld.playArea);
-          if (isLead) pulseBondBar();
-          const ksLabel = ev.keepsake
-            ? `${ev.keepsake.emoji} New Keepsake: ${ev.keepsake.label}!`
-            : `✦ Cozy Keepsake #${ev.tier}!`;
-          showBondToast(ksLabel, 3400, {
-            tone: 'celebration',
-            iconText: `${ev.keepsake?.emoji ?? '✦'} 🪺 ✨`,
-          });
-          persistActiveRoster();
-        } else if (ev.type === 'high_five_connect') {
-          sActor.triggerMoodCheer();
-          audio.playHighFiveSlap();
-          audio.playMoodMatchChime();
-          scratchPos.set(ev.x, ev.y, ev.z);
-          particles.burstGoldenHearts(scratchPos, 12);
-          particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 18);
-          if (isLead) pulseBondBar();
-          persistActiveRoster();
-        } else if (ev.type === 'daily_visit_bonus') {
-          sActor.triggerMoodCheer();
-          audio.playMoodMatchChime();
-          sActor.getHeadWorldPosition(scratchPos);
-          particles.burstGoldenHearts(scratchPos, 10);
-          if (isLead) pulseBondBar();
-          const sparkText =
-            (ev.reunionBank ?? 0) > 0 ? ` ✨ Welcome-Back Spark Ready!` : ` A brand-new cozy day to play!`;
-          showBondToast(`🌟 Day ${ev.visitDays} Together!${sparkText}`, 3200, {
-            tone: 'celebration',
-            iconText: (ev.reunionBank ?? 0) > 0 ? '🌟 💛 ✨' : '🌟 💛',
-          });
-          persistActiveRoster();
-        }
-      }
-    });
+    brainEventRouter.dispatch(slot, events);
   };
 
   // Pre-allocated zero-GC buffers for Cute Off-Screen Dino Indicator Bubbles (2D + Quest 3 3D)
@@ -9100,6 +5014,26 @@ async function bootstrap(): Promise<void> {
     right: 48,
   };
   const scratchOffscreenHead = new THREE.Vector3();
+
+  // Hoisted zero-GC Band Jam step handler (allocated once outside setAnimationLoop!)
+  const onBandJamStep = (
+    p: BandInstrumentLivePose,
+    stepEv: Parameters<AudioEngine['playBandStep']>[0],
+    curStep: number,
+  ): void => {
+    audio.withWorldSource(p.x, p.y + 0.24, p.z, false, () => {
+      audio.playBandStep(stepEv);
+    });
+    if (stepEv.accent && curStep % 4 === 0) {
+      toys.pulseBandInstrument(p.speciesId, false);
+    }
+    if (curStep % 8 === 0 && toys.getBandInstrumentPosition(p.speciesId, scratchPos)) {
+      particles.burstMusicalNotes(scratchPos, 2, true);
+    }
+    if (p.speciesId === 'brachio_baby' && stepEv.bassHz && curStep % 8 === 0) {
+      toys.spawnStompRipple(p.x, roomWorld.playArea.floorY, p.z);
+    }
+  };
 
   // ---- Main Render & Simulation Loop ----
   let lastReadoutKey = '';
@@ -9358,7 +5292,7 @@ async function bootstrap(): Promise<void> {
             refSpace,
             !questScanningRoom && !arNestPlaced && !questNeedsInitialPlacement && brain.state === 'EGG_IDLE',
           );
-          processXrInteractions(xrFrame, refSpace, dt);
+          xrInteractions.processFrame(xrFrame, refSpace, dt);
         }
       }
     } else if (isCameraArActive) {
@@ -9373,7 +5307,7 @@ async function bootstrap(): Promise<void> {
       if (tabletPlacingNest) {
         raycaster.setFromCamera(cameraArCenterNdc, camera);
         const hits = raycaster.intersectObject(roomWorld.floorHitPlane, false);
-        const pt = resolveTabletFloorPoint(hits, scratchReticle, 3.2);
+        const pt = inputDirector.resolveTabletFloorPoint(hits, scratchReticle, 3.2, raycaster.ray.direction);
         const dx = pt.x - playerHeadWorld.x;
         const dz = pt.z - playerHeadWorld.z;
         const dist = Math.hypot(dx, dz);
@@ -9642,10 +5576,11 @@ async function bootstrap(): Promise<void> {
     if (gimmicks.getPhase('melon_bowling') === 'active' && !toys.hasStandingBowlingBlocks()) {
       gimmicks.enterRest('melon_bowling');
     }
+    const currentHeldItem = xrInteractions.getHeldItem();
     if (
       gimmicks.isActiveOrResting('bubbles') &&
       bubbleSim.getActiveCount() === 0 &&
-      heldItem?.kind !== 'bubbles'
+      currentHeldItem?.kind !== 'bubbles'
     ) {
       gimmicks.dismiss('bubbles', 'expired', frameGimmickCtx);
     }
@@ -9673,15 +5608,15 @@ async function bootstrap(): Promise<void> {
     // Feed Quest 3 held-toy world position so dinos eagerly eye-track held toys before throw!
     let heldToyTarget: { x: number; y: number; z: number } | null = null;
     if (
-      heldItem &&
-      (heldItem.kind === 'ball' ||
-        heldItem.kind === 'amber' ||
-        heldItem.kind === 'melon' ||
-        heldItem.kind === 'flower_ring' ||
-        heldItem.kind === 'tug_rope' ||
-        heldItem.kind === 'snowball')
+      currentHeldItem &&
+      (currentHeldItem.kind === 'ball' ||
+        currentHeldItem.kind === 'amber' ||
+        currentHeldItem.kind === 'melon' ||
+        currentHeldItem.kind === 'flower_ring' ||
+        currentHeldItem.kind === 'tug_rope' ||
+        currentHeldItem.kind === 'snowball')
     ) {
-      const activeHeldHand = heldItem.side === 'left' ? xrInput.left.snapshot : xrInput.right.snapshot;
+      const activeHeldHand = currentHeldItem.side === 'left' ? xrInput.left.snapshot : xrInput.right.snapshot;
       if (activeHeldHand.tracked) {
         heldToyTarget = {
           x: activeHeldHand.tipPos.x,
@@ -9721,76 +5656,7 @@ async function bootstrap(): Promise<void> {
     );
 
     // Continuous frame-loop petting for Desktop mouse & Tablet touch (smooth hold + stroke travel + 380ms rub-turnaround grace!)
-    if (
-      desktopInteractive &&
-      !isArActive &&
-      !menuShowcaseActive &&
-      pointerIsDown &&
-      desktopPettingActive &&
-      overlay.getActiveTool() === 'hand' &&
-      brain.isHatchedAndReady()
-    ) {
-      setRayFromPointer(desktopPetClientX, desktopPetClientY);
-      const hitPet = findActiveCompanionByPetRay(raycaster.ray);
-      const strokeTravelM = Math.min(0.08, desktopPetPendingStrokePx * 0.0024);
-      desktopPetPendingStrokePx = 0;
-      if (hitPet && hitPet.zone) {
-        desktopPetLastSlot = hitPet.slot;
-        desktopPetLastZone = hitPet.zone;
-        desktopPetLastHitMs = nowBoutMs;
-        hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
-        if (isPlaydateActive()) {
-          playdateDirector.notifyBuddyPetting(
-            activeMembers,
-            hitPet.slot.speciesId,
-            playerHeadWorld.x,
-            playerHeadWorld.z,
-            roomWorld.playArea,
-          );
-        }
-      } else if (
-        desktopPetLastSlot &&
-        activeSlots.includes(desktopPetLastSlot) &&
-        strokeTravelM > 0.002 &&
-        nowBoutMs - desktopPetLastHitMs <= 380
-      ) {
-        desktopPetLastSlot.brain.applyPetting(desktopPetLastZone, dt, strokeTravelM);
-      }
-    } else if (
-      tabletOverlayActive &&
-      !tabletScanningRoom &&
-      !tabletPlacingNest &&
-      tabletPettingActive &&
-      tabletHud.getActiveTool() === 'hand' &&
-      brain.isHatchedAndReady()
-    ) {
-      setRayFromTabletScreen(tabletPetClientX, tabletPetClientY);
-      const hitPet = findActiveCompanionByPetRay(raycaster.ray);
-      const strokeTravelM = Math.min(0.08, tabletPetPendingStrokePx * 0.0024);
-      tabletPetPendingStrokePx = 0;
-      if (hitPet && hitPet.zone) {
-        tabletPetLastSlot = hitPet.slot;
-        tabletPetLastZone = hitPet.zone;
-        tabletPetLastHitMs = nowBoutMs;
-        hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
-        if (isPlaydateActive()) {
-          playdateDirector.notifyBuddyPetting(
-            activeMembers,
-            hitPet.slot.speciesId,
-            playerHeadWorld.x,
-            playerHeadWorld.z,
-            roomWorld.playArea,
-          );
-        }
-      } else if (
-        tabletPetLastSlot &&
-        activeSlots.includes(tabletPetLastSlot) &&
-        strokeTravelM > 0.002 &&
-        nowBoutMs - tabletPetLastHitMs <= 380
-      ) {
-        tabletPetLastSlot.brain.applyPetting(tabletPetLastZone, dt, strokeTravelM);
-      }
-    }
+    inputDirector.stepPettingStrokes(dt, nowBoutMs);
 
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
@@ -9995,8 +5861,8 @@ async function bootstrap(): Promise<void> {
         const tev = tugEvents[ti];
         if (tev.type === 'tug_creak') {
           audio.playTugGrowlCreak(tev.tension01);
-          if (heldItem?.kind === 'tug_rope') {
-            xrInput.pulseHaptics(heldItem.side, 0.25 + tev.intensity01 * 0.42, 48);
+          if (currentHeldItem?.kind === 'tug_rope') {
+            xrInput.pulseHaptics(currentHeldItem.side, 0.25 + tev.intensity01 * 0.42, 48);
           }
         } else if (tev.type === 'tug_player_pop_win') {
           rexSlot?.brain.notifyTugPlayerPopWin();
@@ -10047,47 +5913,7 @@ async function bootstrap(): Promise<void> {
       toys.syncBandInstruments(dt, activeBandLivePoses, roomWorld.playArea.floorY);
 
       // Playdate 2.0: Live 120 BPM 4-Piece Storybook Acoustic Band Sequencer (zero-GC, spatially panned per dino!)
-      if (bandJamMusicActive) {
-        if (bandJamSoloTimer > 0) {
-          bandJamSoloTimer = Math.max(0, bandJamSoloTimer - dt);
-          if (bandJamSoloTimer === 0) bandJamSoloSpecies = null;
-        }
-        let anyArrived = false;
-        for (let i = 0; i < activeBandLivePoses.length; i++) {
-          if (activeBandLivePoses[i].arrived) {
-            anyArrived = true;
-            break;
-          }
-        }
-        if (anyArrived) {
-          bandJamStepAccum += dt;
-          let stepsRun = 0;
-          while (bandJamStepAccum >= BAND_JAM_STEP_SEC && stepsRun < 2) {
-            bandJamStepAccum -= BAND_JAM_STEP_SEC;
-            stepsRun++;
-            const curStep = bandJamStepIndex;
-            for (let i = 0; i < activeBandLivePoses.length; i++) {
-              const p = activeBandLivePoses[i];
-              if (!p.arrived) continue;
-              const stepEv = getBandStepEvent(p.speciesId, curStep, bandJamSoloSpecies);
-              if (!stepEv) continue;
-              audio.withWorldSource(p.x, p.y + 0.24, p.z, false, () => {
-                audio.playBandStep(stepEv);
-              });
-              if (stepEv.accent && curStep % 4 === 0) {
-                toys.pulseBandInstrument(p.speciesId, false);
-              }
-              if (curStep % 8 === 0 && toys.getBandInstrumentPosition(p.speciesId, scratchPos)) {
-                particles.burstMusicalNotes(scratchPos, 2, true);
-              }
-              if (p.speciesId === 'brachio_baby' && stepEv.bassHz && curStep % 8 === 0) {
-                toys.spawnStompRipple(p.x, roomWorld.playArea.floorY, p.z);
-              }
-            }
-            bandJamStepIndex = (curStep + 1) % BAND_JAM_TOTAL_STEPS;
-          }
-        }
-      }
+      bandJamSequencer.step(dt, activeBandLivePoses, onBandJamStep);
     }
 
     // Keep bitten treats anchored cleanly to each eating dino's mouth (and clean up any interrupted eats!)
@@ -10101,7 +5927,7 @@ async function bootstrap(): Promise<void> {
       toys.syncEatenTreatMouthAnchor(s.speciesId, scratchPos, scratchDir, dt);
     }
 
-    if (winterSeasonActive && (snowballSim.hasActiveSnow() || heldItem?.kind === 'snowball')) {
+    if (winterSeasonActive && (snowballSim.hasActiveSnow() || currentHeldItem?.kind === 'snowball')) {
       snowballSim.syncTalonCarried('ptero_mini', scratchTalon.x, scratchTalon.y, scratchTalon.z);
       snowActiveColliders.length = 0;
       for (let i = 0; i < activeSlots.length && i < snowDinoCollidersPool.length; i++) {
@@ -10217,29 +6043,22 @@ async function bootstrap(): Promise<void> {
       else if (tb === 'trick_star' || tb === 'music_note') ringDesireKind = 'trick';
     }
     quickRing.setDesireBeacon(ringDesireKind);
-    quickRing.setActiveTool((heldItem?.kind as QuickRingAction | undefined) ?? null);
+    quickRing.setActiveTool((currentHeldItem?.kind as QuickRingAction | undefined) ?? null);
     quickRing.update(dt);
     const activeParticleCam = getActiveTabletCamera();
     particles.update(dt, activeParticleCam.quaternion);
 
-    // Optional Grown-Up Precautionary Cozy Break Timer: gently invites dinos into a cozy nest nap!
+    // Optional Grown-Up Precautionary Cozy Break Timer: gently invites dinos into a cozy nest nap! (zero-GC)
     const inActivePlaySession =
       !menuShowcaseActive &&
       (isArActive || isCameraArActive || isPhotoPlayroomActive || desktopInteractive || isTouchLivingRoom);
-    if (!inActivePlaySession) {
-      playSessionElapsedSec = 0;
-      cozyBreakPromptedInSession = false;
-    } else if (grownUpPrefs.breakTimerMin > 0 && !cozyBreakPromptedInSession) {
-      playSessionElapsedSec += dt;
-      if (playSessionElapsedSec >= grownUpPrefs.breakTimerMin * 60) {
-        cozyBreakPromptedInSession = true;
-        callDinosToBedtime();
-        audio.playContentedHum();
-        showBondToast('🌙 Sleepy dino! Great time for a 15-min eye break!', 5500, {
-          tone: 'info',
-          iconText: '🌙 💤 ✨',
-        });
-      }
+    if (cozyBreakTimer.step(dt, inActivePlaySession, grownUpPrefs.breakTimerMin)) {
+      callDinosToBedtime();
+      audio.playContentedHum();
+      showBondToast('🌙 Sleepy dino! Great time for a 15-min eye break!', 5500, {
+        tone: 'info',
+        iconText: '🌙 💤 ✨',
+      });
     }
 
     if (desktopInteractive || tabletOverlayActive) {
@@ -10445,7 +6264,7 @@ async function bootstrap(): Promise<void> {
       livingRoomActor.setEarnedDailyStampCount(brain.profile.bondV3?.stampsToday?.length ?? 0);
       livingRoomController.step(dt, winterSeasonActive);
       // Drive the back-left Vintage Record Player acoustic loop & floating musical notes!
-      if (!bandJamMusicActive && livingRoomController.recordTrack !== 'off') {
+      if (!bandJamSequencer.isActive() && livingRoomController.recordTrack !== 'off') {
         const beatNotes = livingRoomController.advanceRecordPlayerStep(dt, winterSeasonActive);
         if (beatNotes) {
           audio.withWorldSource(-1.46, 0.62, -1.88, false, () => {

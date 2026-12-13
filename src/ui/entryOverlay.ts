@@ -55,7 +55,9 @@ import {
   KID_TOOL_META,
   resolvePrimaryPlayMode,
   WEARABLE_SLOT_ORDER,
+  type CelebrationToastOptions,
   type DesireActionTarget,
+  type DesktopTool,
   type DockBeaconTarget,
   type FunDrawerTab,
   type HintDisplayOptions,
@@ -65,11 +67,10 @@ import {
   type ResolvedPlayMode,
   type ToyDockSlotId,
 } from '../core/kidMenu.ts';
-import type { CelebrationToastOptions } from './tabletArHud.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
 import type { HandPerchSide } from '../core/petBrain.ts';
 
-export type DesktopTool = KidToolId;
+export type { DesktopTool };
 
 export interface OverlayCallbacks {
   onEnterAr: () => Promise<void>;

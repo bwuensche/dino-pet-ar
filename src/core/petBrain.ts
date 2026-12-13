@@ -33,6 +33,7 @@ import {
   getThoughtBubbleForDesire,
   getThoughtBubbleForMilestone,
   getThoughtBubbleForMood,
+  getWearableCrouchHatExtraM,
   isGiftBringerUnlocked,
   isReturningAfterBreak,
   isThoughtFulfilledByCategory,
@@ -886,36 +887,12 @@ export function computeUnderFurnitureCrouch(
   }
 
   const safeScale = Number.isFinite(baseScale) && baseScale > 0.1 ? baseScale : 1;
-  const bareHeightLocal =
-    speciesId === 'rex_baby'
-      ? 0.415
-      : speciesId === 'trike_baby'
-        ? 0.342
-        : speciesId === 'brachio_baby'
-          ? 0.465
-          : 0.296;
-  const hatBaseY =
-    speciesId === 'rex_baby'
-      ? 0.376
-      : speciesId === 'trike_baby'
-        ? 0.262
-        : speciesId === 'brachio_baby'
-          ? 0.454
-          : 0.242;
-  const hatSocketScale =
-    speciesId === 'rex_baby'
-      ? 1.0
-      : speciesId === 'trike_baby'
-        ? 0.86
-        : speciesId === 'brachio_baby'
-          ? 0.88
-          : 0.56;
-  let hatExtra = 0;
-  if (equippedHatId === 'wizard_hat') hatExtra = 0.132;
-  else if (equippedHatId === 'santa_hat') hatExtra = 0.106;
-  else if (equippedHatId === 'explorer_hat') hatExtra = 0.062;
-  else if (equippedHatId === 'golden_crown') hatExtra = 0.054;
-  const bodyAndHatLocal = Math.max(bareHeightLocal, hatBaseY + hatExtra * hatSocketScale);
+  const crouchGeom = getSpeciesConfig(speciesId).crouchGeometry;
+  const hatExtra = getWearableCrouchHatExtraM(equippedHatId);
+  const bodyAndHatLocal = Math.max(
+    crouchGeom.bareHeightLocal,
+    crouchGeom.hatBaseY + hatExtra * crouchGeom.hatSocketScale,
+  );
 
   let animHeadroom = 0.022;
   if (clip === 'shy_peek') animHeadroom = 0.056;
@@ -929,7 +906,7 @@ export function computeUnderFurnitureCrouch(
   ) {
     animHeadroom = 0.065;
   } else if (clip === 'stalk_crouch') {
-    animHeadroom = speciesId === 'trike_baby' ? 0.042 : 0.026;
+    animHeadroom = crouchGeom.stalkHeadroom;
   } else if (clip === 'run') {
     animHeadroom = 0.04;
   }
@@ -4181,11 +4158,10 @@ export class PetBrain {
   }
 
   private pickWelcomeGiftKind(): WelcomeGiftKind {
-    if (this.profile.speciesId === 'ptero_mini') return 'sky_feather';
-    if (this.profile.speciesId === 'trike_baby') return 'meadow_blossom';
-    if (this.profile.speciesId === 'brachio_baby') return 'cloud_blossom';
+    const primary = getSpeciesConfig(this.profile.speciesId).welcomeGiftKind;
+    if (this.profile.speciesId !== 'rex_baby') return primary;
     const roll = this.rng();
-    if (roll < 0.45) return 'star_pebble';
+    if (roll < 0.45) return primary;
     if (roll < 0.78) return 'meadow_blossom';
     return 'sky_feather';
   }
@@ -5499,7 +5475,8 @@ export class PetBrain {
       case 'rest':
       case 'playdate':
         return 'first_cozy_huddle';
-      default:
+      case 'trick':
+      case 'wearable':
         return null;
     }
   }
@@ -8398,10 +8375,11 @@ export class PetBrain {
 
       case 'BUBBLE_POP': {
         this.faceToward(this.bubblePopPos.x, this.bubblePopPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
-        const dur = this.isBrachiosaurus() ? 1.15 : this.isTriceratops() ? 0.72 : 0.78;
-        const popMoment = this.isBrachiosaurus() ? 0.56 : this.isTriceratops() ? 0.3 : 0.3;
-        // Cute upward leap arc for Baby T-Rex snapping a mid-low bubble (suppressed beneath overhead tables!)
-        if (!this.isTriceratops() && !this.isBrachiosaurus()) {
+        const popStyle = cfg.bubblePopStyle;
+        const dur = popStyle === 'puff_back' ? 1.15 : popStyle === 'horn_boop' ? 0.72 : 0.78;
+        const popMoment = popStyle === 'puff_back' ? 0.56 : 0.3;
+        // Cute upward leap arc for leap-snap species snapping a mid-low bubble (suppressed beneath overhead tables!)
+        if (popStyle === 'leap_snap') {
           const u = Math.min(1, this.stateTimer / dur);
           const rawHopH = Math.min(0.22, Math.max(0.08, this.bubblePopPos.y - this.bubblePopStartY - 0.22));
           const hopH = overheadCeil !== null ? 0 : rawHopH;
@@ -8431,10 +8409,10 @@ export class PetBrain {
           this.pendingEvents.push({ type: 'chirp', energy: 0.94 });
           this.activeBubble = null;
         }
-        // Extra-silly Baby Brachiosaurus comedy: puffs 3 giant bubbles right on neck_stretch f20 (0.78s) puff_cheeks beat!
+        // Extra-silly puff-back comedy (e.g. Baby Brachiosaurus): puffs 3 giant bubbles right on neck_stretch f20 (0.78s)!
         // Only puff back from player/ambient bubbles (never recursively from dino-puffed bubbles).
         if (
-          this.isBrachiosaurus() &&
+          popStyle === 'puff_back' &&
           this.bubblePopDone &&
           !this.bubblePuffSent &&
           this.bubblePopSpawnedBy === null &&
@@ -10543,7 +10521,6 @@ export class PetBrain {
         return this.isRunning ? 'run' : 'walk';
       case 'EGG_IDLE':
       case 'IDLE':
-      default:
         return 'idle';
     }
   }

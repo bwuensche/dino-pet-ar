@@ -11,6 +11,7 @@
   "rules": {
     "eqeqeq": "error",
     "no-console": "off",
+    "typescript/consistent-return": "off",
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
@@ -18,8 +19,8 @@
     "typescript/switch-exhaustiveness-check": [
       "error",
       {
-        "allowDefaultCaseForExhaustiveSwitch": true,
-        "considerDefaultExhaustiveForUnions": true
+        "allowDefaultCaseForExhaustiveSwitch": false,
+        "considerDefaultExhaustiveForUnions": false
       }
     ]
   },
@@ -40,6 +41,29 @@
               {
                 "group": ["three/*"],
                 "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/*",
+                  "../../render/*",
+                  "../../../render/*",
+                  "../xr/*",
+                  "../../xr/*",
+                  "../../../xr/*",
+                  "../ui/*",
+                  "../../ui/*",
+                  "../../../ui/*",
+                  "../app/*",
+                  "../../app/*",
+                  "../../../app/*",
+                  "../dev/*",
+                  "../../dev/*",
+                  "../../../dev/*",
+                  "../sim/*",
+                  "../../sim/*",
+                  "../../../sim/*"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
               }
             ]
           }
@@ -74,7 +98,117 @@
       }
     },
     {
-      "files": ["src/main.ts", "src/render/**/*.ts", "src/xr/**/*.ts", "src/ui/**/*.ts"],
+      "files": ["src/render/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../ui/*",
+                  "../../ui/*",
+                  "../../../ui/*",
+                  "../xr/*",
+                  "../../xr/*",
+                  "../../../xr/*",
+                  "../app/*",
+                  "../../app/*",
+                  "../../../app/*",
+                  "../dev/*",
+                  "../../dev/*",
+                  "../../../dev/*",
+                  "../sim/*",
+                  "../../sim/*",
+                  "../../../sim/*"
+                ],
+                "message": "src/render/ must depend only on src/core/ and src/render/ (never src/ui/, src/xr/, src/app/, src/dev/, or src/sim/)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/xr/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/gltfLoaders.ts."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/gltfLoaders.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "../ui/*",
+                  "../../ui/*",
+                  "../app/*",
+                  "../../app/*",
+                  "../dev/*",
+                  "../../dev/*"
+                ],
+                "message": "src/xr/ must not import from src/ui/, src/app/, or src/dev/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/ui/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/ui/ must stay DOM-only (zero Three.js). Put 3D XR widgets in src/render/xrUi/ and dev studios in src/dev/."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*"],
+                "message": "src/ui/ must stay DOM-only (zero Three.js). Put 3D XR widgets in src/render/xrUi/ and dev studios in src/dev/."
+              },
+              {
+                "group": [
+                  "../render/*",
+                  "../../render/*",
+                  "../app/*",
+                  "../../app/*",
+                  "../dev/*",
+                  "../../dev/*",
+                  "../sim/*",
+                  "../../sim/*"
+                ],
+                "message": "src/ui/ must not import from src/render/, src/app/, src/dev/, or src/sim/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/main.ts", "src/app/**/*.ts", "src/dev/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -96,7 +230,17 @@
     {
       "files": ["src/render/gltfLoaders.ts"],
       "rules": {
-        "no-restricted-imports": "off"
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["../ui/*", "../xr/*", "../app/*", "../dev/*", "../sim/*"],
+                "message": "src/render/gltfLoaders.ts must still respect src/render/ layer isolation."
+              }
+            ]
+          }
+        ]
       }
     },
     {

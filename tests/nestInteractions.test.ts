@@ -399,11 +399,12 @@ describe('NestInteractionController & Bloom Ceremony', () => {
 
   it('guards main.ts nest bedtime tuck-in to dismiss ongoing gimmicks via GimmickCoordinator and honor cushion taps over active tools', () => {
     const mainSrc = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
+    const hotspotsSrc = readFileSync(resolve(process.cwd(), 'src/app/worldHotspots.ts'), 'utf8');
     const adapterSrc = readFileSync(resolve(process.cwd(), 'src/render/gimmickAdapter.ts'), 'utf8');
     // Bedtime tuck-in calls the unified bedtime routine that delegates to GimmickCoordinator
-    const tuckInIdx = mainSrc.indexOf("case 'tuck_in_call':");
+    const tuckInIdx = hotspotsSrc.indexOf("case 'tuck_in_call':");
     expect(tuckInIdx).toBeGreaterThan(-1);
-    const tuckInBlock = mainSrc.slice(tuckInIdx, tuckInIdx + 360);
+    const tuckInBlock = hotspotsSrc.slice(tuckInIdx, tuckInIdx + 360);
     expect(tuckInBlock).toContain('callDinosToBedtime()');
 
     // callDinosToBedtime delegates full teardown to gimmicks.transition('bedtime', ...)
@@ -425,6 +426,9 @@ describe('NestInteractionController & Bloom Ceremony', () => {
     expect(adapterSrc).toContain('snowballSim.clearAll()');
 
     // Nest cushion tap works even while a non-hand ongoing gimmick tool is active
-    expect(mainSrc).toContain("if (tool !== 'hand' && tryInteractNestCushionByRay(raycaster))");
+    const inputDirectorSrc = readFileSync(resolve(process.cwd(), 'src/app/inputDirector.ts'), 'utf8');
+    expect(inputDirectorSrc).toContain(
+      'if (shouldHonorNestCushionOverTool(tool, () => host.worldHotspots.hitsNestCushionByRay(raycaster)))',
+    );
   });
 });

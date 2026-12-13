@@ -232,7 +232,6 @@ export class ParticlePool {
       case 'question':
         return this.questionMesh;
       case 'smoke':
-      default:
         return this.puffMesh;
     }
   }

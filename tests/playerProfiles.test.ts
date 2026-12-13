@@ -157,4 +157,26 @@ describe('Kid Profiles & Custom Dino Nicknames (schemaVersion 3)', () => {
       'Sunset Terracotta Baby Triceratops',
     );
   });
+
+  it('round-trips every PetRosterSave schema key without dropping optional fields (LEARNINGS §1.4)', () => {
+    const storage = createMemoryStorage();
+    const state = createInitialPlayerProfiles('2026-12-13T10:00:00.000Z');
+    const active = getActivePlayerProfile(state);
+    active.roster.activeSpeciesId = 'brachio_baby';
+    active.roster.displayMode = 'all';
+    active.roster.playdateMembers = ['brachio_baby', 'rex_baby', 'ptero_mini'];
+    active.roster.herdFamiliarity = { 'brachio_baby+rex_baby': 5, 'ptero_mini+rex_baby': 3 };
+    active.roster.profiles.brachio_baby.hatched = true;
+    active.roster.profiles.rex_baby.hatched = true;
+    active.roster.profiles.ptero_mini.hatched = true;
+
+    savePlayerProfiles(storage, state);
+    const reloaded = getActivePlayerProfile(loadPlayerProfiles(storage)).roster;
+
+    expect(new Set(Object.keys(reloaded))).toEqual(new Set(Object.keys(active.roster)));
+    expect(reloaded.activeSpeciesId).toBe('brachio_baby');
+    expect(reloaded.displayMode).toBe('all');
+    expect(reloaded.playdateMembers).toEqual(['brachio_baby', 'rex_baby', 'ptero_mini']);
+    expect(reloaded.herdFamiliarity).toEqual({ 'brachio_baby+rex_baby': 5, 'ptero_mini+rex_baby': 3 });
+  });
 });

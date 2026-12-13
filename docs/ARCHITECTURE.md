@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules + asset contracts are verified by **`175` Vitest tests** and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules + asset contracts are verified by **`388` Vitest tests** and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -83,7 +83,13 @@ ar-dino-pet/
 │   │   ├── livingRoom.ts            # Pure-TS 3D Living Room Time-of-Day atmosphere presets (Morning/Golden/Cozy Night) & 7 interactive Easter-Egg state machine
 │   │   ├── audioDesign.ts           # Pure-TS 4-species formant vocal profiles, 3D stereo pan/distance/muffle solver, pediatric EQ & celebration signatures
 │   │   ├── bandJamMusic.ts          # Pure-TS 120 BPM 8-bar 4-piece Dino Band Jam musical score, live stem layering, solo ducking & Solo Riff arpeggios
+│   │   ├── bandJamSequencer.ts      # Pure-TS zero-GC 120 BPM Band Jam step sequencer, beat debounce & solo spotlight timer
 │   │   ├── gimmickCoordinator.ts    # Pure-TS zero-GC GimmickCoordinator deep module (exhaustive GIMMICK_CATALOG, lifecycle policies, conflict groups, passive-rest gating & PetBrain teardown)
+│   │   ├── grownUpPrefs.ts          # Pure-TS Grown-Up preferences persistence (StorageLike) & zero-GC CozyBreakTimer
+│   │   ├── desktopShortcuts.ts      # Declarative Desktop Preview keyboard shortcut registry (shared with docs/CONTROLS.md CI guardrail)
+│   │   ├── xrHeldItem.ts            # Pure-TS Quest 3 held-item occlusion grace, quick-tap carry promotion, flick launch & Quick Ring dwell rules
+│   │   ├── tapPriority.ts           # Pure-TS canonical Desktop/Handheld/Quest tap & companion precedence rules (lazy short-circuiting)
+│   │   ├── sessionState.ts          # Pure-TS PlaySessionMode discriminated union & mode capability/thermal predicates
 │   │   ├── spatial/                 # 12-Strata 2.5D Bayesian spatial mapping subsystem
 │   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + Amanatides-Woo DDA ray carving + 2-pass EDT costmap
 │   │   │   ├── obb.ts               # Rotating Calipers minimum-area OBBs & non-convex L-sectional splitting
@@ -111,6 +117,7 @@ ar-dino-pet/
 │   │   └── inputAdapter.ts          # Quest 3 Hand Tracking (pinch/palm-up/perch/clap/updraft/shield-spar) + Touch Plus haptics
 │   ├── render/                      # Three.js presentation layer
 │   │   ├── gltfLoaders.ts           # Shared Three.js KTX2Loader (self-hosted public/assets/basis/) + GLTFLoader factory
+│   │   ├── speciesRenderProfiles.ts # Exhaustive Record<SpeciesId, SpeciesRenderProfile> (biological SSS, sockets, colliders, halos)
 │   │   ├── lightingRig.ts           # Zero-GC PCFShadowMap rig (2048² fixed full-room Living Room / 1024² Photo Playroom / 512² Quest 3 & live AR) + smooth light blending
 │   │   ├── livingRoomActor.ts       # Lazy-loaded Cycles KTX2 Pixar/Ghibli living_room.glb, window sky/sunbeams/dust/fairy shaders, warm room PMREM IBL & Easter-Egg animations
 │   │   ├── dinoActor.ts             # Atomic glTF loader, clipNonce playback, morphs, upright sockets, lookAt, groom/wall overlays
@@ -118,22 +125,30 @@ ar-dino-pet/
 │   │   ├── toys.ts                  # Sculpted KTX2 props + zero-GC Picnic 4-slot treats, Thermal column, 3 Sky Hoops, Tug Rope, Melon Bowling, Xylophone & Welcome Gifts
 │   │   ├── gimmickAdapter.ts        # Exhaustive production GimmickRuntimeAdapter (`Record<GimmickId, ...>`) bridging GimmickCoordinator to ToyManager, sims, scoped audio timers & held input
 │   │   ├── bubbleRenderer.ts        # Single InstancedMesh Quest-3-stereo-safe Fresnel ShaderMaterial Soap Bubbles
-│   │   ├── thoughtBubble.ts         # Zero-text pre-baked 14-icon floating Cartoon Thought / Desire / Milestone Bubbles
 │   │   ├── particles.ts             # Zero-GC instanced hearts, sparkles, arcing Nest sparks, pastel ♪ notes, sneeze smoke & zZz
-│   │   ├── offscreenBubble3D.ts     # Stereo-safe 3-slot Quest 3 peripheral 3D portrait indicator bubbles
 │   │   ├── audioInstruments.ts      # Reusable Storybook acoustic instruments (Marimba/Kalimba/Celesta/Harp/Wood), formant creature synth & zero-GC noise/IR bank
-│   │   └── audioEngine.ts           # Storybook Acoustic Toy-Box Web Audio engine (101 spatialized cues, cozy room reverb, pediatric comfort EQ & -6 dB limiter)
-│   └── ui/
-│       ├── quickRing.ts             # Quest 3 Palm-Up 8-slot species-aware 3D Quick Ring + Center Bubble Hub
-│       ├── tabletArHud.ts           # Android/iOS/Photo Playroom Touch HUD, 2-step Room Scan & Fun Drawer
-│       ├── photoPlayroomModal.ts    # Interactive Photo Playroom upload/scan/zone-tuning setup modal
-│       ├── stampCardModal.ts        # Zero-literacy Picture-Book Stamp Card modal (with discreet adult 📊 details toggle)
-│       ├── roomScanPanel3D.ts       # Meta Quest 3 stereo floating 3D Room Scan control card
-│       ├── offscreenBubbleHud.ts    # Zero-GC 3-slot glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles
-│       ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
-│       ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
-│       └── entryOverlay.ts          # Live 3D Showcase Entry Menu, Kid Profiles, Nickname Editor & Desktop Dev HUD
-└── tests/                           # 30 Vitest suites (358 tests) covering pure-TS core, universal gimmick lifecycle invariants, circular NestZone avoidance, .glb contracts, spatial benchmarks & doc guardrails
+│   │   ├── audioEngine.ts           # Storybook Acoustic Toy-Box Web Audio engine (101 spatialized cues, cozy room reverb, pediatric comfort EQ & -6 dB limiter)
+│   │   └── xrUi/                    # 3D Three.js diegetic XR UI widgets (keeps src/ui/ 100% DOM-only!)
+│   │       ├── quickRing.ts         # Quest 3 Palm-Up 8-slot species-aware 3D Quick Ring + Center Bubble Hub
+│   │       ├── roomScanPanel3D.ts   # Meta Quest 3 stereo floating 3D Room Scan control card
+│   │       ├── offscreenBubble3D.ts # Stereo-safe 3-slot Quest 3 peripheral 3D portrait indicator bubbles
+│   │       └── thoughtBubble.ts     # Zero-text pre-baked floating Cartoon Thought / Desire / Milestone Bubbles
+│   ├── ui/                          # 100% DOM-only UI layer (zero Three.js imports, enforced by Oxlint)
+│   │   ├── tabletArHud.ts           # Android/iOS/Photo Playroom Touch HUD, 2-step Room Scan & Fun Drawer
+│   │   ├── photoPlayroomModal.ts    # Interactive Photo Playroom upload/scan/zone-tuning setup modal
+│   │   ├── stampCardModal.ts        # Zero-literacy Picture-Book Stamp Card modal (with discreet adult 📊 details toggle)
+│   │   ├── offscreenBubbleHud.ts    # Zero-GC 3-slot glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles
+│   │   ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
+│   │   └── entryOverlay.ts          # Live 3D Showcase Entry Menu, Kid Profiles, Nickname Editor & Desktop Dev HUD
+│   ├── app/                         # Testable cross-layer orchestration modules behind clean adapter seams
+│   │   ├── brainEventRouter.ts      # Exhaustive zero-GC BrainEventHandlerMap routing all 103 PetBrain events to audio/VFX/toys/HUD
+│   │   ├── worldHotspots.ts         # Cozy Floor Nest sanctuary & 3D Living Room Easter-Egg hotspot dispatcher
+│   │   ├── inputDirector.ts         # Unified Desktop keyboard/pointer & Handheld touch gesture director (driven by tapPriority.ts)
+│   │   └── xrInteractionController.ts # Zero-GC Quest 3 hand-tracking, 3D Quick Ring, held-item & controller select controller
+│   ├── dev/                         # Lazy-loaded interactive developer QA sandboxes
+│   │   ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
+│   │   └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
+└── tests/                           # 36 Vitest suites (388 tests) covering pure-TS core, exhaustive BrainEvent routing, species/wearable registries, input/XR controllers, universal gimmick lifecycle invariants, .glb contracts, spatial benchmarks & doc guardrails
 ```
 
 ---

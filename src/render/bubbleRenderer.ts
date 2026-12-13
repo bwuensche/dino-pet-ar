@@ -203,6 +203,7 @@ export class BubbleRenderer {
   public dispose(): void {
     this.instancedMesh.parent?.remove(this.instancedMesh);
     this.instancedMesh.geometry.dispose();
+    this.instancedMesh.dispose();
     this.material.dispose();
   }
 }

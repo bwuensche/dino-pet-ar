@@ -291,8 +291,6 @@ export class NestInteractionController {
         this.nookShimmerTimer = 1.15;
         return { type: 'keepsake_chime', visibleCharms };
       }
-      default:
-        return null;
     }
   }
 

@@ -30,7 +30,7 @@ import {
   resolveToyRoomCollision,
   type ToyBounceResult,
 } from '../core/toyPhysics.ts';
-import type { SpeciesId } from '../core/species.ts';
+import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 import { getFavoriteTreatForSpecies } from '../core/playdateDirector.ts';
 
 const MAX_STOMP_RIPPLES = 4;
@@ -304,13 +304,6 @@ interface BandInstrumentEntry {
   hitOffsetY: number;
   hitRadius: number;
 }
-
-const BAND_INSTRUMENT_NODES: Record<SpeciesId, string> = {
-  rex_baby: 'inst_rex_bongo',
-  trike_baby: 'inst_trike_tambourine',
-  brachio_baby: 'inst_brachio_chimes',
-  ptero_mini: 'inst_ptero_panflute',
-};
 
 const BAND_SPECIES_ORDER: readonly SpeciesId[] = ['rex_baby', 'trike_baby', 'brachio_baby', 'ptero_mini'];
 
@@ -2233,7 +2226,7 @@ export class ToyManager {
             const sid = BAND_SPECIES_ORDER[i];
             const entry = this.bandInstruments.get(sid);
             if (!entry || entry.mesh) continue;
-            const node = gltf.scene.getObjectByName(BAND_INSTRUMENT_NODES[sid]);
+            const node = gltf.scene.getObjectByName(getSpeciesConfig(sid).bandInstrumentNode);
             if (node) {
               const mesh = node.clone(true);
               mesh.position.set(0, 0, 0);

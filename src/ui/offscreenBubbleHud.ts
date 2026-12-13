@@ -3,27 +3,12 @@ import {
   separateIndicatorBubbles,
   type BubbleScreenSlot,
   type CameraBasis,
+  type OffscreenDinoTarget,
   type ViewportSafeInsets,
 } from '../core/offscreenIndicator.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
 
-export interface OffscreenDinoTarget {
-  speciesId: SpeciesId;
-  worldX: number;
-  worldY: number;
-  worldZ: number;
-  hatched: boolean;
-  /** Optional kid-chosen nickname (omitted when null so the bubble stays ultra-clean). */
-  nickname: string | null;
-  /** Optional tiny activity charm sticker (e.g. '💤', '⚾', '💎', '🪽', '❤️', '🙈'). */
-  charmEmoji: string | null;
-  /** True when dino currently has an active Golden Desire or Milestone waiting! */
-  hasGoldenDesire?: boolean;
-  /** True when dino is doing something lively (carrying ball/gem, hopping, soaring). */
-  lively: boolean;
-  /** Suppress bubble when dino is perched right on hand or screen. */
-  suppressed: boolean;
-}
+export type { OffscreenDinoTarget };
 
 interface BubbleDomSlot {
   speciesId: SpeciesId;
@@ -128,7 +113,7 @@ export class OffscreenBubbleHud {
         nickSpan: btn.querySelector('.ob-nick') as HTMLSpanElement,
         prevVisible: false,
         fade: 0,
-        lastSideSign: sid === 'ptero_mini' ? -1 : 1,
+        lastSideSign: cfg.offscreenDefaultSide,
         cachedShown: false,
         cachedHatched: true,
         cachedCharm: '',

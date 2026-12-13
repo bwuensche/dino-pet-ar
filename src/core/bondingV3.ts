@@ -1037,8 +1037,6 @@ export function getPersonalityQuirk(state: BondV3State): PetPersonalityQuirk | n
       return 'showoff';
     case 'COZY_SOCIAL':
       return 'pack_pal';
-    default:
-      return null;
   }
 }
 
@@ -1054,7 +1052,7 @@ export function getPersonalityQuirkLabel(quirk: PetPersonalityQuirk | null): str
       return 'Little Showoff';
     case 'pack_pal':
       return 'Pack Pal';
-    default:
+    case null:
       return '';
   }
 }
@@ -1080,7 +1078,6 @@ export function getProxemicOrbitRadius(level: BondLevel): number {
     case 7:
       return 0.34;
     case 8:
-    default:
       return 0.32;
   }
 }
@@ -1103,7 +1100,6 @@ export function getHerdFamiliarityLabel(tier: HerdFamiliarityTier): string {
     case 'best_buddies':
       return 'Best Buddies';
     case 'curious_playmates':
-    default:
       return 'Curious Playmates';
   }
 }

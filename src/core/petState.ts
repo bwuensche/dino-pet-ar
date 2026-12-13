@@ -106,6 +106,8 @@ export interface TrickMeta {
   durationSec: number;
 }
 
+export type WearableAnchorBone = 'socket_hat' | 'socket_neck' | 'face_bridge' | 'jaw_beard';
+
 export interface WearableMeta {
   id: WearableId;
   label: string;
@@ -115,6 +117,14 @@ export interface WearableMeta {
   seasonal?: SeasonalTag;
   /** When set, this tailored piece belongs exclusively to one dinosaur species. */
   speciesOnly?: SpeciesId;
+  /** Extra Thought Bubble vertical clearance above headBone (meters at scale 1.0) for `slot: 'hat'`. */
+  hatClearanceExtraM?: number;
+  /** Extra under-furniture crouch height (meters at scale 1.0) for `slot: 'hat'`. */
+  crouchHatExtraM?: number;
+  /** Extra Entry Showcase framing headroom (meters at scale 1.0) for `slot: 'hat'`. */
+  showcaseHatExtraM?: number;
+  /** Anatomical mount target (defaults by slot unless overridden, e.g. `jaw_beard` for `santa_beard`). */
+  anchorBone?: WearableAnchorBone;
 }
 
 export interface CostumeSetMeta {
@@ -150,6 +160,9 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     unlockLevel: 1,
     nodeName: 'wearable_rescue_helmet',
     speciesOnly: 'rex_baby',
+    hatClearanceExtraM: 0.072,
+    crouchHatExtraM: 0.068,
+    showcaseHatExtraM: 0.065,
   },
   {
     id: 'rescue_collar',
@@ -175,6 +188,9 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     unlockLevel: 1,
     nodeName: 'wearable_courier_cap',
     speciesOnly: 'ptero_mini',
+    hatClearanceExtraM: 0.042,
+    crouchHatExtraM: 0.042,
+    showcaseHatExtraM: 0.04,
   },
   {
     id: 'courier_satchel',
@@ -200,6 +216,9 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     unlockLevel: 1,
     nodeName: 'wearable_sheriff_hat',
     speciesOnly: 'trike_baby',
+    hatClearanceExtraM: 0.062,
+    crouchHatExtraM: 0.062,
+    showcaseHatExtraM: 0.06,
   },
   {
     id: 'sheriff_bandana',
@@ -225,6 +244,9 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     unlockLevel: 1,
     nodeName: 'wearable_stargazer_beret',
     speciesOnly: 'brachio_baby',
+    hatClearanceExtraM: 0.068,
+    crouchHatExtraM: 0.064,
+    showcaseHatExtraM: 0.06,
   },
   {
     id: 'stargazer_collar',
@@ -250,6 +272,9 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     slot: 'hat',
     unlockLevel: 3,
     nodeName: 'wearable_explorer_hat',
+    hatClearanceExtraM: 0.055,
+    crouchHatExtraM: 0.062,
+    showcaseHatExtraM: 0.07,
   },
   { id: 'bow_tie', label: 'Bow Tie', slot: 'neck', unlockLevel: 4, nodeName: 'wearable_bow_tie' },
   {
@@ -258,6 +283,9 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     slot: 'hat',
     unlockLevel: 5,
     nodeName: 'wearable_golden_crown',
+    hatClearanceExtraM: 0.048,
+    crouchHatExtraM: 0.054,
+    showcaseHatExtraM: 0.05,
   },
   {
     id: 'star_shades',
@@ -279,6 +307,9 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     slot: 'hat',
     unlockLevel: 8,
     nodeName: 'wearable_wizard_hat',
+    hatClearanceExtraM: 0.115,
+    crouchHatExtraM: 0.132,
+    showcaseHatExtraM: 0.13,
   },
   {
     id: 'aviator_goggles',
@@ -295,6 +326,9 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     unlockLevel: 1,
     nodeName: 'wearable_santa_hat',
     seasonal: 'winter',
+    hatClearanceExtraM: 0.095,
+    crouchHatExtraM: 0.106,
+    showcaseHatExtraM: 0.11,
   },
   {
     id: 'santa_cloak',
@@ -311,8 +345,42 @@ export const WEARABLE_CATALOG: readonly WearableMeta[] = [
     unlockLevel: 1,
     nodeName: 'wearable_santa_beard',
     seasonal: 'winter',
+    anchorBone: 'jaw_beard',
   },
 ] as const;
+
+export const WEARABLE_BY_ID: Record<WearableId, WearableMeta> = Object.fromEntries(
+  WEARABLE_CATALOG.map((w) => [w.id, w]),
+) as Record<WearableId, WearableMeta>;
+
+export function getWearableAnchorBone(meta: WearableMeta): WearableAnchorBone {
+  if (meta.anchorBone) return meta.anchorBone;
+  switch (meta.slot) {
+    case 'hat':
+      return 'socket_hat';
+    case 'neck':
+      return 'socket_neck';
+    case 'face':
+      return 'face_bridge';
+  }
+}
+
+export function getWearableHatClearanceM(wearableId: string | null | undefined): number {
+  if (!wearableId || !(wearableId in WEARABLE_BY_ID)) return 0;
+  return WEARABLE_BY_ID[wearableId as WearableId].hatClearanceExtraM ?? 0;
+}
+
+export function getWearableCrouchHatExtraM(wearableId: string | null | undefined): number {
+  if (!wearableId || !(wearableId in WEARABLE_BY_ID)) return 0;
+  return WEARABLE_BY_ID[wearableId as WearableId].crouchHatExtraM ?? 0;
+}
+
+export function getWearableShowcaseHatExtraM(wearableId: string | null | undefined): number {
+  if (!wearableId) return 0;
+  if (wearableId === 'crown') return WEARABLE_BY_ID.golden_crown.showcaseHatExtraM ?? 0.05;
+  if (!(wearableId in WEARABLE_BY_ID)) return 0;
+  return WEARABLE_BY_ID[wearableId as WearableId].showcaseHatExtraM ?? 0;
+}
 
 export const COSTUME_SETS: readonly CostumeSetMeta[] = [
   {
@@ -1089,8 +1157,6 @@ export function getMoodScore(moods: MoodScores, mood: PetMood): number {
       return moods.sleepiness;
     case 'affectionate':
       return moods.affection;
-    default:
-      return moods.curiosity;
   }
 }
 
@@ -1120,7 +1186,6 @@ export function getThoughtBubbleForMood(
     case 'sleepy':
       return 'sleep_moon';
     case 'curious':
-    default:
       return 'curious_sparkle';
   }
 }
@@ -1157,8 +1222,6 @@ export function getThoughtBubbleForDesire(category: BondV3Category, speciesId: S
       return 'sleep_moon';
     case 'playdate':
       return 'buddy_party';
-    default:
-      return 'curious_sparkle';
   }
 }
 
@@ -1184,7 +1247,6 @@ export function getThoughtBubbleForMilestone(
     case 'first_golden_rhythm':
       return 'play_ball';
     case 'first_hello':
-    default:
       return 'curious_sparkle';
   }
 }
@@ -1239,8 +1301,11 @@ export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: 
     case 'buddy_hi':
     case 'buddy_spar':
     case 'buddy_party':
+    case 'buddy_band':
+    case 'buddy_pass':
       return category === 'playdate';
-    default:
+    case 'confused_blocked':
+    case 'full_tummy':
       return false;
   }
 }

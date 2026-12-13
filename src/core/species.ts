@@ -13,10 +13,21 @@ export interface SpeciesHighlight {
   label: string;
 }
 
+export type BubblePopStyle = 'leap_snap' | 'aerial_swoop' | 'horn_boop' | 'puff_back';
+
+export interface SpeciesCrouchGeometry {
+  readonly bareHeightLocal: number;
+  readonly hatBaseY: number;
+  readonly hatSocketScale: number;
+  readonly stalkHeadroom: number;
+}
+
 export interface SpeciesConfig {
   id: SpeciesId;
   displayName: string;
   shortName: string;
+  compactShortName: string;
+  emoji: string;
   paletteName: string;
   styleBadge: string;
   tagline: string;
@@ -28,6 +39,13 @@ export interface SpeciesConfig {
   modelPath: string;
   locomotionMode: LocomotionMode;
   canPerchOnHand: boolean;
+  favoriteTreat: 'berry' | 'fish' | 'fern' | 'leaf_branch';
+  welcomeGiftKind: 'star_pebble' | 'sky_feather' | 'meadow_blossom' | 'cloud_blossom';
+  bubblePopStyle: BubblePopStyle;
+  playdateRow: 'front' | 'back';
+  offscreenDefaultSide: -1 | 1;
+  bandInstrumentNode: string;
+  crouchGeometry: SpeciesCrouchGeometry;
   baseHeightMeters: number;
   wingspanMeters: number;
   /** Scale multiplier applied to base rig per bond level (1..8). */
@@ -50,6 +68,8 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     id: 'rex_baby',
     displayName: 'Lagoon Teal Baby T-Rex',
     shortName: 'Baby T-Rex',
+    compactShortName: 'T-Rex',
+    emoji: '🦖',
     paletteName: 'Lagoon Teal',
     styleBadge: 'Stylized Pixar • Ground Runner',
     tagline: 'Bouncy puppy-sized hunter with huge curiosity',
@@ -66,6 +86,13 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     modelPath: 'assets/models/rex_baby.glb',
     locomotionMode: 'ground',
     canPerchOnHand: false,
+    favoriteTreat: 'berry',
+    welcomeGiftKind: 'star_pebble',
+    bubblePopStyle: 'leap_snap',
+    playdateRow: 'front',
+    offscreenDefaultSide: 1,
+    bandInstrumentNode: 'inst_rex_bongo',
+    crouchGeometry: { bareHeightLocal: 0.415, hatBaseY: 0.376, hatSocketScale: 1.0, stalkHeadroom: 0.026 },
     baseHeightMeters: 0.4,
     wingspanMeters: 0.0,
     scaleByBondLevel: {
@@ -94,6 +121,8 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     id: 'ptero_mini',
     displayName: 'Photorealistic Mini Pterodactyl',
     shortName: 'Mini Pterodactyl',
+    compactShortName: 'Ptero',
+    emoji: '🦅',
     paletteName: 'Weathered Ochre & Slate',
     styleBadge: 'Photorealistic • Flyer & Hand Perch',
     tagline: 'Hawk-sized sky flyer that lands right on your palm',
@@ -111,6 +140,13 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     modelPath: 'assets/models/ptero_mini.glb',
     locomotionMode: 'flying',
     canPerchOnHand: true,
+    favoriteTreat: 'fish',
+    welcomeGiftKind: 'sky_feather',
+    bubblePopStyle: 'aerial_swoop',
+    playdateRow: 'front',
+    offscreenDefaultSide: -1,
+    bandInstrumentNode: 'inst_ptero_panflute',
+    crouchGeometry: { bareHeightLocal: 0.296, hatBaseY: 0.242, hatSocketScale: 0.56, stalkHeadroom: 0.026 },
     baseHeightMeters: 0.285,
     wingspanMeters: 0.687,
     scaleByBondLevel: {
@@ -139,6 +175,8 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     id: 'trike_baby',
     displayName: 'Sunset Terracotta Baby Triceratops',
     shortName: 'Baby Triceratops',
+    compactShortName: 'Trike',
+    emoji: '🦕',
     paletteName: 'Sunset Terracotta',
     styleBadge: 'Cozy Semi-Realistic • Play-Spar & Bowling',
     tagline: 'Sturdy gentle calf that play-spars & bowls melons',
@@ -156,6 +194,13 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     modelPath: 'assets/models/trike_baby.glb',
     locomotionMode: 'ground',
     canPerchOnHand: false,
+    favoriteTreat: 'fern',
+    welcomeGiftKind: 'meadow_blossom',
+    bubblePopStyle: 'horn_boop',
+    playdateRow: 'front',
+    offscreenDefaultSide: 1,
+    bandInstrumentNode: 'inst_trike_tambourine',
+    crouchGeometry: { bareHeightLocal: 0.342, hatBaseY: 0.262, hatSocketScale: 0.86, stalkHeadroom: 0.042 },
     baseHeightMeters: 0.34,
     wingspanMeters: 0.0,
     scaleByBondLevel: {
@@ -184,6 +229,8 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     id: 'brachio_baby',
     displayName: 'Sky Periwinkle Baby Brachiosaurus',
     shortName: 'Baby Brachio',
+    compactShortName: 'Brachio',
+    emoji: '🦒',
     paletteName: 'Sky Periwinkle',
     styleBadge: 'Stylized Pixar • Gentle Long-Neck',
     tagline: 'Tall gentle long-neck that peeks over tables & catches flower rings',
@@ -201,6 +248,13 @@ export const SPECIES_REGISTRY: Record<SpeciesId, SpeciesConfig> = {
     modelPath: 'assets/models/brachio_baby.glb',
     locomotionMode: 'ground',
     canPerchOnHand: false,
+    favoriteTreat: 'leaf_branch',
+    welcomeGiftKind: 'cloud_blossom',
+    bubblePopStyle: 'puff_back',
+    playdateRow: 'back',
+    offscreenDefaultSide: 1,
+    bandInstrumentNode: 'inst_brachio_chimes',
+    crouchGeometry: { bareHeightLocal: 0.465, hatBaseY: 0.454, hatSocketScale: 0.88, stalkHeadroom: 0.026 },
     baseHeightMeters: 0.46,
     wingspanMeters: 0.0,
     scaleByBondLevel: {

@@ -50,7 +50,18 @@ export type KidToolId =
   | 'bubbles'
   | 'snowball';
 
-/** Pure-TS union of all Meta Quest 3 QuickRing3D slot actions (re-exported by `src/ui/quickRing.ts`). */
+export type DesktopTool = KidToolId;
+
+export interface CelebrationToastOptions {
+  tone?: 'celebration' | 'info' | 'action';
+  /** Short icon/emoji-only badge shown in Little Explorer (3–6) zero-reading mode. */
+  iconText?: string;
+  /** Optional tappable CTA button right inside the celebration banner (e.g. "👑 Try On!"). */
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+/** Pure-TS union of all Meta Quest 3 QuickRing3D slot actions (re-exported by `src/render/xrUi/quickRing.ts`). */
 export type QuickRingAction =
   | 'berry'
   | 'picnic'
@@ -292,8 +303,15 @@ export function getDesireActionTarget(
     case 'sleep_moon':
       return { dockSlot: 'fun', funTab: 'play', funAction: 'nap' };
     case 'buddy_party':
+    case 'buddy_band':
       return { dockSlot: 'fun', funTab: 'play', funAction: 'party_dance' };
-    default:
+    case 'buddy_pass':
+      return { dockSlot: 'play_toy', trayTool: 'ball' };
+    case 'buddy_hi':
+    case 'buddy_spar':
+    case 'confused_blocked':
+    case 'curious_sparkle':
+    case 'full_tummy':
       return null;
   }
 }
@@ -418,8 +436,11 @@ export function getThoughtBubbleEmoji(kind: ThoughtBubbleKind): string {
     case 'buddy_spar':
     case 'buddy_party':
       return '🐾';
+    case 'buddy_band':
+      return '🥁';
+    case 'buddy_pass':
+      return '⚽';
     case 'curious_sparkle':
-    default:
       return '✨';
   }
 }
@@ -825,7 +846,6 @@ function getOpenStampHint(pillar: BondPillar, speciesId: SpeciesId): string {
     case 'EXPRESS':
       return 'Try a trick or new outfit';
     case 'COZY_SOCIAL':
-    default:
       return 'Take a cozy nap or Playdate';
   }
 }
