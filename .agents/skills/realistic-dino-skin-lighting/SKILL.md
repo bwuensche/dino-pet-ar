@@ -60,7 +60,7 @@ Read [references/blender-skin-recipe.md](./references/blender-skin-recipe.md) fo
 
 ### Step 2 — Enable Real-Time Biological Skin Lighting in Three.js
 Read [references/threejs-bio-lighting.md](./references/threejs-bio-lighting.md) for shader details and tuning parameters.
-1. Open [`src/render/dinoActor.ts`](../../../src/render/dinoActor.ts) and add (or tune) the species entry in `BIOLOGICAL_SKIN_PROFILES`:
+1. Open [`src/render/dino/speciesRenderProfiles.ts`](../../../src/render/dino/speciesRenderProfiles.ts) (re-exported by [`src/render/dino/dinoActor.ts`](../../../src/render/dino/dinoActor.ts), shader patching in [`src/render/dino/skinShader.ts`](../../../src/render/dino/skinShader.ts)) and add (or tune) the species entry in `BIOLOGICAL_SKIN_PROFILES`:
    - Lists `bodyMaterials`, `eyelidMaterials`, and optional `membraneMaterials` (for thin translucent patagium wing membranes with boosted backlit scatter — e.g. `ptero_mini`'s `mat_ptero_membrane`).
    - Sets `aoMapIntensity`, `envMapIntensity`, `clearcoatNormalScale`, `clearcoatRoughness`, `sssTint`, `rimTint`, and per-part `sssStrength` / `backStrength` / `rimStrength`.
 2. `DinoActor.enhanceSpeciesMaterials()` automatically applies:
@@ -95,7 +95,7 @@ Read [references/threejs-bio-lighting.md](./references/threejs-bio-lighting.md) 
    - Shadow terminator shows warm living subdermal scatter and silhouettes catch subtle backlit window rim light alongside realistic cast shadows.
 
 ### Step 5 — Guardrail Tests & Documentation Sync
-1. Extend the PBR/clearcoat/sheen + `≤ 4.0 MiB` + zero-transmission guardrail check in [`tests/assetAndGuardrails.test.ts`](../../../tests/assetAndGuardrails.test.ts) to cover the newly upgraded species.
+1. Extend the PBR/clearcoat/sheen + `≤ 4.0 MiB` + zero-transmission guardrail check in [`tests/guardrails/assetContracts.test.ts`](../../../tests/guardrails/assetContracts.test.ts) to cover the newly upgraded species.
 2. Update [`docs/SPECIES.md`](../../../docs/SPECIES.md), [`docs/ASSET_PIPELINE.md`](../../../docs/ASSET_PIPELINE.md), and (if tri count changed) [`AGENTS.md`](../../../AGENTS.md). Append any newly discovered pitfall to [`docs/LEARNINGS.md`](../../../docs/LEARNINGS.md).
 3. Run the full quality gate before declaring done:
    ```bash
@@ -109,4 +109,4 @@ Read [references/threejs-bio-lighting.md](./references/threejs-bio-lighting.md) 
 
 - **Blender 5.2 Multi-Scale Skin, Mask Bake, Pebbled Eyelids & Keratin Recipes:** [references/blender-skin-recipe.md](./references/blender-skin-recipe.md)
 - **Three.js r187 Micro-Scale Clearcoat & Biological SSS Lighting Reference:** [references/threejs-bio-lighting.md](./references/threejs-bio-lighting.md)
-- **Shipped Reference Implementation:** [`blender/scripts/build_brachio_baby.py`](../../../blender/scripts/build_brachio_baby.py) & [`src/render/dinoActor.ts`](../../../src/render/dinoActor.ts)
+- **Shipped Reference Implementation:** [`blender/scripts/build_brachio_baby.py`](../../../blender/scripts/build_brachio_baby.py), [`src/render/dino/speciesRenderProfiles.ts`](../../../src/render/dino/speciesRenderProfiles.ts) & [`src/render/dino/skinShader.ts`](../../../src/render/dino/skinShader.ts)

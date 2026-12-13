@@ -68,7 +68,7 @@ Before finishing any model or animation upgrade:
    + `qa_report.json` (`"status": "PASS"`).
 2. Run project checks:
    - `pnpm run lint:py` (Ruff clean on `blender/scripts/*.py`)
-   - `pnpm test` (includes `tests/assetAndGuardrails.test.ts` validating `.glb`
+   - `pnpm test` (includes `tests/guardrails/assetContracts.test.ts` validating `.glb`
      poly/bone budgets, mandatory nodes, and NLA clip contracts)
    - `pnpm run build` (TypeScript + Vite production bundle)
 3. Update docs if triangle counts, bone counts, clip lists, or textures changed:

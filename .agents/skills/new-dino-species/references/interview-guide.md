@@ -9,7 +9,7 @@ design proposal images.
 
 ## 1. Current Roster Niche Map (Fill a Fresh Gap!)
 
-Check `src/core/species.ts` for any newly added species first. Baseline roster:
+Check `src/core/domain/species.ts` for any newly added species first. Baseline roster:
 
 | Species | Style | Body Plan / Locomotion | Color Family | Voice | Signature Fantasy |
 | :--- | :--- | :--- | :--- | :---: | :--- |
@@ -116,8 +116,8 @@ before Blender sculpting begins.
   - At least 1 **prop/toy mini-game** (like Trike Melon Bowling or Ptero Sky Hoops)
   - **1 Signature Favorite Treat** (used in Feeding, Thought Bubbles, and Playdate Picnic Scatter)
 - **Shared-System Species Reactions:**
-  - **Floating Soap Bubbles (`bubbles.ts`):** Reach height + pop style (leap snap, tail swat, nose boop, sail wiggle, aerial swoop)
-  - **Winter Snowball Fight (`snowballs.ts`):** Signature comedy + optional attached snow prop (`dinoActor.ts`) + Snowman Smash style
+  - **Floating Soap Bubbles (`bubbleSim.ts`):** Reach height + pop style (leap snap, tail swat, nose boop, sail wiggle, aerial swoop)
+  - **Winter Snowball Fight (`snowballSim.ts`):** Signature comedy + optional attached snow prop (`dinoActor.ts`) + Snowman Smash style
   - **Multi-Dino Playdate Mode (`playdateDirector.ts`):** Signature pair chemistry with existing dinos, picnic snack, gather-pose position, thought bubble icon(s)
 - **Cross-Device Controls:**
   - Quest 3 Palm-Up Quick Ring slot overrides (Slots 2, 3, 4 are species-customizable!) + bare-hand gesture

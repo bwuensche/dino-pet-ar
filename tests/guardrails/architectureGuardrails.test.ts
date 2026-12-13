@@ -11,15 +11,19 @@ function stripJsComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 }
 
-function walkTs(dir: string): string[] {
+function walkExt(dir: string, ext: string): string[] {
   if (!existsSync(dir)) return [];
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkTs(full));
-    else if (entry.name.endsWith('.ts')) out.push(full);
+    if (entry.isDirectory()) out.push(...walkExt(full, ext));
+    else if (entry.name.endsWith(ext)) out.push(full);
   }
   return out;
+}
+
+function walkTs(dir: string): string[] {
+  return walkExt(dir, '.ts');
 }
 
 describe('Architecture & LEARNINGS.md Guardrails', () => {
@@ -125,13 +129,23 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     }
   });
 
-  it('keeps all relative markdown file links across README.md, AGENTS.md, and docs/*.md valid', () => {
-    const markdownFiles = REQUIRED_DOC_FILES.filter((f) => f.endsWith('.md'));
+  it('keeps all relative markdown file links across README.md, AGENTS.md, docs/*.md, and .agents/skills/**/*.md valid', () => {
+    const skillMdFiles = walkExt(join(REPO_ROOT, '.agents/skills'), '.md').map((abs) =>
+      toPosix(relative(REPO_ROOT, abs)),
+    );
+    expect(
+      skillMdFiles.length,
+      'Expected project skill markdown files under .agents/skills/',
+    ).toBeGreaterThan(0);
+    const markdownFiles = [...REQUIRED_DOC_FILES.filter((f) => f.endsWith('.md')), ...skillMdFiles];
     const linkPattern = /!?\[[^\]]*\]\(([^)]+)\)/g;
+    let checkedLinkCount = 0;
 
     for (const relPath of markdownFiles) {
       const absFile = join(REPO_ROOT, relPath);
-      const content = readFileSync(absFile, 'utf8').replace(/```[\s\S]*?```/g, '');
+      const content = readFileSync(absFile, 'utf8')
+        .replace(/```[\s\S]*?```/g, '')
+        .replace(/`+[^`\n]*`+/g, '');
       const baseDir = dirname(absFile);
 
       for (const match of content.matchAll(linkPattern)) {
@@ -146,6 +160,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
         }
         const [pathWithoutAnchor] = rawTarget.split('#');
         if (!pathWithoutAnchor) continue;
+        checkedLinkCount += 1;
         const resolvedTarget = resolve(baseDir, pathWithoutAnchor);
         expect(
           existsSync(resolvedTarget),
@@ -153,6 +168,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
         ).toBe(true);
       }
     }
+    expect(checkedLinkCount).toBeGreaterThan(50);
   });
 
   it('routes AudioEngine cues through a master soft limiter and DEV-gates traceRecorder uploads', () => {

@@ -62,7 +62,7 @@ A repeatable design & engineering playbook grounded in our empirical Kids XR res
 
 ## 2. Interactive 3D Sanctuary & Diegetic Prop Play Pattern
 
-When turning passive 3D environment props (like the **Cozy Floor Nest** in `src/core/nestInteractions.ts` + `src/render/eggNestActor.ts`) into playable, child-delighting world objects:
+When turning passive 3D environment props (like the **Cozy Floor Nest** in `src/core/gameplay/nestInteractions.ts` + `src/render/scene/eggNestActor.ts`) into playable, child-delighting world objects:
 
 1. **Zero-UI Cause-and-Effect Toy-Box (`≤ 50 ms` Ack):**
    - Every unlocked 3D prop hotspot should react **immediately** to bare-hand fingertip pokes (`resolveHandPokeHotspot`), ray pinches, touch taps, and desktop clicks with a **physical squash/stretch or spring rustle**, a **distinct melodic/tactile sound**, **colored particles**, and a **nearby dino reaction** — with zero tutorial text required.
@@ -89,5 +89,5 @@ When adding or modifying a menu, toy, gimmick, mood, or progression mechanic:
 - [ ] **Blocked / Failure Recovery:** If the dino can't reach or perform the action, does it emit `target_unreachable` / `?` + `playConfusedQuestion()` instead of freezing or failing silently?
 - [ ] **Bi-Directional Menu Sync:** Does the new state/desire map cleanly in `getDesireDockSlot()`, `getPortraitMicroBadge()`, `deriveOffscreenCharm()`, and `QuickRing3D` without shifting any fixed button positions?
 - [ ] **Queued Non-Clobbering Celebrations:** Do toasts pass `CelebrationToastOptions` (`tone`, `iconText` for Little Explorer 3–6, and optional `actionLabel`/`onAction` CTA for unlocks) and trigger `markNewUnlocks()` breadcrumbs when unlocking items?
-- [ ] **Audio Safety & Species Voice:** Does every new sound route via `this.getOutputNode()`, reuse `this.noiseBuffer`, respect `this.voicePitch`, and pass `tests/dinoFeedbackTells.test.ts`?
+- [ ] **Audio Safety & Species Voice:** Does every new sound route via `this.getOutputNode()`, reuse `this.noiseBuffer`, respect `this.voicePitch`, and pass `tests/guardrails/dinoFeedbackTells.test.ts`?
 - [ ] **Multi-Device Visual QA:** Verified cleanly on Desktop (`1280×800`), Portrait Tablet (`768×1024`, `?tabletUi=1`), Phone Portrait (`390×844`, `?iosPreview=1`), and **Little Explorer (3–6)** mode with zero console/WebGL errors and zero toast/hint/dino overlaps!

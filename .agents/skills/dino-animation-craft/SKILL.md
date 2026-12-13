@@ -7,7 +7,7 @@ description: Studio-grade 24fps Pixar/Nintendo character animation craft, per-sp
 
 Authoritative playbook for creating joyful, silky-smooth, anatomically clean dinosaur animations across all playable species (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`) in Blender 5.3 for Three.js WebXR (Meta Quest 3, Android/iOS AR, Desktop) and Godot 4 OpenXR.
 
-> **Living Skill Rule:** Automate mechanical lessons first (in `blender/scripts/anim_ground_lock.py`, `tests/animationQuality.test.ts`, or `qa_inspect_glb.py`) and record only concise 1-line rules or rig-specific recipes here. Never bloat this file with long narratives.
+> **Living Skill Rule:** Automate mechanical lessons first (in `blender/scripts/anim_ground_lock.py`, `tests/guardrails/animationQuality.test.ts`, or `qa_inspect_glb.py`) and record only concise 1-line rules or rig-specific recipes here. Never bloat this file with long narratives.
 
 ---
 
@@ -48,16 +48,16 @@ Every clip should read clearly in silhouette at `0.5–2.0 m` AR distance and fe
 ## 3. Runtime & `DinoActor` Integration Contract
 
 Whenever adding a new clip to the 4 species:
-1. **`src/core/petBrain.ts`:**
-   - Add clip name to `DinoClipName`.
+1. **`src/core/brain/petBrain.ts` & `src/core/brain/types.ts`:**
+   - Add clip name to `DinoClipName` (in `src/core/brain/types.ts`).
    - Match one-shot state durations to `clipDuration + 0.02..0.05 s` (e.g., `44f = 1.833 s` → `1.86–1.88 s`; `48f = 2.00 s` → `2.02 s`) so the dino never freezes on a clamped last frame!
    - Aim mutual buddy `lookAtWorldPoint` at partner's true species head height: `partnerY + getSpeciesConfig(partnerId).baseHeightMeters * 0.72`.
-2. **`src/render/dinoActor.ts`:**
-   - Add every `is_loop=True` clip to `LOOPING_CLIPS` (cross-checked automatically by CI!).
-   - Add any clip with authored single-eye winks or delicate closed-eye → wide-eye arcs (`photo_pose`, `buddy_boop`, `startle_giggle`, etc.) to `AMBIENT_BLINK_SUPPRESSED_CLIPS` so random `naturalBlink` never spoils the authored eye beat.
+2. **`src/render/dino/dinoActor.ts` & `src/core/brain/facialMorphSolver.ts`:**
+   - Add every `is_loop=True` clip to `LOOPING_CLIPS` in `src/render/dino/dinoActor.ts` (cross-checked automatically by CI!).
+   - Add any clip with authored single-eye winks or delicate closed-eye → wide-eye arcs (`photo_pose`, `buddy_boop`, `startle_giggle`, etc.) to `AMBIENT_BLINK_SUPPRESSED_CLIPS` in `src/core/brain/facialMorphSolver.ts` so random `naturalBlink` never spoils the authored eye beat.
    - Damp additive `lookAt` (`~0.42×`) on signature camera-facing poses (`photo_pose`) so authored tilts/winks shine cleanly.
 3. **Guardrails & Docs (`AGENTS.md` Section 4):**
-   - Add new standard clips to `STANDARD_*_CLIPS` in `tests/assetAndGuardrails.test.ts` and `REQUIRED_CLIPS` in all 4 `*_animations.py` scripts.
+   - Add new standard clips to `STANDARD_*_CLIPS` in `tests/guardrails/assetContracts.test.ts` and `REQUIRED_CLIPS` in all 4 `*_animations.py` scripts.
    - Update `docs/ASSET_PIPELINE.md`, `docs/SPECIES.md`, `docs/INTERACTIONS.md`, `AGENTS.md`, `README.md`, and `docs/LEARNINGS.md` (if any new gotcha emerged).
 
 ---
@@ -70,7 +70,7 @@ Never ship an animation without passing **both** automated checks and eye-inspec
 - **Build-Time (`blender/scripts/anim_ground_lock.py`):**
   1. `validate_clip_contract()`: verifies loop-boundary completeness (`f1 == frame_end` on every animated bone for `is_loop=True`) and single-eye wink purity (`blink_crescent <= 0.05` when `|eyelid_L - eyelid_R| > 35°`).
   2. `enforce_clip_ground_contact()`: analytical knee-bend/ankle-leveling + subframe-safe `hips` clamp keeping `min_z >= 0.0 m`.
-- **Runtime 60 FPS & Contract CI (`tests/animationQuality.test.ts` & `tests/assetAndGuardrails.test.ts`):**
+- **Runtime 60 FPS & Contract CI (`tests/guardrails/animationQuality.test.ts` & `tests/guardrails/assetContracts.test.ts`):**
   1. Zero bone-rotation jumps `>= 25°/frame`, position jumps `>= 4 cm/frame`, or loop-seam jumps `>= 18°`.
   2. Smooth `SmoothClipBlender` crossfades & rapid mid-blend interrupts (`sum(weights) === 1.0`, zero `PropertyMixer` T-pose snaps).
   3. 60 FPS GPU-equivalent skinned floor contact (`>= -2.5 mm` single-clip, `>= -9.0 mm` crossfade).

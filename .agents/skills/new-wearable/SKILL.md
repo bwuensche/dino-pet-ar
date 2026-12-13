@@ -29,7 +29,7 @@ playable dinosaur species (`rex_baby`, `ptero_mini`, `trike_baby`,
 
 Every wearable lives at the origin `(0, 0, 0)` in `blender/scripts/build_wearables.py`
 with **Blender forward = `-Y`**, **up = `+Z`**, and meter scale (`1 unit = 1 m`),
-and mounts onto upright counter-rotated anchors in `src/render/dinoActor.ts`
+and mounts onto upright counter-rotated anchors in `src/render/dino/wearableMount.ts` (orchestrated by `src/render/dino/dinoActor.ts`)
 (`+Y = up`, `+Z = forward` in glTF):
 
 | Slot | Runtime Anchor | Blender Local Geometry Convention | Per-Species Calibration (`DinoActor.mountWearablesFromPrototypes`) |
@@ -48,15 +48,15 @@ and mounts onto upright counter-rotated anchors in `src/render/dinoActor.ts`
 ## 2. 5-Stage Wearable Creation Workflow
 
 ### Stage 0 — Slot, Unlock & Single-Atlas Budget Check
-1. Check `WEARABLE_CATALOG` in `src/core/petState.ts` (`11` shipped wearables + 1 species variant mesh:
+1. Check `WEARABLE_CATALOG` in `src/core/domain/petState.ts` (`11` shipped wearables + 1 species variant mesh:
    `santa_hat`, `santa_cloak` (+ `wearable_santa_cloak_trike`), `santa_beard`, `cozy_scarf`, `explorer_hat`, `bow_tie`, `golden_crown`,
    `star_shades`, `superhero_cape`, `wizard_hat`, `aviator_goggles`).
 2. Decide unlock path:
-   - **Bonding v3 Heart Stage** (`Lv 1–8` in `src/core/petState.ts` / `bondingV3.ts`),
+   - **Bonding v3 Heart Stage** (`Lv 1–8` in `src/core/domain/petState.ts` / `src/core/domain/bondingV3.ts`),
    - **Cozy Keepsake / Milestone reward**, or
-   - **Seasonal auto-unlock** (`src/core/seasons.ts` + `?season=1` QA flag, like
+   - **Seasonal auto-unlock** (`src/core/domain/seasons.ts` + `?season=1` QA flag, like
      Winter Lv 1 `santa_hat`).
-3. Check `wearables.glb` pack budgets (enforced in `tests/assetAndGuardrails.test.ts`):
+3. Check `wearables.glb` pack budgets (enforced in `tests/guardrails/assetContracts.test.ts`):
    - **Total triangles:** `≤ 18,000` tris across ALL wearables (`~1,200–1,800` tris
      per wearable; currently `16,848` tris across 12 wearable meshes).
    - **Materials:** **`1` unified Cycles KTX2 PBR atlas material** (`mat_wearables_atlas`),
@@ -107,11 +107,11 @@ studio contact sheet):
   floating and zero awkward clipping on all 4 species!
 
 ### Stage 3 — Runtime Wiring, Non-Clipping Motion & UI
-1. **Catalog & Unlock (`src/core/petState.ts`, `src/core/bondingV3.ts`, `src/core/seasons.ts`):**
+1. **Catalog & Unlock (`src/core/domain/petState.ts`, `src/core/domain/bondingV3.ts`, `src/core/domain/seasons.ts`):**
    - Add `<id>` to `WearableId` and `WEARABLE_CATALOG` (`id`, `label`, `slot`,
      `unlockLevel`, `nodeName: 'wearable_<id>'`, distinct `emoji`).
    - Update unlock milestone/keepsake or seasonal helper if applicable.
-2. **Non-Clipping Secondary Motion & Shadows (`src/render/dinoActor.ts`):**
+2. **Non-Clipping Secondary Motion & Shadows (`src/render/dino/wearableMount.ts`, `src/render/dino/dinoActor.ts`):**
    - **Elastic Equip Bloom:** Handled automatically by `wearableBloomAge` in
      `applyWearables()` (`evaluateBloomScale`, `0 → 1.16 → 1.0`).
    - **Flexible Trailing Parts (hats with tall cones/plumes, capes, scarves):**
@@ -130,13 +130,13 @@ studio contact sheet):
 3. **Storybook UI & Quest 3 Parity (`src/ui/`):**
    - Add a crisp 48×48 concrete **Storybook SVG** in `src/ui/itemIcons.ts` so
      Little Explorer (3–6) and Trainer (7+) Dress-Up tiles look lush and iconic.
-   - Verify Dress-Up tab (`tabletArHud.ts`), `QuickRing3D` wearable cycling
-     (`quickRing.ts`), unlock celebration toast (`iconText` emoji-only, `👑 Try On!`
+   - Verify Dress-Up tab (`src/ui/playroomHud.ts`), `QuickRing3D` wearable cycling
+     (`src/render/xrUi/quickRing3D.ts`), unlock celebration toast (`iconText` emoji-only, `👑 Try On!`
      shortcut), and `NEW` unlock badge clearing on equip!
 
 ### Stage 4 — Guardrail Contracts, Live QA & Mandatory Docs
 1. Add `'wearable_<id>'` to `requiredWearables` in
-   `tests/assetAndGuardrails.test.ts` (and bump the primitive cap `<= 10` →
+   `tests/guardrails/assetContracts.test.ts` (and bump the primitive cap `<= 10` →
    `<= N` only when intentionally adding a new wearable beyond 10).
 2. Run all automated gates (`ruff check`, `oxfmt --check`, `oxlint --deny-warnings`,
    `vitest run`, `tsc --noEmit`, `vite build`).

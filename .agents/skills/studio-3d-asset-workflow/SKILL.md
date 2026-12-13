@@ -156,7 +156,7 @@ Read [`dino-animation-craft`](../dino-animation-craft/SKILL.md) (authoritative a
 1. Author all required NLA clips (standard + species specials) using Blender 5.3 slotted `Action`s (`id_type="OBJECT"`) routed through `enforce_clip_ground_contact()` (`blender/scripts/anim_ground_lock.py`), which enforces loop-boundary keyframe completeness, wink purity, and subframe-safe floor contact automatically.
 2. Apply studio 12-principles craft (anticipation, overlapping follow-through, living holds, elastic recoil, `<= 1.45 Hz` comfort cap, seamless loops) per [`dino-animation-craft`](../dino-animation-craft/SKILL.md).
 
-**Gate 6:** Inspect multi-frame `anim_filmstrip_<clip>.png` contact sheets for `walk`, `run`, `idle`, and every newly authored/edited clip, and verify zero loop continuity, hover, frill-pitch, wink-purity, or floor-clipping failures in `qa_report.json` and `tests/animationQuality.test.ts`.
+**Gate 6:** Inspect multi-frame `anim_filmstrip_<clip>.png` contact sheets for `walk`, `run`, `idle`, and every newly authored/edited clip, and verify zero loop continuity, hover, frill-pitch, wink-purity, or floor-clipping failures in `qa_report.json` and `tests/guardrails/animationQuality.test.ts`.
 
 ---
 
@@ -175,7 +175,7 @@ Read [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md
    `topology_uv_sheet.png`, `pose_stress_sheet.png`, `anim_filmstrip_*.png`)
    and review `qa_report.json` until **all hard checks PASS** and warnings are
    understood or resolved.
-3. Run repo verification (includes `tests/animationQuality.test.ts` 60 FPS Three.js `AnimationMixer` + `SmoothClipBlender` rapid-crossfade regression suite across all species):
+3. Run repo verification (includes `tests/guardrails/animationQuality.test.ts` 60 FPS Three.js `AnimationMixer` + `SmoothClipBlender` rapid-crossfade regression suite across all species):
    ```bash
    pnpm run lint:py
    pnpm run check
@@ -204,7 +204,7 @@ Use this fast, draw-call-frugal pattern whenever upgrading or creating rich mult
 3. **KTX2 Export, Tangents & Quest 3 Runtime Shaders:**
    - Call `export_ktx2_glb()` (`triangulate_ngons()` + `export_tangents=True` + Blender 5.3 KTX2 + `strip_ktx2_fallback_images()`), targeting `≤ 2.0–2.5 MiB` per pack and `≤ 28` total draw calls at full Lv 8 evolution.
    - Replace `transmission` shaders with lightweight custom `ShaderMaterial`s (`transparent: true, depthWrite: false` — e.g. procedural aqua caustic water + interactive splash ripples, additive gossamer aurora silk ribbons) and animate repeated props via per-instance `InstancedMesh` matrices.
-   - Lock node names, `KHR_texture_basisu`, `TANGENT`, `TEXCOORD_0`, zero `KHR_materials_transmission`, triangle budget, and byte cap in `tests/assetAndGuardrails.test.ts`.
+   - Lock node names, `KHR_texture_basisu`, `TANGENT`, `TEXCOORD_0`, zero `KHR_materials_transmission`, triangle budget, and byte cap in `tests/guardrails/assetContracts.test.ts`.
 
 ---
 

@@ -60,7 +60,7 @@ Before proposing a gimmick, inspect what already exists so the new mechanic
    Playdate Chemistry, Lv 6–8 Serenade/Rainbow Ball/Gift Bringer/Xylophone) and
    species exclusives (`ptero_mini` 7 aerial traits, `trike_baby` 4 ground-power
    traits, `brachio_baby` 5 tall-neck traits).
-2. **Check Fixed UI Slots (`src/core/kidMenu.ts` & `src/ui/quickRing.ts`):**
+2. **Check Fixed UI Slots (`src/core/hud/kidMenu.ts` & `src/render/xrUi/quickRing3D.ts`):**
    - **Never reorder or shift** the 5 fixed Toy Dock slots (`hand`, `treats`,
      `play_toy`, `magic`, `fun`) or the 8 core `QuickRing3D` clock angles.
    - New toys slot cleanly into an upward **Toy Tray** (`treats`, `play_toy`, or
@@ -68,11 +68,11 @@ Before proposing a gimmick, inspect what already exists so the new mechanic
      **species-specific Quick Ring slot**, an **outer wing Quick Ring slot**, or
      direct **3D spatial world interaction** (nest/furniture/hand gesture).
 3. **Check Claimed Desktop Keys (`docs/CONTROLS.md`):** Pick only unclaimed
-   single-key shortcuts (enforced by CI in `tests/assetAndGuardrails.test.ts`!).
-4. **Check Bonding v3 Pillars (`src/core/bondingV3.ts`):** Decide which Care
+   single-key shortcuts (enforced by CI in `tests/guardrails/architectureGuardrails.test.ts`!).
+4. **Check Bonding v3 Pillars (`src/core/domain/bondingV3.ts`):** Decide which Care
    Pillar (`CARE_TOUCH`, `FEED`, `PLAY`, `EXPRESS`, `COZY_SOCIAL`) and satiation
    category the gimmick naturally feeds — and whether it is unlocked from Lv 1,
-   earned at a Heart Stage (`Lv 2–8`), seasonal (`src/core/seasons.ts`), or
+   earned at a Heart Stage (`Lv 2–8`), seasonal (`src/core/domain/seasons.ts`), or
    species-exclusive.
 
 ---
@@ -196,18 +196,18 @@ For wind columns, glowing hoops, floor ripples, frost patches, or bubbles:
 1. **Pure-TS Simulation First (`src/core/`):**
    - Put all timers, physics, state transitions, unlock predicates, and stimulus
      interfaces in `src/core/` with **zero Three.js, DOM, or WebXR imports**
-     (enforced by Oxlint + `tests/assetAndGuardrails.test.ts` for Godot 4
+     (enforced by Oxlint + `tests/guardrails/architectureGuardrails.test.ts` for Godot 4
      portability).
    - Whenever adding fields to `BrainSnapshot`, also add matching defaults to
      `menuShowcaseSnap` in `src/main.ts`.
 2. **Bi-Directional Menu & Diegetic Sync:**
-   - Wire `src/core/kidMenu.ts` (`getDesireDockSlot`, `getDesireActionTarget`,
+   - Wire `src/core/hud/kidMenu.ts` (`getDesireDockSlot`, `getDesireActionTarget`,
      `getPortraitMicroBadge`, `deriveOffscreenCharm`, Little Explorer icon-only
      trays) without shifting fixed button indices.
-   - Wire `src/ui/tabletArHud.ts`, `src/ui/quickRing.ts`, `src/ui/entryOverlay.ts`
+   - Wire `src/ui/playroomHud.ts`, `src/render/xrUi/quickRing3D.ts`, `src/ui/entryScreen.ts`
      (if unlockable), and `src/ui/stampCardModal.ts` (if tied to milestones/
      keepsakes), clearing `NEW` badges immediately when the player tries the item!
-   - Wire `src/render/thoughtBubble.ts` if a new concrete pictorial icon is
+   - Wire `src/render/xrUi/thoughtBubble3D.ts` if a new concrete pictorial icon is
      needed (always prefer concrete objects over abstract sparkles!).
 
 ---
@@ -217,7 +217,7 @@ For wind columns, glowing hoops, floor ripples, frost patches, or bubbles:
 Apply our **4 mandatory tactile juice standards** to every new prop or wearable:
 
 1. **Elastic Spawn Bloom (No 1-Frame Snap-In!):**
-   - Import `evaluateBloomScale()` from `src/core/nestInteractions.ts` and scale
+   - Import `evaluateBloomScale()` from `src/core/gameplay/nestInteractions.ts` and scale
      every newly spawned prop, effect, stage, or equipped wearable over
      `0.28–0.36 s` (`0 → 1.16 → 0.97 → 1.0`). Stagger multi-prop spawns (`0 /
      0.06 / 0.12 s`) for playful rhythm!
@@ -244,7 +244,7 @@ Apply our **4 mandatory tactile juice standards** to every new prop or wearable:
 
 A gimmick is **NOT done** until every item below passes:
 
-1. **Asset & Guardrail Tests (`tests/assetAndGuardrails.test.ts`):**
+1. **Asset & Guardrail Tests (`tests/guardrails/assetContracts.test.ts` & `tests/guardrails/architectureGuardrails.test.ts`):**
    - Add any new `.glb` node names to the contract tests (enforcing KTX2,
      `TEXCOORD_0`, `TANGENT`, zero `transmission`, tri & byte budgets).
    - Add pure-TS Vitest unit tests covering happy path, species twists, Bonding

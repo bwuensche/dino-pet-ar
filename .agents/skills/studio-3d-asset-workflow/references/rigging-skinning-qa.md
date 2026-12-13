@@ -9,7 +9,7 @@ compatibility across Three.js r170, Quest 3, and Godot 4 OpenXR.
 ## 1. Locked Armature & Socket Contracts
 
 Every character `.glb` MUST respect `docs/ASSET_PIPELINE.md` and
-`tests/assetAndGuardrails.test.ts`:
+`tests/guardrails/assetContracts.test.ts`:
 - **Max Bones:** `≤ 32` total (including sockets) for Quest 3 GPU skinning budget.
 - **Mandatory Nodes (All Species):**
   `head`, `neck`, `jaw`, `spine`, `foot_L`, `foot_R`, `socket_mouth`, `socket_hat`, `socket_neck`.

@@ -132,7 +132,7 @@ smooth loop boundary is needed:
 
 ---
 
-## 3. Runtime Harmony With `DinoActor` (`src/render/dinoActor.ts`)
+## 3. Runtime Harmony With `DinoActor` (`src/render/dino/dinoActor.ts`)
 
 Keep Blender clips aligned with our Three.js runtime overlays:
 - **`neck` & `head` Additive `lookAt`:** `DinoActor` snapshots each overlaid bone's
@@ -152,5 +152,5 @@ Keep Blender clips aligned with our Three.js runtime overlays:
   (except deliberate end-holds like `jump_up` peak → `jump_down`), so crossfading
   back into `idle` (`0.18–0.28 s`) is silky smooth.
 - **Keep Loop Lists Synced:** Any new looping clip added to a species MUST also
-  be registered in `LOOPING_CLIPS` in `src/render/dinoActor.ts` and
-  `tests/assetAndGuardrails.test.ts`.
+  be registered in `LOOPING_CLIPS` in `src/render/dino/dinoActor.ts` and
+  `tests/guardrails/assetContracts.test.ts`.

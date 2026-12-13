@@ -31,7 +31,7 @@ from nest_bake_utils import configure_studio_render_engine, hex_rgba  # noqa: E4
 
 SPECIES_LIST = ("rex_baby", "ptero_mini", "trike_baby", "brachio_baby")
 
-# Exact runtime anchor calibration from `src/render/dinoActor.ts` (`mountWearablesFromPrototypes`):
+# Exact runtime anchor calibration from `src/render/dino/wearableMount.ts` (`mountWearablesFromPrototypes`):
 # Note: glTF upright anchor (+X, +Y_up, +Z_fwd) maps to Blender world (+X, -Z_fwd, +Y_up)!
 SLOT_SCALES = {
     "hat": {"rex_baby": 1.0, "ptero_mini": 0.56, "trike_baby": 0.86, "brachio_baby": 0.88},
@@ -55,7 +55,7 @@ FACE_OFFSETS_BLENDER = {
     "brachio_baby": Vector((0.0, -0.075, 0.022)),
 }
 
-# Mirrors `DinoActor.getThoughtBubbleClearanceMeters(1.0)` in `src/render/dinoActor.ts`
+# Mirrors `DinoActor.getThoughtBubbleClearanceMeters(1.0)` in `src/render/dino/dinoActor.ts`
 THOUGHT_BUBBLE_BASE_M = {
     "rex_baby": 0.14,
     "ptero_mini": 0.145,

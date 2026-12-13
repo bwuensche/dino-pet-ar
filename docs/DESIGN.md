@@ -22,7 +22,7 @@ Bring living, charming miniature dinosaurs into your actual living room. Whether
 
 ## 2. Playable Species Overview
 
-AR Dino Pet ships with **four contrasting, Cycles-PBR studio-crafted species** behind an extensible multi-species registry (`src/core/species.ts`) with up to 6 isolated kid profiles (`src/core/saveStore.ts`):
+AR Dino Pet ships with **four contrasting, Cycles-PBR studio-crafted species** behind an extensible multi-species registry (`src/core/domain/species.ts`) with up to 6 isolated kid profiles (`src/core/persistence/saveStore.ts`):
 
 1. **Lagoon Teal Baby T-Rex (`rex_baby`)** — *Stylized Pixar • Ground Runner*
    - Puppy-sized (`~32–45 cm` tall across Bond Lv 1–5), soulful amber-honey Pixar eyes, stubby comedic arms, tail-wagging energy, smart living-room pathfinding, parabolic couch/coffee-table hopping, and Under-Table Peek-a-Boo lurking.
@@ -68,7 +68,7 @@ AR Dino Pet ships with **four contrasting, Cycles-PBR studio-crafted species** b
 
 ## 5. Spatial Audio & Visual Juice
 
-Audio is half the magic of a virtual pet (`src/render/audioEngine.ts` + `src/render/particles.ts`):
+Audio is half the magic of a virtual pet (`src/render/audio/audioEngine.ts` + `src/render/scene/particlePool.ts`):
 
 - **Zero-Licensing Procedural Web Audio Synthesizer:** Generates over **35 expressive, pitch-modulated sound cues** tuned per species (`voicePitchMultiplier`: `1.00×` warm T-Rex chirps/purrs, `1.42×` crisp Pterodactyl trills/shrieks, `0.86×` cozy low Triceratops calf-grunts & frill purr-rumbles) with per-call Playdate voice routing (`withSpeciesVoice`) and `90 ms` polyphony stagger — covering egg taps & hatch pop, chirps, wing flaps, purrs, belly giggles, soft & crunchy chomps, sneeze inhale & blast, ball bounces, firefly chimes, soap bubble pops, melon nudges & wooden bowling clatter, spar paw-scrapes & boops, all 7 trick cues, tummy rumble, golden stamp & level-up fanfares, satiated warm hums, mid-air fish snap, thermal whoosh & barrel-roll trill, clap & recall shriek, ascending Sky Hoop combo chimes, amber glint & delivery chimes, avian preen trills, high roost land, and wall-claw cling.
 - **v2 Audio Upgrade Path:** Clean cue methods make it trivial to layer or swap curated `.ogg` foley clips later.

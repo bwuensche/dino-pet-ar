@@ -2,7 +2,7 @@
 
 A joyful, tactile **WebXR Augmented Reality** pet companion app for **Meta Quest 3**, **Android Tablets & Phones (Chrome + ARCore)**, **iPhone & iPad (Safari Camera AR & Touch 3D Room)**, and **Desktop Browsers** — where a stylized Pixar-cute **Baby T-Rex**, a photorealistic **Mini Pterodactyl**, a cozy semi-realistic **Baby Triceratops**, and a gentle-giant **Baby Brachiosaurus** hatch from eggs on your floor, explore your real living room (even hiding underneath or peeking over your tables!), interact with your bare hands, play together in **Multi-Dino Playdate Mode**, and grow with you over time.
 
-> **Current Status:** **Full 4-Species Release (Milestones 0–6D Implemented ✅)** — Four Cycles-PBR studio-upgraded species (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`), **Pixar/Ghibli Cycles-Baked KTX2 Cozy Floor Nest & Interactive Lv 1–8 Sanctuary** (Bedtime Tuck-In ritual, Musical Toadstool Drums, Caustic Wishing Pond, Firefly Ferns, Blossom Petals, Vine Lanterns, Sprouting Nest Bloom Ceremony, Diegetic Stamp Tablets & 3D Keepsake Treasure Nook), **Kid-Friendly "Storybook Toy-Box" Menus** (1-tap remembered launcher, Fixed 5-Slot Toy Dock, 3-Tab Picture-Book Fun Drawer, warm parchment Stamp Card, 1.8 s press-and-hold Grown-Up Corner & **Little Explorer 3–6** mode), **Realistic Camera- & Photo-Matched Directional Shadows**, **Multi-Dino Playdate Mode** with Trio Chemistry & Contagious Chains, **Bonding System v3 ("Heart Moments & Cozy Rhythm", Lv 1–8)**, **12-Strata 2.5D Room Scanning & Under-Table Hideouts**, **🖼️ Photo Playroom Mode**, **Kid Profiles & Off-Screen Peek-a-Boo Bubbles**, **Installable PWA**, and 100% reproducible headless Blender 5.3 `.glb` scripts backed by `501` Vitest tests!
+> **Current Status:** **Full 4-Species Release (Milestones 0–6D Implemented ✅)** — Four Cycles-PBR studio-upgraded species (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`), **Pixar/Ghibli Cycles-Baked KTX2 Cozy Floor Nest & Interactive Lv 1–8 Sanctuary** (Bedtime Tuck-In ritual, Musical Toadstool Drums, Caustic Wishing Pond, Firefly Ferns, Blossom Petals, Vine Lanterns, Sprouting Nest Bloom Ceremony, Diegetic Stamp Tablets & 3D Keepsake Treasure Nook), **Kid-Friendly "Storybook Toy-Box" Menus** (1-tap remembered launcher, Fixed 5-Slot Toy Dock, 3-Tab Picture-Book Fun Drawer, warm parchment Stamp Card, 1.8 s press-and-hold Grown-Up Corner & **Little Explorer 3–6** mode), **Realistic Camera- & Photo-Matched Directional Shadows**, **Multi-Dino Playdate Mode** with Trio Chemistry & Contagious Chains, **Bonding System v3 ("Heart Moments & Cozy Rhythm", Lv 1–8)**, **12-Strata 2.5D Room Scanning & Under-Table Hideouts**, **🖼️ Photo Playroom Mode**, **Kid Profiles & Off-Screen Peek-a-Boo Bubbles**, **Installable PWA**, and 100% reproducible headless Blender 5.3 `.glb` scripts backed by `508` Vitest tests across `47` suites!
 
 ---
 
@@ -110,11 +110,11 @@ Open the hosted HTTPS URL (e.g. GitHub Pages) and tap **`📲 Save as App`** / *
    pnpm run dev:http
    ```
    Open `http://localhost:5175` — or append `?tabletUi=1` (Tablet HUD), `?iosPreview=1` (iOS Entry Card), or `?testground=1` (Local Spatial Test Ground).
-4. **Run lint, formatting, unit + `.glb` contract + doc guardrail tests (`501` Vitest tests) & production build:**
+4. **Run lint, formatting, unit + integration + `.glb` contract + guardrail + benchmark tests (`508` Vitest tests across `47` suites) & production build:**
    ```bash
    pnpm run check
    ```
-   *(And `pnpm run lint:py` to lint `blender/scripts/*.py` with Ruff, or `pnpm run format` to auto-format with `oxfmt`.)*
+   *(For fast inner-loop test runs, use `pnpm run test:unit`, `pnpm run test:integration`, `pnpm run test:guardrails`, or `pnpm run test:benchmarks`; run `pnpm run lint:py` to lint `blender/scripts/*.py` with Ruff, or `pnpm run format` to auto-format with `oxfmt`.)*
 5. **Rebuild & QA-inspect Blender `.glb` assets headlessly:**
    ```bash
    pnpm run assets:all

@@ -1,7 +1,7 @@
 # New Dinosaur Species — Mandatory Documentation & QA Gate
 
 In **AR Dino Pet**, documentation is a **first-class deliverable enforced by CI**
-(`tests/assetAndGuardrails.test.ts`). A new dinosaur species is **NOT done**
+(`tests/guardrails/architectureGuardrails.test.ts` & `tests/guardrails/assetContracts.test.ts`). A new dinosaur species is **NOT done**
 until every file below is updated in the same commit/PR and all automated and
 visual QA checks pass.
 

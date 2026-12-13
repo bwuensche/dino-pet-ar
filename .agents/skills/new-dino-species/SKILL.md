@@ -18,7 +18,7 @@ the interview, zero missed codebase touchpoints, and complete documentation.
 > **Mandatory Startup:** Before asking your first question, read
 > [`docs/LEARNINGS.md`](../../../docs/LEARNINGS.md),
 > [`docs/SPECIES.md`](../../../docs/SPECIES.md), and
-> [`src/core/species.ts`](../../../src/core/species.ts) so every recommendation
+> [`src/core/domain/species.ts`](../../../src/core/domain/species.ts) so every recommendation
 > complements the existing roster and respects all Quest 3 / Three.js / Blender
 > guardrails.
 
@@ -51,7 +51,7 @@ Phase 4: Automated Checks, Live Visual QA & Mandatory Documentation Updates
 
 Before interviewing the user, inspect the current repo state so you never ask
 questions the codebase already answers:
-1. Read `src/core/species.ts` to list every currently shipped species, palette,
+1. Read `src/core/domain/species.ts` to list every currently shipped species, palette,
    art style, locomotion mode, and voice pitch.
 2. Check `docs/CONTROLS.md` (Section 4) for already-claimed Desktop keyboard
    shortcuts so any proposed species shortcuts use free keys.
@@ -187,7 +187,7 @@ Once the Species Design Brief is approved:
    (all 7 quality-gated stages). If the user selected the **Realistic Multi-Scale
    Skin & Biological Lighting** option, also follow
    [`.agents/skills/realistic-dino-skin-lighting/SKILL.md`](../realistic-dino-skin-lighting/SKILL.md)
-   and register a `BIOLOGICAL_SKIN_PROFILES` entry in `src/render/dinoActor.ts`.
+   and register a `BIOLOGICAL_SKIN_PROFILES` entry in `src/render/dino/speciesRenderProfiles.ts` (re-exported by `src/render/dino/dinoActor.ts`).
 2. Create `blender/scripts/<species_id>_animations.py` (or reuse/adapt an
    existing rig helper if bipedal) and `blender/scripts/build_<species_id>.py`
    exporting `public/assets/models/<species_id>.glb`:
@@ -219,41 +219,41 @@ and wire every layer cleanly while preserving **`src/core/` 100% pure TypeScript
 render loops:
 
 1. **Pure Core (`src/core/`):**
-   - `species.ts` (`SpeciesId`, `ALL_SPECIES_IDS`, `SPECIES_REGISTRY`)
-   - `petState.ts` (nickname presets, thought bubble mood/desire mappings,
+   - `domain/species.ts` (`SpeciesId`, `ALL_SPECIES_IDS`, `SPECIES_REGISTRY`)
+   - `domain/petState.ts` (nickname presets, thought bubble mood/desire mappings,
      new wearables/tricks if approved)
-   - `bondingV3.ts` (`BOND_MILESTONES.hintBySpecies`, `SPECIES_KEEPSAKES` 24
+   - `domain/bondingV3.ts` (`BOND_MILESTONES.hintBySpecies`, `SPECIES_KEEPSAKES` 24
      entries, milestone unlock rules)
-   - `petBrain.ts` (headroom calibration, new gimmick states/events, grooming,
+   - `brain/petBrain.ts` & `brain/*` (headroom calibration, new gimmick states/events, grooming,
      Lv 7 Welcome-Home gift item, bubble & snowball handlers)
-   - `bubbles.ts`, `snowballs.ts`, `playdateDirector.ts` (species-specific
+   - `sims/bubbleSim.ts`, `sims/snowballSim.ts`, `gameplay/playdateDirector.ts` (species-specific
      reactions, picnic favorite treat, gather-pose slot, pair chemistry)
-   - `saveStore.ts` (verify lossless migration adds the new species profile
+   - `persistence/saveStore.ts` (verify lossless migration adds the new species profile
      automatically to existing v3 saves!)
 2. **Rendering & Audio (`src/render/`):**
-   - `dinoActor.ts` (hat/neck/face wearable anchor scales & offsets, custom
+   - `dino/speciesRenderProfiles.ts`, `dino/wearableMount.ts`, `dino/dinoActor.ts` (hat/neck/face wearable anchor scales & offsets, custom
      touch zones, procedural overlays, optional winter snow prop, looping clip
      set)
-   - `toys.ts` / `snowballRenderer.ts` (new props/pools if approved, Picnic
+   - `toys/toyManager.ts` / `toys/snowballRenderer.ts` (new props/pools if approved, Picnic
      Scatter slot)
-   - `thoughtBubble.ts` (new pre-baked pictorial icons if new treat/toy added)
-   - `audioEngine.ts` (species voice routing & custom gimmick/grooming SFX)
-3. **UI, Input & Orchestration (`src/ui/`, `src/xr/`, `src/main.ts`, `src/style.css`):**
-   - `entryOverlay.ts` & `style.css` (species card, backdrop theme, portrait,
+   - `xrUi/thoughtBubble3D.ts` (new pre-baked pictorial icons if new treat/toy added)
+   - `audio/audioEngine.ts` & `audio/*Cues.ts` (species voice routing & custom gimmick/grooming SFX)
+3. **UI, Input & Orchestration (`src/ui/`, `src/xr/`, `src/app/`, `src/main.ts`, `src/style.css`):**
+   - `src/ui/entryScreen.ts` & `src/style.css` (species card, backdrop theme, portrait,
      showcase framing)
-   - `quickRing.ts` & `inputAdapter.ts` (Quest 3 species-aware Quick Ring slots
+   - `src/render/xrUi/quickRing3D.ts` & `src/xr/inputAdapter.ts` (Quest 3 species-aware Quick Ring slots
      & bare-hand gesture triggers)
-   - `tabletArHud.ts`, `stampCardModal.ts`, `offscreenBubbleHud.ts`,
-     `offscreenBubble3D.ts` (emoji/short label, dock tools, Fun Drawer section,
+   - `src/ui/playroomHud.ts`, `src/ui/stampCardModal.ts`, `src/ui/offscreenBubbleHud.ts`,
+     `src/render/xrUi/offscreenBubble3D.ts` (emoji/short label, dock tools, Fun Drawer section,
      species switcher)
-   - `main.ts` (Desktop HUD buttons, keyboard shortcuts, tool routing, Playdate
+   - `src/app/` & `src/main.ts` (Desktop HUD buttons, keyboard shortcuts in `src/core/input/desktopShortcuts.ts`, tool routing, Playdate
      wiring, particle bursts, audio calls)
 4. **Tests (`tests/`):**
-   - Update `tests/assetAndGuardrails.test.ts` (required species-exclusive clips
+   - Update `tests/guardrails/assetContracts.test.ts` (required species-exclusive clips
      and any new `toys.glb` / `wearables.glb` nodes)
-   - Add unit tests in `tests/petCore.test.ts`, `tests/bondingV3.test.ts`,
-     `tests/playdateDirector.test.ts`, `tests/bubbles.test.ts`,
-     `tests/winterSnowballs.test.ts`, and `tests/playerProfiles.test.ts`.
+   - Add unit tests in `tests/unit/domain/petCore.test.ts`, `tests/unit/domain/bondingV3.test.ts`,
+     `tests/unit/domain/playdateDirector.test.ts`, `tests/unit/sims/bubbleSim.test.ts`,
+     `tests/unit/sims/snowballSim.test.ts`, and `tests/unit/platform/playerProfiles.test.ts`.
 
 ---
 

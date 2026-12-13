@@ -16,7 +16,7 @@ Every species starts as a warm speckled **Prehistoric Egg** (~22 cm tall) nestle
    - **Desktop Preview:** Starts centered in the mock living room.
 2. **4 Taps to Hatch:** Reach out and tap the egg with a bare hand, controller, finger, or mouse **4 times**. Each tap wobbles the egg with rising pitch chimes and glowing cracks (`progress = 0.25 → 1.0`).
 3. **The Hatch (`+25 XP`):** On tap 4, the upper shell bursts into sparkles (`hatch_pop`), revealing your newly hatched companion blinking up at your eyes with a joyful chirp.
-4. **Cozy Floor Nest & Interactive Sanctuary (`src/core/nestInteractions.ts` + `eggNestActor.ts`):** After the egg pops open, the lower eggshell gracefully tucks away to reveal an open, plush woodland-leaf & velvet-moss **Cozy Floor Nest** (with soft Winter frost dusting Dec–Feb) that grows into an interactive miniature sanctuary across Lv 1–8. During normal play, dinos naturally curve around the circular nest sanctuary (gently rustling nearby Lv 2+ ferns!) and rolling toys deflect cleanly off its woven rim; when hatching or heading to bed, dinos approach the open front rim and do a snappy parabolic mini-hop cleanly in and out of the leaf cushion!
+4. **Cozy Floor Nest & Interactive Sanctuary (`src/core/gameplay/nestInteractions.ts` + `src/render/scene/eggNestActor.ts`):** After the egg pops open, the lower eggshell gracefully tucks away to reveal an open, plush woodland-leaf & velvet-moss **Cozy Floor Nest** (with soft Winter frost dusting Dec–Feb) that grows into an interactive miniature sanctuary across Lv 1–8. During normal play, dinos naturally curve around the circular nest sanctuary (gently rustling nearby Lv 2+ ferns!) and rolling toys deflect cleanly off its woven rim; when hatching or heading to bed, dinos approach the open front rim and do a snappy parabolic mini-hop cleanly in and out of the leaf cushion!
    - **Bedtime Tuck-In & Wake-Up Ritual:** Tap or pat the mossy center cushion (even while an ongoing toy like the Firefly or Soap Bubbles is active!) to tuck away active room gimmicks, fluff the cushion with warm golden sparkles and a lullaby chime, and call your dino(s) home to hop into the leaf cushion for a cozy nap (or synchronized **Cuddle-Pile Nap** in Playdate Mode, where one dino curls up in the center bowl and buddies nestle along a clear outer front cuddle arc, including flying Pterodactyls descending cleanly over the Lv 8 Vine Arch!). Gently pat again while sleeping to soothe with purrs & `zZz` hearts; pat a second time to wake up with a cheerful `yawn_stretch` and hop right back onto the living room floor.
    - **Interactive Nest Toy-Box (Tap/Poke Every Unlocked Upgrade):**
      - **Lv 2 Ferns & Fiddleheads:** Rustles fronds and pops out playful glowing fireflies for your dino to chase.
@@ -214,7 +214,7 @@ In the `👑 Dress-Up` tab (`PlayroomHud` — Handheld & Desktop), items follow 
   - Also includes **Contagious Yawn → Cuddle-Pile Nap**, **Copycat Tricks & Buddy High-Five**, **Soft Personal-Space Separation (`0.44 m`)**, **Playful Zoomie Tag (`BUDDY_PLAY`)**, **Staggered Group Chorus (`🎉 Party Dance`)**, **Amber Buddy Gifting**, and **🧺 Picnic Snack Scatter (`K`)**.
 
 ### 4.10 Winter Season Gimmick: Snowball Fight, Build-a-Snowman & Full Lv 1 Santa Outfit (`SnowballSim` + `Santa Hat/Cloak/Beard`, Dec 1 – Feb 28/29)
-Automatically active during **Winter Season** (`Dec 1 – Feb 28/29` local time, or testable year-round via `?winter=1` / `?winter=0` in `src/core/seasons.ts`), bringing a zero-GC 4-slot **Snowball** toy (`toy_snowball`) + melting floor frost patches + **Mini AR Snowman** (`src/core/snowballs.ts`, `src/render/snowballRenderer.ts`) alongside the full 3-slot Lv 1 **Santa Outfit** (`santa_hat`, `santa_cloak`, `santa_beard` — all non-destructively tucked away outside winter):
+Automatically active during **Winter Season** (`Dec 1 – Feb 28/29` local time, or testable year-round via `?winter=1` / `?winter=0` in `src/core/domain/seasons.ts`), bringing a zero-GC 4-slot **Snowball** toy (`toy_snowball`) + melting floor frost patches + **Mini AR Snowman** (`src/core/sims/snowballSim.ts`, `src/render/toys/snowballRenderer.ts`) alongside the full 3-slot Lv 1 **Santa Outfit** (`santa_hat`, `santa_cloak`, `santa_beard` — all non-destructively tucked away outside winter):
 - **Soft Powdery POOF vs. Rolling Snowballs:** Fast throws burst into fluffy snow clouds & melting floor frost patches, while gentle floor throws roll across the room inviting each dino to react with its own signature comedy!
 - **🦖 Baby T-Rex (`rex_baby`):** Alternates hilarious **Brain-Freeze Chomp** (chomps a rolling snowball → shivering brain freeze → crystalline **frosty-mist ACHOO!**) and **Puppy Snow-Kick** (bats snowballs back at you!). A direct snow-boop sticks a cute **snow puff on its snout** until it tilts curiously and sneezes a snowball right back!
 - **🦕 Baby Triceratops (`trike_baby`):** Head-pushes rolling snowballs into a **Cartoon Growing Giant Snowball** (`4.4 cm → 15.5 cm`) with crunching snow trails until it explodes in a giant snow confetti burst! A direct snow-boop skewers a **Snowball Horn-Kebab** right onto its nose horn before it shakes its frill and **flings it flying back at you!**
@@ -325,7 +325,7 @@ All 5 traits below are exclusive to `brachio_baby` (Sky Periwinkle Baby Brachios
 
 ---
 
-## 5D. Pixar/Ghibli 3D Living Room: Time-of-Day & Interactive Easter Eggs (`src/core/livingRoom.ts`, `src/render/livingRoomActor.ts`)
+## 5D. Pixar/Ghibli 3D Living Room: Time-of-Day & Interactive Easter Eggs (`src/core/gameplay/livingRoom.ts`, `src/render/scene/livingRoomActor.ts`)
 
 When playing in Desktop Preview or iPhone/iPad **Touch 3D Living Room** mode, the lazy-loaded Cycles-baked **`living_room.glb`** diorama comes alive with **3 Time-of-Day lighting moods** and **12 tactile, dino-aware room interactions** (all zero-text and Little Explorer 3–6 friendly!):
 - **Time-of-Day Cycle (`☀️ Morning Sun` → `🌅 Golden Hour` → `🌙 Cozy Night`):** Triggered via the top-bar sky button, Desktop **`I`** key, `?timeOfDay=morning|golden|cozy_night`, or tapping the **3D Oak Cuckoo Wall Clock** right inside the room! Smoothly blends directional window shadows (`SceneLightingRig`), the procedural recessed window sky (drifting clouds, hills, glowing sun / crescent moon & twinkling stars `≤ 0.8 Hz`, plus Winter falling snow), volumetric sunbeams, floating golden dust motes, full-wall fairy string lights, rising coffee-table cocoa steam wisps, and the arched brass floor lamp's real-time amber glow.
@@ -345,7 +345,7 @@ When playing in Desktop Preview or iPhone/iPad **Touch 3D Living Room** mode, th
 
 ---
 
-## 6. Complete Bonding System v3 Category Reference (`src/core/bondingV3.ts`)
+## 6. Complete Bonding System v3 Category Reference (`src/core/domain/bondingV3.ts`)
 
 Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pillars** and **12 Categories** (Hatching the egg awards an immediate **`+25 BP`** milestone welcome outside the daily soft pool):
 

@@ -1,6 +1,6 @@
 # Three.js r187 Real-Time Biological Skin Lighting Reference
 
-How [`src/render/dinoActor.ts`](../../../../src/render/dinoActor.ts) brings Cycles-baked dinosaur skin to life at **72–90 FPS on Meta Quest 3 stereo**, Android/iOS AR, Photo Playroom, and Desktop Preview with **zero extra render passes** and **zero `transmission` shaders**.
+How [`src/render/dino/skinShader.ts`](../../../../src/render/dino/skinShader.ts) and [`src/render/dino/dinoActor.ts`](../../../../src/render/dino/dinoActor.ts) bring Cycles-baked dinosaur skin to life at **72–90 FPS on Meta Quest 3 stereo**, Android/iOS AR, Photo Playroom, and Desktop Preview with **zero extra render passes** and **zero `transmission` shaders**.
 
 ---
 
@@ -27,7 +27,7 @@ When Blender exports `KHR_materials_clearcoat`, Three.js `GLTFLoader` creates a 
 
 ## 2. Zero-Extra-Pass Biological SSS & Backlit Rim Shader Hook
 
-Anchored safely immediately after `#include <lights_fragment_begin>` inside `MeshPhysicalMaterial`'s fragment shader (guarded by `shader.fragmentShader.includes(anchor)` and regression-tested in `tests/assetAndGuardrails.test.ts`):
+Anchored safely immediately after `#include <lights_fragment_begin>` inside `MeshPhysicalMaterial`'s fragment shader (guarded by `shader.fragmentShader.includes(anchor)` and regression-tested in `tests/guardrails/assetContracts.test.ts`):
 
 1. **Pre-Integrated-Style Dermal SSS Terminator Wrap:**
    - Computes `bioWrapNL = saturate((dot(geometryNormal, bioKeyDir) + 0.42) / 1.42)` and isolates the terminator transition band `bioSssBand = saturate(bioWrapNL - saturate(bioRawNL))`.
@@ -39,9 +39,9 @@ Anchored safely immediately after `#include <lights_fragment_begin>` inside `Mes
 
 ---
 
-## 3. Declarative `BIOLOGICAL_SKIN_PROFILES` Config (`src/render/dinoActor.ts`)
+## 3. Declarative `BIOLOGICAL_SKIN_PROFILES` Config (`src/render/dino/speciesRenderProfiles.ts`)
 
-Enabling realistic biological skin lighting for another species requires **zero GLSL duplication** — simply add a profile entry to `BIOLOGICAL_SKIN_PROFILES` in `src/render/dinoActor.ts`:
+Enabling realistic biological skin lighting for another species requires **zero GLSL duplication** — simply add a profile entry to `BIOLOGICAL_SKIN_PROFILES` in `src/render/dino/speciesRenderProfiles.ts` (re-exported by `src/render/dino/dinoActor.ts`):
 
 ```ts
 export interface BiologicalSkinProfile {
