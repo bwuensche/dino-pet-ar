@@ -156,8 +156,12 @@ root
 | | `playful_bow` | No | Wide flourish into deep puppy/hawk play-bow + wagging tail (`1.75 s`) |
 | | `tail_chase` | No | Glances back at tail → level 360° circle chase (`root` `+Y`) → dizzy blink (`1.92 s`) |
 | **Playdate Band Jam (1)** | `band_jam` | Yes | Seamless 24f (`1.00 s`, 120 BPM) species-tailored instrument groove (Rex bongo drumming, Trike snout-boop tambourine, Brachio long-neck chime sway, Ptero pan-flute hover-dance) |
+| **Playdate Joy Pack (4)** | `buddy_boop` | No | Warm 44f (`1.83 s`) snout-boop & blissful crescent-eye cheek nuzzle + joyful recoil hop (`BUDDY_GREET`) |
+| | `buddy_cheer` | Yes | Seamless 28f (`1.17 s`) upbeat cheerleader bounce/prance with happy grin (`BUDDY_CHEER` & pass-anticipation) |
+| | `parade_march` | Yes | Seamless 24f (`1.00 s`) bouncy high-step conga prance / Ptero banking sky-parade wave-glide (`BUDDY_PARADE`) |
+| | `photo_pose` | No | Signature 48f (`2.00 s`) "Say Cheese!" pose + crisp single-eye cheeky wink (`eyelid_L`, `BUDDY_GATHER_POSE`) |
 
-### Extra Flight & Falconry Clips (`+5` on `ptero_mini.glb` → `31` Clips Total)
+### Extra Flight & Falconry Clips (`+5` on `ptero_mini.glb` → `35` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -167,7 +171,7 @@ root
 | `land` | No | Upward wing-flare air-brake pitching feet/talons forward onto palm, perch, or floor |
 | `hand_perch` | Yes | Alert folded-wing avian perch with gentle balance sway (also used on High Roosts & Wall Clings) |
 
-### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `29` Clips Total)
+### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `33` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -175,7 +179,7 @@ root
 | `spar_boop` | No | Playful forward head-boop / melon nudge with bouncy comic recoil hop |
 | `frill_groom` | Yes | Closed eyes, blissful head-lean into frill & horn-base scratching |
 
-### Extra Brachiosaurus Clips (`+5` on `brachio_baby.glb` → `31` Clips Total)
+### Extra Brachiosaurus Clips (`+5` on `brachio_baby.glb` → `35` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -263,7 +267,7 @@ Before committing any updated model in `public/assets/models/`:
 - [ ] Real-world neutral dimensions match `SPECIES_REGISTRY` (`~0.40 m` for `rex_baby`, `~0.285 m` perched / `0.687 m` span for `ptero_mini`, `~0.34–0.36 m` for `trike_baby`, `~0.465 m` for `brachio_baby`).
 - [ ] Model faces `+Z` in glTF (`-Y` in Blender; `lookAt` faces player cleanly).
 - [ ] Mandatory runtime bones (`head`, `neck`, `jaw`, `spine`; plus `wing_upper/forearm_L/R` & `foot_L/R` for flyers) and all 3 sockets (`socket_mouth`, `socket_hat`, `socket_neck`) exist, with `≤ 4` bone influences/vertex.
-- [ ] All **26 required standard NLA clips** (incl. `band_jam`, plus species specials) are present, `jaw`/`eyelid` rotation signs verified via script assertion + `pose_stress_sheet.png`, and live-tested in Desktop Preview.
+- [ ] All **30 required standard NLA clips** (incl. `band_jam` & the 4-clip Playdate Joy Pack, plus species specials) are present, `jaw`/`eyelid` rotation signs verified via script assertion + `pose_stress_sheet.png`, and live-tested in Desktop Preview.
 - [ ] Poly count `≤ 20,000` tris and bone count `≤ 32`.
 
 ---

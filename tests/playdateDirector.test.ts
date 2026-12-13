@@ -70,9 +70,14 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
 
     expect(Math.hypot(trike.x - rex.x, trike.z - rex.z)).toBeGreaterThan(0.32);
     expect(greeted).toBe(true);
-    expect(
-      rex.getSnapshot(area).state === 'BUDDY_GREET' || trike.getSnapshot(area).state === 'BUDDY_GREET',
-    ).toBe(true);
+    const rexSnap = rex.getSnapshot(area);
+    const trikeSnap = trike.getSnapshot(area);
+    expect(rexSnap.state).toBe('BUDDY_GREET');
+    expect(trikeSnap.state).toBe('BUDDY_GREET');
+    expect(rexSnap.clip).toBe('buddy_boop');
+    expect(trikeSnap.clip).toBe('buddy_boop');
+    expect(rexSnap.lookAtWorldPoint?.y).toBeCloseTo(trike.y + 0.34 * 0.72, 2);
+    expect(trikeSnap.lookAtWorldPoint?.y).toBeCloseTo(rex.y + 0.4 * 0.72, 2);
   });
 
   it('arbitrates Fetch Ball cleanly and runs staggered 3-dino Group Chorus dances', () => {
@@ -221,6 +226,7 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     // 1. Melon Bowling Cheer Squad + Strike celebration
     expect(director.notifyMelonBowlingStart(members, 'trike_baby', 0.9, 0.2)).toBe(1);
     expect(rex.state).toBe('BUDDY_CHEER');
+    expect(rex.getActiveClip()).toBe('buddy_cheer');
     expect(director.notifyMelonStrike(members, 'trike_baby')).toBeGreaterThanOrEqual(1);
 
     // 2. Follow-the-Leader Parade
@@ -229,6 +235,7 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     trike.state = 'IDLE';
     expect(director.notifyLeaderMove(members, 'rex_baby', 0.8, 0.8, area)).toBe(2);
     expect(trike.getSnapshot(area).state).toBe('BUDDY_PARADE');
+    expect(trike.getActiveClip()).toBe('parade_march');
     const pteroParadeState = ptero.getSnapshot(area).state;
     expect(pteroParadeState === 'TAKEOFF' || pteroParadeState === 'BUDDY_PARADE').toBe(true);
 
@@ -323,6 +330,15 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     }
     expect(director.isGatherPoseReady(members)).toBe(true);
     expect(waveFired).toBe(true);
+    // Advance slightly past stagger delay so both ground dinos and hovering Ptero strike signature photo_pose!
+    for (let i = 0; i < 8; i++) {
+      rex.update(0.05, area, { x: 0, z: 1.5 });
+      ptero.update(0.05, area, { x: 0, z: 1.5 });
+      trike.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    expect(rex.getActiveClip()).toBe('photo_pose');
+    expect(ptero.getActiveClip()).toBe('photo_pose');
+    expect(trike.getActiveClip()).toBe('photo_pose');
 
     // 4-dino Gather & Group Pose places tall brachio_baby cleanly in the center-back slot
     roster.profiles.brachio_baby.hatched = true;

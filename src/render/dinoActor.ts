@@ -310,6 +310,8 @@ export const LOOPING_CLIPS = new Set<DinoClipName>([
   'table_peek',
   'stomp_dance',
   'band_jam',
+  'buddy_cheer',
+  'parade_march',
 ]);
 
 /**
@@ -1869,8 +1871,10 @@ export class DinoActor {
       }
     }
 
+    // Suppress random bilateral ambient blink during authored wink/nuzzle clips so single-eye wink stays crisp!
+    const suppressAmbientBlink = snapshot.clip === 'photo_pose' || snapshot.clip === 'buddy_boop';
     let targetSmile = 0;
-    let targetBlink = naturalBlink;
+    let targetBlink = suppressAmbientBlink ? 0 : naturalBlink;
     let targetPuff = 0;
     let targetFierce = 0;
 
@@ -2013,29 +2017,47 @@ export class DinoActor {
       if (entry.fierceIdx >= 0) inf[entry.fierceIdx] = Math.max(inf[entry.fierceIdx], this.fierceBlend);
     }
 
-    // Mood- & anticipation-driven subtle procedural posture/tail/sniff tells (layered cleanly after mixer)
+    // Mood-, anticipation-, & Playdate-sync procedural tail-wag tells (layered cleanly after mixer; <= 1.45 Hz safe!)
     if (this.tailBone1 && snapshot.state !== 'SLEEPING') {
-      const wagSpeed =
-        isBlissTouch || snapshot.menuAnticipationActive || snapshot.waitingForHeldTreat
-          ? 9.2
-          : snapshot.mood === 'playful'
-            ? 6.8
-            : snapshot.mood === 'affectionate'
-              ? 4.6
-              : snapshot.mood === 'sleepy'
-                ? 1.5
-                : 2.6;
-      const wagAmp =
-        isBlissTouch || snapshot.menuAnticipationActive || snapshot.waitingForHeldTreat
-          ? 0.22
-          : snapshot.mood === 'playful'
-            ? 0.16
-            : snapshot.mood === 'affectionate'
-              ? 0.14
-              : snapshot.mood === 'sleepy'
-                ? 0.03
-                : 0.06;
-      const wag = Math.sin(this.expressionClock * wagSpeed) * wagAmp;
+      const isPlaydateSyncWag =
+        snapshot.state === 'BUDDY_GREET' ||
+        snapshot.state === 'BUDDY_CUDDLE_JOIN' ||
+        snapshot.state === 'BUDDY_BAND_JAM' ||
+        snapshot.state === 'BUDDY_CHEER' ||
+        snapshot.state === 'BUDDY_PARADE' ||
+        snapshot.state === 'BUDDY_GATHER_POSE';
+      const isCalmCuddle = snapshot.state === 'BUDDY_CUDDLE_JOIN' && snapshot.slowPetCalm01 > 0.15;
+      const wagSpeed = isCalmCuddle
+        ? 3.2
+        : isPlaydateSyncWag
+          ? 7.6
+          : isBlissTouch || snapshot.menuAnticipationActive || snapshot.waitingForHeldTreat
+            ? 9.2
+            : snapshot.mood === 'playful'
+              ? 6.8
+              : snapshot.mood === 'affectionate'
+                ? 4.6
+                : snapshot.mood === 'sleepy'
+                  ? 1.5
+                  : 2.6;
+      const wagAmp = isCalmCuddle
+        ? 0.1
+        : isPlaydateSyncWag
+          ? 0.14
+          : isBlissTouch || snapshot.menuAnticipationActive || snapshot.waitingForHeldTreat
+            ? 0.22
+            : snapshot.mood === 'playful'
+              ? 0.16
+              : snapshot.mood === 'affectionate'
+                ? 0.14
+                : snapshot.mood === 'sleepy'
+                  ? 0.03
+                  : 0.06;
+      const wagClock =
+        isPlaydateSyncWag && typeof performance !== 'undefined'
+          ? performance.now() * 0.001
+          : this.expressionClock;
+      const wag = Math.sin(wagClock * wagSpeed) * wagAmp;
       this.scratchLookEuler.set(0, wag, 0, 'YXZ');
       this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
       this.tailBone1.quaternion.multiply(this.scratchLookQuat);
@@ -2128,7 +2150,9 @@ export class DinoActor {
         }
       }
       const hasLongNeck = Boolean(this.neck2Bone && this.neck3Bone);
-      const headWeight = hasLongNeck ? 0.35 : 0.65;
+      // Soften additive lookAt during authored photo_pose so jaunty head tilt & single-eye wink shine cleanly!
+      const poseLookDamp = snapshot.clip === 'photo_pose' ? 0.42 : 1.0;
+      const headWeight = (hasLongNeck ? 0.35 : 0.65) * poseLookDamp;
       this.scratchLookEuler.set(
         -this.lookPitch * headWeight + crouchFit.headDuckPitchRad * 0.55 + moodHeadPitch,
         this.lookYaw * headWeight,
@@ -2139,7 +2163,7 @@ export class DinoActor {
       this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
 
       if (this.neckBone) {
-        const w1 = hasLongNeck ? 0.18 : 0.35;
+        const w1 = (hasLongNeck ? 0.18 : 0.35) * poseLookDamp;
         this.scratchLookEuler.set(
           -this.lookPitch * w1 + crouchFit.headDuckPitchRad * 0.45,
           this.lookYaw * w1,
@@ -2150,12 +2174,22 @@ export class DinoActor {
         this.neckBone.quaternion.multiply(this.scratchLookQuat).normalize();
       }
       if (this.neck2Bone) {
-        this.scratchLookEuler.set(-this.lookPitch * 0.22, this.lookYaw * 0.22, 0, 'YXZ');
+        this.scratchLookEuler.set(
+          -this.lookPitch * 0.22 * poseLookDamp,
+          this.lookYaw * 0.22 * poseLookDamp,
+          0,
+          'YXZ',
+        );
         this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
         this.neck2Bone.quaternion.multiply(this.scratchLookQuat).normalize();
       }
       if (this.neck3Bone) {
-        this.scratchLookEuler.set(-this.lookPitch * 0.25, this.lookYaw * 0.25, 0, 'YXZ');
+        this.scratchLookEuler.set(
+          -this.lookPitch * 0.25 * poseLookDamp,
+          this.lookYaw * 0.25 * poseLookDamp,
+          0,
+          'YXZ',
+        );
         this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
         this.neck3Bone.quaternion.multiply(this.scratchLookQuat).normalize();
       }

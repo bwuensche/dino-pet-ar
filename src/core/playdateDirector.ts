@@ -787,7 +787,7 @@ export class PlaydateDirector {
       if (!m.brain.isCalmForPairChemistry()) continue;
       const d = Math.hypot(m.brain.x - targetX, m.brain.z - targetZ);
       if (d <= 3.0) {
-        if (m.brain.startBuddyCheer(targetX, targetZ, 4.5)) {
+        if (m.brain.startBuddyCheer(targetX, targetZ, 4.5, bowlerId)) {
           cheering++;
         }
       }
@@ -1044,7 +1044,7 @@ export class PlaydateDirector {
 
   public isGatherPoseActive(members: readonly PlaydateMember[]): boolean {
     for (let i = 0; i < members.length; i++) {
-      if (members[i].brain.state === 'BUDDY_GATHER_POSE') return true;
+      if (members[i].brain.isHeadingToGatherPose()) return true;
     }
     return false;
   }
@@ -1188,12 +1188,12 @@ export class PlaydateDirector {
       }
     }
 
-    // 2b. Synchronized wave when all Gather Pose members have reached their photo spots!
+    // 2b. Synchronized wave when all Gather Pose members (including taking-off Ptero!) have reached their photo spots!
     if (this.gatherPoseWavePending) {
       let posingCount = 0;
       let arrivedCount = 0;
       for (let i = 0; i < members.length; i++) {
-        if (members[i].brain.state === 'BUDDY_GATHER_POSE') {
+        if (members[i].brain.isHeadingToGatherPose()) {
           posingCount++;
           if (members[i].brain.isGatherPoseArrived()) arrivedCount++;
         }
@@ -1205,10 +1205,7 @@ export class PlaydateDirector {
         let idx = 0;
         for (let i = 0; i < members.length; i++) {
           if (members[i].brain.isGatherPoseArrived()) {
-            members[i].brain.triggerGatherPoseWave(
-              idx % 2 === 0 ? 'happy_dance' : 'curious_tilt',
-              idx * 0.14,
-            );
+            members[i].brain.triggerGatherPoseWave('photo_pose', idx * 0.14);
             idx++;
           }
         }
@@ -1373,8 +1370,8 @@ export class PlaydateDirector {
           if (Math.abs(a.brain.y - b.brain.y) > 0.28) continue;
           const dist = Math.hypot(a.brain.x - b.brain.x, a.brain.z - b.brain.z);
           if (dist <= 0.92 && dist >= 0.22) {
-            const okA = a.brain.startBuddyGreet(b.speciesId, b.brain.x, b.brain.z, 2.0, true);
-            const okB = b.brain.startBuddyGreet(a.speciesId, a.brain.x, a.brain.z, 2.0, true);
+            const okA = a.brain.startBuddyGreet(b.speciesId, b.brain.x, b.brain.z, 1.88, true, b.brain.y);
+            const okB = b.brain.startBuddyGreet(a.speciesId, a.brain.x, a.brain.z, 1.88, true, a.brain.y);
             if (okA || okB) {
               this.greetCooldown = 18.0 + this.rng() * 8.0;
               return { type: 'buddy_greet', a: a.speciesId, b: b.speciesId };

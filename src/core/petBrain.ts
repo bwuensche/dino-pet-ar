@@ -232,7 +232,11 @@ export type DinoClipName =
   | 'ring_catch'
   | 'stomp_dance'
   | 'table_peek'
-  | 'band_jam';
+  | 'band_jam'
+  | 'buddy_boop'
+  | 'buddy_cheer'
+  | 'parade_march'
+  | 'photo_pose';
 
 export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
 export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
@@ -1133,8 +1137,8 @@ export class PetBrain {
   private buddyPartnerId: SpeciesId | null = null;
   private buddyTargetX = 0;
   private buddyTargetZ = 0;
-  private buddyDuration = 2.1;
-  private buddyClip: DinoClipName = 'curious_tilt';
+  private buddyDuration = 1.88;
+  private buddyClip: DinoClipName = 'buddy_boop';
   private buddyChirpSent = false;
   private buddyLookTarget: WorldPoint3 | null = null;
   private buddySparPhase: 0 | 1 | 2 = 0;
@@ -1144,7 +1148,7 @@ export class PetBrain {
   private buddyFlybyOver: WorldPoint3 = { x: 0, y: 0.72, z: 0 };
   private buddyFlybyExit: WorldPoint3 = { x: 0, y: 0.95, z: 0 };
   private buddyFlybyPassedOver = false;
-  private buddyCheerClip: DinoClipName = 'stalk_crouch';
+  private buddyCheerClip: DinoClipName = 'buddy_cheer';
   private buddyParadeFlying = false;
   private buddyParadeFlyTarget: WorldPoint3 = { x: 0, y: 1.05, z: 0 };
   private gatherPoseSlot: WorldPoint3 = { x: 0, y: 0, z: 0 };
@@ -1154,7 +1158,7 @@ export class PetBrain {
   private gatherHoldTimer = 0;
   private gatherHoldDuration = 6.5;
   private gatherFlying = false;
-  private gatherWaveEmote: 'happy_dance' | 'curious_tilt' | null = null;
+  private gatherWaveEmote: 'photo_pose' | 'happy_dance' | 'curious_tilt' | null = null;
   private gatherWaveDelay = 0;
   private gatherWaveActive = false;
   private delayedReaction: {
@@ -4081,8 +4085,9 @@ export class PetBrain {
     partnerId: SpeciesId,
     partnerX: number,
     partnerZ: number,
-    durationSec = 2.0,
+    durationSec = 1.88,
     awardXp = true,
+    partnerY?: number,
   ): boolean {
     if (!this.isCalmForPlaydate() || this.isMidJump() || this.perchedOnHand || this.isFlyingState()) {
       return false;
@@ -4093,13 +4098,12 @@ export class PetBrain {
     this.buddyTargetZ = partnerZ;
     this.buddyDuration = durationSec;
     this.buddyChirpSent = false;
-    this.buddyClip = this.isTriceratops()
-      ? this.rng() < 0.5
-        ? 'spar_boop'
-        : 'curious_tilt'
-      : this.rng() < 0.55
-        ? 'happy_hop'
-        : 'curious_tilt';
+    this.buddyClip = 'buddy_boop';
+    this.buddyLookTarget = {
+      x: partnerX,
+      y: (partnerY ?? this.y) + getSpeciesConfig(partnerId).baseHeightMeters * 0.72,
+      z: partnerZ,
+    };
     this.clipNonce += 1;
     this.state = 'BUDDY_GREET';
     this.stateTimer = 0;
@@ -4154,7 +4158,11 @@ export class PetBrain {
     this.buddySparMidZ = mid.z;
     this.buddySparPhase = 0;
     this.buddySparBoopSent = false;
-    this.buddyLookTarget = { x: partnerX, y: this.y + 0.25, z: partnerZ };
+    this.buddyLookTarget = {
+      x: partnerX,
+      y: this.y + getSpeciesConfig(partnerId).baseHeightMeters * 0.72,
+      z: partnerZ,
+    };
     this.pathQueue = [];
     this.clipNonce += 1;
     this.state = 'BUDDY_SPAR';
@@ -4244,15 +4252,21 @@ export class PetBrain {
   /**
    * Pillar 1.3 — Melon Bowling Cheer Squad: watches Trike line up and bowl!
    */
-  public startBuddyCheer(targetX: number, targetZ: number, durationSec = 4.2): boolean {
+  public startBuddyCheer(
+    targetX: number,
+    targetZ: number,
+    durationSec = 4.2,
+    partnerId?: SpeciesId,
+  ): boolean {
     if (!this.isCalmForPairChemistry() || this.isMidJump() || this.perchedOnHand) return false;
     if (this.isFlyingSpecies()) return false;
     this.wantNap = false;
     this.buddyTargetX = targetX;
     this.buddyTargetZ = targetZ;
     this.buddyDuration = durationSec;
-    this.buddyCheerClip = this.rng() < 0.65 ? 'stalk_crouch' : 'curious_tilt';
-    this.buddyLookTarget = { x: targetX, y: this.y + 0.2, z: targetZ };
+    this.buddyCheerClip = 'buddy_cheer';
+    const lookY = partnerId ? this.y + getSpeciesConfig(partnerId).baseHeightMeters * 0.72 : this.y + 0.24;
+    this.buddyLookTarget = { x: targetX, y: lookY, z: targetZ };
     this.pathQueue = [];
     this.clipNonce += 1;
     this.state = 'BUDDY_CHEER';
@@ -4383,7 +4397,14 @@ export class PetBrain {
     return this.state === 'BUDDY_GATHER_POSE' && this.gatherArrived;
   }
 
-  public triggerGatherPoseWave(emote: 'happy_dance' | 'curious_tilt', delaySec = 0): boolean {
+  public isHeadingToGatherPose(): boolean {
+    return (
+      this.state === 'BUDDY_GATHER_POSE' ||
+      (this.state === 'TAKEOFF' && this.takeoffNextState === 'BUDDY_GATHER_POSE')
+    );
+  }
+
+  public triggerGatherPoseWave(emote: 'photo_pose' | 'happy_dance' | 'curious_tilt', delaySec = 0): boolean {
     if (this.state !== 'BUDDY_GATHER_POSE' || !this.gatherArrived) return false;
     this.gatherWaveEmote = emote;
     this.gatherWaveDelay = Math.max(0, delaySec);
@@ -4431,7 +4452,11 @@ export class PetBrain {
     this.buddyPassTargetX = targetX;
     this.buddyPassTargetZ = targetZ;
     this.buddyPassSent = false;
-    this.buddyLookTarget = { x: targetX, y: this.y + 0.26, z: targetZ };
+    this.buddyLookTarget = {
+      x: targetX,
+      y: this.y + getSpeciesConfig(receiverId).baseHeightMeters * 0.72,
+      z: targetZ,
+    };
     this.pathQueue = [];
     this.clipNonce += 1;
     this.state = 'BUDDY_PASS';
@@ -4467,7 +4492,11 @@ export class PetBrain {
     this.buddyCuddleLookZ = lookZ;
     this.buddyCuddleArrived = Math.hypot(safe.x - this.x, safe.z - this.z) <= 0.24;
     this.buddyDuration = durationSec;
-    this.buddyLookTarget = { x: lookX, y: this.y + 0.35, z: lookZ };
+    this.buddyLookTarget = {
+      x: lookX,
+      y: this.y + getSpeciesConfig(partnerId).baseHeightMeters * 0.72,
+      z: lookZ,
+    };
     this.pathQueue = this.buddyCuddleArrived ? [] : findFloorPath(area, this.x, this.z, safe.x, safe.z);
     this.isRunning = false;
     this.clipNonce += 1;
@@ -8113,6 +8142,7 @@ export class PetBrain {
         }
         if (this.stateTimer >= this.buddyDuration) {
           this.buddyPartnerId = null;
+          this.buddyLookTarget = null;
           this.state = 'IDLE';
           this.stateTimer = 0;
           this.nextActionDelay = 2.0 + this.rng() * 2.0;
@@ -8233,11 +8263,6 @@ export class PetBrain {
 
       case 'BUDDY_CHEER': {
         this.faceToward(this.buddyTargetX, this.buddyTargetZ, dt, cfg.turnSpeedRadPerSec * 1.5);
-        // Never freeze on non-looping curious_tilt after its 1.33s finish — seamlessly blend into looping stalk_crouch!
-        if (this.buddyCheerClip === 'curious_tilt' && this.stateTimer >= 1.32) {
-          this.buddyCheerClip = 'stalk_crouch';
-          this.clipNonce += 1;
-        }
         if (this.stateTimer >= this.buddyDuration) {
           this.buddyLookTarget = null;
           this.state = 'IDLE';
@@ -8311,9 +8336,32 @@ export class PetBrain {
             this.pitch += (0 - this.pitch) * hoverBlend;
             this.roll += (0 - this.roll) * hoverBlend;
             this.faceToward(this.gatherFaceX, this.gatherFaceZ, dt, cfg.turnSpeedRadPerSec * 2.2);
+            if (this.gatherWaveEmote !== null && !this.gatherWaveActive) {
+              this.gatherWaveDelay -= dt;
+              if (this.gatherWaveDelay <= 0) {
+                this.gatherWaveActive = true;
+                this.gatherWaveElapsed = 0;
+                this.clipNonce += 1;
+                if (this.gatherWaveEmote === 'photo_pose') {
+                  this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
+                } else {
+                  this.pendingEvents.push({ type: 'trick_start', trick: this.gatherWaveEmote });
+                }
+              }
+            } else if (this.gatherWaveActive) {
+              this.gatherWaveElapsed += dt;
+              const waveDur = this.gatherWaveEmote === 'photo_pose' ? 2.02 : 1.48;
+              if (this.gatherWaveElapsed >= waveDur) {
+                this.gatherWaveActive = false;
+                this.gatherWaveEmote = null;
+                this.clipNonce += 1;
+              }
+            }
             if (this.gatherHoldTimer >= this.gatherHoldDuration) {
               this.gatherFlying = false;
               this.gatherArrived = false;
+              this.gatherWaveEmote = null;
+              this.gatherWaveActive = false;
               this.flyWaypointsLeft = 2;
               this.flyTarget = this.sampleFlightPoint(area);
               this.state = 'FLY_PATROL';
@@ -8353,12 +8401,17 @@ export class PetBrain {
               this.gatherWaveActive = true;
               this.gatherWaveElapsed = 0;
               this.clipNonce += 1;
-              this.pendingEvents.push({ type: 'trick_start', trick: this.gatherWaveEmote });
+              if (this.gatherWaveEmote === 'photo_pose') {
+                this.pendingEvents.push({ type: 'chirp', energy: 0.95 });
+              } else {
+                this.pendingEvents.push({ type: 'trick_start', trick: this.gatherWaveEmote });
+              }
             }
           } else if (this.gatherWaveActive) {
             this.gatherWaveElapsed += dt;
-            // Return smoothly to breathing idle once the one-shot group wave completes (zero 4-5s freeze!)
-            if (this.gatherWaveElapsed >= 1.48) {
+            // Return smoothly to breathing idle once the one-shot group pose completes (zero freeze!)
+            const waveDur = this.gatherWaveEmote === 'photo_pose' ? 2.02 : 1.48;
+            if (this.gatherWaveElapsed >= waveDur) {
               this.gatherWaveActive = false;
               this.gatherWaveEmote = null;
               this.clipNonce += 1;
@@ -9910,10 +9963,15 @@ export class PetBrain {
       case 'BUDDY_CHEER':
         return this.buddyCheerClip;
       case 'BUDDY_PARADE':
-        if (this.buddyParadeFlying) return 'fly_glide';
-        return this.isRunning ? 'run' : 'walk';
+        if (this.buddyParadeFlying) return 'parade_march';
+        return this.isRunning ? 'run' : 'parade_march';
       case 'BUDDY_GATHER_POSE':
-        if (this.gatherFlying) return 'fly_flap';
+        if (this.gatherFlying) {
+          if (this.gatherArrived && this.gatherWaveActive && this.gatherWaveEmote === 'photo_pose') {
+            return 'photo_pose';
+          }
+          return 'fly_flap';
+        }
         if (!this.gatherArrived) return this.isRunning ? 'run' : 'walk';
         if (this.gatherWaveActive && this.gatherWaveEmote) return this.gatherWaveEmote;
         return 'idle';
@@ -10037,7 +10095,7 @@ export class PetBrain {
     } else if (this.state === 'TRICK' && this.highFiveBuddyPartnerId !== null) {
       lookAtWorldPoint = {
         x: this.highFiveBuddyTargetX,
-        y: this.y + 0.28,
+        y: this.y + getSpeciesConfig(this.highFiveBuddyPartnerId).baseHeightMeters * 0.72,
         z: this.highFiveBuddyTargetZ,
       };
     } else if (

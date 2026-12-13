@@ -1265,7 +1265,14 @@ async function bootstrap(): Promise<void> {
         slot.actor.triggerArriveBloom();
         const leadSlot = companions.get(roster.activeSpeciesId);
         if (leadSlot && leadSlot !== slot && leadSlot.brain.isHatchedAndReady()) {
-          slot.brain.startBuddyGreet(leadSlot.speciesId, leadSlot.brain.x, leadSlot.brain.z, 2.1, false);
+          slot.brain.startBuddyGreet(
+            leadSlot.speciesId,
+            leadSlot.brain.x,
+            leadSlot.brain.z,
+            1.88,
+            false,
+            leadSlot.brain.y,
+          );
         }
       }
       nextSlots.push(slot);
@@ -8319,6 +8326,10 @@ async function bootstrap(): Promise<void> {
                 passPick.receiver.brain.x,
                 passPick.receiver.brain.z,
               );
+              // Joyful receive-pass anticipation: receiver turns toward passer & cheers during the 0.42s wind-up!
+              passPick.receiver.brain.startBuddyCheer(sBrain.x, sBrain.z, 0.42, slot.speciesId);
+              const recvSlot = companions.get(passPick.receiver.speciesId);
+              recvSlot?.actor.triggerMoodCheer();
             }
           }
         } else if (ev.type === 'ball_drop') {
