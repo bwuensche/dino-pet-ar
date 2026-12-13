@@ -397,26 +397,32 @@ describe('NestInteractionController & Bloom Ceremony', () => {
     expect(Math.hypot(rex.x, rex.z)).toBeGreaterThanOrEqual(area.nestZone!.radius);
   });
 
-  it('guards main.ts nest bedtime tuck-in to dismiss ongoing gimmicks and honor cushion taps over active tools', () => {
+  it('guards main.ts nest bedtime tuck-in to dismiss ongoing gimmicks via GimmickCoordinator and honor cushion taps over active tools', () => {
     const mainSrc = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
-    // Bedtime tuck-in calls the unified bedtime routine that dismisses all ongoing gimmicks
+    const adapterSrc = readFileSync(resolve(process.cwd(), 'src/render/gimmickAdapter.ts'), 'utf8');
+    // Bedtime tuck-in calls the unified bedtime routine that delegates to GimmickCoordinator
     const tuckInIdx = mainSrc.indexOf("case 'tuck_in_call':");
     expect(tuckInIdx).toBeGreaterThan(-1);
     const tuckInBlock = mainSrc.slice(tuckInIdx, tuckInIdx + 360);
     expect(tuckInBlock).toContain('callDinosToBedtime()');
 
-    // Bedtime dismissal clears firefly, bubbles, ball, hoops, thermal, melon, xylophone, snowballs, and resets tools
-    const dismissIdx = mainSrc.indexOf('const dismissOngoingGimmicksForBedtime = (): void => {');
-    expect(dismissIdx).toBeGreaterThan(-1);
-    const dismissBlock = mainSrc.slice(dismissIdx, dismissIdx + 1700);
-    expect(dismissBlock).toContain('toys.setFireflyActive(false)');
-    expect(dismissBlock).toContain('dismissFetchBallIfActive()');
-    expect(dismissBlock).toContain('bubbleSim.clear()');
-    expect(dismissBlock).toContain('toys.clearThermal()');
-    expect(dismissBlock).toContain('toys.clearHoops()');
-    expect(dismissBlock).toContain('toys.clearMelonBowling()');
-    expect(dismissBlock).toContain('toys.clearXylophone()');
-    expect(dismissBlock).toContain('snowballSim.clearAll()');
+    // callDinosToBedtime delegates full teardown to gimmicks.transition('bedtime', ...)
+    const bedtimeIdx = mainSrc.indexOf('const callDinosToBedtime = (): void => {');
+    expect(bedtimeIdx).toBeGreaterThan(-1);
+    const bedtimeBlock = mainSrc.slice(bedtimeIdx, bedtimeIdx + 360);
+    expect(bedtimeBlock).toContain("gimmicks.transition('bedtime'");
+
+    // Production GimmickRuntimeAdapter clears firefly, bubbles, ball, tug rope, hoops, thermal, melon, xylophone, welcome gift & snowballs
+    expect(adapterSrc).toContain('toys.setFireflyActive(false)');
+    expect(adapterSrc).toContain('toys.hideBall()');
+    expect(adapterSrc).toContain('toys.hideTugRope()');
+    expect(adapterSrc).toContain('bubbleSim.clear()');
+    expect(adapterSrc).toContain('toys.clearThermal()');
+    expect(adapterSrc).toContain('toys.clearHoops()');
+    expect(adapterSrc).toContain('toys.clearMelonBowling()');
+    expect(adapterSrc).toContain('toys.clearXylophone()');
+    expect(adapterSrc).toContain('toys.clearWelcomeGift()');
+    expect(adapterSrc).toContain('snowballSim.clearAll()');
 
     // Nest cushion tap works even while a non-hand ongoing gimmick tool is active
     expect(mainSrc).toContain("if (tool !== 'hand' && tryInteractNestCushionByRay(raycaster))");

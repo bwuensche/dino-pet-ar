@@ -83,6 +83,7 @@ ar-dino-pet/
 │   │   ├── livingRoom.ts            # Pure-TS 3D Living Room Time-of-Day atmosphere presets (Morning/Golden/Cozy Night) & 7 interactive Easter-Egg state machine
 │   │   ├── audioDesign.ts           # Pure-TS 4-species formant vocal profiles, 3D stereo pan/distance/muffle solver, pediatric EQ & celebration signatures
 │   │   ├── bandJamMusic.ts          # Pure-TS 120 BPM 8-bar 4-piece Dino Band Jam musical score, live stem layering, solo ducking & Solo Riff arpeggios
+│   │   ├── gimmickCoordinator.ts    # Pure-TS zero-GC GimmickCoordinator deep module (exhaustive GIMMICK_CATALOG, lifecycle policies, conflict groups, passive-rest gating & PetBrain teardown)
 │   │   ├── spatial/                 # 12-Strata 2.5D Bayesian spatial mapping subsystem
 │   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + Amanatides-Woo DDA ray carving + 2-pass EDT costmap
 │   │   │   ├── obb.ts               # Rotating Calipers minimum-area OBBs & non-convex L-sectional splitting
@@ -114,7 +115,8 @@ ar-dino-pet/
 │   │   ├── livingRoomActor.ts       # Lazy-loaded Cycles KTX2 Pixar/Ghibli living_room.glb, window sky/sunbeams/dust/fairy shaders, warm room PMREM IBL & Easter-Egg animations
 │   │   ├── dinoActor.ts             # Atomic glTF loader, clipNonce playback, morphs, upright sockets, lookAt, groom/wall overlays
 │   │   ├── eggNestActor.ts          # Speckled egg crack & hatch-tuck → evolving Cozy Floor Nest (Amber Heart Stones + 5 Stamp Medallions + Keepsakes + passing-fern rustle)
-│   │   ├── toys.ts                  # 9 props + zero-GC Picnic 3-slot treats, Thermal column, 3 Sky Hoops & 3 Soft Bowling Blocks
+│   │   ├── toys.ts                  # Sculpted KTX2 props + zero-GC Picnic 4-slot treats, Thermal column, 3 Sky Hoops, Tug Rope, Melon Bowling, Xylophone & Welcome Gifts
+│   │   ├── gimmickAdapter.ts        # Exhaustive production GimmickRuntimeAdapter (`Record<GimmickId, ...>`) bridging GimmickCoordinator to ToyManager, sims, scoped audio timers & held input
 │   │   ├── bubbleRenderer.ts        # Single InstancedMesh Quest-3-stereo-safe Fresnel ShaderMaterial Soap Bubbles
 │   │   ├── thoughtBubble.ts         # Zero-text pre-baked 14-icon floating Cartoon Thought / Desire / Milestone Bubbles
 │   │   ├── particles.ts             # Zero-GC instanced hearts, sparkles, arcing Nest sparks, pastel ♪ notes, sneeze smoke & zZz
@@ -131,7 +133,7 @@ ar-dino-pet/
 │       ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
 │       ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │       └── entryOverlay.ts          # Live 3D Showcase Entry Menu, Kid Profiles, Nickname Editor & Desktop Dev HUD
-└── tests/                           # 23 Vitest suites (234 tests) covering pure-TS core, circular NestZone avoidance, .glb contracts, spatial benchmarks & doc guardrails
+└── tests/                           # 30 Vitest suites (358 tests) covering pure-TS core, universal gimmick lifecycle invariants, circular NestZone avoidance, .glb contracts, spatial benchmarks & doc guardrails
 ```
 
 ---

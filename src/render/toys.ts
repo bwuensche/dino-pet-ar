@@ -2059,7 +2059,7 @@ export class ToyManager {
       this.amberMesh.visible = true;
       this.amberMesh.position.copy(this.amberPos);
     }
-    this.amberLight.visible = true;
+    this.amberLight.visible = false;
   }
 
   public hideTreasure(): void {
@@ -2798,6 +2798,13 @@ export class ToyManager {
     return this.melonActive;
   }
 
+  public hasStandingBowlingBlocks(): boolean {
+    for (let i = 0; i < this.bowlingBlocks.length; i++) {
+      if (this.bowlingBlocks[i].active && !this.bowlingBlocks[i].knocked) return true;
+    }
+    return false;
+  }
+
   // ---- Lv 7 Musical Rainbow Fetch Ball ----
   public setMusicalRainbowBallEnabled(enabled: boolean): void {
     if (this.ballRainbowMode === enabled) return;
@@ -2949,6 +2956,12 @@ export class ToyManager {
     return this.welcomeGiftState === 'floor';
   }
 
+  public clearWelcomeGift(): void {
+    this.welcomeGiftState = 'hidden';
+    this.welcomeGiftFloorTimer = 0;
+    this.welcomeGiftGroup.visible = false;
+  }
+
   public tryCollectWelcomeGiftPoint(worldPoint: THREE.Vector3, outPos?: THREE.Vector3): boolean {
     if (this.welcomeGiftState !== 'floor') return false;
     if (worldPoint.distanceTo(this.welcomeGiftPos) > 0.24) return false;
@@ -3058,6 +3071,8 @@ export class ToyManager {
         standing += 1;
       }
     }
+    // Resting melon with zero standing pins never re-triggers Trike chase/nudge loops!
+    if (standing === 0) return null;
     const speed = Math.hypot(this.melonVel.x, this.melonVel.z);
     this.scratchMelonStim.active = true;
     this.scratchMelonStim.heldByUser = this.melonHeldByUser;
@@ -3065,8 +3080,8 @@ export class ToyManager {
     this.scratchMelonStim.y = this.melonPos.y;
     this.scratchMelonStim.z = this.melonPos.z;
     this.scratchMelonStim.moving = speed > 0.22;
-    this.scratchMelonStim.targetBlockX = standing > 0 ? sumX / standing : undefined;
-    this.scratchMelonStim.targetBlockZ = standing > 0 ? sumZ / standing : undefined;
+    this.scratchMelonStim.targetBlockX = sumX / standing;
+    this.scratchMelonStim.targetBlockZ = sumZ / standing;
     return this.scratchMelonStim;
   }
 
@@ -3354,11 +3369,15 @@ export class ToyManager {
         this.amberMesh.position.copy(this.amberPos);
         this.amberMesh.rotation.y += dt * 2.1;
       }
-      this.amberLight.position.copy(this.amberPos);
-      this.amberGlintTimer += dt;
-      if (this.amberGlintTimer >= 0.42) {
-        this.amberGlintTimer = 0;
-        this.onAmberGlint?.(this.amberPos);
+      const amberLive = this.amberFetchable || this.amberCarriedByTalons || this.amberHeldByUser;
+      this.amberLight.visible = amberLive;
+      if (amberLive) {
+        this.amberLight.position.copy(this.amberPos);
+        this.amberGlintTimer += dt;
+        if (this.amberGlintTimer >= 0.42) {
+          this.amberGlintTimer = 0;
+          this.onAmberGlint?.(this.amberPos);
+        }
       }
     }
 

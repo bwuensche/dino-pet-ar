@@ -1099,4 +1099,47 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(viteCode).toContain('host: true');
     expect(viteCode).toMatch(/port:\s*disableSsl\s*\?\s*5175\s*:\s*5174/);
   });
+
+  it('enforces centralized GimmickCoordinator teardowns (bans bypassed toys.hide*/clear* & ad-hoc dismiss*IfActive in main.ts)', () => {
+    const mainCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8'));
+    const coordCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/core/gimmickCoordinator.ts'), 'utf8'),
+    );
+    const adapterCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/gimmickAdapter.ts'), 'utf8'),
+    );
+
+    // Pure-TS src/core/gimmickCoordinator.ts must never import Three.js, DOM, or WebXR
+    expect(coordCode).not.toMatch(/from\s+['"]three['"]/);
+    expect(coordCode).not.toMatch(/\b(window|document|XRSession|XRFrame)\b/);
+
+    // Ban legacy ad-hoc dismissal helpers in main.ts
+    expect(mainCode).not.toMatch(/\bdismissFetchBallIfActive\b/);
+    expect(mainCode).not.toMatch(/\bdismissTugRopeIfActive\b/);
+    expect(mainCode).not.toMatch(/\bdismissOngoingGimmicksForBedtime\b/);
+
+    // Ban bypassing GimmickCoordinator with direct ToyManager / BubbleSim / SnowballSim teardown calls in main.ts
+    const bannedDirectTeardowns = [
+      /toys\.hideBall\s*\(/,
+      /toys\.hideTugRope\s*\(/,
+      /toys\.clearMelonBowling\s*\(/,
+      /toys\.clearXylophone\s*\(/,
+      /toys\.clearFlowerRing\s*\(/,
+      /toys\.clearHoops\s*\(/,
+      /toys\.clearThermal\s*\(/,
+      /toys\.hideTreasure\s*\(/,
+      /toys\.hideBandInstruments\s*\(/,
+      /toys\.hideTambourine\s*\(/,
+      /toys\.clearWelcomeGift\s*\(/,
+      /toys\.setFireflyActive\s*\(\s*false\s*\)/,
+      /bubbleSim\.clear\s*\(/,
+      /snowballSim\.clearAll\s*\(/,
+    ];
+    for (const re of bannedDirectTeardowns) {
+      expect(mainCode, `src/main.ts must route ${re.source} through GimmickCoordinator`).not.toMatch(re);
+    }
+
+    // Confirm production adapter owns the exhaustive teardown table
+    expect(adapterCode).toContain('Record<GimmickId, (reason: DismissReason) => void>');
+  });
 });

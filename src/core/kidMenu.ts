@@ -50,6 +50,35 @@ export type KidToolId =
   | 'bubbles'
   | 'snowball';
 
+/** Pure-TS union of all Meta Quest 3 QuickRing3D slot actions (re-exported by `src/ui/quickRing.ts`). */
+export type QuickRingAction =
+  | 'berry'
+  | 'picnic'
+  | 'biscuit'
+  | 'pepper'
+  | 'fish'
+  | 'fern'
+  | 'leaf_branch'
+  | 'flower_ring'
+  | 'tug_rope'
+  | 'stomp_dance'
+  | 'melon'
+  | 'hoop'
+  | 'amber'
+  | 'ball'
+  | 'firefly'
+  | 'bubbles'
+  | 'snowball'
+  | 'xylophone'
+  | 'tambourine'
+  | 'friend_rex'
+  | 'friend_ptero'
+  | 'friend_trike'
+  | 'friend_brachio'
+  | 'trick'
+  | 'wearable'
+  | 'species';
+
 export interface SpeciesUiTheme {
   accentHex: string;
   accentDarkHex: string;

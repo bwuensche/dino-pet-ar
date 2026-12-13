@@ -2,36 +2,10 @@ import * as THREE from 'three';
 import type { ToyIconKind, ToyManager } from '../render/toys.ts';
 import type { DinoActor } from '../render/dinoActor.ts';
 import { BubbleRenderer } from '../render/bubbleRenderer.ts';
-import { SPECIES_UI_THEME } from '../core/kidMenu.ts';
+import { SPECIES_UI_THEME, type QuickRingAction } from '../core/kidMenu.ts';
 import type { SpeciesId } from '../core/species.ts';
 
-export type QuickRingAction =
-  | 'berry'
-  | 'picnic'
-  | 'biscuit'
-  | 'pepper'
-  | 'fish'
-  | 'fern'
-  | 'leaf_branch'
-  | 'flower_ring'
-  | 'tug_rope'
-  | 'stomp_dance'
-  | 'melon'
-  | 'hoop'
-  | 'amber'
-  | 'ball'
-  | 'firefly'
-  | 'bubbles'
-  | 'snowball'
-  | 'xylophone'
-  | 'tambourine'
-  | 'friend_rex'
-  | 'friend_ptero'
-  | 'friend_trike'
-  | 'friend_brachio'
-  | 'trick'
-  | 'wearable'
-  | 'species';
+export type { QuickRingAction };
 
 export function friendActionToSpeciesId(action: QuickRingAction): SpeciesId | null {
   if (action === 'friend_rex') return 'rex_baby';
