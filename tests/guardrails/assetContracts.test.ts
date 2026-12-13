@@ -1,0 +1,859 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ALL_SPECIES_IDS, getSpeciesConfig } from '../../src/core/domain/species.ts';
+import { BOWLING_MELON_RADIUS, FETCH_BALL_RADIUS } from '../../src/core/sims/toyPhysics.ts';
+
+const REPO_ROOT = resolve(import.meta.dirname, '../..');
+const PUBLIC_DIR = join(REPO_ROOT, 'public');
+
+interface GltfAccessor {
+  count: number;
+}
+
+interface GltfPrimitive {
+  mode?: number;
+  indices?: number;
+  material?: number;
+  attributes?: Record<string, number>;
+}
+
+interface GltfMesh {
+  primitives?: GltfPrimitive[];
+}
+
+interface GltfMaterial {
+  name?: string;
+  normalTexture?: { index: number };
+  extensions?: Record<string, unknown>;
+}
+
+interface GltfJson {
+  nodes?: Array<{ name?: string }>;
+  skins?: Array<{ joints?: number[] }>;
+  meshes?: GltfMesh[];
+  materials?: GltfMaterial[];
+  images?: Array<{ mimeType?: string }>;
+  extensionsUsed?: string[];
+  extensionsRequired?: string[];
+  accessors?: GltfAccessor[];
+  animations?: Array<{ name?: string }>;
+}
+
+interface ParsedGlb {
+  version: number;
+  byteLength: number;
+  json: GltfJson;
+  triangleCount: number;
+  boneCount: number;
+  nodeNames: Set<string>;
+  clipNames: Set<string>;
+}
+
+const GLB_MAGIC = 0x46546c67; // "glTF"
+const CHUNK_JSON = 0x4e4f534a; // "JSON"
+
+function parseGlb(filePath: string): ParsedGlb {
+  const buf = readFileSync(filePath);
+  expect(buf.byteLength).toBeGreaterThanOrEqual(20);
+
+  const magic = buf.readUInt32LE(0);
+  const version = buf.readUInt32LE(4);
+  const byteLength = buf.readUInt32LE(8);
+  expect(magic).toBe(GLB_MAGIC);
+  expect(version).toBe(2);
+
+  const chunk0Length = buf.readUInt32LE(12);
+  const chunk0Type = buf.readUInt32LE(16);
+  expect(chunk0Type).toBe(CHUNK_JSON);
+
+  const jsonText = buf.subarray(20, 20 + chunk0Length).toString('utf8');
+  const json = JSON.parse(jsonText) as GltfJson;
+
+  const accessors = json.accessors ?? [];
+  let triangleCount = 0;
+  for (const mesh of json.meshes ?? []) {
+    for (const prim of mesh.primitives ?? []) {
+      const mode = prim.mode ?? 4; // 4 = TRIANGLES
+      const count =
+        prim.indices !== undefined
+          ? (accessors[prim.indices]?.count ?? 0)
+          : prim.attributes?.POSITION !== undefined
+            ? (accessors[prim.attributes.POSITION]?.count ?? 0)
+            : 0;
+      if (mode === 4) {
+        triangleCount += Math.floor(count / 3);
+      } else if ((mode === 5 || mode === 6) && count >= 3) {
+        triangleCount += count - 2;
+      }
+    }
+  }
+
+  const boneCount = (json.skins ?? []).reduce((max, skin) => Math.max(max, skin.joints?.length ?? 0), 0);
+  const nodeNames = new Set((json.nodes ?? []).map((n) => n.name).filter((n): n is string => Boolean(n)));
+  const clipNames = new Set(
+    (json.animations ?? []).map((a) => a.name).filter((n): n is string => Boolean(n)),
+  );
+
+  return { version, byteLength, json, triangleCount, boneCount, nodeNames, clipNames };
+}
+
+function stripJsComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+}
+
+function readPngDimensions(filePath: string): { width: number; height: number } {
+  const buf = readFileSync(filePath);
+  // PNG signature (8 bytes) + IHDR length (4) + "IHDR" (4) + width (4 BE) + height (4 BE)
+  expect(buf.readUInt32BE(0)).toBe(0x89504e47);
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+const STANDARD_33_CLIPS = [
+  'idle',
+  'walk',
+  'run',
+  'happy_hop',
+  'hatch_pop',
+  'pet_purr',
+  'tickle_squirm',
+  'eat_chomp',
+  'sneeze_puff',
+  'stalk_crouch',
+  'pounce',
+  'sleep_loop',
+  'jump_up',
+  'jump_down',
+  'trick_rawr',
+  'trick_spin',
+  'trick_highfive',
+  'curious_tilt',
+  'yawn_stretch',
+  'happy_dance',
+  'shy_peek',
+  'wave_hello',
+  'silly_wiggle',
+  'playful_bow',
+  'tail_chase',
+  'band_jam',
+  'buddy_boop',
+  'buddy_cheer',
+  'parade_march',
+  'photo_pose',
+  'startle_giggle',
+  'cuddle_nuzzle',
+  'pass_toss',
+] as const;
+
+const REX_2_CLIPS = ['tug_pull', 'tug_tumble'] as const;
+const FLYING_6_CLIPS = ['fly_flap', 'fly_glide', 'takeoff', 'land', 'hand_perch', 'sky_boop_hover'] as const;
+const TRIKE_3_CLIPS = ['spar_paw', 'spar_boop', 'frill_groom'] as const;
+const BRACHIO_5_CLIPS = ['neck_stretch', 'neck_hug', 'ring_catch', 'stomp_dance', 'table_peek'] as const;
+
+const MANDATORY_DINO_NODES = [
+  'head',
+  'neck',
+  'jaw',
+  'spine',
+  'foot_L',
+  'foot_R',
+  'socket_mouth',
+  'socket_hat',
+  'socket_neck',
+] as const;
+
+const MANDATORY_FLYER_NODES = ['wing_upper_L', 'wing_upper_R', 'wing_forearm_L', 'wing_forearm_R'] as const;
+
+describe('3D .glb Asset Pipeline Contracts', () => {
+  for (const speciesId of ALL_SPECIES_IDS) {
+    const config = getSpeciesConfig(speciesId);
+
+    it(`${speciesId} satisfies Quest 3 poly/bone budgets, sockets, and NLA clip contracts`, () => {
+      const modelFile = join(PUBLIC_DIR, config.modelPath);
+      expect(existsSync(modelFile), `Missing model file: ${modelFile}`).toBe(true);
+
+      const glb = parseGlb(modelFile);
+
+      // Performance budgets from AGENTS.md / docs/ASSET_PIPELINE.md
+      expect(glb.triangleCount).toBeGreaterThan(0);
+      expect(glb.triangleCount).toBeLessThanOrEqual(20_000);
+      expect(glb.boneCount).toBeGreaterThan(0);
+      expect(glb.boneCount).toBeLessThanOrEqual(32);
+
+      // Required runtime bones and wearable/carry sockets
+      const requiredNodes =
+        config.locomotionMode === 'flying'
+          ? [...MANDATORY_DINO_NODES, ...MANDATORY_FLYER_NODES]
+          : [...MANDATORY_DINO_NODES];
+      for (const nodeName of requiredNodes) {
+        expect(glb.nodeNames.has(nodeName), `${speciesId} missing mandatory node "${nodeName}"`).toBe(true);
+      }
+
+      // Required NLA animation clips
+      const requiredClips =
+        config.locomotionMode === 'flying'
+          ? [...STANDARD_33_CLIPS, ...FLYING_6_CLIPS]
+          : speciesId === 'trike_baby'
+            ? [...STANDARD_33_CLIPS, ...TRIKE_3_CLIPS]
+            : speciesId === 'brachio_baby'
+              ? [...STANDARD_33_CLIPS, ...BRACHIO_5_CLIPS]
+              : [...STANDARD_33_CLIPS, ...REX_2_CLIPS];
+      for (const clip of requiredClips) {
+        expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
+      }
+
+      // Unified 4-species facial morph contract (<= 5 Quest 3 budget)
+      const morphTargetNames = new Set<string>();
+      for (const mesh of glb.json.meshes ?? []) {
+        const extras = (mesh as { extras?: { targetNames?: string[] } }).extras;
+        for (const name of extras?.targetNames ?? []) {
+          morphTargetNames.add(name);
+        }
+      }
+      expect(morphTargetNames.size).toBeLessThanOrEqual(5);
+      for (const coreMorph of ['happy_smile', 'blink_crescent', 'puff_cheeks', 'brow_fierce'] as const) {
+        expect(morphTargetNames.has(coreMorph), `${speciesId} missing core facial morph "${coreMorph}"`).toBe(
+          true,
+        );
+      }
+    });
+  }
+
+  it('toys.glb exports all 13 toy nodes + 10 sculpted bite-stage props + 10 runtime props with KTX2 PBR, UV0, TANGENTs and zero transmission', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toys.glb'));
+    const requiredNodes = [
+      'toy_berry',
+      'toy_berry_bite_1',
+      'toy_berry_bite_2',
+      'toy_biscuit',
+      'toy_biscuit_bite_1',
+      'toy_biscuit_bite_2',
+      'toy_pepper',
+      'toy_pepper_bite_1',
+      'toy_fish',
+      'toy_fish_bite_1',
+      'toy_amber',
+      'toy_fern',
+      'toy_fern_bite_1',
+      'toy_fern_bite_2',
+      'toy_melon',
+      'toy_ball',
+      'toy_firefly',
+      'firefly_body',
+      'firefly_wing_L',
+      'firefly_wing_R',
+      'toy_snowball',
+      'toy_xylophone',
+      'xylo_frame',
+      'xylo_bar_0',
+      'xylo_bar_5',
+      'toy_leaf_branch',
+      'toy_leaf_branch_bite_1',
+      'toy_leaf_branch_bite_2',
+      'toy_flower_ring',
+      'toy_bowling_pin',
+      'gift_star_pebble',
+      'gift_meadow_blossom',
+      'gift_sky_feather',
+      'gift_cloud_blossom',
+      'snowman_stage_1',
+      'snowman_stage_2',
+      'snowman_stage_3',
+      'prop_snout_snow',
+      'prop_neck_snow_ring',
+      'toy_tambourine',
+      'toy_tug_rope',
+      'toy_tug_knot',
+    ];
+    for (const nodeName of requiredNodes) {
+      expect(glb.nodeNames.has(nodeName), `toys.glb missing node "${nodeName}"`).toBe(true);
+    }
+    expect(glb.triangleCount, 'toys.glb should stay <= 29,500 tris').toBeLessThanOrEqual(29_500);
+    expect(glb.byteLength, 'toys.glb should stay <= 3.2 MiB').toBeLessThanOrEqual(3.2 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(prims.length, 'toys.glb should stay compact <= 47 primitives').toBeLessThanOrEqual(47);
+    expect((glb.json.materials ?? []).length, 'toys.glb should stay <= 10 materials').toBeLessThanOrEqual(10);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'toys.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(prim.attributes?.TANGENT, 'toys.glb primitive missing precomputed TANGENT').toBeDefined();
+    }
+  });
+
+  it('wearables.glb exports all 11 sculpted wearables (+ Trike saddle-cloak variant) in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/wearables.glb'));
+    const requiredWearables = [
+      'wearable_santa_hat',
+      'wearable_santa_cloak',
+      'wearable_santa_cloak_trike',
+      'wearable_santa_beard',
+      'wearable_cozy_scarf',
+      'wearable_explorer_hat',
+      'wearable_bow_tie',
+      'wearable_golden_crown',
+      'wearable_star_shades',
+      'wearable_superhero_cape',
+      'wearable_wizard_hat',
+      'wearable_aviator_goggles',
+    ];
+    for (const wearable of requiredWearables) {
+      expect(glb.nodeNames.has(wearable), `wearables.glb missing node "${wearable}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(glb.triangleCount, 'wearables.glb should stay <= 18,000 tris').toBeLessThanOrEqual(18_000);
+    expect(glb.byteLength, 'wearables.glb should stay <= 2.0 MiB').toBeLessThanOrEqual(2.0 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    expect(
+      prims.length,
+      'wearables.glb should stay 1 primitive per wearable mesh (<= 12)',
+    ).toBeLessThanOrEqual(12);
+    const mats = (glb.json.materials ?? []) as Array<{
+      doubleSided?: boolean;
+      normalTexture?: unknown;
+    }>;
+    expect(mats.length, 'wearables.glb should share 1 unified PBR atlas material').toBeLessThanOrEqual(2);
+    expect(mats[0]?.normalTexture, 'wearables.glb atlas missing baked normalTexture').toBeDefined();
+    expect(mats[0]?.doubleSided, 'wearables.glb atlas should enable backface culling').not.toBe(true);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'wearables.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(prim.attributes?.TANGENT, 'wearables.glb primitive missing precomputed TANGENT').toBeDefined();
+    }
+  });
+
+  it('species_costumes.glb exports all 12 tailored 3-slot species costumes in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/species_costumes.glb'));
+    const requiredCostumes = [
+      'wearable_rescue_helmet',
+      'wearable_rescue_collar',
+      'wearable_rescue_visor',
+      'wearable_courier_cap',
+      'wearable_courier_satchel',
+      'wearable_courier_specs',
+      'wearable_sheriff_hat',
+      'wearable_sheriff_bandana',
+      'wearable_sheriff_mask',
+      'wearable_stargazer_beret',
+      'wearable_stargazer_collar',
+      'wearable_stargazer_specs',
+    ];
+    for (const node of requiredCostumes) {
+      expect(glb.nodeNames.has(node), `species_costumes.glb missing node "${node}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(glb.triangleCount, 'species_costumes.glb should stay <= 18,000 tris').toBeLessThanOrEqual(18_000);
+    expect(glb.byteLength, 'species_costumes.glb should stay <= 2.0 MiB').toBeLessThanOrEqual(
+      2.0 * 1024 * 1024,
+    );
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    expect(
+      prims.length,
+      'species_costumes.glb should stay 1 primitive per wearable mesh (<= 12)',
+    ).toBeLessThanOrEqual(12);
+    const mats = (glb.json.materials ?? []) as Array<{
+      doubleSided?: boolean;
+      normalTexture?: unknown;
+    }>;
+    expect(mats.length, 'species_costumes.glb should share 1 unified PBR atlas material').toBeLessThanOrEqual(
+      2,
+    );
+    expect(mats[0]?.normalTexture, 'species_costumes.glb atlas missing baked normalTexture').toBeDefined();
+    expect(mats[0]?.doubleSided, 'species_costumes.glb atlas should enable backface culling').not.toBe(true);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'species_costumes.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(
+        prim.attributes?.TANGENT,
+        'species_costumes.glb primitive missing precomputed TANGENT',
+      ).toBeDefined();
+    }
+  });
+
+  it('band_instruments.glb exports all 4 species orchestra instruments in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/band_instruments.glb'));
+    const requiredInstruments = [
+      'inst_rex_bongo',
+      'inst_trike_tambourine',
+      'inst_brachio_chimes',
+      'inst_ptero_panflute',
+    ];
+    for (const node of requiredInstruments) {
+      expect(glb.nodeNames.has(node), `band_instruments.glb missing node "${node}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(glb.triangleCount, 'band_instruments.glb should stay <= 6,000 tris').toBeLessThanOrEqual(6_000);
+    expect(glb.byteLength, 'band_instruments.glb should stay <= 1.6 MiB').toBeLessThanOrEqual(
+      1.6 * 1024 * 1024,
+    );
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    expect(
+      prims.length,
+      'band_instruments.glb should stay 1 primitive per instrument (<= 4)',
+    ).toBeLessThanOrEqual(4);
+    const mats = (glb.json.materials ?? []) as Array<{
+      doubleSided?: boolean;
+      normalTexture?: unknown;
+    }>;
+    expect(mats.length, 'band_instruments.glb should share 1 unified PBR atlas material').toBeLessThanOrEqual(
+      1,
+    );
+    expect(mats[0]?.normalTexture, 'band_instruments.glb atlas missing baked normalTexture').toBeDefined();
+    expect(mats[0]?.doubleSided, 'band_instruments.glb atlas should enable backface culling').not.toBe(true);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'band_instruments.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(
+        prim.attributes?.TANGENT,
+        'band_instruments.glb primitive missing precomputed TANGENT',
+      ).toBeDefined();
+    }
+  });
+
+  it('egg_and_nest.glb is a Cycles-baked KTX2 PBR glTF 2.0 binary with UV0, TANGENTs and compact primitives', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/egg_and_nest.glb'));
+    expect(glb.triangleCount).toBeGreaterThan(0);
+    expect(glb.triangleCount).toBeLessThanOrEqual(15_000);
+    expect(glb.byteLength).toBeLessThanOrEqual(2 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    for (const reqNode of ['nest_moss_ring', 'egg_bottom', 'egg_top', 'egg_cracks']) {
+      expect(glb.nodeNames.has(reqNode), `egg_and_nest.glb missing node "${reqNode}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(prims.length).toBeLessThanOrEqual(4);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'egg_and_nest.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(
+        prim.attributes?.TANGENT,
+        'egg_and_nest.glb primitive missing precomputed TANGENT',
+      ).toBeDefined();
+    }
+  });
+
+  it('living_room.glb exports Pixar/Ghibli diorama & all interactive Easter-Egg nodes with KTX2 PBR, TANGENTs and zero transmission', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/living_room.glb'));
+    expect(glb.triangleCount).toBeGreaterThan(0);
+    expect(glb.triangleCount).toBeLessThanOrEqual(25_000);
+    expect(glb.byteLength).toBeLessThanOrEqual(3.5 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    const requiredNodes = [
+      'room_architecture',
+      'room_lamp_shade',
+      'room_curtain_L',
+      'room_curtain_R',
+      'room_plant_foliage',
+      'room_pillow_L',
+      'room_pillow_R',
+      'room_toy_basket',
+      'room_wall_clock',
+      'room_clock_pendulum',
+      'room_clock_birdie',
+      'room_record_disc',
+      'room_record_arm',
+      'room_star_globe',
+      'room_window_bench',
+      'room_floor_pouf',
+      'room_corkboard',
+      'room_frame_L',
+      'room_frame_R',
+      'room_portrait_L',
+      'room_portrait_R',
+      'room_winter_decor',
+    ];
+    for (const reqNode of requiredNodes) {
+      expect(glb.nodeNames.has(reqNode), `living_room.glb missing node "${reqNode}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(prims.length).toBeLessThanOrEqual(24);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'living_room.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(prim.attributes?.TANGENT, 'living_room.glb primitive missing precomputed TANGENT').toBeDefined();
+    }
+  });
+
+  it('nest_upgrades.glb contains all 22 sculpted Lv 2-8 Sanctuary props with KTX2 PBR, TANGENTs and zero transmission', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/nest_upgrades.glb'));
+    expect(glb.triangleCount).toBeGreaterThan(0);
+    expect(glb.triangleCount).toBeLessThanOrEqual(10_000);
+    expect(glb.byteLength).toBeLessThanOrEqual(2.5 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    const requiredNodes = [
+      'nest_fern_frond',
+      'nest_fiddlehead',
+      'nest_pebble',
+      'nest_ammonite',
+      'nest_blossom_coral',
+      'nest_blossom_butter',
+      'nest_pond_basin',
+      'nest_lily_pad',
+      'nest_vine_arch',
+      'nest_keepsake_nook',
+      'keepsake_ammonite',
+      'keepsake_shell',
+      'keepsake_acorn',
+      'nest_amber_cluster',
+      'nest_mushroom_teal',
+      'nest_mushroom_violet',
+      'nest_lantern',
+      'keepsake_lantern',
+      'keepsake_quartz',
+      'nest_heart_stone',
+      'nest_starlight_prism',
+      'nest_stamp_tablet',
+    ];
+    for (const reqNode of requiredNodes) {
+      expect(glb.nodeNames.has(reqNode), `nest_upgrades.glb missing node "${reqNode}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'nest_upgrades.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(
+        prim.attributes?.TANGENT,
+        'nest_upgrades.glb primitive missing precomputed TANGENT',
+      ).toBeDefined();
+    }
+  });
+
+  it('all 4 playable species .glb models embed realistic multi-scale PBR skin + clearcoat/sheen within 4.0 MiB and zero transmission', () => {
+    const expectedSpeciesMats: Array<{
+      file: string;
+      skinMats: string[];
+      eyelidMat: string;
+    }> = [
+      { file: 'assets/models/rex_baby.glb', skinMats: ['mat_rex_hero_skin'], eyelidMat: 'mat_eyelid_teal' },
+      {
+        file: 'assets/models/ptero_mini.glb',
+        skinMats: ['mat_ptero_body', 'mat_ptero_membrane'],
+        eyelidMat: 'mat_ptero_dark_scales',
+      },
+      { file: 'assets/models/trike_baby.glb', skinMats: ['mat_trike_body'], eyelidMat: 'mat_trike_eyelid' },
+      {
+        file: 'assets/models/brachio_baby.glb',
+        skinMats: ['mat_brachio_body'],
+        eyelidMat: 'mat_brachio_eyelid',
+      },
+    ];
+
+    for (const spec of expectedSpeciesMats) {
+      const glb = parseGlb(join(PUBLIC_DIR, spec.file));
+      expect(glb.byteLength, `${spec.file} exceeds 4.0 MiB hero budget`).toBeLessThanOrEqual(4 * 1024 * 1024);
+      expect(
+        glb.json.extensionsUsed ?? [],
+        `${spec.file} must not use KHR_materials_transmission`,
+      ).not.toContain('KHR_materials_transmission');
+      expect(
+        glb.json.extensionsUsed ?? [],
+        `${spec.file} must use GPU-compressed KTX2 (KHR_texture_basisu)`,
+      ).toContain('KHR_texture_basisu');
+      expect(
+        glb.json.extensionsRequired ?? [],
+        `${spec.file} must require KHR_texture_basisu (KTX2-only, zero PNG fallback bloat)`,
+      ).toContain('KHR_texture_basisu');
+      const images = glb.json.images ?? [];
+      expect(images.length, `${spec.file} should embed KTX2 textures`).toBeGreaterThan(0);
+      for (const img of images) {
+        expect(img.mimeType, `${spec.file} contains non-KTX2 fallback image (${img.mimeType})`).toBe(
+          'image/ktx2',
+        );
+      }
+
+      const mats = glb.json.materials ?? [];
+      for (const skinName of spec.skinMats) {
+        const skinMat = mats.find((m) => m.name === skinName);
+        expect(skinMat, `${spec.file} missing ${skinName}`).toBeDefined();
+        expect(skinMat?.normalTexture, `${spec.file} ${skinName} missing normalTexture`).toBeDefined();
+        expect(skinMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
+        expect(skinMat?.extensions?.KHR_materials_sheen).toBeDefined();
+      }
+
+      const lidMat = mats.find((m) => m.name === spec.eyelidMat);
+      expect(lidMat, `${spec.file} missing ${spec.eyelidMat}`).toBeDefined();
+      expect(lidMat?.normalTexture, `${spec.file} ${spec.eyelidMat} missing normalTexture`).toBeDefined();
+      expect(lidMat?.extensions?.KHR_materials_clearcoat).toBeDefined();
+
+      // Every primitive on normal-mapped hero dinos must embed precomputed MikkTSpace TANGENT & TEXCOORD_0
+      const heroPrims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+      expect(heroPrims.length).toBeGreaterThan(0);
+      for (const prim of heroPrims) {
+        expect(prim.attributes?.TEXCOORD_0, `${spec.file} primitive missing TEXCOORD_0`).toBeDefined();
+        expect(prim.attributes?.TANGENT, `${spec.file} primitive missing MikkTSpace TANGENT`).toBeDefined();
+      }
+    }
+
+    // Self-hosted Three.js Basis Universal KTX2 transcoder (works in Vite dev, Quest 3 LAN, GitHub Pages & offline PWA)
+    expect(existsSync(join(PUBLIC_DIR, 'assets/basis/basis_transcoder.js'))).toBe(true);
+    expect(existsSync(join(PUBLIC_DIR, 'assets/basis/basis_transcoder.wasm'))).toBe(true);
+  });
+
+  it('Three.js physical fragment shader keeps lights_fragment_begin anchor and BIOLOGICAL_SKIN_PROFILES covers all 4 species', async () => {
+    const THREE = await import('three');
+    expect(THREE.ShaderLib.physical.fragmentShader).toContain('#include <lights_fragment_begin>');
+    const chunk = THREE.ShaderChunk.lights_fragment_begin;
+    expect(chunk).toContain('geometryNormal');
+    expect(chunk).toContain('geometryViewDir');
+    expect(chunk).toContain('directionalLights');
+    expect(chunk).toContain('reflectedLight');
+    // r187 physical PBR splits raw albedo (diffuseColor) from dielectric diffuse (diffuseContribution)
+    const physChunk = THREE.ShaderChunk.lights_physical_fragment;
+    expect(physChunk).toContain('material.diffuseContribution');
+
+    const renderProfilesCode = readFileSync(
+      join(REPO_ROOT, 'src/render/dino/speciesRenderProfiles.ts'),
+      'utf8',
+    );
+    for (const speciesId of ALL_SPECIES_IDS) {
+      expect(renderProfilesCode, `SPECIES_RENDER_PROFILES missing ${speciesId}`).toContain(`${speciesId}: {`);
+    }
+    const skinShaderCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/dino/skinShader.ts'), 'utf8'),
+    );
+    expect(skinShaderCode).toContain('material.diffuseContribution');
+    expect(skinShaderCode).not.toMatch(/\bdiffuseRoughness\b/);
+  });
+
+  it('DinoActor uses post-mixer *AnimQuat restore and SmoothClipBlender (prevents PropertyMixer 1-frame snaps and mid-crossfade weight jumps)', () => {
+    const actorCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/dino/dinoActor.ts'), 'utf8'));
+    // Guardrail 1: wingHandL/R must never be overwritten before mixer.update(), and pre-mixer restore must use *AnimQuat, never *RestQuat!
+    expect(actorCode).not.toMatch(/this\.wingHand[LR]\.quaternion\.copy\(/);
+    expect(actorCode).not.toMatch(/\.quaternion\.copy\(this\.\w+RestQuat\)/);
+    expect(actorCode).toContain('this.wingUpperLAnimQuat.copy(this.wingUpperL.quaternion)');
+    // Guardrail 2: crossfades must go through SmoothClipBlender, never raw Three.js crossFadeTo/fadeOut (which hardcode startWeight=1)!
+    expect(actorCode).toContain('SmoothClipBlender');
+    expect(actorCode).toContain('this.clipBlender.step(');
+    expect(actorCode).not.toMatch(/\.crossFadeTo\(/);
+    expect(actorCode).not.toMatch(/\.fadeOut\(/);
+  });
+
+  it('keeps the 3D Living Room braided rug flush (<= 3.0 mm above floorY = 0) so dino talons and contact shadows never clip', () => {
+    const glbPath = join(PUBLIC_DIR, 'assets/models/living_room.glb');
+    const buf = readFileSync(glbPath);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+      nodes: Array<{ name?: string; mesh?: number }>;
+      meshes: Array<{ primitives: Array<{ attributes: Record<string, number> }> }>;
+      accessors: Array<{ bufferView: number; byteOffset?: number; count: number }>;
+      bufferViews: Array<{ byteOffset?: number; byteStride?: number }>;
+    };
+    const binStart = 20 + jsonLen + 8;
+
+    const archNode = gltf.nodes.find((n) => n.name === 'room_architecture');
+    expect(archNode?.mesh).toBeDefined();
+    const archMesh = gltf.meshes[archNode!.mesh!];
+
+    let maxRugSurfaceY = 0;
+    let foundRugVerts = 0;
+    for (const prim of archMesh.primitives) {
+      const posIdx = prim.attributes.POSITION;
+      if (posIdx === undefined) continue;
+      const acc = gltf.accessors[posIdx];
+      const bv = gltf.bufferViews[acc.bufferView];
+      const baseOff = binStart + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+      const stride = bv.byteStride ?? 12;
+      for (let i = 0; i < acc.count; i++) {
+        const off = baseOff + i * stride;
+        const x = buf.readFloatLE(off);
+        const y = buf.readFloatLE(off + 4);
+        const z = buf.readFloatLE(off + 8);
+        // Central rug disc in Three.js Y-up space: centered at (0, z=+0.05), radius <= 1.38 m.
+        // Inspect the clear front half (z > 0.3) so sofa/coffee-table legs are excluded.
+        const rRug = Math.hypot(x, z - 0.05);
+        if (z > 0.3 && rRug >= 1.3 && rRug <= 1.385 && y > 0.0004 && y < 0.035) {
+          foundRugVerts++;
+          if (y > maxRugSurfaceY) maxRugSurfaceY = y;
+        }
+      }
+    }
+
+    expect(foundRugVerts).toBeGreaterThan(30);
+    // Rug top must stay <= 3.0 mm so DinoActor contact shadow (y = 3.0 mm) stays visible and Ptero talons never sink!
+    expect(maxRugSurfaceY).toBeLessThanOrEqual(0.003);
+
+    // Fallback procedural rug in src/xr/spatial/mockRoomBuilder.ts must match flush thickness too!
+    const mockRoomCode = readFileSync(join(REPO_ROOT, 'src/xr/spatial/mockRoomBuilder.ts'), 'utf8');
+    const rugMatch = mockRoomCode.match(/CylinderGeometry\(\s*[\d.]+,\s*[\d.]+,\s*([\d.]+)/);
+    expect(rugMatch).not.toBeNull();
+    expect(Number(rugMatch![1])).toBeLessThanOrEqual(0.003);
+  });
+
+  it('matches rolling toy physics radii to toys.glb outer mesh bounds and isolates squash scale from roll rotation', () => {
+    const glbPath = join(PUBLIC_DIR, 'assets/models/toys.glb');
+    const buf = readFileSync(glbPath);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+      nodes: Array<{ name?: string; mesh?: number }>;
+      meshes: Array<{ primitives: Array<{ attributes: Record<string, number> }> }>;
+      accessors: Array<{ bufferView: number; byteOffset?: number; count: number }>;
+      bufferViews: Array<{ byteOffset?: number; byteStride?: number }>;
+    };
+    const binStart = 20 + jsonLen + 8;
+
+    const measureNodeMaxRadius = (nodeName: string): number => {
+      const node = gltf.nodes.find((n) => n.name === nodeName);
+      expect(node?.mesh, `Missing node ${nodeName} in toys.glb`).toBeDefined();
+      const mesh = gltf.meshes[node!.mesh!];
+      let maxR = 0;
+      for (const prim of mesh.primitives) {
+        const posIdx = prim.attributes.POSITION;
+        if (posIdx === undefined) continue;
+        const acc = gltf.accessors[posIdx];
+        const bv = gltf.bufferViews[acc.bufferView];
+        const baseOff = binStart + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+        const stride = bv.byteStride ?? 12;
+        for (let i = 0; i < acc.count; i++) {
+          const off = baseOff + i * stride;
+          const x = buf.readFloatLE(off);
+          const y = buf.readFloatLE(off + 4);
+          const z = buf.readFloatLE(off + 8);
+          const r = Math.hypot(x, y, z);
+          if (r > maxR) maxR = r;
+        }
+      }
+      return maxR;
+    };
+
+    // Fetch ball physics radius must cover its full sculpted outer radius (incl. equatorial belt & stars)
+    const ballMaxR = measureNodeMaxRadius('toy_ball');
+    expect(FETCH_BALL_RADIUS).toBeGreaterThanOrEqual(ballMaxR - 0.0005);
+
+    // Bowling melon physics radius must cover its full sculpted body width (>= 71 mm)
+    const melonMaxR = measureNodeMaxRadius('toy_melon');
+    expect(BOWLING_MELON_RADIUS).toBeGreaterThanOrEqual(melonMaxR - 0.01);
+
+    // Architectural guardrail: non-uniform squash scale MUST live on unrotated wrappers (`ballRoot`/`melonRoot`),
+    // NEVER directly on the quaternion-rolled `ballMesh`/`melonMesh`!
+    const ballRendererCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/toys/fetchBallRenderer.ts'), 'utf8'),
+    );
+    const bowlingRendererCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/toys/bowlingRenderer.ts'), 'utf8'),
+    );
+    expect(ballRendererCode).toContain('this.ballRoot.scale.lerp(');
+    expect(ballRendererCode).toContain('computeGroundedSphereVisualY(');
+    expect(ballRendererCode).not.toMatch(/this\.ballMesh\.scale\.lerp\(/);
+    expect(bowlingRendererCode).toContain('this.melonRoot.scale.set(');
+    expect(bowlingRendererCode).toContain('computeGroundedSphereVisualY(');
+    expect(bowlingRendererCode).not.toMatch(/this\.melonMesh\.scale\.set\(/);
+  });
+
+  it('PWA manifest, app icons, apple-touch-icon, and offline service worker meet Android/iOS/Quest contracts', () => {
+    const manifestPath = join(PUBLIC_DIR, 'manifest.webmanifest');
+    expect(existsSync(manifestPath), 'Missing public/manifest.webmanifest').toBe(true);
+    expect(existsSync(join(PUBLIC_DIR, 'sw.js')), 'Missing public/sw.js').toBe(true);
+
+    interface ManifestIcon {
+      src: string;
+      sizes: string;
+      type: string;
+      purpose?: string;
+    }
+    interface WebManifest {
+      name: string;
+      short_name: string;
+      start_url: string;
+      scope: string;
+      display: string;
+      icons?: ManifestIcon[];
+    }
+
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as WebManifest;
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.start_url).toBe('./');
+    expect(manifest.scope).toBe('./');
+
+    const icons = manifest.icons ?? [];
+    const has192Any = icons.some((i) => i.sizes === '192x192' && i.purpose === 'any');
+    const has512Any = icons.some((i) => i.sizes === '512x512' && i.purpose === 'any');
+    const has512Maskable = icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable');
+    expect(has192Any, 'manifest must include a 192x192 purpose="any" PNG icon').toBe(true);
+    expect(has512Any, 'manifest must include a 512x512 purpose="any" PNG icon').toBe(true);
+    expect(has512Maskable, 'manifest must include a 512x512 purpose="maskable" PNG icon').toBe(true);
+
+    for (const icon of icons) {
+      const rel = icon.src.replace(/^\.\//, '');
+      const fullPath = join(PUBLIC_DIR, rel);
+      expect(existsSync(fullPath), `Missing manifest icon file: ${fullPath}`).toBe(true);
+      const [expW, expH] = icon.sizes.split('x').map(Number);
+      const dims = readPngDimensions(fullPath);
+      expect(dims.width).toBe(expW);
+      expect(dims.height).toBe(expH);
+    }
+
+    const appleIconPath = join(PUBLIC_DIR, 'assets/icons/apple-touch-icon-180.png');
+    expect(existsSync(appleIconPath), 'Missing apple-touch-icon-180.png').toBe(true);
+    expect(readPngDimensions(appleIconPath)).toEqual({ width: 180, height: 180 });
+
+    // Build-versioned cache busting & controlled SKIP_WAITING update contract
+    const swCode = readFileSync(join(PUBLIC_DIR, 'sw.js'), 'utf8');
+    expect(swCode).toContain('__AR_DINO_BUILD_VERSION__');
+    expect(swCode).toContain('SKIP_WAITING');
+    expect(swCode).toContain('caches.delete');
+
+    const pwaControllerCode = readFileSync(join(REPO_ROOT, 'src/ui/pwaController.ts'), 'utf8');
+    expect(pwaControllerCode).toContain("updateViaCache: 'none'");
+
+    const viteConfigCode = readFileSync(join(REPO_ROOT, 'vite.config.ts'), 'utf8');
+    expect(viteConfigCode).toContain('SW_BUILD_VERSION_PLACEHOLDER');
+  });
+
+  it('enforces Blender 5.3 Python script guardrails (no deprecated use_nodes, Metal-gated EEVEE, KTX2-only, QA safety)', () => {
+    const pyDirs = [
+      join(REPO_ROOT, 'blender/scripts'),
+      join(REPO_ROOT, '.agents/skills/studio-3d-asset-workflow/scripts'),
+      join(REPO_ROOT, '.agents/skills/new-wearable/scripts'),
+    ];
+    const pyFiles: string[] = [];
+    for (const dir of pyDirs) {
+      if (!existsSync(dir)) continue;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.endsWith('.py')) {
+          pyFiles.push(join(dir, entry.name));
+        }
+      }
+    }
+    expect(pyFiles.length).toBeGreaterThan(0);
+
+    const unguardedEeveeFiles: string[] = [];
+    const unstrippedKtx2Files: string[] = [];
+    for (const file of pyFiles) {
+      const raw = readFileSync(file, 'utf8');
+      const codeNoComments = raw.replace(/#.*$/gm, '');
+      expect(codeNoComments, `${file} must not assign deprecated mat.use_nodes = True`).not.toMatch(
+        /\.use_nodes\s*=\s*True\b/,
+      );
+      expect(codeNoComments, `${file} must not use superseded WEBP glTF export`).not.toMatch(
+        /export_image_format\s*=\s*["']WEBP["']/,
+      );
+      if (
+        /render\.engine\s*=\s*["']BLENDER_EEVEE["']/.test(codeNoComments) &&
+        !/_has_metal_gpu|["']METAL["']/.test(codeNoComments)
+      ) {
+        unguardedEeveeFiles.push(file);
+      }
+      if (
+        /export_image_add_compressed_images\s*=\s*True/.test(codeNoComments) &&
+        !codeNoComments.includes('strip_ktx2_fallback_images')
+      ) {
+        unstrippedKtx2Files.push(file);
+      }
+    }
+    expect(unguardedEeveeFiles, 'BLENDER_EEVEE scripts must gate behind _has_metal_gpu()').toEqual([]);
+    expect(
+      unstrippedKtx2Files,
+      'KTX2 scripts must strip PNG fallbacks via strip_ktx2_fallback_images',
+    ).toEqual([]);
+
+    const qaCode = readFileSync(
+      join(REPO_ROOT, '.agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py'),
+      'utf8',
+    );
+    expect(qaCode).toContain('def _decode_embedded_ktx2_images(');
+    const overrideStart = qaCode.indexOf('def override_materials(');
+    const overrideEnd = overrideStart >= 0 ? qaCode.indexOf('\ndef ', overrideStart + 1) : -1;
+    const overrideBody =
+      overrideStart >= 0 ? qaCode.slice(overrideStart, overrideEnd === -1 ? undefined : overrideEnd) : '';
+    expect(overrideBody).not.toContain('.materials.clear()');
+  });
+});

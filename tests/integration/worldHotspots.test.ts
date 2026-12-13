@@ -1,0 +1,155 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { WorldHotspotController, type WorldHotspotHost } from '../../src/app/worldHotspots.ts';
+import { createInitialProfileForSpecies } from '../../src/core/domain/petState.ts';
+import { LivingRoomController } from '../../src/core/gameplay/livingRoom.ts';
+import { NestInteractionController } from '../../src/core/gameplay/nestInteractions.ts';
+import { createDefaultPlaypen } from '../../src/core/navigation/roomGraph.ts';
+
+function createHotspotHarness(opts?: {
+  hitKind?: 'toy_basket' | 'record_player' | null;
+  bandJamActive?: boolean;
+}) {
+  const profile = createInitialProfileForSpecies('rex_baby');
+  profile.hatched = true;
+  profile.bondXp = 220;
+  profile.bondLevel = 2;
+  const playArea = createDefaultPlaypen();
+  const nestInteractions = new NestInteractionController();
+  const livingRoomController = new LivingRoomController();
+
+  const callDinosToBedtime = vi.fn<() => void>();
+  const stopBandJamMusic = vi.fn<(playFinale: boolean) => void>();
+  const activateGimmick = vi.fn<(id: string) => void>();
+  const setFireflyActive = vi.fn<(active: boolean) => void>();
+  const setFireflyTarget = vi.fn<(p: THREE.Vector3) => void>();
+  const spawnBubble = vi.fn<() => void>();
+  const throwBall = vi.fn<(pos: THREE.Vector3, vel: THREE.Vector3) => void>();
+  const triggerSurpriseEmote = vi.fn<(kind: string) => void>();
+  const showBondToast = vi.fn<(msg: string) => void>();
+
+  const slot = {
+    speciesId: 'rex_baby' as const,
+    brain: {
+      state: 'IDLE' as const,
+      x: 0.8,
+      z: 0.4,
+      profile,
+      isHatchedAndReady: () => true,
+      sootheSleepingInNest: vi.fn<() => void>(),
+      toggleNap: vi.fn<() => void>(),
+      reactToNestInteraction: vi.fn<() => void>(),
+      showStampHintBubble: vi.fn<() => void>(),
+      triggerSurpriseEmote,
+      celebrateHop: vi.fn<() => void>(),
+      triggerStompDance: vi.fn<() => void>(),
+      hopToSurface: vi.fn<() => boolean>(() => true),
+    },
+  };
+
+  let clockSec = 10;
+  const hitKind = opts?.hitKind ?? null;
+  const host = {
+    audio: {
+      unlock: vi.fn<() => void>(),
+      withWorldSource: (_x: number, _y: number, _z: number, _spatial: boolean, fn: () => void) => fn(),
+      playNestTuckInLullaby: vi.fn<() => void>(),
+      playNestFernRustle: vi.fn<() => void>(),
+      playBasketRustle: vi.fn<() => void>(),
+      playThrowWhoosh: vi.fn<() => void>(),
+      playRecordNeedleDrop: vi.fn<() => void>(),
+    },
+    particles: {
+      burstSparkles: vi.fn<() => void>(),
+      burstHearts: vi.fn<() => void>(),
+      burstMusicalNotes: vi.fn<() => void>(),
+      spawnFireflyMote: vi.fn<() => void>(),
+    },
+    eggNest: {
+      interactions: nestInteractions,
+      getHotspotWorldPosition: (_kind: string, _idx: number, out: THREE.Vector3) => out.set(0, 0.1, 0),
+    },
+    livingRoomActor: {
+      root: { visible: true },
+      hitTestHotspot: () =>
+        hitKind ? { kind: hitKind, variant: 'left', worldPoint: new THREE.Vector3(1.2, 0.4, 0.2) } : null,
+    },
+    livingRoomController,
+    toys: {
+      setFireflyActive,
+      setFireflyTarget,
+      throwBall,
+    },
+    bubbleSim: {
+      spawnBubble,
+    },
+    gimmicks: {
+      activate: activateGimmick,
+    },
+    nestPos: { x: 0, y: 0, z: 0 },
+    getLeadBrain: () => slot.brain,
+    getActiveSlots: () => [slot],
+    getRoomPlayArea: () => playArea,
+    isPlaydateActive: () => false,
+    isWinterSeasonActive: () => false,
+    isBandJamMusicActive: () => opts?.bandJamActive ?? false,
+    stopBandJamMusic,
+    getGimmickCtx: () => ({}),
+    callDinosToBedtime,
+    spawnBubbleFountain: vi.fn<() => void>(),
+    restoreDefaultLighting: vi.fn<() => void>(),
+    syncLivingRoomHudState: vi.fn<() => void>(),
+    showBondToast,
+    persistActiveRoster: vi.fn<() => void>(),
+    refreshHints: vi.fn<() => void>(),
+    nowSec: () => {
+      clockSec += 5;
+      return clockSec;
+    },
+  } as unknown as WorldHotspotHost;
+
+  return {
+    controller: new WorldHotspotController(host),
+    callDinosToBedtime,
+    stopBandJamMusic,
+    activateGimmick,
+    setFireflyActive,
+    setFireflyTarget,
+    spawnBubble,
+    throwBall,
+    triggerSurpriseEmote,
+    showBondToast,
+  };
+}
+
+describe('WorldHotspotController (src/app/worldHotspots.ts)', () => {
+  it('routes nest cushion taps to bedtime tuck-in and fern taps to firefly gimmick activation', () => {
+    const h = createHotspotHarness();
+    expect(h.controller.activateNestHotspot('cushion', 0)).toBe(true);
+    expect(h.callDinosToBedtime).toHaveBeenCalledTimes(1);
+
+    expect(h.controller.activateNestHotspot('ferns', 0)).toBe(true);
+    expect(h.activateGimmick).toHaveBeenCalledWith('firefly', expect.anything());
+    expect(h.setFireflyActive).toHaveBeenCalledWith(true);
+    expect(h.setFireflyTarget).toHaveBeenCalledTimes(1);
+  });
+
+  it('alternates living-room basket surprises (bubbles -> ball) and stops Band Jam when record player starts', () => {
+    const ray = new THREE.Raycaster();
+    const basketHarness = createHotspotHarness({ hitKind: 'toy_basket' });
+    expect(basketHarness.controller.tryInteractLivingRoomByRay(ray)).toBe(true);
+    expect(basketHarness.activateGimmick).toHaveBeenCalledWith('bubbles', expect.anything());
+    expect(basketHarness.spawnBubble).toHaveBeenCalledTimes(3);
+
+    expect(basketHarness.controller.tryInteractLivingRoomByRay(ray)).toBe(true);
+    expect(basketHarness.activateGimmick).toHaveBeenCalledWith('fetch_ball', expect.anything(), {
+      phase: 'active',
+    });
+    expect(basketHarness.throwBall).toHaveBeenCalledTimes(1);
+
+    const recordHarness = createHotspotHarness({ hitKind: 'record_player', bandJamActive: true });
+    expect(recordHarness.controller.tryInteractLivingRoomByRay(ray)).toBe(true);
+    expect(recordHarness.stopBandJamMusic).toHaveBeenCalledWith(false);
+    expect(recordHarness.triggerSurpriseEmote).toHaveBeenCalledTimes(1);
+  });
+});
