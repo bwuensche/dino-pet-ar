@@ -548,4 +548,227 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     const turboEvs = ptero.drainEvents();
     expect(turboEvs.some((e) => e.type === 'buddy_flyby_turbo')).toBe(true);
   });
+
+  it('tucks huddled BUDDY_CUDDLE_JOIN buddies and flying ptero_mini into a Cuddle-Pile Nap on Slow-Pet Lullaby', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const roster = createInitialRoster('rex_baby');
+    roster.profiles.rex_baby.hatched = true;
+    roster.profiles.trike_baby.hatched = true;
+    roster.profiles.brachio_baby.hatched = true;
+    roster.profiles.ptero_mini.hatched = true;
+
+    const rex = new PetBrain(roster.profiles.rex_baby, { x: -0.4, z: 0 }, 0, () => 0.3);
+    const trike = new PetBrain(roster.profiles.trike_baby, { x: 0.45, z: 0 }, 0, () => 0.3);
+    const brachio = new PetBrain(roster.profiles.brachio_baby, { x: 0.05, z: -0.6 }, 0, () => 0.3);
+    const ptero = new PetBrain(roster.profiles.ptero_mini, { x: 0.1, z: -0.8 }, 0, () => 0.3);
+    rex.state = 'IDLE';
+    trike.state = 'IDLE';
+    brachio.state = 'IDLE';
+    ptero.state = 'FLY_PATROL';
+    ptero.y = area.floorY + 1.05;
+
+    const director = new PlaydateDirector(() => 0.3);
+    const members = [
+      { speciesId: 'rex_baby' as const, brain: rex },
+      { speciesId: 'trike_baby' as const, brain: trike },
+      { speciesId: 'brachio_baby' as const, brain: brachio },
+      { speciesId: 'ptero_mini' as const, brain: ptero },
+    ];
+
+    // Petting rex pulls trike & brachio into BUDDY_CUDDLE_JOIN (5.0s)
+    const huddled = director.notifyBuddyPetting(members, 'rex_baby', 0, 1.5, area);
+    expect(huddled.length).toBe(2);
+    expect(trike.state).toBe('BUDDY_CUDDLE_JOIN');
+    expect(brachio.state).toBe('BUDDY_CUDDLE_JOIN');
+
+    // Slow-Pet Lullaby fires while buddies are STILL in BUDDY_CUDDLE_JOIN & Ptero is in FLY_PATROL
+    director.syncNapOffsets(members);
+    const caught = director.notifyContagiousYawn(members, 'rex_baby', true);
+    expect(caught).toBe(3);
+
+    // Step past the staggered 1.0–1.8s reaction delays (still < 5.0s cuddle duration)
+    for (let i = 0; i < 60; i++) {
+      trike.update(0.05, area, { x: 0, z: 1.5 });
+      brachio.update(0.05, area, { x: 0, z: 1.5 });
+      ptero.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    expect(trike.isHeadingToSleep()).toBe(true);
+    expect(brachio.isHeadingToSleep()).toBe(true);
+    expect(ptero.isHeadingToSleep()).toBe(true);
+    // If Ptero is still airborne when yawn_nap fires, it flies straight down to the nest (never mid-air TRICK!)
+    const airbornePtero = new PetBrain(roster.profiles.ptero_mini, { x: 0.2, z: -0.9 }, 0, () => 0.3);
+    airbornePtero.state = 'FLY_PATROL';
+    airbornePtero.y = area.floorY + 1.1;
+    expect(airbornePtero.queueDelayedReaction('yawn_nap', 0.1)).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      airbornePtero.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    const airborneState = airbornePtero.getSnapshot(area).state;
+    expect(airborneState).not.toBe('TRICK');
+    expect(airbornePtero.isHeadingToSleep()).toBe(true);
+    expect(
+      airborneState === 'FLY_TO_TARGET' || airborneState === 'LANDING' || airborneState === 'SLEEPING',
+    ).toBe(true);
+  });
+
+  it('preserves Pass-Around Fetch receiver claim across telegraph and launch without passer reclaiming ball', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const roster = createInitialRoster('rex_baby');
+    roster.profiles.rex_baby.hatched = true;
+    roster.profiles.trike_baby.hatched = true;
+    roster.profiles.brachio_baby.hatched = true;
+
+    const rex = new PetBrain(roster.profiles.rex_baby, { x: -0.7, z: 0 }, 0, () => 0.5);
+    const trike = new PetBrain(roster.profiles.trike_baby, { x: -0.1, z: 0 }, 0, () => 0.5);
+    const brachio = new PetBrain(roster.profiles.brachio_baby, { x: 0.9, z: 0 }, 0, () => 0.5);
+    rex.state = 'IDLE';
+    trike.state = 'IDLE';
+    brachio.state = 'IDLE';
+    rex.carryingBall = true;
+
+    const director = new PlaydateDirector(() => 0.5);
+    const members = [
+      { speciesId: 'rex_baby' as const, brain: rex },
+      { speciesId: 'trike_baby' as const, brain: trike },
+      { speciesId: 'brachio_baby' as const, brain: brachio },
+    ];
+
+    // Player explicitly calls pass to far Brachio (even though Trike is much closer to Rex!)
+    director.callPassToBuddy('brachio_baby');
+    const pick = director.pickBallPassReceiver(members, 'rex_baby');
+    expect(pick?.receiver.speciesId).toBe('brachio_baby');
+    expect(rex.startBuddyPass('brachio_baby', brachio.x, brachio.z)).toBe(true);
+
+    // Frame-by-frame during 0.42s telegraph AND right after launch at Rex's mouth: claim MUST stay on brachio_baby!
+    for (let i = 0; i < 16; i++) {
+      director.step(0.05, members, area);
+      const chaser = director.pickBallChaser(members, rex.x, rex.z, 'rex_baby');
+      expect(chaser).toBe('brachio_baby');
+      rex.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    expect(rex.isBallDropCoolingDown()).toBe(true);
+  });
+
+  it('protects Ptero Low Flyby Turbo Barrel-Roll from Thermal & Bubble state hijacking and resets latch cleanly', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.4);
+    const roster = createInitialRoster('ptero_mini');
+    roster.profiles.ptero_mini.hatched = true;
+    roster.profiles.rex_baby.hatched = true;
+
+    const ptero = new PetBrain(roster.profiles.ptero_mini, { x: -0.8, z: -0.2 }, 0, () => 0.4);
+    const rex = new PetBrain(roster.profiles.rex_baby, { x: 0.2, z: -0.2 }, 0, () => 0.4);
+    ptero.state = 'FLY_PATROL';
+    ptero.y = area.floorY + 1.0;
+    rex.state = 'IDLE';
+
+    const director = new PlaydateDirector(() => 0.4);
+    const members = [
+      { speciesId: 'ptero_mini' as const, brain: ptero },
+      { speciesId: 'rex_baby' as const, brain: rex },
+    ];
+
+    expect(ptero.startBuddyFlyby('rex_baby', rex.x, rex.z, 1.0, 0.5, area)).toBe(true);
+    expect(director.tryFlybyPlayerJumpIn(members)).toBe(true);
+
+    // Feed active Thermal AND Soap Bubble right after jump-in -> MUST stay in BUDDY_FLYBY!
+    ptero.setThermalStimulus({ active: true, x: 0, z: 0, baseY: 0.08, topY: 2.0, radius: 0.56 });
+    ptero.setBubbleStimulus({
+      id: 7,
+      x: 0.1,
+      y: 0.9,
+      z: 0.1,
+      radius: 0.06,
+      sizeTier: 'medium',
+      spawnedBy: null,
+    });
+    expect(ptero.state).toBe('BUDDY_FLYBY');
+
+    // Even if a fresh flyby starts later, buddyFlybyTurboActive resets cleanly so jump-in triggers again!
+    ptero.state = 'FLY_PATROL';
+    expect(ptero.startBuddyFlyby('rex_baby', rex.x, rex.z, 1.0, 0.5, area)).toBe(true);
+    expect(director.tryFlybyPlayerJumpIn(members)).toBe(true);
+  });
+
+  it('lets flying ptero_mini join Follow-the-Leader Parade, pairs ground Buddy High-Five when Ptero is Lead, and rotates pair chemistry & targets fairly', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.4);
+    const roster = createInitialRoster('ptero_mini');
+    roster.profiles.rex_baby.hatched = true;
+    roster.profiles.ptero_mini.hatched = true;
+    roster.profiles.trike_baby.hatched = true;
+    roster.profiles.brachio_baby.hatched = true;
+
+    const rex = new PetBrain(roster.profiles.rex_baby, { x: -0.45, z: 0 }, 0, () => 0.1);
+    const ptero = new PetBrain(roster.profiles.ptero_mini, { x: 0.0, z: -0.9 }, 0, () => 0.1);
+    const trike = new PetBrain(roster.profiles.trike_baby, { x: 0.45, z: 0 }, 0, () => 0.1);
+    const brachio = new PetBrain(roster.profiles.brachio_baby, { x: 0.1, z: -0.25 }, 0, () => 0.1);
+    rex.state = 'IDLE';
+    ptero.state = 'FLY_PATROL';
+    ptero.y = area.floorY + 1.05;
+    trike.state = 'IDLE';
+    brachio.state = 'IDLE';
+
+    const director = new PlaydateDirector(() => 0.1);
+    const members = [
+      { speciesId: 'rex_baby' as const, brain: rex },
+      { speciesId: 'ptero_mini' as const, brain: ptero },
+      { speciesId: 'trike_baby' as const, brain: trike },
+      { speciesId: 'brachio_baby' as const, brain: brachio },
+    ];
+
+    // 1. Flying Ptero in FLY_PATROL joins Follow-the-Leader Parade!
+    const paradeJoined = director.notifyLeaderMove(members, 'rex_baby', 1.0, 0.9, area);
+    expect(paradeJoined).toBe(3);
+    expect(ptero.state).toBe('BUDDY_PARADE');
+
+    // 2. Triggering trick_highfive with flying ptero_mini as Lead STILL pairs grounded Rex + Trike/Brachio!
+    rex.state = 'IDLE';
+    trike.state = 'IDLE';
+    brachio.state = 'IDLE';
+    ptero.state = 'IDLE';
+    const hf = director.triggerCopycatTricks(members, 'trick_highfive', 'ptero_mini');
+    expect(hf.buddyHighFive).toBe(true);
+    expect(hf.joined).toBe(4);
+
+    // 3. Pair chemistry rotates fairly across spar / sky_boop / flyby without flyby starving the others!
+    const seenChemistry = new Set<string>();
+    for (let round = 0; round < 3; round++) {
+      rex.state = 'IDLE';
+      trike.state = 'IDLE';
+      brachio.state = 'IDLE';
+      ptero.state = 'FLY_PATROL';
+      rex.x = -0.45;
+      rex.z = 0;
+      trike.x = 0.45;
+      trike.z = 0;
+      brachio.x = 0.1;
+      brachio.z = -0.25;
+      ptero.x = 0.0;
+      ptero.z = -0.9;
+      for (let i = 0; i < 700; i++) {
+        const ev = director.step(0.05, members, area);
+        if (ev && (ev.type === 'buddy_spar' || ev.type === 'buddy_sky_boop' || ev.type === 'buddy_flyby')) {
+          seenChemistry.add(ev.type);
+          break;
+        }
+      }
+    }
+    expect(seenChemistry.size).toBeGreaterThanOrEqual(2);
+
+    // 4. Amber Buddy Gifting & Snowball Bomber rotate cleanly across ground buddies!
+    rex.state = 'IDLE';
+    trike.state = 'IDLE';
+    brachio.state = 'IDLE';
+    const gift1 = director.pickAmberBuddyTarget(members, 'ptero_mini', area);
+    const gift2 = director.pickAmberBuddyTarget(members, 'ptero_mini', area);
+    expect(gift1).not.toBeNull();
+    expect(gift2).not.toBeNull();
+    expect(gift2!.partnerId).not.toBe(gift1!.partnerId);
+
+    const bomb1 = director.pickSnowBomberBuddyTarget(members, 'ptero_mini');
+    director.advanceSnowBomberTarget(members.length);
+    const bomb2 = director.pickSnowBomberBuddyTarget(members, 'ptero_mini');
+    expect(bomb1).not.toBeNull();
+    expect(bomb2).not.toBeNull();
+    expect(bomb2!.partnerId).not.toBe(bomb1!.partnerId);
+  });
 });

@@ -10,7 +10,7 @@ import {
   type HandPerchSide,
   type HandPerchStimulus,
 } from './core/petBrain.ts';
-import { BubbleSim, type BubblePopEvent } from './core/bubbles.ts';
+import { BubbleSim, type BubblePopEvent, type BubbleTarget } from './core/bubbles.ts';
 import { SnowballSim, type DinoColliderInfo, type SnowballEvent } from './core/snowballs.ts';
 import {
   getEffectiveEquippedHat,
@@ -2299,7 +2299,8 @@ async function bootstrap(): Promise<void> {
 
   const spawnDesktopThermal = (): void => {
     audio.unlock();
-    if (!brain.isFlyingSpecies() || !brain.isHatchedAndReady()) return;
+    const pteroSlot = getActiveSlotBySpecies('ptero_mini');
+    if (!pteroSlot || !pteroSlot.brain.isHatchedAndReady()) return;
     dismissFetchBallIfActive();
     toys.spawnThermal(0.0, -0.22, nestPos.y);
     if (isPlaydateActive()) {
@@ -4127,11 +4128,15 @@ async function bootstrap(): Promise<void> {
 
   const spawnTabletThermal = (): void => {
     audio.unlock();
-    if (!brain.isFlyingSpecies() || !brain.isHatchedAndReady()) return;
+    const pteroSlot = getActiveSlotBySpecies('ptero_mini');
+    if (!pteroSlot || !pteroSlot.brain.isHatchedAndReady()) return;
     dismissFetchBallIfActive();
     getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
     const spot = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, nestPos.y, 1.05);
     toys.spawnThermal(spot.x, spot.z, nestPos.y);
+    if (isPlaydateActive()) {
+      playdateDirector.tryFlybyPlayerJumpIn(activeMembers);
+    }
     audio.playThermalWhoosh();
     scratchPos.set(spot.x, nestPos.y + 0.35, spot.z);
     particles.burstSparkles(scratchPos, [0x8ef5e8, 0xffe49e, 0xffffff], 18);
@@ -5562,6 +5567,9 @@ async function bootstrap(): Promise<void> {
           scratchDir,
           roomWorld.playArea,
         );
+        if (isPlaydateActive()) {
+          playdateDirector.notifyMelonBowlingStart(activeMembers, 'trike_baby', pt.x, pt.z);
+        }
         particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
         audio.playThrowWhoosh();
         updateHintForState();
@@ -6048,8 +6056,7 @@ async function bootstrap(): Promise<void> {
       !twoFingerThermalFired &&
       !tabletScanningRoom &&
       !tabletPlacingNest &&
-      brain.isFlyingSpecies() &&
-      brain.isHatchedAndReady()
+      Boolean(getActiveSlotBySpecies('ptero_mini')?.brain.isHatchedAndReady())
     ) {
       let allUp = true;
       for (const t of tabletTouches.values()) {
@@ -6375,6 +6382,9 @@ async function bootstrap(): Promise<void> {
         scratchDir,
         roomWorld.playArea,
       );
+      if (isPlaydateActive()) {
+        playdateDirector.notifyMelonBowlingStart(activeMembers, 'trike_baby', pt.x, pt.z);
+      }
       particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
       audio.playThrowWhoosh();
       updateTabletHint();
@@ -6963,18 +6973,27 @@ async function bootstrap(): Promise<void> {
 
     // 2. Held Treat or Fetch Ball (supports both Pinch-Hold AND Touch/Tap Carry + occlusion grace!)
     if (heldItem) {
-      // Keep Quick Ring tucked away cleanly while holding an object so it never gets in the way
-      quickRing.setTargetPose(false);
       toys.setBallHighlight(false);
 
       const activeHand = heldItem.side === 'right' ? rightHand : leftHand;
       heldItem.heldElapsed += dt;
 
-      // Playdate 2.0: Held Dino Tambourine — shake in bare hands/controller to conduct the Dino Band!
+      // Playdate 2.0: Held Dino Tambourine — shake to conduct, poke/ray-pinch any dino or instrument for a Solo Riff,
+      // or poke the Quick Ring tambourine slot to wrap up Band Jam cleanly!
       if (heldItem.kind === 'tambourine') {
         if (!toys.isTambourineActive()) {
           heldItem = null;
           return;
+        }
+        const ringReqTamb = xrInput.isQuickRingRequested();
+        quickRing.setTargetPose(ringReqTamb, leftHand.palmPos, playerHeadWorld);
+        if (quickRing.isVisible() && rightHand.tracked) {
+          const hit = quickRing.hitTestSlotWithDist(rightHand.tipPos);
+          if (hit?.kind === 'tambourine' && rightHand.pinchJustStarted) {
+            activateQuickRingSlot('tambourine', rightHand.tipPos, 'pinch');
+            if (!toys.isTambourineActive()) heldItem = null;
+            return;
+          }
         }
         if (activeHand.tracked) {
           const yaw = Math.atan2(
@@ -6982,13 +7001,49 @@ async function bootstrap(): Promise<void> {
             playerHeadWorld.z - activeHand.tipPos.z,
           );
           toys.setTambourinePose(activeHand.tipPos, yaw);
-          if (activeHand.speed > 0.65 || activeHand.pinchJustStarted) {
-            hitBandJamBeat(null);
-            xrInput.pulseHaptics(heldItem.side, 0.35, 36);
+        }
+        // Check either hand tapping/ray-pinching a 3D Band Instrument or Band Jam dino for a Solo Riff!
+        let soloTriggered = false;
+        for (const h of [leftHand, rightHand]) {
+          if (!h.tracked) continue;
+          const directPet = h.speed > 0.06 ? findActiveCompanionByPoint(h.tipPos) : null;
+          if (directPet && directPet.slot.brain.state === 'BUDDY_BAND_JAM') {
+            hitBandJamBeat(directPet.slot.speciesId);
+            xrInput.pulseHaptics(h.side, 0.42, 42);
+            soloTriggered = true;
+            break;
           }
+          if (h.pinchJustStarted && !quickRing.isVisible()) {
+            raycaster.set(h.rayOrigin, h.rayDir);
+            const hitBandInst = toys.hitTestBandInstrument(raycaster.ray);
+            if (hitBandInst !== null) {
+              hitBandJamBeat(hitBandInst);
+              xrInput.pulseHaptics(h.side, 0.42, 42);
+              soloTriggered = true;
+              break;
+            }
+            const rayPet = findActiveCompanionByPetRay(raycaster.ray)?.slot ?? findActiveCompanionByHitRay();
+            if (rayPet && rayPet.brain.state === 'BUDDY_BAND_JAM') {
+              hitBandJamBeat(rayPet.speciesId);
+              xrInput.pulseHaptics(h.side, 0.42, 42);
+              soloTriggered = true;
+              break;
+            }
+          }
+        }
+        if (
+          !soloTriggered &&
+          activeHand.tracked &&
+          (activeHand.speed > 0.65 || activeHand.pinchJustStarted)
+        ) {
+          hitBandJamBeat(null);
+          xrInput.pulseHaptics(heldItem.side, 0.35, 36);
         }
         return;
       }
+
+      // Keep Quick Ring tucked away cleanly while holding an object so it never gets in the way
+      quickRing.setTargetPose(false);
 
       // Magic Bubble Wand: wave your pinched hand through the air to trail shimmering rainbow bubbles!
       if (heldItem.kind === 'bubbles') {
@@ -7389,6 +7444,49 @@ async function bootstrap(): Promise<void> {
         }
       }
       if (highFiveDone) continue;
+      // Playdate 2.0 Quest 3 Jump-Ins: fingertip-touch OR empty-hand ray-pinch a sparring dino (3-Way High-Five)
+      // or a waiting ground buddy during Fetch (Pass-Around Tap-to-Call)!
+      if (isPlaydateActive()) {
+        const directHitSlot =
+          h.speed > 0.05 || h.pinchJustStarted ? (findActiveCompanionByPoint(h.tipPos)?.slot ?? null) : null;
+        let rayHitSlot: CompanionSlot | null = null;
+        if (!directHitSlot && h.pinchJustStarted && !quickRing.isVisible()) {
+          raycaster.set(h.rayOrigin, h.rayDir);
+          rayHitSlot = findActiveCompanionByPetRay(raycaster.ray)?.slot ?? findActiveCompanionByHitRay();
+        }
+        const jumpInSlot = directHitSlot ?? rayHitSlot;
+        if (jumpInSlot) {
+          if (jumpInSlot.brain.state === 'BUDDY_SPAR') {
+            if (playdateDirector.trySparPlayerJumpIn(activeMembers, playerHeadWorld.x, playerHeadWorld.z)) {
+              xrInput.pulseHaptics(h.side, 0.55, 60);
+              nestHandledThisFrame = true;
+              persistActiveRoster();
+              continue;
+            }
+          }
+          if (
+            (Boolean(toys.getBallStimulus()?.active) || activeSlots.some((s) => s.brain.carryingBall)) &&
+            !jumpInSlot.brain.carryingBall &&
+            !jumpInSlot.brain.isFlyingSpecies()
+          ) {
+            playdateDirector.callPassToBuddy(jumpInSlot.speciesId);
+            jumpInSlot.actor.pulseLeadFocusHalo(getSpeciesConfig(jumpInSlot.speciesId).accentHex);
+            jumpInSlot.actor.getHeadWorldPosition(scratchPos);
+            particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
+            const hCfg = getSpeciesConfig(jumpInSlot.speciesId);
+            audio.withSpeciesVoice(hCfg.voicePitchMultiplier, jumpInSlot.speciesId === 'ptero_mini', () =>
+              audio.playChirp(0.95),
+            );
+            xrInput.pulseHaptics(h.side, 0.35, 40);
+            showBondToast(`🎾 Passing next to ${getPetDisplayName(jumpInSlot.brain.profile, true)}!`, 1800, {
+              tone: 'action',
+              iconText: `🎾 ${speciesEmoji(jumpInSlot.speciesId)} ✨`,
+            });
+            nestHandledThisFrame = true;
+            continue;
+          }
+        }
+      }
       const hitPet = findActiveCompanionByPoint(h.tipPos);
       if (hitPet && hitPet.zone && (h.speed > 0.05 || h.pinching)) {
         if (hitPet.slot.speciesId !== roster.activeSpeciesId) {
@@ -7448,6 +7546,9 @@ async function bootstrap(): Promise<void> {
         if (swipeHand) {
           audio.unlock();
           toys.spawnThermal(swipeHand.palmPos.x, swipeHand.palmPos.z, nestPos.y);
+          if (isPlaydateActive()) {
+            playdateDirector.tryFlybyPlayerJumpIn(activeMembers);
+          }
           audio.playThermalWhoosh();
           xrInput.pulseHaptics(swipeHand.side, 0.35, 55);
           particles.burstSparkles(swipeHand.palmPos, [0x8ef5e8, 0xffe49e, 0xffffff], 14);
@@ -7741,10 +7842,14 @@ async function bootstrap(): Promise<void> {
           let deliverX = ev.x;
           let deliverZ = ev.z;
           if (!ev.toHand && isPlaydateActive()) {
-            const buddyGift = playdateDirector.pickAmberBuddyTarget(activeMembers, slot.speciesId);
+            const buddyGift = playdateDirector.pickAmberBuddyTarget(
+              activeMembers,
+              slot.speciesId,
+              roomWorld.playArea,
+            );
             if (buddyGift) {
-              deliverX = buddyGift.x + 0.22;
-              deliverZ = buddyGift.z + 0.14;
+              deliverX = buddyGift.x;
+              deliverZ = buddyGift.z;
               const buddySlot = getActiveSlotBySpecies(buddyGift.partnerId);
               buddySlot?.brain.awardBuddyBonus(6, true);
             }
@@ -8050,6 +8155,9 @@ async function bootstrap(): Promise<void> {
           });
         } else if (ev.type === 'snow_bomber_drop') {
           snowballSim.dropFromTalons(slot.speciesId, ev.vx, ev.vz);
+          if (isPlaydateActive()) {
+            playdateDirector.advanceSnowBomberTarget(activeMembers.length);
+          }
           audio.playSnowFling();
           scratchPos.set(ev.x, ev.y, ev.z);
           particles.burstSnowFlurry(scratchPos, 12, false);
@@ -8425,6 +8533,11 @@ async function bootstrap(): Promise<void> {
           sActor.getHeadWorldPosition(scratchPos);
           scratchPos.y += 0.05;
           particles.spawnSleepZzz(scratchPos);
+        } else if (ev.type === 'autonomous_nap_start') {
+          if (isPlaydateActive()) {
+            playdateDirector.syncNapOffsets(activeMembers);
+            playdateDirector.notifyContagiousYawn(activeMembers, slot.speciesId, true);
+          }
         } else if (ev.type === 'bond_xp_gained') {
           if (ev.earnedStamp || ev.fulfilledDesire || ev.moodMatch) {
             const nowMs = performance.now();
@@ -9362,22 +9475,28 @@ async function bootstrap(): Promise<void> {
       sb.setFlowerRingStimulus(isBrachio ? flowerRingStim : null);
       sb.setXylophoneStimulus(toys.getXylophoneStimulus());
 
-      const bubbleTarget =
-        bubbleSim.getActiveCount() > 0
-          ? bubbleSim.findTargetForSpecies(slot.speciesId, sb.x, sb.y, sb.z, roomWorld.playArea.floorY)
-          : null;
+      let bubbleTarget: BubbleTarget | null = null;
+      if (bubbleSim.getActiveCount() > 0 && sb.canTrackOrChaseBubble()) {
+        bubbleTarget = bubbleSim.findTargetForSpecies(
+          slot.speciesId,
+          sb.x,
+          sb.y,
+          sb.z,
+          roomWorld.playArea.floorY,
+        );
+      } else {
+        bubbleSim.releaseClaimsFor(slot.speciesId);
+      }
       sb.setBubbleStimulus(bubbleTarget);
       if (winterSeasonActive) {
         const snowStim = snowballSim.getBestSnowballForSpecies(slot.speciesId, sb.x, sb.z);
         const snowmanStim = snowballSim.getSnowmanStimulus();
-        // In Playdate Mode, Ptero loves dive-bombing a ground buddy with snow showers!
+        // In Playdate Mode, Ptero rotates dive-bombing ground buddies with snow showers!
         let bomberTarget: { x: number; z: number } | null = null;
         if (isPtero && isPlaydateActive()) {
-          const groundBuddy = activeSlots.find(
-            (s) => s.speciesId !== 'ptero_mini' && s.brain.isHatchedAndReady(),
-          );
-          if (groundBuddy) {
-            bomberTarget = { x: groundBuddy.brain.x, z: groundBuddy.brain.z };
+          const picked = playdateDirector.pickSnowBomberBuddyTarget(activeMembers, 'ptero_mini');
+          if (picked) {
+            bomberTarget = { x: picked.x, z: picked.z };
           }
         }
         sb.setSnowStimuli(snowStim, snowmanStim, bomberTarget);

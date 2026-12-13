@@ -506,6 +506,7 @@ export type BrainEvent =
   | { type: 'tummy_rumble' }
   | { type: 'welcome_back' }
   | { type: 'sleep_zzz' }
+  | { type: 'autonomous_nap_start' }
   | { type: 'spar_paw_scrape' }
   | { type: 'spar_boop_hit'; side: HandPerchSide; x: number; y: number; z: number }
   | { type: 'melon_nudge'; dirX: number; dirZ: number; x: number; y: number; z: number }
@@ -1765,7 +1766,8 @@ export class PetBrain {
       this.state !== 'SNEEZING' &&
       this.state !== 'PETTED' &&
       this.state !== 'TICKLED' &&
-      this.state !== 'SEEK_TREAT'
+      this.state !== 'SEEK_TREAT' &&
+      !this.isInCoordinatedPlaydateState()
     ) {
       this.wantNap = false;
       this.boomerangPending = false;
@@ -2799,6 +2801,12 @@ export class PetBrain {
       this.state !== 'SNEEZING' &&
       this.state !== 'TRICK' &&
       this.state !== 'HAPPY_HOP' &&
+      this.state !== 'BUDDY_PASS' &&
+      this.state !== 'BUDDY_SPAR' &&
+      this.state !== 'BUDDY_SKY_BOOP' &&
+      this.state !== 'BUDDY_FLYBY' &&
+      this.state !== 'BUDDY_BAND_JAM' &&
+      this.state !== 'BUDDY_FAREWELL' &&
       (treat.held || this.treatGiveUpCooldown <= 0)
     ) {
       this.wantNap = false;
@@ -2882,7 +2890,8 @@ export class PetBrain {
       this.state !== 'PETTED' &&
       this.state !== 'TICKLED' &&
       this.state !== 'SEEK_TREAT' &&
-      this.state !== 'HOP_APPROACH'
+      this.state !== 'HOP_APPROACH' &&
+      !this.isInCoordinatedPlaydateState()
     ) {
       if (this.perchedOnHand) {
         this.perchedOnHand = false;
@@ -2921,6 +2930,7 @@ export class PetBrain {
       this.state !== 'FIREFLY_POUNCE' &&
       this.state !== 'HOP_APPROACH' &&
       this.state !== 'TRICK' &&
+      !this.isInCoordinatedPlaydateState() &&
       !this.perchedOnHand
     ) {
       this.wantNap = false;
@@ -3930,12 +3940,27 @@ export class PetBrain {
    * Ground dinos chase low bubbles (T-Rex leap-snaps, Triceratops horn-boops);
    * flying Pterodactyls take wing and swoop through ceiling bubbles!
    */
-  public setBubbleStimulus(target: BubbleTarget | null): void {
-    // Never chase bubbles puffed by this same species (defense-in-depth against self-puff loops!)
-    const safeTarget = target && target.spawnedBy === this.profile.speciesId ? null : target;
-    this.activeBubble = safeTarget;
-    if (!safeTarget || !this.isHatchedAndReady() || this.isMidJump() || this.bubbleGiveUpCooldown > 0) return;
-    if (
+  /** True while performing a coordinated Playdate choreography that ambient toys should not hijack. */
+  public isInCoordinatedPlaydateState(): boolean {
+    return (
+      this.state === 'BUDDY_SPAR' ||
+      this.state === 'BUDDY_SKY_BOOP' ||
+      this.state === 'BUDDY_FLYBY' ||
+      this.state === 'BUDDY_PASS' ||
+      this.state === 'BUDDY_BAND_JAM' ||
+      this.state === 'BUDDY_GATHER_POSE' ||
+      this.state === 'BUDDY_FAREWELL'
+    );
+  }
+
+  public isBallDropCoolingDown(): boolean {
+    return this.ballDropCooldown > 0;
+  }
+
+  /** True if this dino is currently eligible to start chasing a newly available Soap Bubble. */
+  public canStartBubbleChase(): boolean {
+    if (!this.isHatchedAndReady() || this.isMidJump() || this.bubbleGiveUpCooldown > 0) return false;
+    return !(
       this.state === 'EATING' ||
       this.state === 'SNEEZING' ||
       this.state === 'PETTED' ||
@@ -3963,10 +3988,53 @@ export class PetBrain {
       this.state === 'BUBBLE_POP' ||
       this.state === 'TRICK' ||
       this.state === 'SURPRISE_EMOTE' ||
-      this.state === 'SLEEPING'
-    ) {
-      return;
-    }
+      this.state === 'SLEEPING' ||
+      this.state === 'BUDDY_GREET' ||
+      this.state === 'BUDDY_PLAY' ||
+      this.state === 'BUDDY_SPAR' ||
+      this.state === 'BUDDY_FLYBY' ||
+      this.state === 'BUDDY_CHEER' ||
+      this.state === 'BUDDY_PARADE' ||
+      this.state === 'BUDDY_GATHER_POSE' ||
+      this.state === 'BUDDY_PASS' ||
+      this.state === 'BUDDY_CUDDLE_JOIN' ||
+      this.state === 'BUDDY_BAND_JAM' ||
+      this.state === 'BUDDY_SKY_BOOP' ||
+      this.state === 'BUDDY_FAREWELL' ||
+      this.state === 'SNOW_CHASE' ||
+      this.state === 'SNOW_REACT' ||
+      this.state === 'SNOWMAN_SMASH' ||
+      this.state === 'SNOW_BOMBER_SWOOP' ||
+      this.state === 'SNOW_BOMBER_FLY' ||
+      this.state === 'HIDE_APPROACH' ||
+      this.state === 'UNDER_HIDE' ||
+      this.state === 'UNDER_PEEK' ||
+      this.state === 'HIDE_POUNCE_OUT' ||
+      this.state === 'TABLE_PEEK_APPROACH' ||
+      this.state === 'TABLE_PEEK' ||
+      this.state === 'RING_TOSS_CHASE' ||
+      this.state === 'RING_TOSS_CATCH' ||
+      this.state === 'NECK_HUG' ||
+      this.state === 'STOMP_DANCE' ||
+      this.state === 'XYLOPHONE_APPROACH' ||
+      this.state === 'XYLOPHONE_PLAY' ||
+      this.state === 'GIFT_BRING' ||
+      this.state === 'HOP_APPROACH' ||
+      this.state === 'TAKEOFF' ||
+      this.state === 'LANDING'
+    );
+  }
+
+  /** True if main.ts should query BubbleSim for a target (either actively chasing or ready to start). */
+  public canTrackOrChaseBubble(): boolean {
+    return this.state === 'BUBBLE_CHASE' || this.canStartBubbleChase();
+  }
+
+  public setBubbleStimulus(target: BubbleTarget | null): void {
+    // Never chase bubbles puffed by this same species (defense-in-depth against self-puff loops!)
+    const safeTarget = target && target.spawnedBy === this.profile.speciesId ? null : target;
+    this.activeBubble = safeTarget;
+    if (!safeTarget || !this.canStartBubbleChase()) return;
 
     this.wantNap = false;
     if (this.isFlyingSpecies()) {
@@ -4016,7 +4084,9 @@ export class PetBrain {
     durationSec = 2.0,
     awardXp = true,
   ): boolean {
-    if (!this.isCalmForPlaydate() || this.isMidJump() || this.perchedOnHand) return false;
+    if (!this.isCalmForPlaydate() || this.isMidJump() || this.perchedOnHand || this.isFlyingState()) {
+      return false;
+    }
     this.wantNap = false;
     this.buddyPartnerId = partnerId;
     this.buddyTargetX = partnerX;
@@ -4130,6 +4200,7 @@ export class PetBrain {
     this.buddyFlybyOver = { x: safeOver.x, y: area.floorY + 0.72, z: safeOver.z };
     this.buddyFlybyExit = { x: safeExit.x, y: area.floorY + 1.05, z: safeExit.z };
     this.buddyFlybyPassedOver = false;
+    this.buddyFlybyTurboActive = false;
     this.activeThought = 'buddy_hi';
     this.thoughtSource = 'buddy';
     this.thoughtVisibleTimer = 2.4;
@@ -4194,7 +4265,13 @@ export class PetBrain {
    * Pillar 2.1 — Follow-the-Leader Parade (Conga Line / Ptero aerial escort)!
    */
   public startBuddyParade(targetX: number, targetZ: number, area: RoomPlayArea, durationSec = 4.5): boolean {
-    if (!this.isCalmForPlaydate() || this.isMidJump() || this.perchedOnHand) return false;
+    if (
+      (!this.isCalmForPlaydate() && this.state !== 'FLY_PATROL') ||
+      this.isMidJump() ||
+      this.perchedOnHand
+    ) {
+      return false;
+    }
     if (this.currentSurfaceId !== null) return false;
     const safe = clampToPlayArea(area, targetX, targetZ);
     this.wantNap = false;
@@ -4741,12 +4818,14 @@ export class PetBrain {
     this.moods.playfulness = Math.min(1, this.moods.playfulness + 0.1);
     this.moods.affection = Math.min(1, this.moods.affection + 0.08);
     this.grantBond(amount, 'playdate');
-    if (triggerHop && this.isCalmForPlaydate() && !this.isMidJump()) {
+    if (triggerHop && this.isCalmForPlaydate() && !this.isMidJump() && !this.isFlyingState()) {
       this.clipNonce += 1;
       this.state = 'HAPPY_HOP';
       this.stateTimer = 0;
       this.pendingEvents.push({ type: 'happy_hop' });
       this.pendingEvents.push({ type: 'chirp', energy: 0.85 });
+    } else if (triggerHop && this.isFlyingState()) {
+      this.pendingEvents.push({ type: 'chirp', energy: 0.9 });
     }
   }
 
@@ -5570,8 +5649,16 @@ export class PetBrain {
       if (this.delayedReaction.timer <= 0) {
         const reaction = this.delayedReaction;
         this.delayedReaction = null;
-        if (this.isCalmForPlaydate() && !this.isMidJump() && !this.perchedOnHand) {
-          if (reaction.kind === 'yawn' || reaction.kind === 'yawn_nap') {
+        const canReact =
+          !this.isMidJump() &&
+          !this.perchedOnHand &&
+          (this.isCalmForPlaydate() ||
+            this.state === 'BUDDY_CUDDLE_JOIN' ||
+            (reaction.kind === 'yawn_nap' && this.state === 'FLY_PATROL'));
+        if (canReact) {
+          if (reaction.kind === 'yawn_nap' && this.isFlyingState()) {
+            this.toggleNap(area);
+          } else if (reaction.kind === 'yawn' || reaction.kind === 'yawn_nap') {
             if (this.performChorusNow('yawn_stretch')) {
               if (reaction.kind === 'yawn_nap') {
                 this.wantNap = true;
@@ -7670,6 +7757,7 @@ export class PetBrain {
           } else {
             this.toggleNap(area);
           }
+          this.pendingEvents.push({ type: 'autonomous_nap_start' });
           break;
         }
         if (this.stateTimer >= this.nextActionDelay) {

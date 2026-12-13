@@ -358,7 +358,18 @@ export class BubbleSim {
       }
     }
 
-    if (!best) return null;
+    if (!best) {
+      this.releaseClaimsFor(speciesId);
+      return null;
+    }
+    // Release any stale claims on other bubbles (e.g. ones that floated above ground reach)
+    // so Playdate buddies like ptero_mini can immediately chase them!
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (s !== best && s.claimedBy === speciesId) {
+        s.claimedBy = null;
+      }
+    }
     best.claimedBy = speciesId;
     return {
       id: best.id,

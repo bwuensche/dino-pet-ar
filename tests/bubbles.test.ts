@@ -158,6 +158,37 @@ describe('BubbleSim (Pure-TS Floating Soap Bubbles)', () => {
     expect(brain.getSnapshot(area).state).not.toBe('BUBBLE_CHASE');
     expect(brain.getSnapshot(area).state).not.toBe('BUBBLE_POP');
   });
+
+  it('releases stale bubble claims when bubbles float out of ground reach and protects active Playdate states', () => {
+    const sim = new BubbleSim(() => 0.5);
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    const bubble = sim.spawnBubble(0.25, 0.52, 0.15, 0, 0.08, 0, 'giant', 'brachio_baby');
+
+    // Rex claims the bubble while low
+    expect(sim.findTargetForSpecies('rex_baby', 0, 0, 0, 0)?.id).toBe(bubble.id);
+    // Bubble floats above Rex's 0.78m reach -> Rex's query releases its stale claim so Ptero can target it!
+    bubble.y = 0.95;
+    expect(sim.findTargetForSpecies('rex_baby', 0, 0, 0, 0)).toBeNull();
+    expect(sim.findTargetForSpecies('ptero_mini', 0, 1.0, 0, 0)?.id).toBe(bubble.id);
+
+    // Active Playdate choreography states never accept bubble stimuli (and canTrackOrChaseBubble() is false!)
+    const rexProf = createInitialProfileForSpecies('rex_baby');
+    rexProf.hatched = true;
+    const rex = new PetBrain(rexProf, { x: -0.4, z: 0 }, 0, () => 0.5);
+    rex.state = 'IDLE';
+    expect(rex.startBuddySpar('trike_baby', 0.4, 0, area)).toBe(true);
+    expect(rex.canTrackOrChaseBubble()).toBe(false);
+    rex.setBubbleStimulus({
+      id: 99,
+      x: 0.1,
+      y: 0.4,
+      z: 0.1,
+      radius: 0.05,
+      sizeTier: 'medium',
+      spawnedBy: null,
+    });
+    expect(rex.state).toBe('BUDDY_SPAR');
+  });
 });
 
 describe('Diegetic Thought Bubbles (Pure-TS Mood Mapping)', () => {

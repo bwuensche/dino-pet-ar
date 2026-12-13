@@ -350,6 +350,13 @@ export class PlaydateDirector {
   private ballPassRallyCount = 0;
   private ballPassPlayerTarget: SpeciesId | null = null;
   private ballLastPasserId: SpeciesId | null = null;
+  private ballPassTargetId: SpeciesId | null = null;
+  private ballPassLockTimer = 0;
+  private lastPairChemistryKind: 'spar' | 'sky_boop' | 'flyby' | null = null;
+  private readonly pairCandidates: Array<'spar' | 'sky_boop' | 'flyby'> = [];
+  private flybyBuddyCursor = 0;
+  private amberBuddyCursor = 0;
+  private bomberBuddyCursor = 0;
   private bandBeatCount = 0;
   private gatherPoseWavePending = false;
   private readonly rng: () => number;
@@ -371,6 +378,8 @@ export class PlaydateDirector {
     this.ballPassRallyCount = 0;
     this.ballPassPlayerTarget = null;
     this.ballLastPasserId = null;
+    this.ballPassTargetId = null;
+    this.ballPassLockTimer = 0;
   }
 
   public getBallPassRallyCount(): number {
@@ -398,6 +407,9 @@ export class PlaydateDirector {
     const maxPasses = this.ballPassPlayerTarget ? 4 : 2;
     if (this.ballPassRallyCount >= maxPasses) {
       this.ballPassPlayerTarget = null;
+      this.ballPassTargetId = null;
+      this.ballPassLockTimer = 0;
+      this.ballClaimedBy = holderId;
       return null;
     }
 
@@ -415,6 +427,8 @@ export class PlaydateDirector {
       ) {
         this.ballPassRallyCount += 1;
         this.ballLastPasserId = holderId;
+        this.ballPassTargetId = requested.speciesId;
+        this.ballPassLockTimer = 3.6;
         this.ballClaimedBy = requested.speciesId;
         return { receiver: requested, rallyStep: this.ballPassRallyCount };
       }
@@ -437,9 +451,16 @@ export class PlaydateDirector {
         best = m;
       }
     }
-    if (!best) return null;
+    if (!best) {
+      this.ballPassTargetId = null;
+      this.ballPassLockTimer = 0;
+      this.ballClaimedBy = holderId;
+      return null;
+    }
     this.ballPassRallyCount += 1;
     this.ballLastPasserId = holderId;
+    this.ballPassTargetId = best.speciesId;
+    this.ballPassLockTimer = 3.6;
     this.ballClaimedBy = best.speciesId;
     return { receiver: best, rallyStep: this.ballPassRallyCount };
   }
@@ -469,11 +490,33 @@ export class PlaydateDirector {
       return this.ballClaimedBy;
     }
 
-    // Keep existing claimant if still actively fetching or carrying the ball
+    // Keep intended pass receiver locked while the passer telegraphs & launches the pass!
+    if (this.ballPassTargetId && this.ballPassLockTimer > 0) {
+      const target = members.find((m) => m.speciesId === this.ballPassTargetId);
+      if (
+        target &&
+        target.brain.isHatchedAndReady() &&
+        !target.brain.isFlyingSpecies() &&
+        target.brain.state !== 'EATING' &&
+        target.brain.state !== 'SNEEZING' &&
+        target.brain.state !== 'SLEEPING' &&
+        target.brain.state !== 'PETTED' &&
+        target.brain.state !== 'TICKLED' &&
+        target.brain.state !== 'BUDDY_PASS'
+      ) {
+        this.ballClaimedBy = target.speciesId;
+        return target.speciesId;
+      }
+      this.ballPassTargetId = null;
+      this.ballPassLockTimer = 0;
+    }
+
+    // Keep existing claimant if still actively fetching or carrying the ball (excluding a dino in BUDDY_PASS)
     if (this.ballClaimedBy) {
       const existing = members.find((m) => m.speciesId === this.ballClaimedBy);
       if (
         existing &&
+        existing.brain.state !== 'BUDDY_PASS' &&
         (existing.brain.carryingBall ||
           existing.brain.state === 'FETCH_CHASE' ||
           existing.brain.state === 'FETCH_RETURN')
@@ -493,8 +536,12 @@ export class PlaydateDirector {
         m.brain.state === 'SNEEZING' ||
         m.brain.state === 'SLEEPING' ||
         m.brain.state === 'PETTED' ||
-        m.brain.state === 'TICKLED'
+        m.brain.state === 'TICKLED' ||
+        m.brain.state === 'BUDDY_PASS'
       ) {
+        continue;
+      }
+      if (m.speciesId === this.ballLastPasserId && m.brain.isBallDropCoolingDown()) {
         continue;
       }
       const d = Math.hypot(ballX - m.brain.x, ballZ - m.brain.z);
@@ -521,7 +568,7 @@ export class PlaydateDirector {
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
       if (m.speciesId === fetcherId) continue;
-      if (!m.brain.isCalmForPlaydate()) continue;
+      if (!m.brain.isCalmForPlaydate() && m.brain.state !== 'FLY_PATROL') continue;
       const d = Math.hypot(m.brain.x - fetcher.brain.x, m.brain.z - fetcher.brain.z);
       if (d <= 2.6) {
         m.brain.awardBuddyBonus(5, true);
@@ -584,10 +631,19 @@ export class PlaydateDirector {
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
       if (m.speciesId === tickledId || m.brain.perchedOnHand) continue;
-      if (!m.brain.isCalmForPlaydate() && m.brain.state !== 'BUDDY_CUDDLE_JOIN') continue;
+      if (
+        !m.brain.isCalmForPlaydate() &&
+        m.brain.state !== 'BUDDY_CUDDLE_JOIN' &&
+        m.brain.state !== 'FLY_PATROL'
+      ) {
+        continue;
+      }
       const d = Math.hypot(m.brain.x - tickled.brain.x, m.brain.z - tickled.brain.z);
       if (d <= 2.4) {
-        if (m.brain.triggerChorusEmote('happy_dance', 0.12 + giggled * 0.14)) {
+        if (m.brain.isFlyingState()) {
+          m.brain.awardBuddyBonus(6, true);
+          giggled++;
+        } else if (m.brain.triggerChorusEmote('happy_dance', 0.12 + giggled * 0.14)) {
           giggled++;
         }
       }
@@ -747,7 +803,7 @@ export class PlaydateDirector {
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
       if (m.speciesId === bowlerId) continue;
-      if (m.brain.state === 'BUDDY_CHEER' || m.brain.isCalmForPlaydate()) {
+      if (m.brain.state === 'BUDDY_CHEER' || m.brain.isCalmForPlaydate() || m.brain.state === 'FLY_PATROL') {
         if (!m.brain.isFlyingState() && this.rng() < 0.45) {
           m.brain.triggerChorusEmote('trick_spin', celebrated * 0.14);
         } else {
@@ -782,7 +838,7 @@ export class PlaydateDirector {
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
       if (m.speciesId === leadId) continue;
-      if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand) continue;
+      if ((!m.brain.isCalmForPlaydate() && m.brain.state !== 'FLY_PATROL') || m.brain.perchedOnHand) continue;
       if (m.brain.isFlyingSpecies()) {
         if (m.brain.startBuddyParade(destX, destZ, area, 4.4)) {
           joined++;
@@ -819,7 +875,11 @@ export class PlaydateDirector {
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
       if (m.speciesId === yawnerId) continue;
-      if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand) continue;
+      const eligibleForYawn =
+        m.brain.isCalmForPlaydate() ||
+        m.brain.state === 'BUDDY_CUDDLE_JOIN' ||
+        (headingToNap && m.brain.state === 'FLY_PATROL');
+      if (!eligibleForYawn || m.brain.perchedOnHand) continue;
       const dist = Math.hypot(m.brain.x - yawner.brain.x, m.brain.z - yawner.brain.z);
       if (dist <= 3.4) {
         const delay = 1.0 + caught * 0.45 + this.rng() * 0.35;
@@ -874,9 +934,11 @@ export class PlaydateDirector {
   ): { joined: number; buddyHighFive: boolean } {
     if (trickId === 'trick_highfive' && members.length >= 2) {
       const lead = members.find((m) => m.speciesId === leadSpeciesId);
+      let pairA: PlaydateMember | null = null;
+      let pairB: PlaydateMember | null = null;
+
+      // Prefer pairing the Lead Dino (when grounded) with its closest calm ground buddy within 1.65m!
       if (lead && !lead.brain.isFlyingSpecies()) {
-        // Find closest calm ground buddy within 1.6m for a face-to-face Buddy High-Five!
-        let partner: PlaydateMember | null = null;
         let bestDist = 1.65;
         for (let i = 0; i < members.length; i++) {
           const m = members[i];
@@ -885,27 +947,49 @@ export class PlaydateDirector {
           const d = Math.hypot(m.brain.x - lead.brain.x, m.brain.z - lead.brain.z);
           if (d < bestDist) {
             bestDist = d;
-            partner = m;
+            pairA = lead;
+            pairB = m;
           }
         }
-        if (partner) {
-          let joined = 0;
-          if (lead.brain.triggerBuddyHighFive(partner.speciesId, partner.brain.x, partner.brain.z, 0)) {
-            joined++;
-          }
-          if (partner.brain.triggerBuddyHighFive(lead.speciesId, lead.brain.x, lead.brain.z, 0.12)) {
-            joined++;
-          }
-          // Any remaining 3rd companion (e.g. Ptero) copies along happily!
-          for (let i = 0; i < members.length; i++) {
-            const m = members[i];
-            if (m.speciesId === leadSpeciesId || m.speciesId === partner.speciesId) continue;
-            if (m.brain.triggerChorusEmote(trickId, 0.28)) {
-              joined++;
+      }
+
+      // If Lead is flying (e.g. ptero_mini) or out of range, still pair any 2 nearby calm ground buddies!
+      if (!pairA || !pairB) {
+        let bestDist = 1.65;
+        for (let i = 0; i < members.length; i++) {
+          const a = members[i];
+          if (a.brain.isFlyingSpecies() || !a.brain.isCalmForPlaydate() || a.brain.perchedOnHand) continue;
+          for (let j = i + 1; j < members.length; j++) {
+            const b = members[j];
+            if (b.brain.isFlyingSpecies() || !b.brain.isCalmForPlaydate() || b.brain.perchedOnHand) continue;
+            const d = Math.hypot(b.brain.x - a.brain.x, b.brain.z - a.brain.z);
+            if (d < bestDist) {
+              bestDist = d;
+              pairA = a;
+              pairB = b;
             }
           }
-          return { joined, buddyHighFive: true };
         }
+      }
+
+      if (pairA && pairB) {
+        let joined = 0;
+        if (pairA.brain.triggerBuddyHighFive(pairB.speciesId, pairB.brain.x, pairB.brain.z, 0)) {
+          joined++;
+        }
+        if (pairB.brain.triggerBuddyHighFive(pairA.speciesId, pairA.brain.x, pairA.brain.z, 0.12)) {
+          joined++;
+        }
+        // Any remaining companions (including flying Lead Ptero!) copy along happily!
+        for (let i = 0; i < members.length; i++) {
+          const m = members[i];
+          if (m.speciesId === pairA.speciesId || m.speciesId === pairB.speciesId) continue;
+          const delay = m.speciesId === leadSpeciesId ? 0 : 0.28;
+          if (m.brain.triggerChorusEmote(trickId, delay)) {
+            joined++;
+          }
+        }
+        return { joined, buddyHighFive: true };
       }
     }
 
@@ -974,21 +1058,55 @@ export class PlaydateDirector {
 
   /**
    * Optional Playdate twist: when Mini Pterodactyl scavenges an Amber Gem without an offered hand,
-   * it may deliver the treasure beside a calm grounded buddy!
+   * it may deliver the treasure beside a rotating calm grounded buddy (clamped inside the play area)!
    */
   public pickAmberBuddyTarget(
     members: readonly PlaydateMember[],
     pteroId: SpeciesId,
+    area?: RoomPlayArea,
   ): { partnerId: SpeciesId; x: number; z: number } | null {
     if (members.length < 2 || this.rng() >= 0.5) return null;
-    for (let i = 0; i < members.length; i++) {
-      const m = members[i];
+    const n = members.length;
+    for (let step = 0; step < n; step++) {
+      const idx = (this.amberBuddyCursor + step) % n;
+      const m = members[idx];
       if (m.speciesId === pteroId || m.brain.isFlyingSpecies()) continue;
       if (m.brain.isCalmForPlaydate()) {
+        this.amberBuddyCursor = (idx + 1) % n;
+        const dropX = m.brain.x + 0.22;
+        const dropZ = m.brain.z + 0.14;
+        if (area) {
+          const safe = clampToPlayArea(area, dropX, dropZ);
+          return { partnerId: m.speciesId, x: safe.x, z: safe.z };
+        }
         return { partnerId: m.speciesId, x: m.brain.x, z: m.brain.z };
       }
     }
     return null;
+  }
+
+  /**
+   * Rotates Mini Pterodactyl's Winter Snowball Bomber target cleanly across all hatched ground buddies!
+   */
+  public pickSnowBomberBuddyTarget(
+    members: readonly PlaydateMember[],
+    pteroId: SpeciesId,
+  ): { partnerId: SpeciesId; x: number; z: number } | null {
+    const n = members.length;
+    if (n < 2) return null;
+    for (let step = 0; step < n; step++) {
+      const idx = (this.bomberBuddyCursor + step) % n;
+      const m = members[idx];
+      if (m.speciesId === pteroId || m.brain.isFlyingSpecies() || !m.brain.isHatchedAndReady()) continue;
+      return { partnerId: m.speciesId, x: m.brain.x, z: m.brain.z };
+    }
+    return null;
+  }
+
+  public advanceSnowBomberTarget(memberCount: number): void {
+    if (memberCount > 1) {
+      this.bomberBuddyCursor = (this.bomberBuddyCursor + 1) % memberCount;
+    }
   }
 
   /**
@@ -1012,6 +1130,12 @@ export class PlaydateDirector {
     }
     if (this.cuddleJoinCooldown > 0) {
       this.cuddleJoinCooldown = Math.max(0, this.cuddleJoinCooldown - dt);
+    }
+    if (this.ballPassLockTimer > 0) {
+      this.ballPassLockTimer = Math.max(0, this.ballPassLockTimer - dt);
+      if (this.ballPassLockTimer === 0) {
+        this.ballPassTargetId = null;
+      }
     }
 
     // 1. Soft personal-space separation so grounded dinos never clip meshes into each other!
@@ -1092,44 +1216,89 @@ export class PlaydateDirector {
       }
     }
 
-    // 3. Pillar 1 — Species-Specific Trio Chemistry (alternates cleanly between T-Rex↔Trike Play-Spar and Ptero Low Flyby!)
+    // 3. Pillar 1 — Species-Specific Pair Chemistry (fair anti-repeat selection across Spar, Sky Boop & Low Flyby!)
     if (this.pairChemistryCooldown <= 0) {
       const rex = members.find((m) => m.speciesId === 'rex_baby');
       const trike = members.find((m) => m.speciesId === 'trike_baby');
+      const brachio = members.find((m) => m.speciesId === 'brachio_baby');
+      const pteroReady = Boolean(
+        ptero &&
+        !ptero.brain.perchedOnHand &&
+        (ptero.brain.state === 'FLY_PATROL' || ptero.brain.isCalmForPairChemistry()),
+      );
 
-      // 3a. T-Rex ↔ Triceratops Friendly Play-Spar Duel!
-      if (
+      const canSpar = Boolean(
         rex &&
         trike &&
         rex.brain.isCalmForPairChemistry() &&
         trike.brain.isCalmForPairChemistry() &&
         rex.brain.currentSurfaceId === null &&
-        trike.brain.currentSurfaceId === null
-      ) {
-        const d = Math.hypot(rex.brain.x - trike.brain.x, rex.brain.z - trike.brain.z);
-        if (d >= 0.58 && d <= 1.58 && this.rng() < 0.65) {
-          const okR = rex.brain.startBuddySpar('trike_baby', trike.brain.x, trike.brain.z, area);
-          const okT = trike.brain.startBuddySpar('rex_baby', rex.brain.x, rex.brain.z, area);
-          if (okR && okT) {
-            this.pairChemistryCooldown = 22.0 + this.rng() * 10.0;
-            this.greetCooldown = Math.max(this.greetCooldown, 10.0);
-            return { type: 'buddy_spar', a: 'rex_baby', b: 'trike_baby' };
+        trike.brain.currentSurfaceId === null &&
+        (() => {
+          const d = Math.hypot(rex.brain.x - trike.brain.x, rex.brain.z - trike.brain.z);
+          return d >= 0.58 && d <= 1.58;
+        })(),
+      );
+
+      const canSkyBoop = Boolean(
+        ptero &&
+        pteroReady &&
+        brachio &&
+        brachio.brain.isCalmForPairChemistry() &&
+        brachio.brain.currentSurfaceId === null &&
+        (() => {
+          const d = Math.hypot(brachio.brain.x - ptero.brain.x, brachio.brain.z - ptero.brain.z);
+          return d >= 0.45 && d <= 2.85;
+        })(),
+      );
+
+      let flybyGround: PlaydateMember | null = null;
+      let flybyGroundIdx = -1;
+      if (ptero && pteroReady) {
+        const n = members.length;
+        for (let step = 0; step < n; step++) {
+          const idx = (this.flybyBuddyCursor + step) % n;
+          const ground = members[idx];
+          if (ground.brain.isFlyingSpecies() || !ground.brain.isCalmForPairChemistry()) continue;
+          if (ground.brain.currentSurfaceId !== null) continue;
+          const d = Math.hypot(ground.brain.x - ptero.brain.x, ground.brain.z - ptero.brain.z);
+          if (d >= 0.45 && d <= 2.65) {
+            flybyGround = ground;
+            flybyGroundIdx = idx;
+            break;
           }
         }
       }
 
-      // 3b. Brachiosaurus ↔ Mini Pterodactyl "Sky-High Nose Boop"!
-      const brachio = members.find((m) => m.speciesId === 'brachio_baby');
-      if (
-        ptero &&
-        brachio &&
-        !ptero.brain.perchedOnHand &&
-        (ptero.brain.state === 'FLY_PATROL' || ptero.brain.isCalmForPairChemistry()) &&
-        brachio.brain.isCalmForPairChemistry() &&
-        brachio.brain.currentSurfaceId === null
-      ) {
-        const d = Math.hypot(brachio.brain.x - ptero.brain.x, brachio.brain.z - ptero.brain.z);
-        if (d >= 0.45 && d <= 2.85 && this.rng() < 0.52) {
+      this.pairCandidates.length = 0;
+      if (canSpar) this.pairCandidates.push('spar');
+      if (canSkyBoop) this.pairCandidates.push('sky_boop');
+      if (flybyGround) this.pairCandidates.push('flyby');
+
+      if (this.pairCandidates.length > 0) {
+        // Rotate fairly so Ptero Low Flyby never crowds out Rex↔Trike Play-Spar or Brachio↔Ptero Sky Boop!
+        if (this.pairCandidates.length >= 2 && this.lastPairChemistryKind !== null) {
+          const lastIdx = this.pairCandidates.indexOf(this.lastPairChemistryKind);
+          if (lastIdx >= 0) {
+            this.pairCandidates.splice(lastIdx, 1);
+          }
+        }
+        const chosenIdx = Math.min(
+          this.pairCandidates.length - 1,
+          Math.floor(this.rng() * this.pairCandidates.length),
+        );
+        const chosen = this.pairCandidates[chosenIdx];
+
+        if (chosen === 'spar' && rex && trike) {
+          const okR = rex.brain.startBuddySpar('trike_baby', trike.brain.x, trike.brain.z, area);
+          const okT = trike.brain.startBuddySpar('rex_baby', rex.brain.x, rex.brain.z, area);
+          if (okR && okT) {
+            this.lastPairChemistryKind = 'spar';
+            this.pairChemistryCooldown = 22.0 + this.rng() * 10.0;
+            this.greetCooldown = Math.max(this.greetCooldown, 10.0);
+            return { type: 'buddy_spar', a: 'rex_baby', b: 'trike_baby' };
+          }
+        } else if (chosen === 'sky_boop' && ptero && brachio) {
           const boopY = area.floorY + 0.56;
           const okP = ptero.brain.startBuddySkyBoop(
             'brachio_baby',
@@ -1146,51 +1315,44 @@ export class PlaydateDirector {
             area,
           );
           if (okP && okB) {
+            this.lastPairChemistryKind = 'sky_boop';
             this.pairChemistryCooldown = 21.0 + this.rng() * 9.0;
             this.greetCooldown = Math.max(this.greetCooldown, 10.0);
             return { type: 'buddy_sky_boop', a: 'ptero_mini', b: 'brachio_baby' };
           }
-        }
-      }
-
-      // 3c. Mini Pterodactyl Low Flyby & "Chase My Shadow"!
-      if (
-        ptero &&
-        !ptero.brain.perchedOnHand &&
-        (ptero.brain.state === 'FLY_PATROL' || ptero.brain.isCalmForPairChemistry())
-      ) {
-        for (let i = 0; i < members.length; i++) {
-          const ground = members[i];
-          if (ground.brain.isFlyingSpecies() || !ground.brain.isCalmForPairChemistry()) continue;
-          if (ground.brain.currentSurfaceId !== null) continue;
-          const dx = ground.brain.x - ptero.brain.x;
-          const dz = ground.brain.z - ptero.brain.z;
+        } else if (chosen === 'flyby' && ptero && flybyGround) {
+          const dx = flybyGround.brain.x - ptero.brain.x;
+          const dz = flybyGround.brain.z - ptero.brain.z;
           const d = Math.hypot(dx, dz);
-          if (d >= 0.45 && d <= 2.65) {
-            const nx = d > 1e-4 ? dx / d : 1;
-            const nz = d > 1e-4 ? dz / d : 0;
-            const exit = clampToPlayArea(area, ground.brain.x + nx * 1.35, ground.brain.z + nz * 1.35);
-            const okP = ptero.brain.startBuddyFlyby(
-              ground.speciesId,
-              ground.brain.x,
-              ground.brain.z,
-              exit.x,
-              exit.z,
-              area,
-            );
-            const okG = ground.brain.startBuddyShadowChase(
-              'ptero_mini',
-              exit.x,
-              exit.z,
-              area.floorY + 0.78,
-              area,
-              3.2,
-            );
-            if (okP && okG) {
-              this.pairChemistryCooldown = 20.0 + this.rng() * 10.0;
-              this.tagCooldown = Math.max(this.tagCooldown, 10.0);
-              return { type: 'buddy_flyby', a: 'ptero_mini', b: ground.speciesId };
-            }
+          const nx = d > 1e-4 ? dx / d : 1;
+          const nz = d > 1e-4 ? dz / d : 0;
+          const exit = clampToPlayArea(
+            area,
+            flybyGround.brain.x + nx * 1.35,
+            flybyGround.brain.z + nz * 1.35,
+          );
+          const okP = ptero.brain.startBuddyFlyby(
+            flybyGround.speciesId,
+            flybyGround.brain.x,
+            flybyGround.brain.z,
+            exit.x,
+            exit.z,
+            area,
+          );
+          const okG = flybyGround.brain.startBuddyShadowChase(
+            'ptero_mini',
+            exit.x,
+            exit.z,
+            area.floorY + 0.78,
+            area,
+            3.2,
+          );
+          if (okP && okG) {
+            this.lastPairChemistryKind = 'flyby';
+            this.flybyBuddyCursor = (flybyGroundIdx + 1) % members.length;
+            this.pairChemistryCooldown = 20.0 + this.rng() * 10.0;
+            this.tagCooldown = Math.max(this.tagCooldown, 10.0);
+            return { type: 'buddy_flyby', a: 'ptero_mini', b: flybyGround.speciesId };
           }
         }
       }
