@@ -1404,6 +1404,7 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     if (!isPlaydateActive()) return;
     dismissFetchBallIfActive();
+    dismissTugRopeIfActive();
     toys.setFireflyActive(false);
 
     const activeCam = getActiveTabletCamera();
@@ -1436,6 +1437,7 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     if (!isPlaydateActive()) return;
     dismissFetchBallIfActive();
+    dismissTugRopeIfActive();
     toys.setFireflyActive(false);
 
     const activeCam = getActiveTabletCamera();
@@ -1594,6 +1596,7 @@ async function bootstrap(): Promise<void> {
       return;
     }
     dismissFetchBallIfActive();
+    dismissTugRopeIfActive();
     toys.setFireflyActive(false);
 
     const activeCam = getActiveTabletCamera();
@@ -1852,6 +1855,9 @@ async function bootstrap(): Promise<void> {
   const switchSpecies = async (nextId: SpeciesId): Promise<void> => {
     if (isSwitchingSpecies) return;
     if (nextId === roster.activeSpeciesId && activeSlots.some((s) => s.speciesId === nextId)) return;
+    if (nextId !== 'rex_baby') {
+      dismissTugRopeIfActive();
+    }
     isSwitchingSpecies = true;
     try {
       persistActiveRoster();
@@ -2105,6 +2111,10 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  let desktopTugDragging = false;
+  let tabletTugDragging = false;
+  let tugFloorIdleTimer = 0;
+
   const dismissFetchBallIfActive = (): void => {
     if (
       toys.isBallActive() ||
@@ -2118,6 +2128,30 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  const dismissTugRopeIfActive = (): void => {
+    desktopTugDragging = false;
+    tabletTugDragging = false;
+    tugFloorIdleTimer = 0;
+    if (heldItem?.kind === 'tug_rope') {
+      heldItem = null;
+    }
+    if (
+      toys.isTugRopeActive() ||
+      activeSlots.some(
+        (s) =>
+          s.brain.state === 'TUG_APPROACH' ||
+          s.brain.state === 'TUG_PULL' ||
+          s.brain.state === 'TUG_TUMBLE' ||
+          s.brain.state === 'TUG_RETURN',
+      )
+    ) {
+      toys.hideTugRope();
+      for (let i = 0; i < activeSlots.length; i++) {
+        activeSlots[i].brain.stopTugCleanly();
+      }
+    }
+  };
+
   /**
    * Dismisses all active/ongoing gimmicks (Firefly, Fetch Ball, Soap Bubbles, Thermal Updraft,
    * Sky Hoops, Amber Treasure, Melon Bowling, Mini-Xylophone, Flower Ring, Floor Treats,
@@ -2126,6 +2160,7 @@ async function bootstrap(): Promise<void> {
    */
   const dismissOngoingGimmicksForBedtime = (): void => {
     dismissFetchBallIfActive();
+    dismissTugRopeIfActive();
     if (toys.isFireflyActive()) toys.setFireflyActive(false);
     if (toys.getActiveTreatCount() > 0) toys.consumeTreat();
     if (toys.isThermalActive()) toys.clearThermal();
@@ -2202,6 +2237,9 @@ async function bootstrap(): Promise<void> {
     audio.unlock();
     if (tool !== 'ball' && tool !== 'hand') {
       dismissFetchBallIfActive();
+    }
+    if (tool !== 'tug_rope') {
+      dismissTugRopeIfActive();
     }
     if (tool === 'firefly') {
       const startPos = new THREE.Vector3(brain.x + 0.35, nestPos.y + 0.16, brain.z + 0.35);
@@ -3434,6 +3472,7 @@ async function bootstrap(): Promise<void> {
     onToggleTableHide: () => {
       audio.unlock();
       dismissFetchBallIfActive();
+      dismissTugRopeIfActive();
       const ok = brain.hideUnderTable(roomWorld.playArea, {
         x: playerHeadWorld.x,
         z: playerHeadWorld.z,
@@ -4239,6 +4278,9 @@ async function bootstrap(): Promise<void> {
       if (tool !== 'ball' && tool !== 'hand') {
         dismissFetchBallIfActive();
       }
+      if (tool !== 'tug_rope') {
+        dismissTugRopeIfActive();
+      }
       if (tool === 'firefly') {
         const startPos = new THREE.Vector3(brain.x + 0.32, nestPos.y + 0.18, brain.z + 0.32);
         toys.setFireflyActive(true, startPos);
@@ -4256,6 +4298,7 @@ async function bootstrap(): Promise<void> {
       audio.unlock();
       tabletHud.clearNewUnlockItem('trick', trickId);
       dismissFetchBallIfActive();
+      dismissTugRopeIfActive();
       if (isPlaydateActive()) {
         const res = playdateDirector.triggerCopycatTricks(activeMembers, trickId, roster.activeSpeciesId);
         if (res.buddyHighFive) {
@@ -4439,6 +4482,7 @@ async function bootstrap(): Promise<void> {
     onToggleTableHide: () => {
       audio.unlock();
       dismissFetchBallIfActive();
+      dismissTugRopeIfActive();
       const ok = brain.hideUnderTable(roomWorld.playArea, {
         x: playerHeadWorld.x,
         z: playerHeadWorld.z,
@@ -4977,9 +5021,6 @@ async function bootstrap(): Promise<void> {
   let desktopPetPendingStrokePx = 0;
   let desktopPetLastSlot: CompanionSlot | null = null;
   let desktopPetLastZone: NonNullable<ReturnType<DinoActor['raycastPetZone']>> = 'head';
-  let desktopTugDragging = false;
-  let tabletTugDragging = false;
-  let tugFloorIdleTimer = 0;
 
   const computeTugAnchorFromRay = (
     ray: THREE.Raycaster,
@@ -6913,6 +6954,9 @@ async function bootstrap(): Promise<void> {
 
     if (slot !== 'ball' && slot !== 'wearable' && slot !== 'species') {
       dismissFetchBallIfActive();
+    }
+    if (slot !== 'tug_rope' && slot !== 'wearable' && slot !== 'species') {
+      dismissTugRopeIfActive();
     }
 
     if (slot === 'picnic') {
@@ -9853,29 +9897,27 @@ async function bootstrap(): Promise<void> {
         buddyMouthVec = scratchTugBuddyMouth;
       }
 
-      // Autonomous Playdate Dino-vs-Dino Tug when rope rests on the floor near Rex + a calm ground buddy!
-      if (isPlaydateActive() && toys.getTugRopeMode() === 'floor_rest' && rexMouthVec) {
+      // Autonomous Playdate Dino-vs-Dino Tug (at most once per explicit player floor drop!)
+      if (isPlaydateActive() && toys.isTugBuddyEligible() && rexMouthVec) {
         tugFloorIdleTimer += dt;
         if (tugFloorIdleTimer >= 1.4) {
           tugFloorIdleTimer = 0;
-          const stim = toys.getTugRopeStimulus();
-          if (stim) {
-            const pickedBuddy = playdateDirector.tryStartBuddyTug(activeMembers, stim.x, stim.z);
-            if (pickedBuddy) {
-              const bSlot = getActiveSlotBySpecies(pickedBuddy);
-              if (bSlot) {
-                bSlot.actor.getMouthWorldPosition(scratchTugBuddyMouth);
-                toys.startTugBuddyPull(rexMouthVec, scratchTugBuddyMouth, pickedBuddy, 4.0);
-                audio.playTugBite();
-                showBondToast(
-                  `🪢 ${getPetDisplayName(rexSlot!.brain.profile, true)} & ${getPetDisplayName(bSlot.brain.profile, true)} Tug-of-War!`,
-                  2400,
-                  {
-                    tone: 'action',
-                    iconText: `🪢 🦖 ${speciesEmoji(pickedBuddy)}`,
-                  },
-                );
-              }
+          toys.getTugFloorPosition(scratchPos);
+          const pickedBuddy = playdateDirector.tryStartBuddyTug(activeMembers, scratchPos.x, scratchPos.z);
+          if (pickedBuddy) {
+            const bSlot = getActiveSlotBySpecies(pickedBuddy);
+            if (bSlot) {
+              bSlot.actor.getMouthWorldPosition(scratchTugBuddyMouth);
+              toys.startTugBuddyPull(rexMouthVec, scratchTugBuddyMouth, pickedBuddy, 4.0);
+              audio.playTugBite();
+              showBondToast(
+                `🪢 ${getPetDisplayName(rexSlot!.brain.profile, true)} & ${getPetDisplayName(bSlot.brain.profile, true)} Tug-of-War!`,
+                2400,
+                {
+                  tone: 'action',
+                  iconText: `🪢 🦖 ${speciesEmoji(pickedBuddy)}`,
+                },
+              );
             }
           }
         }

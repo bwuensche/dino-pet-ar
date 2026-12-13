@@ -2483,7 +2483,7 @@ export class PetBrain {
     if (!this.isRex() || !this.isHatchedAndReady() || this.isMidJump() || this.tugCooldown > 0) {
       return;
     }
-    if (rope.mode === 'tug_player' || rope.mode === 'tug_buddy' || rope.mode === 'carried_rex') {
+    if (rope.mode !== 'held_invite') {
       return;
     }
     if (
@@ -9394,7 +9394,8 @@ export class PetBrain {
 
       case 'TUG_APPROACH': {
         const rope = this.activeTugRope;
-        if (!rope || !rope.active || (rope.mode !== 'held_invite' && rope.mode !== 'floor_rest')) {
+        if (!rope || !rope.active || rope.mode !== 'held_invite') {
+          this.tugStalkPhase = false;
           this.state = 'IDLE';
           this.stateTimer = 0;
           break;
@@ -9403,7 +9404,7 @@ export class PetBrain {
           this.initiateHopDown(
             area,
             () => {
-              if (this.activeTugRope?.active) {
+              if (this.activeTugRope?.active && this.activeTugRope.mode === 'held_invite') {
                 this.state = 'TUG_APPROACH';
                 this.stateTimer = 0;
               }
@@ -9414,22 +9415,10 @@ export class PetBrain {
         }
         const safeGoal = clampToPlayArea(area, rope.x, rope.z);
         const dist = Math.hypot(safeGoal.x - this.x, safeGoal.z - this.z);
-        const biteRange = rope.mode === 'held_invite' ? 0.44 : 0.3;
+        const biteRange = 0.44;
         if (dist <= biteRange) {
           this.pathQueue = [];
           this.faceToward(rope.x, rope.z, dt, cfg.turnSpeedRadPerSec * 2.4);
-          if (rope.mode === 'floor_rest') {
-            this.carryingTugRope = true;
-            this.state = 'TUG_RETURN';
-            this.stateTimer = 0;
-            this.pendingEvents.push({
-              type: 'tug_floor_pickup',
-              x: this.x,
-              y: this.y + 0.24 * getPetScale(this.profile),
-              z: this.z,
-            });
-            break;
-          }
           // Crisp >= 340 ms stalking crouch telegraph before clamping onto the player's rope!
           if (!this.tugStalkPhase) {
             this.tugStalkPhase = true;

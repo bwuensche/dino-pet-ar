@@ -192,4 +192,50 @@ describe('Baby T-Rex Dino Tug-of-War Rope', () => {
     expect(rex.state).toBe('TUG_PULL');
     expect(trike.state).toBe('TUG_PULL');
   });
+
+  it('never loops picking up a resting floor rope and silences immediately on dismiss/tool switch', () => {
+    const area = createDefaultPlaypen(0, 0, 0);
+    const rex = makeHatchedBrain('rex_baby');
+    const sim = new TugRopeSim();
+    const playerPos = { x: 0, z: 1.0 };
+
+    // A passive resting floor rope must NOT re-trigger TUG_APPROACH or bite/drop audio loops!
+    rex.setTugRopeStimulus({
+      active: true,
+      mode: 'floor_rest',
+      x: 0.2,
+      y: 0.02,
+      z: 0.2,
+      playerEndX: 0.2,
+      playerEndY: 0.02,
+      playerEndZ: 0.2,
+      tension01: 0,
+      liftFactor01: 0,
+    });
+    expect(rex.state).toBe('IDLE');
+
+    // Stopping cleanly mid-tug (e.g. switching tools away from tug_rope) must exit TUG_PULL & emit zero creaks!
+    sim.startPlayerInvite({ x: 0, y: 0.32, z: 0.45 }, 0);
+    sim.startPlayerTug({ x: 0, y: 0.28, z: 0 });
+    rex.setTugRopeStimulus({
+      active: true,
+      mode: 'held_invite',
+      x: 0,
+      y: 0.28,
+      z: 0.3,
+      playerEndX: 0,
+      playerEndY: 0.32,
+      playerEndZ: 0.45,
+      tension01: 0.6,
+      liftFactor01: 0,
+    });
+    for (let i = 0; i < 20; i++) {
+      rex.update(0.03, area, playerPos);
+    }
+    sim.reset();
+    rex.stopTugCleanly();
+    expect(rex.state).toBe('IDLE');
+    expect(rex.carryingTugRope).toBe(false);
+    expect(sim.update(0.05, 0, { x: 0, y: 0.28, z: 0 }, null)).toEqual([]);
+  });
 });

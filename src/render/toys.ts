@@ -505,6 +505,8 @@ export class ToyManager {
   private tugTubeMesh: THREE.Mesh;
   private tugBloomAge = 0.45;
   private tugFloorHighlighted = false;
+  /** True only after an explicit player floor drop so Playdate Dino-vs-Dino tug runs at most once per drop! */
+  private tugBuddyEligible = false;
   private readonly tugCurveFlat = new Float32Array((TUG_CURVE_SEGMENTS + 1) * 3);
   private readonly tugScratchP0 = new THREE.Vector3();
   private readonly tugScratchP1 = new THREE.Vector3();
@@ -3670,6 +3672,7 @@ export class ToyManager {
 
   public startTugInvite(worldPos: THREE.Vector3, floorY: number): void {
     const wasInactive = !this.tugSim.isActive();
+    this.tugBuddyEligible = false;
     this.tugSim.startPlayerInvite(worldPos, floorY);
     if (wasInactive) this.tugBloomAge = 0;
   }
@@ -3678,13 +3681,20 @@ export class ToyManager {
     this.tugSim.setPlayerAnchor(worldPos, floorY);
   }
 
-  public placeTugOnFloor(worldPos: THREE.Vector3, floorY: number, yaw = 0): void {
+  public placeTugOnFloor(
+    worldPos: THREE.Vector3,
+    floorY: number,
+    yaw = 0,
+    allowPlaydateBuddyTug = false,
+  ): void {
     const wasInactive = !this.tugSim.isActive();
+    this.tugBuddyEligible = allowPlaydateBuddyTug;
     this.tugSim.placeOnFloor(worldPos, floorY, yaw);
     if (wasInactive) this.tugBloomAge = 0;
   }
 
   public startTugPlayerPull(rexMouth: THREE.Vector3): void {
+    this.tugBuddyEligible = false;
     this.tugSim.startPlayerTug(rexMouth);
   }
 
@@ -3694,15 +3704,20 @@ export class ToyManager {
     buddySpecies: SpeciesId,
     durationSec = 4.0,
   ): void {
+    this.tugBuddyEligible = false;
     this.tugSim.startBuddyTug(rexMouth, buddyMouth, buddySpecies, durationSec);
   }
 
   public startTugRexCarry(rexMouth: THREE.Vector3): void {
+    this.tugBuddyEligible = false;
     this.tugSim.startRexCarry(rexMouth);
   }
 
   public releaseTugPlayer(floorY: number, dropYaw = 0): 'rex_tumble_win' | 'dropped' | 'none' {
-    return this.tugSim.releasePlayerHold(floorY, dropYaw);
+    const res = this.tugSim.releasePlayerHold(floorY, dropYaw);
+    // Allow at most one autonomous Playdate Dino-vs-Dino tug if the player drops the rope cleanly on the floor
+    this.tugBuddyEligible = res === 'dropped';
+    return res;
   }
 
   public hideTugRope(): void {
@@ -3710,6 +3725,15 @@ export class ToyManager {
     this.tugPropRoot.visible = false;
     this.tugLiveGroup.visible = false;
     this.tugFloorHighlighted = false;
+    this.tugBuddyEligible = false;
+  }
+
+  public isTugBuddyEligible(): boolean {
+    return this.tugBuddyEligible && this.tugSim.mode === 'floor_rest';
+  }
+
+  public getTugFloorPosition(out: THREE.Vector3): THREE.Vector3 {
+    return out.set(this.tugSim.floorPos.x, this.tugSim.floorPos.y, this.tugSim.floorPos.z);
   }
 
   public getTugRopeMode(): TugRopeMode {
@@ -3756,18 +3780,13 @@ export class ToyManager {
   }
 
   public getTugRopeStimulus(): TugRopeStimulus | null {
-    if (!this.tugSim.isActive()) return null;
+    // Resting floor ropes stay visible for player re-grab without re-triggering Rex chase/pickup loops!
+    if (!this.tugSim.isActive() || this.tugSim.mode === 'floor_rest') return null;
     this.scratchTugStim.active = true;
     this.scratchTugStim.mode = this.tugSim.mode as TugRopeStimulus['mode'];
-    if (this.tugSim.mode === 'floor_rest') {
-      this.scratchTugStim.x = this.tugSim.floorPos.x;
-      this.scratchTugStim.y = this.tugSim.floorPos.y;
-      this.scratchTugStim.z = this.tugSim.floorPos.z;
-    } else {
-      this.scratchTugStim.x = this.tugSim.endA.x;
-      this.scratchTugStim.y = this.tugSim.endA.y;
-      this.scratchTugStim.z = this.tugSim.endA.z;
-    }
+    this.scratchTugStim.x = this.tugSim.endA.x;
+    this.scratchTugStim.y = this.tugSim.endA.y;
+    this.scratchTugStim.z = this.tugSim.endA.z;
     this.scratchTugStim.playerEndX = this.tugSim.endB.x;
     this.scratchTugStim.playerEndY = this.tugSim.endB.y;
     this.scratchTugStim.playerEndZ = this.tugSim.endB.z;
