@@ -202,6 +202,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 - `?iosPreview=1` — Preview the iPhone / iPad Safari Entry Card & Touch HUD on Desktop.
 - `?photoRoom=1` — Open the **🖼️ Photo Playroom** room-photo scanner modal immediately on load for testing.
 - `?testground=1` — Open the interactive **Local Spatial Test Ground** (5 synthetic ground-truth rooms, ARCore/Quest 3 noise simulators, and `.ardtrace.gz` replay scrubber).
+- `?animReview=1` (or `?animReview=<species>:<clip>`, e.g. `?animReview=rex_baby:photo_pose`) — Open the interactive **Live 3D Animation Review Studio** running the real `DinoActor` + `SmoothClipBlender` + biological SSS lighting with free orbit/camera presets, 24fps frame stepping/scrubbing, crossfade testing, outfit/costume fit overlays, and live morph/weight telemetry (also linked directly from every card in `animation-review/index.html`).
 - `?pwaPreview=android|ios|quest|desktop|native|update` — Preview platform-specific **Save as App (PWA)** install guide modals or the Entry Screen **✨ New update ready!** refresh banner.
 - `?winter=1` / `?winter=0` (or `?season=winter` / `?season=off`) — Force **Winter Season** (`❄️ Snowball` gimmick & Lv 1 `🎅 Santa Hat`) on or off year-round for testing!
 - `?timeOfDay=morning|golden|cozy_night` (or `?tod=day|sunset|night`) — Launch the Cycles-baked 3D Living Room directly into **Morning Sun**, **Golden Hour**, or **Cozy Night**!

@@ -3,6 +3,7 @@ dist/
 research/
 .DS_Store
 blender/work/
+animation-review/
 __pycache__/
 *.pyc
 *.log

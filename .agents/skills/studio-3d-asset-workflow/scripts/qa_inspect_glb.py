@@ -75,6 +75,11 @@ LOOPING_CLIPS = {
     "neck_hug",
     "table_peek",
     "stomp_dance",
+    "band_jam",
+    "buddy_cheer",
+    "parade_march",
+    "cuddle_nuzzle",
+    "sky_boop_hover",
 }
 THIN_DOUBLE_SIDED_KEYWORDS = (
     "membrane",

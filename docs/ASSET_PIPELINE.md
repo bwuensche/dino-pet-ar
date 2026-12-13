@@ -265,6 +265,21 @@ pnpm run assets:qa:all
 
 This generates `qa_report.json` (geometry/UV/weight hygiene, eyelid clearance, flyer BVH arm-through-membrane penetration audit across all clips, per-clip local-bone angular velocity & loop seams, **half-frame evaluated-mesh floor-penetration audit across all non-airborne clips with `-3.0 mm` hard failure**, and solid-material `doubleSided` audit) plus `turnaround_sheet.png`, `topology_uv_sheet.png`, `pose_stress_sheet.png`, and `anim_filmstrip_*.png` into `blender/work/qa_<species_id>/`.
 
+3. **Layer 3 — Animation Review Studio (`pnpm run anim:review` + `?animReview=<species>:<clip>`):**
+
+```bash
+# Full clean overwrite of all 4 species (dual 3/4 + Side MP4s, dual-row filmstrips, manifest.json & index.html):
+pnpm run anim:review
+
+# Fast incremental rebuild (skips unchanged clips via per-clip .glb SHA-256 hashes, saves Before/After in .prev/):
+pnpm run anim:review:changed
+
+# Targeted iteration on specific species/clips (with Before/After diff preserved):
+pnpm run anim:review:clip -- --species rex_baby --clips photo_pose,buddy_boop --keep-prev
+```
+
+Outputs live in the gitignored `animation-review/` directory (`animation-review/<species_id>/<clip>.mp4`, `<clip>_strip.png`, `manifest.json`, and an offline-ready `index.html` dashboard with cross-species synchronized comparison, QA badges, frame stepping, Before/After diffs, local review notes with "Copy Agent Brief", and 1-click **"Inspect in 3D"** links into `/?animReview=<species>:<clip>`).
+
 Before committing any updated model in `public/assets/models/`:
 - [ ] QA harness reports zero hard failures (`status: PASS` or understood `WARN`) and all generated visual sheets have been inspected.
 - [ ] Feet/talons sit flush at `Y = 0.0` (zero floating gap, zero sunken toes).

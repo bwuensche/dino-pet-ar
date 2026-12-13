@@ -2590,4 +2590,210 @@ export class DinoActor {
       }
     }
   }
+
+  // ============================================================================
+  // LIVE ANIMATION REVIEW STUDIO HELPERS (`?animReview=species:clip`)
+  // ============================================================================
+
+  public getAvailableClipNames(): string[] {
+    return Array.from(this.actions.keys());
+  }
+
+  public getClipDuration(clipName: string): number {
+    return this.actions.get(clipName)?.getClip().duration ?? 0;
+  }
+
+  public getCurrentReviewClip(): string {
+    return this.clipBlender.getCurrentClip() ?? 'idle';
+  }
+
+  public setReviewClip(clipName: string, fadeSec: number, forceLoop: boolean, nonce = -1): void {
+    if (!this.actions.has(clipName)) return;
+    const shouldLoop = forceLoop || LOOPING_CLIPS.has(clipName as DinoClipName);
+    this.clipBlender.play(clipName, fadeSec, shouldLoop, nonce);
+  }
+
+  /**
+   * Advances or scrubs the real `DinoActor` rig inside `?animReview=` while preserving
+   * `SmoothClipBlender` crossfades, `PropertyMixer`-safe procedural overlays, `ptero_mini`'s
+   * live `wing_fold_drape` wrist lock, and wearable secondary cloth flex.
+   */
+  public stepReviewPlayback(
+    dt: number,
+    options: {
+      scrubTimeSec?: number | null;
+      lockWingDrape?: boolean;
+      lookAtWorldPoint?: THREE.Vector3 | null;
+      enableAmbientBlink?: boolean;
+    } = {},
+  ): {
+    clipName: string;
+    timeSec: number;
+    durationSec: number;
+    isLoop: boolean;
+    activeWeights: Array<{ clip: string; weight: number }>;
+    morphs: Record<string, number>;
+  } {
+    this.root.visible = true;
+    this.shadowMesh.visible = true;
+    this.shadowMesh.position.y = 0.003;
+
+    // Undo previous frame's procedural overlays before mixer.update() (never reset to T-pose!)
+    if (this.hasRestQuats) {
+      if (this.neckBone) this.neckBone.quaternion.copy(this.neckAnimQuat);
+      if (this.neck2Bone) this.neck2Bone.quaternion.copy(this.neck2AnimQuat);
+      if (this.neck3Bone) this.neck3Bone.quaternion.copy(this.neck3AnimQuat);
+      if (this.headBone) this.headBone.quaternion.copy(this.headAnimQuat);
+      if (this.jawBone) this.jawBone.quaternion.copy(this.jawAnimQuat);
+      if (this.tailBone1) this.tailBone1.quaternion.copy(this.tail1AnimQuat);
+      if (this.tailBone2) this.tailBone2.quaternion.copy(this.tail2AnimQuat);
+      if (this.wingUpperL) this.wingUpperL.quaternion.copy(this.wingUpperLAnimQuat);
+      if (this.wingUpperR) this.wingUpperR.quaternion.copy(this.wingUpperRAnimQuat);
+      if (this.wingForearmL) this.wingForearmL.quaternion.copy(this.wingForearmLAnimQuat);
+      if (this.wingForearmR) this.wingForearmR.quaternion.copy(this.wingForearmRAnimQuat);
+    }
+
+    const activeClip = this.clipBlender.getCurrentClip() ?? 'idle';
+    const activeAction = this.actions.get(activeClip);
+
+    if (this.mixer) {
+      if (options.scrubTimeSec !== undefined && options.scrubTimeSec !== null && activeAction) {
+        activeAction.time = Math.max(0, Math.min(activeAction.getClip().duration, options.scrubTimeSec));
+        this.mixer.update(0);
+      } else {
+        this.clipBlender.step(dt);
+        this.mixer.update(dt);
+      }
+    }
+
+    if (this.hasRestQuats) {
+      if (this.neckBone) this.neckAnimQuat.copy(this.neckBone.quaternion);
+      if (this.neck2Bone) this.neck2AnimQuat.copy(this.neck2Bone.quaternion);
+      if (this.neck3Bone) this.neck3AnimQuat.copy(this.neck3Bone.quaternion);
+      if (this.headBone) this.headAnimQuat.copy(this.headBone.quaternion);
+      if (this.jawBone) this.jawAnimQuat.copy(this.jawBone.quaternion);
+      if (this.tailBone1) this.tail1AnimQuat.copy(this.tailBone1.quaternion);
+      if (this.tailBone2) this.tail2AnimQuat.copy(this.tailBone2.quaternion);
+      if (this.wingUpperL) this.wingUpperLAnimQuat.copy(this.wingUpperL.quaternion);
+      if (this.wingUpperR) this.wingUpperRAnimQuat.copy(this.wingUpperR.quaternion);
+      if (this.wingForearmL) this.wingForearmLAnimQuat.copy(this.wingForearmL.quaternion);
+      if (this.wingForearmR) this.wingForearmRAnimQuat.copy(this.wingForearmR.quaternion);
+    }
+
+    // Optional ambient blink check (honors AMBIENT_BLINK_SUPPRESSED_CLIPS!)
+    if (options.enableAmbientBlink && !AMBIENT_BLINK_SUPPRESSED_CLIPS.has(activeClip as DinoClipName)) {
+      this.blinkTimer -= dt;
+      if (this.blinkTimer <= 0) {
+        this.blinkProgress += dt / 0.16;
+        if (this.blinkProgress >= 1) {
+          this.blinkProgress = 0;
+          this.blinkTimer = 2.6 + Math.random() * 2.4;
+        }
+      }
+      const blinkCurve = this.blinkTimer <= 0 ? Math.sin(this.blinkProgress * Math.PI) : 0;
+      if (blinkCurve > 0.001) {
+        for (const entry of this.morphMeshes) {
+          const inf = entry.mesh.morphTargetInfluences;
+          if (inf && entry.blinkIdx >= 0) {
+            inf[entry.blinkIdx] = Math.max(inf[entry.blinkIdx], blinkCurve);
+          }
+        }
+      }
+    }
+
+    // Optional procedural camera lookAt overlay check
+    if (options.lookAtWorldPoint && this.headBone) {
+      this.headBone.getWorldPosition(this.scratchHeadWorld);
+      this.scratchDir.subVectors(options.lookAtWorldPoint, this.scratchHeadWorld);
+      const horizDist = Math.hypot(this.scratchDir.x, this.scratchDir.z);
+      if (horizDist > 0.06) {
+        const desiredWorldYaw = Math.atan2(this.scratchDir.x, this.scratchDir.z);
+        let relYaw = desiredWorldYaw - this.root.rotation.y;
+        while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+        while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+        const targetYaw = Math.max(-0.52, Math.min(0.52, relYaw));
+        const targetPitch = Math.max(-0.28, Math.min(0.45, Math.atan2(this.scratchDir.y, horizDist)));
+        const damp = activeClip === 'photo_pose' ? 0.42 : 1.0;
+        const lerp = 1 - Math.exp(-Math.max(dt, 0.016) * 8.0);
+        this.lookYaw += (targetYaw - this.lookYaw) * lerp;
+        this.lookPitch += (targetPitch - this.lookPitch) * lerp;
+        this.scratchLookEuler.set(-this.lookPitch * 0.55 * damp, this.lookYaw * 0.65 * damp, 0, 'YXZ');
+        this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+        this.headBone.quaternion.multiply(this.scratchLookQuat).normalize();
+        if (this.neckBone) {
+          this.scratchLookEuler.set(-this.lookPitch * 0.35 * damp, this.lookYaw * 0.35 * damp, 0, 'YXZ');
+          this.scratchLookQuat.setFromEuler(this.scratchLookEuler);
+          this.neckBone.quaternion.multiply(this.scratchLookQuat).normalize();
+        }
+      }
+    } else {
+      this.lookYaw = 0;
+      this.lookPitch = 0;
+    }
+
+    // Keep ptero_mini `wing_fold_drape` locked to live wrist angle just like gameplay!
+    if (
+      options.lockWingDrape !== false &&
+      this.currentSpeciesId === 'ptero_mini' &&
+      this.wingHandL &&
+      this.wingHandR
+    ) {
+      const foldL = this.wingHandLRestQuat.angleTo(this.wingHandL.quaternion);
+      const foldR = this.wingHandRRestQuat.angleTo(this.wingHandR.quaternion);
+      const minFold = Math.min(foldL, foldR);
+      const tFold = Math.max(0, Math.min(1, (minFold - 1.187) / (1.92 - 1.187)));
+      const targetDrape = tFold * tFold * (3 - 2 * tFold);
+      if (options.scrubTimeSec !== undefined && options.scrubTimeSec !== null) {
+        this.wingDrapeBlend = targetDrape;
+      } else {
+        this.wingDrapeBlend +=
+          (targetDrape - this.wingDrapeBlend) * (1 - Math.exp(-Math.max(dt, 0.016) * 28.0));
+      }
+      for (const entry of this.morphMeshes) {
+        const inf = entry.mesh.morphTargetInfluences;
+        if (inf && entry.drapeIdx >= 0) {
+          inf[entry.drapeIdx] = this.wingDrapeBlend;
+        }
+      }
+    }
+
+    // Gentle idle cloth flex on any previewed wearables
+    this.santaHatClock += dt;
+    for (const [id, mesh] of this.wearableMeshes.entries()) {
+      if (!mesh.visible) continue;
+      const u = this.wearableFlexUniforms.get(id);
+      if (u) {
+        const nextPhase = (this.wearableFlexPhases.get(id) ?? 0) + dt * 3.0;
+        this.wearableFlexPhases.set(id, nextPhase);
+        u.uFlexPhase.value = nextPhase;
+        u.uFlexAmp.value = 0.005;
+        u.uFlexLift.value = 0.003;
+      }
+      mesh.scale.setScalar(1);
+    }
+
+    const morphs: Record<string, number> = {};
+    for (const entry of this.morphMeshes) {
+      const inf = entry.mesh.morphTargetInfluences;
+      if (!inf) continue;
+      if (entry.smileIdx >= 0)
+        morphs.happy_smile = Math.max(morphs.happy_smile ?? 0, inf[entry.smileIdx] ?? 0);
+      if (entry.blinkIdx >= 0)
+        morphs.blink_crescent = Math.max(morphs.blink_crescent ?? 0, inf[entry.blinkIdx] ?? 0);
+      if (entry.puffIdx >= 0) morphs.puff_cheeks = Math.max(morphs.puff_cheeks ?? 0, inf[entry.puffIdx] ?? 0);
+      if (entry.fierceIdx >= 0)
+        morphs.brow_fierce = Math.max(morphs.brow_fierce ?? 0, inf[entry.fierceIdx] ?? 0);
+      if (entry.drapeIdx >= 0)
+        morphs.wing_fold_drape = Math.max(morphs.wing_fold_drape ?? 0, inf[entry.drapeIdx] ?? 0);
+    }
+
+    return {
+      clipName: activeClip,
+      timeSec: activeAction?.time ?? 0,
+      durationSec: activeAction?.getClip().duration ?? 0,
+      isLoop: LOOPING_CLIPS.has(activeClip as DinoClipName),
+      activeWeights: this.clipBlender.getActiveWeights(),
+      morphs,
+    };
+  }
 }

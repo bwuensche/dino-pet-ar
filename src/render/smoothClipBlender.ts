@@ -79,6 +79,17 @@ export class SmoothClipBlender {
     return sum;
   }
 
+  /** Snapshot of currently active action weights (used by `?animReview=` studio HUD). */
+  public getActiveWeights(): Array<{ clip: string; weight: number }> {
+    const out: Array<{ clip: string; weight: number }> = [];
+    for (const [clip, st] of this.states.entries()) {
+      if (st.playing && st.weight > 0.001) {
+        out.push({ clip, weight: st.weight });
+      }
+    }
+    return out;
+  }
+
   public play(name: string, fadeSec: number, shouldLoop: boolean, clipNonce = -1): void {
     const nextState = this.states.get(name);
     if (!nextState) return;

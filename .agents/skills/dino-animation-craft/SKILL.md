@@ -78,17 +78,20 @@ Never ship an animation without passing **both** automated checks and eye-inspec
   5. **Wink purity & `DinoActor` parity:** asymmetric single-eye wink clips must suppress `blink_crescent` during the wink and appear in `AMBIENT_BLINK_SUPPRESSED_CLIPS`; Python `is_loop=True` clips must match `LOOPING_CLIPS` 1:1.
   6. **Triceratops frill-pitch clearance:** checks `trike_baby` non-rearing clips stay within safe backward head-to-chest pitch bounds.
 
-### Step B — Mandatory Visual Filmstrip Critique
-Render targeted filmstrips for every new or edited clip across all 4 species:
+### Step B — Mandatory Visual Filmstrip & Video Critique (Animation Review Studio)
+Render targeted dual-view (`3/4 + Side`) review videos, dual-row filmstrips, and updated QA telemetry into the gitignored `animation-review/` studio for every new or edited clip:
 ```bash
-/Applications/Blender.app/Contents/MacOS/Blender --background \
-  --python .agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py \
-  -- public/assets/models/<species_id>.glb \
-  --out-dir blender/work/qa_<species_id>_review \
-  --clips <clip_a>,<clip_b> --tile-size 320
+# Fast targeted regeneration with Before/After diff preserved in .prev/:
+pnpm run anim:review:clip -- --species <species_id> --clips <clip_a>,<clip_b> --keep-prev
+
+# Full incremental update across all 4 species (only re-renders changed clips):
+pnpm run anim:review:changed
+
+# CPU-only sandbox fast filmstrip pass (skips MP4 encoding when Metal GPU is unavailable):
+pnpm run anim:review:clip -- --species <species_id> --clips <clip_a>,<clip_b> --strips-only
 ```
-Inspect **every** generated `anim_filmstrip_<clip>.png` with `read_file` and check:
-1. **Grounded Contact:** Standing/planted feet sit solidly on the grid (no unintended floating gap, no sunken toes).
+Inspect **`animation-review/manifest.json`** (for `needsAttention`, `minMeshZMm`, `maxFrameRotDeg`, `loopRotDeltaDeg`, `wingMembraneHit`) and **every** generated `animation-review/<species_id>/<clip>_strip.png` (or `<clip>.mp4`) with `read_file` — and open **`animation-review/index.html`** or **`/?animReview=<species_id>:<clip>`** to inspect in live Three.js (`DinoActor` + `SmoothClipBlender` + wearables). Check:
+1. **Grounded Contact:** Standing/planted feet sit solidly on the grid in BOTH `3/4` and `SIDE` panels (no unintended floating gap, no sunken toes).
 2. **Silhouette & Framing:** Pose reads clearly in 3/4 view; head/snout isn't awkwardly cropped or aimed at the ceiling.
 3. **Clean Anatomy:** Zero Trike frill-into-neck pinch, zero Ptero wing-arm membrane poke-through, smooth Brachio 3-segment neck curve.
 4. **Joy & Expressiveness:** Eyes, jaw, cheeks, and tail tell a warm, charming story that makes kids smile!

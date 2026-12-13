@@ -58,7 +58,8 @@ import {
   type TrickId,
   type WearableId,
 } from './core/petState.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from './core/species.ts';
+import { getSpeciesConfig, ALL_SPECIES_IDS, type SpeciesId } from './core/species.ts';
+import { parseAnimReviewParams } from './core/animReviewParams.ts';
 import {
   getDesireActionTarget,
   getPortraitMicroBadge,
@@ -196,6 +197,12 @@ async function bootstrap(): Promise<void> {
   if (bootParams.get('testground') === '1') {
     const { launchSpatialTestGround } = await import('./ui/spatialTestGround.ts');
     launchSpatialTestGround();
+    return;
+  }
+  const animReviewTarget = parseAnimReviewParams(window.location.search);
+  if (animReviewTarget.active) {
+    const { launchAnimReviewStudio } = await import('./ui/animReviewStudio.ts');
+    await launchAnimReviewStudio(animReviewTarget);
     return;
   }
 
