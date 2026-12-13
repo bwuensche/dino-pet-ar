@@ -249,9 +249,29 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
   it('guardrail: photosensitive safety caps firefly, wearables, and AR shield pulses strictly <= 1.5 Hz', () => {
     const toysSrc = readFileSync(resolve(process.cwd(), 'src/render/toys.ts'), 'utf8');
     expect(toysSrc).not.toContain('fireflyClock * 24');
-    const actorSrc = readFileSync(resolve(process.cwd(), 'src/render/dinoActor.ts'), 'utf8');
-    expect(actorSrc).not.toMatch(/const freq = lively \? 11\.5/);
-    expect(actorSrc).not.toMatch(/const freq = racing \? 12\.0/);
+    const toysDir = resolve(process.cwd(), 'src/render/toys');
+    for (const entry of readdirSync(toysDir)) {
+      if (!entry.endsWith('.ts')) continue;
+      const subSrc = readFileSync(resolve(toysDir, entry), 'utf8');
+      expect(subSrc, `src/render/toys/${entry} must not use >1.5 Hz fireflyClock * 24`).not.toContain(
+        'fireflyClock * 24',
+      );
+    }
+    for (const rel of ['src/render/dinoActor.ts', 'src/render/wearableMount.ts']) {
+      const src = readFileSync(resolve(process.cwd(), rel), 'utf8').replace(
+        /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+        '',
+      );
+      expect(src, `${rel} must not use >1.5 Hz lively wearable freq`).not.toMatch(
+        /const freq = lively \? 11\.5/,
+      );
+      expect(src, `${rel} must not use >1.5 Hz racing wearable freq`).not.toMatch(
+        /const freq = racing \? 12\.0/,
+      );
+      expect(src, `${rel} must accumulate elapsedSec instead of raw performance.now()`).not.toContain(
+        'performance.now()',
+      );
+    }
     const mainSrc = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
     expect(mainSrc).not.toContain('performance.now() * 0.011');
     const appDir = resolve(process.cwd(), 'src/app');

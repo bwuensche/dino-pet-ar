@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildBlockedGridFromMask,
   createDefaultPlaypen,
@@ -13,6 +13,8 @@ import {
   resolveToyRoomCollision,
   type ToyBounceResult,
 } from '../src/core/toyPhysics.ts';
+import { createToyGpuDisposalRegistry, disposeObject3DTree } from '../src/render/toyShaders.ts';
+import { ToyManager } from '../src/render/toys.ts';
 
 function buildGridWithSolidWallAtX(wallX: number, inflateRadiusM = 0.22) {
   const res = 0.06;
@@ -344,5 +346,105 @@ describe('Toy ground physics & anti-flicker stability', () => {
 
     // Also verify bowling melon radius constant is sane
     expect(BOWLING_MELON_RADIUS).toBeGreaterThanOrEqual(0.07);
+  });
+
+  it('ToyManager.dispose() cleanly disposes all GPU geometries, materials, InstancedMesh buffers & scene nodes headlessly', () => {
+    const scene = new THREE.Scene();
+    const toys = new ToyManager(scene);
+
+    // Activate several subsystems & run a frame without loading a GLB or monkey-patching DOM
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+    const mouth = new THREE.Vector3(0, 0.3, 0);
+    toys.spawnHoopCourse(0);
+    toys.spawnThermal(0.2, -0.3, 0);
+    toys.spawnStompRipple(0, 0, 0);
+    toys.spawnTambourine(new THREE.Vector3(0, 0.5, 0));
+    toys.startTugInvite(new THREE.Vector3(0, 0.4, 0), 0);
+    toys.update(1 / 60, area, mouth);
+    toys.updateTugRope(1 / 60, 0, mouth, 0, null);
+
+    expect(scene.children.length).toBeGreaterThan(0);
+
+    // Collect every unique geometry, material, and InstancedMesh currently mounted in the scene
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    const instMeshes = new Set<THREE.InstancedMesh>();
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) {
+        instMeshes.add(obj);
+      }
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry) geos.add(obj.geometry);
+        if (Array.isArray(obj.material)) {
+          for (const m of obj.material) mats.add(m);
+        } else if (obj.material) {
+          mats.add(obj.material);
+        }
+      }
+    });
+
+    expect(geos.size).toBeGreaterThan(5);
+    expect(mats.size).toBeGreaterThan(5);
+    expect(instMeshes.size).toBeGreaterThanOrEqual(1);
+
+    const geoSpies = [...geos].map((g) => vi.spyOn(g, 'dispose'));
+    const matSpies = [...mats].map((m) => vi.spyOn(m, 'dispose'));
+    const instSpies = [...instMeshes].map((im) => vi.spyOn(im, 'dispose'));
+
+    toys.dispose();
+
+    // Every single scene node is detached cleanly and every GPU resource is disposed once
+    expect(scene.children.length).toBe(0);
+    for (const spy of geoSpies) expect(spy).toHaveBeenCalledTimes(1);
+    for (const spy of matSpies) expect(spy).toHaveBeenCalledTimes(1);
+    for (const spy of instSpies) expect(spy).toHaveBeenCalledTimes(1);
+
+    // Idempotent second call must not throw or double-dispose
+    expect(() => toys.dispose()).not.toThrow();
+    for (const spy of geoSpies) expect(spy).toHaveBeenCalledTimes(1);
+    for (const spy of matSpies) expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposeObject3DTree() disposes all 10 PBR material texture slots (incl. clearcoatNormalMap, clearcoatRoughnessMap, bumpMap) once', () => {
+    const sharedOrm = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const mapTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const normalTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const emissiveTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const clearcoatNormalTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const clearcoatRoughnessTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const alphaTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const bumpTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+
+    const mat = new THREE.MeshPhysicalMaterial({
+      map: mapTex,
+      normalMap: normalTex,
+      roughnessMap: sharedOrm,
+      metalnessMap: sharedOrm,
+      aoMap: sharedOrm,
+      emissiveMap: emissiveTex,
+      clearcoatNormalMap: clearcoatNormalTex,
+      clearcoatRoughnessMap: clearcoatRoughnessTex,
+      alphaMap: alphaTex,
+      bumpMap: bumpTex,
+    });
+    const geo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(geo, mat));
+
+    const allTex = [
+      sharedOrm,
+      mapTex,
+      normalTex,
+      emissiveTex,
+      clearcoatNormalTex,
+      clearcoatRoughnessTex,
+      alphaTex,
+      bumpTex,
+    ];
+    const texSpies = allTex.map((t) => vi.spyOn(t, 'dispose'));
+
+    disposeObject3DTree(root, createToyGpuDisposalRegistry(), false);
+
+    for (const spy of texSpies) expect(spy).toHaveBeenCalledTimes(1);
   });
 });

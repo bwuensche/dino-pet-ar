@@ -616,8 +616,9 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     for (const speciesId of ALL_SPECIES_IDS) {
       expect(renderProfilesCode, `SPECIES_RENDER_PROFILES missing ${speciesId}`).toContain(`${speciesId}: {`);
     }
-    const actorCode = readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8');
-    expect(actorCode).toContain('material.diffuseContribution');
+    const skinShaderCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/skinShader.ts'), 'utf8'));
+    expect(skinShaderCode).toContain('material.diffuseContribution');
+    expect(skinShaderCode).not.toMatch(/\bdiffuseRoughness\b/);
   });
 
   it('DinoActor uses post-mixer *AnimQuat restore and SmoothClipBlender (prevents PropertyMixer 1-frame snaps and mid-crossfade weight jumps)', () => {
@@ -941,12 +942,18 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
 
     // Architectural guardrail: non-uniform squash scale MUST live on unrotated wrappers (`ballRoot`/`melonRoot`),
     // NEVER directly on the quaternion-rolled `ballMesh`/`melonMesh`!
-    const toysCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/toys.ts'), 'utf8'));
-    expect(toysCode).toContain('this.ballRoot.scale.lerp(');
-    expect(toysCode).toContain('this.melonRoot.scale.set(');
-    expect(toysCode).toContain('computeGroundedSphereVisualY(');
-    expect(toysCode).not.toMatch(/this\.ballMesh\.scale\.lerp\(/);
-    expect(toysCode).not.toMatch(/this\.melonMesh\.scale\.set\(/);
+    const ballRendererCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/toys/fetchBallRenderer.ts'), 'utf8'),
+    );
+    const bowlingRendererCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/toys/bowlingRenderer.ts'), 'utf8'),
+    );
+    expect(ballRendererCode).toContain('this.ballRoot.scale.lerp(');
+    expect(ballRendererCode).toContain('computeGroundedSphereVisualY(');
+    expect(ballRendererCode).not.toMatch(/this\.ballMesh\.scale\.lerp\(/);
+    expect(bowlingRendererCode).toContain('this.melonRoot.scale.set(');
+    expect(bowlingRendererCode).toContain('computeGroundedSphereVisualY(');
+    expect(bowlingRendererCode).not.toMatch(/this\.melonMesh\.scale\.set\(/);
   });
 
   it('enforces Three.js r187 rendering, passthrough canvas, atomic load, flipY=false & shared KTX2 precache guardrails', () => {
@@ -1229,10 +1236,16 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     for (const m of backMatches) {
       expect(Number(m[1]), 'membraneBackStrength must stay <= 0.55').toBeLessThanOrEqual(0.55);
     }
-    const toysCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/toys.ts'), 'utf8'));
-    const pointLights = [
-      ...toysCode.matchAll(/new\s+THREE\.PointLight\(\s*[^,]+,\s*([\d.]+),\s*[\d.]+,\s*([\d.]+)\s*\)/g),
-    ];
+    const toyFiles = [join(REPO_ROOT, 'src/render/toys.ts'), ...walkTs(join(REPO_ROOT, 'src/render/toys'))];
+    const pointLights: RegExpExecArray[] = [];
+    for (const file of toyFiles) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      for (const m of code.matchAll(
+        /new\s+THREE\.PointLight\(\s*[^,]+,\s*([\d.]+),\s*[\d.]+,\s*([\d.]+)\s*\)/g,
+      )) {
+        pointLights.push(m);
+      }
+    }
     expect(pointLights.length).toBeGreaterThan(0);
     for (const m of pointLights) {
       expect(Number(m[1]), 'Near-ground PointLight intensity must stay <= 0.34').toBeLessThanOrEqual(0.34);

@@ -7,7 +7,30 @@
  * ring offsets. Adding a new `SpeciesId` fails `tsc` until calibrated here!
  */
 
+import type { PetZone } from '../core/brain/types.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/species.ts';
+
+export type TouchZoneBoneKey = 'head' | 'neck' | 'jaw' | 'spine' | 'wings';
+
+export interface SpeciesTouchZoneSpec {
+  readonly zone: PetZone;
+  readonly bone: TouchZoneBoneKey;
+  /** Vertical offset above bone world position (meters at scale 1.0). */
+  readonly yOffset: number;
+  /** Signed offset along the actor's facing vector `(sin(yaw), cos(yaw))` (meters at scale 1.0). */
+  readonly forwardOffset: number;
+  /** Direct hand/controller point hit radius (meters at scale 1.0). */
+  readonly pointRadius: number;
+  /** Desktop/tablet raycast sphere hit radius (meters at scale 1.0). */
+  readonly rayRadius: number;
+}
+
+/** Shared tactile zones evaluated after species-specific grooming zones (Head -> Chin -> Belly). */
+export const COMMON_TOUCH_ZONES: readonly SpeciesTouchZoneSpec[] = [
+  { zone: 'head', bone: 'head', yOffset: 0.03, forwardOffset: 0, pointRadius: 0.14, rayRadius: 0.125 },
+  { zone: 'chin', bone: 'jaw', yOffset: 0, forwardOffset: 0, pointRadius: 0.1, rayRadius: 0.09 },
+  { zone: 'belly', bone: 'spine', yOffset: 0, forwardOffset: 0, pointRadius: 0.14, rayRadius: 0.125 },
+];
 
 /**
  * Real-time biological skin PBR lighting profile for any dinosaur species
@@ -70,6 +93,12 @@ export interface SpeciesRenderProfile {
   readonly contactShadowScale: number;
   /** Raised-paw High-Five glowing ring `(y, z)` offset. */
   readonly highFivePawOffset: { readonly y: number; readonly z: number };
+  /** Default crossfade duration (seconds) between animation clips. */
+  readonly clipFadeSec: number;
+  /** Procedural beak/snout-peck pitch amplitude (radians) during `XYLOPHONE_PLAY`. */
+  readonly xyloPeckPitchRad: number;
+  /** Species-exclusive bone-bound grooming touch zones checked before `COMMON_TOUCH_ZONES`. */
+  readonly groomZones: readonly SpeciesTouchZoneSpec[];
 }
 
 export const SPECIES_RENDER_PROFILES: Record<SpeciesId, SpeciesRenderProfile> = {
@@ -101,6 +130,9 @@ export const SPECIES_RENDER_PROFILES: Record<SpeciesId, SpeciesRenderProfile> = 
     unlockRevealBaseY: 0.56,
     contactShadowScale: 1.0,
     highFivePawOffset: { y: 0.25, z: 0.19 },
+    clipFadeSec: 0.16,
+    xyloPeckPitchRad: 0.42,
+    groomZones: [],
   },
   ptero_mini: {
     biologicalSkin: {
@@ -136,6 +168,19 @@ export const SPECIES_RENDER_PROFILES: Record<SpeciesId, SpeciesRenderProfile> = 
     unlockRevealBaseY: 0.46,
     contactShadowScale: 0.85,
     highFivePawOffset: { y: 0.25, z: 0.19 },
+    clipFadeSec: 0.22,
+    xyloPeckPitchRad: 0.42,
+    groomZones: [
+      {
+        zone: 'crest',
+        bone: 'head',
+        yOffset: 0.075,
+        forwardOffset: -0.035,
+        pointRadius: 0.11,
+        rayRadius: 0.095,
+      },
+      { zone: 'wing', bone: 'wings', yOffset: 0, forwardOffset: 0, pointRadius: 0.11, rayRadius: 0.105 },
+    ],
   },
   trike_baby: {
     biologicalSkin: {
@@ -166,6 +211,26 @@ export const SPECIES_RENDER_PROFILES: Record<SpeciesId, SpeciesRenderProfile> = 
     unlockRevealBaseY: 0.56,
     contactShadowScale: 1.06,
     highFivePawOffset: { y: 0.22, z: 0.19 },
+    clipFadeSec: 0.16,
+    xyloPeckPitchRad: 0.42,
+    groomZones: [
+      {
+        zone: 'frill',
+        bone: 'head',
+        yOffset: 0.095,
+        forwardOffset: -0.025,
+        pointRadius: 0.14,
+        rayRadius: 0.13,
+      },
+      {
+        zone: 'horns',
+        bone: 'head',
+        yOffset: 0.068,
+        forwardOffset: 0.072,
+        pointRadius: 0.105,
+        rayRadius: 0.095,
+      },
+    ],
   },
   brachio_baby: {
     biologicalSkin: {
@@ -195,6 +260,19 @@ export const SPECIES_RENDER_PROFILES: Record<SpeciesId, SpeciesRenderProfile> = 
     unlockRevealBaseY: 0.66,
     contactShadowScale: 1.12,
     highFivePawOffset: { y: 0.34, z: 0.24 },
+    clipFadeSec: 0.16,
+    xyloPeckPitchRad: 0.28,
+    groomZones: [
+      { zone: 'dome', bone: 'head', yOffset: 0.068, forwardOffset: 0, pointRadius: 0.11, rayRadius: 0.095 },
+      {
+        zone: 'long_neck',
+        bone: 'neck',
+        yOffset: 0.08,
+        forwardOffset: 0,
+        pointRadius: 0.13,
+        rayRadius: 0.115,
+      },
+    ],
   },
 };
 

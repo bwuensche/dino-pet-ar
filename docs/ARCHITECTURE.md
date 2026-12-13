@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 79-state behavior machine (`petBrain.ts` facade + `src/core/brain/*` internal modules), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), headless HUD state machines (`hudState.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`461` Vitest tests** and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 79-state behavior machine (`petBrain.ts` facade + `src/core/brain/*` internal modules), facial morph & wing-drape solver (`facialMorphSolver.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble (`bubbles.ts`), Melon Bowling (`bowlingSim.ts`), Picnic Treat Pool (`treatPoolSim.ts`) & Tug-of-War (`tugRope.ts`) physics, 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), headless HUD state machines (`hudState.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`487` Vitest tests** across `44` suites and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -82,6 +82,9 @@ ar-dino-pet/
 │   │   │   └── playdateHandlers.ts  # 12 Multi-Dino Playdate BUDDY_* states & coordinated chemistry commands
 │   │   ├── playdateDirector.ts      # Multi-Dino Playdate choreography, Trio Chemistry, Contagious Chains & Herd Familiarity
 │   │   ├── bubbles.ts               # Zero-GC 16-slot Floating Soap Bubble simulation
+│   │   ├── bowlingSim.ts            # Pure-TS zero-GC Melon Bowling 3-pin triangle, knock physics & strike batching
+│   │   ├── treatPoolSim.ts          # Pure-TS zero-GC 4-slot Picnic Treat scatter, ballistic arc, bite-claim & mouth tracking
+│   │   ├── facialMorphSolver.ts     # Pure-TS zero-GC 79-state facial morph weights + ptero wing_fold_drape smoothstep solver
 │   │   ├── toyPhysics.ts            # Zero-GC OBB/wall-plane/EDT ground-item collision & anti-flicker settling
 │   │   ├── roomGraph.ts             # BlockedGrid, binary-heap A*, EDT tangent wall-sliding, reachability BFS, airspace steering, Hop/Hideout/Roost/WallCling
 │   │   ├── depthObstacles.ts        # Height-field sample filter, polygon interior fill & furniture cluster extractor
@@ -128,12 +131,24 @@ ar-dino-pet/
 │   │   └── inputAdapter.ts          # Quest 3 Hand Tracking (pinch/palm-up/perch/clap/updraft/shield-spar) + Touch Plus haptics
 │   ├── render/                      # Three.js presentation layer
 │   │   ├── gltfLoaders.ts           # Shared Three.js KTX2Loader (self-hosted public/assets/basis/) + GLTFLoader factory
-│   │   ├── speciesRenderProfiles.ts # Exhaustive Record<SpeciesId, SpeciesRenderProfile> (biological SSS, sockets, colliders, halos)
+│   │   ├── speciesRenderProfiles.ts # Exhaustive Record<SpeciesId, SpeciesRenderProfile> (biological SSS, sockets, colliders, halos, centralized groomZones & COMMON_TOUCH_ZONES)
 │   │   ├── lightingRig.ts           # Zero-GC PCFShadowMap rig (2048² fixed full-room Living Room / 1024² Photo Playroom / 512² Quest 3 & live AR) + smooth light blending
 │   │   ├── livingRoomActor.ts       # Lazy-loaded Cycles KTX2 Pixar/Ghibli living_room.glb, window sky/sunbeams/dust/fairy shaders, warm room PMREM IBL & Easter-Egg animations
-│   │   ├── dinoActor.ts             # Atomic glTF loader, clipNonce playback, morphs, upright sockets, lookAt, groom/wall overlays
+│   │   ├── dinoActor.ts             # Slim glTF character facade (~1,559 LOC): atomic load, clipNonce playback, SmoothClipBlender, lookAt, groom/wall overlays & full GPU disposal
+│   │   ├── skinShader.ts            # Biological multi-scale PBR skin + thin-membrane SSS/backlit onBeforeCompile shader patcher
+│   │   ├── wearableMount.ts         # Shared createUprightBoneAnchor, exhaustive 23-wearable WEARABLE_RENDER_PROFILES (<=1.5 Hz), cloth flex shader, fitGroup isolation & 10-slot texture disposal
 │   │   ├── eggNestActor.ts          # Speckled egg crack & hatch-tuck → evolving Cozy Floor Nest (Amber Heart Stones + 5 Stamp Medallions + Keepsakes + passing-fern rustle)
-│   │   ├── toys.ts                  # Sculpted KTX2 props + zero-GC Picnic 4-slot treats, Thermal column, 3 Sky Hoops, Tug Rope, Melon Bowling, Xylophone & Welcome Gifts
+│   │   ├── toyShaders.ts            # Shared Quest-3-safe GLSL shaders (thermalWind, skyHoop, stompRipple, tambourineRipple) & upgradeToIridescentPhysical (reused by EggNestActor)
+│   │   ├── toys.ts                  # Clean ToyManager facade (~794 LOC) + cascading ToyManager.dispose() over 8 focused sub-renderers
+│   │   ├── toys/                    # Zero-GC modular toy sub-renderers
+│   │   │   ├── treatRenderer.ts     # 4-slot Picnic Treat renderer backed by pure-TS TreatPoolSim
+│   │   │   ├── fetchBallRenderer.ts # Fetch Ball + Lv 7 Musical Rainbow Fetch Ball renderer
+│   │   │   ├── bowlingRenderer.ts   # Melon Bowling renderer backed by pure-TS BowlingSim
+│   │   │   ├── bandInstrumentRenderer.ts # Tambourine + 4-Piece Dino Band Orchestra renderer
+│   │   │   ├── aerialToyRenderer.ts # Firefly, Thermal column, 3 Sky Hoops & Amber Treasure renderer
+│   │   │   ├── brachioToyRenderer.ts # Flower Ring-Toss & InstancedMesh Stomp Ripples renderer
+│   │   │   ├── tugRopeRenderer.ts   # Tug-of-War Rope prop & live Bishop-frame catenary renderer
+│   │   │   └── xylophoneAndGiftRenderer.ts # Lv 8 Mini-Xylophone & Lv 7+ Welcome-Home Gift renderer
 │   │   ├── gimmickAdapter.ts        # Exhaustive production GimmickRuntimeAdapter (`Record<GimmickId, ...>`) bridging GimmickCoordinator to ToyManager, sims, scoped audio timers & held input
 │   │   ├── bubbleRenderer.ts        # Single InstancedMesh Quest-3-stereo-safe Fresnel ShaderMaterial Soap Bubbles
 │   │   ├── particles.ts             # Zero-GC instanced hearts, sparkles, arcing Nest sparks, pastel ♪ notes, sneeze smoke & zZz
@@ -164,7 +179,7 @@ ar-dino-pet/
 │   ├── dev/                         # Lazy-loaded interactive developer QA sandboxes
 │   │   ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │   │   └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 41 Vitest suites (461 tests) covering pure-TS core (incl. hudState & petBrainInvariants), exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, .glb contracts, spatial benchmarks & doc guardrails
+└── tests/                           # 44 Vitest suites (487 tests) covering pure-TS core (incl. hudState, petBrainInvariants, facialMorphSolver, bowlingSim & treatPoolSim), exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, DinoActor/ToyManager GPU disposal, .glb contracts, spatial benchmarks & doc guardrails
 ```
 
 ---
@@ -236,11 +251,11 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 
 `BrainSnapshot` emits a monotonic `clipNonce` whenever a one-shot animation triggers so `DinoActor.playClip()` never restarts one-shot clips every frame yet cleanly replays repeated actions.
 
-### `DinoActor` Presentation Layer (`src/render/dinoActor.ts`)
-- **Atomic Species Loading (`reloadSpecies()`):** Uses the shared `KTX2Loader`-wired `GLTFLoader` (`src/render/gltfLoaders.ts`, hardware-transcoding BasisU KTX2 textures into ASTC/ETC2/BC7 GPU VRAM), awaits `loadAsync()` *before* disposing the previous model so transient Wi-Fi glitches never leave `modelRoot = null`, and shares `wearables.glb` prototypes across Playdate companions via `shareWearablesFrom()`.
-- **Drift-Free Procedural Overlays & Morphs:** Snapshots rest quaternions for `neck`, `head`, `wing_upper_L/R`, and `wing_forearm_L/R` on load, restores them *before* `AnimationMixer.update(dt)`, drives glTF morph targets, and layers clamped additive `lookAt`, crest/wing/frill grooming preen (`groomBlend`), and splayed wing-claw wall clinging (`wallClingBlend`).
-- **Upright Counter-Rotated Sockets:** Creates inverse-rest-quaternion child anchors under `socket_hat` and `socket_neck` (auto-scaled per species) so wearables sit upright regardless of Blender bone roll.
-- **Bone-Bound Touch & Carrying Points:** Supports `head`, `chin`, `belly`, `crest`, `wing`, `frill`, and `horns` touch zones, `getMouthWorldPosition()` (`socket_mouth`), and `getTalonWorldPosition()` (`foot_L`/`foot_R` midpoint).
+### `DinoActor` Presentation Layer (`src/render/dinoActor.ts`, `skinShader.ts`, `wearableMount.ts`)
+- **Atomic Species Loading & Lifecycle Safety (`reloadSpecies()`, `dispose()`):** Uses the shared `KTX2Loader`-wired `GLTFLoader` (`src/render/gltfLoaders.ts`, hardware-transcoding BasisU KTX2 textures into ASTC/ETC2/BC7 GPU VRAM), awaits `loadAsync()` *before* disposing the previous model so transient Wi-Fi glitches never leave `modelRoot = null`, immediately disposes late-arriving async GLBs if `dispose()` ran in flight, applies multi-scale reptilian PBR + thin-membrane SSS/backlit shaders via `skinShader.ts`, and shares `wearables.glb` / `species_costumes.glb` prototypes across Playdate companions via `shareWearablesFrom()`.
+- **Drift-Free Procedural Overlays & Pure-TS Morph Solver (`facialMorphSolver.ts`):** Snapshots rest quaternions for `neck`, `head`, `wing_upper_L/R`, and `wing_forearm_L/R` on load, restores them *before* `AnimationMixer.update(dt)`, delegates all 79-state glTF morph targets and `wing_fold_drape` wrist-angle smoothing to pure-TS `src/core/facialMorphSolver.ts`, and layers clamped additive `lookAt`, crest/wing/frill/dome grooming preen (`groomBlend`), and splayed wing-claw wall clinging (`wallClingBlend`).
+- **Upright Counter-Rotated Sockets (`wearableMount.ts`):** `WearableMountController` creates tracked inverse-rest-quaternion child anchors under `socket_hat`, `socket_neck`, `face_bridge` (`head`), and `jaw_beard` (`jaw`) (auto-scaled per species) with `fitGroup` isolation and GPU cloth flex shaders so all 23 wearables sit upright regardless of Blender bone roll and clean up cleanly on re-mount or `dispose()`.
+- **Bone-Bound Touch & Carrying Points:** Centralizes `COMMON_TOUCH_ZONES` and per-species `groomZones` in `speciesRenderProfiles.ts` (`head`, `chin`, `belly`, `crest`, `wing`, `frill`, `horns`, `dome`, and `long_neck`), plus `getMouthWorldPosition()` (`socket_mouth`) and `getTalonWorldPosition()` (`foot_L`/`foot_R` midpoint).
 
 ---
 
@@ -275,7 +290,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 
 Because `public/assets/models/*.glb` strictly follow glTF 2.0 contracts and `src/core/` has zero Three.js/DOM dependencies, porting to a native standalone Quest 3 APK in **Godot 4 + OpenXR** requires:
 1. **3D Assets:** Drop `public/assets/models/*.glb` straight into Godot 4 (all bones, Cycles PBR maps, morph targets, sockets, and NLA clips import natively).
-2. **Core Domain (`src/core/`):** Translate pure-TS `species.ts`, `petState.ts`, `bondingV3.ts`, `petBrain.ts` + `src/core/brain/*`, `playdateDirector.ts`, `bubbles.ts`, `roomGraph.ts`, `src/core/spatial/*`, and `saveStore.ts` 1:1 into GDScript or C#.
+2. **Core Domain (`src/core/`):** Translate pure-TS `species.ts`, `petState.ts`, `bondingV3.ts`, `petBrain.ts` + `src/core/brain/*`, `facialMorphSolver.ts`, `playdateDirector.ts`, `bubbles.ts`, `bowlingSim.ts`, `treatPoolSim.ts`, `roomGraph.ts`, `src/core/spatial/*`, and `saveStore.ts` 1:1 into GDScript or C#.
 3. **Engine Boundary:** Replace only `src/xr/` (Godot OpenXR Meta Scene API + Depth API + Hand Tracking) and `src/render/` (`Node3D` / `AnimationTree` / `AudioStreamPlayer3D`).
 
 ---

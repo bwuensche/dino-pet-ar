@@ -1,7 +1,11 @@
 import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it, vi } from 'vitest';
-import type { ToyManager } from '../src/render/toys.ts';
 import { DinoActor } from '../src/render/dinoActor.ts';
+import { createToyGpuDisposalRegistry } from '../src/render/toyShaders.ts';
+import type { ToyManager } from '../src/render/toys.ts';
+import { BandInstrumentRenderer } from '../src/render/toys/bandInstrumentRenderer.ts';
+import { WearableMountController } from '../src/render/wearableMount.ts';
 import { QuickRing3D } from '../src/render/xrUi/quickRing.ts';
 import { XrInputAdapter } from '../src/xr/inputAdapter.ts';
 import { RoomWorld, SOLID_OCCLUSION_LABELS } from '../src/xr/roomWorld.ts';
@@ -195,65 +199,232 @@ describe('XrInputAdapter pinch hysteresis, NaN pose rejection & velocity smoothi
 });
 
 describe('DinoActor GPU disposal of cloned wearable flex materials (LEARNINGS §1.1)', () => {
-  it('disposes body meshes & cloned wearable flex materials without disposing shared wearable prototypes', () => {
-    const prevDoc = globalThis.document;
-    // Minimal canvas stub for DinoActor.createContactShadow() in Node environment
-    (globalThis as unknown as { document: unknown }).document = {
-      createElement: () => ({
-        width: 128,
-        height: 128,
-        getContext: () => null,
-      }),
+  it('disposes body meshes & cloned wearable flex materials headlessly without disposing shared wearable prototypes', () => {
+    const scene = new THREE.Scene();
+    const actor = new DinoActor(scene);
+
+    const modelRoot = new THREE.Group();
+    const bodyGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+    const bodyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex });
+    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+    modelRoot.add(bodyMesh);
+
+    const sharedProtoGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    const sharedProtoTex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+    const sharedProtoMat = new THREE.MeshStandardMaterial({ map: sharedProtoTex });
+    const clonedFlexMat = sharedProtoMat.clone();
+    clonedFlexMat.userData.isClonedWearableFlexMat = true;
+
+    const wearableFlexMesh = new THREE.Mesh(sharedProtoGeo, clonedFlexMat);
+    wearableFlexMesh.userData.isWearableInstance = true;
+    const wearableSharedMesh = new THREE.Mesh(sharedProtoGeo, sharedProtoMat);
+    wearableSharedMesh.userData.isWearableInstance = true;
+    modelRoot.add(wearableFlexMesh, wearableSharedMesh);
+
+    const bodyGeoDispose = vi.spyOn(bodyGeo, 'dispose');
+    const bodyMatDispose = vi.spyOn(bodyMat, 'dispose');
+    const bodyTexDispose = vi.spyOn(bodyTex, 'dispose');
+    const clonedFlexMatDispose = vi.spyOn(clonedFlexMat, 'dispose');
+    const protoGeoDispose = vi.spyOn(sharedProtoGeo, 'dispose');
+    const protoMatDispose = vi.spyOn(sharedProtoMat, 'dispose');
+    const protoTexDispose = vi.spyOn(sharedProtoTex, 'dispose');
+
+    const internal = actor as unknown as {
+      modelRoot: THREE.Object3D | null;
+      disposeCurrentModel: () => void;
     };
+    internal.modelRoot = modelRoot;
+    actor.root.add(modelRoot);
+    internal.disposeCurrentModel();
+
+    expect(bodyGeoDispose).toHaveBeenCalledTimes(1);
+    expect(bodyMatDispose).toHaveBeenCalledTimes(1);
+    expect(bodyTexDispose).toHaveBeenCalledTimes(1);
+    expect(clonedFlexMatDispose).toHaveBeenCalledTimes(1);
+
+    expect(protoGeoDispose).not.toHaveBeenCalled();
+    expect(protoMatDispose).not.toHaveBeenCalled();
+    expect(protoTexDispose).not.toHaveBeenCalled();
+
+    actor.dispose();
+  });
+
+  it('WearableMountController skips unmounted sockets before flex cloning and cleans up anchors & cloned flex materials on re-mount', () => {
+    const controller = new WearableMountController();
+
+    // Build synthetic wearables scene containing a neck cape (flex shader) and a hat (missing socket in pass 1)
+    const wearablesScene = new THREE.Group();
+    const capeGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    const capeMat = new THREE.MeshStandardMaterial({ color: 0xcc3333 });
+    const capeNode = new THREE.Mesh(capeGeo, capeMat);
+    capeNode.name = 'wearable_superhero_cape';
+    const hatGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
+    const hatMat = new THREE.MeshStandardMaterial({ color: 0x3366cc });
+    const hatNode = new THREE.Mesh(hatGeo, hatMat);
+    hatNode.name = 'wearable_santa_hat';
+    wearablesScene.add(capeNode, hatNode);
+
+    controller.extractFromGltf(wearablesScene, null);
+
+    const actorRoot = new THREE.Group();
+    const neckSocket = new THREE.Group();
+    actorRoot.add(neckSocket);
+
+    const hatMatCloneSpy = vi.spyOn(hatMat, 'clone');
+
+    // Pass 1: only socketNeck exists (socketHat is null) -> santa_hat must NOT clone its material!
+    controller.mountWearables(actorRoot, 'rex_baby', {
+      headBone: null,
+      neckBone: null,
+      jawBone: null,
+      socketMouth: null,
+      socketHat: null,
+      socketNeck: neckSocket,
+    });
+    expect(hatMatCloneSpy).not.toHaveBeenCalled();
+    expect(neckSocket.children.length).toBe(1);
+
+    // Find the cloned flex material attached under neckSocket from pass 1
+    const firstPassFlexMats: THREE.Material[] = [];
+    neckSocket.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.Material) {
+        if (obj.material.userData?.isClonedWearableFlexMat) {
+          firstPassFlexMats.push(obj.material);
+        }
+      }
+    });
+    expect(firstPassFlexMats.length).toBe(1);
+    const firstFlexDisposeSpy = vi.spyOn(firstPassFlexMats[0], 'dispose');
+
+    // Pass 2: re-mounting detaches pass 1's upright anchor and disposes its cloned flex material
+    controller.mountWearables(actorRoot, 'rex_baby', {
+      headBone: null,
+      neckBone: null,
+      jawBone: null,
+      socketMouth: null,
+      socketHat: null,
+      socketNeck: neckSocket,
+    });
+    expect(firstFlexDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(neckSocket.children.length).toBe(1);
+
+    // clearMounted() detaches the pass 2 anchor and disposes its cloned flex material
+    const secondPassFlexMats: THREE.Material[] = [];
+    neckSocket.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.Material) {
+        if (obj.material.userData?.isClonedWearableFlexMat) {
+          secondPassFlexMats.push(obj.material);
+        }
+      }
+    });
+    expect(secondPassFlexMats.length).toBe(1);
+    const secondFlexDisposeSpy = vi.spyOn(secondPassFlexMats[0], 'dispose');
+
+    controller.clearMounted();
+    expect(secondFlexDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(neckSocket.children.length).toBe(0);
+
+    controller.disposeOwnedPrototypes();
+  });
+
+  it('disposes freshly loaded GLB resources if DinoActor.dispose() is called while load() or loadWearables() is in flight', async () => {
+    const scene = new THREE.Scene();
+    const actor = new DinoActor(scene);
+
+    let resolveModel!: (g: GLTF) => void;
+    let resolveWearables!: (g: GLTF) => void;
+    const modelPromise = new Promise<GLTF>((res) => {
+      resolveModel = res;
+    });
+    const wearablesPromise = new Promise<GLTF>((res) => {
+      resolveWearables = res;
+    });
+
+    const internal = actor as unknown as {
+      loader: { loadAsync: (url: string) => Promise<GLTF> };
+      modelRoot: THREE.Object3D | null;
+    };
+    internal.loader.loadAsync = (url: string) =>
+      url.includes('wearables')
+        ? wearablesPromise
+        : url.includes('costumes')
+          ? Promise.reject(new Error('skip'))
+          : modelPromise;
+
+    const loadTask = actor.load('assets/models/rex_baby.glb', 'rex_baby');
+    const wearablesTask = actor.loadWearables(
+      'assets/models/wearables.glb',
+      'assets/models/species_costumes.glb',
+    );
+
+    // Dispose BEFORE the async loads resolve
+    actor.dispose();
+
+    const bodyGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+    const bodyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex });
+    const modelScene = new THREE.Group();
+    modelScene.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+    const hatGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    const hatTex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+    const hatMat = new THREE.MeshStandardMaterial({ map: hatTex });
+    const wearablesScene = new THREE.Group();
+    wearablesScene.add(new THREE.Mesh(hatGeo, hatMat));
+
+    const spies = [
+      vi.spyOn(bodyGeo, 'dispose'),
+      vi.spyOn(bodyMat, 'dispose'),
+      vi.spyOn(bodyTex, 'dispose'),
+      vi.spyOn(hatGeo, 'dispose'),
+      vi.spyOn(hatMat, 'dispose'),
+      vi.spyOn(hatTex, 'dispose'),
+    ];
+
+    resolveModel({ scene: modelScene, animations: [] } as unknown as GLTF);
+    resolveWearables({ scene: wearablesScene, animations: [] } as unknown as GLTF);
+    await Promise.all([loadTask, wearablesTask]);
+
+    expect(internal.modelRoot).toBeNull();
+    expect(actor.hasWearablesLoaded()).toBe(false);
+    for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes freshly loaded band_instruments.glb if BandInstrumentRenderer.dispose() runs while load is in flight', async () => {
+    const scene = new THREE.Scene();
+    const renderer = new BandInstrumentRenderer(scene);
+
+    let capturedOnLoad: ((gltf: GLTF) => void) | null = null;
+    const loadSpy = vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation((_url, onLoad) => {
+      capturedOnLoad = onLoad;
+    });
+
     try {
-      const scene = new THREE.Scene();
-      const actor = new DinoActor(scene);
+      const loadTask = renderer.ensureBandInstrumentsLoaded('assets/models/band_instruments.glb');
+      expect(capturedOnLoad).not.toBeNull();
 
-      const modelRoot = new THREE.Group();
-      const bodyGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
-      const bodyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-      const bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex });
-      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-      modelRoot.add(bodyMesh);
+      // Dispose while the GLB load is still in flight
+      renderer.dispose(createToyGpuDisposalRegistry());
 
-      const sharedProtoGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-      const sharedProtoTex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
-      const sharedProtoMat = new THREE.MeshStandardMaterial({ map: sharedProtoTex });
-      const clonedFlexMat = sharedProtoMat.clone();
-      clonedFlexMat.userData.isClonedWearableFlexMat = true;
+      const instGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8);
+      const instTex = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+      const instMat = new THREE.MeshPhysicalMaterial({ clearcoatNormalMap: instTex });
+      const gltfScene = new THREE.Group();
+      gltfScene.add(new THREE.Mesh(instGeo, instMat));
 
-      const wearableFlexMesh = new THREE.Mesh(sharedProtoGeo, clonedFlexMat);
-      wearableFlexMesh.userData.isWearableInstance = true;
-      const wearableSharedMesh = new THREE.Mesh(sharedProtoGeo, sharedProtoMat);
-      wearableSharedMesh.userData.isWearableInstance = true;
-      modelRoot.add(wearableFlexMesh, wearableSharedMesh);
+      const geoDispose = vi.spyOn(instGeo, 'dispose');
+      const matDispose = vi.spyOn(instMat, 'dispose');
+      const texDispose = vi.spyOn(instTex, 'dispose');
 
-      const bodyGeoDispose = vi.spyOn(bodyGeo, 'dispose');
-      const bodyMatDispose = vi.spyOn(bodyMat, 'dispose');
-      const bodyTexDispose = vi.spyOn(bodyTex, 'dispose');
-      const clonedFlexMatDispose = vi.spyOn(clonedFlexMat, 'dispose');
-      const protoGeoDispose = vi.spyOn(sharedProtoGeo, 'dispose');
-      const protoMatDispose = vi.spyOn(sharedProtoMat, 'dispose');
-      const protoTexDispose = vi.spyOn(sharedProtoTex, 'dispose');
+      capturedOnLoad!({ scene: gltfScene, animations: [] } as unknown as GLTF);
+      await loadTask;
 
-      const internal = actor as unknown as {
-        modelRoot: THREE.Object3D | null;
-        disposeCurrentModel: () => void;
-      };
-      internal.modelRoot = modelRoot;
-      actor.root.add(modelRoot);
-      internal.disposeCurrentModel();
-
-      expect(bodyGeoDispose).toHaveBeenCalledTimes(1);
-      expect(bodyMatDispose).toHaveBeenCalledTimes(1);
-      expect(bodyTexDispose).toHaveBeenCalledTimes(1);
-      expect(clonedFlexMatDispose).toHaveBeenCalledTimes(1);
-
-      expect(protoGeoDispose).not.toHaveBeenCalled();
-      expect(protoMatDispose).not.toHaveBeenCalled();
-      expect(protoTexDispose).not.toHaveBeenCalled();
+      expect(geoDispose).toHaveBeenCalledTimes(1);
+      expect(matDispose).toHaveBeenCalledTimes(1);
+      expect(texDispose).toHaveBeenCalledTimes(1);
     } finally {
-      (globalThis as unknown as { document: unknown }).document = prevDoc;
+      loadSpy.mockRestore();
     }
   });
 });
