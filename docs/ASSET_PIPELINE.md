@@ -338,7 +338,7 @@ Follow this proven checklist (used to ship `ptero_mini` and `trike_baby`) when a
 ### Step 3 — TypeScript Multi-Species Wiring
 1. **`src/core/species.ts`:** Add `<species_id>` to `SpeciesId`, `ALL_SPECIES_IDS`, and `SPECIES_REGISTRY` (scale curve, speeds, locomotion mode, `voicePitchMultiplier`, `eggTintHex`).
 2. **`src/render/dinoActor.ts`:** Add any species-specific wearable scale factor or custom touch zones / procedural bone overlays if needed (`reloadSpecies()` already handles atomic loading and socket re-mounting automatically!).
-3. **`src/ui/entryOverlay.ts`, `src/ui/tabletArHud.ts`, `src/render/xrUi/quickRing.ts`:** Add any species swatch/emoji or species-tailored Quick Ring icons.
+3. **`src/ui/entryScreen.ts`, `src/ui/playroomHud.ts`, `src/render/xrUi/quickRing.ts`:** Add any species swatch/emoji or species-tailored Quick Ring icons.
 4. **`tests/petCore.test.ts`:** Add unit tests covering the new species registry entry, scale curve, save/load round-trip, and any unique behaviors.
 5. **Docs (Mandatory Part of Done):** Update [`docs/HOW_TO_PLAY.md`](./HOW_TO_PLAY.md), [`docs/SPECIES.md`](./SPECIES.md), [`docs/INTERACTIONS.md`](./INTERACTIONS.md), [`docs/CONTROLS.md`](./CONTROLS.md), [`docs/ASSET_PIPELINE.md`](./ASSET_PIPELINE.md), [`docs/ROADMAP.md`](./ROADMAP.md), [`AGENTS.md`](../AGENTS.md), and [`README.md`](../README.md), run `pnpm run assets:qa` + `pnpm run check` (which verifies `.glb` contracts & doc freshness automatically!), and visually verify in Desktop Preview + Quest 3 / Android Tablet AR.
 

@@ -61,9 +61,8 @@ import type { ToyManager } from '../render/toys.ts';
 import type { OffscreenBubble3D } from '../render/xrUi/offscreenBubble3D.ts';
 import type { QuickRing3D, QuickRingAction } from '../render/xrUi/quickRing.ts';
 import type { RoomScanPanel3D } from '../render/xrUi/roomScanPanel3D.ts';
-import type { EntryOverlay } from '../ui/entryOverlay.ts';
 import type { OffscreenBubbleHud } from '../ui/offscreenBubbleHud.ts';
-import type { TabletArHud } from '../ui/tabletArHud.ts';
+import type { PlayroomHud } from '../ui/playroomHud.ts';
 import type { CameraArSession } from '../xr/cameraArSession.ts';
 import type { XrInputAdapter } from '../xr/inputAdapter.ts';
 import type { PhotoPlayroomSession } from '../xr/photoPlayroomSession.ts';
@@ -206,8 +205,8 @@ export interface PlayroomLoopHost {
   readonly roomScanPanel3D: RoomScanPanel3D;
   readonly offscreenBubbleHud: OffscreenBubbleHud;
   readonly offscreenBubble3D: OffscreenBubble3D;
-  readonly overlay: EntryOverlay;
-  readonly tabletHud: TabletArHud;
+  readonly desktopHud: PlayroomHud;
+  readonly handheldHud: PlayroomHud;
   readonly xrInput: XrInputAdapter;
   readonly xrLightEstimator: XrLightEstimator;
   readonly cameraAr: CameraArSession;
@@ -588,7 +587,7 @@ export class PlayroomLoop {
       lightingRig,
       eggNest,
       quickRing,
-      tabletHud,
+      handheldHud,
     } = host;
     const brain = pool.brain;
     const dinoActor = pool.actor;
@@ -638,7 +637,7 @@ export class PlayroomLoop {
           pt.z = host.playerHeadWorld.z + (dz / dist) * 0.65;
         }
         roomWorld.setManualReticlePosition(pt.x, 0.004, pt.z, true);
-        tabletHud.setPlacementMode(true, true);
+        handheldHud.setPlacementMode(true, true);
       } else {
         roomWorld.setManualReticlePosition(0, 0, 0, false);
       }
@@ -851,7 +850,7 @@ export class PlayroomLoop {
 
   private stepHandheldArFrame(xrFrame: XRFrame, refSpace: XRReferenceSpace): void {
     const { host, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp, scratchReticle } = this;
-    const { session, pool, roomWorld, renderer, tabletHud, quickRing } = host;
+    const { session, pool, roomWorld, renderer, handheldHud, quickRing } = host;
     const brain = pool.brain;
 
     const baseLayer = xrFrame.session.renderState.baseLayer;
@@ -887,9 +886,9 @@ export class PlayroomLoop {
         renderer.setViewport(0, 0, fbW, fbH);
       }
       const winW =
-        tabletHud.overlayRoot.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+        handheldHud.overlayRoot.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
       const winH =
-        tabletHud.overlayRoot.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
+        handheldHud.overlayRoot.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
       const mismatchNow = Math.abs(winW - winH) > 60 && Math.abs(fbW - fbH) > 60 && winW > winH !== fbW > fbH;
       if (mismatchNow !== session.xrOrientationMismatch) {
         session.xrOrientationMismatch = mismatchNow;
@@ -916,7 +915,7 @@ export class PlayroomLoop {
       const scanText = stats.hasData
         ? `Found ${stats.obstacleCount} obstacles • ${stats.hopSurfaceCount} hop spots • ${stats.floorTileCount} floor tiles`
         : 'Floor locked! Slowly pan around couches, tables & walls…';
-      tabletHud.setRoomScanPhase(true, scanText);
+      handheldHud.setRoomScanPhase(true, scanText);
       roomWorld.clearSavedRoomPreview();
       roomWorld.updateArHitTest(xrFrame, refSpace, false);
     } else {
@@ -941,7 +940,7 @@ export class PlayroomLoop {
           : session.savedRoomScan && !session.savedRoomAppliedInSession
             ? 'align_saved_room'
             : 'place';
-        tabletHud.setPlacementMode(true, reticleLocked, placeVariant);
+        handheldHud.setPlacementMode(true, reticleLocked, placeVariant);
 
         if (placeVariant === 'align_saved_room' && session.savedRoomScan) {
           session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
@@ -1667,8 +1666,8 @@ export class PlayroomLoop {
       grownUpPrefs,
       audio,
       playdateDirector,
-      overlay,
-      tabletHud,
+      desktopHud,
+      handheldHud,
       roomWorld,
       toys,
       offscreenBubbleHud,
@@ -1704,7 +1703,7 @@ export class PlayroomLoop {
 
     if (session.desktopInteractive || session.tabletOverlayActive) {
       const poseReady = pool.isPlaydateActive() && playdateDirector.isGatherPoseReady(pool.activeMembers);
-      overlay.setGatherPhotoReady(poseReady && !session.isArActive && !session.tabletOverlayActive);
+      desktopHud.setGatherPhotoReady(poseReady && !session.isArActive && !session.tabletOverlayActive);
 
       this.scratchDesireOpts.speciesId = pool.roster.activeSpeciesId;
       this.scratchDesireOpts.bondLevel = brain.profile.bondLevel;
@@ -1714,13 +1713,13 @@ export class PlayroomLoop {
         this.scratchDesireOpts,
       );
       if (session.tabletOverlayActive) {
-        tabletHud.setDesireTarget(desireTarget);
+        handheldHud.setDesireTarget(desireTarget);
         this.scratchRoomActionAvail.hasCouch = roomWorld.playArea.hopSurfaces.length > 0;
         this.scratchRoomActionAvail.hasHighRoost = roomWorld.playArea.highRoosts.length > 0;
         this.scratchRoomActionAvail.hasWallCling = roomWorld.playArea.wallClings.length > 0;
-        tabletHud.setRoomActionAvailability(this.scratchRoomActionAvail);
+        handheldHud.setRoomActionAvailability(this.scratchRoomActionAvail);
       } else if (session.desktopInteractive) {
-        overlay.setDesireTarget(desireTarget);
+        desktopHud.setDesireTarget(desireTarget);
       }
       const badgeIn = this.scratchMicroBadgeInput;
       for (let i = 0; i < activeSlots.length; i++) {
@@ -1733,11 +1732,13 @@ export class PlayroomLoop {
         badgeIn.thoughtBubbleSource = sSnap.thoughtBubbleSource;
         badgeIn.tummyFullness01 = sSnap.tummyFullness01;
         const badge = getPortraitMicroBadge(badgeIn);
-        if (session.tabletOverlayActive) tabletHud.setPortraitMicroBadge(s.speciesId, badge);
-        if (session.desktopInteractive) overlay.setPortraitMicroBadge(s.speciesId, badge);
+        if (session.tabletOverlayActive) handheldHud.setPortraitMicroBadge(s.speciesId, badge);
+        if (session.desktopInteractive) desktopHud.setPortraitMicroBadge(s.speciesId, badge);
       }
 
-      const activeToolKey = session.tabletOverlayActive ? tabletHud.getActiveTool() : overlay.getActiveTool();
+      const activeToolKey = session.tabletOverlayActive
+        ? handheldHud.getActiveTool()
+        : desktopHud.getActiveTool();
       const key = `${brain.profile.speciesId}:${brain.profile.nickname ?? ''}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${host.isDesktopRightHandOffered()}:${host.isDesktopLeftHandOffered()}:${session.tabletScreenPerchOffered}:${session.tabletLockingFloorForScan}:${session.tabletScanningRoom}:${session.tabletPlacingNest}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${brain.profile.equippedFace ?? ''}:${brain.profile.bondV3?.stampsToday?.length ?? 0}:${snap.pendingMilestone?.id ?? ''}:${snap.thoughtBubble ?? ''}:${activeToolKey}`;
       if (key !== this.lastReadoutKey) {
         this.lastReadoutKey = key;
@@ -1808,7 +1809,7 @@ export class PlayroomLoop {
       }
 
       if (show2dBubbles) {
-        offscreenBubbleHud.mountInto(session.tabletOverlayActive ? tabletHud.overlayRoot : container);
+        offscreenBubbleHud.mountInto(session.tabletOverlayActive ? handheldHud.overlayRoot : container);
         const activeCam = session.getActiveTabletCamera();
         activeCam.getWorldPosition(scratchCamPos);
         activeCam.getWorldDirection(scratchCamFwd);

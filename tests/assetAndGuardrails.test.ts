@@ -1076,8 +1076,12 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(css).toContain(':xr-overlay');
     expect(css).toMatch(/\.tab-fun-btn\s*\{[^}]*position:\s*sticky/);
 
-    const hudCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/tabletArHud.ts'), 'utf8'));
+    const hudCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/playroomHud.ts'), 'utf8'));
     expect(hudCode).toContain("'beforexrselect'");
+    expect(hudCode).toContain('public dispose(');
+    const entryCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/entryScreen.ts'), 'utf8'));
+    expect(entryCode).toContain('public dispose(');
+    expect(entryCode).not.toContain('syncProfileUnlocks');
 
     const viteCode = stripJsComments(readFileSync(join(REPO_ROOT, 'vite.config.ts'), 'utf8'));
     expect(viteCode).toContain('host: true');

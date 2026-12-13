@@ -79,15 +79,15 @@ function createInputHarness(opts?: {
     },
     camera: cam,
     controls: { enabled: true, target: new THREE.Vector3(), update: vi.fn<() => void>() },
-    overlay: {
+    desktopHud: {
       getActiveTool: () => 'hand',
       setActiveTool: setOverlayActiveTool,
       setHint: vi.fn<() => void>(),
-      closeDesktopPopovers: vi.fn<() => void>(),
+      closePopovers: vi.fn<() => void>(),
       setHandPerchOffered: vi.fn<() => void>(),
       setRoomDebugLabel: vi.fn<() => void>(),
     },
-    tabletHud: {
+    handheldHud: {
       overlayRoot: {
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
         clientHeight: 720,

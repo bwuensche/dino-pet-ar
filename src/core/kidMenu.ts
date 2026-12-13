@@ -328,10 +328,22 @@ export function getDesireDockSlot(
   return getDesireActionTarget(bubble, source)?.dockSlot ?? null;
 }
 
+/** Strips keycap digit/symbol combos (e.g. `1️⃣` contains ASCII `1`) before ASCII stripping. */
+const KEYCAP_COMBO_RE = /[0-9#*]\uFE0F?\u20E3/g;
 const ASCII_TEXT_AND_PUNCT_RE = /[A-Za-z0-9[\](){}<>.,!?;:'"’“”`~@#$%^&*_=+\\|/\-–—•·×]+/g;
+const ORPHAN_COMBINING_RE = /(?:^|\s)[\uFE0F\u20E3]+(?=\s|$)/g;
 
-function stripTextToIcons(raw: string): string {
-  return raw.replace(ASCII_TEXT_AND_PUNCT_RE, ' ').replace(/\s+/g, ' ').trim();
+/**
+ * Strips all keycap digit/symbol combos, ASCII letters/digits/punctuation, and orphan
+ * combining marks so Little Explorer (Ages 3–6) copy contains only pure pictographs/symbols.
+ */
+export function stripTextToIcons(raw: string): string {
+  return raw
+    .replace(KEYCAP_COMBO_RE, ' ')
+    .replace(ASCII_TEXT_AND_PUNCT_RE, ' ')
+    .replace(ORPHAN_COMBINING_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**

@@ -227,10 +227,11 @@ function createSessionHarness(opts?: {
 
   const overlay = {
     getResolvedPrimaryMode: () => 'living_room' as const,
-    enterDesktopMode: () => {},
-    enterArMode: () => {},
     showMenu: () => {},
+    hideMenu: () => {},
+    show: () => {},
     syncRoster: () => {},
+    syncRosterNames: () => {},
     syncSavedRoom: () => {},
     syncSavedPhotoRoom: () => {},
     setPhotoBackdropState: () => {},
@@ -341,8 +342,9 @@ function createSessionHarness(opts?: {
     nestPos,
     getPool: () => pool,
     getGimmicks: () => gimmicks,
-    getOverlay: () => overlay as unknown as ReturnType<SessionControllerHost['getOverlay']>,
-    getTabletHud: () => tabletHud as unknown as ReturnType<SessionControllerHost['getTabletHud']>,
+    getEntryScreen: () => overlay as unknown as ReturnType<SessionControllerHost['getEntryScreen']>,
+    getDesktopHud: () => overlay as unknown as ReturnType<SessionControllerHost['getDesktopHud']>,
+    getHandheldHud: () => tabletHud as unknown as ReturnType<SessionControllerHost['getHandheldHud']>,
     getPhotoPlayroomModal: () =>
       ({ isOpen: () => false, open: () => {} }) as unknown as ReturnType<
         SessionControllerHost['getPhotoPlayroomModal']

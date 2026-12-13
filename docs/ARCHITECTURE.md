@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`409` Vitest tests** and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), headless HUD state machines (`hudState.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`418` Vitest tests** and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -97,6 +97,7 @@ ar-dino-pet/
 │   │   │   ├── sensorFrame.ts       # Normalized cross-platform depth/plane/mesh/hit-test frame contract
 │   │   │   └── traceCodec.ts        # Compact `.ardtrace.gz` binary spatial trace encoder/decoder
 │   │   ├── tabletGestures.ts        # Upward flick detection, cozy launch velocities & Screen-Perch pose math
+│   │   ├── hudState.ts              # Pure-TS FIFO ToastQueue (w/ Little Explorer zero-ASCII sanitizer), TwoTapConfirmMachine, 5-slot ToyDockState & memoized unlock/Playdate diff keys
 │   │   ├── cameraArMath.ts          # iPhone/iPad detection, 3DoF DeviceOrientation quaternion & touch-orbit math
 │   │   ├── offscreenIndicator.ts    # Behind-camera-safe 3D→2D bubble clamping, Playdate separation & Quest 3 peripheral math
 │   │   ├── pwaInstall.ts            # Cross-platform PWA installability detector, update check throttle & platform guide builder
@@ -134,12 +135,13 @@ ar-dino-pet/
 │   │       ├── offscreenBubble3D.ts # Stereo-safe 3-slot Quest 3 peripheral 3D portrait indicator bubbles
 │   │       └── thoughtBubble.ts     # Zero-text pre-baked floating Cartoon Thought / Desire / Milestone Bubbles
 │   ├── ui/                          # 100% DOM-only UI layer (zero Three.js imports, enforced by Oxlint)
-│   │   ├── tabletArHud.ts           # Android/iOS/Photo Playroom Touch HUD, 2-step Room Scan & Fun Drawer
+│   │   ├── playroomHud.ts           # Unified Playroom HUD (`layout: 'desktop' | 'handheld'`) w/ 5-slot Toy Dock, Fun Drawer, Playdate tray, FIFO toasts, `beforexrselect` isolation & `dispose()`
+│   │   ├── entryScreen.ts           # Slim Live 3D Showcase Entry Menu & 5 Modals (Kid Profiles, Nicknames, Reset Egg, Grown-Ups 1.8 s hold, PWA Guide) w/ `dispose()`
+│   │   ├── friendsTray.ts           # Shared Playdate Friends picker tray DOM markup & orb state sync reused by PlayroomHud & EntryScreen
 │   │   ├── photoPlayroomModal.ts    # Interactive Photo Playroom upload/scan/zone-tuning setup modal
 │   │   ├── stampCardModal.ts        # Zero-literacy Picture-Book Stamp Card modal (with discreet adult 📊 details toggle)
 │   │   ├── offscreenBubbleHud.ts    # Zero-GC 3-slot glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles
-│   │   ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
-│   │   └── entryOverlay.ts          # Live 3D Showcase Entry Menu, Kid Profiles, Nickname Editor & Desktop Dev HUD
+│   │   └── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
 │   ├── app/                         # Testable cross-layer orchestration deep modules behind clean adapter seams
 │   │   ├── sessionController.ts     # Canonical PlaySessionMode FSM across all 10 XR/Camera/Photo/3D/Showcase transitions, lighting & room-scan lifecycle
 │   │   ├── companionPool.ts         # Multi-species CompanionSlot pool, multi-kid profiles, Playdate roster & Band Jam orchestration
@@ -152,7 +154,7 @@ ar-dino-pet/
 │   ├── dev/                         # Lazy-loaded interactive developer QA sandboxes
 │   │   ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │   │   └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 39 Vitest suites (409 tests) covering pure-TS core, exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, .glb contracts, spatial benchmarks & doc guardrails
+└── tests/                           # 40 Vitest suites (418 tests) covering pure-TS core (incl. hudState), exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, .glb contracts, spatial benchmarks & doc guardrails
 ```
 
 ---
@@ -205,7 +207,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
   - Left-hand Palm-Up (`0.25 s` facing HMD) opens `QuickRing3D` (8 slots + Center Soap Bubble Hub); flat outward palm (`0.30 s`, gated by `!isPalmUp` on left hand) sets `perchOfferHeld` on **both** hands for dual-hand falconry perching & Two-Hand Shuttle.
   - Upward open-palm sweep fires `updraftJustSwiped`; two-hand closing speed fires `clapJustDetected` (zero mic needed); vertical open palm (`|palmNormal.y| < 0.48`, `0.28 s`) fires `sparOfferHeld` for Baby Triceratops Play-Spar Boop!
   - Touch Plus mirrors all actions and exposes `pulseHaptics(side, intensity, durationMs)`.
-- **Android / iOS Touch HUD (`src/core/tabletGestures.ts` + `src/ui/tabletArHud.ts`):**
+- **Android / iOS Touch HUD (`src/core/tabletGestures.ts` + `src/core/hudState.ts` + `src/ui/playroomHud.ts`):**
   - Pure-TS `isUpwardFlick()`, `computeFlickLaunchVelocity()` (per-item arcs for `ball`, `fish`, `amber`, `melon`, treats), and `computeScreenPerchPose()` (close-up camera perch for `ptero_mini`).
   - Every HUD control cancels `beforexrselect` and stops `pointerdown` propagation; interactive button DOM is diff-cached so `setAnimationLoop` never cancels mobile touch clicks.
 

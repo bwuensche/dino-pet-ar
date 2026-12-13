@@ -9,6 +9,7 @@ import {
 } from '../src/app/brainEventRouter.ts';
 import { BOND_MILESTONES } from '../src/core/bondingV3.ts';
 import { GimmickCoordinator } from '../src/core/gimmickCoordinator.ts';
+import { resolveToastDisplay } from '../src/core/hudState.ts';
 import type { BrainEvent } from '../src/core/petBrain.ts';
 import { createInitialProfileForSpecies } from '../src/core/petState.ts';
 import { createDefaultPlaypen } from '../src/core/roomGraph.ts';
@@ -395,7 +396,7 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
 };
 
 describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
-  it('registers and cleanly dispatches all 103 BrainEvent variants without throwing', () => {
+  it('registers and cleanly dispatches all 103 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
     const allEvents = Object.values(ALL_BRAIN_EVENT_FIXTURES);
     expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(103);
     expect(allEvents).toHaveLength(103);
@@ -404,6 +405,48 @@ describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
     for (const ev of allEvents) {
       h.advanceNow(2500);
       expect(() => h.router.dispatch(h.slot, [ev])).not.toThrow();
+    }
+
+    // Also exercise conditional toast branches (Playdate egg_hatch, fast_tickle_giggle, trick_serenade)
+    h.roster.profiles.trike_baby.hatched = true;
+    h.advanceNow(2500);
+    h.router.dispatch(h.slot, [{ type: 'egg_hatch' }, { type: 'trick_start', trick: 'trick_serenade' }]);
+    const playdateHarness = createHarness({ isPlaydateActive: () => true });
+    playdateHarness.advanceNow(2500);
+    playdateHarness.router.dispatch(playdateHarness.slot, [
+      { type: 'fast_tickle_giggle', x: 0, y: 0.2, z: 0 },
+      { type: 'trick_start', trick: 'trick_serenade' },
+    ]);
+
+    const capturedToasts = [...h.toasts, ...playdateHarness.toasts];
+    expect(h.toasts.length).toBeGreaterThan(0);
+    expect(capturedToasts.length).toBeGreaterThan(h.toasts.length);
+
+    const forbiddenLittleExplorerRe = /[A-Za-z0-9]|\u20E3/;
+    for (const t of capturedToasts) {
+      expect(t.iconText, `Toast "${t.msg}" must provide a non-empty iconText`).toBeTruthy();
+      expect(
+        t.iconText!,
+        `Toast iconText "${t.iconText}" for "${t.msg}" must contain zero ASCII letters/digits/keycaps`,
+      ).not.toMatch(forbiddenLittleExplorerRe);
+
+      const resolved = resolveToastDisplay(
+        {
+          text: t.msg,
+          durationMs: 2500,
+          opts: { iconText: t.iconText, actionLabel: t.actionLabel, onAction: t.onAction },
+        },
+        true,
+      );
+      expect(resolved.message.length).toBeGreaterThan(0);
+      expect(
+        resolved.message,
+        `Little Explorer toast message "${resolved.message}" for "${t.msg}" must contain zero ASCII letters/digits/keycaps`,
+      ).not.toMatch(forbiddenLittleExplorerRe);
+      expect(
+        resolved.actionLabel ?? '',
+        `Little Explorer actionLabel "${resolved.actionLabel ?? ''}" for "${t.msg}" must contain zero ASCII letters/digits/keycaps`,
+      ).not.toMatch(forbiddenLittleExplorerRe);
     }
   });
 

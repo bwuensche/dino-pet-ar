@@ -173,6 +173,7 @@ function createPoolHarness(opts?: {
     getActiveTool: () => 'hand' as const,
     setHandPerchOffered: () => {},
     syncRoster: () => {},
+    syncRosterNames: () => {},
     syncPlaydateState: () => {},
     syncProfileUnlocks: () => {},
     syncPlayerProfiles: () => {},
@@ -259,8 +260,9 @@ function createPoolHarness(opts?: {
     particles: particles as unknown as CompanionPoolHost['particles'],
     audio: audio as unknown as CompanionPoolHost['audio'],
     quickRing: quickRing as unknown as CompanionPoolHost['quickRing'],
-    getOverlay: () => overlay as unknown as ReturnType<CompanionPoolHost['getOverlay']>,
-    getTabletHud: () => tabletHud as unknown as ReturnType<CompanionPoolHost['getTabletHud']>,
+    getEntryScreen: () => overlay as unknown as ReturnType<CompanionPoolHost['getEntryScreen']>,
+    getDesktopHud: () => overlay as unknown as ReturnType<CompanionPoolHost['getDesktopHud']>,
+    getHandheldHud: () => tabletHud as unknown as ReturnType<CompanionPoolHost['getHandheldHud']>,
     getStampCard: () =>
       ({ isOpen: () => false, refreshIfOpen: () => {} }) as unknown as ReturnType<
         CompanionPoolHost['getStampCard']

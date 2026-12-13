@@ -1247,10 +1247,6 @@ canvas {
   box-shadow: 0 4px 12px rgba(10, 63, 70, 0.45);
 }
 
-.tab-species-btn[data-tab-species='ptero_mini'].active {
-  background: linear-gradient(135deg, #7c4610, #532c08);
-}
-
 .tab-emoji {
   font-size: 20px;
   line-height: 1;
@@ -5898,7 +5894,7 @@ canvas {
   font-size: 20px;
 }
 
-/* ---- TabletArHud Top Bar: Custom Portrait Medallions + Species Theme + Compact Phone Fan-Out ---- */
+/* ---- PlayroomHud Top Bar: Custom Portrait Medallions + Species Theme + Compact Phone Fan-Out ---- */
 .tab-species-btn {
   font-family: var(--font-display);
   gap: 6px;
@@ -5906,10 +5902,7 @@ canvas {
   border-radius: 999px;
 }
 
-.tab-species-btn.active,
-.tab-species-btn[data-tab-species='ptero_mini'].active,
-.tab-species-btn[data-tab-species='trike_baby'].active,
-.tab-species-btn[data-tab-species='brachio_baby'].active {
+.tab-species-btn.active {
   background: linear-gradient(145deg, var(--accent-btn-start), var(--accent-btn-end));
   border-color: #ffe88a;
   color: #ffffff;

@@ -91,7 +91,7 @@ Each Heart Stage combines Bond Points with **1 signature First-Moment Sticker** 
 ### Complete Wearables Catalog (`23` Total — 3 Mix-and-Match Slots + 1-Tap Full Outfits!)
 Wearables live across two unified Cycles-baked KTX2 PBR atlases — `public/assets/models/species_costumes.glb` (the **4 always-available Lv 1 species-exclusive 3-slot costumes**, `12` meshes) and `public/assets/models/wearables.glb` (**8 universal Bond Lv 2–8 classics + 3 Winter Santa pieces**, `12` meshes incl. `wearable_santa_cloak_trike`) — and mount onto **upright counter-rotated anchors** inside `socket_hat`, `socket_neck`, the species-calibrated eye-bridge **`face`** anchor on `head`, or `jaw_beard_upright_anchor` on `jaw` (for `santa_beard`).
 
-In the `👑 Dress-Up` tab (`TabletArHud` & Desktop), items follow an empirical Kids-XR **Spatial Permanence** layout:
+In the `👑 Dress-Up` tab (`PlayroomHud` — Handheld & Desktop), items follow an empirical Kids-XR **Spatial Permanence** layout:
 - **Top Strip — `✨ Full Outfits` (1-Tap Sets):** Column 0 is always the active dino's tailored **Signature Costume** (1 tap equips/unequips all 3 slots at once!), followed by **🎅 Santa Set** during Winter and a 1-tap **`🧼 Take Off`** pill whenever `≥ 2` pieces are equipped.
 - **3 Fixed Body-Part Rows (`🎩 Head`, `🧣 Neck`, `🕶️ Face`):** Visually teaches the 1-item-per-slot rule with zero words; **Column 0** always spotlights the active species' tailored piece, **Columns 1..N** hold universal Bond wearables in fixed ascending unlock order (never shifting across species or seasons!), and **Winter Santa** pieces append cleanly at the trailing end of each row.
 

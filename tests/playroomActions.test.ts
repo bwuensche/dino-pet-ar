@@ -105,6 +105,7 @@ function createActionsHarness(opts?: {
     setStateReadout: () => {},
     syncProfileUnlocks: () => {},
     setHandPerchOffered: () => {},
+    setMuted: () => {},
     clearNewUnlockItem: (kind: string, id?: string) => {
       overlayClearedUnlocks.push([kind, id]);
     },
@@ -205,8 +206,8 @@ function createActionsHarness(opts?: {
     getPool: () => pool,
     getSession: () => session,
     getGimmicks: () => gimmicks,
-    getOverlay: () => overlay as unknown as ReturnType<PlayroomActionsHost['getOverlay']>,
-    getTabletHud: () => tabletHud as unknown as ReturnType<PlayroomActionsHost['getTabletHud']>,
+    getDesktopHud: () => overlay as unknown as ReturnType<PlayroomActionsHost['getDesktopHud']>,
+    getHandheldHud: () => tabletHud as unknown as ReturnType<PlayroomActionsHost['getHandheldHud']>,
     getStampCard: () =>
       ({ root: {}, toggle: () => {} }) as unknown as ReturnType<PlayroomActionsHost['getStampCard']>,
     isWinterSeasonActive: () => opts?.winter ?? false,

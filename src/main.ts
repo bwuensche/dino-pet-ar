@@ -41,12 +41,12 @@ import { OffscreenBubble3D } from './render/xrUi/offscreenBubble3D.ts';
 import { QuickRing3D } from './render/xrUi/quickRing.ts';
 import { RoomScanPanel3D } from './render/xrUi/roomScanPanel3D.ts';
 import { ThoughtBubble3D } from './render/xrUi/thoughtBubble.ts';
-import { EntryOverlay } from './ui/entryOverlay.ts';
+import { EntryScreen } from './ui/entryScreen.ts';
 import { OffscreenBubbleHud } from './ui/offscreenBubbleHud.ts';
 import { PhotoPlayroomModal } from './ui/photoPlayroomModal.ts';
+import { PlayroomHud } from './ui/playroomHud.ts';
 import { PwaInstallController } from './ui/pwaController.ts';
 import { StampCardModal } from './ui/stampCardModal.ts';
-import { TabletArHud } from './ui/tabletArHud.ts';
 import { CameraArSession } from './xr/cameraArSession.ts';
 import { XrInputAdapter } from './xr/inputAdapter.ts';
 import { PhotoPlayroomSession } from './xr/photoPlayroomSession.ts';
@@ -276,8 +276,9 @@ async function bootstrap(): Promise<void> {
     ...shared,
     getPool: () => pool,
     getGimmicks: () => gimmicks,
-    getOverlay: () => overlay,
-    getTabletHud: () => tabletHud,
+    getEntryScreen: () => entryScreen,
+    getDesktopHud: () => desktopHud,
+    getHandheldHud: () => handheldHud,
     getPhotoPlayroomModal: () => photoPlayroomModal,
     getShowcaseStageRect: () => getShowcaseStageRect?.() ?? null,
     clearHeldItem: () => xrInteractions.clearHeldItem(),
@@ -287,7 +288,7 @@ async function bootstrap(): Promise<void> {
     onPhotoPreferredInMenu: () => {
       grownUpPrefs.preferredPlayMode = 'photo_room';
       persistGrownUpPrefs();
-      overlay.setPreferredPlayMode('photo_room');
+      entryScreen.setPreferredPlayMode('photo_room');
     },
     closeOverlaysForModeExit: () => stampCard.close(),
   });
@@ -298,8 +299,9 @@ async function bootstrap(): Promise<void> {
     getPool: () => pool,
     getSession: () => session,
     getGimmicks: () => gimmicks,
-    getOverlay: () => overlay,
-    getTabletHud: () => tabletHud,
+    getEntryScreen: () => entryScreen,
+    getDesktopHud: () => desktopHud,
+    getHandheldHud: () => handheldHud,
     getStampCard: () => stampCard,
   });
   actions.bindToyCallbacks();
@@ -315,8 +317,9 @@ async function bootstrap(): Promise<void> {
     qaBondLevelOverride,
     initialSlot,
     wearableSourceActor: initialDinoActor,
-    getOverlay: () => overlay,
-    getTabletHud: () => tabletHud,
+    getEntryScreen: () => entryScreen,
+    getDesktopHud: () => desktopHud,
+    getHandheldHud: () => handheldHud,
     getStampCard: () => stampCard,
     getGimmicks: () => gimmicks,
     clearHeldItem: () => xrInteractions.clearHeldItem(),
@@ -356,46 +359,47 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  // ---- DOM Modals & Cross-Platform HUD Views ----
+  // ---- DOM Modals, Entry Screen & Unified Playroom HUDs ----
   const photoPlayroomModal = new PhotoPlayroomModal(container, session.buildPhotoModalCallbacks());
+  const sharedDesktopCallbacks = actions.buildSharedHudCallbacks('desktop');
 
-  const overlay: EntryOverlay = new EntryOverlay(container, pool.roster.activeSpeciesId, {
-    ...actions.buildSharedHudCallbacks('desktop'),
+  const desktopHud = new PlayroomHud(
+    container,
+    pool.roster.activeSpeciesId,
+    'desktop',
+    actions.buildPlayroomHudCallbacks('desktop', {
+      onDesktopMenuReturned: () => pwaController.checkForUpdate(),
+    }),
+  );
+  const handheldHud = new PlayroomHud(
+    container,
+    pool.roster.activeSpeciesId,
+    'handheld',
+    actions.buildPlayroomHudCallbacks('handheld'),
+  );
+
+  const entryScreen = new EntryScreen(container, pool.roster.activeSpeciesId, {
+    ...sharedDesktopCallbacks,
     onSelectProfile: async (id) => pool.switchPlayerProfile(id),
     onCreateProfile: async (input) => pool.handleCreateProfile(input),
     onUpdateProfile: (id, patch) => pool.handleUpdateProfile(id, patch),
     onDeleteProfile: async (id) => pool.handleDeleteProfile(id),
     onRenamePet: (sid, name) => pool.handleRenamePet(sid, name),
     onShowcaseGreet: () => session.triggerMenuShowcaseGreet(true),
-    onToggleHandPerch: (side) => actions.toggleDesktopHandPerch(side),
-    onSpawnThermal: () => actions.spawnDesktopThermal(),
-    onSpawnHoops: () => actions.spawnDesktopHoops(),
-    onSelectTool: (tool) => actions.selectDesktopTool(tool),
     onEnterAr: async () => session.startArSession(false, false),
     onEnterArWithRoomScan: async () => {
-      if (tabletUiPreviewParam && !capabilities.arSupported) {
-        session.enterTouchLivingRoom(true);
-        return;
-      }
-      await session.startArSession(false, true);
+      if (tabletUiPreviewParam && !capabilities.arSupported) session.enterTouchLivingRoom(true);
+      else await session.startArSession(false, true);
     },
     onEnterCameraAr: async () => session.startCameraArSession(),
     onOpenPhotoPlayroom: () => session.openPhotoPlayroomModal(false),
     onLaunchSavedPhotoRoom: () => session.launchSavedPhotoRoom(),
     onEnterTouchRoom: () => session.enterTouchLivingRoom(),
-    onEnterDesktop: () => {
-      if (tabletUiPreviewParam) session.enterTouchLivingRoom();
-      else session.enterDesktopPlay();
-    },
+    onEnterDesktop: () =>
+      tabletUiPreviewParam ? session.enterTouchLivingRoom() : session.enterDesktopPlay(),
     onResetEgg: (sid) => {
       audio.unlock();
       pool.resetEgg(sid);
-    },
-    onToggleRoomDebug: () => session.toggleRoomDebugWireframe(false),
-    onTogglePhotoBackdrop: () => session.toggleDesktopPhotoBackdrop(),
-    onShowMenu: () => {
-      session.exitPlayToMenu({ resetCameraFov: true });
-      pwaController.checkForUpdate();
     },
     onTriggerNativeInstall: () => pwaController.triggerNativeInstall(),
     onApplyPwaUpdate: () => pwaController.applyUpdate(),
@@ -411,7 +415,8 @@ async function bootstrap(): Promise<void> {
     },
     onSetLittleExplorerMode: (enabled) => {
       grownUpPrefs.littleExplorerMode = enabled;
-      tabletHud.setLittleExplorerMode(enabled);
+      desktopHud.setLittleExplorerMode(enabled);
+      handheldHud.setLittleExplorerMode(enabled);
       stampCard.setLittleExplorerMode(enabled);
       offscreenBubbleHud.setLittleExplorerMode(enabled);
       persistGrownUpPrefs();
@@ -435,40 +440,17 @@ async function bootstrap(): Promise<void> {
       }
       window.location.reload();
     },
+    onShowToast: (text, dur, opts) => desktopHud.showCelebrationToast(text, dur, opts),
   });
-  overlay.syncGrownUpPrefs(grownUpPrefs);
-  pwaController.subscribe((s) => overlay.syncPwaInstallState(s));
-
-  const tabletHud: TabletArHud = new TabletArHud(container, pool.roster.activeSpeciesId, {
-    ...actions.buildSharedHudCallbacks('tablet'),
-    onSelectTool: (tool) => {
-      actions.applySelectedTool(tool);
-      actions.updateTabletHint();
-    },
-    onToggleScreenPerch: () => actions.toggleTabletScreenPerch(),
-    onSpawnThermal: () => actions.spawnTabletThermal(),
-    onSpawnHoops: () => actions.spawnTabletHoops(),
-    onStartMoveNest: () => session.toggleTabletMoveNest(),
-    onConfirmPlaceNest: () => session.confirmOrDismissTabletNestPlacement(),
-    onFinishRoomScan: () => session.finishTabletRoomScan(),
-    onToggleRoomScan: () => session.toggleRoomDebugWireframe(true),
-    onClearSavedRoom: () => session.clearSavedRoomData(true),
-    onEditPhotoRoom: () => session.openPhotoPlayroomModal(false),
-    onTogglePhotoBackdrop: () => session.toggleTabletPhotoBackdrop(),
-    onSnapCameraPlayroom: () => session.snapCameraToPhotoPlayroom(),
-    onResetEgg: () => {
-      audio.unlock();
-      pool.resetEgg();
-      actions.updateTabletHint();
-    },
-    onExitAr: () => session.exitActivePlaySession(),
-  });
-  overlay.setWinterMode(winterSeasonActive);
-  tabletHud.setWinterMode(winterSeasonActive);
-  tabletHud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
+  entryScreen.syncGrownUpPrefs(grownUpPrefs);
+  pwaController.subscribe((s) => entryScreen.syncPwaInstallState(s));
+  desktopHud.setWinterMode(winterSeasonActive);
+  handheldHud.setWinterMode(winterSeasonActive);
+  desktopHud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
+  handheldHud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
   stampCard.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
-  getShowcaseStageRect = () => overlay.getShowcaseStageRect();
-  overlay.observeShowcaseStageResize(() => session.scheduleShowcaseCameraReframe());
+  getShowcaseStageRect = () => entryScreen.getShowcaseStageRect();
+  entryScreen.observeShowcaseStageResize(() => session.scheduleShowcaseCameraReframe());
 
   const offscreenBubbleHud = new OffscreenBubbleHud(container, (sid) =>
     pool.callDinoFromOffscreenBubble(sid),
@@ -489,12 +471,14 @@ async function bootstrap(): Promise<void> {
     : probedCapabilities;
   session.canPreviewShowcaseCamera =
     capabilities.cameraArSupported && !(capabilities.arSupported && !capabilities.isHandheldLikely);
-  overlay.syncPlayerProfiles(profilesState);
-  overlay.syncRoster(pool.roster);
-  overlay.setCapabilities(capabilities);
-  overlay.setScanRoomPreviewEnabled(tabletUiPreviewParam);
-  overlay.syncSavedRoom(session.savedRoomScan);
-  overlay.syncSavedPhotoRoom(session.savedPhotoRoom, session.photoRoomLibrary.rooms.length);
+  entryScreen.syncPlayerProfiles(profilesState);
+  entryScreen.syncRoster(pool.roster);
+  desktopHud.syncRosterNames(pool.roster);
+  entryScreen.setCapabilities(capabilities);
+  entryScreen.setScanRoomPreviewEnabled(tabletUiPreviewParam);
+  entryScreen.syncSavedRoom(session.savedRoomScan);
+  entryScreen.syncSavedPhotoRoom(session.savedPhotoRoom, session.photoRoomLibrary.rooms.length);
+  desktopHud.setPhotoBackdropState(Boolean(session.savedPhotoRoom), false);
 
   // ---- World Hotspots, Input Directors, Event Router & 6-Phase Loop ----
   const worldHotspots = new WorldHotspotController({
@@ -516,8 +500,8 @@ async function bootstrap(): Promise<void> {
     ...poolBindings,
     ...sessionBindings,
     ...actionBindings,
-    overlay,
-    tabletHud,
+    desktopHud,
+    handheldHud,
     worldHotspots,
     gimmicks,
     clearTabletScreenPerchOffer: () => session.syncScreenPerchOffer(false),
@@ -542,14 +526,14 @@ async function bootstrap(): Promise<void> {
     isLivingRoomVisible: () => livingRoomActor.root.visible,
     hud: {
       markNewUnlocks: (payload) => {
-        tabletHud.markNewUnlocks(payload);
-        overlay.markNewUnlocks(payload);
+        handheldHud.markNewUnlocks(payload);
+        desktopHud.markNewUnlocks(payload);
       },
       openFunTab: (targetTab) => {
-        if (session.tabletOverlayActive) tabletHud.openFunTab(targetTab);
-        else if (session.desktopInteractive) overlay.openDesktopFunTab(targetTab);
+        if (session.tabletOverlayActive) handheldHud.openFunTab(targetTab);
+        else if (session.desktopInteractive) desktopHud.openFunTab(targetTab);
       },
-      setHint: (text) => overlay.setHint(text),
+      setHint: (text) => desktopHud.setHint(text),
       pulseBondBar: actionBindings.pulseBondBar,
       showBondToast: actionBindings.showBondToast,
     },
@@ -567,8 +551,8 @@ async function bootstrap(): Promise<void> {
     gimmicks,
     offscreenBubbleHud,
     offscreenBubble3D,
-    overlay,
-    tabletHud,
+    desktopHud,
+    handheldHud,
     pool,
     session,
     inputDirector,

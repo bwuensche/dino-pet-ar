@@ -44,8 +44,7 @@ import type { DinoActor } from '../render/dinoActor.ts';
 import type { EggNestActor } from '../render/eggNestActor.ts';
 import type { ParticlePool } from '../render/particles.ts';
 import type { ToyManager } from '../render/toys.ts';
-import type { EntryOverlay } from '../ui/entryOverlay.ts';
-import type { TabletArHud } from '../ui/tabletArHud.ts';
+import type { PlayroomHud } from '../ui/playroomHud.ts';
 import type { CameraArSession } from '../xr/cameraArSession.ts';
 import type { PhotoPlayroomSession } from '../xr/photoPlayroomSession.ts';
 import type { RoomWorld } from '../xr/roomWorld.ts';
@@ -76,8 +75,8 @@ export interface InputDirectorHost {
   readonly renderer: THREE.WebGLRenderer;
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
-  readonly overlay: EntryOverlay;
-  readonly tabletHud: TabletArHud;
+  readonly desktopHud: PlayroomHud;
+  readonly handheldHud: PlayroomHud;
   readonly roomWorld: RoomWorld;
   readonly eggNest: EggNestActor;
   readonly worldHotspots: WorldHotspotController;
@@ -288,7 +287,7 @@ export class InputDirector {
       !host.isMenuShowcaseActive() &&
       this.pointerIsDown &&
       this.desktopPet.active &&
-      host.overlay.getActiveTool() === 'hand'
+      host.desktopHud.getActiveTool() === 'hand'
     ) {
       this.setRayFromDesktopPointer(this.desktopPet.clientX, this.desktopPet.clientY);
       this.flushPettingStroke(this.desktopPet, dt, nowMs);
@@ -300,7 +299,7 @@ export class InputDirector {
       !host.isTabletScanningRoom() &&
       !host.isTabletPlacingNest() &&
       this.tabletPet.active &&
-      host.tabletHud.getActiveTool() === 'hand'
+      host.handheldHud.getActiveTool() === 'hand'
     ) {
       this.setRayFromTabletScreen(this.tabletPet.clientX, this.tabletPet.clientY);
       this.flushPettingStroke(this.tabletPet, dt, nowMs);
@@ -341,7 +340,7 @@ export class InputDirector {
     if (this.attached) return;
     this.attached = true;
     const dom = this.host.renderer.domElement;
-    const touchStage = this.host.tabletHud.touchStage;
+    const touchStage = this.host.handheldHud.touchStage;
 
     window.addEventListener('keydown', this.onKeyDown);
     dom.addEventListener('pointerdown', this.onDesktopPointerDown);
@@ -361,7 +360,7 @@ export class InputDirector {
     if (!this.attached) return;
     this.attached = false;
     const dom = this.host.renderer.domElement;
-    const touchStage = this.host.tabletHud.touchStage;
+    const touchStage = this.host.handheldHud.touchStage;
 
     window.removeEventListener('keydown', this.onKeyDown);
     dom.removeEventListener('pointerdown', this.onDesktopPointerDown);
@@ -390,7 +389,7 @@ export class InputDirector {
     switch (shortcut.kind) {
       case 'toggle_hand_perch': {
         const offered = host.toggleDesktopHandPerch(shortcut.side);
-        host.overlay.setHandPerchOffered(shortcut.side, offered);
+        host.desktopHud.setHandPerchOffered(shortcut.side, offered);
         return true;
       }
       case 'clap_recall':
@@ -407,7 +406,7 @@ export class InputDirector {
         return true;
       case 'tug_or_high_roost':
         if (brain.isRex()) {
-          host.overlay.setActiveTool('tug_rope');
+          host.desktopHud.setActiveTool('tug_rope');
           host.selectDesktopTool('tug_rope');
         } else {
           host.triggerDesktopHighRoost();
@@ -433,7 +432,7 @@ export class InputDirector {
         if (shortcut.requires === 'flyer' && !brain.isFlyingSpecies()) return false;
         if (shortcut.requires === 'trike' && !brain.isTriceratops()) return false;
         if (shortcut.requires === 'winter' && !host.isWinterSeasonActive()) return false;
-        host.overlay.setActiveTool(shortcut.tool);
+        host.desktopHud.setActiveTool(shortcut.tool);
         host.selectDesktopTool(shortcut.tool);
         return true;
       case 'brachio_table_peek':
@@ -484,7 +483,7 @@ export class InputDirector {
       case 'toggle_room_mesh': {
         const next = !host.roomWorld.isDebugWireframeEnabled();
         host.roomWorld.setDebugWireframe(next);
-        host.overlay.setRoomDebugLabel(next);
+        host.desktopHud.setRoomDebugLabel(next);
         return true;
       }
       case 'cycle_time_of_day':
@@ -508,7 +507,7 @@ export class InputDirector {
   }
 
   private setRayFromTabletScreen(clientX: number, clientY: number): void {
-    const rect = this.host.tabletHud.overlayRoot.getBoundingClientRect();
+    const rect = this.host.handheldHud.overlayRoot.getBoundingClientRect();
     const w = rect.width > 0 ? rect.width : window.innerWidth;
     const h = rect.height > 0 ? rect.height : window.innerHeight;
     this.pointerNdc.x = ((clientX - rect.left) / w) * 2 - 1;
@@ -1026,13 +1025,13 @@ export class InputDirector {
         particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
         audio.playChirp(0.85);
         if (mode === 'tablet') {
-          host.tabletHud.setActiveTool('ball');
+          host.handheldHud.setActiveTool('ball');
           host.applySelectedTool('ball');
-          host.tabletHud.setHint('🎾 Picked up the ball! Flick up to throw!');
+          host.handheldHud.setHint('🎾 Picked up the ball! Flick up to throw!');
         } else {
-          host.overlay.setActiveTool('ball');
+          host.desktopHud.setActiveTool('ball');
           host.selectDesktopTool('ball');
-          host.overlay.setHint('Picked up the Fetch Ball! Click anywhere in the room to throw it again!');
+          host.desktopHud.setHint('Picked up the Fetch Ball! Click anywhere in the room to throw it again!');
         }
         return;
       case 'floor_tug_rope':
@@ -1040,13 +1039,13 @@ export class InputDirector {
           host.focusLeadSpecies('rex_baby', true);
         }
         if (mode === 'tablet') {
-          host.tabletHud.setActiveTool('tug_rope');
+          host.handheldHud.setActiveTool('tug_rope');
           host.applySelectedTool('tug_rope');
-          host.tabletHud.setHint('🪢 Picked up the Tug Rope! Touch & drag to play Tug-of-War!');
+          host.handheldHud.setHint('🪢 Picked up the Tug Rope! Touch & drag to play Tug-of-War!');
         } else {
-          host.overlay.setActiveTool('tug_rope');
+          host.desktopHud.setActiveTool('tug_rope');
           host.selectDesktopTool('tug_rope');
-          host.overlay.setHint('Picked up the Tug Rope! Click & drag to play Tug-of-War with Baby T-Rex!');
+          host.desktopHud.setHint('Picked up the Tug Rope! Click & drag to play Tug-of-War with Baby T-Rex!');
         }
         audio.playUiPop(1.08);
         return;
@@ -1137,7 +1136,7 @@ export class InputDirector {
         brain.beckonTo(roomWorld.playArea, pt.x, pt.z, pt.y);
         particles.burstSparkles(pt, [0xfbbf24, 0xe879f9, 0xffffff], mode === 'tablet' ? 12 : 10);
         if (mode === 'tablet') {
-          host.tabletHud.setHint('🦅 Flying right over!');
+          host.handheldHud.setHint('🦅 Flying right over!');
         } else {
           host.updateHintForState();
         }
@@ -1168,7 +1167,7 @@ export class InputDirector {
         );
         audio.playUiPop(1.12);
         if (mode === 'tablet') {
-          host.tabletHud.setHint(
+          host.handheldHud.setHint(
             brain.isFlyingSpecies() ? '🦅 Flying right over!' : '🐾 Running right over!',
           );
         } else {
@@ -1194,7 +1193,7 @@ export class InputDirector {
     if (!host.isDesktopInteractive() || host.isArActive()) return;
     if (e.button !== 0) return;
 
-    host.overlay.closeDesktopPopovers();
+    host.desktopHud.closePopovers();
     this.pointerDownX = e.clientX;
     this.pointerDownY = e.clientY;
     this.pointerIsDown = true;
@@ -1202,7 +1201,7 @@ export class InputDirector {
     this.desktopTugDragging = false;
 
     const brain = host.getLeadBrain();
-    const tool = host.overlay.getActiveTool();
+    const tool = host.desktopHud.getActiveTool();
     if (tool === 'tug_rope' && brain.isHatchedAndReady()) {
       host.audio.unlock();
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
@@ -1262,7 +1261,7 @@ export class InputDirector {
   private readonly onDesktopPointerMove = (e: PointerEvent): void => {
     const { host, raycaster, scratchPos, scratchCarryPos, scratchHits } = this;
     if (!host.isDesktopInteractive() || host.isArActive()) return;
-    const tool = host.overlay.getActiveTool();
+    const tool = host.desktopHud.getActiveTool();
     const brain = host.getLeadBrain();
 
     if (this.pointerIsDown && this.desktopTugDragging && tool === 'tug_rope' && brain.isHatchedAndReady()) {
@@ -1392,7 +1391,7 @@ export class InputDirector {
     }
     if (!brain.isHatchedAndReady()) return;
 
-    this.handleToolOrHandTap('desktop', host.overlay.getActiveTool());
+    this.handleToolOrHandTap('desktop', host.desktopHud.getActiveTool());
   };
 
   private readonly clearDesktopPointerState = (): void => {
@@ -1450,7 +1449,7 @@ export class InputDirector {
     const { host, raycaster, scratchPos, scratchCarryPos, scratchHits, scratchPetHit } = this;
     if (!host.isTabletOverlayActive()) return;
     host.audio.unlock();
-    host.tabletHud.setDrawerOpen(false);
+    host.handheldHud.setDrawerOpen(false);
 
     this.tabletTouches.set(e.pointerId, {
       startX: e.clientX,
@@ -1476,7 +1475,7 @@ export class InputDirector {
     const brain = host.getLeadBrain();
     if (host.isTabletScanningRoom() || host.isTabletPlacingNest() || !brain.isHatchedAndReady()) return;
 
-    const tool = host.tabletHud.getActiveTool();
+    const tool = host.handheldHud.getActiveTool();
     if (tool === 'tug_rope' && this.tabletTouches.size === 1) {
       this.setRayFromTabletScreen(e.clientX, e.clientY);
       this.startTugRopeDrag('tablet');
@@ -1598,7 +1597,7 @@ export class InputDirector {
       return;
     }
 
-    const tool = host.tabletHud.getActiveTool();
+    const tool = host.handheldHud.getActiveTool();
 
     // 1-finger background drag orbits the 3D Living Room (or pans fallback Camera AR when gyro is unavailable)
     if (
@@ -1730,7 +1729,7 @@ export class InputDirector {
     const dy = e.clientY - rec.startY;
     const dist = Math.hypot(dx, dy);
     const durationMs = Math.max(16, this.getNowMs() - rec.startTime);
-    const viewportHeight = host.tabletHud.overlayRoot.clientHeight || window.innerHeight;
+    const viewportHeight = host.handheldHud.overlayRoot.clientHeight || window.innerHeight;
     const flickInput = { dxPx: dx, dyPx: dy, durationMs, viewportHeight };
 
     if (host.isTabletScanningRoom()) return;
@@ -1787,7 +1786,7 @@ export class InputDirector {
             host.audio.playChirp(0.9);
           }
           host.setTabletPlacingNest(false);
-          host.tabletHud.setPlacementMode(false, false, 'place');
+          host.handheldHud.setPlacementMode(false, false, 'place');
           host.updateTabletHint();
         } else {
           host.confirmTabletNestPlacement();
@@ -1822,7 +1821,7 @@ export class InputDirector {
       return;
     }
 
-    const tool = host.tabletHud.getActiveTool();
+    const tool = host.handheldHud.getActiveTool();
 
     if (isFlickThrowableTool(tool) && isUpwardFlick(flickInput)) {
       if (tool === 'snowball' && !host.isWinterSeasonActive()) return;
