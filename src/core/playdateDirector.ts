@@ -911,6 +911,7 @@ export class PlaydateDirector {
         const delay = 0.14 + startled * 0.14;
         if (
           m.brain.queueDelayedReaction('pepper_startle', delay, {
+            partnerId: sneezerId,
             targetX: sneezer.brain.x,
             targetZ: sneezer.brain.z,
           })

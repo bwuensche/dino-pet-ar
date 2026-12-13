@@ -150,24 +150,11 @@ wearables.
 ---
 
 ### Stage 6 — 12-Principles Animation Craft
-Read [references/animation-principles.md](./references/animation-principles.md).
-1. Author all required NLA clips (`21` standard + species specials) using
-   Blender 5.2 slotted `Action`s (`id_type="OBJECT"`) pushed onto named NLA tracks.
-2. Enforce studio motion quality on every clip:
-   - **IK-Baked Foot Locking:** Lock stance feet to `Z = 0` in `walk`, `run`,
-     `idle`, `happy_dance`, `spar_paw` so feet never clip below the floor or slide.
-   - **Overlap & Follow-Through:** Offset spine → chest → neck → head → tail (and
-     wing segments) by `1–4` frames so no two joints hit extremes on the same frame.
-   - **Anticipation, Snappy Beats & Damped Settle:** Use explicit Bezier easing
-     handles and asymmetric timing (`30%` windup / `15%` burst / `20%` hold / `35%` settle).
-   - **Seamless Cyclic Loops:** Match frame `1` and frame `N` pose **and**
-     wrap-around tangent slope so looping clips never hitch.
-   - **Living Idles:** Layer slow breath, subtle weight shift, micro tail flicks,
-     and brisk 3–4 frame blinks (including asymmetric double-blinks).
+Read [`dino-animation-craft`](../dino-animation-craft/SKILL.md) (authoritative animation recipes, per-species rig cheat sheets, `DinoActor` overlay rules, and automated animation guardrails) and [references/animation-principles.md](./references/animation-principles.md).
+1. Author all required NLA clips (standard + species specials) using Blender 5.3 slotted `Action`s (`id_type="OBJECT"`) routed through `enforce_clip_ground_contact()` (`blender/scripts/anim_ground_lock.py`), which enforces loop-boundary keyframe completeness, wink purity, and subframe-safe floor contact automatically.
+2. Apply studio 12-principles craft (anticipation, overlapping follow-through, living holds, elastic recoil, `<= 1.45 Hz` comfort cap, seamless loops) per [`dino-animation-craft`](../dino-animation-craft/SKILL.md).
 
-**Gate 6:** Inspect multi-frame `anim_filmstrip_<clip>.png` contact sheets for
-`walk`, `run`, `idle`, hero action (`trick_rawr` / `fly_flap` / `spar_paw`), and
-verify zero loop continuity errors or floor-clipping warnings in `qa_report.json`.
+**Gate 6:** Inspect multi-frame `anim_filmstrip_<clip>.png` contact sheets for `walk`, `run`, `idle`, and every newly authored/edited clip, and verify zero loop continuity, hover, frill-pitch, wink-purity, or floor-clipping failures in `qa_report.json` and `tests/animationQuality.test.ts`.
 
 ---
 
@@ -223,7 +210,7 @@ Use this fast, draw-call-frugal pattern whenever upgrading or creating rich mult
 
 - **Sculpt, Retopo, UV & Cycles PBR Baking:** [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md)
 - **Rigging, Weighting, Morph Targets & Pose QA:** [references/rigging-skinning-qa.md](./references/rigging-skinning-qa.md)
-- **12-Principles Animation & F-Curve Craft:** [references/animation-principles.md](./references/animation-principles.md)
+- **12-Principles Animation & F-Curve Craft:** [`dino-animation-craft`](../dino-animation-craft/SKILL.md) & [references/animation-principles.md](./references/animation-principles.md)
 - **Realistic Multi-Scale Skin & Biological Lighting Option:** [`realistic-dino-skin-lighting`](../realistic-dino-skin-lighting/SKILL.md)
 - **Three.js r170, Quest 3 & Godot 4 Contract:** [references/gltf-runtime-contract.md](./references/gltf-runtime-contract.md)
 - **Headless QA & Contact-Sheet Harness:** [scripts/qa_inspect_glb.py](./scripts/qa_inspect_glb.py)

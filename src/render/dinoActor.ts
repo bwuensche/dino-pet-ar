@@ -312,6 +312,20 @@ export const LOOPING_CLIPS = new Set<DinoClipName>([
   'band_jam',
   'buddy_cheer',
   'parade_march',
+  'cuddle_nuzzle',
+  'sky_boop_hover',
+]);
+
+/**
+ * Clips with authored single-eye winks or delicate closed-eye -> wide-eye comedy arcs where
+ * random procedural ambient blinks are suppressed so the authored eye acting stays razor-sharp.
+ */
+export const AMBIENT_BLINK_SUPPRESSED_CLIPS = new Set<DinoClipName>([
+  'photo_pose',
+  'buddy_boop',
+  'startle_giggle',
+  'cuddle_nuzzle',
+  'sky_boop_hover',
 ]);
 
 /**
@@ -1871,8 +1885,8 @@ export class DinoActor {
       }
     }
 
-    // Suppress random bilateral ambient blink during authored wink/nuzzle clips so single-eye wink stays crisp!
-    const suppressAmbientBlink = snapshot.clip === 'photo_pose' || snapshot.clip === 'buddy_boop';
+    // Suppress random bilateral ambient blink during authored wink/nuzzle/comedy clips!
+    const suppressAmbientBlink = AMBIENT_BLINK_SUPPRESSED_CLIPS.has(snapshot.clip);
     let targetSmile = 0;
     let targetBlink = suppressAmbientBlink ? 0 : naturalBlink;
     let targetPuff = 0;

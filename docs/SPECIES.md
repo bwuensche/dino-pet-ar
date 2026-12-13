@@ -21,7 +21,7 @@ AR Dino Pet currently ships with **four distinct, Cycles-PBR studio-rigged dinos
 | **Touch Zones** | `head`, `chin`, `belly` | `head`, `chin`, `belly`, **`crest`**, **`wing`** | `head`, `chin`, `belly`, **`frill`**, **`horns`** | `head`, `chin`, `belly`, **`dome`**, **`long_neck`** |
 | **Voice Pitch Multiplier** | `1.00×` (warm playful chirps & purrs) | `1.42×` (crisp avian trills, shrieks & preen warbles) | `0.86×` (cozy low calf-grunts & warm frill purr-rumbles) | `0.74×` (warm bass baritone hums, coos & gentle stomp thuds) |
 | **Egg Appearance** | Classic warm speckled cream (`#FFFFFF` tint) | Warm ochre-sandstone tint (`#E6CFB2`), 4 taps to hatch | Warm terracotta-peach tint (`#F0C2A0`), 4 taps to hatch | Pastel sky-periwinkle tint (`#CBE2FF`), 4 taps to hatch |
-| **3D Asset Specs** | `17,368` tris · `27` bones · `4` morphs · `30` NLA clips (`2.70 MiB` KTX2) | `18,546` tris · `30` bones · `5` morphs · `35` NLA clips (`3.68 MiB` KTX2) | `16,738` tris · `29` bones · `4` morphs · `33` NLA clips (`2.89 MiB` KTX2) | `19,796` tris · `31` bones · `4` morphs · `35` NLA clips (`3.04 MiB` KTX2) |
+| **3D Asset Specs** | `17,368` tris · `27` bones · `4` morphs · `33` NLA clips (`2.77 MiB` KTX2) | `18,546` tris · `30` bones · `5` morphs · `39` NLA clips (`3.78 MiB` KTX2) | `16,738` tris · `29` bones · `4` morphs · `36` NLA clips (`2.97 MiB` KTX2) | `19,796` tris · `31` bones · `4` morphs · `38` NLA clips (`3.13 MiB` KTX2) |
 | **Concept Turnaround** | [`rex_baby_turnaround.png`](../assets/concept/rex_baby_turnaround.png) | [`ptero_mini_turnaround.png`](../assets/concept/ptero_mini_turnaround.png) | [`trike_baby_turnaround.png`](../assets/concept/trike_baby_turnaround.png) | [`brachio_baby_turnaround.png`](../assets/concept/brachio_baby_turnaround.png) |
 
 ---
@@ -111,7 +111,7 @@ In addition to all shared interactions (petting, berries, firefly, tricks, weara
 | **Lv 5** | Soul Dino | `1.14×` | ~39 cm |
 
 ### Signature Quadruped & 4 Exclusive Baby Triceratops Traits
-In addition to all shared interactions (petting, berries, spicy pepper, fetch ball, firefly, soap bubbles, couch hopping, under-table hideout, tricks, wearables, cozy moods), `trike_baby` adds **3 dedicated Triceratops animations** (`spar_paw`, `spar_boop`, `frill_groom` — `33` NLA clips total!) plus **4 exclusive AR gimmicks**:
+In addition to all shared interactions (petting, berries, spicy pepper, fetch ball, firefly, soap bubbles, couch hopping, under-table hideout, tricks, wearables, cozy moods), `trike_baby` adds **3 dedicated Triceratops animations** (`spar_paw`, `spar_boop`, `frill_groom` — `36` NLA clips total!) plus **4 exclusive AR gimmicks**:
 
 1. **Palm Play-Spar Boop (`SPAR_PREP` → `SPAR_CHARGE` → `SPAR_BOOP`)** — Hold a flat vertical "shield palm" in front of it on Quest 3 (or tap **🛡️ Play-Spar** on Tablet/iOS, or `B` on Desktop) → it lowers its scalloped frill, scrapes its front right foot twice (`spar_paw`), mini-charges playfully, and gently **boops** your palm with a comic bouncy recoil hop & haptics!
 2. **Prehistoric Melon Bowling (`MELON_CHASE` → `MELON_NUDGE`)** — Spawn or roll the striped **Prehistoric Melon (`toy_melon`)** + a triangle of **3 Soft Prehistoric Bowling Blocks** → it trots behind the melon, aims toward the standing blocks, and nudges the melon rolling across your living room floor to scatter the blocks with wooden clatter SFX & Strike celebrations!
@@ -142,7 +142,7 @@ In addition to all shared interactions (petting, berries, spicy pepper, fetch ba
 | **Lv 6–8** | Starlight Harmony | `1.152×` → `1.196×` | ~53–55 cm |
 
 ### Signature Grounded Gentle Giant & 5 Exclusive Baby Brachiosaurus Traits
-In addition to all shared interactions (petting, berries, biscuits, spicy pepper, fetch ball, firefly, soap bubbles, winter snowballs, tricks, 3-slot wearables, cozy moods, and Lv 6–8 musical toys), `brachio_baby` adds **5 dedicated Brachiosaurus animations** (`neck_stretch`, `neck_hug`, `ring_catch`, `stomp_dance`, `table_peek` — **35 NLA clips total!**) plus **5 exclusive AR gimmicks**:
+In addition to all shared interactions (petting, berries, biscuits, spicy pepper, fetch ball, firefly, soap bubbles, winter snowballs, tricks, 3-slot wearables, cozy moods, and Lv 6–8 musical toys), `brachio_baby` adds **5 dedicated Brachiosaurus animations** (`neck_stretch`, `neck_hug`, `ring_catch`, `stomp_dance`, `table_peek` — **38 NLA clips total!**) plus **5 exclusive AR gimmicks**:
 
 1. **🌿 Treetop Leaf-Branch (`toy_leaf_branch`, Favorite Treat)** — Hold or toss a lush prehistoric leaf branch high up (`+0.92 × scale` vertical reach!); Brachio cranes its long neck gracefully (`neck_stretch`) to nibble leaves straight from high hands with crisp leafy crunch & extra hunger relief (`-0.45`).
 2. **👀 Over-Table / Over-Couch Peek (`TABLE_PEEK_APPROACH` → `TABLE_PEEK`)** — Unlike smaller dinos that hop onto couches or crawl under tables, this **Grounded Gentle Giant** trots right beside your scanned table or couch and cranes its long neck **over the top edge** (`table_peek`) to peek at you with a cheerful wave!

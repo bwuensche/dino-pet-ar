@@ -227,6 +227,49 @@ def _apply_leg_fold(
     return float(_eval_mesh_world_z(mesh_obj, deps)[mask].min())
 
 
+def validate_clip_contract(
+    arm_obj,
+    action,
+    clip_name: str,
+    frame_end: int,
+    is_loop: bool = False,
+    slot=None,
+) -> None:
+    """
+    Fast build-time animation contract checks (per `.agents/skills/dino-animation-craft/SKILL.md`):
+      1. Loop-boundary completeness: every F-curve in an `is_loop=True` clip must be keyed
+         identically on frame 1 and `frame_end` so secondary bones (e.g. `tail_02`) never snap
+         across the loop wrap seam.
+    """
+    if not is_loop or action is None or frame_end < 2:
+        return
+
+    errors: list[str] = []
+    for fc in _iter_action_fcurves(action, slot):
+        kps = fc.keyframe_points
+        if len(kps) < 2:
+            continue
+        first_x = float(kps[0].co.x)
+        last_x = float(kps[-1].co.x)
+        first_y = float(kps[0].co.y)
+        last_y = float(kps[-1].co.y)
+        if abs(first_x - 1.0) > 0.01 or abs(last_x - float(frame_end)) > 0.01:
+            errors.append(
+                f"{clip_name}: {fc.data_path}[{fc.array_index}] spans f{first_x:.1f}..f{last_x:.1f} "
+                f"(loop must key both f1 and f{frame_end})"
+            )
+        elif abs(first_y - last_y) > 0.03:
+            errors.append(
+                f"{clip_name}: {fc.data_path}[{fc.array_index}] loop mismatch "
+                f"f1={first_y:.4f} vs f{frame_end}={last_y:.4f}"
+            )
+    if errors:
+        summary = "; ".join(errors[:6])
+        raise ValueError(
+            f"[dino-animation-craft] Loop contract violation in {arm_obj.name}:{clip_name}: {summary}"
+        )
+
+
 def enforce_clip_ground_contact(
     arm_obj,
     mesh_obj,
@@ -236,16 +279,19 @@ def enforce_clip_ground_contact(
     slot=None,
 ) -> None:
     """
-    Enforces strict floor contact (min_z >= 0.0 m across all frames & subframes) on the
-    currently active `arm_obj.animation_data.action` BEFORE it is pushed onto an NLA track.
+    Validates loop-boundary completeness AND enforces strict floor contact (min_z >= 0.0 m
+    across all frames & subframes) on the currently active `arm_obj.animation_data.action`
+    BEFORE it is pushed onto an NLA track.
     """
-    if mesh_obj is None or arm_obj is None or arm_obj.animation_data is None:
+    if arm_obj is None or arm_obj.animation_data is None:
         return
-    if clip_name in AIRBORNE_CLIPS or frame_end < 1:
-        return
-
     action = arm_obj.animation_data.action
     if action is None:
+        return
+
+    validate_clip_contract(arm_obj, action, clip_name, frame_end, is_loop=is_loop, slot=slot)
+
+    if mesh_obj is None or clip_name in AIRBORNE_CLIPS or frame_end < 1:
         return
 
     # Temporarily mute all previously built NLA tracks so only `action` evaluates

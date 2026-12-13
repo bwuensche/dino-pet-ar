@@ -60,6 +60,10 @@ REQUIRED_CLIPS = (
     "buddy_cheer",
     "parade_march",
     "photo_pose",
+    "startle_giggle",
+    "cuddle_nuzzle",
+    "pass_toss",
+    "sky_boop_hover",
 )
 
 EYE_CENTER_L = Vector((0.0132, -0.076, 0.2240))
@@ -1586,6 +1590,340 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
             (26, {"wing_fold_drape": 0.0, "happy_smile": 1.0}),
             (38, {"wing_fold_drape": 0.0, "happy_smile": 0.9}),
             (48, {"wing_fold_drape": 0.0, "happy_smile": 0.6}),
+        ],
+    )
+
+    # 36. startle_giggle (44f / 1.83s) — Surprised folded-wing hop-flinch -> curious crest tilt -> joyful crescent-eye chuckle shimmy!
+    _build_clip(
+        arm_obj,
+        "startle_giggle",
+        44,
+        [
+            (1, _ptero_boop_neutral),
+            (4, _merge(
+                _folded_wings(0.94, droop=2),
+                {
+                    "hips": {"loc": (0.0, 0.004, -0.004), "rot": (4.0, 0.0, 0.0)},
+                    "neck": {"rot": (-2.0, 0.0, 0.0)},
+                    "head": {"rot": (4.0, 0.0, 0.0)},
+                },
+            )),
+            (9, _merge(
+                _folded_wings(0.72, droop=16),
+                {
+                    # BEAT 1 — SURPRISED AVIAN HOP-FLINCH! Wings puff out defensively (0 membrane hits!), wide eyes & gasp!
+                    "hips": {"loc": (0.0, 0.018, 0.032), "rot": (-10.0, 0.0, 0.0)},
+                    "spine": {"rot": (-6.0, 0.0, 0.0)},
+                    "neck": {"rot": (-10.0, 0.0, 0.0)},
+                    "head": {"rot": (10.0, 0.0, 8.0)},
+                    "jaw": {"rot": (24.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (0.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (0.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (-10.0, 0.0, 0.0)},
+                    "tail_02": {"rot": (-10.0, 0.0, 0.0)},
+                },
+            )),
+            (16, _merge(
+                _folded_wings(0.92, droop=4),
+                {
+                    # BEAT 2 — CURIOUS CREST-TILT PEEK!
+                    "hips": {"loc": (0.0, 0.002, 0.002), "rot": (4.0, 0.0, 0.0)},
+                    "neck": {"rot": (-4.0, 8.0, 10.0)},
+                    "head": {"rot": (2.0, 14.0, 16.0)},
+                    "jaw": {"rot": (6.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (0.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (0.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (6.0, 0.0, -10.0)},
+                    "tail_02": {"rot": (6.0, 0.0, -12.0)},
+                },
+            )),
+            (23, _merge(
+                _folded_wings(0.84, droop=10),
+                {
+                    # BEAT 3 — RELIEVED CRESCENT-EYE GIGGLE #1! Joyful avian shoulder shimmy & beak chuckle!
+                    "hips": {"loc": (0.006, -0.003, 0.012), "rot": (8.0, -6.0, -8.0)},
+                    "neck": {"rot": (-8.0, -10.0, -12.0)},
+                    "head": {"rot": (0.0, -12.0, -14.0)},
+                    "jaw": {"rot": (18.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (66.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (66.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (12.0, 0.0, 18.0)},
+                    "tail_02": {"rot": (10.0, 0.0, 20.0)},
+                },
+            )),
+            (28, _merge(
+                _folded_wings(0.92, droop=4),
+                {
+                    "hips": {"loc": (0.0, 0.0, 0.003), "rot": (4.0, 0.0, 0.0)},
+                    "neck": {"rot": (-4.0, 0.0, 0.0)},
+                    "head": {"rot": (2.0, 0.0, 0.0)},
+                    "jaw": {"rot": (8.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (66.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (66.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (8.0, 0.0, -6.0)},
+                    "tail_02": {"rot": (6.0, 0.0, -8.0)},
+                },
+            )),
+            (33, _merge(
+                _folded_wings(0.84, droop=10),
+                {
+                    # RELIEVED GIGGLE #2! Mirror happy chuckle!
+                    "hips": {"loc": (-0.006, -0.003, 0.014), "rot": (8.0, 6.0, 8.0)},
+                    "neck": {"rot": (-8.0, 10.0, 12.0)},
+                    "head": {"rot": (0.0, 12.0, 14.0)},
+                    "jaw": {"rot": (20.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (66.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (66.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (12.0, 0.0, -18.0)},
+                    "tail_02": {"rot": (10.0, 0.0, -20.0)},
+                },
+            )),
+            (39, _merge(
+                _folded_wings(0.94, droop=2),
+                {
+                    "hips": {"loc": (0.0, 0.0, 0.003), "rot": (-2.0, 0.0, 0.0)},
+                    "neck": {"rot": (-6.0, 4.0, 4.0)},
+                    "head": {"rot": (2.0, 6.0, 6.0)},
+                    "jaw": {"rot": (10.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (0.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (0.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (6.0, 0.0, 10.0)},
+                    "tail_02": {"rot": (4.0, 0.0, 10.0)},
+                },
+            )),
+            (44, _ptero_boop_neutral),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[
+            (1, {"happy_smile": 0.35, "brow_fierce": 0.0}),
+            (9, {"happy_smile": 0.1, "brow_fierce": 0.5, "blink_crescent": 0.0}),
+            (16, {"happy_smile": 0.75, "brow_fierce": 0.0, "blink_crescent": 0.0}),
+            (23, {"happy_smile": 1.0, "blink_crescent": 0.85}),
+            (33, {"happy_smile": 1.0, "blink_crescent": 0.85}),
+            (39, {"happy_smile": 0.95, "blink_crescent": 0.0}),
+            (44, {"happy_smile": 0.35, "blink_crescent": 0.0}),
+        ],
+    )
+
+    # 37. cuddle_nuzzle (36f / 1.50s seamless loop) — Sleek folded-wing affectionate crest-and-cheek shoulder lean-in!
+    _ptero_cuddle_base = _merge(
+        _folded_wings(0.95, droop=2),
+        {
+            "hips": {"loc": (0.005, 0.0, 0.002), "rot": (4.0, -4.0, -7.0)},
+            "spine": {"rot": (4.0, -3.0, -6.0)},
+            "neck": {"rot": (-4.0, -8.0, -10.0)},
+            "head": {"rot": (4.0, -12.0, -14.0)},
+            "jaw": {"rot": (4.0, 0.0, 0.0)},
+            "eyelid_L": {"rot": (66.0, 0.0, 0.0)},
+            "eyelid_R": {"rot": (66.0, 0.0, 0.0)},
+            "tail_01": {"rot": (8.0, 0.0, 12.0)},
+            "tail_02": {"rot": (8.0, 0.0, 14.0)},
+        },
+    )
+    _build_clip(
+        arm_obj,
+        "cuddle_nuzzle",
+        36,
+        [
+            (1, _ptero_cuddle_base),
+            (10, _merge(
+                _folded_wings(0.96, droop=0),
+                {
+                    "hips": {"loc": (0.008, -0.003, 0.004), "rot": (6.0, -6.0, -10.0)},
+                    "spine": {"rot": (5.0, -4.0, -8.0)},
+                    "neck": {"rot": (-2.0, -12.0, -14.0)},
+                    "head": {"rot": (6.0, -16.0, -18.0)},
+                    "jaw": {"rot": (6.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (68.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (68.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (10.0, 0.0, -10.0)},
+                    "tail_02": {"rot": (10.0, 0.0, -12.0)},
+                },
+            )),
+            (18, _merge(
+                _folded_wings(0.93, droop=4),
+                {
+                    "hips": {"loc": (0.003, 0.0, 0.001), "rot": (2.0, -2.0, -4.0)},
+                    "spine": {"rot": (2.0, -1.0, -3.0)},
+                    "neck": {"rot": (-6.0, -4.0, -6.0)},
+                    "head": {"rot": (2.0, -8.0, -8.0)},
+                    "jaw": {"rot": (8.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (66.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (66.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (8.0, 0.0, 14.0)},
+                    "tail_02": {"rot": (8.0, 0.0, 16.0)},
+                },
+            )),
+            (27, _merge(
+                _folded_wings(0.96, droop=0),
+                {
+                    "hips": {"loc": (0.007, -0.002, 0.003), "rot": (5.0, -5.0, -9.0)},
+                    "spine": {"rot": (4.0, -4.0, -7.0)},
+                    "neck": {"rot": (-3.0, -10.0, -12.0)},
+                    "head": {"rot": (5.0, -14.0, -16.0)},
+                    "jaw": {"rot": (5.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (68.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (68.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (10.0, 0.0, -12.0)},
+                    "tail_02": {"rot": (10.0, 0.0, -14.0)},
+                },
+            )),
+            (36, _ptero_cuddle_base),
+        ],
+        is_loop=True,
+        mesh_obj=mesh_obj,
+        morph_keys=[
+            (1, {"happy_smile": 0.9, "blink_crescent": 0.85}),
+            (18, {"happy_smile": 1.0, "blink_crescent": 0.9}),
+            (36, {"happy_smile": 0.9, "blink_crescent": 0.85}),
+        ],
+    )
+
+    # 38. pass_toss (30f / 1.25s) — Eager folded-wing low scoop -> snappy upward beak-lob toss at f11/0.42s -> happy hop!
+    _build_clip(
+        arm_obj,
+        "pass_toss",
+        30,
+        [
+            (1, _ptero_boop_neutral),
+            (6, _merge(
+                _folded_wings(0.92, droop=4),
+                {
+                    "hips": {"loc": (0.0, 0.010, -0.004), "rot": (14.0, 0.0, 0.0)},
+                    "spine": {"rot": (10.0, 0.0, 0.0)},
+                    "neck": {"rot": (10.0, 0.0, 0.0)},
+                    "head": {"rot": (10.0, 0.0, 0.0)},
+                    "jaw": {"rot": (10.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (12.0, 0.0, -12.0)},
+                    "tail_02": {"rot": (10.0, 0.0, -14.0)},
+                },
+            )),
+            (9, _merge(
+                _folded_wings(0.90, droop=6),
+                {
+                    "hips": {"loc": (0.0, 0.014, -0.006), "rot": (16.0, 0.0, 0.0)},
+                    "spine": {"rot": (12.0, 0.0, 0.0)},
+                    "neck": {"rot": (12.0, 0.0, 0.0)},
+                    "head": {"rot": (12.0, 0.0, 0.0)},
+                    "jaw": {"rot": (12.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (14.0, 0.0, 14.0)},
+                    "tail_02": {"rot": (12.0, 0.0, 16.0)},
+                },
+            )),
+            (13, _merge(
+                _folded_wings(0.84, droop=12),
+                {
+                    # SNAPPY BEAK-LOB TOSS! (synced with 0.42s buddy_ball_pass!)
+                    "hips": {"loc": (0.0, -0.014, 0.022), "rot": (-10.0, 0.0, 0.0)},
+                    "spine": {"rot": (-8.0, 0.0, 0.0)},
+                    "neck": {"rot": (-14.0, 0.0, 0.0)},
+                    "head": {"rot": (-8.0, 4.0, 6.0)},
+                    "jaw": {"rot": (24.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (10.0, 0.0, -18.0)},
+                    "tail_02": {"rot": (8.0, 0.0, -20.0)},
+                },
+            )),
+            (20, _merge(
+                _folded_wings(0.90, droop=6),
+                {
+                    "hips": {"loc": (0.0, -0.004, 0.008), "rot": (-4.0, 0.0, 0.0)},
+                    "neck": {"rot": (-8.0, 6.0, 8.0)},
+                    "head": {"rot": (-2.0, 8.0, 10.0)},
+                    "jaw": {"rot": (16.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (10.0, 0.0, 16.0)},
+                    "tail_02": {"rot": (8.0, 0.0, 18.0)},
+                },
+            )),
+            (30, _ptero_boop_neutral),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[
+            (1, {"happy_smile": 0.45}),
+            (9, {"happy_smile": 0.65, "brow_fierce": 0.3}),
+            (13, {"happy_smile": 1.0, "brow_fierce": 0.0}),
+            (20, {"happy_smile": 1.0, "blink_crescent": 0.35}),
+            (30, {"happy_smile": 0.45, "blink_crescent": 0.0}),
+        ],
+    )
+
+    # 39. sky_boop_hover (36f / 1.50s seamless loop) — Joyful airborne hover-boop + wing-heart flourish & crescent-eye trill (for BUDDY_SKY_BOOP)!
+    _ptero_sky_boop_base = _merge(
+        _wings_sym(upper_flap=20, upper_sweep=8, upper_twist=8, fore_flap=10, hand_sweep=14),
+        {
+            "hips": {"loc": (0.0, 0.0, 0.030), "rot": (-4.0, 0.0, 0.0)},
+            "spine": {"rot": (-2.0, 0.0, 0.0)},
+            "neck": {"rot": (-4.0, 0.0, 0.0)},
+            "head": {"rot": (4.0, 0.0, 0.0)},
+            "jaw": {"rot": (10.0, 0.0, 0.0)},
+            "eyelid_L": {"rot": (0.0, 0.0, 0.0)},
+            "eyelid_R": {"rot": (0.0, 0.0, 0.0)},
+            "tail_01": {"rot": (6.0, 0.0, 0.0)},
+            "tail_02": {"rot": (6.0, 0.0, 0.0)},
+        },
+    )
+    _build_clip(
+        arm_obj,
+        "sky_boop_hover",
+        36,
+        [
+            (1, _ptero_sky_boop_base),
+            (9, _merge(
+                _wings_sym(upper_flap=34, upper_sweep=2, upper_twist=14, fore_flap=14, hand_sweep=8),
+                {
+                    # Airborne forward beak-boop & high wing-heart arch!
+                    "hips": {"loc": (0.0, -0.022, 0.040), "rot": (8.0, 0.0, 0.0)},
+                    "spine": {"rot": (6.0, 0.0, 0.0)},
+                    "neck": {"rot": (10.0, 6.0, 8.0)},
+                    "head": {"rot": (6.0, 10.0, 12.0)},
+                    "jaw": {"rot": (6.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (66.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (66.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (14.0, 0.0, 18.0)},
+                    "tail_02": {"rot": (12.0, 0.0, 22.0)},
+                },
+            )),
+            (18, _merge(
+                _wings_sym(upper_flap=10, upper_sweep=14, upper_twist=4, fore_flap=4, hand_sweep=18),
+                {
+                    # Buoyant joyful hover-bob recoil + beaming duet trill!
+                    "hips": {"loc": (0.0, 0.008, 0.028), "rot": (-8.0, 0.0, 0.0)},
+                    "spine": {"rot": (-4.0, 0.0, 0.0)},
+                    "neck": {"rot": (-10.0, -6.0, -8.0)},
+                    "head": {"rot": (-2.0, -10.0, -12.0)},
+                    "jaw": {"rot": (22.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (0.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (0.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (10.0, 0.0, -16.0)},
+                    "tail_02": {"rot": (8.0, 0.0, -20.0)},
+                },
+            )),
+            (27, _merge(
+                _wings_sym(upper_flap=32, upper_sweep=4, upper_twist=12, fore_flap=12, hand_sweep=10),
+                {
+                    # Second tender airborne beak-boop (mirror tilt)!
+                    "hips": {"loc": (0.0, -0.020, 0.038), "rot": (6.0, 0.0, 0.0)},
+                    "spine": {"rot": (4.0, 0.0, 0.0)},
+                    "neck": {"rot": (8.0, -6.0, -8.0)},
+                    "head": {"rot": (6.0, -10.0, -12.0)},
+                    "jaw": {"rot": (8.0, 0.0, 0.0)},
+                    "eyelid_L": {"rot": (66.0, 0.0, 0.0)},
+                    "eyelid_R": {"rot": (66.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (14.0, 0.0, 16.0)},
+                    "tail_02": {"rot": (12.0, 0.0, 20.0)},
+                },
+            )),
+            (36, _ptero_sky_boop_base),
+        ],
+        is_loop=True,
+        mesh_obj=mesh_obj,
+        morph_keys=[
+            (1, {"wing_fold_drape": 0.0, "happy_smile": 0.85, "blink_crescent": 0.0}),
+            (9, {"wing_fold_drape": 0.0, "happy_smile": 1.0, "blink_crescent": 0.85}),
+            (18, {"wing_fold_drape": 0.0, "happy_smile": 1.0, "blink_crescent": 0.0}),
+            (27, {"wing_fold_drape": 0.0, "happy_smile": 1.0, "blink_crescent": 0.85}),
+            (36, {"wing_fold_drape": 0.0, "happy_smile": 0.85, "blink_crescent": 0.0}),
         ],
     )
 

@@ -4,10 +4,38 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ALL_SPECIES_IDS, SPECIES_REGISTRY, type SpeciesId } from '../src/core/species.ts';
 import type { DinoClipName } from '../src/core/petBrain.ts';
-import { LOOPING_CLIPS } from '../src/render/dinoActor.ts';
+import { AMBIENT_BLINK_SUPPRESSED_CLIPS, LOOPING_CLIPS } from '../src/render/dinoActor.ts';
 import { SmoothClipBlender } from '../src/render/smoothClipBlender.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
+
+/** Grounded standing/curtsy poses whose standing feet must stay planted near Y = 0 (no accidental float!). */
+const GROUNDED_STANDING_CLIPS = new Set([
+  'idle',
+  'wave_hello',
+  'curious_tilt',
+  'frill_groom',
+  'neck_hug',
+  'neck_stretch',
+  'table_peek',
+  'photo_pose',
+  'cuddle_nuzzle',
+]);
+
+/** Triceratops grounded/cheer/pose clips checked against excessive backward head-to-chest frill pinch. */
+const TRIKE_FRILL_GUARD_CLIPS = new Set([
+  'idle',
+  'walk',
+  'run',
+  'wave_hello',
+  'buddy_boop',
+  'buddy_cheer',
+  'parade_march',
+  'photo_pose',
+  'startle_giggle',
+  'cuddle_nuzzle',
+  'pass_toss',
+]);
 
 /** Bones that DinoActor layers procedural look-at / wing / tail / jaw overlays onto every frame. */
 const PROCEDURAL_OVERLAY_BONES = new Set([
@@ -669,6 +697,160 @@ describe('All-Species Runtime Animation & Crossfade Quality Suite (60 FPS Three.
 
       // Every ground/perch clip must stay >= -2.5 mm across every 60 FPS frame!
       expect(worstMinY >= -0.0025 ? 'ok' : worstInfo).toBe('ok');
+    });
+
+    it('enforces animation craft guardrails (grounded-pose hover, single-eye wink purity, Trike frill clearance, loop parity)', () => {
+      const mixer = new THREE.AnimationMixer(rig.root);
+      const bonePalette = new Float32Array(rig.jointNodes.length * 4);
+      const dt = 1 / 60;
+
+      // 1. Python is_loop=True parity with DinoActor LOOPING_CLIPS
+      const scriptBySpecies: Record<SpeciesId, string> = {
+        rex_baby: 'blender/scripts/rex_animations.py',
+        ptero_mini: 'blender/scripts/ptero_animations.py',
+        trike_baby: 'blender/scripts/trike_animations.py',
+        brachio_baby: 'blender/scripts/brachio_animations.py',
+      };
+      const pySrc = readFileSync(join(REPO_ROOT, scriptBySpecies[speciesId]), 'utf8');
+      const blocks = pySrc.split('\n    _build_clip(').slice(1);
+      expect(blocks.length).toBeGreaterThanOrEqual(30);
+      for (const block of blocks) {
+        const nameMatch = /^\s*arm_obj,\s*"([a-z0-9_]+)"/.exec(block);
+        if (!nameMatch) continue;
+        const pyClip = nameMatch[1];
+        const loopMatch = /is_loop=(True|False)/.exec(block);
+        const pyIsLoop = loopMatch ? loopMatch[1] === 'True' : false;
+        expect(
+          LOOPING_CLIPS.has(pyClip as DinoClipName),
+          `${speciesId}:${pyClip} is_loop=${pyIsLoop} in Python does not match DinoActor LOOPING_CLIPS`,
+        ).toBe(pyIsLoop);
+      }
+
+      const eyelidL = rig.bones.find((b) => b.name === 'eyelid_L') ?? null;
+      const eyelidR = rig.bones.find((b) => b.name === 'eyelid_R') ?? null;
+      const neckBone = rig.bones.find((b) => b.name === 'neck') ?? null;
+      const headBone = rig.bones.find((b) => b.name === 'head') ?? null;
+      const restEyeL = eyelidL ? rig.restQuats.get('eyelid_L')! : null;
+      const restEyeR = eyelidR ? rig.restQuats.get('eyelid_R')! : null;
+      const restNeckInv = neckBone ? rig.restQuats.get('neck')!.clone().invert() : null;
+      const restHeadInv = headBone ? rig.restQuats.get('head')!.clone().invert() : null;
+
+      // Locate blink_crescent morph target index from GLB JSON
+      const glbBuf = readFileSync(join(REPO_ROOT, 'public', SPECIES_REGISTRY[speciesId].modelPath));
+      const chunk0Len = glbBuf.readUInt32LE(12);
+      const glbJson = JSON.parse(glbBuf.subarray(20, 20 + chunk0Len).toString('utf8')) as {
+        meshes?: Array<{ extras?: { targetNames?: string[] } }>;
+      };
+      let blinkCrescentIdx = -1;
+      for (const mesh of glbJson.meshes ?? []) {
+        const idx = (mesh.extras?.targetNames ?? []).indexOf('blink_crescent');
+        if (idx >= 0) {
+          blinkCrescentIdx = idx;
+          break;
+        }
+      }
+
+      const scratchQ1 = new THREE.Quaternion();
+      const scratchE1 = new THREE.Euler(0, 0, 0, 'XYZ');
+
+      let worstHoverInfo = 'ok';
+      let worstHoverMm = 0;
+      let winkError = 'ok';
+      let frillError = 'ok';
+
+      for (const [clipName, clip] of rig.clips.entries()) {
+        mixer.stopAllAction();
+        for (const b of rig.bones) {
+          b.quaternion.copy(rig.restQuats.get(b.name)!);
+          b.position.copy(rig.restPositions.get(b.name)!);
+        }
+
+        const isLoop = LOOPING_CLIPS.has(clipName as DinoClipName);
+        const action = mixer.clipAction(clip);
+        action.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce, isLoop ? Infinity : 1);
+        action.clampWhenFinished = !isLoop;
+        action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+        mixer.update(0);
+
+        // Find morph track for this clip (if any) to sample blink_crescent at each 60 FPS frame
+        const morphTrack = rig.morphTracks.find((mt) => mt.clipName === clipName) ?? null;
+        const morphCount =
+          morphTrack && morphTrack.times.length > 0
+            ? Math.round(morphTrack.values.length / morphTrack.times.length)
+            : 0;
+
+        const totalFrames = Math.max(2, Math.round(clip.duration * 60));
+        const checkHover =
+          GROUNDED_STANDING_CLIPS.has(clipName) && !(speciesId === 'ptero_mini' && clipName === 'photo_pose');
+
+        for (let f = 0; f <= totalFrames; f++) {
+          if (f > 0) mixer.update(dt);
+          const tSec = f * dt;
+
+          // 2. Grounded standing-pose hover guard (catches floating feet!)
+          if (checkHover) {
+            const minY = computeSkinnedMinY(rig, bonePalette);
+            const mm = minY * 1000;
+            if (mm > worstHoverMm) {
+              worstHoverMm = mm;
+              worstHoverInfo = `${clipName} f${f}/${totalFrames} floats +${mm.toFixed(1)}mm off floor`;
+            }
+          }
+
+          // 3. Single-eye wink purity & DinoActor ambient-blink suppression parity
+          if (eyelidL && eyelidR && restEyeL && restEyeR) {
+            const degL = THREE.MathUtils.radToDeg(restEyeL.angleTo(eyelidL.quaternion));
+            const degR = THREE.MathUtils.radToDeg(restEyeR.angleTo(eyelidR.quaternion));
+            if (Math.abs(degL - degR) >= 35) {
+              if (!AMBIENT_BLINK_SUPPRESSED_CLIPS.has(clipName as DinoClipName)) {
+                winkError = `${clipName} has single-eye wink (L=${degL.toFixed(0)}°/R=${degR.toFixed(0)}°) but is missing from AMBIENT_BLINK_SUPPRESSED_CLIPS`;
+              }
+              if (morphTrack && blinkCrescentIdx >= 0 && morphCount > blinkCrescentIdx) {
+                // Linearly sample blink_crescent at tSec
+                let k = 0;
+                while (k + 1 < morphTrack.times.length && morphTrack.times[k + 1] < tSec) k++;
+                const t0 = morphTrack.times[k];
+                const t1 = morphTrack.times[Math.min(k + 1, morphTrack.times.length - 1)];
+                const w0 = morphTrack.values[k * morphCount + blinkCrescentIdx];
+                const w1 =
+                  morphTrack.values[
+                    Math.min(k + 1, morphTrack.times.length - 1) * morphCount + blinkCrescentIdx
+                  ];
+                const alpha = t1 > t0 ? Math.max(0, Math.min(1, (tSec - t0) / (t1 - t0))) : 0;
+                const blinkVal = w0 + (w1 - w0) * alpha;
+                if (blinkVal > 0.05 && winkError === 'ok') {
+                  winkError = `${clipName} f${f} single-eye wink blurred by bilateral blink_crescent=${blinkVal.toFixed(2)}`;
+                }
+              }
+            }
+          }
+
+          // 4. Triceratops scalloped-frill backward-pitch clearance guard (roll-decoupled local neck + head X pitch!)
+          if (
+            speciesId === 'trike_baby' &&
+            TRIKE_FRILL_GUARD_CLIPS.has(clipName) &&
+            neckBone &&
+            headBone &&
+            restNeckInv &&
+            restHeadInv
+          ) {
+            scratchQ1.copy(restNeckInv).multiply(neckBone.quaternion);
+            scratchE1.setFromQuaternion(scratchQ1, 'XYZ');
+            const neckBackDeg = -THREE.MathUtils.radToDeg(scratchE1.x);
+            scratchQ1.copy(restHeadInv).multiply(headBone.quaternion);
+            scratchE1.setFromQuaternion(scratchQ1, 'XYZ');
+            const headBackDeg = -THREE.MathUtils.radToDeg(scratchE1.x);
+            const totalBackPitchDeg = neckBackDeg + headBackDeg;
+            if (totalBackPitchDeg > 18.0 && frillError === 'ok') {
+              frillError = `${clipName} f${f} neck+head pitched -${totalBackPitchDeg.toFixed(1)}° backward (risks scalloped frill pinching into neck/back)`;
+            }
+          }
+        }
+      }
+
+      expect(worstHoverMm <= 16.0 ? 'ok' : worstHoverInfo).toBe('ok');
+      expect(winkError).toBe('ok');
+      expect(frillError).toBe('ok');
     });
   });
 });

@@ -247,7 +247,7 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
       trike.update(0.05, area, { x: 0, z: 1.8 });
     }
     expect(trike.state).toBe('TRICK');
-    expect(trike.getActiveClip()).toBe('shy_peek');
+    expect(trike.getActiveClip()).toBe('startle_giggle');
 
     // 4. Contagious Yawn -> Cuddle-Pile Nap (and anti-loop cooldown!)
     rex.state = 'IDLE';
@@ -449,6 +449,7 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     expect(pick?.rallyStep).toBe(1);
     expect(rex.startBuddyPass('brachio_baby', brachio.x, brachio.z)).toBe(true);
     expect(rex.state).toBe('BUDDY_PASS');
+    expect(rex.getActiveClip()).toBe('pass_toss');
 
     let passEmitted = false;
     for (let i = 0; i < 20; i++) {
@@ -491,10 +492,12 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     // 1. Group Cuddle Chain pulls nearby ground buddies beside the petted dino
     const joined = director.notifyBuddyPetting(members, 'rex_baby', 0, 1.5, area);
     expect(joined.length).toBeGreaterThanOrEqual(1);
-    expect(
-      trike.getSnapshot(area).state === 'BUDDY_CUDDLE_JOIN' ||
-        brachio.getSnapshot(area).state === 'BUDDY_CUDDLE_JOIN',
-    ).toBe(true);
+    const cuddleJoiner = joined[0] === 'trike_baby' ? trike : brachio;
+    expect(cuddleJoiner.getSnapshot(area).state).toBe('BUDDY_CUDDLE_JOIN');
+    for (let i = 0; i < 45; i++) {
+      cuddleJoiner.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    expect(cuddleJoiner.getSnapshot(area).clip).toBe('cuddle_nuzzle');
 
     // 2. Slow-Pet Lullaby triggers after ~2.6s of calm petting (< 0.45 m/s)
     let lullabyFired = false;
@@ -540,13 +543,16 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     );
     expect(brachio.startBuddySkyBoop('ptero_mini', ptero.x, area.floorY + 0.56, ptero.z, area)).toBe(true);
     let skyBoopConnected = false;
+    let sawSkyBoopHover = false;
     for (let i = 0; i < 60; i++) {
       ptero.update(0.05, area, { x: 0, z: 1.5 });
       const evP = ptero.drainEvents();
       brachio.update(0.05, area, { x: 0, z: 1.5 });
       if (evP.some((e) => e.type === 'buddy_sky_boop_connect')) skyBoopConnected = true;
+      if (ptero.getActiveClip() === 'sky_boop_hover') sawSkyBoopHover = true;
     }
     expect(skyBoopConnected).toBe(true);
+    expect(sawSkyBoopHover).toBe(true);
 
     // 5. Player Jump-Ins: Play-Spar 3-Way High-Five & Ptero Flyby Turbo Boost
     rex.state = 'IDLE';

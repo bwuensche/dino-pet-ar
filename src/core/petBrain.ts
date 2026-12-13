@@ -236,7 +236,11 @@ export type DinoClipName =
   | 'buddy_boop'
   | 'buddy_cheer'
   | 'parade_march'
-  | 'photo_pose';
+  | 'photo_pose'
+  | 'startle_giggle'
+  | 'cuddle_nuzzle'
+  | 'pass_toss'
+  | 'sky_boop_hover';
 
 export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
 export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
@@ -1078,6 +1082,7 @@ export class PetBrain {
   // M4+ Tricks, Emotes & Cozy Mood cues
   private activeTrick: TrickId = 'trick_rawr';
   private activeTrickDuration = 1.3;
+  private trickClipOverride: DinoClipName | null = null;
   private trickCycleIdx = 0;
   private clipNonce = 0;
   private tummyRumbleCooldown = 12;
@@ -3739,6 +3744,7 @@ export class PetBrain {
     this.wantNap = false;
     this.activeTrick = trickId;
     this.activeTrickDuration = meta.durationSec;
+    this.trickClipOverride = null;
     this.highFiveConnectedThisTrick = false;
     // Bond Lv 5 signature combo celebration: Spin chains right into Tiny Rawr on ground dinos!
     this.queuedComboTrick =
@@ -4829,6 +4835,7 @@ export class PetBrain {
     this.wantNap = false;
     this.activeTrick = trickId;
     this.activeTrickDuration = meta.durationSec;
+    this.trickClipOverride = null;
     this.highFiveConnectedThisTrick = false;
     this.queuedComboTrick = null;
     this.clipNonce += 1;
@@ -5697,10 +5704,15 @@ export class PetBrain {
             if (reaction.targetX !== undefined && reaction.targetZ !== undefined) {
               this.buddyTargetX = reaction.targetX;
               this.buddyTargetZ = reaction.targetZ;
-              this.buddyLookTarget = { x: reaction.targetX, y: this.y + 0.25, z: reaction.targetZ };
+              const partnerY = reaction.partnerId
+                ? this.y + getSpeciesConfig(reaction.partnerId).baseHeightMeters * 0.72
+                : this.y + 0.25;
+              this.buddyLookTarget = { x: reaction.targetX, y: partnerY, z: reaction.targetZ };
             }
-            this.queuedComboTrick = 'curious_tilt';
-            this.performChorusNow('shy_peek');
+            if (this.performChorusNow('shy_peek')) {
+              this.trickClipOverride = 'startle_giggle';
+              this.activeTrickDuration = 1.88;
+            }
           } else if (reaction.kind === 'copycat_trick' && reaction.trick) {
             this.performChorusNow(reaction.trick);
           } else if (reaction.kind === 'buddy_highfive' && reaction.partnerId) {
@@ -5813,6 +5825,8 @@ export class PetBrain {
               z: (this.z + this.highFiveBuddyTargetZ) * 0.5,
             });
           }
+        } else if (this.trickClipOverride === 'startle_giggle') {
+          this.faceToward(this.buddyTargetX, this.buddyTargetZ, dt, cfg.turnSpeedRadPerSec * 1.8);
         } else {
           this.faceToward(playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 1.1);
         }
@@ -5820,6 +5834,8 @@ export class PetBrain {
           const shouldCuddleNap = this.wantNap && this.activeTrick === 'yawn_stretch';
           this.highFiveBuddyPartnerId = null;
           this.highFiveBuddySent = false;
+          this.trickClipOverride = null;
+          this.buddyLookTarget = null;
           if (this.queuedComboTrick) {
             const followUp = this.queuedComboTrick;
             this.queuedComboTrick = null;
@@ -8436,7 +8452,6 @@ export class PetBrain {
           this.buddyPassSent = true;
           this.carryingBall = false;
           this.ballDropCooldown = 1.5;
-          this.clipNonce += 1;
           const passStyle: 'bat' | 'nudge' | 'arc' | 'aerial' = this.isTriceratops()
             ? 'nudge'
             : this.isBrachiosaurus()
@@ -8455,7 +8470,7 @@ export class PetBrain {
           }
           this.grantBond(8, 'playdate');
         }
-        if (this.stateTimer >= 1.05) {
+        if (this.stateTimer >= 1.28) {
           this.buddyPassReceiverId = null;
           this.buddyLookTarget = null;
           this.state = 'IDLE';
@@ -8569,6 +8584,7 @@ export class PetBrain {
           );
           if (!this.buddySkyBoopConnected && (arrived || dist3 <= 0.24 || this.stateTimer >= 1.7)) {
             this.buddySkyBoopConnected = true;
+            this.clipNonce += 1;
             this.grantBond(10, 'playdate');
             if (this.buddyPartnerId) {
               this.pendingEvents.push({
@@ -9882,6 +9898,7 @@ export class PetBrain {
       case 'WALL_CLINGING':
         return 'hand_perch';
       case 'TRICK':
+        if (this.trickClipOverride) return this.trickClipOverride;
         return this.activeTrick === 'trick_serenade' ? 'happy_dance' : this.activeTrick;
       case 'SURPRISE_EMOTE':
         return this.activeSurprise ?? 'wave_hello';
@@ -9976,12 +9993,9 @@ export class PetBrain {
         if (this.gatherWaveActive && this.gatherWaveEmote) return this.gatherWaveEmote;
         return 'idle';
       case 'BUDDY_PASS':
-        if (!this.buddyPassSent) {
-          return this.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
-        }
-        return this.isTriceratops() ? 'spar_boop' : 'happy_hop';
+        return 'pass_toss';
       case 'BUDDY_CUDDLE_JOIN':
-        return this.buddyCuddleArrived ? 'pet_purr' : 'walk';
+        return this.buddyCuddleArrived ? 'cuddle_nuzzle' : 'walk';
       case 'BUDDY_BAND_JAM':
         if (this.buddyBandFlying) {
           if (!this.buddyBandArrived) return 'fly_flap';
@@ -9990,7 +10004,9 @@ export class PetBrain {
         if (!this.buddyBandArrived) return this.isRunning ? 'run' : 'walk';
         return this.buddyBandRiffClip ?? 'band_jam';
       case 'BUDDY_SKY_BOOP':
-        if (this.buddySkyBoopFlying) return 'fly_flap';
+        if (this.buddySkyBoopFlying) {
+          return this.buddySkyBoopConnected ? 'sky_boop_hover' : 'fly_flap';
+        }
         return this.isBrachiosaurus() ? 'neck_stretch' : 'curious_tilt';
       case 'BUDDY_FAREWELL':
         return 'wave_hello';
@@ -10091,6 +10107,12 @@ export class PetBrain {
         z: this.buddyTargetZ,
       };
     } else if (this.state === 'BUDDY_PLAY' && this.buddyLookTarget) {
+      lookAtWorldPoint = this.buddyLookTarget;
+    } else if (
+      this.state === 'TRICK' &&
+      this.trickClipOverride === 'startle_giggle' &&
+      this.buddyLookTarget
+    ) {
       lookAtWorldPoint = this.buddyLookTarget;
     } else if (this.state === 'TRICK' && this.highFiveBuddyPartnerId !== null) {
       lookAtWorldPoint = {
