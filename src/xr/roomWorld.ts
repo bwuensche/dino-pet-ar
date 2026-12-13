@@ -97,7 +97,15 @@ interface PlaneEntry {
 // Excludes 'global mesh', 'other', 'floor', 'wall', 'ceiling', and open-underneath tables/desks
 // (tables use inset tabletop-only slabs in `tabletopOcclusionGroup`) so stray/floor scan triangles
 // can NEVER slice a dino in half on the floor!
-const SOLID_OCCLUSION_LABELS = new Set(['couch', 'sofa', 'bed', 'storage', 'cabinet', 'ottoman', 'bench']);
+export const SOLID_OCCLUSION_LABELS: ReadonlySet<string> = new Set([
+  'couch',
+  'sofa',
+  'bed',
+  'storage',
+  'cabinet',
+  'ottoman',
+  'bench',
+]);
 
 function isFiniteBox(box: THREE.Box3): boolean {
   return (

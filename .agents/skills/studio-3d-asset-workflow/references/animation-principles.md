@@ -135,12 +135,16 @@ smooth loop boundary is needed:
 ## 3. Runtime Harmony With `DinoActor` (`src/render/dinoActor.ts`)
 
 Keep Blender clips aligned with our Three.js runtime overlays:
-- **`neck` & `head` Additive `lookAt`:** `DinoActor` restores `neckRestQuat` and
-  `headRestQuat` before `mixer.update(dt)`, then multiplies a clamped procedural
-  `lookAt` afterward. Avoid extreme `±90°` neck twists in `idle`/`walk` that
-  would compound awkwardly with player `lookAt`.
-- **Wing & Wall-Cling Procedural Overlays:** For flyers, `DinoActor` snapshots
-  `wing_upper/forearm_L/R` rest quaternions and blends procedural grooming and
+- **`neck` & `head` Additive `lookAt`:** `DinoActor` snapshots each overlaid bone's
+  post-mixer (pre-overlay) quaternion (`*AnimQuat`) immediately after
+  `mixer.update(dt)`, restores ONLY `*AnimQuat` before the next `mixer.update(dt)`
+  (never restoring T-pose `restQuat`, which breaks Three.js `PropertyMixer.apply()`
+  caching on constant holds!), and then multiplies a clamped procedural `lookAt`
+  afterward. Avoid extreme `±90°` neck twists in `idle`/`walk` that would compound
+  awkwardly with player `lookAt`.
+- **Wing & Wall-Cling Procedural Overlays:** For flyers, `DinoActor` saves/restores
+  post-mixer `*AnimQuat` on procedurally overlaid `wing_upper/forearm_L/R` bones
+  (never touching non-overlaid `wing_hand_L/R`) and blends procedural grooming and
   wall-cling poses cleanly on top of `hand_perch`. Keep `hand_perch` wings folded
   symmetrically and collision-free.
 - **One-Shot Non-Looping Clips:** All one-shots rely on `clipNonce` and

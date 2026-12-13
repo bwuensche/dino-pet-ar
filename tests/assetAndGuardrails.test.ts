@@ -954,4 +954,146 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(toysCode).not.toMatch(/this\.ballMesh\.scale\.lerp\(/);
     expect(toysCode).not.toMatch(/this\.melonMesh\.scale\.set\(/);
   });
+
+  it('enforces Three.js r187 rendering, passthrough canvas, atomic load, flipY=false & shared KTX2 precache guardrails', () => {
+    const walkTs = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkTs(full));
+        else if (entry.name.endsWith('.ts')) out.push(full);
+      }
+      return out;
+    };
+
+    for (const file of walkTs(join(REPO_ROOT, 'src'))) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} must use THREE.Timer instead of deprecated THREE.Clock`).not.toMatch(
+        /\bTHREE\.Clock\b/,
+      );
+      expect(code, `${file} must use THREE.PCFShadowMap instead of removed PCFSoftShadowMap`).not.toMatch(
+        /\bPCFSoftShadowMap\b/,
+      );
+      expect(code, `${file} must never call getDepthSensingMesh() (breaks Quest 3)`).not.toContain(
+        'getDepthSensingMesh(',
+      );
+      expect(code, `${file} must keep ACESFilmicToneMapping (avoid over-bright AgX)`).not.toMatch(
+        /\bAgXToneMapping\b/,
+      );
+      expect(code, `${file} must never use transmission > 0 (extra Quest 3 stereo pass)`).not.toMatch(
+        /\btransmission\s*[:=]\s*(?!0(?:\.0+)?\b)/,
+      );
+    }
+
+    const mainCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8'));
+    expect(mainCode).toMatch(/new THREE\.WebGLRenderer\(\{[\s\S]*?\balpha:\s*true\b[\s\S]*?\}\)/);
+    expect(mainCode).toContain('renderer.setClearColor(0x000000, 0)');
+    expect(mainCode).toContain('THREE.ACESFilmicToneMapping');
+    expect(mainCode).toContain('camera.clearViewOffset()');
+
+    const photoSessionCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/xr/photoPlayroomSession.ts'), 'utf8'),
+    );
+    expect(photoSessionCode).toContain('camera.clearViewOffset()');
+
+    // DinoActor atomic load (await loadAsync BEFORE disposeCurrentModel), no diffuseRoughness, acne-free eyes/membranes
+    const actorCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/render/dinoActor.ts'), 'utf8'));
+    const loadFnStart = actorCode.indexOf('public async load(');
+    expect(loadFnStart).toBeGreaterThan(-1);
+    const loadAsyncIdx = actorCode.indexOf('await this.loader.loadAsync(', loadFnStart);
+    const disposeIdx = actorCode.indexOf('this.disposeCurrentModel()', loadFnStart);
+    expect(loadAsyncIdx).toBeGreaterThan(loadFnStart);
+    expect(disposeIdx).toBeGreaterThan(loadAsyncIdx);
+    expect(actorCode).not.toMatch(/\bdiffuseRoughness\b/);
+    expect(actorCode).toContain('!isEyeballMat');
+    expect(actorCode).toContain('!isThinMembraneMat');
+
+    // Runtime TextureLoader maps applied onto Blender glTF meshes must set flipY = false
+    const roomActorCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/livingRoomActor.ts'), 'utf8'),
+    );
+    expect(roomActorCode).toContain('tex.flipY = false');
+
+    // Shared self-hosted KTX2 transcoder path + offline PWA precache
+    const gltfLoadersCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/gltfLoaders.ts'), 'utf8'),
+    );
+    expect(gltfLoadersCode).toContain("setTranscoderPath('./assets/basis/')");
+    const swCode = readFileSync(join(PUBLIC_DIR, 'sw.js'), 'utf8');
+    expect(swCode).toContain('./assets/basis/basis_transcoder.js');
+    expect(swCode).toContain('./assets/basis/basis_transcoder.wasm');
+  });
+
+  it('enforces Blender 5.3 Python script guardrails (no deprecated use_nodes, Metal-gated EEVEE, KTX2-only, QA safety)', () => {
+    const pyDirs = [
+      join(REPO_ROOT, 'blender/scripts'),
+      join(REPO_ROOT, '.agents/skills/studio-3d-asset-workflow/scripts'),
+      join(REPO_ROOT, '.agents/skills/new-wearable/scripts'),
+    ];
+    const pyFiles: string[] = [];
+    for (const dir of pyDirs) {
+      if (!existsSync(dir)) continue;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.endsWith('.py')) {
+          pyFiles.push(join(dir, entry.name));
+        }
+      }
+    }
+    expect(pyFiles.length).toBeGreaterThan(0);
+
+    const unguardedEeveeFiles: string[] = [];
+    const unstrippedKtx2Files: string[] = [];
+    for (const file of pyFiles) {
+      const raw = readFileSync(file, 'utf8');
+      const codeNoComments = raw.replace(/#.*$/gm, '');
+      expect(codeNoComments, `${file} must not assign deprecated mat.use_nodes = True`).not.toMatch(
+        /\.use_nodes\s*=\s*True\b/,
+      );
+      expect(codeNoComments, `${file} must not use superseded WEBP glTF export`).not.toMatch(
+        /export_image_format\s*=\s*["']WEBP["']/,
+      );
+      if (
+        /render\.engine\s*=\s*["']BLENDER_EEVEE["']/.test(codeNoComments) &&
+        !/_has_metal_gpu|["']METAL["']/.test(codeNoComments)
+      ) {
+        unguardedEeveeFiles.push(file);
+      }
+      if (
+        /export_image_add_compressed_images\s*=\s*True/.test(codeNoComments) &&
+        !codeNoComments.includes('strip_ktx2_fallback_images')
+      ) {
+        unstrippedKtx2Files.push(file);
+      }
+    }
+    expect(unguardedEeveeFiles, 'BLENDER_EEVEE scripts must gate behind _has_metal_gpu()').toEqual([]);
+    expect(
+      unstrippedKtx2Files,
+      'KTX2 scripts must strip PNG fallbacks via strip_ktx2_fallback_images',
+    ).toEqual([]);
+
+    const qaCode = readFileSync(
+      join(REPO_ROOT, '.agents/skills/studio-3d-asset-workflow/scripts/qa_inspect_glb.py'),
+      'utf8',
+    );
+    expect(qaCode).toContain('def _decode_embedded_ktx2_images(');
+    const overrideStart = qaCode.indexOf('def override_materials(');
+    const overrideEnd = overrideStart >= 0 ? qaCode.indexOf('\ndef ', overrideStart + 1) : -1;
+    const overrideBody =
+      overrideStart >= 0 ? qaCode.slice(overrideStart, overrideEnd === -1 ? undefined : overrideEnd) : '';
+    expect(overrideBody).not.toContain('.materials.clear()');
+  });
+
+  it('enforces HUD CSS isolation, WebXR dom-overlay beforexrselect & dual-mode dev server ports (5174/5175)', () => {
+    const css = readFileSync(join(REPO_ROOT, 'src/style.css'), 'utf8');
+    expect(css).toMatch(/\.tool-btn\.hidden\s*\{[^}]*display:\s*none/);
+    expect(css).toContain(':xr-overlay');
+    expect(css).toMatch(/\.tab-fun-btn\s*\{[^}]*position:\s*sticky/);
+
+    const hudCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/tabletArHud.ts'), 'utf8'));
+    expect(hudCode).toContain("'beforexrselect'");
+
+    const viteCode = stripJsComments(readFileSync(join(REPO_ROOT, 'vite.config.ts'), 'utf8'));
+    expect(viteCode).toContain('host: true');
+    expect(viteCode).toMatch(/port:\s*disableSsl\s*\?\s*5175\s*:\s*5174/);
+  });
 });

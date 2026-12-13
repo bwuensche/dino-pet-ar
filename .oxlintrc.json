@@ -74,6 +74,32 @@
       }
     },
     {
+      "files": ["src/main.ts", "src/render/**/*.ts", "src/xr/**/*.ts", "src/ui/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three/examples/jsm/loaders/KTX2Loader.js",
+                "message": "Use the single shared self-hosted KTX2Loader via src/render/gltfLoaders.ts (prevents Vite dev pre-bundling breakage & duplicate worker pools)."
+              },
+              {
+                "name": "three/examples/jsm/loaders/GLTFLoader.js",
+                "message": "Use createConfiguredGltfLoader() from src/render/gltfLoaders.ts so every .glb loader has KTX2 transcoder support."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/render/gltfLoaders.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
       "files": ["tests/**/*.ts"],
       "rules": {
         "typescript/no-non-null-assertion": "off"

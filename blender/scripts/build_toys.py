@@ -107,7 +107,6 @@ def make_proc_mat(
     emit_strength: float = 0.0,
 ) -> bpy.types.Material:
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
     mat.use_backface_culling = True
     nt = mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
@@ -242,7 +241,6 @@ def make_runtime_pbr_mat(
 ) -> bpy.types.Material:
     """Clean standalone glTF PBR material for runtime-animated props (rainbow ball, xylophone bars)."""
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
     mat.use_backface_culling = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = hex_rgba(base_hex)

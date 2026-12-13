@@ -60,7 +60,7 @@ Winter Snowballs, Bonding v3 keepsakes, Quick Ring, or CI guardrails) is missed.
   - Ensure baked `.glb` morph targets include standard runtime expression keys (`happy_smile`, `blink_crescent`, and `puff_cheeks` or `brow_fierce`) for `DinoActor` mood/satiation body language
   - Add custom grooming touch-zone colliders (e.g., `plates`, `shell`, `tail_club`) in `getTouchZones()`
   - Register any new looping species-exclusive clips in `LOOPING_CLIPS`
-  - Add any procedural bone overlays (and snapshot/restore their rest quaternions before `mixer.update(dt)` — see `LEARNINGS.md`!)
+  - Add any procedural bone overlays (save each overlaid bone's post-mixer `*AnimQuat` after `mixer.update(dt)` and restore ONLY `*AnimQuat` before the next update — NEVER reset animated bones to T-pose `restQuat`!)
   - *(Optional)* Mount a winter snow-boop prop in `mountWinterSnowProps()`
 - [ ] **`src/render/toys.ts`** *(if new toys/treats)*
   - Load new `toy_*` nodes from `toys.glb` (or zero-GC procedural Three.js pools)
@@ -110,7 +110,7 @@ Winter Snowballs, Bonding v3 keepsakes, Quick Ring, or CI guardrails) is missed.
 - [ ] **`tests/petCore.test.ts`**
   - Add comprehensive species test (registry config, Lv 1–8 scale curve, headroom math, save/load round-trip, signature gimmicks, grooming, favorite treat)
 - [ ] **`tests/bondingV3.test.ts`**
-  - Verify `BOND_MILESTONES.hintBySpecies` and 12 `SPECIES_KEEPSAKES` entries exist for all `ALL_SPECIES_IDS`
+  - Verify `BOND_MILESTONES.hintBySpecies` and 24 `SPECIES_KEEPSAKES` entries exist for all `ALL_SPECIES_IDS`
 - [ ] **`tests/playdateDirector.test.ts`**
   - Verify `getFavoriteTreatForSpecies`, `computeGatherPoseSlots` with 4+ dinos, and any new Playdate pair chemistry
 - [ ] **`tests/bubbles.test.ts`** & **`tests/winterSnowballs.test.ts`**

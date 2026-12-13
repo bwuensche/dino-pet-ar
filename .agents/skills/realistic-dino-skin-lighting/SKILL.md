@@ -16,7 +16,7 @@ description: >-
 
 A repeatable, budget-safe upgrade recipe pioneered on **Sky Periwinkle Baby Brachiosaurus (`brachio_baby`)** that replaces flat/fuzzy clay skin with tactile multi-scale dinosaur hide and real-time biological skin lighting — usable as an opt-in material & lighting tier for **any existing species (`rex_baby`, `trike_baby`, `ptero_mini`) or new species**.
 
-> **Before starting:** Read [`docs/LEARNINGS.md`](../../../docs/LEARNINGS.md) (especially the `[2026-12-10]` Realistic Skin & Clearcoat/SSS entry and `[2026-12-11]` Polar Eye UVs entry) and [`docs/ASSET_PIPELINE.md`](../../../docs/ASSET_PIPELINE.md).
+> **Before starting:** Read [`docs/LEARNINGS.md`](../../../docs/LEARNINGS.md) and [`docs/ASSET_PIPELINE.md`](../../../docs/ASSET_PIPELINE.md).
 
 ---
 

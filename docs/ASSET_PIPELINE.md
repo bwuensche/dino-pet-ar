@@ -337,5 +337,5 @@ Follow this proven checklist (used to ship `ptero_mini` and `trike_baby`) when a
 ---
 
 ## Related Docs
-- [LEARNINGS.md](./LEARNINGS.md) — Critical Blender 5.2 slotted action, `srgb_to_linear`, and `align_roll` guardrails
+- [LEARNINGS.md](./LEARNINGS.md) — Critical Blender 5.3 KTX2, Metal-safe QA, color-space, and runtime animation guardrails
 - [SPECIES.md](./SPECIES.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)

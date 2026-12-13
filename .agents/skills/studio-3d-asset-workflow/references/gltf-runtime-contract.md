@@ -19,11 +19,11 @@ portability targets.
 | **File Size** | Target `≤ 4.0 MB` (`≤ 6.0 MB` hard cap) | `≤ 250 KB` | Fast load on Quest Browser, Android Chrome, and iOS Safari |
 | **Rest Grounding (`min_z`)** | `abs(min_z) <= 0.002 m` | N/A | Zero floating gap or sunken toes on AR floors & shelves |
 | **Loop Continuity Delta** | `<= 0.01 m` pos / `<= 2.0°` rot (frame 1 vs end) | N/A | Zero stutter on seamless looping clips |
-| **Foot Floor Clipping** | `min_foot_z >= -0.008 m` in locomotion clips | N/A | Prevents feet sinking through real living-room floors |
+| **Foot Floor Clipping** | `min_z >= -0.0025 m` (`-2.5 mm` single-clip, `-9.0 mm` crossfade in 60 FPS Vitest; `-3.0 mm` half-frame in `qa_inspect_glb.py`) across all non-airborne clips | N/A | Prevents feet sinking through real living-room floors |
 
 ---
 
-## 2. Three.js r170 & Quest 3 Look-Dev Verification
+## 2. Three.js r187 & Quest 3 Look-Dev Verification
 
 After exporting a `.glb` and passing `scripts/qa_inspect_glb.py`, verify live in
 Three.js (`pnpm run dev:http`, Desktop Preview + `?tabletUi=1`):

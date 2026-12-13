@@ -143,4 +143,4 @@ else:
     v_c = 0.04 + lz_up * 0.025
 ```
 
-Also seat `EYE_CENTER.z` clearly above the cheek/muzzle silhouette (`eye_z >= cheek_top_z + 0.45 * eye_rad`) with lateral temple cradles wrapping behind the outer eye rim so pupils stay centered and never look cheek-sliced or bug-eyed.
+Also seat `EYE_CENTER.z` clearly above the cheek/muzzle silhouette (`eye_z >= cheek_top_z + 0.45 * eye_rad`) with lateral temple cradles wrapping behind the outer eye rim, and lift outer brow/lash wings upward (never downward outer roll `/ \`) so pupils stay centered and expressions stay warm rather than sad or bug-eyed.

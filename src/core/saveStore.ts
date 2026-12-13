@@ -159,7 +159,13 @@ function normalizeRoster(raw: Partial<PetRosterSave> | null | undefined, nowIso:
       }
     }
   }
-  return { activeSpeciesId, displayMode, playdateMembers, profiles, herdFamiliarity };
+  return {
+    activeSpeciesId,
+    displayMode,
+    playdateMembers,
+    profiles,
+    herdFamiliarity,
+  } satisfies Required<PetRosterSave>;
 }
 
 export function createDefaultPlayerProfile(
@@ -416,7 +422,7 @@ export function savePlayerProfiles(storage: StorageLike | null, state: PlayerPro
         playdateMembers: sanitizePlaydateMembers(p.roster.playdateMembers),
         profiles: normalizedProfiles,
         herdFamiliarity: p.roster.herdFamiliarity ? { ...p.roster.herdFamiliarity } : {},
-      },
+      } satisfies Required<PetRosterSave>,
     };
   });
 

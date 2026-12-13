@@ -124,11 +124,13 @@ gradients across arbitrarily rotated islands.
    custom barycentric rasterization) with `bake.margin = 16` and
    `bake.margin_type = 'EXTEND'` so every mipmap level stays seam-free.
 3. **Zero-Area UV Hygiene (Eyeballs & Custom `bmesh` Details):**
-   - On planar-projected eyeballs, use smooth `math.tanh` border compression
-     (`u = 0.5 + 0.49 * math.tanh(lx * 1.12)`) rather than hard `clamp()` on
-     linear UVs (which collapses equator triangles onto the border), and assign
-     a small non-degenerate sclera patch (`u = 0.04 + lx * 0.025`) to back-facing
-     vertices instead of collapsing them to a single point.
+   - On front-hemisphere eyeballs, project UVs via **Azimuthal Equidistant Polar
+     coordinates** (`r_uv = 0.49 * math.acos(fwd) / (math.pi * 0.5)` — see
+     `realistic-dino-skin-lighting/references/blender-skin-recipe.md` §8) rather
+     than Cartesian `tanh` or hard `clamp()` (which pinch irises into diamonds at
+     3/4 angles or collapse equator tris), and assign a small non-degenerate
+     sclera patch (`u = 0.04 + lx * 0.025`) to back-facing vertices instead of
+     collapsing them to a single point.
    - Always UV-unwrap custom procedural `bmesh` detail objects (feathers, tufts,
      eyelids, lash arches) before `bpy.ops.object.join()` so every triangle has
      valid non-zero UV area.
@@ -230,8 +232,8 @@ Non-Color image (`orm_img`):
 | Pebbled Semi-Real Skin (`trike_baby`) | `0.58–0.74` | Matte crevices (`+0.08` roughness in valleys), satin scale crowns |
 | Pycnofiber Fur & Wing Membrane (`ptero_mini`) | `0.62–0.82` | Matte fur; slightly translucent-feeling warm rim color on thin membrane |
 
-### Blender 5.2 Guardrails Reminder
-- Always apply `srgb_to_linear` before writing `numpy` sRGB arrays into `img.pixels`.
+### Blender 5.3 Guardrails Reminder
+- Write **direct sRGB `[0..1]`** values into 8-bit `sRGB` `bpy.data.images.new(..., float_buffer=False)` `img.pixels` buffers (apply `srgb_to_linear` ONLY for `float_buffer=True` images; writing linear into 8-bit sRGB double-gamma-darkens warm palettes `~4×`).
 - **Flat-Material vs. Baked-Skin Color Calibration:** When a separate flat-color
   material (`mat_eyelid_*`) sits directly against a Cycles-baked `sRGB` skin
   texture (which also carries baked AO), match the flat material's actual

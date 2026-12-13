@@ -147,7 +147,7 @@ before Blender sculpting begins.
   - Customize the **8 First-Moment Milestone hints** (`BOND_MILESTONES.hintBySpecies`, Lv 1–8) to spotlight this species' signature moments
   - Confirm whether any **new Trick/Emote** is added (warn that shared tricks need clips on all species unless species-specific or procedurally driven!)
   - Lock **Lv 7 Welcome-Home Gift** item (existing `star_pebble` / `meadow_blossom` / `sky_feather` or a brand-new species gift!)
-  - Draft **12 Named Cozy Nest Keepsakes** (`SPECIES_KEEPSAKES` — emoji, cozy label, hex color) for post-Lv-5 milestones
+  - Draft **24 Named Cozy Nest Keepsakes** (`SPECIES_KEEPSAKES` — emoji, cozy label, hex color) covering post-Lv-5 milestones past Lv 8 (`7,500 BP`)
 
 ### Round 7 — Turnaround, Portrait & Spec Lock
 - Generate turnaround (`assets/concept/<species_id>_turnaround.png`) + portrait (`public/assets/portraits/<species_id>.png`)

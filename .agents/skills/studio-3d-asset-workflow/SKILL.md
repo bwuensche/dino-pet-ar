@@ -92,8 +92,10 @@ Read [references/sculpt-retopo-bake.md](./references/sculpt-retopo-bake.md) (Sec
    - **Raytraced Ambient Occlusion (AO)** baked from high-res crevices
    - **Curvature / Cavity & Thickness** masks for hand-painted warmth and thin-edge
      backscatter feel (frill rim, wing membranes, snout tip)
-2. Author PBR maps respecting Blender 5.2 linear rules (`srgb_to_linear` for
-   `BaseColor`, `Non-Color` for Normal/ORM, `mat.diffuse_color` synced):
+2. Author PBR maps respecting Blender 5.3 color-space rules (write direct sRGB
+   `[0..1]` into 8-bit `sRGB` `float_buffer=False` `BaseColor` images — apply
+   `srgb_to_linear` ONLY when writing to `float_buffer=True` images; use
+   `Non-Color` for Normal/ORM; keep `mat.diffuse_color` synced):
    - Shift crevice AO toward **warm/cool shadowed hue** (never muddy gray).
    - Pack **ORM** (`R = AO`, `G = Roughness`, `B = Metallic`) for compact glTF
      memory & Godot 4 compatibility.

@@ -96,7 +96,6 @@ def make_proc_mat(
     emit_strength: float = 0.0,
 ) -> bpy.types.Material:
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
     mat.use_backface_culling = True
     nt = mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")

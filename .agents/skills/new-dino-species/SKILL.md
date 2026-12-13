@@ -157,8 +157,9 @@ questions the codebase already answers:
      - Decide whether to add any **new Trick/Emote** or keep the shared 8-trick
        catalog (note: any new trick needs a clip on **all** species or a
        procedural/species-gated animation!).
-     - Pick the **Lv 7 Welcome-Home Gift Bringer** item & **12 Cozy Nest
-       Keepsakes** (`SPECIES_KEEPSAKES` — emoji, name, color).
+     - Pick the **Lv 7 Welcome-Home Gift Bringer** item & **24 Cozy Nest
+       Keepsakes** (`SPECIES_KEEPSAKES` — emoji, name, color) so keepsake unlocks
+       extend smoothly past `MAX_BOND_LEVEL` (Lv 8 / `7,500 BP`).
 7. **Round 7 — Orthographic Turnaround, Portrait & Spec Lock (Images!)**
    - Invoke `image-generator` to generate:
      1. Clean **orthographic 3-view turnaround sheet** (`Front / Side / Back /
@@ -221,7 +222,7 @@ render loops:
    - `species.ts` (`SpeciesId`, `ALL_SPECIES_IDS`, `SPECIES_REGISTRY`)
    - `petState.ts` (nickname presets, thought bubble mood/desire mappings,
      new wearables/tricks if approved)
-   - `bondingV3.ts` (`BOND_MILESTONES.hintBySpecies`, `SPECIES_KEEPSAKES` 12
+   - `bondingV3.ts` (`BOND_MILESTONES.hintBySpecies`, `SPECIES_KEEPSAKES` 24
      entries, milestone unlock rules)
    - `petBrain.ts` (headroom calibration, new gimmick states/events, grooming,
      Lv 7 Welcome-Home gift item, bubble & snowball handlers)

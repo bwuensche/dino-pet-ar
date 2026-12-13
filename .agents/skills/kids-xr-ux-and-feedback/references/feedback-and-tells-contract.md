@@ -29,7 +29,7 @@ Exact file-by-file contracts to preserve whenever adding or modifying interactio
 ## 2. 3D Visuals, Audio & Quest 3 Parity (`src/render/`, `src/ui/quickRing.ts`)
 
 - **`DinoActor` (`src/render/dinoActor.ts`):**
-  - Caches baked morph targets (`happy_smile`, `blink_crescent`, `puff_cheeks`, `brow_fierce`) and optional tail bones on `.glb` load, restoring all procedurally overlaid bone rest quaternions BEFORE `mixer.update(dt)`.
+  - Caches baked morph targets (`happy_smile`, `blink_crescent`, `puff_cheeks`, `brow_fierce`) and optional tail bones on `.glb` load, saving each procedurally overlaid bone's post-mixer `*AnimQuat` immediately after `mixer.update(dt)` and restoring ONLY `*AnimQuat` before the next `mixer.update(dt)` (never T-pose `restQuat`!).
   - Drives organic blinking, mood-driven idle posture/head-tilt/tail-wag, `0.66×` mixer speed on `isSlowChewing`, `puff_cheeks` on `fullTummyDeclineActive`, and eager perk-up on `waitingForHeldTreat` / `menuAnticipationActive`.
   - Exposes `getThoughtBubbleClearanceMeters(scale)` accounting for species skull/frill/dome height + equipped hat clearance; advances `santaHatClock` unconditionally once per frame.
 - **`ThoughtBubble3D` (`src/render/thoughtBubble.ts`):**
