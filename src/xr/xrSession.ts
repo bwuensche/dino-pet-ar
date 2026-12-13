@@ -1,14 +1,7 @@
 import { isAppleMobilePlatform, isHandheldTouchDevice } from '../core/cameraArMath.ts';
+import type { XrCapabilityReport } from '../core/sessionState.ts';
 
-export interface XrCapabilityReport {
-  isSecureContext: boolean;
-  hasWebXr: boolean;
-  arSupported: boolean;
-  isHandheldLikely: boolean;
-  isAppleMobile: boolean;
-  cameraArSupported: boolean;
-  reason: string;
-}
+export type { XrCapabilityReport };
 
 interface XRDepthSensingInit {
   usagePreference: Array<'cpu-optimized' | 'gpu-optimized'>;

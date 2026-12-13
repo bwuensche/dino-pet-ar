@@ -1,4 +1,4 @@
-import { GIMMICK_CATALOG, type GimmickId } from '../gimmickCoordinator.ts';
+import type { GimmickId } from '../gimmickTypes.ts';
 import {
   stepBubbleChase,
   stepBubblePop,
@@ -512,10 +512,42 @@ export const CLEAR_GIMMICK_HANDLERS: Record<
 };
 
 /**
+ * Single authoritative mapping from every `GimmickId` to the `PetBrain` states it owns.
+ * Referenced both by `clearGimmickInBrain()` and by `GIMMICK_CATALOG[id].brainStates` so
+ * `core/brain/` stays strictly acyclic with zero import from `gimmickCoordinator.ts`.
+ */
+export const GIMMICK_OWNED_BRAIN_STATES: Record<GimmickId, readonly BrainState[]> = {
+  treat: ['SEEK_TREAT', 'AIR_FISH_INTERCEPT'],
+  fetch_ball: ['FETCH_CHASE', 'FETCH_RETURN'],
+  firefly: ['FIREFLY_STALK', 'FIREFLY_POUNCE'],
+  bubbles: ['BUBBLE_CHASE', 'BUBBLE_POP'],
+  tug_rope: ['TUG_APPROACH', 'TUG_PULL', 'TUG_TUMBLE', 'TUG_RETURN'],
+  thermal: ['THERMAL_SOAR'],
+  sky_hoops: ['HOOP_RUN'],
+  amber_treasure: ['TREASURE_SWOOP', 'TREASURE_RETURN'],
+  hand_perch: ['APPROACH_HAND_PERCH', 'HAND_PERCHED'],
+  melon_bowling: ['MELON_CHASE', 'MELON_NUDGE'],
+  flower_ring: ['RING_TOSS_CHASE', 'RING_TOSS_CATCH'],
+  snowball: ['SNOW_CHASE', 'SNOW_REACT', 'SNOW_BOMBER_SWOOP', 'SNOW_BOMBER_FLY', 'SNOWMAN_SMASH'],
+  xylophone: ['XYLOPHONE_APPROACH', 'XYLOPHONE_PLAY'],
+  welcome_gift: ['GIFT_BRING'],
+  band_jam: ['BUDDY_BAND_JAM'],
+  play_spar: ['SPAR_PREP', 'SPAR_CHARGE', 'SPAR_BOOP'],
+  table_hide: ['HIDE_APPROACH', 'UNDER_HIDE', 'UNDER_PEEK', 'HIDE_POUNCE_OUT'],
+  table_peek: ['TABLE_PEEK_APPROACH', 'TABLE_PEEK'],
+  neck_hug: ['NECK_HUG'],
+  stomp_dance: ['STOMP_DANCE'],
+  clap_recall: ['CLAP_RECALL'],
+  gather_pose: ['BUDDY_GATHER_POSE'],
+  party_chorus: ['TRICK'],
+  trick: ['TRICK'],
+};
+
+/**
  * Single atomic teardown primitive called by `GimmickCoordinator.dismiss()` across every companion.
  */
 export function clearGimmickInBrain(ctx: BrainContext, id: GimmickId): void {
-  const ownedStates = GIMMICK_CATALOG[id].brainStates;
+  const ownedStates = GIMMICK_OWNED_BRAIN_STATES[id];
   const wasHandPerched = ctx.state === 'HAND_PERCHED';
   const keepFlying = ctx.isFlyingSpecies() && (ctx.isFlyingState() || wasHandPerched);
 

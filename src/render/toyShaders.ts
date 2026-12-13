@@ -1,12 +1,17 @@
 /**
- * Quest-3-safe custom GLSL toy shaders, single-pass thin-film iridescence helper (reused by
- * `EggNestActor`), rolling math, and deduplicated GPU disposal utilities for `ToyManager`.
+ * Quest-3-safe custom GLSL toy shaders, shared toy callback types, rolling math, and
+ * deduplicated GPU disposal utilities for `ToyManager`.
  *
  * All rhythmic shader oscillations stay strictly <= 1.5 Hz for photosensitive comfort, and
  * zero `transmission` passes are used to keep Quest 3 passthrough locked at 72–90 FPS.
  */
 
 import * as THREE from 'three';
+import { upgradeToIridescentPhysical } from './gltfLoaders.ts';
+
+export { upgradeToIridescentPhysical };
+
+export type BallBounceCallback = (intensity: number, rainbowNoteIdx?: number, pos?: THREE.Vector3) => void;
 
 /** 1-draw-call swirling gossamer wind-ribbon shader for Pterodactyl Thermal Updrafts. */
 export function createThermalWindRibbonMaterial(): THREE.ShaderMaterial {
@@ -204,27 +209,6 @@ export function createTambourineRippleMaterial(): THREE.ShaderMaterial {
       }
     `,
   });
-}
-
-/**
- * Single-pass analytic thin-film iridescence upgrade (zero extra render pass, Quest 3 stereo-safe!).
- * Shared by both `ToyManager` props (`toy_fish`, `toy_amber`, `xylo_bar_*`) and `EggNestActor`
- * (Heart Geodes & Starlight Prisms).
- */
-export function upgradeToIridescentPhysical(
-  mat: THREE.MeshStandardMaterial,
-  iridescence: number,
-  iridescenceIOR: number,
-  thicknessMin: number,
-  thicknessMax: number,
-): THREE.MeshPhysicalMaterial {
-  const phys = new THREE.MeshPhysicalMaterial();
-  THREE.MeshStandardMaterial.prototype.copy.call(phys, mat);
-  phys.iridescence = iridescence;
-  phys.iridescenceIOR = iridescenceIOR;
-  phys.iridescenceThicknessMinimum = thicknessMin;
-  phys.iridescenceThicknessMaximum = thicknessMax;
-  return phys;
 }
 
 export function applyIridescenceToObject(

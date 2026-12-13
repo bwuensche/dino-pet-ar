@@ -1,5 +1,3 @@
-import type { WearableId } from './petState.ts';
-
 export type SeasonalTag = 'winter';
 
 /**
@@ -55,7 +53,7 @@ export function isSantaWearable(wearableId: string | null | undefined): boolean 
   return wearableId === 'santa_hat' || wearableId === 'santa_cloak' || wearableId === 'santa_beard';
 }
 
-export function isWearableSeasonallyAvailable(wearableId: WearableId, winterActive: boolean): boolean {
+export function isWearableSeasonallyAvailable(wearableId: string, winterActive: boolean): boolean {
   if (isSantaWearable(wearableId)) return winterActive;
   return true;
 }

@@ -9,64 +9,13 @@
  * ZERO Three.js / DOM / WebXR imports (Godot 4 OpenXR portable & Vitest testable).
  */
 
+import { GIMMICK_OWNED_BRAIN_STATES } from './brain/stateRegistry.ts';
+import type { BrainState } from './brain/types.ts';
+import { ALL_GIMMICK_IDS, type BrainStimulusPriority, type GimmickId } from './gimmickTypes.ts';
 import type { KidToolId, QuickRingAction } from './kidMenu.ts';
-import type { BrainState } from './petBrain.ts';
 import type { SpeciesId } from './species.ts';
 
-/** Canonical registry ID for every interactive gimmick/toy in AR Dino Pet. */
-export type GimmickId =
-  | 'treat'
-  | 'fetch_ball'
-  | 'firefly'
-  | 'bubbles'
-  | 'tug_rope'
-  | 'thermal'
-  | 'sky_hoops'
-  | 'amber_treasure'
-  | 'hand_perch'
-  | 'melon_bowling'
-  | 'flower_ring'
-  | 'snowball'
-  | 'xylophone'
-  | 'welcome_gift'
-  | 'band_jam'
-  // Event-bounded / instant actions that still own conflict dismissal + PetBrain states:
-  | 'play_spar'
-  | 'table_hide'
-  | 'table_peek'
-  | 'neck_hug'
-  | 'stomp_dance'
-  | 'clap_recall'
-  | 'gather_pose'
-  | 'party_chorus'
-  | 'trick';
-
-export const ALL_GIMMICK_IDS: readonly GimmickId[] = [
-  'treat',
-  'fetch_ball',
-  'firefly',
-  'bubbles',
-  'tug_rope',
-  'thermal',
-  'sky_hoops',
-  'amber_treasure',
-  'hand_perch',
-  'melon_bowling',
-  'flower_ring',
-  'snowball',
-  'xylophone',
-  'welcome_gift',
-  'band_jam',
-  'play_spar',
-  'table_hide',
-  'table_peek',
-  'neck_hug',
-  'stomp_dance',
-  'clap_recall',
-  'gather_pose',
-  'party_chorus',
-  'trick',
-] as const;
+export { ALL_GIMMICK_IDS, type BrainStimulusPriority, type GimmickId };
 
 export type GimmickPhase = 'inactive' | 'held' | 'active' | 'resting';
 
@@ -78,14 +27,6 @@ export type ConflictGroup =
   | 'ambient_field'
   | 'consumable_prop'
   | 'solo_emote';
-
-export type BrainStimulusPriority =
-  | 'ambient'
-  | 'play_toy'
-  | 'treat'
-  | 'player_direct'
-  | 'group_event'
-  | 'bedtime';
 
 export type LifecyclePolicy =
   | {
@@ -179,7 +120,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     speciesOwner: 'all',
     surviveNeutralHandTool: true,
     protectActiveEatOnHandSwitch: true,
-    brainStates: ['SEEK_TREAT', 'AIR_FISH_INTERCEPT'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.treat,
     brainPriority: 'treat',
   },
   fetch_ball: {
@@ -193,7 +134,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'aerial_course', 'group_choreography', 'consumable_prop'],
     speciesOwner: 'all',
     surviveNeutralHandTool: true,
-    brainStates: ['FETCH_CHASE', 'FETCH_RETURN'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.fetch_ball,
     brainPriority: 'play_toy',
   },
   firefly: {
@@ -203,7 +144,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'aerial_course', 'group_choreography', 'consumable_prop'],
     speciesOwner: 'all',
     surviveNeutralHandTool: false,
-    brainStates: ['FIREFLY_STALK', 'FIREFLY_POUNCE'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.firefly,
     brainPriority: 'play_toy',
   },
   bubbles: {
@@ -213,7 +154,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['group_choreography'],
     speciesOwner: 'all',
     surviveNeutralHandTool: true,
-    brainStates: ['BUBBLE_CHASE', 'BUBBLE_POP'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.bubbles,
     brainPriority: 'ambient',
   },
   tug_rope: {
@@ -228,7 +169,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     speciesOwner: 'rex_baby',
     surviveNeutralHandTool: false,
     surviveNeutralHandOnlyWhileResting: true,
-    brainStates: ['TUG_APPROACH', 'TUG_PULL', 'TUG_TUMBLE', 'TUG_RETURN'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.tug_rope,
     brainPriority: 'play_toy',
   },
   thermal: {
@@ -238,7 +179,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'ptero_mini',
     surviveNeutralHandTool: true,
-    brainStates: ['THERMAL_SOAR'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.thermal,
     brainPriority: 'play_toy',
   },
   sky_hoops: {
@@ -248,7 +189,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'ptero_mini',
     surviveNeutralHandTool: true,
-    brainStates: ['HOOP_RUN'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.sky_hoops,
     brainPriority: 'play_toy',
   },
   amber_treasure: {
@@ -263,7 +204,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'aerial_course', 'group_choreography'],
     speciesOwner: 'ptero_mini',
     surviveNeutralHandTool: true,
-    brainStates: ['TREASURE_SWOOP', 'TREASURE_RETURN'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.amber_treasure,
     brainPriority: 'play_toy',
   },
   hand_perch: {
@@ -273,7 +214,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'ptero_mini',
     surviveNeutralHandTool: true,
-    brainStates: ['APPROACH_HAND_PERCH', 'HAND_PERCHED'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.hand_perch,
     brainPriority: 'player_direct',
   },
   melon_bowling: {
@@ -288,7 +229,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'aerial_course', 'group_choreography', 'consumable_prop'],
     speciesOwner: 'trike_baby',
     surviveNeutralHandTool: true,
-    brainStates: ['MELON_CHASE', 'MELON_NUDGE'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.melon_bowling,
     brainPriority: 'play_toy',
   },
   flower_ring: {
@@ -298,7 +239,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'aerial_course', 'group_choreography'],
     speciesOwner: 'brachio_baby',
     surviveNeutralHandTool: true,
-    brainStates: ['RING_TOSS_CHASE', 'RING_TOSS_CATCH'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.flower_ring,
     brainPriority: 'play_toy',
   },
   snowball: {
@@ -308,7 +249,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['group_choreography'],
     speciesOwner: 'all',
     surviveNeutralHandTool: true,
-    brainStates: ['SNOW_CHASE', 'SNOW_REACT', 'SNOW_BOMBER_SWOOP', 'SNOW_BOMBER_FLY', 'SNOWMAN_SMASH'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.snowball,
     brainPriority: 'play_toy',
   },
   xylophone: {
@@ -318,7 +259,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'aerial_course', 'group_choreography'],
     speciesOwner: 'all',
     surviveNeutralHandTool: true,
-    brainStates: ['XYLOPHONE_APPROACH', 'XYLOPHONE_PLAY'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.xylophone,
     brainPriority: 'ambient',
   },
   welcome_gift: {
@@ -328,7 +269,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: [],
     speciesOwner: 'all',
     surviveNeutralHandTool: true,
-    brainStates: ['GIFT_BRING'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.welcome_gift,
     brainPriority: 'player_direct',
   },
   band_jam: {
@@ -345,7 +286,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     speciesOwner: 'all',
     requiresPlaydate: true,
     surviveNeutralHandTool: true,
-    brainStates: ['BUDDY_BAND_JAM'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.band_jam,
     brainPriority: 'group_event',
   },
   play_spar: {
@@ -355,7 +296,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'trike_baby',
     surviveNeutralHandTool: true,
-    brainStates: ['SPAR_PREP', 'SPAR_CHARGE', 'SPAR_BOOP'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.play_spar,
     brainPriority: 'player_direct',
   },
   table_hide: {
@@ -365,7 +306,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'all',
     surviveNeutralHandTool: true,
-    brainStates: ['HIDE_APPROACH', 'UNDER_HIDE', 'UNDER_PEEK', 'HIDE_POUNCE_OUT'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.table_hide,
     brainPriority: 'player_direct',
   },
   table_peek: {
@@ -375,7 +316,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'brachio_baby',
     surviveNeutralHandTool: true,
-    brainStates: ['TABLE_PEEK_APPROACH', 'TABLE_PEEK'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.table_peek,
     brainPriority: 'player_direct',
   },
   neck_hug: {
@@ -385,7 +326,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'brachio_baby',
     surviveNeutralHandTool: true,
-    brainStates: ['NECK_HUG'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.neck_hug,
     brainPriority: 'player_direct',
   },
   stomp_dance: {
@@ -395,7 +336,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'brachio_baby',
     surviveNeutralHandTool: true,
-    brainStates: ['STOMP_DANCE'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.stomp_dance,
     brainPriority: 'player_direct',
   },
   clap_recall: {
@@ -405,7 +346,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'ptero_mini',
     surviveNeutralHandTool: true,
-    brainStates: ['CLAP_RECALL'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.clap_recall,
     brainPriority: 'player_direct',
   },
   gather_pose: {
@@ -416,7 +357,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     speciesOwner: 'all',
     requiresPlaydate: true,
     surviveNeutralHandTool: true,
-    brainStates: ['BUDDY_GATHER_POSE'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.gather_pose,
     brainPriority: 'group_event',
   },
   party_chorus: {
@@ -427,7 +368,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     speciesOwner: 'all',
     requiresPlaydate: true,
     surviveNeutralHandTool: true,
-    brainStates: ['TRICK'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.party_chorus,
     brainPriority: 'group_event',
   },
   trick: {
@@ -437,7 +378,7 @@ export const GIMMICK_CATALOG: Record<GimmickId, GimmickSpec> = {
     dismissesGroups: ['ground_play_prop', 'group_choreography'],
     speciesOwner: 'all',
     surviveNeutralHandTool: true,
-    brainStates: ['TRICK'],
+    brainStates: GIMMICK_OWNED_BRAIN_STATES.trick,
     brainPriority: 'player_direct',
   },
 };

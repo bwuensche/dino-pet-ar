@@ -4,7 +4,7 @@
  * Zero DOM / Three.js imports (injects `StorageLike`, Godot 4 OpenXR portable & Vitest testable).
  */
 
-import type { PlayModeChoice } from './kidMenu.ts';
+import type { PlayModeChoice } from './sessionState.ts';
 import type { StorageLike } from './saveStore.ts';
 
 export const GROWNUP_PREFS_KEY = 'ar_dino_pet_grownup_prefs_v1';

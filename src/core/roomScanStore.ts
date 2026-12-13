@@ -10,48 +10,41 @@
  */
 
 import type { StorageLike } from './saveStore.ts';
+import {
+  localCornersToWorldBoundsXZ,
+  nestLocalDirToWorldXZ,
+  nestLocalToWorldXZ,
+  worldDirToNestLocalXZ,
+  worldRectToLocalCornersXZ,
+  worldToNestLocalXZ,
+  type LocalCornersXZ,
+  type SavedDepthCell,
+  type SavedLocalObstacle,
+  type SavedLocalRoost,
+  type SavedLocalWallCling,
+  type SavedRoomScan,
+} from './spatialPolicy.ts';
+
+export {
+  localCornersToWorldBoundsXZ,
+  nestLocalDirToWorldXZ,
+  nestLocalToWorldXZ,
+  worldDirToNestLocalXZ,
+  worldRectToLocalCornersXZ,
+  worldToNestLocalXZ,
+  type LocalCornersXZ,
+  type SavedDepthCell,
+  type SavedLocalObstacle,
+  type SavedLocalRoost,
+  type SavedLocalWallCling,
+  type SavedRoomScan,
+};
 
 export const SAVED_ROOM_STORAGE_KEY = 'ar_dino_pet_saved_room_v1';
 const MAX_SAVED_OBSTACLES = 48;
 const MAX_SAVED_ROOSTS = 24;
 const MAX_SAVED_WALL_CLINGS = 24;
 const MAX_SAVED_DEPTH_CELLS = 450;
-
-export type LocalCornersXZ = [number, number, number, number, number, number, number, number];
-
-export interface SavedLocalObstacle {
-  label: string;
-  /** 4 footprint corners in nest-local XZ: [x0, z0, x1, z1, x2, z2, x3, z3] */
-  cornersXZ: LocalCornersXZ;
-  height: number;
-}
-
-export interface SavedLocalRoost {
-  label: string;
-  cornersXZ: LocalCornersXZ;
-  height: number;
-}
-
-export interface SavedLocalWallCling {
-  label: string;
-  x: number;
-  z: number;
-  height: number;
-  nx: number;
-  nz: number;
-}
-
-export interface SavedRoomScan {
-  schemaVersion: 1;
-  savedAtIso: string;
-  halfWidth: number;
-  halfDepth: number;
-  obstacles: SavedLocalObstacle[];
-  highRoosts: SavedLocalRoost[];
-  wallClings: SavedLocalWallCling[];
-  /** Compact quantized hit-scanned obstacle cells in nest-local space: [localX, heightAboveFloor, localZ] */
-  depthCells: Array<[number, number, number]>;
-}
 
 export interface SavedRoomSummary {
   obstacleCount: number;
@@ -66,132 +59,6 @@ function round3(n: number): number {
 
 function isFiniteNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
-}
-
-/**
- * Converts a world `(wx, wz)` point into nest-local XZ coordinates rotated by `-nestYaw`.
- * Exact orthogonal inverse of `nestLocalToWorldXZ`.
- */
-export function worldToNestLocalXZ(
-  wx: number,
-  wz: number,
-  nestX: number,
-  nestZ: number,
-  nestYaw: number,
-): { x: number; z: number } {
-  const dx = wx - nestX;
-  const dz = wz - nestZ;
-  const c = Math.cos(nestYaw);
-  const s = Math.sin(nestYaw);
-  return {
-    x: round3(dx * c - dz * s),
-    z: round3(dx * s + dz * c),
-  };
-}
-
-/**
- * Converts a nest-local `(lx, lz)` point back into world XZ rotated by `+nestYaw` around `(nestX, nestZ)`.
- */
-export function nestLocalToWorldXZ(
-  lx: number,
-  lz: number,
-  nestX: number,
-  nestZ: number,
-  nestYaw: number,
-): { x: number; z: number } {
-  const c = Math.cos(nestYaw);
-  const s = Math.sin(nestYaw);
-  return {
-    x: nestX + lx * c + lz * s,
-    z: nestZ - lx * s + lz * c,
-  };
-}
-
-/** Rotates a horizontal unit direction `(dx, dz)` from world to nest-local space. */
-export function worldDirToNestLocalXZ(dx: number, dz: number, nestYaw: number): { x: number; z: number } {
-  const c = Math.cos(nestYaw);
-  const s = Math.sin(nestYaw);
-  const lx = dx * c - dz * s;
-  const lz = dx * s + dz * c;
-  const len = Math.hypot(lx, lz);
-  if (len < 1e-4) return { x: 0, z: 1 };
-  return { x: round3(lx / len), z: round3(lz / len) };
-}
-
-/** Rotates a horizontal unit direction `(lx, lz)` from nest-local back to world space. */
-export function nestLocalDirToWorldXZ(lx: number, lz: number, nestYaw: number): { x: number; z: number } {
-  const c = Math.cos(nestYaw);
-  const s = Math.sin(nestYaw);
-  const wx = lx * c + lz * s;
-  const wz = -lx * s + lz * c;
-  const len = Math.hypot(wx, wz);
-  if (len < 1e-4) return { x: 0, z: 1 };
-  return { x: wx / len, z: wz / len };
-}
-
-/** Converts a world-space axis-aligned rectangle into 4 nest-local XZ corners. */
-export function worldRectToLocalCornersXZ(
-  minX: number,
-  maxX: number,
-  minZ: number,
-  maxZ: number,
-  nestX: number,
-  nestZ: number,
-  nestYaw: number,
-): LocalCornersXZ {
-  const c0 = worldToNestLocalXZ(minX, minZ, nestX, nestZ, nestYaw);
-  const c1 = worldToNestLocalXZ(maxX, minZ, nestX, nestZ, nestYaw);
-  const c2 = worldToNestLocalXZ(maxX, maxZ, nestX, nestZ, nestYaw);
-  const c3 = worldToNestLocalXZ(minX, maxZ, nestX, nestZ, nestYaw);
-  return [c0.x, c0.z, c1.x, c1.z, c2.x, c2.z, c3.x, c3.z];
-}
-
-/** Transforms 4 nest-local XZ corners back into world space and returns both corners, AABB, and tight OBB. */
-export function localCornersToWorldBoundsXZ(
-  cornersXZ: LocalCornersXZ,
-  nestX: number,
-  nestZ: number,
-  nestYaw: number,
-): {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-  points: Array<{ x: number; z: number }>;
-  obb: { cx: number; cz: number; hx: number; hz: number; yaw: number; area: number; fillRatio: number };
-} {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  const points: Array<{ x: number; z: number }> = [];
-  for (let i = 0; i < 8; i += 2) {
-    const wp = nestLocalToWorldXZ(cornersXZ[i], cornersXZ[i + 1], nestX, nestZ, nestYaw);
-    points.push(wp);
-    if (wp.x < minX) minX = wp.x;
-    if (wp.x > maxX) maxX = wp.x;
-    if (wp.z < minZ) minZ = wp.z;
-    if (wp.z > maxZ) maxZ = wp.z;
-  }
-  const ex = points[1].x - points[0].x;
-  const ez = points[1].z - points[0].z;
-  const wEdge = Math.hypot(ex, ez);
-  const dx = points[3].x - points[0].x;
-  const dz = points[3].z - points[0].z;
-  const dEdge = Math.hypot(dx, dz);
-  const cx = (points[0].x + points[1].x + points[2].x + points[3].x) * 0.25;
-  const cz = (points[0].z + points[1].z + points[2].z + points[3].z) * 0.25;
-  const yaw = wEdge > 1e-4 ? Math.atan2(ez, ex) : 0;
-  const hx = Math.max(0.08, wEdge * 0.5);
-  const hz = Math.max(0.08, dEdge * 0.5);
-  return {
-    minX,
-    maxX,
-    minZ,
-    maxZ,
-    points,
-    obb: { cx, cz, hx, hz, yaw, area: 4 * hx * hz, fillRatio: 1 },
-  };
 }
 
 export function hasSavedRoomContent(scan: SavedRoomScan | null): boolean {

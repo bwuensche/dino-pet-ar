@@ -7,18 +7,22 @@
  */
 
 import * as THREE from 'three';
-import { BowlingSim, MAX_BOWLING_PINS, type BowlingStepResult } from '../../core/bowlingSim.ts';
+import {
+  BowlingSim,
+  MAX_BOWLING_PINS,
+  type BowlingStepResult,
+  type MelonStimulus,
+} from '../../core/bowlingSim.ts';
 import { evaluateBloomScale } from '../../core/nestInteractions.ts';
-import type { MelonStimulus } from '../../core/petBrain.ts';
 import type { RoomPlayArea } from '../../core/roomGraph.ts';
 import { BOWLING_MELON_RADIUS, computeGroundedSphereVisualY } from '../../core/toyPhysics.ts';
 import {
   disposeObject3DTree,
   enableCastShadow,
   rollObjectByVelocity,
+  type BallBounceCallback,
   type ToyGpuDisposalRegistry,
 } from '../toyShaders.ts';
-import type { BallBounceCallback } from './fetchBallRenderer.ts';
 
 interface BowlingPinVisual {
   mesh: THREE.Object3D;

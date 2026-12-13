@@ -26,9 +26,9 @@ import {
   type PlayerProfilesSave,
   type ProfileAvatarId,
 } from '../core/saveStore.ts';
+import type { XrCapabilityReport } from '../core/sessionState.ts';
 import type { ShowcaseStageRect } from '../core/showcaseCamera.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/species.ts';
-import type { XrCapabilityReport } from '../xr/xrSession.ts';
 import { buildFriendsTrayHtml, syncFriendsTrayButtons } from './friendsTray.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
 

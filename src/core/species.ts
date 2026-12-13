@@ -1,3 +1,5 @@
+import type { TreatType } from './gimmickTypes.ts';
+
 export type SpeciesId = 'rex_baby' | 'ptero_mini' | 'trike_baby' | 'brachio_baby';
 export type LocomotionMode = 'ground' | 'flying';
 
@@ -287,4 +289,9 @@ export function isValidSpeciesId(value: unknown): value is SpeciesId {
 
 export function getSpeciesConfig(id: SpeciesId): SpeciesConfig {
   return SPECIES_REGISTRY[id] ?? SPECIES_REGISTRY.rex_baby;
+}
+
+/** Returns each species' favorite treat (used by Playdate Picnic Snack Scatter and feeding). */
+export function getFavoriteTreatForSpecies(speciesId: SpeciesId): TreatType {
+  return getSpeciesConfig(speciesId).favoriteTreat;
 }

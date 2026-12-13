@@ -25,9 +25,10 @@ import {
   type WearableMeta,
   type WearableSlot,
 } from './petState.ts';
+import type { PlayModeChoice } from './sessionState.ts';
 import { getSpeciesConfig, type SpeciesHighlight, type SpeciesId } from './species.ts';
 
-export type PlayModeChoice = 'auto' | 'live_ar' | 'photo_room' | 'room_3d';
+export type { PlayModeChoice };
 export type ResolvedPlayMode = 'webxr_ar' | 'camera_ar' | 'photo_room' | 'touch_room' | 'desktop';
 export type ShowcaseBackdropMode = 'camera' | 'photo' | 'living_room';
 export type FunDrawerTab = 'play' | 'dressup' | 'room';

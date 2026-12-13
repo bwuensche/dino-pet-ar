@@ -1,7 +1,7 @@
 import { getSpeciesConfig, type SpeciesId } from './species.ts';
 import type { BubbleTarget } from './bubbles.ts';
 import type { SnowballStimulus, SnowmanStimulus } from './snowballs.ts';
-import type { BrainStimulusPriority, GimmickId } from './gimmickCoordinator.ts';
+import type { BrainStimulusPriority, GimmickId } from './gimmickTypes.ts';
 import {
   getPersonalityQuirk,
   refillCharges,

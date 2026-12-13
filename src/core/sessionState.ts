@@ -5,6 +5,18 @@
  * and pure mode-query / transition predicates (zero Three.js/DOM/WebXR imports, Godot 4 portable).
  */
 
+export type PlayModeChoice = 'auto' | 'live_ar' | 'photo_room' | 'room_3d';
+
+export interface XrCapabilityReport {
+  isSecureContext: boolean;
+  hasWebXr: boolean;
+  arSupported: boolean;
+  isHandheldLikely: boolean;
+  isAppleMobile: boolean;
+  cameraArSupported: boolean;
+  reason: string;
+}
+
 export type PlaySessionMode =
   | { readonly kind: 'menu_showcase' }
   | { readonly kind: 'desktop_3d'; readonly photoBackdrop: boolean }

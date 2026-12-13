@@ -1103,15 +1103,15 @@ export function cycleUnlockedWearable(profile: PetProfile, winterActive = true):
   pushPreset({ hat: null, neck: null, face: null, primary: null });
 
   const effectiveHat =
-    profile.equippedHat && isWearableSeasonallyAvailable(profile.equippedHat as WearableId, winterActive)
+    profile.equippedHat && isWearableSeasonallyAvailable(profile.equippedHat, winterActive)
       ? profile.equippedHat
       : null;
   const effectiveNeck =
-    profile.equippedNeck && isWearableSeasonallyAvailable(profile.equippedNeck as WearableId, winterActive)
+    profile.equippedNeck && isWearableSeasonallyAvailable(profile.equippedNeck, winterActive)
       ? profile.equippedNeck
       : null;
   const effectiveFace =
-    profile.equippedFace && isWearableSeasonallyAvailable(profile.equippedFace as WearableId, winterActive)
+    profile.equippedFace && isWearableSeasonallyAvailable(profile.equippedFace, winterActive)
       ? profile.equippedFace
       : null;
   const idx = presets.findIndex(

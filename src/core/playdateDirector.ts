@@ -1,9 +1,11 @@
 import { getHerdFamiliarityTier, getHerdPairKey, type HerdFamiliarityTier } from './bondingV3.ts';
-import type { PetBrain, TreatType } from './petBrain.ts';
+import type { PetBrain } from './petBrain.ts';
 import type { TrickId } from './petState.ts';
 import { clampToPlayArea, type RoomPlayArea } from './roomGraph.ts';
 import type { PetRosterSave } from './saveStore.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from './species.ts';
+import { ALL_SPECIES_IDS, getFavoriteTreatForSpecies, getSpeciesConfig, type SpeciesId } from './species.ts';
+
+export { getFavoriteTreatForSpecies };
 
 export interface PlaydateMember {
   speciesId: SpeciesId;
@@ -218,11 +220,6 @@ export function setPlaydateSolo(roster: PetRosterSave, speciesId?: SpeciesId): S
   roster.displayMode = 'single';
   roster.playdateMembers = [roster.activeSpeciesId];
   return getActiveCompanionIds(roster);
-}
-
-/** Returns each species' favorite treat for Playdate Picnic Snack Scatter! */
-export function getFavoriteTreatForSpecies(speciesId: SpeciesId): TreatType {
-  return getSpeciesConfig(speciesId).favoriteTreat;
 }
 
 /**

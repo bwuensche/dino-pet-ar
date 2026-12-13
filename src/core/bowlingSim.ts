@@ -5,7 +5,6 @@
  * ZERO Three.js / DOM / WebXR imports (Godot 4 OpenXR portable & zero-GC per frame).
  */
 
-import type { MelonStimulus } from './petBrain.ts';
 import { clampToPlayArea, type RoomPlayArea } from './roomGraph.ts';
 import {
   BOWLING_MELON_RADIUS,
@@ -13,6 +12,18 @@ import {
   type ToyBounceResult,
   type ToyVec3Like,
 } from './toyPhysics.ts';
+
+export interface MelonStimulus {
+  active: boolean;
+  heldByUser: boolean;
+  x: number;
+  y: number;
+  z: number;
+  moving: boolean;
+  /** Optional target center of standing Bowling Blocks so the Triceratops aims its head-nudge! */
+  targetBlockX?: number;
+  targetBlockZ?: number;
+}
 
 export const MAX_BOWLING_PINS = 3;
 export const BOWLING_GRAVITY = -7.8;

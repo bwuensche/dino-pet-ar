@@ -17,12 +17,17 @@ import {
   resolveToyRoomCollision,
   type ToyBounceResult,
 } from '../../core/toyPhysics.ts';
-import { disposeObject3DTree, rollObjectByVelocity, type ToyGpuDisposalRegistry } from '../toyShaders.ts';
+import {
+  disposeObject3DTree,
+  rollObjectByVelocity,
+  type BallBounceCallback,
+  type ToyGpuDisposalRegistry,
+} from '../toyShaders.ts';
+
+export type { BallBounceCallback };
 
 const MAX_INDOOR_THROW_SPEED = 4.4;
 const GRAVITY = -7.8;
-
-export type BallBounceCallback = (intensity: number, rainbowNoteIdx?: number, pos?: THREE.Vector3) => void;
 
 export class FetchBallRenderer {
   private readonly scene: THREE.Scene;

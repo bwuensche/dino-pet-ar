@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { createConfiguredGltfLoader } from './gltfLoaders.ts';
-import { upgradeToIridescentPhysical } from './toyShaders.ts';
+import { createConfiguredGltfLoader, upgradeToIridescentPhysical } from './gltfLoaders.ts';
 import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../core/bondingV3.ts';
 import {
   evaluateBloomScale,

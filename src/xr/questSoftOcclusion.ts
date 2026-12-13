@@ -1,6 +1,10 @@
 /**
  * Non-destructive Meta Quest 3 per-material GPU Soft Depth Occlusion helper.
  *
+ * Status: Optional, test-verified (`tests/spatialBenchmark.test.ts`) Quest 3 GPU depth
+ * soft-occlusion helper retained for future WebXR depth-shader integration (intentionally not
+ * wired into the default hot render path yet while tabletop-only depth-mask slabs serve Quest 3).
+ *
  * Follows Meta IWSDK DepthSensingSystem best practices:
  * - Samples Quest 3's `gpu-optimized` `XRWebGLDepthInformation` texture (`sampler2DArray` or `sampler2D`)
  * - Handles `depthFar === Infinity` cleanly (`z_m = depthNear / max(1.0 - d, 1e-5)`) so no NaN occurs

@@ -21,7 +21,7 @@ import {
   generateSampleRoomPhoto,
   isLiveCameraSnapshotSupported,
   scanPhotoDataUrl,
-} from '../xr/photoPlayroomSession.ts';
+} from './photoCapture.ts';
 
 export interface PhotoPlayroomModalCallbacks {
   /** Called immediately after capturing/uploading/editing a room snapshot so it persists for future sessions! */

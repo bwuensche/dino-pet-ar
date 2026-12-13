@@ -7,7 +7,7 @@
  * regular slots) — zero Three.js/DOM imports so it stays 100% unit-testable & Godot 4 portable.
  */
 
-import type { GimmickId } from './gimmickCoordinator.ts';
+import type { GimmickId } from './gimmickTypes.ts';
 import type { QuickRingAction } from './kidMenu.ts';
 
 export type HeldMode = 'pinch' | 'carry';

@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
@@ -35,4 +35,25 @@ export function disposeSharedGltfLoaders(): void {
     sharedKtx2Loader.dispose();
     sharedKtx2Loader = null;
   }
+}
+
+/**
+ * Single-pass analytic thin-film iridescence upgrade (zero extra render pass, Quest 3 stereo-safe!).
+ * Shared by both scene actors (`EggNestActor` Heart Geodes & Starlight Prisms) and `ToyManager`
+ * props (`toy_fish`, `toy_amber`, `xylo_bar_*`).
+ */
+export function upgradeToIridescentPhysical(
+  mat: THREE.MeshStandardMaterial,
+  iridescence: number,
+  iridescenceIOR: number,
+  thicknessMin: number,
+  thicknessMax: number,
+): THREE.MeshPhysicalMaterial {
+  const phys = new THREE.MeshPhysicalMaterial();
+  THREE.MeshStandardMaterial.prototype.copy.call(phys, mat);
+  phys.iridescence = iridescence;
+  phys.iridescenceIOR = iridescenceIOR;
+  phys.iridescenceThicknessMinimum = thicknessMin;
+  phys.iridescenceThicknessMaximum = thicknessMax;
+  return phys;
 }

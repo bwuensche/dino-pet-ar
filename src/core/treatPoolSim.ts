@@ -6,11 +6,25 @@
  * ZERO Three.js / DOM / WebXR imports (Godot 4 OpenXR portable & zero-GC per frame).
  */
 
-import type { TreatStimulus, TreatType } from './petBrain.ts';
-import { getFavoriteTreatForSpecies } from './playdateDirector.ts';
+import type { TreatType } from './gimmickTypes.ts';
 import { clampToPlayArea, type RoomPlayArea } from './roomGraph.ts';
-import type { SpeciesId } from './species.ts';
+import { getFavoriteTreatForSpecies, type SpeciesId } from './species.ts';
 import { resolveToyRoomCollision, type ToyBounceResult, type ToyVec3Like } from './toyPhysics.ts';
+
+export interface TreatStimulus {
+  /** Optional pool slot ID (used by Playdate Picnic Snack Scatter so each dino consumes its own treat!). */
+  id?: number;
+  type: TreatType;
+  x: number;
+  y: number;
+  z: number;
+  held: boolean;
+  /** True while tossed through the air (enables Pterodactyl mid-air swoop-catch!). */
+  airborne?: boolean;
+  vx?: number;
+  vy?: number;
+  vz?: number;
+}
 
 export const MAX_ACTIVE_TREATS = 4;
 export const TREAT_GRAVITY = -7.8;

@@ -1,7 +1,11 @@
 import { getSpeciesConfig, type SpeciesConfig, type SpeciesId } from '../species.ts';
 import type { BubbleTarget } from '../bubbles.ts';
 import type { SnowballStimulus, SnowmanStimulus } from '../snowballs.ts';
-import type { BrainStimulusPriority } from '../gimmickCoordinator.ts';
+import type { BrainStimulusPriority, TreatType } from '../gimmickTypes.ts';
+import type { MelonStimulus } from '../bowlingSim.ts';
+import type { TreatStimulus } from '../treatPoolSim.ts';
+
+export type { MelonStimulus, TreatStimulus, TreatType };
 import type {
   BondMilestoneId,
   BondMilestoneMeta,
@@ -330,7 +334,6 @@ export type DinoClipName =
 
 export type PetZone = 'head' | 'chin' | 'belly' | 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
 export type GroomZone = 'crest' | 'wing' | 'frill' | 'horns' | 'dome' | 'long_neck';
-export type TreatType = 'berry' | 'biscuit' | 'pepper' | 'fish' | 'fern' | 'leaf_branch';
 
 /** Playback speed scale for Treat #3 blissful slow-chew (shared by PetBrain timers & DinoActor mixer!). */
 export const SLOW_CHEW_ANIM_SCALE = 0.68;
@@ -428,21 +431,6 @@ export interface WorldPoint3 {
   z: number;
 }
 
-export interface TreatStimulus {
-  /** Optional pool slot ID (used by Playdate Picnic Snack Scatter so each dino consumes its own treat!). */
-  id?: number;
-  type: TreatType;
-  x: number;
-  y: number;
-  z: number;
-  held: boolean;
-  /** True while tossed through the air (enables Pterodactyl mid-air swoop-catch!). */
-  airborne?: boolean;
-  vx?: number;
-  vy?: number;
-  vz?: number;
-}
-
 export interface ThermalStimulus {
   active: boolean;
   x: number;
@@ -505,18 +493,6 @@ export interface SparOfferStimulus {
   x: number;
   y: number;
   z: number;
-}
-
-export interface MelonStimulus {
-  active: boolean;
-  heldByUser: boolean;
-  x: number;
-  y: number;
-  z: number;
-  moving: boolean;
-  /** Optional target center of standing Bowling Blocks so the Triceratops aims its head-nudge! */
-  targetBlockX?: number;
-  targetBlockZ?: number;
 }
 
 export interface TugRopeStimulus {
