@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluateBondBout, pickDesireCategory, pickSuggestedVarietyCategory } from '../src/core/bondingV3.ts';
@@ -254,12 +254,22 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
     expect(actorSrc).not.toMatch(/const freq = racing \? 12\.0/);
     const mainSrc = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
     expect(mainSrc).not.toContain('performance.now() * 0.011');
-    // Brachiosaurus Groom button must be handled inside triggerDesktopGroom()
-    const groomBlock = mainSrc.slice(
-      mainSrc.indexOf('const triggerDesktopGroom'),
-      mainSrc.indexOf('const triggerPlaySparAction'),
-    );
-    expect(groomBlock).toContain('isBrachiosaurus()');
+    const appDir = resolve(process.cwd(), 'src/app');
+    for (const entry of readdirSync(appDir)) {
+      if (!entry.endsWith('.ts')) continue;
+      const appSrc = readFileSync(resolve(appDir, entry), 'utf8');
+      expect(appSrc, `src/app/${entry} must not use >1.5 Hz performance.now() * 0.011`).not.toContain(
+        'performance.now() * 0.011',
+      );
+    }
+    // Brachiosaurus Groom button must be handled inside PlayroomActions.triggerDesktopGroom()
+    const actionsSrc = readFileSync(resolve(appDir, 'playroomActions.ts'), 'utf8');
+    const groomStart = actionsSrc.indexOf('public triggerDesktopGroom(');
+    const sparStart = actionsSrc.indexOf('public triggerPlaySparAction(');
+    expect(groomStart).toBeGreaterThan(-1);
+    expect(sparStart).toBeGreaterThan(groomStart);
+    const groomBlock = actionsSrc.slice(groomStart, sparStart);
+    expect(groomBlock).toContain("case 'brachio_baby':");
   });
 
   it('Phase 2: syncs sneeze inhale/blast morph deflation, STOMP_DANCE loop beats, and XYLOPHONE_PLAY note nonces', () => {

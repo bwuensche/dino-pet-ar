@@ -9,6 +9,8 @@
  * wall clings, and hit-scanned cells automatically without rescanning.
  */
 
+import type { StorageLike } from './saveStore.ts';
+
 export const SAVED_ROOM_STORAGE_KEY = 'ar_dino_pet_saved_room_v1';
 const MAX_SAVED_OBSTACLES = 48;
 const MAX_SAVED_ROOSTS = 24;
@@ -326,7 +328,7 @@ export function sanitizeSavedRoomScan(raw: unknown): SavedRoomScan | null {
   return hasSavedRoomContent(sanitized) ? sanitized : null;
 }
 
-export function loadSavedRoomScan(storage: Storage | null): SavedRoomScan | null {
+export function loadSavedRoomScan(storage: StorageLike | null): SavedRoomScan | null {
   if (!storage) return null;
   try {
     const raw = storage.getItem(SAVED_ROOM_STORAGE_KEY);
@@ -337,7 +339,7 @@ export function loadSavedRoomScan(storage: Storage | null): SavedRoomScan | null
   }
 }
 
-export function saveSavedRoomScan(storage: Storage | null, scan: SavedRoomScan): boolean {
+export function saveSavedRoomScan(storage: StorageLike | null, scan: SavedRoomScan): boolean {
   if (!storage) return false;
   const clean = sanitizeSavedRoomScan(scan);
   if (!clean) return false;
@@ -349,7 +351,7 @@ export function saveSavedRoomScan(storage: Storage | null, scan: SavedRoomScan):
   }
 }
 
-export function clearSavedRoomScan(storage: Storage | null): void {
+export function clearSavedRoomScan(storage: StorageLike | null): void {
   if (!storage) return;
   try {
     storage.removeItem(SAVED_ROOM_STORAGE_KEY);

@@ -397,8 +397,7 @@ describe('NestInteractionController & Bloom Ceremony', () => {
     expect(Math.hypot(rex.x, rex.z)).toBeGreaterThanOrEqual(area.nestZone!.radius);
   });
 
-  it('guards main.ts nest bedtime tuck-in to dismiss ongoing gimmicks via GimmickCoordinator and honor cushion taps over active tools', () => {
-    const mainSrc = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
+  it('guards nest bedtime tuck-in to dismiss ongoing gimmicks via GimmickCoordinator and honor cushion taps over active tools', () => {
     const hotspotsSrc = readFileSync(resolve(process.cwd(), 'src/app/worldHotspots.ts'), 'utf8');
     const adapterSrc = readFileSync(resolve(process.cwd(), 'src/render/gimmickAdapter.ts'), 'utf8');
     // Bedtime tuck-in calls the unified bedtime routine that delegates to GimmickCoordinator
@@ -408,10 +407,11 @@ describe('NestInteractionController & Bloom Ceremony', () => {
     expect(tuckInBlock).toContain('callDinosToBedtime()');
 
     // callDinosToBedtime delegates full teardown to gimmicks.transition('bedtime', ...)
-    const bedtimeIdx = mainSrc.indexOf('const callDinosToBedtime = (): void => {');
+    const poolSrc = readFileSync(resolve(process.cwd(), 'src/app/companionPool.ts'), 'utf8');
+    const bedtimeIdx = poolSrc.indexOf('public callDinosToBedtime(): void {');
     expect(bedtimeIdx).toBeGreaterThan(-1);
-    const bedtimeBlock = mainSrc.slice(bedtimeIdx, bedtimeIdx + 360);
-    expect(bedtimeBlock).toContain("gimmicks.transition('bedtime'");
+    const bedtimeBlock = poolSrc.slice(bedtimeIdx, bedtimeIdx + 360);
+    expect(bedtimeBlock).toContain("transition('bedtime'");
 
     // Production GimmickRuntimeAdapter clears firefly, bubbles, ball, tug rope, hoops, thermal, melon, xylophone, welcome gift & snowballs
     expect(adapterSrc).toContain('toys.setFireflyActive(false)');

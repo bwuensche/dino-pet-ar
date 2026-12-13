@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules + asset contracts are verified by **`388` Vitest tests** and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 55-state behavior machine (`petBrain.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble physics (`bubbles.ts`), 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`409` Vitest tests** and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -63,7 +63,7 @@ ar-dino-pet/
 │       ├── icons/                   # PWA app icon suite (192², 512², 512² maskable, 180² Apple Touch, 32² favicon)
 │       └── models/                  # Exported runtime .glb files (rex_baby, ptero_mini, trike_baby, brachio_baby, egg_and_nest, toys, wearables)
 ├── src/
-│   ├── main.ts                      # App bootstrap, Three.js r187 scene/IBL, XR/Tablet/iOS/Desktop wiring & render loop
+│   ├── main.ts                      # Thin ~600-LOC composition root: Three.js r187 bootstrap, IBL, adapter wiring & PlayroomLoop launch
 │   ├── style.css                    # Entry showcase, Stamp Card, Desktop HUD & WebXR :xr-overlay Touch HUD styling
 │   ├── core/                        # 100% Pure TypeScript (ZERO Three.js / WebXR DOM imports)
 │   │   ├── species.ts               # SpeciesId ('rex_baby' | 'ptero_mini' | 'trike_baby' | 'brachio_baby') & SPECIES_REGISTRY
@@ -140,7 +140,11 @@ ar-dino-pet/
 │   │   ├── offscreenBubbleHud.ts    # Zero-GC 3-slot glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles
 │   │   ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
 │   │   └── entryOverlay.ts          # Live 3D Showcase Entry Menu, Kid Profiles, Nickname Editor & Desktop Dev HUD
-│   ├── app/                         # Testable cross-layer orchestration modules behind clean adapter seams
+│   ├── app/                         # Testable cross-layer orchestration deep modules behind clean adapter seams
+│   │   ├── sessionController.ts     # Canonical PlaySessionMode FSM across all 10 XR/Camera/Photo/3D/Showcase transitions, lighting & room-scan lifecycle
+│   │   ├── companionPool.ts         # Multi-species CompanionSlot pool, multi-kid profiles, Playdate roster & Band Jam orchestration
+│   │   ├── playroomActions.ts       # Deduplicated Desktop + Tablet gameplay triggers, scoped gimmick audio timers & HUD hints/toasts
+│   │   ├── playroomLoop.ts          # 6-phase zero-GC per-frame simulation & render pipeline (+ createPerchAndSparGuides)
 │   │   ├── brainEventRouter.ts      # Exhaustive zero-GC BrainEventHandlerMap routing all 103 PetBrain events to audio/VFX/toys/HUD
 │   │   ├── worldHotspots.ts         # Cozy Floor Nest sanctuary & 3D Living Room Easter-Egg hotspot dispatcher
 │   │   ├── inputDirector.ts         # Unified Desktop keyboard/pointer & Handheld touch gesture director (driven by tapPriority.ts)
@@ -148,7 +152,7 @@ ar-dino-pet/
 │   ├── dev/                         # Lazy-loaded interactive developer QA sandboxes
 │   │   ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │   │   └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 36 Vitest suites (388 tests) covering pure-TS core, exhaustive BrainEvent routing, species/wearable registries, input/XR controllers, universal gimmick lifecycle invariants, .glb contracts, spatial benchmarks & doc guardrails
+└── tests/                           # 39 Vitest suites (409 tests) covering pure-TS core, exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, .glb contracts, spatial benchmarks & doc guardrails
 ```
 
 ---

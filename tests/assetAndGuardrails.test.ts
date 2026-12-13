@@ -970,10 +970,13 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     }
 
     const mainCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8'));
+    const sessionCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/app/sessionController.ts'), 'utf8'),
+    );
     expect(mainCode).toMatch(/new THREE\.WebGLRenderer\(\{[\s\S]*?\balpha:\s*true\b[\s\S]*?\}\)/);
     expect(mainCode).toContain('renderer.setClearColor(0x000000, 0)');
     expect(mainCode).toContain('THREE.ACESFilmicToneMapping');
-    expect(mainCode).toContain('camera.clearViewOffset()');
+    expect(sessionCode).toContain('camera.clearViewOffset()');
 
     const photoSessionCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/xr/photoPlayroomSession.ts'), 'utf8'),
@@ -1081,8 +1084,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(viteCode).toMatch(/port:\s*disableSsl\s*\?\s*5175\s*:\s*5174/);
   });
 
-  it('enforces centralized GimmickCoordinator teardowns (bans bypassed toys.hide*/clear* & ad-hoc dismiss*IfActive in main.ts)', () => {
-    const mainCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8'));
+  it('enforces centralized GimmickCoordinator teardowns (bans bypassed toys.hide*/clear* & ad-hoc dismiss*IfActive in main.ts & src/app/)', () => {
     const coordCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/core/gimmickCoordinator.ts'), 'utf8'),
     );
@@ -1094,12 +1096,9 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(coordCode).not.toMatch(/from\s+['"]three['"]/);
     expect(coordCode).not.toMatch(/\b(window|document|XRSession|XRFrame)\b/);
 
-    // Ban legacy ad-hoc dismissal helpers in main.ts
-    expect(mainCode).not.toMatch(/\bdismissFetchBallIfActive\b/);
-    expect(mainCode).not.toMatch(/\bdismissTugRopeIfActive\b/);
-    expect(mainCode).not.toMatch(/\bdismissOngoingGimmicksForBedtime\b/);
-
-    // Ban bypassing GimmickCoordinator with direct ToyManager / BubbleSim / SnowballSim teardown calls in main.ts
+    // Ban legacy ad-hoc dismissal helpers & direct teardown bypasses across src/main.ts AND every file in src/app/
+    const orchestrationFiles = [join(REPO_ROOT, 'src/main.ts'), ...walkTs(join(REPO_ROOT, 'src/app'))];
+    expect(orchestrationFiles.length).toBeGreaterThan(1);
     const bannedDirectTeardowns = [
       /toys\.hideBall\s*\(/,
       /toys\.hideTugRope\s*\(/,
@@ -1116,8 +1115,20 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       /bubbleSim\.clear\s*\(/,
       /snowballSim\.clearAll\s*\(/,
     ];
-    for (const re of bannedDirectTeardowns) {
-      expect(mainCode, `src/main.ts must route ${re.source} through GimmickCoordinator`).not.toMatch(re);
+    for (const file of orchestrationFiles) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} must not reintroduce dismissFetchBallIfActive`).not.toMatch(
+        /\bdismissFetchBallIfActive\b/,
+      );
+      expect(code, `${file} must not reintroduce dismissTugRopeIfActive`).not.toMatch(
+        /\bdismissTugRopeIfActive\b/,
+      );
+      expect(code, `${file} must not reintroduce dismissOngoingGimmicksForBedtime`).not.toMatch(
+        /\bdismissOngoingGimmicksForBedtime\b/,
+      );
+      for (const re of bannedDirectTeardowns) {
+        expect(code, `${file} must route ${re.source} through GimmickCoordinator`).not.toMatch(re);
+      }
     }
 
     // Confirm production adapter owns the exhaustive teardown table
@@ -1144,12 +1155,15 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:ui|xr|app|dev|sim)\//);
     }
 
-    // 2. Zero per-frame Three.js math/raycaster allocations inside hot-loop update*/sync*/step* methods in src/render/
+    // 2. Zero per-frame Three.js math/raycaster allocations inside hot-loop update*/sync*/step* methods in src/render/ & src/app/playroomLoop.ts
     const hotAllocRe = /\bnew\s+THREE\.(?:Vector[234]|Quaternion|Matrix[34]|Euler|Box3|Color|Raycaster)\b/;
     const hotMethodStartRe =
       /^\s{2}(?:public|private|protected)?\s*(?:async\s+)?(?:update|sync|step)\w*\s*\(/;
     const hotLoopAllocs: string[] = [];
-    for (const file of walkTs(join(REPO_ROOT, 'src/render'))) {
+    for (const file of [
+      ...walkTs(join(REPO_ROOT, 'src/render')),
+      join(REPO_ROOT, 'src/app/playroomLoop.ts'),
+    ]) {
       const lines = stripJsComments(readFileSync(file, 'utf8')).split('\n');
       let inHot = false;
       let sawOpeningBrace = false;
@@ -1180,7 +1194,10 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
         }
       }
     }
-    expect(hotLoopAllocs, 'Hot-loop Three.js allocations found in src/render/').toEqual([]);
+    expect(
+      hotLoopAllocs,
+      'Hot-loop Three.js allocations found in src/render/ or src/app/playroomLoop.ts',
+    ).toEqual([]);
 
     // 3. AudioEngine must never use setTimeout (prevents Playdate voice-leak regressions)
     const audioFiles = [
@@ -1248,9 +1265,12 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
 
     // 6. Quest 3 foveation, shader precompile, mobile AR thermal caps & iOS motion permission ordering
     const mainCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/main.ts'), 'utf8'));
-    expect(mainCode).toContain('setFoveation(0.75)');
+    const sessionCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/app/sessionController.ts'), 'utf8'),
+    );
+    expect(sessionCode).toContain('setFoveation(0.75)');
     expect(mainCode).toContain('compileAsync(');
-    expect(mainCode).toContain('Math.min(window.devicePixelRatio, 1.5)');
+    expect(sessionCode).toContain('Math.min(window.devicePixelRatio, 1.5)');
 
     const camArCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/xr/cameraArSession.ts'), 'utf8'));
     expect(camArCode).toMatch(/height:\s*\{\s*ideal:\s*720\s*\}/);
