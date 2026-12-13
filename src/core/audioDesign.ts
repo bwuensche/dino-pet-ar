@@ -114,7 +114,47 @@ export const SPECIES_AUDIO_PROFILES: Record<SpeciesId, SpeciesAudioProfile> = {
 };
 
 export function getSpeciesAudioProfile(speciesId: SpeciesId): SpeciesAudioProfile {
-  return SPECIES_AUDIO_PROFILES[speciesId] ?? SPECIES_AUDIO_PROFILES.rex_baby;
+  return SPECIES_AUDIO_PROFILES[speciesId];
+}
+
+export interface ResolvedSpeciesVocalParams {
+  /** Clamped glottal fundamental frequency (Hz) after applying `profile.pitchMultiplier`. */
+  rootHz: number;
+  /** Primary vocal-tract cavity resonance (Hz) after applying `vowelOpen`. */
+  formant1Hz: number;
+  /** Secondary mouth/beak articulation resonance (Hz) after applying `vowelOpen`. */
+  formant2Hz: number;
+  /** Optional avian syrinx coupled harmonic frequency (Hz), or `0` when disabled. */
+  syrinxHz: number;
+  /** Natural vocal vibrato speed (Hz) for this species. */
+  vibratoHz: number;
+  /** Primary glottal oscillator waveform for this species. */
+  vocalWaveform: VocalOscType;
+}
+
+/**
+ * Pure-TS vocal scaling resolver mirroring `playSpeciesVocal` formant & glottal frequency clamping.
+ * Allows deterministic cross-species verification across all playable species without Web Audio.
+ */
+export function resolveSpeciesVocalFrequencies(
+  speciesId: SpeciesId,
+  baseHz: number,
+  vowelOpen = 1.0,
+): ResolvedSpeciesVocalParams {
+  const profile = SPECIES_AUDIO_PROFILES[speciesId];
+  const rootHz = Math.max(70, Math.min(2600, baseHz * profile.pitchMultiplier));
+  const clampedOpen = Math.max(0.55, Math.min(1.65, vowelOpen));
+  const formant1Hz = Math.max(180, Math.min(3400, profile.formant1Hz * clampedOpen));
+  const formant2Hz = Math.max(400, Math.min(4400, profile.formant2Hz * clampedOpen));
+  const syrinxHz = profile.syrinxHarmonicRatio > 0 ? Math.min(5400, rootHz * profile.syrinxHarmonicRatio) : 0;
+  return {
+    rootHz,
+    formant1Hz,
+    formant2Hz,
+    syrinxHz,
+    vibratoHz: profile.vibratoHz,
+    vocalWaveform: profile.vocalWaveform,
+  };
 }
 
 /**
@@ -312,3 +352,5 @@ export const CUE_COOLDOWN_SEC = {
   ui: 0.032,
   rustle: 0.065,
 } as const;
+
+export type CueCooldownCategory = keyof typeof CUE_COOLDOWN_SEC;

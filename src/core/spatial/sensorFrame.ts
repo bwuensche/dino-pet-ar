@@ -164,8 +164,8 @@ export function createPerspectiveMat4(
   return out;
 }
 
-/** Extracts quaternion + position from a column-major 4x4 rigid transform matrix. */
-export function matrix4ToPose(m: ArrayLike<number>): RigidPose {
+/** Extracts quaternion + position from a column-major 4x4 rigid transform matrix (writes into `out` when provided for zero GC). */
+export function matrix4ToPose(m: ArrayLike<number>, out?: RigidPose): RigidPose {
   const m11 = m[0];
   const m12 = m[4];
   const m13 = m[8];
@@ -207,6 +207,16 @@ export function matrix4ToPose(m: ArrayLike<number>): RigidPose {
     qz = 0.25 * s;
   }
   const len = Math.hypot(qx, qy, qz, qw) || 1;
+  if (out) {
+    out.px = m[12];
+    out.py = m[13];
+    out.pz = m[14];
+    out.qx = qx / len;
+    out.qy = qy / len;
+    out.qz = qz / len;
+    out.qw = qw / len;
+    return out;
+  }
   return {
     px: m[12],
     py: m[13],

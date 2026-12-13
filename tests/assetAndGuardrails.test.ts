@@ -889,9 +889,9 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     // Rug top must stay <= 3.0 mm so DinoActor contact shadow (y = 3.0 mm) stays visible and Ptero talons never sink!
     expect(maxRugSurfaceY).toBeLessThanOrEqual(0.003);
 
-    // Fallback procedural rug in src/xr/roomWorld.ts must match flush thickness too!
-    const roomWorldCode = readFileSync(join(REPO_ROOT, 'src/xr/roomWorld.ts'), 'utf8');
-    const rugMatch = roomWorldCode.match(/CylinderGeometry\(\s*[\d.]+,\s*[\d.]+,\s*([\d.]+)/);
+    // Fallback procedural rug in src/xr/mockRoomBuilder.ts must match flush thickness too!
+    const mockRoomCode = readFileSync(join(REPO_ROOT, 'src/xr/mockRoomBuilder.ts'), 'utf8');
+    const rugMatch = mockRoomCode.match(/CylinderGeometry\(\s*[\d.]+,\s*[\d.]+,\s*([\d.]+)/);
     expect(rugMatch).not.toBeNull();
     expect(Number(rugMatch![1])).toBeLessThanOrEqual(0.003);
   });
@@ -1210,15 +1210,25 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       'Hot-loop Three.js allocations found in src/render/ or src/app/playroomLoop.ts',
     ).toEqual([]);
 
-    // 3. AudioEngine must never use setTimeout (prevents Playdate voice-leak regressions)
-    const audioFiles = [
-      join(REPO_ROOT, 'src/render/audioEngine.ts'),
-      ...walkTs(join(REPO_ROOT, 'src/render/audio')),
-    ];
+    // 3. AudioEngine & modular audio cue packs must never use setTimeout/setInterval, and cue packs must never allocate AudioBuffers or bypass master bus
+    const audioPackFiles = walkTs(join(REPO_ROOT, 'src/render/audio'));
+    const audioFiles = [join(REPO_ROOT, 'src/render/audioEngine.ts'), ...audioPackFiles];
     for (const file of audioFiles) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
       expect(code, `${file} must use WebAudio clock scheduling, never setTimeout`).not.toMatch(
         /\bsetTimeout\s*\(/,
+      );
+      expect(code, `${file} must use WebAudio clock scheduling, never setInterval`).not.toMatch(
+        /\bsetInterval\s*\(/,
+      );
+    }
+    for (const file of audioPackFiles) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} must reuse pre-baked noiseBuffer instead of createBuffer()`).not.toMatch(
+        /\bcreateBuffer\s*\(/,
+      );
+      expect(code, `${file} must route through AudioBusContext, never .destination`).not.toMatch(
+        /\.destination\b/,
       );
     }
 

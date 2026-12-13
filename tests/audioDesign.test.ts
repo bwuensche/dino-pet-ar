@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CELEBRATION_SIGNATURES,
   computeSpatialAudioParams,
@@ -9,6 +9,7 @@ import {
   type ListenerPose,
   microJitter,
   PEDIATRIC_AUDIO_SAFETY,
+  resolveSpeciesVocalFrequencies,
   SPECIES_AUDIO_PROFILES,
 } from '../src/core/audioDesign.ts';
 import {
@@ -28,9 +29,11 @@ import { AudioEngine } from '../src/render/audioEngine.ts';
  * 3. Allocates ZERO `AudioBuffer`s after initial `initAudioGraph` / `unlock()`.
  * 4. Applies StereoPannerNode panning & lowpass muffle filter when spatial/under-table mode is active.
  */
-const makeMockParam = (initial = 0) => ({
+const makeMockParam = (initial = 0, onSet?: (v: number) => void) => ({
   value: initial,
-  setValueAtTime() {
+  setValueAtTime(v: number) {
+    this.value = v;
+    onSet?.(v);
     return this;
   },
   linearRampToValueAtTime() {
@@ -50,6 +53,8 @@ function createMockAudioContext() {
   let pannerCount = 0;
   let biquadCount = 0;
   const directDestSenders: string[] = [];
+  const capturedOscStartHz: number[] = [];
+  const capturedBandpassHz: number[] = [];
 
   const destination = { __kind: 'destination' };
 
@@ -91,13 +96,20 @@ function createMockAudioContext() {
       };
     },
     createGain: () => makeNode('gain', { gain: makeMockParam(1) }),
-    createOscillator: () =>
-      makeNode('oscillator', {
+    createOscillator: () => {
+      let recordedFirst = false;
+      return makeNode('oscillator', {
         type: 'sine',
-        frequency: makeMockParam(440),
+        frequency: makeMockParam(440, (hz) => {
+          if (!recordedFirst) {
+            recordedFirst = true;
+            capturedOscStartHz.push(hz);
+          }
+        }),
         start() {},
         stop() {},
-      }),
+      });
+    },
     createBufferSource: () =>
       makeNode('bufferSource', {
         buffer: null,
@@ -107,12 +119,19 @@ function createMockAudioContext() {
       }),
     createBiquadFilter: () => {
       biquadCount++;
-      return makeNode('biquad', {
+      let recordedBp = false;
+      const node = makeNode('biquad', {
         type: 'lowpass',
-        frequency: makeMockParam(1000),
         Q: makeMockParam(1),
         gain: makeMockParam(0),
       });
+      node.frequency = makeMockParam(1000, (hz) => {
+        if (node.type === 'bandpass' && !recordedBp) {
+          recordedBp = true;
+          capturedBandpassHz.push(hz);
+        }
+      });
+      return node;
     },
     createDynamicsCompressor: () =>
       makeNode('compressor', {
@@ -142,6 +161,12 @@ function createMockAudioContext() {
     getPannerCount: () => pannerCount,
     getBiquadCount: () => biquadCount,
     getDirectDestSenders: () => directDestSenders,
+    clearCapturedFrequencies: () => {
+      capturedOscStartHz.length = 0;
+      capturedBandpassHz.length = 0;
+    },
+    getCapturedOscStartHz: () => [...capturedOscStartHz],
+    getCapturedBandpassHz: () => [...capturedBandpassHz],
   };
 }
 
@@ -373,6 +398,22 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
     engine.playRoomClockChime(1);
     engine.playCushionSquish();
     engine.playBasketRustle();
+    engine.playRecordNeedleDrop(true);
+    engine.playRecordBeatNote('marimba', 523.25, 0.25, 0.08);
+    engine.playRecordBeatNote('kalimba', 659.25, 0.25, 0.08);
+    engine.playRecordBeatNote('celesta', 783.99, 0.25, 0.08);
+    engine.playRecordBeatNote('harp', 880.0, 0.25, 0.08);
+    engine.playStarProjectorToggle(true);
+    engine.playCuckooChirp();
+    engine.playCorkboardChime(4);
+    engine.playTambourineJingle(true);
+    engine.playPassBounceChime(2);
+    engine.playLullabyHum();
+    engine.playSkyBoopDuet();
+    engine.playTugBite();
+    engine.playTugGrowlCreak(0.75);
+    engine.playTugPopBoing();
+    engine.playTugTumblePlop();
     engine.playBandCountIn();
     engine.playBandConductorAccent(4);
     for (const sid of ALL_SPECIES_IDS) {
@@ -441,5 +482,179 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
         expect(solo[i].delaySec).toBeGreaterThan(solo[i - 1].delaySec);
       }
     }
+  });
+
+  it('4-species audio scaling matrix: core vocal cues resolve distinct pitch & formant frequencies across all 4 species with zero legacy voicePitch/isPterosaur fields', () => {
+    // 1. Pure-TS scaling matrix across ALL_SPECIES_IDS for every core vocal cue base frequency
+    const coreVocalBases: readonly { label: string; baseHz: number; vowelOpen: number }[] = [
+      { label: 'chirp', baseHz: 535, vowelOpen: 0.95 },
+      { label: 'giggle', baseHz: 650, vowelOpen: 1.05 },
+      { label: 'tinyRawr', baseHz: 330, vowelOpen: 0.85 },
+      { label: 'curiousTilt', baseHz: 390, vowelOpen: 0.85 },
+      { label: 'cozyYawn', baseHz: 330, vowelOpen: 0.82 },
+      { label: 'contentedHum', baseHz: 360, vowelOpen: 0.72 },
+      { label: 'sleepSigh', baseHz: 265, vowelOpen: 0.68 },
+      { label: 'confusedQuestion', baseHz: 430, vowelOpen: 0.9 },
+      { label: 'waveHello', baseHz: 480, vowelOpen: 0.95 },
+      { label: 'sneezeBlast', baseHz: 780, vowelOpen: 1.45 },
+      { label: 'dinoSerenade', baseHz: 523.25, vowelOpen: 0.96 },
+    ];
+
+    for (const cue of coreVocalBases) {
+      const roots = new Set<number>();
+      const f1s = new Set<number>();
+      const f2s = new Set<number>();
+      for (const sid of ALL_SPECIES_IDS) {
+        const resolved = resolveSpeciesVocalFrequencies(sid, cue.baseHz, cue.vowelOpen);
+        roots.add(Number(resolved.rootHz.toFixed(2)));
+        f1s.add(Number(resolved.formant1Hz.toFixed(2)));
+        f2s.add(Number(resolved.formant2Hz.toFixed(2)));
+        const expectedSyrinxHz =
+          sid === 'ptero_mini'
+            ? Math.min(5400, resolved.rootHz * SPECIES_AUDIO_PROFILES.ptero_mini.syrinxHarmonicRatio)
+            : 0;
+        expect(resolved.syrinxHz, `${cue.label} (${sid}) syrinx harmonic scaling`).toBeCloseTo(
+          expectedSyrinxHz,
+          5,
+        );
+      }
+      expect(roots.size, `${cue.label} must produce 4 distinct root pitches`).toBe(ALL_SPECIES_IDS.length);
+      expect(f1s.size, `${cue.label} must produce 4 distinct F1 formants`).toBe(ALL_SPECIES_IDS.length);
+      expect(f2s.size, `${cue.label} must produce 4 distinct F2 formants`).toBe(ALL_SPECIES_IDS.length);
+    }
+
+    // 2. Runtime AudioEngine verification: zero legacy voicePitch / isPterosaur dual state
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine();
+    expect('voicePitch' in engine).toBe(false);
+    expect('isPterosaur' in engine).toBe(false);
+
+    engine.attachContextForTesting(mock.ctx);
+    const initBuffers = mock.getCreateBufferCount();
+
+    // Backwards-compatible setSpeciesVoice / withSpeciesVoice still route cleanly via SPECIES_AUDIO_PROFILES
+    engine.setSpeciesVoice(1.42, true);
+    expect(engine.getActiveSpeciesId()).toBe('ptero_mini');
+    engine.withSpeciesVoice(0.74, false, () => {
+      expect(engine.getActiveSpeciesId()).toBe('brachio_baby');
+    });
+    expect(engine.getActiveSpeciesId()).toBe('ptero_mini');
+    engine.setSpecies('rex_baby');
+
+    // Deterministic jitter so frequency uniqueness proves species scaling (not random jitter!)
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const formantVocalMatrix: readonly { name: string; invoke: (eng: AudioEngine) => void }[] = [
+        { name: 'playChirp', invoke: (e) => e.playChirp(0.75) },
+        { name: 'playGiggle', invoke: (e) => e.playGiggle() },
+        { name: 'playTinyRawr', invoke: (e) => e.playTinyRawr() },
+        { name: 'playCuriousTilt', invoke: (e) => e.playCuriousTilt() },
+        { name: 'playCozyYawn', invoke: (e) => e.playCozyYawn() },
+        { name: 'playContentedHum', invoke: (e) => e.playContentedHum() },
+        { name: 'playSleepSigh', invoke: (e) => e.playSleepSigh() },
+        { name: 'playConfusedQuestion', invoke: (e) => e.playConfusedQuestion() },
+        { name: 'playSneakyGiggle', invoke: (e) => e.playSneakyGiggle() },
+        { name: 'playWaveHello', invoke: (e) => e.playWaveHello() },
+        { name: 'playSneezeBlast', invoke: (e) => e.playSneezeBlast() },
+        { name: 'playTummyRumble', invoke: (e) => e.playTummyRumble() },
+        { name: 'playHopBoing', invoke: (e) => e.playHopBoing(true) },
+        { name: 'playDinoSerenade', invoke: (e) => e.playDinoSerenade(0) },
+      ];
+
+      for (const cue of formantVocalMatrix) {
+        const primaryOscBySpecies = new Set<number>();
+        const formantSigBySpecies = new Set<string>();
+
+        for (const sid of ALL_SPECIES_IDS) {
+          mock.advanceTime(0.25);
+          mock.clearCapturedFrequencies();
+          engine.withSpecies(sid, () => cue.invoke(engine));
+
+          const oscHz = mock.getCapturedOscStartHz();
+          expect(oscHz.length, `${cue.name} (${sid}) should schedule oscillators`).toBeGreaterThan(0);
+          primaryOscBySpecies.add(Number(oscHz[0].toFixed(2)));
+
+          const bpHz = mock.getCapturedBandpassHz();
+          expect(bpHz.length, `${cue.name} (${sid}) should schedule formant filters`).toBeGreaterThan(0);
+          formantSigBySpecies.add(
+            bpHz
+              .slice(0, 2)
+              .map((v) => v.toFixed(1))
+              .join(','),
+          );
+        }
+
+        expect(
+          primaryOscBySpecies.size,
+          `${cue.name} must produce distinct primary pitches across all 4 species`,
+        ).toBe(ALL_SPECIES_IDS.length);
+        expect(
+          formantSigBySpecies.size,
+          `${cue.name} must produce distinct formant cavities across all 4 species`,
+        ).toBe(ALL_SPECIES_IDS.length);
+      }
+
+      const carrierVocalMatrix: readonly { name: string; invoke: (eng: AudioEngine) => void }[] = [
+        { name: 'playPurr', invoke: (e) => e.playPurr(0.4) },
+        { name: 'playFootstep', invoke: (e) => e.playFootstep() },
+      ];
+
+      for (const cue of carrierVocalMatrix) {
+        const primaryOscBySpecies = new Set<number>();
+        for (const sid of ALL_SPECIES_IDS) {
+          mock.advanceTime(0.25);
+          mock.clearCapturedFrequencies();
+          engine.withSpecies(sid, () => cue.invoke(engine));
+
+          const oscHz = mock.getCapturedOscStartHz();
+          expect(oscHz.length, `${cue.name} (${sid}) should schedule carrier oscillators`).toBeGreaterThan(0);
+          primaryOscBySpecies.add(Number(oscHz[0].toFixed(2)));
+        }
+        expect(
+          primaryOscBySpecies.size,
+          `${cue.name} must produce distinct carrier pitches across all 4 species`,
+        ).toBe(ALL_SPECIES_IDS.length);
+      }
+    } finally {
+      randSpy.mockRestore();
+    }
+
+    expect(mock.getCreateBufferCount()).toBe(initBuffers);
+    expect(mock.getDirectDestSenders()).toEqual(['compressor']);
+  });
+
+  it('guardrail: modular src/render/audio/*.ts cue packs contain zero setTimeout, setInterval, createBuffer, direct destination connects, or legacy voicePitch/isPterosaur fields', () => {
+    const audioDir = resolve(process.cwd(), 'src/render/audio');
+    const packFiles = readdirSync(audioDir).filter((f) => f.endsWith('.ts'));
+    expect(packFiles).toHaveLength(6);
+    expect(new Set(packFiles)).toEqual(
+      new Set([
+        'bandAndMusicCues.ts',
+        'speciesGimmickCues.ts',
+        'toyAndFoodCues.ts',
+        'types.ts',
+        'vocalCues.ts',
+        'worldAndUiCues.ts',
+      ]),
+    );
+
+    for (const file of packFiles) {
+      const raw = readFileSync(resolve(audioDir, file), 'utf8');
+      const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      expect(code, `${file} must never connect directly to ctx.destination`).not.toMatch(/\.destination\b/);
+      expect(code, `${file} must never use setTimeout`).not.toMatch(/\bsetTimeout\s*\(/);
+      expect(code, `${file} must never use setInterval`).not.toMatch(/\bsetInterval\s*\(/);
+      expect(code, `${file} must never allocate AudioBuffers via createBuffer`).not.toMatch(
+        /\bcreateBuffer\s*\(/,
+      );
+      expect(code, `${file} must not reference legacy voicePitch/isPterosaur state`).not.toMatch(
+        /\b(?:voicePitch|isPterosaur)\b/,
+      );
+    }
+
+    const engineRaw = readFileSync(resolve(process.cwd(), 'src/render/audioEngine.ts'), 'utf8');
+    const engineCode = engineRaw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(engineCode).not.toMatch(/\bprivate\s+(?:voicePitch|isPterosaur)\b/);
+    expect(engineCode).not.toMatch(/\bsetInterval\s*\(/);
   });
 });

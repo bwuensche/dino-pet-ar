@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 79-state behavior machine (`petBrain.ts` facade + `src/core/brain/*` internal modules), facial morph & wing-drape solver (`facialMorphSolver.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble (`bubbles.ts`), Melon Bowling (`bowlingSim.ts`), Picnic Treat Pool (`treatPoolSim.ts`) & Tug-of-War (`tugRope.ts`) physics, 12-strata 2.5D spatial mapping & OBB extraction (`src/core/spatial/*` + `roomGraph.ts` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), headless HUD state machines (`hudState.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`487` Vitest tests** across `44` suites and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Keep species definitions (`species.ts`), moods & unlocks (`petState.ts`), **Bonding System v3** (`bondingV3.ts`), 79-state behavior machine (`petBrain.ts` facade + `src/core/brain/*` internal modules), facial morph & wing-drape solver (`facialMorphSolver.ts`), Multi-Dino Playdate coordination (`playdateDirector.ts`), Soap Bubble (`bubbles.ts`), Melon Bowling (`bowlingSim.ts`), Picnic Treat Pool (`treatPoolSim.ts`) & Tug-of-War (`tugRope.ts`) physics, 12-strata 2.5D spatial mapping, OBB extraction & spatial policy (`src/core/spatial/*` + `spatialPolicy.ts` + `roomGraph.ts` barrel over `src/core/navigation/*` + `depthObstacles.ts` + `roomScanStore.ts`), photo/camera/WebXR light & shadow estimation (`lightEstimation.ts`), handheld gesture math (`tabletGestures.ts`), headless HUD state machines (`hudState.ts`), iOS/iPadOS detection & 3DoF orientation/orbit math (`cameraArMath.ts`), off-screen indicator math (`offscreenIndicator.ts`), PWA platform detection (`pwaInstall.ts`), and versioned persistence (`saveStore.ts`) as **100% pure TypeScript with zero Three.js or WebXR DOM imports** (enforced automatically by `tests/assetAndGuardrails.test.ts` and Oxlint!). All pure-TS modules, cross-layer `src/app/` orchestrators & asset contracts are verified by **`501` Vitest tests** across `45` suites and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -86,7 +86,15 @@ ar-dino-pet/
 │   │   ├── treatPoolSim.ts          # Pure-TS zero-GC 4-slot Picnic Treat scatter, ballistic arc, bite-claim & mouth tracking
 │   │   ├── facialMorphSolver.ts     # Pure-TS zero-GC 79-state facial morph weights + ptero wing_fold_drape smoothstep solver
 │   │   ├── toyPhysics.ts            # Zero-GC OBB/wall-plane/EDT ground-item collision & anti-flicker settling
-│   │   ├── roomGraph.ts             # BlockedGrid, binary-heap A*, EDT tangent wall-sliding, reachability BFS, airspace steering, Hop/Hideout/Roost/WallCling
+│   │   ├── roomGraph.ts             # Clean 82-LOC barrel re-exporting all 64 public navigation symbols from src/core/navigation/*
+│   │   ├── navigation/              # 100% pure-TS acyclic floor & airspace navigation modules
+│   │   │   ├── types.ts             # PlayArea, obstacle, spot interfaces, constants & createDefaultPlaypen()
+│   │   │   ├── blockedGrid.ts       # BlockedGrid rasterization, polygon sampling & BFS reachability mask
+│   │   │   ├── clearanceAndSliding.ts # OBB/wall/EDT clearance queries, tangent wall-sliding & stepFloorSafe()
+│   │   │   ├── furnitureSpots.ts    # NestZone, HopSurface, HideoutSpot, HighRoostSpot & WallClingSpot builders/pickers
+│   │   │   ├── floorPathfinder.ts   # Binary-heap A* floor pathfinder, LOS string-pulling & wander sampling
+│   │   │   └── airspace.ts          # 3D aerial clearance & obstacle avoidance steering for flying species
+│   │   ├── spatialPolicy.ts         # Pure-TS Quest floor-plane scoring, reticle 900 ms stability filter, occlusion slab exclusions & saved-scan merge/dedup transforms
 │   │   ├── depthObstacles.ts        # Height-field sample filter, polygon interior fill & furniture cluster extractor
 │   │   ├── roomScanStore.ts         # Browser-persisted room layout serialization & reticle alignment math
 │   │   ├── nestAnchor.ts            # Pure-TS WebXR XRAnchor drift stabilization & static nest placement lifecycle rules
@@ -126,7 +134,11 @@ ar-dino-pet/
 │   │   ├── photoPlayroomSession.ts  # Full-bleed locked room-photo backdrop, cover-fit camera sync & EXIF-aware photo decoder/scanner
 │   │   ├── androidDepthSampler.ts   # 10 Hz Android ARCore CPU depth sampler (with Chrome 139+ pause/resume)
 │   │   ├── questSoftOcclusion.ts    # Meta Quest 3 GPU-optimized soft occlusion helper
-│   │   ├── roomWorld.ts             # 3-tier spatial room, SpatialMapper fusion, tabletop occlusion slabs, Ghost Room & Mock Room
+│   │   ├── roomWorld.ts             # Slim 3-tier spatial room facade (~968 LOC) coordinating SpatialMapper, ingest, occlusion/shadows & mock room w/ dispose()
+│   │   ├── questSpatialIngest.ts    # Quest 3 plane-detection + mesh-detection barycentric ingest & shared zero-GC extractXrPlanePolygon()
+│   │   ├── handheldSpatialIngest.ts # Android ARCore guided scan (10 Hz depth + 12 Hz 3×3 hit-test + unlabeled planes) & saved-scan baseline
+│   │   ├── roomOcclusionAndShadows.ts # Tabletop-only depth-mask occlusion slabs (-1), ShadowMaterial catchers (0), Ghost Room & debug wireframes
+│   │   ├── mockRoomBuilder.ts       # Desktop Tier 3 4 m × 4 m procedural mock living room & canonical play-area builder
 │   │   ├── traceRecorder.ts         # Live `.ardtrace.gz` session trace capture + dev upload
 │   │   └── inputAdapter.ts          # Quest 3 Hand Tracking (pinch/palm-up/perch/clap/updraft/shield-spar) + Touch Plus haptics
 │   ├── render/                      # Three.js presentation layer
@@ -153,7 +165,14 @@ ar-dino-pet/
 │   │   ├── bubbleRenderer.ts        # Single InstancedMesh Quest-3-stereo-safe Fresnel ShaderMaterial Soap Bubbles
 │   │   ├── particles.ts             # Zero-GC instanced hearts, sparkles, arcing Nest sparks, pastel ♪ notes, sneeze smoke & zZz
 │   │   ├── audioInstruments.ts      # Reusable Storybook acoustic instruments (Marimba/Kalimba/Celesta/Harp/Wood), formant creature synth & zero-GC noise/IR bank
-│   │   ├── audioEngine.ts           # Storybook Acoustic Toy-Box Web Audio engine (101 spatialized cues, cozy room reverb, pediatric comfort EQ & -6 dB limiter)
+│   │   ├── audioEngine.ts           # Storybook Acoustic Toy-Box mastering core (~735 LOC): pediatric comfort EQ, -6 dB limiter, 3D panner, polyphony stagger & AudioBusContext over 5 cue packs
+│   │   ├── audio/                   # Modular WebAudio cue packs (zero setTimeout/setInterval, zero per-cue createBuffer, zero direct .destination)
+│   │   │   ├── types.ts             # Pre-allocated AudioBusContext interface & shared playPitchSweepTone() helper
+│   │   │   ├── vocalCues.ts         # 26 species-scaled vocal, sneeze, yawn, locomotion, emote, serenade & lullaby cues
+│   │   │   ├── toyAndFoodCues.ts    # 26 treat chomp/gulp, fetch ball, rainbow chime, firefly, soap bubble, winter snowball & tug-rope cues
+│   │   │   ├── speciesGimmickCues.ts # 23 Pterodactyl, Triceratops & Brachiosaurus signature gimmick cues
+│   │   │   ├── bandAndMusicCues.ts  # 20 xylophone, toadstool drum, record player, 4-piece Band Jam orchestra & celebration fanfare cues
+│   │   │   └── worldAndUiCues.ts    # 24 egg, shutter, UI, sleigh-bell, Cozy Nest sanctuary & Living Room Easter-Egg cues
 │   │   └── xrUi/                    # 3D Three.js diegetic XR UI widgets (keeps src/ui/ 100% DOM-only!)
 │   │       ├── quickRing.ts         # Quest 3 Palm-Up 8-slot species-aware 3D Quick Ring + Center Bubble Hub
 │   │       ├── roomScanPanel3D.ts   # Meta Quest 3 stereo floating 3D Room Scan control card
@@ -179,7 +198,7 @@ ar-dino-pet/
 │   ├── dev/                         # Lazy-loaded interactive developer QA sandboxes
 │   │   ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │   │   └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 44 Vitest suites (487 tests) covering pure-TS core (incl. hudState, petBrainInvariants, facialMorphSolver, bowlingSim & treatPoolSim), exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, DinoActor/ToyManager GPU disposal, .glb contracts, spatial benchmarks & doc guardrails
+└── tests/                           # 45 Vitest suites (501 tests) covering pure-TS core (incl. hudState, petBrainInvariants, facialMorphSolver, bowlingSim, treatPoolSim & spatialPolicy), 4-species audio matrix, exhaustive BrainEvent routing, SessionController/CompanionPool/PlayroomActions/Input/XR orchestrators, species/wearable registries, universal gimmick lifecycle invariants, DinoActor/ToyManager/RoomWorld GPU disposal, .glb contracts, spatial benchmarks & doc guardrails
 ```
 
 ---
@@ -281,7 +300,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 | Skeleton Bones | **≤ 32 bones** | `rex_baby`: `27` bones · `ptero_mini`: `30` bones · `trike_baby`: `29` bones · `brachio_baby`: `31` bones |
 | Runtime `.glb` Size | Compact LAN / Pages load | KTX2 + precomputed `TANGENT` `2.51–3.51 MiB` per hero dino (`~8–13 MB` combined ASTC VRAM across all 4 species!) · palette-atlased props/nest/wearables `198–387 KB` (`wearables.glb` `9` prims / `1` mat, `toys.glb` `20` prims / `9` mats) |
 | Shadows & Thermal | Adaptive directional PCF shadows + mobile thermal cap | Single adaptive `PCFShadowMap` (`2048²` fixed full-room 3D Living Room · `1024²` texel-snapped Photo Playroom · `512²` Quest 3 stereo & live mobile Camera/ARCore with `1.5×` DPR & `720p` rear video cap) + `ShadowMaterial` catchers |
-| Audio & Privacy | Kid-safe loudness + zero-network production | `AudioEngine` (`audioDesign.ts` + `audioInstruments.ts`) pre-baked zero-GC noise/reverb bank + `-2.8 dB` 3.6 kHz pediatric comfort EQ + master volume + `-6 dB` `DynamicsCompressorNode` soft limiter + 3D stereo panning & under-table muffle; `SpatialTraceRecorder` `/api/dev-trace` strictly gated behind `import.meta.env.DEV` |
+| Audio & Privacy | Kid-safe loudness + zero-network production | `AudioEngine` (`audioDesign.ts` + `audioInstruments.ts` + `src/render/audio/*`) pre-baked zero-GC noise/reverb bank + `-2.8 dB` 3.6 kHz pediatric comfort EQ + master volume + `-6 dB` `DynamicsCompressorNode` soft limiter + 3D stereo panning & under-table muffle; `SpatialTraceRecorder` `/api/dev-trace` strictly gated behind `import.meta.env.DEV` |
 | GC Pressure | Zero per-frame allocations | Module-level scratch math + pre-allocated instanced particle, bubble, nest, hoop & bowling pools |
 
 ---
@@ -290,7 +309,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 
 Because `public/assets/models/*.glb` strictly follow glTF 2.0 contracts and `src/core/` has zero Three.js/DOM dependencies, porting to a native standalone Quest 3 APK in **Godot 4 + OpenXR** requires:
 1. **3D Assets:** Drop `public/assets/models/*.glb` straight into Godot 4 (all bones, Cycles PBR maps, morph targets, sockets, and NLA clips import natively).
-2. **Core Domain (`src/core/`):** Translate pure-TS `species.ts`, `petState.ts`, `bondingV3.ts`, `petBrain.ts` + `src/core/brain/*`, `facialMorphSolver.ts`, `playdateDirector.ts`, `bubbles.ts`, `bowlingSim.ts`, `treatPoolSim.ts`, `roomGraph.ts`, `src/core/spatial/*`, and `saveStore.ts` 1:1 into GDScript or C#.
+2. **Core Domain (`src/core/`):** Translate pure-TS `species.ts`, `petState.ts`, `bondingV3.ts`, `petBrain.ts` + `src/core/brain/*`, `facialMorphSolver.ts`, `playdateDirector.ts`, `bubbles.ts`, `bowlingSim.ts`, `treatPoolSim.ts`, `roomGraph.ts` + `src/core/navigation/*`, `spatialPolicy.ts`, `src/core/spatial/*`, and `saveStore.ts` 1:1 into GDScript or C#.
 3. **Engine Boundary:** Replace only `src/xr/` (Godot OpenXR Meta Scene API + Depth API + Hand Tracking) and `src/render/` (`Node3D` / `AnimationTree` / `AudioStreamPlayer3D`).
 
 ---

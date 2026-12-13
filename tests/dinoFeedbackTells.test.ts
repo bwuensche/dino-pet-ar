@@ -199,8 +199,13 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
     for (const line of destLines) {
       expect(line.trim()).toMatch(/^(limiter|masterGain)\.connect\(this\.ctx\.destination\);$/);
     }
-    // playNestFernRustle must reuse noiseBuffer instead of allocating a new AudioBuffer per tap
-    const fernBody = src.slice(src.indexOf('playNestFernRustle'), src.indexOf('playNestBlossomPop'));
+    // playNestFernRustleCue must reuse noiseBuffer instead of allocating a new AudioBuffer per tap
+    const worldUiCuesSrc = readFileSync(resolve(process.cwd(), 'src/render/audio/worldAndUiCues.ts'), 'utf8');
+    const fernStart = worldUiCuesSrc.indexOf('export function playNestFernRustleCue');
+    const blossomStart = worldUiCuesSrc.indexOf('export function playNestBlossomPopCue');
+    expect(fernStart).toBeGreaterThanOrEqual(0);
+    expect(blossomStart).toBeGreaterThan(fernStart);
+    const fernBody = worldUiCuesSrc.slice(fernStart, blossomStart);
     expect(fernBody).not.toContain('createBuffer(');
   });
 
