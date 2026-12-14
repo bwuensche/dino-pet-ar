@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Organized into **11 acyclic pure-TS domain folders** — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `petState.ts`), `audio/` (`audioDesign.ts`, `bandJamMusic.ts`, `bandJamSequencer.ts`), `platform/` (`sessionState.ts`, `cameraArMath.ts`, `pwaInstall.ts`, `animReviewParams.ts`), `hud/` (`kidMenu.ts`, `hudState.ts`, `offscreenIndicator.ts`, `showcaseCamera.ts`), `spatial/` (12-strata 2.5D mapping, OBB extraction, photo CV, light estimation & spatial/nest policies), `navigation/` (`roomGraph.ts` named facade over 6 floor/airspace modules), `persistence/` (`*Store.ts` versioned stores), `sims/` (`toyPhysics.ts` + `playroomToysSim.ts`, `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`), `brain/` (`petBrain.ts` 79-state facade, 9 internal handlers/helpers & `facialMorphSolver.ts`), `gameplay/` (`gimmickCoordinator.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), and `input/` (`desktopShortcuts.ts`, `tabletGestures.ts`, `tapPriority.ts`, `xrHeldItem.ts`) — with **zero Three.js or WebXR DOM imports** (enforced mechanically by `.oxlintrc.json` intra-layer walls and `tests/guardrails/architectureGuardrails.test.ts`!). All pure-TS domains, cross-layer `src/app/` orchestrators, runtime/asset guardrails & spatial benchmarks are verified by **`509` Vitest tests** across **`47` suites** (plus fast targeted scripts `pnpm run test:unit`, `test:integration`, `test:guardrails`, `test:benchmarks`) and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Organized into **11 acyclic pure-TS domain folders** — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `petState.ts`), `audio/` (`audioDesign.ts`, `bandJamMusic.ts`, `bandJamSequencer.ts`), `platform/` (`sessionState.ts`, `cameraArMath.ts`, `pwaInstall.ts`, `animReviewParams.ts`), `hud/` (`kidMenu.ts`, `hudState.ts`, `offscreenIndicator.ts`, `showcaseCamera.ts`), `spatial/` (12-strata 2.5D mapping, OBB extraction, photo CV, light estimation & spatial/nest policies), `navigation/` (`roomGraph.ts` named facade over 6 floor/airspace modules), `persistence/` (`*Store.ts` versioned stores), `sims/` (`toyPhysics.ts` + `playroomToysSim.ts`, `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`), `brain/` (`petBrain.ts` 79-state facade, 9 internal handlers/helpers & `facialMorphSolver.ts`), `gameplay/` (`gimmickCoordinator.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), and `input/` (`desktopShortcuts.ts`, `tabletGestures.ts`, `tapPriority.ts`, `xrHeldItem.ts`) — with **zero Three.js or WebXR DOM imports** (enforced mechanically by `.oxlintrc.json` intra-layer walls and `tests/guardrails/architectureGuardrails.test.ts`!). All pure-TS domains, cross-layer `src/app/` orchestrators (`PlayroomRuntime`, `SessionController`, `PlayroomLoop`, `BandJamController`, `CompanionPool`, `InputDirector`, `XrInteractionController`, `PlayroomActions`, `BrainEventRouter`, `WorldHotspots`), runtime/asset guardrails & spatial benchmarks are verified by **`524` Vitest tests** across **`48` suites** (plus fast targeted scripts `pnpm run test:unit`, `test:integration`, `test:guardrails`, `test:benchmarks`) and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -22,6 +22,7 @@
 ```text
 ar-dino-pet/
 ├── AGENTS.md                        # Multi-session AI handoff checklist & Documentation-as-Part-of-Done rules
+├── CONTEXT.md                       # Canonical ubiquitous-language domain glossary for the codebase
 ├── README.md                        # Public landing page, quickstart & documentation hub
 ├── index.html                       # App HTML shell + PWA manifest/apple-touch-icon links
 ├── package.json                     # pnpm scripts (dev, dev:http, check, test, test:{unit,integration,guardrails,benchmarks}, lint, format, assets:*)
@@ -49,21 +50,22 @@ ar-dino-pet/
 ├── docs/
 │   ├── HOW_TO_PLAY.md               # Kid-and-adult-friendly Player's Guide & core mechanics walkthrough
 │   ├── DESIGN.md                    # Vision, pillars, audio/juice & executive overview
-│   ├── SPECIES.md                   # Baby T-Rex, Mini Pterodactyl & Baby Triceratops full species guide
+│   ├── SPECIES.md                   # Baby T-Rex, Mini Pterodactyl, Baby Triceratops & Baby Brachiosaurus full species guide
 │   ├── INTERACTIONS.md              # All shared & species gimmicks, moods, Bonding System v3, tricks & wearables
 │   ├── CONTROLS.md                  # Complete Quest 3 Hands, Touch Plus, Android/iOS Touch HUD & Desktop reference
 │   ├── ARCHITECTURE.md              # This file: WebXR (r187), 12-strata spatial map, Input, Brain, Persistence & Godot portability
-│   ├── ASSET_PIPELINE.md            # Blender 5.2 bpy Cycles pipeline, glTF contracts, QA harness & New Species Playbook
+│   ├── ASSET_PIPELINE.md            # Blender 5.3 bpy Cycles pipeline, glTF contracts, QA harness & New Species Playbook
 │   ├── ROADMAP.md                   # Phased milestones & release checklist
-│   └── LEARNINGS.md                 # Verified mistake & gotcha prevention journal (MUST read first!)
+│   ├── LEARNINGS.md                 # Verified mistake & gotcha prevention journal (MUST read first!)
+│   └── adr/                         # Architecture Decision Records (0001-keep-quest-soft-occlusion-unwired.md)
 ├── public/
 │   ├── manifest.webmanifest         # Installable PWA manifest (Android, iOS, Meta Quest Horizon OS, Desktop)
 │   ├── sw.js                        # Build-versioned (SHA-256 stamped), subpath-safe offline Service Worker with SKIP_WAITING auto-update
 │   └── assets/
 │       ├── icons/                   # PWA app icon suite (192², 512², 512² maskable, 180² Apple Touch, 32² favicon)
-│       └── models/                  # Exported runtime .glb files (rex_baby, ptero_mini, trike_baby, brachio_baby, egg_and_nest, toys, wearables)
-├── src/                             # Strictly acyclic max-depth-3 layout (135 files, 0 index.ts barrels, 0 cycles)
-│   ├── main.ts                      # Thin <= 600-LOC composition root: Three.js r187 bootstrap, IBL, adapter wiring & PlayroomLoop launch
+│       └── models/                  # Exported runtime .glb files (4 dinos, egg_and_nest, nest_upgrades, toys, wearables, species_costumes, band_instruments, living_room)
+├── src/                             # Strictly acyclic max-depth-3 layout (141 files: 140 .ts + style.css, 0 index.ts barrels, 0 cycles)
+│   ├── main.ts                      # Thin <= 620-LOC composition root (487 LOC): Three.js r187 bootstrap, IBL, adapter wiring & PlayroomLoop launch
 │   ├── style.css                    # Entry showcase, Stamp Card, Desktop HUD & WebXR :xr-overlay Touch HUD styling
 │   ├── vite-env.d.ts
 │   ├── core/                        # 100% Pure TypeScript across 11 acyclic domain folders (ZERO Three.js / DOM / WebXR)
@@ -229,7 +231,7 @@ ar-dino-pet/
 │   └── dev/                         # [2] Lazy-loaded interactive developer QA sandboxes (isolated from app/ui/main)
 │       ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │       └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 48 Vitest suites across 4 purpose-driven buckets (zero root .test.ts files)
+└── tests/                           # 48 Vitest suites (524 tests) across 4 purpose-driven buckets (zero root .test.ts files)
     ├── fixtures/traces/             # Recorded .ardtrace.gz captures (written by vite.config.ts dev middleware)
     ├── unit/                        # [33] Fast deterministic pure-TS & isolated render tests (`pnpm run test:unit`)
     │   ├── domain/                  # [8] bondingV3, facialMorphSolver, gimmickLifecycle, livingRoom, nestInteractions, petBrainInvariants, petCore, playdateDirector
@@ -272,9 +274,9 @@ ar-dino-pet/
 
 ---
 
-## 4. `RoomWorld` & 12-Strata 2.5D Spatial Architecture (`src/core/spatial/`)
+## 4. `RoomWorld` & 12-Strata 2.5D Spatial Architecture (`src/core/spatial/` + `src/xr/spatial/`)
 
-`RoomWorld` (`src/xr/spatial/roomWorld.ts`) fuses real-world sensors through `SpatialMapper` (`src/core/spatial/spatialMapper.ts`) into a pure-TS `RoomPlayArea` (`src/core/navigation/roomGraph.ts`):
+`RoomWorld` (`src/xr/spatial/roomWorld.ts`) delegates shared per-frame viewer-pose, `XRPlane` sync, hit-test ray sampling, `SpatialSensorFrame` assembly, and `.ardtrace.gz` capture to `XrSpatialFrameCollector` (`src/xr/spatial/xrSpatialFrameCollector.ts`), routes headset vs. handheld sensing through `QuestSpatialIngest` / `HandheldSpatialIngest`, fuses real-world sensors through `SpatialMapper` (`src/core/spatial/spatialMapper.ts`) into a pure-TS `RoomPlayArea` (`src/core/navigation/roomGraph.ts`), and builds invisible depth-mask occlusion slabs + `ShadowMaterial` catchers via `RoomOcclusionAndShadows` (`src/xr/spatial/roomOcclusionAndShadows.ts`):
 
 | Tier | Mode / Device | Spatial Data Sources | Capabilities |
 | :--- | :--- | :--- | :--- |
@@ -292,17 +294,18 @@ ar-dino-pet/
 
 ---
 
-## 5. Unified Input Architecture (`inputAdapter.ts`, `tabletGestures.ts`, `cameraArMath.ts`)
+## 5. Unified Input Architecture (`inputAdapter.ts`, `xrHeldItem.ts`, `tapPriority.ts`, `tabletGestures.ts`, `cameraArMath.ts`)
 
-All gameplay consumes clean intent signals rather than raw device APIs:
-- **Quest 3 Bare Hands & Touch Plus (`src/xr/inputAdapter.ts`):**
+All gameplay consumes clean intent signals rather than raw device APIs, coordinated by `InputDirector` (`src/app/inputDirector.ts`) and `XrInteractionController` (`src/app/xrInteractionController.ts`):
+- **Quest 3 Bare Hands & Touch Plus (`src/xr/inputAdapter.ts` + `src/core/input/xrHeldItem.ts`):**
   - Pinch hysteresis (`< 2.5 cm` start, `> 4.0 cm` release) + 5-frame rolling velocity smoothing (`4.4 m/s` cap) + `280 ms` hand-occlusion grace.
+  - Pure-TS `HeldItemController` (`xrHeldItem.ts`) owns pinch-hold, carry promotion, occlusion grace, flick launches, Quick Ring dwell selection, and `0.35 s` drop re-grab cooldowns with zero per-frame allocations.
   - Left-hand Palm-Up (`0.25 s` facing HMD) opens `QuickRing3D` (8 slots + Center Soap Bubble Hub); flat outward palm (`0.30 s`, gated by `!isPalmUp` on left hand) sets `perchOfferHeld` on **both** hands for dual-hand falconry perching & Two-Hand Shuttle.
   - Upward open-palm sweep fires `updraftJustSwiped`; two-hand closing speed fires `clapJustDetected` (zero mic needed); vertical open palm (`|palmNormal.y| < 0.48`, `0.28 s`) fires `sparOfferHeld` for Baby Triceratops Play-Spar Boop!
   - Touch Plus mirrors all actions and exposes `pulseHaptics(side, intensity, durationMs)`.
-- **Android / iOS Touch HUD (`src/core/input/tabletGestures.ts` + `src/core/hud/hudState.ts` + `src/ui/playroomHud.ts`):**
-  - Pure-TS `isUpwardFlick()`, `computeFlickLaunchVelocity()` (per-item arcs for `ball`, `fish`, `amber`, `melon`, treats), and `computeScreenPerchPose()` (close-up camera perch for `ptero_mini`).
-  - Every HUD control cancels `beforexrselect` and stops `pointerdown` propagation; interactive button DOM is diff-cached so `setAnimationLoop` never cancels mobile touch clicks.
+- **Android / iOS Touch HUD & Desktop Pointer (`src/core/input/tabletGestures.ts` + `src/core/input/tapPriority.ts` + `src/core/hud/hudState.ts` + `src/ui/playroomHud.ts`):**
+  - Pure-TS `isUpwardFlick()`, `computeFlickLaunchVelocity()` (per-item arcs for `ball`, `fish`, `amber`, `melon`, treats), `computeScreenPerchPose()` (close-up camera perch for `ptero_mini`), and `resolveDinoTapBehavior()` (explicit tool-vs-dino tap arbitration).
+  - Unified `PlayroomHud` drives both desktop and handheld WebXR `dom-overlay` layouts from one shared wearable/tool catalog (`kidMenu.ts` + `hudState.ts`), embeds `FriendsTrayView` (`friendsTray.ts`), cancels `beforexrselect` and stops `pointerdown` propagation on every HUD control, and diff-caches interactive button DOM so `setAnimationLoop` never cancels mobile touch clicks.
 
 ---
 
@@ -336,7 +339,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
     - `activeSpeciesId: 'rex_baby' | 'ptero_mini' | 'trike_baby' | 'brachio_baby'`
     - `displayMode: 'single' | 'all'` (Multi-Dino Playdate Mode)
     - `herdFamiliarity` (pairwise shared Playdate progression)
-    - `profiles: Record<SpeciesId, PetProfile>` — each species independently persists `nickname`, `hatched`, `bondXp`, `bondLevel (1..5)`, `bondV3` (daily Golden Stamps, Reunion Spark bank, Desire Bubble counters, `W=6` ring buffer, satiation buckets, First-Moment Milestones, Nest Keepsakes, lifetime pillar counts), `unlockedTricks`, `unlockedWearables`, `equippedHat`, `equippedNeck`, `dominantHand`, `visitDays`, and `lastSeenIso`.
+    - `profiles: Record<SpeciesId, PetProfile>` — each species independently persists `nickname`, `hatched`, `bondXp`, `bondLevel (1..8)`, `bondV3` (daily Golden Stamps, Reunion Spark bank, Desire Bubble counters, `W=6` ring buffer, satiation buckets, First-Moment Milestones, Nest Keepsakes, lifetime pillar counts), `unlockedTricks`, `unlockedWearables`, `equippedHat`, `equippedNeck`, `equippedFace`, `dominantHand`, `visitDays`, and `lastSeenIso`.
 
 ---
 

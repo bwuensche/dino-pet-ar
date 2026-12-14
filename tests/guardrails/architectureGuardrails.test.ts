@@ -812,47 +812,54 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
     const LEGACY_LARGE_FILE_CAPS: Record<string, number> = {
       'src/app/brainEventRouter.ts': 1550,
       'src/app/companionPool.ts': 1350,
-      'src/app/inputDirector.ts': 1950,
-      'src/app/playroomActions.ts': 1320,
+      'src/app/inputDirector.ts': 1920,
+      'src/app/playroomActions.ts': 1290,
       'src/app/playroomLoop.ts': 1750,
-      'src/app/sessionController.ts': 2240,
-      'src/app/xrInteractionController.ts': 1480,
-      'src/core/brain/coreStateHandlers.ts': 2550,
-      'src/core/brain/flightHandlers.ts': 1300,
-      'src/core/brain/petBrain.ts': 1850,
-      'src/core/brain/playdateHandlers.ts': 1350,
-      'src/core/brain/speciesGimmickHandlers.ts': 1050,
-      'src/core/brain/types.ts': 1950,
-      'src/core/domain/bondingV3.ts': 1200,
-      'src/core/domain/petState.ts': 1450,
-      'src/core/gameplay/gimmickCoordinator.ts': 1000,
-      'src/core/gameplay/playdateDirector.ts': 1600,
-      'src/core/sims/snowballSim.ts': 1050,
-      'src/core/spatial/lightEstimation.ts': 1100,
-      'src/core/spatial/photoRoomScanner.ts': 1200,
-      'src/core/spatial/spatialMapper.ts': 1350,
-      'src/core/spatial/strataGrid.ts': 1250,
-      'src/render/audio/audioInstruments.ts': 1050,
-      'src/render/audio/vocalCues.ts': 1000,
-      'src/render/dino/dinoActor.ts': 1550,
+      'src/app/sessionController.ts': 2220,
+      'src/app/xrInteractionController.ts': 1450,
+      'src/core/brain/coreStateHandlers.ts': 2490,
+      'src/core/brain/flightHandlers.ts': 1275,
+      'src/core/brain/petBrain.ts': 1825,
+      'src/core/brain/playdateHandlers.ts': 1315,
+      'src/core/brain/speciesGimmickHandlers.ts': 990,
+      'src/core/brain/types.ts': 1910,
+      'src/core/domain/bondingV3.ts': 1180,
+      'src/core/domain/petState.ts': 1385,
+      'src/core/gameplay/playdateDirector.ts': 1535,
+      'src/core/sims/snowballSim.ts': 1010,
+      'src/core/spatial/lightEstimation.ts': 1045,
+      'src/core/spatial/photoRoomScanner.ts': 1180,
+      'src/core/spatial/spatialMapper.ts': 1325,
+      'src/core/spatial/strataGrid.ts': 1235,
+      'src/render/audio/audioInstruments.ts': 990,
+      'src/render/dino/dinoActor.ts': 1490,
       'src/render/dino/wearableMount.ts': 1000,
-      'src/render/scene/eggNestActor.ts': 1700,
-      'src/render/scene/livingRoomActor.ts': 1450,
-      'src/render/xrUi/thoughtBubble3D.ts': 1100,
-      'src/ui/entryScreen.ts': 2050,
-      'src/ui/photoPlayroomModal.ts': 1400,
-      'src/ui/playroomHud.ts': 2050,
-      'src/xr/spatial/roomWorld.ts': 1050,
+      'src/render/scene/eggNestActor.ts': 1685,
+      'src/render/scene/livingRoomActor.ts': 1405,
+      'src/render/xrUi/thoughtBubble3D.ts': 1070,
+      'src/ui/entryScreen.ts': 2005,
+      'src/ui/photoPlayroomModal.ts': 1380,
+      'src/ui/playroomHud.ts': 2030,
+      'src/xr/spatial/roomWorld.ts': 1025,
     };
 
     const allSrcFiles = walkTs(join(REPO_ROOT, 'src'));
     const existingSet = new Set(allSrcFiles.map((f) => toPosix(relative(REPO_ROOT, f))));
 
-    for (const relPath of Object.keys(LEGACY_LARGE_FILE_CAPS)) {
+    for (const [relPath, cap] of Object.entries(LEGACY_LARGE_FILE_CAPS)) {
       expect(
         existingSet.has(relPath),
         `Stale entry "${relPath}" in LEGACY_LARGE_FILE_CAPS — remove or update it`,
       ).toBe(true);
+      expect(
+        cap,
+        `LEGACY_LARGE_FILE_CAPS["${relPath}"] (${cap}) must exceed DEFAULT_SOFT_CAP (${DEFAULT_SOFT_CAP})`,
+      ).toBeGreaterThan(DEFAULT_SOFT_CAP);
+      const actualLoc = readFileSync(join(REPO_ROOT, relPath), 'utf8').split('\n').length;
+      expect(
+        actualLoc,
+        `"${relPath}" is now ${actualLoc} LOC (<= DEFAULT_SOFT_CAP ${DEFAULT_SOFT_CAP}) — remove it from LEGACY_LARGE_FILE_CAPS`,
+      ).toBeGreaterThan(DEFAULT_SOFT_CAP);
     }
 
     for (const abs of allSrcFiles) {
