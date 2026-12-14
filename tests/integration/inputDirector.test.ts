@@ -2,13 +2,27 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { InputDirector, type InputDirectorHost } from '../../src/app/inputDirector.ts';
 import type { CompanionSlotView, CompanionZoneHit } from '../../src/app/xrInteractionController.ts';
+import type { SpeciesId } from '../../src/core/domain/species.ts';
 import { createInitialProfileForSpecies } from '../../src/core/domain/petState.ts';
 import { createDefaultPlaypen } from '../../src/core/navigation/roomGraph.ts';
 
 function createInputHarness(opts?: {
   winter?: boolean;
   hitsNestCushion?: boolean;
+  hitXylophoneBar?: number | null;
+  hitWelcomeGift?: boolean;
+  hitBubbleId?: number | null;
+  hitTambourine?: boolean;
+  hitBandInstrument?: SpeciesId | null;
   hitFloorBall?: boolean;
+  hitFloorTugRope?: boolean;
+  hasRexSlot?: boolean;
+  hitCompanion?: boolean;
+  hitNestHotspot?: boolean;
+  hitLivingRoomHotspot?: boolean;
+  isFlying?: boolean;
+  hasSurfaceTarget?: boolean;
+  hasAerialTarget?: boolean;
   tugReleaseResult?: 'rex_tumble_win' | 'dropped' | 'none';
   isBrachio?: boolean;
 }) {
@@ -22,13 +36,32 @@ function createInputHarness(opts?: {
   );
   floorMesh.updateMatrixWorld(true);
 
+  const aerialShelfMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 10),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+  );
+  aerialShelfMesh.position.set(0, 1.5, -2.0);
+  aerialShelfMesh.updateMatrixWorld(true);
+
   const activateNestHotspot = vi.fn<() => boolean>(() => true);
   const hitsNestCushionByRay = vi.fn<() => boolean>(() => opts?.hitsNestCushion ?? false);
+  const tryInteractNestByRay = vi.fn<() => boolean>(() => opts?.hitNestHotspot ?? false);
+  const tryInteractLivingRoomByRay = vi.fn<() => boolean>(() => opts?.hitLivingRoomHotspot ?? false);
+  const strikeXylophoneBar = vi.fn<() => void>();
+  const tryCollectWelcomeGiftRay = vi.fn<() => boolean>(() => opts?.hitWelcomeGift ?? false);
+  const popBubbleWithJuice = vi.fn<() => void>();
+  const hitBandJamBeat = vi.fn<() => void>();
+  const getAerialRaycastTargets = vi.fn<() => THREE.Object3D[]>(() =>
+    opts?.hasAerialTarget ? [aerialShelfMesh] : [],
+  );
   const dismissGimmick = vi.fn<() => void>();
   const enterRest = vi.fn<() => void>();
+  const touchActivity = vi.fn<() => void>();
+  const recordUse = vi.fn<() => void>();
   const throwSnowball = vi.fn<() => void>();
   const beckonTo = vi.fn<() => void>();
   const applyPetting = vi.fn<() => void>();
+  const celebrateHop = vi.fn<() => void>();
   const notifyTugRexTumbleWin = vi.fn<() => void>();
   const selectDesktopTool = vi.fn<() => void>();
   const setOverlayActiveTool = vi.fn<() => void>();
@@ -36,7 +69,7 @@ function createInputHarness(opts?: {
   const triggerBrachioTablePeekAction = vi.fn<() => void>();
 
   const capturedPetRaycasters: THREE.Raycaster[] = [];
-  let petRayHitActive = true;
+  let petRayHitActive = opts?.hitCompanion ?? true;
 
   const rexSlot = {
     speciesId: 'rex_baby' as const,
@@ -50,16 +83,17 @@ function createInputHarness(opts?: {
       carryingBall: false,
       perchedOnHand: false,
       isHatchedAndReady: () => true,
-      isFlyingSpecies: () => false,
+      isFlyingSpecies: () => opts?.isFlying ?? false,
       isRex: () => true,
       isBrachiosaurus: () => opts?.isBrachio ?? false,
       isTriceratops: () => false,
       beckonTo,
       applyPetting,
       notifyTugRexTumbleWin,
+      inviteToXylophone: vi.fn<() => void>(),
       tryCompleteHighFive: () => false,
       registerQuickPat: () => false,
-      celebrateHop: vi.fn<() => void>(),
+      celebrateHop,
     },
     actor: {
       hitTarget: new THREE.Object3D(),
@@ -100,8 +134,8 @@ function createInputHarness(opts?: {
     roomWorld: {
       playArea,
       floorHitPlane: floorMesh,
-      getSurfaceRaycastTargets: () => [floorMesh],
-      getAerialRaycastTargets: () => [],
+      getSurfaceRaycastTargets: () => (opts?.hasSurfaceTarget === false ? [] : [floorMesh]),
+      getAerialRaycastTargets,
       ensureArPlaypenIncludes: vi.fn<() => void>(),
       isDebugWireframeEnabled: () => false,
       setDebugWireframe: vi.fn<() => void>(),
@@ -110,16 +144,18 @@ function createInputHarness(opts?: {
     worldHotspots: {
       hitsNestCushionByRay,
       activateNestHotspot,
-      tryInteractNestByRay: () => false,
-      tryInteractLivingRoomByRay: () => false,
+      tryInteractNestByRay,
+      tryInteractLivingRoomByRay,
     },
     toys: {
-      hitTestXylophoneRay: () => null,
-      tryCollectWelcomeGiftRay: () => false,
-      hitTestTambourine: () => false,
-      hitTestBandInstrument: () => null,
+      hitTestXylophoneRay: () => opts?.hitXylophoneBar ?? null,
+      strikeXylophoneBar,
+      getXylophoneStimulus: () => null,
+      tryCollectWelcomeGiftRay,
+      hitTestTambourine: () => opts?.hitTambourine ?? false,
+      hitTestBandInstrument: () => opts?.hitBandInstrument ?? null,
       hitTestBallRay: () => opts?.hitFloorBall ?? false,
-      hitTestFloorTugRope: () => false,
+      hitTestFloorTugRope: () => opts?.hitFloorTugRope ?? false,
       getBallPosition: (out: THREE.Vector3) => out.set(0, 0.1, 0),
       getBallStimulus: () => null,
       releaseTugPlayer: () => opts?.tugReleaseResult ?? 'none',
@@ -128,10 +164,12 @@ function createInputHarness(opts?: {
       isTambourineActive: () => false,
     },
     toySims: {
-      bubbles: { popById: () => null },
+      bubbles: {
+        popById: (id: number) => ({ id, x: 0, y: 1, z: 0, isPlayer: true, spawnedBy: null }),
+      },
       snowball: { throwSnowball },
     },
-    bubbleRenderer: { raycastBubbleId: () => null },
+    bubbleRenderer: { raycastBubbleId: () => opts?.hitBubbleId ?? null },
     particles: {
       burstSparkles: vi.fn<() => void>(),
       burstGoldenHearts: vi.fn<() => void>(),
@@ -142,13 +180,14 @@ function createInputHarness(opts?: {
       playUiPop: vi.fn<() => void>(),
       playChirp: vi.fn<() => void>(),
       playSnowFling: vi.fn<() => void>(),
+      playWelcomeGiftDrop: vi.fn<() => void>(),
     },
     gimmicks: {
       activate: vi.fn<() => void>(),
       dismiss: dismissGimmick,
       enterRest,
-      touchActivity: vi.fn<() => void>(),
-      recordUse: vi.fn<() => void>(),
+      touchActivity,
+      recordUse,
     },
     playdateDirector: {
       notifyBuddyPetting: vi.fn<() => void>(),
@@ -164,7 +203,8 @@ function createInputHarness(opts?: {
     getLeadActor: () => rexSlot.actor,
     getActiveSlots: () => [rexSlot],
     getActiveMembers: () => [],
-    getActiveSlotBySpecies: (sid: string) => (sid === 'rex_baby' ? rexSlot : null),
+    getActiveSlotBySpecies: (sid: string) =>
+      sid === 'rex_baby' && opts?.hasRexSlot !== false ? rexSlot : null,
     findActiveCompanionByPetRay: (rc: THREE.Raycaster, out?: CompanionZoneHit) => {
       capturedPetRaycasters.push(rc);
       if (!petRayHitActive) return null;
@@ -220,7 +260,7 @@ function createInputHarness(opts?: {
     triggerBrachioStompDanceAction: vi.fn<() => void>(),
     togglePlaydateMode: vi.fn<() => Promise<boolean>>(async () => false),
     triggerBandJam: vi.fn<() => void>(),
-    hitBandJamBeat: vi.fn<() => void>(),
+    hitBandJamBeat,
     triggerPicnicScatter: vi.fn<() => void>(),
     triggerGatherPose: vi.fn<() => void>(),
     toggleXylophoneAction: vi.fn<() => void>(),
@@ -231,7 +271,7 @@ function createInputHarness(opts?: {
     spawnTabletThermal: vi.fn<() => void>(),
     confirmTabletNestPlacement: vi.fn<() => void>(),
     focusLeadSpecies: vi.fn<() => void>(),
-    popBubbleWithJuice: vi.fn<() => void>(),
+    popBubbleWithJuice,
     spawnBubbleFountain: vi.fn<() => void>(),
     showBondToast,
     persistActiveRoster: vi.fn<() => void>(),
@@ -245,11 +285,21 @@ function createInputHarness(opts?: {
     rexSlot,
     activateNestHotspot,
     hitsNestCushionByRay,
+    tryInteractNestByRay,
+    tryInteractLivingRoomByRay,
+    strikeXylophoneBar,
+    tryCollectWelcomeGiftRay,
+    popBubbleWithJuice,
+    hitBandJamBeat,
+    getAerialRaycastTargets,
     dismissGimmick,
     enterRest,
+    touchActivity,
+    recordUse,
     throwSnowball,
     beckonTo,
     applyPetting,
+    celebrateHop,
     notifyTugRexTumbleWin,
     selectDesktopTool,
     setOverlayActiveTool,
@@ -336,5 +386,191 @@ describe('InputDirector (src/app/inputDirector.ts)', () => {
     h.director.handleToolOrHandTap('desktop', 'hand', downRay);
     expect(h.capturedPetRaycasters).toHaveLength(1);
     expect(h.capturedPetRaycasters[0]).toBe(downRay);
+  });
+
+  it('dispatches hand taps in strict canonical priority order and short-circuits lower probes', () => {
+    const downRay = new THREE.Raycaster(
+      new THREE.Vector3(0, 1.4, 2.2),
+      new THREE.Vector3(0, -0.5, -0.86).normalize(),
+    );
+
+    // 1. Xylophone beats Welcome Gift, Nest, Living Room & Beckoning without invoking lower probes
+    const xyloH = createInputHarness({
+      hitXylophoneBar: 3,
+      hitWelcomeGift: true,
+      hitNestHotspot: true,
+      hitLivingRoomHotspot: true,
+    });
+    xyloH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(xyloH.strikeXylophoneBar).toHaveBeenCalledWith(3);
+    expect(xyloH.touchActivity).toHaveBeenCalledWith('xylophone');
+    expect(xyloH.tryCollectWelcomeGiftRay).not.toHaveBeenCalled();
+    expect(xyloH.tryInteractNestByRay).not.toHaveBeenCalled();
+    expect(xyloH.tryInteractLivingRoomByRay).not.toHaveBeenCalled();
+    expect(xyloH.beckonTo).not.toHaveBeenCalled();
+
+    // 2. Welcome Gift beats Bubble & Companion
+    const giftH = createInputHarness({
+      hitWelcomeGift: true,
+      hitBubbleId: 2,
+      hitCompanion: true,
+    });
+    giftH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(giftH.recordUse).toHaveBeenCalledWith('welcome_gift', expect.anything());
+    expect(giftH.popBubbleWithJuice).not.toHaveBeenCalled();
+    expect(giftH.celebrateHop).not.toHaveBeenCalled();
+
+    // 3. Bubble beats Band Tambourine, Floor Ball & Companion
+    const bubbleH = createInputHarness({
+      hitBubbleId: 7,
+      hitTambourine: true,
+      hitFloorBall: true,
+      hitCompanion: true,
+    });
+    bubbleH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(bubbleH.popBubbleWithJuice).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), 1);
+    expect(bubbleH.hitBandJamBeat).not.toHaveBeenCalled();
+    expect(bubbleH.dismissGimmick).not.toHaveBeenCalled();
+
+    // 4. Band Tambourine beats individual Band Instrument & Floor Ball
+    const tambH = createInputHarness({
+      hitTambourine: true,
+      hitBandInstrument: 'rex_baby',
+      hitFloorBall: true,
+    });
+    tambH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(tambH.hitBandJamBeat).toHaveBeenCalledWith(null);
+    expect(tambH.dismissGimmick).not.toHaveBeenCalled();
+
+    // 5. Band Instrument beats Floor Ball
+    const instH = createInputHarness({
+      hitBandInstrument: 'trike_baby',
+      hitFloorBall: true,
+    });
+    instH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(instH.hitBandJamBeat).toHaveBeenCalledWith('trike_baby');
+    expect(instH.dismissGimmick).not.toHaveBeenCalled();
+
+    // 6. Floor Ball beats Tug Rope & Companion
+    const ballH = createInputHarness({
+      hitFloorBall: true,
+      hitFloorTugRope: true,
+      hitCompanion: true,
+    });
+    ballH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(ballH.selectDesktopTool).toHaveBeenCalledWith('ball');
+    expect(ballH.celebrateHop).not.toHaveBeenCalled();
+
+    // 7. Floor Tug Rope beats Companion when rex_baby is active, but falls through when absent
+    const tugH = createInputHarness({
+      hitFloorTugRope: true,
+      hasRexSlot: true,
+      hitCompanion: true,
+    });
+    tugH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(tugH.selectDesktopTool).toHaveBeenCalledWith('tug_rope');
+    expect(tugH.celebrateHop).not.toHaveBeenCalled();
+
+    const noRexTugH = createInputHarness({
+      hitFloorTugRope: true,
+      hasRexSlot: false,
+      hitCompanion: true,
+    });
+    noRexTugH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(noRexTugH.selectDesktopTool).not.toHaveBeenCalled();
+    expect(noRexTugH.celebrateHop).toHaveBeenCalledTimes(1);
+
+    // 8. Companion beats Cozy Nest & Living Room; Cozy Nest beats Living Room; Living Room beats Beckon
+    const compH = createInputHarness({
+      hitCompanion: true,
+      hitNestHotspot: true,
+      hitLivingRoomHotspot: true,
+    });
+    compH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(compH.celebrateHop).toHaveBeenCalledTimes(1);
+    expect(compH.tryInteractNestByRay).not.toHaveBeenCalled();
+
+    const nestH = createInputHarness({
+      hitCompanion: false,
+      hitNestHotspot: true,
+      hitLivingRoomHotspot: true,
+    });
+    nestH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(nestH.tryInteractNestByRay).toHaveBeenCalledTimes(1);
+    expect(nestH.tryInteractLivingRoomByRay).not.toHaveBeenCalled();
+    expect(nestH.beckonTo).not.toHaveBeenCalled();
+
+    const roomH = createInputHarness({
+      hitCompanion: false,
+      hitNestHotspot: false,
+      hitLivingRoomHotspot: true,
+    });
+    roomH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(roomH.tryInteractLivingRoomByRay).toHaveBeenCalledTimes(1);
+    expect(roomH.beckonTo).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes flying aerial roosting, floor surface beckoning, and handheld horizon fallback', () => {
+    const horizonRay = new THREE.Raycaster(
+      new THREE.Vector3(0, 1.4, 2.2),
+      new THREE.Vector3(0, 0.05, -1).normalize(),
+    );
+    const downRay = new THREE.Raycaster(
+      new THREE.Vector3(0, 1.4, 2.2),
+      new THREE.Vector3(0, -0.5, -0.86).normalize(),
+    );
+
+    // 1. Flying species with NO surface hit routes to aerial shelf target
+    const flyAerialH = createInputHarness({
+      hitCompanion: false,
+      isFlying: true,
+      hasSurfaceTarget: false,
+      hasAerialTarget: true,
+    });
+    flyAerialH.director.handleToolOrHandTap('desktop', 'hand', horizonRay);
+    expect(flyAerialH.getAerialRaycastTargets).toHaveBeenCalledTimes(1);
+    expect(flyAerialH.beckonTo).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(Number),
+      expect.closeTo(-2.0, 1),
+      expect.closeTo(1.61, 1),
+    );
+
+    // 2. Flying species WITH a floor surface hit prioritizes floor beckon without probing aerial targets
+    const flyFloorH = createInputHarness({
+      hitCompanion: false,
+      isFlying: true,
+      hasSurfaceTarget: true,
+      hasAerialTarget: true,
+    });
+    flyFloorH.director.handleToolOrHandTap('desktop', 'hand', downRay);
+    expect(flyFloorH.getAerialRaycastTargets).not.toHaveBeenCalled();
+    expect(flyFloorH.beckonTo).toHaveBeenCalledTimes(1);
+
+    // 3. Non-flying species on desktop ignores aerial-only hits when no floor surface is hit
+    const groundMissH = createInputHarness({
+      hitCompanion: false,
+      isFlying: false,
+      hasSurfaceTarget: false,
+      hasAerialTarget: true,
+    });
+    groundMissH.director.handleToolOrHandTap('desktop', 'hand', horizonRay);
+    expect(groundMissH.getAerialRaycastTargets).not.toHaveBeenCalled();
+    expect(groundMissH.beckonTo).not.toHaveBeenCalled();
+
+    // 4. Handheld 'tablet' mode projects horizon misses onto floorY
+    const tabletHorizonH = createInputHarness({
+      hitCompanion: false,
+      isFlying: false,
+      hasSurfaceTarget: false,
+      hasAerialTarget: false,
+    });
+    tabletHorizonH.director.handleToolOrHandTap('tablet', 'hand', horizonRay);
+    expect(tabletHorizonH.beckonTo).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(Number),
+      expect.closeTo(2.2 - 1.55, 1),
+      0,
+    );
   });
 });

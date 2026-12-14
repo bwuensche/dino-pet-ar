@@ -10,12 +10,14 @@ import { DESKTOP_SHORTCUTS, resolveDesktopShortcut } from '../../../src/core/inp
 import {
   getQuickRingDwellSec,
   HELD_ITEM_TO_GIMMICK,
+  HeldItemController,
   isConsumableTreatKind,
-  shouldFlickLaunchCarryItem,
-  shouldPromoteQuickTapToCarry,
-  stepHeldItemTracking,
+  XR_BUBBLE_WAND_FAST_INTERVAL_SEC,
+  XR_BUBBLE_WAND_INITIAL_DELAY_SEC,
+  XR_BUBBLE_WAND_SLOW_INTERVAL_SEC,
+  XR_CARRY_TO_PINCH_MIN_ELAPSED_SEC,
+  XR_DROP_REGRAB_COOLDOWN_SEC,
   XR_OCCLUSION_GRACE_SEC,
-  type HeldItemState,
 } from '../../../src/core/input/xrHeldItem.ts';
 import {
   clearGrownUpPrefs,
@@ -163,40 +165,177 @@ describe('BandJamSequencer (src/core/audio/bandJamSequencer.ts)', () => {
   });
 });
 
-describe('Quest 3 Held-Item & Quick Ring Dwell Rules (src/core/input/xrHeldItem.ts)', () => {
-  it('enforces 280 ms hand-tracking occlusion grace before dropping', () => {
-    const item: HeldItemState = {
-      kind: 'berry',
-      side: 'right',
-      mode: 'pinch',
-      heldElapsed: 0.5,
-      lostTrackTime: 0,
-    };
-    expect(stepHeldItemTracking(item, Number.NaN, false)).toBe('occluded');
-    expect(item.lostTrackTime).toBe(0);
-    expect(stepHeldItemTracking(item, 0.15, false)).toBe('occluded');
-    expect(stepHeldItemTracking(item, 0.05, true)).toBe('tracked');
-    expect(item.lostTrackTime).toBe(0);
-    expect(stepHeldItemTracking(item, XR_OCCLUSION_GRACE_SEC + 0.01, false)).toBe('drop');
+describe('HeldItemController & Quick Ring Dwell Rules (src/core/input/xrHeldItem.ts)', () => {
+  it('enforces 280 ms hand-tracking occlusion grace before dropping and manages dropRegrabCooldown', () => {
+    const ctrl = new HeldItemController();
+    expect(ctrl.isHolding()).toBe(false);
+    expect(ctrl.getCurrent()).toBeNull();
+    expect(ctrl.canGrabFloorItem()).toBe(true);
+
+    ctrl.pickup('berry', 'right', 'pinch');
+    expect(ctrl.isHolding()).toBe(true);
+    expect(ctrl.canGrabFloorItem()).toBe(false);
+    expect(ctrl.isHoldingGimmick('treat')).toBe(true);
+
+    // Non-finite / negative dt while occluded does not poison lostTrackTime
+    const rNan = ctrl.step(Number.NaN, { tracked: false, pinching: true, pinchJustStarted: false, speed: 0 });
+    expect(rNan.kind).toBe('none');
+    expect(ctrl.getCurrent()?.lostTrackTime).toBe(0);
+
+    // Partial occlusion (< 280 ms) stays held, and re-tracking resets lostTrackTime
+    const rOccluded = ctrl.step(0.15, { tracked: false, pinching: true, pinchJustStarted: false, speed: 0 });
+    expect(rOccluded.kind).toBe('none');
+    expect(rOccluded).toBe(rNan); // zero-GC pre-allocated 'none' object reused
+    expect(ctrl.getCurrent()?.lostTrackTime).toBeCloseTo(0.15, 5);
+
+    const rTracked = ctrl.step(0.05, { tracked: true, pinching: true, pinchJustStarted: false, speed: 0.1 });
+    expect(rTracked.kind).toBe('sync_pose');
+    expect(ctrl.getCurrent()?.lostTrackTime).toBe(0);
+
+    // Exceeding 280 ms grace drops the item, clears holding, and starts dropRegrabCooldown
+    const rDrop = ctrl.step(XR_OCCLUSION_GRACE_SEC + 0.01, {
+      tracked: false,
+      pinching: true,
+      pinchJustStarted: false,
+      speed: 0,
+    });
+    expect(rDrop).toEqual({ kind: 'drop', itemKind: 'berry', side: 'right', mode: 'pinch' });
+    expect(rDrop).toBe(rTracked); // zero-GC pre-allocated command object reused
+    expect(ctrl.isHolding()).toBe(false);
+    expect(ctrl.getCurrent()).toBeNull();
+    expect(ctrl.canGrabFloorItem()).toBe(false);
+    expect(ctrl.getDropRegrabCooldown()).toBeCloseTo(XR_DROP_REGRAB_COOLDOWN_SEC, 5);
+
+    // Stepping while empty ticks down dropRegrabCooldown until floor grabs unlock
+    ctrl.step(0.15, { tracked: true, pinching: false, pinchJustStarted: false, speed: 0 });
+    expect(ctrl.canGrabFloorItem()).toBe(false);
+    ctrl.step(XR_DROP_REGRAB_COOLDOWN_SEC, {
+      tracked: true,
+      pinching: false,
+      pinchJustStarted: false,
+      speed: 0,
+    });
+    expect(ctrl.canGrabFloorItem()).toBe(true);
   });
 
-  it('promotes quick slow pinch-taps to carry mode and distinguishes carry flick thresholds', () => {
-    const quickTap: HeldItemState = {
-      kind: 'ball',
+  it('handles quick-tap carry promotion, carry->pinch re-grab, and pinch release throws', () => {
+    const ctrl = new HeldItemController();
+
+    // 1. Brief slow pinch release (< 240 ms, < 0.55 m/s) promotes cleanly to 'carry'
+    ctrl.pickup('ball', 'right', 'pinch');
+    const promoted = ctrl.step(0.12, { tracked: true, pinching: false, pinchJustStarted: false, speed: 0.2 });
+    expect(promoted).toEqual({ kind: 'promoted_to_carry', itemKind: 'ball', side: 'right', mode: 'carry' });
+    expect(ctrl.getCurrent()?.mode).toBe('carry');
+
+    // 2. Pinching again while carrying switches smoothly back to 'pinch' and clamps heldElapsed >= 0.28 s
+    const switched = ctrl.step(0.02, { tracked: true, pinching: true, pinchJustStarted: true, speed: 0.1 });
+    expect(switched).toEqual({
+      kind: 'mode_switched_to_pinch',
+      itemKind: 'ball',
       side: 'right',
       mode: 'pinch',
-      heldElapsed: 0.12,
-      lostTrackTime: 0,
-    };
-    expect(shouldPromoteQuickTapToCarry(quickTap, 0.2)).toBe(true);
-    expect(shouldPromoteQuickTapToCarry(quickTap, 0.9)).toBe(false);
+    });
+    expect(ctrl.getCurrent()?.mode).toBe('pinch');
+    expect(ctrl.getCurrent()?.heldElapsed).toBeGreaterThanOrEqual(XR_CARRY_TO_PINCH_MIN_ELAPSED_SEC);
 
-    const carriedBall: HeldItemState = { ...quickTap, mode: 'carry', heldElapsed: 0.5 };
-    expect(shouldFlickLaunchCarryItem(carriedBall, 1.45)).toBe(false);
-    expect(shouldFlickLaunchCarryItem(carriedBall, 1.65)).toBe(true);
+    // 3. Releasing immediately after carry->pinch re-grab throws (does NOT bounce back to carry!)
+    const thrown = ctrl.step(0.02, { tracked: true, pinching: false, pinchJustStarted: false, speed: 0.1 });
+    expect(thrown).toEqual({ kind: 'release_throw', itemKind: 'ball', side: 'right', mode: 'pinch' });
+    expect(ctrl.isHolding()).toBe(false);
+    expect(ctrl.canGrabFloorItem()).toBe(false);
 
-    const carriedFish: HeldItemState = { ...carriedBall, kind: 'fish' };
-    expect(shouldFlickLaunchCarryItem(carriedFish, 1.45)).toBe(true);
+    // 4. Fast quick pinch release (>= 0.55 m/s) throws directly instead of promoting to carry
+    ctrl.pickup('ball', 'left', 'pinch');
+    const fastRelease = ctrl.step(0.1, {
+      tracked: true,
+      pinching: false,
+      pinchJustStarted: false,
+      speed: 0.9,
+    });
+    expect(fastRelease).toEqual({ kind: 'release_throw', itemKind: 'ball', side: 'left', mode: 'pinch' });
+    expect(ctrl.isHolding()).toBe(false);
+  });
+
+  it('distinguishes carry-flick launch thresholds across ball, fish/snowball/amber, and non-flickable treats', () => {
+    const ctrl = new HeldItemController();
+
+    // Ball requires heldElapsed > 0.35 s and speed > 1.55 m/s
+    ctrl.pickup('ball', 'right', 'carry');
+    expect(ctrl.step(0.2, { tracked: true, pinching: false, pinchJustStarted: false, speed: 2.0 }).kind).toBe(
+      'sync_pose',
+    );
+    expect(
+      ctrl.step(0.25, { tracked: true, pinching: false, pinchJustStarted: false, speed: 1.45 }).kind,
+    ).toBe('sync_pose');
+    expect(ctrl.step(0.05, { tracked: true, pinching: false, pinchJustStarted: false, speed: 1.65 })).toEqual(
+      { kind: 'flick_launch', itemKind: 'ball', side: 'right', mode: 'carry' },
+    );
+    expect(ctrl.isHolding()).toBe(false);
+    expect(ctrl.canGrabFloorItem()).toBe(false);
+
+    // Fish / snowball / amber use the lower 1.35 m/s flick threshold
+    ctrl.pickup('fish', 'right', 'carry');
+    ctrl.step(0.4, { tracked: true, pinching: false, pinchJustStarted: false, speed: 0.2 });
+    expect(ctrl.step(0.05, { tracked: true, pinching: false, pinchJustStarted: false, speed: 1.45 })).toEqual(
+      { kind: 'flick_launch', itemKind: 'fish', side: 'right', mode: 'carry' },
+    );
+
+    // Non-flickable carried items (e.g. berry, tug_rope) stay in carry pose even on fast hand waves
+    ctrl.pickup('berry', 'right', 'carry');
+    ctrl.step(0.4, { tracked: true, pinching: false, pinchJustStarted: false, speed: 0.2 });
+    expect(
+      ctrl.step(0.05, { tracked: true, pinching: false, pinchJustStarted: false, speed: 2.2 }).kind,
+    ).toBe('sync_pose');
+    expect(ctrl.isHolding()).toBe(true);
+  });
+
+  it('drives bubble wand streaming cadence, stops cleanly without cooldown, and guards clearIfMatchesGimmick', () => {
+    const ctrl = new HeldItemController();
+    ctrl.pickup('bubbles', 'right', 'pinch');
+
+    // Before initial 0.14 s delay expires -> no emission yet
+    expect(ctrl.step(0.08, { tracked: true, pinching: true, pinchJustStarted: false, speed: 0.3 }).kind).toBe(
+      'none',
+    );
+
+    // Moving hand after delay emits bubbles and schedules slow 0.20 s cadence (speed <= 0.45 m/s)
+    expect(
+      ctrl.step(XR_BUBBLE_WAND_INITIAL_DELAY_SEC, {
+        tracked: true,
+        pinching: true,
+        pinchJustStarted: false,
+        speed: 0.3,
+      }),
+    ).toEqual({ kind: 'emit_bubbles', itemKind: 'bubbles', side: 'right', mode: 'pinch' });
+    expect(ctrl.getCurrent()?.bubbleEmitTimer).toBeCloseTo(XR_BUBBLE_WAND_SLOW_INTERVAL_SEC, 5);
+
+    // Fast wave (> 0.45 m/s) switches to fast 0.10 s cadence
+    expect(
+      ctrl.step(XR_BUBBLE_WAND_SLOW_INTERVAL_SEC, {
+        tracked: true,
+        pinching: true,
+        pinchJustStarted: false,
+        speed: 0.7,
+      }).kind,
+    ).toBe('emit_bubbles');
+    expect(ctrl.getCurrent()?.bubbleEmitTimer).toBeCloseTo(XR_BUBBLE_WAND_FAST_INTERVAL_SEC, 5);
+
+    // Unpinching ends bubble wand cleanly without triggering dropRegrabCooldown
+    expect(
+      ctrl.step(0.05, { tracked: true, pinching: false, pinchJustStarted: false, speed: 0.1 }).kind,
+    ).toBe('none');
+    expect(ctrl.isHolding()).toBe(false);
+    expect(ctrl.canGrabFloorItem()).toBe(true);
+
+    // Tambourine stays held even when occluded/unpinched, and clearIfMatchesGimmick only clears matching gimmick
+    ctrl.pickup('tambourine', 'right', 'carry');
+    expect(ctrl.step(1.0, { tracked: false, pinching: false, pinchJustStarted: false, speed: 0 }).kind).toBe(
+      'sync_pose',
+    );
+    expect(ctrl.clearIfMatchesGimmick('fetch_ball')).toBe(false);
+    expect(ctrl.isHolding()).toBe(true);
+    expect(ctrl.clearIfMatchesGimmick('band_jam')).toBe(true);
+    expect(ctrl.isHolding()).toBe(false);
 
     expect(getQuickRingDwellSec('species')).toBe(0.38);
     expect(getQuickRingDwellSec('ball')).toBe(0.16);

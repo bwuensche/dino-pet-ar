@@ -40,13 +40,11 @@ import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domai
 import { resolveDinoTapBehavior } from '../core/input/tapPriority.ts';
 import {
   getQuickRingDwellSec,
-  HELD_ITEM_TO_GIMMICK,
-  shouldFlickLaunchCarryItem,
-  shouldPromoteQuickTapToCarry,
-  stepHeldItemTracking,
-  XR_DROP_REGRAB_COOLDOWN_SEC,
+  HeldItemController,
+  type HeldItemKind,
   type HeldItemState,
   type HeldMode,
+  type XrHandSide,
 } from '../core/input/xrHeldItem.ts';
 import type { AudioEngine } from '../render/audio/audioEngine.ts';
 import type { DinoActor } from '../render/dino/dinoActor.ts';
@@ -63,7 +61,7 @@ import type { HandSnapshot, XrInputAdapter } from '../xr/inputAdapter.ts';
 import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
 import type { WorldHotspotController } from './worldHotspots.ts';
 
-export type HeldItem = HeldItemState | null;
+export type HeldItem = Readonly<HeldItemState> | null;
 
 export interface CompanionSlotView {
   readonly speciesId: SpeciesId;
@@ -151,7 +149,7 @@ export interface XrInteractionHost {
 }
 
 export class XrInteractionController {
-  private heldItem: HeldItem = null;
+  private readonly heldItems = new HeldItemController();
   private lastHandEggTapMs = 0;
   private lastPetHapticMs = 0;
   private lastBubbleWandAudioMs = 0;
@@ -159,7 +157,6 @@ export class XrInteractionController {
   private ringTouchSlot: QuickRingAction | null = null;
   private ringTouchDwell = 0;
   private lastRingTriggerMs = 0;
-  private dropRegrabCooldown = 0;
   private playdateTrickCycleIdx = 0;
 
   private controllersAttached = false;
@@ -222,6 +219,12 @@ export class XrInteractionController {
     isFlyingSpecies: false,
     distToNestM: 99,
   };
+  private readonly scratchHeldHandInput = {
+    tracked: false,
+    pinching: false,
+    pinchJustStarted: false,
+    speed: 0,
+  };
 
   constructor(private readonly host: XrInteractionHost) {
     this.handsRightFirst = [host.xrInput.right.snapshot, host.xrInput.left.snapshot];
@@ -248,25 +251,23 @@ export class XrInteractionController {
     }
     this.controllerListeners.length = 0;
     this.controllersAttached = false;
-    this.heldItem = null;
+    this.heldItems.reset();
   }
 
   public getHeldItem(): HeldItem {
-    return this.heldItem;
+    return this.heldItems.getCurrent();
   }
 
   public isHoldingGimmick(id: GimmickId): boolean {
-    return this.heldItem !== null && HELD_ITEM_TO_GIMMICK[this.heldItem.kind] === id;
+    return this.heldItems.isHoldingGimmick(id);
   }
 
   public clearHeldItem(): void {
-    this.heldItem = null;
+    this.heldItems.clear();
   }
 
   public clearHeldItemForGimmick(id: GimmickId): void {
-    if (this.heldItem && HELD_ITEM_TO_GIMMICK[this.heldItem.kind] === id) {
-      this.heldItem = null;
-    }
+    this.heldItems.clearIfMatchesGimmick(id);
   }
 
   private getNowMs(): number {
@@ -336,14 +337,7 @@ export class XrInteractionController {
         // Center Bubble Hub: immediate 5-bubble fountain + wave-to-stream Bubble Wand when pinched!
         host.spawnBubbleFountain(handPos.x, handPos.y + 0.06, handPos.z, 5, 0, 0.2, 0, true);
         if (mode === 'pinch') {
-          this.heldItem = {
-            kind: 'bubbles',
-            side: 'right',
-            mode: 'pinch',
-            heldElapsed: 0,
-            lostTrackTime: 0,
-            bubbleEmitTimer: 0.14,
-          };
+          this.heldItems.pickup('bubbles', 'right', 'pinch');
         }
         brain.triggerMenuAnticipation('bubbles');
         break;
@@ -397,13 +391,7 @@ export class XrInteractionController {
       case 'tambourine':
         host.triggerBandJam(handPos);
         if (toys.isTambourineActive()) {
-          this.heldItem = {
-            kind: 'tambourine',
-            side: 'right',
-            mode: 'carry',
-            heldElapsed: 0,
-            lostTrackTime: 0,
-          };
+          this.heldItems.pickup('tambourine', 'right', 'carry');
         }
         break;
       case 'friend_rex':
@@ -439,7 +427,7 @@ export class XrInteractionController {
         break;
       }
       case 'amber':
-        this.heldItem = { kind: 'amber', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup('amber', 'right', mode);
         toys.holdTreasure(handPos);
         particles.burstSparkles(handPos, [0xffd466, 0xf5a623, 0xffffff], 10);
         audio.playTreasureGlint();
@@ -450,14 +438,14 @@ export class XrInteractionController {
         brain.triggerMenuAnticipation('melon');
         break;
       case 'flower_ring':
-        this.heldItem = { kind: 'flower_ring', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup('flower_ring', 'right', mode);
         toys.holdFlowerRing(handPos);
         particles.burstSparkles(handPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 10);
         audio.playChirp(0.86);
         brain.triggerMenuAnticipation('flower_ring');
         break;
       case 'tug_rope':
-        this.heldItem = { kind: 'tug_rope', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup('tug_rope', 'right', mode);
         toys.startTugInvite(handPos, nestPos.y);
         particles.burstSparkles(handPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
         audio.playUiPop(1.08);
@@ -467,7 +455,7 @@ export class XrInteractionController {
         host.triggerBrachioStompDanceAction();
         break;
       case 'ball':
-        this.heldItem = { kind: 'ball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup('ball', 'right', mode);
         toys.holdBall(handPos);
         particles.burstSparkles(handPos, [0x62d9cb, 0xffe37d], 8);
         audio.playUiPop(1.08);
@@ -475,7 +463,7 @@ export class XrInteractionController {
         break;
       case 'snowball':
         if (!winterSeasonActive) return;
-        this.heldItem = { kind: 'snowball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup('snowball', 'right', mode);
         toySims.snowball.holdSnowball(handPos.x, handPos.y, handPos.z);
         particles.burstSnowFlurry(handPos, 8, false);
         audio.playSnowCrunchRoll();
@@ -487,7 +475,7 @@ export class XrInteractionController {
       case 'fish':
       case 'fern':
       case 'leaf_branch':
-        this.heldItem = { kind: slot, side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup(slot, 'right', mode);
         toys.holdTreat(slot, handPos);
         particles.burstSparkles(
           handPos,
@@ -621,28 +609,33 @@ export class XrInteractionController {
 
     if (!brain.isHatchedAndReady()) return;
 
-    // 2. Held Treat or Fetch Ball (supports both Pinch-Hold AND Touch/Tap Carry + occlusion grace!)
-    if (this.heldItem) {
-      const held = this.heldItem;
+    // 2. Held Treat or Fetch Ball (delegated to pure-TS zero-GC HeldItemController)
+    const held = this.heldItems.getCurrent();
+    if (held) {
       toys.setBallHighlight(false);
 
       const activeHand = held.side === 'right' ? rightHand : leftHand;
-      held.heldElapsed += dt;
+      const handInput = this.scratchHeldHandInput;
+      handInput.tracked = activeHand.tracked;
+      handInput.pinching = activeHand.pinching;
+      handInput.pinchJustStarted = activeHand.pinchJustStarted;
+      handInput.speed = activeHand.speed;
 
       // Playdate 2.0: Held Dino Tambourine — shake to conduct, poke/ray-pinch any dino or instrument for a Solo Riff,
       // or poke the Quick Ring tambourine slot to wrap up Band Jam cleanly!
       if (held.kind === 'tambourine') {
         if (!toys.isTambourineActive()) {
-          this.heldItem = null;
+          this.heldItems.clear();
           return;
         }
+        this.heldItems.step(dt, handInput);
         const ringReqTamb = xrInput.isQuickRingRequested();
         quickRing.setTargetPose(ringReqTamb, leftHand.palmPos, playerHeadWorld);
         if (quickRing.isVisible() && rightHand.tracked) {
           const hit = quickRing.hitTestSlotWithDist(rightHand.tipPos);
           if (hit?.kind === 'tambourine' && rightHand.pinchJustStarted) {
             this.activateQuickRingSlot('tambourine', rightHand.tipPos, 'pinch');
-            if (!toys.isTambourineActive()) this.heldItem = null;
+            if (!toys.isTambourineActive()) this.heldItems.clear();
             return;
           }
         }
@@ -700,15 +693,28 @@ export class XrInteractionController {
       // Keep Quick Ring tucked away cleanly while holding an object so it never gets in the way
       quickRing.setTargetPose(false);
 
-      // Magic Bubble Wand: wave your pinched hand through the air to trail shimmering rainbow bubbles!
-      if (held.kind === 'bubbles') {
-        if (!activeHand.tracked || !activeHand.pinching) {
-          this.heldItem = null;
-          return;
+      // In 'carry' mode nestle slightly toward palm; in 'pinch' mode glue cleanly to fingertips
+      if (activeHand.tracked) {
+        if (held.mode === 'carry') {
+          scratchCarryPos.lerpVectors(activeHand.tipPos, activeHand.palmPos, 0.35);
+        } else {
+          scratchCarryPos.copy(activeHand.tipPos);
         }
-        held.bubbleEmitTimer = (held.bubbleEmitTimer ?? 0) - dt;
-        if (held.bubbleEmitTimer <= 0 && (activeHand.speed > 0.12 || held.heldElapsed > 0.35)) {
-          held.bubbleEmitTimer = activeHand.speed > 0.45 ? 0.1 : 0.2;
+      }
+
+      const step = this.heldItems.step(dt, handInput);
+      switch (step.kind) {
+        case 'none':
+        case 'promoted_to_carry':
+          return;
+        case 'sync_pose':
+          this.syncHeldToyPose(step.itemKind, scratchCarryPos, dt);
+          return;
+        case 'mode_switched_to_pinch':
+          this.syncHeldToyPose(step.itemKind, scratchCarryPos, dt);
+          xrInput.pulseHaptics(step.side, 0.25, 25);
+          return;
+        case 'emit_bubbles': {
           host.spawnBubbleFountain(
             activeHand.tipPos.x,
             activeHand.tipPos.y + 0.03,
@@ -724,97 +730,28 @@ export class XrInteractionController {
             this.lastBubbleWandAudioMs = nowWandMs;
             audio.playBubbleWandShimmer();
           }
-          xrInput.pulseHaptics(held.side, 0.14, 18);
-        }
-        return;
-      }
-
-      if (!activeHand.tracked) {
-        // 280ms tracking-loss grace prevents hand-over-hand Quest 3 occlusion from dropping treats!
-        const trackState = stepHeldItemTracking(held, dt, false);
-        if (trackState === 'drop') {
-          scratchVel.set(0, 0.18, 0);
-          this.releaseHeldItemOnDrop(held, scratchCarryPos, scratchVel);
-          this.heldItem = null;
-          this.dropRegrabCooldown = XR_DROP_REGRAB_COOLDOWN_SEC;
-        }
-        return;
-      }
-
-      stepHeldItemTracking(held, dt, true);
-
-      // In 'carry' mode nestle slightly toward palm; in 'pinch' mode glue cleanly to fingertips
-      if (held.mode === 'carry') {
-        scratchCarryPos.lerpVectors(activeHand.tipPos, activeHand.palmPos, 0.35);
-      } else {
-        scratchCarryPos.copy(activeHand.tipPos);
-      }
-
-      if (held.mode === 'carry') {
-        this.syncHeldToyPose(held, scratchCarryPos, dt);
-
-        // Pinching while carrying transitions smoothly to pinch-hold so releasing throws it!
-        if (activeHand.pinchJustStarted) {
-          held.mode = 'pinch';
-          held.heldElapsed = Math.max(held.heldElapsed, 0.28);
-          xrInput.pulseHaptics(held.side, 0.25, 25);
+          xrInput.pulseHaptics(step.side, 0.14, 18);
           return;
         }
-
-        // Brisk throwing flick while carrying the ball, snowball, fish, or amber gem launches it directly!
-        if (shouldFlickLaunchCarryItem(held, activeHand.speed)) {
+        case 'flick_launch':
           scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
-          if (held.kind === 'ball') {
-            gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
-            toys.throwBall(scratchCarryPos, scratchVel);
-            audio.playThrowWhoosh();
-          } else if (held.kind === 'snowball') {
-            gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
-            toySims.snowball.throwSnowball(
-              scratchCarryPos.x,
-              scratchCarryPos.y,
-              scratchCarryPos.z,
-              scratchVel.x,
-              scratchVel.y,
-              scratchVel.z,
-              { reuseHeld: true },
-            );
-            audio.playSnowFling();
-          } else if (held.kind === 'amber') {
-            gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
-            toys.throwTreasure(scratchCarryPos, scratchVel);
-            audio.playThrowWhoosh();
-          } else if (held.kind === 'fish') {
-            gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
-            toys.tossTreat('fish', scratchCarryPos, scratchVel);
-            audio.playThrowWhoosh();
-          }
-          xrInput.pulseHaptics(held.side, 0.5, 65);
-          this.heldItem = null;
-          this.dropRegrabCooldown = XR_DROP_REGRAB_COOLDOWN_SEC;
-        }
-        return;
+          this.releaseHeldItemOnFlick(step.itemKind, step.side, scratchCarryPos, scratchVel);
+          return;
+        case 'release_throw':
+          scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
+          this.releaseHeldItemOnThrow(
+            step.itemKind,
+            step.side,
+            activeHand.rayDir,
+            scratchCarryPos,
+            scratchVel,
+          );
+          return;
+        case 'drop':
+          scratchVel.set(0, 0.18, 0);
+          this.releaseHeldItemOnDrop(step.itemKind, scratchCarryPos, scratchVel);
+          return;
       }
-
-      // 'pinch' mode: keep holding while pinching; release throws (or converts quick menu tap to carry!)
-      if (activeHand.pinching) {
-        this.syncHeldToyPose(held, scratchCarryPos, dt);
-        return;
-      }
-
-      // Smart Quick-Tap Protection: a brief pinch-tap (< 240ms) with slow hand right out of the menu
-      // keeps the treat/ball safely in your hand ('carry') instead of flinging it away!
-      if (shouldPromoteQuickTapToCarry(held, activeHand.speed)) {
-        held.mode = 'carry';
-        return;
-      }
-
-      // Genuine release: launch with smoothed 5-frame rolling hand velocity (gentle drop/lob if hand was still)
-      scratchVel.copy(activeHand.velocity).multiplyScalar(1.25);
-      this.releaseHeldItemOnThrow(held, activeHand.rayDir, scratchCarryPos, scratchVel);
-      this.heldItem = null;
-      this.dropRegrabCooldown = XR_DROP_REGRAB_COOLDOWN_SEC;
-      return;
     }
 
     // 3. Palm-Up 3D Quick Ring above left palm (or toggled via Y/B on Touch Plus)
@@ -865,9 +802,7 @@ export class XrInteractionController {
     }
 
     // 4. Floor Ball & Floor Treat Pickup (either hand: direct physical grab OR standing distance-pinch!)
-    if (this.dropRegrabCooldown > 0) {
-      this.dropRegrabCooldown = Math.max(0, this.dropRegrabCooldown - dt);
-    }
+    this.heldItems.tickCooldown(dt);
     let ballHovered = false;
     for (let hi = 0; hi < 2; hi++) {
       const h = handsRightFirst[hi];
@@ -900,7 +835,7 @@ export class XrInteractionController {
         ballHovered = true;
       }
 
-      if (this.dropRegrabCooldown > 0) continue;
+      if (!this.heldItems.canGrabFloorItem()) continue;
 
       const wantGrabBall =
         (nearBall || aimedBall) &&
@@ -913,7 +848,7 @@ export class XrInteractionController {
         audio.playChirp(0.8);
         xrInput.pulseHaptics(h.side, 0.45, 55);
         gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'held' });
-        this.heldItem = { kind: 'ball', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup('ball', h.side, 'pinch');
         toys.holdBall(h.tipPos, dt);
         toys.setBallHighlight(false);
         return;
@@ -926,7 +861,7 @@ export class XrInteractionController {
         audio.playUiPop(1.08);
         xrInput.pulseHaptics(h.side, 0.42, 50);
         gimmicks.activate('tug_rope', host.getGimmickCtx(), { phase: 'held' });
-        this.heldItem = { kind: 'tug_rope', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup('tug_rope', h.side, 'pinch');
         toys.startTugInvite(h.tipPos, nestPos.y);
         return;
       }
@@ -939,7 +874,7 @@ export class XrInteractionController {
         audio.playTreasureGlint();
         xrInput.pulseHaptics(h.side, 0.4, 45);
         gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'held' });
-        this.heldItem = { kind: 'amber', side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup('amber', h.side, 'pinch');
         toys.holdTreasure(h.tipPos, dt);
         toys.setBallHighlight(false);
         return;
@@ -953,7 +888,7 @@ export class XrInteractionController {
         particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb], 8);
         xrInput.pulseHaptics(h.side, 0.35, 45);
         gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'held' });
-        this.heldItem = { kind: treatKind, side: h.side, mode: 'pinch', heldElapsed: 0, lostTrackTime: 0 };
+        this.heldItems.pickup(treatKind, h.side, 'pinch');
         toys.holdTreat(treatKind, h.tipPos, dt);
         toys.setBallHighlight(false);
         return;
@@ -1004,7 +939,7 @@ export class XrInteractionController {
           nestHandledThisFrame = true;
           xrInput.pulseHaptics(h.side, 0.28, 30);
         }
-      } else if (h.pinchJustStarted && !this.heldItem) {
+      } else if (h.pinchJustStarted && !this.heldItems.isHolding()) {
         raycaster.set(h.rayOrigin, h.rayDir);
         const nestHandled = toys.isFireflyActive()
           ? worldHotspots.tryInteractNestCushionByRay(raycaster)
@@ -1105,12 +1040,12 @@ export class XrInteractionController {
     const activePteroSlot = host.getActiveSlotBySpecies('ptero_mini');
     const pteroReady = Boolean(activePteroSlot && activePteroSlot.brain.isHatchedAndReady());
 
-    if (xrInput.clapJustDetected && !this.heldItem && playdateActive) {
+    if (xrInput.clapJustDetected && !this.heldItems.isHolding() && playdateActive) {
       audio.unlock();
       xrInput.pulseHaptics('left', 0.45, 50);
       xrInput.pulseHaptics('right', 0.45, 50);
       host.triggerGatherPose();
-    } else if (pteroReady && activePteroSlot && xrInput.clapJustDetected && !this.heldItem) {
+    } else if (pteroReady && activePteroSlot && xrInput.clapJustDetected && !this.heldItems.isHolding()) {
       audio.unlock();
       audio.playClapSound();
       xrInput.pulseHaptics('left', 0.45, 50);
@@ -1124,7 +1059,7 @@ export class XrInteractionController {
 
     if (pteroReady && activePteroSlot) {
       const pteroBrain = activePteroSlot.brain;
-      if (!this.heldItem && !pteroBrain.perchedOnHand && !quickRing.isVisible()) {
+      if (!this.heldItems.isHolding() && !pteroBrain.perchedOnHand && !quickRing.isVisible()) {
         const swipeHand = rightHand.updraftJustSwiped
           ? rightHand
           : leftHand.updraftJustSwiped
@@ -1145,7 +1080,7 @@ export class XrInteractionController {
     }
 
     // 6.5 Falconry Hand-Perch & Two-Hand Shuttle Detection on BOTH Left & Right Open Steady Palms!
-    if (pteroReady && activePteroSlot && !this.heldItem) {
+    if (pteroReady && activePteroSlot && !this.heldItems.isHolding()) {
       const pteroBrain = activePteroSlot.brain;
       const rightOffered = rightHand.tracked && rightHand.perchOfferHeld && !quickRing.isVisible();
       const leftOffered = leftHand.tracked && leftHand.perchOfferHeld && !quickRing.isVisible();
@@ -1284,9 +1219,9 @@ export class XrInteractionController {
     }
   }
 
-  private syncHeldToyPose(held: HeldItemState, pos: THREE.Vector3, dt: number): void {
+  private syncHeldToyPose(kind: HeldItemKind, pos: THREE.Vector3, dt: number): void {
     const { toys, toySims, nestPos } = this.host;
-    switch (held.kind) {
+    switch (kind) {
       case 'ball':
         toys.holdBall(pos, dt);
         break;
@@ -1311,7 +1246,7 @@ export class XrInteractionController {
       case 'fish':
       case 'fern':
       case 'leaf_branch':
-        toys.holdTreat(held.kind, pos, dt);
+        toys.holdTreat(kind, pos, dt);
         break;
       case 'bubbles':
       case 'tambourine':
@@ -1319,10 +1254,38 @@ export class XrInteractionController {
     }
   }
 
-  private releaseHeldItemOnDrop(held: HeldItemState, pos: THREE.Vector3, vel: THREE.Vector3): void {
+  private releaseHeldItemOnFlick(
+    kind: HeldItemKind,
+    side: XrHandSide,
+    pos: THREE.Vector3,
+    vel: THREE.Vector3,
+  ): void {
+    const { host } = this;
+    const { gimmicks, toys, toySims, audio, xrInput } = host;
+    if (kind === 'ball') {
+      gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
+      toys.throwBall(pos, vel);
+      audio.playThrowWhoosh();
+    } else if (kind === 'snowball') {
+      gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
+      toySims.snowball.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
+      audio.playSnowFling();
+    } else if (kind === 'amber') {
+      gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
+      toys.throwTreasure(pos, vel);
+      audio.playThrowWhoosh();
+    } else if (kind === 'fish') {
+      gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+      toys.tossTreat('fish', pos, vel);
+      audio.playThrowWhoosh();
+    }
+    xrInput.pulseHaptics(side, 0.5, 65);
+  }
+
+  private releaseHeldItemOnDrop(kind: HeldItemKind, pos: THREE.Vector3, vel: THREE.Vector3): void {
     const { host } = this;
     const { gimmicks, toys, toySims, roomWorld } = host;
-    switch (held.kind) {
+    switch (kind) {
       case 'ball':
         gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
         toys.getBallPosition(pos);
@@ -1356,7 +1319,7 @@ export class XrInteractionController {
       case 'leaf_branch':
         gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.getTreatPosition(pos);
-        toys.tossTreat(held.kind, pos, vel);
+        toys.tossTreat(kind, pos, vel);
         break;
       case 'bubbles':
       case 'tambourine':
@@ -1365,14 +1328,15 @@ export class XrInteractionController {
   }
 
   private releaseHeldItemOnThrow(
-    held: HeldItemState,
+    kind: HeldItemKind,
+    side: XrHandSide,
     rayDir: THREE.Vector3,
     pos: THREE.Vector3,
     vel: THREE.Vector3,
   ): void {
     const { host } = this;
     const { gimmicks, toys, toySims, audio, xrInput, roomWorld } = host;
-    switch (held.kind) {
+    switch (kind) {
       case 'ball':
         if (vel.length() < 0.35) {
           vel.copy(rayDir).multiplyScalar(1.45);
@@ -1381,7 +1345,7 @@ export class XrInteractionController {
         gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
         toys.throwBall(pos, vel);
         audio.playThrowWhoosh();
-        xrInput.pulseHaptics(held.side, 0.5, 65);
+        xrInput.pulseHaptics(side, 0.5, 65);
         break;
       case 'snowball':
         if (vel.length() < 0.35) {
@@ -1391,7 +1355,7 @@ export class XrInteractionController {
         gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
         toySims.snowball.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
         audio.playSnowFling();
-        xrInput.pulseHaptics(held.side, 0.45, 55);
+        xrInput.pulseHaptics(side, 0.45, 55);
         break;
       case 'amber':
         if (vel.length() < 0.35) {
@@ -1401,7 +1365,7 @@ export class XrInteractionController {
         gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
         toys.throwTreasure(pos, vel);
         audio.playThrowWhoosh();
-        xrInput.pulseHaptics(held.side, 0.45, 55);
+        xrInput.pulseHaptics(side, 0.45, 55);
         break;
       case 'melon':
         if (vel.length() < 0.35) {
@@ -1411,7 +1375,7 @@ export class XrInteractionController {
         gimmicks.activate('melon_bowling', host.getGimmickCtx(), { phase: 'active' });
         toys.throwMelon(pos, vel, roomWorld.playArea);
         audio.playThrowWhoosh();
-        xrInput.pulseHaptics(held.side, 0.45, 55);
+        xrInput.pulseHaptics(side, 0.45, 55);
         break;
       case 'flower_ring':
         if (vel.length() < 0.35) {
@@ -1421,11 +1385,11 @@ export class XrInteractionController {
         gimmicks.activate('flower_ring', host.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.releaseFlowerRing(pos, vel);
         audio.playThrowWhoosh();
-        xrInput.pulseHaptics(held.side, 0.45, 55);
+        xrInput.pulseHaptics(side, 0.45, 55);
         break;
       case 'tug_rope':
         host.handleTugPlayerRelease();
-        xrInput.pulseHaptics(held.side, 0.42, 50);
+        xrInput.pulseHaptics(side, 0.42, 50);
         break;
       case 'berry':
       case 'biscuit':
@@ -1438,9 +1402,9 @@ export class XrInteractionController {
           vel.y = Math.max(0.22, vel.y);
         }
         gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.tossTreat(held.kind, pos, vel);
+        toys.tossTreat(kind, pos, vel);
         audio.playThrowWhoosh();
-        xrInput.pulseHaptics(held.side, 0.3, 40);
+        xrInput.pulseHaptics(side, 0.3, 40);
         break;
       case 'bubbles':
       case 'tambourine':

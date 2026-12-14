@@ -138,8 +138,8 @@ ar-dino-pet/
 │   │   └── input/                   # [4] Cross-device pure-TS input, gesture & tap-priority policies
 │   │       ├── desktopShortcuts.ts  # Declarative Desktop keyboard registry (CI-verified vs docs/CONTROLS.md)
 │   │       ├── tabletGestures.ts    # Upward flick detection, launch velocities & Screen-Perch pose math
-│   │       ├── tapPriority.ts       # Canonical lazy-probed Desktop/Handheld/Quest tap & companion precedence
-│   │       └── xrHeldItem.ts        # Quest 3 280 ms occlusion grace, quick-tap carry promotion & Quick Ring dwell rules
+│   │       ├── tapPriority.ts       # Companion tap behavior (`resolveDinoTapBehavior`) & tool classification rules
+│   │       └── xrHeldItem.ts        # Zero-GC Quest 3 `HeldItemController` state machine & Quick Ring dwell rules
 │   ├── render/                      # Three.js presentation & WebAudio layer across 5 subdomains (zero ui/xr/app/dev/sim)
 │   │   ├── scene/                   # [6] Shared loaders, prototype ownership, lighting, world actors & pooled VFX
 │   │   │   ├── gltfLoaders.ts       # Shared KTX2Loader + GltfLoadFn seam, upgradeToIridescentPhysical() & unified disposeObject3DTree()
