@@ -403,14 +403,16 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:render|ui|app|dev|sim)\//);
     }
 
-    // 2. Zero per-frame Three.js math/raycaster allocations inside hot-loop update*/sync*/step* methods in src/render/, src/xr/spatial/, & src/app/playroomLoop.ts
-    const hotAllocRe = /\bnew\s+THREE\.(?:Vector[234]|Quaternion|Matrix[34]|Euler|Box3|Color|Raycaster)\b/;
+    // 2. Zero per-frame Three.js math/raycaster allocations inside hot-loop update*/sync*/step* methods in src/render/, src/xr/{spatial,sessions}/, & src/app/{playroomLoop,sessionController}.ts
+    const hotAllocRe =
+      /\bnew\s+THREE\.(?:Vector[234]|Quaternion|Matrix[34]|Euler|Box3|Color|Raycaster|Sphere|Ray|Plane)\b/;
     const hotMethodStartRe =
       /^\s{2}(?:public|private|protected)?\s*(?:async\s+)?(?:update|sync|step)\w*\s*\(/;
     const hotLoopAllocs: string[] = [];
     for (const file of [
       ...walkTs(join(REPO_ROOT, 'src/render')),
       ...walkTs(join(REPO_ROOT, 'src/xr/spatial')),
+      ...walkTs(join(REPO_ROOT, 'src/xr/sessions')),
       join(REPO_ROOT, 'src/app/playroomLoop.ts'),
       join(REPO_ROOT, 'src/app/sessionController.ts'),
     ]) {
@@ -446,7 +448,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     }
     expect(
       hotLoopAllocs,
-      'Hot-loop Three.js allocations found in src/render/, src/xr/spatial/, or src/app/playroomLoop.ts',
+      'Hot-loop Three.js allocations found in src/render/, src/xr/{spatial,sessions}/, or src/app/{playroomLoop,sessionController}.ts',
     ).toEqual([]);
 
     // 3. AudioEngine & modular audio cue packs must never use setTimeout/setInterval, and cue packs must never allocate AudioBuffers or bypass master bus
@@ -696,6 +698,33 @@ function extractRelativeSpecifiers(source: string): string[] {
   return specs;
 }
 
+function extractMethodBody(source: string, methodStartRe: RegExp): string | null {
+  const lines = stripJsComments(source).split('\n');
+  let startIdx = -1;
+  let sawOpeningBrace = false;
+  let braceDepth = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (startIdx < 0) {
+      if (!methodStartRe.test(line)) continue;
+      startIdx = i;
+    }
+    const noStrings = line.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '""');
+    for (const ch of noStrings) {
+      if (ch === '{') {
+        braceDepth++;
+        sawOpeningBrace = true;
+      } else if (ch === '}') {
+        braceDepth--;
+      }
+    }
+    if (sawOpeningBrace && braceDepth <= 0) {
+      return lines.slice(startIdx, i + 1).join('\n');
+    }
+  }
+  return null;
+}
+
 describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', () => {
   it('enforces max directory depth <= 3, root hygiene, zero index.ts barrels, max 14 files/dir, and strict naming taxonomy', () => {
     const srcRoot = join(REPO_ROOT, 'src');
@@ -814,19 +843,19 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
 
     const DEFAULT_SOFT_CAP = 950;
     const LEGACY_LARGE_FILE_CAPS: Record<string, number> = {
-      'src/app/brainEventRouter.ts': 1550,
+      'src/app/brainEventRouter.ts': 1545,
       'src/app/companionPool.ts': 1350,
       'src/app/inputDirector.ts': 1920,
       'src/app/playroomActions.ts': 1290,
       'src/app/playroomLoop.ts': 1750,
       'src/app/sessionController.ts': 2220,
       'src/app/xrInteractionController.ts': 1450,
-      'src/core/brain/coreStateHandlers.ts': 2490,
+      'src/core/brain/coreStateHandlers.ts': 2485,
       'src/core/brain/flightHandlers.ts': 1275,
       'src/core/brain/petBrain.ts': 1825,
       'src/core/brain/playdateHandlers.ts': 1315,
       'src/core/brain/speciesGimmickHandlers.ts': 990,
-      'src/core/brain/types.ts': 1910,
+      'src/core/brain/types.ts': 1855,
       'src/core/domain/bondingV3.ts': 1180,
       'src/core/gameplay/playdateDirector.ts': 1160,
       'src/core/sims/snowballSim.ts': 1010,
@@ -879,7 +908,8 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
   it('enforces automatic dispose(), InstancedMesh cleanup, and late-async GLB cancellation guards', () => {
     const srcFiles = walkTs(join(REPO_ROOT, 'src'));
     const lifecycleFileRe =
-      /(?:Actor|Renderer|Session|3D|Hud|Modal)\.ts$|^(?:toyManager|roomWorld|particlePool)\.ts$/;
+      /(?:Actor|Renderer|Session|3D|Hud|Modal)\.ts$|^(?:toyManager|roomWorld|particlePool|pwaController|audioEngine)\.ts$/;
+    const checkedLifecycleFiles: string[] = [];
     const missingDispose: string[] = [];
     const missingInstancedDispose: string[] = [];
     const missingAsyncCancel: string[] = [];
@@ -888,8 +918,9 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       const relPath = toPosix(relative(REPO_ROOT, abs));
       const code = stripJsComments(readFileSync(abs, 'utf8'));
 
-      // 1. Every stateful class matching GPU/DOM lifecycle suffixes must expose a dispose() method
+      // 1. Every stateful class matching GPU/DOM/Audio/Modal lifecycle suffixes must expose a dispose() method
       if (lifecycleFileRe.test(basename(abs)) && /\bexport\s+class\b/.test(code)) {
+        checkedLifecycleFiles.push(relPath);
         if (!/^\s*(?:public\s+)?dispose\s*\(/m.test(code)) {
           missingDispose.push(relPath);
         }
@@ -917,7 +948,22 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       }
     }
 
-    expect(missingDispose, 'Stateful GPU/DOM lifecycle classes missing a dispose() method').toEqual([]);
+    expect(
+      missingDispose,
+      'Stateful GPU/DOM/Audio/Modal lifecycle classes missing a dispose() method',
+    ).toEqual([]);
+    expect(checkedLifecycleFiles).toContain('src/ui/pwaController.ts');
+    expect(checkedLifecycleFiles).toContain('src/render/audio/audioEngine.ts');
+    const uiModalFiles = walkTs(join(REPO_ROOT, 'src/ui/modals'))
+      .map((abs) => toPosix(relative(REPO_ROOT, abs)))
+      .filter((rel) => rel.endsWith('Modal.ts'));
+    expect(uiModalFiles.length).toBeGreaterThanOrEqual(5);
+    for (const modalFile of uiModalFiles) {
+      expect(
+        checkedLifecycleFiles,
+        `${modalFile} must be covered by the dispose() lifecycle guardrail`,
+      ).toContain(modalFile);
+    }
     expect(
       missingInstancedDispose,
       'Files constructing new THREE.InstancedMesh without disposing instance buffers',
@@ -926,6 +972,69 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       missingAsyncCancel,
       'Files loading GLBs via loadAsync()/.load() must track a `disposed` guard to dispose late-arriving GLBs',
     ).toEqual([]);
+  });
+
+  it('enforces single StorageLike ownership, zero-GC OffscreenBubbleHud/ParticlePool updates & CameraArSession requestSeq guards', () => {
+    // 1. Single canonical `interface StorageLike` owned strictly by src/core/persistence/saveStore.ts
+    const storageDeclFiles: string[] = [];
+    for (const abs of walkTs(join(REPO_ROOT, 'src'))) {
+      const code = stripJsComments(readFileSync(abs, 'utf8'));
+      if (/\b(?:interface|type)\s+StorageLike\b/.test(code)) {
+        storageDeclFiles.push(toPosix(relative(REPO_ROOT, abs)));
+      }
+    }
+    expect(
+      storageDeclFiles,
+      'interface StorageLike must be declared ONLY in src/core/persistence/saveStore.ts',
+    ).toEqual(['src/core/persistence/saveStore.ts']);
+
+    // 2. Zero per-frame Map/Set allocations inside OffscreenBubbleHud.update() and ParticlePool.update()
+    const mapSetRe = /\bnew\s+(?:Map|Set)\s*[(<]/;
+    for (const relPath of ['src/ui/offscreenBubbleHud.ts', 'src/render/scene/particlePool.ts']) {
+      const source = readFileSync(join(REPO_ROOT, relPath), 'utf8');
+      const updateBody = extractMethodBody(source, /^\s{2}(?:public\s+)?update\s*\(/);
+      expect(updateBody, `Expected update() method in ${relPath}`).not.toBeNull();
+      expect(updateBody!, `${relPath} update() must not allocate new Map()/new Set()`).not.toMatch(mapSetRe);
+    }
+
+    // 3. CameraArSession maintains monotonic requestSeq cancellation guards across its async start() flow
+    const camSource = readFileSync(join(REPO_ROOT, 'src/xr/sessions/cameraArSession.ts'), 'utf8');
+    const camClassStart = camSource.indexOf('export class CameraArSession');
+    const previewClassStart = camSource.indexOf('export class ShowcaseCameraPreview');
+    expect(camClassStart).toBeGreaterThan(-1);
+    expect(previewClassStart).toBeGreaterThan(camClassStart);
+    const camClassCode = stripJsComments(camSource.slice(camClassStart, previewClassStart));
+    expect(camClassCode).toMatch(/\bprivate\s+requestSeq\s*=\s*0\b/);
+
+    const startBody = extractMethodBody(camClassCode, /^\s{2}public\s+start\s*\(/);
+    const stopBody = extractMethodBody(camClassCode, /^\s{2}public\s+stop\s*\(/);
+    const startInternalBody = extractMethodBody(camClassCode, /^\s{2}private\s+async\s+startInternal\s*\(/);
+    expect(startBody, 'Expected CameraArSession.start()').not.toBeNull();
+    expect(stopBody, 'Expected CameraArSession.stop()').not.toBeNull();
+    expect(startInternalBody, 'Expected CameraArSession.startInternal()').not.toBeNull();
+    expect(startBody!, 'CameraArSession.start() must advance requestSeq').toMatch(
+      /\+\+this\.requestSeq|this\.requestSeq\s*\+=\s*1/,
+    );
+    expect(stopBody!, 'CameraArSession.stop() must advance requestSeq to cancel in-flight starts').toMatch(
+      /\+\+this\.requestSeq|this\.requestSeq\s*\+=\s*1/,
+    );
+
+    const postAwaitSegments = startInternalBody!.split(/\bawait\b/).slice(1);
+    expect(
+      postAwaitSegments.length,
+      'CameraArSession.startInternal() should await camera stream, motion permission, and video.play()',
+    ).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < postAwaitSegments.length; i++) {
+      const seg = postAwaitSegments[i];
+      expect(
+        seg,
+        `CameraArSession.startInternal() await #${i + 1} must check seq !== this.requestSeq`,
+      ).toMatch(/seq\s*!==\s*this\.requestSeq/);
+      expect(
+        seg,
+        `CameraArSession.startInternal() await #${i + 1} must tear down camera/video on cancellation`,
+      ).toContain('teardownCameraVideo(');
+    }
   });
 
   it('enforces test tree hygiene (zero root .test.ts) and 1:1 test mirroring for core/sims & core/persistence', () => {
