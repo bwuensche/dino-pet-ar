@@ -142,13 +142,23 @@ function createSessionHarness(opts?: {
 
   const pixelRatios: number[] = [];
   const foveations: number[] = [];
+  const drawingBufferResizes: Array<{ w: number; h: number }> = [];
   let xrEndCallCount = 0;
   let clearHeldItemCount = 0;
+  let tabletHintCount = 0;
+  let hasQuestNativeFloor = false;
+  let hasQuestNativeSpatial = false;
+  const scheduledAnchors: Array<{ x: number; y: number; z: number }> = [];
   const renderer = {
     setPixelRatio: (r: number) => {
       pixelRatios.push(r);
     },
     setSize: () => {},
+    getRenderTarget: () => null,
+    setDrawingBufferSize: (w: number, h: number) => {
+      drawingBufferResizes.push({ w, h });
+    },
+    setViewport: () => {},
     xr: {
       setSession: async () => {
         if (opts?.xrSetSessionError) throw opts.xrSetSessionError;
@@ -197,14 +207,31 @@ function createSessionHarness(opts?: {
     setShadowCatcherEnabled: () => {},
     setShadowCatcherStyle: () => {},
     syncShadowCatcherCenter: () => {},
+    syncFloorHitPlaneCenter: () => {},
     syncNestZone: () => {},
     setNestAnchorXZ: () => {},
-    scheduleNestAnchor: () => {},
+    scheduleNestAnchor: (x: number, y: number, z: number) => {
+      scheduledAnchors.push({ x, y, z });
+    },
+    updateNestAnchor: () => false,
+    updateNestAnchorCoordsOnly: () => {},
     clearNestAnchor: () => {},
     hasActiveNestAnchor: () => false,
-    hasQuestNativeFloorPlane: () => false,
-    hasQuestNativeSpatialData: () => false,
+    hasQuestNativeFloorPlane: () => hasQuestNativeFloor,
+    hasQuestNativeSpatialData: () => hasQuestNativeSpatial,
     hasHandheldScanData: () => false,
+    updateArSpatialData: () => {},
+    updateHandheldSpatialData: () => {},
+    updateArHitTest: () => false,
+    updateSavedRoomPreview: () => {},
+    getSpatialScanSummary: () => ({
+      mode: 'quest_native' as const,
+      obstacleCount: 0,
+      hopSurfaceCount: 0,
+      roostCount: 0,
+      isQuestNative: true,
+      hasData: false,
+    }),
     pinHandheldScan: () => {},
     setNavigationMapLocked: () => {},
     pauseHandheldDepth: () => {},
@@ -224,7 +251,7 @@ function createSessionHarness(opts?: {
       highRoosts: [],
     }),
     importLocalRoomScan: () => ({ obstacleCount: 0, hopSurfaceCount: 0 }),
-    getHandheldScanStats: () => ({ obstacleCount: 0, hopSurfaceCount: 0 }),
+    getHandheldScanStats: () => ({ obstacleCount: 0, hopSurfaceCount: 0, floorTileCount: 0, hasData: false }),
     getHandheldSpatialSummary: () => '0 obstacles',
   };
 
@@ -237,8 +264,9 @@ function createSessionHarness(opts?: {
     syncSavedPhotoRoom: () => {},
   };
 
+  const overlayRoot = { clientWidth: 1280, clientHeight: 720 } as unknown as HTMLElement;
   const hud = {
-    getHandheldOverlayRoot: () => ({}) as HTMLElement,
+    getHandheldOverlayRoot: () => overlayRoot,
     show: () => {},
     setActiveLayout: () => {},
     setModeConfig: () => {},
@@ -334,7 +362,10 @@ function createSessionHarness(opts?: {
       playRoomClockChime: () => {},
     } as unknown as SessionControllerHost['audio'],
     quickRing: { setTargetPose: () => {} } as unknown as SessionControllerHost['quickRing'],
-    roomScanPanel3D: { setVisible: () => {} } as unknown as SessionControllerHost['roomScanPanel3D'],
+    roomScanPanel3D: {
+      setVisible: () => {},
+      update: () => {},
+    } as unknown as SessionControllerHost['roomScanPanel3D'],
     arRightPerchRing: new THREE.Mesh(),
     arLeftPerchRing: new THREE.Mesh(),
     cameraAr: cameraAr as unknown as SessionControllerHost['cameraAr'],
@@ -356,7 +387,9 @@ function createSessionHarness(opts?: {
     isWinterSeasonActive: () => false,
     showBondToast: () => {},
     updateHintForState: () => {},
-    updateTabletHint: () => {},
+    updateTabletHint: () => {
+      tabletHintCount++;
+    },
     requestXrSession: async () => nextXrSession,
     detectHandheldXrSession: () => xrIsHandheld,
     createShowcaseCamera: () => showcaseCamera,
@@ -369,16 +402,28 @@ function createSessionHarness(opts?: {
     pool,
     brain,
     buddyBrain,
+    nestPos,
+    area,
     gimmicks,
     dismissedGimmicks,
     camera,
     clearViewOffsetSpy,
     pixelRatios,
     foveations,
+    drawingBufferResizes,
+    scheduledAnchors,
     qualityTiers,
     shCalls,
     debugWireframes,
     callOrder,
+    overlayRoot,
+    setQuestNativeFloor: (enabled: boolean) => {
+      hasQuestNativeFloor = enabled;
+    },
+    setQuestNativeSpatial: (enabled: boolean) => {
+      hasQuestNativeSpatial = enabled;
+    },
+    getTabletHintCount: () => tabletHintCount,
     getShowcaseStopCount: () => showcaseStopCount,
     getXrEndCallCount: () => xrEndCallCount,
     getClearHeldItemCount: () => clearHeldItemCount,
@@ -418,29 +463,28 @@ describe('SessionController mode transitions & hardware guardrails', () => {
     expect(h.session.getMode()).toEqual({ kind: 'desktop_3d', photoBackdrop: false });
     expect(h.getShowcaseStopCount()).toBeGreaterThan(0);
     expect(h.clearViewOffsetSpy).toHaveBeenCalled();
-    expect(h.session.desktopInteractive).toBe(true);
-    expect(h.session.menuShowcaseActive).toBe(false);
+    expect(h.session.isDesktopInteractive()).toBe(true);
+    expect(h.session.isMenuShowcaseActive()).toBe(false);
 
     // Launch Photo Playroom
     h.session.startPhotoPlayroomSession('data:image/jpeg;base64,AAA', makeFakeCalibration(), {
       name: 'Living Room',
     });
-    expect(h.session.getMode().kind).toBe('photo_playroom');
-    expect(h.session.isPhotoPlayroomActive).toBe(true);
-    expect(h.session.desktopInteractive).toBe(false);
-    expect(h.session.savedPhotoRoom).not.toBeNull();
+    expect(h.session.getMode()).toEqual({ kind: 'photo_playroom', placingNest: false });
+    expect(h.session.isDesktopInteractive()).toBe(false);
+    expect(h.session.isHandheldOverlayActive()).toBe(true);
+    expect(h.session.getSavedPhotoRoom()).not.toBeNull();
 
     // Return via exitActivePlaySession() -> menu_showcase with zero stale flags & restored lighting
     h.session.exitActivePlaySession();
     expect(h.session.getMode().kind).toBe('menu_showcase');
-    expect(h.session.isPhotoPlayroomActive).toBe(false);
-    expect(h.session.tabletOverlayActive).toBe(false);
+    expect(h.session.isHandheldOverlayActive()).toBe(false);
     expect(h.qualityTiers).toContain('high');
 
     // Re-entering Desktop 3D Room even with a savedPhotoRoom stays in desktop_3d (photoBackdrop: false) with 52° FOV!
     h.session.enterDesktopPlay();
     expect(h.session.getMode()).toEqual({ kind: 'desktop_3d', photoBackdrop: false });
-    expect(h.session.isPhotoPlayroomActive).toBe(false);
+    expect(h.session.uses3DLivingRoom()).toBe(true);
     expect(h.camera.fov).toBe(52);
   });
 
@@ -448,7 +492,9 @@ describe('SessionController mode transitions & hardware guardrails', () => {
     const h = createSessionHarness();
     await h.session.startCameraArSession();
 
-    expect(h.session.getMode()).toEqual({ kind: 'camera_ar', nestPlaced: false });
+    expect(h.session.getMode()).toEqual({ kind: 'camera_ar', nestPlaced: false, placingNest: true });
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(true);
+    expect(h.session.requiresThermalCap()).toBe(true);
     expect(h.pixelRatios).toContain(1.5);
     expect(h.qualityTiers).toContain('quest_stereo');
     expect(h.camera.fov).toBe(58);
@@ -460,8 +506,8 @@ describe('SessionController mode transitions & hardware guardrails', () => {
 
     h.session.stopCameraArSession();
     expect(h.session.getMode().kind).toBe('menu_showcase');
-    expect(h.session.isCameraArActive).toBe(false);
-    expect(h.session.tabletPlacingNest).toBe(false);
+    expect(h.session.isLiveAr()).toBe(false);
+    expect(h.session.isTabletPlacingNest()).toBe(false);
     expect(h.qualityTiers.at(-1)).toBe('high');
     expect(h.pixelRatios.at(-1)).toBe(2);
   });
@@ -475,7 +521,9 @@ describe('SessionController mode transitions & hardware guardrails', () => {
       kind: 'xr_handheld',
       scanPhase: 'lock_floor',
       nestPlaced: false,
+      hasDomOverlay: true,
     });
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(true);
     expect(h.pixelRatios).toContain(1.5);
     expect(h.foveations).toHaveLength(0);
 
@@ -485,7 +533,9 @@ describe('SessionController mode transitions & hardware guardrails', () => {
       kind: 'xr_handheld',
       scanPhase: 'scanning',
       nestPlaced: false,
+      hasDomOverlay: true,
     });
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(true);
 
     // Finish scan -> ready
     h.session.finishTabletRoomScan();
@@ -493,17 +543,19 @@ describe('SessionController mode transitions & hardware guardrails', () => {
       kind: 'xr_handheld',
       scanPhase: 'ready',
       nestPlaced: true,
+      hasDomOverlay: true,
     });
-    expect(h.session.arNestPlaced).toBe(true);
+    expect(h.session.isArNestPlaced()).toBe(true);
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(false);
 
-    // XR end resets all flags cleanly back to menu_showcase
+    // XR end resets all state cleanly back to menu_showcase
     h.triggerXrEnd();
     expect(h.session.getMode().kind).toBe('menu_showcase');
-    expect(h.session.isArActive).toBe(false);
-    expect(h.session.isHandheldAr).toBe(false);
-    expect(h.session.tabletLockingFloorForScan).toBe(false);
-    expect(h.session.tabletScanningRoom).toBe(false);
-    expect(h.session.arNestPlaced).toBe(false);
+    expect(h.session.isWebXrActive()).toBe(false);
+    expect(h.session.isHandheldXrActive()).toBe(false);
+    expect(h.session.isLockingFloorForScan()).toBe(false);
+    expect(h.session.isTabletScanningRoom()).toBe(false);
+    expect(h.session.isArNestPlaced()).toBe(false);
   });
 
   it('xr_quest enables setFoveation(0.75), transitions placing -> ready, and clears XR state on end', async () => {
@@ -516,6 +568,7 @@ describe('SessionController mode transitions & hardware guardrails', () => {
       scanPhase: 'placing',
       nestPlaced: false,
     });
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(true);
     expect(h.foveations).toEqual([0.75]);
 
     h.session.placeQuestNestAtReticle(new THREE.Vector3(0.2, 0, -1.2));
@@ -524,28 +577,32 @@ describe('SessionController mode transitions & hardware guardrails', () => {
       scanPhase: 'ready',
       nestPlaced: true,
     });
-    expect(h.session.arNestPlaced).toBe(true);
+    expect(h.session.isArNestPlaced()).toBe(true);
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(false);
 
     h.triggerXrEnd();
     expect(h.session.getMode().kind).toBe('menu_showcase');
-    expect(h.session.isArActive).toBe(false);
-    expect(h.session.questNeedsInitialPlacement).toBe(false);
+    expect(h.session.isWebXrActive()).toBe(false);
     expect(h.shCalls).toContain(null);
     expect(h.qualityTiers.at(-1)).toBe('high');
   });
 
-  it('exitPlayToMenu clears Touch Living Room preview scan flags & desktop photo backdrop cleanly', () => {
+  it('exitPlayToMenu clears Touch Living Room preview scan state & desktop photo backdrop cleanly', () => {
     const h = createSessionHarness();
     h.session.enterTouchLivingRoom(true);
-    expect(h.session.tabletLockingFloorForScan).toBe(true);
-    expect(h.session.isTouchLivingRoom).toBe(true);
+    expect(h.session.getMode()).toEqual({
+      kind: 'touch_3d',
+      photoBackdrop: false,
+      scanPhase: 'lock_floor',
+    });
+    expect(h.session.isLockingFloorForScan()).toBe(true);
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(true);
 
     h.session.exitPlayToMenu({ clearXrDebug: true, resetCameraFov: true });
     expect(h.session.getMode().kind).toBe('menu_showcase');
-    expect(h.session.isTouchLivingRoom).toBe(false);
-    expect(h.session.tabletLockingFloorForScan).toBe(false);
-    expect(h.session.tabletScanningRoom).toBe(false);
-    expect(h.session.tabletPlacingNest).toBe(false);
+    expect(h.session.isLockingFloorForScan()).toBe(false);
+    expect(h.session.isTabletScanningRoom()).toBe(false);
+    expect(h.session.isTabletPlacingNest()).toBe(false);
     expect(h.debugWireframes.at(-1)).toBe(false);
   });
 
@@ -573,7 +630,7 @@ describe('SessionController mode transitions & hardware guardrails', () => {
     await expect(h.session.startCameraArSession()).rejects.toThrow('NotAllowedError');
 
     expect(h.session.getMode().kind).toBe('menu_showcase');
-    expect(h.session.isCameraArActive).toBe(false);
+    expect(h.session.isLiveAr()).toBe(false);
     expect(h.pixelRatios).toHaveLength(0);
     expect(h.qualityTiers).not.toContain('quest_stereo');
   });
@@ -584,8 +641,8 @@ describe('SessionController mode transitions & hardware guardrails', () => {
 
     await expect(hFail.session.startArSession(false, false)).rejects.toThrow('XR context lost');
 
-    expect(hFail.session.isArActive).toBe(false);
-    expect(hFail.session.activeXrSession).toBeNull();
+    expect(hFail.session.isWebXrActive()).toBe(false);
+    expect(hFail.session.hasActiveXrSession()).toBe(false);
     expect(hFail.session.getMode().kind).toBe('menu_showcase');
     expect(hFail.getXrEndCallCount()).toBe(1);
 
@@ -598,19 +655,107 @@ describe('SessionController mode transitions & hardware guardrails', () => {
       kind: 'xr_handheld',
       scanPhase: 'ready',
       nestPlaced: true,
+      hasDomOverlay: true,
     });
     hHand.session.getBindings().setTabletPlacingNest(true);
     expect(hHand.session.getMode()).toEqual({
       kind: 'xr_handheld',
       scanPhase: 'placing',
       nestPlaced: true,
+      hasDomOverlay: true,
     });
+    expect(hHand.session.shouldHideEntitiesForPlacement()).toBe(false);
     hHand.session.getBindings().setTabletPlacingNest(false);
-    expect(hHand.session.tabletPlacingNest).toBe(false);
+    expect(hHand.session.isTabletPlacingNest()).toBe(false);
     expect(hHand.session.getMode()).toEqual({
       kind: 'xr_handheld',
       scanPhase: 'ready',
       nestPlaced: true,
+      hasDomOverlay: true,
     });
+  });
+
+  it('stepXrFrame on Quest 3 auto-places nest on frame 1 and allows at most ONE native floor snap', async () => {
+    const h = createSessionHarness();
+    h.setNextXrSession(false);
+    await h.session.startArSession(false, false);
+
+    const fakeXrFrame = {
+      session: { renderState: { baseLayer: null } },
+    } as unknown as XRFrame;
+    const fakeRefSpace = {} as XRReferenceSpace;
+    const headPos = new THREE.Vector3(0, 1.5, 0);
+
+    // Frame 1: auto-places nest in front of player (placing -> ready)
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(true);
+    expect(h.session.stepXrFrame(fakeXrFrame, fakeRefSpace, 0.016, headPos)).toBe('quest');
+    expect(h.session.getMode()).toEqual({
+      kind: 'xr_quest',
+      scanPhase: 'ready',
+      nestPlaced: true,
+    });
+    expect(h.session.shouldHideEntitiesForPlacement()).toBe(false);
+    expect(h.nestPos.y).toBe(0);
+
+    // Frame 2: Quest Space Setup reports verified floor at -0.06 m -> snaps ONCE!
+    h.setQuestNativeFloor(true);
+    h.area.floorY = -0.06;
+    const anchorsBefore = h.scheduledAnchors.length;
+    h.session.stepXrFrame(fakeXrFrame, fakeRefSpace, 0.016, headPos);
+    expect(h.nestPos.y).toBeCloseTo(-0.06, 5);
+    expect(h.scheduledAnchors.length).toBe(anchorsBefore + 1);
+
+    // Frame 3: Subsequent floorY noise (-0.09 m) must NEVER bounce the placed nest vertically
+    h.area.floorY = -0.09;
+    h.session.stepXrFrame(fakeXrFrame, fakeRefSpace, 0.016, headPos);
+    expect(h.nestPos.y).toBeCloseTo(-0.06, 5);
+    expect(h.scheduledAnchors.length).toBe(anchorsBefore + 1);
+  });
+
+  it('stepXrFrame on Handheld AR syncs framebuffer dimensions once and detects orientation mismatch', async () => {
+    const h = createSessionHarness();
+    h.setNextXrSession(true);
+    await h.session.startArSession(true, false);
+
+    // Landscape overlay (1280x720) with portrait XR framebuffer (720x1280) -> orientation mismatch!
+    const fakeXrFrame = {
+      session: { renderState: { baseLayer: { framebufferWidth: 720, framebufferHeight: 1280 } } },
+    } as unknown as XRFrame;
+    const fakeRefSpace = {} as XRReferenceSpace;
+    const headPos = new THREE.Vector3(0, 1.2, 0);
+
+    const hintsBefore = h.getTabletHintCount();
+    expect(h.session.stepXrFrame(fakeXrFrame, fakeRefSpace, 0.016, headPos)).toBe('handheld');
+    expect(h.drawingBufferResizes).toEqual([{ w: 720, h: 1280 }]);
+    expect(h.session.hasXrOrientationMismatch()).toBe(true);
+    expect(h.getTabletHintCount()).toBe(hintsBefore + 1);
+
+    // Identical framebuffer next frame does NOT re-resize or spam hints
+    h.session.stepXrFrame(fakeXrFrame, fakeRefSpace, 0.016, headPos);
+    expect(h.drawingBufferResizes).toHaveLength(1);
+    expect(h.getTabletHintCount()).toBe(hintsBefore + 1);
+  });
+
+  it('stepShowcaseFrame advances emote timer & resets to idle, and syncScreenPerchOffer resets on mode exit', () => {
+    const h = createSessionHarness();
+    const out = {
+      clip: 'idle' as ReturnType<typeof h.pool.brain.getSnapshot>['clip'],
+      clipNonce: 0,
+      hoverLift: 0,
+      isPteroHover: false,
+    };
+
+    h.session.triggerMenuShowcaseGreet(false);
+    h.session.stepShowcaseFrame(0.05, 'rex_baby', 1000, out);
+    expect(out.clip).not.toBe('idle');
+
+    h.session.stepShowcaseFrame(2.5, 'rex_baby', 3500, out);
+    expect(out.clip).toBe('idle');
+
+    h.session.enterTouchLivingRoom(false);
+    h.session.syncScreenPerchOffer(true);
+    expect(h.session.isScreenPerchOffered()).toBe(true);
+    h.session.exitPlayToMenu();
+    expect(h.session.isScreenPerchOffered()).toBe(false);
   });
 });

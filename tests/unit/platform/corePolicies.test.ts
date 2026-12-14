@@ -29,12 +29,19 @@ import {
 } from '../../../src/core/persistence/grownUpPrefsStore.ts';
 import type { StorageLike } from '../../../src/core/persistence/saveStore.ts';
 import {
-  derivePlaySessionMode,
   isActivePlaySessionMode,
+  isArNestPlacedMode,
+  isDesktopInteractiveSessionMode,
+  isHandheldOverlaySessionMode,
   isLiveArSessionMode,
+  isRoomScanActiveMode,
+  isTabletPlacingNestMode,
+  isWebXrSessionMode,
   requiresMobileArThermalCap,
   shouldHideEntitiesUntilPlaced,
   uses3DLivingRoomEnvironment,
+  usesPhotoRoomBackdrop,
+  type PlaySessionMode,
 } from '../../../src/core/platform/sessionState.ts';
 
 function createMemoryStorage(): StorageLike {
@@ -357,45 +364,101 @@ describe('Desktop Shortcuts & PlaySessionMode (desktopShortcuts.ts, sessionState
     expect(resolveDesktopShortcut('Escape')).toBeNull();
   });
 
-  it('derives session modes cleanly and enforces thermal caps + unplaced AR hiding + 3D room non-hijack', () => {
-    const base = {
-      menuShowcaseActive: false,
-      isArActive: false,
-      isHandheldAr: false,
-      isCameraArActive: false,
-      isPhotoPlayroomActive: false,
-      isTouchLivingRoom: false,
-      desktopPhotoBackdropActive: false,
-      arNestPlaced: false,
-      tabletLockingFloorForScan: false,
-      tabletScanningRoom: false,
-      tabletPlacingNest: false,
-      questScanningRoom: false,
-    };
-
-    const menu = derivePlaySessionMode({ ...base, menuShowcaseActive: true });
-    expect(menu.kind).toBe('menu_showcase');
+  it('enforces canonical PlaySessionMode predicates, thermal caps, 3D room non-hijack, and unified AR placement/scan visibility', () => {
+    const menu: PlaySessionMode = { kind: 'menu_showcase' };
     expect(isActivePlaySessionMode(menu)).toBe(false);
+    expect(isLiveArSessionMode(menu)).toBe(false);
+    expect(isWebXrSessionMode(menu)).toBe(false);
+    expect(isHandheldOverlaySessionMode(menu)).toBe(false);
+    expect(uses3DLivingRoomEnvironment(menu)).toBe(true);
+    expect(shouldHideEntitiesUntilPlaced(menu)).toBe(false);
 
-    const desktop3d = derivePlaySessionMode(base);
-    expect(desktop3d).toEqual({ kind: 'desktop_3d', photoBackdrop: false });
+    const desktop3d: PlaySessionMode = { kind: 'desktop_3d', photoBackdrop: false };
+    expect(isActivePlaySessionMode(desktop3d)).toBe(true);
+    expect(isDesktopInteractiveSessionMode(desktop3d)).toBe(true);
+    expect(isHandheldOverlaySessionMode(desktop3d)).toBe(false);
     expect(uses3DLivingRoomEnvironment(desktop3d)).toBe(true);
+    expect(usesPhotoRoomBackdrop(desktop3d)).toBe(false);
     expect(requiresMobileArThermalCap(desktop3d)).toBe(false);
+    expect(shouldHideEntitiesUntilPlaced(desktop3d)).toBe(false);
 
-    const handheld = derivePlaySessionMode({
-      ...base,
-      isArActive: true,
-      isHandheldAr: true,
-      tabletLockingFloorForScan: true,
-    });
-    expect(handheld).toEqual({ kind: 'xr_handheld', scanPhase: 'lock_floor', nestPlaced: false });
-    expect(isLiveArSessionMode(handheld)).toBe(true);
-    expect(requiresMobileArThermalCap(handheld)).toBe(true);
-    expect(shouldHideEntitiesUntilPlaced(handheld)).toBe(true);
+    const desktopPhoto: PlaySessionMode = { kind: 'desktop_3d', photoBackdrop: true };
+    expect(uses3DLivingRoomEnvironment(desktopPhoto)).toBe(false);
+    expect(usesPhotoRoomBackdrop(desktopPhoto)).toBe(true);
 
-    const questReady = derivePlaySessionMode({ ...base, isArActive: true, arNestPlaced: true });
-    expect(questReady).toEqual({ kind: 'xr_quest', scanPhase: 'ready', nestPlaced: true });
-    expect(requiresMobileArThermalCap(questReady)).toBe(false);
+    // Touch 3D preview scan hides entities during lock_floor / scanning, stays visible when ready/placing
+    const touchScanLock: PlaySessionMode = {
+      kind: 'touch_3d',
+      photoBackdrop: false,
+      scanPhase: 'lock_floor',
+    };
+    expect(isDesktopInteractiveSessionMode(touchScanLock)).toBe(true);
+    expect(isHandheldOverlaySessionMode(touchScanLock)).toBe(true);
+    expect(isRoomScanActiveMode(touchScanLock)).toBe(true);
+    expect(isTabletPlacingNestMode(touchScanLock)).toBe(true);
+    expect(shouldHideEntitiesUntilPlaced(touchScanLock)).toBe(true);
+
+    const touchReady: PlaySessionMode = { kind: 'touch_3d', photoBackdrop: false, scanPhase: 'ready' };
+    expect(shouldHideEntitiesUntilPlaced(touchReady)).toBe(false);
+
+    // Photo Playroom stays visible even while moving nest
+    const photoMoving: PlaySessionMode = { kind: 'photo_playroom', placingNest: true };
+    expect(isHandheldOverlaySessionMode(photoMoving)).toBe(true);
+    expect(usesPhotoRoomBackdrop(photoMoving)).toBe(true);
+    expect(isTabletPlacingNestMode(photoMoving)).toBe(true);
+    expect(isArNestPlacedMode(photoMoving)).toBe(true);
+    expect(shouldHideEntitiesUntilPlaced(photoMoving)).toBe(false);
+
+    // iOS Camera AR hides before first placement, keeps already-placed nest visible during Move Nest
+    const camStartup: PlaySessionMode = { kind: 'camera_ar', nestPlaced: false, placingNest: true };
+    expect(isLiveArSessionMode(camStartup)).toBe(true);
+    expect(isWebXrSessionMode(camStartup)).toBe(false);
+    expect(requiresMobileArThermalCap(camStartup)).toBe(true);
+    expect(shouldHideEntitiesUntilPlaced(camStartup)).toBe(true);
+
+    const camMoveNest: PlaySessionMode = { kind: 'camera_ar', nestPlaced: true, placingNest: true };
+    expect(isTabletPlacingNestMode(camMoveNest)).toBe(true);
+    expect(shouldHideEntitiesUntilPlaced(camMoveNest)).toBe(false);
+
+    // Android Handheld AR: lock_floor & scanning hide (even if placed), startup placing hides, Move Nest keeps visible
+    const handheldLock: PlaySessionMode = {
+      kind: 'xr_handheld',
+      scanPhase: 'lock_floor',
+      nestPlaced: false,
+      hasDomOverlay: true,
+    };
+    expect(isLiveArSessionMode(handheldLock)).toBe(true);
+    expect(isWebXrSessionMode(handheldLock)).toBe(true);
+    expect(isHandheldOverlaySessionMode(handheldLock)).toBe(true);
+    expect(requiresMobileArThermalCap(handheldLock)).toBe(true);
+    expect(shouldHideEntitiesUntilPlaced(handheldLock)).toBe(true);
+
+    const handheldRescan: PlaySessionMode = {
+      kind: 'xr_handheld',
+      scanPhase: 'scanning',
+      nestPlaced: true,
+      hasDomOverlay: true,
+    };
+    expect(shouldHideEntitiesUntilPlaced(handheldRescan)).toBe(true);
+
+    const handheldMovePlaced: PlaySessionMode = {
+      kind: 'xr_handheld',
+      scanPhase: 'placing',
+      nestPlaced: true,
+      hasDomOverlay: false,
+    };
+    expect(isHandheldOverlaySessionMode(handheldMovePlaced)).toBe(false);
+    expect(shouldHideEntitiesUntilPlaced(handheldMovePlaced)).toBe(false);
+
+    // Meta Quest 3: awaiting initial placement or scanning hides; ready shows; no mobile thermal cap
+    const questAwaiting: PlaySessionMode = { kind: 'xr_quest', scanPhase: 'placing', nestPlaced: false };
+    expect(requiresMobileArThermalCap(questAwaiting)).toBe(false);
+    expect(shouldHideEntitiesUntilPlaced(questAwaiting)).toBe(true);
+
+    const questScanning: PlaySessionMode = { kind: 'xr_quest', scanPhase: 'scanning', nestPlaced: true };
+    expect(shouldHideEntitiesUntilPlaced(questScanning)).toBe(true);
+
+    const questReady: PlaySessionMode = { kind: 'xr_quest', scanPhase: 'ready', nestPlaced: true };
     expect(shouldHideEntitiesUntilPlaced(questReady)).toBe(false);
   });
 });

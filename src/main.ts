@@ -230,7 +230,7 @@ async function bootstrap(): Promise<void> {
   const warmUpShaders = async (targetObj: THREE.Object3D): Promise<void> => {
     if (typeof renderer.compileAsync !== 'function') return;
     try {
-      const activeCam = session.isArActive ? renderer.xr.getCamera() : camera;
+      const activeCam = session.isWebXrActive() ? renderer.xr.getCamera() : camera;
       await renderer.compileAsync(targetObj, activeCam, scene);
     } catch {
       // Non-fatal: WebGL falls back cleanly to lazy compilation on first draw
@@ -326,10 +326,7 @@ async function bootstrap(): Promise<void> {
     clearTabletScreenPerchOffer: () => session.syncScreenPerchOffer(false),
     warmUpShaders,
     onShowcaseSpeciesChanged: () => {
-      session.showcaseEmoteCursor = 0;
-      session.frameMenuShowcaseCamera();
-      session.scheduleShowcaseCameraReframe();
-      session.triggerMenuShowcaseGreet(true);
+      session.handleShowcaseSpeciesChanged();
     },
   });
   const poolBindings = pool.getBindings();
@@ -460,16 +457,18 @@ async function bootstrap(): Promise<void> {
           : 'iPhone & iPad Preview: Touch 3D Living Room ready (open via HTTPS for Camera AR).',
       }
     : probedCapabilities;
-  session.canPreviewShowcaseCamera =
-    capabilities.cameraArSupported && !(capabilities.arSupported && !capabilities.isHandheldLikely);
+  session.setCanPreviewShowcaseCamera(
+    capabilities.cameraArSupported && !(capabilities.arSupported && !capabilities.isHandheldLikely),
+  );
   entryScreen.syncPlayerProfiles(profilesState);
   entryScreen.syncRoster(pool.roster);
   hud.syncRosterNames(pool.roster);
   entryScreen.setCapabilities(capabilities);
   entryScreen.setScanRoomPreviewEnabled(tabletUiPreviewParam);
-  entryScreen.syncSavedRoom(session.savedRoomScan);
-  entryScreen.syncSavedPhotoRoom(session.savedPhotoRoom, session.photoRoomLibrary.rooms.length);
-  hud.setPhotoBackdropState(Boolean(session.savedPhotoRoom), false);
+  entryScreen.syncSavedRoom(session.getSavedRoomScan());
+  const initialSavedPhotoRoom = session.getSavedPhotoRoom();
+  entryScreen.syncSavedPhotoRoom(initialSavedPhotoRoom, session.getPhotoRoomLibrary().rooms.length);
+  hud.setPhotoBackdropState(Boolean(initialSavedPhotoRoom), false);
 
   // ---- World Hotspots, Input Directors, Event Router & 6-Phase Loop ----
   const worldHotspots = new WorldHotspotController({
@@ -517,7 +516,7 @@ async function bootstrap(): Promise<void> {
     hud: {
       markNewUnlocks: (payload) => hud.markNewUnlocks(payload),
       openFunTab: (targetTab) => {
-        if (session.tabletOverlayActive || session.desktopInteractive) {
+        if (session.hasInteractive2dHud()) {
           hud.openFunTab(targetTab);
         }
       },
@@ -557,7 +556,7 @@ async function bootstrap(): Promise<void> {
   session.scheduleShowcaseCameraReframe();
   session.syncMenuShowcaseBackdrop();
   pool.syncPlaydateUi();
-  if (photoRoomParam) photoPlayroomModal.open(session.photoRoomLibrary);
+  if (photoRoomParam) photoPlayroomModal.open(session.getPhotoRoomLibrary());
   playroomLoop.start();
 }
 

@@ -122,53 +122,6 @@ export function resolveNestAnchorPose(
   };
 }
 
-export interface NestVisibilityInput {
-  hidingForRoomScan: boolean;
-  arNestPlaced: boolean;
-  tabletPlacingNest: boolean;
-  isArActive: boolean;
-  isCameraArActive: boolean;
-  questAwaitingInitialPlacement?: boolean;
-}
-
-/**
- * Prevents an unplaced nest from floating/drifting at a dummy startup origin at the beginning
- * of an AR session before the user (or Quest 3 startup lock) actually sets its position.
- * Once `arNestPlaced` is true, explicit re-placement (`Move Nest`) keeps the existing nest visible
- * until the player confirms the new spot.
- */
-export function shouldHideNestBeforeInitialPlacement(input: NestVisibilityInput): boolean {
-  if (input.hidingForRoomScan) return true;
-  if (input.questAwaitingInitialPlacement) return true;
-  if (!input.arNestPlaced && input.tabletPlacingNest && (input.isArActive || input.isCameraArActive)) {
-    return true;
-  }
-  return false;
-}
-
-export interface QuestInitialFloorSnapInput {
-  isArActive: boolean;
-  isHandheldAr: boolean;
-  arNestPlaced: boolean;
-  questFloorSnapped: boolean;
-  hasQuestNativeFloor: boolean;
-  currentNestY: number;
-  playAreaFloorY: number;
-}
-
-/**
- * Allows at most ONE vertical floor-plane snap right after Quest 3 Space Setup finishes
- * reporting the verified room floor, preventing continuous `floorY` noise from bouncing
- * the placed nest up and down during play.
- */
-export function shouldSnapQuestInitialFloor(input: QuestInitialFloorSnapInput): boolean {
-  if (!input.isArActive || input.isHandheldAr) return false;
-  if (!input.arNestPlaced || input.questFloorSnapped) return false;
-  if (!input.hasQuestNativeFloor) return false;
-  if (!Number.isFinite(input.playAreaFloorY) || !Number.isFinite(input.currentNestY)) return false;
-  return Math.abs(input.playAreaFloorY - input.currentNestY) > 0.005;
-}
-
 /**
  * Computes a clean, deterministic one-time starting floor spot directly in front of the
  * Quest 3 viewer so the nest never starts behind the player or at an arbitrary Guardian origin.

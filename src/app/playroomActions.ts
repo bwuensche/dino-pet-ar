@@ -284,7 +284,7 @@ export class PlayroomActions {
     const pool = this.host.getPool();
     const hud = this.host.getHud();
     const stampCard = this.host.getStampCard();
-    const targetParent = session.tabletOverlayActive ? hud.getHandheldOverlayRoot() : document.body;
+    const targetParent = session.isHandheldOverlayActive() ? hud.getHandheldOverlayRoot() : document.body;
     if (stampCard.root.parentElement !== targetParent) {
       targetParent.appendChild(stampCard.root);
     }
@@ -293,14 +293,14 @@ export class PlayroomActions {
 
   public pulseBondBar(): void {
     const session = this.host.getSession();
-    if (session.tabletOverlayActive || session.desktopInteractive) {
+    if (session.hasInteractive2dHud()) {
       this.host.getHud().pulseBondBar();
     }
   }
 
   public showBondToast(msg: string, durationMs = 3000, opts?: CelebrationToastOptions): void {
     const session = this.host.getSession();
-    if (session.tabletOverlayActive || session.desktopInteractive) {
+    if (session.hasInteractive2dHud()) {
       this.host.getHud().showCelebrationToast(msg, durationMs, opts);
     }
   }
@@ -308,7 +308,7 @@ export class PlayroomActions {
   public triggerFrostEdgeSplash(): void {
     const { host, scratchPos, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
     const session = host.getSession();
-    if (session.isArActive && !session.isHandheldAr) {
+    if (session.isQuestXrActive()) {
       // Meta Quest 3 stereo: sprinkle a cute 3D snowflake burst just in front of gaze (zero HUD blocking!)
       session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
       scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.52).addScaledVector(scratchCamUp, 0.08);
@@ -317,7 +317,7 @@ export class PlayroomActions {
     }
     const frostSplashEl = this.frostSplashEl;
     if (!frostSplashEl) return;
-    const targetParent = session.tabletOverlayActive
+    const targetParent = session.isHandheldOverlayActive()
       ? host.getHud().getHandheldOverlayRoot()
       : host.container;
     if (frostSplashEl.parentElement !== targetParent) {
@@ -479,35 +479,36 @@ export class PlayroomActions {
     const snap = brain.getSnapshot(host.roomWorld.playArea);
     hud.syncProfileUnlocks(brain.profile);
 
-    if (session.xrOrientationMismatch) {
+    const mode = session.getMode();
+    if (session.hasXrOrientationMismatch()) {
       hud.setHint('📱 Rotate back, or tap ✖️ & Start AR to switch orientation', {
         persist: true,
       });
       return;
     }
-    if (session.tabletLockingFloorForScan) {
+    if (session.isLockingFloorForScan()) {
       hud.setHint('🎯 Step 1/2: Aim at the floor & tap to lock exact floor height!');
       return;
     }
-    if (session.tabletScanningRoom) {
+    if (session.isTabletScanningRoom()) {
       hud.setHint(
-        session.isHandheldAr
+        session.isHandheldXrActive()
           ? `🔍 ${host.roomWorld.getHandheldSpatialSummary()}`
           : '🔍 Step 2/2: Pan around furniture, then tap Done & Save!',
       );
       return;
     }
-    if (session.isHandheldAr && host.roomWorld.isDebugWireframeEnabled()) {
+    if (session.isHandheldXrActive() && host.roomWorld.isDebugWireframeEnabled()) {
       hud.setHint(`🔍 ${host.roomWorld.getHandheldSpatialSummary()}`, { persist: true });
       return;
     }
-    if (session.tabletPlacingNest) {
+    if (session.isTabletPlacingNest()) {
       hud.setHint(
-        session.isPhotoPlayroomActive
+        mode.kind === 'photo_playroom'
           ? '📍 Tap any floor spot in your room photo to move your Cozy Nest!'
-          : session.isCameraArActive
+          : mode.kind === 'camera_ar'
             ? '🎯 Aim your camera at the floor & tap to place your nest!'
-            : session.savedRoomScan && !session.savedRoomAppliedInSession
+            : session.hasUnappliedSavedRoom()
               ? '💾 Line up the glowing room outline with your furniture & tap!'
               : '🎯 Point at the floor and tap to place your nest!',
       );
@@ -542,9 +543,9 @@ export class PlayroomActions {
       hud.setHint('🙈 Shhh… hiding under the table! Wait for it…');
     } else if (snap.state === 'UNDER_PEEK') {
       hud.setHint('👀 Peek-a-boo! Lurking under the table — tap to make it pounce!');
-    } else if (session.isPhotoPlayroomActive) {
+    } else if (mode.kind === 'photo_playroom') {
       hud.setHint('🖐️ Lay flat & play! Pet dino or tap floor!');
-    } else if (session.isTouchLivingRoom) {
+    } else if (mode.kind === 'touch_3d') {
       hud.setHint('🤚 Rub dino to pet • Tap floor to call • Drag room to look around!');
     } else {
       hud.setHint('🤚 Rub dino to pet • Tap floor to call over!');
@@ -636,10 +637,10 @@ export class PlayroomActions {
     }
     if (side === 'right') {
       this.desktopRightHandOffered = !this.desktopRightHandOffered;
-      host.desktopRightHand.group.visible = this.desktopRightHandOffered && !session.isArActive;
+      host.desktopRightHand.group.visible = this.desktopRightHandOffered && !session.isWebXrActive();
     } else {
       this.desktopLeftHandOffered = !this.desktopLeftHandOffered;
-      host.desktopLeftHand.group.visible = this.desktopLeftHandOffered && !session.isArActive;
+      host.desktopLeftHand.group.visible = this.desktopLeftHandOffered && !session.isWebXrActive();
     }
     if (this.desktopRightHandOffered || this.desktopLeftHandOffered) {
       host.getGimmicks().activate('hand_perch', pool.getGimmickCtx());
@@ -658,11 +659,12 @@ export class PlayroomActions {
     const session = host.getSession();
     host.audio.unlock();
     if (!getSpeciesConfig(pool.brain.profile.speciesId).canPerchOnHand || !pool.brain.isHatchedAndReady()) {
-      session.tabletScreenPerchOffered = false;
+      session.syncScreenPerchOffer(false);
       return false;
     }
-    session.tabletScreenPerchOffered = !session.tabletScreenPerchOffered;
-    if (session.tabletScreenPerchOffered) {
+    const offered = !session.isScreenPerchOffered();
+    session.syncScreenPerchOffer(offered);
+    if (offered) {
       host.getGimmicks().activate('hand_perch', pool.getGimmickCtx());
     } else {
       host.getGimmicks().dismiss('hand_perch', 'manual_toggle', pool.getGimmickCtx());
@@ -671,7 +673,7 @@ export class PlayroomActions {
       }
     }
     this.updateTabletHint();
-    return session.tabletScreenPerchOffered;
+    return offered;
   }
 
   public commandTakeoff(source: HudActionSource): void {
@@ -839,7 +841,7 @@ export class PlayroomActions {
       scratchPos.set(tx, ty, tz);
       host.particles.burstSparkles(scratchPos, [0xf0c975, 0xd86e46, 0xffffff], 14);
       this.updateHintForState();
-      if (host.getSession().tabletOverlayActive) this.updateTabletHint();
+      if (host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
     }
   }
 
@@ -874,7 +876,7 @@ export class PlayroomActions {
     );
     host.audio.playChirp(0.88);
     this.updateHintForState();
-    if (host.getSession().tabletOverlayActive) this.updateTabletHint();
+    if (host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
   }
 
   public triggerBrachioTablePeekAction(): void {
@@ -892,7 +894,7 @@ export class PlayroomActions {
       })
     ) {
       this.updateHintForState();
-      if (host.getSession().tabletOverlayActive) this.updateTabletHint();
+      if (host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
     }
   }
 
@@ -906,7 +908,7 @@ export class PlayroomActions {
     host.getGimmicks().activate('neck_hug', pool.getGimmickCtx());
     if (bBrain.triggerNeckHug()) {
       this.updateHintForState();
-      if (host.getSession().tabletOverlayActive) this.updateTabletHint();
+      if (host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
     }
   }
 
@@ -920,7 +922,7 @@ export class PlayroomActions {
     host.getGimmicks().activate('stomp_dance', pool.getGimmickCtx());
     if (bBrain.triggerStompDance()) {
       this.updateHintForState();
-      if (host.getSession().tabletOverlayActive) this.updateTabletHint();
+      if (host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
     }
   }
 
@@ -1200,7 +1202,7 @@ export class PlayroomActions {
   }
 
   private getActiveHudSource(): HudActionSource {
-    return this.host.getSession().tabletOverlayActive ? 'tablet' : 'desktop';
+    return this.host.getSession().isHandheldOverlayActive() ? 'tablet' : 'desktop';
   }
 
   private refreshHintsForActiveMode(): void {
@@ -1215,11 +1217,11 @@ export class PlayroomActions {
       onSelectSpecies: async (speciesId: Parameters<CompanionPool['switchSpecies']>[0]) => {
         this.host.audio.unlock();
         await this.host.getPool().switchSpecies(speciesId);
-        if (this.host.getSession().tabletOverlayActive) this.updateTabletHint();
+        if (this.host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
       },
       onTogglePlaydate: async () => {
         const active = await this.host.getPool().togglePlaydateMode();
-        if (this.host.getSession().tabletOverlayActive) this.updateTabletHint();
+        if (this.host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
         return active;
       },
       onTogglePlaydateMember: async (sid: Parameters<CompanionPool['togglePlaydateMemberInRoom']>[0]) =>
@@ -1228,25 +1230,25 @@ export class PlayroomActions {
       onSoloPlaydate: async () => this.host.getPool().setSoloPlaydateMode(),
       onTriggerPartyChorus: () => {
         this.host.getPool().triggerPartyChorus();
-        if (this.host.getSession().tabletOverlayActive) this.updateTabletHint();
+        if (this.host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
       },
       onTriggerBandJam: () => {
         this.host.getPool().triggerBandJam();
-        if (this.host.getSession().tabletOverlayActive) this.updateTabletHint();
+        if (this.host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
       },
       onPicnicScatter: () => {
         this.host.getPool().triggerPicnicScatter();
-        if (this.host.getSession().tabletOverlayActive) this.updateTabletHint();
+        if (this.host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
       },
       onGatherPose: () => {
         this.host.getPool().triggerGatherPose();
-        if (this.host.getSession().tabletOverlayActive) this.updateTabletHint();
+        if (this.host.getSession().isHandheldOverlayActive()) this.updateTabletHint();
       },
       onCapturePhoto: () => this.host.getPool().captureGroupPhoto(),
       onClapRecall: () => this.triggerDesktopClapRecall(this.getActiveHudSource()),
-      onGroomPreen: () => this.triggerDesktopGroom(this.host.getSession().tabletOverlayActive),
-      onHighRoost: () => this.triggerDesktopHighRoost(this.host.getSession().tabletOverlayActive),
-      onWallCling: () => this.triggerDesktopWallCling(this.host.getSession().tabletOverlayActive),
+      onGroomPreen: () => this.triggerDesktopGroom(this.host.getSession().isHandheldOverlayActive()),
+      onHighRoost: () => this.triggerDesktopHighRoost(this.host.getSession().isHandheldOverlayActive()),
+      onWallCling: () => this.triggerDesktopWallCling(this.host.getSession().isHandheldOverlayActive()),
       onCommandTakeoff: () => this.commandTakeoff(this.getActiveHudSource()),
       onPlaySpar: () => this.triggerPlaySparAction(),
       onSpawnMelonBowling: () => this.spawnMelonBowlingAction(),
@@ -1294,22 +1296,22 @@ export class PlayroomActions {
       onToggleHandPerch: (side) => this.toggleDesktopHandPerch(side),
       onToggleScreenPerch: () => this.toggleTabletScreenPerch(),
       onSpawnThermal: () => {
-        if (this.host.getSession().tabletOverlayActive) this.spawnTabletThermal();
+        if (this.host.getSession().isHandheldOverlayActive()) this.spawnTabletThermal();
         else this.spawnDesktopThermal();
       },
       onSpawnHoops: () => {
-        if (this.host.getSession().tabletOverlayActive) this.spawnTabletHoops();
+        if (this.host.getSession().isHandheldOverlayActive()) this.spawnTabletHoops();
         else this.spawnDesktopHoops();
       },
       onStartMoveNest: () => this.host.getSession().toggleTabletMoveNest(),
       onConfirmPlaceNest: () => this.host.getSession().confirmOrDismissTabletNestPlacement(),
       onFinishRoomScan: () => this.host.getSession().finishTabletRoomScan(),
       onToggleRoomDebug: () =>
-        this.host.getSession().toggleRoomDebugWireframe(this.host.getSession().tabletOverlayActive),
+        this.host.getSession().toggleRoomDebugWireframe(this.host.getSession().isHandheldOverlayActive()),
       onClearSavedRoom: () => this.host.getSession().clearSavedRoomData(true),
       onEditPhotoRoom: () => this.host.getSession().openPhotoPlayroomModal(false),
       onTogglePhotoBackdrop: () =>
-        this.host.getSession().tabletOverlayActive
+        this.host.getSession().isHandheldOverlayActive()
           ? this.host.getSession().toggleTabletPhotoBackdrop()
           : this.host.getSession().toggleDesktopPhotoBackdrop(),
       onSnapCameraPlayroom: () => this.host.getSession().snapCameraToPhotoPlayroom(),
@@ -1319,7 +1321,7 @@ export class PlayroomActions {
         this.refreshHintsForActiveMode();
       },
       onExit: () => {
-        if (this.host.getSession().tabletOverlayActive) {
+        if (this.host.getSession().isHandheldOverlayActive()) {
           this.host.getSession().exitActivePlaySession();
         } else {
           this.host.getSession().exitPlayToMenu({ resetCameraFov: true });

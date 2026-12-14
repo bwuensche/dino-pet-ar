@@ -1,8 +1,8 @@
 /**
  * Pure-TS Play Session Mode State Model (`src/core/platform/sessionState.ts`).
  *
- * Replaces loose multi-boolean session flags with a discriminated `PlaySessionMode` union
- * and pure mode-query / transition predicates (zero Three.js/DOM/WebXR imports, Godot 4 portable).
+ * Canonical discriminated `PlaySessionMode` union and pure mode-query predicates
+ * (zero Three.js/DOM/WebXR imports, Godot 4 portable).
  */
 
 export type PlayModeChoice = 'auto' | 'live_ar' | 'photo_room' | 'room_3d';
@@ -17,20 +17,28 @@ export interface XrCapabilityReport {
   reason: string;
 }
 
+export type TabletScanPhase = 'lock_floor' | 'scanning' | 'placing' | 'ready';
+export type QuestScanPhase = 'scanning' | 'placing' | 'ready';
+
 export type PlaySessionMode =
   | { readonly kind: 'menu_showcase' }
   | { readonly kind: 'desktop_3d'; readonly photoBackdrop: boolean }
-  | { readonly kind: 'touch_3d'; readonly photoBackdrop: boolean }
-  | { readonly kind: 'photo_playroom' }
-  | { readonly kind: 'camera_ar'; readonly nestPlaced: boolean }
+  | {
+      readonly kind: 'touch_3d';
+      readonly photoBackdrop: boolean;
+      readonly scanPhase: TabletScanPhase;
+    }
+  | { readonly kind: 'photo_playroom'; readonly placingNest: boolean }
+  | { readonly kind: 'camera_ar'; readonly nestPlaced: boolean; readonly placingNest: boolean }
   | {
       readonly kind: 'xr_handheld';
-      readonly scanPhase: 'lock_floor' | 'scanning' | 'placing' | 'ready';
+      readonly scanPhase: TabletScanPhase;
       readonly nestPlaced: boolean;
+      readonly hasDomOverlay: boolean;
     }
   | {
       readonly kind: 'xr_quest';
-      readonly scanPhase: 'scanning' | 'placing' | 'ready';
+      readonly scanPhase: QuestScanPhase;
       readonly nestPlaced: boolean;
     };
 
@@ -38,8 +46,31 @@ export function isActivePlaySessionMode(mode: PlaySessionMode): boolean {
   return mode.kind !== 'menu_showcase';
 }
 
+export function isWebXrSessionMode(mode: PlaySessionMode): boolean {
+  return mode.kind === 'xr_quest' || mode.kind === 'xr_handheld';
+}
+
 export function isLiveArSessionMode(mode: PlaySessionMode): boolean {
   return mode.kind === 'xr_quest' || mode.kind === 'xr_handheld' || mode.kind === 'camera_ar';
+}
+
+export function isDesktopInteractiveSessionMode(mode: PlaySessionMode): boolean {
+  return mode.kind === 'desktop_3d' || mode.kind === 'touch_3d';
+}
+
+export function isHandheldOverlaySessionMode(mode: PlaySessionMode): boolean {
+  switch (mode.kind) {
+    case 'touch_3d':
+    case 'photo_playroom':
+    case 'camera_ar':
+      return true;
+    case 'xr_handheld':
+      return mode.hasDomOverlay;
+    case 'menu_showcase':
+    case 'desktop_3d':
+    case 'xr_quest':
+      return false;
+  }
 }
 
 /**
@@ -60,60 +91,71 @@ export function uses3DLivingRoomEnvironment(mode: PlaySessionMode): boolean {
   return false;
 }
 
+export function usesPhotoRoomBackdrop(mode: PlaySessionMode): boolean {
+  if (mode.kind === 'photo_playroom') return true;
+  if (mode.kind === 'desktop_3d' || mode.kind === 'touch_3d') return mode.photoBackdrop;
+  return false;
+}
+
+export function isLockingFloorForScanMode(mode: PlaySessionMode): boolean {
+  return (mode.kind === 'xr_handheld' || mode.kind === 'touch_3d') && mode.scanPhase === 'lock_floor';
+}
+
+export function isTabletScanningRoomMode(mode: PlaySessionMode): boolean {
+  return (mode.kind === 'xr_handheld' || mode.kind === 'touch_3d') && mode.scanPhase === 'scanning';
+}
+
+export function isQuestScanningRoomMode(mode: PlaySessionMode): boolean {
+  return mode.kind === 'xr_quest' && mode.scanPhase === 'scanning';
+}
+
+export function isRoomScanActiveMode(mode: PlaySessionMode): boolean {
+  return isLockingFloorForScanMode(mode) || isTabletScanningRoomMode(mode) || isQuestScanningRoomMode(mode);
+}
+
+export function isTabletPlacingNestMode(mode: PlaySessionMode): boolean {
+  switch (mode.kind) {
+    case 'xr_handheld':
+    case 'touch_3d':
+      return mode.scanPhase === 'lock_floor' || mode.scanPhase === 'placing';
+    case 'camera_ar':
+    case 'photo_playroom':
+      return mode.placingNest;
+    case 'menu_showcase':
+    case 'desktop_3d':
+    case 'xr_quest':
+      return false;
+  }
+}
+
+export function isArNestPlacedMode(mode: PlaySessionMode): boolean {
+  switch (mode.kind) {
+    case 'camera_ar':
+    case 'xr_handheld':
+    case 'xr_quest':
+      return mode.nestPlaced;
+    case 'photo_playroom':
+      return true;
+    case 'menu_showcase':
+    case 'desktop_3d':
+    case 'touch_3d':
+      return false;
+  }
+}
+
 /**
- * Returns `true` when the Cozy Floor Nest & dinos should remain hidden until initial AR
- * placement finishes (`LEARNINGS §1.2`).
+ * Single authoritative visibility rule for the Cozy Floor Nest & dinos (`LEARNINGS §1.2`):
+ * - Always hides entities during Guided Room Scan (`lock_floor` / `scanning` on Quest,
+ *   Android Handheld AR, or Touch 3D preview scan).
+ * - Always hides unplaced AR entities (`!nestPlaced` in `xr_quest`, `xr_handheld`, `camera_ar`)
+ *   so a dummy startup origin never floats/drifts before initial placement completes.
+ * - Once `nestPlaced === true`, explicit re-placement (`Move Nest` -> `scanPhase: 'placing'`
+ *   or `placingNest: true`) keeps the existing nest visible until the new spot is confirmed.
  */
 export function shouldHideEntitiesUntilPlaced(mode: PlaySessionMode): boolean {
+  if (isRoomScanActiveMode(mode)) return true;
   if (mode.kind === 'camera_ar' || mode.kind === 'xr_handheld' || mode.kind === 'xr_quest') {
     return !mode.nestPlaced;
   }
   return false;
-}
-
-/**
- * Derives a canonical `PlaySessionMode` snapshot from runtime session flags (bridge helper
- * while `SessionController` migrates callers incrementally off individual flags).
- */
-export function derivePlaySessionMode(flags: {
-  readonly menuShowcaseActive: boolean;
-  readonly isArActive: boolean;
-  readonly isHandheldAr: boolean;
-  readonly isCameraArActive: boolean;
-  readonly isPhotoPlayroomActive: boolean;
-  readonly isTouchLivingRoom: boolean;
-  readonly desktopPhotoBackdropActive: boolean;
-  readonly arNestPlaced: boolean;
-  readonly tabletLockingFloorForScan: boolean;
-  readonly tabletScanningRoom: boolean;
-  readonly tabletPlacingNest: boolean;
-  readonly questScanningRoom: boolean;
-}): PlaySessionMode {
-  if (flags.menuShowcaseActive && !flags.isArActive) {
-    return { kind: 'menu_showcase' };
-  }
-  if (flags.isArActive) {
-    if (flags.isHandheldAr) {
-      const scanPhase = flags.tabletLockingFloorForScan
-        ? 'lock_floor'
-        : flags.tabletScanningRoom
-          ? 'scanning'
-          : flags.tabletPlacingNest || !flags.arNestPlaced
-            ? 'placing'
-            : 'ready';
-      return { kind: 'xr_handheld', scanPhase, nestPlaced: flags.arNestPlaced };
-    }
-    const scanPhase = flags.questScanningRoom ? 'scanning' : !flags.arNestPlaced ? 'placing' : 'ready';
-    return { kind: 'xr_quest', scanPhase, nestPlaced: flags.arNestPlaced };
-  }
-  if (flags.isCameraArActive) {
-    return { kind: 'camera_ar', nestPlaced: flags.arNestPlaced };
-  }
-  if (flags.isPhotoPlayroomActive) {
-    return { kind: 'photo_playroom' };
-  }
-  if (flags.isTouchLivingRoom) {
-    return { kind: 'touch_3d', photoBackdrop: flags.desktopPhotoBackdropActive };
-  }
-  return { kind: 'desktop_3d', photoBackdrop: flags.desktopPhotoBackdropActive };
 }

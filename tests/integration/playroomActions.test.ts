@@ -158,21 +158,24 @@ function createActionsHarness(opts?: {
     callDinosToBedtime: () => {},
   } as unknown as CompanionPool;
 
+  let screenPerchOffered = false;
   const session = {
-    isArActive: false,
-    isHandheldAr: false,
-    desktopInteractive: true,
-    tabletOverlayActive: false,
-    tabletScreenPerchOffered: false,
-    isPhotoPlayroomActive: false,
-    isCameraArActive: false,
-    isTouchLivingRoom: false,
-    xrOrientationMismatch: false,
-    tabletLockingFloorForScan: false,
-    tabletScanningRoom: false,
-    tabletPlacingNest: false,
-    savedRoomScan: null,
-    savedRoomAppliedInSession: false,
+    getMode: () => ({ kind: 'desktop_3d' as const, photoBackdrop: false }),
+    isWebXrActive: () => false,
+    isQuestXrActive: () => false,
+    isHandheldXrActive: () => false,
+    isDesktopInteractive: () => true,
+    isHandheldOverlayActive: () => false,
+    hasInteractive2dHud: () => true,
+    isScreenPerchOffered: () => screenPerchOffered,
+    syncScreenPerchOffer: (offered: boolean) => {
+      screenPerchOffered = offered;
+    },
+    hasXrOrientationMismatch: () => false,
+    isLockingFloorForScan: () => false,
+    isTabletScanningRoom: () => false,
+    isTabletPlacingNest: () => false,
+    hasUnappliedSavedRoom: () => false,
     getActiveCameraBasis: () => {},
   } as unknown as SessionController;
 

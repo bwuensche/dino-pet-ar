@@ -401,6 +401,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       ...walkTs(join(REPO_ROOT, 'src/render')),
       ...walkTs(join(REPO_ROOT, 'src/xr/spatial')),
       join(REPO_ROOT, 'src/app/playroomLoop.ts'),
+      join(REPO_ROOT, 'src/app/sessionController.ts'),
     ]) {
       const lines = stripJsComments(readFileSync(file, 'utf8')).split('\n');
       let inHot = false;
@@ -806,8 +807,8 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       'src/app/companionPool.ts': 1650,
       'src/app/inputDirector.ts': 2000,
       'src/app/playroomActions.ts': 1450,
-      'src/app/playroomLoop.ts': 2050,
-      'src/app/sessionController.ts': 2000,
+      'src/app/playroomLoop.ts': 1750,
+      'src/app/sessionController.ts': 2260,
       'src/app/xrInteractionController.ts': 1550,
       'src/core/brain/coreStateHandlers.ts': 2550,
       'src/core/brain/flightHandlers.ts': 1300,

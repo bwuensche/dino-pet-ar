@@ -3,8 +3,6 @@ import {
   computeNestAnchorOffset,
   resolveNestAnchorPose,
   resolveQuestAutoNestPosition,
-  shouldHideNestBeforeInitialPlacement,
-  shouldSnapQuestInitialFloor,
 } from '../../../src/core/spatial/nestAnchorPolicy.ts';
 import { PetBrain } from '../../../src/core/brain/petBrain.ts';
 import { createInitialProfile } from '../../../src/core/domain/petState.ts';
@@ -60,104 +58,6 @@ describe('Nest anchor stabilization & static placement rules', () => {
     const bad = resolveNestAnchorPose(cur, { x: Number.NaN, y: 0, z: -1.2 }, zeroOff);
     expect(bad.accepted).toBe(false);
     expect(bad.x).toBe(cur.x);
-  });
-
-  it('hides the unplaced nest at AR startup until placed, while keeping an already-placed nest visible during Move Nest', () => {
-    // Handheld AR startup before first placement -> hidden so dummy origin never drifts in view
-    expect(
-      shouldHideNestBeforeInitialPlacement({
-        hidingForRoomScan: false,
-        arNestPlaced: false,
-        tabletPlacingNest: true,
-        isArActive: true,
-        isCameraArActive: false,
-      }),
-    ).toBe(true);
-
-    // iOS Camera AR startup before first placement -> hidden
-    expect(
-      shouldHideNestBeforeInitialPlacement({
-        hidingForRoomScan: false,
-        arNestPlaced: false,
-        tabletPlacingNest: true,
-        isArActive: false,
-        isCameraArActive: true,
-      }),
-    ).toBe(true);
-
-    // Once placed, toggling explicit "Move Nest" keeps the current nest visible until confirmed
-    expect(
-      shouldHideNestBeforeInitialPlacement({
-        hidingForRoomScan: false,
-        arNestPlaced: true,
-        tabletPlacingNest: true,
-        isArActive: true,
-        isCameraArActive: false,
-      }),
-    ).toBe(false);
-
-    // Quest 3 frame-0 before one-time initial auto-placement -> hidden
-    expect(
-      shouldHideNestBeforeInitialPlacement({
-        hidingForRoomScan: false,
-        arNestPlaced: false,
-        tabletPlacingNest: false,
-        isArActive: true,
-        isCameraArActive: false,
-        questAwaitingInitialPlacement: true,
-      }),
-    ).toBe(true);
-
-    // Room scan always hides nest & dinos
-    expect(
-      shouldHideNestBeforeInitialPlacement({
-        hidingForRoomScan: true,
-        arNestPlaced: true,
-        tabletPlacingNest: false,
-        isArActive: true,
-        isCameraArActive: false,
-      }),
-    ).toBe(true);
-  });
-
-  it('allows at most ONE initial Quest 3 native floor snap and never snaps repeatedly', () => {
-    expect(
-      shouldSnapQuestInitialFloor({
-        isArActive: true,
-        isHandheldAr: false,
-        arNestPlaced: true,
-        questFloorSnapped: false,
-        hasQuestNativeFloor: true,
-        currentNestY: 0,
-        playAreaFloorY: -0.06,
-      }),
-    ).toBe(true);
-
-    // After questFloorSnapped = true, subsequent floorY noise never moves the nest vertically
-    expect(
-      shouldSnapQuestInitialFloor({
-        isArActive: true,
-        isHandheldAr: false,
-        arNestPlaced: true,
-        questFloorSnapped: true,
-        hasQuestNativeFloor: true,
-        currentNestY: -0.06,
-        playAreaFloorY: -0.09,
-      }),
-    ).toBe(false);
-
-    // Never runs on handheld Android AR
-    expect(
-      shouldSnapQuestInitialFloor({
-        isArActive: true,
-        isHandheldAr: true,
-        arNestPlaced: true,
-        questFloorSnapped: false,
-        hasQuestNativeFloor: true,
-        currentNestY: 0,
-        playAreaFloorY: -0.06,
-      }),
-    ).toBe(false);
   });
 
   it('computes a clean initial Quest 3 nest position directly in front of the viewer', () => {

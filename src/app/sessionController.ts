@@ -48,12 +48,20 @@ import {
 import type { StorageLike } from '../core/persistence/saveStore.ts';
 import { getEffectiveEquippedHat } from '../core/domain/seasons.ts';
 import {
-  derivePlaySessionMode,
   isActivePlaySessionMode,
+  isArNestPlacedMode,
+  isDesktopInteractiveSessionMode,
+  isHandheldOverlaySessionMode,
   isLiveArSessionMode,
+  isLockingFloorForScanMode,
+  isQuestScanningRoomMode,
+  isTabletPlacingNestMode,
+  isTabletScanningRoomMode,
+  isWebXrSessionMode,
   requiresMobileArThermalCap,
   shouldHideEntitiesUntilPlaced,
   uses3DLivingRoomEnvironment,
+  usesPhotoRoomBackdrop,
   type PlaySessionMode,
 } from '../core/platform/sessionState.ts';
 import {
@@ -161,55 +169,47 @@ export interface SessionControllerHost {
   readonly nowMs?: () => number;
 }
 
+export interface ShowcaseFrameState {
+  clip: DinoClipName;
+  clipNonce: number;
+  hoverLift: number;
+  isPteroHover: boolean;
+}
+
 export class SessionController {
-  // Canonical discriminated-union mode (updated strictly on transitions — zero per-frame allocation!)
+  // Single authoritative session mode (updated strictly on transitions — zero per-frame allocation!)
   private mode: PlaySessionMode = { kind: 'menu_showcase' };
 
-  // Session & XR state
-  public activeXrSession: XRSession | null = null;
-  public isArActive = false;
-  public isHandheldAr = false;
-  public isCameraArActive = false;
-  public isPhotoPlayroomActive = false;
-  public desktopPhotoBackdropActive = false;
-  public isTouchLivingRoom = false;
-  public desktopInteractive = false;
-  public tabletOverlayActive = false;
-  public menuShowcaseActive = true;
-  public arNestPlaced = false;
-  public questNeedsInitialPlacement = false;
-  public questFloorSnapped = false;
-  public questScanningRoom = false;
-  public questFallbackAutoLoaded = false;
-  public questSessionElapsed = 0;
-  public questPanelPokeLockUntilMs = 0;
-  public tabletLockingFloorForScan = false;
-  public tabletScanningRoom = false;
-  public tabletPlacingNest = false;
-  public tabletScreenPerchOffered = false;
-  public savedRoomAppliedInSession = false;
-  public lockedScanNestYaw = 0;
-  public lastXrFbWidth = 0;
-  public lastXrFbHeight = 0;
-  public xrOrientationMismatch = false;
-  public canPreviewShowcaseCamera = false;
+  // Private XR, scan & showcase bookkeeping
+  private activeXrSession: XRSession | null = null;
+  private questFloorSnapped = false;
+  private questFallbackAutoLoaded = false;
+  private questSessionElapsed = 0;
+  private questPanelPokeLockUntilMs = 0;
+  private tabletScreenPerchOffered = false;
+  private savedRoomAppliedInSession = false;
+  private lockedScanNestYaw = 0;
+  private lastXrFbWidth = 0;
+  private lastXrFbHeight = 0;
+  private xrOrientationMismatch = false;
+  private canPreviewShowcaseCamera = false;
 
-  // Showcase animation state
-  public showcaseEmoteClip: DinoClipName = 'idle';
-  public showcaseEmoteTimer = 0;
-  public showcaseClipNonce = 1;
-  public showcaseEmoteCursor = 0;
-  public showcaseAutoEmoteTimer = 3.8;
-  public showcaseHoverPhase = 0;
-  public lastMenuPortraitMode = false;
+  // Private showcase animation state
+  private showcaseEmoteClip: DinoClipName = 'idle';
+  private showcaseEmoteTimer = 0;
+  private showcaseClipNonce = 1;
+  private showcaseEmoteCursor = 0;
+  private showcaseAutoEmoteTimer = 3.8;
+  private showcaseHoverPhase = 0;
+  private lastMenuPortraitMode = false;
   private showcaseReframeRaf = 0;
 
-  // Saved room / photo library state
-  public savedRoomScan: SavedRoomScan | null;
-  public photoRoomLibrary: SavedPhotoRoomLibrary;
-  public savedPhotoRoom: SavedPhotoRoom | null;
+  // Private saved room / photo library state
+  private savedRoomScan: SavedRoomScan | null;
+  private photoRoomLibrary: SavedPhotoRoomLibrary;
+  private savedPhotoRoom: SavedPhotoRoom | null;
 
-  public readonly showcaseCamera: Pick<
+  private readonly showcaseCamera: Pick<
     ShowcaseCameraPreview,
     'start' | 'stop' | 'isActive' | 'markPermissionGranted'
   >;
@@ -224,6 +224,14 @@ export class SessionController {
   private readonly scratchCamFwd = new THREE.Vector3();
   private readonly scratchCamRight = new THREE.Vector3();
   private readonly scratchCamUp = new THREE.Vector3();
+  private readonly scratchScanPanelSummary: Parameters<RoomScanPanel3D['update']>[3] = {
+    mode: 'quest_native',
+    obstacleCount: 0,
+    hopSurfaceCount: 0,
+    roostCount: 0,
+    isQuestNative: true,
+    canSaveFallback: false,
+  };
   private readonly spatialExcludePool = [
     { x: 0, z: 0, radius: 0.42 },
     { x: 0, z: 0, radius: 0.42 },
@@ -237,12 +245,7 @@ export class SessionController {
     this.savedPhotoRoom = getActivePhotoRoom(this.photoRoomLibrary);
 
     const onCameraFallback = () => {
-      if (
-        this.menuShowcaseActive &&
-        !this.isArActive &&
-        !this.isCameraArActive &&
-        !this.isPhotoPlayroomActive
-      ) {
+      if (this.mode.kind === 'menu_showcase') {
         this.applyLivingRoomShowcaseBackdrop();
       }
     };
@@ -255,6 +258,8 @@ export class SessionController {
     return this.host.nowMs ? this.host.nowMs() : performance.now();
   }
 
+  // ---- Narrow Session State Queries ----
+
   public getMode(): PlaySessionMode {
     return this.mode;
   }
@@ -263,12 +268,48 @@ export class SessionController {
     return isActivePlaySessionMode(this.mode);
   }
 
+  public isMenuShowcaseActive(): boolean {
+    return this.mode.kind === 'menu_showcase';
+  }
+
+  public isWebXrActive(): boolean {
+    return isWebXrSessionMode(this.mode);
+  }
+
   public isLiveAr(): boolean {
     return isLiveArSessionMode(this.mode);
   }
 
+  public isQuestXrActive(): boolean {
+    return this.mode.kind === 'xr_quest';
+  }
+
+  public isHandheldXrActive(): boolean {
+    return this.mode.kind === 'xr_handheld';
+  }
+
+  public isDesktopInteractive(): boolean {
+    return isDesktopInteractiveSessionMode(this.mode);
+  }
+
+  public isHandheldOverlayActive(): boolean {
+    return isHandheldOverlaySessionMode(this.mode);
+  }
+
+  public hasInteractive2dHud(): boolean {
+    return isDesktopInteractiveSessionMode(this.mode) || isHandheldOverlaySessionMode(this.mode);
+  }
+
   public uses3DLivingRoom(): boolean {
     return uses3DLivingRoomEnvironment(this.mode);
+  }
+
+  public usesPhotoBackdrop(): boolean {
+    return usesPhotoRoomBackdrop(this.mode);
+  }
+
+  public isDesktopPhotoBackdropActive(): boolean {
+    return (this.mode.kind === 'desktop_3d' || this.mode.kind === 'touch_3d') && this.mode.photoBackdrop;
   }
 
   public requiresThermalCap(): boolean {
@@ -279,23 +320,71 @@ export class SessionController {
     return shouldHideEntitiesUntilPlaced(this.mode);
   }
 
-  /** Re-derives the canonical `PlaySessionMode` snapshot (called ONLY on transitions — zero per-frame GC). */
-  public syncMode(): PlaySessionMode {
-    this.mode = derivePlaySessionMode({
-      menuShowcaseActive: this.menuShowcaseActive,
-      isArActive: this.isArActive,
-      isHandheldAr: this.isHandheldAr,
-      isCameraArActive: this.isCameraArActive,
-      isPhotoPlayroomActive: this.isPhotoPlayroomActive,
-      isTouchLivingRoom: this.isTouchLivingRoom,
-      desktopPhotoBackdropActive: this.desktopPhotoBackdropActive,
-      arNestPlaced: this.arNestPlaced,
-      tabletLockingFloorForScan: this.tabletLockingFloorForScan,
-      tabletScanningRoom: this.tabletScanningRoom,
-      tabletPlacingNest: this.tabletPlacingNest,
-      questScanningRoom: this.questScanningRoom,
-    });
-    return this.mode;
+  public isLockingFloorForScan(): boolean {
+    return isLockingFloorForScanMode(this.mode);
+  }
+
+  public isTabletScanningRoom(): boolean {
+    return isTabletScanningRoomMode(this.mode);
+  }
+
+  public isQuestScanningRoom(): boolean {
+    return isQuestScanningRoomMode(this.mode);
+  }
+
+  public isTabletPlacingNest(): boolean {
+    return isTabletPlacingNestMode(this.mode);
+  }
+
+  public isArNestPlaced(): boolean {
+    return isArNestPlacedMode(this.mode);
+  }
+
+  public isScreenPerchOffered(): boolean {
+    return this.tabletScreenPerchOffered;
+  }
+
+  public canOfferScreenPerch(): boolean {
+    return !this.isTabletScanningRoom() && !this.isTabletPlacingNest();
+  }
+
+  public hasXrOrientationMismatch(): boolean {
+    return this.xrOrientationMismatch;
+  }
+
+  public hasActiveXrSession(): boolean {
+    return this.activeXrSession !== null;
+  }
+
+  public hasUnappliedSavedRoom(): boolean {
+    return Boolean(this.savedRoomScan) && !this.savedRoomAppliedInSession;
+  }
+
+  public getSavedRoomScan(): SavedRoomScan | null {
+    return this.savedRoomScan;
+  }
+
+  public getSavedPhotoRoom(): SavedPhotoRoom | null {
+    return this.savedPhotoRoom;
+  }
+
+  public getPhotoRoomLibrary(): SavedPhotoRoomLibrary {
+    return this.photoRoomLibrary;
+  }
+
+  public getQuestPanelPokeLockUntilMs(): number {
+    return this.questPanelPokeLockUntilMs;
+  }
+
+  public setCanPreviewShowcaseCamera(enabled: boolean): void {
+    this.canPreviewShowcaseCamera = enabled;
+  }
+
+  public handleShowcaseSpeciesChanged(): void {
+    this.showcaseEmoteCursor = 0;
+    this.frameMenuShowcaseCamera();
+    this.scheduleShowcaseCameraReframe();
+    this.triggerMenuShowcaseGreet(true);
   }
 
   public attach(): void {
@@ -332,12 +421,7 @@ export class SessionController {
     if (typeof document === 'undefined') return;
     if (document.visibilityState === 'visible') {
       this.host.getPool().syncCalendarNow(new Date());
-      if (
-        this.menuShowcaseActive &&
-        !this.isArActive &&
-        !this.isCameraArActive &&
-        !this.isPhotoPlayroomActive
-      ) {
+      if (this.mode.kind === 'menu_showcase') {
         this.syncMenuShowcaseBackdrop({ userInitiated: false });
       }
     } else if (this.showcaseCamera.isActive()) {
@@ -348,7 +432,7 @@ export class SessionController {
   // ---- Camera & Spatial Helpers ----
 
   public getActiveTabletCamera(): THREE.PerspectiveCamera {
-    if (this.isArActive) {
+    if (this.isWebXrActive()) {
       const xrCam = this.host.renderer.xr.getCamera() as THREE.ArrayCamera;
       const subCam =
         xrCam.cameras && xrCam.cameras.length > 0
@@ -444,18 +528,20 @@ export class SessionController {
   }
 
   public is3DLivingRoomVisible(): boolean {
-    return (
-      this.host.roomWorld.mockRoomGroup.visible &&
-      !this.isArActive &&
-      !this.isCameraArActive &&
-      !this.isPhotoPlayroomActive &&
-      !this.desktopPhotoBackdropActive
-    );
+    return this.host.roomWorld.mockRoomGroup.visible && uses3DLivingRoomEnvironment(this.mode);
   }
 
   public setTabletPlacingNest(placing: boolean): void {
-    this.tabletPlacingNest = placing;
-    this.syncMode();
+    const m = this.mode;
+    if (m.kind === 'xr_handheld') {
+      this.mode = { ...m, scanPhase: placing ? 'placing' : 'ready' };
+    } else if (m.kind === 'touch_3d') {
+      this.mode = { ...m, scanPhase: placing ? 'placing' : 'ready' };
+    } else if (m.kind === 'camera_ar') {
+      this.mode = { ...m, placingNest: placing };
+    } else if (m.kind === 'photo_playroom') {
+      this.mode = { ...m, placingNest: placing };
+    }
   }
 
   public syncScreenPerchOffer(offered: boolean): void {
@@ -526,21 +612,21 @@ export class SessionController {
   }
 
   public scheduleShowcaseCameraReframe(): void {
-    if (!this.menuShowcaseActive || typeof window === 'undefined') return;
+    if (this.mode.kind !== 'menu_showcase' || typeof window === 'undefined') return;
     if (this.showcaseReframeRaf !== 0) return;
     this.showcaseReframeRaf = window.requestAnimationFrame(() => {
       this.showcaseReframeRaf = 0;
-      if (this.menuShowcaseActive && !this.isArActive) {
+      if (this.mode.kind === 'menu_showcase') {
         this.frameMenuShowcaseCamera();
       }
     });
   }
 
-  public exitMenuShowcase(restoreDesktopCamera: boolean): void {
+  private exitMenuShowcase(nextMode: PlaySessionMode, restoreDesktopCamera: boolean): void {
     const { host } = this;
     const pool = host.getPool();
     this.showcaseCamera.stop();
-    this.menuShowcaseActive = false;
+    this.mode = nextMode;
     this.showcaseEmoteTimer = 0;
     this.showcaseEmoteClip = 'idle';
     if (this.showcaseReframeRaf !== 0 && typeof window !== 'undefined') {
@@ -570,12 +656,11 @@ export class SessionController {
       host.controls.target.set(0, 0.24, 0);
       host.controls.update();
     }
-    this.syncMode();
     void pool.syncActiveCompanions();
   }
 
   public triggerMenuShowcaseGreet(withSound: boolean): void {
-    if (!this.menuShowcaseActive) return;
+    if (this.mode.kind !== 'menu_showcase') return;
     const { host, scratchPos } = this;
     const pool = host.getPool();
     if (withSound) host.audio.unlock();
@@ -637,13 +722,7 @@ export class SessionController {
 
   public stopShowcaseCameraPreview(restoreLivingRoom = false): void {
     this.showcaseCamera.stop();
-    if (
-      restoreLivingRoom &&
-      this.menuShowcaseActive &&
-      !this.isArActive &&
-      !this.isCameraArActive &&
-      !this.isPhotoPlayroomActive
-    ) {
+    if (restoreLivingRoom && this.mode.kind === 'menu_showcase') {
       this.applyLivingRoomShowcaseBackdrop();
     }
   }
@@ -657,7 +736,7 @@ export class SessionController {
   }
 
   public syncMenuShowcaseBackdrop(opts?: { userInitiated?: boolean }): void {
-    if (!this.menuShowcaseActive) return;
+    if (this.mode.kind !== 'menu_showcase') return;
     const { host } = this;
     const desired = this.getDesiredShowcaseBackdrop();
 
@@ -683,10 +762,7 @@ export class SessionController {
       void this.showcaseCamera.start({ userInitiated: Boolean(opts?.userInitiated) }).then((started) => {
         if (!started) return;
         if (
-          !this.menuShowcaseActive ||
-          this.isArActive ||
-          this.isCameraArActive ||
-          this.isPhotoPlayroomActive ||
+          this.mode.kind !== 'menu_showcase' ||
           host.getPhotoPlayroomModal().isOpen() ||
           this.getDesiredShowcaseBackdrop() !== 'camera'
         ) {
@@ -719,10 +795,10 @@ export class SessionController {
     const persisted = upsertPhotoRoom(this.host.storage, imageDataUrl, calibration, options);
     if (persisted) {
       this.syncPhotoRoomLibraryState(persisted.library);
-      if (this.menuShowcaseActive) {
+      if (this.mode.kind === 'menu_showcase') {
         this.host.onPhotoPreferredInMenu?.();
         this.syncMenuShowcaseBackdrop({ userInitiated: false });
-      } else if (this.isPhotoPlayroomActive || this.desktopPhotoBackdropActive) {
+      } else if (this.usesPhotoBackdrop()) {
         this.applyPhotoRoomLighting(persisted.saved.calibration);
       }
     }
@@ -732,7 +808,7 @@ export class SessionController {
   public selectSavedPhotoRoomFromModal(roomId: string): SavedPhotoRoomLibrary {
     const nextLib = setActivePhotoRoomId(this.host.storage, roomId);
     this.syncPhotoRoomLibraryState(nextLib);
-    if (this.menuShowcaseActive) {
+    if (this.mode.kind === 'menu_showcase') {
       this.host.onPhotoPreferredInMenu?.();
       this.syncMenuShowcaseBackdrop({ userInitiated: false });
     }
@@ -743,14 +819,14 @@ export class SessionController {
     const nextLib = deleteSavedPhotoRoom(this.host.storage, roomId);
     this.syncPhotoRoomLibraryState(nextLib);
     if (!this.savedPhotoRoom) {
-      if (this.isPhotoPlayroomActive) {
+      if (this.mode.kind === 'photo_playroom') {
         this.stopPhotoPlayroomSession();
-      } else if (this.desktopPhotoBackdropActive) {
+      } else if (this.isDesktopPhotoBackdropActive()) {
         this.applyDesktopRoomBackdrop(false);
-      } else if (this.menuShowcaseActive) {
+      } else if (this.mode.kind === 'menu_showcase') {
         this.syncMenuShowcaseBackdrop();
       }
-    } else if (this.menuShowcaseActive) {
+    } else if (this.mode.kind === 'menu_showcase') {
       this.syncMenuShowcaseBackdrop();
     }
     return nextLib;
@@ -761,7 +837,7 @@ export class SessionController {
     calibration: PhotoRoomCalibration,
     options?: { roomId?: string | null; name?: string },
   ): void {
-    if (this.desktopInteractive && !this.tabletOverlayActive) {
+    if (this.mode.kind === 'desktop_3d') {
       const persisted = upsertPhotoRoom(this.host.storage, imageDataUrl, calibration, options);
       if (persisted) {
         this.syncPhotoRoomLibraryState(persisted.library);
@@ -798,7 +874,7 @@ export class SessionController {
       this.host.getPhotoPlayroomModal().open(this.photoRoomLibrary);
       return false;
     }
-    const active = this.applyDesktopRoomBackdrop(!this.desktopPhotoBackdropActive);
+    const active = this.applyDesktopRoomBackdrop(!this.isDesktopPhotoBackdropActive());
     this.syncLivingRoomHudState();
     this.host.updateHintForState();
     return active;
@@ -806,7 +882,7 @@ export class SessionController {
 
   public toggleTabletPhotoBackdrop(): boolean {
     this.host.audio.unlock();
-    if (this.isPhotoPlayroomActive) {
+    if (this.mode.kind === 'photo_playroom') {
       this.enterTouchLivingRoom(false);
       this.syncLivingRoomHudState();
       return false;
@@ -842,31 +918,30 @@ export class SessionController {
   }
 
   public toggleTabletMoveNest(): void {
-    if (this.tabletScanningRoom) {
+    if (this.isTabletScanningRoom()) {
       this.finishTabletRoomScan();
       return;
     }
     this.host.audio.unlock();
-    this.tabletPlacingNest = !this.tabletPlacingNest;
-    this.syncMode();
+    const nextPlacing = !this.isTabletPlacingNest();
+    this.setTabletPlacingNest(nextPlacing);
     const hud = this.host.getHud();
-    if (this.isPhotoPlayroomActive) {
-      hud.setPlacementMode(this.tabletPlacingNest, true, 'place_photo_nest');
+    if (this.mode.kind === 'photo_playroom') {
+      hud.setPlacementMode(nextPlacing, true, 'place_photo_nest');
       this.host.updateTabletHint();
       return;
     }
-    if (this.isCameraArActive) {
-      if (this.tabletPlacingNest) this.host.cameraAr.recenterYaw();
+    if (this.mode.kind === 'camera_ar') {
+      if (nextPlacing) this.host.cameraAr.recenterYaw();
       else this.host.roomWorld.setManualReticlePosition(0, 0, 0, false);
     }
-    hud.setPlacementMode(this.tabletPlacingNest, this.isCameraArActive && this.tabletPlacingNest);
+    hud.setPlacementMode(nextPlacing, this.mode.kind === 'camera_ar' && nextPlacing);
     this.host.updateTabletHint();
   }
 
   public confirmOrDismissTabletNestPlacement(): void {
-    if (this.isPhotoPlayroomActive) {
-      this.tabletPlacingNest = false;
-      this.syncMode();
+    if (this.mode.kind === 'photo_playroom') {
+      this.setTabletPlacingNest(false);
       this.host.getHud().setPlacementMode(false, false, 'place');
       this.host.updateTabletHint();
       return;
@@ -910,6 +985,16 @@ export class SessionController {
 
   // ---- Unified Return-to-Menu-Showcase Reset ----
 
+  private syncHandheldHudDefaults(): void {
+    const hud = this.host.getHud();
+    const pool = this.host.getPool();
+    hud.setActiveSpecies(pool.roster.activeSpeciesId);
+    hud.setActiveTool('hand');
+    hud.setMuted(this.host.audio.isMuted());
+    hud.setScreenPerchActive(false);
+    hud.syncProfileUnlocks(pool.brain.profile);
+  }
+
   private returnToMenuShowcase(opts: {
     restoreLighting?: boolean;
     resetCameraFov?: boolean;
@@ -925,12 +1010,7 @@ export class SessionController {
       host.xrLightEstimator.detach();
       host.lightingRig.setSphericalHarmonics(null);
       host.lightingRig.setQualityTier('high');
-      this.isArActive = false;
-      this.isHandheldAr = false;
-      this.questScanningRoom = false;
-      this.questNeedsInitialPlacement = false;
       this.questFloorSnapped = false;
-      this.arNestPlaced = false;
       host.roomWorld.clearNestAnchor();
       this.questFallbackAutoLoaded = false;
       this.questSessionElapsed = 0;
@@ -945,8 +1025,6 @@ export class SessionController {
     }
 
     if (opts.clearXrState || opts.clearXrDebug) {
-      this.tabletLockingFloorForScan = false;
-      this.tabletScanningRoom = false;
       host.roomWorld.clearSavedRoomPreview();
       host.roomWorld.setDebugWireframe(false);
       hud.setRoomDebugActive(false);
@@ -954,10 +1032,6 @@ export class SessionController {
       host.eggNest.root.visible = true;
     }
 
-    this.isTouchLivingRoom = false;
-    this.desktopInteractive = false;
-    this.tabletOverlayActive = false;
-    this.tabletPlacingNest = false;
     this.tabletScreenPerchOffered = false;
 
     host.getGimmicks().transition('session_change', pool.getGimmickCtx());
@@ -987,8 +1061,7 @@ export class SessionController {
       pool.activeSlots[i].brain.setNestPosition(0, 0, 0);
     }
     host.controls.enabled = true;
-    this.menuShowcaseActive = true;
-    this.syncMode();
+    this.mode = { kind: 'menu_showcase' };
     void pool.syncActiveCompanions();
     this.frameMenuShowcaseCamera();
     this.syncMenuShowcaseBackdrop();
@@ -1003,21 +1076,17 @@ export class SessionController {
     const { host } = this;
     host.audio.unlock();
     this.showcaseCamera.stop();
-    this.exitMenuShowcase(true);
-    this.desktopInteractive = true;
-    this.isTouchLivingRoom = false;
+    this.exitMenuShowcase({ kind: 'desktop_3d', photoBackdrop: false }, true);
     host.getEntryScreen().hideMenu();
     host.getHud().show(true, 'desktop');
     this.applyDesktopRoomBackdrop(false);
     this.syncLivingRoomHudState();
-    this.syncMode();
     host.updateHintForState();
   }
 
   public exitPlayToMenu(opts: { resetCameraFov?: boolean; clearXrDebug?: boolean } = {}): void {
     this.host.closeOverlaysForModeExit?.();
-    const wasPhotoBackdrop = this.desktopPhotoBackdropActive;
-    this.desktopPhotoBackdropActive = false;
+    const wasPhotoBackdrop = this.isDesktopPhotoBackdropActive();
     if (wasPhotoBackdrop) {
       this.host.photoPlayroom.stop();
     }
@@ -1032,9 +1101,9 @@ export class SessionController {
     this.host.closeOverlaysForModeExit?.();
     if (this.activeXrSession) {
       void this.activeXrSession.end();
-    } else if (this.isPhotoPlayroomActive) {
+    } else if (this.mode.kind === 'photo_playroom') {
       this.stopPhotoPlayroomSession();
-    } else if (this.isCameraArActive) {
+    } else if (this.mode.kind === 'camera_ar') {
       this.stopCameraArSession();
     } else {
       this.exitPlayToMenu({ clearXrDebug: true });
@@ -1061,16 +1130,32 @@ export class SessionController {
     }
     this.activeXrSession = session;
     host.photoPlayroom.stop();
-    this.isPhotoPlayroomActive = false;
-    this.desktopPhotoBackdropActive = false;
     this.restoreDefaultLighting();
-    this.exitMenuShowcase(false);
-    this.isArActive = true;
+
     const detectHandheld = host.detectHandheldXrSession ?? isHandheldArSession;
-    this.isHandheldAr = detectHandheld(session);
+    const isHandheld = detectHandheld(session);
+    const hasDomOverlay = Boolean(
+      (session as XRSession & { domOverlayState?: { type?: string } | null }).domOverlayState,
+    );
+    const arNestPlaced = skipNestPlacement && !startWithRoomScan;
+    const nextMode: PlaySessionMode = isHandheld
+      ? {
+          kind: 'xr_handheld',
+          scanPhase:
+            hasDomOverlay && startWithRoomScan ? 'lock_floor' : !skipNestPlacement ? 'placing' : 'ready',
+          nestPlaced: arNestPlaced,
+          hasDomOverlay,
+        }
+      : {
+          kind: 'xr_quest',
+          scanPhase: startWithRoomScan ? 'scanning' : !arNestPlaced ? 'placing' : 'ready',
+          nestPlaced: arNestPlaced,
+        };
+
+    this.exitMenuShowcase(nextMode, false);
     // Use 512² shadows & 1.5x DPR cap in live handheld/Quest AR to prevent 10-15 min mobile thermal throttling
     host.lightingRig.setQualityTier('quest_stereo');
-    if (this.isHandheldAr && typeof window !== 'undefined') {
+    if (isHandheld && typeof window !== 'undefined') {
       host.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     }
     host.lightingRig.setTargetLighting(DEFAULT_AR_FALLBACK_LIGHTING, true);
@@ -1078,26 +1163,15 @@ export class SessionController {
     this.lastXrFbWidth = 0;
     this.lastXrFbHeight = 0;
     this.xrOrientationMismatch = false;
-    const hasDomOverlay = Boolean(
-      (session as XRSession & { domOverlayState?: { type?: string } | null }).domOverlayState,
-    );
-    this.tabletOverlayActive = this.isHandheldAr && hasDomOverlay;
-    this.tabletLockingFloorForScan = this.tabletOverlayActive && startWithRoomScan;
-    this.tabletScanningRoom = false;
-    this.questScanningRoom = !this.isHandheldAr && startWithRoomScan;
     this.questFallbackAutoLoaded = false;
     this.questSessionElapsed = 0;
     this.questPanelPokeLockUntilMs = this.getNowMs() + 900;
     this.savedRoomAppliedInSession = false;
     this.lockedScanNestYaw = 0;
-    this.tabletPlacingNest = this.isHandheldAr && (!skipNestPlacement || this.tabletLockingFloorForScan);
     this.tabletScreenPerchOffered = false;
-    this.desktopInteractive = false;
-    this.arNestPlaced = skipNestPlacement && !startWithRoomScan;
-    this.questNeedsInitialPlacement = !this.isHandheldAr && !this.arNestPlaced;
     this.questFloorSnapped = false;
-    this.syncMode();
 
+    const questScanning = this.isQuestScanningRoom();
     host.roomWorld.clearNestAnchor();
     host.getGimmicks().transition('session_change', pool.getGimmickCtx());
     host.clearHeldItem();
@@ -1110,11 +1184,11 @@ export class SessionController {
     host.roomWorld.resetReticleCache();
     host.roomWorld.configureArMode(host.nestPos.x, host.nestPos.z, host.nestPos.y);
     host.roomWorld.clearSavedRoomPreview();
-    host.roomWorld.setDebugWireframe(this.questScanningRoom);
-    hud.setRoomDebugActive(this.questScanningRoom);
-    host.roomScanPanel3D.setVisible(this.questScanningRoom);
+    host.roomWorld.setDebugWireframe(questScanning);
+    hud.setRoomDebugActive(questScanning);
+    host.roomScanPanel3D.setVisible(questScanning);
     host.eggNest.setPosition(host.nestPos.x, host.nestPos.y, host.nestPos.z);
-    if (this.arNestPlaced) {
+    if (arNestPlaced) {
       host.roomWorld.scheduleNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
     }
     this.positionCompanionsAtNest(0.58, false);
@@ -1130,7 +1204,7 @@ export class SessionController {
       void session.end().catch(() => {});
       throw err;
     }
-    if (!this.isHandheldAr) {
+    if (!isHandheld) {
       if (typeof host.renderer.xr.setFoveation === 'function') {
         host.renderer.xr.setFoveation(0.75);
       }
@@ -1148,22 +1222,18 @@ export class SessionController {
     }
     entryScreen.hideMenu();
 
-    if (this.tabletOverlayActive) {
+    if (this.isHandheldOverlayActive()) {
       hud.setModeConfig({ showMoveNest: true, showRoomScan: true });
-      hud.setActiveSpecies(pool.roster.activeSpeciesId);
-      hud.setActiveTool('hand');
-      hud.setMuted(host.audio.isMuted());
-      hud.setScreenPerchActive(false);
+      this.syncHandheldHudDefaults();
       hud.setRoomDebugActive(false);
       hud.setHasSavedRoom(Boolean(this.savedRoomScan));
-      hud.syncProfileUnlocks(pool.brain.profile);
       hud.setRoomScanPhase(false);
-      const placeVariant = this.tabletLockingFloorForScan
+      const placeVariant = this.isLockingFloorForScan()
         ? 'lock_floor_for_scan'
         : this.savedRoomScan
           ? 'align_saved_room'
           : 'place';
-      hud.setPlacementMode(this.tabletPlacingNest, false, placeVariant);
+      hud.setPlacementMode(this.isTabletPlacingNest(), false, placeVariant);
       hud.show(true, 'handheld');
       host.updateTabletHint();
     } else {
@@ -1186,8 +1256,11 @@ export class SessionController {
     const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
 
     if (enablePhoto && this.savedPhotoRoom) {
-      this.desktopPhotoBackdropActive = true;
-      this.syncMode();
+      if (this.mode.kind === 'desktop_3d') {
+        this.mode = { kind: 'desktop_3d', photoBackdrop: true };
+      } else if (this.mode.kind === 'touch_3d') {
+        this.mode = { ...this.mode, photoBackdrop: true };
+      }
       host.scene.background = null;
       host.controls.enabled = false;
       host.photoPlayroom.start(this.savedPhotoRoom.imageDataUrl, this.savedPhotoRoom.calibration);
@@ -1205,8 +1278,11 @@ export class SessionController {
       return true;
     }
 
-    this.desktopPhotoBackdropActive = false;
-    this.syncMode();
+    if (this.mode.kind === 'desktop_3d') {
+      this.mode = { kind: 'desktop_3d', photoBackdrop: false };
+    } else if (this.mode.kind === 'touch_3d') {
+      this.mode = { ...this.mode, photoBackdrop: false };
+    }
     host.photoPlayroom.stop();
     this.restoreDefaultLighting();
     host.scene.background = host.desktopBg;
@@ -1241,8 +1317,6 @@ export class SessionController {
 
   public stopPhotoPlayroomSession(): void {
     this.host.photoPlayroom.stop();
-    this.isPhotoPlayroomActive = false;
-    this.desktopPhotoBackdropActive = false;
     this.host.roomWorld.setManualReticlePosition(0, 0, 0, false);
     this.host.roomWorld.setDebugWireframe(false);
     this.host.getHud().setRoomDebugActive(false);
@@ -1260,9 +1334,8 @@ export class SessionController {
     const hud = host.getHud();
 
     host.audio.unlock();
-    if (this.isCameraArActive) {
+    if (this.mode.kind === 'camera_ar') {
       host.cameraAr.stop();
-      this.isCameraArActive = false;
     }
 
     const persisted = upsertPhotoRoom(host.storage, imageDataUrl, calibration, {
@@ -1275,20 +1348,8 @@ export class SessionController {
       this.syncPhotoRoomLibraryState(persisted.library);
     }
 
-    this.exitMenuShowcase(false);
-    this.isPhotoPlayroomActive = true;
-    this.desktopPhotoBackdropActive = false;
-    this.isTouchLivingRoom = false;
-    this.isArActive = false;
-    this.isHandheldAr = false;
-    this.desktopInteractive = false;
-    this.tabletOverlayActive = true;
-    this.tabletLockingFloorForScan = false;
-    this.tabletScanningRoom = false;
-    this.tabletPlacingNest = false;
     this.tabletScreenPerchOffered = false;
-    this.arNestPlaced = true;
-    this.syncMode();
+    this.exitMenuShowcase({ kind: 'photo_playroom', placingNest: false }, false);
 
     host.getGimmicks().transition('session_change', pool.getGimmickCtx());
     host.clearHeldItem();
@@ -1319,13 +1380,9 @@ export class SessionController {
       photoBgActive: true,
       showSavePhoto: true,
     });
-    hud.setActiveSpecies(pool.roster.activeSpeciesId);
-    hud.setActiveTool('hand');
-    hud.setMuted(host.audio.isMuted());
-    hud.setScreenPerchActive(false);
+    this.syncHandheldHudDefaults();
     hud.setRoomDebugActive(false);
     hud.setHasSavedRoom(false);
-    hud.syncProfileUnlocks(pool.brain.profile);
     hud.setRoomScanPhase(false);
     hud.setPlacementMode(false, false, 'place');
     hud.show(true, 'handheld');
@@ -1340,7 +1397,6 @@ export class SessionController {
 
   public stopCameraArSession(): void {
     this.host.cameraAr.stop();
-    this.isCameraArActive = false;
     this.host.roomWorld.setManualReticlePosition(0, 0, 0, false);
     this.returnToMenuShowcase({ restoreLighting: true, resetCameraFov: true });
   }
@@ -1360,25 +1416,14 @@ export class SessionController {
       throw err;
     }
     host.photoPlayroom.stop();
-    this.isPhotoPlayroomActive = false;
-    this.desktopPhotoBackdropActive = false;
     if (typeof window !== 'undefined') {
       host.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     }
     host.lightingRig.setQualityTier('quest_stereo');
     this.restoreDefaultLighting(true);
     this.showcaseCamera.markPermissionGranted();
-    this.exitMenuShowcase(false);
-    this.isCameraArActive = true;
-    this.isTouchLivingRoom = false;
-    this.isArActive = false;
-    this.isHandheldAr = false;
-    this.desktopInteractive = false;
-    this.tabletOverlayActive = true;
-    this.tabletPlacingNest = true;
     this.tabletScreenPerchOffered = false;
-    this.arNestPlaced = false;
-    this.syncMode();
+    this.exitMenuShowcase({ kind: 'camera_ar', nestPlaced: false, placingNest: true }, false);
 
     host.getGimmicks().transition('session_change', pool.getGimmickCtx());
     host.clearHeldItem();
@@ -1407,11 +1452,7 @@ export class SessionController {
       showSnapPlayroom: true,
       showSavePhoto: true,
     });
-    hud.setActiveSpecies(pool.roster.activeSpeciesId);
-    hud.setActiveTool('hand');
-    hud.setMuted(host.audio.isMuted());
-    hud.setScreenPerchActive(false);
-    hud.syncProfileUnlocks(pool.brain.profile);
+    this.syncHandheldHudDefaults();
     hud.setPlacementMode(true, true);
     hud.show(true, 'handheld');
     this.syncLivingRoomHudState();
@@ -1426,23 +1467,20 @@ export class SessionController {
 
     host.audio.unlock();
     this.showcaseCamera.stop();
-    if (this.isCameraArActive) {
+    if (this.mode.kind === 'camera_ar') {
       host.cameraAr.stop();
-      this.isCameraArActive = false;
     }
     host.photoPlayroom.stop();
-    this.isPhotoPlayroomActive = false;
-    this.desktopPhotoBackdropActive = false;
     this.restoreDefaultLighting();
-    this.exitMenuShowcase(true);
-    this.desktopInteractive = true;
-    this.isTouchLivingRoom = true;
-    this.tabletOverlayActive = true;
-    this.tabletLockingFloorForScan = previewRoomScan;
-    this.tabletScanningRoom = false;
-    this.tabletPlacingNest = previewRoomScan;
     this.tabletScreenPerchOffered = false;
-    this.syncMode();
+    this.exitMenuShowcase(
+      {
+        kind: 'touch_3d',
+        photoBackdrop: false,
+        scanPhase: previewRoomScan ? 'lock_floor' : 'ready',
+      },
+      true,
+    );
 
     host.getGimmicks().transition('session_change', pool.getGimmickCtx());
     host.clearHeldItem();
@@ -1484,18 +1522,296 @@ export class SessionController {
       photoBgActive: false,
       showSavePhoto: true,
     });
-    hud.setActiveSpecies(pool.roster.activeSpeciesId);
-    hud.setActiveTool('hand');
-    hud.setMuted(host.audio.isMuted());
-    hud.setScreenPerchActive(false);
+    this.syncHandheldHudDefaults();
     hud.setRoomDebugActive(false);
     hud.setHasSavedRoom(Boolean(this.savedRoomScan));
-    hud.syncProfileUnlocks(pool.brain.profile);
     hud.setRoomScanPhase(false);
     hud.setPlacementMode(previewRoomScan, previewRoomScan, previewRoomScan ? 'lock_floor_for_scan' : 'place');
     hud.show(true, 'handheld');
     this.syncLivingRoomHudState();
     host.updateTabletHint();
+  }
+
+  // ---- Per-Frame XR & Showcase Bookkeeping (Zero-GC) ----
+
+  public stepShowcaseFrame(dt: number, speciesId: SpeciesId, nowMs: number, out: ShowcaseFrameState): void {
+    if (this.showcaseEmoteTimer > 0) {
+      this.showcaseEmoteTimer = Math.max(0, this.showcaseEmoteTimer - dt);
+      if (this.showcaseEmoteTimer === 0) {
+        this.showcaseEmoteClip = 'idle';
+      }
+    } else {
+      this.showcaseAutoEmoteTimer -= dt;
+      if (this.showcaseAutoEmoteTimer <= 0) {
+        this.showcaseAutoEmoteTimer = 4.6 + Math.random() * 2.2;
+        this.showcaseEmoteClip =
+          speciesId === 'trike_baby' ? 'spar_paw' : Math.random() < 0.55 ? 'curious_tilt' : 'happy_hop';
+        this.showcaseEmoteTimer = this.showcaseEmoteClip === 'happy_hop' ? 0.95 : 1.25;
+        this.showcaseClipNonce += 1;
+      }
+    }
+
+    const isPteroHover = speciesId === 'ptero_mini' && this.showcaseEmoteClip === 'fly_flap';
+    if (isPteroHover) {
+      this.showcaseHoverPhase = Math.min(1, this.showcaseHoverPhase + dt * 3.8);
+    } else {
+      this.showcaseHoverPhase = Math.max(0, this.showcaseHoverPhase - dt * 3.2);
+    }
+    const hoverLift =
+      this.showcaseHoverPhase > 0.001
+        ? Math.sin(this.showcaseHoverPhase * Math.PI * 0.5) * (0.16 + Math.sin(nowMs * 0.01) * 0.025)
+        : 0;
+
+    out.clip = this.showcaseEmoteClip;
+    out.clipNonce = this.showcaseClipNonce;
+    out.hoverLift = hoverLift;
+    out.isPteroHover = isPteroHover;
+  }
+
+  public stepXrFrame(
+    xrFrame: XRFrame,
+    refSpace: XRReferenceSpace,
+    dt: number,
+    playerHeadWorld: THREE.Vector3,
+  ): 'handheld' | 'quest' | 'none' {
+    if (this.mode.kind === 'xr_handheld') {
+      this.stepHandheldArFrame(xrFrame, refSpace, playerHeadWorld);
+      return 'handheld';
+    }
+    if (this.mode.kind === 'xr_quest') {
+      this.stepQuestArFrame(xrFrame, refSpace, dt, playerHeadWorld);
+      return 'quest';
+    }
+    return 'none';
+  }
+
+  private stepHandheldArFrame(
+    xrFrame: XRFrame,
+    refSpace: XRReferenceSpace,
+    playerHeadWorld: THREE.Vector3,
+  ): void {
+    const { host, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp, scratchReticle } = this;
+    const pool = host.getPool();
+    const hud = host.getHud();
+    const { roomWorld, renderer, quickRing } = host;
+    const brain = pool.brain;
+
+    const baseLayer = xrFrame.session.renderState.baseLayer;
+    const xrCamArr = renderer.xr.getCamera() as THREE.ArrayCamera;
+    const subVp = (
+      xrCamArr.cameras?.[0] as (THREE.PerspectiveCamera & { viewport?: THREE.Vector4 }) | undefined
+    )?.viewport;
+    const fbW =
+      baseLayer && baseLayer.framebufferWidth > 0
+        ? baseLayer.framebufferWidth
+        : subVp && subVp.z > 0
+          ? Math.round(subVp.z)
+          : 0;
+    const fbH =
+      baseLayer && baseLayer.framebufferHeight > 0
+        ? baseLayer.framebufferHeight
+        : subVp && subVp.w > 0
+          ? Math.round(subVp.w)
+          : 0;
+
+    if (fbW > 0 && fbH > 0) {
+      if (fbW !== this.lastXrFbWidth || fbH !== this.lastXrFbHeight) {
+        this.lastXrFbWidth = fbW;
+        this.lastXrFbHeight = fbH;
+        const rt = renderer.getRenderTarget();
+        if (rt && (rt.width !== fbW || rt.height !== fbH)) {
+          rt.width = fbW;
+          rt.height = fbH;
+          rt.viewport.set(0, 0, fbW, fbH);
+          rt.scissor.set(0, 0, fbW, fbH);
+        }
+        renderer.setDrawingBufferSize(fbW, fbH, 1);
+        renderer.setViewport(0, 0, fbW, fbH);
+      }
+      const overlayRoot = hud.getHandheldOverlayRoot();
+      const winW = overlayRoot.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+      const winH = overlayRoot.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
+      const mismatchNow = Math.abs(winW - winH) > 60 && Math.abs(fbW - fbH) > 60 && winW > winH !== fbW > fbH;
+      if (mismatchNow !== this.xrOrientationMismatch) {
+        this.xrOrientationMismatch = mismatchNow;
+        host.updateTabletHint();
+      }
+    }
+
+    roomWorld.syncFloorHitPlaneCenter(playerHeadWorld.x, playerHeadWorld.z);
+    const scanning = this.isTabletScanningRoom();
+    const placing = this.isTabletPlacingNest();
+    if (this.isArNestPlaced() || scanning) {
+      this.syncNestFromXrAnchor(xrFrame, refSpace);
+    }
+    if (scanning) {
+      roomWorld.updateHandheldSpatialData(
+        xrFrame,
+        refSpace,
+        undefined,
+        undefined,
+        host.nestPos.x,
+        host.nestPos.z,
+        false,
+        true,
+      );
+      const stats = roomWorld.getHandheldScanStats();
+      const scanText = stats.hasData
+        ? `Found ${stats.obstacleCount} obstacles • ${stats.hopSurfaceCount} hop spots • ${stats.floorTileCount} floor tiles`
+        : 'Floor locked! Slowly pan around couches, tables & walls…';
+      hud.setRoomScanPhase(true, scanText);
+      roomWorld.clearSavedRoomPreview();
+      roomWorld.updateArHitTest(xrFrame, refSpace, false);
+    } else {
+      if (!placing) {
+        roomWorld.updateHandheldSpatialData(
+          xrFrame,
+          refSpace,
+          brain.x,
+          brain.z,
+          host.nestPos.x,
+          host.nestPos.z,
+          false,
+          false,
+          this.fillSpatialExcludes(pool.roster.activeSpeciesId),
+        );
+        roomWorld.clearSavedRoomPreview();
+      }
+      const reticleLocked = roomWorld.updateArHitTest(xrFrame, refSpace, placing);
+      if (placing) {
+        const placeVariant = this.isLockingFloorForScan()
+          ? 'lock_floor_for_scan'
+          : this.savedRoomScan && !this.savedRoomAppliedInSession
+            ? 'align_saved_room'
+            : 'place';
+        hud.setPlacementMode(true, reticleLocked, placeVariant);
+
+        if (placeVariant === 'align_saved_room' && this.savedRoomScan) {
+          this.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+          const camYaw =
+            Math.hypot(scratchCamFwd.x, scratchCamFwd.z) > 1e-3
+              ? Math.atan2(scratchCamFwd.x, scratchCamFwd.z)
+              : 0;
+          if (reticleLocked && roomWorld.getReticlePosition(scratchReticle)) {
+            roomWorld.updateSavedRoomPreview(
+              this.savedRoomScan,
+              scratchReticle.x,
+              scratchReticle.y,
+              scratchReticle.z,
+              camYaw,
+            );
+          } else {
+            const previewSpot = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, 0, 1.25);
+            roomWorld.updateSavedRoomPreview(
+              this.savedRoomScan,
+              previewSpot.x,
+              previewSpot.y,
+              previewSpot.z,
+              camYaw,
+            );
+          }
+        } else {
+          roomWorld.clearSavedRoomPreview();
+        }
+      }
+    }
+    host.arLeftPerchRing.visible = false;
+    quickRing.setTargetPose(false);
+  }
+
+  private stepQuestArFrame(
+    xrFrame: XRFrame,
+    refSpace: XRReferenceSpace,
+    dt: number,
+    playerHeadWorld: THREE.Vector3,
+  ): void {
+    const { host, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
+    const pool = host.getPool();
+    const { roomWorld, eggNest, roomScanPanel3D } = host;
+    const brain = pool.brain;
+
+    this.questSessionElapsed += dt;
+    const questDinoExcludes = this.fillSpatialExcludes();
+    roomWorld.updateArSpatialData(xrFrame, refSpace, questDinoExcludes, brain.x, brain.z);
+
+    if (this.mode.kind === 'xr_quest' && this.mode.scanPhase === 'placing' && !this.mode.nestPlaced) {
+      this.placeQuestNestOnceInFront();
+    } else if (
+      this.mode.kind === 'xr_quest' &&
+      this.mode.nestPlaced &&
+      !this.questFloorSnapped &&
+      roomWorld.hasQuestNativeFloorPlane()
+    ) {
+      // Allow at most ONE vertical floor-plane snap right after Quest 3 Space Setup reports the verified floor
+      this.questFloorSnapped = true;
+      const floorY = roomWorld.playArea.floorY;
+      if (
+        Number.isFinite(floorY) &&
+        Number.isFinite(host.nestPos.y) &&
+        Math.abs(floorY - host.nestPos.y) > 0.005
+      ) {
+        host.nestPos.y = floorY;
+        eggNest.setPosition(host.nestPos.x, host.nestPos.y, host.nestPos.z);
+        roomWorld.syncShadowCatcherCenter(host.nestPos.x, host.nestPos.y, host.nestPos.z);
+        for (let i = 0; i < pool.activeSlots.length; i++) {
+          pool.activeSlots[i].brain.updateNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
+        }
+        roomWorld.scheduleNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
+      }
+    }
+    if (this.isArNestPlaced()) {
+      this.syncNestFromXrAnchor(xrFrame, refSpace);
+    }
+
+    const questScanning = this.isQuestScanningRoom();
+    if (!roomWorld.hasQuestNativeSpatialData()) {
+      if (
+        !questScanning &&
+        !this.questFallbackAutoLoaded &&
+        this.savedRoomScan &&
+        this.questSessionElapsed >= 1.1
+      ) {
+        this.questFallbackAutoLoaded = true;
+        this.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+        const qYaw =
+          Math.hypot(scratchCamFwd.x, scratchCamFwd.z) > 1e-3
+            ? Math.atan2(scratchCamFwd.x, scratchCamFwd.z)
+            : 0;
+        roomWorld.importLocalRoomScan(
+          this.savedRoomScan,
+          host.nestPos.x,
+          host.nestPos.y,
+          host.nestPos.z,
+          qYaw,
+        );
+      }
+      roomWorld.updateHandheldSpatialData(
+        xrFrame,
+        refSpace,
+        questScanning ? undefined : brain.x,
+        questScanning ? undefined : brain.z,
+        host.nestPos.x,
+        host.nestPos.z,
+        false,
+        questScanning,
+        questScanning ? undefined : questDinoExcludes,
+      );
+    }
+
+    if (questScanning) {
+      this.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+      const summary = roomWorld.getSpatialScanSummary();
+      const panelSummary = this.scratchScanPanelSummary;
+      panelSummary.mode = summary.mode;
+      panelSummary.obstacleCount = summary.obstacleCount;
+      panelSummary.hopSurfaceCount = summary.hopSurfaceCount;
+      panelSummary.roostCount = summary.roostCount;
+      panelSummary.isQuestNative = summary.isQuestNative;
+      panelSummary.canSaveFallback = !summary.isQuestNative && summary.hasData;
+      roomScanPanel3D.update(dt, playerHeadWorld, scratchCamFwd, panelSummary);
+    }
+
+    roomWorld.updateArHitTest(xrFrame, refSpace, false);
   }
 
   // ---- XR Anchoring, Nest Placement & Room Scan Completion ----
@@ -1516,22 +1832,20 @@ export class SessionController {
   }
 
   public markQuestEggAnchorPlaced(): void {
-    if (!this.arNestPlaced) {
-      this.arNestPlaced = true;
-      this.questNeedsInitialPlacement = false;
+    if (this.mode.kind === 'xr_quest' && !this.mode.nestPlaced) {
+      this.mode = { kind: 'xr_quest', scanPhase: 'ready', nestPlaced: true };
       this.questFloorSnapped = this.host.roomWorld.hasQuestNativeFloorPlane();
       this.host.roomWorld.scheduleNestAnchor(this.host.nestPos.x, this.host.nestPos.y, this.host.nestPos.z);
-      this.syncMode();
     }
   }
 
   public placeQuestNestAtReticle(reticle: THREE.Vector3): void {
     const { host, scratchPos } = this;
     const pool = host.getPool();
-    this.arNestPlaced = true;
-    this.questNeedsInitialPlacement = false;
+    if (this.mode.kind === 'xr_quest') {
+      this.mode = { kind: 'xr_quest', scanPhase: 'ready', nestPlaced: true };
+    }
     this.questFloorSnapped = host.roomWorld.hasQuestNativeFloorPlane();
-    this.syncMode();
 
     host.nestPos.x = reticle.x;
     host.nestPos.z = reticle.z;
@@ -1570,10 +1884,10 @@ export class SessionController {
     host.nestPos.x = clampedTarget.x;
     host.nestPos.y = floorY;
     host.nestPos.z = clampedTarget.z;
-    this.arNestPlaced = true;
-    this.questNeedsInitialPlacement = false;
+    if (this.mode.kind === 'xr_quest') {
+      this.mode = { kind: 'xr_quest', scanPhase: 'ready', nestPlaced: true };
+    }
     this.questFloorSnapped = host.roomWorld.hasQuestNativeFloorPlane();
-    this.syncMode();
 
     if (host.roomWorld.hasQuestNativeSpatialData()) {
       host.roomWorld.setNestAnchorXZ(host.nestPos.x, host.nestPos.z);
@@ -1591,20 +1905,21 @@ export class SessionController {
   }
 
   public finishQuestRoomScan(): void {
-    if (!this.questScanningRoom) return;
+    if (this.mode.kind !== 'xr_quest' || this.mode.scanPhase !== 'scanning') return;
     const { host, scratchPos, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
     host.audio.unlock();
-    this.questScanningRoom = false;
     host.roomScanPanel3D.setVisible(false);
     host.roomWorld.setDebugWireframe(false);
     host.getHud().setRoomDebugActive(false);
 
-    if (!this.arNestPlaced) {
+    if (!this.mode.nestPlaced) {
       this.placeQuestNestOnceInFront();
-    } else if (!host.roomWorld.hasActiveNestAnchor()) {
-      host.roomWorld.scheduleNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
+    } else {
+      this.mode = { kind: 'xr_quest', scanPhase: 'ready', nestPlaced: true };
+      if (!host.roomWorld.hasActiveNestAnchor()) {
+        host.roomWorld.scheduleNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
+      }
     }
-    this.syncMode();
 
     if (!host.roomWorld.hasQuestNativeSpatialData()) {
       host.roomWorld.pinHandheldScan();
@@ -1636,19 +1951,17 @@ export class SessionController {
     const pool = host.getPool();
     const hud = host.getHud();
     host.audio.unlock();
-    this.tabletScanningRoom = false;
-    this.tabletLockingFloorForScan = false;
-    this.tabletPlacingNest = false;
-    this.arNestPlaced = true;
-    this.syncMode();
 
-    if (this.isArActive && this.isHandheldAr) {
+    if (this.mode.kind === 'xr_handheld') {
+      this.mode = { ...this.mode, scanPhase: 'ready', nestPlaced: true };
       host.roomWorld.recenterArNestPreservingScan(host.nestPos.x, host.nestPos.z, host.nestPos.y);
       host.roomWorld.setNavigationMapLocked(true);
       if (!host.roomWorld.hasActiveNestAnchor()) {
         host.roomWorld.scheduleNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
       }
       host.roomWorld.pauseHandheldDepth(host.renderer.xr.getSession());
+    } else if (this.mode.kind === 'touch_3d') {
+      this.mode = { ...this.mode, scanPhase: 'ready' };
     }
 
     host.roomWorld.clearSavedRoomPreview();
@@ -1708,26 +2021,26 @@ export class SessionController {
     const nestYaw =
       Math.hypot(scratchCamFwd.x, scratchCamFwd.z) > 1e-3 ? Math.atan2(scratchCamFwd.x, scratchCamFwd.z) : 0;
 
-    if ((this.isArActive || this.isCameraArActive) && host.roomWorld.getReticlePosition(scratchReticle)) {
+    const liveAr = this.isLiveAr();
+    if (liveAr && host.roomWorld.getReticlePosition(scratchReticle)) {
       host.nestPos.x = scratchReticle.x;
       host.nestPos.y = scratchReticle.y;
       host.nestPos.z = scratchReticle.z;
-    } else if (this.isPhotoPlayroomActive) {
+    } else if (this.mode.kind === 'photo_playroom') {
       hud.setHint('🖐️ Lay flat & play! Pet dino or tap floor!');
-    } else if (this.isTouchLivingRoom) {
+    } else if (this.mode.kind === 'touch_3d') {
       host.nestPos.x = 0;
       host.nestPos.y = 0;
       host.nestPos.z = 0;
     } else {
-      const fallbackFloorY =
-        this.isArActive || this.isCameraArActive ? host.roomWorld.playArea.floorY : host.nestPos.y;
+      const fallbackFloorY = liveAr ? host.roomWorld.playArea.floorY : host.nestPos.y;
       const fallback = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, fallbackFloorY, 1.25);
       host.nestPos.x = fallback.x;
       host.nestPos.y = fallback.y;
       host.nestPos.z = fallback.z;
     }
     if (
-      (this.isArActive || this.isCameraArActive) &&
+      liveAr &&
       (!Number.isFinite(host.nestPos.y) ||
         scratchCamPos.y - host.nestPos.y > 2.4 ||
         host.nestPos.y > scratchCamPos.y - 0.1)
@@ -1736,16 +2049,17 @@ export class SessionController {
     }
 
     // Guided Room Scan Step 1/2 -> Lock exact real floorY & nest anchor, then begin Step 2/2 scanning!
-    if (this.tabletLockingFloorForScan) {
-      this.tabletLockingFloorForScan = false;
-      this.tabletPlacingNest = false;
-      this.tabletScanningRoom = true;
+    if (this.isLockingFloorForScan()) {
+      if (this.mode.kind === 'xr_handheld') {
+        this.mode = { ...this.mode, scanPhase: 'scanning' };
+      } else if (this.mode.kind === 'touch_3d') {
+        this.mode = { ...this.mode, scanPhase: 'scanning' };
+      }
       this.lockedScanNestYaw = nestYaw;
-      this.syncMode();
 
       host.roomWorld.setManualReticlePosition(0, 0, 0, false);
       host.roomWorld.clearSavedRoomPreview();
-      if (this.isArActive && this.isHandheldAr) {
+      if (this.mode.kind === 'xr_handheld') {
         host.roomWorld.resumeHandheldDepth(host.renderer.xr.getSession());
         host.roomWorld.configureArMode(host.nestPos.x, host.nestPos.z, host.nestPos.y);
         host.roomWorld.scheduleNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
@@ -1754,9 +2068,10 @@ export class SessionController {
       hud.setRoomDebugActive(true);
       hud.setPlacementMode(false, false, 'place');
 
-      const initScanMsg = this.isTouchLivingRoom
-        ? `Mock Room Scan • ${host.roomWorld.getHandheldScanStats().obstacleCount} obstacles • ${host.roomWorld.getHandheldScanStats().hopSurfaceCount} hop surfaces found`
-        : 'Floor locked! Slowly pan around couches, tables & walls…';
+      const initScanMsg =
+        this.mode.kind === 'touch_3d'
+          ? `Mock Room Scan • ${host.roomWorld.getHandheldScanStats().obstacleCount} obstacles • ${host.roomWorld.getHandheldScanStats().hopSurfaceCount} hop surfaces found`
+          : 'Floor locked! Slowly pan around couches, tables & walls…';
       hud.setRoomScanPhase(true, initScanMsg);
 
       scratchPos.set(host.nestPos.x, host.nestPos.y + 0.06, host.nestPos.z);
@@ -1766,15 +2081,22 @@ export class SessionController {
       return;
     }
 
-    this.arNestPlaced = true;
-    this.tabletPlacingNest = false;
-    this.syncMode();
+    if (this.mode.kind === 'xr_handheld') {
+      this.mode = { ...this.mode, scanPhase: 'ready', nestPlaced: true };
+    } else if (this.mode.kind === 'camera_ar') {
+      this.mode = { kind: 'camera_ar', nestPlaced: true, placingNest: false };
+    } else if (this.mode.kind === 'touch_3d') {
+      this.mode = { ...this.mode, scanPhase: 'ready' };
+    } else if (this.mode.kind === 'photo_playroom') {
+      this.mode = { kind: 'photo_playroom', placingNest: false };
+    }
+
     host.roomWorld.setManualReticlePosition(0, 0, 0, false);
     host.roomWorld.clearSavedRoomPreview();
 
     let loadedSavedStats: { obstacleCount: number; hopSurfaceCount: number } | null = null;
-    if (this.isArActive) {
-      if (this.isHandheldAr && !this.savedRoomAppliedInSession && this.savedRoomScan) {
+    if (this.isWebXrActive()) {
+      if (this.mode.kind === 'xr_handheld' && !this.savedRoomAppliedInSession && this.savedRoomScan) {
         loadedSavedStats = host.roomWorld.importLocalRoomScan(
           this.savedRoomScan,
           host.nestPos.x,
@@ -1783,13 +2105,13 @@ export class SessionController {
           nestYaw,
         );
         this.savedRoomAppliedInSession = true;
-      } else if (this.isHandheldAr && host.roomWorld.hasHandheldScanData()) {
+      } else if (this.mode.kind === 'xr_handheld' && host.roomWorld.hasHandheldScanData()) {
         host.roomWorld.recenterArNestPreservingScan(host.nestPos.x, host.nestPos.z, host.nestPos.y);
       } else {
         host.roomWorld.configureArMode(host.nestPos.x, host.nestPos.z, host.nestPos.y);
       }
       host.roomWorld.scheduleNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
-    } else if (this.isCameraArActive) {
+    } else if (this.mode.kind === 'camera_ar') {
       host.roomWorld.configureArMode(host.nestPos.x, host.nestPos.z, host.nestPos.y);
     }
 
@@ -1826,7 +2148,7 @@ export class SessionController {
         opts?: { roomId?: string | null; name?: string },
       ) => this.startOrApplyPhotoRoomFromModal(img, cal, opts),
       onClose: () => {
-        if (this.menuShowcaseActive) this.syncMenuShowcaseBackdrop({ userInitiated: false });
+        if (this.mode.kind === 'menu_showcase') this.syncMenuShowcaseBackdrop({ userInitiated: false });
       },
     };
   }
@@ -1834,19 +2156,20 @@ export class SessionController {
   /** Pre-bound session queries & transitions shared by InputDirector, XrInteractionController, BrainEventRouter & WorldHotspots. */
   public getBindings() {
     return {
-      isDesktopInteractive: () => this.desktopInteractive,
-      isMenuShowcaseActive: () => this.menuShowcaseActive,
-      isArActive: () => this.isArActive,
-      isTabletOverlayActive: () => this.tabletOverlayActive,
-      isTouchLivingRoom: () => this.isTouchLivingRoom,
-      isCameraArActive: () => this.isCameraArActive,
-      isPhotoPlayroomActive: () => this.isPhotoPlayroomActive,
-      isDesktopPhotoBackdropActive: () => this.desktopPhotoBackdropActive,
-      isTabletScanningRoom: () => this.tabletScanningRoom,
-      isTabletPlacingNest: () => this.tabletPlacingNest,
+      getSessionMode: () => this.mode,
+      isDesktopInteractive: () => this.isDesktopInteractive(),
+      isMenuShowcaseActive: () => this.isMenuShowcaseActive(),
+      isArActive: () => this.isWebXrActive(),
+      isTabletOverlayActive: () => this.isHandheldOverlayActive(),
+      isTouchLivingRoom: () => this.mode.kind === 'touch_3d',
+      isCameraArActive: () => this.mode.kind === 'camera_ar',
+      isPhotoPlayroomActive: () => this.mode.kind === 'photo_playroom',
+      isDesktopPhotoBackdropActive: () => this.isDesktopPhotoBackdropActive(),
+      isTabletScanningRoom: () => this.isTabletScanningRoom(),
+      isTabletPlacingNest: () => this.isTabletPlacingNest(),
       setTabletPlacingNest: (placing: boolean) => this.setTabletPlacingNest(placing),
-      isArNestPlaced: () => this.arNestPlaced,
-      isQuestScanningRoom: () => this.questScanningRoom,
+      isArNestPlaced: () => this.isArNestPlaced(),
+      isQuestScanningRoom: () => this.isQuestScanningRoom(),
       getQuestPanelPokeLockUntilMs: () => this.questPanelPokeLockUntilMs,
       getSavedPhotoRoom: () => this.savedPhotoRoom,
       syncPhotoRoomLibraryState: (lib: SavedPhotoRoomLibrary) => this.syncPhotoRoomLibraryState(lib),
@@ -1866,7 +2189,7 @@ export class SessionController {
   }
 
   public readonly handleViewportResize = (): void => {
-    if (this.isArActive) {
+    if (this.isWebXrActive()) {
       this.lastXrFbWidth = 0;
       this.lastXrFbHeight = 0;
       return;
@@ -1876,7 +2199,7 @@ export class SessionController {
     this.host.camera.aspect = vw / Math.max(1, vh);
     this.host.camera.updateProjectionMatrix();
     this.host.renderer.setSize(vw, vh, false);
-    if (this.menuShowcaseActive) {
+    if (this.mode.kind === 'menu_showcase') {
       const isPortraitNow = isShowcasePortraitStacked(vw, vh);
       const orientationChanged = isPortraitNow !== this.lastMenuPortraitMode;
       this.frameMenuShowcaseCamera();
