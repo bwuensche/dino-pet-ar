@@ -200,6 +200,10 @@ function createLoopHarness(opts?: {
         update: vi.fn<() => void>(),
         nudgePassingFernRustle: vi.fn<() => void>(),
       } as unknown as PlayroomLoopHost['world']['eggNest'],
+      nestInteractions: {
+        update: vi.fn<() => void>(),
+        nudgeFernRustle: vi.fn<() => void>(),
+      } as unknown as PlayroomLoopHost['world']['nestInteractions'],
       toys: {
         sync: toysSync,
       } as unknown as PlayroomLoopHost['world']['toys'],

@@ -6,6 +6,7 @@ import {
   isBlissTouchBrainState,
   isCalmMoodBrainState,
   resetFacialMorphState,
+  stepAmbientBlink,
   stepFacialMorphs,
   stepWingFoldDrape,
 } from '../../core/brain/facialMorphSolver.ts';
@@ -790,6 +791,94 @@ export class DinoActor {
     if (normalize) bone.quaternion.normalize();
   }
 
+  private advanceMixerPose(
+    animDt: number,
+    scrubAction?: THREE.AnimationAction | null,
+    scrubTimeSec?: number | null,
+  ): void {
+    // Restore ONLY previous frame's post-mixer (pre-overlay) quaternions before mixer.update()
+    this.restorePreOverlayQuats();
+
+    if (this.mixer) {
+      if (scrubTimeSec !== undefined && scrubTimeSec !== null && scrubAction) {
+        scrubAction.time = Math.max(0, Math.min(scrubAction.getClip().duration, scrubTimeSec));
+        this.mixer.update(0);
+      } else {
+        this.clipBlender.step(animDt);
+        this.mixer.update(animDt);
+      }
+    }
+
+    // Snapshot post-mixer animated quaternions BEFORE layering procedural overlays
+    if (this.hasRestQuats) {
+      this.snapshotPostMixerQuats();
+    }
+  }
+
+  private applyMorphTargets(
+    smile: number,
+    blink: number,
+    puff: number,
+    fierce: number,
+    wingDrape: number | undefined,
+  ): void {
+    for (let i = 0; i < this.morphMeshes.length; i++) {
+      const entry = this.morphMeshes[i];
+      const inf = entry.mesh.morphTargetInfluences;
+      if (!inf) continue;
+      if (smile > 0 && entry.smileIdx >= 0) inf[entry.smileIdx] = Math.max(inf[entry.smileIdx], smile);
+      if (blink > 0 && entry.blinkIdx >= 0) inf[entry.blinkIdx] = Math.max(inf[entry.blinkIdx], blink);
+      if (puff > 0 && entry.puffIdx >= 0) inf[entry.puffIdx] = Math.max(inf[entry.puffIdx], puff);
+      if (fierce > 0 && entry.fierceIdx >= 0) inf[entry.fierceIdx] = Math.max(inf[entry.fierceIdx], fierce);
+      if (wingDrape !== undefined && entry.drapeIdx >= 0) {
+        inf[entry.drapeIdx] = wingDrape;
+      }
+    }
+  }
+
+  private applyNeckHeadLookOverlay(
+    poseLookDamp: number,
+    headDuckPitchRad = 0,
+    moodHeadPitch = 0,
+    moodHeadRoll = 0,
+  ): void {
+    const hasLongNeck = Boolean(this.neck2Bone && this.neck3Bone);
+    const headWeight = (hasLongNeck ? 0.35 : 0.65) * poseLookDamp;
+    const w1 = (hasLongNeck ? 0.18 : 0.35) * poseLookDamp;
+    this.applyBoneOverlay(
+      this.headBone,
+      -this.lookPitch * headWeight + headDuckPitchRad * 0.55 + moodHeadPitch,
+      this.lookYaw * headWeight,
+      moodHeadRoll,
+      'YXZ',
+      true,
+    );
+    this.applyBoneOverlay(
+      this.neckBone,
+      -this.lookPitch * w1 + headDuckPitchRad * 0.45,
+      this.lookYaw * w1,
+      0,
+      'YXZ',
+      true,
+    );
+    this.applyBoneOverlay(
+      this.neck2Bone,
+      -this.lookPitch * 0.22 * poseLookDamp,
+      this.lookYaw * 0.22 * poseLookDamp,
+      0,
+      'YXZ',
+      true,
+    );
+    this.applyBoneOverlay(
+      this.neck3Bone,
+      -this.lookPitch * 0.25 * poseLookDamp,
+      this.lookYaw * 0.25 * poseLookDamp,
+      0,
+      'YXZ',
+      true,
+    );
+  }
+
   private stepLookAtAngles(
     targetWorld: THREE.Vector3 | null,
     actorYaw: number,
@@ -991,39 +1080,19 @@ export class DinoActor {
     const clipFadeSec = snapshot.clip === 'hatch_pop' ? 0.0 : speciesRender.clipFadeSec;
     this.playClip(snapshot.clip, clipFadeSec, snapshot.clipNonce, forceLoopSerenade);
 
-    // Restore ONLY previous frame's post-mixer (pre-overlay) quaternions before mixer.update()
-    this.restorePreOverlayQuats();
-
-    if (this.mixer) {
-      const animDt = snapshot.isSlowChewing ? safeDt * SLOW_CHEW_ANIM_SCALE : safeDt;
-      this.clipBlender.step(animDt);
-      this.mixer.update(animDt);
-    }
-
-    // Snapshot post-mixer animated quaternions BEFORE layering procedural overlays
-    if (this.hasRestQuats) {
-      this.snapshotPostMixerQuats();
-    }
+    const animDt = snapshot.isSlowChewing ? safeDt * SLOW_CHEW_ANIM_SCALE : safeDt;
+    this.advanceMixerPose(animDt);
 
     // Solve procedural facial morphs + ptero_mini `wing_fold_drape` via pure-TS zero-GC solver
     const minWingFoldRad = this.getCurrentWingFoldRad();
     stepFacialMorphs(this.morphState, this.morphWeights, snapshot, safeDt, this.elapsedSec, minWingFoldRad);
-    for (let i = 0; i < this.morphMeshes.length; i++) {
-      const entry = this.morphMeshes[i];
-      const inf = entry.mesh.morphTargetInfluences;
-      if (!inf) continue;
-      if (entry.smileIdx >= 0)
-        inf[entry.smileIdx] = Math.max(inf[entry.smileIdx], this.morphWeights.happy_smile);
-      if (entry.blinkIdx >= 0)
-        inf[entry.blinkIdx] = Math.max(inf[entry.blinkIdx], this.morphWeights.blink_crescent);
-      if (entry.puffIdx >= 0)
-        inf[entry.puffIdx] = Math.max(inf[entry.puffIdx], this.morphWeights.puff_cheeks);
-      if (entry.fierceIdx >= 0)
-        inf[entry.fierceIdx] = Math.max(inf[entry.fierceIdx], this.morphWeights.brow_fierce);
-      if (minWingFoldRad !== undefined && entry.drapeIdx >= 0) {
-        inf[entry.drapeIdx] = this.morphWeights.wing_fold_drape;
-      }
-    }
+    this.applyMorphTargets(
+      this.morphWeights.happy_smile,
+      this.morphWeights.blink_crescent,
+      this.morphWeights.puff_cheeks,
+      this.morphWeights.brow_fierce,
+      minWingFoldRad !== undefined ? this.morphWeights.wing_fold_drape : undefined,
+    );
 
     const isCalmMoodState = isCalmMoodBrainState(snapshot.state);
     const isBlissTouch = isBlissTouchBrainState(snapshot.state);
@@ -1132,42 +1201,8 @@ export class DinoActor {
             break;
         }
       }
-      const hasLongNeck = Boolean(this.neck2Bone && this.neck3Bone);
       const poseLookDamp = snapshot.clip === 'photo_pose' ? 0.42 : 1.0;
-      const headWeight = (hasLongNeck ? 0.35 : 0.65) * poseLookDamp;
-      const w1 = (hasLongNeck ? 0.18 : 0.35) * poseLookDamp;
-      this.applyBoneOverlay(
-        this.headBone,
-        -this.lookPitch * headWeight + crouchFit.headDuckPitchRad * 0.55 + moodHeadPitch,
-        this.lookYaw * headWeight,
-        moodHeadRoll,
-        'YXZ',
-        true,
-      );
-      this.applyBoneOverlay(
-        this.neckBone,
-        -this.lookPitch * w1 + crouchFit.headDuckPitchRad * 0.45,
-        this.lookYaw * w1,
-        0,
-        'YXZ',
-        true,
-      );
-      this.applyBoneOverlay(
-        this.neck2Bone,
-        -this.lookPitch * 0.22 * poseLookDamp,
-        this.lookYaw * 0.22 * poseLookDamp,
-        0,
-        'YXZ',
-        true,
-      );
-      this.applyBoneOverlay(
-        this.neck3Bone,
-        -this.lookPitch * 0.25 * poseLookDamp,
-        this.lookYaw * 0.25 * poseLookDamp,
-        0,
-        'YXZ',
-        true,
-      );
+      this.applyNeckHeadLookOverlay(poseLookDamp, crouchFit.headDuckPitchRad, moodHeadPitch, moodHeadRoll);
     }
 
     // Smooth damped procedural beak/snout-peck during Lv 8 XYLOPHONE_PLAY
@@ -1330,51 +1365,26 @@ export class DinoActor {
     this.shadowMesh.visible = true;
     this.shadowMesh.position.y = 0.003;
 
-    // Undo previous frame's procedural overlays before mixer.update() (never reset to T-pose!)
-    this.restorePreOverlayQuats();
-
     const activeClip = this.clipBlender.getCurrentClip() ?? 'idle';
     const activeAction = this.actions.get(activeClip);
     const isScrubbing = options.scrubTimeSec !== undefined && options.scrubTimeSec !== null;
 
-    if (this.mixer) {
-      if (isScrubbing && activeAction) {
-        activeAction.time = Math.max(0, Math.min(activeAction.getClip().duration, options.scrubTimeSec!));
-        this.mixer.update(0);
-      } else {
-        this.clipBlender.step(safeDt);
-        this.mixer.update(safeDt);
+    this.advanceMixerPose(safeDt, activeAction, options.scrubTimeSec);
+
+    // Optional ambient blink (shared 0.17s curve honoring AMBIENT_BLINK_SUPPRESSED_CLIPS) + wing_fold_drape lock
+    const blinkSuppressed =
+      !options.enableAmbientBlink || AMBIENT_BLINK_SUPPRESSED_CLIPS.has(activeClip as DinoClipName);
+    const blinkCurve = stepAmbientBlink(this.morphState, safeDt, this.elapsedSec, blinkSuppressed);
+    let wingDrape: number | undefined;
+    if (options.lockWingDrape !== false) {
+      const minWingFoldRad = this.getCurrentWingFoldRad();
+      if (minWingFoldRad !== undefined) {
+        wingDrape = stepWingFoldDrape(this.morphState, minWingFoldRad, Math.max(safeDt, 0.016), isScrubbing);
       }
     }
+    this.applyMorphTargets(0, blinkCurve, 0, 0, wingDrape);
 
-    if (this.hasRestQuats) {
-      this.snapshotPostMixerQuats();
-    }
-
-    // Optional ambient blink check (honors AMBIENT_BLINK_SUPPRESSED_CLIPS!)
-    if (options.enableAmbientBlink && !AMBIENT_BLINK_SUPPRESSED_CLIPS.has(activeClip as DinoClipName)) {
-      this.morphState.blinkTimer -= safeDt;
-      if (this.morphState.blinkTimer <= 0) {
-        this.morphState.blinkProgress += safeDt / 0.16;
-        if (this.morphState.blinkProgress >= 1) {
-          this.morphState.blinkProgress = 0;
-          this.morphState.blinkTimer = 2.6 + (Math.sin(this.elapsedSec * 13.7) * 0.5 + 0.5) * 2.4;
-        }
-      }
-      const blinkCurve =
-        this.morphState.blinkTimer <= 0 ? Math.sin(this.morphState.blinkProgress * Math.PI) : 0;
-      if (blinkCurve > 0.001) {
-        for (let i = 0; i < this.morphMeshes.length; i++) {
-          const entry = this.morphMeshes[i];
-          const inf = entry.mesh.morphTargetInfluences;
-          if (inf && entry.blinkIdx >= 0) {
-            inf[entry.blinkIdx] = Math.max(inf[entry.blinkIdx], blinkCurve);
-          }
-        }
-      }
-    }
-
-    // Optional procedural camera lookAt overlay check
+    // Optional procedural camera lookAt overlay (including brachio_baby neck_02/neck_03 distribution!)
     if (options.lookAtWorldPoint && this.headBone) {
       const damp = activeClip === 'photo_pose' ? 0.42 : 1.0;
       this.stepLookAtAngles(
@@ -1387,45 +1397,10 @@ export class DinoActor {
         Math.max(safeDt, 0.016),
         8.0,
       );
-      this.applyBoneOverlay(
-        this.headBone,
-        -this.lookPitch * 0.55 * damp,
-        this.lookYaw * 0.65 * damp,
-        0,
-        'YXZ',
-        true,
-      );
-      this.applyBoneOverlay(
-        this.neckBone,
-        -this.lookPitch * 0.35 * damp,
-        this.lookYaw * 0.35 * damp,
-        0,
-        'YXZ',
-        true,
-      );
+      this.applyNeckHeadLookOverlay(damp);
     } else {
       this.lookYaw = 0;
       this.lookPitch = 0;
-    }
-
-    // Keep ptero_mini `wing_fold_drape` locked to live wrist angle via shared pure-TS helper
-    if (options.lockWingDrape !== false) {
-      const minWingFoldRad = this.getCurrentWingFoldRad();
-      if (minWingFoldRad !== undefined) {
-        const drape = stepWingFoldDrape(
-          this.morphState,
-          minWingFoldRad,
-          Math.max(safeDt, 0.016),
-          isScrubbing,
-        );
-        for (let i = 0; i < this.morphMeshes.length; i++) {
-          const entry = this.morphMeshes[i];
-          const inf = entry.mesh.morphTargetInfluences;
-          if (inf && entry.drapeIdx >= 0) {
-            inf[entry.drapeIdx] = drape;
-          }
-        }
-      }
     }
 
     // Gentle idle cloth flex on any previewed wearables

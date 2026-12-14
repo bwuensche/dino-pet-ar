@@ -680,7 +680,8 @@ export class PlayroomLoop {
         host.render.scene.environmentIntensity = 0.44;
         host.render.scene.environmentRotation.set(0, lightingRig.getKeyLightAzimuthRad(), 0);
       }
-      eggNest.update(dt);
+      host.world.nestInteractions.update(dt);
+      eggNest.update(dt, host.world.nestInteractions);
       dinoActor.update(dt, snap, host.world.playerHeadWorld);
       host.world.particles.update(dt);
       lightingRig.update(dt, 0, host.world.nestPos.y, 0, 0.85);
@@ -1092,7 +1093,7 @@ export class PlayroomLoop {
       ) {
         const dNest = Math.hypot(sb.x - nz.x, sb.z - nz.z);
         if (dNest >= nz.radius - 0.02 && dNest <= nz.radius + 0.14) {
-          eggNest.nudgePassingFernRustle(0.32);
+          eggNest.nudgePassingFernRustle(host.world.nestInteractions, 0.32);
         }
       }
     }
@@ -1121,13 +1122,15 @@ export class PlayroomLoop {
       scratchTugBuddyMouth,
     } = this;
     const { pool, bandJam, gimmicks } = host;
-    const { eggNest, toys, roomWorld, playdateDirector, audio, particles, toySims, snowballRenderer } =
+    const { eggNest, nestInteractions, toys, roomWorld, playdateDirector, audio, particles, toySims } =
       host.world;
+    const { snowballRenderer } = host.world;
     const { xrInput } = host.ar;
     const activeSlots = pool.activeSlots;
 
     pool.syncBondVisuals();
-    eggNest.update(dt);
+    nestInteractions.update(dt);
+    eggNest.update(dt, nestInteractions);
     ballCarrierActor.getMouthWorldPosition(scratchMouth);
     pteroTalonActor.getTalonWorldPosition(scratchTalon);
     host.actions.stepPlayroomToysWithFeedback(dt, scratchMouth, scratchTalon);

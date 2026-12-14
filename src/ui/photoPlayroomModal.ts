@@ -122,7 +122,7 @@ export class PhotoPlayroomModal {
   // Live Camera Viewfinder state
   private cameraStream: MediaStream | null = null;
   private cameraFacingMode: 'environment' | 'user' = 'environment';
-  private cameraStarting = false;
+  private cameraRequestSeq = 0;
   private cameraCapturing = false;
 
   // Rendered image rect inside the canvas (in CSS pixels)
@@ -367,7 +367,6 @@ export class PhotoPlayroomModal {
   }
 
   private async openCameraViewfinder(): Promise<void> {
-    if (this.cameraStarting) return;
     if (!isLiveCameraSnapshotSupported()) {
       this.emptyErrorEl.textContent =
         'Live camera snapshot requires HTTPS (or localhost). Tap 🖼️ Choose from Gallery instead!';
@@ -375,12 +374,12 @@ export class PhotoPlayroomModal {
       return;
     }
 
-    this.cameraStarting = true;
     this.showCameraView();
     this.cameraSnapBtn.disabled = true;
     this.cameraStatusEl.textContent = '📷 Starting camera… (allow camera access to snap your room)';
 
     this.stopCameraStream();
+    const seq = ++this.cameraRequestSeq;
 
     try {
       let stream: MediaStream;
@@ -409,8 +408,8 @@ export class PhotoPlayroomModal {
         }
       }
 
-      // If user closed modal while awaiting permission, release camera immediately!
-      if (!this.isOpen() || this.cameraStage.classList.contains('hidden')) {
+      // If user closed modal, flipped camera, or switched views while awaiting permission, release camera immediately!
+      if (seq !== this.cameraRequestSeq || !this.isOpen() || this.cameraStage.classList.contains('hidden')) {
         for (const t of stream.getTracks()) t.stop();
         return;
       }
@@ -427,6 +426,17 @@ export class PhotoPlayroomModal {
         // Ignore transient Safari autoplay race
       }
 
+      if (seq !== this.cameraRequestSeq || !this.isOpen() || this.cameraStage.classList.contains('hidden')) {
+        for (const t of stream.getTracks()) t.stop();
+        if (this.cameraStream === stream) {
+          this.cameraStream = null;
+        }
+        if (this.cameraVideo.srcObject === stream) {
+          this.cameraVideo.srcObject = null;
+        }
+        return;
+      }
+
       const trackSettings = stream.getVideoTracks()[0]?.getSettings?.();
       const resW = trackSettings?.width || this.cameraVideo.videoWidth || 0;
       const resH = trackSettings?.height || this.cameraVideo.videoHeight || 0;
@@ -434,6 +444,7 @@ export class PhotoPlayroomModal {
       this.cameraSnapBtn.disabled = false;
       this.cameraStatusEl.textContent = `📷 Aim to show your floor & furniture, then tap Snap & Scan!${resLabel}`;
     } catch (err) {
+      if (seq !== this.cameraRequestSeq) return;
       const msg = err instanceof Error ? err.message : String(err);
       if (this.imageDataUrl && this.calibration) {
         this.showEditorView();
@@ -443,12 +454,11 @@ export class PhotoPlayroomModal {
         this.emptyErrorEl.textContent = `Camera unavailable (${msg}) — tap 🖼️ Choose from Gallery instead!`;
         this.emptyErrorEl.classList.remove('hidden');
       }
-    } finally {
-      this.cameraStarting = false;
     }
   }
 
   private stopCameraStream(): void {
+    this.cameraRequestSeq += 1;
     if (this.cameraStream) {
       for (const track of this.cameraStream.getTracks()) {
         track.stop();

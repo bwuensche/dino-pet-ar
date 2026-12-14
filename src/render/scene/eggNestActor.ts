@@ -6,19 +6,22 @@ import {
   type GltfLoaderAdapter,
   type GltfLoaderInput,
 } from './gltfLoaders.ts';
+import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../../core/domain/bondingV3.ts';
+import {
+  evaluateBloomScale,
+  TOADSTOOL_COUNT,
+  type NestHotspotKind,
+  type NestInteractionController,
+} from '../../core/gameplay/nestInteractions.ts';
 
 export interface EggNestActorOptions {
   loadGltf?: GltfLoaderInput;
 }
-import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../../core/domain/bondingV3.ts';
-import {
-  evaluateBloomScale,
-  KEEPSAKE_CHARM_SLOTS,
-  NestInteractionController,
-  TOADSTOOL_COUNT,
-  type NestHotspotKind,
-  type NestUpgradeTier,
-} from '../../core/gameplay/nestInteractions.ts';
+
+export interface EggNestHotspotHit {
+  kind: NestHotspotKind;
+  index: number;
+}
 
 interface StaticInstanceSpec {
   pos: THREE.Vector3;
@@ -61,7 +64,6 @@ const KEEPSAKE_NOOK_LOCAL_POS = new THREE.Vector3(-0.24, 0.016, 0.115);
 export class EggNestActor {
   public readonly root = new THREE.Group();
   public readonly eggTapTarget: THREE.Mesh;
-  public readonly interactions = new NestInteractionController();
 
   private nestMossRing: THREE.Object3D | null = null;
   private nestBaseMaterials: THREE.MeshStandardMaterial[] = [];
@@ -83,11 +85,12 @@ export class EggNestActor {
   private tuckingBottom = false;
   private winterMode = false;
 
-  // Zero-GC scratch objects for per-frame instancing & hand-poke checks
+  // Zero-GC scratch objects for per-frame instancing, raycasting & hand-poke checks
   private readonly instDummy = new THREE.Object3D();
   private readonly instColor = new THREE.Color();
-  private readonly scratchWorldPos = new THREE.Vector3();
   private readonly scratchLocalPos = new THREE.Vector3();
+  private readonly scratchHotspotHit: EggNestHotspotHit = { kind: 'cushion', index: 0 };
+  private readonly scratchRayHits: THREE.Intersection[] = [];
 
   // Diegetic Bond Progress Arc
   private readonly bondArcGroup = new THREE.Group();
@@ -160,6 +163,7 @@ export class EggNestActor {
 
   // Interactive invisible raycast / Quest 3 hand-poke hotspot colliders
   private readonly hotspotColliders: HotspotColliderEntry[] = [];
+  private readonly hotspotLookup = new Map<THREE.Object3D, { kind: NestHotspotKind; index: number }>();
   private readonly activeHotspotCache: THREE.Mesh[] = [];
 
   private hasReunionGlow = false;
@@ -589,10 +593,10 @@ export class EggNestActor {
     ): void => {
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 10, 8), hitMat);
       mesh.position.copy(localPos);
-      mesh.userData = { nestHotspot: kind, nestHotspotIndex: index };
       mesh.name = `nest_hotspot_${kind}_${index}`;
       mesh.visible = false;
       this.root.add(mesh);
+      this.hotspotLookup.set(mesh, { kind, index });
       this.hotspotColliders.push({ mesh, kind, index, localPos, radius, minLevel, requiresKeepsake });
     };
 
@@ -964,10 +968,8 @@ export class EggNestActor {
     keepsakeTier = 0,
     stampsToday: readonly BondPillar[] = [],
     hasReunionSpark = false,
-  ): { newlyBloomedTier: NestUpgradeTier | null; newlyBloomedCharm: boolean } {
+  ): void {
     this.currentBondLevel = bondLevel;
-
-    const bloomResult = this.interactions.syncProgression(hatched, bondLevel, keepsakeTier, false);
 
     const filledCount = Math.round(Math.max(0, Math.min(1, progress01)) * this.bondArcBeadCount);
     const clampedKeepsakes = Math.max(0, Math.min(this.maxKeepsakeOrbs, keepsakeTier));
@@ -987,7 +989,7 @@ export class EggNestActor {
       this.lastBondReunion === hasReunionSpark &&
       this.lastBondUpgradesBuilt === this.upgradesBuilt
     ) {
-      return bloomResult;
+      return;
     }
     this.hasLastBondVisuals = true;
     this.lastBondHatched = hatched;
@@ -1108,8 +1110,6 @@ export class EggNestActor {
     }
     this.keepsakeOrbsMesh.count = this.activeKeepsakeCount;
     this.keepsakeOrbsMesh.visible = this.activeKeepsakeCount > 0;
-
-    return bloomResult;
   }
 
   /**
@@ -1129,11 +1129,26 @@ export class EggNestActor {
   }
 
   /**
+   * Raycasts unlocked Cozy Floor Nest hotspots and returns a zero-GC scratch hit record
+   * (mirroring `LivingRoomActor.hitTestHotspot(ray)`).
+   */
+  public hitTestHotspot(raycaster: THREE.Raycaster): EggNestHotspotHit | null {
+    const hotspotMeshes = this.getInteractiveHotspotMeshes();
+    if (hotspotMeshes.length === 0) return null;
+    this.scratchRayHits.length = 0;
+    raycaster.intersectObjects(hotspotMeshes, false, this.scratchRayHits);
+    if (this.scratchRayHits.length === 0) return null;
+    const meta = this.hotspotLookup.get(this.scratchRayHits[0].object);
+    if (!meta) return null;
+    this.scratchHotspotHit.kind = meta.kind;
+    this.scratchHotspotHit.index = meta.index;
+    return this.scratchHotspotHit;
+  }
+
+  /**
    * Direct Quest 3 fingertip proximity check against all unlocked Cozy Nest hotspots (zero GC!).
    */
-  public resolveHandPokeHotspot(
-    handWorldPos: THREE.Vector3,
-  ): { kind: NestHotspotKind; index: number } | null {
+  public resolveHandPokeHotspot(handWorldPos: THREE.Vector3): EggNestHotspotHit | null {
     if (!this.hatched || !this.root.visible) return null;
     this.scratchLocalPos.copy(handWorldPos).sub(this.root.position);
     // Quick outer bounding sphere reject
@@ -1152,7 +1167,10 @@ export class EggNestActor {
         best = h;
       }
     }
-    return best ? { kind: best.kind, index: best.index } : null;
+    if (!best) return null;
+    this.scratchHotspotHit.kind = best.kind;
+    this.scratchHotspotHit.index = best.index;
+    return this.scratchHotspotHit;
   }
 
   /** Writes the world-space position of a nest hotspot into `out` (zero allocations!). */
@@ -1321,14 +1339,9 @@ export class EggNestActor {
   }
 
   /** Subtle living sway on Lv 2+ nest ferns when a dino curves closely past the outer nest rim. */
-  public nudgePassingFernRustle(strength = 0.38): void {
+  public nudgePassingFernRustle(interactions: NestInteractionController, strength = 0.38): void {
     if (!this.hatched || !this.lv2FernGroup.visible) return;
-    if (this.interactions.fernRustleTimer < 0.08) {
-      this.interactions.fernRustleTimer = Math.max(
-        this.interactions.fernRustleTimer,
-        Math.min(0.45, Math.max(0.18, strength)),
-      );
-    }
+    interactions.nudgeFernRustle(strength);
   }
 
   private applyCrackProgress(progress: number): void {
@@ -1339,14 +1352,14 @@ export class EggNestActor {
     }
   }
 
-  private syncToadstoolMatrices(bloomProgress: number): void {
+  private syncToadstoolMatrices(bloomProgress: number, interactions?: NestInteractionController): void {
     if (!this.mushTealInst || !this.mushVioletInst) return;
     const dummy = this.instDummy;
     for (let i = 0; i < this.toadstoolSpecs.length; i++) {
       const sp = this.toadstoolSpecs[i];
       const bScale = evaluateBloomScale(bloomProgress, sp.stagger);
       // Individual musical jelly-drum squish & bounce!
-      const bounceT = this.interactions.mushroomBounceTimers[i];
+      const bounceT = interactions ? interactions.mushroomBounceTimers[i] : 0;
       let sxz = 1.0;
       let sy = 1.0;
       if (bounceT > 0) {
@@ -1369,9 +1382,8 @@ export class EggNestActor {
     this.mushVioletInst.instanceMatrix.needsUpdate = true;
   }
 
-  public update(dt: number): void {
+  public update(dt: number, interactions: NestInteractionController): void {
     this.idleClock += dt;
-    this.interactions.update(dt);
     const dummy = this.instDummy;
 
     // 1. Egg living breath / tap wobble / hatch pop / cozy cushion pat fluff!
@@ -1417,7 +1429,7 @@ export class EggNestActor {
 
     // Cushion pat cozy bounce!
     if (this.nestMossRing) {
-      const ft = this.interactions.cushionFluffTimer;
+      const ft = interactions.cushionFluffTimer;
       if (ft > 0) {
         const u = 1.0 - ft / 0.85;
         const bounce = Math.exp(-4.5 * u) * Math.sin(u * Math.PI * 3.0);
@@ -1431,8 +1443,8 @@ export class EggNestActor {
 
     // 2. Lv 2 Ferns: gentle living breeze + vigorous tap rustle + Bloom Ceremony sprouting!
     if (this.lv2FernGroup.visible && this.fernFrondInst) {
-      const b2 = this.interactions.tierBloom[2];
-      const rustle = this.interactions.fernRustleTimer;
+      const b2 = interactions.tierBloom[2];
+      const rustle = interactions.fernRustleTimer;
       const rustleAmp = rustle > 0 ? Math.sin(rustle * 34.0) * (rustle / 1.1) * 0.24 : 0;
       for (let i = 0; i < this.fernSpecs.length; i++) {
         const sp = this.fernSpecs[i];
@@ -1462,7 +1474,7 @@ export class EggNestActor {
 
     // 3. Lv 3 Pebbles & Ammonite Bloom Ceremony
     if (this.lv3PebbleGroup.visible) {
-      const b3 = this.interactions.tierBloom[3];
+      const b3 = interactions.tierBloom[3];
       if (b3 < 1) {
         if (this.pebbleInst) {
           for (let i = 0; i < this.pebbleSpecs.length; i++) {
@@ -1483,8 +1495,8 @@ export class EggNestActor {
 
     // 4. Lv 4 Blossoms: bouncy tap pop + Bloom Ceremony
     if (this.lv4FlowerGroup.visible) {
-      const b4 = this.interactions.tierBloom[4];
-      const pop = this.interactions.blossomPopTimer;
+      const b4 = interactions.tierBloom[4];
+      const pop = interactions.blossomPopTimer;
       if (b4 < 1 || pop > 0) {
         const popScale =
           pop > 0 ? 1.0 + Math.sin((1.0 - pop / 0.95) * Math.PI * 3.0) * (pop / 0.95) * 0.24 : 1.0;
@@ -1507,7 +1519,7 @@ export class EggNestActor {
 
     // 5. Lv 5 Amber Crystal Clusters Bloom Ceremony
     if (this.lv5CrystalGroup.visible && this.amberClusterInst) {
-      const b5 = this.interactions.tierBloom[5];
+      const b5 = interactions.tierBloom[5];
       if (b5 < 1) {
         for (let i = 0; i < this.amberSpecs.length; i++) {
           const sp = this.amberSpecs[i];
@@ -1523,28 +1535,27 @@ export class EggNestActor {
 
     // 6. Lv 6 Musical Toadstools (Bloom + Individual Squish-Bounce!)
     if (this.lv6MushroomGroup.visible) {
-      const b6 = this.interactions.tierBloom[6];
+      const b6 = interactions.tierBloom[6];
       let anyMushBounce = b6 < 1;
       for (let i = 0; i < TOADSTOOL_COUNT; i++) {
-        if (this.interactions.mushroomBounceTimers[i] > 0) anyMushBounce = true;
+        if (interactions.mushroomBounceTimers[i] > 0) anyMushBounce = true;
       }
       if (anyMushBounce) {
-        this.syncToadstoolMatrices(b6);
+        this.syncToadstoolMatrices(b6, interactions);
       }
     }
 
     // 7. Lv 7 Wishing Pond: Caustic shimmer shader + floating lily pad bob + tap splash ripple!
     if (this.lv7PondGroup.visible) {
-      const b7 = this.interactions.tierBloom[7];
+      const b7 = interactions.tierBloom[7];
       const s7 = evaluateBloomScale(b7, 0);
       this.lv7PondGroup.scale.setScalar(s7);
       if (this.pondWaterShader) {
         this.pondWaterShader.uniforms.uTime.value = this.idleClock;
-        this.pondWaterShader.uniforms.uSplash.value = this.interactions.pondSplashTimer / 1.4;
+        this.pondWaterShader.uniforms.uSplash.value = interactions.pondSplashTimer / 1.4;
       }
       if (this.pondLilyPad) {
-        const spBoost =
-          this.interactions.pondSplashTimer > 0 ? 1.0 + this.interactions.pondSplashTimer * 2.2 : 1.0;
+        const spBoost = interactions.pondSplashTimer > 0 ? 1.0 + interactions.pondSplashTimer * 2.2 : 1.0;
         this.pondLilyPad.position.y = 0.0165 + Math.sin(this.idleClock * 2.2) * 0.0018 * spBoost;
         this.pondLilyPad.rotation.z = Math.sin(this.idleClock * 1.7) * 0.05 * spBoost;
         this.pondLilyPad.rotation.x = Math.cos(this.idleClock * 1.4) * 0.04 * spBoost;
@@ -1553,12 +1564,12 @@ export class EggNestActor {
 
     // 8. Lv 8 Vine Arch, Swinging Firefly Lanterns, Gossamer Aurora Silk Ribbon & Celestial Motes!
     if (this.lv8AuroraGroup.visible) {
-      const b8 = this.interactions.tierBloom[8];
+      const b8 = interactions.tierBloom[8];
       const s8 = evaluateBloomScale(b8, 0);
       if (this.vineArchObj) {
         this.vineArchObj.scale.setScalar(s8);
       }
-      const chimeBoost = this.interactions.auroraChimeTimer / 1.65;
+      const chimeBoost = interactions.auroraChimeTimer / 1.65;
       if (this.auroraRibbonShader) {
         this.auroraRibbonShader.uniforms.uTime.value = this.idleClock;
         this.auroraRibbonShader.uniforms.uBoost.value = chimeBoost;
@@ -1589,11 +1600,11 @@ export class EggNestActor {
 
     // 9. Tangible 3D Keepsake Treasure Nook charms (sprouting + shimmer bounce!) & orbiting fireflies
     if (this.keepsakeNookGroup.visible) {
-      const shim = this.interactions.nookShimmerTimer;
+      const shim = interactions.nookShimmerTimer;
       for (let i = 0; i < this.keepsakeCharmSlots.length; i++) {
         const charm = this.keepsakeCharmSlots[i];
         if (!charm.visible) continue;
-        const cs = evaluateBloomScale(this.interactions.charmBloom[i], 0);
+        const cs = evaluateBloomScale(interactions.charmBloom[i], 0);
         const hop = shim > 0 ? Math.abs(Math.sin(shim * 14.0 + i * 0.8)) * (shim / 1.15) * 0.012 : 0;
         charm.position.copy(this.keepsakeCharmBasePos[i]);
         charm.position.y += hop;
@@ -1627,8 +1638,8 @@ export class EggNestActor {
           this.stampPulseTimers[i] = Math.max(0, this.stampPulseTimers[i] - dt);
           const u = this.stampPulseTimers[i] / 0.72;
           s = 1.0 + Math.sin(u * Math.PI) * 0.42;
-        } else if (this.interactions.stampBounceTimers[i] > 0) {
-          const u = this.interactions.stampBounceTimers[i] / 0.72;
+        } else if (interactions.stampBounceTimers[i] > 0) {
+          const u = interactions.stampBounceTimers[i] / 0.72;
           s = 1.0 + Math.sin(u * Math.PI * 2.0) * u * 0.3;
         } else if (this.hasReunionGlow && !this.stampLitStates[i]) {
           s = 1.0 + Math.sin(this.idleClock * 3.4 + i * 0.7) * 0.07;
@@ -1636,10 +1647,6 @@ export class EggNestActor {
         grp.scale.setScalar(s);
       }
     }
-
-    // Keep unused scratch field referenced cleanly for future expansion
-    void this.scratchWorldPos;
-    void KEEPSAKE_CHARM_SLOTS;
   }
 
   public dispose(): void {
@@ -1648,5 +1655,7 @@ export class EggNestActor {
     disposeObject3DTree(this.root);
     this.root.removeFromParent();
     this.root.clear();
+    this.hotspotLookup.clear();
+    this.scratchRayHits.length = 0;
   }
 }

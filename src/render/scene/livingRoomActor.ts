@@ -5,10 +5,6 @@ import {
   type GltfLoaderAdapter,
   type GltfLoaderInput,
 } from './gltfLoaders.ts';
-
-export interface LivingRoomActorOptions {
-  loadGltf?: GltfLoaderInput;
-}
 import {
   getLivingRoomAtmosphere,
   type LivingRoomAtmosphere,
@@ -16,6 +12,10 @@ import {
   type LivingRoomHotspotKind,
 } from '../../core/gameplay/livingRoom.ts';
 import { getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
+
+export interface LivingRoomActorOptions {
+  loadGltf?: GltfLoaderInput;
+}
 
 export interface LivingRoomHotspotHit {
   kind: LivingRoomHotspotKind;

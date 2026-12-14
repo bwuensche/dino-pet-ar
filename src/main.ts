@@ -11,6 +11,7 @@ import {
 } from './core/persistence/grownUpPrefsStore.ts';
 import { CozyBreakTimer } from './core/platform/sessionState.ts';
 import { LivingRoomController, resolveInitialTimeOfDay } from './core/gameplay/livingRoom.ts';
+import { NestInteractionController } from './core/gameplay/nestInteractions.ts';
 import { PetBrain } from './core/brain/petBrain.ts';
 import {
   addBondXp,
@@ -129,6 +130,7 @@ async function bootstrap(): Promise<void> {
   const lightingRig = new SceneLightingRig(scene, renderer);
   const xrLightEstimator = new XrLightEstimator();
   const livingRoomController = new LivingRoomController(resolveInitialTimeOfDay(window.location.search));
+  const nestInteractions = new NestInteractionController();
   const livingRoomActor = new LivingRoomActor();
   scene.add(livingRoomActor.root);
 
@@ -239,6 +241,7 @@ async function bootstrap(): Promise<void> {
     world: {
       roomWorld,
       eggNest,
+      nestInteractions,
       toys,
       toySims,
       bubbleRenderer,

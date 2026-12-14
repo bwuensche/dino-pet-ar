@@ -30,7 +30,15 @@ import type {
 export interface WorldHotspotHost {
   readonly world: Pick<
     WorldSubsystemsPort,
-    'roomWorld' | 'eggNest' | 'toys' | 'toySims' | 'particles' | 'audio' | 'nestPos' | 'isWinterSeasonActive'
+    | 'roomWorld'
+    | 'eggNest'
+    | 'nestInteractions'
+    | 'toys'
+    | 'toySims'
+    | 'particles'
+    | 'audio'
+    | 'nestPos'
+    | 'isWinterSeasonActive'
   >;
   readonly livingRoom: LivingRoomPort;
   readonly gimmicks: GimmickCoordinator;
@@ -81,7 +89,7 @@ export class WorldHotspotController implements WorldHotspotPort {
       if (prog.keepsakeTier > bestKeepsake) bestKeepsake = prog.keepsakeTier;
     }
 
-    const outcome = world.eggNest.interactions.handleHotspotTap(kind, index, {
+    const outcome = world.nestInteractions.handleHotspotTap(kind, index, {
       hatched: leadBrain.profile.hatched || pool.isPlaydateActive(),
       bondLevel: bestLevel,
       keepsakeCount: bestKeepsake,
@@ -231,12 +239,8 @@ export class WorldHotspotController implements WorldHotspotPort {
   }
 
   public hitsNestCushionByRay(ray: THREE.Raycaster): boolean {
-    const hotspotMeshes = this.host.world.eggNest.getInteractiveHotspotMeshes();
-    if (hotspotMeshes.length === 0) return false;
-    const hits = ray.intersectObjects(hotspotMeshes, false);
-    if (hits.length === 0) return false;
-    const ud = hits[0].object.userData as { nestHotspot?: NestHotspotKind };
-    return ud.nestHotspot === 'cushion';
+    const hit = this.host.world.eggNest.hitTestHotspot(ray);
+    return hit?.kind === 'cushion';
   }
 
   public tryInteractNestCushionByRay(ray: THREE.Raycaster): boolean {
@@ -245,13 +249,9 @@ export class WorldHotspotController implements WorldHotspotPort {
   }
 
   public tryInteractNestByRay(ray: THREE.Raycaster): boolean {
-    const hotspotMeshes = this.host.world.eggNest.getInteractiveHotspotMeshes();
-    if (hotspotMeshes.length === 0) return false;
-    const hits = ray.intersectObjects(hotspotMeshes, false);
-    if (hits.length === 0) return false;
-    const ud = hits[0].object.userData as { nestHotspot?: NestHotspotKind; nestHotspotIndex?: number };
-    if (!ud.nestHotspot) return false;
-    return this.activateNestHotspot(ud.nestHotspot, ud.nestHotspotIndex ?? 0);
+    const hit = this.host.world.eggNest.hitTestHotspot(ray);
+    if (!hit) return false;
+    return this.activateNestHotspot(hit.kind, hit.index);
   }
 
   public tryInteractLivingRoomByRay(ray: THREE.Raycaster): boolean {

@@ -50,6 +50,9 @@ function createSessionHarness(opts?: {
   cameraArStartError?: Error;
   xrSetSessionError?: Error;
   withPlaydateBuddy?: boolean;
+  resolvedPrimaryMode?: 'living_room' | 'camera_ar' | 'webxr_ar' | 'photo_room';
+  deferCameraArStarts?: boolean;
+  deferXrRequest?: boolean;
 }) {
   const storage = createMemoryStorage();
   const profile = createInitialProfileForSpecies('rex_baby');
@@ -121,10 +124,13 @@ function createSessionHarness(opts?: {
   const gimmicks = new GimmickCoordinator({ teardown });
   const callOrder: string[] = [];
 
+  let showcaseStartCount = 0;
   let showcaseStopCount = 0;
   const showcaseCamera = {
     active: false,
     start: async () => {
+      showcaseStartCount++;
+      callOrder.push('showcaseCamera.start');
       showcaseCamera.active = true;
       return true;
     },
@@ -256,7 +262,7 @@ function createSessionHarness(opts?: {
   };
 
   const entryScreen = {
-    getResolvedPrimaryMode: () => 'living_room' as const,
+    getResolvedPrimaryMode: () => opts?.resolvedPrimaryMode ?? ('living_room' as const),
     showMenu: () => {},
     hideMenu: () => {},
     syncRoster: () => {},
@@ -286,12 +292,46 @@ function createSessionHarness(opts?: {
     showCelebrationToast: () => {},
   };
 
+  let cameraArSeq = 0;
+  let cameraArActive = false;
+  let cameraArStarting = false;
+  let cameraArStopCount = 0;
+  const pendingCameraArResolvers: Array<() => void> = [];
   const cameraAr = {
-    start: async () => {
+    isActive: () => cameraArActive,
+    isStarting: () => cameraArStarting,
+    start: async (): Promise<{ gyroActive: boolean; cancelled?: boolean }> => {
       callOrder.push('cameraAr.start');
-      if (opts?.cameraArStartError) throw opts.cameraArStartError;
+      if (cameraArActive) {
+        return { gyroActive: true };
+      }
+      const seq = ++cameraArSeq;
+      cameraArStarting = true;
+      try {
+        if (opts?.deferCameraArStarts) {
+          await new Promise<void>((resolve) => {
+            pendingCameraArResolvers.push(resolve);
+          });
+        }
+        if (seq !== cameraArSeq) {
+          return { gyroActive: false, cancelled: true };
+        }
+        if (opts?.cameraArStartError) throw opts.cameraArStartError;
+        cameraArActive = true;
+        return { gyroActive: true };
+      } finally {
+        if (cameraArSeq === seq) {
+          cameraArStarting = false;
+        }
+      }
     },
-    stop: () => {},
+    stop: () => {
+      cameraArStopCount++;
+      callOrder.push('cameraAr.stop');
+      cameraArSeq += 1;
+      cameraArStarting = false;
+      cameraArActive = false;
+    },
     getEyeHeight: () => 1.15,
     getVideoElement: () => null,
     recenterYaw: () => {},
@@ -334,6 +374,18 @@ function createSessionHarness(opts?: {
       removeProperty: () => {},
     },
   } as unknown as HTMLElement;
+
+  let modalOpen = false;
+  const pendingXrResolvers: Array<() => void> = [];
+  const photoPlayroomModal = {
+    isOpen: () => modalOpen,
+    open: () => {
+      modalOpen = true;
+    },
+    close: () => {
+      modalOpen = false;
+    },
+  };
 
   const host: SessionControllerHost = {
     render: {
@@ -413,15 +465,19 @@ function createSessionHarness(opts?: {
     },
     entryScreen: entryScreen as unknown as SessionControllerHost['entryScreen'],
     hud: hud as unknown as SessionControllerHost['hud'],
-    photoPlayroomModal: {
-      isOpen: () => false,
-      open: () => {},
-    } as unknown as SessionControllerHost['photoPlayroomModal'],
+    photoPlayroomModal: photoPlayroomModal as unknown as SessionControllerHost['photoPlayroomModal'],
   };
 
   const session = new SessionController(host, {
     getShowcaseStageRect: () => null,
-    requestXrSession: async () => nextXrSession,
+    requestXrSession: async () => {
+      if (opts?.deferXrRequest) {
+        await new Promise<void>((resolve) => {
+          pendingXrResolvers.push(resolve);
+        });
+      }
+      return nextXrSession;
+    },
     detectHandheldXrSession: () => xrIsHandheld,
     createShowcaseCamera: () => showcaseCamera,
     nowMs: () => 1000,
@@ -446,6 +502,19 @@ function createSessionHarness(opts?: {
     debugWireframes,
     callOrder,
     overlayRoot,
+    showcaseCamera,
+    cameraAr,
+    photoPlayroomModal,
+    resolveNextCameraArStart: () => {
+      const fn = pendingCameraArResolvers.shift();
+      if (!fn) throw new Error('No pending cameraAr start to resolve');
+      fn();
+    },
+    resolveNextXrRequest: () => {
+      const fn = pendingXrResolvers.shift();
+      if (!fn) throw new Error('No pending XR request to resolve');
+      fn();
+    },
     setQuestNativeFloor: (enabled: boolean) => {
       hasQuestNativeFloor = enabled;
     },
@@ -453,7 +522,9 @@ function createSessionHarness(opts?: {
       hasQuestNativeSpatial = enabled;
     },
     getTabletHintCount: () => tabletHintCount,
+    getShowcaseStartCount: () => showcaseStartCount,
     getShowcaseStopCount: () => showcaseStopCount,
+    getCameraArStopCount: () => cameraArStopCount,
     getXrEndCallCount: () => xrEndCallCount,
     getClearHeldItemCount: () => clearHeldItemCount,
     setNextXrSession: (handheld: boolean) => {
@@ -786,5 +857,128 @@ describe('SessionController mode transitions & hardware guardrails', () => {
     expect(h.session.isScreenPerchOffered()).toBe(true);
     h.session.exitPlayToMenu();
     expect(h.session.isScreenPerchOffered()).toBe(false);
+  });
+
+  it('superseded startCameraArSession() never launches ShowcaseCameraPreview concurrently with the winning start()', async () => {
+    const h = createSessionHarness({
+      resolvedPrimaryMode: 'camera_ar',
+      deferCameraArStarts: true,
+    });
+    h.session.setCanPreviewShowcaseCamera(true);
+
+    const call1 = h.session.startCameraArSession();
+    const call2 = h.session.startCameraArSession();
+    expect(h.cameraAr.isStarting()).toBe(true);
+
+    // Call 1 resolves first as { cancelled: true } while Call 2 is still starting
+    h.resolveNextCameraArStart();
+    await call1;
+
+    expect(h.cameraAr.isStarting()).toBe(true);
+    expect(h.getShowcaseStartCount()).toBe(0);
+    expect(h.showcaseCamera.isActive()).toBe(false);
+
+    // Even an external syncMenuShowcaseBackdrop() while Call 2 is in flight must not start showcaseCamera
+    h.session.syncMenuShowcaseBackdrop({ userInitiated: false });
+    expect(h.getShowcaseStartCount()).toBe(0);
+    expect(h.showcaseCamera.isActive()).toBe(false);
+
+    // Winning Call 2 resolves cleanly into camera_ar with zero concurrent showcase stream
+    h.resolveNextCameraArStart();
+    await call2;
+
+    expect(h.session.getMode()).toEqual({ kind: 'camera_ar', nestPlaced: false, placingNest: true });
+    expect(h.cameraAr.isActive()).toBe(true);
+    expect(h.getShowcaseStartCount()).toBe(0);
+    expect(h.showcaseCamera.isActive()).toBe(false);
+  });
+
+  it('entering any competing mode while cameraAr.start() is pending cancels it and prevents late-resolving mode hijack', async () => {
+    // 1. Photo Playroom
+    {
+      const h = createSessionHarness({ resolvedPrimaryMode: 'camera_ar', deferCameraArStarts: true });
+      h.session.setCanPreviewShowcaseCamera(true);
+      const pending = h.session.startCameraArSession();
+      h.session.startPhotoPlayroomSession('data:image/jpeg;base64,AAA', makeFakeCalibration(), {
+        name: 'Living Room',
+      });
+      expect(h.cameraAr.isStarting()).toBe(false);
+      h.resolveNextCameraArStart();
+      await pending;
+      expect(h.session.getMode().kind).toBe('photo_playroom');
+      expect(h.cameraAr.isActive()).toBe(false);
+      expect(h.getShowcaseStartCount()).toBe(0);
+    }
+
+    // 2. Touch 3D Living Room
+    {
+      const h = createSessionHarness({ resolvedPrimaryMode: 'camera_ar', deferCameraArStarts: true });
+      h.session.setCanPreviewShowcaseCamera(true);
+      const pending = h.session.startCameraArSession();
+      h.session.enterTouchLivingRoom(false);
+      expect(h.cameraAr.isStarting()).toBe(false);
+      h.resolveNextCameraArStart();
+      await pending;
+      expect(h.session.getMode().kind).toBe('touch_3d');
+      expect(h.cameraAr.isActive()).toBe(false);
+      expect(h.getShowcaseStartCount()).toBe(0);
+    }
+
+    // 3. Desktop 3D Living Room
+    {
+      const h = createSessionHarness({ resolvedPrimaryMode: 'camera_ar', deferCameraArStarts: true });
+      h.session.setCanPreviewShowcaseCamera(true);
+      const pending = h.session.startCameraArSession();
+      h.session.enterDesktopPlay();
+      expect(h.cameraAr.isStarting()).toBe(false);
+      h.resolveNextCameraArStart();
+      await pending;
+      expect(h.session.getMode().kind).toBe('desktop_3d');
+      expect(h.cameraAr.isActive()).toBe(false);
+      expect(h.getShowcaseStartCount()).toBe(0);
+    }
+
+    // 4. Photo Playroom Modal (with camera viewfinder)
+    {
+      const h = createSessionHarness({ resolvedPrimaryMode: 'camera_ar', deferCameraArStarts: true });
+      h.session.setCanPreviewShowcaseCamera(true);
+      const pending = h.session.startCameraArSession();
+      h.session.openPhotoPlayroomModal(true);
+      expect(h.cameraAr.isStarting()).toBe(false);
+      expect(h.photoPlayroomModal.isOpen()).toBe(true);
+      h.resolveNextCameraArStart();
+      await pending;
+      expect(h.session.getMode().kind).toBe('menu_showcase');
+      expect(h.cameraAr.isActive()).toBe(false);
+      expect(h.getShowcaseStartCount()).toBe(0);
+    }
+
+    // 5. WebXR AR Session (even while requestXrSession is still pending)
+    {
+      const h = createSessionHarness({
+        resolvedPrimaryMode: 'camera_ar',
+        deferCameraArStarts: true,
+        deferXrRequest: true,
+      });
+      h.session.setCanPreviewShowcaseCamera(true);
+      h.setNextXrSession(false);
+
+      const pendingCameraAr = h.session.startCameraArSession();
+      const pendingXr = h.session.startArSession(false, false);
+      expect(h.cameraAr.isStarting()).toBe(false);
+
+      // Cancelled cameraAr resolves while requestXrSession is still awaiting OS permission
+      h.resolveNextCameraArStart();
+      await pendingCameraAr;
+      expect(h.getShowcaseStartCount()).toBe(0);
+      expect(h.showcaseCamera.isActive()).toBe(false);
+
+      // WebXR session resolves cleanly into xr_quest
+      h.resolveNextXrRequest();
+      await pendingXr;
+      expect(h.session.getMode().kind).toBe('xr_quest');
+      expect(h.cameraAr.isActive()).toBe(false);
+      expect(h.getShowcaseStartCount()).toBe(0);
+    }
   });
 });

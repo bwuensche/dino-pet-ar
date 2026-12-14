@@ -185,6 +185,14 @@ export class NestInteractionController {
     this.lastSleepSootheSec = -999;
   }
 
+  /** Gently rustles Lv 2+ nest ferns when a dino curves closely past the outer nest rim. */
+  public nudgeFernRustle(strength = 0.38): void {
+    if (this.fernRustleTimer < 0.08) {
+      const clamped = Math.min(0.45, Math.max(0.18, Number.isFinite(strength) ? strength : 0.38));
+      this.fernRustleTimer = Math.max(this.fernRustleTimer, clamped);
+    }
+  }
+
   /** Evaluates a tap/poke on a specific nest hotspot and returns the gameplay outcome (or `null` if locked/on cooldown). */
   public handleHotspotTap(
     kind: NestHotspotKind,

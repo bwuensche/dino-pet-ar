@@ -2,11 +2,25 @@ import * as THREE from 'three';
 import type { TreatType } from '../../core/domain/gimmickTypes.ts';
 import { createGpuDisposalRegistry, disposeObject3DTree } from './gltfLoaders.ts';
 
-type ParticleStyle = 'sparkle' | 'heart' | 'smoke' | 'note' | 'zzz' | 'question';
+const STYLE_SPARKLE = 0;
+const STYLE_SMOKE = 1;
+const STYLE_HEART = 2;
+const STYLE_NOTE = 3;
+const STYLE_ZZZ = 4;
+const STYLE_QUESTION = 5;
+const STYLE_COUNT = 6;
+
+type ParticleStyleId =
+  | typeof STYLE_SPARKLE
+  | typeof STYLE_SMOKE
+  | typeof STYLE_HEART
+  | typeof STYLE_NOTE
+  | typeof STYLE_ZZZ
+  | typeof STYLE_QUESTION;
 
 interface ParticleSlot {
   active: boolean;
-  style: ParticleStyle;
+  style: ParticleStyleId;
   age: number;
   life: number;
   px: number;
@@ -21,6 +35,27 @@ interface ParticleSlot {
 }
 
 const MAX_PARTICLES = 144;
+
+const DEFAULT_SPARKLE_PALETTE: readonly number[] = [0xffe37d, 0x62d9cb, 0xfdf8d4];
+const CRUMB_PALETTE_BERRY: readonly number[] = [0xe83462, 0xff8fb0, 0xffd1e0];
+const CRUMB_PALETTE_BISCUIT: readonly number[] = [0xe3aa56, 0xf7da9c, 0xc88736];
+const CRUMB_PALETTE_PEPPER: readonly number[] = [0xff4818, 0xff9a36, 0xffe258];
+const CRUMB_PALETTE_FISH: readonly number[] = [0x7bc2e6, 0xdbf5ff, 0xff9680];
+const CRUMB_PALETTE_LEAF: readonly number[] = [0x3ec265, 0x8ce06c, 0x2b8a42];
+const HEART_PALETTE: readonly number[] = [0xff6b8b, 0xff8fa3, 0xffb3c1, 0xffe066];
+const GOLDEN_HEART_PALETTE: readonly number[] = [0xffd84d, 0xffbe3b, 0xfff0a6, 0x62d9cb];
+const NOTE_PALETTE_VIBRANT: readonly number[] = [0xf472b6, 0xfbbf24, 0x38bdf8, 0xa78bfa, 0x4ade80];
+const NOTE_PALETTE_SOFT: readonly number[] = [0xc4b5fd, 0x93c5fd, 0xa7f3d0, 0xd8b4fe];
+const QUESTION_PALETTE: readonly number[] = [0xfbbf24, 0xfde68a];
+const STARLIGHT_TRAIL_PALETTE: readonly number[] = [0xfde047, 0x67e8f9, 0xc084fc, 0xf472b6, 0x5eead4];
+const HEART_SPARK_ARC_PALETTE: readonly number[] = [0xffd84d, 0xff7aa2, 0xfff2a6, 0xffbe3b];
+const SNEEZE_SMOKE_PALETTE: readonly number[] = [0xd4d9dc, 0xb8c0c4, 0xff8c42, 0xffd166, 0xe8ecee];
+const SNOW_FLURRY_PALETTE: readonly number[] = [0xffffff, 0xe8f6ff, 0xbfe7ff, 0xd8f3ff];
+const FROST_SNEEZE_PALETTE: readonly number[] = [0xffffff, 0xd8f3ff, 0x90e0ef, 0xcaf0f8, 0xe0fbff];
+const SNOW_CURTAIN_PALETTE: readonly number[] = [0xffffff, 0xe0f7ff, 0x9ce0ff, 0xf5fbff];
+const SNOWMAN_EXPLOSION_PALETTE: readonly number[] = [
+  0xffffff, 0xe8f7ff, 0xbfe7ff, 0xff7b29, 0x8b5a2b, 0xffd84d,
+];
 
 function createGlyphTexture(glyph: 'note' | 'zzz' | 'question'): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -126,6 +161,9 @@ export class ParticlePool {
   private readonly noteMesh: THREE.InstancedMesh;
   private readonly zzzMesh: THREE.InstancedMesh;
   private readonly questionMesh: THREE.InstancedMesh;
+  private readonly meshes: readonly THREE.InstancedMesh[];
+  private readonly liveCounts = new Int32Array(STYLE_COUNT);
+  private readonly dirtyFlags = new Uint8Array(STYLE_COUNT);
   private readonly slots: ParticleSlot[] = [];
   private readonly dummy = new THREE.Object3D();
   private readonly zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -182,7 +220,8 @@ export class ParticlePool {
     this.zzzMesh = makeGlyphMesh('zzz');
     this.questionMesh = makeGlyphMesh('question');
 
-    const allMeshes = [
+    // Order strictly matches STYLE_SPARKLE..STYLE_QUESTION (0..5)
+    this.meshes = [
       this.sparkleMesh,
       this.puffMesh,
       this.heartMesh,
@@ -194,7 +233,7 @@ export class ParticlePool {
       const color = new THREE.Color(0xffe37d);
       this.slots.push({
         active: false,
-        style: 'sparkle',
+        style: STYLE_SPARKLE,
         age: 0,
         life: 1,
         px: 0,
@@ -207,12 +246,14 @@ export class ParticlePool {
         size: 1,
         color,
       });
-      for (const mesh of allMeshes) {
+      for (let m = 0; m < STYLE_COUNT; m++) {
+        const mesh = this.meshes[m];
         mesh.setMatrixAt(i, this.zeroMatrix);
         mesh.setColorAt(i, color);
       }
     }
-    for (const mesh of allMeshes) {
+    for (let m = 0; m < STYLE_COUNT; m++) {
+      const mesh = this.meshes[m];
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.visible = false;
@@ -220,47 +261,31 @@ export class ParticlePool {
     }
   }
 
-  private getMeshForStyle(style: ParticleStyle): THREE.InstancedMesh {
-    switch (style) {
-      case 'sparkle':
-        return this.sparkleMesh;
-      case 'heart':
-        return this.heartMesh;
-      case 'note':
-        return this.noteMesh;
-      case 'zzz':
-        return this.zzzMesh;
-      case 'question':
-        return this.questionMesh;
-      case 'smoke':
-        return this.puffMesh;
-    }
-  }
-
-  private allocSlot(): { index: number; slot: ParticleSlot } {
+  private allocSlot(): number {
     const index = this.cursor;
     this.cursor = (this.cursor + 1) % MAX_PARTICLES;
     const slot = this.slots[index];
     if (slot.active) {
       // Clear previous mesh instance cleanly when wrapping ring buffer
-      const prevMesh = this.getMeshForStyle(slot.style);
+      const prevMesh = this.meshes[slot.style];
       prevMesh.setMatrixAt(index, this.zeroMatrix);
       prevMesh.instanceMatrix.needsUpdate = true;
     }
-    return { index, slot };
+    return index;
   }
 
   public burstSparkles(
     origin: THREE.Vector3,
-    hexColors: number[] = [0xffe37d, 0x62d9cb, 0xfdf8d4],
+    hexColors: readonly number[] = DEFAULT_SPARKLE_PALETTE,
     count = 14,
   ): void {
     for (let i = 0; i < count; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const angle = Math.random() * Math.PI * 2;
       const speed = 0.25 + Math.random() * 0.65;
       slot.active = true;
-      slot.style = 'sparkle';
+      slot.style = STYLE_SPARKLE;
       slot.age = 0;
       slot.life = 0.55 + Math.random() * 0.45;
       slot.px = origin.x + (Math.random() - 0.5) * 0.08;
@@ -289,14 +314,14 @@ export class ParticlePool {
   ): void {
     const palette =
       treat === 'berry'
-        ? [0xe83462, 0xff8fb0, 0xffd1e0]
+        ? CRUMB_PALETTE_BERRY
         : treat === 'biscuit'
-          ? [0xe3aa56, 0xf7da9c, 0xc88736]
+          ? CRUMB_PALETTE_BISCUIT
           : treat === 'pepper'
-            ? [0xff4818, 0xff9a36, 0xffe258]
+            ? CRUMB_PALETTE_PEPPER
             : treat === 'fish'
-              ? [0x7bc2e6, 0xdbf5ff, 0xff9680]
-              : [0x3ec265, 0x8ce06c, 0x2b8a42];
+              ? CRUMB_PALETTE_FISH
+              : CRUMB_PALETTE_LEAF;
     const gravity =
       treat === 'biscuit'
         ? 3.6
@@ -309,7 +334,8 @@ export class ParticlePool {
     const fz = forwardDir ? forwardDir.z : 1;
 
     for (let i = 0; i < count; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const spread = (Math.random() - 0.5) * 1.9;
       const cosS = Math.cos(spread);
       const sinS = Math.sin(spread);
@@ -317,7 +343,7 @@ export class ParticlePool {
       const dirZ = fx * sinS + fz * cosS;
       const speed = 0.24 + Math.random() * 0.48;
       slot.active = true;
-      slot.style = 'sparkle';
+      slot.style = STYLE_SPARKLE;
       slot.age = 0;
       slot.life =
         treat === 'fern' || treat === 'leaf_branch'
@@ -338,11 +364,11 @@ export class ParticlePool {
   }
 
   public burstHearts(origin: THREE.Vector3, count = 6): void {
-    this.burstHeartPalette(origin, count, [0xff6b8b, 0xff8fa3, 0xffb3c1, 0xffe066]);
+    this.burstHeartPalette(origin, count, HEART_PALETTE);
   }
 
   public burstGoldenHearts(origin: THREE.Vector3, count = 8): void {
-    this.burstHeartPalette(origin, count, [0xffd84d, 0xffbe3b, 0xfff0a6, 0x62d9cb]);
+    this.burstHeartPalette(origin, count, GOLDEN_HEART_PALETTE);
   }
 
   /**
@@ -350,14 +376,13 @@ export class ParticlePool {
    * rosy-gold Hearts and blue Sleep Zzz letters!
    */
   public burstMusicalNotes(origin: THREE.Vector3, count = 5, vibrant = false): void {
-    const palette = vibrant
-      ? [0xf472b6, 0xfbbf24, 0x38bdf8, 0xa78bfa, 0x4ade80]
-      : [0xc4b5fd, 0x93c5fd, 0xa7f3d0, 0xd8b4fe];
+    const palette = vibrant ? NOTE_PALETTE_VIBRANT : NOTE_PALETTE_SOFT;
     for (let i = 0; i < count; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.5;
       slot.active = true;
-      slot.style = 'note';
+      slot.style = STYLE_NOTE;
       slot.age = -i * 0.09;
       slot.life = 1.15 + Math.random() * 0.35;
       slot.px = origin.x + Math.cos(angle) * 0.08;
@@ -376,11 +401,11 @@ export class ParticlePool {
 
   /** Friendly sky-amber "?" puff when a toy is unreachable behind furniture! */
   public burstQuestionMarks(origin: THREE.Vector3, count = 2): void {
-    const palette = [0xfbbf24, 0xfde68a];
     for (let i = 0; i < count; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       slot.active = true;
-      slot.style = 'question';
+      slot.style = STYLE_QUESTION;
       slot.age = -i * 0.14;
       slot.life = 1.15;
       slot.px = origin.x + (i === 0 ? -0.05 : 0.06);
@@ -391,7 +416,7 @@ export class ParticlePool {
       slot.vz = 0;
       slot.gravity = -0.02;
       slot.size = 0.92 - i * 0.14;
-      slot.color.setHex(palette[i % palette.length]);
+      slot.color.setHex(QUESTION_PALETTE[i % QUESTION_PALETTE.length]);
       this.questionMesh.setColorAt(index, slot.color);
     }
     if (this.questionMesh.instanceColor) this.questionMesh.instanceColor.needsUpdate = true;
@@ -400,11 +425,12 @@ export class ParticlePool {
   /** Soft earthy dust/leaf puffs for hops & under-table rustling (de-duplicates gold sparkles!). */
   public burstDustPuffs(origin: THREE.Vector3, count = 6, colorHex = 0xe7dec8): void {
     for (let i = 0; i < count; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.4;
       const speed = 0.16 + Math.random() * 0.22;
       slot.active = true;
-      slot.style = 'smoke';
+      slot.style = STYLE_SMOKE;
       slot.age = 0;
       slot.life = 0.48 + Math.random() * 0.24;
       slot.px = origin.x + Math.cos(angle) * 0.06;
@@ -423,10 +449,10 @@ export class ParticlePool {
 
   /** Soft rainbow-starlight trail motes for Lv 8 Forever Legend sprints, hops & flight dives! */
   public emitStarlightTrailMote(origin: { x: number; y: number; z: number }): void {
-    const palette = [0xfde047, 0x67e8f9, 0xc084fc, 0xf472b6, 0x5eead4];
-    const { index, slot } = this.allocSlot();
+    const index = this.allocSlot();
+    const slot = this.slots[index];
     slot.active = true;
-    slot.style = 'sparkle';
+    slot.style = STYLE_SPARKLE;
     slot.age = 0;
     slot.life = 0.52 + Math.random() * 0.28;
     slot.px = origin.x + (Math.random() - 0.5) * 0.07;
@@ -437,7 +463,7 @@ export class ParticlePool {
     slot.vz = (Math.random() - 0.5) * 0.16;
     slot.gravity = 0.35;
     slot.size = 0.55 + Math.random() * 0.45;
-    slot.color.setHex(palette[Math.floor(Math.random() * palette.length)]);
+    slot.color.setHex(STARLIGHT_TRAIL_PALETTE[Math.floor(Math.random() * STARLIGHT_TRAIL_PALETTE.length)]);
     this.sparkleMesh.setColorAt(index, slot.color);
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
   }
@@ -451,16 +477,16 @@ export class ParticlePool {
     target: { x: number; y: number; z: number },
     count = 7,
   ): void {
-    const palette = [0xffd84d, 0xff7aa2, 0xfff2a6, 0xffbe3b];
     const gravity = 2.6;
     for (let i = 0; i < count; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const flightTime = 0.62 + i * 0.065;
       const dx = target.x - origin.x;
       const dy = target.y + 0.08 - origin.y;
       const dz = target.z - origin.z;
       slot.active = true;
-      slot.style = i % 2 === 0 ? 'sparkle' : 'heart';
+      slot.style = i % 2 === 0 ? STYLE_SPARKLE : STYLE_HEART;
       slot.age = -i * 0.045;
       slot.life = flightTime;
       slot.px = origin.x + (Math.random() - 0.5) * 0.06;
@@ -472,23 +498,20 @@ export class ParticlePool {
       slot.vy = dy / flightTime + 0.5 * gravity * flightTime;
       slot.gravity = gravity;
       slot.size = 0.72 + Math.random() * 0.35;
-      slot.color.setHex(palette[i % palette.length]);
-      if (slot.style === 'sparkle') {
-        this.sparkleMesh.setColorAt(index, slot.color);
-      } else {
-        this.heartMesh.setColorAt(index, slot.color);
-      }
+      slot.color.setHex(HEART_SPARK_ARC_PALETTE[i % HEART_SPARK_ARC_PALETTE.length]);
+      this.meshes[slot.style].setColorAt(index, slot.color);
     }
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
     if (this.heartMesh.instanceColor) this.heartMesh.instanceColor.needsUpdate = true;
   }
 
-  private burstHeartPalette(origin: THREE.Vector3, count: number, palette: number[]): void {
+  private burstHeartPalette(origin: THREE.Vector3, count: number, palette: readonly number[]): void {
     for (let i = 0; i < count; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const angle = Math.random() * Math.PI * 2;
       slot.active = true;
-      slot.style = 'heart';
+      slot.style = STYLE_HEART;
       slot.age = 0;
       slot.life = 0.92 + Math.random() * 0.45;
       slot.px = origin.x + (Math.random() - 0.5) * 0.14;
@@ -507,13 +530,13 @@ export class ParticlePool {
 
   public burstSneezePuff(origin: THREE.Vector3, forwardDir: THREE.Vector3): void {
     // Cartoon smoke puffs + bright fiery embers shooting out of snout!
-    const smokeColors = [0xd4d9dc, 0xb8c0c4, 0xff8c42, 0xffd166, 0xe8ecee];
     for (let i = 0; i < 18; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const isEmber = i % 3 === 0;
       const spread = 0.35;
       slot.active = true;
-      slot.style = isEmber ? 'sparkle' : 'smoke';
+      slot.style = isEmber ? STYLE_SPARKLE : STYLE_SMOKE;
       slot.age = 0;
       slot.life = isEmber ? 0.55 + Math.random() * 0.3 : 0.85 + Math.random() * 0.45;
       slot.px = origin.x + (Math.random() - 0.5) * 0.04;
@@ -526,21 +549,20 @@ export class ParticlePool {
       slot.vz = forwardDir.z * fwdSpeed + (Math.random() - 0.5) * spread;
       slot.gravity = isEmber ? 1.4 : -0.22; // Smoke billows gently upward!
       slot.size = isEmber ? 0.8 + Math.random() * 0.5 : 1.1 + Math.random() * 0.95;
-      slot.color.setHex(isEmber ? (i % 6 === 0 ? 0xff5a2c : 0xffd166) : smokeColors[i % smokeColors.length]);
-      if (isEmber) {
-        this.sparkleMesh.setColorAt(index, slot.color);
-      } else {
-        this.puffMesh.setColorAt(index, slot.color);
-      }
+      slot.color.setHex(
+        isEmber ? (i % 6 === 0 ? 0xff5a2c : 0xffd166) : SNEEZE_SMOKE_PALETTE[i % SNEEZE_SMOKE_PALETTE.length],
+      );
+      this.meshes[slot.style].setColorAt(index, slot.color);
     }
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   public spawnFireflyMote(origin: THREE.Vector3): void {
-    const { index, slot } = this.allocSlot();
+    const index = this.allocSlot();
+    const slot = this.slots[index];
     slot.active = true;
-    slot.style = 'sparkle';
+    slot.style = STYLE_SPARKLE;
     slot.age = 0;
     slot.life = 0.48 + Math.random() * 0.25;
     slot.px = origin.x + (Math.random() - 0.5) * 0.03;
@@ -558,9 +580,10 @@ export class ParticlePool {
 
   public spawnSleepZzz(origin: THREE.Vector3): void {
     for (let i = 0; i < 3; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       slot.active = true;
-      slot.style = 'zzz';
+      slot.style = STYLE_ZZZ;
       slot.age = -i * 0.22;
       slot.life = 1.45;
       slot.px = origin.x + (Math.random() - 0.5) * 0.05;
@@ -579,15 +602,15 @@ export class ParticlePool {
 
   /** Fluffy snow POOF cloud + crystalline falling snowflakes on snowball impact or giant burst! */
   public burstSnowFlurry(origin: THREE.Vector3, count = 16, big = false): void {
-    const snowPalette = [0xffffff, 0xe8f6ff, 0xbfe7ff, 0xd8f3ff];
     const total = Math.min(34, count);
     for (let i = 0; i < total; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const isFlake = i % 2 === 0;
       const angle = Math.random() * Math.PI * 2;
       const spread = (big ? 0.55 : 0.32) + Math.random() * (big ? 0.85 : 0.55);
       slot.active = true;
-      slot.style = isFlake ? 'sparkle' : 'smoke';
+      slot.style = isFlake ? STYLE_SPARKLE : STYLE_SMOKE;
       slot.age = 0;
       slot.life = isFlake ? 0.85 + Math.random() * 0.65 : 0.55 + Math.random() * 0.35;
       slot.px = origin.x + (Math.random() - 0.5) * (big ? 0.16 : 0.08);
@@ -600,12 +623,8 @@ export class ParticlePool {
       slot.size = isFlake
         ? (big ? 0.72 : 0.52) + Math.random() * 0.55
         : (big ? 1.35 : 0.85) + Math.random() * 0.65;
-      slot.color.setHex(snowPalette[i % snowPalette.length]);
-      if (isFlake) {
-        this.sparkleMesh.setColorAt(index, slot.color);
-      } else {
-        this.puffMesh.setColorAt(index, slot.color);
-      }
+      slot.color.setHex(SNOW_FLURRY_PALETTE[i % SNOW_FLURRY_PALETTE.length]);
+      this.meshes[slot.style].setColorAt(index, slot.color);
     }
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
@@ -613,13 +632,13 @@ export class ParticlePool {
 
   /** Baby T-Rex Brain-Freeze icy-mist ACHOO! — frosty crystalline blast instead of spicy embers! */
   public burstFrostSneeze(origin: THREE.Vector3, forwardDir: THREE.Vector3): void {
-    const frostColors = [0xffffff, 0xd8f3ff, 0x90e0ef, 0xcaf0f8, 0xe0fbff];
     for (let i = 0; i < 20; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const isCrystal = i % 2 === 0;
       const spread = 0.42;
       slot.active = true;
-      slot.style = isCrystal ? 'sparkle' : 'smoke';
+      slot.style = isCrystal ? STYLE_SPARKLE : STYLE_SMOKE;
       slot.age = 0;
       slot.life = isCrystal ? 0.75 + Math.random() * 0.45 : 0.85 + Math.random() * 0.4;
       slot.px = origin.x + (Math.random() - 0.5) * 0.04;
@@ -631,12 +650,8 @@ export class ParticlePool {
       slot.vz = forwardDir.z * fwdSpeed + (Math.random() - 0.5) * spread;
       slot.gravity = isCrystal ? 0.65 : -0.14;
       slot.size = isCrystal ? 0.75 + Math.random() * 0.45 : 1.0 + Math.random() * 0.8;
-      slot.color.setHex(frostColors[i % frostColors.length]);
-      if (isCrystal) {
-        this.sparkleMesh.setColorAt(index, slot.color);
-      } else {
-        this.puffMesh.setColorAt(index, slot.color);
-      }
+      slot.color.setHex(FROST_SNEEZE_PALETTE[i % FROST_SNEEZE_PALETTE.length]);
+      this.meshes[slot.style].setColorAt(index, slot.color);
     }
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
@@ -644,13 +659,13 @@ export class ParticlePool {
 
   /** Mini Pterodactyl Mid-Air Snow Shred: glittering curtain of gently falling snowflakes! */
   public burstSnowCurtain(origin: THREE.Vector3): void {
-    const palette = [0xffffff, 0xe0f7ff, 0x9ce0ff, 0xf5fbff];
     for (let i = 0; i < 24; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const angle = Math.random() * Math.PI * 2;
       const dist = 0.06 + Math.random() * 0.38;
       slot.active = true;
-      slot.style = i % 3 === 0 ? 'smoke' : 'sparkle';
+      slot.style = i % 3 === 0 ? STYLE_SMOKE : STYLE_SPARKLE;
       slot.age = -Math.random() * 0.14;
       slot.life = 1.25 + Math.random() * 0.75;
       slot.px = origin.x + Math.cos(angle) * dist;
@@ -660,13 +675,9 @@ export class ParticlePool {
       slot.vy = -0.05 + Math.random() * 0.26;
       slot.vz = Math.sin(angle) * (0.12 + Math.random() * 0.24);
       slot.gravity = 0.38;
-      slot.size = slot.style === 'sparkle' ? 0.6 + Math.random() * 0.55 : 0.75 + Math.random() * 0.45;
-      slot.color.setHex(palette[i % palette.length]);
-      if (slot.style === 'sparkle') {
-        this.sparkleMesh.setColorAt(index, slot.color);
-      } else {
-        this.puffMesh.setColorAt(index, slot.color);
-      }
+      slot.size = slot.style === STYLE_SPARKLE ? 0.6 + Math.random() * 0.55 : 0.75 + Math.random() * 0.45;
+      slot.color.setHex(SNOW_CURTAIN_PALETTE[i % SNOW_CURTAIN_PALETTE.length]);
+      this.meshes[slot.style].setColorAt(index, slot.color);
     }
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
@@ -674,14 +685,14 @@ export class ParticlePool {
 
   /** Epic Mini AR Snowman Smash explosion: snow chunks + carrot orange + stick brown + icy stars! */
   public burstSnowmanExplosion(origin: THREE.Vector3): void {
-    const colors = [0xffffff, 0xe8f7ff, 0xbfe7ff, 0xff7b29, 0x8b5a2b, 0xffd84d];
     for (let i = 0; i < 30; i++) {
-      const { index, slot } = this.allocSlot();
+      const index = this.allocSlot();
+      const slot = this.slots[index];
       const isChunk = i % 2 === 0;
       const angle = Math.random() * Math.PI * 2;
       const speed = 0.55 + Math.random() * 1.15;
       slot.active = true;
-      slot.style = isChunk ? 'smoke' : 'sparkle';
+      slot.style = isChunk ? STYLE_SMOKE : STYLE_SPARKLE;
       slot.age = 0;
       slot.life = 0.85 + Math.random() * 0.65;
       slot.px = origin.x + (Math.random() - 0.5) * 0.18;
@@ -693,64 +704,42 @@ export class ParticlePool {
       slot.gravity = isChunk ? 1.65 : 0.75;
       slot.size = isChunk ? 1.15 + Math.random() * 0.85 : 0.8 + Math.random() * 0.65;
       // Mostly bright snow with pops of carrot orange, twig brown & star gold!
-      const colorHex = i < 22 ? colors[i % 3] : colors[3 + (i % 3)];
+      const colorHex = i < 22 ? SNOWMAN_EXPLOSION_PALETTE[i % 3] : SNOWMAN_EXPLOSION_PALETTE[3 + (i % 3)];
       slot.color.setHex(colorHex);
-      if (isChunk) {
-        this.puffMesh.setColorAt(index, slot.color);
-      } else {
-        this.sparkleMesh.setColorAt(index, slot.color);
-      }
+      this.meshes[slot.style].setColorAt(index, slot.color);
     }
     if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
     if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   public update(dt: number, cameraQuat?: THREE.Quaternion): void {
-    let anySparkle = false;
-    let anyPuff = false;
-    let anyHeart = false;
-    let anyNote = false;
-    let anyZzz = false;
-    let anyQuestion = false;
-
-    let liveSparkle = 0;
-    let livePuff = 0;
-    let liveHeart = 0;
-    let liveNote = 0;
-    let liveZzz = 0;
-    let liveQuestion = 0;
+    for (let sIdx = 0; sIdx < STYLE_COUNT; sIdx++) {
+      this.liveCounts[sIdx] = 0;
+      this.dirtyFlags[sIdx] = 0;
+    }
 
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const s = this.slots[i];
       if (!s.active) continue;
 
+      const style = s.style;
+      const targetMesh = this.meshes[style];
       s.age += dt;
-      const targetMesh = this.getMeshForStyle(s.style);
 
       if (s.age < 0) {
-        if (s.style === 'sparkle') liveSparkle++;
-        else if (s.style === 'heart') liveHeart++;
-        else if (s.style === 'note') liveNote++;
-        else if (s.style === 'zzz') liveZzz++;
-        else if (s.style === 'question') liveQuestion++;
-        else livePuff++;
+        this.liveCounts[style] += 1;
         continue;
       }
 
       if (s.age >= s.life) {
         s.active = false;
         targetMesh.setMatrixAt(i, this.zeroMatrix);
-        if (s.style === 'sparkle') anySparkle = true;
-        else if (s.style === 'heart') anyHeart = true;
-        else if (s.style === 'note') anyNote = true;
-        else if (s.style === 'zzz') anyZzz = true;
-        else if (s.style === 'question') anyQuestion = true;
-        else anyPuff = true;
+        this.dirtyFlags[style] = 1;
         continue;
       }
 
       s.vy -= s.gravity * dt;
-      if (s.style === 'smoke') {
+      if (style === STYLE_SMOKE) {
         const drag = Math.exp(-dt * 2.4);
         s.vx *= drag;
         s.vz *= drag;
@@ -761,77 +750,46 @@ export class ParticlePool {
 
       const t = s.age / s.life;
       const envelope =
-        s.style === 'smoke' ? Math.sin(t * Math.PI) * (0.6 + t * 0.9) : Math.sin((1 - t) * Math.PI * 0.5);
+        style === STYLE_SMOKE ? Math.sin(t * Math.PI) * (0.6 + t * 0.9) : Math.sin((1 - t) * Math.PI * 0.5);
       const scale = Math.max(0.001, s.size * envelope);
 
       this.dummy.position.set(s.px, s.py, s.pz);
-      if (s.style === 'heart') {
+      if (style === STYLE_HEART) {
         this.dummy.rotation.set(0, s.age * 2.4, Math.sin(s.age * 5.2) * 0.18);
-        this.dummy.scale.setScalar(scale);
-        liveHeart++;
-        anyHeart = true;
-      } else if (s.style === 'note' || s.style === 'zzz' || s.style === 'question') {
+      } else if (style >= STYLE_NOTE) {
         if (cameraQuat) {
           this.dummy.quaternion.copy(cameraQuat);
         } else {
           this.dummy.rotation.set(0, 0, 0);
         }
         // Gentle cheerful sway around view axis for floating notes/Zzz/?
-        this.dummy.rotateZ(Math.sin(s.age * (s.style === 'note' ? 5.5 : 3.2)) * 0.16);
-        this.dummy.scale.setScalar(scale);
-        if (s.style === 'note') {
-          liveNote++;
-          anyNote = true;
-        } else if (s.style === 'zzz') {
-          liveZzz++;
-          anyZzz = true;
-        } else {
-          liveQuestion++;
-          anyQuestion = true;
-        }
-      } else if (s.style === 'sparkle') {
+        this.dummy.rotateZ(Math.sin(s.age * (style === STYLE_NOTE ? 5.5 : 3.2)) * 0.16);
+      } else if (style === STYLE_SPARKLE) {
         this.dummy.rotation.set(s.age * 3.5, s.age * 4.2, 0);
-        this.dummy.scale.setScalar(scale);
-        liveSparkle++;
-        anySparkle = true;
       } else {
         this.dummy.rotation.set(s.age * 2.5, s.age * 3.1, 0);
-        this.dummy.scale.setScalar(scale);
-        livePuff++;
-        anyPuff = true;
       }
+      this.dummy.scale.setScalar(scale);
       this.dummy.updateMatrix();
       targetMesh.setMatrixAt(i, this.dummy.matrix);
+      this.liveCounts[style] += 1;
+      this.dirtyFlags[style] = 1;
     }
 
     // Zero draw calls for idle particle pools!
-    this.sparkleMesh.visible = liveSparkle > 0;
-    this.puffMesh.visible = livePuff > 0;
-    this.heartMesh.visible = liveHeart > 0;
-    this.noteMesh.visible = liveNote > 0;
-    this.zzzMesh.visible = liveZzz > 0;
-    this.questionMesh.visible = liveQuestion > 0;
-
-    if (anySparkle) this.sparkleMesh.instanceMatrix.needsUpdate = true;
-    if (anyPuff) this.puffMesh.instanceMatrix.needsUpdate = true;
-    if (anyHeart) this.heartMesh.instanceMatrix.needsUpdate = true;
-    if (anyNote) this.noteMesh.instanceMatrix.needsUpdate = true;
-    if (anyZzz) this.zzzMesh.instanceMatrix.needsUpdate = true;
-    if (anyQuestion) this.questionMesh.instanceMatrix.needsUpdate = true;
+    for (let sIdx = 0; sIdx < STYLE_COUNT; sIdx++) {
+      const mesh = this.meshes[sIdx];
+      mesh.visible = this.liveCounts[sIdx] > 0;
+      if (this.dirtyFlags[sIdx] !== 0) {
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
   }
 
   public dispose(): void {
     const registry = createGpuDisposalRegistry();
-    const meshes = [
-      this.sparkleMesh,
-      this.puffMesh,
-      this.heartMesh,
-      this.noteMesh,
-      this.zzzMesh,
-      this.questionMesh,
-    ];
-    for (let i = 0; i < meshes.length; i++) {
-      disposeObject3DTree(meshes[i], { registry, detachFromParent: true });
+    for (let i = 0; i < this.meshes.length; i++) {
+      disposeObject3DTree(this.meshes[i], { registry, detachFromParent: true });
     }
   }
 }

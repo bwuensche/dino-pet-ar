@@ -34,7 +34,7 @@ import type {
   GimmickTransitionContext,
 } from '../core/gameplay/gimmickCoordinator.ts';
 import type { LivingRoomController } from '../core/gameplay/livingRoom.ts';
-import type { NestHotspotKind } from '../core/gameplay/nestInteractions.ts';
+import type { NestHotspotKind, NestInteractionController } from '../core/gameplay/nestInteractions.ts';
 import type { PlaydateDirector, PlaydateMember } from '../core/gameplay/playdateDirector.ts';
 import type { CelebrationToastOptions, DesktopTool } from '../core/hud/kidMenu.ts';
 import type { HeldItemState } from '../core/input/xrHeldItem.ts';
@@ -192,6 +192,7 @@ export interface RenderContextPort {
 export interface WorldSubsystemsPort {
   readonly roomWorld: RoomWorld;
   readonly eggNest: EggNestActor;
+  readonly nestInteractions: NestInteractionController;
   readonly toys: ToyManager;
   readonly toySims: PlayroomToySims;
   readonly bubbleRenderer: BubbleRenderer;

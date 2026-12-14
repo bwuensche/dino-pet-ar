@@ -120,6 +120,36 @@ export function stepWingFoldDrape(
 }
 
 /**
+ * Advances the organic ambient blink cycle (~2.6–5.0 s interval, 0.17 s blink curve) and returns
+ * the instantaneous `[0, 1]` blink weight. When `suppressed` is true (e.g. `SLEEPING` or authored
+ * wink/comedy clips), the countdown pauses and `0` is returned cleanly.
+ */
+export function stepAmbientBlink(
+  state: FacialMorphState,
+  dt: number,
+  elapsedSec: number,
+  suppressed: boolean,
+): number {
+  if (suppressed) return 0;
+  const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  const safeElapsed = Number.isFinite(elapsedSec) ? elapsedSec : 0;
+  if (state.blinkProgress > 0) {
+    state.blinkProgress += safeDt / 0.17;
+    if (state.blinkProgress >= 1) {
+      state.blinkProgress = 0;
+      state.blinkTimer = 2.6 + (Math.sin(safeElapsed * 13.7) * 0.5 + 0.5) * 2.4;
+      return 0;
+    }
+    return Math.sin(state.blinkProgress * Math.PI);
+  }
+  state.blinkTimer -= safeDt;
+  if (state.blinkTimer <= 0) {
+    state.blinkProgress = 0.01;
+  }
+  return 0;
+}
+
+/**
  * Advances organic blinking + solves & smoothly blends the 4 facial morph weights (plus optional
  * `wing_fold_drape`) directly into pre-allocated `out` (zero allocations per frame!).
  */
@@ -134,27 +164,16 @@ export function stepFacialMorphs(
   const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
   const safeElapsed = Number.isFinite(elapsedSec) ? elapsedSec : 0;
 
-  // Organic natural blink cycle (every ~2.6-5.0s, paused while sleeping)
-  let naturalBlink = 0;
-  if (snapshot.state !== 'SLEEPING') {
-    if (state.blinkProgress > 0) {
-      state.blinkProgress += safeDt / 0.17;
-      if (state.blinkProgress >= 1) {
-        state.blinkProgress = 0;
-        state.blinkTimer = 2.6 + (Math.sin(safeElapsed * 13.7) * 0.5 + 0.5) * 2.4;
-      } else {
-        naturalBlink = Math.sin(state.blinkProgress * Math.PI);
-      }
-    } else {
-      state.blinkTimer -= safeDt;
-      if (state.blinkTimer <= 0) {
-        state.blinkProgress = 0.01;
-      }
-    }
-  }
+  // Organic natural blink cycle (every ~2.6-5.0s, paused while sleeping or on wink/comedy clips)
+  const naturalBlink = stepAmbientBlink(
+    state,
+    safeDt,
+    safeElapsed,
+    snapshot.state === 'SLEEPING' || AMBIENT_BLINK_SUPPRESSED_CLIPS.has(snapshot.clip),
+  );
 
   let targetSmile = 0;
-  let targetBlink = AMBIENT_BLINK_SUPPRESSED_CLIPS.has(snapshot.clip) ? 0 : naturalBlink;
+  let targetBlink = naturalBlink;
   let targetPuff = 0;
   let targetFierce = 0;
 

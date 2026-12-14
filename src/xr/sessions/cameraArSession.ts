@@ -21,6 +21,7 @@ interface DeviceOrientationEventWithPermission {
 
 export interface CameraArStartResult {
   gyroActive: boolean;
+  cancelled?: boolean;
 }
 
 /**
@@ -39,6 +40,8 @@ export class CameraArSession {
   private active = false;
   private gyroListening = false;
   private hasGyroSample = false;
+  private requestSeq = 0;
+  private pendingStart: Promise<CameraArStartResult> | null = null;
 
   // Latest raw W3C DeviceOrientation angles
   private rawAlpha = 0;
@@ -103,6 +106,10 @@ export class CameraArSession {
     return this.active;
   }
 
+  public isStarting(): boolean {
+    return this.pendingStart !== null;
+  }
+
   public isGyroActive(): boolean {
     return this.active && this.hasGyroSample;
   }
@@ -121,12 +128,25 @@ export class CameraArSession {
    * Starts rear camera passthrough + motion orientation tracking.
    * MUST be called directly from a user tap/click handler so iOS Safari
    * permits `DeviceOrientationEvent.requestPermission()`!
+   *
+   * Protected by a monotonic `requestSeq` token so `stop()`, `dispose()`, or a
+   * superseding `start()` cleans up any late-resolving stream or `<video>` without leaks.
    */
-  public async start(): Promise<CameraArStartResult> {
+  public start(): Promise<CameraArStartResult> {
     if (this.active) {
-      return { gyroActive: this.hasGyroSample };
+      return Promise.resolve({ gyroActive: this.hasGyroSample });
     }
+    const seq = ++this.requestSeq;
+    const run = this.startInternal(seq).finally(() => {
+      if (this.requestSeq === seq) {
+        this.pendingStart = null;
+      }
+    });
+    this.pendingStart = run;
+    return run;
+  }
 
+  private async startInternal(seq: number): Promise<CameraArStartResult> {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('Camera access requires HTTPS in Safari or Chrome.');
     }
@@ -137,39 +157,39 @@ export class CameraArSession {
 
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
+      stream = await openCameraStream({
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
       });
-    } catch {
-      // Fallback for single-camera devices (e.g. iPads/desktop webcams rejecting constraints)
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false,
-      });
+    } catch (err) {
+      if (seq !== this.requestSeq) {
+        return { gyroActive: false, cancelled: true };
+      }
+      throw err;
+    }
+
+    if (seq !== this.requestSeq) {
+      teardownCameraVideo(stream, null);
+      return { gyroActive: false, cancelled: true };
     }
 
     const motionGranted = await motionPermPromise;
+    if (seq !== this.requestSeq) {
+      teardownCameraVideo(stream, null);
+      return { gyroActive: false, cancelled: true };
+    }
 
-    const video = document.createElement('video');
-    video.className = 'camera-ar-video';
-    video.playsInline = true;
-    video.setAttribute('playsinline', 'true');
-    video.setAttribute('webkit-playsinline', 'true');
-    video.muted = true;
-    video.autoplay = true;
-    video.srcObject = stream;
-
-    // Insert behind the WebGL canvas inside #app
-    this.container.insertBefore(video, this.container.firstChild);
+    const video = mountBackdropVideo(this.container, stream, 'camera-ar-video');
     try {
       await video.play();
     } catch {
       // Safari muted+playsinline auto-plays immediately; ignore transient play promise error
+    }
+
+    if (seq !== this.requestSeq) {
+      teardownCameraVideo(stream, video);
+      return { gyroActive: false, cancelled: true };
     }
 
     this.stream = stream;
@@ -196,21 +216,15 @@ export class CameraArSession {
   }
 
   public stop(): void {
+    this.requestSeq += 1;
+    this.pendingStart = null;
     if (this.gyroListening && typeof window !== 'undefined') {
       window.removeEventListener('deviceorientation', this.onDeviceOrientation, true);
       this.gyroListening = false;
     }
-    if (this.stream) {
-      for (const track of this.stream.getTracks()) {
-        track.stop();
-      }
-      this.stream = null;
-    }
-    if (this.videoEl) {
-      this.videoEl.srcObject = null;
-      this.videoEl.remove();
-      this.videoEl = null;
-    }
+    teardownCameraVideo(this.stream, this.videoEl);
+    this.stream = null;
+    this.videoEl = null;
     this.active = false;
     this.hasGyroSample = false;
     this.hasLightEstimate = false;
@@ -399,17 +413,9 @@ export class ShowcaseCameraPreview {
     this.requestSeq += 1;
     this.pendingPromise = null;
     this.pendingUserInitiated = false;
-    if (this.stream) {
-      for (const track of this.stream.getTracks()) {
-        track.stop();
-      }
-      this.stream = null;
-    }
-    if (this.videoEl) {
-      this.videoEl.srcObject = null;
-      this.videoEl.remove();
-      this.videoEl = null;
-    }
+    teardownCameraVideo(this.stream, this.videoEl);
+    this.stream = null;
+    this.videoEl = null;
     this.active = false;
   }
 
@@ -434,40 +440,21 @@ export class ShowcaseCameraPreview {
 
     let stream: MediaStream;
     try {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 960 },
-            height: { ideal: 540 },
-          },
-          audio: false,
-        });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: false,
-        });
-      }
+      stream = await openCameraStream({
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 960 },
+        height: { ideal: 540 },
+      });
     } catch {
       return false;
     }
 
     if (seq !== this.requestSeq) {
-      for (const track of stream.getTracks()) track.stop();
+      teardownCameraVideo(stream, null);
       return false;
     }
 
-    const video = document.createElement('video');
-    video.className = 'camera-ar-video is-showcase';
-    video.playsInline = true;
-    video.setAttribute('playsinline', 'true');
-    video.setAttribute('webkit-playsinline', 'true');
-    video.muted = true;
-    video.autoplay = true;
-    video.srcObject = stream;
-    this.container.insertBefore(video, this.container.firstChild);
-
+    const video = mountBackdropVideo(this.container, stream, 'camera-ar-video is-showcase');
     try {
       await video.play();
     } catch {
@@ -475,9 +462,7 @@ export class ShowcaseCameraPreview {
     }
 
     if (seq !== this.requestSeq) {
-      video.srcObject = null;
-      video.remove();
-      for (const track of stream.getTracks()) track.stop();
+      teardownCameraVideo(stream, video);
       return false;
     }
 
@@ -511,5 +496,61 @@ export class ShowcaseCameraPreview {
     } catch {
       return false;
     }
+  }
+}
+
+/**
+ * Shared rear-camera stream opener with single-camera constraint fallback.
+ * Placed after `CameraArSession` so static guardrails can verify `requestMotionPermission()`
+ * precedes `getUserMedia()` in source order as well as at runtime.
+ */
+async function openCameraStream(videoConstraints: MediaTrackConstraints): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      video: videoConstraints,
+      audio: false,
+    });
+  } catch {
+    // Fallback for single-camera devices (e.g. iPads/desktop webcams rejecting constraints)
+    return await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: false,
+    });
+  }
+}
+
+/**
+ * Single source of truth for mounting an iOS Safari–safe muted inline backdrop `<video>`
+ * behind the transparent Three.js WebGL canvas.
+ */
+function mountBackdropVideo(
+  container: HTMLElement,
+  stream: MediaStream,
+  className: string,
+): HTMLVideoElement {
+  const video = document.createElement('video');
+  video.className = className;
+  video.playsInline = true;
+  video.setAttribute('playsinline', 'true');
+  video.setAttribute('webkit-playsinline', 'true');
+  video.muted = true;
+  video.autoplay = true;
+  video.srcObject = stream;
+  container.insertBefore(video, container.firstChild);
+  return video;
+}
+
+/**
+ * Single source of truth for stopping all MediaStream tracks and detaching `<video>`.
+ */
+function teardownCameraVideo(stream: MediaStream | null, videoEl: HTMLVideoElement | null): void {
+  if (stream) {
+    for (const track of stream.getTracks()) {
+      track.stop();
+    }
+  }
+  if (videoEl) {
+    videoEl.srcObject = null;
+    videoEl.remove();
   }
 }

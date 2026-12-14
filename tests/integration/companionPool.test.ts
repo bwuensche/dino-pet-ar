@@ -205,16 +205,19 @@ function createPoolHarness(opts?: {
 
   const eggNest = {
     root: new THREE.Group(),
-    interactions: { resetForSpeciesSwitch: () => {} },
     setSpeciesTint: () => {},
     setHatchedImmediate: (hatched: boolean) => {
       eggHatchedImmediateCalls.push(hatched);
     },
     setBondVisuals: () => {
       setBondVisualsCalls++;
-      return { newlyBloomedTier: null, newlyBloomedCharm: false };
     },
     getHotspotWorldPosition: () => {},
+  };
+
+  const nestInteractions = {
+    resetForSpeciesSwitch: () => {},
+    syncProgression: () => ({ newlyBloomedTier: null, newlyBloomedCharm: false }),
   };
 
   const toys = {
@@ -253,6 +256,7 @@ function createPoolHarness(opts?: {
         ensureArPlaypenIncludes: () => {},
       } as unknown as CompanionPoolHost['world']['roomWorld'],
       eggNest: eggNest as unknown as CompanionPoolHost['world']['eggNest'],
+      nestInteractions: nestInteractions as unknown as CompanionPoolHost['world']['nestInteractions'],
       toys: toys as unknown as CompanionPoolHost['world']['toys'],
       toySims: new PlayroomToySims(),
       particles: particles as unknown as CompanionPoolHost['world']['particles'],

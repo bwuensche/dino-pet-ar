@@ -831,7 +831,7 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       'src/core/spatial/spatialMapper.ts': 1325,
       'src/core/spatial/strataGrid.ts': 1235,
       'src/render/audio/audioInstruments.ts': 990,
-      'src/render/dino/dinoActor.ts': 1490,
+      'src/render/dino/dinoActor.ts': 1465,
       'src/render/dino/wearableMount.ts': 1000,
       'src/render/scene/eggNestActor.ts': 1685,
       'src/render/scene/livingRoomActor.ts': 1405,

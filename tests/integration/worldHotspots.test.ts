@@ -8,6 +8,7 @@ import { createDefaultPlaypen } from '../../src/core/navigation/roomGraph.ts';
 
 function createHotspotHarness(opts?: {
   hitKind?: 'toy_basket' | 'record_player' | null;
+  nestHit?: { kind: 'cushion' | 'ferns'; index: number } | null;
   bandJamActive?: boolean;
 }) {
   const profile = createInitialProfileForSpecies('rex_baby');
@@ -49,13 +50,15 @@ function createHotspotHarness(opts?: {
 
   let clockSec = 10;
   const hitKind = opts?.hitKind ?? null;
+  const nestHit = opts?.nestHit ?? null;
   const host = {
     world: {
       roomWorld: { playArea },
       eggNest: {
-        interactions: nestInteractions,
+        hitTestHotspot: () => nestHit,
         getHotspotWorldPosition: (_kind: string, _idx: number, out: THREE.Vector3) => out.set(0, 0.1, 0),
       },
+      nestInteractions,
       toys: {},
       toySims: {
         bubbles: { spawnBubble },
@@ -152,15 +155,19 @@ function createHotspotHarness(opts?: {
 }
 
 describe('WorldHotspotController (src/app/worldHotspots.ts)', () => {
-  it('routes nest cushion taps to bedtime tuck-in and fern taps to firefly gimmick activation', () => {
-    const h = createHotspotHarness();
-    expect(h.controller.activateNestHotspot('cushion', 0)).toBe(true);
-    expect(h.callDinosToBedtime).toHaveBeenCalledTimes(1);
+  it('routes nest cushion taps to bedtime tuck-in and fern taps to firefly gimmick activation via eggNest.hitTestHotspot', () => {
+    const ray = new THREE.Raycaster();
+    const cushionHarness = createHotspotHarness({ nestHit: { kind: 'cushion', index: 0 } });
+    expect(cushionHarness.controller.hitsNestCushionByRay(ray)).toBe(true);
+    expect(cushionHarness.controller.tryInteractNestCushionByRay(ray)).toBe(true);
+    expect(cushionHarness.callDinosToBedtime).toHaveBeenCalledTimes(1);
 
-    expect(h.controller.activateNestHotspot('ferns', 0)).toBe(true);
-    expect(h.activateGimmick).toHaveBeenCalledWith('firefly', expect.anything());
-    expect(h.setFireflyActive).toHaveBeenCalledWith(true);
-    expect(h.setFireflyTarget).toHaveBeenCalledTimes(1);
+    const fernHarness = createHotspotHarness({ nestHit: { kind: 'ferns', index: 0 } });
+    expect(fernHarness.controller.hitsNestCushionByRay(ray)).toBe(false);
+    expect(fernHarness.controller.tryInteractNestByRay(ray)).toBe(true);
+    expect(fernHarness.activateGimmick).toHaveBeenCalledWith('firefly', expect.anything());
+    expect(fernHarness.setFireflyActive).toHaveBeenCalledWith(true);
+    expect(fernHarness.setFireflyTarget).toHaveBeenCalledTimes(1);
   });
 
   it('alternates living-room basket surprises (bubbles -> ball) and stops Band Jam when record player starts', () => {

@@ -6,6 +6,7 @@ import {
   computeWingFoldDrapeTarget,
   createFacialMorphState,
   createFacialMorphWeights,
+  stepAmbientBlink,
   stepFacialMorphs,
   stepWingFoldDrape,
   WING_FOLD_DRAPE_MAX_RAD,
@@ -179,6 +180,17 @@ describe('Pure-TS Facial Morph & Wing-Fold Drape Solver (src/core/brain/facialMo
     stepFacialMorphs(sleepState, out, snap, 0.1, 0.1);
     expect(sleepState.blinkTimer).toBe(0.05);
     expect(sleepState.blinkProgress).toBe(0);
+
+    // Direct stepAmbientBlink() contract: exact 0.17s sine curve + pause when suppressed
+    const blinkState = createFacialMorphState();
+    blinkState.blinkTimer = 0.01;
+    expect(stepAmbientBlink(blinkState, 0.02, 1.0, false)).toBe(0);
+    expect(blinkState.blinkProgress).toBe(0.01);
+    const midBlink = stepAmbientBlink(blinkState, 0.085, 1.085, false);
+    expect(midBlink).toBeCloseTo(Math.sin((0.01 + 0.085 / 0.17) * Math.PI), 6);
+    const pausedProg = blinkState.blinkProgress;
+    expect(stepAmbientBlink(blinkState, 0.05, 1.135, true)).toBe(0);
+    expect(blinkState.blinkProgress).toBe(pausedProg);
   });
 
   it('computes ptero_mini wing_fold_drape smoothstep(68..110 deg) accurately and supports snap vs damped stepping', () => {
@@ -446,6 +458,66 @@ describe('DinoActor Headless Construction, Deterministic Clock & Complete GPU Di
 
     const chinRay = new THREE.Ray(new THREE.Vector3(0, 0.16, 1.0), new THREE.Vector3(0, 0, -1));
     expect(actor.raycastPetZone(chinRay)).toBe('chin');
+
+    actor.dispose();
+  });
+
+  it('distributes lookAt across brachio_baby neck_02/neck_03 bones and runs shared ambient blink in stepReviewPlayback', () => {
+    const scene = new THREE.Scene();
+    const actor = new DinoActor(scene);
+    const neck = new THREE.Group();
+    const neck2 = new THREE.Group();
+    const neck3 = new THREE.Group();
+    const head = new THREE.Group();
+    head.position.set(0, 0.5, 0);
+    actor.root.add(neck, neck2, neck3, head);
+    actor.root.updateMatrixWorld(true);
+
+    const morphMesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+    morphMesh.morphTargetDictionary = { blink_crescent: 0 };
+    morphMesh.morphTargetInfluences = [0];
+    actor.root.add(morphMesh);
+
+    const internal = actor as unknown as {
+      neckBone: THREE.Object3D | null;
+      neck2Bone: THREE.Object3D | null;
+      neck3Bone: THREE.Object3D | null;
+      headBone: THREE.Object3D | null;
+      hasRestQuats: boolean;
+      morphMeshes: Array<{
+        mesh: THREE.Mesh;
+        smileIdx: number;
+        blinkIdx: number;
+        puffIdx: number;
+        fierceIdx: number;
+        drapeIdx: number;
+      }>;
+      morphState: { blinkTimer: number; blinkProgress: number };
+      snapshotPostMixerQuats: () => void;
+    };
+    internal.neckBone = neck;
+    internal.neck2Bone = neck2;
+    internal.neck3Bone = neck3;
+    internal.headBone = head;
+    internal.hasRestQuats = true;
+    internal.snapshotPostMixerQuats();
+    internal.morphMeshes.push({
+      mesh: morphMesh,
+      smileIdx: -1,
+      blinkIdx: 0,
+      puffIdx: -1,
+      fierceIdx: -1,
+      drapeIdx: -1,
+    });
+    internal.morphState.blinkTimer = 0.01;
+
+    const target = new THREE.Vector3(0.8, 0.7, 1.0);
+    actor.stepReviewPlayback(0.02, { lookAtWorldPoint: target, enableAmbientBlink: true });
+    const res = actor.stepReviewPlayback(0.085, { lookAtWorldPoint: target, enableAmbientBlink: true });
+
+    expect(neck2.quaternion.angleTo(new THREE.Quaternion())).toBeGreaterThan(0.01);
+    expect(neck3.quaternion.angleTo(new THREE.Quaternion())).toBeGreaterThan(0.01);
+    expect(res.morphs.blink_crescent).toBeGreaterThan(0.9);
 
     actor.dispose();
   });

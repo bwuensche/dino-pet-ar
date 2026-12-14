@@ -181,6 +181,7 @@ export class SessionController implements SessionPort {
 
   // Private XR, scan & showcase bookkeeping
   private activeXrSession: XRSession | null = null;
+  private xrSessionStartCount = 0;
   private questFloorSnapped = false;
   private questFallbackAutoLoaded = false;
   private questSessionElapsed = 0;
@@ -767,7 +768,13 @@ export class SessionController implements SessionPort {
 
     host.ar.photoPlayroom.stop();
 
-    if (desired === 'camera' && !host.photoPlayroomModal.isOpen()) {
+    if (
+      desired === 'camera' &&
+      !host.photoPlayroomModal.isOpen() &&
+      !host.ar.cameraAr.isStarting() &&
+      !host.ar.cameraAr.isActive() &&
+      this.xrSessionStartCount === 0
+    ) {
       if (this.showcaseCamera.isActive()) {
         this.applyCameraShowcaseBackdrop();
         return;
@@ -778,6 +785,9 @@ export class SessionController implements SessionPort {
         if (
           this.mode.kind !== 'menu_showcase' ||
           host.photoPlayroomModal.isOpen() ||
+          host.ar.cameraAr.isStarting() ||
+          host.ar.cameraAr.isActive() ||
+          this.xrSessionStartCount > 0 ||
           this.getDesiredShowcaseBackdrop() !== 'camera'
         ) {
           this.showcaseCamera.stop();
@@ -866,6 +876,7 @@ export class SessionController implements SessionPort {
 
   public openPhotoPlayroomModal(autoOpenCamera = false): void {
     this.stopShowcaseCameraPreview(true);
+    this.host.ar.cameraAr.stop();
     this.host.photoPlayroomModal.open(this.photoRoomLibrary, autoOpenCamera);
   }
 
@@ -1087,6 +1098,7 @@ export class SessionController implements SessionPort {
   public enterDesktopPlay(): void {
     const { host } = this;
     this.showcaseCamera.stop();
+    host.ar.cameraAr.stop();
     this.exitMenuShowcase({ kind: 'desktop_3d', photoBackdrop: false }, true);
     host.entryScreen.hideMenu();
     host.hud.show(true, 'desktop');
@@ -1132,14 +1144,18 @@ export class SessionController implements SessionPort {
 
     host.world.audio.unlock();
     this.stopShowcaseCameraPreview(true);
+    host.ar.cameraAr.stop();
     let session: XRSession;
+    this.xrSessionStartCount += 1;
     try {
       const req = this.opts.requestXrSession ?? requestArSession;
       session = await req(hud.getHandheldOverlayRoot());
     } catch (err) {
+      this.xrSessionStartCount -= 1;
       this.syncMenuShowcaseBackdrop({ userInitiated: false });
       throw err;
     }
+    this.xrSessionStartCount -= 1;
     this.activeXrSession = session;
     host.ar.photoPlayroom.stop();
     this.restoreDefaultLighting();
@@ -1345,9 +1361,7 @@ export class SessionController implements SessionPort {
     const entryScreen = host.entryScreen;
     const hud = host.hud;
 
-    if (this.mode.kind === 'camera_ar') {
-      host.ar.cameraAr.stop();
-    }
+    host.ar.cameraAr.stop();
 
     const persisted = upsertPhotoRoom(host.render.storage, imageDataUrl, calibration, {
       roomId:
@@ -1420,9 +1434,17 @@ export class SessionController implements SessionPort {
 
     this.stopShowcaseCameraPreview(true);
     try {
-      await host.ar.cameraAr.start();
+      const startRes = await host.ar.cameraAr.start();
+      if (startRes?.cancelled) {
+        if (!host.ar.cameraAr.isStarting()) {
+          this.syncMenuShowcaseBackdrop({ userInitiated: false });
+        }
+        return;
+      }
     } catch (err) {
-      this.syncMenuShowcaseBackdrop({ userInitiated: false });
+      if (!host.ar.cameraAr.isStarting()) {
+        this.syncMenuShowcaseBackdrop({ userInitiated: false });
+      }
       throw err;
     }
     host.ar.photoPlayroom.stop();
@@ -1476,9 +1498,7 @@ export class SessionController implements SessionPort {
     const hud = host.hud;
 
     this.showcaseCamera.stop();
-    if (this.mode.kind === 'camera_ar') {
-      host.ar.cameraAr.stop();
-    }
+    host.ar.cameraAr.stop();
     host.ar.photoPlayroom.stop();
     this.restoreDefaultLighting();
     this.tabletScreenPerchOffered = false;

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateBloomScale,
@@ -8,6 +9,7 @@ import {
   TOADSTOOL_NOTE_FREQS_HZ,
   type NestTapContext,
 } from '../../../src/core/gameplay/nestInteractions.ts';
+import { EggNestActor } from '../../../src/render/scene/eggNestActor.ts';
 import { PetBrain } from '../../../src/core/brain/petBrain.ts';
 import { createInitialProfileForSpecies } from '../../../src/core/domain/petState.ts';
 import {
@@ -180,6 +182,33 @@ describe('NestInteractionController & Bloom Ceremony', () => {
     for (let i = 0; i < 20; i++) ctrl.update(0.08);
     expect(ctrl.tierBloom[4]).toBe(1);
     expect(ctrl.activeBloomTier).toBeNull();
+  });
+
+  it('clamps nudgeFernRustle and resolves EggNestActor.hitTestHotspot via zero-GC scratch hit', () => {
+    const ctrl = new NestInteractionController();
+    ctrl.nudgeFernRustle(0.32);
+    expect(ctrl.fernRustleTimer).toBeCloseTo(0.32, 6);
+    // Does not overwrite an active rustle timer >= 0.08
+    ctrl.nudgeFernRustle(0.45);
+    expect(ctrl.fernRustleTimer).toBeCloseTo(0.32, 6);
+    for (let i = 0; i < 3; i++) ctrl.update(0.1);
+    expect(ctrl.fernRustleTimer).toBeCloseTo(0.02, 6);
+    ctrl.nudgeFernRustle(0.99);
+    expect(ctrl.fernRustleTimer).toBeCloseTo(0.45, 6);
+
+    const scene = new THREE.Scene();
+    const nest = new EggNestActor(scene);
+    nest.setHatchedImmediate(true);
+    nest.setBondVisuals(true, 2, 0.5, 0, [], false);
+    nest.root.updateMatrixWorld(true);
+
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 1.0, 0), new THREE.Vector3(0, -1, 0));
+    const hit1 = nest.hitTestHotspot(ray);
+    expect(hit1).toEqual({ kind: 'cushion', index: 0 });
+    const hit2 = nest.hitTestHotspot(ray);
+    expect(hit2).toBe(hit1); // Zero-GC scratch instance reused!
+
+    nest.dispose();
   });
 
   it('wires PetBrain species-aware stamp hint bubbles, sleep soothing, and nest reactions', () => {

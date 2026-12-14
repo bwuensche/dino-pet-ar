@@ -88,6 +88,7 @@ export interface CompanionPoolHost {
     WorldSubsystemsPort,
     | 'roomWorld'
     | 'eggNest'
+    | 'nestInteractions'
     | 'toys'
     | 'toySims'
     | 'particles'
@@ -318,7 +319,13 @@ export class CompanionPool implements CompanionPoolPort {
         bestNestKeepsake = prog.keepsakeTier;
       }
     }
-    const bloomRes = host.world.eggNest.setBondVisuals(
+    const bloomRes = host.world.nestInteractions.syncProgression(
+      anyHatched,
+      bestNestLevel,
+      bestNestKeepsake,
+      false,
+    );
+    host.world.eggNest.setBondVisuals(
       anyHatched,
       bestNestLevel,
       bestNestProgress,
@@ -423,7 +430,7 @@ export class CompanionPool implements CompanionPoolPort {
     host.ar.quickRing.setSpeciesMode(sid);
     host.world.eggNest.setSpeciesTint(cfg.eggTintHex);
     if (changed) {
-      host.world.eggNest.interactions.resetForSpeciesSwitch();
+      host.world.nestInteractions.resetForSpeciesSwitch();
     }
     host.world.eggNest.setHatchedImmediate(this.brain.profile.hatched || this.isPlaydateActive());
     host.entryScreen.setActiveSpecies(sid);
@@ -1209,7 +1216,7 @@ export class CompanionPool implements CompanionPoolPort {
       this.actor.resetVisualScale();
       host.gimmicks.transition('egg_reset', this.getGimmickCtx());
       host.xr.clearHeldItem();
-      host.world.eggNest.interactions.resetForSpeciesSwitch();
+      host.world.nestInteractions.resetForSpeciesSwitch();
       host.world.eggNest.setHatchedImmediate(false);
       host.hud.setActiveTool('hand');
     }
