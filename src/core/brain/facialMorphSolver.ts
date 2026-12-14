@@ -9,6 +9,7 @@
  * zero-GC per frame via pre-allocated state & output structs.
  */
 
+import { BRAIN_STATE_MORPH_PROFILE } from './stateRegistry.ts';
 import type { BrainSnapshot, BrainState, DinoClipName } from './types.ts';
 
 /**
@@ -27,104 +28,6 @@ export const AMBIENT_BLINK_SUPPRESSED_CLIPS = new Set<DinoClipName>([
 /** Matches `ptero_animations.py` `_sample_wing_fold_drape()` smoothstep(68°, 110°). */
 export const WING_FOLD_DRAPE_MIN_RAD = 1.187;
 export const WING_FOLD_DRAPE_MAX_RAD = 1.92;
-
-type StateMorphProfile =
-  | 'neutral'
-  | 'happy'
-  | 'peek'
-  | 'calm_mood'
-  | 'bliss_touch'
-  | 'fierce_stalk'
-  | 'fierce_spar'
-  | 'eating'
-  | 'snow_react'
-  | 'snowman_smash'
-  | 'trick'
-  | 'tug_pull'
-  | 'tug_approach';
-
-/** Compile-time exhaustive facial expression profile for all 79 `BrainState`s. */
-const BRAIN_STATE_MORPH_PROFILE: Record<BrainState, StateMorphProfile> = {
-  EGG_IDLE: 'neutral',
-  EGG_HATCHING: 'neutral',
-  IDLE: 'calm_mood',
-  WANDER: 'calm_mood',
-  APPROACH_PLAYER: 'calm_mood',
-  HAPPY_HOP: 'happy',
-  PETTED: 'bliss_touch',
-  TICKLED: 'bliss_touch',
-  SEEK_TREAT: 'neutral',
-  EATING: 'eating',
-  SNEEZING: 'neutral',
-  FETCH_CHASE: 'happy',
-  FETCH_RETURN: 'happy',
-  FIREFLY_STALK: 'fierce_stalk',
-  FIREFLY_POUNCE: 'happy',
-  HOP_APPROACH: 'neutral',
-  HOP_UP: 'neutral',
-  HOP_DOWN: 'neutral',
-  HIDE_APPROACH: 'neutral',
-  UNDER_HIDE: 'neutral',
-  UNDER_PEEK: 'peek',
-  HIDE_POUNCE_OUT: 'neutral',
-  TRICK: 'trick',
-  SLEEPING: 'neutral',
-  TAKEOFF: 'neutral',
-  FLY_PATROL: 'neutral',
-  FLY_TO_TARGET: 'neutral',
-  LANDING: 'neutral',
-  APPROACH_HAND_PERCH: 'neutral',
-  HAND_PERCHED: 'calm_mood',
-  AIR_FISH_INTERCEPT: 'neutral',
-  THERMAL_SOAR: 'happy',
-  CLAP_RECALL: 'neutral',
-  HOOP_RUN: 'happy',
-  TREASURE_SWOOP: 'neutral',
-  TREASURE_RETURN: 'neutral',
-  GROOMING_PREEN: 'bliss_touch',
-  FLY_TO_ROOST: 'neutral',
-  HIGH_ROOSTED: 'calm_mood',
-  FLY_TO_WALL: 'neutral',
-  WALL_CLINGING: 'neutral',
-  SPAR_PREP: 'fierce_spar',
-  SPAR_CHARGE: 'fierce_spar',
-  SPAR_BOOP: 'happy',
-  MELON_CHASE: 'fierce_stalk',
-  MELON_NUDGE: 'happy',
-  BUBBLE_CHASE: 'neutral',
-  BUBBLE_POP: 'happy',
-  BUDDY_GREET: 'happy',
-  BUDDY_PLAY: 'happy',
-  BUDDY_SPAR: 'fierce_spar',
-  BUDDY_FLYBY: 'neutral',
-  BUDDY_CHEER: 'happy',
-  BUDDY_PARADE: 'neutral',
-  BUDDY_GATHER_POSE: 'happy',
-  BUDDY_PASS: 'happy',
-  BUDDY_CUDDLE_JOIN: 'happy',
-  BUDDY_BAND_JAM: 'happy',
-  BUDDY_SKY_BOOP: 'happy',
-  BUDDY_FAREWELL: 'happy',
-  SNOW_CHASE: 'neutral',
-  SNOW_REACT: 'snow_react',
-  SNOW_BOMBER_SWOOP: 'neutral',
-  SNOW_BOMBER_FLY: 'neutral',
-  SNOWMAN_SMASH: 'snowman_smash',
-  XYLOPHONE_APPROACH: 'neutral',
-  XYLOPHONE_PLAY: 'happy',
-  GIFT_BRING: 'happy',
-  SURPRISE_EMOTE: 'happy',
-  TABLE_PEEK_APPROACH: 'neutral',
-  TABLE_PEEK: 'peek',
-  RING_TOSS_CHASE: 'neutral',
-  RING_TOSS_CATCH: 'happy',
-  NECK_HUG: 'bliss_touch',
-  STOMP_DANCE: 'happy',
-  TUG_APPROACH: 'tug_approach',
-  TUG_PULL: 'tug_pull',
-  TUG_TUMBLE: 'neutral',
-  TUG_RETURN: 'happy',
-};
 
 export interface FacialMorphState {
   blinkTimer: number;

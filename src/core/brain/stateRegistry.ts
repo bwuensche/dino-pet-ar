@@ -1,4 +1,5 @@
 import type { GimmickId } from '../domain/gimmickTypes.ts';
+import { getSpeciesConfig } from '../domain/species.ts';
 import {
   stepBubbleChase,
   stepBubblePop,
@@ -29,6 +30,8 @@ import {
   stepXylophonePlay,
 } from './coreStateHandlers.ts';
 import {
+  findHoopById,
+  getTargetHandOffer,
   stepAirFishIntercept,
   stepApproachHandPerch,
   stepClapRecall,
@@ -79,7 +82,16 @@ import {
   stepTugReturn,
   stepTugTumble,
 } from './speciesGimmickHandlers.ts';
-import type { BrainContext, BrainState, DinoClipName, StateStepFn } from './types.ts';
+import type {
+  BrainContext,
+  BrainState,
+  BrainStateTier,
+  DinoClipName,
+  StateMorphProfile,
+  StateSpec,
+  StateStepFn,
+  WorldPoint3,
+} from './types.ts';
 import {
   stepSnowBomberFly,
   stepSnowBomberSwoop,
@@ -88,309 +100,572 @@ import {
   stepSnowReact,
 } from './winterHandlers.ts';
 
-/**
- * Compile-time exhaustive O(1) dispatch table for EVERY `BrainState`.
- * Replaces the monolithic 4,099-LOC `update()` switch — adding a new `BrainState`
- * fails `tsc --noEmit` immediately until its handler is wired here!
- */
-export const STATE_HANDLERS: Record<BrainState, StateStepFn> = {
-  // Core states (30)
-  EGG_IDLE: stepEggIdle,
-  EGG_HATCHING: stepEggHatching,
-  IDLE: stepIdle,
-  WANDER: stepWanderOrApproach,
-  APPROACH_PLAYER: stepWanderOrApproach,
-  HAPPY_HOP: stepHappyHop,
-  PETTED: stepPettedOrTickled,
-  TICKLED: stepPettedOrTickled,
-  SEEK_TREAT: stepSeekTreat,
-  EATING: stepEating,
-  SNEEZING: stepSneezing,
-  FETCH_CHASE: stepFetchChase,
-  FETCH_RETURN: stepFetchReturn,
-  FIREFLY_STALK: stepFireflyStalk,
-  FIREFLY_POUNCE: stepFireflyPounce,
-  HOP_APPROACH: stepHopApproach,
-  HOP_UP: stepHopArc,
-  HOP_DOWN: stepHopArc,
-  HIDE_APPROACH: stepHideApproach,
-  UNDER_HIDE: stepUnderHide,
-  UNDER_PEEK: stepUnderPeek,
-  HIDE_POUNCE_OUT: stepHidePounceOut,
-  TRICK: stepTrick,
-  SURPRISE_EMOTE: stepSurpriseEmote,
-  SLEEPING: stepSleeping,
-  BUBBLE_CHASE: stepBubbleChase,
-  BUBBLE_POP: stepBubblePop,
-  XYLOPHONE_APPROACH: stepXylophoneApproach,
-  XYLOPHONE_PLAY: stepXylophonePlay,
-  GIFT_BRING: stepGiftBring,
+// ----------------------------------------------------------------------------
+// Shared zero-GC clip & look-at resolvers used by STATE_SPECS
+// ----------------------------------------------------------------------------
 
-  // Flight & Aerial states (16)
-  TAKEOFF: stepTakeoff,
-  FLY_PATROL: stepFlyPatrol,
-  FLY_TO_TARGET: stepFlyToTarget,
-  LANDING: stepLanding,
-  APPROACH_HAND_PERCH: stepApproachHandPerch,
-  HAND_PERCHED: stepHandPerched,
-  AIR_FISH_INTERCEPT: stepAirFishIntercept,
-  THERMAL_SOAR: stepThermalSoar,
-  CLAP_RECALL: stepClapRecall,
-  HOOP_RUN: stepHoopRun,
-  TREASURE_SWOOP: stepTreasureSwoop,
-  TREASURE_RETURN: stepTreasureReturn,
-  FLY_TO_ROOST: stepFlyToRoost,
-  HIGH_ROOSTED: stepHighRoosted,
-  FLY_TO_WALL: stepFlyToWall,
-  WALL_CLINGING: stepWallClinging,
+interface StateSpecOpts {
+  readonly isFlying?: boolean | ((ctx: BrainContext) => boolean);
+  readonly activePlay?: boolean;
+  readonly lookAtPlayer?: boolean;
+  readonly getLookAt?: (ctx: BrainContext, out: WorldPoint3) => WorldPoint3 | null;
+}
 
-  // Species-Exclusive Gimmick states (16)
-  GROOMING_PREEN: stepGroomingPreen,
-  SPAR_PREP: stepSparPrep,
-  SPAR_CHARGE: stepSparCharge,
-  SPAR_BOOP: stepSparBoop,
-  MELON_CHASE: stepMelonChase,
-  MELON_NUDGE: stepMelonNudge,
-  TABLE_PEEK_APPROACH: stepTablePeekApproach,
-  TABLE_PEEK: stepTablePeek,
-  RING_TOSS_CHASE: stepRingTossChase,
-  RING_TOSS_CATCH: stepRingTossCatch,
-  NECK_HUG: stepNeckHug,
-  STOMP_DANCE: stepStompDance,
-  TUG_APPROACH: stepTugApproach,
-  TUG_PULL: stepTugPull,
-  TUG_TUMBLE: stepTugTumble,
-  TUG_RETURN: stepTugReturn,
+function spec(
+  step: StateStepFn,
+  tier: BrainStateTier,
+  morphProfile: StateMorphProfile,
+  clipOrFn: DinoClipName | ((ctx: BrainContext) => DinoClipName),
+  opts?: StateSpecOpts,
+): StateSpec {
+  const getClip: (ctx: BrainContext) => DinoClipName =
+    typeof clipOrFn === 'function' ? clipOrFn : () => clipOrFn;
+  return {
+    step,
+    tier,
+    isFlying: opts?.isFlying ?? false,
+    activePlay: opts?.activePlay ?? false,
+    lookAtPlayer: opts?.lookAtPlayer ?? false,
+    morphProfile,
+    getClip,
+    getLookAt: opts?.getLookAt,
+  };
+}
 
-  // Winter Snowball & Snowman states (5)
-  SNOW_CHASE: stepSnowChase,
-  SNOW_REACT: stepSnowReact,
-  SNOW_BOMBER_SWOOP: stepSnowBomberSwoop,
-  SNOW_BOMBER_FLY: stepSnowBomberFly,
-  SNOWMAN_SMASH: stepSnowmanSmash,
+const clipRunOrWalk = (ctx: BrainContext): DinoClipName => (ctx.nav.isRunning ? 'run' : 'walk');
 
-  // Multi-Dino Playdate states (12)
-  BUDDY_GREET: stepBuddyGreet,
-  BUDDY_PLAY: stepBuddyPlay,
-  BUDDY_SPAR: stepBuddySpar,
-  BUDDY_FLYBY: stepBuddyFlyby,
-  BUDDY_CHEER: stepBuddyCheer,
-  BUDDY_PARADE: stepBuddyParade,
-  BUDDY_GATHER_POSE: stepBuddyGatherPose,
-  BUDDY_PASS: stepBuddyPass,
-  BUDDY_CUDDLE_JOIN: stepBuddyCuddleJoin,
-  BUDDY_BAND_JAM: stepBuddyBandJam,
-  BUDDY_SKY_BOOP: stepBuddySkyBoop,
-  BUDDY_FAREWELL: stepBuddyFarewell,
-};
-
-/**
- * Compile-time exhaustive clip resolver mapping every `BrainState` to its active NLA clip.
- */
-export function getActiveClipForBrain(ctx: BrainContext): DinoClipName {
-  switch (ctx.state) {
-    case 'EGG_HATCHING':
-      return 'hatch_pop';
-    case 'HAPPY_HOP':
-      return 'happy_hop';
-    case 'HOP_UP':
-      return 'jump_up';
-    case 'HOP_DOWN':
-      return 'jump_down';
-    case 'TAKEOFF':
-      return 'takeoff';
-    case 'LANDING':
-      return 'land';
-    case 'FLY_PATROL':
-      return ctx.flight.flyGlideMode ? 'fly_glide' : 'fly_flap';
-    case 'THERMAL_SOAR':
-      return 'fly_glide';
-    case 'HOOP_RUN':
-      return ctx.flight.hoopPhase === 'thread' ? 'fly_glide' : 'fly_flap';
-    case 'FLY_TO_TARGET':
-    case 'APPROACH_HAND_PERCH':
-    case 'AIR_FISH_INTERCEPT':
-    case 'CLAP_RECALL':
-    case 'TREASURE_SWOOP':
-    case 'TREASURE_RETURN':
-    case 'FLY_TO_ROOST':
-    case 'FLY_TO_WALL':
-    case 'SNOW_BOMBER_SWOOP':
-    case 'SNOW_BOMBER_FLY':
-      return 'fly_flap';
-    case 'HAND_PERCHED':
-    case 'HIGH_ROOSTED':
-    case 'WALL_CLINGING':
-      return 'hand_perch';
-    case 'TRICK':
-      if (ctx.core.trickClipOverride) return ctx.core.trickClipOverride;
-      return ctx.core.activeTrick === 'trick_serenade' ? 'happy_dance' : ctx.core.activeTrick;
-    case 'SURPRISE_EMOTE':
-      return ctx.core.activeSurprise ?? 'wave_hello';
-    case 'GIFT_BRING':
-      return ctx.core.giftBringFlying ? 'fly_flap' : 'run';
-    case 'XYLOPHONE_APPROACH':
-      return ctx.core.xyloApproachFlying ? 'fly_flap' : 'walk';
-    case 'XYLOPHONE_PLAY':
-      return 'idle';
-    case 'PETTED':
-      return 'pet_purr';
-    case 'GROOMING_PREEN':
-      return ctx.isTriceratops() ? 'frill_groom' : ctx.isBrachiosaurus() ? 'neck_hug' : 'pet_purr';
-    case 'TABLE_PEEK_APPROACH':
-    case 'RING_TOSS_CHASE':
-      return ctx.nav.isRunning ? 'run' : 'walk';
-    case 'TABLE_PEEK':
-      return 'table_peek';
-    case 'RING_TOSS_CATCH':
-      return ctx.gimmick.ringShakeSent ? 'silly_wiggle' : 'ring_catch';
-    case 'NECK_HUG':
-      return 'neck_hug';
-    case 'STOMP_DANCE':
-      return 'stomp_dance';
-    case 'TUG_APPROACH':
-      return ctx.tug.stalkPhase ? 'stalk_crouch' : 'run';
-    case 'TUG_PULL':
-      if (ctx.isRex()) return 'tug_pull';
-      return ctx.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
-    case 'TUG_TUMBLE':
-      return ctx.isRex() ? 'tug_tumble' : 'happy_hop';
-    case 'TUG_RETURN':
-      return 'walk';
-    case 'SPAR_PREP':
-      return 'spar_paw';
-    case 'SPAR_CHARGE':
-    case 'MELON_CHASE':
-      return 'run';
-    case 'SPAR_BOOP':
-    case 'MELON_NUDGE':
-      return 'spar_boop';
-    case 'BUBBLE_CHASE':
-      return ctx.core.bubbleChaseFlying ? 'fly_flap' : 'run';
-    case 'BUBBLE_POP':
-      return ctx.isTriceratops() ? 'spar_boop' : ctx.isBrachiosaurus() ? 'neck_stretch' : 'pounce';
-    case 'SNOW_CHASE':
-      return 'run';
-    case 'SNOW_REACT':
-      switch (ctx.winter.reactKind) {
-        case 'brain_freeze':
-          if (ctx.winter.reactPhase === 0) return 'eat_chomp';
-          if (ctx.winter.reactPhase === 1) return 'idle';
-          return 'sneeze_puff';
-        case 'nose_boop':
-          return ctx.winter.reactPhase === 0 ? 'curious_tilt' : 'sneeze_puff';
-        case 'horn_kebab':
-          if (ctx.winter.reactPhase === 0) return 'curious_tilt';
-          if (ctx.winter.reactPhase === 1) return 'spar_paw';
-          return 'spar_boop';
-        case 'neck_snow_ring':
-          return ctx.winter.reactPhase === 0 ? 'curious_tilt' : 'silly_wiggle';
-        case 'buddy_shake':
-          return 'idle';
-      }
-    case 'SNOWMAN_SMASH':
-      if (ctx.winter.snowmanSmashFlying) return 'fly_flap';
-      switch (ctx.winter.snowmanSmashPhase) {
-        case 'prep':
-          return ctx.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
-        case 'charge':
-          return 'run';
-        case 'celebrate':
-          return ctx.isTriceratops() ? 'spar_boop' : ctx.isBrachiosaurus() ? 'stomp_dance' : 'pounce';
-      }
-    case 'BUDDY_GREET':
-      return ctx.playdate.clip;
-    case 'BUDDY_PLAY':
-      return 'run';
-    case 'BUDDY_SPAR':
-      if (ctx.playdate.sparPhase === 0) {
-        return ctx.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
-      }
-      if (ctx.playdate.sparPhase === 1) {
-        return ctx.isTriceratops() ? 'spar_boop' : 'trick_rawr';
-      }
-      return 'happy_hop';
-    case 'BUDDY_FLYBY':
-      return ctx.playdate.flybyPassedOver ? 'fly_glide' : 'fly_flap';
-    case 'BUDDY_CHEER':
-      return ctx.playdate.cheerClip;
-    case 'BUDDY_PARADE':
-      if (ctx.playdate.paradeFlying) return 'parade_march';
-      return ctx.nav.isRunning ? 'run' : 'parade_march';
-    case 'BUDDY_GATHER_POSE':
-      if (ctx.playdate.gatherFlying) {
-        if (
-          ctx.playdate.gatherArrived &&
-          ctx.playdate.gatherWaveActive &&
-          ctx.playdate.gatherWaveEmote === 'photo_pose'
-        ) {
-          return 'photo_pose';
-        }
-        return 'fly_flap';
-      }
-      if (!ctx.playdate.gatherArrived) return ctx.nav.isRunning ? 'run' : 'walk';
-      if (ctx.playdate.gatherWaveActive && ctx.playdate.gatherWaveEmote) return ctx.playdate.gatherWaveEmote;
-      return 'idle';
-    case 'BUDDY_PASS':
-      return 'pass_toss';
-    case 'BUDDY_CUDDLE_JOIN':
-      return ctx.playdate.cuddleArrived ? 'cuddle_nuzzle' : 'walk';
-    case 'BUDDY_BAND_JAM':
-      if (ctx.playdate.bandFlying) {
-        if (!ctx.playdate.bandArrived) return 'fly_flap';
-        return ctx.playdate.bandRiffClip ?? 'band_jam';
-      }
-      if (!ctx.playdate.bandArrived) return ctx.nav.isRunning ? 'run' : 'walk';
-      return ctx.playdate.bandRiffClip ?? 'band_jam';
-    case 'BUDDY_SKY_BOOP':
-      if (ctx.playdate.skyBoopFlying) {
-        return ctx.playdate.skyBoopConnected ? 'sky_boop_hover' : 'fly_flap';
-      }
-      return ctx.isBrachiosaurus() ? 'neck_stretch' : 'curious_tilt';
-    case 'BUDDY_FAREWELL':
-      return 'wave_hello';
-    case 'TICKLED':
-      return 'tickle_squirm';
-    case 'EATING':
-      return ctx.isBrachiosaurus() && ctx.core.eatingTreatType === 'leaf_branch'
-        ? 'neck_stretch'
-        : 'eat_chomp';
-    case 'SNEEZING':
+function clipSnowReact(ctx: BrainContext): DinoClipName {
+  switch (ctx.winter.reactKind) {
+    case 'brain_freeze':
+      if (ctx.winter.reactPhase === 0) return 'eat_chomp';
+      if (ctx.winter.reactPhase === 1) return 'idle';
       return 'sneeze_puff';
-    case 'FIREFLY_STALK':
-      return 'stalk_crouch';
-    case 'FIREFLY_POUNCE':
-      return 'pounce';
-    case 'SLEEPING':
-      return 'sleep_loop';
-    case 'FETCH_CHASE':
-      return 'run';
-    case 'SEEK_TREAT':
-      if (ctx.flight.seekingAirTreat) return 'fly_flap';
-      return ctx.core.waitingForHeldTreat ? 'idle' : 'run';
-    case 'FETCH_RETURN':
-      return 'walk';
-    case 'HIDE_APPROACH':
-      return ctx.hide.approachPhase === 'duck_under' ? 'stalk_crouch' : ctx.nav.isRunning ? 'run' : 'walk';
-    case 'UNDER_HIDE':
-      return 'stalk_crouch';
-    case 'UNDER_PEEK':
-      return ctx.hide.peekClip;
-    case 'HIDE_POUNCE_OUT':
-      return ctx.hide.pounceClearedEdge ? 'pounce' : 'stalk_crouch';
-    case 'HOP_APPROACH':
-    case 'WANDER':
-    case 'APPROACH_PLAYER':
-      return ctx.nav.isRunning ? 'run' : 'walk';
-    case 'EGG_IDLE':
-    case 'IDLE':
+    case 'nose_boop':
+      return ctx.winter.reactPhase === 0 ? 'curious_tilt' : 'sneeze_puff';
+    case 'horn_kebab':
+      if (ctx.winter.reactPhase === 0) return 'curious_tilt';
+      if (ctx.winter.reactPhase === 1) return 'spar_paw';
+      return 'spar_boop';
+    case 'neck_snow_ring':
+      return ctx.winter.reactPhase === 0 ? 'curious_tilt' : 'silly_wiggle';
+    case 'buddy_shake':
       return 'idle';
   }
 }
 
+function clipSnowmanSmash(ctx: BrainContext): DinoClipName {
+  if (ctx.winter.snowmanSmashFlying) return 'fly_flap';
+  switch (ctx.winter.snowmanSmashPhase) {
+    case 'prep':
+      return ctx.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
+    case 'charge':
+      return 'run';
+    case 'celebrate':
+      return ctx.isTriceratops() ? 'spar_boop' : ctx.isBrachiosaurus() ? 'stomp_dance' : 'pounce';
+  }
+}
+
+function clipBuddySpar(ctx: BrainContext): DinoClipName {
+  if (ctx.playdate.sparPhase === 0) return ctx.isTriceratops() ? 'spar_paw' : 'stalk_crouch';
+  if (ctx.playdate.sparPhase === 1) return ctx.isTriceratops() ? 'spar_boop' : 'trick_rawr';
+  return 'happy_hop';
+}
+
+function clipBuddyGatherPose(ctx: BrainContext): DinoClipName {
+  if (ctx.playdate.gatherFlying) {
+    if (
+      ctx.playdate.gatherArrived &&
+      ctx.playdate.gatherWaveActive &&
+      ctx.playdate.gatherWaveEmote === 'photo_pose'
+    ) {
+      return 'photo_pose';
+    }
+    return 'fly_flap';
+  }
+  if (!ctx.playdate.gatherArrived) return ctx.nav.isRunning ? 'run' : 'walk';
+  if (ctx.playdate.gatherWaveActive && ctx.playdate.gatherWaveEmote) return ctx.playdate.gatherWaveEmote;
+  return 'idle';
+}
+
+function clipBuddyBandJam(ctx: BrainContext): DinoClipName {
+  if (ctx.playdate.bandFlying) {
+    if (!ctx.playdate.bandArrived) return 'fly_flap';
+    return ctx.playdate.bandRiffClip ?? 'band_jam';
+  }
+  if (!ctx.playdate.bandArrived) return ctx.nav.isRunning ? 'run' : 'walk';
+  return ctx.playdate.bandRiffClip ?? 'band_jam';
+}
+
+function clipBuddySkyBoop(ctx: BrainContext): DinoClipName {
+  if (ctx.playdate.skyBoopFlying) return ctx.playdate.skyBoopConnected ? 'sky_boop_hover' : 'fly_flap';
+  return ctx.isBrachiosaurus() ? 'neck_stretch' : 'curious_tilt';
+}
+
+function setPt(out: WorldPoint3, x: number, y: number, z: number): WorldPoint3 {
+  out.x = x;
+  out.y = y;
+  out.z = z;
+  return out;
+}
+
+const lookAtHeldToy = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const t = ctx.core.heldToyLookTarget;
+  return t ? setPt(out, t.x, t.y, t.z) : null;
+};
+
+const lookAtActiveTreat = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const t = ctx.core.activeTreat;
+  return t ? setPt(out, t.x, t.y, t.z) : null;
+};
+
+const lookAtBall = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const b = ctx.core.activeBall;
+  return b?.active ? setPt(out, b.x, b.y, b.z) : null;
+};
+
+const lookAtFirefly = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const f = ctx.core.activeFirefly;
+  return f?.active ? setPt(out, f.x, f.y, f.z) : null;
+};
+
+const lookAtTreasure = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const t = ctx.flight.activeTreasure;
+  return t?.active ? setPt(out, t.x, t.y, t.z) : null;
+};
+
+const lookAtHoop = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const hoop = findHoopById(ctx.flight.activeHoops, ctx.flight.targetHoopId);
+  return hoop ? setPt(out, hoop.x, hoop.y, hoop.z) : null;
+};
+
+const lookAtTargetHand = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const targetHand = getTargetHandOffer(ctx);
+  return targetHand?.offered ? setPt(out, targetHand.x, targetHand.y, targetHand.z) : null;
+};
+
+const lookAtSparTarget = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 =>
+  setPt(out, ctx.gimmick.sparTarget.x, ctx.gimmick.sparTarget.y, ctx.gimmick.sparTarget.z);
+
+const lookAtMelon = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const m = ctx.gimmick.activeMelon;
+  return m?.active ? setPt(out, m.x, m.y, m.z) : null;
+};
+
+const lookAtBubble = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const b = ctx.core.activeBubble;
+  return b ? setPt(out, b.x, b.y, b.z) : null;
+};
+
+const lookAtBubblePop = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 =>
+  setPt(out, ctx.core.bubblePopPos.x, ctx.core.bubblePopPos.y, ctx.core.bubblePopPos.z);
+
+const lookAtSnowball = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const s = ctx.winter.activeSnowball;
+  return s ? setPt(out, s.x, s.y, s.z) : null;
+};
+
+const lookAtSnowmanSmash = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 =>
+  setPt(
+    out,
+    ctx.winter.snowmanSmashTarget.x,
+    ctx.winter.snowmanSmashTarget.y + 0.2,
+    ctx.winter.snowmanSmashTarget.z,
+  );
+
+const lookAtBuddyTarget = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 => {
+  const lt = ctx.playdate.lookTarget;
+  return lt
+    ? setPt(out, lt.x, lt.y, lt.z)
+    : setPt(out, ctx.playdate.targetX, ctx.y + 0.25, ctx.playdate.targetZ);
+};
+
+const lookAtBuddyOptional = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const lt = ctx.playdate.lookTarget;
+  return lt ? setPt(out, lt.x, lt.y, lt.z) : null;
+};
+
+const lookAtTrick = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  if (ctx.core.trickClipOverride === 'startle_giggle' && ctx.playdate.lookTarget) {
+    const lt = ctx.playdate.lookTarget;
+    return setPt(out, lt.x, lt.y, lt.z);
+  }
+  if (ctx.playdate.highFiveBuddyPartnerId !== null) {
+    return setPt(
+      out,
+      ctx.playdate.highFiveBuddyTargetX,
+      ctx.y + getSpeciesConfig(ctx.playdate.highFiveBuddyPartnerId).baseHeightMeters * 0.72,
+      ctx.playdate.highFiveBuddyTargetZ,
+    );
+  }
+  return null;
+};
+
+const lookAtXylophone = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const x = ctx.core.activeXylophone;
+  return x?.active ? setPt(out, x.x, x.y + 0.05, x.z) : null;
+};
+
+const lookAtFlowerRing = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const r = ctx.gimmick.activeFlowerRing;
+  return r?.active ? setPt(out, r.x, r.y, r.z) : null;
+};
+
+const lookAtTugRope = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const r = ctx.tug.activeTugRope;
+  return r?.active ? setPt(out, r.x, r.y, r.z) : null;
+};
+
+const lookAtTugPull = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  if (ctx.tug.isBuddyPull) return setPt(out, ctx.tug.buddyTargetX, ctx.y + 0.24, ctx.tug.buddyTargetZ);
+  const r = ctx.tug.activeTugRope;
+  return r?.active ? setPt(out, r.playerEndX, r.playerEndY, r.playerEndZ) : null;
+};
+
+// ----------------------------------------------------------------------------
+// Single Compile-Time Exhaustive State Spec Table (All 79 BrainStates)
+// ----------------------------------------------------------------------------
+
 /**
- * Compile-time exhaustive teardown handlers for EVERY `GimmickId` in `GIMMICK_CATALOG`.
+ * Authoritative compile-time exhaustive descriptor table for EVERY `BrainState`.
+ * Adding a new `BrainState` fails `tsc --noEmit` until its step handler, priority tier,
+ * flight status, active-play flag, look-at rules, morph profile, and clip resolver are wired here.
  */
+export const STATE_SPECS: Record<BrainState, StateSpec> = {
+  // Core states (30)
+  EGG_IDLE: spec(stepEggIdle, 'protected_care', 'neutral', 'idle'),
+  EGG_HATCHING: spec(stepEggHatching, 'protected_care', 'neutral', 'hatch_pop', { lookAtPlayer: true }),
+  IDLE: spec(stepIdle, 'calm', 'calm_mood', 'idle', { lookAtPlayer: true, getLookAt: lookAtHeldToy }),
+  WANDER: spec(stepWanderOrApproach, 'calm', 'calm_mood', clipRunOrWalk, { getLookAt: lookAtHeldToy }),
+  APPROACH_PLAYER: spec(stepWanderOrApproach, 'calm', 'calm_mood', clipRunOrWalk, {
+    getLookAt: lookAtHeldToy,
+  }),
+  HAPPY_HOP: spec(stepHappyHop, 'calm', 'happy', 'happy_hop', { lookAtPlayer: true }),
+  PETTED: spec(stepPettedOrTickled, 'protected_care', 'bliss_touch', 'pet_purr', { lookAtPlayer: true }),
+  TICKLED: spec(stepPettedOrTickled, 'protected_care', 'bliss_touch', 'tickle_squirm', {
+    lookAtPlayer: true,
+  }),
+  SEEK_TREAT: spec(
+    stepSeekTreat,
+    'active_gimmick',
+    'neutral',
+    (ctx) => (ctx.flight.seekingAirTreat ? 'fly_flap' : ctx.core.waitingForHeldTreat ? 'idle' : 'run'),
+    { getLookAt: lookAtActiveTreat },
+  ),
+  EATING: spec(
+    stepEating,
+    'protected_care',
+    'eating',
+    (ctx) =>
+      ctx.isBrachiosaurus() && ctx.core.eatingTreatType === 'leaf_branch' ? 'neck_stretch' : 'eat_chomp',
+    { getLookAt: lookAtActiveTreat },
+  ),
+  SNEEZING: spec(stepSneezing, 'protected_care', 'neutral', 'sneeze_puff'),
+  FETCH_CHASE: spec(stepFetchChase, 'active_gimmick', 'happy', 'run', {
+    activePlay: true,
+    getLookAt: lookAtBall,
+  }),
+  FETCH_RETURN: spec(stepFetchReturn, 'active_gimmick', 'happy', 'walk', {
+    activePlay: true,
+    lookAtPlayer: true,
+  }),
+  FIREFLY_STALK: spec(stepFireflyStalk, 'active_gimmick', 'fierce_stalk', 'stalk_crouch', {
+    activePlay: true,
+    getLookAt: lookAtFirefly,
+  }),
+  FIREFLY_POUNCE: spec(stepFireflyPounce, 'active_gimmick', 'happy', 'pounce', {
+    activePlay: true,
+    getLookAt: lookAtFirefly,
+  }),
+  HOP_APPROACH: spec(stepHopApproach, 'protected_care', 'neutral', clipRunOrWalk),
+  HOP_UP: spec(stepHopArc, 'protected_care', 'neutral', 'jump_up', { activePlay: true }),
+  HOP_DOWN: spec(stepHopArc, 'protected_care', 'neutral', 'jump_down'),
+  HIDE_APPROACH: spec(stepHideApproach, 'active_gimmick', 'neutral', (ctx) =>
+    ctx.hide.approachPhase === 'duck_under' ? 'stalk_crouch' : ctx.nav.isRunning ? 'run' : 'walk',
+  ),
+  UNDER_HIDE: spec(stepUnderHide, 'active_gimmick', 'neutral', 'stalk_crouch', { lookAtPlayer: true }),
+  UNDER_PEEK: spec(stepUnderPeek, 'active_gimmick', 'peek', (ctx) => ctx.hide.peekClip, {
+    lookAtPlayer: true,
+  }),
+  HIDE_POUNCE_OUT: spec(
+    stepHidePounceOut,
+    'active_gimmick',
+    'neutral',
+    (ctx) => (ctx.hide.pounceClearedEdge ? 'pounce' : 'stalk_crouch'),
+    { lookAtPlayer: true },
+  ),
+  TRICK: spec(
+    stepTrick,
+    'protected_care',
+    'trick',
+    (ctx) =>
+      ctx.core.trickClipOverride ??
+      (ctx.core.activeTrick === 'trick_serenade' ? 'happy_dance' : ctx.core.activeTrick),
+    { activePlay: true, lookAtPlayer: true, getLookAt: lookAtTrick },
+  ),
+  SURPRISE_EMOTE: spec(
+    stepSurpriseEmote,
+    'protected_care',
+    'happy',
+    (ctx) => ctx.core.activeSurprise ?? 'wave_hello',
+  ),
+  SLEEPING: spec(stepSleeping, 'protected_care', 'neutral', 'sleep_loop'),
+  BUBBLE_CHASE: spec(
+    stepBubbleChase,
+    'active_gimmick',
+    'neutral',
+    (ctx) => (ctx.core.bubbleChaseFlying ? 'fly_flap' : 'run'),
+    { isFlying: (ctx) => ctx.core.bubbleChaseFlying, activePlay: true, getLookAt: lookAtBubble },
+  ),
+  BUBBLE_POP: spec(
+    stepBubblePop,
+    'active_gimmick',
+    'happy',
+    (ctx) => (ctx.isTriceratops() ? 'spar_boop' : ctx.isBrachiosaurus() ? 'neck_stretch' : 'pounce'),
+    { activePlay: true, getLookAt: lookAtBubblePop },
+  ),
+  XYLOPHONE_APPROACH: spec(
+    stepXylophoneApproach,
+    'active_gimmick',
+    'neutral',
+    (ctx) => (ctx.core.xyloApproachFlying ? 'fly_flap' : 'walk'),
+    { isFlying: (ctx) => ctx.core.xyloApproachFlying, getLookAt: lookAtXylophone },
+  ),
+  XYLOPHONE_PLAY: spec(stepXylophonePlay, 'active_gimmick', 'happy', 'idle', { getLookAt: lookAtXylophone }),
+  GIFT_BRING: spec(
+    stepGiftBring,
+    'protected_care',
+    'happy',
+    (ctx) => (ctx.core.giftBringFlying ? 'fly_flap' : 'run'),
+    { isFlying: (ctx) => ctx.core.giftBringFlying, lookAtPlayer: true },
+  ),
+
+  // Flight & Aerial states (16)
+  TAKEOFF: spec(stepTakeoff, 'protected_care', 'neutral', 'takeoff', { isFlying: true, activePlay: true }),
+  FLY_PATROL: spec(
+    stepFlyPatrol,
+    'calm',
+    'neutral',
+    (ctx) => (ctx.flight.flyGlideMode ? 'fly_glide' : 'fly_flap'),
+    { isFlying: true, activePlay: true },
+  ),
+  FLY_TO_TARGET: spec(stepFlyToTarget, 'calm', 'neutral', 'fly_flap', { isFlying: true, activePlay: true }),
+  LANDING: spec(stepLanding, 'protected_care', 'neutral', 'land', { isFlying: true, activePlay: true }),
+  APPROACH_HAND_PERCH: spec(stepApproachHandPerch, 'active_gimmick', 'neutral', 'fly_flap', {
+    isFlying: true,
+    activePlay: true,
+    getLookAt: lookAtTargetHand,
+  }),
+  HAND_PERCHED: spec(stepHandPerched, 'protected_care', 'calm_mood', 'hand_perch', { lookAtPlayer: true }),
+  AIR_FISH_INTERCEPT: spec(stepAirFishIntercept, 'active_gimmick', 'neutral', 'fly_flap', {
+    isFlying: true,
+    activePlay: true,
+    getLookAt: lookAtActiveTreat,
+  }),
+  THERMAL_SOAR: spec(stepThermalSoar, 'active_gimmick', 'happy', 'fly_glide', {
+    isFlying: true,
+    activePlay: true,
+  }),
+  CLAP_RECALL: spec(stepClapRecall, 'protected_care', 'neutral', 'fly_flap', {
+    isFlying: true,
+    activePlay: true,
+    lookAtPlayer: true,
+  }),
+  HOOP_RUN: spec(
+    stepHoopRun,
+    'active_gimmick',
+    'happy',
+    (ctx) => (ctx.flight.hoopPhase === 'thread' ? 'fly_glide' : 'fly_flap'),
+    { isFlying: true, activePlay: true, getLookAt: lookAtHoop },
+  ),
+  TREASURE_SWOOP: spec(stepTreasureSwoop, 'active_gimmick', 'neutral', 'fly_flap', {
+    isFlying: true,
+    activePlay: true,
+    getLookAt: lookAtTreasure,
+  }),
+  TREASURE_RETURN: spec(stepTreasureReturn, 'active_gimmick', 'neutral', 'fly_flap', {
+    isFlying: true,
+    activePlay: true,
+  }),
+  FLY_TO_ROOST: spec(stepFlyToRoost, 'calm', 'neutral', 'fly_flap', { isFlying: true, activePlay: true }),
+  HIGH_ROOSTED: spec(stepHighRoosted, 'calm', 'calm_mood', 'hand_perch', { lookAtPlayer: true }),
+  FLY_TO_WALL: spec(stepFlyToWall, 'calm', 'neutral', 'fly_flap', { isFlying: true, activePlay: true }),
+  WALL_CLINGING: spec(stepWallClinging, 'calm', 'neutral', 'hand_perch', { lookAtPlayer: true }),
+
+  // Species-Exclusive Gimmick states (16)
+  GROOMING_PREEN: spec(
+    stepGroomingPreen,
+    'protected_care',
+    'bliss_touch',
+    (ctx) => (ctx.isTriceratops() ? 'frill_groom' : ctx.isBrachiosaurus() ? 'neck_hug' : 'pet_purr'),
+    { lookAtPlayer: true },
+  ),
+  SPAR_PREP: spec(stepSparPrep, 'active_gimmick', 'fierce_spar', 'spar_paw', {
+    activePlay: true,
+    getLookAt: lookAtSparTarget,
+  }),
+  SPAR_CHARGE: spec(stepSparCharge, 'active_gimmick', 'fierce_spar', 'run', {
+    activePlay: true,
+    getLookAt: lookAtSparTarget,
+  }),
+  SPAR_BOOP: spec(stepSparBoop, 'active_gimmick', 'happy', 'spar_boop', {
+    activePlay: true,
+    getLookAt: lookAtSparTarget,
+  }),
+  MELON_CHASE: spec(stepMelonChase, 'active_gimmick', 'fierce_stalk', 'run', {
+    activePlay: true,
+    getLookAt: lookAtMelon,
+  }),
+  MELON_NUDGE: spec(stepMelonNudge, 'active_gimmick', 'happy', 'spar_boop', {
+    activePlay: true,
+    getLookAt: lookAtMelon,
+  }),
+  TABLE_PEEK_APPROACH: spec(stepTablePeekApproach, 'active_gimmick', 'neutral', clipRunOrWalk),
+  TABLE_PEEK: spec(stepTablePeek, 'active_gimmick', 'peek', 'table_peek', { lookAtPlayer: true }),
+  RING_TOSS_CHASE: spec(stepRingTossChase, 'active_gimmick', 'neutral', clipRunOrWalk, {
+    getLookAt: lookAtFlowerRing,
+  }),
+  RING_TOSS_CATCH: spec(stepRingTossCatch, 'active_gimmick', 'happy', (ctx) =>
+    ctx.gimmick.ringShakeSent ? 'silly_wiggle' : 'ring_catch',
+  ),
+  NECK_HUG: spec(stepNeckHug, 'protected_care', 'bliss_touch', 'neck_hug', { lookAtPlayer: true }),
+  STOMP_DANCE: spec(stepStompDance, 'protected_care', 'happy', 'stomp_dance', { lookAtPlayer: true }),
+  TUG_APPROACH: spec(
+    stepTugApproach,
+    'active_gimmick',
+    'tug_approach',
+    (ctx) => (ctx.tug.stalkPhase ? 'stalk_crouch' : 'run'),
+    { activePlay: true, getLookAt: lookAtTugRope },
+  ),
+  TUG_PULL: spec(
+    stepTugPull,
+    'active_gimmick',
+    'tug_pull',
+    (ctx) => (ctx.isRex() ? 'tug_pull' : ctx.isTriceratops() ? 'spar_paw' : 'stalk_crouch'),
+    { activePlay: true, getLookAt: lookAtTugPull },
+  ),
+  TUG_TUMBLE: spec(
+    stepTugTumble,
+    'active_gimmick',
+    'neutral',
+    (ctx) => (ctx.isRex() ? 'tug_tumble' : 'happy_hop'),
+    { activePlay: true, lookAtPlayer: true },
+  ),
+  TUG_RETURN: spec(stepTugReturn, 'active_gimmick', 'happy', 'walk', {
+    activePlay: true,
+    lookAtPlayer: true,
+  }),
+
+  // Winter Snowball & Snowman states (5)
+  SNOW_CHASE: spec(stepSnowChase, 'active_gimmick', 'neutral', 'run', { getLookAt: lookAtSnowball }),
+  SNOW_REACT: spec(stepSnowReact, 'active_gimmick', 'snow_react', clipSnowReact),
+  SNOW_BOMBER_SWOOP: spec(stepSnowBomberSwoop, 'active_gimmick', 'neutral', 'fly_flap', {
+    isFlying: true,
+    activePlay: true,
+    getLookAt: lookAtSnowball,
+  }),
+  SNOW_BOMBER_FLY: spec(stepSnowBomberFly, 'active_gimmick', 'neutral', 'fly_flap', {
+    isFlying: true,
+    activePlay: true,
+  }),
+  SNOWMAN_SMASH: spec(stepSnowmanSmash, 'active_gimmick', 'snowman_smash', clipSnowmanSmash, {
+    isFlying: (ctx) => ctx.winter.snowmanSmashFlying,
+    getLookAt: lookAtSnowmanSmash,
+  }),
+
+  // Multi-Dino Playdate states (12)
+  BUDDY_GREET: spec(stepBuddyGreet, 'light_social', 'happy', (ctx) => ctx.playdate.clip, {
+    getLookAt: lookAtBuddyTarget,
+  }),
+  BUDDY_PLAY: spec(stepBuddyPlay, 'light_social', 'happy', 'run', {
+    activePlay: true,
+    getLookAt: lookAtBuddyOptional,
+  }),
+  BUDDY_SPAR: spec(stepBuddySpar, 'coordinated_playdate', 'fierce_spar', clipBuddySpar, {
+    activePlay: true,
+    getLookAt: lookAtBuddyTarget,
+  }),
+  BUDDY_FLYBY: spec(
+    stepBuddyFlyby,
+    'coordinated_playdate',
+    'neutral',
+    (ctx) => (ctx.playdate.flybyPassedOver ? 'fly_glide' : 'fly_flap'),
+    { isFlying: true, activePlay: true },
+  ),
+  BUDDY_CHEER: spec(stepBuddyCheer, 'light_social', 'happy', (ctx) => ctx.playdate.cheerClip, {
+    getLookAt: lookAtBuddyTarget,
+  }),
+  BUDDY_PARADE: spec(
+    stepBuddyParade,
+    'light_social',
+    'neutral',
+    (ctx) => (ctx.playdate.paradeFlying ? 'parade_march' : ctx.nav.isRunning ? 'run' : 'parade_march'),
+    { isFlying: (ctx) => ctx.playdate.paradeFlying, activePlay: true },
+  ),
+  BUDDY_GATHER_POSE: spec(stepBuddyGatherPose, 'coordinated_playdate', 'happy', clipBuddyGatherPose, {
+    isFlying: (ctx) => ctx.playdate.gatherFlying,
+    activePlay: true,
+    lookAtPlayer: true,
+  }),
+  BUDDY_PASS: spec(stepBuddyPass, 'coordinated_playdate', 'happy', 'pass_toss', {
+    activePlay: true,
+    getLookAt: lookAtBuddyTarget,
+  }),
+  BUDDY_CUDDLE_JOIN: spec(
+    stepBuddyCuddleJoin,
+    'light_social',
+    'happy',
+    (ctx) => (ctx.playdate.cuddleArrived ? 'cuddle_nuzzle' : 'walk'),
+    { getLookAt: lookAtBuddyTarget },
+  ),
+  BUDDY_BAND_JAM: spec(stepBuddyBandJam, 'coordinated_playdate', 'happy', clipBuddyBandJam, {
+    isFlying: (ctx) => ctx.playdate.bandFlying,
+    activePlay: true,
+    lookAtPlayer: true,
+  }),
+  BUDDY_SKY_BOOP: spec(stepBuddySkyBoop, 'coordinated_playdate', 'happy', clipBuddySkyBoop, {
+    isFlying: (ctx) => ctx.playdate.skyBoopFlying,
+    activePlay: true,
+    getLookAt: lookAtBuddyTarget,
+  }),
+  BUDDY_FAREWELL: spec(stepBuddyFarewell, 'coordinated_playdate', 'happy', 'wave_hello', {
+    lookAtPlayer: true,
+  }),
+};
+
+/** Derived O(1) priority lookup — single source of truth from `STATE_SPECS`. */
+export const BRAIN_STATE_PRIORITY: Readonly<Record<BrainState, BrainStateTier>> = Object.fromEntries(
+  (Object.keys(STATE_SPECS) as BrainState[]).map((state) => [state, STATE_SPECS[state].tier]),
+) as Record<BrainState, BrainStateTier>;
+
+/** Derived O(1) facial morph profile lookup — single source of truth from `STATE_SPECS`. */
+export const BRAIN_STATE_MORPH_PROFILE: Readonly<Record<BrainState, StateMorphProfile>> = Object.fromEntries(
+  (Object.keys(STATE_SPECS) as BrainState[]).map((state) => [state, STATE_SPECS[state].morphProfile]),
+) as Record<BrainState, StateMorphProfile>;
+
+export function isFlyingStateForBrain(ctx: BrainContext): boolean {
+  const f = STATE_SPECS[ctx.state].isFlying;
+  return typeof f === 'function' ? f(ctx) : f;
+}
+
+export function isActivePlayStateForBrain(ctx: BrainContext): boolean {
+  return STATE_SPECS[ctx.state].activePlay || isFlyingStateForBrain(ctx);
+}
+
+export function getActiveClipForBrain(ctx: BrainContext): DinoClipName {
+  return STATE_SPECS[ctx.state].getClip(ctx);
+}
+
+export function getLookAtForBrain(ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null {
+  const fn = STATE_SPECS[ctx.state].getLookAt;
+  return fn ? fn(ctx, out) : null;
+}
+
+// ----------------------------------------------------------------------------
+// Compile-time exhaustive Gimmick Teardown Registry
+// ----------------------------------------------------------------------------
+
+const EMPTY_HOOPS: readonly [] = [];
+
 export const CLEAR_GIMMICK_HANDLERS: Record<
   GimmickId,
   (ctx: BrainContext, ownedStates: readonly BrainState[]) => void
@@ -430,7 +705,7 @@ export const CLEAR_GIMMICK_HANDLERS: Record<
     ctx.flight.thermalRollTimer = -1;
   },
   sky_hoops: (ctx) => {
-    ctx.flight.activeHoops = [];
+    ctx.flight.activeHoops = EMPTY_HOOPS;
     ctx.flight.targetHoopId = -1;
   },
   amber_treasure: (ctx) => {

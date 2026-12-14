@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { BRAIN_STATE_PRIORITY, type BrainState } from '../../../src/core/brain/types.ts';
+import { BRAIN_STATE_PRIORITY, type BrainState } from '../../../src/core/brain/petBrain.ts';
 import {
   AMBIENT_BLINK_SUPPRESSED_CLIPS,
   computeWingFoldDrapeTarget,

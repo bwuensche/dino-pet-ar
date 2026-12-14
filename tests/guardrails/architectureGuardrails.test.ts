@@ -583,7 +583,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     const registryCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/core/brain/stateRegistry.ts'), 'utf8'),
     );
-    expect(registryCode).toContain('STATE_HANDLERS: Record<BrainState, StateStepFn>');
+    expect(registryCode).toContain('STATE_SPECS: Record<BrainState, StateSpec>');
     expect(registryCode).toContain('CLEAR_GIMMICK_HANDLERS: Record<');
   });
 });
@@ -803,7 +803,7 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       'src/core/brain/petBrain.ts': 1850,
       'src/core/brain/playdateHandlers.ts': 1350,
       'src/core/brain/speciesGimmickHandlers.ts': 1050,
-      'src/core/brain/types.ts': 2200,
+      'src/core/brain/types.ts': 1950,
       'src/core/domain/bondingV3.ts': 1200,
       'src/core/domain/petState.ts': 1450,
       'src/core/gameplay/gimmickCoordinator.ts': 1000,

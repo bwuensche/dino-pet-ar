@@ -119,9 +119,9 @@ ar-dino-pet/
 │   │   │   ├── bowlingSim.ts        # 3-pin Melon Bowling triangle, knock physics & strike batching
 │   │   │   └── treatPoolSim.ts      # 4-slot Picnic Treat scatter, ballistic arc, bite-claim & mouth tracking
 │   │   ├── brain/                   # [11] Single-dino 79-state AI engine & pure-TS facial morph solver
-│   │   │   ├── petBrain.ts          # Deep public facade: 9 pre-allocated state bags, in-place resetToEgg() & O(1) dispatch
-│   │   │   ├── types.ts             # BrainState, BRAIN_STATE_PRIORITY, BrainEvent, BrainSnapshot, stimuli & BrainContext
-│   │   │   ├── stateRegistry.ts     # Exhaustive STATE_HANDLERS (79) & CLEAR_GIMMICK_HANDLERS (24)
+│   │   │   ├── petBrain.ts          # Deep public facade: encapsulated 9 state bags, BrainFrameInputs update(), zero-GC BrainSnapshot & O(1) dispatch
+│   │   │   ├── types.ts             # BrainState, StateSpec, BrainFrameInputs, BrainEvent, BrainSnapshot, single-source reset*State() bags & BrainContext
+│   │   │   ├── stateRegistry.ts     # Unified exhaustive STATE_SPECS (79, deriving BRAIN_STATE_PRIORITY & BRAIN_STATE_MORPH_PROFILE) & CLEAR_GIMMICK_HANDLERS (24)
 │   │   │   ├── locomotion.ts        # Pure-Pursuit followPath, flyToward3D, sanitizePose & jump/nest/takeoff helpers
 │   │   │   ├── bondAndThoughts.ts   # Bonding v3 grantBond, Thought/Desire/Milestone bubble lifecycle & mood cooldowns
 │   │   │   ├── coreStateHandlers.ts # 30 core ground, hideout, bubble, gift & xylophone states
@@ -305,7 +305,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 ## 6. `PetBrain` (79-State Machine), `PlaydateDirector` & `DinoActor`
 
 ### Hierarchical Behavior State Machine (`src/core/brain/petBrain.ts` + `src/core/brain/*`)
-`PetBrain` ticks with clamped `dt <= 0.05s`, runs `sanitizePose()` self-healing every frame against non-finite inputs, groups all transient feature fields into **9 pre-allocated state bags** (allocated once in the constructor and reset in-place inside `resetToEgg()` for zero field leaks and zero steady-state GC), integrates **Bonding System v3** bout gating + proxemic orbit radii (`1.38 m → 0.38 m`), and dispatches all **79 states** via compile-time exhaustive `STATE_HANDLERS: Record<BrainState, StateStepFn>` and `CLEAR_GIMMICK_HANDLERS: Record<GimmickId, ...>` in `src/core/brain/stateRegistry.ts`:
+`PetBrain` ticks with clamped `dt <= 0.05s`, runs `sanitizePose()` self-healing every frame against non-finite inputs, accepts a single pre-allocated `BrainFrameInputs` bundle per companion (`PlayroomLoop` populates one per active species instead of 16 ordered stimulus setters), keeps its **9 pre-allocated state bags** strictly encapsulated inside an internal `BrainContext` (created via single-source `reset*State()` initializers and reset in-place inside `resetToEgg()` for zero field leaks and zero steady-state GC, alongside a reused `BrainSnapshot` scratch), integrates **Bonding System v3** bout gating + proxemic orbit radii (`1.38 m → 0.38 m`), and dispatches all **79 states** via compile-time exhaustive `STATE_SPECS: Record<BrainState, StateSpec>` (single source of truth deriving `BRAIN_STATE_PRIORITY` and `BRAIN_STATE_MORPH_PROFILE`, plus `isFlying`, `activePlay`, `lookAtPlayer`, `getClip`, and `getLookAt`) and `CLEAR_GIMMICK_HANDLERS: Record<GimmickId, ...>` in `src/core/brain/stateRegistry.ts`:
 
 - **Core Ground, Hideout, Bubbles, Gift & Xylophone (`30`, `coreStateHandlers.ts`):** `EGG_IDLE`, `EGG_HATCHING`, `IDLE`, `WANDER`, `APPROACH_PLAYER`, `HAPPY_HOP`, `PETTED`, `TICKLED`, `SEEK_TREAT`, `EATING`, `SNEEZING`, `FETCH_CHASE`, `FETCH_RETURN`, `FIREFLY_STALK`, `FIREFLY_POUNCE`, `HOP_APPROACH`, `HOP_UP`, `HOP_DOWN`, `HIDE_APPROACH`, `UNDER_HIDE`, `UNDER_PEEK`, `HIDE_POUNCE_OUT`, `TRICK`, `SURPRISE_EMOTE`, `SLEEPING`, `BUBBLE_CHASE`, `BUBBLE_POP`, `XYLOPHONE_APPROACH`, `XYLOPHONE_PLAY`, `GIFT_BRING`.
 - **3D Flight & Pterodactyl Falconry (`16`, `flightHandlers.ts`):** `TAKEOFF`, `FLY_PATROL`, `FLY_TO_TARGET`, `LANDING`, `APPROACH_HAND_PERCH`, `HAND_PERCHED`, `AIR_FISH_INTERCEPT`, `THERMAL_SOAR`, `CLAP_RECALL`, `HOOP_RUN`, `TREASURE_SWOOP`, `TREASURE_RETURN`, `FLY_TO_ROOST`, `HIGH_ROOSTED`, `FLY_TO_WALL`, `WALL_CLINGING`.

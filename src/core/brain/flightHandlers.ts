@@ -405,7 +405,7 @@ function beginHoopApproach(ctx: BrainContext, hoop: HoopStimulus): void {
   f.boomerangPending = false;
 }
 
-export function setHoopStimuli(ctx: BrainContext, hoops: HoopStimulus[]): void {
+export function setHoopStimuli(ctx: BrainContext, hoops: readonly HoopStimulus[]): void {
   const f = ctx.flight;
   f.activeHoops = hoops;
   if (hoops.length === 0) {
@@ -420,20 +420,13 @@ export function setHoopStimuli(ctx: BrainContext, hoops: HoopStimulus[]): void {
   const nextHoop = findUnpassedHoop(hoops);
   if (!nextHoop) return;
 
-  if (
-    ctx.state === 'IDLE' ||
-    ctx.state === 'WANDER' ||
-    ctx.state === 'FLY_PATROL' ||
-    ctx.state === 'FLY_TO_TARGET'
-  ) {
-    beginHoopApproach(ctx, nextHoop);
-    if (ctx.isFlyingState()) {
-      ctx.state = 'HOOP_RUN';
-      ctx.stateTimer = 0;
-      ctx.pendingEvents.push({ type: 'chirp', energy: 0.94 });
-    } else {
-      startTakeoff(ctx, 'HOOP_RUN');
-    }
+  beginHoopApproach(ctx, nextHoop);
+  if (ctx.isFlyingState()) {
+    ctx.state = 'HOOP_RUN';
+    ctx.stateTimer = 0;
+    ctx.pendingEvents.push({ type: 'chirp', energy: 0.94 });
+  } else {
+    startTakeoff(ctx, 'HOOP_RUN');
   }
 }
 

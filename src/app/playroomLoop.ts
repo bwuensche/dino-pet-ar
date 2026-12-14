@@ -37,7 +37,13 @@ import {
   type OffscreenDinoTarget,
   type ViewportSafeInsets,
 } from '../core/hud/offscreenIndicator.ts';
-import type { BrainSnapshot, HandPerchStimulus, HoopStimulus } from '../core/brain/petBrain.ts';
+import {
+  createBrainFrameInputs,
+  type BrainFrameInputs,
+  type BrainSnapshot,
+  type HandPerchStimulus,
+  type HoopStimulus,
+} from '../core/brain/petBrain.ts';
 import {
   getPetDisplayName,
   getPetScale,
@@ -258,7 +264,16 @@ export class PlayroomLoop {
   private readonly scratchCamFwd = new THREE.Vector3();
   private readonly scratchCamRight = new THREE.Vector3();
   private readonly scratchCamUp = new THREE.Vector3();
-  private readonly scratchPlayerPos2 = { x: 0, z: 0 };
+  private readonly frameInputsBySpecies: Record<SpeciesId, BrainFrameInputs> = {
+    rex_baby: createBrainFrameInputs(),
+    ptero_mini: createBrainFrameInputs(),
+    trike_baby: createBrainFrameInputs(),
+    brachio_baby: createBrainFrameInputs(),
+  };
+  private hasPendingPerchFromLoop = false;
+  private pendingPerchSpecies: SpeciesId | null = null;
+  private pendingPerchLeft: HandPerchStimulus | null = null;
+  private pendingPerchRight: HandPerchStimulus | null = null;
   private readonly scratchHeldToyTarget = { x: 0, y: 0, z: 0 };
   private readonly scratchBomberTarget = { x: 0, z: 0 };
   private readonly scratchNestVisibilityInput: NestVisibilityInput = {
@@ -577,6 +592,10 @@ export class PlayroomLoop {
 
   private stepPhase1SessionAndPose(dt: number, xrFrame?: XRFrame): boolean {
     const { host, scratchReticle, scratchHits } = this;
+    this.hasPendingPerchFromLoop = false;
+    this.pendingPerchSpecies = null;
+    this.pendingPerchLeft = null;
+    this.pendingPerchRight = null;
     const {
       session,
       pool,
@@ -813,7 +832,10 @@ export class PlayroomLoop {
       host.desktopLeftHand.halo.visible = Boolean(
         leftOffer && !(brain.perchedOnHand && brain.perchedHandSide === 'left'),
       );
-      brain.setHandPerchOffers(leftOffer, rightOffer);
+      this.hasPendingPerchFromLoop = true;
+      this.pendingPerchSpecies = brain.profile.speciesId;
+      this.pendingPerchLeft = leftOffer;
+      this.pendingPerchRight = rightOffer;
     }
     return false;
   }
@@ -834,7 +856,10 @@ export class PlayroomLoop {
       tabletPerchStim.y = perchPose.y;
       tabletPerchStim.z = perchPose.z;
       tabletPerchStim.facingYaw = perchPose.facingYaw;
-      brain.setHandPerchOffers(null, tabletPerchStim);
+      this.hasPendingPerchFromLoop = true;
+      this.pendingPerchSpecies = brain.profile.speciesId;
+      this.pendingPerchLeft = null;
+      this.pendingPerchRight = tabletPerchStim;
       host.arRightPerchRing.visible = !brain.perchedOnHand;
       if (host.arRightPerchRing.visible) {
         host.arRightPerchRing.position.set(perchPose.x, perchPose.y + 0.005, perchPose.z);
@@ -843,7 +868,10 @@ export class PlayroomLoop {
         }
       }
     } else {
-      brain.setHandPerchOffers(null, null);
+      this.hasPendingPerchFromLoop = true;
+      this.pendingPerchSpecies = brain.profile.speciesId;
+      this.pendingPerchLeft = null;
+      this.pendingPerchRight = null;
       host.arRightPerchRing.visible = false;
     }
   }
@@ -1144,14 +1172,7 @@ export class PlayroomLoop {
     ballCarrierActor: DinoActor | null;
     pteroTalonActor: DinoActor | null;
   } {
-    const {
-      host,
-      scratchPos,
-      scratchHeadBubblePos,
-      scratchPlayerPos2,
-      scratchHeldToyTarget,
-      scratchBomberTarget,
-    } = this;
+    const { host, scratchPos, scratchHeadBubblePos, scratchHeldToyTarget, scratchBomberTarget } = this;
     const { pool, gimmicks, toys, toySims, playdateDirector, roomWorld, eggNest, particles, xrInput } = host;
     const activeSlots = pool.activeSlots;
     const activeMembers = pool.activeMembers;
@@ -1195,8 +1216,6 @@ export class PlayroomLoop {
     }
 
     const nowBoutMs = performance.now();
-    scratchPlayerPos2.x = host.playerHeadWorld.x;
-    scratchPlayerPos2.z = host.playerHeadWorld.z;
 
     let ballCarrierActor: DinoActor = pool.actor;
     let pteroTalonActor: DinoActor = pool.actor;
@@ -1238,29 +1257,34 @@ export class PlayroomLoop {
             pool.getActiveSlotBySpecies('ptero_mini')
           ? null
           : treatStim;
-      sb.setTreatStimulus(allowTreat);
-      sb.setThermalStimulus(
-        gimmicks.canEmitStimulusForSpecies('thermal', slot.speciesId) ? thermalStim : null,
-      );
-      sb.setHoopStimuli(
-        gimmicks.canEmitStimulusForSpecies('sky_hoops', slot.speciesId) ? hoopStims : EMPTY_HOOP_STIMS,
-      );
-      sb.setTreasureStimulus(
-        gimmicks.canEmitStimulusForSpecies('amber_treasure', slot.speciesId) ? treasureStim : null,
-      );
-      sb.setBallStimulus(ballStim && (!ballChaserId || ballChaserId === slot.speciesId) ? ballStim : null);
-      sb.setHeldToyLookTarget(heldToyTarget);
-      sb.setFireflyStimulus(fireflyStim);
-      sb.setMelonStimulus(
-        gimmicks.canEmitStimulusForSpecies('melon_bowling', slot.speciesId) ? melonStim : null,
-      );
-      sb.setFlowerRingStimulus(
-        gimmicks.canEmitStimulusForSpecies('flower_ring', slot.speciesId) ? flowerRingStim : null,
-      );
-      sb.setTugRopeStimulus(
-        gimmicks.canEmitStimulusForSpecies('tug_rope', slot.speciesId) ? tugRopeStim : null,
-      );
-      sb.setXylophoneStimulus(xyloStim);
+      const inputs = this.frameInputsBySpecies[slot.speciesId];
+      inputs.playerPos.x = host.playerHeadWorld.x;
+      inputs.playerPos.z = host.playerHeadWorld.z;
+      inputs.heldToyLookTarget = heldToyTarget;
+      if (this.hasPendingPerchFromLoop && this.pendingPerchSpecies === slot.speciesId) {
+        inputs.leftHandPerch = this.pendingPerchLeft;
+        inputs.rightHandPerch = this.pendingPerchRight;
+      } else {
+        inputs.leftHandPerch = undefined;
+        inputs.rightHandPerch = undefined;
+      }
+      inputs.sparOffer = undefined;
+      inputs.treat = allowTreat;
+      inputs.thermal = gimmicks.canEmitStimulusForSpecies('thermal', slot.speciesId) ? thermalStim : null;
+      inputs.hoops = gimmicks.canEmitStimulusForSpecies('sky_hoops', slot.speciesId)
+        ? hoopStims
+        : EMPTY_HOOP_STIMS;
+      inputs.treasure = gimmicks.canEmitStimulusForSpecies('amber_treasure', slot.speciesId)
+        ? treasureStim
+        : null;
+      inputs.ball = ballStim && (!ballChaserId || ballChaserId === slot.speciesId) ? ballStim : null;
+      inputs.firefly = fireflyStim;
+      inputs.melon = gimmicks.canEmitStimulusForSpecies('melon_bowling', slot.speciesId) ? melonStim : null;
+      inputs.flowerRing = gimmicks.canEmitStimulusForSpecies('flower_ring', slot.speciesId)
+        ? flowerRingStim
+        : null;
+      inputs.tugRope = gimmicks.canEmitStimulusForSpecies('tug_rope', slot.speciesId) ? tugRopeStim : null;
+      inputs.xylophone = xyloStim;
 
       let bubbleTarget: BubbleTarget | null = null;
       if (
@@ -1278,14 +1302,15 @@ export class PlayroomLoop {
       } else {
         toySims.bubbles.releaseClaimsFor(slot.speciesId);
       }
-      sb.setBubbleStimulus(bubbleTarget);
+      inputs.bubble = bubbleTarget;
 
+      inputs.winterActive = winter;
       if (winter) {
         const snowAllowed = gimmicks.canEmitStimulusForSpecies('snowball', slot.speciesId);
-        const snowStim = snowAllowed
+        inputs.snowball = snowAllowed
           ? toySims.snowball.getBestSnowballForSpecies(slot.speciesId, sb.x, sb.z)
           : null;
-        const snowmanStim = snowAllowed ? toySims.snowball.getSnowmanStimulus() : null;
+        inputs.snowman = snowAllowed ? toySims.snowball.getSnowmanStimulus() : null;
         let bomberTarget: { x: number; z: number } | null = null;
         if (snowAllowed && isPtero && playdateActive) {
           const picked = playdateDirector.pickSnowBomberBuddyTarget(activeMembers, 'ptero_mini');
@@ -1295,11 +1320,15 @@ export class PlayroomLoop {
             bomberTarget = scratchBomberTarget;
           }
         }
-        sb.setSnowStimuli(snowStim, snowmanStim, bomberTarget);
+        inputs.snowBomberTarget = bomberTarget;
+      } else {
+        inputs.snowball = null;
+        inputs.snowman = null;
+        inputs.snowBomberTarget = null;
       }
-      sb.setPlaydateActiveHint(playdateActive);
+      inputs.playdateActive = playdateActive;
 
-      sb.update(dt, roomWorld.playArea, scratchPlayerPos2);
+      sb.update(dt, roomWorld.playArea, inputs);
 
       const evs = sb.drainEvents();
       if (evs.length > 0) {

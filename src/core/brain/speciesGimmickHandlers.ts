@@ -152,21 +152,12 @@ export function setFlowerRingStimulus(ctx: BrainContext, ring: FlowerRingStimulu
     }
     return;
   }
-  if (
-    !ctx.isBrachiosaurus() ||
-    !ctx.isHatchedAndReady() ||
-    ctx.isMidJump() ||
-    ring.heldByUser ||
-    g.ringCatchCooldown > 0
-  ) {
+  if (!ctx.isBrachiosaurus() || ring.heldByUser || g.ringCatchCooldown > 0) {
     return;
   }
   if (
-    ctx.state === 'IDLE' ||
-    ctx.state === 'WANDER' ||
-    ctx.state === 'APPROACH_PLAYER' ||
-    ctx.state === 'HAPPY_HOP' ||
-    ctx.state === 'TABLE_PEEK'
+    ctx.canEnterStimulus('play_toy') ||
+    (ctx.isHatchedAndReady() && !ctx.isMidJump() && ctx.state === 'TABLE_PEEK')
   ) {
     ctx.core.wantNap = false;
     ctx.nav.pathQueue = [];
@@ -268,10 +259,7 @@ export function setSparOfferStimulus(ctx: BrainContext, offer: SparOfferStimulus
   g.sparTarget.z = offer.z;
   g.sparSide = offer.side ?? 'right';
 
-  if (
-    g.sparCooldown <= 0 &&
-    (ctx.state === 'IDLE' || ctx.state === 'WANDER' || ctx.state === 'APPROACH_PLAYER')
-  ) {
+  if (g.sparCooldown <= 0 && ctx.canEnterStimulus('player_direct')) {
     const dist = Math.hypot(offer.x - ctx.x, offer.z - ctx.z);
     if (dist >= 0.25 && dist <= 2.2) {
       beginPlaySpar(ctx, offer.x, offer.y, offer.z, g.sparSide, false);
@@ -354,18 +342,10 @@ export function setTugRopeStimulus(ctx: BrainContext, rope: TugRopeStimulus | nu
     }
     return;
   }
-  if (!ctx.isRex() || !ctx.isHatchedAndReady() || ctx.isMidJump() || t.cooldown > 0) {
+  if (!ctx.isRex() || t.cooldown > 0 || rope.mode !== 'held_invite') {
     return;
   }
-  if (rope.mode !== 'held_invite') {
-    return;
-  }
-  if (
-    ctx.state === 'IDLE' ||
-    ctx.state === 'WANDER' ||
-    ctx.state === 'APPROACH_PLAYER' ||
-    ctx.state === 'HAPPY_HOP'
-  ) {
+  if (ctx.canEnterStimulus('play_toy')) {
     ctx.core.wantNap = false;
     ctx.nav.pathQueue = [];
     ctx.nav.pendingHopTarget = null;

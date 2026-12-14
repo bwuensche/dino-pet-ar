@@ -122,101 +122,104 @@ export type BrainStateTier =
   | 'coordinated_playdate'
   | 'protected_care';
 
+export type StateMorphProfile =
+  | 'neutral'
+  | 'happy'
+  | 'peek'
+  | 'calm_mood'
+  | 'bliss_touch'
+  | 'fierce_stalk'
+  | 'fierce_spar'
+  | 'eating'
+  | 'snow_react'
+  | 'snowman_smash'
+  | 'trick'
+  | 'tug_pull'
+  | 'tug_approach';
+
 /**
- * Exhaustive interruptibility classification for EVERY `BrainState`.
- * Replaces 12 diverging hand-written denylists across `set*Stimulus()` so adding a new
- * `BrainState` without classifying its priority tier fails TypeScript compilation immediately!
+ * Authoritative descriptor for one of `PetBrain`'s 79 behavioral states.
+ * Single source of truth for step behavior, priority tier, flight status,
+ * active-play mood energy, look-at rules, NLA clip resolution, and facial morph profile.
  */
-export const BRAIN_STATE_PRIORITY: Record<BrainState, BrainStateTier> = {
-  // Calm baseline & perches — freely interruptible by ambient, toys, treats, and direct commands
-  IDLE: 'calm',
-  WANDER: 'calm',
-  APPROACH_PLAYER: 'calm',
-  HAPPY_HOP: 'calm',
-  FLY_PATROL: 'calm',
-  FLY_TO_TARGET: 'calm',
-  FLY_TO_ROOST: 'calm',
-  HIGH_ROOSTED: 'calm',
-  FLY_TO_WALL: 'calm',
-  WALL_CLINGING: 'calm',
+export interface StateSpec {
+  readonly step: StateStepFn;
+  readonly tier: BrainStateTier;
+  readonly isFlying: boolean | ((ctx: BrainContext) => boolean);
+  readonly activePlay: boolean;
+  readonly lookAtPlayer: boolean;
+  readonly morphProfile: StateMorphProfile;
+  readonly getClip: (ctx: BrainContext) => DinoClipName;
+  readonly getLookAt?: (ctx: BrainContext, out: WorldPoint3) => WorldPoint3 | null;
+}
 
-  // Light autonomous Playdate social states — protected from ambient bubbles/xylophone, interruptible by player throws
-  BUDDY_GREET: 'light_social',
-  BUDDY_PLAY: 'light_social',
-  BUDDY_CHEER: 'light_social',
-  BUDDY_PARADE: 'light_social',
-  BUDDY_CUDDLE_JOIN: 'light_social',
+/**
+ * Single pre-allocated bundle of per-frame toy, hand, and environment stimuli passed
+ * into `PetBrain.update(dt, area, inputs)`. Reuse one instance per companion via
+ * `createBrainFrameInputs()` for strictly zero-GC simulation ticks.
+ */
+export interface BrainFrameInputs {
+  /** Player head/camera floor-projected position `(x, z)`. */
+  playerPos: Vec2;
+  /** World-space position of a toy held in the player's hand for curious gaze tracking. */
+  heldToyLookTarget: WorldPoint3 | null;
+  /** Optional left/right falconry palm-perch offers (`undefined` leaves prior XR hand offers untouched). */
+  leftHandPerch?: HandPerchStimulus | null;
+  rightHandPerch?: HandPerchStimulus | null;
+  /** Optional vertical shield-palm Play-Spar offer (`undefined` leaves prior XR spar offer untouched). */
+  sparOffer?: SparOfferStimulus | null;
+  treat: TreatStimulus | null;
+  ball: BallStimulus | null;
+  firefly: FireflyStimulus | null;
+  bubble: BubbleTarget | null;
+  thermal: ThermalStimulus | null;
+  hoops: readonly HoopStimulus[];
+  treasure: TreasureStimulus | null;
+  melon: MelonStimulus | null;
+  flowerRing: FlowerRingStimulus | null;
+  tugRope: TugRopeStimulus | null;
+  xylophone: XylophoneStimulus | null;
+  /** When true, applies winter snowball / snowman / bomber stimuli this tick. */
+  winterActive: boolean;
+  snowball: SnowballStimulus | null;
+  snowman: SnowmanStimulus | null;
+  snowBomberTarget: Vec2 | null;
+  /** Whether Multi-Dino Playdate Mode is currently active (for Desire Bubble selection). */
+  playdateActive: boolean;
+}
 
-  // Active gimmick / toy states — never hijacked by ambient bubbles or competing lower-priority toys
-  SEEK_TREAT: 'active_gimmick',
-  AIR_FISH_INTERCEPT: 'active_gimmick',
-  FETCH_CHASE: 'active_gimmick',
-  FETCH_RETURN: 'active_gimmick',
-  FIREFLY_STALK: 'active_gimmick',
-  FIREFLY_POUNCE: 'active_gimmick',
-  HIDE_APPROACH: 'active_gimmick',
-  UNDER_HIDE: 'active_gimmick',
-  UNDER_PEEK: 'active_gimmick',
-  HIDE_POUNCE_OUT: 'active_gimmick',
-  APPROACH_HAND_PERCH: 'active_gimmick',
-  THERMAL_SOAR: 'active_gimmick',
-  HOOP_RUN: 'active_gimmick',
-  TREASURE_SWOOP: 'active_gimmick',
-  TREASURE_RETURN: 'active_gimmick',
-  SPAR_PREP: 'active_gimmick',
-  SPAR_CHARGE: 'active_gimmick',
-  SPAR_BOOP: 'active_gimmick',
-  MELON_CHASE: 'active_gimmick',
-  MELON_NUDGE: 'active_gimmick',
-  BUBBLE_CHASE: 'active_gimmick',
-  BUBBLE_POP: 'active_gimmick',
-  SNOW_CHASE: 'active_gimmick',
-  SNOW_REACT: 'active_gimmick',
-  SNOW_BOMBER_SWOOP: 'active_gimmick',
-  SNOW_BOMBER_FLY: 'active_gimmick',
-  SNOWMAN_SMASH: 'active_gimmick',
-  XYLOPHONE_APPROACH: 'active_gimmick',
-  XYLOPHONE_PLAY: 'active_gimmick',
-  TABLE_PEEK_APPROACH: 'active_gimmick',
-  TABLE_PEEK: 'active_gimmick',
-  RING_TOSS_CHASE: 'active_gimmick',
-  RING_TOSS_CATCH: 'active_gimmick',
-  TUG_APPROACH: 'active_gimmick',
-  TUG_PULL: 'active_gimmick',
-  TUG_TUMBLE: 'active_gimmick',
-  TUG_RETURN: 'active_gimmick',
+const EMPTY_FRAME_HOOPS: readonly HoopStimulus[] = [];
 
-  // Coordinated multi-dino Playdate choreography — never hijacked by ambient toys/throws
-  BUDDY_SPAR: 'coordinated_playdate',
-  BUDDY_FLYBY: 'coordinated_playdate',
-  BUDDY_SKY_BOOP: 'coordinated_playdate',
-  BUDDY_PASS: 'coordinated_playdate',
-  BUDDY_BAND_JAM: 'coordinated_playdate',
-  BUDDY_GATHER_POSE: 'coordinated_playdate',
-  BUDDY_FAREWELL: 'coordinated_playdate',
+export function resetBrainFrameInputs(inputs: BrainFrameInputs): void {
+  inputs.playerPos.x = 0;
+  inputs.playerPos.z = 1.5;
+  inputs.heldToyLookTarget = null;
+  inputs.leftHandPerch = undefined;
+  inputs.rightHandPerch = undefined;
+  inputs.sparOffer = undefined;
+  inputs.treat = null;
+  inputs.ball = null;
+  inputs.firefly = null;
+  inputs.bubble = null;
+  inputs.thermal = null;
+  inputs.hoops = EMPTY_FRAME_HOOPS;
+  inputs.treasure = null;
+  inputs.melon = null;
+  inputs.flowerRing = null;
+  inputs.tugRope = null;
+  inputs.xylophone = null;
+  inputs.winterActive = false;
+  inputs.snowball = null;
+  inputs.snowman = null;
+  inputs.snowBomberTarget = null;
+  inputs.playdateActive = false;
+}
 
-  // Protected care, sleep, eating, transitions & direct emotes
-  EGG_IDLE: 'protected_care',
-  EGG_HATCHING: 'protected_care',
-  EATING: 'protected_care',
-  SNEEZING: 'protected_care',
-  PETTED: 'protected_care',
-  TICKLED: 'protected_care',
-  GROOMING_PREEN: 'protected_care',
-  NECK_HUG: 'protected_care',
-  HAND_PERCHED: 'protected_care',
-  SLEEPING: 'protected_care',
-  TRICK: 'protected_care',
-  SURPRISE_EMOTE: 'protected_care',
-  STOMP_DANCE: 'protected_care',
-  GIFT_BRING: 'protected_care',
-  CLAP_RECALL: 'protected_care',
-  HOP_APPROACH: 'protected_care',
-  HOP_UP: 'protected_care',
-  HOP_DOWN: 'protected_care',
-  TAKEOFF: 'protected_care',
-  LANDING: 'protected_care',
-};
+export function createBrainFrameInputs(): BrainFrameInputs {
+  const inputs = { playerPos: { x: 0, z: 1.5 } } as BrainFrameInputs;
+  resetBrainFrameInputs(inputs);
+  return inputs;
+}
 
 export type TakeoffNextState =
   | 'FLY_PATROL'
@@ -953,25 +956,14 @@ export interface HideState {
 }
 
 export function createHideState(): HideState {
-  const s: HideState = {
-    activeHideoutId: null,
-    approachPhase: 'to_entry',
+  const s = {
     entryOut: { x: 0, z: 0 },
     peekPos: { x: 0, z: 0 },
     spotPos: { x: 0, z: 0 },
-    duration: 3.0,
-    peekDuration: 5.5,
-    cooldown: 0,
     pounceStart: { x: 0, z: 0 },
     pounceEnd: { x: 0, z: 0 },
-    pounceProgress: 0,
-    pounceClearedEdge: false,
-    crouchBlend: 0,
-    lastOverheadCeilingY: null,
-    peekClip: 'shy_peek',
-    peekSwapped: false,
-    rustleTimer: 2.1,
-  };
+  } as HideState;
+  resetHideState(s);
   return s;
 }
 
@@ -1037,7 +1029,7 @@ export interface FlightState {
   activeWallCling: WallClingSpot | null;
   wallClingCycleIdx: number;
   wallClingDuration: number;
-  activeHoops: HoopStimulus[];
+  activeHoops: readonly HoopStimulus[];
   targetHoopId: number;
   hoopPhase: 'align' | 'thread';
   hoopSideSign: number;
@@ -1050,10 +1042,7 @@ export interface FlightState {
 }
 
 export function createFlightState(): FlightState {
-  return {
-    perchedOnHand: false,
-    perchedHandSide: null,
-    activeHandPerch: null,
+  const s = {
     handOffers: { left: null, right: null },
     handOfferLeftScratch: {
       side: 'left',
@@ -1075,47 +1064,13 @@ export function createFlightState(): FlightState {
       handSpeed: 0,
       handVelY: 0,
     },
-    targetPerchSide: 'right',
-    wasHandShuttle: false,
-    shuttleCooldown: 0,
-    otherHandOfferedOnLand: false,
-    boomerangPending: false,
-    activeThermal: null,
-    thermalAngle: 0,
-    thermalBarrelRolled: false,
-    thermalRollTimer: -1,
     clapRecallTarget: { x: 0, y: 1.15, z: 0 },
-    handPerchCooldown: 0,
     flyTarget: { x: 0, y: 1.1, z: 0 },
-    flyWaypointsLeft: 0,
-    flyGlideMode: false,
-    flyGlideTimer: 0,
-    flapSoundTimer: 0,
-    takeoffNextState: 'FLY_PATROL',
-    takeoffStartY: 0,
     landStart: { x: 0, y: 0, z: 0 },
     landEnd: { x: 0, y: 0, z: 0 },
-    landDestinationSurfaceId: null,
-    landToHand: false,
-    flyDestinationSurfaceId: null,
-    seekingAirTreat: false,
-    currentRoostId: null,
-    targetRoost: null,
-    roostCycleIdx: 0,
-    activeWallCling: null,
-    wallClingCycleIdx: 0,
-    wallClingDuration: 6.5,
-    activeHoops: [],
-    targetHoopId: -1,
-    hoopPhase: 'align',
-    hoopSideSign: 1,
-    hoopCombo: 0,
-    hoopComboTimer: 0,
-    activeTreasure: null,
-    carryingTreasure: false,
-    treasureDeliverCooldown: 0,
-    perchChirpTimer: 3.6,
-  };
+  } as FlightState;
+  resetFlightState(s);
+  return s;
 }
 
 export function resetFlightState(s: FlightState): void {
@@ -1178,7 +1133,7 @@ export function resetFlightState(s: FlightState): void {
   s.activeWallCling = null;
   s.wallClingCycleIdx = 0;
   s.wallClingDuration = 6.5;
-  s.activeHoops = [];
+  s.activeHoops = EMPTY_FRAME_HOOPS;
   s.targetHoopId = -1;
   s.hoopPhase = 'align';
   s.hoopSideSign = 1;
@@ -1220,34 +1175,13 @@ export interface SpeciesGimmickState {
 }
 
 export function createSpeciesGimmickState(): SpeciesGimmickState {
-  return {
-    activeGroomZone: null,
+  const s = {
     sparTarget: { x: 0, y: 0.3, z: 0 },
-    sparSide: 'right',
-    sparOneShot: false,
-    sparOfferHeld: false,
-    sparCooldown: 0,
-    sparPawEventSent: false,
-    sparBoopSent: false,
-    activeMelon: null,
-    melonNudgeCooldown: 0,
-    melonNudgeSent: false,
-    melonPushDirX: 0,
-    melonPushDirZ: 1,
     tablePeekStandPos: { x: 0, z: 0 },
     tablePeekLookTarget: { x: 0, y: 0.5, z: 0 },
-    tablePeekLabel: 'table',
-    activeFlowerRing: null,
-    stackedRingsCount: 0,
-    ringCatchCooldown: 0,
-    ringCatchSent: false,
-    ringShakeSent: false,
-    ringCatchId: 0,
-    neckHugDuration: 2.4,
-    neckHugHeartSent: false,
-    stompBeatCount: 0,
-    stompBeatTimer: 0,
-  };
+  } as SpeciesGimmickState;
+  resetSpeciesGimmickState(s);
+  return s;
 }
 
 export function resetSpeciesGimmickState(s: SpeciesGimmickState): void {
@@ -1299,19 +1233,9 @@ export interface TugState {
 }
 
 export function createTugState(): TugState {
-  return {
-    carryingTugRope: false,
-    activeTugRope: null,
-    cooldown: 0,
-    stalkPhase: false,
-    stalkTimer: 0,
-    skidDustTimer: 0,
-    tumblePlopSent: false,
-    isBuddyPull: false,
-    buddyTargetX: 0,
-    buddyTargetZ: 0,
-    buddyDuration: 4.2,
-  };
+  const s = {} as TugState;
+  resetTugState(s);
+  return s;
 }
 
 export function resetTugState(s: TugState): void {
@@ -1350,26 +1274,11 @@ export interface WinterState {
 }
 
 export function createWinterState(): WinterState {
-  return {
-    carryingSnowballInTalons: false,
-    activeSnowball: null,
-    activeSnowman: null,
-    bomberTarget: null,
-    cooldown: 0,
-    reactKind: 'brain_freeze',
-    reactPhase: 0,
-    reactActionSent: false,
-    rexSnowToggle: false,
-    snoutSnowVisible: false,
-    hornSnowVisible: false,
-    neckSnowVisible: false,
-    bomberDropTimer: 0,
-    bomberDropped: false,
-    snowmanSmashPhase: 'prep',
-    snowmanSmashFlying: false,
+  const s = {
     snowmanSmashTarget: { x: 0, y: 0, z: 0 },
-    snowmanSmashHitSent: false,
-  };
+  } as WinterState;
+  resetWinterState(s);
+  return s;
 }
 
 export function resetWinterState(s: WinterState): void {
@@ -1472,72 +1381,16 @@ export interface PlaydateState {
 }
 
 export function createPlaydateState(): PlaydateState {
-  return {
-    partnerId: null,
-    targetX: 0,
-    targetZ: 0,
-    duration: 1.88,
-    clip: 'buddy_boop',
-    chirpSent: false,
-    lookTarget: null,
-    sparPhase: 0,
-    sparBoopSent: false,
-    sparMidX: 0,
-    sparMidZ: 0,
+  const s = {
     flybyOver: { x: 0, y: 0.72, z: 0 },
     flybyExit: { x: 0, y: 0.95, z: 0 },
-    flybyPassedOver: false,
-    flybyTurboActive: false,
-    cheerClip: 'buddy_cheer',
-    paradeFlying: false,
     paradeFlyTarget: { x: 0, y: 1.05, z: 0 },
     gatherPoseSlot: { x: 0, y: 0, z: 0 },
-    gatherFaceX: 0,
-    gatherFaceZ: 1,
-    gatherArrived: false,
-    gatherHoldTimer: 0,
-    gatherHoldDuration: 6.5,
-    gatherFlying: false,
-    gatherWaveEmote: null,
-    gatherWaveDelay: 0,
-    gatherWaveActive: false,
-    gatherWaveElapsed: 0,
-    delayedReaction: null,
-    highFiveBuddyPartnerId: null,
-    highFiveBuddyTargetX: 0,
-    highFiveBuddyTargetZ: 0,
-    highFiveBuddySent: false,
-    chorusPendingTrick: null,
-    chorusDelayTimer: 0,
-    napOffsetX: 0,
-    napOffsetZ: 0,
-    passReceiverId: null,
-    passTargetX: 0,
-    passTargetZ: 0,
-    passSent: false,
-    cuddleArrived: false,
-    cuddleLookX: 0,
-    cuddleLookZ: 0,
     bandSlot: { x: 0, y: 0, z: 0 },
-    bandFaceX: 0,
-    bandFaceZ: 0,
-    bandFlying: false,
-    bandArrived: false,
-    bandHoldTimer: 0,
-    bandDuration: 11.0,
-    bandRiffClip: null,
-    bandRiffTimer: 0,
-    bandBeatNonce: 0,
     skyBoopTarget: { x: 0, y: 0, z: 0 },
-    skyBoopFlying: false,
-    skyBoopConnected: false,
-    farewellDuration: 0.85,
-    slowPetSec: 0,
-    slowPetCooldown: 0,
-    slowPetHumTimer: 0,
-    fastTickleSec: 0,
-    fastTickleCooldown: 0,
-  };
+  } as PlaydateState;
+  resetPlaydateState(s);
+  return s;
 }
 
 export function resetPlaydateState(s: PlaydateState): void {
@@ -1684,69 +1537,10 @@ export interface CoreInteractionState {
 }
 
 export function createCoreInteractionState(rng: () => number): CoreInteractionState {
-  const s: CoreInteractionState = {
-    eggTaps: 0,
-    eggInviteTimer: 3.8,
-    petHoldTimer: 0,
-    petFeedbackCooldown: 0,
-    activeTreat: null,
-    treatWasHeld: false,
-    treatHoldGrace: 0,
-    waitingForHeldTreat: false,
-    eatingTreatType: 'berry',
-    eatingTreatId: null,
-    eatingTreatWasHeld: false,
-    eatingBitesDone: 0,
-    eatingGulpSent: false,
-    slowChewActive: false,
-    fullTummyDeclineTimer: 0,
-    menuAnticipationTimer: 0,
-    heldToyLookTarget: null,
-    heldTreatBegTimer: 0,
-    sneezeInhaled: false,
-    sneezeBlasted: false,
-    activeBall: null,
-    carryingBall: false,
-    ballDropCooldown: 0,
-    activeFirefly: null,
-    pounceStartX: 0,
-    pounceStartZ: 0,
-    pounceTargetX: 0,
-    pounceTargetZ: 0,
-    pounceCooldown: 0,
-    zzzTimer: 0,
-    wantNap: false,
-    activeBubble: null,
-    bubblePopId: -1,
+  const s = {
     bubblePopPos: { x: 0, y: 0.3, z: 0 },
-    bubblePopDone: false,
-    bubblePopStartY: 0,
-    bubbleChaseFlying: false,
-    bubblePuffSent: false,
-    bubblePopSpawnedBy: null,
-    bubbleStreakCount: 0,
-    bubbleStreakTimer: 0,
-    activeTrick: 'trick_rawr',
-    activeTrickDuration: 1.3,
-    trickClipOverride: null,
-    trickCycleIdx: 0,
-    highFiveConnectedThisTrick: false,
-    queuedComboTrick: null,
-    activeSurprise: null,
-    activeSurpriseDuration: 1.75,
-    lastSurpriseEmote: null,
-    surpriseCooldown: SURPRISE_EMOTE_TIMING.initialMinSec + rng() * SURPRISE_EMOTE_TIMING.initialRangeSec,
-    pendingWelcomeGift: false,
-    welcomeGiftKind: 'star_pebble',
-    giftBringFlying: false,
-    activeXylophone: null,
-    xylophoneCooldown: 0,
-    xyloNotesLeft: 0,
-    xyloNoteTimer: 0,
-    xyloMelodyStep: 0,
-    xylophoneNoteNonce: 0,
-    xyloApproachFlying: false,
-  };
+  } as CoreInteractionState;
+  resetCoreInteractionState(s, rng);
   return s;
 }
 
@@ -1863,45 +1657,16 @@ export interface NavState {
 }
 
 export function createNavState(nestX: number, nestZ: number): NavState {
-  return {
-    currentSurfaceId: null,
-    nestX,
-    nestZ,
-    hopIsNestTransition: false,
-    pendingHopTarget: null,
+  const s = {
     hopStart: { x: 0, y: 0, z: 0 },
     hopEnd: { x: 0, y: 0, z: 0 },
-    hopDuration: 0.72,
-    hopPeakExtra: 0.22,
-    hopDestinationSurfaceId: null,
-    hopLandingAction: null,
-    elevatedWandersLeft: 0,
-    pathQueue: [],
-    isRunning: false,
-    stepAccum: 0,
-    repathTimer: 0,
-    stuckTimer: 0,
-    stuckReplanCount: 0,
-    stuckAnchorX: nestX,
-    stuckAnchorZ: nestZ,
-    netWindowTimer: 0,
-    netWindowAnchorX: nestX,
-    netWindowAnchorZ: nestZ,
-    blockedPathStreak: 0,
-    recentStuckSpot: null,
-    recentStuckTimer: 0,
+    pathQueue: [] as Vec2[],
     lookaheadScratch: { x: 0, z: 0 },
-    lastTrackedState: 'EGG_IDLE',
-    lastPathReachable: true,
-    treatGiveUpCooldown: 0,
-    fireflyGiveUpCooldown: 0,
-    bubbleGiveUpCooldown: 0,
-    ignoredTreatPos: null,
-    ignoredBallPos: null,
-    approachGoalPos: null,
     clrScratch: { clearance: 0, nx: 0, nz: 0 },
     airPushScratch: { x: 0, z: 0 },
-  };
+  } as NavState;
+  resetNavState(s, nestX, nestZ);
+  return s;
 }
 
 export function resetNavState(s: NavState, nestX: number, nestZ: number): void {
@@ -1987,36 +1752,8 @@ export interface BondRuntimeState {
 }
 
 export function createBondRuntimeState(): BondRuntimeState {
-  return {
-    bondClockSec: 0,
+  const s = {
     lastCategoryBoutSec: {},
-    petBoutSec: 0,
-    petBoutTravelM: 0,
-    petBoutIdleDecay: 0,
-    triggeredGroomActive: false,
-    triggeredGroomAwarded: false,
-    bubbleBurstPopCount: 0,
-    bubbleBurstResetTimer: 0,
-    restPresenceSec: 0,
-    restAwardedThisNap: false,
-    activeDesireCategory: null,
-    desireCooldownTimer: 22.0,
-    desireElapsedSec: 0,
-    lastMilestonePrompted: null,
-    playdateActiveHint: false,
-    fetchStreakCount: 0,
-    fetchStreakTimer: 0,
-    fireflyStreakCount: 0,
-    fireflyStreakTimer: 0,
-    tummyRumbleCooldown: 12,
-    activeThought: null,
-    thoughtSource: null,
-    thoughtVisibleTimer: 0,
-    thoughtCooldownTimer: 4.5,
-    recentThoughtKind: null,
-    recentThoughtSource: null,
-    recentThoughtGraceTimer: 0,
-    playThoughtToggle: false,
     moodThoughtCooldowns: {
       curious: 0,
       playful: 0,
@@ -2024,8 +1761,9 @@ export function createBondRuntimeState(): BondRuntimeState {
       sleepy: 0,
       affectionate: 0,
     },
-    lastKnownQuirk: null,
-  };
+  } as BondRuntimeState;
+  resetBondRuntimeState(s);
+  return s;
 }
 
 export function resetBondRuntimeState(s: BondRuntimeState): void {
@@ -2069,9 +1807,8 @@ export function resetBondRuntimeState(s: BondRuntimeState): void {
 }
 
 /**
- * Internal zero-allocation context implemented directly by `PetBrain` (`this` IS `ctx`).
- * Allows all `src/core/brain/*.ts` modules to operate cleanly in an acyclic DAG with
- * zero wrapper allocations per frame.
+ * Internal zero-allocation context owned privately by `PetBrain` and passed to
+ * `src/core/brain/*.ts` modules so the 9 mutable state bags stay encapsulated.
  */
 export interface BrainContext {
   readonly profile: PetProfile;

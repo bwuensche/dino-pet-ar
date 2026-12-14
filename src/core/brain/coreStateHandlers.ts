@@ -266,7 +266,6 @@ export function setTreatStimulus(ctx: BrainContext, treat: TreatStimulus | null)
   }
   if (
     treat &&
-    ctx.state !== 'HAPPY_HOP' &&
     ctx.canEnterStimulus('treat', ALLOW_FROM_HAND_PERCH) &&
     (treat.held || ctx.nav.treatGiveUpCooldown <= 0)
   ) {
@@ -336,7 +335,6 @@ export function setBallStimulus(ctx: BrainContext, ball: BallStimulus | null): v
     !ball.carried &&
     !c.carryingBall &&
     c.ballDropCooldown <= 0 &&
-    ctx.state !== 'HAPPY_HOP' &&
     ctx.canEnterStimulus('play_toy', ALLOW_FROM_HAND_PERCH)
   ) {
     if (f.perchedOnHand) {

@@ -78,23 +78,10 @@ export function setSnowStimuli(
     return;
   }
 
-  if (w.cooldown > 0) return;
-
-  const calmGround =
-    ctx.state === 'IDLE' ||
-    ctx.state === 'WANDER' ||
-    ctx.state === 'APPROACH_PLAYER' ||
-    ctx.state === 'HAPPY_HOP';
-  const calmAir =
-    ctx.state === 'FLY_PATROL' || ctx.state === 'HIGH_ROOSTED' || ctx.state === 'WALL_CLINGING' || calmGround;
+  if (w.cooldown > 0 || !ctx.canEnterStimulus('play_toy')) return;
 
   if (ctx.isFlyingSpecies()) {
-    if (
-      calmAir &&
-      !w.carryingSnowballInTalons &&
-      snowball.mode !== 'held' &&
-      snowball.mode !== 'talon_carried'
-    ) {
+    if (!w.carryingSnowballInTalons && snowball.mode !== 'held' && snowball.mode !== 'talon_carried') {
       ctx.core.wantNap = false;
       ctx.nav.pathQueue = [];
       ctx.nav.pendingHopTarget = null;
@@ -110,7 +97,7 @@ export function setSnowStimuli(
   }
 
   // Ground species chase rolling snowballs!
-  if (calmGround && snowball.mode === 'rolling' && !snowball.growing) {
+  if (snowball.mode === 'rolling' && !snowball.growing) {
     ctx.core.wantNap = false;
     ctx.nav.pathQueue = [];
     ctx.nav.pendingHopTarget = null;
