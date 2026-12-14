@@ -317,6 +317,8 @@ function createSnapshotScratch(): BrainSnapshot {
     snowmanSmashPhase: null,
     xylophoneNoteNonce: 0,
     bandBeatNonce: 0,
+    fishCatchAnimScale: 1,
+    fishCatchImpactNonce: 0,
     slowPetCalm01: 0,
     buddyFarewellProgress01: 0,
     lookAtPlayer: false,
@@ -1782,6 +1784,15 @@ export class PetBrain {
     s.snowmanSmashPhase = st === 'SNOWMAN_SMASH' ? w.snowmanSmashPhase : null;
     s.xylophoneNoteNonce = c.xylophoneNoteNonce;
     s.bandBeatNonce = p.bandBeatNonce;
+    s.fishCatchAnimScale =
+      st === 'AIR_FISH_INTERCEPT'
+        ? f.fishInterceptPhase === 'takeoff_surge'
+          ? 1.38
+          : f.fishInterceptPhase === 'bank_pursuit'
+            ? 1.24
+            : 1.0
+        : 1.0;
+    s.fishCatchImpactNonce = f.fishCatchImpactNonce;
     s.slowPetCalm01 = Math.max(0, Math.min(1, p.slowPetSec / 2.6));
     s.buddyFarewellProgress01 =
       st === 'BUDDY_FAREWELL'

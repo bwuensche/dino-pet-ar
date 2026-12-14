@@ -29,10 +29,10 @@ import {
   stepXylophoneApproach,
   stepXylophonePlay,
 } from './coreStateHandlers.ts';
+import { stepAirFishCelebrate, stepAirFishIntercept } from './fishCatchHandlers.ts';
 import {
   findHoopById,
   getTargetHandOffer,
-  stepAirFishIntercept,
   stepApproachHandPerch,
   stepClapRecall,
   stepFlyPatrol,
@@ -456,10 +456,32 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
     getLookAt: lookAtTargetHand,
   }),
   HAND_PERCHED: spec(stepHandPerched, 'protected_care', 'calm_mood', 'hand_perch', { lookAtPlayer: true }),
-  AIR_FISH_INTERCEPT: spec(stepAirFishIntercept, 'active_gimmick', 'neutral', 'fly_flap', {
+  AIR_FISH_INTERCEPT: spec(
+    stepAirFishIntercept,
+    'active_gimmick',
+    'fierce_stalk',
+    (ctx) => {
+      switch (ctx.flight.fishInterceptPhase) {
+        case 'takeoff_surge':
+          return 'takeoff';
+        case 'dive_stoop':
+          return 'fish_dive_stoop';
+        case 'lunge_snap':
+          return 'fish_lunge_snap';
+        case 'bank_pursuit':
+          return 'fly_flap';
+      }
+    },
+    {
+      isFlying: true,
+      activePlay: true,
+      getLookAt: lookAtActiveTreat,
+    },
+  ),
+  AIR_FISH_CELEBRATE: spec(stepAirFishCelebrate, 'protected_care', 'happy', 'fish_gulp_soar', {
     isFlying: true,
     activePlay: true,
-    getLookAt: lookAtActiveTreat,
+    lookAtPlayer: true,
   }),
   THERMAL_SOAR: spec(stepThermalSoar, 'active_gimmick', 'happy', 'fly_glide', {
     isFlying: true,
@@ -792,7 +814,7 @@ export const CLEAR_GIMMICK_HANDLERS: Record<
  * `core/brain/` stays strictly acyclic with zero import from `gimmickCoordinator.ts`.
  */
 export const GIMMICK_OWNED_BRAIN_STATES: Record<GimmickId, readonly BrainState[]> = {
-  treat: ['SEEK_TREAT', 'AIR_FISH_INTERCEPT'],
+  treat: ['SEEK_TREAT', 'AIR_FISH_INTERCEPT', 'AIR_FISH_CELEBRATE'],
   fetch_ball: ['FETCH_CHASE', 'FETCH_RETURN'],
   firefly: ['FIREFLY_STALK', 'FIREFLY_POUNCE'],
   bubbles: ['BUBBLE_CHASE', 'BUBBLE_POP'],

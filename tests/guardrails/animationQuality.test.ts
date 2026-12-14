@@ -55,7 +55,13 @@ const PROCEDURAL_OVERLAY_BONES = new Set([
 ]);
 
 /** Strictly airborne clips where mid-air wingbeats intentionally sweep below local origin. */
-const AIRBORNE_CLIPS = new Set(['fly_flap', 'fly_glide']);
+const AIRBORNE_CLIPS = new Set([
+  'fly_flap',
+  'fly_glide',
+  'fish_dive_stoop',
+  'fish_lunge_snap',
+  'fish_gulp_soar',
+]);
 
 interface GltfAccessor {
   bufferView: number;
@@ -579,6 +585,10 @@ describe('All-Species Runtime Animation & Crossfade Quality Suite (60 FPS Three.
         schedule.push(
           { clip: 'takeoff', frames: 6 },
           { clip: 'fly_flap', frames: 6 },
+          { clip: 'fish_dive_stoop', frames: 18 },
+          { clip: 'fish_lunge_snap', frames: 14 },
+          { clip: 'fish_gulp_soar', frames: 30 },
+          { clip: 'fly_glide', frames: 16 },
           { clip: 'idle', frames: 6 },
           { clip: 'fly_flap', frames: 20 },
           { clip: 'land', frames: 16 },

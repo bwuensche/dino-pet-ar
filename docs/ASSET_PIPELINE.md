@@ -164,7 +164,7 @@ root
 | | `cuddle_nuzzle` | Yes | Seamless 36f (`1.50 s`, `0.67 Hz`) warm side-leaning cheek-to-shoulder cuddle purr (`BUDDY_CUDDLE_JOIN`) |
 | | `pass_toss` | No | Snappy 30f (`1.25 s`) wind-up → species ball launch at `0.42 s` (snout-bat / horn-scoop / dome-arc / beak-lob) → proud watch-it-fly (`BUDDY_PASS`) |
 
-### Extra Flight & Falconry Clips (`+6` on `ptero_mini.glb` → `39` Clips Total)
+### Extra Flight, Falconry & Fish-Catch Clips (`+9` on `ptero_mini.glb` → `42` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -174,6 +174,9 @@ root
 | `land` | No | Upward wing-flare air-brake pitching feet/talons forward onto palm, perch, or floor |
 | `hand_perch` | Yes | Alert folded-wing avian perch with gentle balance sway (also used on High Roosts & Wall Clings) |
 | `sky_boop_hover` | Yes | Joyful 36f (`1.50 s`) airborne beak-boop hover with wing-heart flourish & crescent-eye duet trill (`BUDDY_SKY_BOOP`) |
+| `fish_dive_stoop` | Yes | Seamless 24f (`1.00 s`) peregrine-falcon swept-back delta stoop dive with fierce focus (`brow_fierce`) & subtle wind buffet |
+| `fish_lunge_snap` | No | Crisp 20f (`0.83 s`) wide-beak strike lunge → beak clamp & hawk air-brake wing flare → power pull-out downstroke |
+| `fish_gulp_soar` | No | Joyful 36f (`1.50 s`) mid-air fish-tail hold → skyward raptor toss-gulp (`puff_cheeks` + `blink_crescent`) → beaming wing surge settling seamlessly into `fly_glide` |
 
 ### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `36` Clips Total)
 

@@ -21,7 +21,7 @@ AR Dino Pet currently ships with **four distinct, Cycles-PBR studio-rigged dinos
 | **Touch Zones** | `head`, `chin`, `belly` | `head`, `chin`, `belly`, **`crest`**, **`wing`** | `head`, `chin`, `belly`, **`frill`**, **`horns`** | `head`, `chin`, `belly`, **`dome`**, **`long_neck`** |
 | **Voice Pitch Multiplier** | `1.00×` (warm playful chirps & purrs) | `1.42×` (crisp avian trills, shrieks & preen warbles) | `0.86×` (cozy low calf-grunts & warm frill purr-rumbles) | `0.74×` (warm bass baritone hums, coos & gentle stomp thuds) |
 | **Egg Appearance** | Classic warm speckled cream (`#FFFFFF` tint) | Warm ochre-sandstone tint (`#E6CFB2`), 4 taps to hatch | Warm terracotta-peach tint (`#F0C2A0`), 4 taps to hatch | Pastel sky-periwinkle tint (`#CBE2FF`), 4 taps to hatch |
-| **3D Asset Specs** | `17,368` tris · `27` bones · `4` morphs · `35` NLA clips (`2.83 MiB` KTX2) | `18,546` tris · `30` bones · `5` morphs · `39` NLA clips (`3.78 MiB` KTX2) | `16,738` tris · `29` bones · `4` morphs · `36` NLA clips (`2.97 MiB` KTX2) | `19,796` tris · `31` bones · `4` morphs · `38` NLA clips (`3.13 MiB` KTX2) |
+| **3D Asset Specs** | `17,368` tris · `27` bones · `4` morphs · `35` NLA clips (`2.83 MiB` KTX2) | `18,546` tris · `30` bones · `5` morphs · `42` NLA clips (`3.87 MiB` KTX2) | `16,738` tris · `29` bones · `4` morphs · `36` NLA clips (`2.97 MiB` KTX2) | `19,796` tris · `31` bones · `4` morphs · `38` NLA clips (`3.13 MiB` KTX2) |
 | **Concept Turnaround** | [`rex_baby_turnaround.png`](../assets/concept/rex_baby_turnaround.png) | [`ptero_mini_turnaround.png`](../assets/concept/ptero_mini_turnaround.png) | [`trike_baby_turnaround.png`](../assets/concept/trike_baby_turnaround.png) | [`brachio_baby_turnaround.png`](../assets/concept/brachio_baby_turnaround.png) |
 
 ---
@@ -77,7 +77,7 @@ For full interaction details see [INTERACTIONS.md](./INTERACTIONS.md); for techn
 | **Lv 5** | Soul Dino | `1.12×` | ~32 cm | ~77 cm |
 
 ### Signature 3D Flight & 7 Exclusive Aerial / Falconry Traits
-In addition to all shared interactions (petting, berries, firefly, tricks, wearables, cozy moods), `ptero_mini` adds **5 dedicated flight/perch animations** (`fly_flap`, `fly_glide`, `takeoff`, `land`, `hand_perch`) with dynamic turn-banking roll & climb/dive pitch, plus **7 exclusive gameplay gimmicks**:
+In addition to all shared interactions (petting, berries, firefly, tricks, wearables, cozy moods), `ptero_mini` adds **9 dedicated flight/perch/fish-catch animations** (`fly_flap`, `fly_glide`, `takeoff`, `land`, `hand_perch`, `sky_boop_hover`, `fish_dive_stoop`, `fish_lunge_snap`, `fish_gulp_soar`) with dynamic turn-banking roll & climb/dive pitch, plus **7 exclusive gameplay gimmicks**:
 
 1. **Mid-Air Fish Catch** — Toss a shimmering Silvery Prehistoric Fish (`toy_fish`, floaty `-4.0 m/s²` gravity) and watch it lead the trajectory and snatch the fish mid-air with a splash burst.
 2. **Bare-Hand Thermal Updrafts** — Sweep an open palm upward (or 2-finger swipe on Tablet / `T` on Desktop) to conjure a swirling rising air column; the pterodactyl spreads its wings in `fly_glide`, spirals upward, and performs a celebratory **360° barrel roll** near the ceiling.

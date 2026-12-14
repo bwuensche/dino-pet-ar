@@ -261,11 +261,26 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   air_fish_catch(ev, ctx) {
     const { host, scratchPos } = ctx;
+    const isHeroicDive = ev.style === 'dive_stoop';
     ctx.caughtFishMidAirThisFrame = true;
-    host.world.audio.gimmicks.playFishCatchSnap();
+    host.world.audio.gimmicks.playFishCatchSnap(isHeroicDive);
     scratchPos.set(ev.x, ev.y, ev.z);
-    host.world.particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb, 0xffe37d], 26);
-    host.ar.xrInput.pulseHaptics('right', 0.48, 70);
+    host.world.particles.burstSparkles(
+      scratchPos,
+      isHeroicDive ? [0xa6f0ff, 0xe8fbff, 0xffe37d, 0xffffff] : [0xa6f0ff, 0xe8fbff, 0x62d9cb, 0xffe37d],
+      isHeroicDive ? 32 : 26,
+    );
+    host.ar.xrInput.pulseHaptics('right', isHeroicDive ? 0.56 : 0.48, isHeroicDive ? 85 : 70);
+  },
+  fish_dive_whoosh(_ev, ctx) {
+    ctx.host.world.audio.gimmicks.playFishDiveWhoosh();
+  },
+  fish_gulp_toss(ev, ctx) {
+    const { host, slot, scratchPos } = ctx;
+    host.world.audio.toys.playGulp(false);
+    slot.actor.getMouthWorldPosition(scratchPos);
+    if (!Number.isFinite(scratchPos.x)) scratchPos.set(ev.x, ev.y, ev.z);
+    host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0xa6f0ff, 0xffffff], 14);
   },
   thermal_barrel_roll(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;

@@ -22,6 +22,8 @@ export const AMBIENT_BLINK_SUPPRESSED_CLIPS = new Set<DinoClipName>([
   'startle_giggle',
   'cuddle_nuzzle',
   'sky_boop_hover',
+  'fish_lunge_snap',
+  'fish_gulp_soar',
   'tug_tumble',
 ]);
 

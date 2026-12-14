@@ -24,7 +24,9 @@ import numpy as np
 from mathutils import Vector
 
 # Strictly airborne clips where wingtips intentionally sweep below root in mid-air.
-AIRBORNE_CLIPS = frozenset({"fly_flap", "fly_glide"})
+AIRBORNE_CLIPS = frozenset(
+    {"fly_flap", "fly_glide", "fish_dive_stoop", "fish_lunge_snap", "fish_gulp_soar"}
+)
 
 # Clips where legs are intentionally curled/tucked or talons intentionally curled:
 # skip Stage 1 knee-bend and rely on Stage 2 whole-mesh vertical seating onto Z = 0.

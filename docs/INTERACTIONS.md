@@ -242,9 +242,14 @@ Unlocked immediately at **Lv 1** as `rex_baby`'s signature Play Toy (Fixed Dock 
 
 All 7 traits below are exclusive to flying species (`ptero_mini`). See [CONTROLS.md](./CONTROLS.md) for the exact gesture/button for each on Quest 3, Android/iOS, and Desktop!
 
-### #1 — Mid-Air Fish Catch (`AIR_FISH_INTERCEPT`)
-- **Prop:** Iridescent **Silvery Prehistoric Fish** (`toy_fish` in `toys.glb`) simulated with cinematic floaty gravity (`-4.0 m/s²` vs standard `-7.8 m/s²`) and shimmering water droplets.
-- **Behavior:** The moment a fish arcs through the air, the pterodactyl locks eyes on it, computes a **predictive lead-intercept vector**, dives at `1.82×` flight speed, snaps it cleanly mid-air with a splash burst (`playFishCatchSnap`), and glides triumphantly while swallowing (`-0.42` hunger, `feed` category). (If the fish hits the floor first, it still swoops down to eat it.)
+### #1 — Situational Mid-Air Fish Catch (`AIR_FISH_INTERCEPT` → `AIR_FISH_CELEBRATE`)
+- **Prop:** Iridescent **Silvery Prehistoric Fish** (`toy_fish` in `toys.glb`) simulated with cinematic floaty gravity (`-4.0 m/s²`), camera-frustum-safe arcs in screen views (`computeScreenFramedFishThrow`), and shimmering water droplets.
+- **Situational Choreography:** Adapts live to `ptero_mini`'s 3D position relative to the tossed fish across **4 distinct aerial maneuvers**:
+  - **Peregrine Dive Stoop (`dive_stoop`):** From high cruise or a High Roost above the fish, tucks wings into a sleek swept-back falcon delta (`fish_dive_stoop`) with an airy dive-whoosh (`playFishDiveWhoosh`), rockets down at `1.98×` speed, flares wide to air-brake & snap (`fish_lunge_snap`), and pulls out into a **360° celebratory victory barrel roll**!
+  - **Ground / Perch Spring-Leap (`sky_leap`):** Launches explosively off the rug, sofa, or hand with a brisk `takeoff` vault surge (`1.38×` wingbeat urgency) straight up into the fish's apex!
+  - **Banked Cross-Room Swoop (`bank_swoop`):** Carves a curved raptor pursuit arc with expressive wing-banking roll before locking onto the strike line (`fish_lunge_snap`).
+  - **Reflex Hover Snatch (`hover_snatch`):** Instantly snaps open-beak into `fish_lunge_snap` when a fish is tossed right beside it.
+- **Post-Catch Skyward Gulp (`AIR_FISH_CELEBRATE` → `fish_gulp_soar`):** On impact (`playFishCatchSnap` + water-droplet & gold sparkle burst + snappy elastic wing-surge pop), `ptero_mini` arcs gracefully back into view holding the wiggling fish tail (`socket_mouth`), whips its head skyward to mini-toss & swallow the fish down its gullet (`fish_gulp_toss` + `playGulp` + `puff_cheeks` & `blink_crescent`), lets out a beaming victory chirp, and settles seamlessly into `fly_glide` (`-0.42` hunger, `feed` category). (If the fish hits the floor first, it still swoops down to eat it.)
 
 ### #2 — Bare-Hand Thermal Updrafts (`THERMAL_SOAR`)
 - **Visual:** Conjures a swirling translucent 5-ring rising air column (`0.56 m` radius, `8.5 s` duration) with ascending golden-cyan sparkles and wind-whoosh audio (`playThermalWhoosh`).

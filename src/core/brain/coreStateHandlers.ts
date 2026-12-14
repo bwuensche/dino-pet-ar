@@ -270,6 +270,7 @@ export function setTreatStimulus(ctx: BrainContext, treat: TreatStimulus | null)
     }
     if (ctx.isFlyingSpecies() && treat.type === 'fish' && treat.airborne && !treat.held) {
       if (ctx.state !== 'AIR_FISH_INTERCEPT') {
+        const wasAirborne = ctx.isFlyingState() && !f.perchedOnHand;
         if (f.perchedOnHand) {
           f.perchedOnHand = false;
           f.perchedHandSide = null;
@@ -277,13 +278,45 @@ export function setTreatStimulus(ctx: BrainContext, treat: TreatStimulus | null)
           ctx.pendingEvents.push({ type: 'hand_perch_takeoff' });
         }
         ctx.nav.currentSurfaceId = null;
+        f.currentRoostId = null;
+        f.activeWallCling = null;
         ctx.nav.pathQueue = [];
         ctx.nav.pendingHopTarget = null;
         f.seekingAirTreat = false;
         c.waitingForHeldTreat = false;
         f.boomerangPending = false;
+
+        // Classify situational aerial maneuver from live 3D geometry!
+        const dx = treat.x - ctx.x;
+        const dy = treat.y - (ctx.y + 0.14);
+        const dz = treat.z - ctx.z;
+        const dist3 = Math.hypot(dx, dy, dz);
+        f.fishInterceptStartY = ctx.y;
+        f.fishDiveWhooshSent = false;
+        f.fishCelebrateRollTimer = -1;
+        // Natural bank-curve sign aligned with the turn direction from current heading
+        const fwdX = Math.sin(ctx.yaw);
+        const fwdZ = Math.cos(ctx.yaw);
+        const crossY = fwdX * dz - fwdZ * dx;
+        f.fishCurveSign = crossY >= 0 ? 1 : -1;
+
+        if (wasAirborne && dist3 <= 0.66) {
+          f.fishCatchStyle = 'hover_snatch';
+          f.fishInterceptPhase = 'lunge_snap';
+        } else if (wasAirborne && ctx.y > treat.y + 0.16) {
+          f.fishCatchStyle = 'dive_stoop';
+          f.fishInterceptPhase = 'dive_stoop';
+        } else if (!wasAirborne || ctx.y < treat.y - 0.14) {
+          f.fishCatchStyle = 'sky_leap';
+          f.fishInterceptPhase = wasAirborne ? 'bank_pursuit' : 'takeoff_surge';
+        } else {
+          f.fishCatchStyle = 'bank_swoop';
+          f.fishInterceptPhase = 'bank_pursuit';
+        }
+
         ctx.state = 'AIR_FISH_INTERCEPT';
         ctx.stateTimer = 0;
+        ctx.clipNonce += 1;
         resetStuckTracker(ctx);
         f.flapSoundTimer = 0.04;
         ctx.pendingEvents.push({ type: 'wing_flap', intensity: 1.0 });

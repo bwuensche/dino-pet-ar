@@ -71,6 +71,7 @@ export const LOOPING_CLIPS = new Set<DinoClipName>([
   'parade_march',
   'cuddle_nuzzle',
   'sky_boop_hover',
+  'fish_dive_stoop',
   'tug_pull',
 ]);
 
@@ -158,6 +159,8 @@ export class DinoActor {
   private xyloPeckTimer = 0;
   private lastBandBeatNonce = 0;
   private bandBounceTimer = 0;
+  private lastFishCatchImpactNonce = 0;
+  private fishCatchPulseTimer = 0;
   private arriveBloomTimer = 0;
   private lookYaw = 0;
   private lookPitch = 0;
@@ -1010,15 +1013,29 @@ export class DinoActor {
       bandScaleXZ = 1 / Math.sqrt(bandScaleY);
     }
 
+    if (snapshot.fishCatchImpactNonce !== this.lastFishCatchImpactNonce) {
+      this.lastFishCatchImpactNonce = snapshot.fishCatchImpactNonce;
+      this.fishCatchPulseTimer = 0.22;
+    }
+    let catchScaleY = 1;
+    let catchScaleXZ = 1;
+    if (this.fishCatchPulseTimer > 0) {
+      this.fishCatchPulseTimer = Math.max(0, this.fishCatchPulseTimer - safeDt);
+      const cp = 1 - this.fishCatchPulseTimer / 0.22;
+      // Snappy, VR-safe elastic air-brake pop right on beak-snap impact!
+      catchScaleY = 1 + Math.sin(cp * Math.PI) * 0.065;
+      catchScaleXZ = 1 / Math.sqrt(catchScaleY);
+    }
+
     const baseScale = this.visualScale * effectiveBounce * arriveMult * farewellMult;
     const tugLiftY = snapshot.tugLift01 * 0.024;
     const tugLiftPitch = -snapshot.tugLift01 * 0.16;
     this.root.position.set(safeX, safeY + effectiveCheerLiftY + tugLiftY, safeZ);
     this.root.rotation.set(safePitch + tugLiftPitch, safeYaw, safeRoll + cheerRoll, 'YXZ');
     this.root.scale.set(
-      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ * bandScaleXZ,
-      baseScale * effectiveCheerScaleY * crouchFit.scaleY * bandScaleY,
-      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ * bandScaleXZ,
+      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ * bandScaleXZ * catchScaleXZ,
+      baseScale * effectiveCheerScaleY * crouchFit.scaleY * bandScaleY * catchScaleY,
+      baseScale * effectiveCheerScaleXZ * crouchFit.scaleXZ * bandScaleXZ * catchScaleXZ,
     );
 
     if (this.focusRingTimer > 0) {
@@ -1080,7 +1097,11 @@ export class DinoActor {
     const clipFadeSec = snapshot.clip === 'hatch_pop' ? 0.0 : speciesRender.clipFadeSec;
     this.playClip(snapshot.clip, clipFadeSec, snapshot.clipNonce, forceLoopSerenade);
 
-    const animDt = snapshot.isSlowChewing ? safeDt * SLOW_CHEW_ANIM_SCALE : safeDt;
+    const fishSpeedScale =
+      Number.isFinite(snapshot.fishCatchAnimScale) && snapshot.fishCatchAnimScale > 0.2
+        ? snapshot.fishCatchAnimScale
+        : 1;
+    const animDt = (snapshot.isSlowChewing ? safeDt * SLOW_CHEW_ANIM_SCALE : safeDt) * fishSpeedScale;
     this.advanceMixerPose(animDt);
 
     // Solve procedural facial morphs + ptero_mini `wing_fold_drape` via pure-TS zero-GC solver

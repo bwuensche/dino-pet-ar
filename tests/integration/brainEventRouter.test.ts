@@ -294,7 +294,9 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
   hand_perch_land: { type: 'hand_perch_land', side: 'right' },
   hand_shuttle_land: { type: 'hand_shuttle_land', side: 'left' },
   hand_perch_takeoff: { type: 'hand_perch_takeoff' },
-  air_fish_catch: { type: 'air_fish_catch', x: 0, y: 1, z: 0, treatId: 1 },
+  air_fish_catch: { type: 'air_fish_catch', x: 0, y: 1, z: 0, treatId: 1, style: 'dive_stoop' },
+  fish_dive_whoosh: { type: 'fish_dive_whoosh' },
+  fish_gulp_toss: { type: 'fish_gulp_toss', x: 0, y: 0.9, z: 0 },
   thermal_barrel_roll: { type: 'thermal_barrel_roll' },
   clap_recall_shriek: { type: 'clap_recall_shriek' },
   hoop_pass: { type: 'hoop_pass', hoopId: 1, combo: 2, x: 0, y: 1, z: 0 },
@@ -437,10 +439,10 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
 };
 
 describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
-  it('registers and cleanly dispatches all 103 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
+  it('registers and cleanly dispatches all 105 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
     const allEvents = Object.values(ALL_BRAIN_EVENT_FIXTURES);
-    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(103);
-    expect(allEvents).toHaveLength(103);
+    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(105);
+    expect(allEvents).toHaveLength(105);
 
     const h = createHarness();
     for (const ev of allEvents) {

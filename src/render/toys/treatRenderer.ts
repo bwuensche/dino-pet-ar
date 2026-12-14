@@ -167,7 +167,11 @@ export class TreatRenderer {
       this.syncSlotMeshStage(vis, slot.type, slot.biteStage);
       vis.group.position.set(slot.pos.x, slot.pos.y, slot.pos.z);
       const tBloom = evaluateBloomScale(slot.bloomAge);
-      const bitePulse = 1 + Math.sin(slot.biteBounce * Math.PI) * 0.14;
+      const swallowShrink =
+        slot.midAirSwallowTimer > 0 && slot.midAirSwallowTimer < 0.12
+          ? Math.max(0.08, slot.midAirSwallowTimer / 0.12)
+          : 1;
+      const bitePulse = (1 + Math.sin(slot.biteBounce * Math.PI) * 0.14) * swallowShrink;
       const sy = Math.max(0.65, 1 - slot.squash);
       const sxz = 1 / Math.sqrt(sy);
       vis.group.scale.set(tBloom * bitePulse * sxz, tBloom * bitePulse * sy, tBloom * bitePulse * sxz);

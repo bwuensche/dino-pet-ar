@@ -41,7 +41,13 @@ GROUNDED_STANDING_CLIPS = {
     "photo_pose",
     "cuddle_nuzzle",
 }
-AIRBORNE_CLIPS = {"fly_flap", "fly_glide"}
+AIRBORNE_CLIPS = {
+    "fly_flap",
+    "fly_glide",
+    "fish_dive_stoop",
+    "fish_lunge_snap",
+    "fish_gulp_soar",
+}
 FULL_SPIN_CLIPS = {"trick_spin", "tail_chase"}
 AMBIENT_BLINK_SUPPRESSED_CLIPS = {
     "photo_pose",
@@ -49,6 +55,8 @@ AMBIENT_BLINK_SUPPRESSED_CLIPS = {
     "startle_giggle",
     "cuddle_nuzzle",
     "sky_boop_hover",
+    "fish_lunge_snap",
+    "fish_gulp_soar",
 }
 
 CLIP_CATEGORIES = {
@@ -96,6 +104,9 @@ CLIP_CATEGORIES = {
     "pass_toss": "Playdate",
     "sky_boop_hover": "Playdate",
     # Species Exclusives
+    "fish_dive_stoop": "Species Exclusive",
+    "fish_lunge_snap": "Species Exclusive",
+    "fish_gulp_soar": "Species Exclusive",
     "spar_paw": "Species Exclusive",
     "spar_boop": "Species Exclusive",
     "frill_groom": "Species Exclusive",

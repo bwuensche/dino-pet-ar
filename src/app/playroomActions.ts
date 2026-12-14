@@ -342,7 +342,8 @@ export class PlayroomActions implements PlayroomActionsPort {
       APPROACH_HAND_PERCH: 'Spotted your outstretched hand! Swooping in to land!',
       HAND_PERCHED:
         'Perched on your hand! Offer your other hand (L/H) to shuttle across, stroke to pet, or flick/F to launch!',
-      AIR_FISH_INTERCEPT: 'Eyes locked on the fish!! Diving for a mid-air snatch!',
+      AIR_FISH_INTERCEPT: 'Eyes locked on the fish!! Swooping in for a mid-air snatch!',
+      AIR_FISH_CELEBRATE: 'GULP!! What a mid-air fish snatch — triumphant victory glide!',
       THERMAL_SOAR: 'Catching the rising thermal updraft! Spreading wings wide to spiral skyward!',
       CLAP_RECALL: 'Answered your clap! Swooping right back to you — offer a hand to land!',
       HOOP_RUN:

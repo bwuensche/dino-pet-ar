@@ -88,6 +88,7 @@ export type BrainState =
   | 'APPROACH_HAND_PERCH'
   | 'HAND_PERCHED'
   | 'AIR_FISH_INTERCEPT'
+  | 'AIR_FISH_CELEBRATE'
   | 'THERMAL_SOAR'
   | 'CLAP_RECALL'
   | 'HOOP_RUN'
@@ -354,6 +355,9 @@ export type DinoClipName =
   | 'cuddle_nuzzle'
   | 'pass_toss'
   | 'sky_boop_hover'
+  | 'fish_dive_stoop'
+  | 'fish_lunge_snap'
+  | 'fish_gulp_soar'
   | 'tug_pull'
   | 'tug_tumble';
 
@@ -468,6 +472,9 @@ export type UnreachableTargetKind =
   | 'xylophone'
   | 'tug_rope';
 
+export type FishCatchStyle = 'dive_stoop' | 'sky_leap' | 'bank_swoop' | 'hover_snatch';
+export type FishInterceptPhase = 'takeoff_surge' | 'dive_stoop' | 'bank_pursuit' | 'lunge_snap';
+
 export type BrainEvent =
   | { type: 'egg_tap'; progress: number; taps: number; required: number }
   | { type: 'egg_hatch' }
@@ -478,7 +485,9 @@ export type BrainEvent =
   | { type: 'hand_perch_land'; side: HandPerchSide }
   | { type: 'hand_shuttle_land'; side: HandPerchSide }
   | { type: 'hand_perch_takeoff' }
-  | { type: 'air_fish_catch'; x: number; y: number; z: number; treatId?: number }
+  | { type: 'air_fish_catch'; x: number; y: number; z: number; treatId?: number; style?: FishCatchStyle }
+  | { type: 'fish_dive_whoosh' }
+  | { type: 'fish_gulp_toss'; x: number; y: number; z: number }
   | { type: 'thermal_barrel_roll' }
   | { type: 'clap_recall_shriek' }
   | { type: 'hoop_pass'; hoopId: number; combo: number; x: number; y: number; z: number }
@@ -743,6 +752,10 @@ export interface BrainSnapshot {
   xylophoneNoteNonce: number;
   /** Monotonic beat counter in BUDDY_BAND_JAM for smooth damped beat-bounce overlays (zero clip snap!). */
   bandBeatNonce: number;
+  /** Playback speed multiplier for urgent aerial fish-catch wingbeats (1.0 outside fish intercept). */
+  fishCatchAnimScale: number;
+  /** Monotonic counter incremented on each mid-air fish catch impact for snappy elastic wing-surge pop. */
+  fishCatchImpactNonce: number;
   /** 0..1 calm rhythm buildup from Slow-Pet Lullaby strokes (soft ~0.4 Hz breathing + golden lullaby glow). */
   slowPetCalm01: number;
   /** 0..1 wave-bye departure fade progress when dismissed from a custom Playdate session. */
@@ -983,35 +996,44 @@ export interface FlightState {
   carryingTreasure: boolean;
   treasureDeliverCooldown: number;
   perchChirpTimer: number;
+  fishCatchStyle: FishCatchStyle;
+  fishInterceptPhase: FishInterceptPhase;
+  fishInterceptStartY: number;
+  fishCurveSign: number;
+  fishDiveWhooshSent: boolean;
+  fishCelebrateTarget: WorldPoint3;
+  fishCelebrateGulpSent: boolean;
+  fishCelebrateRollSent: boolean;
+  fishCelebrateRollTimer: number;
+  fishCelebrateChirpSent: boolean;
+  fishCatchImpactNonce: number;
+}
+
+function createHandOfferScratch(side: HandPerchSide): HandPerchStimulus {
+  return { side, offered: false, x: 0, y: 0, z: 0, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+}
+
+function resetHandOfferScratch(o: HandPerchStimulus, side: HandPerchSide): void {
+  o.side = side;
+  o.offered = false;
+  o.x = 0;
+  o.y = 0;
+  o.z = 0;
+  o.facingYaw = 0;
+  o.handSpeed = 0;
+  o.handVelY = 0;
 }
 
 export function createFlightState(): FlightState {
   const s = {
     handOffers: { left: null, right: null },
-    handOfferLeftScratch: {
-      side: 'left',
-      offered: false,
-      x: 0,
-      y: 0,
-      z: 0,
-      facingYaw: 0,
-      handSpeed: 0,
-      handVelY: 0,
-    },
-    handOfferRightScratch: {
-      side: 'right',
-      offered: false,
-      x: 0,
-      y: 0,
-      z: 0,
-      facingYaw: 0,
-      handSpeed: 0,
-      handVelY: 0,
-    },
+    handOfferLeftScratch: createHandOfferScratch('left'),
+    handOfferRightScratch: createHandOfferScratch('right'),
     clapRecallTarget: { x: 0, y: 1.15, z: 0 },
     flyTarget: { x: 0, y: 1.1, z: 0 },
     landStart: { x: 0, y: 0, z: 0 },
     landEnd: { x: 0, y: 0, z: 0 },
+    fishCelebrateTarget: { x: 0, y: 0.72, z: 0 },
   } as FlightState;
   resetFlightState(s);
   return s;
@@ -1023,22 +1045,8 @@ export function resetFlightState(s: FlightState): void {
   s.activeHandPerch = null;
   s.handOffers.left = null;
   s.handOffers.right = null;
-  s.handOfferLeftScratch.side = 'left';
-  s.handOfferLeftScratch.offered = false;
-  s.handOfferLeftScratch.x = 0;
-  s.handOfferLeftScratch.y = 0;
-  s.handOfferLeftScratch.z = 0;
-  s.handOfferLeftScratch.facingYaw = 0;
-  s.handOfferLeftScratch.handSpeed = 0;
-  s.handOfferLeftScratch.handVelY = 0;
-  s.handOfferRightScratch.side = 'right';
-  s.handOfferRightScratch.offered = false;
-  s.handOfferRightScratch.x = 0;
-  s.handOfferRightScratch.y = 0;
-  s.handOfferRightScratch.z = 0;
-  s.handOfferRightScratch.facingYaw = 0;
-  s.handOfferRightScratch.handSpeed = 0;
-  s.handOfferRightScratch.handVelY = 0;
+  resetHandOfferScratch(s.handOfferLeftScratch, 'left');
+  resetHandOfferScratch(s.handOfferRightScratch, 'right');
   s.targetPerchSide = 'right';
   s.wasHandShuttle = false;
   s.shuttleCooldown = 0;
@@ -1087,6 +1095,19 @@ export function resetFlightState(s: FlightState): void {
   s.carryingTreasure = false;
   s.treasureDeliverCooldown = 0;
   s.perchChirpTimer = 3.6;
+  s.fishCatchStyle = 'bank_swoop';
+  s.fishInterceptPhase = 'bank_pursuit';
+  s.fishInterceptStartY = 0;
+  s.fishCurveSign = 1;
+  s.fishDiveWhooshSent = false;
+  s.fishCelebrateTarget.x = 0;
+  s.fishCelebrateTarget.y = 0.72;
+  s.fishCelebrateTarget.z = 0;
+  s.fishCelebrateGulpSent = false;
+  s.fishCelebrateRollSent = false;
+  s.fishCelebrateRollTimer = -1;
+  s.fishCelebrateChirpSent = false;
+  s.fishCatchImpactNonce = 0;
 }
 
 export interface SpeciesGimmickState {

@@ -53,30 +53,65 @@ export function playWingFlapCue(c: AudioBusContext, intensity = 0.7): void {
 }
 
 /** Crisp hollow beak clack + watery droplet splash + silvery celesta sparkle! */
-export function playFishCatchSnapCue(c: AudioBusContext): void {
+export function playFishCatchSnapCue(c: AudioBusContext, heroicDive = false): void {
   const now = c.ctx.currentTime;
   const bus = c.getBus();
 
-  playWoodBlockTap(bus, { startTime: now, freq: 640, gain: 0.2, duration: 0.06, crispness: 0.65 });
+  playWoodBlockTap(bus, {
+    startTime: now,
+    freq: heroicDive ? 700 : 640,
+    gain: heroicDive ? 0.23 : 0.2,
+    duration: 0.06,
+    crispness: 0.72,
+  });
   playNoiseLayer(bus, 'pink', {
     startTime: now + 0.015,
-    duration: 0.14,
-    gain: 0.12,
+    duration: heroicDive ? 0.17 : 0.14,
+    gain: heroicDive ? 0.145 : 0.12,
     filterType: 'bandpass',
-    freqStart: 2200,
-    freqEnd: 780,
+    freqStart: heroicDive ? 2500 : 2200,
+    freqEnd: 760,
     q: 1.4,
     attack: 0.008,
   });
-  const notes = [880, 1174.66, 1567.98];
+  const notes = heroicDive ? [880, 1174.66, 1567.98, 2093.0] : [880, 1174.66, 1567.98];
   for (let idx = 0; idx < notes.length; idx++) {
     playCelestaNote(bus, {
       freq: notes[idx],
-      startTime: now + 0.03 + idx * 0.048,
-      duration: 0.24,
-      gain: 0.085,
+      startTime: now + 0.03 + idx * 0.044,
+      duration: 0.26,
+      gain: 0.088,
     });
   }
+}
+
+/** Silky peregrine-falcon stoop air-rush whoosh as ptero tucks its wings into a dive! */
+export function playFishDiveWhooshCue(c: AudioBusContext): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+
+  playNoiseLayer(bus, 'pink', {
+    startTime: now,
+    duration: 0.34,
+    gain: 0.135,
+    filterType: 'bandpass',
+    freqStart: 1450,
+    freqEnd: 520,
+    q: 2.2,
+    attack: 0.045,
+    reverbMul: 0.65,
+  });
+  playPitchSweepTone(bus, {
+    startTime: now + 0.01,
+    duration: 0.28,
+    freqStart: 640,
+    freqEnd: 310,
+    freqEndAt: 0.26,
+    gain: 0.048,
+    attack: 0.03,
+    type: 'sine',
+    reverbMul: 0.55,
+  });
 }
 
 /** Swirling dual-band rising air-current whoosh + airy flute glide! */
@@ -570,6 +605,7 @@ export function playBrachioPeekOrPuffCue(c: AudioBusContext, isPuff = false): vo
 const GIMMICK_CUES = {
   playWingFlap: playWingFlapCue,
   playFishCatchSnap: playFishCatchSnapCue,
+  playFishDiveWhoosh: playFishDiveWhooshCue,
   playThermalWhoosh: playThermalWhooshCue,
   playBarrelRollTrill: playBarrelRollTrillCue,
   playClapSound: playClapSoundCue,

@@ -37,7 +37,7 @@ export const TREAT_FISH_GRAVITY = -4.0;
 export const MAX_TREAT_THROW_SPEED = 4.4;
 export const TREAT_COLLISION_RADIUS = 0.036;
 export const TREAT_HAND_DETACH_DIST = 0.48;
-export const TREAT_MID_AIR_SWALLOW_SEC = 0.45;
+export const TREAT_MID_AIR_SWALLOW_SEC = 0.68;
 export const TREAT_PREFERRED_RESERVE_SEC = 4.6;
 
 /** Max sculpted bite-stage index for each treat type (`0 = whole`, `1 = half`, `2 = last morsel`). */
@@ -571,20 +571,41 @@ export class TreatPoolSim {
       }
 
       if (slot.eatenAttachedToMouth && !slot.held) {
-        const fwdOffset = slot.midAirSwallowTimer > 0 ? 0.042 : 0.032;
+        let fwdOffset = 0.032;
+        let upOffset = -0.008;
+        if (slot.midAirSwallowTimer > 0) {
+          const elapsed = TREAT_MID_AIR_SWALLOW_SEC - slot.midAirSwallowTimer;
+          if (elapsed < 0.38) {
+            // Proudly holding wiggling fish tail right in the beak!
+            fwdOffset = 0.044;
+            upOffset = -0.006;
+          } else if (elapsed < 0.56) {
+            // Skyward raptor toss-up pop synced to `fish_gulp_soar` f13-f15!
+            const tossP = (elapsed - 0.38) / 0.18;
+            fwdOffset = 0.044 * (1 - tossP * 0.45);
+            upOffset = Math.sin(tossP * Math.PI) * 0.068;
+          } else {
+            // Diving smoothly straight down the gullet on `fish_gulp_soar` f17 gulp!
+            const gulpP = Math.min(1, (elapsed - 0.56) / 0.12);
+            fwdOffset = 0.024 * (1 - gulpP);
+            upOffset = -0.012 * gulpP;
+          }
+        }
         const targetX = mouthX + sfx * fwdOffset;
-        const targetY = mouthY + sfy * fwdOffset - 0.008;
+        const targetY = mouthY + sfy * fwdOffset + upOffset;
         const targetZ = mouthZ + sfz * fwdOffset;
-        const k = safeDt > 0 ? 1 - Math.exp(-safeDt * 26) : 0;
+        const k = safeDt > 0 ? 1 - Math.exp(-safeDt * 28) : 0;
         slot.pos.x += (targetX - slot.pos.x) * k;
         slot.pos.y += (targetY - slot.pos.y) * k;
         slot.pos.z += (targetZ - slot.pos.z) * k;
 
         const yaw = Math.atan2(sfx, sfz);
         if (slot.midAirSwallowTimer > 0) {
-          // Cheeky wiggling fish tail sticking out of beak!
-          const wiggle = Math.sin(slot.midAirSwallowTimer * 44) * 0.28;
-          slot.rot.x = 0.18;
+          const elapsed = TREAT_MID_AIR_SWALLOW_SEC - slot.midAirSwallowTimer;
+          // Cheeky wiggling fish tail sticking out of beak -> flips smoothly skyward on toss-up!
+          const wiggle = Math.sin(slot.midAirSwallowTimer * 46) * (elapsed < 0.38 ? 0.3 : 0.16);
+          const tossSpin = elapsed >= 0.38 ? Math.min(1, (elapsed - 0.38) / 0.18) * 1.4 : 0;
+          slot.rot.x = 0.18 - tossSpin;
           slot.rot.y = yaw + wiggle;
           slot.rot.z = wiggle * 0.5;
         } else {

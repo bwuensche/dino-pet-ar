@@ -632,6 +632,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     let fvz = -0.35;
 
     let sawIntercept = false;
+    let sawLungeSnap = false;
     let caughtMidAir = false;
     let consumedFish = false;
 
@@ -653,7 +654,10 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
         vy: fvy,
         vz: fvz,
       });
-      if (brain.state === 'AIR_FISH_INTERCEPT') sawIntercept = true;
+      if (brain.state === 'AIR_FISH_INTERCEPT') {
+        sawIntercept = true;
+        if (brain.getActiveClip() === 'fish_lunge_snap') sawLungeSnap = true;
+      }
       brain.update(dt, area, { x: 0, z: 1.5 });
       for (const ev of brain.drainEvents()) {
         if (ev.type === 'air_fish_catch') caughtMidAir = true;
@@ -663,11 +667,106 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     }
 
     expect(sawIntercept).toBe(true);
+    expect(sawLungeSnap).toBe(true);
     expect(caughtMidAir).toBe(true);
     expect(consumedFish).toBe(true);
+    // Immediately enters celebratory mid-air fish gulp & victory pull-out (`fish_gulp_soar`)!
+    expect(brain.state).toBe('AIR_FISH_CELEBRATE');
+    expect(brain.getActiveClip()).toBe('fish_gulp_soar');
+    expect(brain.profile.bondXp).toBeGreaterThan(startXp);
+
+    // Advance through AIR_FISH_CELEBRATE -> emits `fish_gulp_toss` and settles cleanly into `FLY_PATROL` (`fly_glide`)!
+    brain.setTreatStimulus(null);
+    let sawGulpToss = false;
+    for (let i = 0; i < 45; i++) {
+      brain.update(0.04, area, { x: 0, z: 1.5 });
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'fish_gulp_toss') sawGulpToss = true;
+      }
+      if (brain.state === 'FLY_PATROL') break;
+    }
+    expect(sawGulpToss).toBe(true);
     expect(brain.state).toBe('FLY_PATROL');
     expect(brain.getActiveClip()).toBe('fly_glide');
-    expect(brain.profile.bondXp).toBeGreaterThan(startXp);
+  });
+
+  it('adapts ptero_mini fish-catch maneuvers situationally: falcon dive stoop + barrel roll from high altitude vs spring takeoff from ground', () => {
+    const area = createDefaultPlaypen(0, 0, 0, 2.0);
+
+    // 1. High-altitude dive stoop: ptero cruising high above a lower tossed fish -> enters `fish_dive_stoop`, emits dive whoosh, catches, and executes victory barrel roll!
+    const highProfile = createInitialProfileForSpecies('ptero_mini');
+    highProfile.hatched = true;
+    const diveBrain = new PetBrain(highProfile, { x: -0.9, z: -0.8 }, 0, () => 0.5);
+    for (let i = 0; i < 20; i++) diveBrain.update(0.05, area, { x: 0, z: 1.5 });
+    diveBrain.commandTakeoff(area);
+    for (let i = 0; i < 20; i++) diveBrain.update(0.05, area, { x: 0, z: 1.5 });
+    diveBrain.x = -0.9;
+    diveBrain.y = 1.55;
+    diveBrain.z = -0.8;
+    diveBrain.drainEvents();
+
+    let sawDiveStoopClip = false;
+    let sawDiveWhoosh = false;
+    let catchStyle: string | undefined;
+    let sawVictoryRoll = false;
+    let fx = 0.2;
+    let fy = 0.45;
+    let fz = 0.25;
+    let fvy = 1.5;
+    for (let i = 0; i < 120; i++) {
+      const dt = 0.03;
+      if (!catchStyle) {
+        fvy += -4.0 * dt;
+        fy = Math.max(0.05, fy + fvy * dt);
+        diveBrain.setTreatStimulus({
+          type: 'fish',
+          x: fx,
+          y: fy,
+          z: fz,
+          held: false,
+          airborne: fy > 0.12,
+          vx: 0,
+          vy: fvy,
+          vz: -0.35,
+        });
+        fz += -0.35 * dt;
+      } else {
+        diveBrain.setTreatStimulus(null);
+      }
+      diveBrain.update(dt, area, { x: 0, z: 1.5 });
+      if (diveBrain.getActiveClip() === 'fish_dive_stoop') sawDiveStoopClip = true;
+      for (const ev of diveBrain.drainEvents()) {
+        if (ev.type === 'fish_dive_whoosh') sawDiveWhoosh = true;
+        if (ev.type === 'air_fish_catch') catchStyle = ev.style;
+        if (ev.type === 'thermal_barrel_roll') sawVictoryRoll = true;
+      }
+      if (sawVictoryRoll) break;
+    }
+    expect(sawDiveStoopClip).toBe(true);
+    expect(sawDiveWhoosh).toBe(true);
+    expect(catchStyle).toBe('dive_stoop');
+    expect(sawVictoryRoll).toBe(true);
+
+    // 2. Ground spring-leap: ptero resting on floor launches with `takeoff` surge before banking into `fish_lunge_snap`!
+    const groundProfile = createInitialProfileForSpecies('ptero_mini');
+    groundProfile.hatched = true;
+    const leapBrain = new PetBrain(groundProfile, { x: 0, z: 0 }, 0, () => 0.5);
+    leapBrain.y = 0;
+    leapBrain.drainEvents();
+    leapBrain.setTreatStimulus({
+      type: 'fish',
+      x: 0.3,
+      y: 0.72,
+      z: -0.4,
+      held: false,
+      airborne: true,
+      vx: 0,
+      vy: 0.8,
+      vz: -0.2,
+    });
+    expect(leapBrain.state).toBe('AIR_FISH_INTERCEPT');
+    expect(leapBrain.getActiveClip()).toBe('takeoff');
+    expect(leapBrain.getSnapshot(area).fishCatchAnimScale).toBeGreaterThan(1.2);
   });
 
   it('soars upward in a Thermal Updraft with locked glide wings and executes a celebratory 360° barrel roll', () => {

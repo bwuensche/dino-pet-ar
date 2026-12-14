@@ -52,6 +52,7 @@ import type { OffscreenBubbleHud } from '../ui/offscreenBubbleHud.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
 import {
   BUBBLE_RAINBOW_COLORS,
+  fillPerspectiveCameraBasis,
   type ArHardwarePort,
   type BandJamPort,
   type BrainEventRouterPort,
@@ -446,6 +447,8 @@ export class PlayroomLoop {
     snowmanSmashPhase: null,
     xylophoneNoteNonce: 0,
     bandBeatNonce: 0,
+    fishCatchAnimScale: 1,
+    fishCatchImpactNonce: 0,
     slowPetCalm01: 0,
     buddyFarewellProgress01: 0,
     lookAtPlayer: true,
@@ -1494,29 +1497,15 @@ export class PlayroomLoop {
       if (show2dBubbles) {
         offscreenBubbleHud.mountInto(handheldOverlay ? hud.getHandheldOverlayRoot() : container);
         const activeCam = session.getActiveTabletCamera();
-        activeCam.getWorldPosition(scratchCamPos);
-        activeCam.getWorldDirection(scratchCamFwd);
-        scratchCamUp.set(0, 1, 0).applyQuaternion(activeCam.quaternion).normalize();
-        scratchCamRight.crossVectors(scratchCamFwd, scratchCamUp).normalize();
-        if (scratchCamRight.lengthSq() < 1e-4) scratchCamRight.set(1, 0, 0);
-
-        const m = activeCam.projectionMatrix.elements;
-        const m0 = Math.abs(m[0]);
-        const m5 = Math.abs(m[5]);
-        offscreenCamBasis.pos.x = scratchCamPos.x;
-        offscreenCamBasis.pos.y = scratchCamPos.y;
-        offscreenCamBasis.pos.z = scratchCamPos.z;
-        offscreenCamBasis.forward.x = scratchCamFwd.x;
-        offscreenCamBasis.forward.y = scratchCamFwd.y;
-        offscreenCamBasis.forward.z = scratchCamFwd.z;
-        offscreenCamBasis.right.x = scratchCamRight.x;
-        offscreenCamBasis.right.y = scratchCamRight.y;
-        offscreenCamBasis.right.z = scratchCamRight.z;
-        offscreenCamBasis.up.x = scratchCamUp.x;
-        offscreenCamBasis.up.y = scratchCamUp.y;
-        offscreenCamBasis.up.z = scratchCamUp.z;
-        offscreenCamBasis.tanHalfFovX = m0 > 1e-4 ? 1 / m0 : 0.72;
-        offscreenCamBasis.tanHalfFovY = m5 > 1e-4 ? 1 / m5 : 0.48;
+        fillPerspectiveCameraBasis(
+          activeCam,
+          scratchCamPos,
+          scratchCamFwd,
+          scratchCamRight,
+          scratchCamUp,
+          offscreenCamBasis,
+          true,
+        );
 
         const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
         const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
