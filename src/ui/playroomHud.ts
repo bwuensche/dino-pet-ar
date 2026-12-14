@@ -1,4 +1,5 @@
 import {
+  AutoHideHintController,
   computePlaydateSyncKey,
   computeProfileUnlockSyncKey,
   formatBondBadgeViewModel,
@@ -6,10 +7,10 @@ import {
   ToastQueue,
   ToyDockState,
   TwoTapConfirmMachine,
+  type HintDisplayOptions,
   type SubTraySlotId,
 } from '../core/hud/hudState.ts';
 import {
-  AutoHideHintController,
   getNextMysteryTrick,
   getNextMysteryWearable,
   KID_TOOL_META,
@@ -20,7 +21,6 @@ import {
   type DockBeaconTarget,
   type FunActionBeaconId,
   type FunDrawerTab,
-  type HintDisplayOptions,
   type KidToolId,
   type PortraitMicroBadge,
   type ToyDockSlotId,
@@ -42,17 +42,16 @@ import {
 } from '../core/domain/petState.ts';
 import type { PetRosterSave } from '../core/persistence/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
-import { buildFriendsTrayHtml, syncFriendsTrayButtons } from './friendsTray.ts';
+import { FriendsTrayView } from './friendsTray.ts';
+import { getActionIconHtml, getToolIconHtml } from './itemIcons.ts';
 import {
-  getActionIconHtml,
-  getCostumeSetIconHtml,
-  getToolIconHtml,
-  getTrickIconHtml,
-  getWearableIconHtml,
-  getWearableSlotMeta,
-} from './itemIcons.ts';
+  buildDesktopMarkup,
+  buildHandheldMarkup,
+  shortSpeciesLabel,
+  type PlayroomHudLayout,
+} from './playroomHudMarkup.ts';
 
-export type PlayroomHudLayout = 'desktop' | 'handheld';
+export type { PlayroomHudLayout };
 
 export type PlacementBannerVariant =
   | 'place'
@@ -126,233 +125,24 @@ export interface PlayroomHudCallbacks {
   onUiMystery?: () => void;
 }
 
-function shortSpeciesLabel(sid: SpeciesId): string {
-  return getSpeciesConfig(sid).compactShortName;
-}
-
-function buildOrderedWearableRowsHtml(): string {
-  return WEARABLE_SLOT_ORDER.map((slot) => {
-    const slotMeta = getWearableSlotMeta(slot);
-    // Spatial permanence order inside every slot row:
-    // Col 0 = species-tailored piece(s), Cols 1..N = fixed universal items (ascending Lv), Tail = Winter Santa
-    const items = WEARABLE_CATALOG.filter((w) => w.slot === slot);
-    const speciesItems = items.filter((w) => Boolean(w.speciesOnly));
-    const universalItems = items.filter((w) => !w.speciesOnly && !w.seasonal);
-    const seasonalItems = items.filter((w) => Boolean(w.seasonal));
-    const ordered = [...speciesItems, ...universalItems, ...seasonalItems];
-    const chipsHtml = ordered
-      .map(
-        (w) =>
-          `<button type="button" class="tab-chip-btn${w.speciesOnly ? ' is-species-signature' : ''}" data-hud-wearable="${w.id}" aria-label="${w.label}"><span class="tab-chip-emoji">${getWearableIconHtml(w.id)}</span><span class="tab-chip-text">${w.label}</span></button>`,
-      )
-      .join('');
-    return `
-      <div class="tab-drawer-section dressup-slot-section" data-hud-wearable-row="${slot}">
-        <div class="tab-drawer-title"><span class="drawer-sec-badge">${slotMeta.icon}</span><span class="drawer-sec-text">${slotMeta.label}</span></div>
-        <div class="tab-drawer-grid dressup-slot-grid">${chipsHtml}</div>
-      </div>
-    `;
-  }).join('');
-}
-
-function buildHudFriendsTrayHtml(extraClass: string, ariaLabel: string): string {
-  return buildFriendsTrayHtml({
-    extraClass,
-    ariaLabel,
-    rootAttr: 'data-hud-el="friends-tray"',
-    friendAttr: 'data-hud-friend',
-    badgeAttr: 'data-hud-friend-badge',
-    allBtnAttr: 'data-hud-el="friends-all"',
-    soloBtnAttr: 'data-hud-el="friends-solo"',
-    compactNames: true,
-  });
-}
-
-function buildFunDrawerHtml(layout: PlayroomHudLayout): string {
-  const isDesktop = layout === 'desktop';
-  const k = (key: string): string => (isDesktop ? ` (${key})` : '');
-
-  const tricksHtml = TRICK_CATALOG.map(
-    (t) =>
-      `<button type="button" class="tab-chip-btn" data-hud-trick="${t.id}" aria-label="${t.label}"><span class="tab-chip-emoji">${getTrickIconHtml(t.id)}</span><span class="tab-chip-text">${t.label}</span></button>`,
-  ).join('');
-
-  const costumeSetsHtml = COSTUME_SETS.map(
-    (s) =>
-      `<button type="button" class="tab-chip-btn dressup-set-btn${s.speciesOnly ? ' is-species-signature' : ''}" data-hud-costume-set="${s.id}" aria-label="${s.label}"><span class="tab-chip-emoji">${getCostumeSetIconHtml(s.id)}</span><span class="tab-chip-text">${s.label}</span></button>`,
-  ).join('');
-
-  const pteroCfg = getSpeciesConfig('ptero_mini');
-  const trikeCfg = getSpeciesConfig('trike_baby');
-  const brachioCfg = getSpeciesConfig('brachio_baby');
-
-  const perchButtonsHtml = isDesktop
-    ? `
-      <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="perch_right" aria-label="Right Hand Perch"><span class="tab-chip-emoji">${getActionIconHtml('perch_hand')}</span><span class="tab-chip-text">Right Hand (H)</span></button>
-      <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="perch_left" aria-label="Left Hand Perch"><span class="tab-chip-emoji">${getActionIconHtml('perch_hand_left')}</span><span class="tab-chip-text">Left Hand (L)</span></button>
-    `
-    : `<button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="screen_perch" aria-label="Perch Close"><span class="tab-chip-emoji">${getActionIconHtml('perch_hand')}</span><span class="tab-chip-text">Perch Close</span></button>`;
-
-  const roomTabBtnHtml = isDesktop
-    ? ''
-    : `<button type="button" class="fun-tab-btn" data-hud-fun-tab="room" data-hud-el="room-tab-btn" role="tab" aria-selected="false" aria-label="Room"><span class="fun-tab-icon">🏠</span><span class="fun-tab-text">Room</span></button>`;
-
-  const roomPanelHtml = isDesktop
-    ? ''
-    : `
-      <div class="fun-tab-panel hidden" data-hud-fun-panel="room">
-        <div class="tab-drawer-section">
-          <div class="tab-drawer-title">🏠 Room &amp; Camera</div>
-          <div class="tab-drawer-grid">
-            <button type="button" class="tab-chip-btn hidden" data-hud-el="snap-photo"><span>📷</span><span>Save Photo</span></button>
-            <button type="button" class="tab-chip-btn hidden" data-hud-el="snap-playroom"><span>📸</span><span>Snap Playroom</span></button>
-            <button type="button" class="tab-chip-btn hidden" data-hud-el="edit-photo-room"><span>🖼️</span><span>Edit Room Photo</span></button>
-            <button type="button" class="tab-chip-btn hidden" data-hud-el="toggle-photo-bg"><span>🏠</span><span>3D Mock Room</span></button>
-            <button type="button" class="tab-chip-btn" data-hud-el="room-scan"><span>🔍</span><span>Room Scan: Off</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-danger hidden" data-hud-el="clear-room"><span>🗑️</span><span>Clear Saved Room</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-danger" data-hud-el="reset-egg"><span>🥚</span><span>New Egg</span></button>
-          </div>
-        </div>
-      </div>
-    `;
-
-  return `
-    <div class="tab-fun-drawer${isDesktop ? ' desktop-fun-drawer' : ''} hidden" data-hud-el="fun-drawer">
-      <div class="fun-tab-bar" role="tablist">
-        <button type="button" class="fun-tab-btn active" data-hud-fun-tab="play" role="tab" aria-selected="true" aria-label="Play and Tricks"><span class="fun-tab-icon">🎪</span><span class="fun-tab-text">${isDesktop ? 'Play &amp; Tricks' : 'Play'}</span></button>
-        <button type="button" class="fun-tab-btn" data-hud-fun-tab="dressup" role="tab" aria-selected="false" aria-label="Dress-Up"><span class="fun-tab-icon">👑</span><span class="fun-tab-text">Dress-Up</span></button>
-        ${roomTabBtnHtml}
-      </div>
-
-      <div class="fun-tab-panel" data-hud-fun-panel="play">
-        <div class="tab-drawer-section hidden" data-hud-el="playdate-sec">
-          <div class="tab-drawer-title"><span class="drawer-sec-badge">🐾</span><span class="drawer-sec-text">Playdate Party</span></div>
-          <div class="tab-drawer-grid">
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="band_jam" aria-label="Dino Band Jam"><span class="tab-chip-emoji">${getActionIconHtml('band_jam')}</span><span class="tab-chip-text">Band Jam${k('Z')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="picnic" aria-label="Picnic Snacks"><span class="tab-chip-emoji">${getActionIconHtml('picnic')}</span><span class="tab-chip-text">${isDesktop ? 'Picnic (K)' : 'Picnic Snacks'}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="gather" aria-label="Gather Pose"><span class="tab-chip-emoji">${getActionIconHtml('gather_pose')}</span><span class="tab-chip-text">Gather Pose${k('J')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="party" aria-label="Party Dance"><span class="tab-chip-emoji">${getActionIconHtml('party_dance')}</span><span class="tab-chip-text">Party Dance</span></button>
-          </div>
-        </div>
-
-        <div class="tab-drawer-section hidden" data-hud-el="aerial-sec">
-          <div class="tab-drawer-title"><span class="drawer-sec-badge drawer-sec-portrait species-ring-ptero_mini"><img src="${pteroCfg.portraitPath}" alt="" /></span><span class="drawer-sec-text">Sky &amp; Flight</span></div>
-          <div class="tab-drawer-grid">
-            ${perchButtonsHtml}
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="clap" aria-label="Call Back"><span class="tab-chip-emoji">${getActionIconHtml('clap_recall')}</span><span class="tab-chip-text">${isDesktop ? 'Clap Recall (C)' : 'Call Back'}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="thermal" aria-label="Wind Spiral"><span class="tab-chip-emoji">${getActionIconHtml('thermal')}</span><span class="tab-chip-text">${isDesktop ? 'Thermal (T)' : 'Wind Spiral'}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="hoops" aria-label="Sky Hoops"><span class="tab-chip-emoji">${getActionIconHtml('hoops')}</span><span class="tab-chip-text">Sky Hoops${k('G')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="groom_ptero" aria-label="Groom Crest"><span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span class="tab-chip-text">Groom Crest${k('P')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight hidden" data-hud-action="high_roost" aria-label="High Roost"><span class="tab-chip-emoji">${getActionIconHtml('high_roost')}</span><span class="tab-chip-text">High Roost${k('R')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight hidden" data-hud-action="wall_cling" aria-label="Wall Cling"><span class="tab-chip-emoji">${getActionIconHtml('wall_cling')}</span><span class="tab-chip-text">Wall Cling${k('W')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="takeoff" aria-label="Take Off"><span class="tab-chip-emoji">${getActionIconHtml('takeoff')}</span><span class="tab-chip-text">Take Off${k('F')}</span></button>
-          </div>
-        </div>
-
-        <div class="tab-drawer-section hidden" data-hud-el="trike-sec">
-          <div class="tab-drawer-title"><span class="drawer-sec-badge drawer-sec-portrait species-ring-trike_baby"><img src="${trikeCfg.portraitPath}" alt="" /></span><span class="drawer-sec-text">Triceratops Play</span></div>
-          <div class="tab-drawer-grid">
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="spar" aria-label="Play-Spar"><span class="tab-chip-emoji">${getActionIconHtml('play_spar')}</span><span class="tab-chip-text">Play-Spar${k('B')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="melon" aria-label="Melon Bowl"><span class="tab-chip-emoji">${getActionIconHtml('melon_bowl')}</span><span class="tab-chip-text">Melon Bowl${k('N')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="groom_trike" aria-label="Scratch Frill"><span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span class="tab-chip-text">Scratch Frill${k('P')}</span></button>
-          </div>
-        </div>
-
-        <div class="tab-drawer-section hidden" data-hud-el="brachio-sec">
-          <div class="tab-drawer-title"><span class="drawer-sec-badge drawer-sec-portrait species-ring-brachio_baby"><img src="${brachioCfg.portraitPath}" alt="" /></span><span class="drawer-sec-text">Brachiosaurus Play</span></div>
-          <div class="tab-drawer-grid">
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="brachio_peek" aria-label="Peek Table"><span class="tab-chip-emoji">${getActionIconHtml('table_peek')}</span><span class="tab-chip-text">Peek Table${k('E')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="brachio_hug" aria-label="Neck Hug"><span class="tab-chip-emoji">${getActionIconHtml('neck_hug')}</span><span class="tab-chip-text">Neck Hug${k('Q')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="brachio_stomp" aria-label="Stomp Dance"><span class="tab-chip-emoji">${getActionIconHtml('stomp_dance')}</span><span class="tab-chip-text">Stomp Dance${k('S')}</span></button>
-            <button type="button" class="tab-chip-btn tab-chip-flight" data-hud-action="groom_brachio" aria-label="Rub Neck"><span class="tab-chip-emoji">${getActionIconHtml('groom')}</span><span class="tab-chip-text">Rub Neck${k('P')}</span></button>
-          </div>
-        </div>
-
-        <div class="tab-drawer-section">
-          <div class="tab-drawer-title"><span class="drawer-sec-badge">⭐</span><span class="drawer-sec-text">Tricks &amp; Moves</span></div>
-          <div class="tab-drawer-grid">
-            <button type="button" class="tab-chip-btn" data-hud-action="hop" aria-label="Happy Hop"><span class="tab-chip-emoji">${getActionIconHtml('happy_hop')}</span><span class="tab-chip-text">Happy Hop</span></button>
-            <button type="button" class="tab-chip-btn" data-hud-action="nap" aria-label="Cozy Nap"><span class="tab-chip-emoji">${getActionIconHtml('cozy_nap')}</span><span class="tab-chip-text">Cozy Nap</span></button>
-            <button type="button" class="tab-chip-btn hidden" data-hud-action="couch" aria-label="Hop Couch"><span class="tab-chip-emoji">${getActionIconHtml('hop_couch')}</span><span class="tab-chip-text">Hop Couch</span></button>
-            <button type="button" class="tab-chip-btn" data-hud-action="table_hide" aria-label="Table Hide"><span class="tab-chip-emoji">${getActionIconHtml('table_hide')}</span><span class="tab-chip-text">${isDesktop ? 'Hide Table (X)' : 'Table Hide'}</span></button>
-            <button type="button" class="tab-chip-btn hidden" data-hud-action="xylophone" aria-label="Xylophone"><span class="tab-chip-emoji">${getActionIconHtml('xylophone')}</span><span class="tab-chip-text">Xylophone${k('Y')}</span></button>
-            ${tricksHtml}
-            <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" data-hud-el="mystery-trick" aria-label="Next Surprise"><span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Surprise!</span></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="fun-tab-panel hidden" data-hud-fun-panel="dressup">
-        <div class="tab-drawer-section dressup-sets-section" data-hud-el="dressup-sets-sec">
-          <div class="tab-drawer-title"><span class="drawer-sec-badge">✨</span><span class="drawer-sec-text">Full Outfits</span></div>
-          <div class="tab-drawer-grid dressup-sets-grid">
-            ${costumeSetsHtml}
-            <button type="button" class="tab-chip-btn dressup-clear-btn hidden" data-hud-el="clear-wearables" aria-label="Take Off All"><span class="tab-chip-emoji">🧼</span><span class="tab-chip-text">Take Off</span></button>
-          </div>
-        </div>
-        ${buildOrderedWearableRowsHtml()}
-        <div class="dressup-mystery-row">
-          <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" data-hud-el="mystery-wearable" aria-label="Next Outfit"><span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Outfit!</span></button>
-        </div>
-        <div class="dressup-empty-note hidden" data-hud-el="dressup-empty">
-          <span class="dressup-empty-icons">🤚 🦖 ➡️ 🎁</span>
-          <span class="dressup-empty-text">Play &amp; pet your dino to discover cozy hats &amp; scarves! ✨</span>
-        </div>
-      </div>
-
-      ${roomPanelHtml}
-    </div>
-  `;
-}
-
-function buildToyDockHtml(layout: PlayroomHudLayout): string {
-  const dockClass = layout === 'desktop' ? 'toy-dock-5 desktop-toy-dock' : 'tab-dock toy-dock-5';
-  const dockId = layout === 'desktop' ? 'desktop-tool-dock' : 'tab-dock';
-  return `
-    <div class="${dockClass}" id="${dockId}" data-hud-el="dock">
-      <button type="button" class="tab-tool-btn active" data-hud-slot="hand" aria-label="Pet and Call">
-        <span class="tab-tool-emoji">🤚</span>
-        <span class="tab-tool-label">Pet</span>
-      </button>
-      <button type="button" class="tab-tool-btn has-subtray" data-hud-slot="treats" aria-label="Treats">
-        <span class="tab-tool-emoji" data-hud-slot-emoji="treats">🦴</span>
-        <span class="tab-tool-label" data-hud-slot-label="treats">Biscuit</span>
-        <span class="slot-sub-dot" aria-hidden="true">•••</span>
-      </button>
-      <button type="button" class="tab-tool-btn has-subtray" data-hud-slot="play_toy" aria-label="Play Toy">
-        <span class="tab-tool-emoji" data-hud-slot-emoji="play_toy">${getToolIconHtml('ball')}</span>
-        <span class="tab-tool-label" data-hud-slot-label="play_toy">Ball</span>
-        <span class="slot-sub-dot" aria-hidden="true">••</span>
-      </button>
-      <button type="button" class="tab-tool-btn has-subtray" data-hud-slot="magic" aria-label="Bubbles and Magic">
-        <span class="tab-tool-emoji" data-hud-slot-emoji="magic">🫧</span>
-        <span class="tab-tool-label" data-hud-slot-label="magic">Bubbles</span>
-        <span class="slot-sub-dot" aria-hidden="true">••</span>
-      </button>
-      <button type="button" class="tab-tool-btn tab-fun-btn" data-hud-el="fun-toggle" aria-label="Tricks and Dress-Up">
-        <span class="tab-tool-emoji">🎭</span>
-        <span class="tab-tool-label">Fun</span>
-      </button>
-    </div>
-  `;
+interface HudSurfacePeerSync {
+  readonly syncActiveSpecies: (speciesId: SpeciesId) => void;
+  readonly syncActiveTool: (tool: DesktopTool) => void;
+  readonly syncMuted: (muted: boolean) => void;
+  readonly syncRoomDebug: (enabled: boolean) => void;
 }
 
 /**
- * Unified Playroom HUD shared by Desktop 3D Living Room (`layout: 'desktop'`) and
- * Handheld Android WebXR `dom-overlay` / iOS Camera AR / Photo Playroom / Touch 3D Room (`layout: 'handheld'`).
- *
- * 100% DOM-only (zero Three.js) — delegates all pure HUD state machines (FIFO toasts,
- * Little Explorer ASCII-free sanitization, two-tap confirms, 5-slot dock + species-tool
- * invalidation, memoized unlock & Playdate diff keys) to `src/core/hud/hudState.ts`.
+ * Internal single-layout DOM surface (`'desktop'` or `'handheld'` WebXR `dom-overlay`)
+ * managed exclusively by the unified `PlayroomHud` seam below.
  */
-export class PlayroomHud {
+class PlayroomHudSurface {
   public readonly layout: PlayroomHudLayout;
-  /** Root element; on `handheld` layout, pass this as `domOverlay: { root }` to `requestArSession()`. */
   public readonly overlayRoot: HTMLDivElement;
-  /** Full-screen transparent touch layer underneath handheld controls for petting, flick-throws & floor taps. */
   public readonly touchStage: HTMLDivElement;
 
   private readonly callbacks: PlayroomHudCallbacks;
+  private readonly peerSync: HudSurfacePeerSync;
   private readonly hudRoot: HTMLDivElement;
   private readonly hintEl: HTMLDivElement;
   private readonly hintCtrl: AutoHideHintController;
@@ -374,22 +164,20 @@ export class PlayroomHud {
   private readonly slotButtons = new Map<ToyDockSlotId, HTMLButtonElement>();
   private readonly speciesButtons = new Map<SpeciesId, HTMLButtonElement>();
   private readonly speciesNameEls = new Map<SpeciesId, HTMLElement>();
+  private readonly speciesDisplayNames = new Map<SpeciesId, string>();
   private readonly portraitBadgeEls = new Map<SpeciesId, HTMLSpanElement>();
   private readonly cachedPortraitBadges = new Map<SpeciesId, { emoji: string; tone: string }>();
   private readonly trickButtons = new Map<TrickId, HTMLButtonElement>();
   private readonly wearableButtons = new Map<WearableId, HTMLButtonElement>();
   private readonly costumeSetButtons = new Map<CostumeSetId, HTMLButtonElement>();
   private readonly wearableSlotRows = new Map<WearableSlot, HTMLDivElement>();
-  private readonly friendButtons = new Map<SpeciesId, HTMLButtonElement>();
 
   private readonly bondBadgeBtn: HTMLButtonElement;
   private readonly bondBadgeLabel: HTMLSpanElement;
   private readonly bondBarFill: HTMLDivElement;
   private readonly playdateBtn: HTMLButtonElement;
   private readonly playdateLabelEl: HTMLSpanElement;
-  private readonly friendsTray: HTMLDivElement;
-  private readonly friendsAllBtn: HTMLButtonElement;
-  private readonly friendsSoloBtn: HTMLButtonElement;
+  private readonly friendsTray: FriendsTrayView;
   private readonly playdateSec: HTMLDivElement;
   private readonly aerialSec: HTMLDivElement;
   private readonly trikeSec: HTMLDivElement;
@@ -463,7 +251,6 @@ export class PlayroomHud {
   private devPopoverOpen = false;
   private activeFunTab: FunDrawerTab = 'play';
   private dockCollapsed = false;
-  private friendsTrayOpen = false;
   private mobileSpeciesFanOpen = false;
   private lastHatchedCount = 0;
   private lastProfileHatched = false;
@@ -498,9 +285,11 @@ export class PlayroomHud {
     initialSpeciesId: SpeciesId,
     layout: PlayroomHudLayout,
     callbacks: PlayroomHudCallbacks,
+    peerSync: HudSurfacePeerSync,
   ) {
     this.layout = layout;
     this.callbacks = callbacks;
+    this.peerSync = peerSync;
     this.dockState = new ToyDockState(initialSpeciesId, false);
     this.hasCouchRoom = layout === 'desktop';
     this.hasHighRoostRoom = layout === 'desktop';
@@ -533,7 +322,7 @@ export class PlayroomHud {
 
       this.hudRoot = document.createElement('div');
       this.hudRoot.className = 'tablet-ar-hud';
-      this.hudRoot.innerHTML = this.buildHandheldMarkup(initialSpeciesId);
+      this.hudRoot.innerHTML = buildHandheldMarkup(initialSpeciesId);
       this.overlayRoot.appendChild(this.hudRoot);
       container.appendChild(this.overlayRoot);
 
@@ -572,7 +361,7 @@ export class PlayroomHud {
       this.overlayRoot = document.createElement('div');
       this.overlayRoot.className = 'desktop-hud hidden';
       this.overlayRoot.dataset.species = initialSpeciesId;
-      this.overlayRoot.innerHTML = this.buildDesktopMarkup(initialSpeciesId);
+      this.overlayRoot.innerHTML = buildDesktopMarkup(initialSpeciesId);
       container.appendChild(this.overlayRoot);
       this.hudRoot = this.overlayRoot;
 
@@ -608,9 +397,6 @@ export class PlayroomHud {
     this.bondBarFill = this.hudRoot.querySelector('[data-hud-el="bond-fill"]') as HTMLDivElement;
     this.playdateBtn = this.hudRoot.querySelector('[data-hud-el="playdate-btn"]') as HTMLButtonElement;
     this.playdateLabelEl = this.hudRoot.querySelector('[data-hud-el="playdate-label"]') as HTMLSpanElement;
-    this.friendsTray = this.hudRoot.querySelector('[data-hud-el="friends-tray"]') as HTMLDivElement;
-    this.friendsAllBtn = this.hudRoot.querySelector('[data-hud-el="friends-all"]') as HTMLButtonElement;
-    this.friendsSoloBtn = this.hudRoot.querySelector('[data-hud-el="friends-solo"]') as HTMLButtonElement;
     this.playdateSec = this.hudRoot.querySelector('[data-hud-el="playdate-sec"]') as HTMLDivElement;
     this.aerialSec = this.hudRoot.querySelector('[data-hud-el="aerial-sec"]') as HTMLDivElement;
     this.trikeSec = this.hudRoot.querySelector('[data-hud-el="trike-sec"]') as HTMLDivElement;
@@ -627,6 +413,31 @@ export class PlayroomHud {
       '[data-hud-el="clear-wearables"]',
     ) as HTMLButtonElement;
     this.eggLureEl = this.hudRoot.querySelector('[data-hud-el="egg-lure"]') as HTMLDivElement;
+
+    this.friendsTray = new FriendsTrayView(
+      {
+        extraClass: layout === 'handheld' ? 'tab-friends-tray' : 'hud-friends-tray',
+        ariaLabel: layout === 'handheld' ? 'Invite Friends to Playdate' : 'Choose Playdate Friends',
+        compactNames: true,
+        webXrOverlayGuard: layout === 'handheld',
+      },
+      {
+        onToggleMember: (sid) => callbacks.onTogglePlaydateMember?.(sid),
+        onInviteAll: () => callbacks.onInviteAllPlaydate?.() ?? callbacks.onTogglePlaydate(),
+        onSolo: () => callbacks.onSoloPlaydate?.(),
+        onUiPop: (pitchScale) => callbacks.onUiPop?.(pitchScale),
+        onOpenChange: (open) => {
+          this.playdateBtn.setAttribute('aria-expanded', String(open));
+          if (open) {
+            this.setDrawerOpen(false);
+            this.setDevPopoverOpen(false);
+            this.setOpenTray(null);
+          }
+        },
+      },
+    );
+    const friendsSlot = this.hudRoot.querySelector('[data-hud-friends-slot]');
+    friendsSlot?.replaceWith(this.friendsTray.root);
 
     this.muteBtn = this.hudRoot.querySelector('[data-hud-el="mute"]') as HTMLButtonElement;
     this.timeOfDayBtn = this.hudRoot.querySelector('[data-hud-el="time-of-day"]') as HTMLButtonElement;
@@ -666,7 +477,7 @@ export class PlayroomHud {
         if (this.drawerOpen) this.setDrawerOpen(false);
         if (this.devPopoverOpen) this.setDevPopoverOpen(false);
         if (this.dockState.getOpenTray() !== null) this.setOpenTray(null);
-        if (this.friendsTrayOpen) this.setFriendsTrayOpen(false);
+        if (this.friendsTray.isOpen()) this.setFriendsTrayOpen(false);
       };
       window.addEventListener('keydown', this.handleWindowKeydown);
     }
@@ -676,148 +487,10 @@ export class PlayroomHud {
     this.setActiveSpecies(initialSpeciesId);
   }
 
-  private buildHandheldMarkup(initialSpeciesId: SpeciesId): string {
-    const initCfg = getSpeciesConfig(initialSpeciesId);
-    const speciesHtml = ALL_SPECIES_IDS.map((sid) => {
-      const cfg = getSpeciesConfig(sid);
-      return `<button type="button" class="tab-species-btn${sid === initialSpeciesId ? ' active' : ''}" data-hud-species="${sid}" aria-label="${cfg.shortName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /><span class="portrait-micro-badge hidden" data-hud-portrait-badge="${sid}"></span></span><span class="tab-label" data-hud-species-name="${sid}">${shortSpeciesLabel(sid)}</span></button>`;
-    }).join('');
-
-    return `
-      <div class="tab-top-bar">
-        <div class="tab-top-left">
-          <button type="button" class="tab-mobile-species-pill" id="tab-mobile-species-toggle" aria-expanded="false" aria-label="Switch dino">
-            <span class="portrait-orb-img-wrap species-ring-${initialSpeciesId}" id="tab-mobile-species-ring">
-              <img id="tab-mobile-species-img" src="${initCfg.portraitPath}" alt="${initCfg.shortName}" />
-              <span class="portrait-micro-badge hidden" id="tab-mobile-portrait-badge"></span>
-            </span>
-            <span class="tab-mobile-species-name" id="tab-mobile-species-label">${shortSpeciesLabel(initialSpeciesId)}</span>
-            <span class="tab-mobile-caret" aria-hidden="true">▾</span>
-          </button>
-
-          <div class="tab-species-group" id="tab-species-group">
-            ${speciesHtml}
-            <button type="button" class="tab-species-btn tab-playdate-btn" data-hud-el="playdate-btn" aria-expanded="false" aria-label="Playdate Friends">
-              <span class="portrait-orb-emoji">🐾</span>
-              <span class="tab-label" data-hud-el="playdate-label">Friends</span>
-            </button>
-          </div>
-
-          <button type="button" class="tab-bond-badge" data-hud-el="bond-badge" aria-label="Open Dino Stamp Card">
-            <span class="tab-bond-label" data-hud-el="bond-label">💛 Lv 1</span>
-            <span class="tab-bond-bar"><span class="tab-bond-bar-fill" data-hud-el="bond-fill"></span></span>
-          </button>
-        </div>
-
-        <div class="tab-hint-pill hint-faded" id="tab-hint-pill"></div>
-
-        <div class="tab-top-right">
-          <button type="button" class="tab-icon-btn hidden" data-hud-el="time-of-day" title="Room Time of Day: Morning Sun" aria-label="Room Time of Day">☀️</button>
-          <button type="button" class="tab-icon-btn hidden" data-hud-el="top-photo" title="Save Photo" aria-label="Save Photo">📷</button>
-          <button type="button" class="tab-icon-btn" id="tab-move-nest" title="Move Nest" aria-label="Move Nest">📍</button>
-          <button type="button" class="tab-icon-btn" data-hud-el="mute" title="Sound" aria-label="Toggle Sound">🔊</button>
-          <button type="button" class="tab-icon-btn tab-exit-btn" data-hud-el="exit" title="Back to Menu" aria-label="Back to Menu">🏠</button>
-        </div>
-      </div>
-
-      ${buildHudFriendsTrayHtml('tab-friends-tray', 'Invite Friends to Playdate')}
-
-      <div class="tab-bond-toast hidden" id="tab-bond-toast"></div>
-
-      <div class="egg-tap-lure hidden" data-hud-el="egg-lure" aria-hidden="true">
-        <span class="egg-tap-lure-egg">🥚</span>
-        <span class="egg-tap-lure-hand">👆</span>
-      </div>
-
-      <div class="tab-scan-banner hidden" id="tab-scan-banner">
-        <div class="tab-scan-title" id="tab-scan-title">🔍 Step 2/2: Scan Your Room</div>
-        <div class="tab-scan-sub" id="tab-scan-status">Slowly look around couches, tables &amp; walls…</div>
-        <button type="button" class="tab-place-btn" id="tab-scan-done">✅ Done Scanning &amp; Save Room</button>
-      </div>
-
-      <div class="tab-place-banner hidden" id="tab-place-banner">
-        <span id="tab-place-prompt">🎯 Aim at a flat floor spot, then tap the floor or here:</span>
-        <button type="button" class="tab-place-btn" id="tab-place-confirm">📍 Place Nest Here</button>
-      </div>
-
-      <div class="tab-bottom-area" id="tab-bottom-area">
-        ${buildFunDrawerHtml('handheld')}
-        <div class="tool-mini-tray hidden" data-hud-el="tool-tray" role="group" aria-label="Choose toy"></div>
-        <div class="tab-dock-row">
-          ${buildToyDockHtml('handheld')}
-          <button type="button" class="tab-collapse-btn" id="tab-dock-toggle" title="Show/Hide Toys" aria-label="Toggle Dock">🐾</button>
-        </div>
-      </div>
-    `;
-  }
-
-  private buildDesktopMarkup(initialSpeciesId: SpeciesId): string {
-    const speciesHtml = ALL_SPECIES_IDS.map((sid) => {
-      const cfg = getSpeciesConfig(sid);
-      return `<button type="button" class="desktop-species-orb${sid === initialSpeciesId ? ' active' : ''}" data-hud-species="${sid}" title="${cfg.displayName}" aria-label="${cfg.displayName}"><span class="portrait-orb-img-wrap species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" /><span class="portrait-micro-badge hidden" data-hud-portrait-badge="${sid}"></span></span><span class="desktop-species-name" data-hud-species-name="${sid}">${cfg.shortName}</span></button>`;
-    }).join('');
-
-    return `
-      <div class="desktop-top-bar">
-        <div class="desktop-top-left">
-          <div class="desktop-species-strip">
-            ${speciesHtml}
-            <button type="button" class="desktop-species-orb desktop-playdate-orb" data-hud-el="playdate-btn" aria-expanded="false" title="Playdate Friends (V)">
-              <span class="portrait-orb-emoji">🐾</span>
-              <span class="desktop-species-name" data-hud-el="playdate-label">Friends</span>
-            </button>
-          </div>
-          <button type="button" class="tab-bond-badge desktop-bond-badge" data-hud-el="bond-badge" title="Open Dino Stamp Card">
-            <span class="tab-bond-label" data-hud-el="bond-label">🥚 Egg</span>
-            <span class="tab-bond-bar"><span class="tab-bond-bar-fill" data-hud-el="bond-fill"></span></span>
-          </button>
-        </div>
-
-        <div class="desktop-top-right">
-          <button type="button" class="tab-icon-btn" data-hud-el="time-of-day" title="Room Time of Day (I): Morning Sun" aria-label="Room Time of Day">☀️</button>
-          <button type="button" class="tab-icon-btn desktop-photo-btn hidden" data-hud-el="top-photo" title="Save Group Photo" aria-label="Save Group Photo">📷</button>
-          <button type="button" class="tab-icon-btn" data-hud-el="mute" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
-          <button type="button" class="tab-icon-btn" id="hud-dev-toggle" title="Room Tools & Keyboard Shortcuts" aria-label="Room Tools and Keyboard Shortcuts">🛠️</button>
-          <button type="button" class="tab-icon-btn tab-exit-btn" data-hud-el="exit" title="Back to Menu" aria-label="Back to Menu">🏠</button>
-        </div>
-      </div>
-
-      ${buildHudFriendsTrayHtml('hud-friends-tray', 'Choose Playdate Friends')}
-
-      <div class="desktop-dev-popover hidden" id="desktop-dev-popover">
-        <div class="desktop-dev-title">🛠️ Room &amp; Preview Tools</div>
-        <div class="desktop-dev-grid">
-          <button type="button" class="tab-chip-btn" id="hud-photo-bg"><span>🖼️</span><span>Room Photo</span></button>
-          <button type="button" class="tab-chip-btn" id="hud-mesh"><span>🔍</span><span>Room Mesh: Off</span></button>
-          <a class="tab-chip-btn" id="hud-spatial-lab" href="?testground=1" style="text-decoration:none;"><span>🧪</span><span>Spatial Lab</span></a>
-          <button type="button" class="tab-chip-btn tab-chip-danger" data-hud-el="reset-egg"><span>🥚</span><span>Reset Egg</span></button>
-        </div>
-        <div class="desktop-dev-keys">
-          <span><strong>1–6</strong> Pet/Treats/Ball/Firefly</span>
-          <span><strong>U</strong> Bubbles · <strong>O</strong> Snow · <strong>Y</strong> Xylo</span>
-          <span><strong>V</strong> Playdate · <strong>Z</strong> Band Jam · <strong>K</strong> Picnic · <strong>J</strong> Pose</span>
-          <span><strong>I</strong> Day/Night · <strong>X</strong> Hide · <strong>M</strong> Mesh · <strong>Right-drag</strong> Orbit</span>
-        </div>
-      </div>
-
-      <div class="egg-tap-lure hidden" data-hud-el="egg-lure" aria-hidden="true">
-        <span class="egg-tap-lure-egg">🥚</span>
-        <span class="egg-tap-lure-hand">👆</span>
-      </div>
-
-      <div class="desktop-bottom-stage">
-        ${buildFunDrawerHtml('desktop')}
-        <div class="tool-mini-tray hidden" data-hud-el="tool-tray" role="group" aria-label="Choose toy"></div>
-        ${buildToyDockHtml('desktop')}
-        <span class="desktop-state-pill" id="dino-state-readout">Egg Ready</span>
-      </div>
-    `;
-  }
-
   private installWebXrDomOverlayGuards(): void {
     // Prevent ANY touch on handheld HUD bars/buttons from leaking into WebXR select or touchStage!
     for (const el of this.hudRoot.querySelectorAll<HTMLElement>(
-      'button, .tab-top-bar, .tab-scan-banner, .tab-place-banner, .tab-fun-drawer, .tab-dock, .tool-mini-tray, .friends-picker-tray',
+      'button, .tab-top-bar, .tab-scan-banner, .tab-place-banner, .tab-fun-drawer, .tab-dock, .tool-mini-tray',
     )) {
       el.addEventListener('beforexrselect', (ev) => {
         ev.preventDefault();
@@ -885,7 +558,7 @@ export class PlayroomHud {
         void callbacks
           .onSelectSpecies(sid)
           .then(() => {
-            this.setActiveSpecies(sid);
+            this.peerSync.syncActiveSpecies(sid);
           })
           .catch((err: unknown) => {
             console.warn('[PlayroomHud] Species switch failed:', err);
@@ -945,7 +618,7 @@ export class PlayroomHud {
       });
     }
 
-    // Playdate Friends Tray
+    // Playdate Friends Tray toggle
     this.playdateBtn.addEventListener('click', () => {
       callbacks.onUiPop?.(1.1);
       this.setMobileSpeciesFanOpen(false);
@@ -956,36 +629,7 @@ export class PlayroomHud {
         });
         return;
       }
-      this.setFriendsTrayOpen(!this.friendsTrayOpen);
-    });
-
-    for (const btn of this.friendsTray.querySelectorAll<HTMLButtonElement>('[data-hud-friend]')) {
-      const sid = btn.dataset.hudFriend as SpeciesId;
-      this.friendButtons.set(sid, btn);
-      btn.addEventListener('click', () => {
-        callbacks.onUiPop?.(1.08);
-        btn.disabled = true;
-        void (callbacks.onTogglePlaydateMember?.(sid) ?? Promise.resolve()).finally(() => {
-          btn.disabled = false;
-        });
-      });
-    }
-
-    this.friendsAllBtn.addEventListener('click', () => {
-      callbacks.onUiPop?.(1.14);
-      this.friendsAllBtn.disabled = true;
-      void (callbacks.onInviteAllPlaydate?.() ?? callbacks.onTogglePlaydate()).finally(() => {
-        this.friendsAllBtn.disabled = false;
-      });
-    });
-
-    this.friendsSoloBtn.addEventListener('click', () => {
-      callbacks.onUiPop?.(0.95);
-      this.friendsSoloBtn.disabled = true;
-      void (callbacks.onSoloPlaydate?.() ?? Promise.resolve()).finally(() => {
-        this.friendsSoloBtn.disabled = false;
-        this.setFriendsTrayOpen(false);
-      });
+      this.setFriendsTrayOpen(!this.friendsTray.isOpen());
     });
 
     // Shared Fun Drawer action tiles
@@ -1025,7 +669,7 @@ export class PlayroomHud {
     // Top bar shared buttons
     this.muteBtn.addEventListener('click', () => {
       const muted = callbacks.onToggleMute();
-      this.setMuted(muted);
+      this.peerSync.syncMuted(muted);
       if (!muted) callbacks.onUiPop?.(1.1);
     });
     this.timeOfDayBtn.addEventListener('click', () => {
@@ -1082,7 +726,7 @@ export class PlayroomHud {
       this.debugBtn?.addEventListener('click', () => {
         callbacks.onUiPop?.(1.0);
         const enabled = callbacks.onToggleRoomDebug?.() ?? false;
-        this.setRoomDebugLabel(enabled);
+        this.peerSync.syncRoomDebug(enabled);
       });
       this.photoBgBtn?.addEventListener('click', () => {
         callbacks.onUiPop?.(1.0);
@@ -1131,7 +775,7 @@ export class PlayroomHud {
     this.scanBtn?.addEventListener('click', () => {
       callbacks.onUiPop?.(1.0);
       const enabled = callbacks.onToggleRoomDebug?.() ?? false;
-      this.setRoomScanActive(enabled);
+      this.peerSync.syncRoomDebug(enabled);
     });
     this.editPhotoRoomBtn?.addEventListener('click', () => {
       callbacks.onUiOpen?.();
@@ -1162,7 +806,7 @@ export class PlayroomHud {
     this.touchStage.addEventListener('pointerdown', () => {
       if (this.dockState.getOpenTray() !== null) this.setOpenTray(null);
       if (this.mobileSpeciesFanOpen) this.setMobileSpeciesFanOpen(false);
-      if (this.friendsTrayOpen) this.setFriendsTrayOpen(false);
+      if (this.friendsTray.isOpen()) this.setFriendsTrayOpen(false);
     });
   }
 
@@ -1245,7 +889,7 @@ export class PlayroomHud {
         this.callbacks.onUiPop?.(1.1);
         const chosen = this.dockState.selectTrayTool(tid);
         this.setOpenTray(null);
-        this.refreshDockVisuals();
+        this.peerSync.syncActiveTool(chosen);
         this.callbacks.onSelectTool(chosen);
       });
       this.toolTrayEl.appendChild(btn);
@@ -1264,7 +908,7 @@ export class PlayroomHud {
       if (!outcome.didOpenTray) {
         this.callbacks.onUiPop?.(slot === 'hand' ? 0.98 : 1.08);
       }
-      this.refreshDockVisuals();
+      this.peerSync.syncActiveTool(outcome.selectedTool);
       this.callbacks.onSelectTool(outcome.selectedTool);
     }
     if (outcome.didOpenTray) {
@@ -1350,10 +994,6 @@ export class PlayroomHud {
     }
   }
 
-  // ============================================================================
-  // Public API (Consistent Across Desktop & Handheld Layouts)
-  // ============================================================================
-
   public show(visible: boolean): void {
     this.overlayRoot.classList.toggle('hidden', !visible);
     if (this.layout === 'desktop') {
@@ -1375,7 +1015,7 @@ export class PlayroomHud {
   public closePopovers(): void {
     if (this.dockState.getOpenTray() !== null) this.setOpenTray(null);
     if (this.devPopoverOpen) this.setDevPopoverOpen(false);
-    if (this.friendsTrayOpen) this.setFriendsTrayOpen(false);
+    if (this.friendsTray.isOpen()) this.setFriendsTrayOpen(false);
   }
 
   public setDrawerOpen(open: boolean): void {
@@ -1453,7 +1093,8 @@ export class PlayroomHud {
     if (this.mobileSpeciesImg && this.mobileSpeciesLabel) {
       this.mobileSpeciesImg.src = cfg.portraitPath;
       this.mobileSpeciesImg.alt = cfg.shortName;
-      this.mobileSpeciesLabel.textContent = shortSpeciesLabel(speciesId);
+      this.mobileSpeciesLabel.textContent =
+        this.speciesDisplayNames.get(speciesId) ?? shortSpeciesLabel(speciesId);
     }
     if (this.mobileSpeciesRing) {
       this.mobileSpeciesRing.className = `portrait-orb-img-wrap species-ring-${speciesId}`;
@@ -1476,12 +1117,22 @@ export class PlayroomHud {
   }
 
   public syncRosterNames(roster: PetRosterSave): void {
+    const activeSpecies = this.dockState.getSpeciesId();
     for (const sid of ALL_SPECIES_IDS) {
       const profile = roster.profiles[sid];
+      if (!profile) continue;
+      const displayName =
+        this.layout === 'desktop'
+          ? getPetDisplayName(profile, true)
+          : profile.nickname
+            ? getPetDisplayName(profile, true)
+            : shortSpeciesLabel(sid);
+      this.speciesDisplayNames.set(sid, displayName);
       const nameEl = this.speciesNameEls.get(sid);
-      if (!profile || !nameEl) continue;
-      nameEl.textContent =
-        this.layout === 'desktop' ? getPetDisplayName(profile, true) : shortSpeciesLabel(sid);
+      if (nameEl) nameEl.textContent = displayName;
+      if (sid === activeSpecies && this.mobileSpeciesLabel) {
+        this.mobileSpeciesLabel.textContent = displayName;
+      }
     }
   }
 
@@ -1707,14 +1358,8 @@ export class PlayroomHud {
   }
 
   public setFriendsTrayOpen(open: boolean): void {
-    this.friendsTrayOpen = open && this.lastHatchedCount >= 2;
-    this.friendsTray.classList.toggle('hidden', !this.friendsTrayOpen);
-    this.playdateBtn.setAttribute('aria-expanded', String(this.friendsTrayOpen));
-    if (this.friendsTrayOpen) {
-      this.setDrawerOpen(false);
-      this.setDevPopoverOpen(false);
-      this.setOpenTray(null);
-    }
+    const isOpen = this.friendsTray.setOpen(open);
+    this.playdateBtn.setAttribute('aria-expanded', String(isOpen));
   }
 
   public syncPlaydateState(
@@ -1737,9 +1382,6 @@ export class PlayroomHud {
     this.playdateBtn.classList.toggle('active', active);
     this.playdateBtn.classList.toggle('locked', !canPlaydate);
     this.playdateSec.classList.toggle('hidden', !active);
-    if (!canPlaydate && this.friendsTrayOpen) {
-      this.setFriendsTrayOpen(false);
-    }
     if (!active) {
       this.setGatherPhotoReady(false);
     }
@@ -1753,11 +1395,7 @@ export class PlayroomHud {
             ? 'All'
             : `${activeCount}`;
 
-    syncFriendsTrayButtons({
-      friendButtons: this.friendButtons,
-      badgeAttr: 'data-hud-friend-badge',
-      allBtn: this.friendsAllBtn,
-      soloBtn: this.friendsSoloBtn,
+    this.friendsTray.sync({
       active,
       hatchedCount,
       activeIds: activeList,
@@ -2077,6 +1715,7 @@ export class PlayroomHud {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.friendsTray.dispose();
     this.hintCtrl.dispose();
     this.resetConfirm.dispose();
     this.clearRoomConfirm.dispose();
@@ -2097,5 +1736,265 @@ export class PlayroomHud {
       this.hintEl.remove();
       this.bondToast.remove();
     }
+  }
+}
+
+/**
+ * Single Playroom HUD seam managing both the Desktop DOM root and the Handheld
+ * WebXR `dom-overlay` / iOS Camera AR / Photo Playroom / Touch 3D DOM root internally.
+ *
+ * Callers hold and talk to ONE `PlayroomHud` instance — eliminating desktop-vs-handheld
+ * broadcast drift across `src/main.ts` and every `src/app/*.ts` orchestrator.
+ */
+export class PlayroomHud {
+  private readonly desktop: PlayroomHudSurface;
+  private readonly handheld: PlayroomHudSurface;
+  private activeLayout: PlayroomHudLayout = 'desktop';
+  private visible = false;
+
+  constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: PlayroomHudCallbacks) {
+    const peerSync: HudSurfacePeerSync = {
+      syncActiveSpecies: (speciesId) => this.setActiveSpecies(speciesId),
+      syncActiveTool: (tool) => this.setActiveTool(tool),
+      syncMuted: (muted) => this.setMuted(muted),
+      syncRoomDebug: (enabled) => this.setRoomDebugActive(enabled),
+    };
+    this.desktop = new PlayroomHudSurface(container, initialSpeciesId, 'desktop', callbacks, peerSync);
+    this.handheld = new PlayroomHudSurface(container, initialSpeciesId, 'handheld', callbacks, peerSync);
+  }
+
+  private getActiveSurface(): PlayroomHudSurface {
+    return this.activeLayout === 'handheld' ? this.handheld : this.desktop;
+  }
+
+  public getActiveLayout(): PlayroomHudLayout {
+    return this.activeLayout;
+  }
+
+  /**
+   * Switches which HUD layout (`'desktop'` vs `'handheld'`) is active.
+   * When visible, immediately shows the active layout and hides the inactive one.
+   */
+  public setActiveLayout(layout: PlayroomHudLayout): void {
+    this.activeLayout = layout;
+    if (this.visible) {
+      this.desktop.show(layout === 'desktop');
+      this.handheld.show(layout === 'handheld');
+    }
+  }
+
+  /** Shows or hides the HUD, optionally switching active layout atomically. */
+  public show(visible: boolean, layout?: PlayroomHudLayout): void {
+    if (layout !== undefined) {
+      this.activeLayout = layout;
+    }
+    this.visible = visible;
+    if (!visible) {
+      this.desktop.show(false);
+      this.handheld.show(false);
+      return;
+    }
+    this.desktop.show(this.activeLayout === 'desktop');
+    this.handheld.show(this.activeLayout === 'handheld');
+  }
+
+  /** WebXR `domOverlay: { root }` container for handheld Android AR, Camera AR, Photo Playroom & Touch 3D. */
+  public getHandheldOverlayRoot(): HTMLDivElement {
+    return this.handheld.overlayRoot;
+  }
+
+  /** Full-screen transparent touch layer underneath handheld controls for petting, flick-throws & floor taps. */
+  public getTouchStage(): HTMLDivElement {
+    return this.handheld.touchStage;
+  }
+
+  // ---- Shared State (Always Synchronized Across Both Desktop & Handheld Surfaces) ----
+
+  public setHint(text: string, opts?: HintDisplayOptions): void {
+    this.desktop.setHint(text, opts);
+    this.handheld.setHint(text, opts);
+  }
+
+  public clearNewUnlockItem(kind: 'trick' | 'wearable' | 'xylophone', id?: string): void {
+    this.desktop.clearNewUnlockItem(kind, id);
+    this.handheld.clearNewUnlockItem(kind, id);
+  }
+
+  public markNewUnlocks(opts: { tricks?: TrickId[]; wearables?: WearableId[]; xylophone?: boolean }): void {
+    this.desktop.markNewUnlocks(opts);
+    this.handheld.markNewUnlocks(opts);
+  }
+
+  public syncRosterNames(roster: PetRosterSave): void {
+    this.desktop.syncRosterNames(roster);
+    this.handheld.syncRosterNames(roster);
+  }
+
+  public setWinterMode(active: boolean): void {
+    this.desktop.setWinterMode(active);
+    this.handheld.setWinterMode(active);
+  }
+
+  public setLittleExplorerMode(enabled: boolean): void {
+    this.desktop.setLittleExplorerMode(enabled);
+    this.handheld.setLittleExplorerMode(enabled);
+  }
+
+  public syncPlaydateState(
+    active: boolean,
+    hatchedCount: number,
+    activeIds?: readonly SpeciesId[],
+    hatchedIds?: readonly SpeciesId[],
+    leadId?: SpeciesId,
+  ): void {
+    this.desktop.syncPlaydateState(active, hatchedCount, activeIds, hatchedIds, leadId);
+    this.handheld.syncPlaydateState(active, hatchedCount, activeIds, hatchedIds, leadId);
+  }
+
+  public setActiveSpecies(speciesId: SpeciesId): void {
+    this.desktop.setActiveSpecies(speciesId);
+    this.handheld.setActiveSpecies(speciesId);
+  }
+
+  public setActiveTool(tool: DesktopTool): void {
+    this.desktop.setActiveTool(tool);
+    this.handheld.setActiveTool(tool);
+  }
+
+  public getActiveTool(): DesktopTool {
+    return this.getActiveSurface().getActiveTool();
+  }
+
+  public setMuted(muted: boolean): void {
+    this.desktop.setMuted(muted);
+    this.handheld.setMuted(muted);
+  }
+
+  public syncProfileUnlocks(profile: PetProfile): void {
+    this.desktop.syncProfileUnlocks(profile);
+    this.handheld.syncProfileUnlocks(profile);
+  }
+
+  public setDesireDockBeacon(slot: DockBeaconTarget | null): void {
+    this.desktop.setDesireDockBeacon(slot);
+    this.handheld.setDesireDockBeacon(slot);
+  }
+
+  public setDesireTarget(target: DesireActionTarget | null): void {
+    this.desktop.setDesireTarget(target);
+    this.handheld.setDesireTarget(target);
+  }
+
+  public setPortraitMicroBadge(speciesId: SpeciesId, badge: PortraitMicroBadge | null): void {
+    this.desktop.setPortraitMicroBadge(speciesId, badge);
+    this.handheld.setPortraitMicroBadge(speciesId, badge);
+  }
+
+  public setRoomActionAvailability(opts: {
+    hasCouch: boolean;
+    hasHighRoost: boolean;
+    hasWallCling: boolean;
+  }): void {
+    this.desktop.setRoomActionAvailability(opts);
+    this.handheld.setRoomActionAvailability(opts);
+  }
+
+  public setTimeOfDayState(visible: boolean, emoji: string, label: string): void {
+    this.desktop.setTimeOfDayState(visible, emoji, label);
+    this.handheld.setTimeOfDayState(visible, emoji, label);
+  }
+
+  public setRoomDebugActive(enabled: boolean): void {
+    this.desktop.setRoomDebugLabel(enabled);
+    this.handheld.setRoomScanActive(enabled);
+  }
+
+  public closePopovers(): void {
+    this.desktop.closePopovers();
+    this.handheld.closePopovers();
+  }
+
+  public setDrawerOpen(open: boolean): void {
+    if (open) {
+      this.getActiveSurface().setDrawerOpen(true);
+    } else {
+      this.desktop.setDrawerOpen(false);
+      this.handheld.setDrawerOpen(false);
+    }
+  }
+
+  public setFriendsTrayOpen(open: boolean): void {
+    if (open) {
+      this.getActiveSurface().setFriendsTrayOpen(true);
+    } else {
+      this.desktop.setFriendsTrayOpen(false);
+      this.handheld.setFriendsTrayOpen(false);
+    }
+  }
+
+  public openFunTab(tab: FunDrawerTab): void {
+    this.getActiveSurface().openFunTab(tab);
+  }
+
+  public pulseBondBar(): void {
+    this.getActiveSurface().pulseBondBar();
+  }
+
+  public showCelebrationToast(text: string, durationMs = 3000, opts?: CelebrationToastOptions): void {
+    // Route live handheld toasts inside WebXR `dom-overlay`; desktop + Entry Screen toasts render via desktop container toast.
+    if (this.visible && this.activeLayout === 'handheld') {
+      this.handheld.showCelebrationToast(text, durationMs, opts);
+    } else {
+      this.desktop.showCelebrationToast(text, durationMs, opts);
+    }
+  }
+
+  // ---- Desktop-Specific Visuals ----
+
+  public setStateReadout(text: string): void {
+    this.desktop.setStateReadout(text);
+  }
+
+  public setHandPerchOffered(side: HandPerchSide, offered: boolean): void {
+    this.desktop.setHandPerchOffered(side, offered);
+  }
+
+  public setPhotoBackdropState(hasSavedPhoto: boolean, active: boolean): void {
+    this.desktop.setPhotoBackdropState(hasSavedPhoto, active);
+  }
+
+  public setGatherPhotoReady(ready: boolean): void {
+    this.desktop.setGatherPhotoReady(ready);
+  }
+
+  // ---- Handheld-Specific Visuals ----
+
+  public setScreenPerchActive(active: boolean): void {
+    this.handheld.setScreenPerchActive(active);
+  }
+
+  public setHasSavedRoom(saved: boolean): void {
+    this.handheld.setHasSavedRoom(saved);
+  }
+
+  public setModeConfig(opts: PlayroomHudModeConfig): void {
+    this.handheld.setModeConfig(opts);
+  }
+
+  public setRoomScanPhase(active: boolean, statusText?: string): void {
+    this.handheld.setRoomScanPhase(active, statusText);
+  }
+
+  public setPlacementMode(
+    active: boolean,
+    reticleLocked: boolean,
+    variant: PlacementBannerVariant = 'place',
+  ): void {
+    this.handheld.setPlacementMode(active, reticleLocked, variant);
+  }
+
+  public dispose(): void {
+    this.desktop.dispose();
+    this.handheld.dispose();
   }
 }

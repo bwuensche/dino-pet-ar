@@ -263,6 +263,17 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     const hudCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/playroomHud.ts'), 'utf8'));
     expect(hudCode).toContain("'beforexrselect'");
     expect(hudCode).toContain('public dispose(');
+    expect(hudCode).toContain('public setActiveLayout(');
+    expect(hudCode).toContain('public getHandheldOverlayRoot(');
+
+    // Single Playroom HUD seam: src/main.ts and src/app/* must never reintroduce dual desktopHud/handheldHud broadcasts
+    for (const file of [join(REPO_ROOT, 'src/main.ts'), ...walkTs(join(REPO_ROOT, 'src/app'))]) {
+      const code = stripJsComments(readFileSync(file, 'utf8'));
+      expect(code, `${file} must use unified PlayroomHud instead of dual desktopHud/handheldHud`).not.toMatch(
+        /\b(?:desktopHud|handheldHud|getDesktopHud|getHandheldHud)\b/,
+      );
+    }
+
     const entryCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/entryScreen.ts'), 'utf8'));
     expect(entryCode).toContain('public dispose(');
     expect(entryCode).not.toContain('syncProfileUnlocks');
@@ -808,7 +819,6 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       'src/core/domain/petState.ts': 1450,
       'src/core/gameplay/gimmickCoordinator.ts': 1000,
       'src/core/gameplay/playdateDirector.ts': 1600,
-      'src/core/hud/kidMenu.ts': 1100,
       'src/core/sims/snowballSim.ts': 1050,
       'src/core/spatial/lightEstimation.ts': 1100,
       'src/core/spatial/photoRoomScanner.ts': 1200,
@@ -823,7 +833,7 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       'src/render/xrUi/thoughtBubble3D.ts': 1100,
       'src/ui/entryScreen.ts': 2050,
       'src/ui/photoPlayroomModal.ts': 1400,
-      'src/ui/playroomHud.ts': 2200,
+      'src/ui/playroomHud.ts': 2050,
       'src/xr/spatial/roomWorld.ts': 1050,
     };
 

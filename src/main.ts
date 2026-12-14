@@ -280,8 +280,7 @@ async function bootstrap(): Promise<void> {
     getPool: () => pool,
     getGimmicks: () => gimmicks,
     getEntryScreen: () => entryScreen,
-    getDesktopHud: () => desktopHud,
-    getHandheldHud: () => handheldHud,
+    getHud: () => hud,
     getPhotoPlayroomModal: () => photoPlayroomModal,
     getShowcaseStageRect: () => getShowcaseStageRect?.() ?? null,
     clearHeldItem: () => xrInteractions.clearHeldItem(),
@@ -303,8 +302,7 @@ async function bootstrap(): Promise<void> {
     getSession: () => session,
     getGimmicks: () => gimmicks,
     getEntryScreen: () => entryScreen,
-    getDesktopHud: () => desktopHud,
-    getHandheldHud: () => handheldHud,
+    getHud: () => hud,
     getStampCard: () => stampCard,
   });
   actions.bindToyCallbacks();
@@ -321,8 +319,7 @@ async function bootstrap(): Promise<void> {
     initialSlot,
     prototypes,
     getEntryScreen: () => entryScreen,
-    getDesktopHud: () => desktopHud,
-    getHandheldHud: () => handheldHud,
+    getHud: () => hud,
     getStampCard: () => stampCard,
     getGimmicks: () => gimmicks,
     clearHeldItem: () => xrInteractions.clearHeldItem(),
@@ -363,27 +360,20 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  // ---- DOM Modals, Entry Screen & Unified Playroom HUDs ----
+  // ---- DOM Modals, Entry Screen & Unified Playroom HUD ----
   const photoPlayroomModal = new PhotoPlayroomModal(container, session.buildPhotoModalCallbacks());
-  const sharedDesktopCallbacks = actions.buildSharedHudCallbacks('desktop');
+  const sharedHudCallbacks = actions.buildSharedHudCallbacks();
 
-  const desktopHud = new PlayroomHud(
+  const hud = new PlayroomHud(
     container,
     pool.roster.activeSpeciesId,
-    'desktop',
-    actions.buildPlayroomHudCallbacks('desktop', {
+    actions.buildPlayroomHudCallbacks({
       onDesktopMenuReturned: () => pwaController.checkForUpdate(),
     }),
   );
-  const handheldHud = new PlayroomHud(
-    container,
-    pool.roster.activeSpeciesId,
-    'handheld',
-    actions.buildPlayroomHudCallbacks('handheld'),
-  );
 
   const entryScreen = new EntryScreen(container, pool.roster.activeSpeciesId, {
-    ...sharedDesktopCallbacks,
+    ...sharedHudCallbacks,
     onSelectProfile: async (id) => pool.switchPlayerProfile(id),
     onCreateProfile: async (input) => pool.handleCreateProfile(input),
     onUpdateProfile: (id, patch) => pool.handleUpdateProfile(id, patch),
@@ -419,8 +409,7 @@ async function bootstrap(): Promise<void> {
     },
     onSetLittleExplorerMode: (enabled) => {
       grownUpPrefs.littleExplorerMode = enabled;
-      desktopHud.setLittleExplorerMode(enabled);
-      handheldHud.setLittleExplorerMode(enabled);
+      hud.setLittleExplorerMode(enabled);
       stampCard.setLittleExplorerMode(enabled);
       offscreenBubbleHud.setLittleExplorerMode(enabled);
       persistGrownUpPrefs();
@@ -444,14 +433,12 @@ async function bootstrap(): Promise<void> {
       }
       window.location.reload();
     },
-    onShowToast: (text, dur, opts) => desktopHud.showCelebrationToast(text, dur, opts),
+    onShowToast: (text, dur, opts) => hud.showCelebrationToast(text, dur, opts),
   });
   entryScreen.syncGrownUpPrefs(grownUpPrefs);
   pwaController.subscribe((s) => entryScreen.syncPwaInstallState(s));
-  desktopHud.setWinterMode(winterSeasonActive);
-  handheldHud.setWinterMode(winterSeasonActive);
-  desktopHud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
-  handheldHud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
+  hud.setWinterMode(winterSeasonActive);
+  hud.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
   stampCard.setLittleExplorerMode(grownUpPrefs.littleExplorerMode);
   getShowcaseStageRect = () => entryScreen.getShowcaseStageRect();
   entryScreen.observeShowcaseStageResize(() => session.scheduleShowcaseCameraReframe());
@@ -477,12 +464,12 @@ async function bootstrap(): Promise<void> {
     capabilities.cameraArSupported && !(capabilities.arSupported && !capabilities.isHandheldLikely);
   entryScreen.syncPlayerProfiles(profilesState);
   entryScreen.syncRoster(pool.roster);
-  desktopHud.syncRosterNames(pool.roster);
+  hud.syncRosterNames(pool.roster);
   entryScreen.setCapabilities(capabilities);
   entryScreen.setScanRoomPreviewEnabled(tabletUiPreviewParam);
   entryScreen.syncSavedRoom(session.savedRoomScan);
   entryScreen.syncSavedPhotoRoom(session.savedPhotoRoom, session.photoRoomLibrary.rooms.length);
-  desktopHud.setPhotoBackdropState(Boolean(session.savedPhotoRoom), false);
+  hud.setPhotoBackdropState(Boolean(session.savedPhotoRoom), false);
 
   // ---- World Hotspots, Input Directors, Event Router & 6-Phase Loop ----
   const worldHotspots = new WorldHotspotController({
@@ -504,8 +491,7 @@ async function bootstrap(): Promise<void> {
     ...poolBindings,
     ...sessionBindings,
     ...actionBindings,
-    desktopHud,
-    handheldHud,
+    hud,
     worldHotspots,
     gimmicks,
     clearTabletScreenPerchOffer: () => session.syncScreenPerchOffer(false),
@@ -529,15 +515,13 @@ async function bootstrap(): Promise<void> {
     gimmicks,
     isLivingRoomVisible: () => livingRoomActor.root.visible,
     hud: {
-      markNewUnlocks: (payload) => {
-        handheldHud.markNewUnlocks(payload);
-        desktopHud.markNewUnlocks(payload);
-      },
+      markNewUnlocks: (payload) => hud.markNewUnlocks(payload),
       openFunTab: (targetTab) => {
-        if (session.tabletOverlayActive) handheldHud.openFunTab(targetTab);
-        else if (session.desktopInteractive) desktopHud.openFunTab(targetTab);
+        if (session.tabletOverlayActive || session.desktopInteractive) {
+          hud.openFunTab(targetTab);
+        }
       },
-      setHint: (text) => desktopHud.setHint(text),
+      setHint: (text) => hud.setHint(text),
       pulseBondBar: actionBindings.pulseBondBar,
       showBondToast: actionBindings.showBondToast,
     },
@@ -555,8 +539,7 @@ async function bootstrap(): Promise<void> {
     gimmicks,
     offscreenBubbleHud,
     offscreenBubble3D,
-    desktopHud,
-    handheldHud,
+    hud,
     pool,
     session,
     inputDirector,

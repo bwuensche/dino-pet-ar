@@ -12,7 +12,6 @@ import {
   WEARABLE_CATALOG,
 } from '../../src/core/domain/petState.ts';
 import { isSantaWearable } from '../../src/core/domain/seasons.ts';
-import { getShowcaseHatExtraHeightM } from '../../src/core/hud/showcaseCamera.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, SPECIES_REGISTRY } from '../../src/core/domain/species.ts';
 import {
   BIOLOGICAL_SKIN_PROFILES,
@@ -72,7 +71,6 @@ describe('Species & Wearable Single-Source-of-Truth Registry Contracts', () => {
         getWearableShowcaseHatExtraM(hat.id),
         `Hat wearable "${hat.id}" must declare positive showcaseHatExtraM`,
       ).toBeGreaterThan(0);
-      expect(getShowcaseHatExtraHeightM(hat.id)).toBe(getWearableShowcaseHatExtraM(hat.id));
     }
   });
 

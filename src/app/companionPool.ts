@@ -118,8 +118,7 @@ export interface CompanionPoolHost {
   readonly audio: AudioEngine;
   readonly quickRing: QuickRing3D;
   readonly getEntryScreen: () => EntryScreen;
-  readonly getDesktopHud: () => PlayroomHud;
-  readonly getHandheldHud: () => PlayroomHud;
+  readonly getHud: () => PlayroomHud;
   readonly getStampCard: () => StampCardModal;
   readonly cameraAr: CameraArSession;
   readonly photoPlayroom: PhotoPlayroomSession;
@@ -395,10 +394,7 @@ export class CompanionPool {
       .getEntryScreen()
       .syncPlaydateState(active, sel.hatchedIds.length, sel.activeIds, sel.hatchedIds, sel.leadId);
     this.host
-      .getDesktopHud()
-      .syncPlaydateState(active, sel.hatchedIds.length, sel.activeIds, sel.hatchedIds, sel.leadId);
-    this.host
-      .getHandheldHud()
+      .getHud()
       .syncPlaydateState(active, sel.hatchedIds.length, sel.activeIds, sel.hatchedIds, sel.leadId);
     this.host.quickRing.setPlaydateActive(active);
     this.host.quickRing.setPlaydateRosterState(sel.hatchedIds, sel.activeIds);
@@ -479,8 +475,7 @@ export class CompanionPool {
     }
     host.eggNest.setHatchedImmediate(this.brain.profile.hatched || this.isPlaydateActive());
     host.getEntryScreen().setActiveSpecies(sid);
-    host.getDesktopHud().setActiveSpecies(sid);
-    host.getHandheldHud().setActiveSpecies(sid);
+    host.getHud().setActiveSpecies(sid);
     if (changed && pulseHalo && this.isPlaydateActive()) {
       slot.actor.pulseLeadFocusHalo(cfg.accentHex);
     }
@@ -546,7 +541,7 @@ export class CompanionPool {
     host.playdateDirector.syncNapOffsets(this.activeMembers);
     this.focusLeadSpecies(this.roster.activeSpeciesId, false);
     host.getEntryScreen().syncRoster(this.roster);
-    host.getDesktopHud().syncRosterNames(this.roster);
+    host.getHud().syncRosterNames(this.roster);
     this.syncPlaydateUi();
   }
 
@@ -1195,8 +1190,7 @@ export class CompanionPool {
         await this.ensureSlot(nextId);
         this.focusLeadSpecies(nextId, true);
         host.getGimmicks().transition('playdate_focus_switch', this.getGimmickCtx());
-        if (host.getDesktopHud().getActiveTool() !== 'bubbles') host.getDesktopHud().setActiveTool('hand');
-        if (host.getHandheldHud().getActiveTool() !== 'bubbles') host.getHandheldHud().setActiveTool('hand');
+        if (host.getHud().getActiveTool() !== 'bubbles') host.getHud().setActiveTool('hand');
         const slot = this.companions.get(nextId);
         if (slot) {
           slot.actor.getHeadWorldPosition(scratchPos);
@@ -1253,11 +1247,11 @@ export class CompanionPool {
       }
       await this.syncActiveCompanions();
 
-      host.getDesktopHud().setHandPerchOffered('right', false);
-      host.getDesktopHud().setHandPerchOffered('left', false);
-      host.getDesktopHud().setActiveTool('hand');
+      const hud = host.getHud();
+      hud.setHandPerchOffered('right', false);
+      hud.setHandPerchOffered('left', false);
+      hud.setActiveTool('hand');
       host.clearTabletScreenPerchOffer();
-      host.getHandheldHud().setActiveTool('hand');
       this.persistActiveRoster();
 
       if (host.isMenuShowcaseActive()) {
@@ -1307,14 +1301,14 @@ export class CompanionPool {
     await this.ensureSlot(this.roster.activeSpeciesId);
     await this.syncActiveCompanions();
 
-    host.getDesktopHud().setHandPerchOffered('right', false);
-    host.getDesktopHud().setHandPerchOffered('left', false);
-    host.getDesktopHud().setActiveTool('hand');
-    host.getHandheldHud().setScreenPerchActive(false);
-    host.getHandheldHud().setActiveTool('hand');
+    const hud = host.getHud();
+    hud.setHandPerchOffered('right', false);
+    hud.setHandPerchOffered('left', false);
+    hud.setScreenPerchActive(false);
+    hud.setActiveTool('hand');
     host.getEntryScreen().syncPlayerProfiles(host.profilesState);
     host.getEntryScreen().syncRoster(this.roster);
-    host.getDesktopHud().syncRosterNames(this.roster);
+    hud.syncRosterNames(this.roster);
     this.syncPlaydateUi();
     host.updateHintForState();
 
@@ -1386,7 +1380,7 @@ export class CompanionPool {
     }
     this.persistActiveRoster();
     host.getEntryScreen().syncRoster(this.roster);
-    host.getDesktopHud().syncRosterNames(this.roster);
+    host.getHud().syncRosterNames(this.roster);
     host.updateHintForState();
     host.audio.withSpecies(speciesId, () => {
       host.audio.playChirp(0.95);
@@ -1401,8 +1395,7 @@ export class CompanionPool {
     const { host } = this;
     host.getGimmicks().transition('bedtime', this.getGimmickCtx());
     host.clearHeldItem();
-    if (host.getDesktopHud().getActiveTool() !== 'hand') host.getDesktopHud().setActiveTool('hand');
-    if (host.getHandheldHud().getActiveTool() !== 'hand') host.getHandheldHud().setActiveTool('hand');
+    if (host.getHud().getActiveTool() !== 'hand') host.getHud().setActiveTool('hand');
     if (this.isPlaydateActive()) {
       host.playdateDirector.syncNapOffsets(this.activeMembers);
       if (this.brain.state !== 'SLEEPING') {
@@ -1446,8 +1439,7 @@ export class CompanionPool {
       host.clearHeldItem();
       host.eggNest.interactions.resetForSpeciesSwitch();
       host.eggNest.setHatchedImmediate(false);
-      host.getDesktopHud().setActiveTool('hand');
-      host.getHandheldHud().setActiveTool('hand');
+      host.getHud().setActiveTool('hand');
     }
 
     if (!canActivatePlaydate(this.roster)) {
@@ -1457,7 +1449,7 @@ export class CompanionPool {
     this.persistActiveRoster();
     void this.syncActiveCompanions();
     host.getEntryScreen().syncRoster(this.roster);
-    host.getDesktopHud().syncRosterNames(this.roster);
+    host.getHud().syncRosterNames(this.roster);
     this.syncPlaydateUi();
     this.syncBondVisuals();
 

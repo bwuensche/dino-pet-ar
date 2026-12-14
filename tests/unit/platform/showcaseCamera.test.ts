@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { getWearableShowcaseHatExtraM } from '../../../src/core/domain/petState.ts';
 import {
   computeShowcaseCameraFrame,
-  getShowcaseHatExtraHeightM,
   getSpeciesShowcaseExtents,
   isShowcasePortraitStacked,
   type ShowcaseStageRect,
@@ -32,7 +32,7 @@ function collectStageClipViolations(
   equippedHat: string | null = null,
 ): string[] {
   const isPortrait = isShowcasePortraitStacked(viewportW, viewportH);
-  const hatExtra = getShowcaseHatExtraHeightM(equippedHat);
+  const hatExtra = getWearableShowcaseHatExtraM(equippedHat);
   const frame = computeShowcaseCameraFrame({
     viewportW,
     viewportH,

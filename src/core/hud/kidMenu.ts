@@ -130,24 +130,90 @@ export interface KidToolMeta {
   emoji: string;
   label: string;
   shortLabel: string;
+  slot: ToyDockSlotId;
+  speciesOnly?: SpeciesId;
+  seasonal?: 'winter';
 }
 
 export const KID_TOOL_META: Record<KidToolId, KidToolMeta> = {
-  hand: { id: 'hand', emoji: '🤚', label: 'Pet & Call', shortLabel: 'Pet' },
-  berry: { id: 'berry', emoji: '🫐', label: 'Sweet Berry', shortLabel: 'Berry' },
-  biscuit: { id: 'biscuit', emoji: '🦴', label: 'Dino Biscuit', shortLabel: 'Biscuit' },
-  pepper: { id: 'pepper', emoji: '🌶️', label: 'Spicy Pepper', shortLabel: 'Spicy' },
-  fish: { id: 'fish', emoji: '🐟', label: 'Toss Fish', shortLabel: 'Fish' },
-  amber: { id: 'amber', emoji: '💎', label: 'Amber Gem', shortLabel: 'Amber' },
-  fern: { id: 'fern', emoji: '🌿', label: 'Leafy Fern', shortLabel: 'Fern' },
-  melon: { id: 'melon', emoji: '🍈', label: 'Melon Bowl', shortLabel: 'Melon' },
-  leaf_branch: { id: 'leaf_branch', emoji: '🌿', label: 'Leaf Branch', shortLabel: 'Leaves' },
-  flower_ring: { id: 'flower_ring', emoji: '⭕', label: 'Flower Ring', shortLabel: 'Rings' },
-  tug_rope: { id: 'tug_rope', emoji: '🪢', label: 'Tug Rope', shortLabel: 'Tug Rope' },
-  ball: { id: 'ball', emoji: '🎾', label: 'Fetch Ball', shortLabel: 'Ball' },
-  firefly: { id: 'firefly', emoji: '✨', label: 'Firefly', shortLabel: 'Firefly' },
-  bubbles: { id: 'bubbles', emoji: '🫧', label: 'Bubbles', shortLabel: 'Bubbles' },
-  snowball: { id: 'snowball', emoji: '❄️', label: 'Snowball', shortLabel: 'Snow' },
+  hand: { id: 'hand', emoji: '🤚', label: 'Pet & Call', shortLabel: 'Pet', slot: 'hand' },
+  berry: { id: 'berry', emoji: '🫐', label: 'Sweet Berry', shortLabel: 'Berry', slot: 'treats' },
+  biscuit: { id: 'biscuit', emoji: '🦴', label: 'Dino Biscuit', shortLabel: 'Biscuit', slot: 'treats' },
+  pepper: { id: 'pepper', emoji: '🌶️', label: 'Spicy Pepper', shortLabel: 'Spicy', slot: 'treats' },
+  fish: {
+    id: 'fish',
+    emoji: '🐟',
+    label: 'Toss Fish',
+    shortLabel: 'Fish',
+    slot: 'treats',
+    speciesOnly: 'ptero_mini',
+  },
+  amber: {
+    id: 'amber',
+    emoji: '💎',
+    label: 'Amber Gem',
+    shortLabel: 'Amber',
+    slot: 'play_toy',
+    speciesOnly: 'ptero_mini',
+  },
+  fern: {
+    id: 'fern',
+    emoji: '🌿',
+    label: 'Leafy Fern',
+    shortLabel: 'Fern',
+    slot: 'treats',
+    speciesOnly: 'trike_baby',
+  },
+  melon: {
+    id: 'melon',
+    emoji: '🍈',
+    label: 'Melon Bowl',
+    shortLabel: 'Melon',
+    slot: 'play_toy',
+    speciesOnly: 'trike_baby',
+  },
+  leaf_branch: {
+    id: 'leaf_branch',
+    emoji: '🌿',
+    label: 'Leaf Branch',
+    shortLabel: 'Leaves',
+    slot: 'treats',
+    speciesOnly: 'brachio_baby',
+  },
+  flower_ring: {
+    id: 'flower_ring',
+    emoji: '⭕',
+    label: 'Flower Ring',
+    shortLabel: 'Rings',
+    slot: 'play_toy',
+    speciesOnly: 'brachio_baby',
+  },
+  tug_rope: {
+    id: 'tug_rope',
+    emoji: '🪢',
+    label: 'Tug Rope',
+    shortLabel: 'Tug Rope',
+    slot: 'play_toy',
+    speciesOnly: 'rex_baby',
+  },
+  ball: { id: 'ball', emoji: '🎾', label: 'Fetch Ball', shortLabel: 'Ball', slot: 'play_toy' },
+  firefly: { id: 'firefly', emoji: '✨', label: 'Firefly', shortLabel: 'Firefly', slot: 'magic' },
+  bubbles: { id: 'bubbles', emoji: '🫧', label: 'Bubbles', shortLabel: 'Bubbles', slot: 'magic' },
+  snowball: {
+    id: 'snowball',
+    emoji: '❄️',
+    label: 'Snowball',
+    shortLabel: 'Snow',
+    slot: 'magic',
+    seasonal: 'winter',
+  },
+};
+
+const SPECIES_SIGNATURE_TRAY_TOOLS: Record<SpeciesId, { treat: KidToolId; playToy: KidToolId }> = {
+  rex_baby: { treat: 'biscuit', playToy: 'tug_rope' },
+  ptero_mini: { treat: 'fish', playToy: 'amber' },
+  trike_baby: { treat: 'fern', playToy: 'melon' },
+  brachio_baby: { treat: 'leaf_branch', playToy: 'flower_ring' },
 };
 
 /**
@@ -156,10 +222,7 @@ export const KID_TOOL_META: Record<KidToolId, KidToolMeta> = {
  * discover it immediately without scrolling!
  */
 export function getTreatToolsForSpecies(speciesId: SpeciesId): KidToolId[] {
-  if (speciesId === 'ptero_mini') return ['fish', 'berry', 'pepper'];
-  if (speciesId === 'trike_baby') return ['fern', 'berry', 'pepper'];
-  if (speciesId === 'brachio_baby') return ['leaf_branch', 'berry', 'pepper'];
-  return ['biscuit', 'berry', 'pepper'];
+  return [SPECIES_SIGNATURE_TRAY_TOOLS[speciesId].treat, 'berry', 'pepper'];
 }
 
 /**
@@ -167,10 +230,7 @@ export function getTreatToolsForSpecies(speciesId: SpeciesId): KidToolId[] {
  * highlighting each species' signature toy first alongside the universal Fetch Ball.
  */
 export function getPlayToysForSpecies(speciesId: SpeciesId): KidToolId[] {
-  if (speciesId === 'ptero_mini') return ['amber', 'ball'];
-  if (speciesId === 'trike_baby') return ['melon', 'ball'];
-  if (speciesId === 'brachio_baby') return ['flower_ring', 'ball'];
-  return ['tug_rope', 'ball'];
+  return [SPECIES_SIGNATURE_TRAY_TOOLS[speciesId].playToy, 'ball'];
 }
 
 /**
@@ -185,27 +245,7 @@ export function getMagicTools(winterSeasonActive: boolean): KidToolId[] {
  * (anti-hold-over permanence per kids XR research A5).
  */
 export function getDockSlotForTool(tool: KidToolId): ToyDockSlotId {
-  if (tool === 'hand') return 'hand';
-  if (
-    tool === 'berry' ||
-    tool === 'biscuit' ||
-    tool === 'pepper' ||
-    tool === 'fish' ||
-    tool === 'fern' ||
-    tool === 'leaf_branch'
-  ) {
-    return 'treats';
-  }
-  if (
-    tool === 'ball' ||
-    tool === 'amber' ||
-    tool === 'melon' ||
-    tool === 'flower_ring' ||
-    tool === 'tug_rope'
-  ) {
-    return 'play_toy';
-  }
-  return 'magic';
+  return KID_TOOL_META[tool].slot;
 }
 
 export type DockBeaconTarget = ToyDockSlotId | 'fun';
@@ -315,18 +355,6 @@ export function getDesireActionTarget(
     case 'full_tummy':
       return null;
   }
-}
-
-/**
- * Maps an active dino Desire or Milestone Thought Bubble onto its permanent fixed
- * Toy Dock slot so the button can softly glow/beacon WITHOUT ever moving or reordering
- * (respecting A5 spatial permanence + Mayer visual signaling).
- */
-export function getDesireDockSlot(
-  bubble: ThoughtBubbleKind | null,
-  source: ThoughtBubbleSource | null,
-): DockBeaconTarget | null {
-  return getDesireActionTarget(bubble, source)?.dockSlot ?? null;
 }
 
 /** Strips keycap digit/symbol combos (e.g. `1️⃣` contains ASCII `1`) before ASCII stripping. */
@@ -661,121 +689,6 @@ export function resolveShowcaseBackdropMode(
     return canPreviewCamera ? 'camera' : 'living_room';
   }
   return 'living_room';
-}
-
-/** Default time (ms) a hint banner remains visible before fading out if not replaced by a new message. */
-export const HINT_AUTO_HIDE_MS = 4500;
-
-export interface HintDisplayOptions {
-  /** Keep the hint visible without auto-hiding (e.g. orientation warnings or live debug telemetry). */
-  persist?: boolean;
-  /** Override auto-hide duration in milliseconds (defaults to `HINT_AUTO_HIDE_MS`). */
-  durationMs?: number;
-}
-
-export interface HintTimerAdapter {
-  setTimeout: (fn: () => void, ms: number) => number;
-  clearTimeout: (id: number) => void;
-  onRender: (text: string, visible: boolean) => void;
-}
-
-/**
- * Pure-TS auto-hide controller shared by Desktop `.hint-banner` and Tablet/iOS `.tab-hint-pill`.
- * Any hint message that is not replaced by a different message fades out after `HINT_AUTO_HIDE_MS`,
- * while duplicate re-emissions of the same text (from unrelated HUD ticks) never re-trigger it.
- */
-export class AutoHideHintController {
-  private readonly adapter: HintTimerAdapter;
-  private active = false;
-  private text = '';
-  private persist = false;
-  private durationMs = HINT_AUTO_HIDE_MS;
-  private visible = false;
-  private timerId: number | null = null;
-
-  constructor(adapter: HintTimerAdapter) {
-    this.adapter = adapter;
-  }
-
-  public isVisible(): boolean {
-    return this.visible;
-  }
-
-  public getCurrentText(): string {
-    return this.text;
-  }
-
-  public setActive(active: boolean): void {
-    if (this.active === active) return;
-    this.active = active;
-    this.cancelTimer();
-    if (!active) {
-      this.visible = false;
-      this.adapter.onRender(this.text, false);
-      return;
-    }
-    if (this.text.trim().length === 0) {
-      this.visible = false;
-      this.adapter.onRender('', false);
-      return;
-    }
-    this.visible = true;
-    this.adapter.onRender(this.text, true);
-    if (!this.persist) {
-      this.scheduleHide(this.durationMs);
-    }
-  }
-
-  public setHint(text: string, opts?: HintDisplayOptions): void {
-    const persist = Boolean(opts?.persist);
-    const durationMs = opts?.durationMs ?? HINT_AUTO_HIDE_MS;
-    if (this.text === text && this.persist === persist) {
-      return;
-    }
-
-    this.text = text;
-    this.persist = persist;
-    this.durationMs = durationMs;
-    this.cancelTimer();
-
-    if (text.trim().length === 0) {
-      this.visible = false;
-      this.adapter.onRender('', false);
-      return;
-    }
-
-    if (!this.active) {
-      this.visible = false;
-      this.adapter.onRender(text, false);
-      return;
-    }
-
-    this.visible = true;
-    this.adapter.onRender(text, true);
-    if (!persist) {
-      this.scheduleHide(durationMs);
-    }
-  }
-
-  public dispose(): void {
-    this.cancelTimer();
-  }
-
-  private scheduleHide(ms: number): void {
-    this.cancelTimer();
-    this.timerId = this.adapter.setTimeout(() => {
-      this.timerId = null;
-      this.visible = false;
-      this.adapter.onRender(this.text, false);
-    }, ms);
-  }
-
-  private cancelTimer(): void {
-    if (this.timerId !== null) {
-      this.adapter.clearTimeout(this.timerId);
-      this.timerId = null;
-    }
-  }
 }
 
 export interface DinoDetailsRewardItem {

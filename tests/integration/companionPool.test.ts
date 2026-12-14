@@ -166,28 +166,22 @@ function createPoolHarness(opts?: {
     ) => fn(),
   };
 
-  const overlay = {
+  const entryScreen = {
+    setActiveSpecies: () => {},
+    syncRoster: () => {},
+    syncPlaydateState: () => {},
+    syncPlayerProfiles: () => {},
+  };
+
+  const hud = {
     setActiveSpecies: () => {},
     setActiveTool: () => {},
     getActiveTool: () => 'hand' as const,
     setHandPerchOffered: () => {},
-    syncRoster: () => {},
+    setScreenPerchActive: () => {},
     syncRosterNames: () => {},
     syncPlaydateState: () => {},
     syncProfileUnlocks: () => {},
-    syncPlayerProfiles: () => {},
-    setEggHatched: () => {},
-    setBondProgress: () => {},
-  };
-
-  const tabletHud = {
-    setActiveSpecies: () => {},
-    setActiveTool: () => {},
-    getActiveTool: () => 'hand' as const,
-    syncPlaydateState: () => {},
-    syncProfileUnlocks: () => {},
-    setScreenPerchActive: () => {},
-    setBondProgress: () => {},
   };
 
   const quickRing = {
@@ -259,9 +253,8 @@ function createPoolHarness(opts?: {
     particles: particles as unknown as CompanionPoolHost['particles'],
     audio: audio as unknown as CompanionPoolHost['audio'],
     quickRing: quickRing as unknown as CompanionPoolHost['quickRing'],
-    getEntryScreen: () => overlay as unknown as ReturnType<CompanionPoolHost['getEntryScreen']>,
-    getDesktopHud: () => overlay as unknown as ReturnType<CompanionPoolHost['getDesktopHud']>,
-    getHandheldHud: () => tabletHud as unknown as ReturnType<CompanionPoolHost['getHandheldHud']>,
+    getEntryScreen: () => entryScreen as unknown as ReturnType<CompanionPoolHost['getEntryScreen']>,
+    getHud: () => hud as unknown as ReturnType<CompanionPoolHost['getHud']>,
     getStampCard: () =>
       ({ isOpen: () => false, refreshIfOpen: () => {} }) as unknown as ReturnType<
         CompanionPoolHost['getStampCard']

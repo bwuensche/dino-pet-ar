@@ -29,7 +29,7 @@ import {
 import type { XrCapabilityReport } from '../core/platform/sessionState.ts';
 import type { ShowcaseStageRect } from '../core/hud/showcaseCamera.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
-import { buildFriendsTrayHtml, syncFriendsTrayButtons } from './friendsTray.ts';
+import { FriendsTrayView } from './friendsTray.ts';
 import type { NativeInstallOutcome } from './pwaController.ts';
 
 const RESOLVED_MODE_TO_CHOICE: Record<ResolvedPlayMode, PlayModeChoice> = {
@@ -173,10 +173,7 @@ export class EntryScreen {
   private readonly resetDinoList: HTMLDivElement;
 
   private readonly playdateEntryBtn: HTMLButtonElement;
-  private readonly entryFriendsTray: HTMLDivElement;
-  private readonly entryFriendButtons = new Map<SpeciesId, HTMLButtonElement>();
-  private readonly entryFriendsAllBtn: HTMLButtonElement;
-  private readonly entryFriendsSoloBtn: HTMLButtonElement;
+  private readonly entryFriendsTray: FriendsTrayView;
 
   private readonly entrySpeciesCards = new Map<SpeciesId, HTMLButtonElement>();
   private readonly entrySpeciesName = new Map<SpeciesId, HTMLElement>();
@@ -212,7 +209,6 @@ export class EntryScreen {
   private kidModalColor: string = PROFILE_COLORS[0];
   private latestProfiles: PlayerProfilesSave | null = null;
   private isSwitchingProfile = false;
-  private entryFriendsOpen = false;
   private lastPlaydateHatchedCount = 0;
   private lastPlaydateKey = '';
   private activeSpeciesId: SpeciesId;
@@ -354,16 +350,7 @@ export class EntryScreen {
           </button>
         </div>
 
-        ${buildFriendsTrayHtml({
-          extraClass: 'entry-friends-tray',
-          ariaLabel: 'Choose Playdate Friends',
-          rootAttr: 'id="entry-friends-tray"',
-          friendAttr: 'data-entry-friend',
-          badgeAttr: 'data-entry-friend-badge',
-          allBtnAttr: 'id="entry-friends-all"',
-          soloBtnAttr: 'id="entry-friends-solo"',
-          compactNames: false,
-        })}
+        <div data-entry-friends-slot></div>
 
         <div class="species-picker" id="entry-species-picker">
           ${speciesCardsHtml}
@@ -641,9 +628,24 @@ export class EntryScreen {
     this.resetDinoList = this.backdrop.querySelector('#reset-dino-list') as HTMLDivElement;
 
     this.playdateEntryBtn = this.backdrop.querySelector('#btn-entry-playdate') as HTMLButtonElement;
-    this.entryFriendsTray = this.backdrop.querySelector('#entry-friends-tray') as HTMLDivElement;
-    this.entryFriendsAllBtn = this.backdrop.querySelector('#entry-friends-all') as HTMLButtonElement;
-    this.entryFriendsSoloBtn = this.backdrop.querySelector('#entry-friends-solo') as HTMLButtonElement;
+    this.entryFriendsTray = new FriendsTrayView(
+      {
+        extraClass: 'entry-friends-tray',
+        ariaLabel: 'Choose Playdate Friends',
+        compactNames: false,
+      },
+      {
+        onToggleMember: (sid) => callbacks.onTogglePlaydateMember?.(sid),
+        onInviteAll: () => callbacks.onInviteAllPlaydate?.() ?? callbacks.onTogglePlaydate(),
+        onSolo: () => callbacks.onSoloPlaydate?.(),
+        onUiPop: (pitchScale) => callbacks.onUiPop?.(pitchScale),
+        onOpenChange: (open) => {
+          this.playdateEntryBtn.setAttribute('aria-expanded', String(open));
+        },
+      },
+    );
+    const friendsSlot = this.backdrop.querySelector('[data-entry-friends-slot]');
+    friendsSlot?.replaceWith(this.entryFriendsTray.root);
 
     this.kidSwitcherBtn = this.backdrop.querySelector('#btn-kid-switcher') as HTMLButtonElement;
     this.kidSwitcherTray = this.backdrop.querySelector('#kid-switcher-tray') as HTMLDivElement;
@@ -828,27 +830,6 @@ export class EntryScreen {
     });
 
     // Entry Playdate Friends Picker
-    for (const btn of this.entryFriendsTray.querySelectorAll<HTMLButtonElement>('[data-entry-friend]')) {
-      const sid = btn.dataset.entryFriend as SpeciesId;
-      this.entryFriendButtons.set(sid, btn);
-      btn.addEventListener('click', () => {
-        callbacks.onUiPop?.(1.08);
-        btn.disabled = true;
-        void (callbacks.onTogglePlaydateMember?.(sid) ?? Promise.resolve()).finally(() => {
-          btn.disabled = false;
-        });
-      });
-    }
-    this.entryFriendsAllBtn.addEventListener('click', () => {
-      callbacks.onUiPop?.(1.14);
-      void (callbacks.onInviteAllPlaydate?.() ?? callbacks.onTogglePlaydate());
-    });
-    this.entryFriendsSoloBtn.addEventListener('click', () => {
-      callbacks.onUiPop?.(0.95);
-      void (callbacks.onSoloPlaydate?.() ?? Promise.resolve()).finally(() => {
-        this.setEntryFriendsTrayOpen(false);
-      });
-    });
     this.playdateEntryBtn.addEventListener('click', () => {
       callbacks.onUiPop?.(1.1);
       if (this.lastPlaydateHatchedCount < 2 || !callbacks.onTogglePlaydateMember) {
@@ -858,7 +839,7 @@ export class EntryScreen {
         });
         return;
       }
-      this.setEntryFriendsTrayOpen(!this.entryFriendsOpen);
+      this.setEntryFriendsTrayOpen(!this.entryFriendsTray.isOpen());
     });
   }
 
@@ -1524,9 +1505,8 @@ export class EntryScreen {
   }
 
   private setEntryFriendsTrayOpen(open: boolean): void {
-    this.entryFriendsOpen = open && this.lastPlaydateHatchedCount >= 2;
-    this.entryFriendsTray.classList.toggle('hidden', !this.entryFriendsOpen);
-    this.playdateEntryBtn.setAttribute('aria-expanded', String(this.entryFriendsOpen));
+    const isOpen = this.entryFriendsTray.setOpen(open);
+    this.playdateEntryBtn.setAttribute('aria-expanded', String(isOpen));
   }
 
   private refreshMenuShowcaseCopy(): void {
@@ -1937,11 +1917,7 @@ export class EntryScreen {
       this.setEntryFriendsTrayOpen(false);
     }
 
-    syncFriendsTrayButtons({
-      friendButtons: this.entryFriendButtons,
-      badgeAttr: 'data-entry-friend-badge',
-      allBtn: this.entryFriendsAllBtn,
-      soloBtn: this.entryFriendsSoloBtn,
+    this.entryFriendsTray.sync({
       active,
       hatchedCount,
       activeIds: activeList,
@@ -1976,6 +1952,7 @@ export class EntryScreen {
     this.deleteKidConfirm.dispose();
     this.resetRowConfirm.dispose();
     this.grownUpDeleteConfirm.dispose();
+    this.entryFriendsTray.dispose();
     if (this.grownUpHoldTimer !== null) {
       window.clearTimeout(this.grownUpHoldTimer);
       this.grownUpHoldTimer = null;

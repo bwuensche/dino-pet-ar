@@ -83,8 +83,8 @@ ar-dino-pet/
 │   │   │   ├── pwaInstall.ts        # Cross-platform PWA installability detector, update throttle & SW_BUILD_VERSION_PLACEHOLDER
 │   │   │   └── animReviewParams.ts  # ?animReview= URL query parser
 │   │   ├── hud/                     # [4] Pure-TS Storybook menu, HUD state machines & showcase framing
-│   │   │   ├── kidMenu.ts           # KidToolId, QuickRingAction, 5-slot Toy Dock catalog & species UI theme
-│   │   │   ├── hudState.ts          # FIFO ToastQueue, TwoTapConfirmMachine, 5-slot ToyDockState & memoized diff keys
+│   │   │   ├── kidMenu.ts           # KidToolId, QuickRingAction, 5-slot Toy Dock & wearable permanence catalog, species UI theme
+│   │   │   ├── hudState.ts          # FIFO ToastQueue, TwoTapConfirmMachine, 5-slot ToyDockState, AutoHideHintController & memoized diff keys
 │   │   │   ├── offscreenIndicator.ts # Behind-camera-safe 2D/3D Peek-a-Boo indicator & Playdate separation math
 │   │   │   └── showcaseCamera.ts    # Entry Screen setViewOffset() framing & showcase backdrop mode resolver
 │   │   ├── spatial/                 # [9] 12-Strata 2.5D mapping, OBBs, photo CV, light estimation & spatial policies
@@ -199,8 +199,9 @@ ar-dino-pet/
 │   │       ├── questSoftOcclusion.ts # Optional Meta Quest 3 GPU-optimized soft occlusion helper (test-verified)
 │   │       ├── mockRoomBuilder.ts   # Desktop Tier 3 4 m × 4 m procedural mock living room builder
 │   │       └── traceRecorder.ts     # Live .ardtrace.gz session trace capture + DEV-gated upload
-│   ├── ui/                          # [9] 100% DOM-only UI layer (ZERO Three.js, ZERO src/xr/, enforced by Oxlint)
-│   │   ├── playroomHud.ts           # Unified Playroom HUD (`desktop` | `handheld`) w/ Toy Dock, Fun Drawer, `beforexrselect` & `dispose()`
+│   ├── ui/                          # [10] 100% DOM-only UI layer (ZERO Three.js, ZERO src/xr/, enforced by Oxlint)
+│   │   ├── playroomHud.ts           # Single Playroom HUD seam managing desktop & handheld WebXR `dom-overlay` layouts w/ `beforexrselect` & `dispose()`
+│   │   ├── playroomHudMarkup.ts     # Pure HTML template builders for PlayroomHud Toy Dock, Fun Drawer & A5 wearable rows
 │   │   ├── entryScreen.ts           # Live 3D Showcase Entry Menu & 5 Modals (Profiles, Nicknames, Reset Egg, Grown-Ups, PWA) w/ `dispose()`
 │   │   ├── photoPlayroomModal.ts    # Interactive Photo Playroom upload/scan/zone-tuning setup modal
 │   │   ├── stampCardModal.ts        # Zero-literacy Picture-Book Stamp Card modal (with discreet adult 📊 details toggle)
@@ -208,7 +209,7 @@ ar-dino-pet/
 │   │   ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
 │   │   ├── photoCapture.ts          # Pure DOM/Canvas EXIF-aware photo decoder, ImageCapture.takePhoto() & sample generator
 │   │   ├── itemIcons.ts             # Concrete 48×48 Storybook SVG icon registry
-│   │   └── friendsTray.ts           # Shared Playdate Friends picker tray DOM helper reused by PlayroomHud & EntryScreen
+│   │   └── friendsTray.ts           # Self-contained `FriendsTrayView` component (root, listeners, sync, setOpen, dispose) shared by PlayroomHud & EntryScreen
 │   ├── app/                         # [8] Testable cross-layer orchestration deep modules behind clean adapter seams
 │   │   ├── sessionController.ts     # Canonical PlaySessionMode FSM across all 10 XR/Camera/Photo/3D/Showcase transitions
 │   │   ├── companionPool.ts         # Multi-species CompanionSlot pool, multi-kid profiles, Playdate roster & Band Jam orchestration

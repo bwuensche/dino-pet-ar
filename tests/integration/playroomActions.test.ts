@@ -101,37 +101,25 @@ function createActionsHarness(opts?: {
     spawnFireflyMote: () => {},
   };
 
-  const overlayClearedUnlocks: Array<[string, string | undefined]> = [];
-  const overlayToasts: string[] = [];
-  const overlay = {
+  const clearedUnlocks: Array<[string, string | undefined]> = [];
+  const toasts: string[] = [];
+  const hud = {
+    getActiveLayout: () => 'desktop' as const,
+    getHandheldOverlayRoot: () => ({}) as HTMLElement,
     getActiveTool: () => 'hand' as const,
     setHint: () => {},
     setStateReadout: () => {},
     syncProfileUnlocks: () => {},
     setHandPerchOffered: () => {},
-    setMuted: () => {},
-    clearNewUnlockItem: (kind: string, id?: string) => {
-      overlayClearedUnlocks.push([kind, id]);
-    },
-    pulseBondBar: () => {},
-    showCelebrationToast: (msg: string) => {
-      overlayToasts.push(msg);
-    },
-  };
-
-  const tabletClearedUnlocks: Array<[string, string | undefined]> = [];
-  const tabletHud = {
-    getActiveTool: () => 'hand' as const,
-    setHint: () => {},
-    syncProfileUnlocks: () => {},
     setScreenPerchActive: () => {},
     setMuted: () => {},
     clearNewUnlockItem: (kind: string, id?: string) => {
-      tabletClearedUnlocks.push([kind, id]);
+      clearedUnlocks.push([kind, id]);
     },
     pulseBondBar: () => {},
-    showCelebrationToast: () => {},
-    overlayRoot: {} as HTMLElement,
+    showCelebrationToast: (msg: string) => {
+      toasts.push(msg);
+    },
   };
 
   let actions!: PlayroomActions;
@@ -210,8 +198,7 @@ function createActionsHarness(opts?: {
     getPool: () => pool,
     getSession: () => session,
     getGimmicks: () => gimmicks,
-    getDesktopHud: () => overlay as unknown as ReturnType<PlayroomActionsHost['getDesktopHud']>,
-    getHandheldHud: () => tabletHud as unknown as ReturnType<PlayroomActionsHost['getHandheldHud']>,
+    getHud: () => hud as unknown as ReturnType<PlayroomActionsHost['getHud']>,
     getStampCard: () =>
       ({ root: {}, toggle: () => {} }) as unknown as ReturnType<PlayroomActionsHost['getStampCard']>,
     isWinterSeasonActive: () => opts?.winter ?? false,
@@ -228,9 +215,8 @@ function createActionsHarness(opts?: {
     sleighBells,
     uiPops,
     xyloBars,
-    overlayClearedUnlocks,
-    tabletClearedUnlocks,
-    overlayToasts,
+    clearedUnlocks,
+    toasts,
     getFireflyActiveCalls: () => fireflyActiveCalls,
     getFireflyChimes: () => fireflyChimes,
     getPlaceXyloCalls: () => placeXyloCalls,
@@ -292,13 +278,14 @@ describe('PlayroomActions behavioral contract', () => {
     expect(winter.sleighBells).toEqual([false]);
     expect(winter.appliedWearables.at(-1)).toEqual(['santa_hat', null, null]);
 
-    // Lv 1 species costume set equips all 3 slots and clears NEW badges on both overlay and tabletHud
+    // Lv 1 species costume set equips all 3 slots and clears NEW badges through the unified HUD seam
     winter.actions.toggleCostumeSetAction('rescue_rex', 'desktop');
     expect(winter.brain.profile.equippedHat).toBe('rescue_helmet');
     expect(winter.brain.profile.equippedNeck).toBe('rescue_collar');
     expect(winter.brain.profile.equippedFace).toBe('rescue_visor');
-    expect(winter.overlayClearedUnlocks).toContainEqual(['wearable', 'rescue_helmet']);
-    expect(winter.tabletClearedUnlocks).toContainEqual(['wearable', 'rescue_helmet']);
+    expect(winter.clearedUnlocks).toContainEqual(['wearable', 'rescue_helmet']);
+    expect(winter.clearedUnlocks).toContainEqual(['wearable', 'rescue_collar']);
+    expect(winter.clearedUnlocks).toContainEqual(['wearable', 'rescue_visor']);
   });
 
   it('routes triggerDesktopGroom to species-specific alternating zones including brachio_baby', () => {
@@ -330,7 +317,7 @@ describe('PlayroomActions behavioral contract', () => {
     locked.actions.toggleXylophoneAction();
     expect(locked.getPlaceXyloCalls()).toBe(0);
     expect(locked.getWarmPlinks()).toBe(1);
-    expect(locked.overlayToasts.length).toBeGreaterThan(0);
+    expect(locked.toasts.length).toBeGreaterThan(0);
 
     const unlocked = createActionsHarness({ bondLevel: 8 });
     unlocked.actions.toggleXylophoneAction();

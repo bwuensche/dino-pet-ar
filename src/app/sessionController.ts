@@ -25,7 +25,7 @@ import {
 } from '../core/gameplay/livingRoom.ts';
 import { resolveQuestAutoNestPosition } from '../core/spatial/nestAnchorPolicy.ts';
 import type { DinoClipName } from '../core/brain/petBrain.ts';
-import { getPetScale } from '../core/domain/petState.ts';
+import { getPetScale, getWearableShowcaseHatExtraM } from '../core/domain/petState.ts';
 import { type PhotoRoomCalibration } from '../core/spatial/photoRoomScanner.ts';
 import {
   clearPhotoRoom,
@@ -58,7 +58,6 @@ import {
 } from '../core/platform/sessionState.ts';
 import {
   computeShowcaseCameraFrame,
-  getShowcaseHatExtraHeightM,
   isShowcasePortraitStacked,
   type ShowcaseStageRect,
 } from '../core/hud/showcaseCamera.ts';
@@ -141,8 +140,7 @@ export interface SessionControllerHost {
   readonly getPool: () => CompanionPool;
   readonly getGimmicks: () => GimmickCoordinator;
   readonly getEntryScreen: () => EntryScreen;
-  readonly getDesktopHud: () => PlayroomHud;
-  readonly getHandheldHud: () => PlayroomHud;
+  readonly getHud: () => PlayroomHud;
   readonly getPhotoPlayroomModal: () => PhotoPlayroomModal;
   readonly getShowcaseStageRect: () => ShowcaseStageRect | null;
   readonly clearHeldItem: () => void;
@@ -462,16 +460,13 @@ export class SessionController {
 
   public syncScreenPerchOffer(offered: boolean): void {
     this.tabletScreenPerchOffered = offered;
-    this.host.getHandheldHud().setScreenPerchActive(offered);
+    this.host.getHud().setScreenPerchActive(offered);
   }
 
   public syncLivingRoomHudState(): void {
     const is3dRoomVisible = this.is3DLivingRoomVisible();
     const meta = ROOM_TIME_OF_DAY_META[this.host.livingRoomController.timeOfDay];
-    this.host.getDesktopHud().setTimeOfDayState(is3dRoomVisible, meta.emoji, meta.label);
-    this.host
-      .getHandheldHud()
-      .setTimeOfDayState(is3dRoomVisible && this.isTouchLivingRoom, meta.emoji, meta.label);
+    this.host.getHud().setTimeOfDayState(is3dRoomVisible, meta.emoji, meta.label);
   }
 
   public cycleRoomTimeOfDay(): void {
@@ -511,7 +506,7 @@ export class SessionController {
       petScale: getPetScale(pool.brain.profile),
       floorY: host.nestPos.y,
       stageRect,
-      hatExtraHeightM: getShowcaseHatExtraHeightM(effectiveHat),
+      hatExtraHeightM: getWearableShowcaseHatExtraM(effectiveHat),
     });
 
     host.camera.fov = frame.fovDeg;
@@ -712,7 +707,7 @@ export class SessionController {
     this.savedPhotoRoom = getActivePhotoRoom(nextLib);
     this.host.getEntryScreen().syncSavedPhotoRoom(this.savedPhotoRoom, nextLib.rooms.length);
     if (!this.savedPhotoRoom) {
-      this.host.getDesktopHud().setPhotoBackdropState(false, false);
+      this.host.getHud().setPhotoBackdropState(false, false);
     }
   }
 
@@ -839,7 +834,7 @@ export class SessionController {
       const snap = captureAndScanVideoFrame(camVideo);
       this.startPhotoPlayroomSession(snap.imageDataUrl, snap.calibration);
       this.host
-        .getHandheldHud()
+        .getHud()
         .showCelebrationToast('📸 Room Snapshot scanned & saved! Lay tablet flat & play anytime!', 3400);
     } catch {
       this.host.getPhotoPlayroomModal().open(this.photoRoomLibrary, true);
@@ -854,9 +849,9 @@ export class SessionController {
     this.host.audio.unlock();
     this.tabletPlacingNest = !this.tabletPlacingNest;
     this.syncMode();
-    const handheldHud = this.host.getHandheldHud();
+    const hud = this.host.getHud();
     if (this.isPhotoPlayroomActive) {
-      handheldHud.setPlacementMode(this.tabletPlacingNest, true, 'place_photo_nest');
+      hud.setPlacementMode(this.tabletPlacingNest, true, 'place_photo_nest');
       this.host.updateTabletHint();
       return;
     }
@@ -864,7 +859,7 @@ export class SessionController {
       if (this.tabletPlacingNest) this.host.cameraAr.recenterYaw();
       else this.host.roomWorld.setManualReticlePosition(0, 0, 0, false);
     }
-    handheldHud.setPlacementMode(this.tabletPlacingNest, this.isCameraArActive && this.tabletPlacingNest);
+    hud.setPlacementMode(this.tabletPlacingNest, this.isCameraArActive && this.tabletPlacingNest);
     this.host.updateTabletHint();
   }
 
@@ -872,7 +867,7 @@ export class SessionController {
     if (this.isPhotoPlayroomActive) {
       this.tabletPlacingNest = false;
       this.syncMode();
-      this.host.getHandheldHud().setPlacementMode(false, false, 'place');
+      this.host.getHud().setPlacementMode(false, false, 'place');
       this.host.updateTabletHint();
       return;
     }
@@ -882,10 +877,10 @@ export class SessionController {
   public toggleRoomDebugWireframe(fromTablet = false): boolean {
     const next = !this.host.roomWorld.isDebugWireframeEnabled();
     this.host.roomWorld.setDebugWireframe(next);
+    this.host.getHud().setRoomDebugActive(next);
     if (fromTablet) {
-      this.host.getDesktopHud().setRoomDebugLabel(next);
       if (next) {
-        this.host.getHandheldHud().setHint(`🔍 ${this.host.roomWorld.getHandheldSpatialSummary()}`);
+        this.host.getHud().setHint(`🔍 ${this.host.roomWorld.getHandheldSpatialSummary()}`);
       } else {
         this.host.updateTabletHint();
       }
@@ -900,9 +895,9 @@ export class SessionController {
     this.savedRoomAppliedInSession = false;
     this.host.roomWorld.clearSavedRoomBaseline(this.host.nestPos.x, this.host.nestPos.y, this.host.nestPos.z);
     this.host.getEntryScreen().syncSavedRoom(null);
-    this.host.getHandheldHud().setHasSavedRoom(false);
+    this.host.getHud().setHasSavedRoom(false);
     if (fromTablet) {
-      this.host.getHandheldHud().showCelebrationToast('🗑️ Saved room cleared!', 2200);
+      this.host.getHud().showCelebrationToast('🗑️ Saved room cleared!', 2200);
       this.host.updateTabletHint();
     }
   }
@@ -924,8 +919,7 @@ export class SessionController {
     const { host } = this;
     const pool = host.getPool();
     const entryScreen = host.getEntryScreen();
-    const desktopHud = host.getDesktopHud();
-    const handheldHud = host.getHandheldHud();
+    const hud = host.getHud();
 
     if (opts.clearXrState) {
       host.xrLightEstimator.detach();
@@ -955,9 +949,8 @@ export class SessionController {
       this.tabletScanningRoom = false;
       host.roomWorld.clearSavedRoomPreview();
       host.roomWorld.setDebugWireframe(false);
-      desktopHud.setRoomDebugLabel(false);
-      handheldHud.setRoomScanActive(false);
-      handheldHud.setRoomScanPhase(false);
+      hud.setRoomDebugActive(false);
+      hud.setRoomScanPhase(false);
       host.eggNest.root.visible = true;
     }
 
@@ -969,8 +962,7 @@ export class SessionController {
 
     host.getGimmicks().transition('session_change', pool.getGimmickCtx());
     host.clearHeldItem();
-    desktopHud.show(false);
-    handheldHud.show(false);
+    hud.show(false);
     if (opts.restoreLighting) {
       host.lightingRig.setQualityTier('high');
       this.restoreDefaultLighting();
@@ -1002,7 +994,7 @@ export class SessionController {
     this.syncMenuShowcaseBackdrop();
     pool.syncPlaydateUi();
     entryScreen.syncRoster(pool.roster);
-    desktopHud.syncRosterNames(pool.roster);
+    hud.syncRosterNames(pool.roster);
     entryScreen.showMenu();
     this.scheduleShowcaseCameraReframe();
   }
@@ -1015,8 +1007,7 @@ export class SessionController {
     this.desktopInteractive = true;
     this.isTouchLivingRoom = false;
     host.getEntryScreen().hideMenu();
-    host.getHandheldHud().show(false);
-    host.getDesktopHud().show(true);
+    host.getHud().show(true, 'desktop');
     this.applyDesktopRoomBackdrop(false);
     this.syncLivingRoomHudState();
     this.syncMode();
@@ -1056,15 +1047,14 @@ export class SessionController {
     const { host } = this;
     const pool = host.getPool();
     const entryScreen = host.getEntryScreen();
-    const desktopHud = host.getDesktopHud();
-    const handheldHud = host.getHandheldHud();
+    const hud = host.getHud();
 
     host.audio.unlock();
     this.stopShowcaseCameraPreview(true);
     let session: XRSession;
     try {
       const req = host.requestXrSession ?? requestArSession;
-      session = await req(handheldHud.overlayRoot);
+      session = await req(hud.getHandheldOverlayRoot());
     } catch (err) {
       this.syncMenuShowcaseBackdrop({ userInitiated: false });
       throw err;
@@ -1121,7 +1111,7 @@ export class SessionController {
     host.roomWorld.configureArMode(host.nestPos.x, host.nestPos.z, host.nestPos.y);
     host.roomWorld.clearSavedRoomPreview();
     host.roomWorld.setDebugWireframe(this.questScanningRoom);
-    desktopHud.setRoomDebugLabel(this.questScanningRoom);
+    hud.setRoomDebugActive(this.questScanningRoom);
     host.roomScanPanel3D.setVisible(this.questScanningRoom);
     host.eggNest.setPosition(host.nestPos.x, host.nestPos.y, host.nestPos.z);
     if (this.arNestPlaced) {
@@ -1157,28 +1147,27 @@ export class SessionController {
       }
     }
     entryScreen.hideMenu();
-    desktopHud.show(false);
 
     if (this.tabletOverlayActive) {
-      handheldHud.setModeConfig({ showMoveNest: true, showRoomScan: true });
-      handheldHud.setActiveSpecies(pool.roster.activeSpeciesId);
-      handheldHud.setActiveTool('hand');
-      handheldHud.setMuted(host.audio.isMuted());
-      handheldHud.setScreenPerchActive(false);
-      handheldHud.setRoomScanActive(false);
-      handheldHud.setHasSavedRoom(Boolean(this.savedRoomScan));
-      handheldHud.syncProfileUnlocks(pool.brain.profile);
-      handheldHud.setRoomScanPhase(false);
+      hud.setModeConfig({ showMoveNest: true, showRoomScan: true });
+      hud.setActiveSpecies(pool.roster.activeSpeciesId);
+      hud.setActiveTool('hand');
+      hud.setMuted(host.audio.isMuted());
+      hud.setScreenPerchActive(false);
+      hud.setRoomDebugActive(false);
+      hud.setHasSavedRoom(Boolean(this.savedRoomScan));
+      hud.syncProfileUnlocks(pool.brain.profile);
+      hud.setRoomScanPhase(false);
       const placeVariant = this.tabletLockingFloorForScan
         ? 'lock_floor_for_scan'
         : this.savedRoomScan
           ? 'align_saved_room'
           : 'place';
-      handheldHud.setPlacementMode(this.tabletPlacingNest, false, placeVariant);
-      handheldHud.show(true);
+      hud.setPlacementMode(this.tabletPlacingNest, false, placeVariant);
+      hud.show(true, 'handheld');
       host.updateTabletHint();
     } else {
-      handheldHud.show(false);
+      hud.show(false);
     }
 
     session.addEventListener('end', () => {
@@ -1192,7 +1181,7 @@ export class SessionController {
   public applyDesktopRoomBackdrop(enablePhoto: boolean): boolean {
     const { host } = this;
     const pool = host.getPool();
-    const desktopHud = host.getDesktopHud();
+    const hud = host.getHud();
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
 
@@ -1212,7 +1201,7 @@ export class SessionController {
       host.eggNest.root.visible = true;
       host.eggNest.setPosition(host.nestPos.x, host.nestPos.y, host.nestPos.z);
       this.positionCompanionsAtNest(0.58, true);
-      desktopHud.setPhotoBackdropState(true, true);
+      hud.setPhotoBackdropState(true, true);
       return true;
     }
 
@@ -1246,7 +1235,7 @@ export class SessionController {
     host.controls.target.set(0, 0.24, 0);
     host.controls.enabled = true;
     host.controls.update();
-    desktopHud.setPhotoBackdropState(Boolean(this.savedPhotoRoom), false);
+    hud.setPhotoBackdropState(Boolean(this.savedPhotoRoom), false);
     return false;
   }
 
@@ -1256,8 +1245,7 @@ export class SessionController {
     this.desktopPhotoBackdropActive = false;
     this.host.roomWorld.setManualReticlePosition(0, 0, 0, false);
     this.host.roomWorld.setDebugWireframe(false);
-    this.host.getDesktopHud().setRoomDebugLabel(false);
-    this.host.getHandheldHud().setRoomScanActive(false);
+    this.host.getHud().setRoomDebugActive(false);
     this.returnToMenuShowcase({ restoreLighting: true, resetCameraFov: true });
   }
 
@@ -1269,8 +1257,7 @@ export class SessionController {
     const { host, scratchPos } = this;
     const pool = host.getPool();
     const entryScreen = host.getEntryScreen();
-    const desktopHud = host.getDesktopHud();
-    const handheldHud = host.getHandheldHud();
+    const hud = host.getHud();
 
     host.audio.unlock();
     if (this.isCameraArActive) {
@@ -1324,8 +1311,7 @@ export class SessionController {
     this.positionCompanionsAtNest(0.58, true);
 
     entryScreen.hideMenu();
-    desktopHud.show(false);
-    handheldHud.setModeConfig({
+    hud.setModeConfig({
       showMoveNest: true,
       showRoomScan: true,
       showEditPhotoRoom: true,
@@ -1333,25 +1319,22 @@ export class SessionController {
       photoBgActive: true,
       showSavePhoto: true,
     });
-    handheldHud.setActiveSpecies(pool.roster.activeSpeciesId);
-    handheldHud.setActiveTool('hand');
-    handheldHud.setMuted(host.audio.isMuted());
-    handheldHud.setScreenPerchActive(false);
-    handheldHud.setRoomScanActive(false);
-    handheldHud.setHasSavedRoom(false);
-    handheldHud.syncProfileUnlocks(pool.brain.profile);
-    handheldHud.setRoomScanPhase(false);
-    handheldHud.setPlacementMode(false, false, 'place');
-    handheldHud.show(true);
+    hud.setActiveSpecies(pool.roster.activeSpeciesId);
+    hud.setActiveTool('hand');
+    hud.setMuted(host.audio.isMuted());
+    hud.setScreenPerchActive(false);
+    hud.setRoomDebugActive(false);
+    hud.setHasSavedRoom(false);
+    hud.syncProfileUnlocks(pool.brain.profile);
+    hud.setRoomScanPhase(false);
+    hud.setPlacementMode(false, false, 'place');
+    hud.show(true, 'handheld');
     this.syncLivingRoomHudState();
 
     scratchPos.set(host.nestPos.x, host.nestPos.y + 0.16, host.nestPos.z);
     host.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
     host.audio.playChirp(0.95);
-    handheldHud.showCelebrationToast(
-      '🖼️ Photo Playroom Ready! Lay tablet flat & play with both hands!',
-      3000,
-    );
+    hud.showCelebrationToast('🖼️ Photo Playroom Ready! Lay tablet flat & play with both hands!', 3000);
     host.updateTabletHint();
   }
 
@@ -1366,8 +1349,7 @@ export class SessionController {
     const { host } = this;
     const pool = host.getPool();
     const entryScreen = host.getEntryScreen();
-    const desktopHud = host.getDesktopHud();
-    const handheldHud = host.getHandheldHud();
+    const hud = host.getHud();
 
     host.audio.unlock();
     this.stopShowcaseCameraPreview(true);
@@ -1419,20 +1401,19 @@ export class SessionController {
     this.positionCompanionsAtNest(0.58, false);
 
     entryScreen.hideMenu();
-    desktopHud.show(false);
-    handheldHud.setModeConfig({
+    hud.setModeConfig({
       showMoveNest: true,
       showRoomScan: false,
       showSnapPlayroom: true,
       showSavePhoto: true,
     });
-    handheldHud.setActiveSpecies(pool.roster.activeSpeciesId);
-    handheldHud.setActiveTool('hand');
-    handheldHud.setMuted(host.audio.isMuted());
-    handheldHud.setScreenPerchActive(false);
-    handheldHud.syncProfileUnlocks(pool.brain.profile);
-    handheldHud.setPlacementMode(true, true);
-    handheldHud.show(true);
+    hud.setActiveSpecies(pool.roster.activeSpeciesId);
+    hud.setActiveTool('hand');
+    hud.setMuted(host.audio.isMuted());
+    hud.setScreenPerchActive(false);
+    hud.syncProfileUnlocks(pool.brain.profile);
+    hud.setPlacementMode(true, true);
+    hud.show(true, 'handheld');
     this.syncLivingRoomHudState();
     host.updateTabletHint();
   }
@@ -1441,8 +1422,7 @@ export class SessionController {
     const { host } = this;
     const pool = host.getPool();
     const entryScreen = host.getEntryScreen();
-    const desktopHud = host.getDesktopHud();
-    const handheldHud = host.getHandheldHud();
+    const hud = host.getHud();
 
     host.audio.unlock();
     this.showcaseCamera.stop();
@@ -1470,7 +1450,7 @@ export class SessionController {
     host.roomWorld.configureDesktopPlayArea();
     host.roomWorld.clearSavedRoomPreview();
     host.roomWorld.setDebugWireframe(false);
-    desktopHud.setRoomDebugLabel(false);
+    hud.setRoomDebugActive(false);
     host.nestPos.x = 0;
     host.nestPos.y = 0;
     host.nestPos.z = 0;
@@ -1496,8 +1476,7 @@ export class SessionController {
     host.controls.update();
 
     entryScreen.hideMenu();
-    desktopHud.show(false);
-    handheldHud.setModeConfig({
+    hud.setModeConfig({
       showMoveNest: previewRoomScan,
       showRoomScan: true,
       showEditPhotoRoom: Boolean(this.savedPhotoRoom),
@@ -1505,20 +1484,16 @@ export class SessionController {
       photoBgActive: false,
       showSavePhoto: true,
     });
-    handheldHud.setActiveSpecies(pool.roster.activeSpeciesId);
-    handheldHud.setActiveTool('hand');
-    handheldHud.setMuted(host.audio.isMuted());
-    handheldHud.setScreenPerchActive(false);
-    handheldHud.setRoomScanActive(false);
-    handheldHud.setHasSavedRoom(Boolean(this.savedRoomScan));
-    handheldHud.syncProfileUnlocks(pool.brain.profile);
-    handheldHud.setRoomScanPhase(false);
-    handheldHud.setPlacementMode(
-      previewRoomScan,
-      previewRoomScan,
-      previewRoomScan ? 'lock_floor_for_scan' : 'place',
-    );
-    handheldHud.show(true);
+    hud.setActiveSpecies(pool.roster.activeSpeciesId);
+    hud.setActiveTool('hand');
+    hud.setMuted(host.audio.isMuted());
+    hud.setScreenPerchActive(false);
+    hud.setRoomDebugActive(false);
+    hud.setHasSavedRoom(Boolean(this.savedRoomScan));
+    hud.syncProfileUnlocks(pool.brain.profile);
+    hud.setRoomScanPhase(false);
+    hud.setPlacementMode(previewRoomScan, previewRoomScan, previewRoomScan ? 'lock_floor_for_scan' : 'place');
+    hud.show(true, 'handheld');
     this.syncLivingRoomHudState();
     host.updateTabletHint();
   }
@@ -1622,7 +1597,7 @@ export class SessionController {
     this.questScanningRoom = false;
     host.roomScanPanel3D.setVisible(false);
     host.roomWorld.setDebugWireframe(false);
-    host.getDesktopHud().setRoomDebugLabel(false);
+    host.getHud().setRoomDebugActive(false);
 
     if (!this.arNestPlaced) {
       this.placeQuestNestOnceInFront();
@@ -1659,7 +1634,7 @@ export class SessionController {
   public finishTabletRoomScan(): void {
     const { host, scratchPos } = this;
     const pool = host.getPool();
-    const handheldHud = host.getHandheldHud();
+    const hud = host.getHud();
     host.audio.unlock();
     this.tabletScanningRoom = false;
     this.tabletLockingFloorForScan = false;
@@ -1678,10 +1653,9 @@ export class SessionController {
 
     host.roomWorld.clearSavedRoomPreview();
     host.roomWorld.setDebugWireframe(false);
-    handheldHud.setRoomScanActive(false);
-    host.getDesktopHud().setRoomDebugLabel(false);
-    handheldHud.setRoomScanPhase(false);
-    handheldHud.setPlacementMode(false, false, 'place');
+    hud.setRoomDebugActive(false);
+    hud.setRoomScanPhase(false);
+    hud.setPlacementMode(false, false, 'place');
 
     let didSaveRoom = false;
     const exported = host.roomWorld.exportLocalRoomScan(
@@ -1695,7 +1669,7 @@ export class SessionController {
       this.savedRoomAppliedInSession = true;
       didSaveRoom = true;
       host.getEntryScreen().syncSavedRoom(this.savedRoomScan);
-      handheldHud.setHasSavedRoom(true);
+      hud.setHasSavedRoom(true);
     }
 
     host.eggNest.root.visible = true;
@@ -1709,17 +1683,17 @@ export class SessionController {
 
     const stats = host.roomWorld.getHandheldScanStats();
     if (didSaveRoom) {
-      handheldHud.showCelebrationToast(
+      hud.showCelebrationToast(
         `💾 Room Saved! ${stats.obstacleCount} obstacles & ${stats.hopSurfaceCount} hop spots — ready for next time!`,
         3600,
       );
     } else if (stats.obstacleCount > 0 || stats.hopSurfaceCount > 0) {
-      handheldHud.showCelebrationToast(
+      hud.showCelebrationToast(
         `🔍 Room Ready! ${stats.obstacleCount} obstacles & ${stats.hopSurfaceCount} hop spots mapped`,
         3400,
       );
     } else {
-      handheldHud.showCelebrationToast('🔍 Room Ready! Live obstacle scanning stays active', 3000);
+      hud.showCelebrationToast('🔍 Room Ready! Live obstacle scanning stays active', 3000);
     }
     host.updateTabletHint();
   }
@@ -1728,7 +1702,7 @@ export class SessionController {
     const { host, scratchPos, scratchReticle, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } =
       this;
     const pool = host.getPool();
-    const handheldHud = host.getHandheldHud();
+    const hud = host.getHud();
     host.audio.unlock();
     this.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
     const nestYaw =
@@ -1739,7 +1713,7 @@ export class SessionController {
       host.nestPos.y = scratchReticle.y;
       host.nestPos.z = scratchReticle.z;
     } else if (this.isPhotoPlayroomActive) {
-      handheldHud.setHint('🖐️ Lay flat & play! Pet dino or tap floor!');
+      hud.setHint('🖐️ Lay flat & play! Pet dino or tap floor!');
     } else if (this.isTouchLivingRoom) {
       host.nestPos.x = 0;
       host.nestPos.y = 0;
@@ -1777,14 +1751,13 @@ export class SessionController {
         host.roomWorld.scheduleNestAnchor(host.nestPos.x, host.nestPos.y, host.nestPos.z);
       }
       host.roomWorld.setDebugWireframe(true);
-      host.getDesktopHud().setRoomDebugLabel(true);
-      handheldHud.setRoomScanActive(true);
-      handheldHud.setPlacementMode(false, false, 'place');
+      hud.setRoomDebugActive(true);
+      hud.setPlacementMode(false, false, 'place');
 
       const initScanMsg = this.isTouchLivingRoom
         ? `Mock Room Scan • ${host.roomWorld.getHandheldScanStats().obstacleCount} obstacles • ${host.roomWorld.getHandheldScanStats().hopSurfaceCount} hop surfaces found`
         : 'Floor locked! Slowly pan around couches, tables & walls…';
-      handheldHud.setRoomScanPhase(true, initScanMsg);
+      hud.setRoomScanPhase(true, initScanMsg);
 
       scratchPos.set(host.nestPos.x, host.nestPos.y + 0.06, host.nestPos.z);
       host.particles.burstSparkles(scratchPos, [0x34d399, 0x62d9cb, 0xffffff], 14);
@@ -1828,9 +1801,9 @@ export class SessionController {
     scratchPos.set(host.nestPos.x, host.nestPos.y + 0.08, host.nestPos.z);
     host.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 16);
     host.audio.playChirp(0.88);
-    handheldHud.setPlacementMode(false, false, 'place');
+    hud.setPlacementMode(false, false, 'place');
     if (loadedSavedStats) {
-      handheldHud.showCelebrationToast(
+      hud.showCelebrationToast(
         `💾 Saved Room Loaded! (${loadedSavedStats.obstacleCount} obstacles • ${loadedSavedStats.hopSurfaceCount} hop spots)`,
         3200,
       );

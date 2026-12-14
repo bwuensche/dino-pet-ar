@@ -1,4 +1,3 @@
-import { getWearableShowcaseHatExtraM } from '../domain/petState.ts';
 import { getSpeciesConfig, type SpeciesId } from '../domain/species.ts';
 
 export interface ShowcaseStageRect {
@@ -106,13 +105,6 @@ const SHOWCASE_AZIM_PORTRAIT_RAD = 0;
 export function isShowcasePortraitStacked(viewportW: number, viewportH: number): boolean {
   if (viewportH <= 460) return false;
   return viewportW <= 859 || (viewportH >= viewportW && viewportW <= 1100);
-}
-
-/**
- * Extra vertical headroom (in meters at scale 1.0) for equipped hats on the showcase stage.
- */
-export function getShowcaseHatExtraHeightM(equippedHat: string | null | undefined): number {
-  return getWearableShowcaseHatExtraM(equippedHat);
 }
 
 export function getSpeciesShowcaseExtents(speciesId: SpeciesId): SpeciesShowcaseExtents {

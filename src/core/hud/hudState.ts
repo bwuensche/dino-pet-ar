@@ -8,6 +8,7 @@ import {
   getMagicTools,
   getPlayToysForSpecies,
   getTreatToolsForSpecies,
+  KID_TOOL_META,
   type CelebrationToastOptions,
   type KidToolId,
   type ToyDockSlotId,
@@ -40,19 +41,10 @@ export interface ToastEnqueueResult {
   readonly active: QueuedToast | null;
 }
 
-/**
- * Guarantees Little Explorer (ages 3–6) toast copy contains ZERO ASCII letters (`A-Za-z`),
- * ZERO ASCII digits (`0-9`), and ZERO keycap numerals, preferring explicit `iconText` when
- * present and falling back cleanly to pure emoji/symbol cues (`✨` if nothing symbol-like remains).
- */
-export function sanitizeLittleExplorerToastText(text: string, iconText?: string): string {
-  return formatLittleExplorerToast(text, iconText);
-}
-
 export function resolveToastDisplay(toast: QueuedToast, littleExplorerMode: boolean): ResolvedToastDisplay {
   const tone = toast.opts?.tone ?? 'info';
   const message = littleExplorerMode
-    ? sanitizeLittleExplorerToastText(toast.text, toast.opts?.iconText)
+    ? formatLittleExplorerToast(toast.text, toast.opts?.iconText)
     : toast.text;
   const hasAction = Boolean(toast.opts?.actionLabel && toast.opts?.onAction);
   const actionLabel =
@@ -264,36 +256,18 @@ export type FixedToyDockSlot = (typeof FIXED_TOY_DOCK_SLOTS)[number];
 export type SubTraySlotId = 'treats' | 'play_toy' | 'magic';
 
 /**
- * Exhaustive validity check for every `KidToolId` against the active species and winter season.
+ * Exhaustive validity check for every `KidToolId` against the active species and winter season,
+ * derived directly from the single `KID_TOOL_META` catalog in `kidMenu.ts`.
  */
 export function isToolValidForSpecies(
   tool: KidToolId,
   speciesId: SpeciesId,
   winterSeasonActive: boolean,
 ): boolean {
-  switch (tool) {
-    case 'hand':
-    case 'berry':
-    case 'biscuit':
-    case 'pepper':
-    case 'ball':
-    case 'firefly':
-    case 'bubbles':
-      return true;
-    case 'tug_rope':
-      return speciesId === 'rex_baby';
-    case 'fish':
-    case 'amber':
-      return speciesId === 'ptero_mini';
-    case 'fern':
-    case 'melon':
-      return speciesId === 'trike_baby';
-    case 'leaf_branch':
-    case 'flower_ring':
-      return speciesId === 'brachio_baby';
-    case 'snowball':
-      return winterSeasonActive;
-  }
+  const meta = KID_TOOL_META[tool];
+  if (meta.speciesOnly !== undefined && meta.speciesOnly !== speciesId) return false;
+  if (meta.seasonal === 'winter' && !winterSeasonActive) return false;
+  return true;
 }
 
 /**
@@ -593,4 +567,123 @@ export function formatBondBadgeViewModel(params: {
     milestoneReady: profile.hatched && hasPendingMs,
     reunionSparkActive: profile.hatched && hasReunionSpark,
   };
+}
+
+// ============================================================================
+// 5. Auto-Hide Hint Banner Controller
+// ============================================================================
+
+/** Default time (ms) a hint banner remains visible before fading out if not replaced by a new message. */
+export const HINT_AUTO_HIDE_MS = 4500;
+
+export interface HintDisplayOptions {
+  /** Keep the hint visible without auto-hiding (e.g. orientation warnings or live debug telemetry). */
+  persist?: boolean;
+  /** Override auto-hide duration in milliseconds (defaults to `HINT_AUTO_HIDE_MS`). */
+  durationMs?: number;
+}
+
+export interface HintTimerAdapter {
+  setTimeout: (fn: () => void, ms: number) => number;
+  clearTimeout: (id: number) => void;
+  onRender: (text: string, visible: boolean) => void;
+}
+
+/**
+ * Pure-TS auto-hide controller shared by Desktop `.hint-banner` and Tablet/iOS `.tab-hint-pill`.
+ * Any hint message that is not replaced by a different message fades out after `HINT_AUTO_HIDE_MS`,
+ * while duplicate re-emissions of the same text (from unrelated HUD ticks) never re-trigger it.
+ */
+export class AutoHideHintController {
+  private readonly adapter: HintTimerAdapter;
+  private active = false;
+  private text = '';
+  private persist = false;
+  private durationMs = HINT_AUTO_HIDE_MS;
+  private visible = false;
+  private timerId: number | null = null;
+
+  constructor(adapter: HintTimerAdapter) {
+    this.adapter = adapter;
+  }
+
+  public isVisible(): boolean {
+    return this.visible;
+  }
+
+  public getCurrentText(): string {
+    return this.text;
+  }
+
+  public setActive(active: boolean): void {
+    if (this.active === active) return;
+    this.active = active;
+    this.cancelTimer();
+    if (!active) {
+      this.visible = false;
+      this.adapter.onRender(this.text, false);
+      return;
+    }
+    if (this.text.trim().length === 0) {
+      this.visible = false;
+      this.adapter.onRender('', false);
+      return;
+    }
+    this.visible = true;
+    this.adapter.onRender(this.text, true);
+    if (!this.persist) {
+      this.scheduleHide(this.durationMs);
+    }
+  }
+
+  public setHint(text: string, opts?: HintDisplayOptions): void {
+    const persist = Boolean(opts?.persist);
+    const durationMs = opts?.durationMs ?? HINT_AUTO_HIDE_MS;
+    if (this.text === text && this.persist === persist) {
+      return;
+    }
+
+    this.text = text;
+    this.persist = persist;
+    this.durationMs = durationMs;
+    this.cancelTimer();
+
+    if (text.trim().length === 0) {
+      this.visible = false;
+      this.adapter.onRender('', false);
+      return;
+    }
+
+    if (!this.active) {
+      this.visible = false;
+      this.adapter.onRender(text, false);
+      return;
+    }
+
+    this.visible = true;
+    this.adapter.onRender(text, true);
+    if (!persist) {
+      this.scheduleHide(durationMs);
+    }
+  }
+
+  public dispose(): void {
+    this.cancelTimer();
+  }
+
+  private scheduleHide(ms: number): void {
+    this.cancelTimer();
+    this.timerId = this.adapter.setTimeout(() => {
+      this.timerId = null;
+      this.visible = false;
+      this.adapter.onRender(this.text, false);
+    }, ms);
+  }
+
+  private cancelTimer(): void {
+    if (this.timerId !== null) {
+      this.adapter.clearTimeout(this.timerId);
+      this.timerId = null;
+    }
+  }
 }

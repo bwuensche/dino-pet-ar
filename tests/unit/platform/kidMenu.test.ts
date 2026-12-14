@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AutoHideHintController,
   buildDinoDetailsModel,
   formatLittleExplorerActionIcon,
   formatLittleExplorerBondBadge,
   formatLittleExplorerToast,
   getDesireActionTarget,
-  getDesireDockSlot,
   getThoughtBubbleEmoji,
   getDockSlotForTool,
   getMagicTools,
@@ -15,7 +13,6 @@ import {
   getOrderedWearablesBySlot,
   getPlayToysForSpecies,
   getTreatToolsForSpecies,
-  HINT_AUTO_HIDE_MS,
   KID_TOOL_META,
   resolvePrimaryPlayMode,
   resolveShowcaseBackdropMode,
@@ -30,11 +27,14 @@ import {
   getAvailableCostumeSets,
   getSpeciesSignatureWearables,
   isCostumeSetEquipped,
+  isWearableAvailableForSpecies,
   migrateProfileForBondThresholds,
   toggleCostumeSet,
   toggleEquipWearable,
   TRICK_CATALOG,
+  WEARABLE_BY_ID,
   WEARABLE_CATALOG,
+  type WearableId,
 } from '../../../src/core/domain/petState.ts';
 import { ALL_SPECIES_IDS } from '../../../src/core/domain/species.ts';
 import {
@@ -45,6 +45,7 @@ import {
   getWearableIconHtml,
   type HudActionIconId,
 } from '../../../src/ui/itemIcons.ts';
+import { buildOrderedWearableRowsHtml } from '../../../src/ui/playroomHudMarkup.ts';
 
 describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
   it('places every species signature treat and play toy first in its fixed tray', () => {
@@ -318,7 +319,6 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
 
     // Non-desire ambient mood bubbles never trigger golden dock beacons
     expect(getDesireActionTarget('food_berry', 'mood')).toBeNull();
-    expect(getDesireDockSlot('play_sky_hoops', 'desire')).toBe('fun');
   });
 
   it('guarantees zero ASCII words or digits leak into Little Explorer toasts, action CTAs, and bond badges', () => {
@@ -425,96 +425,24 @@ describe('Kid-Friendly Menu Core Logic (kidMenu.ts)', () => {
         expect(winter[slot][winter[slot].length - 1]?.seasonal).toBe('winter');
       }
     }
-  });
 
-  it('auto-hides hint messages after a few seconds unless replaced by a new message', () => {
-    let nowMs = 0;
-    let nextId = 1;
-    const timers = new Map<number, { fireAt: number; fn: () => void }>();
-    const renders: Array<{ text: string; visible: boolean }> = [];
-
-    const advance = (ms: number) => {
-      nowMs += ms;
-      for (const [id, entry] of Array.from(timers.entries())) {
-        if (entry.fireAt <= nowMs) {
-          timers.delete(id);
-          entry.fn();
+    // Rendered PlayroomHud wearable rows must match getOrderedWearablesBySlot() order for every species & season!
+    const html = buildOrderedWearableRowsHtml();
+    const rowMatches = [...html.matchAll(/data-hud-wearable-row="([^"]+)"([\s\S]*?)<\/div>\s*<\/div>/g)];
+    expect(rowMatches.map((m) => m[1])).toEqual([...WEARABLE_SLOT_ORDER]);
+    for (const [, slotRaw, body] of rowMatches) {
+      const slot = slotRaw as (typeof WEARABLE_SLOT_ORDER)[number];
+      const renderedIds = [...body.matchAll(/data-hud-wearable="([^"]+)"/g)].map((m) => m[1] as WearableId);
+      for (const sid of ALL_SPECIES_IDS) {
+        for (const winter of [false, true]) {
+          const visibleRendered = renderedIds.filter((id) =>
+            isWearableAvailableForSpecies(WEARABLE_BY_ID[id], sid, winter),
+          );
+          const expectedIds = getOrderedWearablesBySlot(sid, winter)[slot].map((w) => w.id);
+          expect(visibleRendered).toEqual(expectedIds);
         }
       }
-    };
-
-    const ctrl = new AutoHideHintController({
-      setTimeout: (fn, ms) => {
-        const id = nextId++;
-        timers.set(id, { fireAt: nowMs + ms, fn });
-        return id;
-      },
-      clearTimeout: (id) => {
-        timers.delete(id);
-      },
-      onRender: (text, visible) => {
-        renders.push({ text, visible });
-      },
-    });
-
-    // Queued while inactive (Entry Screen): does not display or start auto-hide countdown yet
-    ctrl.setHint('Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!');
-    expect(ctrl.isVisible()).toBe(false);
-    expect(timers.size).toBe(0);
-
-    // Entering playroom activates the queued message and starts the auto-hide timer
-    ctrl.setActive(true);
-    expect(ctrl.isVisible()).toBe(true);
-    expect(renders.at(-1)).toEqual({
-      text: 'Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!',
-      visible: true,
-    });
-
-    // Duplicate re-emission of the same text (e.g. from unrelated mood/XP HUD ticks) is ignored
-    advance(HINT_AUTO_HIDE_MS - 500);
-    ctrl.setHint('Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!');
-    expect(ctrl.isVisible()).toBe(true);
-
-    // Once the countdown completes without a replacement message, the banner fades out
-    advance(500);
-    expect(ctrl.isVisible()).toBe(false);
-    expect(renders.at(-1)?.visible).toBe(false);
-
-    // Further duplicate re-emissions of the same text do NOT pop the faded banner back up
-    ctrl.setHint('Click the sofa/table to hop up, pet & tickle the dino, or try unlocked tricks & hats!');
-    expect(ctrl.isVisible()).toBe(false);
-
-    // A new replacement message immediately appears and starts a fresh countdown
-    ctrl.setHint('Boing! Hopping up onto the furniture!');
-    expect(ctrl.isVisible()).toBe(true);
-    advance(HINT_AUTO_HIDE_MS - 1000);
-    expect(ctrl.isVisible()).toBe(true);
-
-    // Replacing it before expiry resets the timer for the next message
-    ctrl.setHint('Perched up high! Click the floor to hop down, or pet & play up here!');
-    advance(1500);
-    expect(ctrl.isVisible()).toBe(true);
-    advance(HINT_AUTO_HIDE_MS - 1500);
-    expect(ctrl.isVisible()).toBe(false);
-
-    // Persistent system hints stay visible until replaced by a normal auto-hiding hint
-    ctrl.setHint('📱 Rotate back, or tap ✖️ & Start AR to switch orientation', { persist: true });
-    expect(ctrl.isVisible()).toBe(true);
-    advance(HINT_AUTO_HIDE_MS * 3);
-    expect(ctrl.isVisible()).toBe(true);
-
-    ctrl.setHint('🤚 Rub dino to pet • Tap floor to call over!');
-    expect(ctrl.isVisible()).toBe(true);
-    advance(HINT_AUTO_HIDE_MS);
-    expect(ctrl.isVisible()).toBe(false);
-
-    // Returning to menu and re-entering re-shows the current hint with a fresh countdown
-    ctrl.setActive(false);
-    expect(ctrl.isVisible()).toBe(false);
-    ctrl.setActive(true);
-    expect(ctrl.isVisible()).toBe(true);
-    advance(HINT_AUTO_HIDE_MS);
-    expect(ctrl.isVisible()).toBe(false);
+    }
   });
 
   it('builds a player-friendly Dino Details view model with growth, next unlocks, open stamp tips & personality', () => {

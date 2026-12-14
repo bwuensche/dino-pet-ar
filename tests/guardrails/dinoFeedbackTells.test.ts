@@ -6,7 +6,7 @@ import {
   pickDesireCategory,
   pickSuggestedVarietyCategory,
 } from '../../src/core/domain/bondingV3.ts';
-import { getDesireDockSlot, getPortraitMicroBadge } from '../../src/core/hud/kidMenu.ts';
+import { getDesireActionTarget, getPortraitMicroBadge } from '../../src/core/hud/kidMenu.ts';
 import { deriveOffscreenCharm } from '../../src/core/hud/offscreenIndicator.ts';
 import { PetBrain } from '../../src/core/brain/petBrain.ts';
 import {
@@ -134,13 +134,13 @@ describe('Dino Feedback System & Diegetic Telltales', () => {
   });
 
   it('maps Desires to fixed Toy Dock slots, live Portrait Micro-Badges, and Offscreen Charms', () => {
-    expect(getDesireDockSlot('food_fish', 'desire')).toBe('treats');
-    expect(getDesireDockSlot('play_ring', 'milestone')).toBe('play_toy');
-    expect(getDesireDockSlot('play_bubbles', 'desire')).toBe('magic');
-    expect(getDesireDockSlot('pet_heart', 'desire')).toBe('hand');
-    expect(getDesireDockSlot('music_note', 'milestone')).toBe('fun');
+    expect(getDesireActionTarget('food_fish', 'desire')?.dockSlot).toBe('treats');
+    expect(getDesireActionTarget('play_ring', 'milestone')?.dockSlot).toBe('play_toy');
+    expect(getDesireActionTarget('play_bubbles', 'desire')?.dockSlot).toBe('magic');
+    expect(getDesireActionTarget('pet_heart', 'desire')?.dockSlot).toBe('hand');
+    expect(getDesireActionTarget('music_note', 'milestone')?.dockSlot).toBe('fun');
     // Ambient mood thoughts should NOT beacon dock slots
-    expect(getDesireDockSlot('food_berry', 'mood')).toBeNull();
+    expect(getDesireActionTarget('food_berry', 'mood')).toBeNull();
 
     expect(
       getPortraitMicroBadge({

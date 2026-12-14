@@ -228,31 +228,29 @@ function createSessionHarness(opts?: {
     getHandheldSpatialSummary: () => '0 obstacles',
   };
 
-  const overlay = {
+  const entryScreen = {
     getResolvedPrimaryMode: () => 'living_room' as const,
     showMenu: () => {},
     hideMenu: () => {},
-    show: () => {},
     syncRoster: () => {},
-    syncRosterNames: () => {},
     syncSavedRoom: () => {},
     syncSavedPhotoRoom: () => {},
-    setPhotoBackdropState: () => {},
-    setRoomDebugLabel: () => {},
-    setTimeOfDayState: () => {},
   };
 
-  const tabletHud = {
-    overlayRoot: {} as HTMLElement,
+  const hud = {
+    getHandheldOverlayRoot: () => ({}) as HTMLElement,
     show: () => {},
+    setActiveLayout: () => {},
     setModeConfig: () => {},
     setActiveSpecies: () => {},
     setActiveTool: () => {},
     setMuted: () => {},
     setScreenPerchActive: () => {},
-    setRoomScanActive: () => {},
+    setRoomDebugActive: () => {},
     setRoomScanPhase: () => {},
     setHasSavedRoom: () => {},
+    setPhotoBackdropState: () => {},
+    syncRosterNames: () => {},
     syncProfileUnlocks: () => {},
     setPlacementMode: () => {},
     setTimeOfDayState: () => {},
@@ -345,9 +343,8 @@ function createSessionHarness(opts?: {
     nestPos,
     getPool: () => pool,
     getGimmicks: () => gimmicks,
-    getEntryScreen: () => overlay as unknown as ReturnType<SessionControllerHost['getEntryScreen']>,
-    getDesktopHud: () => overlay as unknown as ReturnType<SessionControllerHost['getDesktopHud']>,
-    getHandheldHud: () => tabletHud as unknown as ReturnType<SessionControllerHost['getHandheldHud']>,
+    getEntryScreen: () => entryScreen as unknown as ReturnType<SessionControllerHost['getEntryScreen']>,
+    getHud: () => hud as unknown as ReturnType<SessionControllerHost['getHud']>,
     getPhotoPlayroomModal: () =>
       ({ isOpen: () => false, open: () => {} }) as unknown as ReturnType<
         SessionControllerHost['getPhotoPlayroomModal']
