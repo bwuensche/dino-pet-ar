@@ -679,12 +679,16 @@ describe('PetBrain Architectural & Behavioral Invariants', () => {
       ballInputs.ball = { active: true, x: 0.6, y: 0.05, z: 0.5, carried: false };
       ballBrain.update(0.016, area, ballInputs);
       expect(ballBrain.state).toBe('FETCH_CHASE');
-      // Pick up ball -> return immediately -> dropBallHere() enters HAPPY_HOP with ballDropCooldown
+      // Pick up ball -> return -> playful drop-bow -> dropBallHere() enters HAPPY_HOP with ballDropCooldown
       ballInputs.ball = { active: true, x: ballBrain.x, y: 0.05, z: ballBrain.z, carried: false };
       ballBrain.update(0.016, area, ballInputs);
       expect(ballBrain.state).toBe('FETCH_RETURN');
       ballInputs.ball = { active: true, x: ballBrain.x, y: 0.05, z: ballBrain.z, carried: true };
       ballBrain.update(0.016, area, ballInputs);
+      expect(ballBrain.getActiveClip()).toBe('playful_bow');
+      for (let i = 0; i < 24 && ballBrain.state === 'FETCH_RETURN'; i++) {
+        ballBrain.update(0.016, area, ballInputs);
+      }
       expect(ballBrain.state).toBe('HAPPY_HOP');
       expect(ballBrain.isBallDropCoolingDown()).toBe(true);
       // Even if a stale uncarried ball stimulus arrives during HAPPY_HOP, ballDropCooldown blocks re-chase

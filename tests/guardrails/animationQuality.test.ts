@@ -61,6 +61,7 @@ const AIRBORNE_CLIPS = new Set([
   'fish_dive_stoop',
   'fish_lunge_snap',
   'fish_gulp_soar',
+  'talon_snatch',
 ]);
 
 interface GltfAccessor {
@@ -585,6 +586,9 @@ describe('All-Species Runtime Animation & Crossfade Quality Suite (60 FPS Three.
         schedule.push(
           { clip: 'takeoff', frames: 6 },
           { clip: 'fly_flap', frames: 6 },
+          { clip: 'fish_dive_stoop', frames: 18 },
+          { clip: 'talon_snatch', frames: 16 },
+          { clip: 'fly_flap', frames: 14 },
           { clip: 'fish_dive_stoop', frames: 18 },
           { clip: 'fish_lunge_snap', frames: 14 },
           { clip: 'fish_gulp_soar', frames: 30 },

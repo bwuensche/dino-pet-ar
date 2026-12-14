@@ -937,15 +937,25 @@ export const stepBuddyFlyby: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
   const p = ctx.playdate;
   const f = ctx.flight;
   const target = p.flybyPassedOver ? p.flybyExit : p.flybyOver;
-  const speed = cfg.flightSpeedMps * (p.flybyPassedOver ? 1.18 : 1.32);
+  const speed = cfg.flightSpeedMps * (p.flybyPassedOver ? 1.2 : 1.52);
+  if (!p.flybyPassedOver && ctx.stateTimer < 0.08 && !f.aerialStunt.treasureWhooshSent) {
+    f.aerialStunt.treasureWhooshSent = true;
+    ctx.pendingEvents.push({ type: 'fish_dive_whoosh' });
+  }
   const arrived = flyToward3D(ctx, area, target, speed, dt, p.flybyPassedOver);
+  if (!p.flybyPassedOver) {
+    const attBlend = 1 - Math.exp(-dt * 10);
+    ctx.pitch += (0.34 - ctx.pitch) * attBlend;
+  }
   if (!p.flybyPassedOver && (arrived || ctx.stateTimer >= 1.75)) {
     p.flybyPassedOver = true;
+    f.aerialStunt.treasureWhooshSent = false;
     grantBond(ctx, 8, 'playdate');
     ctx.pendingEvents.push({ type: 'chirp', energy: 0.95 });
   } else if (p.flybyPassedOver && (arrived || ctx.stateTimer >= 3.8)) {
     p.partnerId = null;
     p.flybyTurboActive = false;
+    f.aerialStunt.treasureWhooshSent = false;
     f.flyWaypointsLeft = 2;
     f.flyGlideMode = true;
     f.flyGlideTimer = 1.6;

@@ -47,6 +47,7 @@ AIRBORNE_CLIPS = {
     "fish_dive_stoop",
     "fish_lunge_snap",
     "fish_gulp_soar",
+    "talon_snatch",
 }
 FULL_SPIN_CLIPS = {"trick_spin", "tail_chase"}
 AMBIENT_BLINK_SUPPRESSED_CLIPS = {
@@ -57,6 +58,7 @@ AMBIENT_BLINK_SUPPRESSED_CLIPS = {
     "sky_boop_hover",
     "fish_lunge_snap",
     "fish_gulp_soar",
+    "talon_snatch",
 }
 
 CLIP_CATEGORIES = {
@@ -107,6 +109,7 @@ CLIP_CATEGORIES = {
     "fish_dive_stoop": "Species Exclusive",
     "fish_lunge_snap": "Species Exclusive",
     "fish_gulp_soar": "Species Exclusive",
+    "talon_snatch": "Species Exclusive",
     "spar_paw": "Species Exclusive",
     "spar_boop": "Species Exclusive",
     "frill_groom": "Species Exclusive",

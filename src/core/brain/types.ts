@@ -358,6 +358,7 @@ export type DinoClipName =
   | 'fish_dive_stoop'
   | 'fish_lunge_snap'
   | 'fish_gulp_soar'
+  | 'talon_snatch'
   | 'tug_pull'
   | 'tug_tumble';
 
@@ -474,6 +475,7 @@ export type UnreachableTargetKind =
 
 export type FishCatchStyle = 'dive_stoop' | 'sky_leap' | 'bank_swoop' | 'hover_snatch';
 export type FishInterceptPhase = 'takeoff_surge' | 'dive_stoop' | 'bank_pursuit' | 'lunge_snap';
+export type PlayFlourishKind = 'none' | 'butt_wiggle' | 'skid_brake' | 'nose_stare';
 
 export type BrainEvent =
   | { type: 'egg_tap'; progress: number; taps: number; required: number }
@@ -552,7 +554,9 @@ export type BrainEvent =
   | { type: 'sneeze_blast' }
   | { type: 'ball_pickup' }
   | { type: 'ball_drop'; x: number; z: number }
+  | { type: 'fetch_skid_brake'; x: number; y: number; z: number }
   | { type: 'firefly_pounce' }
+  | { type: 'firefly_whiff_giggle'; x: number; y: number; z: number }
   | { type: 'hop_jump'; direction: 'up' | 'down'; surfaceLabel: string }
   | { type: 'hop_land'; direction: 'up' | 'down' }
   | { type: 'hide_duck_in'; label: string; x: number; y: number; z: number }
@@ -756,6 +760,8 @@ export interface BrainSnapshot {
   fishCatchAnimScale: number;
   /** Monotonic counter incremented on each mid-air fish catch impact for snappy elastic wing-surge pop. */
   fishCatchImpactNonce: number;
+  /** Situational procedural play flourish for fetch skid-brakes & firefly butt-wiggle / snout-stare comedy. */
+  playFlourish: PlayFlourishKind;
   /** 0..1 calm rhythm buildup from Slow-Pet Lullaby strokes (soft ~0.4 Hz breathing + golden lullaby glow). */
   slowPetCalm01: number;
   /** 0..1 wave-bye departure fade progress when dismissed from a custom Playdate session. */
@@ -924,22 +930,27 @@ export function createHideState(): HideState {
   return s;
 }
 
+function setPt2(p: Vec2, x = 0, z = 0): void {
+  p.x = x;
+  p.z = z;
+}
+function setPt3(p: WorldPoint3, x = 0, y = 0, z = 0): void {
+  p.x = x;
+  p.y = y;
+  p.z = z;
+}
+
 export function resetHideState(s: HideState): void {
   s.activeHideoutId = null;
   s.approachPhase = 'to_entry';
-  s.entryOut.x = 0;
-  s.entryOut.z = 0;
-  s.peekPos.x = 0;
-  s.peekPos.z = 0;
-  s.spotPos.x = 0;
-  s.spotPos.z = 0;
+  setPt2(s.entryOut);
+  setPt2(s.peekPos);
+  setPt2(s.spotPos);
   s.duration = 3.0;
   s.peekDuration = 5.5;
   s.cooldown = 0;
-  s.pounceStart.x = 0;
-  s.pounceStart.z = 0;
-  s.pounceEnd.x = 0;
-  s.pounceEnd.z = 0;
+  setPt2(s.pounceStart);
+  setPt2(s.pounceEnd);
   s.pounceProgress = 0;
   s.pounceClearedEdge = false;
   s.crouchBlend = 0;
@@ -1007,21 +1018,48 @@ export interface FlightState {
   fishCelebrateRollTimer: number;
   fishCelebrateChirpSent: boolean;
   fishCatchImpactNonce: number;
+  aerialStunt: {
+    handPhase: 'cruise' | 'stoop' | 'flare';
+    hoopRollTimer: number;
+    hoopRollSign: number;
+    treasurePhase: 'approach' | 'stoop' | 'talon_snatch';
+    treasureWhooshSent: boolean;
+  };
 }
 
+const HAND_OFFER_ZERO = {
+  offered: false,
+  x: 0,
+  y: 0,
+  z: 0,
+  facingYaw: 0,
+  handSpeed: 0,
+  handVelY: 0,
+} as const;
+const AERIAL_STUNT_DEFAULTS = {
+  handPhase: 'cruise',
+  hoopRollTimer: -1,
+  hoopRollSign: 1,
+  treasurePhase: 'approach',
+  treasureWhooshSent: false,
+} as const;
+const PLAY_ACTION_DEFAULTS = {
+  fetchPhase: 'chase',
+  fetchTimer: 0,
+  fetchFlying: false,
+  fetchDropDone: false,
+  fireflyPhase: 'stalk',
+  pounceOutcome: 'pounce',
+  whiffChecked: false,
+} as const;
+
 function createHandOfferScratch(side: HandPerchSide): HandPerchStimulus {
-  return { side, offered: false, x: 0, y: 0, z: 0, facingYaw: 0, handSpeed: 0, handVelY: 0 };
+  return { side, ...HAND_OFFER_ZERO };
 }
 
 function resetHandOfferScratch(o: HandPerchStimulus, side: HandPerchSide): void {
+  Object.assign(o, HAND_OFFER_ZERO);
   o.side = side;
-  o.offered = false;
-  o.x = 0;
-  o.y = 0;
-  o.z = 0;
-  o.facingYaw = 0;
-  o.handSpeed = 0;
-  o.handVelY = 0;
 }
 
 export function createFlightState(): FlightState {
@@ -1034,6 +1072,7 @@ export function createFlightState(): FlightState {
     landStart: { x: 0, y: 0, z: 0 },
     landEnd: { x: 0, y: 0, z: 0 },
     fishCelebrateTarget: { x: 0, y: 0.72, z: 0 },
+    aerialStunt: { ...AERIAL_STUNT_DEFAULTS },
   } as FlightState;
   resetFlightState(s);
   return s;
@@ -1056,25 +1095,17 @@ export function resetFlightState(s: FlightState): void {
   s.thermalAngle = 0;
   s.thermalBarrelRolled = false;
   s.thermalRollTimer = -1;
-  s.clapRecallTarget.x = 0;
-  s.clapRecallTarget.y = 1.15;
-  s.clapRecallTarget.z = 0;
+  setPt3(s.clapRecallTarget, 0, 1.15, 0);
   s.handPerchCooldown = 0;
-  s.flyTarget.x = 0;
-  s.flyTarget.y = 1.1;
-  s.flyTarget.z = 0;
+  setPt3(s.flyTarget, 0, 1.1, 0);
   s.flyWaypointsLeft = 0;
   s.flyGlideMode = false;
   s.flyGlideTimer = 0;
   s.flapSoundTimer = 0;
   s.takeoffNextState = 'FLY_PATROL';
   s.takeoffStartY = 0;
-  s.landStart.x = 0;
-  s.landStart.y = 0;
-  s.landStart.z = 0;
-  s.landEnd.x = 0;
-  s.landEnd.y = 0;
-  s.landEnd.z = 0;
+  setPt3(s.landStart);
+  setPt3(s.landEnd);
   s.landDestinationSurfaceId = null;
   s.landToHand = false;
   s.flyDestinationSurfaceId = null;
@@ -1100,14 +1131,13 @@ export function resetFlightState(s: FlightState): void {
   s.fishInterceptStartY = 0;
   s.fishCurveSign = 1;
   s.fishDiveWhooshSent = false;
-  s.fishCelebrateTarget.x = 0;
-  s.fishCelebrateTarget.y = 0.72;
-  s.fishCelebrateTarget.z = 0;
+  setPt3(s.fishCelebrateTarget, 0, 0.72, 0);
   s.fishCelebrateGulpSent = false;
   s.fishCelebrateRollSent = false;
   s.fishCelebrateRollTimer = -1;
   s.fishCelebrateChirpSent = false;
   s.fishCatchImpactNonce = 0;
+  Object.assign(s.aerialStunt, AERIAL_STUNT_DEFAULTS);
 }
 
 export interface SpeciesGimmickState {
@@ -1151,9 +1181,7 @@ export function createSpeciesGimmickState(): SpeciesGimmickState {
 
 export function resetSpeciesGimmickState(s: SpeciesGimmickState): void {
   s.activeGroomZone = null;
-  s.sparTarget.x = 0;
-  s.sparTarget.y = 0.3;
-  s.sparTarget.z = 0;
+  setPt3(s.sparTarget, 0, 0.3, 0);
   s.sparSide = 'right';
   s.sparOneShot = false;
   s.sparOfferHeld = false;
@@ -1165,11 +1193,8 @@ export function resetSpeciesGimmickState(s: SpeciesGimmickState): void {
   s.melonNudgeSent = false;
   s.melonPushDirX = 0;
   s.melonPushDirZ = 1;
-  s.tablePeekStandPos.x = 0;
-  s.tablePeekStandPos.z = 0;
-  s.tablePeekLookTarget.x = 0;
-  s.tablePeekLookTarget.y = 0.5;
-  s.tablePeekLookTarget.z = 0;
+  setPt2(s.tablePeekStandPos);
+  setPt3(s.tablePeekLookTarget, 0, 0.5, 0);
   s.tablePeekLabel = 'table';
   s.activeFlowerRing = null;
   s.stackedRingsCount = 0;
@@ -1263,9 +1288,7 @@ export function resetWinterState(s: WinterState): void {
   s.bomberDropped = false;
   s.snowmanSmashPhase = 'prep';
   s.snowmanSmashFlying = false;
-  s.snowmanSmashTarget.x = 0;
-  s.snowmanSmashTarget.y = 0;
-  s.snowmanSmashTarget.z = 0;
+  setPt3(s.snowmanSmashTarget);
   s.snowmanSmashHitSent = false;
 }
 
@@ -1370,22 +1393,14 @@ export function resetPlaydateState(s: PlaydateState): void {
   s.sparBoopSent = false;
   s.sparMidX = 0;
   s.sparMidZ = 0;
-  s.flybyOver.x = 0;
-  s.flybyOver.y = 0.72;
-  s.flybyOver.z = 0;
-  s.flybyExit.x = 0;
-  s.flybyExit.y = 0.95;
-  s.flybyExit.z = 0;
+  setPt3(s.flybyOver, 0, 0.72, 0);
+  setPt3(s.flybyExit, 0, 0.95, 0);
   s.flybyPassedOver = false;
   s.flybyTurboActive = false;
   s.cheerClip = 'buddy_cheer';
   s.paradeFlying = false;
-  s.paradeFlyTarget.x = 0;
-  s.paradeFlyTarget.y = 1.05;
-  s.paradeFlyTarget.z = 0;
-  s.gatherPoseSlot.x = 0;
-  s.gatherPoseSlot.y = 0;
-  s.gatherPoseSlot.z = 0;
+  setPt3(s.paradeFlyTarget, 0, 1.05, 0);
+  setPt3(s.gatherPoseSlot);
   s.gatherFaceX = 0;
   s.gatherFaceZ = 1;
   s.gatherArrived = false;
@@ -1412,9 +1427,7 @@ export function resetPlaydateState(s: PlaydateState): void {
   s.cuddleArrived = false;
   s.cuddleLookX = 0;
   s.cuddleLookZ = 0;
-  s.bandSlot.x = 0;
-  s.bandSlot.y = 0;
-  s.bandSlot.z = 0;
+  setPt3(s.bandSlot);
   s.bandFaceX = 0;
   s.bandFaceZ = 0;
   s.bandFlying = false;
@@ -1424,9 +1437,7 @@ export function resetPlaydateState(s: PlaydateState): void {
   s.bandRiffClip = null;
   s.bandRiffTimer = 0;
   s.bandBeatNonce = 0;
-  s.skyBoopTarget.x = 0;
-  s.skyBoopTarget.y = 0;
-  s.skyBoopTarget.z = 0;
+  setPt3(s.skyBoopTarget);
   s.skyBoopFlying = false;
   s.skyBoopConnected = false;
   s.farewellDuration = 0.85;
@@ -1499,11 +1510,21 @@ export interface CoreInteractionState {
   xyloMelodyStep: number;
   xylophoneNoteNonce: number;
   xyloApproachFlying: boolean;
+  playAction: {
+    fetchPhase: 'chase' | 'skid_brake' | 'air_snatch' | 'drop_bow';
+    fetchTimer: number;
+    fetchFlying: boolean;
+    fetchDropDone: boolean;
+    fireflyPhase: 'stalk' | 'butt_wiggle' | 'nose_stare';
+    pounceOutcome: 'pounce' | 'whiff';
+    whiffChecked: boolean;
+  };
 }
 
 export function createCoreInteractionState(rng: () => number): CoreInteractionState {
   const s = {
     bubblePopPos: { x: 0, y: 0.3, z: 0 },
+    playAction: { ...PLAY_ACTION_DEFAULTS },
   } as CoreInteractionState;
   resetCoreInteractionState(s, rng);
   return s;
@@ -1543,9 +1564,7 @@ export function resetCoreInteractionState(s: CoreInteractionState, rng: () => nu
   s.wantNap = false;
   s.activeBubble = null;
   s.bubblePopId = -1;
-  s.bubblePopPos.x = 0;
-  s.bubblePopPos.y = 0.3;
-  s.bubblePopPos.z = 0;
+  setPt3(s.bubblePopPos, 0, 0.3, 0);
   s.bubblePopDone = false;
   s.bubblePopStartY = 0;
   s.bubbleChaseFlying = false;
@@ -1573,6 +1592,7 @@ export function resetCoreInteractionState(s: CoreInteractionState, rng: () => nu
   s.xyloMelodyStep = 0;
   s.xylophoneNoteNonce = 0;
   s.xyloApproachFlying = false;
+  Object.assign(s.playAction, PLAY_ACTION_DEFAULTS);
 }
 
 export interface PendingHopTarget {
@@ -1640,12 +1660,8 @@ export function resetNavState(s: NavState, nestX: number, nestZ: number): void {
   s.nestZ = nestZ;
   s.hopIsNestTransition = false;
   s.pendingHopTarget = null;
-  s.hopStart.x = 0;
-  s.hopStart.y = 0;
-  s.hopStart.z = 0;
-  s.hopEnd.x = 0;
-  s.hopEnd.y = 0;
-  s.hopEnd.z = 0;
+  setPt3(s.hopStart);
+  setPt3(s.hopEnd);
   s.hopDuration = 0.72;
   s.hopPeakExtra = 0.22;
   s.hopDestinationSurfaceId = null;
@@ -1665,8 +1681,7 @@ export function resetNavState(s: NavState, nestX: number, nestZ: number): void {
   s.blockedPathStreak = 0;
   s.recentStuckSpot = null;
   s.recentStuckTimer = 0;
-  s.lookaheadScratch.x = 0;
-  s.lookaheadScratch.z = 0;
+  setPt2(s.lookaheadScratch);
   s.lastTrackedState = 'EGG_IDLE';
   s.lastPathReachable = true;
   s.treatGiveUpCooldown = 0;
@@ -1678,8 +1693,7 @@ export function resetNavState(s: NavState, nestX: number, nestZ: number): void {
   s.clrScratch.clearance = 0;
   s.clrScratch.nx = 0;
   s.clrScratch.nz = 0;
-  s.airPushScratch.x = 0;
-  s.airPushScratch.z = 0;
+  setPt2(s.airPushScratch);
 }
 
 export interface BondRuntimeState {
@@ -1716,16 +1730,12 @@ export interface BondRuntimeState {
   lastKnownQuirk: PetPersonalityQuirk | null;
 }
 
+const ZERO_MOOD_COOLDOWNS = { curious: 0, playful: 0, hungry: 0, sleepy: 0, affectionate: 0 } as const;
+
 export function createBondRuntimeState(): BondRuntimeState {
   const s = {
     lastCategoryBoutSec: {},
-    moodThoughtCooldowns: {
-      curious: 0,
-      playful: 0,
-      hungry: 0,
-      sleepy: 0,
-      affectionate: 0,
-    },
+    moodThoughtCooldowns: { ...ZERO_MOOD_COOLDOWNS },
   } as BondRuntimeState;
   resetBondRuntimeState(s);
   return s;
@@ -1763,11 +1773,7 @@ export function resetBondRuntimeState(s: BondRuntimeState): void {
   s.recentThoughtSource = null;
   s.recentThoughtGraceTimer = 0;
   s.playThoughtToggle = false;
-  s.moodThoughtCooldowns.curious = 0;
-  s.moodThoughtCooldowns.playful = 0;
-  s.moodThoughtCooldowns.hungry = 0;
-  s.moodThoughtCooldowns.sleepy = 0;
-  s.moodThoughtCooldowns.affectionate = 0;
+  Object.assign(s.moodThoughtCooldowns, ZERO_MOOD_COOLDOWNS);
   s.lastKnownQuirk = null;
 }
 

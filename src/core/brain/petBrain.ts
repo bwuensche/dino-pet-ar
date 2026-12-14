@@ -319,6 +319,7 @@ function createSnapshotScratch(): BrainSnapshot {
     bandBeatNonce: 0,
     fishCatchAnimScale: 1,
     fishCatchImpactNonce: 0,
+    playFlourish: 'none',
     slowPetCalm01: 0,
     buddyFarewellProgress01: 0,
     lookAtPlayer: false,
@@ -1793,6 +1794,12 @@ export class PetBrain {
             : 1.0
         : 1.0;
     s.fishCatchImpactNonce = f.fishCatchImpactNonce;
+    s.playFlourish =
+      st === 'FETCH_CHASE' && c.playAction.fetchPhase === 'skid_brake'
+        ? 'skid_brake'
+        : st === 'FIREFLY_STALK' && c.playAction.fireflyPhase !== 'stalk'
+          ? c.playAction.fireflyPhase
+          : 'none';
     s.slowPetCalm01 = Math.max(0, Math.min(1, p.slowPetSec / 2.6));
     s.buddyFarewellProgress01 =
       st === 'BUDDY_FAREWELL'

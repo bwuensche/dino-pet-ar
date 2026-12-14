@@ -159,12 +159,17 @@ In the `👑 Dress-Up` tab (`PlayroomHud` — Handheld & Desktop), items follow 
 
 ### 4.3 Room-Bouncing Fetch
 - **Physics:** Toss the **Glowing Soft-Ball** (`toy_ball`) with a cozy indoor speed cap (`4.4 m/s`). It bounces realistically off the floor, real room walls, `BlockedGrid` / OBB obstacles, and couch/table surfaces with impact-scaled bounce audio.
-- **Behavior:** Tracks the ball with its head → sprints to scoop it into `socket_mouth` (`FETCH_CHASE`) → trots proudly back to you (`FETCH_RETURN`) → drops it at your feet (`fetch` category, `PLAY` pillar, `HAPPY_HOP`).
+- **Situation-Aware Behavior (`FETCH_CHASE` / `FETCH_RETURN`):**
+  - **Wall-Ricochet Heel-Skid Brake:** When a wall bounce flings the ball sharply behind a sprinting ground dino, it slams on the brakes (`stalk_crouch` + `skid_brake` backward brace + `fetch_skid_brake` dust puff) and pivots cleanly back after it!
+  - **Bounce & Aerial Snatches:** Ground dinos leap (`pounce` / `neck_stretch`) to snatch high-bouncing balls out of mid-air, while `ptero_mini` takes wing (`fetchFlying`) to scoop bouncing or distant balls mid-flight with `fish_lunge_snap`!
+  - **Proud Prance & Drop-Bow:** Carries the ball proudly back (`parade_march` on ground, swoop-in for `ptero_mini`), gives a cute **`playful_bow`** at your feet to set the ball gently down, and springs into `HAPPY_HOP` (`fetch` category, `PLAY` pillar).
 - **Easy Re-Grab:** The resting dropped ball highlights when hovered and can be picked straight back up via direct reach, standing distance-pinch (Quest 3), tap (Tablet), or click (Desktop).
 
 ### 4.4 Floating Firefly Chaser
 - **Behavior:** Summon a warm glowing **Prehistoric Firefly** (`toy_firefly`) with a golden point light and dust trail that hovers `~15 cm` above whatever real floor, couch, or coffee table your finger/cursor aims at.
-- **Pounce Loop:** The dino drops into a low cat-like stalking crouch (`stalk_crouch`), wiggles in anticipation, and springs into a playful pounce (`pounce`, `fireflies` category, `PLAY` pillar)! Leading the firefly onto a couch prompts ground dinos to hop up after it.
+- **Situation-Aware Pounce Loop (`FIREFLY_STALK` / `FIREFLY_POUNCE`):**
+  - **Kitten Butt-Wiggle & Snout-Stare Comedy:** Stalks low (`stalk_crouch`) into strike range and revs up a playful `<= 1.45 Hz` kitten **`butt_wiggle`** tail/hip coil before springing — or freezes into an adorable cross-eyed **`nose_stare`** (`curious_tilt`) if you hover the firefly right on its snout!
+  - **Hit vs. Near-Miss Whiff Giggle:** Springs into a joyful pounce (`pounce`, `fireflies` category, `PLAY` pillar), or — if you playfully zip the firefly high away mid-pounce — tumbles into a comical **whiff giggle** (`tug_tumble` on `rex_baby`, `startle_giggle` on other species + `firefly_whiff_giggle` dust puff & belly laugh)! Leading the firefly onto a couch prompts ground dinos to hop up after it.
 
 ### 4.5 Beckon, Tricks & Couch/Table Hopping
 - **Beckon:** Pinch/tap/click any reachable floor or elevated furniture spot to call your dino over (with sparkle target feedback).
@@ -257,12 +262,12 @@ All 7 traits below are exclusive to flying species (`ptero_mini`). See [CONTROLS
 
 ### #3 — Floating Aerial Sky Hoops (`HOOP_RUN`)
 - **Visual:** Zero-GC pool of up to **3 glowing golden-cyan Sky Hoops** (`0.34 m` radius) placed individually in Quest 3 AR or as a 3-hoop aerial course on Tablet/Desktop.
-- **Behavior:** Uses a **2-stage flight path** (first aligns perpendicular to the hoop's entry normal, then threads cleanly through the center) and chains automatically into the next unpassed hoop!
+- **Behavior & Escalating Stunts:** Uses a **2-stage flight path** (aligns perpendicular to the hoop normal, then rockets through the center in a sleek swept-wing **`fish_dive_stoop`** bullet-tuck) and chains automatically into the next unpassed hoop with escalating showmanship: **Hoop #1** knife-edge wing-dip, **Hoop #2** steep acrobatic bank-carve, and **Hoop #3+** full celebratory **360° corkscrew barrel roll** (`thermal_barrel_roll`)!
 - **Combo Feedback:** Each pass fires ascending musical chimes (`playHoopWhooshChime(combo)`), bursts golden-cyan rings, extends a `6.5 s` combo timer, and awards Bonding v3 `aerial_melon` progress (`PLAY` pillar).
 
 ### #4 — Falconry Clap Recall, Two-Hand Shuttle & Boomerang
 - **Bare-Hand Clap Recall (`CLAP_RECALL`):** Clapping both open palms together in Quest 3 AR (detected purely via hand-tracking closing velocity `> 0.85 m/s` within `< 8.8 cm` — **zero microphone permissions needed!**) triggers an answering raptor shriek (`playClapRecallShriek`) and an urgent swoop straight back to your face (or directly onto an offered palm!).
-- **Dual-Hand Perching (`APPROACH_HAND_PERCH` → `HAND_PERCHED`):** Hold either open flat palm steady (`0.30 s`) to display a subtle golden invite ring. The pterodactyl flares its wings and lands talons-first on your hand (`aerial_melon` category). While perched, it tracks your eyes, accepts hand-fed treats from your other hand, and loves crest/wing grooming! *(On Android/iOS Touch HUD, tap **🖐️ Perch Close** to invite it onto a close-up **Screen Perch** right in front of the camera.)*
+- **Dual-Hand Perching (`APPROACH_HAND_PERCH` → `HAND_PERCHED`):** Hold either open flat palm steady (`0.30 s`) to display a subtle golden invite ring. From high cruise above your hand, the pterodactyl folds into a sleek falcon stoop (`fish_dive_stoop`), then throws its wings upright in a crisp **air-brake flare** (`land`) right before landing talons-first on your palm (`aerial_melon` category). While perched, it tracks your eyes, accepts hand-fed treats from your other hand, and loves crest/wing grooming! *(On Android/iOS Touch HUD, tap **🖐️ Perch Close** to invite it onto a close-up **Screen Perch** right in front of the camera.)*
 - **Two-Hand Shuttle:** While perched on one hand, hold out your *other* palm `≥ 32 cm` away — it launches off and hops/flies straight across onto the second palm with an anti-ping-pong latch so it won't bounce back until you lower and re-offer the first hand.
 - **Boomerang Launch:** Give your perched hand a crisp upward flick (`handVelY > 0.72 m/s` or `speed > 1.25 m/s`) while keeping your palm offered afterward — it rockets out for a joyful 1-waypoint room loop and **boomerangs right back onto your palm**!
 
@@ -273,7 +278,7 @@ All 7 traits below are exclusive to flying species (`ptero_mini`). See [CONTROLS
 
 ### #6 — Shiny Amber Treasure Scavenger (`TREASURE_SWOOP` → `TREASURE_RETURN`)
 - **Prop:** Glinting faceted **Prehistoric Amber Gem** (`toy_amber` in `toys.glb`) with warm amber point lighting and glint sparkles.
-- **Behavior:** Toss it anywhere in the room; the pterodactyl dives down, snatches it with its **talons** (`foot_L`/`foot_R` midpoint), carries it proudly through the air, and delivers it as a gift directly into your offered palm or onto the Cozy Floor Nest (`aerial_melon` category, `playTreasureDeliverChime`).
+- **Behavior:** Toss it anywhere in the room; the pterodactyl dives into a sleek falcon stoop (`fish_dive_stoop` + `fish_dive_whoosh`), flares into an osprey **`talon_snatch`** skim-grab (`foot_L`/`foot_R` midpoint), climbs proudly through the air, and delivers the gem as a gift directly into your offered palm or onto the Cozy Floor Nest (`aerial_melon` category, `playTreasureDeliverChime`).
 
 ### #7 — Wing-Stretch & Crest-Display Grooming (`GROOMING_PREEN`)
 - **Touch Zones:** Two extra pterosaur-specific colliders on `DinoActor` — **`crest`** (behind the cranial crest) and **`wing`** (folded wing shoulders).

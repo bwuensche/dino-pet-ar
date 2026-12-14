@@ -77,7 +77,7 @@ For full interaction details see [INTERACTIONS.md](./INTERACTIONS.md); for techn
 | **Lv 5** | Soul Dino | `1.12×` | ~32 cm | ~77 cm |
 
 ### Signature 3D Flight & 7 Exclusive Aerial / Falconry Traits
-In addition to all shared interactions (petting, berries, firefly, tricks, wearables, cozy moods), `ptero_mini` adds **9 dedicated flight/perch/fish-catch animations** (`fly_flap`, `fly_glide`, `takeoff`, `land`, `hand_perch`, `sky_boop_hover`, `fish_dive_stoop`, `fish_lunge_snap`, `fish_gulp_soar`) with dynamic turn-banking roll & climb/dive pitch, plus **7 exclusive gameplay gimmicks**:
+In addition to all shared interactions (petting, berries, firefly, tricks, wearables, cozy moods), `ptero_mini` adds **10 dedicated flight/perch/stunt animations** (`fly_flap`, `fly_glide`, `takeoff`, `land`, `hand_perch`, `sky_boop_hover`, `fish_dive_stoop`, `fish_lunge_snap`, `fish_gulp_soar`, `talon_snatch`) with dynamic turn-banking roll & climb/dive pitch, plus **7 exclusive gameplay gimmicks**:
 
 1. **Mid-Air Fish Catch** — Toss a shimmering Silvery Prehistoric Fish (`toy_fish`, floaty `-4.0 m/s²` gravity) and watch it lead the trajectory and snatch the fish mid-air with a splash burst.
 2. **Bare-Hand Thermal Updrafts** — Sweep an open palm upward (or 2-finger swipe on Tablet / `T` on Desktop) to conjure a swirling rising air column; the pterodactyl spreads its wings in `fly_glide`, spirals upward, and performs a celebratory **360° barrel roll** near the ceiling.

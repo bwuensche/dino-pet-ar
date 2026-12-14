@@ -6,10 +6,6 @@ import {
   stepEating,
   stepEggHatching,
   stepEggIdle,
-  stepFetchChase,
-  stepFetchReturn,
-  stepFireflyPounce,
-  stepFireflyStalk,
   stepGiftBring,
   stepHappyHop,
   stepHideApproach,
@@ -29,6 +25,12 @@ import {
   stepXylophoneApproach,
   stepXylophonePlay,
 } from './coreStateHandlers.ts';
+import {
+  stepFetchChase,
+  stepFetchReturn,
+  stepFireflyPounce,
+  stepFireflyStalk,
+} from './fetchAndFireflyHandlers.ts';
 import { stepAirFishCelebrate, stepAirFishIntercept } from './fishCatchHandlers.ts';
 import {
   findHoopById,
@@ -360,22 +362,49 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
     { getLookAt: lookAtActiveTreat },
   ),
   SNEEZING: spec(stepSneezing, 'protected_care', 'neutral', 'sneeze_puff'),
-  FETCH_CHASE: spec(stepFetchChase, 'active_gimmick', 'happy', 'run', {
-    activePlay: true,
-    getLookAt: lookAtBall,
-  }),
-  FETCH_RETURN: spec(stepFetchReturn, 'active_gimmick', 'happy', 'walk', {
-    activePlay: true,
-    lookAtPlayer: true,
-  }),
-  FIREFLY_STALK: spec(stepFireflyStalk, 'active_gimmick', 'fierce_stalk', 'stalk_crouch', {
-    activePlay: true,
-    getLookAt: lookAtFirefly,
-  }),
-  FIREFLY_POUNCE: spec(stepFireflyPounce, 'active_gimmick', 'happy', 'pounce', {
-    activePlay: true,
-    getLookAt: lookAtFirefly,
-  }),
+  FETCH_CHASE: spec(
+    stepFetchChase,
+    'active_gimmick',
+    'happy',
+    (ctx) => {
+      const pa = ctx.core.playAction;
+      if (pa.fetchFlying) return pa.fetchPhase === 'air_snatch' ? 'fish_lunge_snap' : 'fly_flap';
+      if (pa.fetchPhase === 'skid_brake') return 'stalk_crouch';
+      if (pa.fetchPhase === 'air_snatch') return ctx.isBrachiosaurus() ? 'neck_stretch' : 'pounce';
+      return 'run';
+    },
+    { isFlying: (ctx) => ctx.core.playAction.fetchFlying, activePlay: true, getLookAt: lookAtBall },
+  ),
+  FETCH_RETURN: spec(
+    stepFetchReturn,
+    'active_gimmick',
+    'happy',
+    (ctx) => {
+      const pa = ctx.core.playAction;
+      if (pa.fetchPhase === 'drop_bow') return 'playful_bow';
+      return pa.fetchFlying ? 'fly_flap' : 'parade_march';
+    },
+    { isFlying: (ctx) => ctx.core.playAction.fetchFlying, activePlay: true, lookAtPlayer: true },
+  ),
+  FIREFLY_STALK: spec(
+    stepFireflyStalk,
+    'active_gimmick',
+    'fierce_stalk',
+    (ctx) => (ctx.core.playAction.fireflyPhase === 'nose_stare' ? 'curious_tilt' : 'stalk_crouch'),
+    { activePlay: true, getLookAt: lookAtFirefly },
+  ),
+  FIREFLY_POUNCE: spec(
+    stepFireflyPounce,
+    'active_gimmick',
+    'happy',
+    (ctx) =>
+      ctx.core.playAction.pounceOutcome === 'whiff'
+        ? ctx.isRex()
+          ? 'tug_tumble'
+          : 'startle_giggle'
+        : 'pounce',
+    { activePlay: true, getLookAt: lookAtFirefly },
+  ),
   HOP_APPROACH: spec(stepHopApproach, 'protected_care', 'neutral', clipRunOrWalk),
   HOP_UP: spec(stepHopArc, 'protected_care', 'neutral', 'jump_up', { activePlay: true }),
   HOP_DOWN: spec(stepHopArc, 'protected_care', 'neutral', 'jump_down'),
@@ -450,11 +479,16 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
   ),
   FLY_TO_TARGET: spec(stepFlyToTarget, 'calm', 'neutral', 'fly_flap', { isFlying: true, activePlay: true }),
   LANDING: spec(stepLanding, 'protected_care', 'neutral', 'land', { isFlying: true, activePlay: true }),
-  APPROACH_HAND_PERCH: spec(stepApproachHandPerch, 'active_gimmick', 'neutral', 'fly_flap', {
-    isFlying: true,
-    activePlay: true,
-    getLookAt: lookAtTargetHand,
-  }),
+  APPROACH_HAND_PERCH: spec(
+    stepApproachHandPerch,
+    'active_gimmick',
+    'neutral',
+    (ctx) => {
+      const hp = ctx.flight.aerialStunt.handPhase;
+      return hp === 'flare' ? 'land' : hp === 'stoop' ? 'fish_dive_stoop' : 'fly_flap';
+    },
+    { isFlying: true, activePlay: true, getLookAt: lookAtTargetHand },
+  ),
   HAND_PERCHED: spec(stepHandPerched, 'protected_care', 'calm_mood', 'hand_perch', { lookAtPlayer: true }),
   AIR_FISH_INTERCEPT: spec(
     stepAirFishIntercept,
@@ -496,14 +530,19 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
     stepHoopRun,
     'active_gimmick',
     'happy',
-    (ctx) => (ctx.flight.hoopPhase === 'thread' ? 'fly_glide' : 'fly_flap'),
+    (ctx) => (ctx.flight.hoopPhase === 'thread' ? 'fish_dive_stoop' : 'fly_flap'),
     { isFlying: true, activePlay: true, getLookAt: lookAtHoop },
   ),
-  TREASURE_SWOOP: spec(stepTreasureSwoop, 'active_gimmick', 'neutral', 'fly_flap', {
-    isFlying: true,
-    activePlay: true,
-    getLookAt: lookAtTreasure,
-  }),
+  TREASURE_SWOOP: spec(
+    stepTreasureSwoop,
+    'active_gimmick',
+    'neutral',
+    (ctx) => {
+      const tp = ctx.flight.aerialStunt.treasurePhase;
+      return tp === 'talon_snatch' ? 'talon_snatch' : tp === 'stoop' ? 'fish_dive_stoop' : 'fly_flap';
+    },
+    { isFlying: true, activePlay: true, getLookAt: lookAtTreasure },
+  ),
   TREASURE_RETURN: spec(stepTreasureReturn, 'active_gimmick', 'neutral', 'fly_flap', {
     isFlying: true,
     activePlay: true,
@@ -610,7 +649,7 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
     stepBuddyFlyby,
     'coordinated_playdate',
     'neutral',
-    (ctx) => (ctx.playdate.flybyPassedOver ? 'fly_glide' : 'fly_flap'),
+    (ctx) => (ctx.playdate.flybyPassedOver ? 'fly_glide' : 'fish_dive_stoop'),
     { isFlying: true, activePlay: true },
   ),
   BUDDY_CHEER: spec(stepBuddyCheer, 'light_social', 'happy', (ctx) => ctx.playdate.cheerClip, {

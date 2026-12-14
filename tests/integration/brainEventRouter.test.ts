@@ -351,7 +351,9 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
   sneeze_blast: { type: 'sneeze_blast' },
   ball_pickup: { type: 'ball_pickup' },
   ball_drop: { type: 'ball_drop', x: 0.1, z: 0.2 },
+  fetch_skid_brake: { type: 'fetch_skid_brake', x: 0.1, y: 0.04, z: 0.2 },
   firefly_pounce: { type: 'firefly_pounce' },
+  firefly_whiff_giggle: { type: 'firefly_whiff_giggle', x: 0.1, y: 0.08, z: 0.2 },
   hop_jump: { type: 'hop_jump', direction: 'up', surfaceLabel: 'Couch' },
   hop_land: { type: 'hop_land', direction: 'up' },
   hide_duck_in: { type: 'hide_duck_in', label: 'Table', x: 0, y: 0, z: 0 },
@@ -439,10 +441,10 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
 };
 
 describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
-  it('registers and cleanly dispatches all 105 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
+  it('registers and cleanly dispatches all 107 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
     const allEvents = Object.values(ALL_BRAIN_EVENT_FIXTURES);
-    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(105);
-    expect(allEvents).toHaveLength(105);
+    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(107);
+    expect(allEvents).toHaveLength(107);
 
     const h = createHarness();
     for (const ev of allEvents) {

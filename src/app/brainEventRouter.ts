@@ -1041,6 +1041,12 @@ const CARE_AND_TOY_HANDLERS = {
     }
     host.pool.persistActiveRoster();
   },
+  fetch_skid_brake(ev, ctx) {
+    const { host, scratchPos } = ctx;
+    scratchPos.set(ev.x, ev.y, ev.z);
+    host.world.particles.burstDustPuffs(scratchPos, 7, 0xe7dec8);
+    host.world.audio.vocals.playChirp(0.75);
+  },
   firefly_pounce(_ev, ctx) {
     const { host, scratchPos } = ctx;
     const fp = host.world.toySims.aerial.fireflyPos;
@@ -1049,6 +1055,12 @@ const CARE_AND_TOY_HANDLERS = {
     host.world.toySims.aerial.nudgeFireflyPlayfully(host.world.roomWorld.playArea);
     host.world.audio.toys.playFireflyChime();
     host.pool.persistActiveRoster();
+  },
+  firefly_whiff_giggle(ev, ctx) {
+    const { host, scratchPos } = ctx;
+    scratchPos.set(ev.x, ev.y, ev.z);
+    host.world.particles.burstDustPuffs(scratchPos, 6, 0xf4eead);
+    host.world.audio.vocals.playGiggle();
   },
   bubble_pop(ev, ctx) {
     const { host, slot, scratchPos } = ctx;

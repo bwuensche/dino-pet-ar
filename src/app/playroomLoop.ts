@@ -449,6 +449,7 @@ export class PlayroomLoop {
     bandBeatNonce: 0,
     fishCatchAnimScale: 1,
     fishCatchImpactNonce: 0,
+    playFlourish: 'none',
     slowPetCalm01: 0,
     buddyFarewellProgress01: 0,
     lookAtPlayer: true,

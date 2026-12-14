@@ -1250,16 +1250,23 @@ export class DinoActor {
       this.applyBoneOverlay(this.headBone, 0.08 * snapshot.slowPetCalm01, 0, sway, 'XYZ', true);
     }
 
-    // Cold brain-freeze shiver & wet-dog snow shake-off overlays (strictly <= 1.45 Hz!)
-    if (
-      snapshot.state === 'SNOW_REACT' &&
-      ((snapshot.snowReactKind === 'brain_freeze' && snapshot.snowReactPhase === 1) ||
-        snapshot.snowReactKind === 'buddy_shake')
-    ) {
-      const isFreeze = snapshot.snowReactKind === 'brain_freeze';
+    // Cold shiver / snow shake-off & Fetch/Firefly play flourishes (all rhythmic motion <= 1.45 Hz!)
+    const isFreeze = snapshot.snowReactKind === 'brain_freeze' && snapshot.snowReactPhase === 1;
+    if (snapshot.state === 'SNOW_REACT' && (isFreeze || snapshot.snowReactKind === 'buddy_shake')) {
       const wave = Math.sin(this.elapsedSec * (isFreeze ? 8.8 : 8.6)) * (isFreeze ? 0.22 : 0.34);
       this.applyBoneOverlay(this.headBone, isFreeze ? -0.14 : 0.04, wave * 0.7, wave, 'YXZ', true);
       this.applyBoneOverlay(this.neckBone, 0, -wave * 0.35, -wave * 0.45, 'YXZ', true);
+    }
+    if (snapshot.playFlourish === 'butt_wiggle') {
+      const wig = Math.sin(this.elapsedSec * 8.6);
+      this.applyBoneOverlay(this.spineBone, 0.08, wig * 0.14, wig * 0.18, 'YXZ', true);
+      this.applyBoneOverlay(this.tailBone1, 0.1, -wig * 0.28, 0, 'YXZ', true);
+      this.applyBoneOverlay(this.tailBone2, 0.06, -wig * 0.24, 0, 'YXZ', true);
+    } else if (snapshot.playFlourish === 'skid_brake') {
+      this.applyBoneOverlay(this.spineBone, -0.16, 0, 0, 'XYZ', true);
+      this.applyBoneOverlay(this.tailBone1, 0.12, Math.sin(this.elapsedSec * 8.4) * 0.22, 0, 'YXZ', true);
+    } else if (snapshot.playFlourish === 'nose_stare') {
+      this.applyBoneOverlay(this.headBone, 0.14, 0, Math.sin(this.elapsedSec * 3.1) * 0.08, 'YXZ', true);
     }
 
     // Procedural Wing-Stretch & Crest-Display Grooming overlay for Mini Pterodactyl!

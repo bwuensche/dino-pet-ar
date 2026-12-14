@@ -904,12 +904,13 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
 
     const passedIds: number[] = [];
     let maxCombo = 0;
-    let sawGlideThrough = false;
+    let sawStoopThread = false;
+    let sawBarrelRoll = false;
 
     for (let i = 0; i < 240; i++) {
       brain.setHoopStimuli(hoops);
       brain.update(0.05, area, { x: 0, z: 1.5 });
-      if (brain.state === 'HOOP_RUN' && brain.getActiveClip() === 'fly_glide') sawGlideThrough = true;
+      if (brain.state === 'HOOP_RUN' && brain.getActiveClip() === 'fish_dive_stoop') sawStoopThread = true;
       for (const ev of brain.drainEvents()) {
         if (ev.type === 'hoop_pass') {
           passedIds.push(ev.hoopId);
@@ -917,13 +918,15 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
           const h = hoops.find((x) => x.id === ev.hoopId);
           if (h) h.passed = true;
         }
+        if (ev.type === 'thermal_barrel_roll') sawBarrelRoll = true;
       }
       if (passedIds.length === 3) break;
     }
 
     expect(passedIds).toEqual([1, 2, 3]);
     expect(maxCombo).toBe(3);
-    expect(sawGlideThrough).toBe(true);
+    expect(sawStoopThread).toBe(true);
+    expect(sawBarrelRoll).toBe(true);
     expect(brain.state).toBe('FLY_PATROL');
   });
 
@@ -2222,5 +2225,168 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     }
     expect(dEvents.some((e) => e.type === 'thought_fulfilled')).toBe(true);
     expect(desireBrain.getSnapshot(area).activeDesireCategory).toBeNull();
+  });
+
+  it('performs Pterodactyl Phase 1 aerial stunts: osprey talon_snatch on treasure, hand-perch flare, and flyby buzz', () => {
+    const profile = createInitialProfileForSpecies('ptero_mini');
+    profile.hatched = true;
+    const area = createDefaultPlaypen(0, 0, 0, 2.2);
+    const brain = new PetBrain(profile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.commandTakeoff(area);
+    for (let i = 0; i < 20; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
+    brain.drainEvents();
+
+    // 1. High-altitude treasure stoop -> osprey talon_snatch
+    brain.y = 1.45;
+    brain.setTreasureStimulus({
+      active: true,
+      carriedByTalons: false,
+      heldByUser: false,
+      x: 0.9,
+      y: 0.12,
+      z: -0.5,
+    });
+    expect(brain.state).toBe('TREASURE_SWOOP');
+    let sawStoop = false;
+    let sawTalonSnatch = false;
+    let sawWhoosh = false;
+    let pickedUp = false;
+    for (let i = 0; i < 120; i++) {
+      brain.update(0.03, area, { x: 0, z: 1.5 });
+      const clip = brain.getActiveClip();
+      if (brain.state === 'TREASURE_SWOOP' && clip === 'fish_dive_stoop') sawStoop = true;
+      if (brain.state === 'TREASURE_SWOOP' && clip === 'talon_snatch') sawTalonSnatch = true;
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'fish_dive_whoosh') sawWhoosh = true;
+        if (ev.type === 'treasure_pickup') pickedUp = true;
+      }
+      if (pickedUp) break;
+    }
+    expect(sawStoop).toBe(true);
+    expect(sawTalonSnatch).toBe(true);
+    expect(sawWhoosh).toBe(true);
+    expect(pickedUp).toBe(true);
+
+    // 2. Approach hand perch: falcon stoop from above -> air-brake flare ('land') right before touchdown
+    brain.setTreasureStimulus(null);
+    brain.x = -0.8;
+    brain.y = 1.45;
+    brain.z = -0.6;
+    brain.setHandPerchOffers(null, {
+      side: 'right',
+      offered: true,
+      x: 0.1,
+      y: 0.85,
+      z: 0.5,
+      facingYaw: 0,
+      handSpeed: 0,
+      handVelY: 0,
+    });
+    expect(brain.state).toBe('APPROACH_HAND_PERCH');
+    let sawHandStoop = false;
+    let sawHandFlare = false;
+    for (let i = 0; i < 120 && brain.state === 'APPROACH_HAND_PERCH'; i++) {
+      brain.update(0.03, area, { x: 0, z: 1.5 });
+      const clip = brain.getActiveClip();
+      if (clip === 'fish_dive_stoop') sawHandStoop = true;
+      if (clip === 'land') sawHandFlare = true;
+    }
+    expect(sawHandStoop).toBe(true);
+    expect(sawHandFlare).toBe(true);
+    for (let i = 0; i < 40 && brain.state === 'LANDING'; i++) {
+      brain.update(0.03, area, { x: 0, z: 1.5 });
+    }
+    expect(brain.state).toBe('HAND_PERCHED');
+
+    // 3. Playdate BUDDY_FLYBY buzz uses swept-wing fish_dive_stoop + whoosh
+    brain.setHandPerchOffers(null, null);
+    for (let i = 0; i < 40 && brain.state !== 'FLY_PATROL'; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.5 });
+    }
+    brain.drainEvents();
+    brain.x = -0.9;
+    brain.y = 1.1;
+    brain.z = -0.6;
+    brain.startBuddyFlyby('rex_baby', 0.2, 0.0, 0.9, 0.4, area);
+    expect(brain.state).toBe('BUDDY_FLYBY');
+    expect(brain.getActiveClip()).toBe('fish_dive_stoop');
+    brain.update(0.03, area, { x: 0, z: 1.5 });
+    expect(brain.drainEvents().some((e) => e.type === 'fish_dive_whoosh')).toBe(true);
+  });
+
+  it('performs Phase 2 situation-aware Fetch (skid-brake, ptero aerial snatch, proud return, drop-bow) & Firefly (butt-wiggle, nose-stare, whiff giggle)', () => {
+    // 1. Ground Fetch: wall-bounce heel-skid brake + proud parade_march return + playful_bow delivery
+    const { brain, area } = makeHatchedIdleBrain();
+    brain.setBallStimulus({ active: true, carried: false, x: 0, y: 0.05, z: -1.1 });
+    for (let i = 0; i < 12; i++) brain.update(0.04, area, { x: 0, z: 1.4 });
+    brain.drainEvents();
+    // Simulate ball ricocheting sharply behind the sprinting Rex
+    brain.setBallStimulus({ active: true, carried: false, x: brain.x, y: 0.05, z: brain.z + 1.0 });
+    brain.update(0.04, area, { x: 0, z: 1.4 });
+    expect(brain.getSnapshot(area).playFlourish).toBe('skid_brake');
+    expect(brain.drainEvents().some((e) => e.type === 'fetch_skid_brake')).toBe(true);
+
+    // Let Rex finish fetch & verify parade_march + playful_bow
+    let sawParade = false;
+    let sawDropBow = false;
+    for (let i = 0; i < 200; i++) {
+      brain.update(0.05, area, { x: 0, z: 1.4 });
+      if (brain.state === 'FETCH_RETURN') {
+        if (brain.getActiveClip() === 'parade_march') sawParade = true;
+        if (brain.getActiveClip() === 'playful_bow') sawDropBow = true;
+      }
+      for (const ev of brain.drainEvents()) {
+        if (ev.type === 'ball_pickup') {
+          brain.setBallStimulus({ active: true, carried: true, x: brain.x, y: 0.2, z: brain.z });
+        }
+        if (ev.type === 'ball_drop') brain.setBallStimulus(null);
+      }
+      if (brain.state === 'HAPPY_HOP') break;
+    }
+    expect(sawParade).toBe(true);
+    expect(sawDropBow).toBe(true);
+
+    // 2. Pterodactyl Aerial Fetch snatches bouncing mid-air ball with fish_lunge_snap!
+    const pProfile = createInitialProfileForSpecies('ptero_mini');
+    pProfile.hatched = true;
+    const pBrain = new PetBrain(pProfile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) pBrain.update(0.05, area, { x: 0, z: 1.4 });
+    pBrain.setBallStimulus({ active: true, carried: false, x: 0.5, y: 0.55, z: -0.4 });
+    let sawAerialLunge = false;
+    for (let i = 0; i < 80 && pBrain.state === 'FETCH_CHASE'; i++) {
+      pBrain.update(0.03, area, { x: 0, z: 1.4 });
+      if (pBrain.getActiveClip() === 'fish_lunge_snap') sawAerialLunge = true;
+    }
+    expect(sawAerialLunge).toBe(true);
+    expect(pBrain.state).toBe('FETCH_RETURN');
+
+    // 3. Firefly Chaser: nose-stare comedy + butt-wiggle wind-up + near-miss whiff giggle!
+    const { brain: fBrain } = makeHatchedIdleBrain();
+    // Hover firefly right on snout -> nose_stare + curious_tilt
+    fBrain.setFireflyStimulus({ active: true, x: fBrain.x, y: fBrain.y + 0.2, z: fBrain.z + 0.14 });
+    fBrain.update(0.05, area, { x: 0, z: 1.4 });
+    expect(fBrain.getActiveClip()).toBe('curious_tilt');
+    expect(fBrain.getSnapshot(area).playFlourish).toBe('nose_stare');
+
+    // Move to strike zone -> butt_wiggle -> pounce -> zip firefly high away -> whiff giggle!
+    fBrain.setFireflyStimulus({ active: true, x: fBrain.x, y: fBrain.y + 0.18, z: fBrain.z + 0.42 });
+    let sawButtWiggle = false;
+    let sawWhiff = false;
+    for (let i = 0; i < 60; i++) {
+      fBrain.update(0.04, area, { x: 0, z: 1.4 });
+      if (fBrain.getSnapshot(area).playFlourish === 'butt_wiggle') sawButtWiggle = true;
+      if (fBrain.state === 'FIREFLY_POUNCE') {
+        // Player playfully zips firefly upward out of reach mid-pounce!
+        fBrain.setFireflyStimulus({ active: true, x: fBrain.x, y: fBrain.y + 0.95, z: fBrain.z + 0.85 });
+      }
+      for (const ev of fBrain.drainEvents()) {
+        if (ev.type === 'firefly_whiff_giggle') sawWhiff = true;
+      }
+      if (sawWhiff) break;
+    }
+    expect(sawButtWiggle).toBe(true);
+    expect(sawWhiff).toBe(true);
+    expect(fBrain.getActiveClip()).toBe('tug_tumble');
   });
 });

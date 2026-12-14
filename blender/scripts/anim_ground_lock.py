@@ -25,7 +25,14 @@ from mathutils import Vector
 
 # Strictly airborne clips where wingtips intentionally sweep below root in mid-air.
 AIRBORNE_CLIPS = frozenset(
-    {"fly_flap", "fly_glide", "fish_dive_stoop", "fish_lunge_snap", "fish_gulp_soar"}
+    {
+        "fly_flap",
+        "fly_glide",
+        "fish_dive_stoop",
+        "fish_lunge_snap",
+        "fish_gulp_soar",
+        "talon_snatch",
+    }
 )
 
 # Clips where legs are intentionally curled/tucked or talons intentionally curled:

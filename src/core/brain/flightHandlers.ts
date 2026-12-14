@@ -463,6 +463,8 @@ export function setTreasureStimulus(ctx: BrainContext, treasure: TreasureStimulu
     }
     ctx.core.wantNap = false;
     f.boomerangPending = false;
+    f.aerialStunt.treasurePhase = 'approach';
+    f.aerialStunt.treasureWhooshSent = false;
     if (ctx.isFlyingState()) {
       ctx.state = 'TREASURE_SWOOP';
       ctx.stateTimer = 0;
@@ -560,6 +562,16 @@ export const stepFlyPatrol: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     sampleFlightPointInto(ctx, area, f.flyTarget);
   }
   const reached = flyToward3D(ctx, area, f.flyTarget, cfg.flightSpeedMps, dt, true);
+  // Complete any celebratory Sky Hoop finale 360° corkscrew roll cleanly in flight!
+  if (f.aerialStunt.hoopRollTimer >= 0) {
+    f.aerialStunt.hoopRollTimer += dt;
+    const rp = Math.min(1, f.aerialStunt.hoopRollTimer / 0.56);
+    ctx.roll = rp * rp * (3 - 2 * rp) * Math.PI * 2 * f.aerialStunt.hoopRollSign;
+    if (rp >= 1) {
+      f.aerialStunt.hoopRollTimer = -1;
+      ctx.roll = 0;
+    }
+  }
   if (reached || ctx.stateTimer > 7.5) {
     f.flyWaypointsLeft -= 1;
     ctx.stateTimer = 0;
@@ -630,6 +642,7 @@ export const stepApproachHandPerch: StateStepFn = (ctx, dt, area, _playerPos, cf
   const perch = getTargetHandOffer(ctx);
   if (!perch || !perch.offered) {
     f.wasHandShuttle = false;
+    f.aerialStunt.handPhase = 'cruise';
     f.flyWaypointsLeft = 2;
     sampleFlightPointInto(ctx, area, f.flyTarget);
     ctx.state = 'FLY_PATROL';
@@ -640,9 +653,29 @@ export const stepApproachHandPerch: StateStepFn = (ctx, dt, area, _playerPos, cf
   SCRATCH_PT_A.y = perch.y + 0.16;
   SCRATCH_PT_A.z = perch.z;
   const dist3 = Math.hypot(SCRATCH_PT_A.x - ctx.x, SCRATCH_PT_A.y - ctx.y, SCRATCH_PT_A.z - ctx.z);
-  const speed = dist3 < 0.45 ? cfg.flightSpeedMps * 0.72 : cfg.flightSpeedMps * 1.18;
+
+  // Distance-timed falcon approach: stoop down from high above, then air-brake flare inside 0.58m!
+  const nextHandPhase = dist3 <= 0.58 ? 'flare' : ctx.y > perch.y + 0.36 && dist3 > 0.72 ? 'stoop' : 'cruise';
+  if (nextHandPhase !== f.aerialStunt.handPhase) {
+    f.aerialStunt.handPhase = nextHandPhase;
+    if (nextHandPhase === 'flare') ctx.clipNonce += 1;
+  }
+  const speed =
+    nextHandPhase === 'flare'
+      ? cfg.flightSpeedMps * 0.68
+      : nextHandPhase === 'stoop'
+        ? cfg.flightSpeedMps * 1.42
+        : cfg.flightSpeedMps * 1.18;
   const arrived = flyToward3D(ctx, area, SCRATCH_PT_A, speed, dt, false);
+  const attBlend = 1 - Math.exp(-dt * 10);
+  if (nextHandPhase === 'flare') {
+    ctx.pitch += (-0.22 - ctx.pitch) * attBlend;
+    ctx.roll += (0 - ctx.roll) * attBlend;
+  } else if (nextHandPhase === 'stoop') {
+    ctx.pitch += (0.42 - ctx.pitch) * attBlend;
+  }
   if (arrived || dist3 < 0.16) {
+    f.aerialStunt.handPhase = 'cruise';
     SCRATCH_PT_B.x = perch.x;
     SCRATCH_PT_B.y = perch.y;
     SCRATCH_PT_B.z = perch.z;
@@ -885,15 +918,32 @@ export const stepHoopRun: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
 
   if (f.hoopPhase === 'align') {
     const distEntry = Math.hypot(SCRATCH_PT_A.x - ctx.x, SCRATCH_PT_A.y - ctx.y, SCRATCH_PT_A.z - ctx.z);
-    const arrivedEntry = flyToward3D(ctx, area, SCRATCH_PT_A, cfg.flightSpeedMps * 1.35, dt, false);
+    const arrivedEntry = flyToward3D(ctx, area, SCRATCH_PT_A, cfg.flightSpeedMps * 1.38, dt, false);
     if (arrivedEntry || distEntry <= 0.28 || ctx.stateTimer > 2.6) {
       f.hoopPhase = 'thread';
       ctx.stateTimer = 0;
     }
   } else {
     f.flyGlideMode = true;
-    flyToward3D(ctx, area, SCRATCH_PT_B, cfg.flightSpeedMps * 1.52, dt, false);
+    flyToward3D(ctx, area, SCRATCH_PT_B, cfg.flightSpeedMps * 1.62, dt, false);
     f.flyGlideMode = true;
+    // Escalating Sky Hoop combo stunts: Hoop #1 crisp knife-edge wing-dip -> Hoop #2 dramatic bank-carve -> Hoop #3+ full 360° corkscrew!
+    const attBlend = 1 - Math.exp(-dt * 12);
+    const stuntSign = f.hoopSideSign >= 0 ? 1 : -1;
+    if (f.aerialStunt.hoopRollTimer >= 0) {
+      f.aerialStunt.hoopRollTimer += dt;
+      const rp = Math.min(1, f.aerialStunt.hoopRollTimer / 0.56);
+      ctx.roll = rp * rp * (3 - 2 * rp) * Math.PI * 2 * f.aerialStunt.hoopRollSign;
+      if (rp >= 1) {
+        f.aerialStunt.hoopRollTimer = -1;
+        ctx.roll = 0;
+      }
+    } else if (f.hoopCombo === 0) {
+      ctx.roll += (0.82 * stuntSign - ctx.roll) * attBlend;
+    } else if (f.hoopCombo === 1) {
+      ctx.roll += (-1.45 * stuntSign - ctx.roll) * attBlend;
+    }
+
     const distCenter = Math.hypot(hoop.x - ctx.x, hoop.y - ctx.y, hoop.z - ctx.z);
     const sideNow = (ctx.x - hoop.x) * hoop.nx + (ctx.y - hoop.y) * hoop.ny + (ctx.z - hoop.z) * hoop.nz;
     const crossedPlane = sideNow * f.hoopSideSign <= 0.04 && distCenter <= hoop.radius * 1.25;
@@ -911,6 +961,12 @@ export const stepHoopRun: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
         z: hoop.z,
       });
       ctx.pendingEvents.push({ type: 'chirp', energy: 0.98 });
+      if (f.hoopCombo >= 3) {
+        // Grand finale 360° corkscrew barrel roll + celebratory trill!
+        f.aerialStunt.hoopRollTimer = 0;
+        f.aerialStunt.hoopRollSign = stuntSign;
+        ctx.pendingEvents.push({ type: 'thermal_barrel_roll' });
+      }
 
       const next = findUnpassedHoop(f.activeHoops, hoop.id);
       if (next) {
@@ -933,6 +989,8 @@ export const stepTreasureSwoop: StateStepFn = (ctx, dt, area, _playerPos, cfg) =
   const f = ctx.flight;
   const treasure = f.activeTreasure;
   if (!treasure || !treasure.active || treasure.heldByUser) {
+    f.aerialStunt.treasurePhase = 'approach';
+    f.aerialStunt.treasureWhooshSent = false;
     f.flyWaypointsLeft = 2;
     sampleFlightPointInto(ctx, area, f.flyTarget);
     ctx.state = 'FLY_PATROL';
@@ -942,10 +1000,47 @@ export const stepTreasureSwoop: StateStepFn = (ctx, dt, area, _playerPos, cfg) =
   SCRATCH_PT_A.x = treasure.x;
   SCRATCH_PT_A.y = Math.max(area.floorY + 0.16, treasure.y + 0.12);
   SCRATCH_PT_A.z = treasure.z;
-  flyToward3D(ctx, area, SCRATCH_PT_A, cfg.flightSpeedMps * 1.44, dt, false);
   const dist = Math.hypot(SCRATCH_PT_A.x - ctx.x, SCRATCH_PT_A.y - ctx.y, SCRATCH_PT_A.z - ctx.z);
-  if (dist <= 0.3 || ctx.stateTimer > 6.5) {
+
+  // Osprey swoop choreography: high falcon stoop -> talons-forward skim snatch (`talon_snatch`)!
+  if (dist <= 0.68) {
+    if (f.aerialStunt.treasurePhase !== 'talon_snatch') {
+      f.aerialStunt.treasurePhase = 'talon_snatch';
+      ctx.clipNonce += 1;
+    }
+  } else if (ctx.y > treasure.y + 0.32) {
+    if (f.aerialStunt.treasurePhase !== 'stoop') {
+      f.aerialStunt.treasurePhase = 'stoop';
+    }
+    if (!f.aerialStunt.treasureWhooshSent) {
+      f.aerialStunt.treasureWhooshSent = true;
+      ctx.pendingEvents.push({ type: 'fish_dive_whoosh' });
+    }
+  } else {
+    f.aerialStunt.treasurePhase = 'approach';
+  }
+
+  const speedMul =
+    f.aerialStunt.treasurePhase === 'stoop'
+      ? 1.78
+      : f.aerialStunt.treasurePhase === 'talon_snatch'
+        ? 1.56
+        : 1.44;
+  flyToward3D(ctx, area, SCRATCH_PT_A, cfg.flightSpeedMps * speedMul, dt, false);
+  const attBlend = 1 - Math.exp(-dt * 10);
+  if (f.aerialStunt.treasurePhase === 'stoop') {
+    ctx.pitch += (0.48 - ctx.pitch) * attBlend;
+  } else if (f.aerialStunt.treasurePhase === 'talon_snatch') {
+    ctx.pitch += (-0.16 - ctx.pitch) * attBlend;
+    ctx.roll += (0 - ctx.roll) * attBlend;
+  }
+
+  const postDist = Math.hypot(SCRATCH_PT_A.x - ctx.x, SCRATCH_PT_A.y - ctx.y, SCRATCH_PT_A.z - ctx.z);
+  if (postDist <= 0.32 || dist <= 0.3 || ctx.stateTimer > 6.5) {
+    f.aerialStunt.treasurePhase = 'approach';
+    f.aerialStunt.treasureWhooshSent = false;
     f.carryingTreasure = true;
+    f.fishCatchImpactNonce += 1;
     ctx.state = 'TREASURE_RETURN';
     ctx.stateTimer = 0;
     ctx.pendingEvents.push({ type: 'treasure_pickup' });

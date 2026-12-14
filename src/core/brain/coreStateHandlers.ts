@@ -351,6 +351,9 @@ export function setBallStimulus(ctx: BrainContext, ball: BallStimulus | null): v
   c.activeBall = ball;
   if (!ball || !ball.active) {
     c.carryingBall = false;
+    c.playAction.fetchPhase = 'chase';
+    c.playAction.fetchFlying = false;
+    c.playAction.fetchDropDone = false;
     if (ctx.state === 'FETCH_CHASE' || ctx.state === 'FETCH_RETURN') {
       ctx.state = 'IDLE';
       ctx.stateTimer = 0;
@@ -372,6 +375,10 @@ export function setBallStimulus(ctx: BrainContext, ball: BallStimulus | null): v
       ctx.pendingEvents.push({ type: 'hand_perch_takeoff' });
     }
     c.wantNap = false;
+    c.playAction.fetchPhase = 'chase';
+    c.playAction.fetchTimer = 0;
+    c.playAction.fetchFlying = false;
+    c.playAction.fetchDropDone = false;
     ctx.state = 'FETCH_CHASE';
     ctx.stateTimer = 0;
     resetStuckTracker(ctx);
@@ -382,6 +389,7 @@ export function setFireflyStimulus(ctx: BrainContext, firefly: FireflyStimulus |
   const c = ctx.core;
   c.activeFirefly = firefly;
   if (!firefly || !firefly.active) {
+    c.playAction.fireflyPhase = 'stalk';
     if (ctx.state === 'FIREFLY_STALK') {
       ctx.state = 'IDLE';
       ctx.stateTimer = 0;
@@ -392,6 +400,9 @@ export function setFireflyStimulus(ctx: BrainContext, firefly: FireflyStimulus |
   if (ctx.nav.fireflyGiveUpCooldown <= 0 && ctx.canEnterStimulus('play_toy') && !ctx.flight.perchedOnHand) {
     c.wantNap = false;
     if (ctx.state !== 'FIREFLY_STALK') {
+      c.playAction.fireflyPhase = 'stalk';
+      c.playAction.pounceOutcome = 'pounce';
+      c.playAction.whiffChecked = false;
       ctx.state = 'FIREFLY_STALK';
       ctx.stateTimer = 0;
     }
@@ -1549,231 +1560,6 @@ export const stepSneezing: StateStepFn = (ctx, _dt, area) => {
     ctx.stateTimer = 0;
     ctx.nextActionDelay = 1.6;
     ctx.pendingEvents.push({ type: 'chirp', energy: 0.85 });
-  }
-};
-
-export const stepFetchChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
-  const c = ctx.core;
-  if (!c.activeBall || !c.activeBall.active || c.activeBall.carried) {
-    ctx.state = 'IDLE';
-    ctx.stateTimer = 0;
-    return;
-  }
-  if (shouldHopDownForTarget(ctx, area, c.activeBall.x, c.activeBall.y, c.activeBall.z)) {
-    initiateHopDown(
-      ctx,
-      area,
-      () => {
-        if (ctx.core.activeBall?.active && !ctx.core.activeBall.carried) {
-          ctx.state = 'FETCH_CHASE';
-          ctx.stateTimer = 0;
-        }
-      },
-      { x: c.activeBall.x, z: c.activeBall.z },
-    );
-    return;
-  }
-  const safeBall = clampToCurrentSurface(ctx, area, c.activeBall.x, c.activeBall.z);
-  const dist = Math.hypot(safeBall.x - ctx.x, safeBall.z - ctx.z);
-  const realBallDist = Math.hypot(c.activeBall.x - ctx.x, c.activeBall.z - ctx.z);
-  if (realBallDist <= 0.32 && Math.abs(c.activeBall.y - ctx.y) < 0.3) {
-    c.carryingBall = true;
-    ctx.nav.pathQueue = [];
-    ctx.state = 'FETCH_RETURN';
-    ctx.stateTimer = 0;
-    ctx.pendingEvents.push({ type: 'ball_pickup' });
-    ctx.pendingEvents.push({ type: 'chirp', energy: 0.8 });
-    return;
-  }
-  if (shouldReplanToward(ctx, safeBall.x, safeBall.z)) {
-    ctx.nav.repathTimer = 0.25;
-    if (ctx.nav.currentSurfaceId === null) {
-      const res = findFloorPathDetailed(area, ctx.x, ctx.z, safeBall.x, safeBall.z);
-      ctx.nav.pathQueue = res.path;
-      ctx.nav.lastPathReachable = res.reachable;
-    } else {
-      ctx.nav.pathQueue = [safeBall];
-      ctx.nav.lastPathReachable = true;
-    }
-  }
-  const ballStatus = followPath(ctx, area, cfg.runSpeedMps * 1.1, dt, true);
-  if (
-    ballStatus === 'stuck' ||
-    (ballStatus === 'arrived' && (!ctx.nav.lastPathReachable || (dist <= 0.2 && realBallDist > 0.32))) ||
-    ctx.stateTimer > 7.5
-  ) {
-    if (realBallDist <= 0.44 && Math.abs(c.activeBall.y - ctx.y) < 0.32) {
-      c.carryingBall = true;
-      ctx.nav.pathQueue = [];
-      ctx.state = 'FETCH_RETURN';
-      ctx.stateTimer = 0;
-      ctx.pendingEvents.push({ type: 'ball_pickup' });
-      ctx.pendingEvents.push({ type: 'chirp', energy: 0.8 });
-    } else {
-      const bx = c.activeBall.x;
-      const bz = c.activeBall.z;
-      ctx.nav.ignoredBallPos = { x: bx, z: bz };
-      c.ballDropCooldown = 3.5;
-      emitTargetUnreachable(ctx, 'ball', bx, bz);
-    }
-  }
-};
-
-function completeFetchReturn(ctx: BrainContext, dt: number, playerPos: Vec2, turnSpeed: number): void {
-  faceToward(ctx, playerPos.x, playerPos.z, dt, turnSpeed * 2);
-  dropBallHere(ctx);
-  ctx.bond.fetchStreakCount = ctx.bond.fetchStreakTimer > 0 ? Math.min(3, ctx.bond.fetchStreakCount + 1) : 1;
-  ctx.bond.fetchStreakTimer = 18.0;
-  const fetchBaseXp = 16 + (ctx.bond.fetchStreakCount - 1) * 4;
-  grantBond(ctx, fetchBaseXp, 'fetch');
-  ctx.state = 'HAPPY_HOP';
-  ctx.stateTimer = 0;
-  ctx.pendingEvents.push({ type: 'happy_hop' });
-  ctx.pendingEvents.push({ type: 'chirp', energy: 1.0 });
-}
-
-export const stepFetchReturn: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
-  if (!ctx.core.carryingBall) {
-    ctx.state = 'IDLE';
-    ctx.stateTimer = 0;
-    return;
-  }
-  if (ctx.nav.currentSurfaceId !== null) {
-    initiateHopDown(
-      ctx,
-      area,
-      () => {
-        if (ctx.core.carryingBall) {
-          ctx.state = 'FETCH_RETURN';
-          ctx.stateTimer = 0;
-        }
-      },
-      playerPos,
-    );
-    return;
-  }
-  const toDinoX = ctx.x - playerPos.x;
-  const toDinoZ = ctx.z - playerPos.z;
-  const len = Math.max(0.01, Math.hypot(toDinoX, toDinoZ));
-  const goal = clampToPlayArea(
-    area,
-    playerPos.x + (toDinoX / len) * 0.65,
-    playerPos.z + (toDinoZ / len) * 0.65,
-  );
-  const dist = Math.hypot(goal.x - ctx.x, goal.z - ctx.z);
-
-  if (dist <= 0.22 || ctx.stateTimer > 8.0) {
-    completeFetchReturn(ctx, dt, playerPos, cfg.turnSpeedRadPerSec);
-    return;
-  }
-  if (shouldReplanToward(ctx, goal.x, goal.z)) {
-    ctx.nav.repathTimer = 0.35;
-    ctx.nav.pathQueue = findFloorPath(area, ctx.x, ctx.z, goal.x, goal.z);
-  }
-  const returnStatus = followPath(ctx, area, cfg.walkSpeedMps * 1.25, dt, false);
-  if (returnStatus === 'stuck') {
-    completeFetchReturn(ctx, dt, playerPos, cfg.turnSpeedRadPerSec);
-  }
-};
-
-export const stepFireflyStalk: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
-  const c = ctx.core;
-  if (!c.activeFirefly || !c.activeFirefly.active) {
-    ctx.state = 'IDLE';
-    ctx.stateTimer = 0;
-    return;
-  }
-
-  const flySurf =
-    c.activeFirefly.y > area.floorY + 0.28
-      ? findHopSurfaceAt(area, c.activeFirefly.x, c.activeFirefly.z, 0.08)
-      : null;
-  if (flySurf && ctx.nav.currentSurfaceId !== flySurf.id) {
-    hopToSurface(ctx, area, flySurf.id, { x: c.activeFirefly.x, z: c.activeFirefly.z });
-    return;
-  }
-  if (
-    !flySurf &&
-    shouldHopDownForTarget(ctx, area, c.activeFirefly.x, c.activeFirefly.y, c.activeFirefly.z)
-  ) {
-    initiateHopDown(
-      ctx,
-      area,
-      () => {
-        if (ctx.core.activeFirefly?.active) {
-          ctx.state = 'FIREFLY_STALK';
-          ctx.stateTimer = 0;
-        }
-      },
-      { x: c.activeFirefly.x, z: c.activeFirefly.z },
-    );
-    return;
-  }
-
-  const safeFly = clampToCurrentSurface(ctx, area, c.activeFirefly.x, c.activeFirefly.z);
-  const dist = Math.hypot(safeFly.x - ctx.x, safeFly.z - ctx.z);
-  faceToward(ctx, c.activeFirefly.x, c.activeFirefly.z, dt, cfg.turnSpeedRadPerSec * 1.2);
-
-  if (dist > 0.56) {
-    if (shouldReplanToward(ctx, safeFly.x, safeFly.z)) {
-      ctx.nav.repathTimer = 0.3;
-      ctx.nav.pathQueue =
-        ctx.nav.currentSurfaceId === null
-          ? findFloorPath(area, ctx.x, ctx.z, safeFly.x, safeFly.z)
-          : [safeFly];
-    }
-    const stalkStatus = followPath(ctx, area, cfg.walkSpeedMps * 0.55, dt, false);
-    if (stalkStatus === 'stuck') {
-      ctx.nav.fireflyGiveUpCooldown = 3.5;
-      emitTargetUnreachable(ctx, 'ball', c.activeFirefly.x, c.activeFirefly.z);
-    }
-  } else if (ctx.stateTimer >= 0.95 && c.pounceCooldown <= 0) {
-    ctx.state = 'FIREFLY_POUNCE';
-    ctx.stateTimer = 0;
-    c.pounceStartX = ctx.x;
-    c.pounceStartZ = ctx.z;
-    const lungeDist = Math.min(0.36, Math.max(0.18, dist - 0.1));
-    const lungeGoal = clampToCurrentSurface(
-      ctx,
-      area,
-      ctx.x + Math.sin(ctx.yaw) * lungeDist,
-      ctx.z + Math.cos(ctx.yaw) * lungeDist,
-    );
-    c.pounceTargetX = lungeGoal.x;
-    c.pounceTargetZ = lungeGoal.z;
-    c.pounceCooldown = 1.6;
-    ctx.bond.fireflyStreakCount =
-      ctx.bond.fireflyStreakTimer > 0 ? Math.min(4, ctx.bond.fireflyStreakCount + 1) : 1;
-    ctx.bond.fireflyStreakTimer = 10.0;
-    const pounceXp = 10 + (ctx.bond.fireflyStreakCount - 1) * 4;
-    grantBond(ctx, pounceXp, 'firefly');
-    ctx.pendingEvents.push({ type: 'firefly_pounce' });
-    ctx.pendingEvents.push({ type: 'chirp', energy: 0.95 });
-  }
-};
-
-export const stepFireflyPounce: StateStepFn = (ctx, _dt, area) => {
-  const c = ctx.core;
-  const lungeT = Math.max(0, Math.min(1, (ctx.stateTimer - 0.14) / 0.44));
-  const eased = 1 - Math.pow(1 - lungeT, 2);
-  const targetPx = c.pounceStartX + (c.pounceTargetX - c.pounceStartX) * eased;
-  const targetPz = c.pounceStartZ + (c.pounceTargetZ - c.pounceStartZ) * eased;
-  const safePounce =
-    ctx.nav.currentSurfaceId === null
-      ? stepFloorSafe(area, ctx.x, ctx.z, targetPx, targetPz)
-      : clampToCurrentSurface(ctx, area, targetPx, targetPz);
-  ctx.x = safePounce.x;
-  ctx.z = safePounce.z;
-
-  if (ctx.stateTimer >= 0.92) {
-    if (c.activeFirefly?.active) {
-      ctx.state = 'FIREFLY_STALK';
-      ctx.stateTimer = 0;
-    } else {
-      ctx.state = 'IDLE';
-      ctx.stateTimer = 0;
-      ctx.nextActionDelay = 1.8;
-    }
   }
 };
 

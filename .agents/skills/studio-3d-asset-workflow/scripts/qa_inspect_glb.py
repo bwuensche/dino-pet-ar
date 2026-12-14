@@ -68,7 +68,7 @@ STANDARD_33_CLIPS = (
     "pass_toss",
 )
 STANDARD_25_CLIPS = STANDARD_33_CLIPS[:25]
-FLYING_9_CLIPS = (
+FLYING_10_CLIPS = (
     "fly_flap",
     "fly_glide",
     "takeoff",
@@ -78,9 +78,11 @@ FLYING_9_CLIPS = (
     "fish_dive_stoop",
     "fish_lunge_snap",
     "fish_gulp_soar",
+    "talon_snatch",
 )
-FLYING_6_CLIPS = FLYING_9_CLIPS[:6]
-FLYING_5_CLIPS = FLYING_9_CLIPS[:5]
+FLYING_9_CLIPS = FLYING_10_CLIPS[:9]
+FLYING_6_CLIPS = FLYING_10_CLIPS[:6]
+FLYING_5_CLIPS = FLYING_10_CLIPS[:5]
 SPIN_UPRIGHT_CLIPS = ("trick_spin", "tail_chase")
 PROP_PACK_POLY_BUDGETS = {
     "toys.glb": 30000,
@@ -128,7 +130,14 @@ THIN_DOUBLE_SIDED_KEYWORDS = (
     "feather",
     "petal",
 )
-AIRBORNE_CLIPS = {"fly_flap", "fly_glide", "fish_dive_stoop", "fish_lunge_snap", "fish_gulp_soar"}
+AIRBORNE_CLIPS = {
+    "fly_flap",
+    "fly_glide",
+    "fish_dive_stoop",
+    "fish_lunge_snap",
+    "fish_gulp_soar",
+    "talon_snatch",
+}
 MANDATORY_BONES = (
     "head",
     "neck",

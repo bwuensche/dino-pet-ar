@@ -146,7 +146,7 @@ const STANDARD_33_CLIPS = [
 ] as const;
 
 const REX_2_CLIPS = ['tug_pull', 'tug_tumble'] as const;
-const FLYING_9_CLIPS = [
+const FLYING_10_CLIPS = [
   'fly_flap',
   'fly_glide',
   'takeoff',
@@ -156,6 +156,7 @@ const FLYING_9_CLIPS = [
   'fish_dive_stoop',
   'fish_lunge_snap',
   'fish_gulp_soar',
+  'talon_snatch',
 ] as const;
 const TRIKE_3_CLIPS = ['spar_paw', 'spar_boop', 'frill_groom'] as const;
 const BRACHIO_5_CLIPS = ['neck_stretch', 'neck_hug', 'ring_catch', 'stomp_dance', 'table_peek'] as const;
@@ -202,7 +203,7 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       // Required NLA animation clips
       const requiredClips =
         config.locomotionMode === 'flying'
-          ? [...STANDARD_33_CLIPS, ...FLYING_9_CLIPS]
+          ? [...STANDARD_33_CLIPS, ...FLYING_10_CLIPS]
           : speciesId === 'trike_baby'
             ? [...STANDARD_33_CLIPS, ...TRIKE_3_CLIPS]
             : speciesId === 'brachio_baby'
