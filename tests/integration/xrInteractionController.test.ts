@@ -1,10 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  XrInteractionController,
-  type CompanionSlotView,
-  type XrInteractionHost,
-} from '../../src/app/xrInteractionController.ts';
+import type { CompanionSlot, CompanionZoneHit } from '../../src/app/playroomRuntime.ts';
+import { XrInteractionController, type XrInteractionHost } from '../../src/app/xrInteractionController.ts';
 import { createInitialProfileForSpecies } from '../../src/core/domain/petState.ts';
 import { XR_DROP_REGRAB_COOLDOWN_SEC, XR_OCCLUSION_GRACE_SEC } from '../../src/core/input/xrHeldItem.ts';
 import type { QuickRingAction } from '../../src/render/xrUi/quickRing3D.ts';
@@ -42,7 +39,7 @@ function createXrHarness(opts?: {
   ringVisible?: boolean;
   ringHitSlot?: QuickRingAction | null;
   playdateActive?: boolean;
-  sparSlot?: CompanionSlotView | null;
+  sparSlot?: CompanionSlot | null;
   ballNearHand?: boolean;
 }) {
   const rightSnap = createHandSnapshot('right', { pinching: false, speed: 0.1 });
@@ -67,141 +64,147 @@ function createXrHarness(opts?: {
   profile.hatched = true;
 
   const host = {
-    xrInput: {
-      left: { snapshot: leftSnap },
-      right: { snapshot: rightSnap },
-      pulseHaptics,
-      closeControllerRing: vi.fn<() => void>(),
-      isQuickRingRequested: () => opts?.ringVisible ?? false,
-      clapJustDetected: false,
+    world: {
+      roomWorld: {
+        playArea: { floorY: 0 },
+        getSurfaceRaycastTargets: () => [],
+        getAerialRaycastTargets: () => [],
+      },
+      eggNest: { resolveHandPokeHotspot: () => null },
+      toys: {
+        holdBall,
+        throwBall,
+        getBallPosition: (out: THREE.Vector3) => out.set(0.2, 0.1, -0.4),
+        setBallHighlight: vi.fn<() => void>(),
+        isFireflyActive: () => false,
+        isTambourineActive: () => false,
+        hitTestXylophonePoint: () => null,
+        tryCollectWelcomeGiftPoint: () => false,
+        hitTestBallPoint: () => ballNearHand,
+        hitTestBallRay: () => false,
+        hitTestFloorTugRope: () => false,
+        hitTestTreasurePoint: () => false,
+        hitTestTreatPoint: () => false,
+        getBallStimulus: () => null,
+      },
+      toySims: {
+        bubbles: { popNearPoint: () => null },
+        snowball: { holdSnowball: vi.fn<() => void>() },
+      },
+      particles: {
+        burstSparkles: vi.fn<() => void>(),
+        burstSnowFlurry: vi.fn<() => void>(),
+      },
+      audio: {
+        unlock: vi.fn<() => void>(),
+        playUiPop: vi.fn<() => void>(),
+        playThrowWhoosh: vi.fn<() => void>(),
+        playChirp: vi.fn<() => void>(),
+        playSnowCrunchRoll: vi.fn<() => void>(),
+      },
+      playdateDirector: { trySparPlayerJumpIn },
+      playerHeadWorld: new THREE.Vector3(0, 1.5, 0),
+      nestPos: { x: 0, y: 0, z: -1 },
+      isWinterSeasonActive: () => opts?.winter ?? false,
     },
-    quickRing: {
-      setTargetPose: vi.fn<() => void>(),
-      isVisible: () => opts?.ringVisible ?? false,
-      hitTestSlotWithDist: () => (ringHitSlot ? { kind: ringHitSlot, dist: 0.02 } : null),
-      setTouchDwellProgress: vi.fn<() => void>(),
+    ar: {
+      xrInput: {
+        left: { snapshot: leftSnap },
+        right: { snapshot: rightSnap },
+        pulseHaptics,
+        closeControllerRing: vi.fn<() => void>(),
+        isQuickRingRequested: () => opts?.ringVisible ?? false,
+        clapJustDetected: false,
+      },
+      quickRing: {
+        setTargetPose: vi.fn<() => void>(),
+        isVisible: () => opts?.ringVisible ?? false,
+        hitTestSlotWithDist: () => (ringHitSlot ? { kind: ringHitSlot, dist: 0.02 } : null),
+        setTouchDwellProgress: vi.fn<() => void>(),
+      },
+      roomScanPanel3D: {
+        isPointTouchingDone: () => true,
+        isRayHittingDone: () => false,
+        setHovered: vi.fn<() => void>(),
+      },
+      guides: {
+        arRightPerchRing: {
+          visible: false,
+          position: new THREE.Vector3(),
+          scale: new THREE.Vector3(),
+          material: {},
+        },
+        arLeftPerchRing: {
+          visible: false,
+          position: new THREE.Vector3(),
+          scale: new THREE.Vector3(),
+          material: {},
+        },
+        arSparShieldRing: { visible: false },
+      },
     },
-    roomScanPanel3D: {
-      isPointTouchingDone: () => true,
-      isRayHittingDone: () => false,
-      setHovered: vi.fn<() => void>(),
-    },
-    roomWorld: {
-      playArea: { floorY: 0 },
-      getSurfaceRaycastTargets: () => [],
-      getAerialRaycastTargets: () => [],
-    },
-    eggNest: {
-      resolveHandPokeHotspot: () => null,
-    },
-    worldHotspots: {
+    gimmicks: { activate: activateGimmick },
+    hotspots: {
       activateNestHotspot: () => false,
       tryInteractNestByRay: () => false,
       tryInteractNestCushionByRay: () => false,
     },
-    toys: {
-      holdBall,
-      throwBall,
-      getBallPosition: (out: THREE.Vector3) => out.set(0.2, 0.1, -0.4),
-      setBallHighlight: vi.fn<() => void>(),
-      isFireflyActive: () => false,
-      isTambourineActive: () => false,
-      hitTestXylophonePoint: () => null,
-      tryCollectWelcomeGiftPoint: () => false,
-      hitTestBallPoint: () => ballNearHand,
-      hitTestBallRay: () => false,
-      hitTestFloorTugRope: () => false,
-      hitTestTreasurePoint: () => false,
-      hitTestTreatPoint: () => false,
-      getBallStimulus: () => null,
-    },
-    toySims: {
-      bubbles: {
-        popNearPoint: () => null,
+    pool: {
+      roster: { activeSpeciesId: 'rex_baby', displayMode: 'single' },
+      brain: {
+        state: 'IDLE',
+        profile,
+        perchedOnHand: false,
+        isHatchedAndReady: () => true,
+        isFlyingSpecies: () => false,
+        triggerMenuAnticipation,
       },
-      snowball: {
-        holdSnowball: vi.fn<() => void>(),
+      actor: {},
+      activeSlots: opts?.sparSlot ? [opts.sparSlot] : [],
+      activeMembers: [],
+      getActiveSlotBySpecies: () => null,
+      findByPoint: (_pt: THREE.Vector3, out?: CompanionZoneHit) => {
+        if (!opts?.sparSlot) return null;
+        if (out) {
+          out.slot = opts.sparSlot;
+          out.zone = 'head';
+          return out;
+        }
+        return { slot: opts.sparSlot, zone: 'head' };
       },
+      findByPetRay: () => null,
+      findByHitRay: () => null,
+      isPlaydateActive: () => opts?.playdateActive ?? false,
+      getGimmickCtx: () => ({}),
+      focusLeadSpecies: vi.fn<() => void>(),
+      switchSpecies,
+      togglePlaydateMode: vi.fn<() => Promise<boolean>>(async () => false),
+      togglePlaydateMemberInRoom: vi.fn<() => Promise<void>>(async () => {}),
+      triggerPicnicScatter: vi.fn<() => void>(),
+      triggerGatherPose: vi.fn<() => void>(),
+      persistActiveRoster: vi.fn<() => void>(),
     },
-    particles: {
-      burstSparkles: vi.fn<() => void>(),
-      burstSnowFlurry: vi.fn<() => void>(),
+    bandJam: {
+      trigger: vi.fn<() => void>(),
+      hitBeat: vi.fn<() => void>(),
     },
-    audio: {
-      unlock: vi.fn<() => void>(),
-      playUiPop: vi.fn<() => void>(),
-      playThrowWhoosh: vi.fn<() => void>(),
-      playChirp: vi.fn<() => void>(),
-      playSnowCrunchRoll: vi.fn<() => void>(),
+    session: {
+      isQuestScanningRoom: () => scanningRoom,
+      getQuestPanelPokeLockUntilMs: () => opts?.scanLockUntilMs ?? 6000,
+      finishQuestRoomScan,
+      markQuestEggAnchorPlaced: vi.fn<() => void>(),
     },
-    gimmicks: {
-      activate: activateGimmick,
+    actions: {
+      toggleXylophoneAction: vi.fn<() => void>(),
+      spawnMelonBowlingAction: vi.fn<() => void>(),
+      triggerBrachioStompDanceAction: vi.fn<() => void>(),
+      popBubbleWithJuice: vi.fn<() => void>(),
+      spawnBubbleFountain: vi.fn<() => void>(),
+      showBondToast: vi.fn<() => void>(),
     },
-    playdateDirector: {
-      trySparPlayerJumpIn,
+    input: {
+      handleTugPlayerRelease: vi.fn<() => void>(),
     },
-    playerHeadWorld: new THREE.Vector3(0, 1.5, 0),
-    nestPos: { x: 0, y: 0, z: -1 },
-    arRightPerchRing: {
-      visible: false,
-      position: new THREE.Vector3(),
-      scale: new THREE.Vector3(),
-      material: {},
-    },
-    arLeftPerchRing: {
-      visible: false,
-      position: new THREE.Vector3(),
-      scale: new THREE.Vector3(),
-      material: {},
-    },
-    arSparShieldRing: { visible: false },
-    getRoster: () => ({ activeSpeciesId: 'rex_baby', displayMode: 'single' }),
-    getLeadBrain: () => ({
-      state: 'IDLE',
-      profile,
-      perchedOnHand: false,
-      isHatchedAndReady: () => true,
-      isFlyingSpecies: () => false,
-      triggerMenuAnticipation,
-    }),
-    getLeadActor: () => ({}),
-    getActiveSlots: () => (opts?.sparSlot ? [opts.sparSlot] : []),
-    getActiveMembers: () => [],
-    getActiveSlotBySpecies: () => null,
-    findActiveCompanionByPoint: (_pt: THREE.Vector3, out?: { slot: CompanionSlotView; zone: 'head' }) => {
-      if (!opts?.sparSlot) return null;
-      if (out) {
-        out.slot = opts.sparSlot;
-        out.zone = 'head';
-        return out;
-      }
-      return { slot: opts.sparSlot, zone: 'head' };
-    },
-    findActiveCompanionByPetRay: () => null,
-    findActiveCompanionByHitRay: () => null,
-    isPlaydateActive: () => opts?.playdateActive ?? false,
-    isWinterSeasonActive: () => opts?.winter ?? false,
-    isQuestScanningRoom: () => scanningRoom,
-    getQuestPanelPokeLockUntilMs: () => opts?.scanLockUntilMs ?? 6000,
-    getGimmickCtx: () => ({}),
-    finishQuestRoomScan,
-    markQuestEggAnchorPlaced: vi.fn<() => void>(),
-    focusLeadSpecies: vi.fn<() => void>(),
-    switchSpecies,
-    togglePlaydateMode: vi.fn<() => Promise<boolean>>(async () => false),
-    togglePlaydateMemberInRoom: vi.fn<() => Promise<void>>(async () => {}),
-    triggerPicnicScatter: vi.fn<() => void>(),
-    triggerGatherPose: vi.fn<() => void>(),
-    triggerBandJam: vi.fn<() => void>(),
-    hitBandJamBeat: vi.fn<() => void>(),
-    toggleXylophoneAction: vi.fn<() => void>(),
-    spawnMelonBowlingAction: vi.fn<() => void>(),
-    triggerBrachioStompDanceAction: vi.fn<() => void>(),
-    handleTugPlayerRelease: vi.fn<() => void>(),
-    popBubbleWithJuice: vi.fn<() => void>(),
-    spawnBubbleFountain: vi.fn<() => void>(),
-    showBondToast: vi.fn<() => void>(),
-    persistActiveRoster: vi.fn<() => void>(),
     nowMs: () => clockMs,
   } as unknown as XrInteractionHost;
 
@@ -319,7 +322,7 @@ describe('XrInteractionController (src/app/xrInteractionController.ts)', () => {
         applyPetting: vi.fn<() => void>(),
       },
       actor: {},
-    } as unknown as CompanionSlotView;
+    } as unknown as CompanionSlot;
 
     const h = createXrHarness({ playdateActive: true, sparSlot });
     h.rightSnap.speed = 0.2;

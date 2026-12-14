@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CompanionPool, type CompanionPoolHost, type CompanionSlot } from '../../src/app/companionPool.ts';
+import { BandJamController } from '../../src/app/bandJamController.ts';
+import { CompanionPool, type CompanionPoolHost } from '../../src/app/companionPool.ts';
+import type { CompanionSlot } from '../../src/app/playroomRuntime.ts';
 import {
   ALL_GIMMICK_IDS,
   GimmickCoordinator,
@@ -227,79 +229,102 @@ function createPoolHarness(opts?: {
   camera.lookAt(0, 0.3, 0);
   camera.updateMatrixWorld(true);
 
+  const triggerPhotoFlash = vi.fn<() => void>();
+  const livingRoomController = new LivingRoomController('morning');
   const host: CompanionPoolHost = {
-    scene: new THREE.Scene(),
-    renderer: { domElement: {} } as unknown as CompanionPoolHost['renderer'],
-    camera,
-    controls: { target: new THREE.Vector3() } as unknown as CompanionPoolHost['controls'],
-    container: {} as unknown as HTMLElement,
-    storage,
+    render: {
+      scene: new THREE.Scene(),
+      renderer: { domElement: {} } as unknown as CompanionPoolHost['render']['renderer'],
+      camera,
+      controls: { target: new THREE.Vector3() } as unknown as CompanionPoolHost['render']['controls'],
+      storage,
+    },
+    world: {
+      roomWorld: {
+        playArea: area,
+        syncNestZone: () => {},
+        ensureArPlaypenIncludes: () => {},
+      } as unknown as CompanionPoolHost['world']['roomWorld'],
+      eggNest: eggNest as unknown as CompanionPoolHost['world']['eggNest'],
+      toys: toys as unknown as CompanionPoolHost['world']['toys'],
+      particles: particles as unknown as CompanionPoolHost['world']['particles'],
+      audio: audio as unknown as CompanionPoolHost['world']['audio'],
+      playdateDirector,
+      playerHeadWorld: new THREE.Vector3(0, 1.3, 1.5),
+      nestPos,
+      isWinterSeasonActive: () => false,
+    },
+    livingRoom: {
+      livingRoomActor: {
+        setEarnedDailyStampCount: () => {},
+        setPortraitSpecies: () => {},
+      } as unknown as CompanionPoolHost['livingRoom']['livingRoomActor'],
+    },
+    ar: {
+      quickRing: quickRing as unknown as CompanionPoolHost['ar']['quickRing'],
+      cameraAr: { getVideoElement: () => null } as unknown as CompanionPoolHost['ar']['cameraAr'],
+      photoPlayroom: { getImageElement: () => null } as unknown as CompanionPoolHost['ar']['photoPlayroom'],
+    },
+    overlays: { triggerPhotoFlash },
+    gimmicks,
+    session: {
+      isMenuShowcaseActive: () => menuShowcaseActive,
+      isWebXrActive: () => false,
+      isCameraArActive: () => false,
+      isPhotoPlayroomActive: () => false,
+      isDesktopPhotoBackdropActive: () => false,
+      isHandheldOverlayActive: () => false,
+      isArNestPlaced: () => arNestPlaced,
+      getActiveTabletCamera: () => camera,
+      getActiveCameraBasis: (p, f, r, u) => {
+        p.set(0, 1.0, 2.0);
+        f.set(0, 0, -1);
+        r.set(1, 0, 0);
+        u.set(0, 1, 0);
+      },
+      syncScreenPerchOffer: () => {},
+      handleShowcaseSpeciesChanged: () => {},
+      triggerMenuShowcaseGreet: () => {},
+    },
+    actions: {
+      showBondToast: (msg) => {
+        toasts.push(msg);
+      },
+      updateHintForState: () => {},
+      updateTabletHint: () => {},
+    },
+    xr: { clearHeldItem: () => {} },
+    entryScreen,
+    hud,
+    stampCard: {
+      isOpen: () => false,
+      refreshIfOpen: () => {},
+    } as unknown as CompanionPoolHost['stampCard'],
+  };
+
+  const pool = new CompanionPool(host, {
     profilesState,
     qaBondLevelOverride: null,
     initialSlot,
     prototypes: new SharedPrototypeRegistry(),
-    roomWorld: {
-      playArea: area,
-      syncNestZone: () => {},
-      ensureArPlaypenIncludes: () => {},
-    } as unknown as CompanionPoolHost['roomWorld'],
-    livingRoomActor: {
-      setEarnedDailyStampCount: () => {},
-      setPortraitSpecies: () => {},
-    } as unknown as CompanionPoolHost['livingRoomActor'],
-    livingRoomController: new LivingRoomController('morning'),
-    eggNest: eggNest as unknown as CompanionPoolHost['eggNest'],
-    toys: toys as unknown as CompanionPoolHost['toys'],
-    particles: particles as unknown as CompanionPoolHost['particles'],
-    audio: audio as unknown as CompanionPoolHost['audio'],
-    quickRing: quickRing as unknown as CompanionPoolHost['quickRing'],
-    getEntryScreen: () => entryScreen as unknown as ReturnType<CompanionPoolHost['getEntryScreen']>,
-    getHud: () => hud as unknown as ReturnType<CompanionPoolHost['getHud']>,
-    getStampCard: () =>
-      ({ isOpen: () => false, refreshIfOpen: () => {} }) as unknown as ReturnType<
-        CompanionPoolHost['getStampCard']
-      >,
-    cameraAr: { getVideoElement: () => null } as unknown as CompanionPoolHost['cameraAr'],
-    photoPlayroom: { getImageElement: () => null } as unknown as CompanionPoolHost['photoPlayroom'],
-    playdateDirector,
-    playerHeadWorld: new THREE.Vector3(0, 1.3, 1.5),
-    nestPos,
-    getGimmicks: () => gimmicks,
-    clearHeldItem: () => {},
-    clearTabletScreenPerchOffer: () => {},
-    isMenuShowcaseActive: () => menuShowcaseActive,
-    isArActive: () => false,
-    isCameraArActive: () => false,
-    isPhotoPlayroomActive: () => false,
-    isDesktopPhotoBackdropActive: () => false,
-    isTabletOverlayActive: () => false,
-    isArNestPlaced: () => arNestPlaced,
-    isWinterSeasonActive: () => false,
-    getActiveTabletCamera: () => camera,
-    getActiveCameraBasis: (p, f, r, u) => {
-      p.set(0, 1.0, 2.0);
-      f.set(0, 0, -1);
-      r.set(1, 0, 0);
-      u.set(0, 1, 0);
-    },
     warmUpShaders: async () => {},
-    onShowcaseSpeciesChanged: () => {},
-    triggerMenuShowcaseGreet: () => {},
-    showBondToast: (msg) => {
-      toasts.push(msg);
-    },
-    updateHintForState: () => {},
-    updateTabletHint: () => {},
     createSlotFactory: async (sid, profile) =>
       createStubSlot(sid, profile, nestPos, actorRecords, {
         petZone: opts?.petZoneBySpecies?.[sid] ?? null,
         hitY: opts?.hitYBySpecies?.[sid],
       }),
-  };
-
-  const pool = new CompanionPool(host);
+  });
+  const bandJam = new BandJamController({
+    world: host.world,
+    livingRoom: { livingRoomController },
+    gimmicks,
+    pool,
+    session: host.session,
+    actions: host.actions,
+  });
   return {
     pool,
+    bandJam,
     storage,
     profilesState,
     nestPos,
@@ -466,10 +491,11 @@ describe('CompanionPool behavioral contract', () => {
     h.pool.syncBondVisuals();
     expect(h.getSetBondVisualsCalls()).toBe(afterFirst + 1);
 
-    // dispose() stops active bandJamSequencer cleanly
-    h.pool.bandJamSequencer.start();
-    expect(h.pool.bandJamSequencer.isActive()).toBe(true);
+    // BandJamController.dispose() stops active BandJamSequencer cleanly
+    h.bandJam.sequencer.start();
+    expect(h.bandJam.isActive()).toBe(true);
+    h.bandJam.dispose();
+    expect(h.bandJam.isActive()).toBe(false);
     h.pool.dispose();
-    expect(h.pool.bandJamSequencer.isActive()).toBe(false);
   });
 });

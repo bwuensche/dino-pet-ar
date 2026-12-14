@@ -50,6 +50,7 @@ import { OffscreenBubbleHud } from './ui/offscreenBubbleHud.ts';
 import { PhotoPlayroomModal } from './ui/photoPlayroomModal.ts';
 import { PlayroomHud } from './ui/playroomHud.ts';
 import { PwaInstallController } from './ui/pwaController.ts';
+import { ScreenOverlays } from './ui/screenOverlays.ts';
 import { StampCardModal } from './ui/stampCardModal.ts';
 import { CameraArSession } from './xr/sessions/cameraArSession.ts';
 import { XrInputAdapter } from './xr/inputAdapter.ts';
@@ -57,11 +58,17 @@ import { PhotoPlayroomSession } from './xr/sessions/photoPlayroomSession.ts';
 import { RoomWorld } from './xr/spatial/roomWorld.ts';
 import { XrLightEstimator } from './xr/sessions/xrLightEstimator.ts';
 import { probeXrCapabilities } from './xr/sessions/xrSession.ts';
+import { BandJamController } from './app/bandJamController.ts';
 import { BrainEventRouter } from './app/brainEventRouter.ts';
-import { CompanionPool, type CompanionSlot } from './app/companionPool.ts';
+import { CompanionPool } from './app/companionPool.ts';
 import { InputDirector } from './app/inputDirector.ts';
 import { PlayroomActions } from './app/playroomActions.ts';
-import { createPerchAndSparGuides, PlayroomLoop } from './app/playroomLoop.ts';
+import { PlayroomLoop } from './app/playroomLoop.ts';
+import {
+  createPerchAndSparGuides,
+  createPlayroomRuntime,
+  type CompanionSlot,
+} from './app/playroomRuntime.ts';
 import { SessionController } from './app/sessionController.ts';
 import { WorldHotspotController } from './app/worldHotspots.ts';
 import { XrInteractionController } from './app/xrInteractionController.ts';
@@ -223,14 +230,47 @@ async function bootstrap(): Promise<void> {
 
   const stampCard = new StampCardModal(document.body);
   stampCard.setWinterSeason(winterSeasonActive);
+  const screenOverlays = new ScreenOverlays(container);
   const pwaController = new PwaInstallController();
   let getShowcaseStageRect: (() => ShowcaseStageRect | null) | null = null;
   let playroomLoop: PlayroomLoop | null = null;
 
+  // ---- Shared PlayroomRuntime Seam (`src/app/playroomRuntime.ts`) ----
+  const runtime = createPlayroomRuntime({
+    render: { renderer, scene, camera, controls, container, desktopBg, storage },
+    world: {
+      roomWorld,
+      eggNest,
+      toys,
+      toySims,
+      bubbleRenderer,
+      snowballRenderer,
+      particles,
+      audio,
+      playdateDirector,
+      nestPos,
+      playerHeadWorld,
+      isWinterSeasonActive: () => winterSeasonActive,
+    },
+    livingRoom: { livingRoomActor, livingRoomController },
+    ar: {
+      lightingRig,
+      quickRing,
+      roomScanPanel3D,
+      xrInput,
+      xrLightEstimator,
+      cameraAr,
+      photoPlayroom,
+      guides,
+    },
+    overlays: screenOverlays,
+  });
+  runtime.stampCard = stampCard;
+
   const warmUpShaders = async (targetObj: THREE.Object3D): Promise<void> => {
     if (typeof renderer.compileAsync !== 'function') return;
     try {
-      const activeCam = session.isWebXrActive() ? renderer.xr.getCamera() : camera;
+      const activeCam = runtime.session.isWebXrActive() ? renderer.xr.getCamera() : camera;
       await renderer.compileAsync(targetObj, activeCam, scene);
     } catch {
       // Non-fatal: WebGL falls back cleanly to lazy compilation on first draw
@@ -241,52 +281,9 @@ async function bootstrap(): Promise<void> {
     void warmUpShaders(livingRoomActor.root);
   });
 
-  // Shared boot-time scene & subsystem singletons passed into `src/app/` deep modules
-  const shared = {
-    renderer,
-    scene,
-    camera,
-    controls,
-    container,
-    desktopBg,
-    storage,
-    roomWorld,
-    lightingRig,
-    livingRoomActor,
-    livingRoomController,
-    eggNest,
-    toys,
-    toySims,
-    bubbleRenderer,
-    snowballRenderer,
-    particles,
-    audio,
-    playdateDirector,
-    quickRing,
-    roomScanPanel3D,
-    xrInput,
-    xrLightEstimator,
-    cameraAr,
-    photoPlayroom,
-    playerHeadWorld,
-    nestPos,
-    ...guides,
-    isWinterSeasonActive: () => winterSeasonActive,
-  };
-
   // ---- Deep Orchestrators (`src/app/`) ----
-  const session: SessionController = new SessionController({
-    ...shared,
-    getPool: () => pool,
-    getGimmicks: () => gimmicks,
-    getEntryScreen: () => entryScreen,
-    getHud: () => hud,
-    getPhotoPlayroomModal: () => photoPlayroomModal,
+  const session = new SessionController(runtime, {
     getShowcaseStageRect: () => getShowcaseStageRect?.() ?? null,
-    clearHeldItem: () => xrInteractions.clearHeldItem(),
-    showBondToast: (msg, dur, opts) => actions.showBondToast(msg, dur, opts),
-    updateHintForState: () => actions.updateHintForState(),
-    updateTabletHint: () => actions.updateTabletHint(),
     onPhotoPreferredInMenu: () => {
       grownUpPrefs.preferredPlayMode = 'photo_room';
       persistGrownUpPrefs();
@@ -294,44 +291,26 @@ async function bootstrap(): Promise<void> {
     },
     closeOverlaysForModeExit: () => stampCard.close(),
   });
+  runtime.session = session;
   void warmUpShaders(scene);
 
-  const actions: PlayroomActions = new PlayroomActions({
-    ...shared,
-    getPool: () => pool,
-    getSession: () => session,
-    getGimmicks: () => gimmicks,
-    getEntryScreen: () => entryScreen,
-    getHud: () => hud,
-    getStampCard: () => stampCard,
-  });
+  const actions = new PlayroomActions(runtime);
+  runtime.actions = actions;
   actions.bindToyCallbacks();
 
-  const sessionBindings = session.getBindings();
-  const actionBindings = actions.getBindings();
-
-  const pool: CompanionPool = new CompanionPool({
-    ...shared,
-    ...sessionBindings,
-    ...actionBindings,
+  const pool = new CompanionPool(runtime, {
     profilesState,
     qaBondLevelOverride,
     initialSlot,
     prototypes,
-    getEntryScreen: () => entryScreen,
-    getHud: () => hud,
-    getStampCard: () => stampCard,
-    getGimmicks: () => gimmicks,
-    clearHeldItem: () => xrInteractions.clearHeldItem(),
-    clearTabletScreenPerchOffer: () => session.syncScreenPerchOffer(false),
     warmUpShaders,
-    onShowcaseSpeciesChanged: () => {
-      session.handleShowcaseSpeciesChanged();
-    },
   });
-  const poolBindings = pool.getBindings();
+  runtime.pool = pool;
 
-  const gimmicks: GimmickCoordinator = new GimmickCoordinator(
+  const bandJam = new BandJamController(runtime);
+  runtime.bandJam = bandJam;
+
+  const gimmicks = new GimmickCoordinator(
     createProductionGimmickAdapter({
       toys,
       toySims,
@@ -345,20 +324,16 @@ async function bootstrap(): Promise<void> {
       clearHandPerchOffers: () => actions.clearHandPerchOffersState(),
       stopBandJam: (playFinale) => {
         playdateDirector.stopBandJam(pool.activeMembers);
-        pool.stopBandJamMusic(playFinale);
+        bandJam.stop(playFinale);
       },
       clearHeldInputIfMatches: (id) => xrInteractions.clearHeldItemForGimmick(id),
-      cancelScopedAudio: (id, reason) => {
-        actions.cancelGimmickAudioTimers(id);
-        if (id === 'band_jam') {
-          pool.stopBandJamMusic(reason === 'expired' || reason === 'manual_toggle');
-        }
-      },
     }),
   );
+  runtime.gimmicks = gimmicks;
 
   // ---- DOM Modals, Entry Screen & Unified Playroom HUD ----
   const photoPlayroomModal = new PhotoPlayroomModal(container, session.buildPhotoModalCallbacks());
+  runtime.photoPlayroomModal = photoPlayroomModal;
   const sharedHudCallbacks = actions.buildSharedHudCallbacks();
 
   const hud = new PlayroomHud(
@@ -368,6 +343,7 @@ async function bootstrap(): Promise<void> {
       onDesktopMenuReturned: () => pwaController.checkForUpdate(),
     }),
   );
+  runtime.hud = hud;
 
   const entryScreen = new EntryScreen(container, pool.roster.activeSpeciesId, {
     ...sharedHudCallbacks,
@@ -432,6 +408,7 @@ async function bootstrap(): Promise<void> {
     },
     onShowToast: (text, dur, opts) => hud.showCelebrationToast(text, dur, opts),
   });
+  runtime.entryScreen = entryScreen;
   entryScreen.syncGrownUpPrefs(grownUpPrefs);
   pwaController.subscribe((s) => entryScreen.syncPwaInstallState(s));
   hud.setWinterMode(winterSeasonActive);
@@ -471,79 +448,23 @@ async function bootstrap(): Promise<void> {
   hud.setPhotoBackdropState(Boolean(initialSavedPhotoRoom), false);
 
   // ---- World Hotspots, Input Directors, Event Router & 6-Phase Loop ----
-  const worldHotspots = new WorldHotspotController({
-    ...shared,
-    ...poolBindings,
-    ...sessionBindings,
-    ...actionBindings,
-    gimmicks,
-    getRoomPlayArea: () => roomWorld.playArea,
-    refreshHints: () => {
-      actions.updateHintForState();
-      actions.updateTabletHint();
-    },
-    nowSec: () => performance.now() * 0.001,
-  });
+  const worldHotspots = new WorldHotspotController(runtime);
+  runtime.hotspots = worldHotspots;
 
-  const inputDirector = new InputDirector({
-    ...shared,
-    ...poolBindings,
-    ...sessionBindings,
-    ...actionBindings,
-    hud,
-    worldHotspots,
-    gimmicks,
-    clearTabletScreenPerchOffer: () => session.syncScreenPerchOffer(false),
-  });
+  const inputDirector = new InputDirector(runtime);
+  runtime.input = inputDirector;
 
-  const xrInteractions = new XrInteractionController({
-    ...shared,
-    ...poolBindings,
-    ...sessionBindings,
-    ...actionBindings,
-    worldHotspots,
-    gimmicks,
-    handleTugPlayerRelease: () => inputDirector.handleTugPlayerRelease(),
-  });
+  const xrInteractions = new XrInteractionController(runtime);
+  runtime.xr = xrInteractions;
 
-  const brainEventRouter = new BrainEventRouter({
-    ...shared,
-    ...poolBindings,
-    ...sessionBindings,
-    ...actionBindings,
-    gimmicks,
-    isLivingRoomVisible: () => livingRoomActor.root.visible,
-    hud: {
-      markNewUnlocks: (payload) => hud.markNewUnlocks(payload),
-      openFunTab: (targetTab) => {
-        if (session.hasInteractive2dHud()) {
-          hud.openFunTab(targetTab);
-        }
-      },
-      setHint: (text) => hud.setHint(text),
-      pulseBondBar: actionBindings.pulseBondBar,
-      showBondToast: actionBindings.showBondToast,
-    },
-    getRoomPlayArea: () => roomWorld.playArea,
-    getHeldItem: () => xrInteractions.getHeldItem(),
-    clearHeldItem: () => xrInteractions.clearHeldItem(),
-    nowMs: () => performance.now(),
-  });
+  const brainEventRouter = new BrainEventRouter(runtime);
+  runtime.brainEvents = brainEventRouter;
 
-  playroomLoop = new PlayroomLoop({
-    ...shared,
-    ...actionBindings,
+  playroomLoop = new PlayroomLoop(runtime, {
     warmRoomEnvTex,
     arEnvTex,
-    gimmicks,
     offscreenBubbleHud,
     offscreenBubble3D,
-    hud,
-    pool,
-    session,
-    inputDirector,
-    xrInteractions,
-    brainEventRouter,
     cozyBreakTimer,
     grownUpPrefs,
   });

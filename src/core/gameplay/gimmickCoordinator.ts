@@ -454,7 +454,6 @@ export interface GimmickBrainTarget {
  */
 export interface GimmickRuntimeAdapter {
   readonly teardown: Record<GimmickId, (reason: DismissReason) => void>;
-  readonly cancelScopedAudio?: (id: GimmickId, reason: DismissReason) => void;
   readonly clearHeldInputIfMatches?: (id: GimmickId) => void;
   /**
    * Optional live probe returning `true` when an active `active_to_passive_rest` gimmick
@@ -787,7 +786,7 @@ export class GimmickCoordinator {
   /**
    * Idempotent teardown for a single gimmick:
    * - Clears slot phase/timers
-   * - Invokes `adapter.teardown[id]` + `adapter.cancelScopedAudio` + `adapter.clearHeldInputIfMatches`
+   * - Invokes `adapter.teardown[id]` + `adapter.clearHeldInputIfMatches`
    * - Clears matching `PetBrain` stimuli & states across EVERY active companion!
    */
   public dismiss(id: GimmickId, reason: DismissReason, ctx: GimmickTransitionContext): void {
@@ -814,7 +813,6 @@ export class GimmickCoordinator {
     }
 
     if (wasActive || isHardGlobalReset) {
-      this.adapter.cancelScopedAudio?.(id, reason);
       this.adapter.clearHeldInputIfMatches?.(id);
       this.adapter.teardown[id](reason);
     }

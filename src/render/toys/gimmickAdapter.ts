@@ -28,7 +28,6 @@ export interface ProductionGimmickAdapterDeps {
   readonly clearHandPerchOffers: () => void;
   readonly stopBandJam: (playFinale: boolean) => void;
   readonly clearHeldInputIfMatches: (id: GimmickId) => void;
-  readonly cancelScopedAudio: (id: GimmickId, reason: DismissReason) => void;
 }
 
 const noopTeardown = (): void => {
@@ -104,7 +103,6 @@ export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDep
 
   return {
     teardown,
-    cancelScopedAudio: deps.cancelScopedAudio,
     clearHeldInputIfMatches: deps.clearHeldInputIfMatches,
     shouldEnterRest: (id) => {
       if (id === 'melon_bowling') {

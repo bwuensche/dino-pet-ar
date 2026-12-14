@@ -432,7 +432,7 @@ describe('NestInteractionController & Bloom Ceremony', () => {
     // Nest cushion tap works even while a non-hand ongoing gimmick tool is active
     const inputDirectorSrc = readFileSync(resolve(process.cwd(), 'src/app/inputDirector.ts'), 'utf8');
     expect(inputDirectorSrc).toContain(
-      "if (tool !== 'hand' && host.worldHotspots.hitsNestCushionByRay(raycaster))",
+      "if (tool !== 'hand' && host.hotspots.hitsNestCushionByRay(raycaster))",
     );
   });
 });

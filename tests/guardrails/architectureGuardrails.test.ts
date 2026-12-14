@@ -266,11 +266,18 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(hudCode).toContain('public setActiveLayout(');
     expect(hudCode).toContain('public getHandheldOverlayRoot(');
 
-    // Single Playroom HUD seam: src/main.ts and src/app/* must never reintroduce dual desktopHud/handheldHud broadcasts
+    // Single Playroom HUD seam & PlayroomRuntime port hygiene: no dual HUDs, no getBindings() closure bags, no raw DOM overlays in src/app/
     for (const file of [join(REPO_ROOT, 'src/main.ts'), ...walkTs(join(REPO_ROOT, 'src/app'))]) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
       expect(code, `${file} must use unified PlayroomHud instead of dual desktopHud/handheldHud`).not.toMatch(
         /\b(?:desktopHud|handheldHud|getDesktopHud|getHandheldHud)\b/,
+      );
+      expect(
+        code,
+        `${file} must use PlayroomRuntime ports instead of getBindings() closure bags`,
+      ).not.toMatch(/\bgetBindings\s*\(/);
+      expect(code, `${file} must route transient overlays through src/ui/screenOverlays.ts`).not.toMatch(
+        /photo-flash-overlay|frost-splash-overlay/,
       );
     }
 
@@ -803,13 +810,13 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
 
     const DEFAULT_SOFT_CAP = 950;
     const LEGACY_LARGE_FILE_CAPS: Record<string, number> = {
-      'src/app/brainEventRouter.ts': 1600,
-      'src/app/companionPool.ts': 1650,
-      'src/app/inputDirector.ts': 2000,
-      'src/app/playroomActions.ts': 1450,
+      'src/app/brainEventRouter.ts': 1550,
+      'src/app/companionPool.ts': 1350,
+      'src/app/inputDirector.ts': 1950,
+      'src/app/playroomActions.ts': 1320,
       'src/app/playroomLoop.ts': 1750,
-      'src/app/sessionController.ts': 2260,
-      'src/app/xrInteractionController.ts': 1550,
+      'src/app/sessionController.ts': 2240,
+      'src/app/xrInteractionController.ts': 1480,
       'src/core/brain/coreStateHandlers.ts': 2550,
       'src/core/brain/flightHandlers.ts': 1300,
       'src/core/brain/petBrain.ts': 1850,

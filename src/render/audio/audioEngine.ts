@@ -675,6 +675,9 @@ export class AudioEngine {
   public playXylophoneBar(barIndex: number): void {
     if (this.canEmit()) bandCues.playXylophoneBarCue(this.busCtx, barIndex);
   }
+  public playXylophoneIntroArpeggio(): void {
+    if (this.canEmit()) bandCues.playXylophoneIntroArpeggioCue(this.busCtx);
+  }
   public playNestToadstoolNote(freqHz: number): void {
     if (this.canEmit(true)) bandCues.playNestToadstoolNoteCue(this.busCtx, freqHz);
   }

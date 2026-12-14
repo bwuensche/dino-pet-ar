@@ -5,150 +5,121 @@
  *  - Held-item lifecycle (`heldItem`, 280 ms hand-tracking occlusion grace, quick-tap carry promotion,
  *    carry flick launches, drop re-grab cooldown, tambourine & bubble-wand streaming)
  *  - Palm-Up 8-Slot 3D Quick Ring activation (`activateQuickRingSlot`) & fingertip dwell progress
- *  - Per-frame XR hand & controller interactions (`processFrame` / `processCurrentSnapshots`):
- *    Room Scan panel poke, bare-hand egg tap, floor toy pickup, xylophone poke, welcome-gift pickup,
- *    firefly ray-aim, bubble popping, nest hotspot poke/ray, Bond Lv 4+ High-Five, Playdate Jump-Ins
- *    (routed via `src/core/input/tapPriority.ts`), petting/tickling, clap recall / Playdate gather,
- *    thermal swipe, dual-palm falconry perching, Triceratops shield-palm Play-Spar, and beckoning.
+ *  - Per-frame XR hand & controller interactions (`processFrame` / `processCurrentSnapshots`)
  *  - WebXR controller `selectstart` fallback (`attachControllers` / `dispose`).
  *
- * Zero per-frame allocations inside `processFrame()` / `processCurrentSnapshots()` (reuses
- * pre-allocated scratch vectors, raycaster, hit-array buffer, hand arrays, and stimulus objects
- * to stay locked at 72-90 FPS on Meta Quest 3).
+ * Zero per-frame allocations inside `processFrame()` / `processCurrentSnapshots()`.
  */
 
 import * as THREE from 'three';
-import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
-import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import {
   QUICK_RING_TO_GIMMICK,
   type GimmickCoordinator,
   type GimmickId,
-  type GimmickTransitionContext,
 } from '../core/gameplay/gimmickCoordinator.ts';
-import type { CelebrationToastOptions } from '../core/hud/kidMenu.ts';
-import type { HandPerchStimulus, PetBrain, PetZone, SparOfferStimulus } from '../core/brain/petBrain.ts';
+import type { HandPerchStimulus, PetBrain, SparOfferStimulus } from '../core/brain/petBrain.ts';
 import { cycleUnlockedWearable, getPetDisplayName, type TrickId } from '../core/domain/petState.ts';
-import {
-  canActivatePlaydate,
-  type PlaydateDirector,
-  type PlaydateMember,
-} from '../core/gameplay/playdateDirector.ts';
-import type { PetRosterSave } from '../core/persistence/saveStore.ts';
+import { canActivatePlaydate } from '../core/gameplay/playdateDirector.ts';
 import { getEffectiveEquippedWearable, isSantaWearable } from '../core/domain/seasons.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig } from '../core/domain/species.ts';
 import { resolveDinoTapBehavior } from '../core/input/tapPriority.ts';
 import {
   getQuickRingDwellSec,
   HeldItemController,
   type HeldItemKind,
-  type HeldItemState,
   type HeldMode,
   type XrHandSide,
 } from '../core/input/xrHeldItem.ts';
-import type { AudioEngine } from '../render/audio/audioEngine.ts';
-import type { DinoActor } from '../render/dino/dinoActor.ts';
-import type { EggNestActor } from '../render/scene/eggNestActor.ts';
-import type { ParticlePool } from '../render/scene/particlePool.ts';
-import type { ToyManager } from '../render/toys/toyManager.ts';
-import {
-  friendActionToSpeciesId,
-  type QuickRing3D,
-  type QuickRingAction,
-} from '../render/xrUi/quickRing3D.ts';
-import type { RoomScanPanel3D } from '../render/xrUi/roomScanPanel3D.ts';
-import type { HandSnapshot, XrInputAdapter } from '../xr/inputAdapter.ts';
-import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
-import type { WorldHotspotController } from './worldHotspots.ts';
+import { friendActionToSpeciesId, type QuickRingAction } from '../render/xrUi/quickRing3D.ts';
+import type { HandSnapshot } from '../xr/inputAdapter.ts';
+import type {
+  ArHardwarePort,
+  BandJamPort,
+  CompanionPoolPort,
+  CompanionSlot,
+  CompanionZoneHit,
+  HeldItem,
+  InputDirectorPort,
+  PlayroomActionsPort,
+  RenderContextPort,
+  SessionPort,
+  WorldHotspotPort,
+  WorldSubsystemsPort,
+  XrInteractionsPort,
+} from './playroomRuntime.ts';
 
-export type HeldItem = Readonly<HeldItemState> | null;
-
-export interface CompanionSlotView {
-  readonly speciesId: SpeciesId;
-  readonly brain: PetBrain;
-  readonly actor: DinoActor;
-}
-
-export interface CompanionZoneHit {
-  slot: CompanionSlotView;
-  zone: PetZone;
-}
+export type { HeldItem };
 
 export interface XrInteractionHost {
-  readonly renderer?: THREE.WebGLRenderer;
-  readonly scene?: THREE.Scene;
-  readonly xrInput: XrInputAdapter;
-  readonly quickRing: QuickRing3D;
-  readonly roomScanPanel3D: RoomScanPanel3D;
-  readonly roomWorld: RoomWorld;
-  readonly eggNest: EggNestActor;
-  readonly worldHotspots: WorldHotspotController;
-  readonly toys: ToyManager;
-  readonly toySims: PlayroomToySims;
-  readonly particles: ParticlePool;
-  readonly audio: AudioEngine;
+  readonly render?: Pick<RenderContextPort, 'renderer' | 'scene'>;
+  readonly world: Pick<
+    WorldSubsystemsPort,
+    | 'roomWorld'
+    | 'eggNest'
+    | 'toys'
+    | 'toySims'
+    | 'particles'
+    | 'audio'
+    | 'playdateDirector'
+    | 'playerHeadWorld'
+    | 'nestPos'
+    | 'isWinterSeasonActive'
+  >;
+  readonly ar: Pick<ArHardwarePort, 'xrInput' | 'quickRing' | 'roomScanPanel3D' | 'guides'>;
   readonly gimmicks: GimmickCoordinator;
-  readonly playdateDirector: PlaydateDirector;
-  readonly playerHeadWorld: THREE.Vector3;
-  readonly nestPos: { readonly x: number; readonly y: number; readonly z: number };
-  readonly arRightPerchRing: THREE.Mesh;
-  readonly arLeftPerchRing: THREE.Mesh;
-  readonly arSparShieldRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-
-  readonly getRoster: () => PetRosterSave;
-  readonly getLeadBrain: () => PetBrain;
-  readonly getLeadActor: () => DinoActor;
-  readonly getActiveSlots: () => readonly CompanionSlotView[];
-  readonly getActiveMembers: () => readonly PlaydateMember[];
-  readonly getActiveSlotBySpecies: (sid: SpeciesId) => CompanionSlotView | null;
-  readonly findActiveCompanionByPoint: (pt: THREE.Vector3, out?: CompanionZoneHit) => CompanionZoneHit | null;
-  readonly findActiveCompanionByPetRay: (
-    rc: THREE.Raycaster,
-    out?: CompanionZoneHit,
-  ) => CompanionZoneHit | null;
-  readonly findActiveCompanionByHitRay: (rc: THREE.Raycaster) => CompanionSlotView | null;
-
-  readonly isArActive?: () => boolean;
-  readonly isTabletOverlayActive?: () => boolean;
-  readonly isArNestPlaced?: () => boolean;
-  readonly placeQuestNestAtReticle?: (reticlePos: THREE.Vector3) => void;
-  readonly isPlaydateActive: () => boolean;
-  readonly isWinterSeasonActive: () => boolean;
-  readonly isQuestScanningRoom: () => boolean;
-  readonly getQuestPanelPokeLockUntilMs: () => number;
-  readonly getGimmickCtx: () => GimmickTransitionContext;
-
-  readonly finishQuestRoomScan: () => void;
-  readonly markQuestEggAnchorPlaced: () => void;
-  readonly focusLeadSpecies: (sid: SpeciesId, pulseHalo?: boolean) => void;
-  readonly switchSpecies: (nextId: SpeciesId) => Promise<void>;
-  readonly togglePlaydateMode: () => Promise<boolean>;
-  readonly togglePlaydateMemberInRoom: (speciesId: SpeciesId) => Promise<void>;
-  readonly triggerPicnicScatter: (originOverride?: THREE.Vector3) => void;
-  readonly triggerGatherPose: () => void;
-  readonly triggerBandJam: (holdPositionOverride?: THREE.Vector3) => void;
-  readonly hitBandJamBeat: (soloSpeciesId?: SpeciesId | null) => void;
-  readonly toggleXylophoneAction: (customPos?: THREE.Vector3) => void;
-  readonly spawnMelonBowlingAction: () => void;
-  readonly triggerBrachioStompDanceAction: () => void;
-  readonly handleTugPlayerRelease: () => void;
-  readonly popBubbleWithJuice: (ev: BubblePopEvent, streak?: number) => void;
-  readonly spawnBubbleFountain: (
-    x: number,
-    y: number,
-    z: number,
-    count?: number,
-    dirX?: number,
-    dirY?: number,
-    dirZ?: number,
-    playSound?: boolean,
-  ) => void;
-  readonly showBondToast: (msg: string, durationMs?: number, opts?: CelebrationToastOptions) => void;
-  readonly persistActiveRoster: () => void;
+  readonly hotspots: Pick<
+    WorldHotspotPort,
+    'activateNestHotspot' | 'tryInteractNestByRay' | 'tryInteractNestCushionByRay'
+  >;
+  readonly pool: Pick<
+    CompanionPoolPort,
+    | 'roster'
+    | 'brain'
+    | 'actor'
+    | 'activeSlots'
+    | 'activeMembers'
+    | 'getActiveSlotBySpecies'
+    | 'findByPoint'
+    | 'findByPetRay'
+    | 'findByHitRay'
+    | 'isPlaydateActive'
+    | 'getGimmickCtx'
+    | 'focusLeadSpecies'
+    | 'switchSpecies'
+    | 'togglePlaydateMode'
+    | 'togglePlaydateMemberInRoom'
+    | 'triggerPicnicScatter'
+    | 'triggerGatherPose'
+    | 'persistActiveRoster'
+  >;
+  readonly bandJam: Pick<BandJamPort, 'trigger' | 'hitBeat'>;
+  readonly session: Pick<
+    SessionPort,
+    | 'isQuestScanningRoom'
+    | 'getQuestPanelPokeLockUntilMs'
+    | 'finishQuestRoomScan'
+    | 'markQuestEggAnchorPlaced'
+  > &
+    Partial<
+      Pick<
+        SessionPort,
+        'isWebXrActive' | 'isHandheldOverlayActive' | 'isArNestPlaced' | 'placeQuestNestAtReticle'
+      >
+    >;
+  readonly actions: Pick<
+    PlayroomActionsPort,
+    | 'toggleXylophoneAction'
+    | 'spawnMelonBowlingAction'
+    | 'triggerBrachioStompDanceAction'
+    | 'popBubbleWithJuice'
+    | 'spawnBubbleFountain'
+    | 'showBondToast'
+  >;
+  readonly input: Pick<InputDirectorPort, 'handleTugPlayerRelease'>;
   readonly nowMs?: () => number;
 }
 
-export class XrInteractionController {
+export class XrInteractionController implements XrInteractionsPort {
   private readonly heldItems = new HeldItemController();
   private lastHandEggTapMs = 0;
   private lastPetHapticMs = 0;
@@ -175,11 +146,11 @@ export class XrInteractionController {
   private readonly scratchMat = new THREE.Matrix4();
   private readonly scratchHits: THREE.Intersection[] = [];
   private readonly scratchPointHit: CompanionZoneHit = {
-    slot: null as unknown as CompanionSlotView,
+    slot: null as unknown as CompanionSlot,
     zone: 'head',
   };
   private readonly scratchRayHit: CompanionZoneHit = {
-    slot: null as unknown as CompanionSlotView,
+    slot: null as unknown as CompanionSlot,
     zone: 'head',
   };
   private readonly handsRightFirst: [HandSnapshot, HandSnapshot];
@@ -227,18 +198,18 @@ export class XrInteractionController {
   };
 
   constructor(private readonly host: XrInteractionHost) {
-    this.handsRightFirst = [host.xrInput.right.snapshot, host.xrInput.left.snapshot];
-    this.handsLeftFirst = [host.xrInput.left.snapshot, host.xrInput.right.snapshot];
+    this.handsRightFirst = [host.ar.xrInput.right.snapshot, host.ar.xrInput.left.snapshot];
+    this.handsLeftFirst = [host.ar.xrInput.left.snapshot, host.ar.xrInput.right.snapshot];
   }
 
   public attachControllers(): void {
-    if (this.controllersAttached || !this.host.renderer || !this.host.scene) return;
+    if (this.controllersAttached || !this.host.render?.renderer || !this.host.render?.scene) return;
     this.controllersAttached = true;
     for (let i = 0; i < 2; i++) {
-      const controller = this.host.renderer.xr.getController(i);
+      const controller = this.host.render.renderer.xr.getController(i);
       const handler = () => this.onXrControllerSelectStart(controller);
       controller.addEventListener('selectstart', handler);
-      this.host.scene.add(controller);
+      this.host.render.scene.add(controller);
       this.controllerListeners.push({ controller, handler });
     }
   }
@@ -247,7 +218,7 @@ export class XrInteractionController {
     for (let i = 0; i < this.controllerListeners.length; i++) {
       const { controller, handler } = this.controllerListeners[i];
       controller.removeEventListener('selectstart', handler);
-      this.host.scene?.remove(controller);
+      this.host.render?.scene.remove(controller);
     }
     this.controllerListeners.length = 0;
     this.controllersAttached = false;
@@ -276,11 +247,13 @@ export class XrInteractionController {
 
   public activateQuickRingSlot(slot: QuickRingAction, handPos: THREE.Vector3, mode: HeldMode): void {
     const { host, scratchPos } = this;
-    const { audio, xrInput, gimmicks, toys, toySims, particles, playerHeadWorld, nestPos } = host;
-    const brain = host.getLeadBrain();
-    const dinoActor = host.getLeadActor();
-    const roster = host.getRoster();
-    const winterSeasonActive = host.isWinterSeasonActive();
+    const { audio, toys, toySims, particles, playerHeadWorld, nestPos } = host.world;
+    const { xrInput } = host.ar;
+    const { gimmicks } = host;
+    const brain = host.pool.brain;
+    const dinoActor = host.pool.actor;
+    const roster = host.pool.roster;
+    const winterSeasonActive = host.world.isWinterSeasonActive();
 
     audio.unlock();
     xrInput.pulseHaptics('right', 0.45, 50);
@@ -304,7 +277,7 @@ export class XrInteractionController {
         slot === 'fern' ||
         slot === 'leaf_branch';
       if (slot !== 'snowball' || winterSeasonActive) {
-        gimmicks.activate(ringGimmickId, host.getGimmickCtx(), {
+        gimmicks.activate(ringGimmickId, host.pool.getGimmickCtx(), {
           phase: holdPhase ? 'held' : 'active',
           uses: slot === 'hoop' ? 3 : slot === 'snowball' ? 4 : undefined,
         });
@@ -313,29 +286,29 @@ export class XrInteractionController {
 
     switch (slot) {
       case 'picnic':
-        host.triggerPicnicScatter(handPos);
+        host.pool.triggerPicnicScatter(handPos);
         break;
       case 'trick':
-        if (host.isPlaydateActive()) {
+        if (host.pool.isPlaydateActive()) {
           const unlocked = brain.profile.unlockedTricks;
           const pickTrick: TrickId =
             unlocked.length > 0
               ? (unlocked[this.playdateTrickCycleIdx % unlocked.length] as TrickId)
               : 'happy_dance';
           this.playdateTrickCycleIdx += 1;
-          host.playdateDirector.triggerCopycatTricks(
-            host.getActiveMembers(),
+          host.world.playdateDirector.triggerCopycatTricks(
+            host.pool.activeMembers,
             pickTrick,
             roster.activeSpeciesId,
           );
         } else {
           brain.cycleAndPerformTrick();
         }
-        host.persistActiveRoster();
+        host.pool.persistActiveRoster();
         break;
       case 'bubbles':
         // Center Bubble Hub: immediate 5-bubble fountain + wave-to-stream Bubble Wand when pinched!
-        host.spawnBubbleFountain(handPos.x, handPos.y + 0.06, handPos.z, 5, 0, 0.2, 0, true);
+        host.actions.spawnBubbleFountain(handPos.x, handPos.y + 0.06, handPos.z, 5, 0, 0.2, 0, true);
         if (mode === 'pinch') {
           this.heldItems.pickup('bubbles', 'right', 'pinch');
         }
@@ -344,14 +317,14 @@ export class XrInteractionController {
       case 'species': {
         const idx = ALL_SPECIES_IDS.indexOf(roster.activeSpeciesId);
         const atLastSpecies = idx === ALL_SPECIES_IDS.length - 1;
-        if (host.isPlaydateActive()) {
+        if (host.pool.isPlaydateActive()) {
           roster.displayMode = 'single';
-          void host.switchSpecies(ALL_SPECIES_IDS[0]);
+          void host.pool.switchSpecies(ALL_SPECIES_IDS[0]);
         } else if (atLastSpecies && canActivatePlaydate(roster)) {
-          void host.togglePlaydateMode();
+          void host.pool.togglePlaydateMode();
         } else {
           const nextId = ALL_SPECIES_IDS[(idx + 1) % ALL_SPECIES_IDS.length];
-          void host.switchSpecies(nextId);
+          void host.pool.switchSpecies(nextId);
         }
         break;
       }
@@ -380,16 +353,16 @@ export class XrInteractionController {
         if (equippedId) {
           brain.notifyWearableEquipped();
         }
-        host.persistActiveRoster();
+        host.pool.persistActiveRoster();
         break;
       }
       case 'xylophone': {
-        const placeAt = scratchPos.set(handPos.x, host.roomWorld.playArea.floorY, handPos.z);
-        host.toggleXylophoneAction(placeAt);
+        const placeAt = scratchPos.set(handPos.x, host.world.roomWorld.playArea.floorY, handPos.z);
+        host.actions.toggleXylophoneAction(placeAt);
         break;
       }
       case 'tambourine':
-        host.triggerBandJam(handPos);
+        host.bandJam.trigger(handPos);
         if (toys.isTambourineActive()) {
           this.heldItems.pickup('tambourine', 'right', 'carry');
         }
@@ -399,14 +372,14 @@ export class XrInteractionController {
       case 'friend_trike':
       case 'friend_brachio': {
         const friendId = friendActionToSpeciesId(slot)!;
-        void host.togglePlaydateMemberInRoom(friendId);
+        void host.pool.togglePlaydateMemberInRoom(friendId);
         break;
       }
       case 'firefly':
         if (toys.isFireflyActive()) {
-          gimmicks.dismiss('firefly', 'manual_toggle', host.getGimmickCtx());
+          gimmicks.dismiss('firefly', 'manual_toggle', host.pool.getGimmickCtx());
         } else {
-          gimmicks.activate('firefly', host.getGimmickCtx());
+          gimmicks.activate('firefly', host.pool.getGimmickCtx());
           toys.setFireflyActive(true, handPos);
           audio.playFireflyChime();
           brain.triggerMenuAnticipation('firefly');
@@ -434,7 +407,7 @@ export class XrInteractionController {
         brain.triggerMenuAnticipation('amber');
         break;
       case 'melon':
-        host.spawnMelonBowlingAction();
+        host.actions.spawnMelonBowlingAction();
         brain.triggerMenuAnticipation('melon');
         break;
       case 'flower_ring':
@@ -452,7 +425,7 @@ export class XrInteractionController {
         brain.triggerMenuAnticipation('tug_rope');
         break;
       case 'stomp_dance':
-        host.triggerBrachioStompDanceAction();
+        host.actions.triggerBrachioStompDanceAction();
         break;
       case 'ball':
         this.heldItems.pickup('ball', 'right', mode);
@@ -493,7 +466,7 @@ export class XrInteractionController {
   }
 
   public processFrame(frame: XRFrame, refSpace: XRReferenceSpace, dt: number): void {
-    this.host.xrInput.update(frame, refSpace, this.host.playerHeadWorld, dt);
+    this.host.ar.xrInput.update(frame, refSpace, this.host.world.playerHeadWorld, dt);
     this.processCurrentSnapshots(dt);
   }
 
@@ -516,24 +489,19 @@ export class XrInteractionController {
       handsLeftFirst,
     } = this;
     const {
-      xrInput,
-      quickRing,
-      roomScanPanel3D,
       roomWorld,
       eggNest,
-      worldHotspots,
       toys,
       toySims,
       particles,
       audio,
-      gimmicks,
       playdateDirector,
       playerHeadWorld,
       nestPos,
-      arRightPerchRing,
-      arLeftPerchRing,
-      arSparShieldRing,
-    } = host;
+    } = host.world;
+    const { xrInput, quickRing, roomScanPanel3D, guides } = host.ar;
+    const { arRightPerchRing, arLeftPerchRing, arSparShieldRing } = guides;
+    const { gimmicks, hotspots: worldHotspots } = host;
 
     const leftHand = xrInput.left.snapshot;
     const rightHand = xrInput.right.snapshot;
@@ -542,13 +510,13 @@ export class XrInteractionController {
     handsLeftFirst[0] = leftHand;
     handsLeftFirst[1] = rightHand;
 
-    const brain = host.getLeadBrain();
-    const roster = host.getRoster();
-    const activeSlots = host.getActiveSlots();
-    const activeMembers = host.getActiveMembers();
+    const brain = host.pool.brain;
+    const roster = host.pool.roster;
+    const activeSlots = host.pool.activeSlots;
+    const activeMembers = host.pool.activeMembers;
 
     // 0. Meta Quest 3 Guided Room Scan / Verification Panel (direct fingertip poke OR ray-pinch on "✅ Done")
-    if (host.isQuestScanningRoom()) {
+    if (host.session.isQuestScanningRoom()) {
       quickRing.setTargetPose(false);
       let anyHover = false;
       const nowMs = this.getNowMs();
@@ -561,10 +529,10 @@ export class XrInteractionController {
           anyHover = true;
           if (
             (rayHit && h.pinchJustStarted) ||
-            (touching && (h.pinchJustStarted || nowMs >= host.getQuestPanelPokeLockUntilMs()))
+            (touching && (h.pinchJustStarted || nowMs >= host.session.getQuestPanelPokeLockUntilMs()))
           ) {
             xrInput.pulseHaptics(h.side, 0.5, 55);
-            host.finishQuestRoomScan();
+            host.session.finishQuestRoomScan();
             return;
           }
         }
@@ -595,11 +563,11 @@ export class XrInteractionController {
             h.tipPos.z - nestPos.z,
           );
           if (dist < 0.17) {
-            host.markQuestEggAnchorPlaced();
+            host.session.markQuestEggAnchorPlaced();
             this.lastHandEggTapMs = nowMs;
             xrInput.pulseHaptics(h.side, 0.4, 45);
             brain.tapEgg();
-            host.persistActiveRoster();
+            host.pool.persistActiveRoster();
             return;
           }
         }
@@ -651,10 +619,9 @@ export class XrInteractionController {
         for (let hi = 0; hi < 2; hi++) {
           const h = handsLeftFirst[hi];
           if (!h.tracked) continue;
-          const directPet =
-            h.speed > 0.06 ? host.findActiveCompanionByPoint(h.tipPos, scratchPointHit) : null;
+          const directPet = h.speed > 0.06 ? host.pool.findByPoint(h.tipPos, scratchPointHit) : null;
           if (directPet && directPet.slot.brain.state === 'BUDDY_BAND_JAM') {
-            host.hitBandJamBeat(directPet.slot.speciesId);
+            host.bandJam.hitBeat(directPet.slot.speciesId);
             xrInput.pulseHaptics(h.side, 0.42, 42);
             soloTriggered = true;
             break;
@@ -663,16 +630,15 @@ export class XrInteractionController {
             raycaster.set(h.rayOrigin, h.rayDir);
             const hitBandInst = toys.hitTestBandInstrument(raycaster.ray);
             if (hitBandInst !== null) {
-              host.hitBandJamBeat(hitBandInst);
+              host.bandJam.hitBeat(hitBandInst);
               xrInput.pulseHaptics(h.side, 0.42, 42);
               soloTriggered = true;
               break;
             }
             const rayPet =
-              host.findActiveCompanionByPetRay(raycaster, scratchRayHit)?.slot ??
-              host.findActiveCompanionByHitRay(raycaster);
+              host.pool.findByPetRay(raycaster, scratchRayHit)?.slot ?? host.pool.findByHitRay(raycaster);
             if (rayPet && rayPet.brain.state === 'BUDDY_BAND_JAM') {
-              host.hitBandJamBeat(rayPet.speciesId);
+              host.bandJam.hitBeat(rayPet.speciesId);
               xrInput.pulseHaptics(h.side, 0.42, 42);
               soloTriggered = true;
               break;
@@ -684,7 +650,7 @@ export class XrInteractionController {
           activeHand.tracked &&
           (activeHand.speed > 0.65 || activeHand.pinchJustStarted)
         ) {
-          host.hitBandJamBeat(null);
+          host.bandJam.hitBeat(null);
           xrInput.pulseHaptics(held.side, 0.35, 36);
         }
         return;
@@ -715,7 +681,7 @@ export class XrInteractionController {
           xrInput.pulseHaptics(step.side, 0.25, 25);
           return;
         case 'emit_bubbles': {
-          host.spawnBubbleFountain(
+          host.actions.spawnBubbleFountain(
             activeHand.tipPos.x,
             activeHand.tipPos.y + 0.03,
             activeHand.tipPos.z,
@@ -822,7 +788,7 @@ export class XrInteractionController {
       }
       if (toys.tryCollectWelcomeGiftPoint(h.tipPos, scratchPos)) {
         audio.unlock();
-        gimmicks.recordUse('welcome_gift', host.getGimmickCtx());
+        gimmicks.recordUse('welcome_gift', host.pool.getGimmickCtx());
         particles.burstGoldenHearts(scratchPos, 10);
         particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
         audio.playWelcomeGiftDrop();
@@ -847,7 +813,7 @@ export class XrInteractionController {
         particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
         audio.playChirp(0.8);
         xrInput.pulseHaptics(h.side, 0.45, 55);
-        gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'held' });
+        gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'held' });
         this.heldItems.pickup('ball', h.side, 'pinch');
         toys.holdBall(h.tipPos, dt);
         toys.setBallHighlight(false);
@@ -860,7 +826,7 @@ export class XrInteractionController {
         particles.burstSparkles(h.tipPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
         audio.playUiPop(1.08);
         xrInput.pulseHaptics(h.side, 0.42, 50);
-        gimmicks.activate('tug_rope', host.getGimmickCtx(), { phase: 'held' });
+        gimmicks.activate('tug_rope', host.pool.getGimmickCtx(), { phase: 'held' });
         this.heldItems.pickup('tug_rope', h.side, 'pinch');
         toys.startTugInvite(h.tipPos, nestPos.y);
         return;
@@ -873,7 +839,7 @@ export class XrInteractionController {
         particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 10);
         audio.playTreasureGlint();
         xrInput.pulseHaptics(h.side, 0.4, 45);
-        gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'held' });
+        gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'held' });
         this.heldItems.pickup('amber', h.side, 'pinch');
         toys.holdTreasure(h.tipPos, dt);
         toys.setBallHighlight(false);
@@ -887,7 +853,7 @@ export class XrInteractionController {
         toys.getTreatPosition(scratchPos);
         particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb], 8);
         xrInput.pulseHaptics(h.side, 0.35, 45);
-        gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'held' });
+        gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'held' });
         this.heldItems.pickup(treatKind, h.side, 'pinch');
         toys.holdTreat(treatKind, h.tipPos, dt);
         toys.setBallHighlight(false);
@@ -910,7 +876,7 @@ export class XrInteractionController {
 
     // 6. Direct Hand / Controller Petting, Tickling, Fingertip Bubble Popping & Bond Lv 4+ Interactive 3D High-Five!
     let nestHandledThisFrame = false;
-    const playdateActive = host.isPlaydateActive();
+    const playdateActive = host.pool.isPlaydateActive();
     let anyCarryingBall = false;
     if (playdateActive) {
       for (let i = 0; i < activeSlots.length; i++) {
@@ -929,7 +895,7 @@ export class XrInteractionController {
       // Pop any floating soap bubble directly with bare fingertips!
       const handPop = toySims.bubbles.popNearPoint(h.tipPos.x, h.tipPos.y, h.tipPos.z, 0.055, true, null);
       if (handPop) {
-        host.popBubbleWithJuice(handPop, 1);
+        host.actions.popBubbleWithJuice(handPop, 1);
         xrInput.pulseHaptics(h.side, 0.24, 24);
       }
       // Poke or tap interactive Cozy Floor Nest upgrades directly with bare fingertips (or ray pinch!)
@@ -961,17 +927,16 @@ export class XrInteractionController {
       if (highFiveDone) continue;
 
       // Hoist direct fingertip companion lookup ONCE per hand (zero duplicate scan!)
-      const hitPet = host.findActiveCompanionByPoint(h.tipPos, scratchPointHit);
+      const hitPet = host.pool.findByPoint(h.tipPos, scratchPointHit);
 
       // Playdate 2.0 Quest 3 Jump-Ins routed via canonical `resolveDinoTapBehavior`!
       if (playdateActive) {
         const directHitSlot = h.speed > 0.05 || h.pinchJustStarted ? (hitPet?.slot ?? null) : null;
-        let rayHitSlot: CompanionSlotView | null = null;
+        let rayHitSlot: CompanionSlot | null = null;
         if (!directHitSlot && h.pinchJustStarted && !quickRing.isVisible()) {
           raycaster.set(h.rayOrigin, h.rayDir);
           rayHitSlot =
-            host.findActiveCompanionByPetRay(raycaster, scratchRayHit)?.slot ??
-            host.findActiveCompanionByHitRay(raycaster);
+            host.pool.findByPetRay(raycaster, scratchRayHit)?.slot ?? host.pool.findByHitRay(raycaster);
         }
         const jumpInSlot = directHitSlot ?? rayHitSlot;
         if (jumpInSlot) {
@@ -987,7 +952,7 @@ export class XrInteractionController {
             if (playdateDirector.trySparPlayerJumpIn(activeMembers, playerHeadWorld.x, playerHeadWorld.z)) {
               xrInput.pulseHaptics(h.side, 0.55, 60);
               nestHandledThisFrame = true;
-              host.persistActiveRoster();
+              host.pool.persistActiveRoster();
               continue;
             }
           } else if (behavior === 'fetch_pass_call') {
@@ -1000,7 +965,7 @@ export class XrInteractionController {
               audio.playChirp(0.95),
             );
             xrInput.pulseHaptics(h.side, 0.35, 40);
-            host.showBondToast(
+            host.actions.showBondToast(
               `🎾 Passing next to ${getPetDisplayName(jumpInSlot.brain.profile, true)}!`,
               1800,
               {
@@ -1016,7 +981,7 @@ export class XrInteractionController {
 
       if (hitPet && (h.speed > 0.05 || h.pinching)) {
         if (hitPet.slot.speciesId !== roster.activeSpeciesId) {
-          host.focusLeadSpecies(hitPet.slot.speciesId, true);
+          host.pool.focusLeadSpecies(hitPet.slot.speciesId, true);
         }
         hitPet.slot.brain.applyPetting(hitPet.zone, dt, h.speed * dt);
         if (playdateActive) {
@@ -1037,14 +1002,14 @@ export class XrInteractionController {
     }
 
     // 6.4 Falconry Bare-Hand Clap Recall (or Playdate Gather & Group Pose when Playdate Mode is ON!)
-    const activePteroSlot = host.getActiveSlotBySpecies('ptero_mini');
+    const activePteroSlot = host.pool.getActiveSlotBySpecies('ptero_mini');
     const pteroReady = Boolean(activePteroSlot && activePteroSlot.brain.isHatchedAndReady());
 
     if (xrInput.clapJustDetected && !this.heldItems.isHolding() && playdateActive) {
       audio.unlock();
       xrInput.pulseHaptics('left', 0.45, 50);
       xrInput.pulseHaptics('right', 0.45, 50);
-      host.triggerGatherPose();
+      host.pool.triggerGatherPose();
     } else if (pteroReady && activePteroSlot && xrInput.clapJustDetected && !this.heldItems.isHolding()) {
       audio.unlock();
       audio.playClapSound();
@@ -1067,7 +1032,7 @@ export class XrInteractionController {
             : null;
         if (swipeHand) {
           audio.unlock();
-          gimmicks.activate('thermal', host.getGimmickCtx());
+          gimmicks.activate('thermal', host.pool.getGimmickCtx());
           toys.spawnThermal(swipeHand.palmPos.x, swipeHand.palmPos.z, nestPos.y);
           if (playdateActive) {
             playdateDirector.tryFlybyPlayerJumpIn(activeMembers);
@@ -1146,7 +1111,7 @@ export class XrInteractionController {
     }
 
     // 6B. Bare-Hand Vertical "Shield Palm" Play-Spar Offer (auto-routes to active Baby Triceratops!)
-    const activeTrikeSlot = host.getActiveSlotBySpecies('trike_baby');
+    const activeTrikeSlot = host.pool.getActiveSlotBySpecies('trike_baby');
     if (
       activeTrikeSlot &&
       activeTrikeSlot.brain.isHatchedAndReady() &&
@@ -1220,7 +1185,7 @@ export class XrInteractionController {
   }
 
   private syncHeldToyPose(kind: HeldItemKind, pos: THREE.Vector3, dt: number): void {
-    const { toys, toySims, nestPos } = this.host;
+    const { toys, toySims, nestPos } = this.host.world;
     switch (kind) {
       case 'ball':
         toys.holdBall(pos, dt);
@@ -1261,21 +1226,23 @@ export class XrInteractionController {
     vel: THREE.Vector3,
   ): void {
     const { host } = this;
-    const { gimmicks, toys, toySims, audio, xrInput } = host;
+    const { gimmicks } = host;
+    const { toys, toySims, audio } = host.world;
+    const { xrInput } = host.ar;
     if (kind === 'ball') {
-      gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
+      gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
       toys.throwBall(pos, vel);
       audio.playThrowWhoosh();
     } else if (kind === 'snowball') {
-      gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
+      gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
       toySims.snowball.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
       audio.playSnowFling();
     } else if (kind === 'amber') {
-      gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
+      gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
       toys.throwTreasure(pos, vel);
       audio.playThrowWhoosh();
     } else if (kind === 'fish') {
-      gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+      gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
       toys.tossTreat('fish', pos, vel);
       audio.playThrowWhoosh();
     }
@@ -1284,32 +1251,33 @@ export class XrInteractionController {
 
   private releaseHeldItemOnDrop(kind: HeldItemKind, pos: THREE.Vector3, vel: THREE.Vector3): void {
     const { host } = this;
-    const { gimmicks, toys, toySims, roomWorld } = host;
+    const { gimmicks } = host;
+    const { toys, toySims, roomWorld } = host.world;
     switch (kind) {
       case 'ball':
-        gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
+        gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
         toys.getBallPosition(pos);
         toys.throwBall(pos, vel);
         break;
       case 'snowball':
-        gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
+        gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
         toySims.snowball.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
         break;
       case 'amber':
-        gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
+        gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
         toys.getTreasurePosition(pos);
         toys.throwTreasure(pos, vel);
         break;
       case 'melon':
-        gimmicks.activate('melon_bowling', host.getGimmickCtx(), { phase: 'active' });
+        gimmicks.activate('melon_bowling', host.pool.getGimmickCtx(), { phase: 'active' });
         toys.throwMelon(pos, vel, roomWorld.playArea);
         break;
       case 'flower_ring':
-        gimmicks.activate('flower_ring', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+        gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.releaseFlowerRing(pos, vel);
         break;
       case 'tug_rope':
-        host.handleTugPlayerRelease();
+        host.input.handleTugPlayerRelease();
         break;
       case 'berry':
       case 'biscuit':
@@ -1317,7 +1285,7 @@ export class XrInteractionController {
       case 'fish':
       case 'fern':
       case 'leaf_branch':
-        gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+        gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.getTreatPosition(pos);
         toys.tossTreat(kind, pos, vel);
         break;
@@ -1335,14 +1303,16 @@ export class XrInteractionController {
     vel: THREE.Vector3,
   ): void {
     const { host } = this;
-    const { gimmicks, toys, toySims, audio, xrInput, roomWorld } = host;
+    const { gimmicks } = host;
+    const { toys, toySims, audio, roomWorld } = host.world;
+    const { xrInput } = host.ar;
     switch (kind) {
       case 'ball':
         if (vel.length() < 0.35) {
           vel.copy(rayDir).multiplyScalar(1.45);
           vel.y = Math.max(vel.y, 0.78);
         }
-        gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
+        gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
         toys.throwBall(pos, vel);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.5, 65);
@@ -1352,7 +1322,7 @@ export class XrInteractionController {
           vel.copy(rayDir).multiplyScalar(1.55);
           vel.y = Math.max(vel.y, 0.72);
         }
-        gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
+        gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
         toySims.snowball.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
         audio.playSnowFling();
         xrInput.pulseHaptics(side, 0.45, 55);
@@ -1362,7 +1332,7 @@ export class XrInteractionController {
           vel.copy(rayDir).multiplyScalar(1.35);
           vel.y = Math.max(vel.y, 0.82);
         }
-        gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
+        gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
         toys.throwTreasure(pos, vel);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.45, 55);
@@ -1372,7 +1342,7 @@ export class XrInteractionController {
           vel.copy(rayDir).multiplyScalar(1.25);
           vel.y = Math.max(vel.y, 0.45);
         }
-        gimmicks.activate('melon_bowling', host.getGimmickCtx(), { phase: 'active' });
+        gimmicks.activate('melon_bowling', host.pool.getGimmickCtx(), { phase: 'active' });
         toys.throwMelon(pos, vel, roomWorld.playArea);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.45, 55);
@@ -1382,13 +1352,13 @@ export class XrInteractionController {
           vel.copy(rayDir).multiplyScalar(1.45);
           vel.y = Math.max(vel.y, 0.95);
         }
-        gimmicks.activate('flower_ring', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+        gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.releaseFlowerRing(pos, vel);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.45, 55);
         break;
       case 'tug_rope':
-        host.handleTugPlayerRelease();
+        host.input.handleTugPlayerRelease();
         xrInput.pulseHaptics(side, 0.42, 50);
         break;
       case 'berry':
@@ -1401,7 +1371,7 @@ export class XrInteractionController {
           vel.copy(rayDir).multiplyScalar(0.45);
           vel.y = Math.max(0.22, vel.y);
         }
-        gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+        gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.tossTreat(kind, pos, vel);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.3, 40);
@@ -1414,35 +1384,35 @@ export class XrInteractionController {
 
   private onXrControllerSelectStart(controller: THREE.Group): void {
     const { host, scratchMat, scratchPos, scratchDir, scratchReticle, raycaster, scratchHits } = this;
-    if (!host.isArActive?.() || host.isTabletOverlayActive?.()) return;
-    host.audio.unlock();
+    if (!host.session.isWebXrActive?.() || host.session.isHandheldOverlayActive?.()) return;
+    host.world.audio.unlock();
 
-    if (host.isQuestScanningRoom()) {
+    if (host.session.isQuestScanningRoom()) {
       scratchMat.identity().extractRotation(controller.matrixWorld);
       scratchPos.setFromMatrixPosition(controller.matrixWorld);
       scratchDir.set(0, 0, -1).applyMatrix4(scratchMat).normalize();
-      if (host.roomScanPanel3D.isRayHittingDone(scratchPos, scratchDir)) {
-        host.finishQuestRoomScan();
+      if (host.ar.roomScanPanel3D.isRayHittingDone(scratchPos, scratchDir)) {
+        host.session.finishQuestRoomScan();
       }
       return;
     }
 
-    if (!host.isArNestPlaced?.() && host.roomWorld.getReticlePosition(scratchReticle)) {
-      host.placeQuestNestAtReticle?.(scratchReticle);
+    if (!host.session.isArNestPlaced?.() && host.world.roomWorld.getReticlePosition(scratchReticle)) {
+      host.session.placeQuestNestAtReticle?.(scratchReticle);
       return;
     }
 
-    const brain = host.getLeadBrain();
+    const brain = host.pool.brain;
     if (brain.state === 'EGG_IDLE') {
       scratchMat.identity().extractRotation(controller.matrixWorld);
       scratchPos.setFromMatrixPosition(controller.matrixWorld);
       scratchDir.set(0, 0, -1).applyMatrix4(scratchMat).normalize();
       raycaster.set(scratchPos, scratchDir);
       scratchHits.length = 0;
-      raycaster.intersectObject(host.eggNest.eggTapTarget, false, scratchHits);
-      if (scratchHits.length > 0 || scratchPos.distanceTo(host.eggNest.root.position) < 0.65) {
+      raycaster.intersectObject(host.world.eggNest.eggTapTarget, false, scratchHits);
+      if (scratchHits.length > 0 || scratchPos.distanceTo(host.world.eggNest.root.position) < 0.65) {
         brain.tapEgg();
-        host.persistActiveRoster();
+        host.pool.persistActiveRoster();
       }
     }
   }

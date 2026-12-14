@@ -60,10 +60,11 @@ export function playDanceBeatCue(c: AudioBusContext): void {
   }
 }
 
+const XYLOPHONE_BAR_FREQS = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5] as const;
+
 /** Lv 8 Interactive Floor Mini-Xylophone resonant rosewood bar strike (6 pentatonic bars C5..C6)! */
 export function playXylophoneBarCue(c: AudioBusContext, barIndex: number): void {
-  const barFreqs = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
-  const hz = barFreqs[Math.max(0, Math.min(barFreqs.length - 1, barIndex))];
+  const hz = XYLOPHONE_BAR_FREQS[Math.max(0, Math.min(XYLOPHONE_BAR_FREQS.length - 1, barIndex))];
   playMarimbaNote(c.getBus(), {
     freq: hz,
     startTime: c.ctx.currentTime,
@@ -71,6 +72,22 @@ export function playXylophoneBarCue(c: AudioBusContext, barIndex: number): void 
     gain: 0.155,
     reverbMul: 1.15,
   });
+}
+
+/** Lv 8 Floor Mini-Xylophone WebAudio clock-scheduled 3-note intro arpeggio (bars 0, 2, 4 at 0/90/180 ms). */
+export function playXylophoneIntroArpeggioCue(c: AudioBusContext): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  const bars = [0, 2, 4] as const;
+  for (let i = 0; i < bars.length; i++) {
+    playMarimbaNote(bus, {
+      freq: XYLOPHONE_BAR_FREQS[bars[i]],
+      startTime: now + i * 0.09,
+      duration: 0.44,
+      gain: 0.155,
+      reverbMul: 1.15,
+    });
+  }
 }
 
 /** Warm hollow wooden kalimba/mushroom drum note when poking the 6 Lv 6 Musical Toadstools! */

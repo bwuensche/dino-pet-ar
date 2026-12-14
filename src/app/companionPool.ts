@@ -9,25 +9,19 @@
  *    `switchSpecies`, `resetEgg`)
  *  - Multi-Dino Playdate lifecycle (`isPlaydateActive`, `syncPlaydateUi`, `togglePlaydateMemberInRoom`,
  *    `inviteAllPlaydateFriends`, `setSoloPlaydateMode`, `togglePlaydateMode`, farewell timers)
- *  - Group moments & Band Jam (`triggerPartyChorus`, `triggerPicnicScatter`, `triggerGatherPose`,
- *    `captureGroupPhoto`, `triggerBandJam`, `stopBandJamMusic`, `hitBandJamBeat`, `stepBandJamMusic`)
+ *  - Group moments (`triggerPartyChorus`, `triggerPicnicScatter`, `triggerGatherPose`, `captureGroupPhoto`)
  *  - Cozy Nest bond visual sync, Bedtime tuck-in, Off-screen Peek-a-Boo recall, and zero-GC
  *    ray/point companion hit queries (`findByPetRay`, `findByHitRay`, `findByPoint`).
  */
 
 import * as THREE from 'three';
-import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { BandJamSequencer } from '../core/audio/bandJamSequencer.ts';
-import { getHerdFamiliarityLabel, type BondPillar } from '../core/domain/bondingV3.ts';
+import type { BondPillar } from '../core/domain/bondingV3.ts';
 import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
-import type { CelebrationToastOptions } from '../core/hud/kidMenu.ts';
-import type { LivingRoomController } from '../core/gameplay/livingRoom.ts';
-import { PetBrain, type BrainSnapshot } from '../core/brain/petBrain.ts';
+import { PetBrain } from '../core/brain/petBrain.ts';
 import {
   createInitialProfileForSpecies,
   getBondProgress,
   getPetDisplayName,
-  getPetScale,
   isMusicalRainbowBallUnlocked,
   isXylophoneUnlocked,
   sanitizePetNickname,
@@ -37,11 +31,9 @@ import {
   getActiveCompanionIds,
   getHatchedSpeciesIds,
   getPlaydateSelectionState,
-  recordHerdCoopMoment,
   setPlaydateAll,
   setPlaydateSolo,
   togglePlaydateMember,
-  type PlaydateDirector,
   type PlaydateMember,
 } from '../core/gameplay/playdateDirector.ts';
 import { clampToPlayArea } from '../core/navigation/roomGraph.ts';
@@ -55,31 +47,29 @@ import {
   type PetRosterSave,
   type PlayerProfilesSave,
   type ProfileAvatarId,
-  type StorageLike,
 } from '../core/persistence/saveStore.ts';
 import { getEffectiveEquippedWearable } from '../core/domain/seasons.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
-import type { AudioEngine } from '../render/audio/audioEngine.ts';
 import { DinoActor } from '../render/dino/dinoActor.ts';
-import type { EggNestActor } from '../render/scene/eggNestActor.ts';
-import type { LivingRoomActor } from '../render/scene/livingRoomActor.ts';
-import type { ParticlePool } from '../render/scene/particlePool.ts';
 import type { SharedPrototypeRegistry } from '../render/scene/sharedPrototypeRegistry.ts';
-import type {
-  BandInstrumentLivePose,
-  BandInstrumentStageTarget,
-  ToyManager,
-} from '../render/toys/toyManager.ts';
-import type { QuickRing3D } from '../render/xrUi/quickRing3D.ts';
 import { ThoughtBubble3D } from '../render/xrUi/thoughtBubble3D.ts';
 import type { EntryScreen } from '../ui/entryScreen.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
 import type { StampCardModal } from '../ui/stampCardModal.ts';
-import type { CameraArSession } from '../xr/sessions/cameraArSession.ts';
-import type { PhotoPlayroomSession } from '../xr/sessions/photoPlayroomSession.ts';
-import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
-import type { CompanionSlotView, CompanionZoneHit } from './xrInteractionController.ts';
+import type {
+  ArHardwarePort,
+  CompanionPoolPort,
+  CompanionSlot,
+  CompanionZoneHit,
+  LivingRoomPort,
+  PlayroomActionsPort,
+  RenderContextPort,
+  ScreenOverlaysPort,
+  SessionPort,
+  WorldSubsystemsPort,
+  XrInteractionsPort,
+} from './playroomRuntime.ts';
 
 const EMPTY_STAMPS: readonly BondPillar[] = [];
 
@@ -90,76 +80,73 @@ const SPECIES_SWITCH_SPARKLES: Record<SpeciesId, number[]> = {
   brachio_baby: [0x6da6f2, 0xa78bfa, 0xffe37d, 0xffffff],
 };
 
-export interface CompanionSlot extends CompanionSlotView {
-  speciesId: SpeciesId;
-  brain: PetBrain;
-  actor: DinoActor;
-  thoughtBubble: ThoughtBubble3D;
-  lastSnapshot: BrainSnapshot | null;
+export interface CompanionPoolHost {
+  readonly render: Pick<RenderContextPort, 'scene' | 'renderer' | 'camera' | 'controls' | 'storage'>;
+  readonly world: Pick<
+    WorldSubsystemsPort,
+    | 'roomWorld'
+    | 'eggNest'
+    | 'toys'
+    | 'particles'
+    | 'audio'
+    | 'playdateDirector'
+    | 'playerHeadWorld'
+    | 'nestPos'
+    | 'isWinterSeasonActive'
+  >;
+  readonly livingRoom: Pick<LivingRoomPort, 'livingRoomActor'>;
+  readonly ar: Pick<ArHardwarePort, 'quickRing' | 'cameraAr' | 'photoPlayroom'>;
+  readonly overlays: Pick<ScreenOverlaysPort, 'triggerPhotoFlash'>;
+  readonly gimmicks: GimmickCoordinator;
+  readonly session: Pick<
+    SessionPort,
+    | 'isMenuShowcaseActive'
+    | 'isWebXrActive'
+    | 'isCameraArActive'
+    | 'isPhotoPlayroomActive'
+    | 'isDesktopPhotoBackdropActive'
+    | 'isHandheldOverlayActive'
+    | 'isArNestPlaced'
+    | 'getActiveTabletCamera'
+    | 'getActiveCameraBasis'
+    | 'syncScreenPerchOffer'
+    | 'handleShowcaseSpeciesChanged'
+    | 'triggerMenuShowcaseGreet'
+  >;
+  readonly actions: Pick<PlayroomActionsPort, 'showBondToast' | 'updateHintForState' | 'updateTabletHint'>;
+  readonly xr: Pick<XrInteractionsPort, 'clearHeldItem'>;
+  readonly entryScreen: Pick<
+    EntryScreen,
+    'setActiveSpecies' | 'syncRoster' | 'syncPlaydateState' | 'syncPlayerProfiles'
+  >;
+  readonly hud: Pick<
+    PlayroomHud,
+    | 'setActiveSpecies'
+    | 'setActiveTool'
+    | 'getActiveTool'
+    | 'setHandPerchOffered'
+    | 'setScreenPerchActive'
+    | 'syncRosterNames'
+    | 'syncPlaydateState'
+    | 'syncProfileUnlocks'
+  >;
+  readonly stampCard: Pick<StampCardModal, 'refreshIfOpen'>;
 }
 
-export interface CompanionPoolHost {
-  readonly scene: THREE.Scene;
-  readonly renderer: THREE.WebGLRenderer;
-  readonly camera: THREE.PerspectiveCamera;
-  readonly controls: OrbitControls;
-  readonly container: HTMLElement;
-  readonly storage: StorageLike | null;
+export interface CompanionPoolOptions {
   readonly profilesState: PlayerProfilesSave;
   readonly qaBondLevelOverride: number | null;
   readonly initialSlot: CompanionSlot;
   readonly prototypes: SharedPrototypeRegistry;
-  readonly roomWorld: RoomWorld;
-  readonly livingRoomActor: LivingRoomActor;
-  readonly livingRoomController: LivingRoomController;
-  readonly eggNest: EggNestActor;
-  readonly toys: ToyManager;
-  readonly particles: ParticlePool;
-  readonly audio: AudioEngine;
-  readonly quickRing: QuickRing3D;
-  readonly getEntryScreen: () => EntryScreen;
-  readonly getHud: () => PlayroomHud;
-  readonly getStampCard: () => StampCardModal;
-  readonly cameraAr: CameraArSession;
-  readonly photoPlayroom: PhotoPlayroomSession;
-  readonly playdateDirector: PlaydateDirector;
-  readonly playerHeadWorld: THREE.Vector3;
-  readonly nestPos: { x: number; y: number; z: number };
-
-  readonly getGimmicks: () => GimmickCoordinator;
-  readonly clearHeldItem: () => void;
-  readonly clearTabletScreenPerchOffer: () => void;
-  readonly isMenuShowcaseActive: () => boolean;
-  readonly isArActive: () => boolean;
-  readonly isCameraArActive: () => boolean;
-  readonly isPhotoPlayroomActive: () => boolean;
-  readonly isDesktopPhotoBackdropActive: () => boolean;
-  readonly isTabletOverlayActive: () => boolean;
-  readonly isArNestPlaced: () => boolean;
-  readonly isWinterSeasonActive: () => boolean;
-  readonly getActiveTabletCamera: () => THREE.PerspectiveCamera;
-  readonly getActiveCameraBasis: (
-    outPos: THREE.Vector3,
-    outFwd: THREE.Vector3,
-    outRight: THREE.Vector3,
-    outUp: THREE.Vector3,
-  ) => void;
   readonly warmUpShaders: (targetObj: THREE.Object3D) => Promise<void>;
-  readonly onShowcaseSpeciesChanged: () => void;
-  readonly triggerMenuShowcaseGreet: (withSound: boolean) => void;
-  readonly showBondToast: (msg: string, durationMs?: number, opts?: CelebrationToastOptions) => void;
-  readonly updateHintForState: () => void;
-  readonly updateTabletHint: () => void;
-
   /** Optional factory override for headless Vitest unit tests (avoids loading real .glb files). */
   readonly createSlotFactory?: (
     sid: SpeciesId,
     profile: PetRosterSave['profiles'][SpeciesId],
   ) => Promise<CompanionSlot>;
-  readonly nowMs?: () => number;
 }
 
-export class CompanionPool {
+export class CompanionPool implements CompanionPoolPort {
   public roster: PetRosterSave;
   public brain: PetBrain;
   public actor: DinoActor;
@@ -169,8 +156,6 @@ export class CompanionPool {
 
   private isSwitchingSpecies = false;
   private readonly farewellTimers = new Map<SpeciesId, ReturnType<typeof setTimeout>>();
-  private photoFlashTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly photoFlashEl: HTMLDivElement | null = null;
 
   // Primitive dirty-check cache for zero-GC steady-state syncBondVisuals()
   private lastBondSyncLead: SpeciesId | null = null;
@@ -180,19 +165,6 @@ export class CompanionPool {
   private lastBondSyncTotalStamps = -1;
   private lastBondSyncReunionBank = -1;
   private lastBondSyncShowcase: boolean | null = null;
-
-  // Band Jam sequencer & zero-GC scratch pools
-  public readonly bandJamSequencer = new BandJamSequencer();
-  private readonly bandJamFinaleSpeciesScratch: SpeciesId[] = [];
-  private readonly bandStageTargetsPool: BandInstrumentStageTarget[] = [];
-  private readonly bandLivePosePool: BandInstrumentLivePose[] = [
-    { speciesId: 'rex_baby', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
-    { speciesId: 'ptero_mini', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
-    { speciesId: 'trike_baby', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
-    { speciesId: 'brachio_baby', x: 0, y: 0, z: 0, yaw: 0, scale: 1, arrived: false, mouthWorldPos: null },
-  ];
-  private readonly activeBandLivePoses: BandInstrumentLivePose[] = [];
-  private readonly bandMouthPosScratch = new THREE.Vector3();
 
   // Pre-allocated zero-GC GimmickCoordinator context & scratch math
   private readonly gimmickActiveBrainsScratch: PetBrain[] = [];
@@ -212,42 +184,29 @@ export class CompanionPool {
   private readonly scratchCamRight = new THREE.Vector3();
   private readonly scratchCamUp = new THREE.Vector3();
 
-  constructor(private readonly host: CompanionPoolHost) {
-    this.roster = getActivePlayerProfile(host.profilesState).roster;
-    this.brain = host.initialSlot.brain;
-    this.actor = host.initialSlot.actor;
-    this.companions.set(host.initialSlot.speciesId, host.initialSlot);
-    this.activeSlots = [host.initialSlot];
-    this.activeMembers = [{ speciesId: host.initialSlot.speciesId, brain: host.initialSlot.brain }];
+  constructor(
+    private readonly host: CompanionPoolHost,
+    private readonly opts: CompanionPoolOptions,
+  ) {
+    this.roster = getActivePlayerProfile(opts.profilesState).roster;
+    this.brain = opts.initialSlot.brain;
+    this.actor = opts.initialSlot.actor;
+    this.companions.set(opts.initialSlot.speciesId, opts.initialSlot);
+    this.activeSlots = [opts.initialSlot];
+    this.activeMembers = [{ speciesId: opts.initialSlot.speciesId, brain: opts.initialSlot.brain }];
     this.gimmickCtxScratch = {
       activeBrains: this.gimmickActiveBrainsScratch,
       activeSpeciesIds: this.gimmickActiveSpeciesScratch,
       leadSpeciesId: this.roster.activeSpeciesId,
       isPlaydateActive: false,
     };
-
-    if (typeof document !== 'undefined' && host.container?.appendChild) {
-      this.photoFlashEl = document.createElement('div');
-      this.photoFlashEl.className = 'photo-flash-overlay';
-      host.container.appendChild(this.photoFlashEl);
-    }
-  }
-
-  private getNowMs(): number {
-    return this.host.nowMs ? this.host.nowMs() : performance.now();
   }
 
   public dispose(): void {
-    this.bandJamSequencer.stop();
     for (const tid of this.farewellTimers.values()) {
       clearTimeout(tid);
     }
     this.farewellTimers.clear();
-    if (this.photoFlashTimer !== null) {
-      clearTimeout(this.photoFlashTimer);
-      this.photoFlashTimer = null;
-    }
-    this.photoFlashEl?.remove();
   }
 
   public getGimmickCtx(): GimmickTransitionContext {
@@ -263,7 +222,7 @@ export class CompanionPool {
   }
 
   public isPlaydateActive(): boolean {
-    return !this.host.isMenuShowcaseActive() && this.activeSlots.length > 1;
+    return !this.host.session.isMenuShowcaseActive() && this.activeSlots.length > 1;
   }
 
   public persistActiveRoster(): void {
@@ -271,9 +230,9 @@ export class CompanionPool {
       this.roster.profiles[sid] = slot.brain.profile;
     }
     this.roster.profiles[this.roster.activeSpeciesId] = this.brain.profile;
-    getActivePlayerProfile(this.host.profilesState).roster = this.roster;
-    if (this.host.qaBondLevelOverride === null) {
-      savePlayerProfiles(this.host.storage, this.host.profilesState);
+    getActivePlayerProfile(this.opts.profilesState).roster = this.roster;
+    if (this.opts.qaBondLevelOverride === null) {
+      savePlayerProfiles(this.host.render.storage, this.opts.profilesState);
     }
   }
 
@@ -292,13 +251,13 @@ export class CompanionPool {
       }
     }
     const fallbackBuddy = ALL_SPECIES_IDS[(leadIdx + 1) % ALL_SPECIES_IDS.length];
-    this.host.livingRoomActor.setPortraitSpecies(leadId, otherHatched ?? fallbackBuddy);
+    this.host.livingRoom.livingRoomActor.setPortraitSpecies(leadId, otherHatched ?? fallbackBuddy);
   }
 
   public syncBondVisuals(): void {
     const { host, scratchPos } = this;
     const leadId = this.roster.activeSpeciesId;
-    const showcaseActive = host.isMenuShowcaseActive();
+    const showcaseActive = host.session.isMenuShowcaseActive();
     let hatchedMask = 0;
     for (let i = 0; i < ALL_SPECIES_IDS.length; i++) {
       if (this.roster.profiles[ALL_SPECIES_IDS[i]]?.hatched) {
@@ -356,7 +315,7 @@ export class CompanionPool {
         bestNestKeepsake = prog.keepsakeTier;
       }
     }
-    const bloomRes = host.eggNest.setBondVisuals(
+    const bloomRes = host.world.eggNest.setBondVisuals(
       anyHatched,
       bestNestLevel,
       bestNestProgress,
@@ -365,39 +324,41 @@ export class CompanionPool {
       reunionBank > 0,
     );
     if (bloomRes.newlyBloomedTier !== null && !showcaseActive) {
-      host.audio.playNestBloomFanfare();
-      scratchPos.set(host.nestPos.x, host.nestPos.y + 0.14, host.nestPos.z);
-      host.particles.burstSparkles(scratchPos, [0xffe066, 0x62d9cb, 0xff9a8b, 0xc084fc], 24);
-      host.particles.burstGoldenHearts(scratchPos, 8);
+      host.world.audio.playNestBloomFanfare();
+      scratchPos.set(host.world.nestPos.x, host.world.nestPos.y + 0.14, host.world.nestPos.z);
+      host.world.particles.burstSparkles(scratchPos, [0xffe066, 0x62d9cb, 0xff9a8b, 0xc084fc], 24);
+      host.world.particles.burstGoldenHearts(scratchPos, 8);
       for (let i = 0; i < this.activeSlots.length; i++) {
-        this.activeSlots[i].brain.reactToNestInteraction('bloom', host.roomWorld.playArea);
+        this.activeSlots[i].brain.reactToNestInteraction('bloom', host.world.roomWorld.playArea);
       }
-      host.showBondToast(`🌿 Cozy Nest bloomed to Lv ${bloomRes.newlyBloomedTier}!`, 3200, {
+      host.actions.showBondToast(`🌿 Cozy Nest bloomed to Lv ${bloomRes.newlyBloomedTier}!`, 3200, {
         tone: 'celebration',
         iconText: '🌿 🪺 ✨',
       });
     } else if (bloomRes.newlyBloomedCharm && !showcaseActive) {
-      host.audio.playNestKeepsakeChime();
-      host.eggNest.getHotspotWorldPosition('keepsake_nook', 0, scratchPos);
-      host.particles.burstSparkles(scratchPos, [0xffe066, 0x67e8f9, 0xffffff], 14);
+      host.world.audio.playNestKeepsakeChime();
+      host.world.eggNest.getHotspotWorldPosition('keepsake_nook', 0, scratchPos);
+      host.world.particles.burstSparkles(scratchPos, [0xffe066, 0x67e8f9, 0xffffff], 14);
     }
-    host.quickRing.setBondProgress(p.level, p.progress01);
-    host.quickRing.setXylophoneUnlocked(isXylophoneUnlocked(p.level));
-    host.toys.setMusicalRainbowBallEnabled(isMusicalRainbowBallUnlocked(p.level));
-    host.getStampCard().refreshIfOpen(this.brain.profile, this.roster);
+    host.ar.quickRing.setBondProgress(p.level, p.progress01);
+    host.ar.quickRing.setXylophoneUnlocked(isXylophoneUnlocked(p.level));
+    host.world.toys.setMusicalRainbowBallEnabled(isMusicalRainbowBallUnlocked(p.level));
+    host.stampCard.refreshIfOpen(this.brain.profile, this.roster);
   }
 
   public syncPlaydateUi(): void {
     const sel = getPlaydateSelectionState(this.roster);
     const active = sel.isMulti && this.brain.profile.hatched;
-    this.host
-      .getEntryScreen()
-      .syncPlaydateState(active, sel.hatchedIds.length, sel.activeIds, sel.hatchedIds, sel.leadId);
-    this.host
-      .getHud()
-      .syncPlaydateState(active, sel.hatchedIds.length, sel.activeIds, sel.hatchedIds, sel.leadId);
-    this.host.quickRing.setPlaydateActive(active);
-    this.host.quickRing.setPlaydateRosterState(sel.hatchedIds, sel.activeIds);
+    this.host.entryScreen.syncPlaydateState(
+      active,
+      sel.hatchedIds.length,
+      sel.activeIds,
+      sel.hatchedIds,
+      sel.leadId,
+    );
+    this.host.hud.syncPlaydateState(active, sel.hatchedIds.length, sel.activeIds, sel.hatchedIds, sel.leadId);
+    this.host.ar.quickRing.setPlaydateActive(active);
+    this.host.ar.quickRing.setPlaydateRosterState(sel.hatchedIds, sel.activeIds);
   }
 
   public async ensureSlot(sid: SpeciesId): Promise<CompanionSlot> {
@@ -405,7 +366,7 @@ export class CompanionPool {
     const existing = this.companions.get(sid);
     const prof = this.roster.profiles[sid] ?? createInitialProfileForSpecies(sid);
     this.roster.profiles[sid] = prof;
-    const winter = host.isWinterSeasonActive();
+    const winter = host.world.isWinterSeasonActive();
 
     if (existing) {
       if (!existing.actor.isLoadedForSpecies(sid)) {
@@ -415,7 +376,7 @@ export class CompanionPool {
           getEffectiveEquippedWearable(prof.equippedNeck, winter),
           getEffectiveEquippedWearable(prof.equippedFace, winter),
         );
-        await host.warmUpShaders(existing.actor.root);
+        await this.opts.warmUpShaders(existing.actor.root);
       }
       existing.actor.applyWearables(
         getEffectiveEquippedWearable(prof.equippedHat, winter),
@@ -425,26 +386,26 @@ export class CompanionPool {
       return existing;
     }
 
-    if (host.createSlotFactory) {
-      const slot = await host.createSlotFactory(sid, prof);
+    if (this.opts.createSlotFactory) {
+      const slot = await this.opts.createSlotFactory(sid, prof);
       this.companions.set(sid, slot);
       return slot;
     }
 
     const cfg = getSpeciesConfig(sid);
-    const newActor = new DinoActor(host.scene, { prototypes: host.prototypes });
+    const newActor = new DinoActor(host.render.scene, { prototypes: this.opts.prototypes });
     await newActor.load(cfg.modelPath, sid);
     newActor.applyWearables(
       getEffectiveEquippedWearable(prof.equippedHat, winter),
       getEffectiveEquippedWearable(prof.equippedNeck, winter),
       getEffectiveEquippedWearable(prof.equippedFace, winter),
     );
-    await host.warmUpShaders(newActor.root);
-    const newThought = new ThoughtBubble3D(host.scene);
+    await this.opts.warmUpShaders(newActor.root);
+    const newThought = new ThoughtBubble3D(host.render.scene);
     const newBrain = new PetBrain(
       prof,
-      { x: host.nestPos.x, z: host.nestPos.z },
-      host.roomWorld.playArea.floorY,
+      { x: host.world.nestPos.x, z: host.world.nestPos.z },
+      host.world.roomWorld.playArea.floorY,
     );
     const slot: CompanionSlot = {
       speciesId: sid,
@@ -467,15 +428,15 @@ export class CompanionPool {
     this.roster.activeSpeciesId = sid;
     this.brain = slot.brain;
     this.actor = slot.actor;
-    host.audio.setSpecies(sid);
-    host.quickRing.setSpeciesMode(sid);
-    host.eggNest.setSpeciesTint(cfg.eggTintHex);
+    host.world.audio.setSpecies(sid);
+    host.ar.quickRing.setSpeciesMode(sid);
+    host.world.eggNest.setSpeciesTint(cfg.eggTintHex);
     if (changed) {
-      host.eggNest.interactions.resetForSpeciesSwitch();
+      host.world.eggNest.interactions.resetForSpeciesSwitch();
     }
-    host.eggNest.setHatchedImmediate(this.brain.profile.hatched || this.isPlaydateActive());
-    host.getEntryScreen().setActiveSpecies(sid);
-    host.getHud().setActiveSpecies(sid);
+    host.world.eggNest.setHatchedImmediate(this.brain.profile.hatched || this.isPlaydateActive());
+    host.entryScreen.setActiveSpecies(sid);
+    host.hud.setActiveSpecies(sid);
     if (changed && pulseHalo && this.isPlaydateActive()) {
       slot.actor.pulseLeadFocusHalo(cfg.accentHex);
     }
@@ -486,7 +447,7 @@ export class CompanionPool {
 
   public async syncActiveCompanions(): Promise<void> {
     const { host } = this;
-    const desiredIds = host.isMenuShowcaseActive()
+    const desiredIds = host.session.isMenuShowcaseActive()
       ? [this.roster.activeSpeciesId]
       : getActiveCompanionIds(this.roster);
     const nextSlots: CompanionSlot[] = [];
@@ -503,14 +464,18 @@ export class CompanionPool {
         const ang = (i / desiredIds.length) * Math.PI * 2 + 0.35;
         const offR = 0.58;
         const clamped = clampToPlayArea(
-          host.roomWorld.playArea,
-          host.nestPos.x + Math.cos(ang) * offR,
-          host.nestPos.z + Math.sin(ang) * offR,
+          host.world.roomWorld.playArea,
+          host.world.nestPos.x + Math.cos(ang) * offR,
+          host.world.nestPos.z + Math.sin(ang) * offR,
         );
-        slot.brain.setNestPosition(host.nestPos.x, host.roomWorld.playArea.floorY, host.nestPos.z);
+        slot.brain.setNestPosition(
+          host.world.nestPos.x,
+          host.world.roomWorld.playArea.floorY,
+          host.world.nestPos.z,
+        );
         slot.brain.x = clamped.x;
         slot.brain.z = clamped.z;
-        slot.brain.y = host.roomWorld.playArea.floorY;
+        slot.brain.y = host.world.roomWorld.playArea.floorY;
         slot.brain.state = 'HAPPY_HOP';
         slot.actor.triggerArriveBloom();
         const leadSlot = this.companions.get(this.roster.activeSpeciesId);
@@ -538,10 +503,10 @@ export class CompanionPool {
 
     this.activeSlots = nextSlots;
     this.activeMembers = nextMembers;
-    host.playdateDirector.syncNapOffsets(this.activeMembers);
+    host.world.playdateDirector.syncNapOffsets(this.activeMembers);
     this.focusLeadSpecies(this.roster.activeSpeciesId, false);
-    host.getEntryScreen().syncRoster(this.roster);
-    host.getHud().syncRosterNames(this.roster);
+    host.entryScreen.syncRoster(this.roster);
+    host.hud.syncRosterNames(this.roster);
     this.syncPlaydateUi();
   }
 
@@ -643,20 +608,20 @@ export class CompanionPool {
 
   public triggerPartyChorus(): void {
     const { host } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     if (!this.isPlaydateActive()) {
-      host.getGimmicks().activate('trick', this.getGimmickCtx());
+      host.gimmicks.activate('trick', this.getGimmickCtx());
       this.brain.performTrick('happy_dance');
       return;
     }
-    host.getGimmicks().activate('party_chorus', this.getGimmickCtx());
-    const joined = host.playdateDirector.triggerGroupChorus(
+    host.gimmicks.activate('party_chorus', this.getGimmickCtx());
+    const joined = host.world.playdateDirector.triggerGroupChorus(
       this.activeMembers,
       'happy_dance',
       this.roster.activeSpeciesId,
     );
     if (joined > 0) {
-      host.showBondToast(`🎉 Party Dance! All ${joined} dinos dancing together!`, 2400, {
+      host.actions.showBondToast(`🎉 Party Dance! All ${joined} dinos dancing together!`, 2400, {
         tone: 'celebration',
         iconText: '🎉 🐾 🎶',
       });
@@ -666,19 +631,19 @@ export class CompanionPool {
 
   public triggerPicnicScatter(originOverride?: THREE.Vector3): void {
     const { host, scratchPos, scratchDir } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     if (!this.isPlaydateActive()) return;
-    host.getGimmicks().activate('treat', this.getGimmickCtx(), {
+    host.gimmicks.activate('treat', this.getGimmickCtx(), {
       phase: 'active',
       uses: Math.max(1, this.activeSlots.length),
     });
 
-    const activeCam = host.getActiveTabletCamera();
+    const activeCam = host.session.getActiveTabletCamera();
     if (originOverride) {
       scratchPos.copy(originOverride);
     } else {
       activeCam.getWorldPosition(scratchPos);
-      scratchPos.y = Math.max(host.roomWorld.playArea.floorY + 0.85, scratchPos.y - 0.15);
+      scratchPos.y = Math.max(host.world.roomWorld.playArea.floorY + 0.85, scratchPos.y - 0.15);
     }
     activeCam.getWorldDirection(scratchDir);
     scratchDir.y = 0;
@@ -686,76 +651,81 @@ export class CompanionPool {
     else scratchDir.normalize();
 
     const activeIds = this.activeSlots.filter((s) => s.brain.isHatchedAndReady()).map((s) => s.speciesId);
-    const spawned = host.toys.spawnPicnicScatter(scratchPos, scratchDir, activeIds, host.roomWorld.playArea);
+    const spawned = host.world.toys.spawnPicnicScatter(
+      scratchPos,
+      scratchDir,
+      activeIds,
+      host.world.roomWorld.playArea,
+    );
     if (spawned > 0) {
-      host.getGimmicks().activate('treat', this.getGimmickCtx(), { phase: 'active', uses: spawned });
-      host.audio.playPicnicScatter();
-      host.particles.burstSparkles(scratchPos, [0xffe37d, 0x7ef2e4, 0x8ce076, 0xff9ec4], 20);
-      host.showBondToast(`🧺 Picnic Time! Favorite snacks scattered for all ${spawned} dinos!`, 2600, {
-        tone: 'action',
-        iconText: '🧺 🫐 🐟',
-      });
-      host.updateHintForState();
-      if (host.isTabletOverlayActive()) host.updateTabletHint();
+      host.gimmicks.activate('treat', this.getGimmickCtx(), { phase: 'active', uses: spawned });
+      host.world.audio.playPicnicScatter();
+      host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0x7ef2e4, 0x8ce076, 0xff9ec4], 20);
+      host.actions.showBondToast(
+        `🧺 Picnic Time! Favorite snacks scattered for all ${spawned} dinos!`,
+        2600,
+        {
+          tone: 'action',
+          iconText: '🧺 🫐 🐟',
+        },
+      );
+      host.actions.updateHintForState();
+      if (host.session.isHandheldOverlayActive()) host.actions.updateTabletHint();
     }
   }
 
   public triggerGatherPose(): void {
     const { host, scratchPos, scratchDir, scratchCarryPos } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     if (!this.isPlaydateActive()) return;
-    host.getGimmicks().activate('gather_pose', this.getGimmickCtx());
+    host.gimmicks.activate('gather_pose', this.getGimmickCtx());
 
-    const activeCam = host.getActiveTabletCamera();
+    const activeCam = host.session.getActiveTabletCamera();
     activeCam.getWorldPosition(scratchPos);
     activeCam.getWorldDirection(scratchDir);
     scratchDir.y = 0;
     if (scratchDir.lengthSq() < 1e-4) scratchDir.set(0, 0, -1);
     else scratchDir.normalize();
 
-    const slots = host.playdateDirector.triggerGatherPose(
+    const slots = host.world.playdateDirector.triggerGatherPose(
       this.activeMembers,
       scratchPos.x,
       scratchPos.z,
       scratchDir.x,
       scratchDir.z,
-      host.roomWorld.playArea,
+      host.world.roomWorld.playArea,
       7.2,
     );
     if (slots.length > 0) {
-      host.audio.playClapSound();
+      host.world.audio.playClapSound();
       const midX = slots.reduce((acc, s) => acc + s.x, 0) / slots.length;
       const midZ = slots.reduce((acc, s) => acc + s.z, 0) / slots.length;
-      scratchCarryPos.set(midX, host.roomWorld.playArea.floorY + 0.35, midZ);
-      host.particles.burstSparkles(scratchCarryPos, [0xffd84d, 0x9bf6ff, 0xff9ec4, 0xffffff], 22);
-      host.showBondToast(`📸 Gather Pose! Calling all ${slots.length} dinos for a group photo!`, 2600, {
-        tone: 'action',
-        iconText: '📸 🐾 ✨',
-      });
-      host.updateHintForState();
-      if (host.isTabletOverlayActive()) host.updateTabletHint();
+      scratchCarryPos.set(midX, host.world.roomWorld.playArea.floorY + 0.35, midZ);
+      host.world.particles.burstSparkles(scratchCarryPos, [0xffd84d, 0x9bf6ff, 0xff9ec4, 0xffffff], 22);
+      host.actions.showBondToast(
+        `📸 Gather Pose! Calling all ${slots.length} dinos for a group photo!`,
+        2600,
+        {
+          tone: 'action',
+          iconText: '📸 🐾 ✨',
+        },
+      );
+      host.actions.updateHintForState();
+      if (host.session.isHandheldOverlayActive()) host.actions.updateTabletHint();
     }
   }
 
   public captureGroupPhoto(): void {
     const { host } = this;
-    host.audio.unlock();
-    host.audio.playPhotoShutter();
+    host.world.audio.unlock();
+    host.world.audio.playPhotoShutter();
 
-    if (this.photoFlashEl) {
-      this.photoFlashEl.classList.add('flash');
-      void this.photoFlashEl.offsetWidth;
-      if (this.photoFlashTimer !== null) clearTimeout(this.photoFlashTimer);
-      this.photoFlashTimer = globalThis.setTimeout(() => {
-        this.photoFlashEl?.classList.remove('flash');
-        this.photoFlashTimer = null;
-      }, 60);
-    }
+    host.overlays.triggerPhotoFlash();
 
     try {
-      const activeCam = host.getActiveTabletCamera();
-      host.renderer.render(host.scene, activeCam);
-      const glCanvas = host.renderer.domElement;
+      const activeCam = host.session.getActiveTabletCamera();
+      host.render.renderer.render(host.render.scene, activeCam);
+      const glCanvas = host.render.renderer.domElement;
       const outW = glCanvas.width || window.innerWidth;
       const outH = glCanvas.height || window.innerHeight;
 
@@ -765,10 +735,10 @@ export class CompanionPool {
       const ctx = outCanvas.getContext('2d');
       if (!ctx) return;
 
-      const camVideo = host.isCameraArActive() ? host.cameraAr.getVideoElement() : null;
+      const camVideo = host.session.isCameraArActive() ? host.ar.cameraAr.getVideoElement() : null;
       const roomImg =
-        host.isPhotoPlayroomActive() || host.isDesktopPhotoBackdropActive()
-          ? host.photoPlayroom.getImageElement()
+        host.session.isPhotoPlayroomActive() || host.session.isDesktopPhotoBackdropActive()
+          ? host.ar.photoPlayroom.getImageElement()
           : null;
       if (camVideo && camVideo.videoWidth > 0 && camVideo.videoHeight > 0) {
         const vw = camVideo.videoWidth;
@@ -788,7 +758,7 @@ export class CompanionPool {
       ctx.drawImage(glCanvas, 0, 0, outW, outH);
 
       try {
-        host.livingRoomActor.setCapturedPhotoSnapshot(outCanvas.toDataURL('image/jpeg', 0.85));
+        host.livingRoom.livingRoomActor.setCapturedPhotoSnapshot(outCanvas.toDataURL('image/jpeg', 0.85));
       } catch {
         // Ignore if tainted canvas
       }
@@ -804,220 +774,23 @@ export class CompanionPool {
         a.click();
         a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-        host.showBondToast('📷 Group Photo saved!!', 2200, { tone: 'celebration', iconText: '📷 ✨ 💛' });
+        host.actions.showBondToast('📷 Group Photo saved!!', 2200, {
+          tone: 'celebration',
+          iconText: '📷 ✨ 💛',
+        });
       }, 'image/png');
     } catch {
-      host.showBondToast('📷 Say cheese!!', 1800, { tone: 'action', iconText: '📷 ✨' });
+      host.actions.showBondToast('📷 Say cheese!!', 1800, { tone: 'action', iconText: '📷 ✨' });
     }
-  }
-
-  public stopBandJamMusic(playFinale: boolean): void {
-    const wasActive = this.bandJamSequencer.stop();
-    if (playFinale && wasActive) {
-      this.bandJamFinaleSpeciesScratch.length = 0;
-      for (let i = 0; i < this.activeSlots.length; i++) {
-        this.bandJamFinaleSpeciesScratch.push(this.activeSlots[i].speciesId);
-      }
-      this.host.audio.playBandFinaleCadence(this.bandJamFinaleSpeciesScratch);
-    }
-  }
-
-  public triggerBandJam(holdPositionOverride?: THREE.Vector3): void {
-    const { host, scratchPos, scratchDir, scratchCarryPos } = this;
-    host.audio.unlock();
-    if (!this.isPlaydateActive()) {
-      host.showBondToast('🐾 Invite 2+ dinos for Dino Band Jam!', 2200, { iconText: '🥁 🐾' });
-      return;
-    }
-    if (
-      (host.toys.hasActiveBandInstruments() || host.toys.isTambourineActive()) &&
-      host.playdateDirector.isBandJamActive(this.activeMembers)
-    ) {
-      host.getGimmicks().dismiss('band_jam', 'manual_toggle', this.getGimmickCtx());
-      host.showBondToast('🥁 Band Jam finale! Great music!!', 2000, { tone: 'info', iconText: '🥁 🎶 ✨' });
-      host.updateHintForState();
-      if (host.isTabletOverlayActive()) host.updateTabletHint();
-      return;
-    }
-    host.getGimmicks().activate('band_jam', this.getGimmickCtx(), { durationSec: 17.5 });
-
-    const activeCam = host.getActiveTabletCamera();
-    activeCam.getWorldPosition(scratchPos);
-    activeCam.getWorldDirection(scratchDir);
-    scratchDir.y = 0;
-    if (scratchDir.lengthSq() < 1e-4) scratchDir.set(0, 0, -1);
-    else scratchDir.normalize();
-
-    const slots = host.playdateDirector.triggerBandJam(
-      this.activeMembers,
-      scratchPos.x,
-      scratchPos.z,
-      scratchDir.x,
-      scratchDir.z,
-      host.roomWorld.playArea,
-      16.5,
-    );
-    if (slots.length > 0) {
-      host.livingRoomController.stopRecordPlayer();
-      this.bandJamSequencer.start();
-
-      this.bandStageTargetsPool.length = 0;
-      let cx = 0;
-      let cz = 0;
-      for (let i = 0; i < slots.length; i++) {
-        const s = slots[i];
-        cx += s.x;
-        cz += s.z;
-        const prof = this.roster.profiles[s.speciesId];
-        this.bandStageTargetsPool.push({
-          speciesId: s.speciesId,
-          slotX: s.x,
-          slotZ: s.z,
-          faceX: s.faceX,
-          faceZ: s.faceZ,
-          scale: prof ? getPetScale(prof) : 1,
-        });
-      }
-      const targetsSnapshot = this.bandStageTargetsPool.slice();
-      const stageFloorY = host.roomWorld.playArea.floorY;
-      void host.toys.ensureBandInstrumentsLoaded().then(() => {
-        if (host.playdateDirector.isBandJamActive(this.activeMembers)) {
-          host.toys.spawnBandInstruments(targetsSnapshot, stageFloorY);
-        }
-      });
-
-      if (holdPositionOverride) {
-        const yaw = Math.atan2(scratchPos.x - holdPositionOverride.x, scratchPos.z - holdPositionOverride.z);
-        host.toys.spawnTambourine(holdPositionOverride, yaw, true);
-      }
-
-      scratchCarryPos.set(cx / slots.length, stageFloorY + 0.34, cz / slots.length);
-      host.audio.playBandCountIn();
-      host.particles.burstMusicalNotes(scratchCarryPos, 8, true);
-      host.showBondToast('🥁 Dino Band Jam! Tap any dino or instrument for a Solo Riff!', 2800, {
-        tone: 'celebration',
-        iconText: '🥁 🐾 🎶',
-      });
-      host.updateHintForState();
-      if (host.isTabletOverlayActive()) host.updateTabletHint();
-    }
-  }
-
-  public hitBandJamBeat(soloSpeciesId: SpeciesId | null = null): void {
-    const { host, scratchPos } = this;
-    if (!this.bandJamSequencer.triggerBeat(this.getNowMs(), soloSpeciesId)) return;
-    host.audio.unlock();
-    const beatNum = host.playdateDirector.getBandBeatCount() + 1;
-    const isAccent = soloSpeciesId !== null || beatNum % 4 === 0;
-    if (host.toys.isTambourineActive()) {
-      host.toys.triggerTambourineBeat(isAccent);
-      host.toys.getTambourinePosition(scratchPos);
-      host.particles.burstMusicalNotes(scratchPos, isAccent ? 6 : 3, true);
-    }
-    if (host.toys.hasActiveBandInstruments()) {
-      host.toys.pulseBandInstrument(soloSpeciesId, isAccent);
-      if (soloSpeciesId !== null) {
-        if (host.toys.getBandInstrumentPosition(soloSpeciesId, scratchPos)) {
-          host.particles.burstMusicalNotes(scratchPos, 7, true);
-        }
-      } else {
-        for (let i = 0; i < this.activeSlots.length; i++) {
-          if (host.toys.getBandInstrumentPosition(this.activeSlots[i].speciesId, scratchPos)) {
-            host.particles.burstMusicalNotes(scratchPos, isAccent ? 4 : 2, true);
-          }
-        }
-      }
-    }
-    if (soloSpeciesId === null) {
-      host.audio.playBandConductorAccent(beatNum);
-    }
-    host.playdateDirector.triggerBandBeat(this.activeMembers, soloSpeciesId);
-    if (beatNum > 0 && beatNum % 4 === 0 && this.activeMembers.length >= 2) {
-      const res = recordHerdCoopMoment(
-        this.roster,
-        this.activeMembers[0].speciesId,
-        this.activeMembers[1].speciesId,
-      );
-      if (res.tierUp) {
-        const tierLabel = getHerdFamiliarityLabel(res.tier);
-        scratchPos.set(host.nestPos.x, host.nestPos.y + 0.45, host.nestPos.z);
-        host.particles.burstGoldenHearts(scratchPos, 10);
-        host.showBondToast(`💛 Herd Bond Up! ${tierLabel}!`, 2600, {
-          tone: 'celebration',
-          iconText: '💛 🐾 ✨',
-        });
-      }
-      this.persistActiveRoster();
-    }
-  }
-
-  private readonly onBandJamStep = (
-    p: BandInstrumentLivePose,
-    stepEv: Parameters<AudioEngine['playBandStep']>[0],
-    curStep: number,
-  ): void => {
-    const { host, scratchPos } = this;
-    host.audio.withWorldSource(p.x, p.y + 0.24, p.z, false, () => {
-      host.audio.playBandStep(stepEv);
-    });
-    if (stepEv.accent && curStep % 4 === 0) {
-      host.toys.pulseBandInstrument(p.speciesId, false);
-    }
-    if (curStep % 8 === 0 && host.toys.getBandInstrumentPosition(p.speciesId, scratchPos)) {
-      host.particles.burstMusicalNotes(scratchPos, 2, true);
-    }
-    if (p.speciesId === 'brachio_baby' && stepEv.bassHz && curStep % 8 === 0) {
-      host.toys.spawnStompRipple(p.x, host.roomWorld.playArea.floorY, p.z);
-    }
-  };
-
-  /** Zero-GC per-frame Band Jam instrument pose & 120 BPM sequencer sync. */
-  public stepBandJamFrame(dt: number): void {
-    const { host, activeBandLivePoses, bandLivePosePool, bandMouthPosScratch } = this;
-    if (!host.toys.hasActiveBandInstruments()) return;
-
-    activeBandLivePoses.length = 0;
-    for (let i = 0; i < this.activeSlots.length && i < bandLivePosePool.length; i++) {
-      const s = this.activeSlots[i];
-      const snapS = s.lastSnapshot;
-      if (
-        !snapS ||
-        (snapS.state !== 'BUDDY_BAND_JAM' && !(s.speciesId === 'ptero_mini' && snapS.state === 'TAKEOFF'))
-      ) {
-        continue;
-      }
-      const pose = bandLivePosePool[i];
-      pose.speciesId = s.speciesId;
-      pose.x = snapS.x;
-      pose.y = snapS.y;
-      pose.z = snapS.z;
-      pose.yaw = snapS.yaw;
-      pose.scale = snapS.scale;
-      pose.arrived =
-        snapS.state === 'BUDDY_BAND_JAM' &&
-        snapS.clip !== 'walk' &&
-        snapS.clip !== 'run' &&
-        snapS.clip !== 'fly_flap';
-      if (s.speciesId === 'ptero_mini') {
-        s.actor.getMouthWorldPosition(bandMouthPosScratch);
-        pose.mouthWorldPos = bandMouthPosScratch;
-      } else {
-        pose.mouthWorldPos = null;
-      }
-      activeBandLivePoses.push(pose);
-    }
-
-    host.toys.syncBandInstruments(dt, activeBandLivePoses, host.roomWorld.playArea.floorY);
-    this.bandJamSequencer.step(dt, activeBandLivePoses, this.onBandJamStep);
   }
 
   // ---- Playdate Roster Toggles ----
 
   public async togglePlaydateMemberInRoom(speciesId: SpeciesId): Promise<void> {
     const { host, scratchPos } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     if (!this.roster.profiles[speciesId]?.hatched) {
-      host.showBondToast('🥚 Hatch that egg first to invite them!', 2200, { iconText: '🥚 🐾' });
+      host.actions.showBondToast('🥚 Hatch that egg first to invite them!', 2200, { iconText: '🥚 🐾' });
       return;
     }
     const prevTimer = this.farewellTimers.get(speciesId);
@@ -1028,27 +801,27 @@ export class CompanionPool {
 
     const res = togglePlaydateMember(this.roster, speciesId);
     if (!res.changed) {
-      host.showBondToast('🐾 Keep at least 1 dino in your room!', 1900, { iconText: '🐾 💛' });
+      host.actions.showBondToast('🐾 Keep at least 1 dino in your room!', 1900, { iconText: '🐾 💛' });
       return;
     }
 
-    if (res.removed && !host.isMenuShowcaseActive()) {
+    if (res.removed && !host.session.isMenuShowcaseActive()) {
       const removedId = res.removed;
       const remainingBrains = this.activeSlots.filter((s) => s.speciesId !== removedId).map((s) => s.brain);
       const remainingIds = this.activeSlots.filter((s) => s.speciesId !== removedId).map((s) => s.speciesId);
-      host.getGimmicks().transition('playdate_member_removed', {
+      host.gimmicks.transition('playdate_member_removed', {
         activeBrains: this.activeSlots.map((s) => s.brain),
         activeSpeciesIds: remainingIds,
         leadSpeciesId: this.roster.activeSpeciesId,
         isPlaydateActive: remainingBrains.length > 1,
         removedSpeciesId: removedId,
       });
-      host.toys.hideBandInstrumentForSpecies(removedId);
+      host.world.toys.hideBandInstrumentForSpecies(removedId);
       const departing = this.companions.get(removedId);
       if (departing) {
-        departing.brain.startBuddyFarewell(host.playerHeadWorld.x, host.playerHeadWorld.z, 0.82);
-        host.audio.playWaveHello();
-        host.showBondToast(
+        departing.brain.startBuddyFarewell(host.world.playerHeadWorld.x, host.world.playerHeadWorld.z, 0.82);
+        host.world.audio.playWaveHello();
+        host.actions.showBondToast(
           `👋 ${getPetDisplayName(departing.brain.profile, true)} waved bye for now!`,
           2000,
           {
@@ -1062,7 +835,7 @@ export class CompanionPool {
         const tid = globalThis.setTimeout(() => {
           this.farewellTimers.delete(removedId);
           departing.actor.getHeadWorldPosition(scratchPos);
-          host.particles.burstSparkles(scratchPos, [0xffd84d, 0x9bf6ff, 0xffffff], 14);
+          host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0x9bf6ff, 0xffffff], 14);
           void this.syncActiveCompanions();
         }, 820);
         this.farewellTimers.set(removedId, tid);
@@ -1072,34 +845,38 @@ export class CompanionPool {
 
     await this.syncActiveCompanions();
     this.persistActiveRoster();
-    if (res.invited && !host.isMenuShowcaseActive()) {
+    if (res.invited && !host.session.isMenuShowcaseActive()) {
       const arrived = this.companions.get(res.invited);
       if (arrived) {
         arrived.actor.getHeadWorldPosition(scratchPos);
-        host.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 20);
+        host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 20);
         const cfg = getSpeciesConfig(res.invited);
-        host.audio.withSpeciesVoice(cfg.voicePitchMultiplier, res.invited === 'ptero_mini', () =>
-          host.audio.playChirp(0.95),
+        host.world.audio.withSpeciesVoice(cfg.voicePitchMultiplier, res.invited === 'ptero_mini', () =>
+          host.world.audio.playChirp(0.95),
         );
-        host.showBondToast(
+        host.actions.showBondToast(
           `🐾 ${getPetDisplayName(arrived.brain.profile, true)} joined the Playdate! (${res.activeIds.length})`,
           2200,
           { tone: 'celebration', iconText: `🐾 ${cfg.emoji} ✨` },
         );
       }
     }
-    host.updateHintForState();
-    if (host.isTabletOverlayActive()) host.updateTabletHint();
+    host.actions.updateHintForState();
+    if (host.session.isHandheldOverlayActive()) host.actions.updateTabletHint();
   }
 
   public async inviteAllPlaydateFriends(): Promise<void> {
     const { host, scratchPos } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     if (!canActivatePlaydate(this.roster)) {
       const count = getHatchedSpeciesIds(this.roster).length;
-      host.showBondToast(`🥚 Hatch 2+ eggs for Playdate! (${count}/${ALL_SPECIES_IDS.length})`, 2600, {
-        iconText: '🥚 🥚 🐾',
-      });
+      host.actions.showBondToast(
+        `🥚 Hatch 2+ eggs for Playdate! (${count}/${ALL_SPECIES_IDS.length})`,
+        2600,
+        {
+          iconText: '🥚 🥚 🐾',
+        },
+      );
       return;
     }
     for (const tid of this.farewellTimers.values()) clearTimeout(tid);
@@ -1107,24 +884,24 @@ export class CompanionPool {
     setPlaydateAll(this.roster);
     await this.syncActiveCompanions();
     this.persistActiveRoster();
-    if (!host.isMenuShowcaseActive()) {
-      scratchPos.set(host.nestPos.x, host.nestPos.y + 0.35, host.nestPos.z);
-      host.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xd86e46, 0xffffff], 28);
-      host.showBondToast(`🐾 Playdate Party! All ${this.activeSlots.length} dinos together!`, 2400, {
+    if (!host.session.isMenuShowcaseActive()) {
+      scratchPos.set(host.world.nestPos.x, host.world.nestPos.y + 0.35, host.world.nestPos.z);
+      host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xd86e46, 0xffffff], 28);
+      host.actions.showBondToast(`🐾 Playdate Party! All ${this.activeSlots.length} dinos together!`, 2400, {
         tone: 'celebration',
         iconText: '🐾 ✨ 💛',
       });
     }
-    host.updateHintForState();
-    if (host.isTabletOverlayActive()) host.updateTabletHint();
+    host.actions.updateHintForState();
+    if (host.session.isHandheldOverlayActive()) host.actions.updateTabletHint();
   }
 
   public async setSoloPlaydateMode(): Promise<void> {
     const { host } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     for (const tid of this.farewellTimers.values()) clearTimeout(tid);
     this.farewellTimers.clear();
-    host.getGimmicks().transition('playdate_solo_exit', {
+    host.gimmicks.transition('playdate_solo_exit', {
       activeBrains: this.activeSlots.map((s) => s.brain),
       activeSpeciesIds: [this.roster.activeSpeciesId],
       leadSpeciesId: this.roster.activeSpeciesId,
@@ -1133,8 +910,8 @@ export class CompanionPool {
     setPlaydateSolo(this.roster, this.roster.activeSpeciesId);
     await this.syncActiveCompanions();
     this.persistActiveRoster();
-    if (!host.isMenuShowcaseActive()) {
-      host.showBondToast(
+    if (!host.session.isMenuShowcaseActive()) {
+      host.actions.showBondToast(
         `Single Dino Mode — ${getSpeciesConfig(this.roster.activeSpeciesId).shortName}`,
         2000,
         {
@@ -1143,18 +920,22 @@ export class CompanionPool {
         },
       );
     }
-    host.updateHintForState();
-    if (host.isTabletOverlayActive()) host.updateTabletHint();
+    host.actions.updateHintForState();
+    if (host.session.isHandheldOverlayActive()) host.actions.updateTabletHint();
   }
 
   public async togglePlaydateMode(): Promise<boolean> {
     const { host } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     if (!canActivatePlaydate(this.roster)) {
       const count = getHatchedSpeciesIds(this.roster).length;
-      host.showBondToast(`🥚 Hatch 2+ eggs for Playdate! (${count}/${ALL_SPECIES_IDS.length})`, 2800, {
-        iconText: '🥚 🥚 🐾',
-      });
+      host.actions.showBondToast(
+        `🥚 Hatch 2+ eggs for Playdate! (${count}/${ALL_SPECIES_IDS.length})`,
+        2800,
+        {
+          iconText: '🥚 🥚 🐾',
+        },
+      );
       this.syncPlaydateUi();
       return false;
     }
@@ -1189,23 +970,23 @@ export class CompanionPool {
       ) {
         await this.ensureSlot(nextId);
         this.focusLeadSpecies(nextId, true);
-        host.getGimmicks().transition('playdate_focus_switch', this.getGimmickCtx());
-        if (host.getHud().getActiveTool() !== 'bubbles') host.getHud().setActiveTool('hand');
+        host.gimmicks.transition('playdate_focus_switch', this.getGimmickCtx());
+        if (host.hud.getActiveTool() !== 'bubbles') host.hud.setActiveTool('hand');
         const slot = this.companions.get(nextId);
         if (slot) {
           slot.actor.getHeadWorldPosition(scratchPos);
-          host.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 12);
-          host.audio.playChirp(0.9);
+          host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 12);
+          host.world.audio.playChirp(0.9);
         }
-        host.updateHintForState();
+        host.actions.updateHintForState();
         return;
       }
 
       const targetSlot = await this.ensureSlot(nextId);
       targetSlot.actor.resetVisualScale();
 
-      host.getGimmicks().transition('species_switch', this.getGimmickCtx());
-      host.clearHeldItem();
+      host.gimmicks.transition('species_switch', this.getGimmickCtx());
+      host.xr.clearHeldItem();
       if (this.roster.displayMode === 'custom') {
         this.roster.displayMode = 'single';
         this.roster.playdateMembers = [nextId];
@@ -1214,31 +995,36 @@ export class CompanionPool {
       this.roster.activeSpeciesId = nextId;
       this.roster.profiles[nextId] = nextProfile;
 
-      const nestFloorY = Number.isFinite(host.nestPos.y) ? host.nestPos.y : host.roomWorld.playArea.floorY;
-      targetSlot.brain.setNestPosition(host.nestPos.x, nestFloorY, host.nestPos.z);
-      let sparkleX = host.nestPos.x;
+      const nestFloorY = Number.isFinite(host.world.nestPos.y)
+        ? host.world.nestPos.y
+        : host.world.roomWorld.playArea.floorY;
+      targetSlot.brain.setNestPosition(host.world.nestPos.x, nestFloorY, host.world.nestPos.z);
+      let sparkleX = host.world.nestPos.x;
       let sparkleY = nestFloorY;
-      let sparkleZ = host.nestPos.z;
+      let sparkleZ = host.world.nestPos.z;
       if (
         nextProfile.hatched &&
-        (host.isArActive() || host.isCameraArActive()) &&
-        Math.hypot(host.playerHeadWorld.x - host.nestPos.x, host.playerHeadWorld.z - host.nestPos.z) > 1.8
+        (host.session.isWebXrActive() || host.session.isCameraArActive()) &&
+        Math.hypot(
+          host.world.playerHeadWorld.x - host.world.nestPos.x,
+          host.world.playerHeadWorld.z - host.world.nestPos.z,
+        ) > 1.8
       ) {
-        const cam = host.isArActive() ? host.renderer.xr.getCamera() : host.camera;
+        const cam = host.session.isWebXrActive() ? host.render.renderer.xr.getCamera() : host.render.camera;
         cam.getWorldDirection(scratchDir);
         const hLen = Math.hypot(scratchDir.x, scratchDir.z);
         const fx = hLen > 0.05 ? scratchDir.x / hLen : 0;
         const fz = hLen > 0.05 ? scratchDir.z / hLen : -1;
         const clampedSpawn = clampToPlayArea(
-          host.roomWorld.playArea,
-          host.playerHeadWorld.x + fx * 1.05,
-          host.playerHeadWorld.z + fz * 1.05,
+          host.world.roomWorld.playArea,
+          host.world.playerHeadWorld.x + fx * 1.05,
+          host.world.playerHeadWorld.z + fz * 1.05,
         );
         targetSlot.brain.x = clampedSpawn.x;
-        targetSlot.brain.y = host.roomWorld.playArea.floorY;
+        targetSlot.brain.y = host.world.roomWorld.playArea.floorY;
         targetSlot.brain.z = clampedSpawn.z;
         sparkleX = clampedSpawn.x;
-        sparkleY = host.roomWorld.playArea.floorY;
+        sparkleY = host.world.roomWorld.playArea.floorY;
         sparkleZ = clampedSpawn.z;
       }
 
@@ -1247,23 +1033,23 @@ export class CompanionPool {
       }
       await this.syncActiveCompanions();
 
-      const hud = host.getHud();
+      const hud = host.hud;
       hud.setHandPerchOffered('right', false);
       hud.setHandPerchOffered('left', false);
       hud.setActiveTool('hand');
-      host.clearTabletScreenPerchOffer();
+      host.session.syncScreenPerchOffer(false);
       this.persistActiveRoster();
 
-      if (host.isMenuShowcaseActive()) {
-        host.onShowcaseSpeciesChanged();
+      if (host.session.isMenuShowcaseActive()) {
+        host.session.handleShowcaseSpeciesChanged();
       } else {
         scratchPos.set(sparkleX, sparkleY + 0.28, sparkleZ);
-        host.particles.burstSparkles(scratchPos, SPECIES_SWITCH_SPARKLES[nextId], 24);
-        host.audio.withSpecies(nextId, () => {
-          host.audio.playChirp(0.95);
+        host.world.particles.burstSparkles(scratchPos, SPECIES_SWITCH_SPARKLES[nextId], 24);
+        host.world.audio.withSpecies(nextId, () => {
+          host.world.audio.playChirp(0.95);
         });
       }
-      host.updateHintForState();
+      host.actions.updateHintForState();
     } catch (err) {
       console.error('Failed to switch dinosaur species:', err);
     } finally {
@@ -1273,20 +1059,20 @@ export class CompanionPool {
 
   public async applyActivePlayerProfile(): Promise<void> {
     const { host } = this;
-    host.getGimmicks().transition('profile_reset', this.getGimmickCtx());
-    host.clearHeldItem();
+    host.gimmicks.transition('profile_reset', this.getGimmickCtx());
+    host.xr.clearHeldItem();
 
-    const activeKid = getActivePlayerProfile(host.profilesState);
+    const activeKid = getActivePlayerProfile(this.opts.profilesState);
     this.roster = activeKid.roster;
-    const winter = host.isWinterSeasonActive();
+    const winter = host.world.isWinterSeasonActive();
 
     for (const [sid, slot] of this.companions.entries()) {
       const kidPet = this.roster.profiles[sid] ?? createInitialProfileForSpecies(sid);
       this.roster.profiles[sid] = kidPet;
       slot.brain = new PetBrain(
         kidPet,
-        { x: host.nestPos.x, z: host.nestPos.z },
-        host.roomWorld.playArea.floorY,
+        { x: host.world.nestPos.x, z: host.world.nestPos.z },
+        host.world.roomWorld.playArea.floorY,
       );
       slot.lastSnapshot = null;
       slot.thoughtBubble.root.visible = false;
@@ -1301,28 +1087,28 @@ export class CompanionPool {
     await this.ensureSlot(this.roster.activeSpeciesId);
     await this.syncActiveCompanions();
 
-    const hud = host.getHud();
+    const hud = host.hud;
     hud.setHandPerchOffered('right', false);
     hud.setHandPerchOffered('left', false);
     hud.setScreenPerchActive(false);
     hud.setActiveTool('hand');
-    host.getEntryScreen().syncPlayerProfiles(host.profilesState);
-    host.getEntryScreen().syncRoster(this.roster);
+    host.entryScreen.syncPlayerProfiles(this.opts.profilesState);
+    host.entryScreen.syncRoster(this.roster);
     hud.syncRosterNames(this.roster);
     this.syncPlaydateUi();
-    host.updateHintForState();
+    host.actions.updateHintForState();
 
-    if (host.isMenuShowcaseActive()) {
-      host.onShowcaseSpeciesChanged();
+    if (host.session.isMenuShowcaseActive()) {
+      host.session.handleShowcaseSpeciesChanged();
     }
   }
 
   public async switchPlayerProfile(profileId: string): Promise<void> {
-    this.host.audio.unlock();
-    if (profileId === this.host.profilesState.activeProfileId) return;
+    this.host.world.audio.unlock();
+    if (profileId === this.opts.profilesState.activeProfileId) return;
     this.persistActiveRoster();
-    if (!setActivePlayerProfile(this.host.profilesState, profileId)) return;
-    savePlayerProfiles(this.host.storage, this.host.profilesState);
+    if (!setActivePlayerProfile(this.opts.profilesState, profileId)) return;
+    savePlayerProfiles(this.host.render.storage, this.opts.profilesState);
     await this.applyActivePlayerProfile();
   }
 
@@ -1331,11 +1117,11 @@ export class CompanionPool {
     avatar: ProfileAvatarId;
     colorHex: string;
   }): Promise<void> {
-    this.host.audio.unlock();
+    this.host.world.audio.unlock();
     this.persistActiveRoster();
-    const created = createPlayerProfile(this.host.profilesState, input);
+    const created = createPlayerProfile(this.opts.profilesState, input);
     if (!created) return;
-    savePlayerProfiles(this.host.storage, this.host.profilesState);
+    savePlayerProfiles(this.host.render.storage, this.opts.profilesState);
     await this.applyActivePlayerProfile();
   }
 
@@ -1343,30 +1129,30 @@ export class CompanionPool {
     profileId: string,
     patch: { name: string; avatar: ProfileAvatarId; colorHex: string },
   ): void {
-    this.host.audio.unlock();
-    if (!updatePlayerProfile(this.host.profilesState, profileId, patch)) return;
-    savePlayerProfiles(this.host.storage, this.host.profilesState);
-    this.host.getEntryScreen().syncPlayerProfiles(this.host.profilesState);
+    this.host.world.audio.unlock();
+    if (!updatePlayerProfile(this.opts.profilesState, profileId, patch)) return;
+    savePlayerProfiles(this.host.render.storage, this.opts.profilesState);
+    this.host.entryScreen.syncPlayerProfiles(this.opts.profilesState);
   }
 
   public async handleDeleteProfile(profileId: string): Promise<boolean> {
-    this.host.audio.unlock();
+    this.host.world.audio.unlock();
     this.persistActiveRoster();
-    const wasActive = profileId === this.host.profilesState.activeProfileId;
-    const deleted = deletePlayerProfile(this.host.profilesState, profileId);
+    const wasActive = profileId === this.opts.profilesState.activeProfileId;
+    const deleted = deletePlayerProfile(this.opts.profilesState, profileId);
     if (!deleted) return false;
-    savePlayerProfiles(this.host.storage, this.host.profilesState);
+    savePlayerProfiles(this.host.render.storage, this.opts.profilesState);
     if (wasActive) {
       await this.applyActivePlayerProfile();
     } else {
-      this.host.getEntryScreen().syncPlayerProfiles(this.host.profilesState);
+      this.host.entryScreen.syncPlayerProfiles(this.opts.profilesState);
     }
     return true;
   }
 
   public handleRenamePet(speciesId: SpeciesId, nickname: string | null): void {
     const { host } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     const clean = sanitizePetNickname(nickname);
     const prof = this.roster.profiles[speciesId] ?? createInitialProfileForSpecies(speciesId);
     prof.nickname = clean;
@@ -1379,37 +1165,37 @@ export class CompanionPool {
       this.brain.profile.nickname = clean;
     }
     this.persistActiveRoster();
-    host.getEntryScreen().syncRoster(this.roster);
-    host.getHud().syncRosterNames(this.roster);
-    host.updateHintForState();
-    host.audio.withSpecies(speciesId, () => {
-      host.audio.playChirp(0.95);
+    host.entryScreen.syncRoster(this.roster);
+    host.hud.syncRosterNames(this.roster);
+    host.actions.updateHintForState();
+    host.world.audio.withSpecies(speciesId, () => {
+      host.world.audio.playChirp(0.95);
     });
-    if (host.isMenuShowcaseActive() && speciesId === this.roster.activeSpeciesId) {
-      host.triggerMenuShowcaseGreet(false);
+    if (host.session.isMenuShowcaseActive() && speciesId === this.roster.activeSpeciesId) {
+      host.session.triggerMenuShowcaseGreet(false);
     }
   }
 
   /** Calls the lead dino (and all active Playdate buddies into cuddle-pile slots) to sleep in the Cozy Nest. */
   public callDinosToBedtime(): void {
     const { host } = this;
-    host.getGimmicks().transition('bedtime', this.getGimmickCtx());
-    host.clearHeldItem();
-    if (host.getHud().getActiveTool() !== 'hand') host.getHud().setActiveTool('hand');
+    host.gimmicks.transition('bedtime', this.getGimmickCtx());
+    host.xr.clearHeldItem();
+    if (host.hud.getActiveTool() !== 'hand') host.hud.setActiveTool('hand');
     if (this.isPlaydateActive()) {
-      host.playdateDirector.syncNapOffsets(this.activeMembers);
+      host.world.playdateDirector.syncNapOffsets(this.activeMembers);
       if (this.brain.state !== 'SLEEPING') {
-        this.brain.toggleNap(host.roomWorld.playArea);
+        this.brain.toggleNap(host.world.roomWorld.playArea);
       }
-      host.playdateDirector.notifyContagiousYawn(this.activeMembers, this.roster.activeSpeciesId, true);
+      host.world.playdateDirector.notifyContagiousYawn(this.activeMembers, this.roster.activeSpeciesId, true);
       for (let i = 0; i < this.activeSlots.length; i++) {
         const sb = this.activeSlots[i].brain;
         if (sb.profile.hatched && !sb.isHeadingToSleep()) {
-          sb.toggleNap(host.roomWorld.playArea);
+          sb.toggleNap(host.world.roomWorld.playArea);
         }
       }
     } else if (this.brain.state !== 'SLEEPING') {
-      this.brain.toggleNap(host.roomWorld.playArea);
+      this.brain.toggleNap(host.world.roomWorld.playArea);
     }
   }
 
@@ -1423,7 +1209,7 @@ export class CompanionPool {
     const targetSlot = this.companions.get(targetSid);
     if (targetSlot) {
       Object.assign(targetSlot.brain.profile, fresh);
-      targetSlot.brain.resetToEgg({ x: host.nestPos.x, z: host.nestPos.z }, host.nestPos.y);
+      targetSlot.brain.resetToEgg({ x: host.world.nestPos.x, z: host.world.nestPos.z }, host.world.nestPos.y);
       targetSlot.actor.applyWearables(null, null, null);
       targetSlot.actor.resetVisualScale();
       targetSlot.thoughtBubble.root.visible = false;
@@ -1432,14 +1218,14 @@ export class CompanionPool {
 
     if (isLeadTarget) {
       Object.assign(this.brain.profile, fresh);
-      this.brain.resetToEgg({ x: host.nestPos.x, z: host.nestPos.z }, host.nestPos.y);
+      this.brain.resetToEgg({ x: host.world.nestPos.x, z: host.world.nestPos.z }, host.world.nestPos.y);
       this.actor.applyWearables(null, null, null);
       this.actor.resetVisualScale();
-      host.getGimmicks().transition('egg_reset', this.getGimmickCtx());
-      host.clearHeldItem();
-      host.eggNest.interactions.resetForSpeciesSwitch();
-      host.eggNest.setHatchedImmediate(false);
-      host.getHud().setActiveTool('hand');
+      host.gimmicks.transition('egg_reset', this.getGimmickCtx());
+      host.xr.clearHeldItem();
+      host.world.eggNest.interactions.resetForSpeciesSwitch();
+      host.world.eggNest.setHatchedImmediate(false);
+      host.hud.setActiveTool('hand');
     }
 
     if (!canActivatePlaydate(this.roster)) {
@@ -1448,19 +1234,19 @@ export class CompanionPool {
 
     this.persistActiveRoster();
     void this.syncActiveCompanions();
-    host.getEntryScreen().syncRoster(this.roster);
-    host.getHud().syncRosterNames(this.roster);
+    host.entryScreen.syncRoster(this.roster);
+    host.hud.syncRosterNames(this.roster);
     this.syncPlaydateUi();
     this.syncBondVisuals();
 
     if (isLeadTarget) {
-      scratchPos.copy(host.eggNest.root.position);
+      scratchPos.copy(host.world.eggNest.root.position);
       scratchPos.y += 0.16;
-      host.particles.burstSparkles(scratchPos, [0xffe49e, 0x8ef5e8, 0xffffff], 18);
-      host.audio.playEggTap(0.2);
+      host.world.particles.burstSparkles(scratchPos, [0xffe49e, 0x8ef5e8, 0xffffff], 18);
+      host.world.audio.playEggTap(0.2);
     }
 
-    host.updateHintForState();
+    host.actions.updateHintForState();
   }
 
   public syncCalendarNow(now: Date = new Date()): void {
@@ -1473,7 +1259,7 @@ export class CompanionPool {
 
   public callDinoFromOffscreenBubble(sid: SpeciesId): void {
     const { host, scratchPos, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
-    host.audio.unlock();
+    host.world.audio.unlock();
     const slot = this.getActiveSlotBySpecies(sid) ?? this.companions.get(sid);
     if (!slot) return;
     const sb = slot.brain;
@@ -1484,30 +1270,34 @@ export class CompanionPool {
       this.focusLeadSpecies(sid, true);
     }
 
-    host.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-    const floorY = host.roomWorld.playArea.floorY;
+    host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+    const floorY = host.world.roomWorld.playArea.floorY;
     const front = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, floorY, 1.05);
-    host.roomWorld.ensureArPlaypenIncludes(front.x, front.z, sb.x, sb.z);
+    host.world.roomWorld.ensureArPlaypenIncludes(front.x, front.z, sb.x, sb.z);
 
-    host.audio.withSpeciesAndPosition(sid, sb.x, sb.y + 0.25, sb.z, false, () => {
-      host.audio.playChirp(0.98);
+    host.world.audio.withSpeciesAndPosition(sid, sb.x, sb.y + 0.25, sb.z, false, () => {
+      host.world.audio.playChirp(0.98);
     });
 
-    const inLiveAr = host.isArActive() || host.isCameraArActive();
+    const inLiveAr = host.session.isWebXrActive() || host.session.isCameraArActive();
     if (sb.state === 'EGG_IDLE') {
-      if (inLiveAr && !host.isArNestPlaced()) {
-        host.nestPos.x = front.x;
-        host.nestPos.y = floorY;
-        host.nestPos.z = front.z;
-        host.eggNest.setPosition(front.x, floorY, front.z);
+      if (inLiveAr && !host.session.isArNestPlaced()) {
+        host.world.nestPos.x = front.x;
+        host.world.nestPos.y = floorY;
+        host.world.nestPos.z = front.z;
+        host.world.eggNest.setPosition(front.x, floorY, front.z);
         sb.setNestPosition(front.x, floorY, front.z);
       } else if (!inLiveAr) {
-        host.controls.target.set(host.nestPos.x, host.nestPos.y + 0.24, host.nestPos.z);
+        host.render.controls.target.set(
+          host.world.nestPos.x,
+          host.world.nestPos.y + 0.24,
+          host.world.nestPos.z,
+        );
       }
-      scratchPos.set(host.nestPos.x, host.nestPos.y + 0.24, host.nestPos.z);
-      host.particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
-      host.showBondToast(
-        inLiveAr && host.isArNestPlaced()
+      scratchPos.set(host.world.nestPos.x, host.world.nestPos.y + 0.24, host.world.nestPos.z);
+      host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
+      host.actions.showBondToast(
+        inLiveAr && host.session.isArNestPlaced()
           ? `🥚 ${petName}'s egg is waiting in your Cozy Nest!`
           : `🥚 Here's ${petName}'s egg! Tap to hatch!`,
         2200,
@@ -1518,47 +1308,14 @@ export class CompanionPool {
 
     if (cfg.locomotionMode === 'flying') {
       const hoverY = Math.max(floorY + 0.65, Math.min(floorY + 1.45, scratchCamPos.y - 0.12));
-      sb.triggerClapRecall(host.roomWorld.playArea, { x: front.x, z: front.z }, hoverY);
+      sb.triggerClapRecall(host.world.roomWorld.playArea, { x: front.x, z: front.z }, hoverY);
     } else {
-      sb.beckonTo(host.roomWorld.playArea, front.x, front.z);
+      sb.beckonTo(host.world.roomWorld.playArea, front.x, front.z);
     }
 
     scratchPos.set(front.x, floorY + 0.18, front.z);
-    host.particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
-    host.audio.playUiPop(1.1);
-    host.showBondToast(`✨ Calling ${petName} over!`, 1800, { tone: 'info', iconText: '🐾 ✨' });
-  }
-
-  /** Pre-bound companion pool port shared by InputDirector, XrInteractionController, BrainEventRouter & WorldHotspots. */
-  public getBindings() {
-    return {
-      getRoster: () => this.roster,
-      getLeadBrain: () => this.brain,
-      getLeadActor: () => this.actor,
-      getActiveSlots: () => this.activeSlots,
-      getActiveMembers: () => this.activeMembers,
-      getCompanionBySpecies: (sid: SpeciesId) => this.companions.get(sid),
-      getActiveSlotBySpecies: (sid: SpeciesId) => this.getActiveSlotBySpecies(sid),
-      findActiveCompanionByPoint: (worldPoint: THREE.Vector3, out?: CompanionZoneHit) =>
-        this.findByPoint(worldPoint, out),
-      findActiveCompanionByPetRay: (rc: THREE.Raycaster, out?: CompanionZoneHit) =>
-        this.findByPetRay(rc, out),
-      findActiveCompanionByHitRay: (rc: THREE.Raycaster) => this.findByHitRay(rc),
-      isPlaydateActive: () => this.isPlaydateActive(),
-      isBandJamMusicActive: () => this.bandJamSequencer.isActive(),
-      getGimmickCtx: () => this.getGimmickCtx(),
-      focusLeadSpecies: (sid: SpeciesId, pulseHalo?: boolean) => this.focusLeadSpecies(sid, pulseHalo),
-      switchSpecies: (sid: SpeciesId) => this.switchSpecies(sid),
-      togglePlaydateMode: () => this.togglePlaydateMode(),
-      togglePlaydateMemberInRoom: (sid: SpeciesId) => this.togglePlaydateMemberInRoom(sid),
-      triggerPicnicScatter: (originOverride?: THREE.Vector3) => this.triggerPicnicScatter(originOverride),
-      triggerGatherPose: () => this.triggerGatherPose(),
-      triggerBandJam: (holdPositionOverride?: THREE.Vector3) => this.triggerBandJam(holdPositionOverride),
-      hitBandJamBeat: (soloSpeciesId?: SpeciesId | null) => this.hitBandJamBeat(soloSpeciesId),
-      stopBandJamMusic: (playFinale: boolean) => this.stopBandJamMusic(playFinale),
-      callDinosToBedtime: () => this.callDinosToBedtime(),
-      syncPlaydateUi: () => this.syncPlaydateUi(),
-      persistActiveRoster: () => this.persistActiveRoster(),
-    };
+    host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
+    host.world.audio.playUiPop(1.1);
+    host.actions.showBondToast(`✨ Calling ${petName} over!`, 1800, { tone: 'info', iconText: '🐾 ✨' });
   }
 }

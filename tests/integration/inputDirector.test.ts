@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { InputDirector, type InputDirectorHost } from '../../src/app/inputDirector.ts';
-import type { CompanionSlotView, CompanionZoneHit } from '../../src/app/xrInteractionController.ts';
+import type { CompanionSlot, CompanionZoneHit } from '../../src/app/playroomRuntime.ts';
 import type { SpeciesId } from '../../src/core/domain/species.ts';
 import { createInitialProfileForSpecies } from '../../src/core/domain/petState.ts';
 import { createDefaultPlaypen } from '../../src/core/navigation/roomGraph.ts';
@@ -100,7 +100,7 @@ function createInputHarness(opts?: {
       pulseLeadFocusHalo: vi.fn<() => void>(),
       getHeadWorldPosition: (out: THREE.Vector3) => out.set(0, 0.3, 0),
     },
-  } as unknown as CompanionSlotView;
+  } as unknown as CompanionSlot;
 
   const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 50);
   cam.position.set(0, 1.4, 2.2);
@@ -108,11 +108,72 @@ function createInputHarness(opts?: {
   cam.updateMatrixWorld(true);
 
   const host = {
-    renderer: {
-      domElement: { addEventListener: vi.fn<() => void>(), removeEventListener: vi.fn<() => void>() },
+    render: {
+      renderer: {
+        domElement: { addEventListener: vi.fn<() => void>(), removeEventListener: vi.fn<() => void>() },
+      },
+      camera: cam,
+      controls: { enabled: true, target: new THREE.Vector3(), update: vi.fn<() => void>() },
+      storage: null,
     },
-    camera: cam,
-    controls: { enabled: true, target: new THREE.Vector3(), update: vi.fn<() => void>() },
+    world: {
+      roomWorld: {
+        playArea,
+        floorHitPlane: floorMesh,
+        getSurfaceRaycastTargets: () => (opts?.hasSurfaceTarget === false ? [] : [floorMesh]),
+        getAerialRaycastTargets,
+        ensureArPlaypenIncludes: vi.fn<() => void>(),
+        isDebugWireframeEnabled: () => false,
+        setDebugWireframe: vi.fn<() => void>(),
+      },
+      eggNest: { eggTapTarget: new THREE.Object3D() },
+      toys: {
+        hitTestXylophoneRay: () => opts?.hitXylophoneBar ?? null,
+        strikeXylophoneBar,
+        getXylophoneStimulus: () => null,
+        tryCollectWelcomeGiftRay,
+        hitTestTambourine: () => opts?.hitTambourine ?? false,
+        hitTestBandInstrument: () => opts?.hitBandInstrument ?? null,
+        hitTestBallRay: () => opts?.hitFloorBall ?? false,
+        hitTestFloorTugRope: () => opts?.hitFloorTugRope ?? false,
+        getBallPosition: (out: THREE.Vector3) => out.set(0, 0.1, 0),
+        getBallStimulus: () => null,
+        releaseTugPlayer: () => opts?.tugReleaseResult ?? 'none',
+        isFireflyActive: () => false,
+        hasActiveBandInstruments: () => false,
+        isTambourineActive: () => false,
+      },
+      toySims: {
+        bubbles: {
+          popById: (id: number) => ({ id, x: 0, y: 1, z: 0, isPlayer: true, spawnedBy: null }),
+        },
+        snowball: { throwSnowball },
+      },
+      bubbleRenderer: { raycastBubbleId: () => opts?.hitBubbleId ?? null },
+      particles: {
+        burstSparkles: vi.fn<() => void>(),
+        burstGoldenHearts: vi.fn<() => void>(),
+        burstSnowFlurry: vi.fn<() => void>(),
+      },
+      audio: {
+        unlock: vi.fn<() => void>(),
+        playUiPop: vi.fn<() => void>(),
+        playChirp: vi.fn<() => void>(),
+        playSnowFling: vi.fn<() => void>(),
+        playWelcomeGiftDrop: vi.fn<() => void>(),
+      },
+      playdateDirector: {
+        notifyBuddyPetting: vi.fn<() => void>(),
+        notifyLeaderMove: vi.fn<() => void>(),
+      },
+      playerHeadWorld: new THREE.Vector3(0, 1.4, 2.2),
+      nestPos: { x: 0, y: 0, z: -0.5 },
+      isWinterSeasonActive: () => opts?.winter ?? false,
+    },
+    ar: {
+      cameraAr: { isGyroActive: () => true, applyTouchLook: vi.fn<() => void>() },
+      photoPlayroom: { getCalibration: () => null, getImageDataUrl: () => null },
+    },
     hud: {
       getHandheldOverlayRoot: () => ({
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
@@ -131,57 +192,6 @@ function createInputHarness(opts?: {
       setRoomDebugActive: vi.fn<() => void>(),
       setPlacementMode: vi.fn<() => void>(),
     },
-    roomWorld: {
-      playArea,
-      floorHitPlane: floorMesh,
-      getSurfaceRaycastTargets: () => (opts?.hasSurfaceTarget === false ? [] : [floorMesh]),
-      getAerialRaycastTargets,
-      ensureArPlaypenIncludes: vi.fn<() => void>(),
-      isDebugWireframeEnabled: () => false,
-      setDebugWireframe: vi.fn<() => void>(),
-    },
-    eggNest: { eggTapTarget: new THREE.Object3D() },
-    worldHotspots: {
-      hitsNestCushionByRay,
-      activateNestHotspot,
-      tryInteractNestByRay,
-      tryInteractLivingRoomByRay,
-    },
-    toys: {
-      hitTestXylophoneRay: () => opts?.hitXylophoneBar ?? null,
-      strikeXylophoneBar,
-      getXylophoneStimulus: () => null,
-      tryCollectWelcomeGiftRay,
-      hitTestTambourine: () => opts?.hitTambourine ?? false,
-      hitTestBandInstrument: () => opts?.hitBandInstrument ?? null,
-      hitTestBallRay: () => opts?.hitFloorBall ?? false,
-      hitTestFloorTugRope: () => opts?.hitFloorTugRope ?? false,
-      getBallPosition: (out: THREE.Vector3) => out.set(0, 0.1, 0),
-      getBallStimulus: () => null,
-      releaseTugPlayer: () => opts?.tugReleaseResult ?? 'none',
-      isFireflyActive: () => false,
-      hasActiveBandInstruments: () => false,
-      isTambourineActive: () => false,
-    },
-    toySims: {
-      bubbles: {
-        popById: (id: number) => ({ id, x: 0, y: 1, z: 0, isPlayer: true, spawnedBy: null }),
-      },
-      snowball: { throwSnowball },
-    },
-    bubbleRenderer: { raycastBubbleId: () => opts?.hitBubbleId ?? null },
-    particles: {
-      burstSparkles: vi.fn<() => void>(),
-      burstGoldenHearts: vi.fn<() => void>(),
-      burstSnowFlurry: vi.fn<() => void>(),
-    },
-    audio: {
-      unlock: vi.fn<() => void>(),
-      playUiPop: vi.fn<() => void>(),
-      playChirp: vi.fn<() => void>(),
-      playSnowFling: vi.fn<() => void>(),
-      playWelcomeGiftDrop: vi.fn<() => void>(),
-    },
     gimmicks: {
       activate: vi.fn<() => void>(),
       dismiss: dismissGimmick,
@@ -189,94 +199,98 @@ function createInputHarness(opts?: {
       touchActivity,
       recordUse,
     },
-    playdateDirector: {
-      notifyBuddyPetting: vi.fn<() => void>(),
-      notifyLeaderMove: vi.fn<() => void>(),
+    hotspots: {
+      hitsNestCushionByRay,
+      activateNestHotspot,
+      tryInteractNestByRay,
+      tryInteractLivingRoomByRay,
     },
-    cameraAr: { isGyroActive: () => true, applyTouchLook: vi.fn<() => void>() },
-    photoPlayroom: { getCalibration: () => null, getImageDataUrl: () => null },
-    storage: null,
-    playerHeadWorld: new THREE.Vector3(0, 1.4, 2.2),
-    nestPos: { x: 0, y: 0, z: -0.5 },
-    getRoster: () => ({ activeSpeciesId: 'rex_baby', displayMode: 'single' }),
-    getLeadBrain: () => rexSlot.brain,
-    getLeadActor: () => rexSlot.actor,
-    getActiveSlots: () => [rexSlot],
-    getActiveMembers: () => [],
-    getActiveSlotBySpecies: (sid: string) =>
-      sid === 'rex_baby' && opts?.hasRexSlot !== false ? rexSlot : null,
-    findActiveCompanionByPetRay: (rc: THREE.Raycaster, out?: CompanionZoneHit) => {
-      capturedPetRaycasters.push(rc);
-      if (!petRayHitActive) return null;
-      if (out) {
-        out.slot = rexSlot;
-        out.zone = 'head';
-        return out;
-      }
-      return { slot: rexSlot, zone: 'head' };
+    pool: {
+      roster: { activeSpeciesId: 'rex_baby', displayMode: 'single' },
+      brain: rexSlot.brain,
+      actor: rexSlot.actor,
+      activeSlots: [rexSlot],
+      activeMembers: [],
+      getActiveSlotBySpecies: (sid: string) =>
+        sid === 'rex_baby' && opts?.hasRexSlot !== false ? rexSlot : null,
+      findByPetRay: (rc: THREE.Raycaster, out?: CompanionZoneHit) => {
+        capturedPetRaycasters.push(rc);
+        if (!petRayHitActive) return null;
+        if (out) {
+          out.slot = rexSlot;
+          out.zone = 'head';
+          return out;
+        }
+        return { slot: rexSlot, zone: 'head' };
+      },
+      findByHitRay: () => null,
+      isPlaydateActive: () => false,
+      getGimmickCtx: () => ({}),
+      togglePlaydateMode: vi.fn<() => Promise<boolean>>(async () => false),
+      triggerPicnicScatter: vi.fn<() => void>(),
+      triggerGatherPose: vi.fn<() => void>(),
+      focusLeadSpecies: vi.fn<() => void>(),
+      persistActiveRoster: vi.fn<() => void>(),
     },
-    findActiveCompanionByHitRay: () => null,
-    isDesktopInteractive: () => true,
-    isMenuShowcaseActive: () => false,
-    isArActive: () => false,
-    isTabletOverlayActive: () => false,
-    isTouchLivingRoom: () => false,
-    isCameraArActive: () => false,
-    isPhotoPlayroomActive: () => false,
-    isDesktopPhotoBackdropActive: () => false,
-    isTabletScanningRoom: () => false,
-    isTabletPlacingNest: () => false,
-    setTabletPlacingNest: vi.fn<() => void>(),
-    isPlaydateActive: () => false,
-    isWinterSeasonActive: () => opts?.winter ?? false,
-    getSavedPhotoRoom: () => null,
-    syncPhotoRoomLibraryState: vi.fn<() => void>(),
-    getActiveTabletCamera: () => cam,
-    getActiveCameraBasis: (
-      pos: THREE.Vector3,
-      fwd: THREE.Vector3,
-      right: THREE.Vector3,
-      up: THREE.Vector3,
-    ) => {
-      pos.set(0, 1.4, 2.2);
-      fwd.set(0, 0, -1);
-      right.set(1, 0, 0);
-      up.set(0, 1, 0);
+    bandJam: {
+      trigger: vi.fn<() => void>(),
+      hitBeat: hitBandJamBeat,
     },
-    getGimmickCtx: () => ({}),
-    clearDesktopHandPerchOffers: vi.fn<() => void>(),
-    clearTabletScreenPerchOffer: vi.fn<() => void>(),
-    toggleDesktopHandPerch: vi.fn<() => boolean>(() => false),
-    triggerDesktopClapRecall: vi.fn<() => void>(),
-    spawnDesktopThermal: vi.fn<() => void>(),
-    spawnDesktopHoops: vi.fn<() => void>(),
-    triggerDesktopGroom: vi.fn<() => void>(),
-    triggerDesktopHighRoost: vi.fn<() => void>(),
-    triggerDesktopWallCling: vi.fn<() => void>(),
-    triggerPlaySparAction: vi.fn<() => void>(),
-    spawnMelonBowlingAction: vi.fn<() => void>(),
-    triggerBrachioTablePeekAction,
-    triggerBrachioNeckHugAction: vi.fn<() => void>(),
-    triggerBrachioStompDanceAction: vi.fn<() => void>(),
-    togglePlaydateMode: vi.fn<() => Promise<boolean>>(async () => false),
-    triggerBandJam: vi.fn<() => void>(),
-    hitBandJamBeat,
-    triggerPicnicScatter: vi.fn<() => void>(),
-    triggerGatherPose: vi.fn<() => void>(),
-    toggleXylophoneAction: vi.fn<() => void>(),
-    cycleRoomTimeOfDay: vi.fn<() => void>(),
-    selectDesktopTool,
-    applySelectedTool: vi.fn<() => void>(),
-    triggerMenuShowcaseGreet: vi.fn<() => void>(),
-    spawnTabletThermal: vi.fn<() => void>(),
-    confirmTabletNestPlacement: vi.fn<() => void>(),
-    focusLeadSpecies: vi.fn<() => void>(),
-    popBubbleWithJuice,
-    spawnBubbleFountain: vi.fn<() => void>(),
-    showBondToast,
-    persistActiveRoster: vi.fn<() => void>(),
-    updateHintForState: vi.fn<() => void>(),
-    updateTabletHint: vi.fn<() => void>(),
+    session: {
+      isDesktopInteractive: () => true,
+      isMenuShowcaseActive: () => false,
+      isWebXrActive: () => false,
+      isHandheldOverlayActive: () => false,
+      isTouchLivingRoom: () => false,
+      isCameraArActive: () => false,
+      isPhotoPlayroomActive: () => false,
+      isDesktopPhotoBackdropActive: () => false,
+      isTabletScanningRoom: () => false,
+      isTabletPlacingNest: () => false,
+      setTabletPlacingNest: vi.fn<() => void>(),
+      getSavedPhotoRoom: () => null,
+      syncPhotoRoomLibraryState: vi.fn<() => void>(),
+      getActiveTabletCamera: () => cam,
+      getActiveCameraBasis: (
+        pos: THREE.Vector3,
+        fwd: THREE.Vector3,
+        right: THREE.Vector3,
+        up: THREE.Vector3,
+      ) => {
+        pos.set(0, 1.4, 2.2);
+        fwd.set(0, 0, -1);
+        right.set(1, 0, 0);
+        up.set(0, 1, 0);
+      },
+      syncScreenPerchOffer: vi.fn<() => void>(),
+      cycleRoomTimeOfDay: vi.fn<() => void>(),
+      triggerMenuShowcaseGreet: vi.fn<() => void>(),
+      confirmTabletNestPlacement: vi.fn<() => void>(),
+    },
+    actions: {
+      clearDesktopHandPerchOffers: vi.fn<() => void>(),
+      toggleDesktopHandPerch: vi.fn<() => boolean>(() => false),
+      triggerDesktopClapRecall: vi.fn<() => void>(),
+      spawnDesktopThermal: vi.fn<() => void>(),
+      spawnDesktopHoops: vi.fn<() => void>(),
+      triggerDesktopGroom: vi.fn<() => void>(),
+      triggerDesktopHighRoost: vi.fn<() => void>(),
+      triggerDesktopWallCling: vi.fn<() => void>(),
+      triggerPlaySparAction: vi.fn<() => void>(),
+      spawnMelonBowlingAction: vi.fn<() => void>(),
+      triggerBrachioTablePeekAction,
+      triggerBrachioNeckHugAction: vi.fn<() => void>(),
+      triggerBrachioStompDanceAction: vi.fn<() => void>(),
+      toggleXylophoneAction: vi.fn<() => void>(),
+      selectDesktopTool,
+      applySelectedTool: vi.fn<() => void>(),
+      spawnTabletThermal: vi.fn<() => void>(),
+      popBubbleWithJuice,
+      spawnBubbleFountain: vi.fn<() => void>(),
+      showBondToast,
+      updateHintForState: vi.fn<() => void>(),
+      updateTabletHint: vi.fn<() => void>(),
+    },
     nowMs: () => 1000,
   } as unknown as InputDirectorHost;
 

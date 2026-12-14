@@ -5,51 +5,44 @@
  *  - Desktop keyboard shortcuts (`src/core/input/desktopShortcuts.ts`)
  *  - Desktop pointer drag/pet/bubble/tug/tap handling
  *  - Handheld Tablet AR / iOS Camera AR / Photo Playroom / Touch 3D Living Room touch gestures
- *    (rub-to-pet, upward-flick throws, 2-finger thermal swipe, 1/2-finger orbit & pinch-zoom,
- *     Photo Playroom tap-to-place nest, and tap actions)
- *  - Shared Desktop + Handheld canonical hand-tap priority dispatch (with companion tap
- *    behavior routed via `src/core/input/tapPriority.ts`)
+ *  - Shared Desktop + Handheld canonical hand-tap priority dispatch (`src/core/input/tapPriority.ts`)
  *  - Continuous zero-GC per-frame petting stroke flush (`stepPettingStrokes`)
  *  - Idempotent `attach()` / `dispose()` lifecycle with full listener & `window.blur` cleanup.
  */
 
 import * as THREE from 'three';
-import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
-import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import { applyTouchOrbitDelta } from '../core/platform/cameraArMath.ts';
 import { resolveDesktopShortcut } from '../core/input/desktopShortcuts.ts';
-import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
-import type { CelebrationToastOptions, DesktopTool } from '../core/hud/kidMenu.ts';
-import type { HandPerchSide, PetBrain, PetZone } from '../core/brain/petBrain.ts';
+import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
+import type { DesktopTool } from '../core/hud/kidMenu.ts';
+import type { PetBrain, PetZone } from '../core/brain/petBrain.ts';
 import { getPetDisplayName } from '../core/domain/petState.ts';
 import { worldToPhotoUv, type PhotoRoomCalibration } from '../core/spatial/photoRoomScanner.ts';
-import {
-  upsertPhotoRoom,
-  type SavedPhotoRoom,
-  type SavedPhotoRoomLibrary,
-} from '../core/persistence/photoRoomStore.ts';
-import type { PlaydateDirector, PlaydateMember } from '../core/gameplay/playdateDirector.ts';
-import type { PetRosterSave, StorageLike } from '../core/persistence/saveStore.ts';
-import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { upsertPhotoRoom } from '../core/persistence/photoRoomStore.ts';
+import { getSpeciesConfig } from '../core/domain/species.ts';
 import {
   computeFlickLaunchVelocity,
   computeForwardFloorSpot,
   isUpwardFlick,
 } from '../core/input/tabletGestures.ts';
 import { isFlickThrowableTool, resolveDinoTapBehavior } from '../core/input/tapPriority.ts';
-import type { AudioEngine } from '../render/audio/audioEngine.ts';
-import type { BubbleRenderer } from '../render/toys/bubbleRenderer.ts';
-import type { DinoActor } from '../render/dino/dinoActor.ts';
-import type { EggNestActor } from '../render/scene/eggNestActor.ts';
-import type { ParticlePool } from '../render/scene/particlePool.ts';
-import type { ToyManager } from '../render/toys/toyManager.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
-import type { CameraArSession } from '../xr/sessions/cameraArSession.ts';
-import type { PhotoPlayroomSession } from '../xr/sessions/photoPlayroomSession.ts';
-import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
-import type { WorldHotspotController } from './worldHotspots.ts';
-import type { CompanionSlotView, CompanionZoneHit } from './xrInteractionController.ts';
+import type {
+  ArHardwarePort,
+  BandJamPort,
+  CompanionPoolPort,
+  CompanionSlot,
+  CompanionZoneHit,
+  InputDirectorPort,
+  PlayroomActionsPort,
+  RenderContextPort,
+  SessionPort,
+  TapSurfaceMode,
+  WorldHotspotPort,
+  WorldSubsystemsPort,
+} from './playroomRuntime.ts';
+
+export type { TapSurfaceMode };
 
 interface ActiveTouchInfo {
   startX: number;
@@ -64,116 +57,101 @@ interface PettingTrackState {
   clientX: number;
   clientY: number;
   pendingStrokePx: number;
-  lastSlot: CompanionSlotView | null;
+  lastSlot: CompanionSlot | null;
   lastZone: PetZone;
   lastHitMs: number;
 }
 
-export type TapSurfaceMode = 'desktop' | 'tablet';
-
 export interface InputDirectorHost {
-  readonly renderer: THREE.WebGLRenderer;
-  readonly camera: THREE.PerspectiveCamera;
-  readonly controls: OrbitControls;
+  readonly render: Pick<RenderContextPort, 'renderer' | 'camera' | 'controls' | 'storage'>;
+  readonly world: Pick<
+    WorldSubsystemsPort,
+    | 'roomWorld'
+    | 'eggNest'
+    | 'toys'
+    | 'toySims'
+    | 'bubbleRenderer'
+    | 'particles'
+    | 'audio'
+    | 'playdateDirector'
+    | 'playerHeadWorld'
+    | 'nestPos'
+    | 'isWinterSeasonActive'
+  >;
+  readonly ar: Pick<ArHardwarePort, 'cameraAr' | 'photoPlayroom'>;
   readonly hud: PlayroomHud;
-  readonly roomWorld: RoomWorld;
-  readonly eggNest: EggNestActor;
-  readonly worldHotspots: WorldHotspotController;
-  readonly toys: ToyManager;
-  readonly toySims: PlayroomToySims;
-  readonly bubbleRenderer: BubbleRenderer;
-  readonly particles: ParticlePool;
-  readonly audio: AudioEngine;
   readonly gimmicks: GimmickCoordinator;
-  readonly playdateDirector: PlaydateDirector;
-  readonly cameraAr: CameraArSession;
-  readonly photoPlayroom: PhotoPlayroomSession;
-  readonly storage: StorageLike | null;
-  readonly playerHeadWorld: THREE.Vector3;
-  readonly nestPos: { x: number; y: number; z: number };
-
-  readonly getRoster: () => PetRosterSave;
-  readonly getLeadBrain: () => PetBrain;
-  readonly getLeadActor: () => DinoActor;
-  readonly getActiveSlots: () => readonly CompanionSlotView[];
-  readonly getActiveMembers: () => readonly PlaydateMember[];
-  readonly getActiveSlotBySpecies: (sid: SpeciesId) => CompanionSlotView | null;
-  readonly findActiveCompanionByPetRay: (
-    rc: THREE.Raycaster,
-    out?: CompanionZoneHit,
-  ) => CompanionZoneHit | null;
-  readonly findActiveCompanionByHitRay: (rc: THREE.Raycaster) => CompanionSlotView | null;
-
-  readonly isDesktopInteractive: () => boolean;
-  readonly isMenuShowcaseActive: () => boolean;
-  readonly isArActive: () => boolean;
-  readonly isTabletOverlayActive: () => boolean;
-  readonly isTouchLivingRoom: () => boolean;
-  readonly isCameraArActive: () => boolean;
-  readonly isPhotoPlayroomActive: () => boolean;
-  readonly isDesktopPhotoBackdropActive: () => boolean;
-  readonly isTabletScanningRoom: () => boolean;
-  readonly isTabletPlacingNest: () => boolean;
-  readonly setTabletPlacingNest: (placing: boolean) => void;
-  readonly isPlaydateActive: () => boolean;
-  readonly isWinterSeasonActive: () => boolean;
-  readonly getSavedPhotoRoom: () => SavedPhotoRoom | null;
-  readonly syncPhotoRoomLibraryState: (nextLib: SavedPhotoRoomLibrary) => void;
-  readonly getActiveTabletCamera: () => THREE.PerspectiveCamera;
-  readonly getActiveCameraBasis: (
-    outPos: THREE.Vector3,
-    outFwd: THREE.Vector3,
-    outRight: THREE.Vector3,
-    outUp: THREE.Vector3,
-  ) => void;
-  readonly getGimmickCtx: () => GimmickTransitionContext;
-
-  readonly clearDesktopHandPerchOffers: () => void;
-  readonly clearTabletScreenPerchOffer: () => void;
-  readonly toggleDesktopHandPerch: (side: HandPerchSide) => boolean;
-  readonly triggerDesktopClapRecall: () => void;
-  readonly spawnDesktopThermal: () => void;
-  readonly spawnDesktopHoops: () => void;
-  readonly triggerDesktopGroom: () => void;
-  readonly triggerDesktopHighRoost: () => void;
-  readonly triggerDesktopWallCling: () => void;
-  readonly triggerPlaySparAction: () => void;
-  readonly spawnMelonBowlingAction: () => void;
-  readonly triggerBrachioTablePeekAction: () => void;
-  readonly triggerBrachioNeckHugAction: () => void;
-  readonly triggerBrachioStompDanceAction: () => void;
-  readonly togglePlaydateMode: () => Promise<boolean>;
-  readonly triggerBandJam: (holdPositionOverride?: THREE.Vector3) => void;
-  readonly hitBandJamBeat: (soloSpeciesId?: SpeciesId | null) => void;
-  readonly triggerPicnicScatter: (originOverride?: THREE.Vector3) => void;
-  readonly triggerGatherPose: () => void;
-  readonly toggleXylophoneAction: (customPos?: THREE.Vector3) => void;
-  readonly cycleRoomTimeOfDay: () => void;
-  readonly selectDesktopTool: (tool: DesktopTool) => void;
-  readonly applySelectedTool: (tool: DesktopTool) => void;
-  readonly triggerMenuShowcaseGreet: (withSound: boolean) => void;
-  readonly spawnTabletThermal: () => void;
-  readonly confirmTabletNestPlacement: () => void;
-  readonly focusLeadSpecies: (sid: SpeciesId, pulseHalo?: boolean) => void;
-  readonly popBubbleWithJuice: (ev: BubblePopEvent, streak?: number) => void;
-  readonly spawnBubbleFountain: (
-    x: number,
-    y: number,
-    z: number,
-    count?: number,
-    dirX?: number,
-    dirY?: number,
-    dirZ?: number,
-    playSound?: boolean,
-  ) => void;
-  readonly showBondToast: (msg: string, durationMs?: number, opts?: CelebrationToastOptions) => void;
-  readonly persistActiveRoster: () => void;
-  readonly updateHintForState: () => void;
-  readonly updateTabletHint: () => void;
+  readonly hotspots: WorldHotspotPort;
+  readonly pool: Pick<
+    CompanionPoolPort,
+    | 'roster'
+    | 'brain'
+    | 'actor'
+    | 'activeSlots'
+    | 'activeMembers'
+    | 'getActiveSlotBySpecies'
+    | 'findByPetRay'
+    | 'findByHitRay'
+    | 'isPlaydateActive'
+    | 'getGimmickCtx'
+    | 'togglePlaydateMode'
+    | 'triggerPicnicScatter'
+    | 'triggerGatherPose'
+    | 'focusLeadSpecies'
+    | 'persistActiveRoster'
+  >;
+  readonly bandJam: Pick<BandJamPort, 'trigger' | 'hitBeat'>;
+  readonly session: Pick<
+    SessionPort,
+    | 'isDesktopInteractive'
+    | 'isMenuShowcaseActive'
+    | 'isWebXrActive'
+    | 'isHandheldOverlayActive'
+    | 'isTouchLivingRoom'
+    | 'isCameraArActive'
+    | 'isPhotoPlayroomActive'
+    | 'isDesktopPhotoBackdropActive'
+    | 'isTabletScanningRoom'
+    | 'isTabletPlacingNest'
+    | 'setTabletPlacingNest'
+    | 'getSavedPhotoRoom'
+    | 'syncPhotoRoomLibraryState'
+    | 'getActiveTabletCamera'
+    | 'getActiveCameraBasis'
+    | 'syncScreenPerchOffer'
+    | 'cycleRoomTimeOfDay'
+    | 'triggerMenuShowcaseGreet'
+    | 'confirmTabletNestPlacement'
+  >;
+  readonly actions: Pick<
+    PlayroomActionsPort,
+    | 'clearDesktopHandPerchOffers'
+    | 'toggleDesktopHandPerch'
+    | 'triggerDesktopClapRecall'
+    | 'spawnDesktopThermal'
+    | 'spawnDesktopHoops'
+    | 'triggerDesktopGroom'
+    | 'triggerDesktopHighRoost'
+    | 'triggerDesktopWallCling'
+    | 'triggerPlaySparAction'
+    | 'spawnMelonBowlingAction'
+    | 'triggerBrachioTablePeekAction'
+    | 'triggerBrachioNeckHugAction'
+    | 'triggerBrachioStompDanceAction'
+    | 'toggleXylophoneAction'
+    | 'selectDesktopTool'
+    | 'applySelectedTool'
+    | 'spawnTabletThermal'
+    | 'popBubbleWithJuice'
+    | 'spawnBubbleFountain'
+    | 'showBondToast'
+    | 'updateHintForState'
+    | 'updateTabletHint'
+  >;
   readonly nowMs?: () => number;
 }
 
-export class InputDirector {
+export class InputDirector implements InputDirectorPort {
   private attached = false;
 
   // Desktop pointer state
@@ -236,7 +214,7 @@ export class InputDirector {
   private readonly scratchFloorHits: THREE.Intersection[] = [];
   private readonly scratchAerialHits: THREE.Intersection[] = [];
   private readonly scratchPetHit: CompanionZoneHit = {
-    slot: null as unknown as CompanionSlotView,
+    slot: null as unknown as CompanionSlot,
     zone: 'head',
   };
   private readonly dinoHitTargetsBuf: THREE.Object3D[] = [];
@@ -262,20 +240,23 @@ export class InputDirector {
 
   public handleTugPlayerRelease(): void {
     const { host } = this;
-    const rexSlot = host.getActiveSlotBySpecies('rex_baby');
-    const result = host.toys.releaseTugPlayer(host.nestPos.y, rexSlot?.brain.yaw ?? host.getLeadBrain().yaw);
+    const rexSlot = host.pool.getActiveSlotBySpecies('rex_baby');
+    const result = host.world.toys.releaseTugPlayer(
+      host.world.nestPos.y,
+      rexSlot?.brain.yaw ?? host.pool.brain.yaw,
+    );
     if (result === 'rex_tumble_win' && rexSlot) {
       rexSlot.brain.notifyTugRexTumbleWin();
-      host.persistActiveRoster();
-      host.showBondToast('🪢 Baby T-Rex won the Tug-of-War!', 2400, {
+      host.pool.persistActiveRoster();
+      host.actions.showBondToast('🪢 Baby T-Rex won the Tug-of-War!', 2400, {
         tone: 'celebration',
         iconText: '🪢 🦖 💨',
       });
     } else if (result === 'dropped') {
       host.gimmicks.enterRest('tug_rope', { allowAutonomousTrigger: true });
     }
-    host.updateHintForState();
-    host.updateTabletHint();
+    host.actions.updateHintForState();
+    host.actions.updateTabletHint();
   }
 
   /**
@@ -284,13 +265,13 @@ export class InputDirector {
    */
   public stepPettingStrokes(dt: number, nowMs: number): void {
     const { host } = this;
-    const brain = host.getLeadBrain();
+    const brain = host.pool.brain;
     if (!brain.isHatchedAndReady()) return;
 
     if (
-      host.isDesktopInteractive() &&
-      !host.isArActive() &&
-      !host.isMenuShowcaseActive() &&
+      host.session.isDesktopInteractive() &&
+      !host.session.isWebXrActive() &&
+      !host.session.isMenuShowcaseActive() &&
       this.pointerIsDown &&
       this.desktopPet.active &&
       host.hud.getActiveTool() === 'hand'
@@ -301,9 +282,9 @@ export class InputDirector {
     }
 
     if (
-      host.isTabletOverlayActive() &&
-      !host.isTabletScanningRoom() &&
-      !host.isTabletPlacingNest() &&
+      host.session.isHandheldOverlayActive() &&
+      !host.session.isTabletScanningRoom() &&
+      !host.session.isTabletPlacingNest() &&
       this.tabletPet.active &&
       host.hud.getActiveTool() === 'hand'
     ) {
@@ -314,7 +295,7 @@ export class InputDirector {
 
   private flushPettingStroke(track: PettingTrackState, dt: number, nowMs: number): void {
     const { host, raycaster, scratchPetHit } = this;
-    const hitPet = host.findActiveCompanionByPetRay(raycaster, scratchPetHit);
+    const hitPet = host.pool.findByPetRay(raycaster, scratchPetHit);
     const strokeTravelM = Math.min(0.08, track.pendingStrokePx * 0.0024);
     track.pendingStrokePx = 0;
     if (hitPet) {
@@ -322,18 +303,18 @@ export class InputDirector {
       track.lastZone = hitPet.zone;
       track.lastHitMs = nowMs;
       hitPet.slot.brain.applyPetting(hitPet.zone, dt, strokeTravelM);
-      if (host.isPlaydateActive()) {
-        host.playdateDirector.notifyBuddyPetting(
-          host.getActiveMembers(),
+      if (host.pool.isPlaydateActive()) {
+        host.world.playdateDirector.notifyBuddyPetting(
+          host.pool.activeMembers,
           hitPet.slot.speciesId,
-          host.playerHeadWorld.x,
-          host.playerHeadWorld.z,
-          host.roomWorld.playArea,
+          host.world.playerHeadWorld.x,
+          host.world.playerHeadWorld.z,
+          host.world.roomWorld.playArea,
         );
       }
     } else if (
       track.lastSlot &&
-      host.getActiveSlots().includes(track.lastSlot) &&
+      host.pool.activeSlots.includes(track.lastSlot) &&
       strokeTravelM > 0.002 &&
       nowMs - track.lastHitMs <= 380
     ) {
@@ -345,7 +326,7 @@ export class InputDirector {
   public attach(): void {
     if (this.attached) return;
     this.attached = true;
-    const dom = this.host.renderer.domElement;
+    const dom = this.host.render.renderer.domElement;
     const touchStage = this.host.hud.getTouchStage();
 
     window.addEventListener('keydown', this.onKeyDown);
@@ -365,7 +346,7 @@ export class InputDirector {
   public dispose(): void {
     if (!this.attached) return;
     this.attached = false;
-    const dom = this.host.renderer.domElement;
+    const dom = this.host.render.renderer.domElement;
     const touchStage = this.host.hud.getTouchStage();
 
     window.removeEventListener('keydown', this.onKeyDown);
@@ -387,113 +368,113 @@ export class InputDirector {
   /** Directly dispatches a desktop shortcut key (used by `keydown` listener & unit tests). */
   public handleKeyPress(key: string): boolean {
     const { host } = this;
-    if (!host.isDesktopInteractive() || host.isArActive()) return false;
+    if (!host.session.isDesktopInteractive() || host.session.isWebXrActive()) return false;
     const shortcut = resolveDesktopShortcut(key);
     if (!shortcut) return false;
 
-    const brain = host.getLeadBrain();
+    const brain = host.pool.brain;
     switch (shortcut.kind) {
       case 'toggle_hand_perch': {
-        const offered = host.toggleDesktopHandPerch(shortcut.side);
+        const offered = host.actions.toggleDesktopHandPerch(shortcut.side);
         host.hud.setHandPerchOffered(shortcut.side, offered);
         return true;
       }
       case 'clap_recall':
-        host.triggerDesktopClapRecall();
+        host.actions.triggerDesktopClapRecall('desktop');
         return true;
       case 'spawn_thermal':
-        host.spawnDesktopThermal();
+        host.actions.spawnDesktopThermal();
         return true;
       case 'spawn_hoops':
-        host.spawnDesktopHoops();
+        host.actions.spawnDesktopHoops();
         return true;
       case 'groom':
-        host.triggerDesktopGroom();
+        host.actions.triggerDesktopGroom(false);
         return true;
       case 'tug_or_high_roost':
         if (brain.isRex()) {
           host.hud.setActiveTool('tug_rope');
-          host.selectDesktopTool('tug_rope');
+          host.actions.selectDesktopTool('tug_rope');
         } else {
-          host.triggerDesktopHighRoost();
+          host.actions.triggerDesktopHighRoost(false);
         }
         return true;
       case 'wall_cling':
-        host.triggerDesktopWallCling();
+        host.actions.triggerDesktopWallCling(false);
         return true;
       case 'takeoff':
-        host.audio.unlock();
-        host.clearDesktopHandPerchOffers();
-        brain.commandTakeoff(host.roomWorld.playArea);
-        host.updateHintForState();
+        host.world.audio.unlock();
+        host.actions.clearDesktopHandPerchOffers();
+        brain.commandTakeoff(host.world.roomWorld.playArea);
+        host.actions.updateHintForState();
         return true;
       case 'play_spar':
-        host.triggerPlaySparAction();
+        host.actions.triggerPlaySparAction();
         return true;
       case 'melon_bowling':
-        host.spawnMelonBowlingAction();
+        host.actions.spawnMelonBowlingAction();
         return true;
       case 'select_species_tool':
         if (shortcut.requires === 'brachio' && !brain.isBrachiosaurus()) return false;
         if (shortcut.requires === 'flyer' && !brain.isFlyingSpecies()) return false;
         if (shortcut.requires === 'trike' && !brain.isTriceratops()) return false;
-        if (shortcut.requires === 'winter' && !host.isWinterSeasonActive()) return false;
+        if (shortcut.requires === 'winter' && !host.world.isWinterSeasonActive()) return false;
         host.hud.setActiveTool(shortcut.tool);
-        host.selectDesktopTool(shortcut.tool);
+        host.actions.selectDesktopTool(shortcut.tool);
         return true;
       case 'brachio_table_peek':
-        host.triggerBrachioTablePeekAction();
+        host.actions.triggerBrachioTablePeekAction();
         return true;
       case 'brachio_neck_hug':
-        host.triggerBrachioNeckHugAction();
+        host.actions.triggerBrachioNeckHugAction();
         return true;
       case 'brachio_stomp_dance':
-        host.triggerBrachioStompDanceAction();
+        host.actions.triggerBrachioStompDanceAction();
         return true;
       case 'toggle_playdate':
-        void host.togglePlaydateMode();
+        void host.pool.togglePlaydateMode();
         return true;
       case 'band_jam_or_beat':
-        if (host.isPlaydateActive()) {
+        if (host.pool.isPlaydateActive()) {
           if (
-            (host.toys.hasActiveBandInstruments() || host.toys.isTambourineActive()) &&
-            host.playdateDirector.isBandJamActive(host.getActiveMembers())
+            (host.world.toys.hasActiveBandInstruments() || host.world.toys.isTambourineActive()) &&
+            host.world.playdateDirector.isBandJamActive(host.pool.activeMembers)
           ) {
-            host.hitBandJamBeat(null);
+            host.bandJam.hitBeat(null);
           } else {
-            host.triggerBandJam();
+            host.bandJam.trigger();
           }
           return true;
         }
         return false;
       case 'picnic_scatter':
-        if (!host.isPlaydateActive()) return false;
-        host.triggerPicnicScatter();
+        if (!host.pool.isPlaydateActive()) return false;
+        host.pool.triggerPicnicScatter();
         return true;
       case 'gather_pose':
-        if (!host.isPlaydateActive()) return false;
-        host.triggerGatherPose();
+        if (!host.pool.isPlaydateActive()) return false;
+        host.pool.triggerGatherPose();
         return true;
       case 'hide_under_table':
-        host.audio.unlock();
-        host.gimmicks.activate('table_hide', host.getGimmickCtx());
-        brain.hideUnderTable(host.roomWorld.playArea, {
-          x: host.playerHeadWorld.x,
-          z: host.playerHeadWorld.z,
+        host.world.audio.unlock();
+        host.gimmicks.activate('table_hide', host.pool.getGimmickCtx());
+        brain.hideUnderTable(host.world.roomWorld.playArea, {
+          x: host.world.playerHeadWorld.x,
+          z: host.world.playerHeadWorld.z,
         });
-        host.updateHintForState();
+        host.actions.updateHintForState();
         return true;
       case 'toggle_xylophone':
-        host.toggleXylophoneAction();
+        host.actions.toggleXylophoneAction();
         return true;
       case 'toggle_room_mesh': {
-        const next = !host.roomWorld.isDebugWireframeEnabled();
-        host.roomWorld.setDebugWireframe(next);
+        const next = !host.world.roomWorld.isDebugWireframeEnabled();
+        host.world.roomWorld.setDebugWireframe(next);
         host.hud.setRoomDebugActive(next);
         return true;
       }
       case 'cycle_time_of_day':
-        host.cycleRoomTimeOfDay();
+        host.session.cycleRoomTimeOfDay();
         return true;
     }
   }
@@ -509,7 +490,7 @@ export class InputDirector {
     const h = typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : 720;
     this.pointerNdc.x = (clientX / w) * 2 - 1;
     this.pointerNdc.y = -(clientY / h) * 2 + 1;
-    this.raycaster.setFromCamera(this.pointerNdc, this.host.camera);
+    this.raycaster.setFromCamera(this.pointerNdc, this.host.render.camera);
   }
 
   private setRayFromTabletScreen(clientX: number, clientY: number): void {
@@ -518,18 +499,18 @@ export class InputDirector {
     const h = rect.height > 0 ? rect.height : window.innerHeight;
     this.pointerNdc.x = ((clientX - rect.left) / w) * 2 - 1;
     this.pointerNdc.y = -((clientY - rect.top) / h) * 2 + 1;
-    this.raycaster.setFromCamera(this.pointerNdc, this.host.getActiveTabletCamera());
+    this.raycaster.setFromCamera(this.pointerNdc, this.host.session.getActiveTabletCamera());
   }
 
   private computeTugAnchorFromRay(ray: THREE.Raycaster, floorY: number, out: THREE.Vector3): THREE.Vector3 {
     this.scratchHits.length = 0;
-    ray.intersectObject(this.host.roomWorld.floorHitPlane, false, this.scratchHits);
+    ray.intersectObject(this.host.world.roomWorld.floorHitPlane, false, this.scratchHits);
     if (this.scratchHits.length > 0) {
       out.copy(this.scratchHits[0].point);
     } else {
       out.copy(ray.ray.origin).addScaledVector(ray.ray.direction, 1.35);
     }
-    const a = this.host.roomWorld.playArea;
+    const a = this.host.world.roomWorld.playArea;
     out.x = Math.max(a.centerX - a.halfWidth + 0.16, Math.min(a.centerX + a.halfWidth - 0.16, out.x));
     out.z = Math.max(a.centerZ - a.halfDepth + 0.16, Math.min(a.centerZ + a.halfDepth - 0.16, out.z));
     out.y = floorY + 0.3;
@@ -543,7 +524,7 @@ export class InputDirector {
     rayDir: THREE.Vector3 = this.raycaster.ray.direction,
   ): THREE.Vector3 {
     const { host, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
-    host.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+    host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
     if (hits.length > 0) {
       const hitPt = hits[0].point;
       const dx = hitPt.x - scratchCamPos.x;
@@ -551,7 +532,7 @@ export class InputDirector {
       const dist = Math.hypot(dx, dz);
       if (dist > maxDist && dist > 1e-3) {
         const s = maxDist / dist;
-        outPt.set(scratchCamPos.x + dx * s, host.nestPos.y, scratchCamPos.z + dz * s);
+        outPt.set(scratchCamPos.x + dx * s, host.world.nestPos.y, scratchCamPos.z + dz * s);
       } else {
         outPt.copy(hitPt);
       }
@@ -563,12 +544,12 @@ export class InputDirector {
     if (hLen > 0.05) {
       outPt.set(
         scratchCamPos.x + (rayDir.x / hLen) * 1.55,
-        host.nestPos.y,
+        host.world.nestPos.y,
         scratchCamPos.z + (rayDir.z / hLen) * 1.55,
       );
     } else {
-      const spot = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, host.nestPos.y, 1.45);
-      outPt.set(spot.x, host.nestPos.y, spot.z);
+      const spot = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, host.world.nestPos.y, 1.45);
+      outPt.set(spot.x, host.world.nestPos.y, spot.z);
     }
     return outPt;
   }
@@ -577,15 +558,15 @@ export class InputDirector {
     const { host, scratchPos, scratchVel, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } =
       this;
     if (mode === 'tablet') {
-      const brain = host.getLeadBrain();
-      host.roomWorld.ensureArPlaypenIncludes(targetPt.x, targetPt.z, brain.x, brain.z);
-      host.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+      const brain = host.pool.brain;
+      host.world.roomWorld.ensureArPlaypenIncludes(targetPt.x, targetPt.z, brain.x, brain.z);
+      host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
       scratchPos
         .copy(scratchCamPos)
         .addScaledVector(scratchCamFwd, 0.26)
         .addScaledVector(scratchCamUp, -0.12);
     } else {
-      scratchPos.copy(host.camera.position);
+      scratchPos.copy(host.render.camera.position);
       scratchPos.y -= 0.14;
     }
     scratchVel.subVectors(targetPt, scratchPos);
@@ -594,48 +575,48 @@ export class InputDirector {
     scratchVel.x /= flightTime;
     scratchVel.z /= flightTime;
     scratchVel.y = (targetPt.y + 0.08 - scratchPos.y + 0.5 * 7.8 * flightTime * flightTime) / flightTime;
-    host.gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
-    host.toys.throwBall(scratchPos, scratchVel);
-    host.audio.playThrowWhoosh();
+    host.gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
+    host.world.toys.throwBall(scratchPos, scratchVel);
+    host.world.audio.playThrowWhoosh();
   }
 
   private startTugRopeDrag(mode: TapSurfaceMode): boolean {
     const { host, raycaster, scratchPos, scratchMouth } = this;
-    if (host.worldHotspots.hitsNestCushionByRay(raycaster)) {
+    if (host.hotspots.hitsNestCushionByRay(raycaster)) {
       return false;
     }
     if (mode === 'desktop') {
       this.desktopTugDragging = true;
-      host.controls.enabled = false;
+      host.render.controls.enabled = false;
     } else {
       this.tabletTugDragging = true;
     }
-    this.computeTugAnchorFromRay(raycaster, host.nestPos.y, scratchPos);
-    if (host.toys.getTugRopeMode() === 'tug_player') {
-      host.toys.updateTugPlayerAnchor(scratchPos, host.nestPos.y);
+    this.computeTugAnchorFromRay(raycaster, host.world.nestPos.y, scratchPos);
+    if (host.world.toys.getTugRopeMode() === 'tug_player') {
+      host.world.toys.updateTugPlayerAnchor(scratchPos, host.world.nestPos.y);
     } else {
-      host.gimmicks.activate('tug_rope', host.getGimmickCtx(), { phase: 'held' });
-      if (host.toys.getTugRopeMode() === 'tug_buddy') {
-        const activeSlots = host.getActiveSlots();
+      host.gimmicks.activate('tug_rope', host.pool.getGimmickCtx(), { phase: 'held' });
+      if (host.world.toys.getTugRopeMode() === 'tug_buddy') {
+        const activeSlots = host.pool.activeSlots;
         for (let i = 0; i < activeSlots.length; i++) {
           if (activeSlots[i].speciesId !== 'rex_baby') {
             activeSlots[i].brain.clearGimmick('tug_rope');
           }
         }
-        const rexSlot = host.getActiveSlotBySpecies('rex_baby');
+        const rexSlot = host.pool.getActiveSlotBySpecies('rex_baby');
         if (rexSlot) {
           rexSlot.actor.getMouthWorldPosition(scratchMouth);
-          host.toys.startTugInvite(scratchPos, host.nestPos.y);
-          host.toys.startTugPlayerPull(scratchMouth);
-          host.gimmicks.activate('tug_rope', host.getGimmickCtx(), { phase: 'active' });
+          host.world.toys.startTugInvite(scratchPos, host.world.nestPos.y);
+          host.world.toys.startTugPlayerPull(scratchMouth);
+          host.gimmicks.activate('tug_rope', host.pool.getGimmickCtx(), { phase: 'active' });
         } else {
-          host.toys.startTugInvite(scratchPos, host.nestPos.y);
+          host.world.toys.startTugInvite(scratchPos, host.world.nestPos.y);
         }
       } else {
-        host.toys.startTugInvite(scratchPos, host.nestPos.y);
+        host.world.toys.startTugInvite(scratchPos, host.world.nestPos.y);
       }
-      host.particles.burstSparkles(scratchPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
-      host.audio.playUiPop(1.06);
+      host.world.particles.burstSparkles(scratchPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
+      host.world.audio.playUiPop(1.06);
     }
     return true;
   }
@@ -643,7 +624,7 @@ export class InputDirector {
   private orbitTouchLivingRoomCamera(dxPx: number, dyPx: number, pinchScale = 1.0): void {
     const { host, touchOrbitOffset, touchOrbitSpherical, scratchOrbitState } = this;
     const minDim = Math.min(window.innerWidth || 400, window.innerHeight || 400);
-    touchOrbitOffset.subVectors(host.camera.position, host.controls.target);
+    touchOrbitOffset.subVectors(host.render.camera.position, host.render.controls.target);
     touchOrbitSpherical.setFromVector3(touchOrbitOffset);
     scratchOrbitState.theta = touchOrbitSpherical.theta;
     scratchOrbitState.phi = touchOrbitSpherical.phi;
@@ -651,9 +632,9 @@ export class InputDirector {
     const next = applyTouchOrbitDelta(scratchOrbitState, dxPx, dyPx, pinchScale, minDim);
     touchOrbitSpherical.set(next.radius, next.phi, next.theta);
     touchOrbitOffset.setFromSpherical(touchOrbitSpherical);
-    host.camera.position.copy(host.controls.target).add(touchOrbitOffset);
-    host.camera.lookAt(host.controls.target);
-    host.controls.update();
+    host.render.camera.position.copy(host.render.controls.target).add(touchOrbitOffset);
+    host.render.camera.lookAt(host.render.controls.target);
+    host.render.controls.update();
   }
 
   /** Reads the first two active touches from `this.tabletTouches` without allocating an array. */
@@ -688,18 +669,22 @@ export class InputDirector {
       scratchPetHit,
     } = this;
     const raycaster = rayOverride ?? this.raycaster;
-    const brain = host.getLeadBrain();
-    const activeSlots = host.getActiveSlots();
-    const activeMembers = host.getActiveMembers();
-    const roster = host.getRoster();
-    const { nestPos, roomWorld, toys, toySims, bubbleRenderer, particles, audio, gimmicks } = host;
+    const brain = host.pool.brain;
+    const activeSlots = host.pool.activeSlots;
+    const activeMembers = host.pool.activeMembers;
+    const roster = host.pool.roster;
+    const { nestPos, roomWorld, toys, toySims, bubbleRenderer, particles, audio } = host.world;
+    const { gimmicks } = host;
 
-    const refreshHint = mode === 'desktop' ? host.updateHintForState : host.updateTabletHint;
+    const refreshHint = () => {
+      if (mode === 'desktop') host.actions.updateHintForState();
+      else host.actions.updateTabletHint();
+    };
 
     // Nest bedtime cushion tap ALWAYS takes priority even while a non-hand ongoing gimmick tool is active
     // (short-circuits when `tool === 'hand'` so hand taps skip redundant cushion raycasting).
-    if (tool !== 'hand' && host.worldHotspots.hitsNestCushionByRay(raycaster)) {
-      host.worldHotspots.activateNestHotspot('cushion', 0);
+    if (tool !== 'hand' && host.hotspots.hitsNestCushionByRay(raycaster)) {
+      host.hotspots.activateNestHotspot('cushion', 0);
       return;
     }
 
@@ -711,7 +696,7 @@ export class InputDirector {
     switch (tool) {
       case 'fish': {
         if (mode === 'tablet') {
-          host.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+          host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
           scratchPos
             .copy(scratchCamPos)
             .addScaledVector(scratchCamFwd, 0.25)
@@ -724,7 +709,7 @@ export class InputDirector {
             scratchCarryPos.set(spot.x, nestPos.y + 1.12, spot.z);
           }
         } else {
-          scratchPos.copy(host.camera.position);
+          scratchPos.copy(host.render.camera.position);
           scratchPos.y -= 0.16;
           if (scratchSurfaceHits.length > 0) {
             scratchCarryPos.copy(scratchSurfaceHits[0].point);
@@ -733,7 +718,7 @@ export class InputDirector {
             scratchCarryPos.set(0, nestPos.y + 1.15, -0.2);
           }
         }
-        gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+        gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.launchFishArc(scratchPos, scratchCarryPos);
         particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb], 8);
         audio.playThrowWhoosh();
@@ -741,7 +726,7 @@ export class InputDirector {
         return;
       }
       case 'amber': {
-        gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
+        gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
         if (mode === 'tablet') {
           const pt = this.resolveTabletFloorPoint(
             scratchSurfaceHits,
@@ -772,7 +757,7 @@ export class InputDirector {
         if (mode === 'tablet') {
           roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
         }
-        gimmicks.activate('melon_bowling', host.getGimmickCtx(), { phase: 'active' });
+        gimmicks.activate('melon_bowling', host.pool.getGimmickCtx(), { phase: 'active' });
         scratchDir.set(pt.x - brain.x, 0, pt.z - brain.z);
         if (scratchDir.lengthSq() < 0.04) scratchDir.set(Math.sin(brain.yaw), 0, Math.cos(brain.yaw));
         scratchDir.normalize();
@@ -781,8 +766,8 @@ export class InputDirector {
           scratchDir,
           roomWorld.playArea,
         );
-        if (host.isPlaydateActive()) {
-          host.playdateDirector.notifyMelonBowlingStart(activeMembers, 'trike_baby', pt.x, pt.z);
+        if (host.pool.isPlaydateActive()) {
+          host.world.playdateDirector.notifyMelonBowlingStart(activeMembers, 'trike_baby', pt.x, pt.z);
         }
         particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
         audio.playThrowWhoosh();
@@ -798,22 +783,22 @@ export class InputDirector {
               : scratchCarryPos.set(brain.x, nestPos.y, brain.z);
         if (mode === 'tablet') {
           roomWorld.ensureArPlaypenIncludes(targetPt.x, targetPt.z, brain.x, brain.z);
-          host.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+          host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
           scratchPos
             .copy(scratchCamPos)
             .addScaledVector(scratchCamFwd, 0.28)
             .addScaledVector(scratchCamUp, -0.1);
         } else {
-          host.camera.getWorldPosition(scratchCamPos);
-          host.camera.getWorldDirection(scratchCamFwd);
+          host.render.camera.getWorldPosition(scratchCamPos);
+          host.render.camera.getWorldDirection(scratchCamFwd);
           scratchPos.copy(scratchCamPos).addScaledVector(scratchCamFwd, 0.35);
           scratchPos.y = Math.max(nestPos.y + 0.55, scratchPos.y - 0.12);
         }
-        const brachioSlot = host.getActiveSlotBySpecies('brachio_baby');
+        const brachioSlot = host.pool.getActiveSlotBySpecies('brachio_baby');
         const bBrain = brachioSlot?.brain ?? brain;
         const aimX = bBrain.isBrachiosaurus() ? bBrain.x * 0.7 + targetPt.x * 0.3 : targetPt.x;
         const aimZ = bBrain.isBrachiosaurus() ? bBrain.z * 0.7 + targetPt.z * 0.3 : targetPt.z;
-        gimmicks.activate('flower_ring', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+        gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.tossFlowerRingToward(scratchPos, aimX, nestPos.y + 0.42, aimZ);
         particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
         audio.playThrowWhoosh();
@@ -833,7 +818,7 @@ export class InputDirector {
         if (mode === 'tablet') {
           roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
         }
-        gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
+        gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
         toys.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
         particles.burstSparkles(
           pt,
@@ -865,15 +850,15 @@ export class InputDirector {
         return;
       }
       case 'snowball': {
-        if (!host.isWinterSeasonActive()) return;
+        if (!host.world.isWinterSeasonActive()) return;
         if (mode === 'tablet') {
-          host.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+          host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
           scratchPos
             .copy(scratchCamPos)
             .addScaledVector(scratchCamFwd, 0.25)
             .addScaledVector(scratchCamUp, -0.12);
         } else {
-          scratchPos.copy(host.camera.position);
+          scratchPos.copy(host.render.camera.position);
           scratchPos.y -= 0.14;
         }
         this.dinoHitTargetsBuf.length = 0;
@@ -883,7 +868,7 @@ export class InputDirector {
         this.scratchHits.length = 0;
         raycaster.intersectObjects(this.dinoHitTargetsBuf, false, this.scratchHits);
         if (this.scratchHits.length > 0) {
-          gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
+          gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
           const hitPt = this.scratchHits[0].point;
           scratchVel.subVectors(hitPt, scratchPos);
           const snowDist = Math.max(0.45, scratchVel.length());
@@ -904,7 +889,7 @@ export class InputDirector {
           return;
         }
         if (mode === 'desktop' && scratchSurfaceHits.length === 0) return;
-        gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
+        gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
         const pt =
           mode === 'tablet'
             ? this.resolveTabletFloorPoint(scratchSurfaceHits, scratchCarryPos, 4.2, raycaster.ray.direction)
@@ -972,11 +957,11 @@ export class InputDirector {
     }
 
     if (toys.tryCollectWelcomeGiftRay(raycaster, scratchPos)) {
-      gimmicks.recordUse('welcome_gift', host.getGimmickCtx());
+      gimmicks.recordUse('welcome_gift', host.pool.getGimmickCtx());
       particles.burstGoldenHearts(scratchPos, 10);
       particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
       audio.playWelcomeGiftDrop();
-      host.showBondToast('🎁 Collected your dino’s welcome gift! 💛', 2400, {
+      host.actions.showBondToast('🎁 Collected your dino’s welcome gift! 💛', 2400, {
         tone: 'celebration',
         iconText: '🎁 💛 ✨',
       });
@@ -991,55 +976,55 @@ export class InputDirector {
     );
     if (bubbleId !== null) {
       const popped = toySims.bubbles.popById(bubbleId, true, null);
-      if (popped) host.popBubbleWithJuice(popped, 1);
+      if (popped) host.actions.popBubbleWithJuice(popped, 1);
       return;
     }
 
     if (toys.hitTestTambourine(raycaster.ray)) {
-      host.hitBandJamBeat(null);
+      host.bandJam.hitBeat(null);
       return;
     }
 
     const bandInst = toys.hitTestBandInstrument(raycaster.ray);
     if (bandInst !== null) {
-      host.hitBandJamBeat(bandInst);
+      host.bandJam.hitBeat(bandInst);
       return;
     }
 
     if (toys.hitTestBallRay(raycaster.ray, mode === 'tablet' ? 0.24 : 0.14)) {
       toys.getBallPosition(scratchPos);
-      gimmicks.dismiss('fetch_ball', 'manual_toggle', host.getGimmickCtx());
+      gimmicks.dismiss('fetch_ball', 'manual_toggle', host.pool.getGimmickCtx());
       particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
       audio.playChirp(0.85);
       host.hud.setActiveTool('ball');
       if (mode === 'tablet') {
-        host.applySelectedTool('ball');
+        host.actions.applySelectedTool('ball');
         host.hud.setHint('🎾 Picked up the ball! Flick up to throw!');
       } else {
-        host.selectDesktopTool('ball');
+        host.actions.selectDesktopTool('ball');
         host.hud.setHint('Picked up the Fetch Ball! Click anywhere in the room to throw it again!');
       }
       return;
     }
 
-    if (host.getActiveSlotBySpecies('rex_baby') && toys.hitTestFloorTugRope(raycaster.ray, 0.22)) {
+    if (host.pool.getActiveSlotBySpecies('rex_baby') && toys.hitTestFloorTugRope(raycaster.ray, 0.22)) {
       if (roster.activeSpeciesId !== 'rex_baby') {
-        host.focusLeadSpecies('rex_baby', true);
+        host.pool.focusLeadSpecies('rex_baby', true);
       }
       host.hud.setActiveTool('tug_rope');
       if (mode === 'tablet') {
-        host.applySelectedTool('tug_rope');
+        host.actions.applySelectedTool('tug_rope');
         host.hud.setHint('🪢 Picked up the Tug Rope! Touch & drag to play Tug-of-War!');
       } else {
-        host.selectDesktopTool('tug_rope');
+        host.actions.selectDesktopTool('tug_rope');
         host.hud.setHint('Picked up the Tug Rope! Click & drag to play Tug-of-War with Baby T-Rex!');
       }
       audio.playUiPop(1.08);
       return;
     }
 
-    const hitTapPet = host.findActiveCompanionByPetRay(raycaster, scratchPetHit);
-    const hitSlot = hitTapPet?.slot ?? host.findActiveCompanionByHitRay(raycaster);
+    const hitTapPet = host.pool.findByPetRay(raycaster, scratchPetHit);
+    const hitSlot = hitTapPet?.slot ?? host.pool.findByHitRay(raycaster);
     if (hitSlot) {
       let anyCarryingBall = false;
       for (let i = 0; i < activeSlots.length; i++) {
@@ -1049,7 +1034,7 @@ export class InputDirector {
         }
       }
       const tapCtx = this.scratchDinoTapCtx;
-      tapCtx.playdateActive = host.isPlaydateActive();
+      tapCtx.playdateActive = host.pool.isPlaydateActive();
       tapCtx.state = hitSlot.brain.state;
       tapCtx.ballActiveOrCarried = Boolean(toys.getBallStimulus()?.active) || anyCarryingBall;
       tapCtx.carryingBall = hitSlot.brain.carryingBall;
@@ -1058,22 +1043,22 @@ export class InputDirector {
       const dinoAction = resolveDinoTapBehavior(tapCtx);
       switch (dinoAction) {
         case 'band_jam_solo':
-          host.hitBandJamBeat(hitSlot.speciesId);
+          host.bandJam.hitBeat(hitSlot.speciesId);
           return;
         case 'spar_jump_in':
           if (
-            host.playdateDirector.trySparPlayerJumpIn(
+            host.world.playdateDirector.trySparPlayerJumpIn(
               activeMembers,
-              host.playerHeadWorld.x,
-              host.playerHeadWorld.z,
+              host.world.playerHeadWorld.x,
+              host.world.playerHeadWorld.z,
             )
           ) {
-            host.persistActiveRoster();
+            host.pool.persistActiveRoster();
             return;
           }
           break;
         case 'fetch_pass_call': {
-          host.playdateDirector.callPassToBuddy(hitSlot.speciesId);
+          host.world.playdateDirector.callPassToBuddy(hitSlot.speciesId);
           const hCfg = getSpeciesConfig(hitSlot.speciesId);
           hitSlot.actor.pulseLeadFocusHalo(hCfg.accentHex);
           hitSlot.actor.getHeadWorldPosition(scratchPos);
@@ -1081,36 +1066,40 @@ export class InputDirector {
           audio.withSpeciesVoice(hCfg.voicePitchMultiplier, hitSlot.speciesId === 'ptero_mini', () =>
             audio.playChirp(0.95),
           );
-          host.showBondToast(`🎾 Passing next to ${getPetDisplayName(hitSlot.brain.profile, true)}!`, 1800, {
-            tone: 'action',
-            iconText: `🎾 ${hCfg.emoji} ✨`,
-          });
+          host.actions.showBondToast(
+            `🎾 Passing next to ${getPetDisplayName(hitSlot.brain.profile, true)}!`,
+            1800,
+            {
+              tone: 'action',
+              iconText: `🎾 ${hCfg.emoji} ✨`,
+            },
+          );
           return;
         }
         case 'nest_bedtime_cushion':
-          if (host.worldHotspots.activateNestHotspot('cushion', 0)) return;
+          if (host.hotspots.activateNestHotspot('cushion', 0)) return;
           break;
         case 'high_five_or_pat':
           break;
       }
       if (hitSlot.speciesId !== roster.activeSpeciesId) {
-        host.focusLeadSpecies(hitSlot.speciesId, true);
+        host.pool.focusLeadSpecies(hitSlot.speciesId, true);
       }
       if (hitSlot.brain.tryCompleteHighFive()) {
-        host.persistActiveRoster();
+        host.pool.persistActiveRoster();
         refreshHint();
         return;
       }
       const tappedZone: PetZone = hitTapPet ? hitTapPet.zone : 'head';
       const earnedCarePat = hitSlot.brain.registerQuickPat(tappedZone);
       hitSlot.brain.celebrateHop(!earnedCarePat);
-      host.persistActiveRoster();
+      host.pool.persistActiveRoster();
       refreshHint();
       return;
     }
 
-    if (host.worldHotspots.tryInteractNestByRay(raycaster)) return;
-    if (host.worldHotspots.tryInteractLivingRoomByRay(raycaster)) return;
+    if (host.hotspots.tryInteractNestByRay(raycaster)) return;
+    if (host.hotspots.tryInteractLivingRoomByRay(raycaster)) return;
 
     if (brain.isFlyingSpecies() && scratchSurfaceHits.length === 0) {
       scratchAerialHits.length = 0;
@@ -1125,7 +1114,7 @@ export class InputDirector {
         if (mode === 'tablet') {
           host.hud.setHint('🦅 Flying right over!');
         } else {
-          host.updateHintForState();
+          host.actions.updateHintForState();
         }
         return;
       }
@@ -1140,8 +1129,8 @@ export class InputDirector {
         roomWorld.ensureArPlaypenIncludes(targetPt.x, targetPt.z, brain.x, brain.z);
       }
       brain.beckonTo(roomWorld.playArea, targetPt.x, targetPt.z, targetPt.y);
-      if (host.isPlaydateActive()) {
-        host.playdateDirector.notifyLeaderMove(
+      if (host.pool.isPlaydateActive()) {
+        host.world.playdateDirector.notifyLeaderMove(
           activeMembers,
           roster.activeSpeciesId,
           targetPt.x,
@@ -1158,7 +1147,7 @@ export class InputDirector {
       if (mode === 'tablet') {
         host.hud.setHint(brain.isFlyingSpecies() ? '🦅 Flying right over!' : '🐾 Running right over!');
       } else {
-        host.updateHintForState();
+        host.actions.updateHintForState();
       }
     }
   }
@@ -1167,7 +1156,7 @@ export class InputDirector {
 
   private readonly onDesktopPointerDown = (e: PointerEvent): void => {
     const { host, raycaster, scratchCarryPos, scratchHits, scratchPetHit } = this;
-    if (host.isMenuShowcaseActive() && !host.isArActive()) {
+    if (host.session.isMenuShowcaseActive() && !host.session.isWebXrActive()) {
       if (e.button === 0) {
         this.pointerDownX = e.clientX;
         this.pointerDownY = e.clientY;
@@ -1175,7 +1164,7 @@ export class InputDirector {
       }
       return;
     }
-    if (!host.isDesktopInteractive() || host.isArActive()) return;
+    if (!host.session.isDesktopInteractive() || host.session.isWebXrActive()) return;
     if (e.button !== 0) return;
 
     host.hud.closePopovers();
@@ -1185,49 +1174,49 @@ export class InputDirector {
     this.desktopBubbleDragging = false;
     this.desktopTugDragging = false;
 
-    const brain = host.getLeadBrain();
+    const brain = host.pool.brain;
     const tool = host.hud.getActiveTool();
     if (tool === 'tug_rope' && brain.isHatchedAndReady()) {
-      host.audio.unlock();
+      host.world.audio.unlock();
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
       this.startTugRopeDrag('desktop');
       return;
     }
     if (tool === 'bubbles' && brain.isHatchedAndReady()) {
-      host.audio.unlock();
+      host.world.audio.unlock();
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
-      if (host.worldHotspots.hitsNestCushionByRay(raycaster)) {
+      if (host.hotspots.hitsNestCushionByRay(raycaster)) {
         return;
       }
       this.desktopBubbleDragging = true;
-      host.controls.enabled = false;
-      const hitBubbleId = host.bubbleRenderer.raycastBubbleId(
+      host.render.controls.enabled = false;
+      const hitBubbleId = host.world.bubbleRenderer.raycastBubbleId(
         raycaster.ray.origin,
         raycaster.ray.direction,
-        host.toySims.bubbles,
+        host.world.toySims.bubbles,
       );
       if (hitBubbleId !== null) {
-        const popped = host.toySims.bubbles.popById(hitBubbleId, true, null);
-        if (popped) host.popBubbleWithJuice(popped, 1);
+        const popped = host.world.toySims.bubbles.popById(hitBubbleId, true, null);
+        if (popped) host.actions.popBubbleWithJuice(popped, 1);
       } else {
         scratchHits.length = 0;
-        raycaster.intersectObjects(host.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
+        raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
         const pt =
           scratchHits.length > 0
             ? scratchHits[0].point
             : scratchCarryPos.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 1.35);
-        host.spawnBubbleFountain(pt.x, Math.max(host.nestPos.y + 0.25, pt.y + 0.22), pt.z, 5);
+        host.actions.spawnBubbleFountain(pt.x, Math.max(host.world.nestPos.y + 0.25, pt.y + 0.22), pt.z, 5);
         this.lastDesktopBubblePaintMs = this.getNowMs();
       }
       return;
     }
     if (tool === 'hand' && brain.isHatchedAndReady()) {
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
-      const hitPet = host.findActiveCompanionByPetRay(raycaster, scratchPetHit);
+      const hitPet = host.pool.findByPetRay(raycaster, scratchPetHit);
       if (hitPet) {
-        host.audio.unlock();
-        if (hitPet.slot.speciesId !== host.getRoster().activeSpeciesId) {
-          host.focusLeadSpecies(hitPet.slot.speciesId, true);
+        host.world.audio.unlock();
+        if (hitPet.slot.speciesId !== host.pool.roster.activeSpeciesId) {
+          host.pool.focusLeadSpecies(hitPet.slot.speciesId, true);
         }
         this.desktopPetDownMs = this.getNowMs();
         this.desktopPet.active = true;
@@ -1237,7 +1226,7 @@ export class InputDirector {
         this.desktopPet.lastSlot = hitPet.slot;
         this.desktopPet.lastZone = hitPet.zone;
         this.desktopPet.lastHitMs = this.desktopPetDownMs;
-        host.controls.enabled = false;
+        host.render.controls.enabled = false;
         hitPet.slot.brain.applyPetting(hitPet.zone, 0.05);
       }
     }
@@ -1245,14 +1234,14 @@ export class InputDirector {
 
   private readonly onDesktopPointerMove = (e: PointerEvent): void => {
     const { host, raycaster, scratchPos, scratchCarryPos, scratchHits } = this;
-    if (!host.isDesktopInteractive() || host.isArActive()) return;
+    if (!host.session.isDesktopInteractive() || host.session.isWebXrActive()) return;
     const tool = host.hud.getActiveTool();
-    const brain = host.getLeadBrain();
+    const brain = host.pool.brain;
 
     if (this.pointerIsDown && this.desktopTugDragging && tool === 'tug_rope' && brain.isHatchedAndReady()) {
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
-      this.computeTugAnchorFromRay(raycaster, host.nestPos.y, scratchPos);
-      host.toys.updateTugPlayerAnchor(scratchPos, host.nestPos.y);
+      this.computeTugAnchorFromRay(raycaster, host.world.nestPos.y, scratchPos);
+      host.world.toys.updateTugPlayerAnchor(scratchPos, host.world.nestPos.y);
       return;
     }
 
@@ -1262,14 +1251,14 @@ export class InputDirector {
         this.lastDesktopBubblePaintMs = nowMs;
         this.setRayFromDesktopPointer(e.clientX, e.clientY);
         scratchHits.length = 0;
-        raycaster.intersectObjects(host.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
+        raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
         const pt =
           scratchHits.length > 0
             ? scratchHits[0].point
             : scratchCarryPos.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 1.35);
-        host.spawnBubbleFountain(
+        host.actions.spawnBubbleFountain(
           pt.x,
-          Math.max(host.nestPos.y + 0.25, pt.y + 0.24),
+          Math.max(host.world.nestPos.y + 0.25, pt.y + 0.24),
           pt.z,
           2,
           0,
@@ -1279,16 +1268,16 @@ export class InputDirector {
         );
         if (nowMs - this.lastBubbleWandAudioMs >= 220) {
           this.lastBubbleWandAudioMs = nowMs;
-          host.audio.playBubbleWandShimmer();
+          host.world.audio.playBubbleWandShimmer();
         }
       }
       return;
     }
 
-    if (tool === 'firefly' && host.toys.isFireflyActive()) {
+    if (tool === 'firefly' && host.world.toys.isFireflyActive()) {
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
       scratchHits.length = 0;
-      raycaster.intersectObjects(host.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
+      raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
       if (scratchHits.length > 0) {
         const pt = scratchHits[0].point;
         scratchPos.set(
@@ -1296,7 +1285,7 @@ export class InputDirector {
           pt.y + 0.14,
           Math.max(-1.95, Math.min(1.85, pt.z)),
         );
-        host.toys.setFireflyTarget(scratchPos);
+        host.world.toys.setFireflyTarget(scratchPos);
       }
       return;
     }
@@ -1313,31 +1302,31 @@ export class InputDirector {
 
     if (tool === 'hand' && !this.pointerIsDown && brain.isHatchedAndReady()) {
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
-      host.toys.setBallHighlight(host.toys.hitTestBallRay(raycaster.ray, 0.14));
-      host.toys.setFloorTugRopeHighlighted(host.toys.hitTestFloorTugRope(raycaster.ray, 0.2));
+      host.world.toys.setBallHighlight(host.world.toys.hitTestBallRay(raycaster.ray, 0.14));
+      host.world.toys.setFloorTugRopeHighlighted(host.world.toys.hitTestFloorTugRope(raycaster.ray, 0.2));
     }
   };
 
   private readonly onDesktopPointerUp = (e: PointerEvent): void => {
     const { host, raycaster, scratchHits } = this;
-    if (host.isMenuShowcaseActive() && !host.isArActive()) {
+    if (host.session.isMenuShowcaseActive() && !host.session.isWebXrActive()) {
       if (this.pointerIsDown) {
         this.pointerIsDown = false;
         const dragDist = Math.hypot(e.clientX - this.pointerDownX, e.clientY - this.pointerDownY);
         if (dragDist <= 8) {
           this.setRayFromDesktopPointer(e.clientX, e.clientY);
-          const dinoActor = host.getLeadActor();
+          const dinoActor = host.pool.actor;
           scratchHits.length = 0;
           raycaster.intersectObject(dinoActor.hitTarget, false, scratchHits);
           const hitDino = scratchHits.length > 0 || dinoActor.raycastPetZone(raycaster.ray) !== null;
           if (hitDino) {
-            host.triggerMenuShowcaseGreet(true);
+            host.session.triggerMenuShowcaseGreet(true);
           }
         }
       }
       return;
     }
-    if (!host.isDesktopInteractive() || host.isArActive()) return;
+    if (!host.session.isDesktopInteractive() || host.session.isWebXrActive()) return;
 
     const wasPetting = this.desktopPet.active;
     const wasBubbleDrag = this.desktopBubbleDragging;
@@ -1349,7 +1338,7 @@ export class InputDirector {
     this.desktopPet.lastSlot = null;
     this.desktopBubbleDragging = false;
     this.desktopTugDragging = false;
-    host.controls.enabled = !host.isDesktopPhotoBackdropActive();
+    host.render.controls.enabled = !host.session.isDesktopPhotoBackdropActive();
 
     if (wasTugDrag) {
       this.handleTugPlayerRelease();
@@ -1360,17 +1349,17 @@ export class InputDirector {
     if (dragDist > 8) return;
     if (wasPetting && (dragDist > 4 || petHoldMs >= 320)) return;
 
-    host.audio.unlock();
+    host.world.audio.unlock();
     this.setRayFromDesktopPointer(e.clientX, e.clientY);
 
-    const brain = host.getLeadBrain();
+    const brain = host.pool.brain;
     if (brain.state === 'EGG_IDLE') {
       scratchHits.length = 0;
-      raycaster.intersectObject(host.eggNest.eggTapTarget, false, scratchHits);
+      raycaster.intersectObject(host.world.eggNest.eggTapTarget, false, scratchHits);
       if (scratchHits.length > 0) {
         brain.tapEgg();
-        host.persistActiveRoster();
-        host.updateHintForState();
+        host.pool.persistActiveRoster();
+        host.actions.updateHintForState();
       }
       return;
     }
@@ -1395,7 +1384,7 @@ export class InputDirector {
     this.desktopPet.lastSlot = null;
     this.desktopBubbleDragging = false;
     this.desktopTugDragging = false;
-    this.host.controls.enabled = !this.host.isDesktopPhotoBackdropActive();
+    this.host.render.controls.enabled = !this.host.session.isDesktopPhotoBackdropActive();
     if (wasTug) this.handleTugPlayerRelease();
   };
 
@@ -1432,8 +1421,8 @@ export class InputDirector {
 
   private readonly onTabletPointerDown = (e: PointerEvent): void => {
     const { host, raycaster, scratchPos, scratchCarryPos, scratchHits, scratchPetHit } = this;
-    if (!host.isTabletOverlayActive()) return;
-    host.audio.unlock();
+    if (!host.session.isHandheldOverlayActive()) return;
+    host.world.audio.unlock();
     host.hud.setDrawerOpen(false);
 
     this.tabletTouches.set(e.pointerId, {
@@ -1457,8 +1446,13 @@ export class InputDirector {
       this.tabletPet.active = false;
     }
 
-    const brain = host.getLeadBrain();
-    if (host.isTabletScanningRoom() || host.isTabletPlacingNest() || !brain.isHatchedAndReady()) return;
+    const brain = host.pool.brain;
+    if (
+      host.session.isTabletScanningRoom() ||
+      host.session.isTabletPlacingNest() ||
+      !brain.isHatchedAndReady()
+    )
+      return;
 
     const tool = host.hud.getActiveTool();
     if (tool === 'tug_rope' && this.tabletTouches.size === 1) {
@@ -1468,36 +1462,36 @@ export class InputDirector {
     }
     if (tool === 'bubbles' && this.tabletTouches.size === 1) {
       this.setRayFromTabletScreen(e.clientX, e.clientY);
-      if (host.worldHotspots.hitsNestCushionByRay(raycaster)) {
+      if (host.hotspots.hitsNestCushionByRay(raycaster)) {
         return;
       }
-      const hitBubbleId = host.bubbleRenderer.raycastBubbleId(
+      const hitBubbleId = host.world.bubbleRenderer.raycastBubbleId(
         raycaster.ray.origin,
         raycaster.ray.direction,
-        host.toySims.bubbles,
+        host.world.toySims.bubbles,
         0.06,
       );
       if (hitBubbleId !== null) {
-        const popped = host.toySims.bubbles.popById(hitBubbleId, true, null);
-        if (popped) host.popBubbleWithJuice(popped, 1);
+        const popped = host.world.toySims.bubbles.popById(hitBubbleId, true, null);
+        if (popped) host.actions.popBubbleWithJuice(popped, 1);
       } else {
         scratchHits.length = 0;
-        raycaster.intersectObjects(host.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
+        raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
         const pt =
           scratchHits.length > 0
             ? scratchHits[0].point
             : scratchCarryPos.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 1.25);
-        host.spawnBubbleFountain(pt.x, Math.max(host.nestPos.y + 0.28, pt.y + 0.22), pt.z, 5);
+        host.actions.spawnBubbleFountain(pt.x, Math.max(host.world.nestPos.y + 0.28, pt.y + 0.22), pt.z, 5);
         this.lastTabletBubblePaintMs = this.getNowMs();
       }
       return;
     }
     if (tool === 'hand' && this.tabletTouches.size === 1) {
       this.setRayFromTabletScreen(e.clientX, e.clientY);
-      const hitPet = host.findActiveCompanionByPetRay(raycaster, scratchPetHit);
+      const hitPet = host.pool.findByPetRay(raycaster, scratchPetHit);
       if (hitPet) {
-        if (hitPet.slot.speciesId !== host.getRoster().activeSpeciesId) {
-          host.focusLeadSpecies(hitPet.slot.speciesId, true);
+        if (hitPet.slot.speciesId !== host.pool.roster.activeSpeciesId) {
+          host.pool.focusLeadSpecies(hitPet.slot.speciesId, true);
         }
         this.tabletPet.active = true;
         this.tabletPet.clientX = e.clientX;
@@ -1507,31 +1501,31 @@ export class InputDirector {
         this.tabletPet.lastZone = hitPet.zone;
         this.tabletPet.lastHitMs = this.getNowMs();
         hitPet.slot.brain.applyPetting(hitPet.zone, 0.05);
-        host.updateTabletHint();
+        host.actions.updateTabletHint();
       }
     } else if (tool === 'firefly' && this.tabletTouches.size === 1) {
       this.setRayFromTabletScreen(e.clientX, e.clientY);
-      if (host.worldHotspots.hitsNestCushionByRay(raycaster)) {
+      if (host.hotspots.hitsNestCushionByRay(raycaster)) {
         return;
       }
-      if (!host.toys.isFireflyActive()) {
-        host.gimmicks.activate('firefly', host.getGimmickCtx());
-        scratchPos.set(brain.x + 0.3, host.nestPos.y + 0.18, brain.z + 0.3);
-        host.toys.setFireflyActive(true, scratchPos);
-        host.audio.playFireflyChime();
+      if (!host.world.toys.isFireflyActive()) {
+        host.gimmicks.activate('firefly', host.pool.getGimmickCtx());
+        scratchPos.set(brain.x + 0.3, host.world.nestPos.y + 0.18, brain.z + 0.3);
+        host.world.toys.setFireflyActive(true, scratchPos);
+        host.world.audio.playFireflyChime();
       }
       scratchHits.length = 0;
-      raycaster.intersectObjects(host.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
+      raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
       const pt = this.resolveTabletFloorPoint(scratchHits, scratchCarryPos, 4.2);
-      host.roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
+      host.world.roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
       scratchPos.set(pt.x, pt.y + 0.16, pt.z);
-      host.toys.setFireflyTarget(scratchPos);
+      host.world.toys.setFireflyTarget(scratchPos);
     }
   };
 
   private readonly onTabletPointerMove = (e: PointerEvent): void => {
     const { host, raycaster, scratchPos, scratchCarryPos, scratchHits } = this;
-    if (!host.isTabletOverlayActive()) return;
+    if (!host.session.isHandheldOverlayActive()) return;
     const rec = this.tabletTouches.get(e.pointerId);
     if (!rec) return;
     const prevX = rec.lastX;
@@ -1543,9 +1537,9 @@ export class InputDirector {
     if (
       this.tabletTouches.size >= 2 &&
       !this.twoFingerThermalFired &&
-      !host.isTabletScanningRoom() &&
-      !host.isTabletPlacingNest() &&
-      Boolean(host.getActiveSlotBySpecies('ptero_mini')?.brain.isHatchedAndReady())
+      !host.session.isTabletScanningRoom() &&
+      !host.session.isTabletPlacingNest() &&
+      Boolean(host.pool.getActiveSlotBySpecies('ptero_mini')?.brain.isHatchedAndReady())
     ) {
       let allUp = true;
       for (const t of this.tabletTouches.values()) {
@@ -1556,13 +1550,13 @@ export class InputDirector {
       }
       if (allUp) {
         this.twoFingerThermalFired = true;
-        host.spawnTabletThermal();
+        host.actions.spawnTabletThermal();
         return;
       }
     }
 
     // 2-finger pinch-zoom + orbit in Touch 3D Living Room (iPhone/iPad)
-    if (this.tabletTouches.size === 2 && host.isTouchLivingRoom()) {
+    if (this.tabletTouches.size === 2 && host.session.isTouchLivingRoom()) {
       const pair = this.getFirstTwoTouches();
       if (pair) {
         const curDist = Math.hypot(pair[1].lastX - pair[0].lastX, pair[1].lastY - pair[0].lastY);
@@ -1588,34 +1582,39 @@ export class InputDirector {
     if (
       this.tabletTouches.size === 1 &&
       !this.tabletPet.active &&
-      !host.isTabletPlacingNest() &&
+      !host.session.isTabletPlacingNest() &&
       tool === 'hand'
     ) {
       const totalDrag = Math.hypot(rec.lastX - rec.startX, rec.lastY - rec.startY);
-      if (host.isTouchLivingRoom() && (this.tabletTouchOrbiting || totalDrag > 10)) {
+      if (host.session.isTouchLivingRoom() && (this.tabletTouchOrbiting || totalDrag > 10)) {
         this.tabletTouchOrbiting = true;
         this.orbitTouchLivingRoomCamera(rec.lastX - prevX, rec.lastY - prevY, 1.0);
         return;
       }
       if (
-        host.isCameraArActive() &&
-        !host.cameraAr.isGyroActive() &&
+        host.session.isCameraArActive() &&
+        !host.ar.cameraAr.isGyroActive() &&
         (this.tabletTouchOrbiting || totalDrag > 10)
       ) {
         this.tabletTouchOrbiting = true;
         const minDim = Math.min(window.innerWidth || 400, window.innerHeight || 400);
-        host.cameraAr.applyTouchLook(rec.lastX - prevX, rec.lastY - prevY, minDim);
+        host.ar.cameraAr.applyTouchLook(rec.lastX - prevX, rec.lastY - prevY, minDim);
         return;
       }
     }
 
-    const brain = host.getLeadBrain();
-    if (host.isTabletScanningRoom() || host.isTabletPlacingNest() || !brain.isHatchedAndReady()) return;
+    const brain = host.pool.brain;
+    if (
+      host.session.isTabletScanningRoom() ||
+      host.session.isTabletPlacingNest() ||
+      !brain.isHatchedAndReady()
+    )
+      return;
 
     if (tool === 'tug_rope' && this.tabletTugDragging && this.tabletTouches.size === 1) {
       this.setRayFromTabletScreen(e.clientX, e.clientY);
-      this.computeTugAnchorFromRay(raycaster, host.nestPos.y, scratchPos);
-      host.toys.updateTugPlayerAnchor(scratchPos, host.nestPos.y);
+      this.computeTugAnchorFromRay(raycaster, host.world.nestPos.y, scratchPos);
+      host.world.toys.updateTugPlayerAnchor(scratchPos, host.world.nestPos.y);
       return;
     }
 
@@ -1625,14 +1624,14 @@ export class InputDirector {
         this.lastTabletBubblePaintMs = nowMs;
         this.setRayFromTabletScreen(e.clientX, e.clientY);
         scratchHits.length = 0;
-        raycaster.intersectObjects(host.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
+        raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
         const pt =
           scratchHits.length > 0
             ? scratchHits[0].point
             : scratchCarryPos.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 1.25);
-        host.spawnBubbleFountain(
+        host.actions.spawnBubbleFountain(
           pt.x,
-          Math.max(host.nestPos.y + 0.28, pt.y + 0.24),
+          Math.max(host.world.nestPos.y + 0.28, pt.y + 0.24),
           pt.z,
           2,
           0,
@@ -1642,20 +1641,20 @@ export class InputDirector {
         );
         if (nowMs - this.lastBubbleWandAudioMs >= 220) {
           this.lastBubbleWandAudioMs = nowMs;
-          host.audio.playBubbleWandShimmer();
+          host.world.audio.playBubbleWandShimmer();
         }
       }
       return;
     }
 
-    if (tool === 'firefly' && host.toys.isFireflyActive()) {
+    if (tool === 'firefly' && host.world.toys.isFireflyActive()) {
       this.setRayFromTabletScreen(e.clientX, e.clientY);
       scratchHits.length = 0;
-      raycaster.intersectObjects(host.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
+      raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
       const pt = this.resolveTabletFloorPoint(scratchHits, scratchCarryPos, 4.2);
-      host.roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
+      host.world.roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
       scratchPos.set(pt.x, pt.y + 0.16, pt.z);
-      host.toys.setFireflyTarget(scratchPos);
+      host.world.toys.setFireflyTarget(scratchPos);
       return;
     }
 
@@ -1708,7 +1707,7 @@ export class InputDirector {
       this.handleTugPlayerRelease();
       return;
     }
-    if (!host.isTabletOverlayActive() || cancelled || !rec || wasOrbiting) return;
+    if (!host.session.isHandheldOverlayActive() || cancelled || !rec || wasOrbiting) return;
 
     const dx = e.clientX - rec.startX;
     const dy = e.clientY - rec.startY;
@@ -1717,18 +1716,18 @@ export class InputDirector {
     const viewportHeight = host.hud.getHandheldOverlayRoot().clientHeight || window.innerHeight;
     const flickInput = { dxPx: dx, dyPx: dy, durationMs, viewportHeight };
 
-    if (host.isTabletScanningRoom()) return;
+    if (host.session.isTabletScanningRoom()) return;
 
     // 0b. Nest Placement Mode
-    if (host.isTabletPlacingNest()) {
+    if (host.session.isTabletPlacingNest()) {
       if (dist <= 28) {
-        if (host.isPhotoPlayroomActive()) {
+        if (host.session.isPhotoPlayroomActive()) {
           this.setRayFromTabletScreen(e.clientX, e.clientY);
           scratchHits.length = 0;
-          raycaster.intersectObject(host.roomWorld.floorHitPlane, false, scratchHits);
+          raycaster.intersectObject(host.world.roomWorld.floorHitPlane, false, scratchHits);
           if (scratchHits.length > 0) {
             const pt = scratchHits[0].point;
-            const a = host.roomWorld.playArea;
+            const a = host.world.roomWorld.playArea;
             const nx = Math.max(
               a.centerX - a.halfWidth + a.margin,
               Math.min(a.centerX + a.halfWidth - a.margin, pt.x),
@@ -1737,61 +1736,61 @@ export class InputDirector {
               a.centerZ - a.halfDepth + a.margin,
               Math.min(a.centerZ + a.halfDepth - a.margin, pt.z),
             );
-            host.nestPos.x = nx;
-            host.nestPos.y = a.floorY;
-            host.nestPos.z = nz;
-            host.roomWorld.setNestAnchorXZ(nx, nz);
-            host.eggNest.setPosition(nx, a.floorY, nz);
-            const activeSlots = host.getActiveSlots();
+            host.world.nestPos.x = nx;
+            host.world.nestPos.y = a.floorY;
+            host.world.nestPos.z = nz;
+            host.world.roomWorld.setNestAnchorXZ(nx, nz);
+            host.world.eggNest.setPosition(nx, a.floorY, nz);
+            const activeSlots = host.pool.activeSlots;
             for (let i = 0; i < activeSlots.length; i++) {
               activeSlots[i].brain.setNestPosition(nx, a.floorY, nz);
             }
-            const curCal = host.photoPlayroom.getCalibration();
-            const curImg = host.photoPlayroom.getImageDataUrl();
+            const curCal = host.ar.photoPlayroom.getCalibration();
+            const curImg = host.ar.photoPlayroom.getImageDataUrl();
             if (curCal && curImg) {
               const uv = worldToPhotoUv(curCal, nx, a.floorY, nz);
               if (uv.inFront) {
                 const updatedCal: PhotoRoomCalibration = { ...curCal, nestU: uv.u, nestV: uv.v };
-                host.photoPlayroom.updateCalibration(updatedCal);
-                const savedPhotoRoom = host.getSavedPhotoRoom();
-                const persisted = upsertPhotoRoom(host.storage, curImg, updatedCal, {
+                host.ar.photoPlayroom.updateCalibration(updatedCal);
+                const savedPhotoRoom = host.session.getSavedPhotoRoom();
+                const persisted = upsertPhotoRoom(host.render.storage, curImg, updatedCal, {
                   roomId: savedPhotoRoom?.id ?? null,
                   name: savedPhotoRoom?.name,
                 });
                 if (persisted) {
-                  host.syncPhotoRoomLibraryState(persisted.library);
+                  host.session.syncPhotoRoomLibraryState(persisted.library);
                 }
               }
             }
-            host.particles.burstSparkles(
+            host.world.particles.burstSparkles(
               scratchPos.set(nx, a.floorY + 0.1, nz),
               [0x62d9cb, 0xffe37d, 0xffffff],
               14,
             );
-            host.audio.playChirp(0.9);
+            host.world.audio.playChirp(0.9);
           }
-          host.setTabletPlacingNest(false);
+          host.session.setTabletPlacingNest(false);
           host.hud.setPlacementMode(false, false, 'place');
-          host.updateTabletHint();
+          host.actions.updateTabletHint();
         } else {
-          host.confirmTabletNestPlacement();
+          host.session.confirmTabletNestPlacement();
         }
       }
       return;
     }
 
-    const brain = host.getLeadBrain();
+    const brain = host.pool.brain;
     if (brain.state === 'EGG_IDLE') {
       if (dist <= 32) {
         this.setRayFromTabletScreen(e.clientX, e.clientY);
         scratchHits.length = 0;
-        raycaster.intersectObject(host.eggNest.eggTapTarget, false, scratchHits);
-        scratchEggCenter.set(host.nestPos.x, host.nestPos.y + 0.15, host.nestPos.z);
+        raycaster.intersectObject(host.world.eggNest.eggTapTarget, false, scratchHits);
+        scratchEggCenter.set(host.world.nestPos.x, host.world.nestPos.y + 0.15, host.world.nestPos.z);
         scratchEggSphere.set(scratchEggCenter, 0.24);
         if (scratchHits.length > 0 || raycaster.ray.intersectsSphere(scratchEggSphere)) {
           brain.tapEgg();
-          host.persistActiveRoster();
-          host.updateTabletHint();
+          host.pool.persistActiveRoster();
+          host.actions.updateTabletHint();
         }
       }
       return;
@@ -1800,19 +1799,19 @@ export class InputDirector {
     if (!brain.isHatchedAndReady()) return;
 
     if (brain.perchedOnHand && isUpwardFlick(flickInput)) {
-      host.clearTabletScreenPerchOffer();
-      brain.commandTakeoff(host.roomWorld.playArea);
-      host.updateTabletHint();
+      host.session.syncScreenPerchOffer(false);
+      brain.commandTakeoff(host.world.roomWorld.playArea);
+      host.actions.updateTabletHint();
       return;
     }
 
     const tool = host.hud.getActiveTool();
 
     if (isFlickThrowableTool(tool) && isUpwardFlick(flickInput)) {
-      if (tool === 'snowball' && !host.isWinterSeasonActive()) return;
-      host.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-      const landingApprox = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, host.nestPos.y, 2.6);
-      host.roomWorld.ensureArPlaypenIncludes(landingApprox.x, landingApprox.z, brain.x, brain.z);
+      if (tool === 'snowball' && !host.world.isWinterSeasonActive()) return;
+      host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+      const landingApprox = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, host.world.nestPos.y, 2.6);
+      host.world.roomWorld.ensureArPlaypenIncludes(landingApprox.x, landingApprox.z, brain.x, brain.z);
       scratchPos
         .copy(scratchCamPos)
         .addScaledVector(scratchCamFwd, 0.28)
@@ -1822,13 +1821,13 @@ export class InputDirector {
 
       switch (tool) {
         case 'ball':
-          host.gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
-          host.toys.throwBall(scratchPos, scratchVel);
-          host.audio.playThrowWhoosh();
+          host.gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
+          host.world.toys.throwBall(scratchPos, scratchVel);
+          host.world.audio.playThrowWhoosh();
           break;
         case 'snowball':
-          host.gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
-          host.toySims.snowball.throwSnowball(
+          host.gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
+          host.world.toySims.snowball.throwSnowball(
             scratchPos.x,
             scratchPos.y,
             scratchPos.z,
@@ -1836,26 +1835,26 @@ export class InputDirector {
             scratchVel.y,
             scratchVel.z,
           );
-          host.particles.burstSnowFlurry(scratchPos, 8, false);
-          host.audio.playSnowFling();
+          host.world.particles.burstSnowFlurry(scratchPos, 8, false);
+          host.world.audio.playSnowFling();
           break;
         case 'amber':
-          host.gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
-          host.toys.throwTreasure(scratchPos, scratchVel);
-          host.particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 12);
-          host.audio.playTreasureGlint();
+          host.gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
+          host.world.toys.throwTreasure(scratchPos, scratchVel);
+          host.world.particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 12);
+          host.world.audio.playTreasureGlint();
           break;
         case 'melon':
-          host.gimmicks.activate('melon_bowling', host.getGimmickCtx(), { phase: 'active' });
-          host.toys.throwMelon(scratchPos, scratchVel, host.roomWorld.playArea);
-          host.particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 12);
-          host.audio.playMelonRollNudge();
+          host.gimmicks.activate('melon_bowling', host.pool.getGimmickCtx(), { phase: 'active' });
+          host.world.toys.throwMelon(scratchPos, scratchVel, host.world.roomWorld.playArea);
+          host.world.particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 12);
+          host.world.audio.playMelonRollNudge();
           break;
         case 'flower_ring':
-          host.gimmicks.activate('flower_ring', host.getGimmickCtx(), { phase: 'active', uses: 1 });
-          host.toys.releaseFlowerRing(scratchPos, scratchVel);
-          host.particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
-          host.audio.playThrowWhoosh();
+          host.gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
+          host.world.toys.releaseFlowerRing(scratchPos, scratchVel);
+          host.world.particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
+          host.world.audio.playThrowWhoosh();
           break;
         case 'fish':
         case 'berry':
@@ -1863,9 +1862,9 @@ export class InputDirector {
         case 'pepper':
         case 'fern':
         case 'leaf_branch':
-          host.gimmicks.activate('treat', host.getGimmickCtx(), { phase: 'active', uses: 1 });
-          host.toys.tossTreat(tool, scratchPos, scratchVel);
-          host.particles.burstSparkles(
+          host.gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
+          host.world.toys.tossTreat(tool, scratchPos, scratchVel);
+          host.world.particles.burstSparkles(
             scratchPos,
             tool === 'fish'
               ? [0xa6f0ff, 0xe8fbff, 0x62d9cb]
@@ -1876,10 +1875,10 @@ export class InputDirector {
                   : [0xffe37d, 0x62d9cb],
             10,
           );
-          host.audio.playThrowWhoosh();
+          host.world.audio.playThrowWhoosh();
           break;
       }
-      host.updateTabletHint();
+      host.actions.updateTabletHint();
       return;
     }
 

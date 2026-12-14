@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CompanionPool, CompanionSlot } from '../../src/app/companionPool.ts';
+import type { CompanionPoolPort, CompanionSlot } from '../../src/app/playroomRuntime.ts';
 import { SessionController, type SessionControllerHost } from '../../src/app/sessionController.ts';
 import {
   ALL_GIMMICK_IDS,
@@ -109,7 +109,7 @@ function createSessionHarness(opts?: {
     syncActiveCompanions: async () => {},
     syncPlaydateUi: () => {},
     syncCalendarNow: () => {},
-  } as unknown as CompanionPool;
+  } as unknown as CompanionPoolPort;
 
   const dismissedGimmicks: Array<{ id: GimmickId; reason: DismissReason }> = [];
   const teardown = {} as Record<GimmickId, (reason: DismissReason) => void>;
@@ -175,7 +175,7 @@ function createSessionHarness(opts?: {
     enabled: true,
     target: new THREE.Vector3(),
     update: () => {},
-  } as unknown as SessionControllerHost['controls'];
+  } as unknown as SessionControllerHost['render']['controls'];
 
   const qualityTiers: string[] = [];
   const shCalls: Array<unknown> = [];
@@ -336,67 +336,88 @@ function createSessionHarness(opts?: {
   } as unknown as HTMLElement;
 
   const host: SessionControllerHost = {
-    renderer,
-    scene: new THREE.Scene(),
-    camera,
-    controls,
-    container,
-    desktopBg: new THREE.Color(0xdbe8e6),
-    storage,
-    roomWorld: roomWorld as unknown as SessionControllerHost['roomWorld'],
-    lightingRig: lightingRig as unknown as SessionControllerHost['lightingRig'],
-    livingRoomController: new LivingRoomController('morning'),
-    eggNest: {
-      root: new THREE.Group(),
-      setPosition: () => {},
-      setHatchedImmediate: () => {},
-    } as unknown as SessionControllerHost['eggNest'],
-    particles: {
-      burstSparkles: () => {},
-      burstHearts: () => {},
-    } as unknown as SessionControllerHost['particles'],
-    audio: {
-      unlock: () => {},
-      isMuted: () => false,
-      playChirp: () => {},
-      playRoomClockChime: () => {},
-    } as unknown as SessionControllerHost['audio'],
-    quickRing: { setTargetPose: () => {} } as unknown as SessionControllerHost['quickRing'],
-    roomScanPanel3D: {
-      setVisible: () => {},
-      update: () => {},
-    } as unknown as SessionControllerHost['roomScanPanel3D'],
-    arRightPerchRing: new THREE.Mesh(),
-    arLeftPerchRing: new THREE.Mesh(),
-    cameraAr: cameraAr as unknown as SessionControllerHost['cameraAr'],
-    photoPlayroom: photoPlayroom as unknown as SessionControllerHost['photoPlayroom'],
-    xrLightEstimator: xrLightEstimator as unknown as SessionControllerHost['xrLightEstimator'],
-    nestPos,
-    getPool: () => pool,
-    getGimmicks: () => gimmicks,
-    getEntryScreen: () => entryScreen as unknown as ReturnType<SessionControllerHost['getEntryScreen']>,
-    getHud: () => hud as unknown as ReturnType<SessionControllerHost['getHud']>,
-    getPhotoPlayroomModal: () =>
-      ({ isOpen: () => false, open: () => {} }) as unknown as ReturnType<
-        SessionControllerHost['getPhotoPlayroomModal']
-      >,
+    render: {
+      renderer,
+      scene: new THREE.Scene(),
+      camera,
+      controls,
+      container,
+      desktopBg: new THREE.Color(0xdbe8e6),
+      storage,
+    },
+    world: {
+      roomWorld: roomWorld as unknown as SessionControllerHost['world']['roomWorld'],
+      eggNest: {
+        root: new THREE.Group(),
+        setPosition: () => {},
+        setHatchedImmediate: () => {},
+      } as unknown as SessionControllerHost['world']['eggNest'],
+      particles: {
+        burstSparkles: () => {},
+        burstHearts: () => {},
+      } as unknown as SessionControllerHost['world']['particles'],
+      audio: {
+        unlock: () => {},
+        isMuted: () => false,
+        playChirp: () => {},
+        playRoomClockChime: () => {},
+      } as unknown as SessionControllerHost['world']['audio'],
+      nestPos,
+      isWinterSeasonActive: () => false,
+    },
+    livingRoom: {
+      livingRoomController: new LivingRoomController('morning'),
+    },
+    ar: {
+      lightingRig: lightingRig as unknown as SessionControllerHost['ar']['lightingRig'],
+      quickRing: { setTargetPose: () => {} } as unknown as SessionControllerHost['ar']['quickRing'],
+      roomScanPanel3D: {
+        setVisible: () => {},
+        update: () => {},
+      } as unknown as SessionControllerHost['ar']['roomScanPanel3D'],
+      cameraAr: cameraAr as unknown as SessionControllerHost['ar']['cameraAr'],
+      photoPlayroom: photoPlayroom as unknown as SessionControllerHost['ar']['photoPlayroom'],
+      xrLightEstimator: xrLightEstimator as unknown as SessionControllerHost['ar']['xrLightEstimator'],
+      guides: {
+        arRightPerchRing: new THREE.Mesh(),
+        arLeftPerchRing: new THREE.Mesh(),
+        arSparShieldRing: new THREE.Mesh(
+          new THREE.RingGeometry(0.04, 0.05, 8),
+          new THREE.MeshBasicMaterial(),
+        ),
+        desktopRightHand: { group: new THREE.Group(), halo: new THREE.Object3D() },
+        desktopLeftHand: { group: new THREE.Group(), halo: new THREE.Object3D() },
+      },
+    },
+    pool,
+    gimmicks,
+    actions: {
+      showBondToast: () => {},
+      updateHintForState: () => {},
+      updateTabletHint: () => {
+        tabletHintCount++;
+      },
+    },
+    xr: {
+      clearHeldItem: () => {
+        clearHeldItemCount++;
+      },
+    },
+    entryScreen: entryScreen as unknown as SessionControllerHost['entryScreen'],
+    hud: hud as unknown as SessionControllerHost['hud'],
+    photoPlayroomModal: {
+      isOpen: () => false,
+      open: () => {},
+    } as unknown as SessionControllerHost['photoPlayroomModal'],
+  };
+
+  const session = new SessionController(host, {
     getShowcaseStageRect: () => null,
-    clearHeldItem: () => {
-      clearHeldItemCount++;
-    },
-    isWinterSeasonActive: () => false,
-    showBondToast: () => {},
-    updateHintForState: () => {},
-    updateTabletHint: () => {
-      tabletHintCount++;
-    },
     requestXrSession: async () => nextXrSession,
     detectHandheldXrSession: () => xrIsHandheld,
     createShowcaseCamera: () => showcaseCamera,
     nowMs: () => 1000,
-  };
-
-  const session = new SessionController(host);
+  });
   return {
     session,
     pool,
@@ -657,7 +678,7 @@ describe('SessionController mode transitions & hardware guardrails', () => {
       nestPlaced: true,
       hasDomOverlay: true,
     });
-    hHand.session.getBindings().setTabletPlacingNest(true);
+    hHand.session.setTabletPlacingNest(true);
     expect(hHand.session.getMode()).toEqual({
       kind: 'xr_handheld',
       scanPhase: 'placing',
@@ -665,7 +686,7 @@ describe('SessionController mode transitions & hardware guardrails', () => {
       hasDomOverlay: true,
     });
     expect(hHand.session.shouldHideEntitiesForPlacement()).toBe(false);
-    hHand.session.getBindings().setTabletPlacingNest(false);
+    hHand.session.setTabletPlacingNest(false);
     expect(hHand.session.isTabletPlacingNest()).toBe(false);
     expect(hHand.session.getMode()).toEqual({
       kind: 'xr_handheld',

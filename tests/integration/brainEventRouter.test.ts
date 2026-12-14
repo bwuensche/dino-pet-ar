@@ -4,9 +4,8 @@ import {
   BRAIN_EVENT_HANDLERS,
   BrainEventRouter,
   type BrainEventHost,
-  type CompanionEventSlot,
-  type HeldItemRef,
 } from '../../src/app/brainEventRouter.ts';
+import type { CompanionSlot, HeldItem } from '../../src/app/playroomRuntime.ts';
 import { BOND_MILESTONES } from '../../src/core/domain/bondingV3.ts';
 import { GimmickCoordinator } from '../../src/core/gameplay/gimmickCoordinator.ts';
 import { resolveToastDisplay } from '../../src/core/hud/hudState.ts';
@@ -50,7 +49,7 @@ function createRecordingProxy(log: string[], prefix: string): Record<string, unk
   );
 }
 
-function createTestSlot(speciesId: SpeciesId = 'rex_baby'): CompanionEventSlot {
+function createTestSlot(speciesId: SpeciesId = 'rex_baby'): CompanionSlot {
   const profile = createInitialProfileForSpecies(speciesId);
   profile.hatched = true;
   return {
@@ -63,28 +62,28 @@ function createTestSlot(speciesId: SpeciesId = 'rex_baby'): CompanionEventSlot {
       yaw: 0,
       profile,
       isFlyingSpecies: () => speciesId === 'ptero_mini',
-      awardBuddyBonus: vi.fn<CompanionEventSlot['brain']['awardBuddyBonus']>(),
-      startBuddyPass: vi.fn<CompanionEventSlot['brain']['startBuddyPass']>(),
-      startBuddyCheer: vi.fn<CompanionEventSlot['brain']['startBuddyCheer']>(),
-      toggleNap: vi.fn<CompanionEventSlot['brain']['toggleNap']>(),
-      reactToNestInteraction: vi.fn<CompanionEventSlot['brain']['reactToNestInteraction']>(),
+      awardBuddyBonus: vi.fn<CompanionSlot['brain']['awardBuddyBonus']>(),
+      startBuddyPass: vi.fn<CompanionSlot['brain']['startBuddyPass']>(),
+      startBuddyCheer: vi.fn<CompanionSlot['brain']['startBuddyCheer']>(),
+      toggleNap: vi.fn<CompanionSlot['brain']['toggleNap']>(),
+      reactToNestInteraction: vi.fn<CompanionSlot['brain']['reactToNestInteraction']>(),
     },
     actor: {
-      getHeadWorldPosition: (out) => out.set(0.2, 0.35, 0.3),
-      getMouthWorldPosition: (out) => out.set(0.2, 0.3, 0.4),
-      getTalonWorldPosition: (out) => out.set(0.2, 0.05, 0.3),
-      getForwardDirection: (out) => out.set(0, 0, 1),
-      triggerMoodCheer: vi.fn<CompanionEventSlot['actor']['triggerMoodCheer']>(),
-      triggerLevelUpReveal: vi.fn<CompanionEventSlot['actor']['triggerLevelUpReveal']>(),
+      getHeadWorldPosition: (out: THREE.Vector3) => out.set(0.2, 0.35, 0.3),
+      getMouthWorldPosition: (out: THREE.Vector3) => out.set(0.2, 0.3, 0.4),
+      getTalonWorldPosition: (out: THREE.Vector3) => out.set(0.2, 0.05, 0.3),
+      getForwardDirection: (out: THREE.Vector3) => out.set(0, 0, 1),
+      triggerMoodCheer: vi.fn<CompanionSlot['actor']['triggerMoodCheer']>(),
+      triggerLevelUpReveal: vi.fn<CompanionSlot['actor']['triggerLevelUpReveal']>(),
     },
     thoughtBubble: {
-      triggerFulfilledPop: vi.fn<CompanionEventSlot['thoughtBubble']['triggerFulfilledPop']>(),
+      triggerFulfilledPop: vi.fn<CompanionSlot['thoughtBubble']['triggerFulfilledPop']>(),
     },
     lastSnapshot: { boutProgress01: 0.5 },
-  };
+  } as unknown as CompanionSlot;
 }
 
-function createHarness(overrides: Partial<BrainEventHost> = {}) {
+function createHarness(opts?: { playdateActive?: boolean; menuShowcaseActive?: boolean }) {
   const calls: string[] = [];
   const toasts: Array<{ msg: string; iconText?: string; actionLabel?: string; onAction?: () => void }> = [];
   const openedTabs: string[] = [];
@@ -94,7 +93,7 @@ function createHarness(overrides: Partial<BrainEventHost> = {}) {
   const roster = createInitialRoster('rex_baby');
   roster.profiles.rex_baby.hatched = true;
   const playArea = createDefaultPlaypen();
-  let heldItem: HeldItemRef | null = null;
+  let heldItem: HeldItem = null;
   let now = 10_000;
 
   const gimmicks = new GimmickCoordinator({
@@ -126,45 +125,110 @@ function createHarness(overrides: Partial<BrainEventHost> = {}) {
         'trick',
       ].map((id) => [id, () => undefined]),
     ) as unknown as ConstructorParameters<typeof GimmickCoordinator>[0]['teardown'],
-    cancelScopedAudio: () => undefined,
     clearHeldInputIfMatches: () => undefined,
   });
 
   const slot = createTestSlot('rex_baby');
 
   const host: BrainEventHost = {
-    audio: createRecordingProxy(calls, 'audio') as unknown as BrainEventHost['audio'],
-    particles: createRecordingProxy(calls, 'particles') as unknown as BrainEventHost['particles'],
-    eggNest: createRecordingProxy(calls, 'eggNest') as unknown as BrainEventHost['eggNest'],
-    toys: createRecordingProxy(calls, 'toys') as unknown as BrainEventHost['toys'],
-    toySims: {
-      bubbles: createRecordingProxy(calls, 'bubbleSim'),
-      snowball: createRecordingProxy(calls, 'snowballSim'),
-    } as unknown as BrainEventHost['toySims'],
-    playdateDirector: createRecordingProxy(
-      calls,
-      'playdateDirector',
-    ) as unknown as BrainEventHost['playdateDirector'],
+    world: {
+      roomWorld: { playArea } as unknown as BrainEventHost['world']['roomWorld'],
+      audio: createRecordingProxy(calls, 'audio') as unknown as BrainEventHost['world']['audio'],
+      particles: createRecordingProxy(calls, 'particles') as unknown as BrainEventHost['world']['particles'],
+      eggNest: createRecordingProxy(calls, 'eggNest') as unknown as BrainEventHost['world']['eggNest'],
+      toys: createRecordingProxy(calls, 'toys') as unknown as BrainEventHost['world']['toys'],
+      toySims: {
+        bubbles: createRecordingProxy(calls, 'bubbleSim'),
+        snowball: createRecordingProxy(calls, 'snowballSim'),
+      } as unknown as BrainEventHost['world']['toySims'],
+      playdateDirector: createRecordingProxy(
+        calls,
+        'playdateDirector',
+      ) as unknown as BrainEventHost['world']['playdateDirector'],
+      nestPos: { x: 0, y: 0, z: 0 },
+      playerHeadWorld: new THREE.Vector3(0, 1.5, 1.2),
+      isWinterSeasonActive: () => true,
+    },
+    livingRoom: {
+      livingRoomActor: {
+        root: { visible: true },
+      } as unknown as BrainEventHost['livingRoom']['livingRoomActor'],
+      livingRoomController: {
+        triggerSympatheticPillowBounce: () => {
+          calls.push('livingRoom.pillowBounce');
+        },
+      } as unknown as BrainEventHost['livingRoom']['livingRoomController'],
+    },
+    ar: {
+      xrInput: {
+        pulseHaptics: (side: string, intensity?: number, ms?: number) => {
+          haptics.push({ side, intensity, ms });
+        },
+      } as unknown as BrainEventHost['ar']['xrInput'],
+      quickRing: {
+        triggerUnlockBeacon: (action: string) => {
+          beacons.push(action);
+        },
+      } as unknown as BrainEventHost['ar']['quickRing'],
+    },
     gimmicks,
-    xrInput: {
-      pulseHaptics: (side, intensity, ms) => {
-        haptics.push({ side, intensity, ms });
+    pool: {
+      roster,
+      activeSlots: [slot],
+      activeMembers: [],
+      companions: new Map<SpeciesId, CompanionSlot>(),
+      getActiveSlotBySpecies: () => null,
+      isPlaydateActive: () => opts?.playdateActive ?? false,
+      getGimmickCtx: () => ({
+        activeBrains: [],
+        activeSpeciesIds: ['rex_baby'],
+        leadSpeciesId: 'rex_baby',
+        isPlaydateActive: opts?.playdateActive ?? false,
+      }),
+      syncPlaydateUi: () => {
+        calls.push('host.syncPlaydateUi');
+      },
+      persistActiveRoster: () => {
+        calls.push('host.persistActiveRoster');
       },
     },
-    livingRoomController: {
-      triggerSympatheticPillowBounce: () => {
-        calls.push('livingRoom.pillowBounce');
+    bandJam: {
+      isActive: () => false,
+    },
+    session: {
+      isMenuShowcaseActive: () => opts?.menuShowcaseActive ?? false,
+      hasInteractive2dHud: () => true,
+    },
+    actions: {
+      popBubbleWithJuice: () => {
+        calls.push('host.popBubbleWithJuice');
+      },
+      pulseBondBar: () => {
+        calls.push('hud.pulseBondBar');
+      },
+      showBondToast: (msg, _dur, optsToast) => {
+        toasts.push({
+          msg,
+          iconText: optsToast?.iconText,
+          actionLabel: optsToast?.actionLabel,
+          onAction: optsToast?.onAction,
+        });
       },
     },
-    isLivingRoomVisible: () => true,
-    quickRing: {
-      triggerUnlockBeacon: (action) => {
-        beacons.push(action);
+    xr: {
+      getHeldItem: () => heldItem,
+      clearHeldItem: () => {
+        heldItem = null;
+        calls.push('host.clearHeldItem');
       },
     },
     hud: {
       markNewUnlocks: (payload) => {
-        markedUnlocks.push(payload);
+        markedUnlocks.push({
+          tricks: payload.tricks ?? [],
+          wearables: payload.wearables ?? [],
+          xylophone: payload.xylophone ?? false,
+        });
       },
       openFunTab: (tab) => {
         openedTabs.push(tab);
@@ -172,52 +236,8 @@ function createHarness(overrides: Partial<BrainEventHost> = {}) {
       setHint: (text) => {
         calls.push(`hud.hint:${text}`);
       },
-      pulseBondBar: () => {
-        calls.push('hud.pulseBondBar');
-      },
-      showBondToast: (msg, _dur, opts) => {
-        toasts.push({
-          msg,
-          iconText: opts?.iconText,
-          actionLabel: opts?.actionLabel,
-          onAction: opts?.onAction,
-        });
-      },
-    },
-    nestPos: { x: 0, y: 0, z: 0 },
-    playerHeadWorld: new THREE.Vector3(0, 1.5, 1.2),
-    getRoomPlayArea: () => playArea,
-    getRoster: () => roster,
-    getActiveMembers: () => [],
-    getActiveSlots: () => [slot],
-    getCompanionBySpecies: () => undefined,
-    getActiveSlotBySpecies: () => undefined,
-    isPlaydateActive: () => false,
-    isWinterSeasonActive: () => true,
-    isMenuShowcaseActive: () => false,
-    isBandJamMusicActive: () => false,
-    getHeldItem: () => heldItem,
-    clearHeldItem: () => {
-      heldItem = null;
-      calls.push('host.clearHeldItem');
-    },
-    getGimmickCtx: () => ({
-      activeBrains: [],
-      activeSpeciesIds: ['rex_baby'],
-      leadSpeciesId: 'rex_baby',
-      isPlaydateActive: false,
-    }),
-    popBubbleWithJuice: () => {
-      calls.push('host.popBubbleWithJuice');
-    },
-    syncPlaydateUi: () => {
-      calls.push('host.syncPlaydateUi');
-    },
-    persistActiveRoster: () => {
-      calls.push('host.persistActiveRoster');
     },
     nowMs: () => now,
-    ...overrides,
   };
 
   return {
@@ -231,8 +251,19 @@ function createHarness(overrides: Partial<BrainEventHost> = {}) {
     beacons,
     haptics,
     roster,
-    setHeldItem: (next: HeldItemRef | null) => {
-      heldItem = next;
+    setHeldItem: (
+      next: { kind: NonNullable<HeldItem>['kind']; side: NonNullable<HeldItem>['side'] } | null,
+    ) => {
+      heldItem = next
+        ? {
+            kind: next.kind,
+            side: next.side,
+            mode: 'pinch',
+            heldElapsed: 0,
+            lostTrackTime: 0,
+            bubbleEmitTimer: 0,
+          }
+        : null;
     },
     advanceNow: (deltaMs: number) => {
       now += deltaMs;
@@ -413,7 +444,7 @@ describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
     h.roster.profiles.trike_baby.hatched = true;
     h.advanceNow(2500);
     h.router.dispatch(h.slot, [{ type: 'egg_hatch' }, { type: 'trick_start', trick: 'trick_serenade' }]);
-    const playdateHarness = createHarness({ isPlaydateActive: () => true });
+    const playdateHarness = createHarness({ playdateActive: true });
     playdateHarness.advanceNow(2500);
     playdateHarness.router.dispatch(playdateHarness.slot, [
       { type: 'fast_tickle_giggle', x: 0, y: 0.2, z: 0 },
@@ -467,7 +498,7 @@ describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
     expect(active.calls).toContain('particles.burstSparkles');
 
     // Suppressed during menu showcase so menu idle previews stay calm
-    const showcase = createHarness({ isMenuShowcaseActive: () => true });
+    const showcase = createHarness({ menuShowcaseActive: true });
     showcase.slot.brain.state = 'HAPPY_HOP';
     showcase.router.dispatch(showcase.slot, [{ type: 'menu_anticipation', tool: 'ball' }]);
     expect(showcase.calls).not.toContain('audio.playChirp');

@@ -10,21 +10,16 @@
  *  6. Adaptive Shadow Frustum, 3D Living Room / Record Player & Final WebGL Render
  *
  * Strict Quest 3 72-90 FPS budget: all scratch vectors, raycaster buffers, collider pools,
- * stimulus containers, and offscreen buffers are pre-allocated once on construction.
+ * stimulus containers, primitive readout dirty-check state, and offscreen buffers are
+ * pre-allocated once on construction.
  */
 
 import * as THREE from 'three';
-import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { BubbleTarget } from '../core/sims/bubbleSim.ts';
-import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import type { CozyBreakTimer, GrownUpPrefs } from '../core/persistence/grownUpPrefsStore.ts';
-import {
-  getDesireActionTarget,
-  getPortraitMicroBadge,
-  type CelebrationToastOptions,
-} from '../core/hud/kidMenu.ts';
-import { LIVING_ROOM_SHADOW_BOUNDS, type LivingRoomController } from '../core/gameplay/livingRoom.ts';
+import { getDesireActionTarget, getPortraitMicroBadge, type DesktopTool } from '../core/hud/kidMenu.ts';
+import { LIVING_ROOM_SHADOW_BOUNDS } from '../core/gameplay/livingRoom.ts';
 import {
   deriveOffscreenCharm,
   type CameraBasis,
@@ -46,33 +41,36 @@ import {
   type ThoughtBubbleKind,
   type ThoughtBubbleSource,
 } from '../core/domain/petState.ts';
-import type { PlaydateDirector } from '../core/gameplay/playdateDirector.ts';
 import type { DinoColliderInfo, SnowballEvent } from '../core/sims/snowballSim.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { computeScreenPerchPose } from '../core/input/tabletGestures.ts';
-import type { AudioEngine } from '../render/audio/audioEngine.ts';
-import type { BubbleRenderer } from '../render/toys/bubbleRenderer.ts';
 import type { DinoActor } from '../render/dino/dinoActor.ts';
-import type { EggNestActor } from '../render/scene/eggNestActor.ts';
-import type { SceneLightingRig } from '../render/scene/lightingRig.ts';
-import type { LivingRoomActor } from '../render/scene/livingRoomActor.ts';
-import type { ParticlePool } from '../render/scene/particlePool.ts';
-import type { SnowballRenderer } from '../render/toys/snowballRenderer.ts';
-import type { ToyManager } from '../render/toys/toyManager.ts';
 import type { OffscreenBubble3D } from '../render/xrUi/offscreenBubble3D.ts';
-import type { QuickRing3D, QuickRingAction } from '../render/xrUi/quickRing3D.ts';
+import type { QuickRingAction } from '../render/xrUi/quickRing3D.ts';
 import type { OffscreenBubbleHud } from '../ui/offscreenBubbleHud.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
-import type { CameraArSession } from '../xr/sessions/cameraArSession.ts';
-import type { XrInputAdapter } from '../xr/inputAdapter.ts';
-import type { PhotoPlayroomSession } from '../xr/sessions/photoPlayroomSession.ts';
-import type { RoomWorld } from '../xr/spatial/roomWorld.ts';
-import type { XrLightEstimator } from '../xr/sessions/xrLightEstimator.ts';
-import { BUBBLE_RAINBOW_COLORS, type BrainEventRouter } from './brainEventRouter.ts';
-import type { CompanionPool } from './companionPool.ts';
-import type { InputDirector } from './inputDirector.ts';
-import type { SessionController, ShowcaseFrameState } from './sessionController.ts';
-import type { HeldItem, XrInteractionController } from './xrInteractionController.ts';
+import {
+  BUBBLE_RAINBOW_COLORS,
+  type ArHardwarePort,
+  type BandJamPort,
+  type BrainEventRouterPort,
+  type CompanionPoolPort,
+  type HeldItem,
+  type InputDirectorPort,
+  type LivingRoomPort,
+  type PlayroomActionsPort,
+  type RenderContextPort,
+  type SessionPort,
+  type ShowcaseFrameState,
+  type WorldSubsystemsPort,
+  type XrInteractionsPort,
+} from './playroomRuntime.ts';
+
+export {
+  createPerchAndSparGuides,
+  type DesktopPerchHandRig,
+  type PerchAndSparGuides,
+} from './playroomRuntime.ts';
 
 const EMPTY_HOOP_STIMS: HoopStimulus[] = [];
 const BOUT_SHIMMER_COLORS: number[] = [0xffb4c8, 0xffe066, 0xffffff];
@@ -95,140 +93,88 @@ const THOUGHT_TO_QUICK_RING_DESIRE: Partial<Record<ThoughtBubbleKind, QuickRingA
   music_note: 'trick',
 };
 
-export interface DesktopPerchHandRig {
-  readonly group: THREE.Group;
-  readonly halo: THREE.Object3D;
-}
-
-export interface PerchAndSparGuides {
-  readonly arRightPerchRing: THREE.Mesh;
-  readonly arLeftPerchRing: THREE.Mesh;
-  readonly arSparShieldRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  readonly desktopRightHand: DesktopPerchHandRig;
-  readonly desktopLeftHand: DesktopPerchHandRig;
-}
-
-export function createPerchAndSparGuides(scene: THREE.Scene): PerchAndSparGuides {
-  const makeArPerchRing = (): THREE.Mesh => {
-    const m = new THREE.Mesh(
-      new THREE.RingGeometry(0.032, 0.044, 32),
-      new THREE.MeshBasicMaterial({
-        color: 0xf4c97a,
-        transparent: true,
-        opacity: 0.45,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    m.rotation.x = -Math.PI / 2;
-    m.visible = false;
-    scene.add(m);
-    return m;
-  };
-  const arRightPerchRing = makeArPerchRing();
-  const arLeftPerchRing = makeArPerchRing();
-
-  const arSparShieldRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.042, 0.058, 32),
-    new THREE.MeshBasicMaterial({
-      color: 0xe8835b,
-      transparent: true,
-      opacity: 0.58,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  arSparShieldRing.visible = false;
-  scene.add(arSparShieldRing);
-
-  const makeDesktopPerchHand = (name: string, x: number, y: number, z: number): DesktopPerchHandRig => {
-    const group = new THREE.Group();
-    group.name = name;
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x6b4b32, roughness: 0.72, metalness: 0.05 });
-    const palmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.024, 0.12), gloveMat);
-    palmMesh.position.set(0, -0.014, 0);
-    const wristMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.14, 14), gloveMat);
-    wristMesh.rotation.x = Math.PI * 0.5;
-    wristMesh.position.set(0, -0.016, 0.11);
-    const halo = new THREE.Mesh(
-      new THREE.RingGeometry(0.052, 0.064, 32),
-      new THREE.MeshBasicMaterial({
-        color: 0xf4c97a,
-        transparent: true,
-        opacity: 0.45,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    halo.rotation.x = -Math.PI / 2;
-    halo.position.set(0, 0.004, 0);
-    group.add(palmMesh, wristMesh, halo);
-    group.position.set(x, y, z);
-    group.visible = false;
-    scene.add(group);
-    return { group, halo };
-  };
-
-  return {
-    arRightPerchRing,
-    arLeftPerchRing,
-    arSparShieldRing,
-    desktopRightHand: makeDesktopPerchHand('desktop_virtual_perch_hand_right', 0.38, 0.9, 0.48),
-    desktopLeftHand: makeDesktopPerchHand('desktop_virtual_perch_hand_left', -0.42, 0.9, 0.48),
-  };
-}
-
 export interface PlayroomLoopHost {
-  readonly renderer: THREE.WebGLRenderer;
-  readonly scene: THREE.Scene;
-  readonly camera: THREE.PerspectiveCamera;
-  readonly controls: OrbitControls;
-  readonly container: HTMLElement;
-  readonly desktopBg: THREE.Color;
+  readonly render: Pick<
+    RenderContextPort,
+    'renderer' | 'scene' | 'camera' | 'controls' | 'container' | 'desktopBg'
+  >;
+  readonly world: WorldSubsystemsPort;
+  readonly livingRoom: LivingRoomPort;
+  readonly ar: Pick<
+    ArHardwarePort,
+    'lightingRig' | 'quickRing' | 'xrInput' | 'xrLightEstimator' | 'cameraAr' | 'photoPlayroom' | 'guides'
+  >;
+  readonly gimmicks: GimmickCoordinator;
+  readonly pool: Pick<
+    CompanionPoolPort,
+    | 'roster'
+    | 'brain'
+    | 'actor'
+    | 'activeSlots'
+    | 'activeMembers'
+    | 'getActiveSlotBySpecies'
+    | 'isPlaydateActive'
+    | 'getGimmickCtx'
+    | 'syncBondVisuals'
+    | 'callDinosToBedtime'
+    | 'persistActiveRoster'
+  >;
+  readonly bandJam: Pick<BandJamPort, 'isActive' | 'stepFrame'>;
+  readonly session: Pick<
+    SessionPort,
+    | 'getMode'
+    | 'isActivePlay'
+    | 'isWebXrActive'
+    | 'isQuestXrActive'
+    | 'isHandheldOverlayActive'
+    | 'hasInteractive2dHud'
+    | 'isDesktopPhotoBackdropActive'
+    | 'is3DLivingRoomVisible'
+    | 'usesPhotoBackdrop'
+    | 'isLockingFloorForScan'
+    | 'isTabletScanningRoom'
+    | 'isTabletPlacingNest'
+    | 'shouldHideEntitiesForPlacement'
+    | 'canOfferScreenPerch'
+    | 'isScreenPerchOffered'
+    | 'getActiveTabletCamera'
+    | 'getActiveCameraBasis'
+    | 'stepShowcaseFrame'
+    | 'stepXrFrame'
+    | 'syncLivingRoomHudState'
+  >;
+  readonly actions: Pick<
+    PlayroomActionsPort,
+    | 'isDesktopRightHandOffered'
+    | 'isDesktopLeftHandOffered'
+    | 'triggerFrostEdgeSplash'
+    | 'showBondToast'
+    | 'updateHintForState'
+    | 'updateTabletHint'
+  >;
+  readonly input: Pick<InputDirectorPort, 'stepPettingStrokes' | 'resolveTabletFloorPoint'>;
+  readonly xr: Pick<XrInteractionsPort, 'getHeldItem' | 'processFrame'>;
+  readonly brainEvents: BrainEventRouterPort;
+  readonly hud: Pick<
+    PlayroomHud,
+    | 'setPlacementMode'
+    | 'setGatherPhotoReady'
+    | 'setDesireTarget'
+    | 'setRoomActionAvailability'
+    | 'setPortraitMicroBadge'
+    | 'getActiveTool'
+    | 'getHandheldOverlayRoot'
+  >;
+}
+
+export interface PlayroomLoopOptions {
   readonly warmRoomEnvTex: THREE.Texture;
   readonly arEnvTex: THREE.Texture;
-  readonly roomWorld: RoomWorld;
-  readonly lightingRig: SceneLightingRig;
-  readonly livingRoomActor: LivingRoomActor;
-  readonly livingRoomController: LivingRoomController;
-  readonly eggNest: EggNestActor;
-  readonly toys: ToyManager;
-  readonly toySims: PlayroomToySims;
-  readonly bubbleRenderer: BubbleRenderer;
-  readonly snowballRenderer: SnowballRenderer;
-  readonly particles: ParticlePool;
-  readonly audio: AudioEngine;
-  readonly gimmicks: GimmickCoordinator;
-  readonly playdateDirector: PlaydateDirector;
-  readonly quickRing: QuickRing3D;
-  readonly offscreenBubbleHud: OffscreenBubbleHud;
-  readonly offscreenBubble3D: OffscreenBubble3D;
-  readonly hud: PlayroomHud;
-  readonly xrInput: XrInputAdapter;
-  readonly xrLightEstimator: XrLightEstimator;
-  readonly cameraAr: CameraArSession;
-  readonly photoPlayroom: PhotoPlayroomSession;
-  readonly pool: CompanionPool;
-  readonly session: SessionController;
-  readonly inputDirector: InputDirector;
-  readonly xrInteractions: XrInteractionController;
-  readonly brainEventRouter: BrainEventRouter;
+  readonly offscreenBubbleHud: Pick<OffscreenBubbleHud, 'mountInto' | 'update' | 'hideAll'>;
+  readonly offscreenBubble3D: Pick<OffscreenBubble3D, 'update' | 'hideAll'>;
   readonly cozyBreakTimer: CozyBreakTimer;
   readonly grownUpPrefs: GrownUpPrefs;
-  readonly desktopRightHand: DesktopPerchHandRig;
-  readonly desktopLeftHand: DesktopPerchHandRig;
-  readonly arRightPerchRing: THREE.Mesh;
-  readonly arLeftPerchRing: THREE.Mesh;
-  readonly playerHeadWorld: THREE.Vector3;
-  readonly nestPos: { x: number; y: number; z: number };
-
-  readonly isDesktopRightHandOffered: () => boolean;
-  readonly isDesktopLeftHandOffered: () => boolean;
-  readonly isWinterSeasonActive: () => boolean;
-  readonly triggerFrostEdgeSplash: () => void;
-  readonly showBondToast: (msg: string, durationMs?: number, opts?: CelebrationToastOptions) => void;
-  readonly updateHintForState: () => void;
-  readonly updateTabletHint: () => void;
+  readonly nowMs?: () => number;
 }
 
 export class PlayroomLoop {
@@ -236,7 +182,38 @@ export class PlayroomLoop {
 
   private readonly frameTimer = new THREE.Timer();
   private lastBoutShimmerMs = 0;
-  private lastReadoutKey = '';
+  private readonly lastReadout = {
+    initialized: false,
+    handheldOverlay: false,
+    speciesId: null as SpeciesId | null,
+    nickname: null as string | null,
+    activeSlotCount: -1,
+    state: null as BrainSnapshot['state'] | null,
+    mood: null as PetMood | null,
+    currentSurfaceId: null as string | null,
+    roostLabel: null as string | null,
+    isWallClinging: false,
+    isHandPerched: false,
+    perchedHandSide: null as string | null,
+    groomZone: null as string | null,
+    hoopCombo: -1,
+    desktopRightOffered: false,
+    desktopLeftOffered: false,
+    screenPerchOffered: false,
+    lockingFloorForScan: false,
+    tabletScanningRoom: false,
+    tabletPlacingNest: false,
+    thermalActive: false,
+    bondLevel: -1,
+    bondXp: -1,
+    equippedHat: null as string | null,
+    equippedNeck: null as string | null,
+    equippedFace: null as string | null,
+    stampsTodayCount: -1,
+    pendingMilestoneId: null as string | null,
+    thoughtBubble: null as ThoughtBubbleKind | null,
+    activeTool: null as DesktopTool | null,
+  };
 
   // Pre-allocated zero-GC scratch containers
   private readonly raycaster = new THREE.Raycaster();
@@ -473,18 +450,25 @@ export class PlayroomLoop {
     lookAtWorldPoint: null,
   };
 
-  constructor(private readonly host: PlayroomLoopHost) {
+  constructor(
+    private readonly host: PlayroomLoopHost,
+    private readonly opts: PlayroomLoopOptions,
+  ) {
     if (typeof document !== 'undefined') {
       this.frameTimer.connect(document);
     }
   }
 
+  private getNowMs(): number {
+    return this.opts.nowMs ? this.opts.nowMs() : performance.now();
+  }
+
   public start(): void {
-    this.host.renderer.setAnimationLoop(this.onAnimationFrame);
+    this.host.render.renderer.setAnimationLoop(this.onAnimationFrame);
   }
 
   public stop(): void {
-    this.host.renderer.setAnimationLoop(null);
+    this.host.render.renderer.setAnimationLoop(null);
   }
 
   public dispose(): void {
@@ -507,7 +491,7 @@ export class PlayroomLoop {
 
     // Spatial audio listener pose
     host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-    host.audio.setListenerPose(
+    host.world.audio.setListenerPose(
       scratchCamPos.x,
       scratchCamPos.y,
       scratchCamPos.z,
@@ -525,14 +509,14 @@ export class PlayroomLoop {
     }
 
     // Phase 2: Soap Bubbles, Multi-Dino Playdate Director & GimmickCoordinator Arbitration
-    const currentHeldItem = host.xrInteractions.getHeldItem();
+    const currentHeldItem = host.xr.getHeldItem();
     this.stepPhase2BubblesPlaydateAndGimmicks(dt);
 
     // Phase 3: Companion Brains, Events, Actors, ThoughtBubbles & Nest Rim Ferns
     const hidingNestAndDinos = host.session.shouldHideEntitiesForPlacement();
 
     const phase3 = this.stepPhase3Companions(dt, currentHeldItem, hidingNestAndDinos);
-    const leadSnap = phase3.leadSnap ?? host.pool.brain.getSnapshot(host.roomWorld.playArea);
+    const leadSnap = phase3.leadSnap ?? host.pool.brain.getSnapshot(host.world.roomWorld.playArea);
     const ballCarrierActor = phase3.ballCarrierActor ?? host.pool.actor;
     const pteroTalonActor = phase3.pteroTalonActor ?? host.pool.actor;
 
@@ -554,57 +538,59 @@ export class PlayroomLoop {
     this.pendingPerchSpecies = null;
     this.pendingPerchLeft = null;
     this.pendingPerchRight = null;
-    const { session, pool, roomWorld, renderer, camera, controls, lightingRig, eggNest, quickRing, hud } =
-      host;
+    const { session, pool, hud } = host;
+    const { roomWorld, eggNest } = host.world;
+    const { renderer, camera, controls } = host.render;
+    const { lightingRig, quickRing } = host.ar;
     const brain = pool.brain;
     const dinoActor = pool.actor;
 
     const mode = session.getMode();
 
     if (session.isWebXrActive() && xrFrame) {
-      const xrLight = host.xrLightEstimator.update(xrFrame, dt);
+      const xrLight = host.ar.xrLightEstimator.update(xrFrame, dt);
       if (xrLight) {
         lightingRig.setTargetLighting(xrLight, false);
       }
-      lightingRig.setSphericalHarmonics(host.xrLightEstimator.getSphericalHarmonics());
+      lightingRig.setSphericalHarmonics(host.ar.xrLightEstimator.getSphericalHarmonics());
       const refSpace = renderer.xr.getReferenceSpace();
-      renderer.xr.getCamera().getWorldPosition(host.playerHeadWorld);
+      renderer.xr.getCamera().getWorldPosition(host.world.playerHeadWorld);
       if (refSpace) {
-        const xrStep = session.stepXrFrame(xrFrame, refSpace, dt, host.playerHeadWorld);
+        const xrStep = session.stepXrFrame(xrFrame, refSpace, dt, host.world.playerHeadWorld);
         if (xrStep === 'handheld') {
           this.syncScreenPerchOffer(session.canOfferScreenPerch(), false);
         } else if (xrStep === 'quest') {
-          host.xrInteractions.processFrame(xrFrame, refSpace, dt);
+          host.xr.processFrame(xrFrame, refSpace, dt);
         }
       }
       return false;
     }
 
     if (mode.kind === 'camera_ar') {
-      host.cameraAr.updateCamera(camera, dt);
-      const camLight = host.cameraAr.sampleRoomLighting(camera, dt);
+      host.ar.cameraAr.updateCamera(camera, dt);
+      const camLight = host.ar.cameraAr.sampleRoomLighting(camera, dt);
       if (camLight) {
         lightingRig.setTargetLighting(camLight, false);
       }
-      camera.getWorldPosition(host.playerHeadWorld);
-      roomWorld.syncFloorHitPlaneCenter(host.playerHeadWorld.x, host.playerHeadWorld.z);
+      camera.getWorldPosition(host.world.playerHeadWorld);
+      roomWorld.syncFloorHitPlaneCenter(host.world.playerHeadWorld.x, host.world.playerHeadWorld.z);
 
       if (mode.placingNest) {
         this.raycaster.setFromCamera(this.cameraArCenterNdc, camera);
         scratchHits.length = 0;
         this.raycaster.intersectObject(roomWorld.floorHitPlane, false, scratchHits);
-        const pt = host.inputDirector.resolveTabletFloorPoint(
+        const pt = host.input.resolveTabletFloorPoint(
           scratchHits,
           scratchReticle,
           3.2,
           this.raycaster.ray.direction,
         );
-        const dx = pt.x - host.playerHeadWorld.x;
-        const dz = pt.z - host.playerHeadWorld.z;
+        const dx = pt.x - host.world.playerHeadWorld.x;
+        const dz = pt.z - host.world.playerHeadWorld.z;
         const dist = Math.hypot(dx, dz);
         if (dist < 0.65 && dist > 1e-4) {
-          pt.x = host.playerHeadWorld.x + (dx / dist) * 0.65;
-          pt.z = host.playerHeadWorld.z + (dz / dist) * 0.65;
+          pt.x = host.world.playerHeadWorld.x + (dx / dist) * 0.65;
+          pt.z = host.world.playerHeadWorld.z + (dz / dist) * 0.65;
         }
         roomWorld.setManualReticlePosition(pt.x, 0.004, pt.z, true);
         hud.setPlacementMode(true, true);
@@ -613,9 +599,9 @@ export class PlayroomLoop {
       }
 
       this.syncScreenPerchOffer(!mode.placingNest, true);
-      host.arLeftPerchRing.visible = false;
-      host.desktopRightHand.group.visible = false;
-      host.desktopLeftHand.group.visible = false;
+      host.ar.guides.arLeftPerchRing.visible = false;
+      host.ar.guides.desktopRightHand.group.visible = false;
+      host.ar.guides.desktopLeftHand.group.visible = false;
       quickRing.setTargetPose(false);
       return false;
     }
@@ -623,33 +609,33 @@ export class PlayroomLoop {
     if (mode.kind === 'photo_playroom') {
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
-      host.photoPlayroom.updateCamera(camera, vw, vh);
-      camera.getWorldPosition(host.playerHeadWorld);
+      host.ar.photoPlayroom.updateCamera(camera, vw, vh);
+      camera.getWorldPosition(host.world.playerHeadWorld);
       this.syncScreenPerchOffer(!mode.placingNest, true);
-      host.arLeftPerchRing.visible = false;
-      host.desktopRightHand.group.visible = false;
-      host.desktopLeftHand.group.visible = false;
+      host.ar.guides.arLeftPerchRing.visible = false;
+      host.ar.guides.desktopRightHand.group.visible = false;
+      host.ar.guides.desktopLeftHand.group.visible = false;
       quickRing.setTargetPose(false);
       return false;
     }
 
     if (mode.kind === 'menu_showcase') {
       controls.update();
-      camera.getWorldPosition(host.playerHeadWorld);
-      host.desktopRightHand.group.visible = false;
-      host.desktopLeftHand.group.visible = false;
-      host.arRightPerchRing.visible = false;
-      host.arLeftPerchRing.visible = false;
+      camera.getWorldPosition(host.world.playerHeadWorld);
+      host.ar.guides.desktopRightHand.group.visible = false;
+      host.ar.guides.desktopLeftHand.group.visible = false;
+      host.ar.guides.arRightPerchRing.visible = false;
+      host.ar.guides.arLeftPerchRing.visible = false;
       quickRing.setTargetPose(false);
 
       const showcaseFrame = this.scratchShowcaseFrame;
-      session.stepShowcaseFrame(dt, pool.roster.activeSpeciesId, performance.now(), showcaseFrame);
+      session.stepShowcaseFrame(dt, pool.roster.activeSpeciesId, this.getNowMs(), showcaseFrame);
 
       const snap = this.menuShowcaseSnap;
       snap.clip = showcaseFrame.clip;
       snap.clipNonce = showcaseFrame.clipNonce;
       snap.x = 0;
-      snap.y = host.nestPos.y + showcaseFrame.hoverLift;
+      snap.y = host.world.nestPos.y + showcaseFrame.hoverLift;
       snap.z = 0;
       snap.yaw = 0.22;
       snap.pitch = showcaseFrame.isPteroHover ? -0.1 : 0;
@@ -661,45 +647,49 @@ export class PlayroomLoop {
 
       pool.syncBondVisuals();
       const show3dShowcase = session.is3DLivingRoomVisible();
-      host.livingRoomActor.root.visible = show3dShowcase;
-      const winter = host.isWinterSeasonActive();
+      host.livingRoom.livingRoomActor.root.visible = show3dShowcase;
+      const winter = host.world.isWinterSeasonActive();
       if (show3dShowcase) {
         lightingRig.setQualityTier('living_room');
         lightingRig.setFixedShadowFrustum(LIVING_ROOM_SHADOW_BOUNDS);
-        void host.livingRoomActor.ensureLoaded();
-        host.livingRoomActor.setEarnedDailyStampCount(brain.profile.bondV3?.stampsToday?.length ?? 0);
-        host.livingRoomController.step(dt, winter);
-        const roomFrame = host.livingRoomActor.update(
+        void host.livingRoom.livingRoomActor.ensureLoaded();
+        host.livingRoom.livingRoomActor.setEarnedDailyStampCount(
+          brain.profile.bondV3?.stampsToday?.length ?? 0,
+        );
+        host.livingRoom.livingRoomController.step(dt, winter);
+        const roomFrame = host.livingRoom.livingRoomActor.update(
           dt,
-          performance.now() * 0.001,
-          host.livingRoomController,
+          this.getNowMs() * 0.001,
+          host.livingRoom.livingRoomController,
           winter,
         );
-        host.desktopBg.copy(roomFrame.bgColor);
-        if (host.scene.environment !== host.warmRoomEnvTex) host.scene.environment = host.warmRoomEnvTex;
-        host.scene.environmentIntensity = roomFrame.envIntensity;
-        host.scene.environmentRotation.set(0, 0, 0);
+        host.render.desktopBg.copy(roomFrame.bgColor);
+        if (host.render.scene.environment !== this.opts.warmRoomEnvTex)
+          host.render.scene.environment = this.opts.warmRoomEnvTex;
+        host.render.scene.environmentIntensity = roomFrame.envIntensity;
+        host.render.scene.environmentRotation.set(0, 0, 0);
       } else {
         lightingRig.setFixedShadowFrustum(null);
         if (session.usesPhotoBackdrop()) {
           lightingRig.setQualityTier('high');
         }
-        if (host.scene.environment !== host.arEnvTex) host.scene.environment = host.arEnvTex;
-        host.scene.environmentIntensity = 0.44;
-        host.scene.environmentRotation.set(0, lightingRig.getKeyLightAzimuthRad(), 0);
+        if (host.render.scene.environment !== this.opts.arEnvTex)
+          host.render.scene.environment = this.opts.arEnvTex;
+        host.render.scene.environmentIntensity = 0.44;
+        host.render.scene.environmentRotation.set(0, lightingRig.getKeyLightAzimuthRad(), 0);
       }
       eggNest.update(dt);
-      dinoActor.update(dt, snap, host.playerHeadWorld);
-      host.particles.update(dt);
-      lightingRig.update(dt, 0, host.nestPos.y, 0, 0.85);
+      dinoActor.update(dt, snap, host.world.playerHeadWorld);
+      host.world.particles.update(dt);
+      lightingRig.update(dt, 0, host.world.nestPos.y, 0, 0.85);
       if (roomWorld.shadowCatcherGroup.visible) {
         const shStyle = lightingRig.getShadowCatcherStyle();
         roomWorld.setShadowCatcherStyle(shStyle.tintHex, shStyle.opacity);
-        roomWorld.syncShadowCatcherCenter(0, host.nestPos.y, 0);
+        roomWorld.syncShadowCatcherCenter(0, host.world.nestPos.y, 0);
       }
-      host.offscreenBubbleHud.hideAll();
-      host.offscreenBubble3D.hideAll();
-      renderer.render(host.scene, camera);
+      this.opts.offscreenBubbleHud.hideAll();
+      this.opts.offscreenBubble3D.hideAll();
+      renderer.render(host.render.scene, camera);
       return true;
     }
 
@@ -707,11 +697,11 @@ export class PlayroomLoop {
     if (session.isDesktopPhotoBackdropActive()) {
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
-      host.photoPlayroom.updateCamera(camera, vw, vh);
+      host.ar.photoPlayroom.updateCamera(camera, vw, vh);
     } else {
       controls.update();
     }
-    camera.getWorldPosition(host.playerHeadWorld);
+    camera.getWorldPosition(host.world.playerHeadWorld);
     const canPerchDesktop = getSpeciesConfig(brain.profile.speciesId).canPerchOnHand;
     if (
       session.isHandheldOverlayActive() &&
@@ -720,36 +710,36 @@ export class PlayroomLoop {
       brain.isHatchedAndReady()
     ) {
       this.syncScreenPerchOffer(true, true);
-      host.desktopRightHand.group.visible = false;
-      host.desktopLeftHand.group.visible = false;
+      host.ar.guides.desktopRightHand.group.visible = false;
+      host.ar.guides.desktopLeftHand.group.visible = false;
     } else {
-      host.arRightPerchRing.visible = false;
+      host.ar.guides.arRightPerchRing.visible = false;
       let rightOffer: HandPerchStimulus | null = null;
-      if (canPerchDesktop && host.isDesktopRightHandOffered()) {
+      if (canPerchDesktop && host.actions.isDesktopRightHandOffered()) {
         const rp = this.desktopRightPerchStim;
-        const pos = host.desktopRightHand.group.position;
+        const pos = host.ar.guides.desktopRightHand.group.position;
         rp.x = pos.x;
         rp.y = pos.y;
         rp.z = pos.z;
-        rp.facingYaw = Math.atan2(host.playerHeadWorld.x - pos.x, host.playerHeadWorld.z - pos.z);
+        rp.facingYaw = Math.atan2(host.world.playerHeadWorld.x - pos.x, host.world.playerHeadWorld.z - pos.z);
         rightOffer = rp;
       }
       let leftOffer: HandPerchStimulus | null = null;
-      if (canPerchDesktop && host.isDesktopLeftHandOffered()) {
+      if (canPerchDesktop && host.actions.isDesktopLeftHandOffered()) {
         const lp = this.desktopLeftPerchStim;
-        const pos = host.desktopLeftHand.group.position;
+        const pos = host.ar.guides.desktopLeftHand.group.position;
         lp.x = pos.x;
         lp.y = pos.y;
         lp.z = pos.z;
-        lp.facingYaw = Math.atan2(host.playerHeadWorld.x - pos.x, host.playerHeadWorld.z - pos.z);
+        lp.facingYaw = Math.atan2(host.world.playerHeadWorld.x - pos.x, host.world.playerHeadWorld.z - pos.z);
         leftOffer = lp;
       }
-      host.desktopRightHand.group.visible = Boolean(rightOffer);
-      host.desktopRightHand.halo.visible = Boolean(
+      host.ar.guides.desktopRightHand.group.visible = Boolean(rightOffer);
+      host.ar.guides.desktopRightHand.halo.visible = Boolean(
         rightOffer && !(brain.perchedOnHand && brain.perchedHandSide === 'right'),
       );
-      host.desktopLeftHand.group.visible = Boolean(leftOffer);
-      host.desktopLeftHand.halo.visible = Boolean(
+      host.ar.guides.desktopLeftHand.group.visible = Boolean(leftOffer);
+      host.ar.guides.desktopLeftHand.halo.visible = Boolean(
         leftOffer && !(brain.perchedOnHand && brain.perchedHandSide === 'left'),
       );
       this.hasPendingPerchFromLoop = true;
@@ -766,7 +756,12 @@ export class PlayroomLoop {
     const canPerch = getSpeciesConfig(brain.profile.speciesId).canPerchOnHand;
     if (canPerch && host.session.isScreenPerchOffered() && allowedByPlacement && brain.isHatchedAndReady()) {
       host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-      const perchPose = computeScreenPerchPose(scratchCamPos, scratchCamFwd, scratchCamUp, host.nestPos.y);
+      const perchPose = computeScreenPerchPose(
+        scratchCamPos,
+        scratchCamFwd,
+        scratchCamUp,
+        host.world.nestPos.y,
+      );
       tabletPerchStim.x = perchPose.x;
       tabletPerchStim.y = perchPose.y;
       tabletPerchStim.z = perchPose.z;
@@ -775,11 +770,11 @@ export class PlayroomLoop {
       this.pendingPerchSpecies = brain.profile.speciesId;
       this.pendingPerchLeft = null;
       this.pendingPerchRight = tabletPerchStim;
-      host.arRightPerchRing.visible = !brain.perchedOnHand;
-      if (host.arRightPerchRing.visible) {
-        host.arRightPerchRing.position.set(perchPose.x, perchPose.y + 0.005, perchPose.z);
+      host.ar.guides.arRightPerchRing.visible = !brain.perchedOnHand;
+      if (host.ar.guides.arRightPerchRing.visible) {
+        host.ar.guides.arRightPerchRing.position.set(perchPose.x, perchPose.y + 0.005, perchPose.z);
         if (pulseRing) {
-          host.arRightPerchRing.scale.setScalar(1.0 + Math.sin(performance.now() * 0.0068) * 0.09);
+          host.ar.guides.arRightPerchRing.scale.setScalar(1.0 + Math.sin(this.getNowMs() * 0.0068) * 0.09);
         }
       }
     } else {
@@ -787,7 +782,7 @@ export class PlayroomLoop {
       this.pendingPerchSpecies = brain.profile.speciesId;
       this.pendingPerchLeft = null;
       this.pendingPerchRight = null;
-      host.arRightPerchRing.visible = false;
+      host.ar.guides.arRightPerchRing.visible = false;
     }
   }
 
@@ -795,7 +790,8 @@ export class PlayroomLoop {
 
   private stepPhase2BubblesPlaydateAndGimmicks(dt: number): void {
     const { host, scratchPos } = this;
-    const { toySims, bubbleRenderer, roomWorld, particles, playdateDirector, gimmicks, pool } = host;
+    const { toySims, bubbleRenderer, roomWorld, particles, playdateDirector } = host.world;
+    const { gimmicks, pool } = host;
 
     toySims.stepBubbles(dt, roomWorld.playArea);
     const ambientPops = toySims.bubbles.drainPopEvents();
@@ -813,19 +809,19 @@ export class PlayroomLoop {
       if (pdEvent) {
         switch (pdEvent.type) {
           case 'buddy_flyby':
-            host.showBondToast('🦅 Low Flyby! Chasing Pterodactyl’s shadow!', 2100, {
+            host.actions.showBondToast('🦅 Low Flyby! Chasing Pterodactyl’s shadow!', 2100, {
               tone: 'action',
               iconText: '🦅 🐾 ✨',
             });
             break;
           case 'buddy_sky_boop':
-            host.showBondToast('🦒🦅 Sky-High Nose Boop incoming!', 1900, {
+            host.actions.showBondToast('🦒🦅 Sky-High Nose Boop incoming!', 1900, {
               tone: 'action',
               iconText: '🦒 🦅 ✨',
             });
             break;
           case 'gather_pose_wave':
-            host.showBondToast('📸 Everyone’s ready! Say rawr!!', 2200, {
+            host.actions.showBondToast('📸 Everyone’s ready! Say rawr!!', 2200, {
               tone: 'celebration',
               iconText: '📸 🐾 ✨',
             });
@@ -865,10 +861,12 @@ export class PlayroomLoop {
     pteroTalonActor: DinoActor | null;
   } {
     const { host, scratchPos, scratchHeadBubblePos, scratchHeldToyTarget, scratchBomberTarget } = this;
-    const { pool, gimmicks, toys, toySims, playdateDirector, roomWorld, eggNest, particles, xrInput } = host;
+    const { pool, gimmicks } = host;
+    const { toys, toySims, playdateDirector, roomWorld, eggNest, particles } = host.world;
+    const { xrInput } = host.ar;
     const activeSlots = pool.activeSlots;
     const activeMembers = pool.activeMembers;
-    const winter = host.isWinterSeasonActive();
+    const winter = host.world.isWinterSeasonActive();
     const playdateActive = pool.isPlaydateActive();
 
     const thermalStim = gimmicks.canEmitStimulus('thermal') ? toys.getThermalStimulus() : null;
@@ -907,7 +905,7 @@ export class PlayroomLoop {
       }
     }
 
-    const nowBoutMs = performance.now();
+    const nowBoutMs = this.getNowMs();
 
     let ballCarrierActor: DinoActor = pool.actor;
     let pteroTalonActor: DinoActor = pool.actor;
@@ -920,13 +918,13 @@ export class PlayroomLoop {
       if (lv > maxNestBondLevel) maxNestBondLevel = lv;
     }
     roomWorld.syncNestZone(
-      host.nestPos.x,
-      host.nestPos.z,
+      host.world.nestPos.x,
+      host.world.nestPos.z,
       maxNestBondLevel,
       !hidingNestAndDinos && host.session.isActivePlay(),
     );
 
-    host.inputDirector.stepPettingStrokes(dt, nowBoutMs);
+    host.input.stepPettingStrokes(dt, nowBoutMs);
 
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
@@ -950,8 +948,8 @@ export class PlayroomLoop {
           ? null
           : treatStim;
       const inputs = this.frameInputsBySpecies[slot.speciesId];
-      inputs.playerPos.x = host.playerHeadWorld.x;
-      inputs.playerPos.z = host.playerHeadWorld.z;
+      inputs.playerPos.x = host.world.playerHeadWorld.x;
+      inputs.playerPos.z = host.world.playerHeadWorld.z;
       inputs.heldToyLookTarget = heldToyTarget;
       if (this.hasPendingPerchFromLoop && this.pendingPerchSpecies === slot.speciesId) {
         inputs.leftHandPerch = this.pendingPerchLeft;
@@ -1024,12 +1022,12 @@ export class PlayroomLoop {
 
       const evs = sb.drainEvents();
       if (evs.length > 0) {
-        host.brainEventRouter.dispatch(slot, evs);
+        host.brainEvents.dispatch(slot, evs);
       }
 
       const slotSnap = sb.getSnapshot(roomWorld.playArea);
       slot.lastSnapshot = slotSnap;
-      slot.actor.update(dt, slotSnap, host.playerHeadWorld);
+      slot.actor.update(dt, slotSnap, host.world.playerHeadWorld);
 
       if (
         slotSnap.boutProgress01 > 0.08 &&
@@ -1116,19 +1114,10 @@ export class PlayroomLoop {
       scratchTugMouth,
       scratchTugBuddyMouth,
     } = this;
-    const {
-      pool,
-      eggNest,
-      toys,
-      roomWorld,
-      gimmicks,
-      playdateDirector,
-      audio,
-      particles,
-      xrInput,
-      toySims,
-      snowballRenderer,
-    } = host;
+    const { pool, bandJam, gimmicks } = host;
+    const { eggNest, toys, roomWorld, playdateDirector, audio, particles, toySims, snowballRenderer } =
+      host.world;
+    const { xrInput } = host.ar;
     const activeSlots = pool.activeSlots;
 
     pool.syncBondVisuals();
@@ -1169,7 +1158,7 @@ export class PlayroomLoop {
               bSlot.actor.getMouthWorldPosition(scratchTugBuddyMouth);
               toys.startTugBuddyPull(rexMouthVec, scratchTugBuddyMouth, pickedBuddy, 4.0);
               audio.playTugBite();
-              host.showBondToast(
+              host.actions.showBondToast(
                 `🪢 ${getPetDisplayName(rexSlot!.brain.profile, true)} & ${getPetDisplayName(bSlot.brain.profile, true)} Tug-of-War!`,
                 2400,
                 {
@@ -1220,7 +1209,7 @@ export class PlayroomLoop {
       this.tugFloorIdleTimer = 0;
     }
 
-    pool.stepBandJamFrame(dt);
+    bandJam.stepFrame(dt);
 
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
@@ -1233,7 +1222,7 @@ export class PlayroomLoop {
     }
 
     if (
-      host.isWinterSeasonActive() &&
+      host.world.isWinterSeasonActive() &&
       (toySims.snowball.hasActiveSnow() || currentHeldItem?.kind === 'snowball')
     ) {
       toySims.snowball.syncTalonCarried('ptero_mini', scratchTalon.x, scratchTalon.y, scratchTalon.z);
@@ -1254,7 +1243,7 @@ export class PlayroomLoop {
         dt,
         roomWorld.playArea,
         this.snowActiveColliders,
-        host.playerHeadWorld,
+        host.world.playerHeadWorld,
       );
       for (let ei = 0; ei < snowEvs.length; ei++) {
         const sev = snowEvs[ei];
@@ -1273,8 +1262,8 @@ export class PlayroomLoop {
           case 'player_splash':
             audio.playSnowPoof(false);
             audio.playSleighBellJingle(true);
-            host.triggerFrostEdgeSplash();
-            host.showBondToast(
+            host.actions.triggerFrostEdgeSplash();
+            host.actions.showBondToast(
               sev.fromBomber ? '❄️🦅 Snowball Bomber got you!!' : '❄️ Snowball SPLASH!!',
               1800,
               {
@@ -1297,7 +1286,7 @@ export class PlayroomLoop {
               audio.playSnowPoof(true);
               audio.playSleighBellJingle(true);
             });
-            host.showBondToast('❄️💥 GIANT SNOWBALL POP!!', 2100, {
+            host.actions.showBondToast('❄️💥 GIANT SNOWBALL POP!!', 2100, {
               tone: 'celebration',
               iconText: '❄️ 💥 ✨',
             });
@@ -1308,7 +1297,7 @@ export class PlayroomLoop {
             });
             scratchPos.set(sev.x, sev.y + 0.16, sev.z);
             particles.burstSnowFlurry(scratchPos, sev.stage >= 3 ? 24 : 12, sev.stage >= 3);
-            host.showBondToast(
+            host.actions.showBondToast(
               sev.stage === 1
                 ? '☃️ Snowman Base (1/3) — toss another snowball here!'
                 : sev.stage === 2
@@ -1363,23 +1352,11 @@ export class PlayroomLoop {
       offscreenCamBasis,
       offscreenViewport,
     } = this;
-    const {
-      session,
-      pool,
-      quickRing,
-      particles,
-      cozyBreakTimer,
-      grownUpPrefs,
-      audio,
-      playdateDirector,
-      hud,
-      roomWorld,
-      toys,
-      offscreenBubbleHud,
-      offscreenBubble3D,
-      renderer,
-      container,
-    } = host;
+    const { session, pool, hud } = host;
+    const { quickRing } = host.ar;
+    const { particles, audio, playdateDirector, roomWorld } = host.world;
+    const { renderer, container } = host.render;
+    const { cozyBreakTimer, grownUpPrefs, offscreenBubbleHud, offscreenBubble3D } = this.opts;
     const brain = pool.brain;
     const activeSlots = pool.activeSlots;
 
@@ -1400,7 +1377,7 @@ export class PlayroomLoop {
     if (cozyBreakTimer.step(dt, session.isActivePlay(), grownUpPrefs.breakTimerMin)) {
       pool.callDinosToBedtime();
       audio.playContentedHum();
-      host.showBondToast('🌙 Sleepy dino! Great time for a 15-min eye break!', 5500, {
+      host.actions.showBondToast('🌙 Sleepy dino! Great time for a 15-min eye break!', 5500, {
         tone: 'info',
         iconText: '🌙 💤 ✨',
       });
@@ -1440,14 +1417,11 @@ export class PlayroomLoop {
         hud.setPortraitMicroBadge(s.speciesId, badge);
       }
 
-      const activeToolKey = hud.getActiveTool();
-      const key = `${brain.profile.speciesId}:${brain.profile.nickname ?? ''}:${activeSlots.length}:${snap.state}:${snap.mood}:${snap.currentSurfaceId ?? 'floor'}:${snap.roostLabel ?? ''}:${snap.isWallClinging}:${snap.isHandPerched}:${snap.perchedHandSide ?? ''}:${snap.groomZone ?? ''}:${snap.hoopCombo}:${host.isDesktopRightHandOffered()}:${host.isDesktopLeftHandOffered()}:${session.isScreenPerchOffered()}:${session.isLockingFloorForScan()}:${session.isTabletScanningRoom()}:${session.isTabletPlacingNest()}:${toys.isThermalActive()}:${brain.profile.bondLevel}:${brain.profile.bondXp}:${brain.profile.equippedHat ?? ''}:${brain.profile.equippedNeck ?? ''}:${brain.profile.equippedFace ?? ''}:${brain.profile.bondV3?.stampsToday?.length ?? 0}:${snap.pendingMilestone?.id ?? ''}:${snap.thoughtBubble ?? ''}:${activeToolKey}`;
-      if (key !== this.lastReadoutKey) {
-        this.lastReadoutKey = key;
+      if (this.checkAndCommitReadoutDirty(snap, handheldOverlay, hud.getActiveTool())) {
         if (handheldOverlay) {
-          host.updateTabletHint();
+          host.actions.updateTabletHint();
         } else {
-          host.updateHintForState();
+          host.actions.updateHintForState();
         }
       }
     }
@@ -1467,9 +1441,9 @@ export class PlayroomLoop {
         entry.suppressed = slotSnap.isHandPerched;
 
         if (!entry.hatched) {
-          entry.worldX = host.nestPos.x;
-          entry.worldY = host.nestPos.y + 0.22;
-          entry.worldZ = host.nestPos.z;
+          entry.worldX = host.world.nestPos.x;
+          entry.worldY = host.world.nestPos.y + 0.22;
+          entry.worldZ = host.world.nestPos.z;
           entry.charmEmoji = null;
           entry.hasGoldenDesire = false;
           entry.lively = false;
@@ -1574,33 +1548,120 @@ export class PlayroomLoop {
     }
   }
 
+  /** Zero-GC primitive dirty check replacing the former 27-field template-string allocation. */
+  private checkAndCommitReadoutDirty(
+    snap: BrainSnapshot,
+    handheldOverlay: boolean,
+    activeTool: DesktopTool,
+  ): boolean {
+    const { pool, session, actions, world } = this.host;
+    const prof = pool.brain.profile;
+    const r = this.lastReadout;
+    const nickname = prof.nickname ?? null;
+    const activeSlotCount = pool.activeSlots.length;
+    const surfaceId = snap.currentSurfaceId ?? null;
+    const roostLabel = snap.roostLabel ?? null;
+    const perchedSide = snap.perchedHandSide ?? null;
+    const groomZone = snap.groomZone ?? null;
+    const rightOffered = actions.isDesktopRightHandOffered();
+    const leftOffered = actions.isDesktopLeftHandOffered();
+    const screenPerch = session.isScreenPerchOffered();
+    const lockingFloor = session.isLockingFloorForScan();
+    const tabletScanning = session.isTabletScanningRoom();
+    const tabletPlacing = session.isTabletPlacingNest();
+    const thermalActive = world.toys.isThermalActive();
+    const hat = prof.equippedHat ?? null;
+    const neck = prof.equippedNeck ?? null;
+    const face = prof.equippedFace ?? null;
+    const stampsCount = prof.bondV3?.stampsToday?.length ?? 0;
+    const milestoneId = snap.pendingMilestone?.id ?? null;
+    const thoughtBubble = snap.thoughtBubble ?? null;
+
+    if (
+      r.initialized &&
+      r.handheldOverlay === handheldOverlay &&
+      r.speciesId === prof.speciesId &&
+      r.nickname === nickname &&
+      r.activeSlotCount === activeSlotCount &&
+      r.state === snap.state &&
+      r.mood === snap.mood &&
+      r.currentSurfaceId === surfaceId &&
+      r.roostLabel === roostLabel &&
+      r.isWallClinging === snap.isWallClinging &&
+      r.isHandPerched === snap.isHandPerched &&
+      r.perchedHandSide === perchedSide &&
+      r.groomZone === groomZone &&
+      r.hoopCombo === snap.hoopCombo &&
+      r.desktopRightOffered === rightOffered &&
+      r.desktopLeftOffered === leftOffered &&
+      r.screenPerchOffered === screenPerch &&
+      r.lockingFloorForScan === lockingFloor &&
+      r.tabletScanningRoom === tabletScanning &&
+      r.tabletPlacingNest === tabletPlacing &&
+      r.thermalActive === thermalActive &&
+      r.bondLevel === prof.bondLevel &&
+      r.bondXp === prof.bondXp &&
+      r.equippedHat === hat &&
+      r.equippedNeck === neck &&
+      r.equippedFace === face &&
+      r.stampsTodayCount === stampsCount &&
+      r.pendingMilestoneId === milestoneId &&
+      r.thoughtBubble === thoughtBubble &&
+      r.activeTool === activeTool
+    ) {
+      return false;
+    }
+
+    r.initialized = true;
+    r.handheldOverlay = handheldOverlay;
+    r.speciesId = prof.speciesId;
+    r.nickname = nickname;
+    r.activeSlotCount = activeSlotCount;
+    r.state = snap.state;
+    r.mood = snap.mood;
+    r.currentSurfaceId = surfaceId;
+    r.roostLabel = roostLabel;
+    r.isWallClinging = snap.isWallClinging;
+    r.isHandPerched = snap.isHandPerched;
+    r.perchedHandSide = perchedSide;
+    r.groomZone = groomZone;
+    r.hoopCombo = snap.hoopCombo;
+    r.desktopRightOffered = rightOffered;
+    r.desktopLeftOffered = leftOffered;
+    r.screenPerchOffered = screenPerch;
+    r.lockingFloorForScan = lockingFloor;
+    r.tabletScanningRoom = tabletScanning;
+    r.tabletPlacingNest = tabletPlacing;
+    r.thermalActive = thermalActive;
+    r.bondLevel = prof.bondLevel;
+    r.bondXp = prof.bondXp;
+    r.equippedHat = hat;
+    r.equippedNeck = neck;
+    r.equippedFace = face;
+    r.stampsTodayCount = stampsCount;
+    r.pendingMilestoneId = milestoneId;
+    r.thoughtBubble = thoughtBubble;
+    r.activeTool = activeTool;
+    return true;
+  }
+
   // ---- Phase 6: Adaptive Shadow Frustum, Living Room / Record Player & Render ----
 
   private stepPhase6LightingAndRender(dt: number): void {
     const { host, scratchPos } = this;
-    const {
-      pool,
-      session,
-      roomWorld,
-      livingRoomActor,
-      livingRoomController,
-      lightingRig,
-      audio,
-      particles,
-      scene,
-      camera,
-      renderer,
-      desktopBg,
-      warmRoomEnvTex,
-      arEnvTex,
-    } = host;
+    const { pool, bandJam, session } = host;
+    const { roomWorld, audio, particles } = host.world;
+    const { livingRoomActor, livingRoomController } = host.livingRoom;
+    const { lightingRig } = host.ar;
+    const { scene, camera, renderer, desktopBg } = host.render;
+    const { warmRoomEnvTex, arEnvTex } = this.opts;
     const activeSlots = pool.activeSlots;
-    const winter = host.isWinterSeasonActive();
+    const winter = host.world.isWinterSeasonActive();
 
-    let shadowMinX = host.nestPos.x;
-    let shadowMaxX = host.nestPos.x;
-    let shadowMinZ = host.nestPos.z;
-    let shadowMaxZ = host.nestPos.z;
+    let shadowMinX = host.world.nestPos.x;
+    let shadowMaxX = host.world.nestPos.x;
+    let shadowMinZ = host.world.nestPos.z;
+    let shadowMaxZ = host.world.nestPos.z;
     for (let i = 0; i < activeSlots.length; i++) {
       const sb = activeSlots[i].brain;
       if (Number.isFinite(sb.x) && Number.isFinite(sb.z)) {
@@ -1618,7 +1679,7 @@ export class PlayroomLoop {
     );
     const shadowFloorY = Number.isFinite(roomWorld.playArea.floorY)
       ? roomWorld.playArea.floorY
-      : host.nestPos.y;
+      : host.world.nestPos.y;
     const show3dLivingRoom = session.is3DLivingRoomVisible();
     livingRoomActor.root.visible = show3dLivingRoom;
 
@@ -1628,7 +1689,7 @@ export class PlayroomLoop {
       void livingRoomActor.ensureLoaded();
       livingRoomActor.setEarnedDailyStampCount(pool.brain.profile.bondV3?.stampsToday?.length ?? 0);
       livingRoomController.step(dt, winter);
-      if (!pool.bandJamSequencer.isActive() && livingRoomController.recordTrack !== 'off') {
+      if (!bandJam.isActive() && livingRoomController.recordTrack !== 'off') {
         const beatNotes = livingRoomController.advanceRecordPlayerStep(dt, winter);
         if (beatNotes) {
           audio.withWorldSource(-1.46, 0.62, -1.88, false, () => {
@@ -1643,7 +1704,7 @@ export class PlayroomLoop {
           particles.burstMusicalNotes(scratchPos, 2, true);
         }
       }
-      const roomFrame = livingRoomActor.update(dt, performance.now() * 0.001, livingRoomController, winter);
+      const roomFrame = livingRoomActor.update(dt, this.getNowMs() * 0.001, livingRoomController, winter);
       desktopBg.copy(roomFrame.bgColor);
       if (scene.environment !== warmRoomEnvTex) scene.environment = warmRoomEnvTex;
       scene.environmentIntensity = roomFrame.envIntensity;

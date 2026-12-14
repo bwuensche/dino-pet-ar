@@ -36,7 +36,6 @@ function makeHatchedBrain(speciesId: SpeciesId): PetBrain {
 interface RecordingAdapterState {
   adapter: GimmickRuntimeAdapter;
   teardowns: Array<{ id: GimmickId; reason: DismissReason }>;
-  audioCancels: Array<{ id: GimmickId; reason: DismissReason }>;
   heldClears: GimmickId[];
   teardownCounts: Record<GimmickId, number>;
   resetCounts: () => void;
@@ -44,7 +43,6 @@ interface RecordingAdapterState {
 
 function createRecordingAdapter(): RecordingAdapterState {
   const teardowns: Array<{ id: GimmickId; reason: DismissReason }> = [];
-  const audioCancels: Array<{ id: GimmickId; reason: DismissReason }> = [];
   const heldClears: GimmickId[] = [];
   const teardownCounts = {} as Record<GimmickId, number>;
   const teardown = {} as Record<GimmickId, (reason: DismissReason) => void>;
@@ -60,20 +58,15 @@ function createRecordingAdapter(): RecordingAdapterState {
   return {
     adapter: {
       teardown,
-      cancelScopedAudio: (id, reason) => {
-        audioCancels.push({ id, reason });
-      },
       clearHeldInputIfMatches: (id) => {
         heldClears.push(id);
       },
     },
     teardowns,
-    audioCancels,
     heldClears,
     teardownCounts,
     resetCounts: () => {
       teardowns.length = 0;
-      audioCancels.length = 0;
       heldClears.length = 0;
       for (const id of ALL_GIMMICK_IDS) teardownCounts[id] = 0;
     },
@@ -180,7 +173,6 @@ describe('GimmickCoordinator — Universal Table-Driven Lifecycle Invariants', (
           expect(coord.getPhase(id), `${id} phase after ${trigger}`).toBe('inactive');
           expect(coord.canEmitStimulus(id), `${id} stimulus after ${trigger}`).toBe(false);
           expect(rec.teardownCounts[id], `${id} teardown count after ${trigger}`).toBe(1);
-          expect(rec.audioCancels.some((a) => a.id === id)).toBe(true);
           expect(rec.heldClears).toContain(id);
           expect(spec.brainStates.includes(ownerBrain.state), `${id} brain stuck after ${trigger}`).toBe(
             false,

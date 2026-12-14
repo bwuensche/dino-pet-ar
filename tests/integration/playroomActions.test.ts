@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CompanionPool } from '../../src/app/companionPool.ts';
+import { describe, expect, it, vi } from 'vitest';
+import type { CompanionPoolPort, SessionPort } from '../../src/app/playroomRuntime.ts';
 import { PlayroomActions, type PlayroomActionsHost } from '../../src/app/playroomActions.ts';
-import type { SessionController } from '../../src/app/sessionController.ts';
 import { PlayroomToySims } from '../../src/core/sims/playroomToysSim.ts';
 import {
   ALL_GIMMICK_IDS,
@@ -68,7 +67,7 @@ function createActionsHarness(opts?: {
   const sleighBells: boolean[] = [];
   let warmPlinks = 0;
   const uiPops: Array<number | undefined> = [];
-  const xyloBars: number[] = [];
+  let xyloIntroArpeggios = 0;
   const audio = {
     unlock: () => {},
     isMuted: () => false,
@@ -86,8 +85,9 @@ function createActionsHarness(opts?: {
     playUiPop: (p?: number) => {
       uiPops.push(p);
     },
-    playXylophoneBar: (bar: number) => {
-      xyloBars.push(bar);
+    playXylophoneBar: () => {},
+    playXylophoneIntroArpeggio: () => {
+      xyloIntroArpeggios++;
     },
     playBubblePop: () => {},
     playBubbleBlow: () => {},
@@ -122,19 +122,13 @@ function createActionsHarness(opts?: {
     },
   };
 
-  let actions!: PlayroomActions;
   const teardown = {} as Record<GimmickId, (reason: DismissReason) => void>;
   for (const id of ALL_GIMMICK_IDS) {
     teardown[id] = () => {
       if (id === 'xylophone') xyloActive = false;
     };
   }
-  const gimmicks = new GimmickCoordinator({
-    teardown,
-    cancelScopedAudio: (id) => {
-      actions.cancelGimmickAudioTimers(id);
-    },
-  });
+  const gimmicks = new GimmickCoordinator({ teardown });
 
   const pool = {
     roster: {
@@ -156,7 +150,7 @@ function createActionsHarness(opts?: {
     }),
     persistActiveRoster: () => {},
     callDinosToBedtime: () => {},
-  } as unknown as CompanionPool;
+  } as unknown as CompanionPoolPort;
 
   let screenPerchOffered = false;
   const session = {
@@ -177,37 +171,51 @@ function createActionsHarness(opts?: {
     isTabletPlacingNest: () => false,
     hasUnappliedSavedRoom: () => false,
     getActiveCameraBasis: () => {},
-  } as unknown as SessionController;
+  } as unknown as SessionPort;
 
+  const triggerFrostEdgeSplash = vi.fn<() => void>();
   const host: PlayroomActionsHost = {
-    container: {} as unknown as HTMLElement,
-    controls: { target: new THREE.Vector3() } as unknown as PlayroomActionsHost['controls'],
-    roomWorld: {
-      playArea: area,
-      isDebugWireframeEnabled: () => false,
-      getHandheldSpatialSummary: () => '',
-    } as unknown as PlayroomActionsHost['roomWorld'],
-    toys: toys as unknown as PlayroomActionsHost['toys'],
-    toySims: new PlayroomToySims(),
-    particles: particles as unknown as PlayroomActionsHost['particles'],
-    audio: audio as unknown as PlayroomActionsHost['audio'],
-    playdateDirector: new PlaydateDirector(),
-    desktopRightHand: { group: new THREE.Group(), halo: new THREE.Object3D() },
-    desktopLeftHand: { group: new THREE.Group(), halo: new THREE.Object3D() },
-    arRightPerchRing: new THREE.Mesh(),
-    arLeftPerchRing: new THREE.Mesh(),
-    playerHeadWorld: new THREE.Vector3(0, 1.3, 1.5),
-    nestPos: { x: 0, y: 0, z: 0 },
-    getPool: () => pool,
-    getSession: () => session,
-    getGimmicks: () => gimmicks,
-    getHud: () => hud as unknown as ReturnType<PlayroomActionsHost['getHud']>,
-    getStampCard: () =>
-      ({ root: {}, toggle: () => {} }) as unknown as ReturnType<PlayroomActionsHost['getStampCard']>,
-    isWinterSeasonActive: () => opts?.winter ?? false,
+    render: {
+      container: {} as unknown as HTMLElement,
+      controls: { target: new THREE.Vector3() } as unknown as PlayroomActionsHost['render']['controls'],
+    },
+    world: {
+      roomWorld: {
+        playArea: area,
+        isDebugWireframeEnabled: () => false,
+        getHandheldSpatialSummary: () => '',
+      } as unknown as PlayroomActionsHost['world']['roomWorld'],
+      toys: toys as unknown as PlayroomActionsHost['world']['toys'],
+      toySims: new PlayroomToySims(),
+      particles: particles as unknown as PlayroomActionsHost['world']['particles'],
+      audio: audio as unknown as PlayroomActionsHost['world']['audio'],
+      playdateDirector: new PlaydateDirector(),
+      playerHeadWorld: new THREE.Vector3(0, 1.3, 1.5),
+      nestPos: { x: 0, y: 0, z: 0 },
+      isWinterSeasonActive: () => opts?.winter ?? false,
+    },
+    ar: {
+      guides: {
+        desktopRightHand: { group: new THREE.Group(), halo: new THREE.Object3D() },
+        desktopLeftHand: { group: new THREE.Group(), halo: new THREE.Object3D() },
+        arRightPerchRing: new THREE.Mesh(),
+        arLeftPerchRing: new THREE.Mesh(),
+        arSparShieldRing: new THREE.Mesh(
+          new THREE.RingGeometry(0.04, 0.05, 8),
+          new THREE.MeshBasicMaterial(),
+        ),
+      },
+    },
+    overlays: { triggerFrostEdgeSplash },
+    pool,
+    bandJam: { trigger: () => {} },
+    session,
+    gimmicks,
+    hud: hud as unknown as PlayroomActionsHost['hud'],
+    stampCard: { root: {}, toggle: () => {} } as unknown as PlayroomActionsHost['stampCard'],
   };
 
-  actions = new PlayroomActions(host);
+  const actions = new PlayroomActions(host);
   return {
     actions,
     brain,
@@ -217,7 +225,8 @@ function createActionsHarness(opts?: {
     appliedWearables,
     sleighBells,
     uiPops,
-    xyloBars,
+    getXyloIntroArpeggios: () => xyloIntroArpeggios,
+    triggerFrostEdgeSplash,
     clearedUnlocks,
     toasts,
     getFireflyActiveCalls: () => fireflyActiveCalls,
@@ -228,26 +237,10 @@ function createActionsHarness(opts?: {
 }
 
 describe('PlayroomActions behavioral contract', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('cancels scoped gimmick audio timers immediately on cancelGimmickAudioTimers or gimmick dismiss', () => {
-    vi.useFakeTimers();
-    const h = createActionsHarness();
-    h.gimmicks.activate('xylophone', h.pool.getGimmickCtx());
-
-    const fired: number[] = [];
-    h.actions.scheduleGimmickAudio('xylophone', 90, () => fired.push(1));
-    h.actions.scheduleGimmickAudio('xylophone', 180, () => fired.push(2));
-
-    vi.advanceTimersByTime(100);
-    expect(fired).toEqual([1]);
-
-    // Dismissing xylophone cancels the remaining 180ms note!
-    h.gimmicks.dismiss('xylophone', 'manual_toggle', h.pool.getGimmickCtx());
-    vi.advanceTimersByTime(200);
-    expect(fired).toEqual([1]);
+  it('routes 2D frost edge splash through ScreenOverlays port instead of raw DOM nodes', () => {
+    const h = createActionsHarness({ winter: true });
+    h.actions.triggerFrostEdgeSplash();
+    expect(h.triggerFrostEdgeSplash).toHaveBeenCalledTimes(1);
   });
 
   it('applySelectedTool activates firefly with chime and triggers menu_anticipation on hatched dinos', () => {
@@ -313,9 +306,7 @@ describe('PlayroomActions behavioral contract', () => {
     expect(brachio.brain.getSnapshot(brachio.area).groomZone).toBe('dome');
   });
 
-  it('guards toggleXylophoneAction below Lv 8 and places + schedules arpeggio & toggles off at Lv 8', () => {
-    vi.useFakeTimers();
-
+  it('guards toggleXylophoneAction below Lv 8 and places + plays WebAudio intro arpeggio & toggles off at Lv 8', () => {
     const locked = createActionsHarness({ bondLevel: 3 });
     locked.actions.toggleXylophoneAction();
     expect(locked.getPlaceXyloCalls()).toBe(0);
@@ -325,9 +316,7 @@ describe('PlayroomActions behavioral contract', () => {
     const unlocked = createActionsHarness({ bondLevel: 8 });
     unlocked.actions.toggleXylophoneAction();
     expect(unlocked.getPlaceXyloCalls()).toBe(1);
-    expect(unlocked.xyloBars).toEqual([0]);
-    vi.advanceTimersByTime(200);
-    expect(unlocked.xyloBars).toEqual([0, 2, 4]);
+    expect(unlocked.getXyloIntroArpeggios()).toBe(1);
 
     // Calling again while active tucks it away cleanly via GimmickCoordinator
     unlocked.actions.toggleXylophoneAction();

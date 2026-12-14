@@ -369,6 +369,7 @@ describe('Storybook Acoustic Toy-Box Audio Design & Spatial Math', () => {
     engine.playSnowmanSmash();
     engine.playRainbowBallChime(3, 0.8);
     engine.playXylophoneBar(4);
+    engine.playXylophoneIntroArpeggio();
     engine.playWelcomeGiftDrop();
     engine.playBrachioRingCatch(3);
     engine.playBrachioRingShake();

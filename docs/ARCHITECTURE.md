@@ -199,22 +199,25 @@ ar-dino-pet/
 │   │       ├── questSoftOcclusion.ts # Optional Meta Quest 3 GPU-optimized soft occlusion helper (test-verified)
 │   │       ├── mockRoomBuilder.ts   # Desktop Tier 3 4 m × 4 m procedural mock living room builder
 │   │       └── traceRecorder.ts     # Live .ardtrace.gz session trace capture + DEV-gated upload
-│   ├── ui/                          # [10] 100% DOM-only UI layer (ZERO Three.js, ZERO src/xr/, enforced by Oxlint)
+│   ├── ui/                          # [11] 100% DOM-only UI layer (ZERO Three.js, ZERO src/xr/, enforced by Oxlint)
 │   │   ├── playroomHud.ts           # Single Playroom HUD seam managing desktop & handheld WebXR `dom-overlay` layouts w/ `beforexrselect` & `dispose()`
 │   │   ├── playroomHudMarkup.ts     # Pure HTML template builders for PlayroomHud Toy Dock, Fun Drawer & A5 wearable rows
 │   │   ├── entryScreen.ts           # Live 3D Showcase Entry Menu & 5 Modals (Profiles, Nicknames, Reset Egg, Grown-Ups, PWA) w/ `dispose()`
 │   │   ├── photoPlayroomModal.ts    # Interactive Photo Playroom upload/scan/zone-tuning setup modal
 │   │   ├── stampCardModal.ts        # Zero-literacy Picture-Book Stamp Card modal (with discreet adult 📊 details toggle)
 │   │   ├── offscreenBubbleHud.ts    # Zero-GC 3-slot glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles
+│   │   ├── screenOverlays.ts        # Lightweight DOM-only photo shutter flash & winter frost edge splash overlays w/ `dispose()`
 │   │   ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
 │   │   ├── photoCapture.ts          # Pure DOM/Canvas EXIF-aware photo decoder, ImageCapture.takePhoto() & sample generator
 │   │   ├── itemIcons.ts             # Concrete 48×48 Storybook SVG icon registry
 │   │   └── friendsTray.ts           # Self-contained `FriendsTrayView` component (root, listeners, sync, setOpen, dispose) shared by PlayroomHud & EntryScreen
-│   ├── app/                         # [8] Testable cross-layer orchestration deep modules behind clean adapter seams
+│   ├── app/                         # [10] Testable cross-layer orchestration deep modules behind narrow PlayroomRuntime port slices
+│   │   ├── playroomRuntime.ts       # Canonical `CompanionSlot`, `PlayroomRuntime` port slices, `createPlayroomRuntime()` & `createPerchAndSparGuides()`
 │   │   ├── sessionController.ts     # Canonical PlaySessionMode FSM across all 10 XR/Camera/Photo/3D/Showcase transitions
-│   │   ├── companionPool.ts         # Multi-species CompanionSlot pool, multi-kid profiles, Playdate roster & Band Jam orchestration
-│   │   ├── playroomActions.ts       # Deduplicated Desktop + Tablet gameplay triggers, scoped gimmick audio timers & toasts
-│   │   ├── playroomLoop.ts          # 6-phase zero-GC per-frame simulation & render pipeline (+ createPerchAndSparGuides)
+│   │   ├── companionPool.ts         # Multi-species CompanionSlot pool, multi-kid profiles & Playdate roster orchestration
+│   │   ├── bandJamController.ts     # Dedicated Playdate 2.0 120 BPM Dino Band Jam sequencer, stage layout & solo riff controller
+│   │   ├── playroomActions.ts       # Deduplicated Desktop + Tablet gameplay triggers, hints & celebration toasts
+│   │   ├── playroomLoop.ts          # 6-phase zero-GC per-frame simulation & render pipeline w/ primitive HUD dirty-check
 │   │   ├── brainEventRouter.ts      # Exhaustive zero-GC BrainEventHandlerMap routing all 103 PetBrain events
 │   │   ├── worldHotspots.ts         # Cozy Floor Nest sanctuary & 3D Living Room Easter-Egg hotspot dispatcher
 │   │   ├── inputDirector.ts         # Unified Desktop keyboard/pointer & Handheld touch gesture director
@@ -226,7 +229,7 @@ ar-dino-pet/
 │   └── dev/                         # [2] Lazy-loaded interactive developer QA sandboxes (isolated from app/ui/main)
 │       ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │       └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 47 Vitest suites (509 tests) across 4 purpose-driven buckets (zero root .test.ts files)
+└── tests/                           # 48 Vitest suites across 4 purpose-driven buckets (zero root .test.ts files)
     ├── fixtures/traces/             # Recorded .ardtrace.gz captures (written by vite.config.ts dev middleware)
     ├── unit/                        # [33] Fast deterministic pure-TS & isolated render tests (`pnpm run test:unit`)
     │   ├── domain/                  # [8] bondingV3, facialMorphSolver, gimmickLifecycle, livingRoom, nestInteractions, petBrainInvariants, petCore, playdateDirector
@@ -234,8 +237,8 @@ ar-dino-pet/
     │   ├── spatial/                 # [5] lightEstimation, nestAnchorPolicy, photoRoomScanner, roomScanStore, spatialPolicy
     │   ├── platform/                # [11] animReviewParams, cameraArMath, corePolicies, hudState, kidMenu, offscreenIndicator, playerProfiles, pwaInstall, showcaseCamera, tabletGestures, tapPriority
     │   └── render/                  # [2] audioDesign (4-species mock AudioContext matrix), lightingRig
-    ├── integration/                 # [7] Cross-layer src/app/ orchestrator tests (`pnpm run test:integration`)
-    │   └── brainEventRouter, companionPool, inputDirector, playroomActions, sessionController, worldHotspots, xrInteractionController
+    ├── integration/                 # [8] Cross-layer src/app/ orchestrator tests (`pnpm run test:integration`)
+    │   └── brainEventRouter, companionPool, inputDirector, playroomActions, playroomLoop, sessionController, worldHotspots, xrInteractionController
     ├── guardrails/                  # [6] Contracts, static/runtime safety & 60 FPS animation checks (`pnpm run test:guardrails`)
     │   ├── assetContracts.test.ts   # .glb poly/bone/morph/KTX2/TANGENT/rug/toy-radii, PWA icons & Blender .py contracts
     │   ├── architectureGuardrails.test.ts # Depth/naming/zero-cycle DAG, LOC ratchet, zero-GC sweeps, dispose/async gates, docs & skills links
