@@ -89,6 +89,7 @@ export interface CompanionPoolHost {
     | 'roomWorld'
     | 'eggNest'
     | 'toys'
+    | 'toySims'
     | 'particles'
     | 'audio'
     | 'playdateDirector'
@@ -641,9 +642,12 @@ export class CompanionPool implements CompanionPoolPort {
     else scratchDir.normalize();
 
     const activeIds = this.activeSlots.filter((s) => s.brain.isHatchedAndReady()).map((s) => s.speciesId);
-    const spawned = host.world.toys.spawnPicnicScatter(
-      scratchPos,
-      scratchDir,
+    const spawned = host.world.toySims.treats.spawnPicnicScatter(
+      scratchPos.x,
+      scratchPos.y,
+      scratchPos.z,
+      scratchDir.x,
+      scratchDir.z,
       activeIds,
       host.world.roomWorld.playArea,
     );

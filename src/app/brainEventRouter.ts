@@ -25,6 +25,7 @@ import { hasEffectiveSantaWearable } from '../core/domain/wearables.ts';
 import { canActivatePlaydate, recordHerdCoopMoment } from '../core/gameplay/playdateRoster.ts';
 import { getSpeciesConfig } from '../core/domain/species.ts';
 import { isConsumableTreatKind } from '../core/input/xrHeldItem.ts';
+import { getMaxTreatBiteStage } from '../core/sims/treatPoolSim.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
 import {
   BUBBLE_RAINBOW_COLORS,
@@ -74,7 +75,10 @@ export interface BrainEventHost {
   >;
   readonly bandJam: Pick<BandJamPort, 'isActive'>;
   readonly session: Pick<SessionPort, 'isMenuShowcaseActive' | 'hasInteractive2dHud'>;
-  readonly actions: Pick<PlayroomActionsPort, 'popBubbleWithJuice' | 'pulseBondBar' | 'showBondToast'>;
+  readonly actions: Pick<
+    PlayroomActionsPort,
+    'popBubbleWithJuice' | 'pulseBondBar' | 'showBondToast' | 'strikeXylophoneBar'
+  >;
   readonly xr: Pick<XrInteractionsPort, 'getHeldItem' | 'clearHeldItem'>;
   readonly hud: Pick<PlayroomHud, 'markNewUnlocks' | 'openFunTab' | 'setHint'>;
   readonly nowMs?: () => number;
@@ -282,8 +286,8 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   hoop_pass(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.toys.markHoopPassed(ev.hoopId);
-    if (!host.world.toys.hasActiveHoops()) {
+    host.world.toySims.aerial.markHoopPassed(ev.hoopId);
+    if (!host.world.toySims.aerial.hasActiveHoops()) {
       host.gimmicks.recordUse('sky_hoops', host.pool.getGimmickCtx(), 3);
     }
     host.world.audio.playHoopWhooshChime(ev.combo);
@@ -294,7 +298,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   treasure_pickup(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.toys.setTreasureCarriedByTalons(true);
+    host.world.toySims.aerial.setTreasureCarriedByTalons(true);
     host.world.audio.playTreasureGlint();
     slot.actor.getTalonWorldPosition(scratchPos);
     host.world.particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 16);
@@ -316,7 +320,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
         buddySlot?.brain.awardBuddyBonus(6, true);
       }
     }
-    host.world.toys.deliverTreasureAt(deliverX, ev.y, deliverZ, ev.toHand);
+    host.world.toySims.aerial.deliverTreasureAt(deliverX, ev.y, deliverZ, ev.toHand);
     host.gimmicks.enterRest('amber_treasure');
     host.world.audio.playTreasureDeliverChime();
     scratchPos.set(deliverX, ev.y, deliverZ);
@@ -388,7 +392,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   melon_nudge(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.toys.nudgeMelon(ev.dirX, ev.dirZ);
+    host.world.toySims.bowling.nudgeMelon(ev.dirX, ev.dirZ);
     host.world.audio.playMelonRollNudge();
     if (host.pool.isPlaydateActive()) {
       host.world.playdateDirector.notifyBuddyCheerSquad(host.pool.activeMembers, slot.speciesId, ev.x, ev.z);
@@ -492,7 +496,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     slot.actor.getMouthWorldPosition(scratchTugMouth);
     if (!ev.isBuddyTug) {
       host.gimmicks.activate('tug_rope', host.pool.getGimmickCtx(), { phase: 'active' });
-      host.world.toys.startTugPlayerPull(scratchTugMouth);
+      host.world.toySims.tugRope.startPlayerTug(scratchTugMouth);
     }
     host.world.audio.playTugBite();
     host.ar.xrInput.pulseHaptics('right', 0.48, 60);
@@ -537,13 +541,13 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   tug_floor_pickup(_ev, ctx) {
     const { host, slot, scratchTugMouth } = ctx;
     slot.actor.getMouthWorldPosition(scratchTugMouth);
-    host.world.toys.startTugRexCarry(scratchTugMouth);
+    host.world.toySims.tugRope.startRexCarry(scratchTugMouth);
     host.world.audio.playTugBite();
   },
   tug_drop(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     scratchPos.set(ev.x, ev.y, ev.z);
-    host.world.toys.placeTugOnFloor(scratchPos, host.world.nestPos.y, slot.brain.yaw);
+    host.world.toySims.tugRope.placeOnFloor(scratchPos, host.world.nestPos.y, slot.brain.yaw);
     host.gimmicks.enterRest('tug_rope', { allowAutonomousTrigger: false });
     host.world.audio.playUiPop(0.95);
     host.world.particles.burstSparkles(scratchPos, [0xe6b56a, 0x42beb0], 8);
@@ -575,7 +579,7 @@ const PLAYDATE_HANDLERS = {
     const { host, slot, scratchPos, celebrateHerdTierUp } = ctx;
     slot.actor.getMouthWorldPosition(scratchPos);
     host.gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
-    host.world.toys.launchBuddyPassBall(
+    host.world.toySims.fetchBall.launchBuddyPass(
       scratchPos.x,
       host.world.roomWorld.playArea.floorY,
       scratchPos.z,
@@ -914,16 +918,16 @@ const CARE_AND_TOY_HANDLERS = {
   treat_consumed(ev, ctx) {
     const { host, slot } = ctx;
     if (ctx.caughtFishMidAirThisFrame) {
-      host.world.toys.startMidAirFishSwallow(ev.treatId, slot.speciesId);
+      host.world.toySims.treats.startMidAirFishSwallow(ev.treatId, slot.speciesId);
     } else {
       const keepHeld = Boolean(ev.wasHeld && isHoldingConsumableTreat(host.xr.getHeldItem()));
-      host.world.toys.claimTreatForEating(ev.treatId, slot.speciesId, keepHeld);
+      host.world.toySims.treats.claimTreatForEating(ev.treatId, slot.speciesId, keepHeld);
     }
     if (host.pool.isPlaydateActive()) {
       host.world.playdateDirector.notifyTreatEaten(
         host.pool.activeMembers,
         slot.speciesId,
-        host.world.toys.getActiveTreatCount() > 0,
+        host.world.toySims.treats.getActiveTreatCount() > 0,
       );
     }
     host.pool.persistActiveRoster();
@@ -937,16 +941,17 @@ const CARE_AND_TOY_HANDLERS = {
 
     const held = host.xr.getHeldItem();
     const holdingTreat = isHoldingConsumableTreat(held);
+    const maxStage = getMaxTreatBiteStage(ev.treat);
 
     if (ev.treat === 'pepper') {
-      host.world.toys.advanceTreatBite(ev.treatId, 1, !holdingTreat);
+      host.world.toySims.treats.advanceTreatBite(ev.treatId, 1, maxStage, !holdingTreat);
       host.world.particles.burstSparkles(scratchPos, [0xff5722, 0xffd166], 10);
       if (holdingTreat) {
         host.ar.xrInput.pulseHaptics(held.side, 0.36, 48);
       }
     } else if (ev.isFinalBite) {
-      host.world.toys.consumeTreat(ev.treatId);
-      if (host.world.toys.getActiveTreatCount() === 0) {
+      host.world.toySims.treats.consumeTreat(ev.treatId);
+      if (host.world.toySims.treats.getActiveTreatCount() === 0) {
         host.gimmicks.recordUse('treat', host.pool.getGimmickCtx(), 4);
       }
       host.world.particles.burstSparkles(
@@ -961,7 +966,7 @@ const CARE_AND_TOY_HANDLERS = {
         host.xr.clearHeldItem();
       }
     } else {
-      host.world.toys.advanceTreatBite(ev.treatId, ev.biteIndex, !holdingTreat);
+      host.world.toySims.treats.advanceTreatBite(ev.treatId, ev.biteIndex, maxStage, !holdingTreat);
       if (holdingTreat) {
         host.ar.xrInput.pulseHaptics(held.side, 0.28, 36);
       }
@@ -976,7 +981,7 @@ const CARE_AND_TOY_HANDLERS = {
   },
   treat_eat_finished(ev, ctx) {
     const { host, slot } = ctx;
-    host.world.toys.finishEatenTreatsBy(slot.speciesId, false);
+    host.world.toySims.treats.finishEatenTreatsBy(slot.speciesId, false);
     const held = host.xr.getHeldItem();
     if (ev.treat === 'pepper' && held && held.kind === 'pepper') {
       host.xr.clearHeldItem();
@@ -999,7 +1004,7 @@ const CARE_AND_TOY_HANDLERS = {
   ball_pickup(_ev, ctx) {
     const { host, slot } = ctx;
     const sBrain = slot.brain;
-    host.world.toys.setBallCarriedByDino(true);
+    host.world.toySims.fetchBall.setCarriedByDino(true);
     host.world.audio.playBallCatchYip();
     if (host.pool.isPlaydateActive()) {
       const passPick = host.world.playdateDirector.pickBallPassReceiver(
@@ -1020,7 +1025,7 @@ const CARE_AND_TOY_HANDLERS = {
   },
   ball_drop(ev, ctx) {
     const { host, slot } = ctx;
-    host.world.toys.dropBallAt(ev.x, host.world.roomWorld.playArea.floorY, ev.z);
+    host.world.toySims.fetchBall.dropAt(ev.x, host.world.roomWorld.playArea.floorY, ev.z);
     host.gimmicks.enterRest('fetch_ball');
     host.world.audio.playBallDropPlop();
     if (host.pool.isPlaydateActive()) {
@@ -1030,9 +1035,10 @@ const CARE_AND_TOY_HANDLERS = {
   },
   firefly_pounce(_ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.toys.getFireflyPosition(scratchPos);
+    const fp = host.world.toySims.aerial.fireflyPos;
+    scratchPos.set(fp.x, fp.y, fp.z);
     host.world.particles.burstSparkles(scratchPos, [0xffe97d, 0x62d9cb, 0xffffff], 16);
-    host.world.toys.nudgeFireflyPlayfully(host.world.roomWorld.playArea);
+    host.world.toySims.aerial.nudgeFireflyPlayfully(host.world.roomWorld.playArea);
     host.world.audio.playFireflyChime();
     host.pool.persistActiveRoster();
   },
@@ -1131,16 +1137,16 @@ const CARE_AND_TOY_HANDLERS = {
   },
   xylophone_note(ev, ctx) {
     ctx.host.gimmicks.touchActivity('xylophone');
-    ctx.host.world.toys.strikeXylophoneBar(ev.barIndex);
+    ctx.host.actions.strikeXylophoneBar(ev.barIndex);
   },
   welcome_gift_start(ev, ctx) {
     const { host, slot } = ctx;
     host.gimmicks.activate('welcome_gift', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-    host.world.toys.showWelcomeGiftCarried(ev.giftKind, slot.brain.isFlyingSpecies());
+    host.world.toySims.keepsakes.showWelcomeGiftCarried(ev.giftKind, slot.brain.isFlyingSpecies());
   },
   welcome_gift_deliver(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.toys.dropWelcomeGiftAt(ev.x, ev.y, ev.z);
+    host.world.toySims.keepsakes.dropWelcomeGiftAt(ev.x, ev.y, ev.z);
     host.world.audio.playWelcomeGiftDrop();
     scratchPos.set(ev.x, ev.y + 0.08, ev.z);
     host.world.particles.burstGoldenHearts(scratchPos, 10);
@@ -1157,8 +1163,8 @@ const CARE_AND_TOY_HANDLERS = {
   },
   tummy_full_decline(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.toys.consumeTreat(ev.treatId);
-    if (host.world.toys.getActiveTreatCount() === 0) {
+    host.world.toySims.treats.consumeTreat(ev.treatId);
+    if (host.world.toySims.treats.getActiveTreatCount() === 0) {
       host.gimmicks.recordUse('treat', host.pool.getGimmickCtx(), 4);
     }
     const held = host.xr.getHeldItem();

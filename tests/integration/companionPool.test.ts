@@ -12,6 +12,7 @@ import {
 import { LivingRoomController } from '../../src/core/gameplay/livingRoom.ts';
 import { PetBrain, type PetZone } from '../../src/core/brain/petBrain.ts';
 import { PlaydateDirector } from '../../src/core/gameplay/playdateDirector.ts';
+import { PlayroomToySims } from '../../src/core/sims/playroomToysSim.ts';
 import { createDefaultPlaypen } from '../../src/core/navigation/roomGraph.ts';
 import {
   getActivePlayerProfile,
@@ -247,6 +248,7 @@ function createPoolHarness(opts?: {
       } as unknown as CompanionPoolHost['world']['roomWorld'],
       eggNest: eggNest as unknown as CompanionPoolHost['world']['eggNest'],
       toys: toys as unknown as CompanionPoolHost['world']['toys'],
+      toySims: new PlayroomToySims(),
       particles: particles as unknown as CompanionPoolHost['world']['particles'],
       audio: audio as unknown as CompanionPoolHost['world']['audio'],
       playdateDirector,

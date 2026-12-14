@@ -1,18 +1,23 @@
 /**
  * Unified pure-TS Playroom Toy Sims owner (`PlayroomToySims`).
  *
- * Composes all 5 pure-TS toy simulations (`bubbles`, `snowball`, `treats`, `bowling`, `tugRope`)
- * behind one zero-GC coordination seam with unified stepping and reset/clear helpers.
+ * Composes all 9 pure-TS toy simulations (`bubbles`, `snowball`, `treats`, `bowling`, `tugRope`,
+ * `fetchBall`, `aerial`, `flowerRing`, `keepsakes`) behind one zero-GC coordination seam with
+ * unified stepping and `clearGimmick()` / `clearAll()` teardown helpers.
  *
  * ZERO Three.js / DOM / WebXR imports (Godot 4 OpenXR portable & Vitest testable).
  */
 
 import type { GimmickId } from '../domain/gimmickTypes.ts';
 import type { RoomPlayArea } from '../navigation/roomGraph.ts';
+import { AerialToySim, type AerialToyStepCallbacks } from './aerialToySim.ts';
 import { BowlingSim, type BowlingStepResult } from './bowlingSim.ts';
 import { BubbleSim } from './bubbleSim.ts';
+import { FetchBallSim, type FetchBallBounceCallback, type FetchBallStepResult } from './fetchBallSim.ts';
+import { FlowerRingSim } from './flowerRingSim.ts';
+import { KeepsakeToySim } from './keepsakeToySim.ts';
 import { SnowballSim, type DinoColliderInfo, type SnowballEvent } from './snowballSim.ts';
-import { type ToyVec3Like } from './toyPhysics.ts';
+import type { ToyVec3Like } from './toyPhysics.ts';
 import { TreatPoolSim, type TreatSlotState } from './treatPoolSim.ts';
 import { TugRopeSim, type TugRopeEvent, type TugVec3 } from './tugRopeSim.ts';
 
@@ -23,11 +28,23 @@ export interface PlayroomToySimsOptions {
   readonly treats?: TreatPoolSim;
   readonly bowling?: BowlingSim;
   readonly tugRope?: TugRopeSim;
+  readonly fetchBall?: FetchBallSim;
+  readonly aerial?: AerialToySim;
+  readonly flowerRing?: FlowerRingSim;
+  readonly keepsakes?: KeepsakeToySim;
 }
 
-export interface PlayroomToySimsStepOptions {
+export interface PlayroomToysStepOptions {
+  readonly carrierMouth?: ToyVec3Like | null;
+  readonly carrierTalon?: ToyVec3Like | null;
   readonly onFishTrail?: (slot: TreatSlotState) => void;
+  readonly onBallBounce?: FetchBallBounceCallback;
+  readonly aerialCallbacks?: AerialToyStepCallbacks;
   readonly bowlingOut?: BowlingStepResult;
+  readonly fetchBallOut?: FetchBallStepResult;
+}
+
+export interface PlayroomToySimsStepOptions extends PlayroomToysStepOptions {
   readonly stepSnowball?: boolean;
   readonly snowDinos?: readonly DinoColliderInfo[];
   readonly playerHead?: ToyVec3Like;
@@ -36,9 +53,14 @@ export interface PlayroomToySimsStepOptions {
   readonly buddyMouth?: TugVec3 | null;
 }
 
-export interface PlayroomToySimsStepResult {
-  activeBubbles: number;
+export interface PlayroomToysTickResult {
   bowling: BowlingStepResult;
+  fetchBall: FetchBallStepResult;
+  flowerRingAutoCleared: boolean;
+}
+
+export interface PlayroomToySimsStepResult extends PlayroomToysTickResult {
+  activeBubbles: number;
   snowEvents: readonly SnowballEvent[];
   tugEvents: readonly TugRopeEvent[];
 }
@@ -49,12 +71,16 @@ const EMPTY_DINO_COLLIDERS: readonly DinoColliderInfo[] = [];
 const DEFAULT_PLAYER_HEAD: ToyVec3Like = { x: 0, y: 1.4, z: 1.2 };
 
 /**
- * Pure-TS owner of the 5 active playroom toy simulations:
+ * Pure-TS owner of all 9 active playroom toy simulations:
  * - `bubbles` (`BubbleSim`)
  * - `snowball` (`SnowballSim`)
  * - `treats` (`TreatPoolSim`)
  * - `bowling` (`BowlingSim`)
  * - `tugRope` (`TugRopeSim`)
+ * - `fetchBall` (`FetchBallSim`)
+ * - `aerial` (`AerialToySim`: firefly, thermal, sky hoops, amber treasure)
+ * - `flowerRing` (`FlowerRingSim`)
+ * - `keepsakes` (`KeepsakeToySim`: Lv 8 floor mini-xylophone & Lv 7+ welcome-home gift)
  */
 export class PlayroomToySims {
   public readonly bubbles: BubbleSim;
@@ -62,6 +88,10 @@ export class PlayroomToySims {
   public readonly treats: TreatPoolSim;
   public readonly bowling: BowlingSim;
   public readonly tugRope: TugRopeSim;
+  public readonly fetchBall: FetchBallSim;
+  public readonly aerial: AerialToySim;
+  public readonly flowerRing: FlowerRingSim;
+  public readonly keepsakes: KeepsakeToySim;
 
   private readonly scratchBowlingResult: BowlingStepResult = {
     melonSupportY: 0,
@@ -74,6 +104,15 @@ export class PlayroomToySims {
     autoCleared: false,
   };
 
+  private readonly scratchFetchBallResult: FetchBallStepResult = {
+    supportY: 0,
+    bounced: false,
+    bounceIntensity: 0,
+    rainbowNoteIdx: undefined,
+    bounceCount: 0,
+  };
+
+  private readonly scratchToysTickResult: PlayroomToysTickResult;
   private readonly scratchStepResult: PlayroomToySimsStepResult;
 
   constructor(opts?: PlayroomToySimsOptions) {
@@ -83,26 +122,42 @@ export class PlayroomToySims {
     this.treats = opts?.treats ?? new TreatPoolSim(rng);
     this.bowling = opts?.bowling ?? new BowlingSim(rng);
     this.tugRope = opts?.tugRope ?? new TugRopeSim();
+    this.fetchBall = opts?.fetchBall ?? new FetchBallSim(rng);
+    this.aerial = opts?.aerial ?? new AerialToySim(rng);
+    this.flowerRing = opts?.flowerRing ?? new FlowerRingSim();
+    this.keepsakes = opts?.keepsakes ?? new KeepsakeToySim();
+
+    this.scratchToysTickResult = {
+      bowling: this.scratchBowlingResult,
+      fetchBall: this.scratchFetchBallResult,
+      flowerRingAutoCleared: false,
+    };
     this.scratchStepResult = {
       activeBubbles: 0,
       bowling: this.scratchBowlingResult,
+      fetchBall: this.scratchFetchBallResult,
+      flowerRingAutoCleared: false,
       snowEvents: EMPTY_SNOW_EVENTS,
       tugEvents: EMPTY_TUG_EVENTS,
     };
   }
 
-  /** Resets/clears all 5 pure-TS toy simulations cleanly. */
+  /** Resets/clears all 9 pure-TS toy simulations cleanly. */
   public clearAll(): void {
     this.bubbles.clear();
     this.snowball.clearAll();
     this.treats.clearAll();
     this.bowling.clear();
     this.tugRope.reset();
+    this.fetchBall.hide();
+    this.aerial.clearAll();
+    this.flowerRing.clear();
+    this.keepsakes.clearAll();
   }
 
   /**
-   * Clears the simulation backing `id` if it is one of the 5 pure-TS sims owned here.
-   * Returns `true` when handled, `false` for renderer-embedded or instant gimmicks.
+   * Clears the simulation backing `id` if it is owned by one of the 9 pure-TS sims.
+   * Returns `true` when handled, `false` for visual-only (`band_jam`) or instant/hand gimmicks.
    */
   public clearGimmick(id: GimmickId): boolean {
     switch (id) {
@@ -122,14 +177,30 @@ export class PlayroomToySims {
         this.tugRope.reset();
         return true;
       case 'fetch_ball':
+        this.fetchBall.hide();
+        return true;
       case 'firefly':
+        this.aerial.setFireflyActive(false);
+        return true;
       case 'thermal':
+        this.aerial.clearThermal();
+        return true;
       case 'sky_hoops':
+        this.aerial.clearHoops();
+        return true;
       case 'amber_treasure':
-      case 'hand_perch':
+        this.aerial.hideTreasure();
+        return true;
       case 'flower_ring':
+        this.flowerRing.clear();
+        return true;
       case 'xylophone':
+        this.keepsakes.clearXylophone();
+        return true;
       case 'welcome_gift':
+        this.keepsakes.clearWelcomeGift();
+        return true;
+      case 'hand_perch':
       case 'band_jam':
       case 'play_spar':
       case 'table_hide':
@@ -170,6 +241,31 @@ export class PlayroomToySims {
     return this.bowling.step(dt, area, bowlingOut);
   }
 
+  /**
+   * Steps all non-bubble, non-snowball, non-tug playroom toys (`treats`, `fetchBall`, `aerial`,
+   * `bowling`, `flowerRing`, `keepsakes`) with zero per-frame allocations.
+   */
+  public stepPlayroomToys(
+    dt: number,
+    area: RoomPlayArea,
+    opts?: PlayroomToysStepOptions,
+  ): Readonly<PlayroomToysTickResult> {
+    const out = this.scratchToysTickResult;
+    this.treats.step(dt, area, opts?.onFishTrail);
+    out.fetchBall = this.fetchBall.step(
+      dt,
+      area,
+      opts?.carrierMouth,
+      opts?.onBallBounce,
+      opts?.fetchBallOut ?? this.scratchFetchBallResult,
+    );
+    this.aerial.step(dt, area, opts?.carrierTalon, opts?.aerialCallbacks);
+    out.bowling = this.bowling.step(dt, area, opts?.bowlingOut ?? this.scratchBowlingResult);
+    out.flowerRingAutoCleared = this.flowerRing.step(dt, area);
+    this.keepsakes.step(dt, opts?.carrierMouth, opts?.carrierTalon);
+    return out;
+  }
+
   /** Steps the Baby T-Rex Tug-of-War catenary rope simulation. */
   public stepTugRope(
     dt: number,
@@ -181,7 +277,8 @@ export class PlayroomToySims {
   }
 
   /**
-   * Unified zero-GC tick advancing bubbles, treats, bowling, and optionally snowball & tug rope.
+   * Unified zero-GC tick advancing bubbles, treats, fetchBall, aerial, bowling, flowerRing,
+   * keepsakes, and optionally snowball & tug rope.
    * Useful for headless simulation loops and unit/integration tests.
    */
   public step(
@@ -191,12 +288,10 @@ export class PlayroomToySims {
   ): Readonly<PlayroomToySimsStepResult> {
     const out = this.scratchStepResult;
     out.activeBubbles = this.bubbles.step(dt, area);
-    out.bowling = this.stepFloorToys(
-      dt,
-      area,
-      opts?.onFishTrail,
-      opts?.bowlingOut ?? this.scratchBowlingResult,
-    );
+    const toysTick = this.stepPlayroomToys(dt, area, opts);
+    out.bowling = toysTick.bowling;
+    out.fetchBall = toysTick.fetchBall;
+    out.flowerRingAutoCleared = toysTick.flowerRingAutoCleared;
     out.snowEvents = opts?.stepSnowball
       ? this.snowball.step(
           dt,

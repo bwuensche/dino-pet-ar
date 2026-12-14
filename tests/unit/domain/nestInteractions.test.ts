@@ -413,21 +413,22 @@ describe('NestInteractionController & Bloom Ceremony', () => {
     const bedtimeBlock = poolSrc.slice(bedtimeIdx, bedtimeIdx + 360);
     expect(bedtimeBlock).toContain("transition('bedtime'");
 
-    // Production GimmickRuntimeAdapter routes every prop/sim teardown through ToyManager.dismissGimmick()
+    // Production GimmickRuntimeAdapter routes ToyManager-rendered teardowns through ToyManager.dismissGimmick()
+    // and routes bubbles/snowball directly through toySims.clearGimmick() (no double-routing)
     for (const id of [
       'firefly',
       'fetch_ball',
       'tug_rope',
-      'bubbles',
       'thermal',
       'sky_hoops',
       'melon_bowling',
       'xylophone',
       'welcome_gift',
-      'snowball',
     ]) {
       expect(adapterSrc).toContain(`toys.dismissGimmick('${id}')`);
     }
+    expect(adapterSrc).toContain("toySims.clearGimmick('bubbles')");
+    expect(adapterSrc).toContain("toySims.clearGimmick('snowball')");
 
     // Nest cushion tap works even while a non-hand ongoing gimmick tool is active
     const inputDirectorSrc = readFileSync(resolve(process.cwd(), 'src/app/inputDirector.ts'), 'utf8');

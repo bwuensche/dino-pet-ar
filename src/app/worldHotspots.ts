@@ -143,8 +143,8 @@ export class WorldHotspotController implements WorldHotspotPort {
           world.particles.burstSparkles(scratchPos, [0x8ce06c, 0xffe875, 0xffffff], 12);
           scratchCarryPos.set(scratchPos.x, scratchPos.y + 0.18, scratchPos.z);
           gimmicks.activate('firefly', pool.getGimmickCtx());
-          world.toys.setFireflyActive(true);
-          world.toys.setFireflyTarget(scratchCarryPos);
+          world.toySims.aerial.setFireflyActive(true);
+          world.toySims.aerial.setFireflyTarget(scratchCarryPos.x, scratchCarryPos.y, scratchCarryPos.z);
           break;
 
         case 'blossom_petals':
@@ -352,7 +352,14 @@ export class WorldHotspotController implements WorldHotspotPort {
             gimmicks.activate('fetch_ball', pool.getGimmickCtx(), { phase: 'active' });
             scratchPos.set(1.66, 0.36, 0.4);
             scratchVel.set(-1.35, 1.85, -0.58);
-            world.toys.throwBall(scratchPos, scratchVel);
+            world.toySims.fetchBall.throwBall(
+              scratchPos.x,
+              scratchPos.y,
+              scratchPos.z,
+              scratchVel.x,
+              scratchVel.y,
+              scratchVel.z,
+            );
             world.audio.withWorldSource(1.66, 0.36, 0.4, false, () => world.audio.playThrowWhoosh());
             actions.showBondToast('🧺 Surprise fetch ball bounced out of the basket!', 2200, {
               tone: 'info',

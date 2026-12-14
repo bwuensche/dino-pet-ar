@@ -10,7 +10,10 @@
  */
 
 import * as THREE from 'three';
+import type { AerialToyStepCallbacks } from '../core/sims/aerialToySim.ts';
 import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
+import type { FetchBallBounceCallback } from '../core/sims/fetchBallSim.ts';
+import type { TreatSlotState } from '../core/sims/treatPoolSim.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import type { CelebrationToastOptions, DesktopTool } from '../core/hud/kidMenu.ts';
 import type { BrainState, HandPerchSide } from '../core/brain/petBrain.ts';
@@ -147,55 +150,86 @@ export class PlayroomActions implements PlayroomActionsPort {
     return this.desktopLeftHandOffered;
   }
 
-  public bindToyCallbacks(): void {
+  private readonly scratchToyCbPos = new THREE.Vector3();
+  private readonly onToyFireflyMote = (x: number, y: number, z: number): void => {
+    this.host.world.particles.spawnFireflyMote(this.scratchToyCbPos.set(x, y, z));
+  };
+  private readonly onToyFishTrail = (slot: TreatSlotState): void => {
+    this.scratchToyCbPos.set(slot.pos.x, slot.pos.y, slot.pos.z);
+    this.host.world.particles.burstSparkles(this.scratchToyCbPos, [0xa6f0ff, 0xe8fbff, 0x7be6da], 2);
+  };
+  private readonly onToyBallBounce: FetchBallBounceCallback = (intensity, rainbowNoteIdx, x, y, z) => {
+    const { audio, particles } = this.host.world;
+    audio.withWorldSource(x, y, z, false, () => {
+      if (rainbowNoteIdx !== undefined) audio.playRainbowBallChime(rainbowNoteIdx, intensity);
+      else audio.playBallBounce(intensity);
+    });
+    if (rainbowNoteIdx !== undefined) {
+      particles.burstSparkles(
+        this.scratchToyCbPos.set(x, y, z),
+        [0xf05454, 0xff9a3c, 0xffe054, 0x4cc97a, 0x45b8e6, 0xa774f5],
+        8,
+      );
+    }
+  };
+  private readonly toyAerialCallbacks: AerialToyStepCallbacks = {
+    onFireflyTrail: this.onToyFireflyMote,
+    onThermalMote: this.onToyFireflyMote,
+    onAmberGlint: (x, y, z) => {
+      this.host.world.particles.burstSparkles(
+        this.scratchToyCbPos.set(x, y, z),
+        [0xffd466, 0xf5a623, 0xffffff],
+        2,
+      );
+    },
+  };
+  private readonly scratchToyStepOpts = {
+    carrierMouth: null as THREE.Vector3 | null,
+    carrierTalon: null as THREE.Vector3 | null,
+    onFishTrail: this.onToyFishTrail,
+    onBallBounce: this.onToyBallBounce,
+    aerialCallbacks: this.toyAerialCallbacks,
+  };
+
+  public stepPlayroomToysWithFeedback(
+    dt: number,
+    carrierMouth: THREE.Vector3,
+    carrierTalon: THREE.Vector3,
+  ): void {
     const { host } = this;
-    host.world.toys.onBallBounce = (intensity, rainbowNoteIdx, pos) => {
-      const playBounce = () => {
-        if (rainbowNoteIdx !== undefined) {
-          host.world.audio.playRainbowBallChime(rainbowNoteIdx, intensity);
-        } else {
-          host.world.audio.playBallBounce(intensity);
-        }
-      };
-      if (pos) {
-        host.world.audio.withWorldSource(pos.x, pos.y, pos.z, false, playBounce);
-      } else {
-        playBounce();
-      }
-      if (rainbowNoteIdx !== undefined && pos) {
-        host.world.particles.burstSparkles(
-          pos,
-          [0xf05454, 0xff9a3c, 0xffe054, 0x4cc97a, 0x45b8e6, 0xa774f5],
-          8,
-        );
-      }
-    };
-    host.world.toys.onXylophoneNote = (barIndex, pos) => {
-      host.world.audio.withWorldSource(pos.x, pos.y, pos.z, false, () => {
-        host.world.audio.playXylophoneBar(barIndex);
-      });
-      host.world.particles.burstMusicalNotes(pos, 5, true);
-    };
-    host.world.toys.onFireflyTrail = (pos) => {
-      host.world.particles.spawnFireflyMote(pos);
-    };
-    host.world.toys.onFishTrail = (pos) => {
-      host.world.particles.burstSparkles(pos, [0xa6f0ff, 0xe8fbff, 0x7be6da], 2);
-    };
-    host.world.toys.onThermalMote = (pos) => {
-      host.world.particles.spawnFireflyMote(pos);
-    };
-    host.world.toys.onAmberGlint = (pos) => {
-      host.world.particles.burstSparkles(pos, [0xffd466, 0xf5a623, 0xffffff], 2);
-    };
-    host.world.toys.onMelonBlockStrike = (pinsKnocked, pos) => {
+    this.scratchToyStepOpts.carrierMouth = carrierMouth;
+    this.scratchToyStepOpts.carrierTalon = carrierTalon;
+    const res = host.world.toySims.stepPlayroomToys(
+      dt,
+      host.world.roomWorld.playArea,
+      this.scratchToyStepOpts,
+    );
+    if (res.bowling.melonBounced) host.world.audio.playBallBounce(res.bowling.melonBounceIntensity);
+    if (res.bowling.strikeKnockedCount > 0) {
       const pool = host.pool;
       const trikeSlot = pool.getActiveSlotBySpecies('trike_baby');
-      (trikeSlot?.brain ?? pool.brain).notifyMelonStrike(pinsKnocked, pos.x, pos.y, pos.z);
+      (trikeSlot?.brain ?? pool.brain).notifyMelonStrike(
+        res.bowling.strikeKnockedCount,
+        res.bowling.strikePosX,
+        res.bowling.strikePosY,
+        res.bowling.strikePosZ,
+      );
       if (pool.isPlaydateActive()) {
         host.world.playdateDirector.notifyMelonStrike(pool.activeMembers, 'trike_baby');
       }
-    };
+    }
+  }
+
+  public strikeXylophoneBar(barIndex: number): boolean {
+    const { host, scratchPos } = this;
+    const struck = host.world.toySims.keepsakes.strikeXylophoneBar(barIndex);
+    if (struck === null) return false;
+    host.world.toys.getXylophoneBarWorldPosition(struck, scratchPos);
+    host.world.audio.withWorldSource(scratchPos.x, scratchPos.y, scratchPos.z, false, () => {
+      host.world.audio.playXylophoneBar(struck);
+    });
+    host.world.particles.burstMusicalNotes(scratchPos, 5, true);
+    return true;
   }
 
   // ---- Perch Offer State ----
@@ -231,29 +265,18 @@ export class PlayroomActions implements PlayroomActionsPort {
   // ---- HUD Feedback, Toasts, Stamp Card & Hints ----
 
   public openStampCard(): void {
-    const session = this.host.session;
-    const pool = this.host.pool;
-    const hud = this.host.hud;
-    const stampCard = this.host.stampCard;
+    const { session, pool, hud, stampCard } = this.host;
     const targetParent = session.isHandheldOverlayActive() ? hud.getHandheldOverlayRoot() : document.body;
-    if (stampCard.root.parentElement !== targetParent) {
-      targetParent.appendChild(stampCard.root);
-    }
+    if (stampCard.root.parentElement !== targetParent) targetParent.appendChild(stampCard.root);
     stampCard.toggle(pool.brain.profile, pool.roster);
   }
 
   public pulseBondBar(): void {
-    const session = this.host.session;
-    if (session.hasInteractive2dHud()) {
-      this.host.hud.pulseBondBar();
-    }
+    if (this.host.session.hasInteractive2dHud()) this.host.hud.pulseBondBar();
   }
 
   public showBondToast(msg: string, durationMs = 3000, opts?: CelebrationToastOptions): void {
-    const session = this.host.session;
-    if (session.hasInteractive2dHud()) {
-      this.host.hud.showCelebrationToast(msg, durationMs, opts);
-    }
+    if (this.host.session.hasInteractive2dHud()) this.host.hud.showCelebrationToast(msg, durationMs, opts);
   }
 
   public triggerFrostEdgeSplash(): void {
@@ -526,7 +549,7 @@ export class PlayroomActions implements PlayroomActionsPort {
 
   /** Unified tool-selection transition shared by Desktop Preview, Tablet/iOS HUD & Photo Playroom! */
   public applySelectedTool(tool: DesktopTool): void {
-    const { host, scratchPos } = this;
+    const { host } = this;
     const pool = host.pool;
     const brain = pool.brain;
     host.world.audio.unlock();
@@ -534,8 +557,12 @@ export class PlayroomActions implements PlayroomActionsPort {
     host.gimmicks.selectTool(tool, ctx);
     if (tool === 'firefly') {
       host.gimmicks.activate('firefly', ctx);
-      scratchPos.set(brain.x + 0.35, host.world.nestPos.y + 0.16, brain.z + 0.35);
-      host.world.toys.setFireflyActive(true, scratchPos);
+      host.world.toySims.aerial.setFireflyActive(
+        true,
+        brain.x + 0.35,
+        host.world.nestPos.y + 0.16,
+        brain.z + 0.35,
+      );
       host.world.audio.playFireflyChime();
     }
     if (tool !== 'hand' && brain.isHatchedAndReady()) {
@@ -636,7 +663,7 @@ export class PlayroomActions implements PlayroomActionsPort {
     const pteroSlot = pool.getActiveSlotBySpecies('ptero_mini');
     if (!pteroSlot || !pteroSlot.brain.isHatchedAndReady()) return;
     host.gimmicks.activate('thermal', pool.getGimmickCtx());
-    host.world.toys.spawnThermal(0.0, -0.22, host.world.nestPos.y);
+    host.world.toySims.aerial.spawnThermal(0.0, -0.22, host.world.nestPos.y);
     if (pool.isPlaydateActive()) {
       host.world.playdateDirector.tryFlybyPlayerJumpIn(pool.activeMembers);
     }
@@ -656,7 +683,7 @@ export class PlayroomActions implements PlayroomActionsPort {
     host.gimmicks.activate('thermal', pool.getGimmickCtx());
     host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
     const spot = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, host.world.nestPos.y, 1.05);
-    host.world.toys.spawnThermal(spot.x, spot.z, host.world.nestPos.y);
+    host.world.toySims.aerial.spawnThermal(spot.x, spot.z, host.world.nestPos.y);
     if (pool.isPlaydateActive()) {
       host.world.playdateDirector.tryFlybyPlayerJumpIn(pool.activeMembers);
     }
@@ -671,11 +698,11 @@ export class PlayroomActions implements PlayroomActionsPort {
     const pool = host.pool;
     host.world.audio.unlock();
     if (!pool.brain.isFlyingSpecies() || !pool.brain.isHatchedAndReady()) return;
-    if (host.world.toys.hasActiveHoops()) {
+    if (host.world.toySims.aerial.hasActiveHoops()) {
       host.gimmicks.dismiss('sky_hoops', 'manual_toggle', pool.getGimmickCtx());
     } else {
       host.gimmicks.activate('sky_hoops', pool.getGimmickCtx(), { uses: 3 });
-      host.world.toys.spawnHoopCourse(host.world.nestPos.y);
+      host.world.toySims.aerial.spawnHoopCourse(host.world.nestPos.y);
       host.world.audio.playHoopWhooshChime(1);
       scratchPos.set(0.0, host.world.nestPos.y + 1.25, -0.5);
       host.world.particles.burstSparkles(scratchPos, [0xe6b450, 0x7ef2e4, 0xffffff], 18);
@@ -689,7 +716,7 @@ export class PlayroomActions implements PlayroomActionsPort {
     const pool = host.pool;
     host.world.audio.unlock();
     if (!pool.brain.isFlyingSpecies() || !pool.brain.isHatchedAndReady()) return;
-    if (host.world.toys.hasActiveHoops()) {
+    if (host.world.toySims.aerial.hasActiveHoops()) {
       host.gimmicks.dismiss('sky_hoops', 'manual_toggle', pool.getGimmickCtx());
       this.updateTabletHint();
       return;
@@ -707,7 +734,7 @@ export class PlayroomActions implements PlayroomActionsPort {
       const hx = center.x + scratchCamRight.x * ox + scratchCamFwd.x * oz;
       const hz = center.z + scratchCamRight.z * ox + scratchCamFwd.z * oz;
       const hy = host.world.nestPos.y + oy;
-      host.world.toys.spawnHoop(hx, hy, hz, baseYaw);
+      host.world.toySims.aerial.spawnHoop(hx, hy, hz, baseYaw);
     }
     host.world.audio.playHoopWhooshChime(1);
     scratchPos.set(center.x, host.world.nestPos.y + 1.2, center.z);
@@ -772,7 +799,7 @@ export class PlayroomActions implements PlayroomActionsPort {
   }
 
   public spawnMelonBowlingAction(): void {
-    const { host, scratchPos, scratchDir, scratchCarryPos } = this;
+    const { host, scratchDir, scratchCarryPos } = this;
     const pool = host.pool;
     host.world.audio.unlock();
     const trikeSlot = pool.getActiveSlotBySpecies('trike_baby');
@@ -780,9 +807,14 @@ export class PlayroomActions implements PlayroomActionsPort {
     const bowlerActor = trikeSlot?.actor ?? pool.actor;
     if (!bowlerBrain.isTriceratops() || !bowlerBrain.isHatchedAndReady()) return;
     host.gimmicks.activate('melon_bowling', pool.getGimmickCtx(), { phase: 'active' });
-    scratchPos.set(bowlerBrain.x, bowlerBrain.y, bowlerBrain.z);
     bowlerActor.getForwardDirection(scratchDir);
-    host.world.toys.spawnMelonBowlingLane(scratchPos, scratchDir, host.world.roomWorld.playArea);
+    host.world.toySims.bowling.spawnLane(
+      bowlerBrain.x,
+      bowlerBrain.z,
+      scratchDir.x,
+      scratchDir.z,
+      host.world.roomWorld.playArea,
+    );
     if (pool.isPlaydateActive()) {
       host.world.playdateDirector.notifyBuddyCheerSquad(
         pool.activeMembers,
@@ -891,7 +923,7 @@ export class PlayroomActions implements PlayroomActionsPort {
       });
       return;
     }
-    if (host.world.toys.isXylophoneActive() && !customPos) {
+    if (host.world.toySims.keepsakes.isXylophoneActive() && !customPos) {
       host.gimmicks.dismiss('xylophone', 'manual_toggle', pool.getGimmickCtx());
       host.world.audio.playUiPop(0.88);
       this.showBondToast('🎶 Mini-Xylophone tucked away!', 1600, {
@@ -920,10 +952,15 @@ export class PlayroomActions implements PlayroomActionsPort {
       );
       faceYaw = Math.atan2(dx, dz);
     }
-    host.world.toys.placeXylophone(placePos, faceYaw, host.world.roomWorld.playArea);
+    host.world.toySims.keepsakes.placeXylophone(
+      placePos.x,
+      placePos.z,
+      faceYaw,
+      host.world.roomWorld.playArea,
+    );
     host.world.particles.burstSparkles(placePos, [0xf05454, 0xffe054, 0x4cc97a, 0x45b8e6, 0xa774f5], 16);
     host.world.audio.playXylophoneIntroArpeggio();
-    const xyloStim = host.world.toys.getXylophoneStimulus();
+    const xyloStim = host.world.toySims.keepsakes.getXylophoneStimulus();
     if (xyloStim) {
       brain.inviteToXylophone(xyloStim, host.world.roomWorld.playArea);
     }
@@ -1134,41 +1171,45 @@ export class PlayroomActions implements PlayroomActionsPort {
    * Shared HUD action callbacks reused by both `EntryScreen` and the unified `PlayroomHud`.
    */
   public buildSharedHudCallbacks() {
+    const { host } = this;
+    const syncTablet = () => {
+      if (host.session.isHandheldOverlayActive()) this.updateTabletHint();
+    };
     return {
       onSelectSpecies: async (speciesId: SpeciesId) => {
-        this.host.world.audio.unlock();
-        await this.host.pool.switchSpecies(speciesId);
-        if (this.host.session.isHandheldOverlayActive()) this.updateTabletHint();
+        host.world.audio.unlock();
+        await host.pool.switchSpecies(speciesId);
+        syncTablet();
       },
       onTogglePlaydate: async () => {
-        const active = await this.host.pool.togglePlaydateMode();
-        if (this.host.session.isHandheldOverlayActive()) this.updateTabletHint();
+        const active = await host.pool.togglePlaydateMode();
+        syncTablet();
         return active;
       },
-      onTogglePlaydateMember: async (sid: SpeciesId) => this.host.pool.togglePlaydateMemberInRoom(sid),
-      onInviteAllPlaydate: async () => this.host.pool.inviteAllPlaydateFriends(),
-      onSoloPlaydate: async () => this.host.pool.setSoloPlaydateMode(),
+      onTogglePlaydateMember: async (sid: SpeciesId) => host.pool.togglePlaydateMemberInRoom(sid),
+      onInviteAllPlaydate: async () => host.pool.inviteAllPlaydateFriends(),
+      onSoloPlaydate: async () => host.pool.setSoloPlaydateMode(),
       onTriggerPartyChorus: () => {
-        this.host.pool.triggerPartyChorus();
-        if (this.host.session.isHandheldOverlayActive()) this.updateTabletHint();
+        host.pool.triggerPartyChorus();
+        syncTablet();
       },
       onTriggerBandJam: () => {
-        this.host.bandJam.trigger();
-        if (this.host.session.isHandheldOverlayActive()) this.updateTabletHint();
+        host.bandJam.trigger();
+        syncTablet();
       },
       onPicnicScatter: () => {
-        this.host.pool.triggerPicnicScatter();
-        if (this.host.session.isHandheldOverlayActive()) this.updateTabletHint();
+        host.pool.triggerPicnicScatter();
+        syncTablet();
       },
       onGatherPose: () => {
-        this.host.pool.triggerGatherPose();
-        if (this.host.session.isHandheldOverlayActive()) this.updateTabletHint();
+        host.pool.triggerGatherPose();
+        syncTablet();
       },
-      onCapturePhoto: () => this.host.pool.captureGroupPhoto(),
+      onCapturePhoto: () => host.pool.captureGroupPhoto(),
       onClapRecall: () => this.triggerDesktopClapRecall(this.getActiveHudSource()),
-      onGroomPreen: () => this.triggerDesktopGroom(this.host.session.isHandheldOverlayActive()),
-      onHighRoost: () => this.triggerDesktopHighRoost(this.host.session.isHandheldOverlayActive()),
-      onWallCling: () => this.triggerDesktopWallCling(this.host.session.isHandheldOverlayActive()),
+      onGroomPreen: () => this.triggerDesktopGroom(host.session.isHandheldOverlayActive()),
+      onHighRoost: () => this.triggerDesktopHighRoost(host.session.isHandheldOverlayActive()),
+      onWallCling: () => this.triggerDesktopWallCling(host.session.isHandheldOverlayActive()),
       onCommandTakeoff: () => this.commandTakeoff(this.getActiveHudSource()),
       onPlaySpar: () => this.triggerPlaySparAction(),
       onSpawnMelonBowling: () => this.spawnMelonBowlingAction(),
@@ -1179,10 +1220,10 @@ export class PlayroomActions implements PlayroomActionsPort {
       onToggleCouchHop: () => this.toggleCouchHopAction(this.getActiveHudSource()),
       onToggleTableHide: () => this.toggleTableHideAction(this.getActiveHudSource()),
       onToggleXylophone: () => {
-        this.host.hud.clearNewUnlockItem('xylophone');
+        host.hud.clearNewUnlockItem('xylophone');
         this.toggleXylophoneAction();
       },
-      onCycleTimeOfDay: () => this.host.session.cycleRoomTimeOfDay(),
+      onCycleTimeOfDay: () => host.session.cycleRoomTimeOfDay(),
       onToggleNap: () => this.toggleNapAction(this.getActiveHudSource()),
       onTriggerTrick: (trickId: TrickId) => this.triggerTrickAction(trickId, this.getActiveHudSource()),
       onToggleWearable: (wearableId: WearableId) =>
@@ -1192,59 +1233,51 @@ export class PlayroomActions implements PlayroomActionsPort {
       onClearWearables: () => this.clearWearablesAction(this.getActiveHudSource()),
       onToggleMute: () => this.toggleMuteAction(),
       onOpenStampCard: () => {
-        this.host.world.audio.unlock();
+        host.world.audio.unlock();
         this.openStampCard();
       },
-      onUiPop: (pitchScale?: number) => this.host.world.audio.playUiPop(pitchScale),
-      onUiOpen: () => this.host.world.audio.playUiOpen(),
-      onUiMystery: () => this.host.world.audio.playUiMysteryShimmer(),
+      onUiPop: (pitchScale?: number) => host.world.audio.playUiPop(pitchScale),
+      onUiOpen: () => host.world.audio.playUiOpen(),
+      onUiMystery: () => host.world.audio.playUiMysteryShimmer(),
     };
   }
 
-  /**
-   * Builds the single unified `PlayroomHudCallbacks` wiring shared across both desktop
-   * and handheld layouts, keeping `src/main.ts` a thin composition root.
-   */
   public buildPlayroomHudCallbacks(opts?: { onDesktopMenuReturned?: () => void }): PlayroomHudCallbacks {
+    const { host } = this;
     return {
       ...this.buildSharedHudCallbacks(),
-      onShowcaseGreet: () => this.host.session.triggerMenuShowcaseGreet(true),
+      onShowcaseGreet: () => host.session.triggerMenuShowcaseGreet(true),
       onSelectTool: (tool) => {
         this.applySelectedTool(tool);
         this.refreshHintsForActiveMode();
       },
       onToggleHandPerch: (side) => this.toggleDesktopHandPerch(side),
       onToggleScreenPerch: () => this.toggleTabletScreenPerch(),
-      onSpawnThermal: () => {
-        if (this.host.session.isHandheldOverlayActive()) this.spawnTabletThermal();
-        else this.spawnDesktopThermal();
-      },
-      onSpawnHoops: () => {
-        if (this.host.session.isHandheldOverlayActive()) this.spawnTabletHoops();
-        else this.spawnDesktopHoops();
-      },
-      onStartMoveNest: () => this.host.session.toggleTabletMoveNest(),
-      onConfirmPlaceNest: () => this.host.session.confirmOrDismissTabletNestPlacement(),
-      onFinishRoomScan: () => this.host.session.finishTabletRoomScan(),
-      onToggleRoomDebug: () =>
-        this.host.session.toggleRoomDebugWireframe(this.host.session.isHandheldOverlayActive()),
-      onClearSavedRoom: () => this.host.session.clearSavedRoomData(true),
-      onEditPhotoRoom: () => this.host.session.openPhotoPlayroomModal(false),
+      onSpawnThermal: () =>
+        host.session.isHandheldOverlayActive() ? this.spawnTabletThermal() : this.spawnDesktopThermal(),
+      onSpawnHoops: () =>
+        host.session.isHandheldOverlayActive() ? this.spawnTabletHoops() : this.spawnDesktopHoops(),
+      onStartMoveNest: () => host.session.toggleTabletMoveNest(),
+      onConfirmPlaceNest: () => host.session.confirmOrDismissTabletNestPlacement(),
+      onFinishRoomScan: () => host.session.finishTabletRoomScan(),
+      onToggleRoomDebug: () => host.session.toggleRoomDebugWireframe(host.session.isHandheldOverlayActive()),
+      onClearSavedRoom: () => host.session.clearSavedRoomData(true),
+      onEditPhotoRoom: () => host.session.openPhotoPlayroomModal(false),
       onTogglePhotoBackdrop: () =>
-        this.host.session.isHandheldOverlayActive()
-          ? this.host.session.toggleTabletPhotoBackdrop()
-          : this.host.session.toggleDesktopPhotoBackdrop(),
-      onSnapCameraPlayroom: () => this.host.session.snapCameraToPhotoPlayroom(),
+        host.session.isHandheldOverlayActive()
+          ? host.session.toggleTabletPhotoBackdrop()
+          : host.session.toggleDesktopPhotoBackdrop(),
+      onSnapCameraPlayroom: () => host.session.snapCameraToPhotoPlayroom(),
       onResetEgg: () => {
-        this.host.world.audio.unlock();
-        this.host.pool.resetEgg();
+        host.world.audio.unlock();
+        host.pool.resetEgg();
         this.refreshHintsForActiveMode();
       },
       onExit: () => {
-        if (this.host.session.isHandheldOverlayActive()) {
-          this.host.session.exitActivePlaySession();
+        if (host.session.isHandheldOverlayActive()) {
+          host.session.exitActivePlaySession();
         } else {
-          this.host.session.exitPlayToMenu({ resetCameraFov: true });
+          host.session.exitPlayToMenu({ resetCameraFov: true });
           opts?.onDesktopMenuReturned?.();
         }
       },

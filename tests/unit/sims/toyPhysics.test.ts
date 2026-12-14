@@ -14,6 +14,7 @@ import {
   type ToyBounceResult,
 } from '../../../src/core/sims/toyPhysics.ts';
 import { createGpuDisposalRegistry, disposeObject3DTree } from '../../../src/render/scene/gltfLoaders.ts';
+import { PlayroomToySims } from '../../../src/core/sims/playroomToysSim.ts';
 import { ToyManager } from '../../../src/render/toys/toyManager.ts';
 
 function buildGridWithSolidWallAtX(wallX: number, inflateRadiusM = 0.22) {
@@ -350,18 +351,19 @@ describe('Toy ground physics & anti-flicker stability', () => {
 
   it('ToyManager.dispose() cleanly disposes all GPU geometries, materials, InstancedMesh buffers & scene nodes headlessly', () => {
     const scene = new THREE.Scene();
-    const toys = new ToyManager(scene);
+    const toySims = new PlayroomToySims();
+    const toys = new ToyManager(scene, { toySims });
 
     // Activate several subsystems & run a frame without loading a GLB or monkey-patching DOM
     const area = createDefaultPlaypen(0, 0, 0, 2.0);
     const mouth = new THREE.Vector3(0, 0.3, 0);
-    toys.spawnHoopCourse(0);
-    toys.spawnThermal(0.2, -0.3, 0);
+    toySims.aerial.spawnHoopCourse(0);
+    toySims.aerial.spawnThermal(0.2, -0.3, 0);
     toys.spawnStompRipple(0, 0, 0);
     toys.spawnTambourine(new THREE.Vector3(0, 0.5, 0));
-    toys.startTugInvite(new THREE.Vector3(0, 0.4, 0), 0);
-    toys.update(1 / 60, area, mouth);
-    toys.updateTugRope(1 / 60, 0, mouth, 0, null);
+    toySims.tugRope.startPlayerInvite({ x: 0, y: 0.4, z: 0 }, 0);
+    toySims.step(1 / 60, area, { carrierMouth: mouth, stepTugRope: true, rexMouth: mouth });
+    toys.sync(1 / 60, area.floorY, mouth, 0);
 
     expect(scene.children.length).toBeGreaterThan(0);
 

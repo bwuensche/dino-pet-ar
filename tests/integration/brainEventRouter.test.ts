@@ -140,6 +140,15 @@ function createHarness(opts?: { playdateActive?: boolean; menuShowcaseActive?: b
       toySims: {
         bubbles: createRecordingProxy(calls, 'bubbleSim'),
         snowball: createRecordingProxy(calls, 'snowballSim'),
+        treats: createRecordingProxy(calls, 'treatsSim'),
+        bowling: createRecordingProxy(calls, 'bowlingSim'),
+        tugRope: createRecordingProxy(calls, 'tugRopeSim'),
+        fetchBall: createRecordingProxy(calls, 'fetchBallSim'),
+        aerial: Object.assign(createRecordingProxy(calls, 'aerialSim'), {
+          fireflyPos: { x: 0.2, y: 0.2, z: 0.2 },
+        }),
+        flowerRing: createRecordingProxy(calls, 'flowerRingSim'),
+        keepsakes: createRecordingProxy(calls, 'keepsakesSim'),
       } as unknown as BrainEventHost['world']['toySims'],
       playdateDirector: createRecordingProxy(
         calls,
@@ -205,6 +214,10 @@ function createHarness(opts?: { playdateActive?: boolean; menuShowcaseActive?: b
       },
       pulseBondBar: () => {
         calls.push('hud.pulseBondBar');
+      },
+      strikeXylophoneBar: () => {
+        calls.push('actions.strikeXylophoneBar');
+        return true;
       },
       showBondToast: (msg, _dur, optsToast) => {
         toasts.push({
@@ -509,7 +522,7 @@ describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
     const h = createHarness();
     h.setHeldItem({ kind: 'berry', side: 'right' });
     h.router.dispatch(h.slot, [ALL_BRAIN_EVENT_FIXTURES.treat_bite]);
-    expect(h.calls).toContain('toys.consumeTreat');
+    expect(h.calls).toContain('treatsSim.consumeTreat');
     expect(h.calls).toContain('host.clearHeldItem');
     expect(h.haptics.some((hp) => hp.side === 'right')).toBe(true);
 

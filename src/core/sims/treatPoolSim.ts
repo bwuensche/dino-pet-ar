@@ -40,6 +40,11 @@ export const TREAT_HAND_DETACH_DIST = 0.48;
 export const TREAT_MID_AIR_SWALLOW_SEC = 0.45;
 export const TREAT_PREFERRED_RESERVE_SEC = 4.6;
 
+/** Max sculpted bite-stage index for each treat type (`0 = whole`, `1 = half`, `2 = last morsel`). */
+export function getMaxTreatBiteStage(type: TreatType): number {
+  return type === 'pepper' || type === 'fish' ? 1 : 2;
+}
+
 const TREAT_BALLISTIC_CONFIG: Readonly<BallisticBodyConfig> = {
   radius: TREAT_COLLISION_RADIUS,
   gravity: TREAT_GRAVITY,

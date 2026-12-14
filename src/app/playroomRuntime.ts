@@ -351,6 +351,8 @@ export interface PlayroomActionsPort {
   triggerBrachioNeckHugAction(): void;
   triggerBrachioStompDanceAction(): void;
   toggleXylophoneAction(customPos?: THREE.Vector3): void;
+  strikeXylophoneBar(barIndex: number): boolean;
+  stepPlayroomToysWithFeedback(dt: number, carrierMouth: THREE.Vector3, carrierTalon: THREE.Vector3): void;
   triggerTrickAction(trickId: TrickId, source: HudActionSource): void;
   toggleWearableAction(wearableId: WearableId, source: HudActionSource): void;
   toggleCostumeSetAction(setId: CostumeSetId, source: HudActionSource): void;

@@ -444,7 +444,7 @@ export class BandInstrumentRenderer {
         entry.bounce = Math.max(0, entry.bounce - dt * 2.5);
       }
 
-      const bloom = Math.max(0.01, evaluateBloomScale(entry.bloomAge));
+      const bloom = Math.max(0.01, evaluateBloomScale(entry.bloomAge / 0.45));
       const groovePulse = p.arrived ? Math.abs(Math.sin(groovePhase)) : 0;
       const bounceWave = Math.sin(entry.bounce * Math.PI * 2.0);
       const sy = Math.max(0.82, Math.min(1.22, 1 - entry.bounce * 0.18 - groovePulse * 0.032));
@@ -514,7 +514,7 @@ export class BandInstrumentRenderer {
     if (this.tambourineBounce > 0) {
       this.tambourineBounce = Math.max(0, this.tambourineBounce - dt * 2.6);
     }
-    const bloom = Math.max(0.01, evaluateBloomScale(this.tambourineBloomAge));
+    const bloom = Math.max(0.01, evaluateBloomScale(this.tambourineBloomAge / 0.45));
     const hoverY = this.tambourineHeld ? 0 : Math.sin(this.tambourineClock * 2.8) * 0.022;
     const bounceWave = Math.sin(this.tambourineBounce * Math.PI * 2.2);
     const sy = Math.max(0.76, Math.min(1.26, 1 - this.tambourineBounce * 0.24));

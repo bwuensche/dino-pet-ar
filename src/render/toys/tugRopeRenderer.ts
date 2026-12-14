@@ -6,19 +6,11 @@
 
 import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
-import type { TugRopeStimulus } from '../../core/brain/petBrain.ts';
-import type { SpeciesId } from '../../core/domain/species.ts';
-import {
-  sampleTugRopeCurve,
-  TUG_CURVE_SEGMENTS,
-  TugRopeSim,
-  type TugRopeEvent,
-  type TugRopeMode,
-} from '../../core/sims/tugRopeSim.ts';
+import { sampleTugRopeCurve, TUG_CURVE_SEGMENTS, TugRopeSim } from '../../core/sims/tugRopeSim.ts';
 import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
 import { enableCastShadow } from './toyShaders.ts';
 
-const EMPTY_TUG_EVENTS: TugRopeEvent[] = [];
+const TUG_BLOOM_DURATION_SEC = 0.42;
 
 export class TugRopeRenderer {
   private readonly tugSim: TugRopeSim;
@@ -30,10 +22,9 @@ export class TugRopeRenderer {
   private readonly tugTubeGeo: THREE.BufferGeometry;
   private readonly tugTubePosAttr: THREE.BufferAttribute;
   private readonly tugTubeMesh: THREE.Mesh;
-  private tugBloomAge = 0.45;
+  private tugBloomAge = TUG_BLOOM_DURATION_SEC;
   private tugFloorHighlighted = false;
-  /** True only after an explicit player floor drop so Playdate Dino-vs-Dino tug runs at most once per drop! */
-  private tugBuddyEligible = false;
+  private wasActive = false;
 
   // Pre-allocated zero-GC Bishop-frame math buffers
   private readonly tugCurveFlat = new Float32Array((TUG_CURVE_SEGMENTS + 1) * 3);
@@ -45,20 +36,6 @@ export class TugRopeRenderer {
   private readonly tugScratchBinorm = new THREE.Vector3();
   private readonly tugScratchQuat = new THREE.Quaternion();
   private readonly tugScratchZAxis = new THREE.Vector3(0, 0, 1);
-  private readonly tugScratchSphere = new THREE.Sphere();
-  private readonly scratchTugStim: TugRopeStimulus = {
-    active: false,
-    mode: 'floor_rest',
-    x: 0,
-    y: 0,
-    z: 0,
-    playerEndX: 0,
-    playerEndY: 0,
-    playerEndZ: 0,
-    tension01: 0,
-    liftFactor01: 0,
-    isBuddyTug: false,
-  };
 
   constructor(scene: THREE.Scene, sim: TugRopeSim = new TugRopeSim()) {
     this.tugSim = sim;
@@ -146,143 +123,33 @@ export class TugRopeRenderer {
     }
   }
 
-  public startTugInvite(worldPos: THREE.Vector3, floorY: number): void {
-    const wasInactive = !this.tugSim.isActive();
-    this.tugBuddyEligible = false;
-    this.tugSim.startPlayerInvite(worldPos, floorY);
-    if (wasInactive) this.tugBloomAge = 0;
-  }
-
-  public updateTugPlayerAnchor(worldPos: THREE.Vector3, floorY: number): void {
-    this.tugSim.setPlayerAnchor(worldPos, floorY);
-  }
-
-  public placeTugOnFloor(
-    worldPos: THREE.Vector3,
-    floorY: number,
-    yaw = 0,
-    allowPlaydateBuddyTug = false,
-  ): void {
-    const wasInactive = !this.tugSim.isActive();
-    this.tugBuddyEligible = allowPlaydateBuddyTug;
-    this.tugSim.placeOnFloor(worldPos, floorY, yaw);
-    if (wasInactive) this.tugBloomAge = 0;
-  }
-
-  public startTugPlayerPull(rexMouth: THREE.Vector3): void {
-    this.tugBuddyEligible = false;
-    this.tugSim.startPlayerTug(rexMouth);
-  }
-
-  public startTugBuddyPull(
-    rexMouth: THREE.Vector3,
-    buddyMouth: THREE.Vector3,
-    buddySpecies: SpeciesId,
-    durationSec = 4.0,
-  ): void {
-    this.tugBuddyEligible = false;
-    this.tugSim.startBuddyTug(rexMouth, buddyMouth, buddySpecies, durationSec);
-  }
-
-  public startTugRexCarry(rexMouth: THREE.Vector3): void {
-    this.tugBuddyEligible = false;
-    this.tugSim.startRexCarry(rexMouth);
-  }
-
-  public releaseTugPlayer(floorY: number, dropYaw = 0): 'rex_tumble_win' | 'dropped' | 'none' {
-    const res = this.tugSim.releasePlayerHold(floorY, dropYaw);
-    // Allow at most one autonomous Playdate Dino-vs-Dino tug if the player drops the rope cleanly on the floor
-    this.tugBuddyEligible = res === 'dropped';
-    return res;
-  }
-
-  public hideTugRope(): void {
-    this.tugSim.reset();
-    this.tugPropRoot.visible = false;
-    this.tugLiveGroup.visible = false;
-    this.tugFloorHighlighted = false;
-    this.tugBuddyEligible = false;
-  }
-
-  public isTugBuddyEligible(): boolean {
-    return this.tugBuddyEligible && this.tugSim.mode === 'floor_rest';
-  }
-
-  public getTugFloorPosition(out: THREE.Vector3): THREE.Vector3 {
-    return out.set(this.tugSim.floorPos.x, this.tugSim.floorPos.y, this.tugSim.floorPos.z);
-  }
-
-  public getTugRopeMode(): TugRopeMode {
-    return this.tugSim.mode;
-  }
-
-  public isTugRopeActive(): boolean {
-    return this.tugSim.isActive();
-  }
-
-  public getTugBuddySpecies(): SpeciesId | null {
-    return this.tugSim.buddySpecies;
-  }
-
   public setFloorTugRopeHighlighted(highlighted: boolean): void {
     this.tugFloorHighlighted = highlighted;
   }
 
-  public hitTestFloorTugRope(ray: THREE.Ray, radius = 0.2): boolean {
-    if (this.tugSim.mode !== 'floor_rest' && this.tugSim.mode !== 'tug_buddy') return false;
-    const cx =
-      this.tugSim.mode === 'floor_rest'
-        ? this.tugSim.floorPos.x
-        : (this.tugSim.endA.x + this.tugSim.endB.x) * 0.5;
-    const cy =
-      this.tugSim.mode === 'floor_rest'
-        ? this.tugSim.floorPos.y + 0.04
-        : (this.tugSim.endA.y + this.tugSim.endB.y) * 0.5;
-    const cz =
-      this.tugSim.mode === 'floor_rest'
-        ? this.tugSim.floorPos.z
-        : (this.tugSim.endA.z + this.tugSim.endB.z) * 0.5;
-    this.tugScratchSphere.center.set(cx, cy, cz);
-    this.tugScratchSphere.radius = radius;
-    return ray.intersectsSphere(this.tugScratchSphere);
+  public hideAll(): void {
+    this.tugPropRoot.visible = false;
+    this.tugLiveGroup.visible = false;
+    this.tugFloorHighlighted = false;
+    this.wasActive = false;
   }
 
-  public getTugRopeStimulus(): TugRopeStimulus | null {
-    // Resting floor ropes stay visible for player re-grab without re-triggering Rex chase/pickup loops!
-    if (!this.tugSim.isActive() || this.tugSim.mode === 'floor_rest') return null;
-    this.scratchTugStim.active = true;
-    this.scratchTugStim.mode = this.tugSim.mode as TugRopeStimulus['mode'];
-    this.scratchTugStim.x = this.tugSim.endA.x;
-    this.scratchTugStim.y = this.tugSim.endA.y;
-    this.scratchTugStim.z = this.tugSim.endA.z;
-    this.scratchTugStim.playerEndX = this.tugSim.endB.x;
-    this.scratchTugStim.playerEndY = this.tugSim.endB.y;
-    this.scratchTugStim.playerEndZ = this.tugSim.endB.z;
-    this.scratchTugStim.tension01 = this.tugSim.tension01;
-    this.scratchTugStim.liftFactor01 = this.tugSim.liftFactor01;
-    this.scratchTugStim.isBuddyTug = this.tugSim.mode === 'tug_buddy';
-    return this.scratchTugStim;
-  }
-
-  public updateTugRope(
-    dt: number,
-    floorY: number,
-    rexMouth: THREE.Vector3 | null,
-    rexYaw: number,
-    buddyMouth: THREE.Vector3 | null,
-  ): TugRopeEvent[] {
-    if (!this.tugSim.isActive() || !Number.isFinite(dt) || dt <= 0) {
-      if (!this.tugSim.isActive()) {
-        this.tugPropRoot.visible = false;
-        this.tugLiveGroup.visible = false;
+  public sync(dt: number, floorY: number, rexMouth: THREE.Vector3 | null, rexYaw: number): void {
+    const active = this.tugSim.isActive();
+    if (!active) {
+      if (this.wasActive || this.tugPropRoot.visible || this.tugLiveGroup.visible) {
+        this.hideAll();
       }
-      return EMPTY_TUG_EVENTS;
+      return;
     }
-    if (this.tugBloomAge < 0.42) {
-      this.tugBloomAge = Math.min(0.42, this.tugBloomAge + dt);
+    if (!this.wasActive) {
+      this.wasActive = true;
+      this.tugBloomAge = 0;
     }
-    const bloom = Math.max(0.01, evaluateBloomScale(this.tugBloomAge));
-    const events = this.tugSim.update(dt, floorY, rexMouth, buddyMouth);
+    if (Number.isFinite(dt) && dt > 0 && this.tugBloomAge < TUG_BLOOM_DURATION_SEC) {
+      this.tugBloomAge = Math.min(TUG_BLOOM_DURATION_SEC, this.tugBloomAge + dt);
+    }
+    const bloom = Math.max(0.01, evaluateBloomScale(this.tugBloomAge / TUG_BLOOM_DURATION_SEC));
 
     if (this.tugSim.mode === 'floor_rest' || this.tugSim.mode === 'carried_rex') {
       this.tugLiveGroup.visible = false;
@@ -296,7 +163,7 @@ export class TugRopeRenderer {
         this.tugPropRoot.position.copy(rexMouth);
         this.tugPropRoot.rotation.set(0.12, rexYaw, 0.08, 'YXZ');
       }
-      return events;
+      return;
     }
 
     // Live catenary / taut braided cord rendering for held_invite, tug_player, and tug_buddy!
@@ -313,7 +180,6 @@ export class TugRopeRenderer {
       TUG_CURVE_SEGMENTS,
     );
     this.rebuildLiveTugTube(bloom);
-    return events;
   }
 
   private rebuildLiveTugTube(bloom: number): void {
@@ -411,7 +277,7 @@ export class TugRopeRenderer {
   }
 
   public dispose(registry: GpuDisposalRegistry): void {
-    this.hideTugRope();
+    this.hideAll();
     disposeObject3DTree(this.tugPropRoot, { registry, detachFromParent: true });
     disposeObject3DTree(this.tugLiveGroup, { registry, detachFromParent: true });
     this.tugPropMesh = null;

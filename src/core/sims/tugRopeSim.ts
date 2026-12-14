@@ -104,6 +104,20 @@ export function sampleTugRopeCurve(
   }
 }
 
+export interface TugRopeStimulus {
+  active: boolean;
+  mode: 'held_invite' | 'floor_rest' | 'tug_player' | 'tug_buddy' | 'carried_rex';
+  x: number;
+  y: number;
+  z: number;
+  playerEndX: number;
+  playerEndY: number;
+  playerEndZ: number;
+  tension01: number;
+  liftFactor01: number;
+  isBuddyTug?: boolean;
+}
+
 export interface TugRopeSnapshot {
   mode: TugRopeMode;
   endA: TugVec3;
@@ -138,7 +152,22 @@ export class TugRopeSim {
   private hasPrevPlayerEnd = false;
   private creakCooldown = 0;
   private buddyDuration = 4.2;
+  /** True only after an explicit player floor drop so Playdate Dino-vs-Dino tug runs at most once per drop. */
+  private buddyEligible = false;
   private readonly events: TugRopeEvent[] = [];
+  private readonly scratchStim: TugRopeStimulus = {
+    active: false,
+    mode: 'floor_rest',
+    x: 0,
+    y: 0,
+    z: 0,
+    playerEndX: 0,
+    playerEndY: 0,
+    playerEndZ: 0,
+    tension01: 0,
+    liftFactor01: 0,
+    isBuddyTug: false,
+  };
 
   public reset(): void {
     this.mode = 'inactive';
@@ -148,6 +177,7 @@ export class TugRopeSim {
     this.activeTugSec = 0;
     this.recentPeakTension = 0;
     this.buddySpecies = null;
+    this.buddyEligible = false;
     this.twangPhase = 0;
     this.twangAmp = 0;
     this.hasPrevPlayerEnd = false;
@@ -159,6 +189,58 @@ export class TugRopeSim {
     return this.mode !== 'inactive';
   }
 
+  public isBuddyEligible(): boolean {
+    return this.buddyEligible && this.mode === 'floor_rest';
+  }
+
+  /** Zero-GC ray-sphere hit test against a resting floor rope or active buddy tug midpoint. */
+  public hitTestFloorRay(
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    radius = 0.2,
+  ): boolean {
+    if (this.mode !== 'floor_rest' && this.mode !== 'tug_buddy') return false;
+    const cx = this.mode === 'floor_rest' ? this.floorPos.x : (this.endA.x + this.endB.x) * 0.5;
+    const cy = this.mode === 'floor_rest' ? this.floorPos.y + 0.04 : (this.endA.y + this.endB.y) * 0.5;
+    const cz = this.mode === 'floor_rest' ? this.floorPos.z : (this.endA.z + this.endB.z) * 0.5;
+    const vx = cx - ox;
+    const vy = cy - oy;
+    const vz = cz - oz;
+    const dirLenSq = dx * dx + dy * dy + dz * dz;
+    if (dirLenSq < 1e-8) return false;
+    const invLen = 1 / Math.sqrt(dirLenSq);
+    const ndx = dx * invLen;
+    const ndy = dy * invLen;
+    const ndz = dz * invLen;
+    const tca = vx * ndx + vy * ndy + vz * ndz;
+    const d2 = vx * vx + vy * vy + vz * vz - tca * tca;
+    const r2 = radius * radius;
+    if (d2 > r2) return false;
+    const thc = Math.sqrt(r2 - d2);
+    return tca + thc >= 0;
+  }
+
+  /** Zero-GC stimulus projection (`null` when inactive or passively resting on the floor). */
+  public getStimulus(): TugRopeStimulus | null {
+    if (!this.isActive() || this.mode === 'floor_rest') return null;
+    this.scratchStim.active = true;
+    this.scratchStim.mode = this.mode as TugRopeStimulus['mode'];
+    this.scratchStim.x = this.endA.x;
+    this.scratchStim.y = this.endA.y;
+    this.scratchStim.z = this.endA.z;
+    this.scratchStim.playerEndX = this.endB.x;
+    this.scratchStim.playerEndY = this.endB.y;
+    this.scratchStim.playerEndZ = this.endB.z;
+    this.scratchStim.tension01 = this.tension01;
+    this.scratchStim.liftFactor01 = this.liftFactor01;
+    this.scratchStim.isBuddyTug = this.mode === 'tug_buddy';
+    return this.scratchStim;
+  }
+
   /** Player picks up / dangles the rope to invite Baby T-Rex. */
   public startPlayerInvite(handPos: TugVec3, floorY: number): void {
     const safeFloorY = Number.isFinite(floorY) ? floorY : 0;
@@ -167,6 +249,7 @@ export class TugRopeSim {
     const hz = Number.isFinite(handPos.z) ? handPos.z : 0;
     this.mode = 'held_invite';
     this.buddySpecies = null;
+    this.buddyEligible = false;
     this.tension01 = 0;
     this.pullMeter01 = 0;
     this.liftFactor01 = 0;
@@ -195,13 +278,14 @@ export class TugRopeSim {
   }
 
   /** Place the rope resting on the floor (from drop, toss, or win). */
-  public placeOnFloor(pos: TugVec3, floorY: number, yaw = 0): void {
+  public placeOnFloor(pos: TugVec3, floorY: number, yaw = 0, allowPlaydateBuddyTug = false): void {
     const safeFloorY = Number.isFinite(floorY) ? floorY : 0;
     const px = Number.isFinite(pos.x) ? pos.x : 0;
     const pz = Number.isFinite(pos.z) ? pos.z : 0;
     const safeYaw = Number.isFinite(yaw) ? yaw : 0;
     this.mode = 'floor_rest';
     this.buddySpecies = null;
+    this.buddyEligible = allowPlaydateBuddyTug;
     this.tension01 = 0;
     this.pullMeter01 = 0;
     this.liftFactor01 = 0;
@@ -228,6 +312,7 @@ export class TugRopeSim {
   public startPlayerTug(rexMouth: TugVec3): void {
     this.mode = 'tug_player';
     this.buddySpecies = null;
+    this.buddyEligible = false;
     if (Number.isFinite(rexMouth.x)) this.endA.x = rexMouth.x;
     if (Number.isFinite(rexMouth.y)) this.endA.y = rexMouth.y;
     if (Number.isFinite(rexMouth.z)) this.endA.z = rexMouth.z;
@@ -252,6 +337,7 @@ export class TugRopeSim {
   ): void {
     this.mode = 'tug_buddy';
     this.buddySpecies = buddySpecies;
+    this.buddyEligible = false;
     if (Number.isFinite(rexMouth.x)) this.endA.x = rexMouth.x;
     if (Number.isFinite(rexMouth.y)) this.endA.y = rexMouth.y;
     if (Number.isFinite(rexMouth.z)) this.endA.z = rexMouth.z;
@@ -273,6 +359,7 @@ export class TugRopeSim {
   public startRexCarry(rexMouth: TugVec3): void {
     this.mode = 'carried_rex';
     this.buddySpecies = null;
+    this.buddyEligible = false;
     this.tension01 = 0;
     this.pullMeter01 = 0;
     this.liftFactor01 = 0;
@@ -300,13 +387,15 @@ export class TugRopeSim {
         { x: (this.endA.x + this.endB.x) * 0.5, y: floorY, z: (this.endA.z + this.endB.z) * 0.5 },
         floorY,
         dropYaw,
+        true,
       );
       return 'dropped';
     }
     if (this.mode === 'held_invite') {
-      this.placeOnFloor({ x: this.endB.x, y: floorY, z: this.endB.z }, floorY, dropYaw);
+      this.placeOnFloor({ x: this.endB.x, y: floorY, z: this.endB.z }, floorY, dropYaw, true);
       return 'dropped';
     }
+    this.buddyEligible = false;
     return 'none';
   }
 

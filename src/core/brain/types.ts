@@ -1,9 +1,19 @@
 import { getSpeciesConfig, type SpeciesConfig, type SpeciesId } from '../domain/species.ts';
-import type { BubbleTarget } from '../sims/bubbleSim.ts';
-import type { SnowballStimulus, SnowmanStimulus } from '../sims/snowballSim.ts';
-import type { BrainStimulusPriority, TreatType } from '../domain/gimmickTypes.ts';
+import type {
+  FireflyStimulus,
+  HoopStimulus,
+  ThermalStimulus,
+  TreasureStimulus,
+} from '../sims/aerialToySim.ts';
 import type { MelonStimulus } from '../sims/bowlingSim.ts';
+import type { BubbleTarget } from '../sims/bubbleSim.ts';
+import type { BallStimulus } from '../sims/fetchBallSim.ts';
+import type { FlowerRingStimulus } from '../sims/flowerRingSim.ts';
+import type { WelcomeGiftKind, XylophoneStimulus } from '../sims/keepsakeToySim.ts';
+import type { SnowballStimulus, SnowmanStimulus } from '../sims/snowballSim.ts';
 import type { TreatStimulus } from '../sims/treatPoolSim.ts';
+import type { TugRopeStimulus } from '../sims/tugRopeSim.ts';
+import type { BrainStimulusPriority, TreatType } from '../domain/gimmickTypes.ts';
 import type {
   BondMilestoneId,
   BondMilestoneMeta,
@@ -31,7 +41,20 @@ import type {
   WallClingSpot,
 } from '../navigation/roomGraph.ts';
 
-export type { MelonStimulus, TreatStimulus, TreatType };
+export type {
+  BallStimulus,
+  FireflyStimulus,
+  FlowerRingStimulus,
+  HoopStimulus,
+  MelonStimulus,
+  ThermalStimulus,
+  TreasureStimulus,
+  TreatStimulus,
+  TreatType,
+  TugRopeStimulus,
+  WelcomeGiftKind,
+  XylophoneStimulus,
+};
 
 export type BrainState =
   | 'EGG_IDLE'
@@ -408,71 +431,7 @@ export type BondActivityCategory =
   | 'xylophone'
   | 'gift';
 
-export type WelcomeGiftKind = 'star_pebble' | 'meadow_blossom' | 'sky_feather' | 'cloud_blossom';
-
-export interface FlowerRingStimulus {
-  id: number;
-  active: boolean;
-  heldByUser: boolean;
-  x: number;
-  y: number;
-  z: number;
-}
-
-export interface XylophoneStimulus {
-  active: boolean;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-}
-
 export interface WorldPoint3 {
-  x: number;
-  y: number;
-  z: number;
-}
-
-export interface ThermalStimulus {
-  active: boolean;
-  x: number;
-  z: number;
-  baseY: number;
-  topY: number;
-  radius: number;
-}
-
-export interface HoopStimulus {
-  id: number;
-  x: number;
-  y: number;
-  z: number;
-  nx: number;
-  ny: number;
-  nz: number;
-  radius: number;
-  passed: boolean;
-}
-
-export interface TreasureStimulus {
-  active: boolean;
-  carriedByTalons: boolean;
-  heldByUser: boolean;
-  x: number;
-  y: number;
-  z: number;
-}
-
-export interface BallStimulus {
-  active: boolean;
-  carried: boolean;
-  x: number;
-  y: number;
-  z: number;
-}
-
-export interface FireflyStimulus {
-  active: boolean;
   x: number;
   y: number;
   z: number;
@@ -495,20 +454,6 @@ export interface SparOfferStimulus {
   x: number;
   y: number;
   z: number;
-}
-
-export interface TugRopeStimulus {
-  active: boolean;
-  mode: 'held_invite' | 'floor_rest' | 'tug_player' | 'tug_buddy' | 'carried_rex';
-  x: number;
-  y: number;
-  z: number;
-  playerEndX: number;
-  playerEndY: number;
-  playerEndZ: number;
-  tension01: number;
-  liftFactor01: number;
-  isBuddyTug?: boolean;
 }
 
 export type UnreachableTargetKind =

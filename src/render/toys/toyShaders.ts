@@ -8,10 +8,6 @@
 import * as THREE from 'three';
 import { upgradeToIridescentPhysical } from '../scene/gltfLoaders.ts';
 
-export { upgradeToIridescentPhysical };
-
-export type BallBounceCallback = (intensity: number, rainbowNoteIdx?: number, pos?: THREE.Vector3) => void;
-
 /** 1-draw-call swirling gossamer wind-ribbon shader for Pterodactyl Thermal Updrafts. */
 export function createThermalWindRibbonMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({

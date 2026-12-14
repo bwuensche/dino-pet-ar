@@ -1,13 +1,18 @@
 /**
- * Three.js renderer for high-Bond keepsake props:
- * - Lv 8 Interactive Floor Mini-Xylophone (6 iridescent pentatonic rainbow bars, bounce & glow)
+ * Three.js visual renderer for high-Bond keepsake props (`KeepsakeToySim`):
+ * - Lv 8 Interactive Floor Mini-Xylophone (6 iridescent pentatonic rainbow bars, bounce & glow,
+ *   mesh-exact ray & point hit-testing)
  * - Lv 7+ Welcome-Home Gift Bringer (4 species-specific sculpted KTX2 keepsakes + fallback crystal)
  */
 
 import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
-import type { WelcomeGiftKind, XylophoneStimulus } from '../../core/brain/petBrain.ts';
-import { clampToPlayArea, type RoomPlayArea } from '../../core/navigation/roomGraph.ts';
+import {
+  KeepsakeToySim,
+  XYLO_BAR_COUNT,
+  XYLO_BAR_GLOW_SEC,
+  type WelcomeGiftKind,
+} from '../../core/sims/keepsakeToySim.ts';
 import {
   disposeObject3DTree,
   upgradeToIridescentPhysical,
@@ -30,28 +35,15 @@ function getWelcomeGiftColors(kind: WelcomeGiftKind): { colorHex: number; emitHe
 
 export class XylophoneAndGiftRenderer {
   private readonly scene: THREE.Scene;
+  private readonly sim: KeepsakeToySim;
 
   // Lv 8 Floor Mini-Xylophone (zero GC, 6 interactive pentatonic rainbow bars!)
   private xyloRoot: THREE.Object3D | null = null;
   private readonly xyloBars: THREE.Mesh[] = [];
   private readonly xyloBarMats: THREE.MeshStandardMaterial[] = [];
   private readonly xyloBarBaseY: number[] = [0, 0, 0, 0, 0, 0];
-  private readonly xyloBarGlowTimers: number[] = [0, 0, 0, 0, 0, 0];
-  private readonly xyloBarCooldowns: number[] = [0, 0, 0, 0, 0, 0];
-  private xyloActive = false;
-  private readonly xyloPos = new THREE.Vector3();
-  private xyloYaw = 0;
-  private xyloIdleTimer = 0;
-  private xyloBloomAge = 1;
   private readonly scratchXyloWorld = new THREE.Vector3();
   private readonly scratchXyloHits: THREE.Intersection[] = [];
-  private readonly scratchXylophoneStim: XylophoneStimulus = {
-    active: true,
-    x: 0,
-    y: 0,
-    z: 0,
-    yaw: 0,
-  };
 
   // Lv 7+ Welcome-Home Gift Bringer glowing floor/mouth keepsake gift!
   private readonly welcomeGiftGroup = new THREE.Group();
@@ -70,16 +62,11 @@ export class XylophoneAndGiftRenderer {
     opacity: 0.48,
     depthWrite: false,
   });
-  private welcomeGiftState: 'hidden' | 'carried' | 'floor' = 'hidden';
-  private welcomeGiftFloorTimer = 0;
-  private welcomeGiftClock = 0;
-  private welcomeGiftBloomAge = 1;
-  private readonly welcomeGiftPos = new THREE.Vector3();
-  private welcomeGiftCarrierIsFlying = false;
-  private readonly scratchRayDiff = new THREE.Vector3();
+  private activeGiftVisualKind: WelcomeGiftKind | null = null;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, sim: KeepsakeToySim = new KeepsakeToySim()) {
     this.scene = scene;
+    this.sim = sim;
 
     // Build zero-GC Welcome-Home Gift Bringer sparkling crystal/blossom prop
     this.welcomeGiftGroup.name = 'welcome_home_gift';
@@ -102,7 +89,7 @@ export class XylophoneAndGiftRenderer {
       this.xyloRoot.visible = false;
       this.xyloBars.length = 0;
       this.xyloBarMats.length = 0;
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < XYLO_BAR_COUNT; i++) {
         const barObj = this.xyloRoot.getObjectByName(`xylo_bar_${i}`);
         if (barObj instanceof THREE.Mesh) {
           if (barObj.material instanceof THREE.MeshStandardMaterial) {
@@ -148,70 +135,32 @@ export class XylophoneAndGiftRenderer {
       this.welcomeGiftGroup.add(clone);
       this.welcomeGiftMeshes.set(giftKind, clone);
     }
+    this.activeGiftVisualKind = null;
   }
 
-  // ---- Lv 8 Interactive Floor Mini-Xylophone ----
-  public placeXylophone(worldPos: THREE.Vector3, faceYaw: number, area: RoomPlayArea): void {
-    const clamped = clampToPlayArea(area, worldPos.x, worldPos.z);
-    this.xyloActive = true;
-    this.xyloIdleTimer = 0;
-    this.xyloBloomAge = 0;
-    this.xyloPos.set(clamped.x, area.floorY + 0.002, clamped.z);
-    this.xyloYaw = faceYaw;
-    if (this.xyloRoot) {
-      this.xyloRoot.visible = true;
-      this.xyloRoot.position.copy(this.xyloPos);
-      this.xyloRoot.rotation.set(0, faceYaw, 0);
-      this.xyloRoot.scale.setScalar(0.01);
-    }
-  }
-
-  public clearXylophone(): void {
-    this.xyloActive = false;
-    this.xyloIdleTimer = 0;
+  public hideXylophone(): void {
     if (this.xyloRoot) {
       this.xyloRoot.visible = false;
     }
   }
 
-  public isXylophoneActive(): boolean {
-    return this.xyloActive;
+  public hideWelcomeGift(): void {
+    this.welcomeGiftGroup.visible = false;
   }
 
-  public getXylophoneStimulus(): XylophoneStimulus | null {
-    if (!this.xyloActive) return null;
-    this.scratchXylophoneStim.active = true;
-    this.scratchXylophoneStim.x = this.xyloPos.x;
-    this.scratchXylophoneStim.y = this.xyloPos.y;
-    this.scratchXylophoneStim.z = this.xyloPos.z;
-    this.scratchXylophoneStim.yaw = this.xyloYaw;
-    return this.scratchXylophoneStim;
-  }
-
-  public strikeXylophoneBar(
-    barIndex: number,
-    onXylophoneNote?: (barIndex: number, pos: THREE.Vector3) => void,
-  ): boolean {
-    if (!this.xyloActive) return false;
-    const idx = Math.max(0, Math.min(5, Math.floor(barIndex)));
-    if (this.xyloBarCooldowns[idx] > 0) return false;
-    this.xyloBarCooldowns[idx] = 0.14;
-    this.xyloBarGlowTimers[idx] = 0.42;
-    this.xyloIdleTimer = 0;
+  public getXylophoneBarWorldPosition(barIndex: number, out: THREE.Vector3): THREE.Vector3 {
+    const idx = Math.max(0, Math.min(XYLO_BAR_COUNT - 1, Math.floor(barIndex)));
     const bar = this.xyloBars[idx];
     if (bar) {
-      bar.getWorldPosition(this.scratchXyloWorld);
-      this.scratchXyloWorld.y += 0.04;
-    } else {
-      this.scratchXyloWorld.copy(this.xyloPos);
-      this.scratchXyloWorld.y += 0.06;
+      bar.getWorldPosition(out);
+      out.y += 0.04;
+      return out;
     }
-    onXylophoneNote?.(idx, this.scratchXyloWorld);
-    return true;
+    return out.set(this.sim.xyloPos.x, this.sim.xyloPos.y + 0.06, this.sim.xyloPos.z);
   }
 
   public hitTestXylophonePoint(worldPoint: THREE.Vector3): number | null {
-    if (!this.xyloActive || this.xyloBars.length === 0) return null;
+    if (!this.sim.xyloActive || this.xyloBars.length === 0) return null;
     let bestIdx = -1;
     let bestDist = 0.075;
     for (let i = 0; i < this.xyloBars.length; i++) {
@@ -226,7 +175,7 @@ export class XylophoneAndGiftRenderer {
   }
 
   public hitTestXylophoneRay(raycaster: THREE.Raycaster): number | null {
-    if (!this.xyloActive || this.xyloBars.length === 0) return null;
+    if (!this.sim.xyloActive || this.xyloBars.length === 0) return null;
     this.scratchXyloHits.length = 0;
     raycaster.intersectObjects(this.xyloBars, false, this.scratchXyloHits);
     if (this.scratchXyloHits.length === 0) return null;
@@ -234,12 +183,9 @@ export class XylophoneAndGiftRenderer {
     return typeof idx === 'number' ? idx : 0;
   }
 
-  // ---- Lv 7+ Welcome-Home Gift Bringer Visual ----
-  public showWelcomeGiftCarried(kind: WelcomeGiftKind, isFlying: boolean): void {
-    this.welcomeGiftState = 'carried';
-    this.welcomeGiftCarrierIsFlying = isFlying;
-    this.welcomeGiftFloorTimer = 0;
-    this.welcomeGiftBloomAge = 0;
+  private syncGiftMeshKind(kind: WelcomeGiftKind): void {
+    if (this.activeGiftVisualKind === kind) return;
+    this.activeGiftVisualKind = kind;
     const { colorHex, emitHex } = getWelcomeGiftColors(kind);
     this.welcomeGiftMat.color.setHex(colorHex);
     this.welcomeGiftMat.emissive.setHex(emitHex);
@@ -251,117 +197,63 @@ export class XylophoneAndGiftRenderer {
     for (const [k, obj] of this.welcomeGiftMeshes) {
       obj.visible = k === kind;
     }
-    this.welcomeGiftGroup.scale.setScalar(1);
-    this.welcomeGiftGroup.visible = true;
   }
 
-  public dropWelcomeGiftAt(x: number, y: number, z: number): void {
-    this.welcomeGiftState = 'floor';
-    this.welcomeGiftFloorTimer = 14.0;
-    this.welcomeGiftPos.set(x, y + 0.04, z);
-    this.welcomeGiftGroup.position.copy(this.welcomeGiftPos);
-    this.welcomeGiftGroup.visible = true;
-  }
+  public sync(): void {
+    const sim = this.sim;
 
-  public isWelcomeGiftOnFloor(): boolean {
-    return this.welcomeGiftState === 'floor';
-  }
-
-  public clearWelcomeGift(): void {
-    this.welcomeGiftState = 'hidden';
-    this.welcomeGiftFloorTimer = 0;
-    this.welcomeGiftGroup.visible = false;
-  }
-
-  public tryCollectWelcomeGiftPoint(worldPoint: THREE.Vector3, outPos?: THREE.Vector3): boolean {
-    if (this.welcomeGiftState !== 'floor') return false;
-    if (worldPoint.distanceTo(this.welcomeGiftPos) > 0.24) return false;
-    if (outPos) outPos.copy(this.welcomeGiftPos);
-    this.welcomeGiftState = 'hidden';
-    this.welcomeGiftGroup.visible = false;
-    return true;
-  }
-
-  public tryCollectWelcomeGiftRay(raycaster: THREE.Raycaster, outPos?: THREE.Vector3): boolean {
-    if (this.welcomeGiftState !== 'floor') return false;
-    this.scratchRayDiff.copy(this.welcomeGiftPos).sub(raycaster.ray.origin);
-    const along = this.scratchRayDiff.dot(raycaster.ray.direction);
-    if (along <= 0) return false;
-    const distSq = this.scratchRayDiff.lengthSq() - along * along;
-    if (distSq > 0.16 * 0.16) return false;
-    if (outPos) outPos.copy(this.welcomeGiftPos);
-    this.welcomeGiftState = 'hidden';
-    this.welcomeGiftGroup.visible = false;
-    return true;
-  }
-
-  public update(dt: number, dinoMouthWorld: THREE.Vector3, dinoTalonWorld?: THREE.Vector3): void {
     // 1. Lv 8 Interactive Floor Mini-Xylophone elastic spawn bloom + bar bounce & glow
-    if (this.xyloActive && this.xyloRoot) {
-      this.xyloIdleTimer += dt;
-      if (this.xyloBloomAge < 1) {
-        this.xyloBloomAge = Math.min(1, this.xyloBloomAge + dt / 0.36);
-        this.xyloRoot.scale.setScalar(Math.max(0.01, evaluateBloomScale(this.xyloBloomAge)));
-      }
-      for (let i = 0; i < this.xyloBars.length; i++) {
-        if (this.xyloBarCooldowns[i] > 0) {
-          this.xyloBarCooldowns[i] = Math.max(0, this.xyloBarCooldowns[i] - dt);
+    if (this.xyloRoot) {
+      this.xyloRoot.visible = sim.xyloActive;
+      if (sim.xyloActive) {
+        this.xyloRoot.position.set(sim.xyloPos.x, sim.xyloPos.y, sim.xyloPos.z);
+        this.xyloRoot.rotation.set(0, sim.xyloYaw, 0);
+        this.xyloRoot.scale.setScalar(Math.max(0.01, evaluateBloomScale(sim.xyloBloomAge)));
+        for (let i = 0; i < this.xyloBars.length; i++) {
+          const bar = this.xyloBars[i];
+          const mat = this.xyloBarMats[i];
+          const glow = sim.xyloBarGlowTimers[i];
+          if (glow > 0) {
+            const u = glow / XYLO_BAR_GLOW_SEC;
+            const bounce = Math.sin(u * Math.PI * 2) * 0.008 * u;
+            bar.position.y = this.xyloBarBaseY[i] + bounce;
+            bar.scale.setScalar(1 + Math.sin(u * Math.PI) * 0.12);
+            if (mat) mat.emissiveIntensity = 0.16 + u * 1.15;
+          } else {
+            bar.position.y = this.xyloBarBaseY[i];
+            bar.scale.setScalar(1);
+            if (mat) mat.emissiveIntensity = 0.16;
+          }
         }
-        const bar = this.xyloBars[i];
-        const mat = this.xyloBarMats[i];
-        if (this.xyloBarGlowTimers[i] > 0) {
-          this.xyloBarGlowTimers[i] = Math.max(0, this.xyloBarGlowTimers[i] - dt);
-          const u = this.xyloBarGlowTimers[i] / 0.42;
-          const bounce = Math.sin(u * Math.PI * 2) * 0.008 * u;
-          bar.position.y = this.xyloBarBaseY[i] + bounce;
-          bar.scale.setScalar(1 + Math.sin(u * Math.PI) * 0.12);
-          if (mat) mat.emissiveIntensity = 0.16 + u * 1.15;
-        } else {
-          bar.position.y = this.xyloBarBaseY[i];
-          bar.scale.setScalar(1);
-          if (mat) mat.emissiveIntensity = 0.16;
-        }
-      }
-      if (this.xyloIdleTimer > 45) {
-        this.clearXylophone();
       }
     }
 
-    // 2. Lv 7+ Welcome-Home Gift Bringer visual (with elastic spawn bloom!)
-    if (this.welcomeGiftState !== 'hidden') {
-      this.welcomeGiftClock += dt;
-      if (this.welcomeGiftBloomAge < 1) {
-        this.welcomeGiftBloomAge = Math.min(1, this.welcomeGiftBloomAge + dt / 0.34);
-      }
-      const gBloom = evaluateBloomScale(this.welcomeGiftBloomAge);
-      if (this.welcomeGiftState === 'carried') {
-        const anchor = this.welcomeGiftCarrierIsFlying && dinoTalonWorld ? dinoTalonWorld : dinoMouthWorld;
-        this.welcomeGiftPos.copy(anchor);
-        this.welcomeGiftGroup.position.copy(this.welcomeGiftPos);
-        this.welcomeGiftGroup.rotation.y = this.welcomeGiftClock * 3.2;
+    // 2. Lv 7+ Welcome-Home Gift Bringer visual (4 sculpted KTX2 species keepsakes + elastic bloom!)
+    const giftVisible = sim.welcomeGiftState !== 'hidden';
+    this.welcomeGiftGroup.visible = giftVisible;
+    if (giftVisible) {
+      this.syncGiftMeshKind(sim.welcomeGiftKind);
+      const gBloom = evaluateBloomScale(sim.welcomeGiftBloomAge);
+      if (sim.welcomeGiftState === 'carried') {
+        this.welcomeGiftGroup.position.set(sim.welcomeGiftPos.x, sim.welcomeGiftPos.y, sim.welcomeGiftPos.z);
+        this.welcomeGiftGroup.rotation.y = sim.welcomeGiftClock * 3.2;
         this.welcomeGiftGroup.scale.setScalar(Math.max(0.01, gBloom));
       } else {
-        this.welcomeGiftFloorTimer -= dt;
         this.welcomeGiftGroup.position.set(
-          this.welcomeGiftPos.x,
-          this.welcomeGiftPos.y + Math.sin(this.welcomeGiftClock * 3.4) * 0.014,
-          this.welcomeGiftPos.z,
+          sim.welcomeGiftPos.x,
+          sim.welcomeGiftPos.y + Math.sin(sim.welcomeGiftClock * 3.4) * 0.014,
+          sim.welcomeGiftPos.z,
         );
-        this.welcomeGiftGroup.rotation.y = this.welcomeGiftClock * 2.2;
-        const fadeMul =
-          this.welcomeGiftFloorTimer <= 1.2 ? Math.max(0.01, this.welcomeGiftFloorTimer / 1.2) : 1;
+        this.welcomeGiftGroup.rotation.y = sim.welcomeGiftClock * 2.2;
+        const fadeMul = sim.getWelcomeGiftFadeScale();
         this.welcomeGiftGroup.scale.setScalar(Math.max(0.01, gBloom * fadeMul));
-        if (this.welcomeGiftFloorTimer <= 0) {
-          this.welcomeGiftState = 'hidden';
-          this.welcomeGiftGroup.visible = false;
-        }
       }
     }
   }
 
   public dispose(registry: GpuDisposalRegistry): void {
-    this.clearXylophone();
-    this.clearWelcomeGift();
+    this.hideXylophone();
+    this.hideWelcomeGift();
     disposeObject3DTree(this.xyloRoot, { registry, detachFromParent: true });
     this.xyloRoot = null;
     this.xyloBars.length = 0;
@@ -371,5 +263,6 @@ export class XylophoneAndGiftRenderer {
     disposeObject3DTree(this.welcomeGiftGroup, { registry, detachFromParent: true });
     this.welcomeGiftFallbackCore = null;
     this.welcomeGiftMeshes.clear();
+    this.activeGiftVisualKind = null;
   }
 }

@@ -40,24 +40,11 @@ function createActionsHarness(opts?: {
     getForwardDirection: (out: THREE.Vector3) => out.set(0, 0, 1),
   };
 
-  let xyloActive = false;
-  let fireflyActiveCalls = 0;
-  let placeXyloCalls = 0;
+  const toySims = new PlayroomToySims();
+  const fireflySpy = vi.spyOn(toySims.aerial, 'setFireflyActive');
+  const placeXyloSpy = vi.spyOn(toySims.keepsakes, 'placeXylophone');
   const toys = {
-    setFireflyActive: () => {
-      fireflyActiveCalls++;
-    },
-    isXylophoneActive: () => xyloActive,
-    placeXylophone: () => {
-      xyloActive = true;
-      placeXyloCalls++;
-    },
-    getXylophoneStimulus: () => ({ x: 0.2, y: 0, z: 0.2, yaw: 0 }),
-    hasActiveHoops: () => false,
-    spawnThermal: () => {},
-    spawnHoopCourse: () => {},
-    spawnHoop: () => {},
-    spawnMelonBowlingLane: () => {},
+    getXylophoneBarWorldPosition: (_idx: number, out: THREE.Vector3) => out.set(0.2, 0.06, 0.2),
   };
 
   let fireflyChimes = 0;
@@ -122,7 +109,7 @@ function createActionsHarness(opts?: {
   const teardown = {} as Record<GimmickId, (reason: DismissReason) => void>;
   for (const id of ALL_GIMMICK_IDS) {
     teardown[id] = () => {
-      if (id === 'xylophone') xyloActive = false;
+      toySims.clearGimmick(id);
     };
   }
   const gimmicks = new GimmickCoordinator({ teardown });
@@ -183,7 +170,7 @@ function createActionsHarness(opts?: {
         getHandheldSpatialSummary: () => '',
       } as unknown as PlayroomActionsHost['world']['roomWorld'],
       toys: toys as unknown as PlayroomActionsHost['world']['toys'],
-      toySims: new PlayroomToySims(),
+      toySims,
       particles: particles as unknown as PlayroomActionsHost['world']['particles'],
       audio: audio as unknown as PlayroomActionsHost['world']['audio'],
       playdateDirector: new PlaydateDirector(),
@@ -226,9 +213,9 @@ function createActionsHarness(opts?: {
     triggerFrostEdgeSplash,
     clearedUnlocks,
     toasts,
-    getFireflyActiveCalls: () => fireflyActiveCalls,
+    getFireflyActiveCalls: () => fireflySpy.mock.calls.length,
     getFireflyChimes: () => fireflyChimes,
-    getPlaceXyloCalls: () => placeXyloCalls,
+    getPlaceXyloCalls: () => placeXyloSpy.mock.calls.length,
     getWarmPlinks: () => warmPlinks,
   };
 }

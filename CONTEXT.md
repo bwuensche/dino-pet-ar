@@ -39,7 +39,7 @@ _Avoid_: Stimulus setters, per-frame pushes
 ### Toys, Gimmicks & Input
 
 **Playroom Toy Sims**:
-The pure-TS simulation owner for active playroom toys (`bubbles`, `snowball`, `treat`, `melon_bowling`, `tug_rope`) and shared ballistic physics.
+The single pure-TS simulation owner (`PlayroomToySims`) composing all 9 active playroom toy simulations (`bubbles`, `snowball`, `treats`, `bowling`, `tugRope`, `fetchBall`, `aerial`, `flowerRing`, `keepsakes`), their stimulus types, and shared ballistic physics (`toyPhysics.ts`), paired with a visual-only `ToyManager` seam.
 _Avoid_: World sims, toy physics bag
 
 **Gimmick**:

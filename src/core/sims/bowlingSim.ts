@@ -96,6 +96,8 @@ export class BowlingSim {
   public melonBloomAge = 1;
   public melonSquash = 0;
   public melonIdleTimer = 0;
+  public lastMelonSupportY = 0;
+  public laneNonce = 0;
   public readonly melonPos: ToyVec3Like = { x: 0, y: BOWLING_MELON_RADIUS, z: 0 };
   public readonly melonVel: ToyVec3Like = { x: 0, y: 0, z: 0 };
   public readonly pins: readonly BowlingPinSlotState[];
@@ -182,6 +184,7 @@ export class BowlingSim {
     this.melonActive = true;
     this.melonHeldByUser = false;
     this.melonIdleTimer = 0;
+    this.lastMelonSupportY = Number.isFinite(area.floorY) ? area.floorY : 0;
     this.melonPos.x = Number.isFinite(originX) ? originX : area.centerX;
     this.melonPos.y = Number.isFinite(originY) ? originY : area.floorY + BOWLING_MELON_RADIUS;
     this.melonPos.z = Number.isFinite(originZ) ? originZ : area.centerZ;
@@ -228,6 +231,8 @@ export class BowlingSim {
     this.melonBloomAge = 0;
     this.melonSquash = 0;
     this.melonIdleTimer = 0;
+    this.lastMelonSupportY = safeFloorY;
+    this.laneNonce += 1;
     this.melonPos.x = melonPt.x;
     this.melonPos.y = safeFloorY + BOWLING_MELON_RADIUS;
     this.melonPos.z = melonPt.z;
@@ -375,7 +380,8 @@ export class BowlingSim {
     area: RoomPlayArea,
     out: BowlingStepResult = this.scratchResult,
   ): BowlingStepResult {
-    out.melonSupportY = area.floorY;
+    const safeFloorY = Number.isFinite(area.floorY) ? area.floorY : 0;
+    out.melonSupportY = safeFloorY;
     out.melonBounced = false;
     out.melonBounceIntensity = 0;
     out.strikeKnockedCount = 0;
@@ -385,6 +391,9 @@ export class BowlingSim {
     out.autoCleared = false;
 
     if (!Number.isFinite(dt) || dt <= 0) {
+      if (!this.melonActive || this.melonHeldByUser) {
+        this.lastMelonSupportY = safeFloorY;
+      }
       return out;
     }
     const safeDt = Math.min(0.05, dt);
@@ -400,6 +409,7 @@ export class BowlingSim {
         this.melonSquash = 0;
       }
 
+      this.lastMelonSupportY = safeFloorY;
       if (!this.melonHeldByUser) {
         const bRes = stepBallisticBody(
           this.melonPos,
@@ -410,6 +420,7 @@ export class BowlingSim {
           this.scratchBallistic,
         );
         out.melonSupportY = bRes.supportY;
+        this.lastMelonSupportY = bRes.supportY;
         if (bRes.floorBounced) {
           this.melonSquash = Math.min(0.24, bRes.floorImpactSpeed * 0.075);
           out.melonBounced = true;

@@ -7,17 +7,11 @@
  */
 
 import * as THREE from 'three';
-import {
-  BowlingSim,
-  MAX_BOWLING_PINS,
-  type BowlingStepResult,
-  type MelonStimulus,
-} from '../../core/sims/bowlingSim.ts';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
-import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
+import { BowlingSim, MAX_BOWLING_PINS } from '../../core/sims/bowlingSim.ts';
 import { BOWLING_MELON_RADIUS, computeGroundedSphereVisualY } from '../../core/sims/toyPhysics.ts';
 import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
-import { enableCastShadow, rollObjectByVelocity, type BallBounceCallback } from './toyShaders.ts';
+import { enableCastShadow, rollObjectByVelocity } from './toyShaders.ts';
 
 interface BowlingPinVisual {
   mesh: THREE.Object3D;
@@ -30,21 +24,11 @@ export class BowlingRenderer {
   private readonly melonRoot = new THREE.Group();
   private melonMesh: THREE.Object3D | null = null;
   private readonly pinVisuals: BowlingPinVisual[] = [];
+  private lastLaneNonce = -1;
 
   // Zero-GC scratch math
   private readonly scratchRollAxis = new THREE.Vector3();
   private readonly scratchRollQuat = new THREE.Quaternion();
-  private readonly scratchBlockHitPos = new THREE.Vector3();
-  private readonly scratchStepResult: BowlingStepResult = {
-    melonSupportY: 0,
-    melonBounced: false,
-    melonBounceIntensity: 0,
-    strikeKnockedCount: 0,
-    strikePosX: 0,
-    strikePosY: 0,
-    strikePosZ: 0,
-    autoCleared: false,
-  };
 
   constructor(scene: THREE.Scene, sim: BowlingSim = new BowlingSim()) {
     this.scene = scene;
@@ -142,153 +126,84 @@ export class BowlingRenderer {
     }
   }
 
-  private syncAllPinsImmediate(): void {
-    for (let i = 0; i < this.sim.pins.length; i++) {
-      const slot = this.sim.pins[i];
-      const vis = this.pinVisuals[i];
-      vis.mesh.visible = slot.active;
-      if (!slot.active) continue;
-      vis.mesh.position.set(slot.pos.x, slot.pos.y, slot.pos.z);
-      vis.mesh.rotation.set(slot.rot.x, slot.rot.y, slot.rot.z);
-      vis.mesh.scale.setScalar(slot.bloomAge < 1 ? 0.01 : 1);
-      for (let m = 0; m < vis.materials.length; m++) {
-        vis.materials[m].transparent = false;
-        vis.materials[m].opacity = 1;
-      }
-    }
-  }
-
-  public holdMelon(worldPos: THREE.Vector3): void {
-    this.sim.holdMelon(worldPos.x, worldPos.y, worldPos.z);
-    if (this.melonMesh) {
-      this.melonRoot.visible = true;
-      this.melonRoot.position.copy(worldPos);
-    }
-  }
-
-  public throwMelon(origin: THREE.Vector3, velocity: THREE.Vector3, area: RoomPlayArea): void {
-    const hadStanding = this.sim.hasStandingPins();
-    this.sim.throwMelon(origin.x, origin.y, origin.z, velocity.x, velocity.y, velocity.z, area);
-    if (this.melonMesh) {
-      this.melonRoot.visible = true;
-      this.melonRoot.position.copy(origin);
-    }
-    if (!hadStanding) {
-      this.syncAllPinsImmediate();
-    }
-  }
-
-  public spawnMelonBowlingLane(dinoPos: THREE.Vector3, forwardDir: THREE.Vector3, area: RoomPlayArea): void {
-    this.sim.spawnLane(dinoPos.x, dinoPos.z, forwardDir.x, forwardDir.z, area);
-    if (this.melonMesh) {
-      this.melonRoot.visible = true;
-      this.melonRoot.position.set(this.sim.melonPos.x, this.sim.melonPos.y, this.sim.melonPos.z);
-      this.melonRoot.scale.setScalar(0.01);
-      this.melonMesh.quaternion.identity();
-    }
-    this.syncAllPinsImmediate();
-  }
-
-  public nudgeMelon(dirX: number, dirZ: number): void {
-    this.sim.nudgeMelon(dirX, dirZ);
-  }
-
-  public clearMelonBowling(): void {
-    this.sim.clear();
+  public hideAll(): void {
     this.melonRoot.visible = false;
     for (let i = 0; i < this.pinVisuals.length; i++) {
       this.pinVisuals[i].mesh.visible = false;
     }
   }
 
-  public getMelonStimulus(): MelonStimulus | null {
-    return this.sim.getMelonStimulus();
-  }
+  public sync(dt: number): void {
+    const sim = this.sim;
 
-  public update(
-    dt: number,
-    area: RoomPlayArea,
-    onBallBounce?: BallBounceCallback,
-    onMelonBlockStrike?: (pinsKnocked: number, pos: THREE.Vector3) => void,
-  ): void {
-    const res = this.sim.step(dt, area, this.scratchStepResult);
-
-    if (res.autoCleared) {
-      this.melonRoot.visible = false;
-      for (let i = 0; i < this.pinVisuals.length; i++) {
-        this.pinVisuals[i].mesh.visible = false;
+    if (sim.laneNonce !== this.lastLaneNonce) {
+      this.lastLaneNonce = sim.laneNonce;
+      if (this.melonMesh) {
+        this.melonMesh.quaternion.identity();
       }
-    }
-
-    if (res.melonBounced) {
-      onBallBounce?.(res.melonBounceIntensity);
-    }
-
-    if (res.strikeKnockedCount > 0) {
-      this.scratchBlockHitPos.set(res.strikePosX, res.strikePosY, res.strikePosZ);
-      onMelonBlockStrike?.(res.strikeKnockedCount, this.scratchBlockHitPos);
     }
 
     // Sync melon transform (unrotated `melonRoot` owns scale/position; inner `melonMesh` rolls!)
-    if (this.sim.melonActive && this.melonMesh) {
-      if (!this.sim.melonHeldByUser) {
-        rollObjectByVelocity(
-          this.melonMesh,
-          this.sim.melonVel.x,
-          this.sim.melonVel.z,
-          dt,
-          BOWLING_MELON_RADIUS,
-          this.scratchRollAxis,
-          this.scratchRollQuat,
+    if (this.melonMesh) {
+      this.melonRoot.visible = sim.melonActive;
+      if (sim.melonActive) {
+        if (!sim.melonHeldByUser) {
+          rollObjectByVelocity(
+            this.melonMesh,
+            sim.melonVel.x,
+            sim.melonVel.z,
+            dt,
+            BOWLING_MELON_RADIUS,
+            this.scratchRollAxis,
+            this.scratchRollQuat,
+          );
+        }
+        const mBloom = evaluateBloomScale(sim.melonBloomAge);
+        const mSy = Math.max(0.72, 1 - sim.melonSquash);
+        const mSxz = 1 / Math.sqrt(mSy);
+        const melonScaleY = mBloom * mSy;
+        this.melonRoot.scale.set(mBloom * mSxz, melonScaleY, mBloom * mSxz);
+        this.melonRoot.position.set(
+          sim.melonPos.x,
+          computeGroundedSphereVisualY(
+            sim.melonPos.y,
+            sim.lastMelonSupportY,
+            BOWLING_MELON_RADIUS,
+            melonScaleY,
+          ),
+          sim.melonPos.z,
         );
       }
-      const mBloom = evaluateBloomScale(this.sim.melonBloomAge);
-      const mSy = Math.max(0.72, 1 - this.sim.melonSquash);
-      const mSxz = 1 / Math.sqrt(mSy);
-      const melonScaleY = mBloom * mSy;
-      this.melonRoot.scale.set(mBloom * mSxz, melonScaleY, mBloom * mSxz);
-      this.melonRoot.position.set(
-        this.sim.melonPos.x,
-        computeGroundedSphereVisualY(
-          this.sim.melonPos.y,
-          res.melonSupportY,
-          BOWLING_MELON_RADIUS,
-          melonScaleY,
-        ),
-        this.sim.melonPos.z,
-      );
     }
 
     // Sync bowling pins
-    for (let i = 0; i < this.sim.pins.length; i++) {
-      const pin = this.sim.pins[i];
+    for (let i = 0; i < sim.pins.length; i++) {
+      const pin = sim.pins[i];
       const vis = this.pinVisuals[i];
       if (!pin.active) {
         if (vis.mesh.visible) vis.mesh.visible = false;
         continue;
       }
       vis.mesh.visible = true;
+      vis.mesh.position.set(pin.pos.x, pin.pos.y, pin.pos.z);
+      vis.mesh.rotation.set(pin.rot.x, pin.rot.y, pin.rot.z);
       if (pin.bloomAge < 1) {
         const s = evaluateBloomScale(pin.bloomAge, pin.bloomDelay);
         vis.mesh.scale.setScalar(Math.max(0.01, s));
       } else {
         vis.mesh.scale.setScalar(1);
       }
-      if (pin.knocked) {
-        vis.mesh.position.set(pin.pos.x, pin.pos.y, pin.pos.z);
-        vis.mesh.rotation.set(pin.rot.x, pin.rot.y, pin.rot.z);
-        if (pin.opacity < 1) {
-          for (let m = 0; m < vis.materials.length; m++) {
-            vis.materials[m].transparent = true;
-            vis.materials[m].opacity = pin.opacity;
-          }
-        }
+      const needFade = pin.opacity < 1;
+      for (let m = 0; m < vis.materials.length; m++) {
+        const mat = vis.materials[m];
+        if (mat.transparent !== needFade) mat.transparent = needFade;
+        if (mat.opacity !== pin.opacity) mat.opacity = pin.opacity;
       }
     }
   }
 
   public dispose(registry: GpuDisposalRegistry): void {
-    this.clearMelonBowling();
+    this.hideAll();
     disposeObject3DTree(this.melonRoot, { registry, detachFromParent: true });
     this.melonMesh = null;
     for (let i = 0; i < this.pinVisuals.length; i++) {

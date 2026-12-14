@@ -73,7 +73,7 @@ export {
   type PerchAndSparGuides,
 } from './playroomRuntime.ts';
 
-const EMPTY_HOOP_STIMS: HoopStimulus[] = [];
+const EMPTY_HOOP_STIMS: readonly HoopStimulus[] = [];
 const BOUT_SHIMMER_COLORS: number[] = [0xffb4c8, 0xffe066, 0xffffff];
 
 const THOUGHT_TO_QUICK_RING_DESIRE: Partial<Record<ThoughtBubbleKind, QuickRingAction>> = {
@@ -149,6 +149,7 @@ export interface PlayroomLoopHost {
     | 'isDesktopRightHandOffered'
     | 'isDesktopLeftHandOffered'
     | 'triggerFrostEdgeSplash'
+    | 'stepPlayroomToysWithFeedback'
     | 'showBondToast'
     | 'updateHintForState'
     | 'updateTabletHint'
@@ -863,22 +864,26 @@ export class PlayroomLoop {
   } {
     const { host, scratchPos, scratchHeadBubblePos, scratchHeldToyTarget, scratchBomberTarget } = this;
     const { pool, gimmicks } = host;
-    const { toys, toySims, playdateDirector, roomWorld, eggNest, particles } = host.world;
+    const { toySims, playdateDirector, roomWorld, eggNest, particles } = host.world;
     const { xrInput } = host.ar;
     const activeSlots = pool.activeSlots;
     const activeMembers = pool.activeMembers;
     const winter = host.world.isWinterSeasonActive();
     const playdateActive = pool.isPlaydateActive();
 
-    const thermalStim = gimmicks.canEmitStimulus('thermal') ? toys.getThermalStimulus() : null;
-    const hoopStims = gimmicks.canEmitStimulus('sky_hoops') ? toys.getHoopStimuli() : EMPTY_HOOP_STIMS;
-    const treasureStim = gimmicks.canEmitStimulus('amber_treasure') ? toys.getTreasureStimulus() : null;
-    const ballStim = gimmicks.canEmitStimulus('fetch_ball') ? toys.getBallStimulus() : null;
-    const fireflyStim = gimmicks.canEmitStimulus('firefly') ? toys.getFireflyStimulus() : null;
-    const melonStim = gimmicks.canEmitStimulus('melon_bowling') ? toys.getMelonStimulus() : null;
-    const flowerRingStim = gimmicks.canEmitStimulus('flower_ring') ? toys.getFlowerRingStimulus() : null;
-    const tugRopeStim = gimmicks.canEmitStimulus('tug_rope') ? toys.getTugRopeStimulus() : null;
-    const xyloStim = gimmicks.canEmitStimulus('xylophone') ? toys.getXylophoneStimulus() : null;
+    const thermalStim = gimmicks.canEmitStimulus('thermal') ? toySims.aerial.getThermalStimulus() : null;
+    const hoopStims = gimmicks.canEmitStimulus('sky_hoops')
+      ? toySims.aerial.getHoopStimuli()
+      : EMPTY_HOOP_STIMS;
+    const treasureStim = gimmicks.canEmitStimulus('amber_treasure')
+      ? toySims.aerial.getTreasureStimulus()
+      : null;
+    const ballStim = gimmicks.canEmitStimulus('fetch_ball') ? toySims.fetchBall.getStimulus() : null;
+    const fireflyStim = gimmicks.canEmitStimulus('firefly') ? toySims.aerial.getFireflyStimulus() : null;
+    const melonStim = gimmicks.canEmitStimulus('melon_bowling') ? toySims.bowling.getMelonStimulus() : null;
+    const flowerRingStim = gimmicks.canEmitStimulus('flower_ring') ? toySims.flowerRing.getStimulus() : null;
+    const tugRopeStim = gimmicks.canEmitStimulus('tug_rope') ? toySims.tugRope.getStimulus() : null;
+    const xyloStim = gimmicks.canEmitStimulus('xylophone') ? toySims.keepsakes.getXylophoneStimulus() : null;
     const ballChaserId =
       ballStim && ballStim.active
         ? playdateDirector.pickBallChaser(activeMembers, ballStim.x, ballStim.z, pool.roster.activeSpeciesId)
@@ -938,7 +943,7 @@ export class PlayroomLoop {
       const isPtero = slot.speciesId === 'ptero_mini';
 
       const treatStim = gimmicks.canEmitStimulusForSpecies('treat', slot.speciesId)
-        ? toys.getTreatStimulusForSpecies(slot.speciesId)
+        ? toySims.treats.getTreatStimulusForSpecies(slot.speciesId)
         : null;
       const allowTreat = !treatStim
         ? null
@@ -1125,16 +1130,18 @@ export class PlayroomLoop {
     eggNest.update(dt);
     ballCarrierActor.getMouthWorldPosition(scratchMouth);
     pteroTalonActor.getTalonWorldPosition(scratchTalon);
-    toys.update(dt, roomWorld.playArea, scratchMouth, scratchTalon);
+    host.actions.stepPlayroomToysWithFeedback(dt, scratchMouth, scratchTalon);
 
-    if (toys.isTugRopeActive()) {
+    let tugRexMouthVec: THREE.Vector3 | null = null;
+    let tugRexYaw = pool.brain.yaw;
+    if (toySims.tugRope.isActive()) {
       const rexSlot = pool.getActiveSlotBySpecies('rex_baby');
-      let rexMouthVec: THREE.Vector3 | null = null;
       if (rexSlot) {
         rexSlot.actor.getMouthWorldPosition(scratchTugMouth);
-        rexMouthVec = scratchTugMouth;
+        tugRexMouthVec = scratchTugMouth;
+        tugRexYaw = rexSlot.brain.yaw;
       }
-      const tugBuddySid = toys.getTugBuddySpecies();
+      const tugBuddySid = toySims.tugRope.buddySpecies;
       const tugBuddySlot = tugBuddySid ? pool.getActiveSlotBySpecies(tugBuddySid) : undefined;
       let buddyMouthVec: THREE.Vector3 | null = null;
       if (tugBuddySlot) {
@@ -1142,22 +1149,18 @@ export class PlayroomLoop {
         buddyMouthVec = scratchTugBuddyMouth;
       }
 
-      if (pool.isPlaydateActive() && toys.isTugBuddyEligible() && rexMouthVec) {
+      if (pool.isPlaydateActive() && toySims.tugRope.isBuddyEligible() && tugRexMouthVec) {
         this.tugFloorIdleTimer += dt;
         if (this.tugFloorIdleTimer >= 1.4 && gimmicks.tryConsumeAutonomousRestTrigger('tug_rope')) {
           this.tugFloorIdleTimer = 0;
-          toys.getTugFloorPosition(scratchPos);
-          const pickedBuddy = playdateDirector.tryStartBuddyTug(
-            pool.activeMembers,
-            scratchPos.x,
-            scratchPos.z,
-          );
+          const fp = toySims.tugRope.floorPos;
+          const pickedBuddy = playdateDirector.tryStartBuddyTug(pool.activeMembers, fp.x, fp.z);
           if (pickedBuddy) {
             const bSlot = pool.getActiveSlotBySpecies(pickedBuddy);
             if (bSlot) {
               gimmicks.activate('tug_rope', pool.getGimmickCtx(), { phase: 'active' });
               bSlot.actor.getMouthWorldPosition(scratchTugBuddyMouth);
-              toys.startTugBuddyPull(rexMouthVec, scratchTugBuddyMouth, pickedBuddy, 4.0);
+              toySims.tugRope.startBuddyTug(tugRexMouthVec, scratchTugBuddyMouth, pickedBuddy, 4.0);
               audio.playTugBite();
               host.actions.showBondToast(
                 `🪢 ${getPetDisplayName(rexSlot!.brain.profile, true)} & ${getPetDisplayName(bSlot.brain.profile, true)} Tug-of-War!`,
@@ -1174,13 +1177,7 @@ export class PlayroomLoop {
         this.tugFloorIdleTimer = 0;
       }
 
-      const tugEvents = toys.updateTugRope(
-        dt,
-        roomWorld.playArea.floorY,
-        rexMouthVec,
-        rexSlot?.brain.yaw ?? pool.brain.yaw,
-        buddyMouthVec,
-      );
+      const tugEvents = toySims.stepTugRope(dt, roomWorld.playArea.floorY, tugRexMouthVec, buddyMouthVec);
       for (let ti = 0; ti < tugEvents.length; ti++) {
         const tev = tugEvents[ti];
         switch (tev.type) {
@@ -1215,12 +1212,22 @@ export class PlayroomLoop {
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
       if (s.lastSnapshot?.state !== 'EATING') {
-        toys.finishEatenTreatsBy(s.speciesId, false);
+        toySims.treats.finishEatenTreatsBy(s.speciesId, false);
       }
       s.actor.getMouthWorldPosition(scratchPos);
       s.actor.getForwardDirection(scratchDir);
-      toys.syncEatenTreatMouthAnchor(s.speciesId, scratchPos, scratchDir, dt);
+      toySims.treats.syncEatenTreatMouthAnchor(
+        s.speciesId,
+        scratchPos.x,
+        scratchPos.y,
+        scratchPos.z,
+        scratchDir.x,
+        scratchDir.y,
+        scratchDir.z,
+        dt,
+      );
     }
+    toys.sync(dt, roomWorld.playArea.floorY, tugRexMouthVec, tugRexYaw);
 
     if (
       host.world.isWinterSeasonActive() &&
@@ -1570,7 +1577,7 @@ export class PlayroomLoop {
     const lockingFloor = session.isLockingFloorForScan();
     const tabletScanning = session.isTabletScanningRoom();
     const tabletPlacing = session.isTabletPlacingNest();
-    const thermalActive = world.toys.isThermalActive();
+    const thermalActive = world.toySims.aerial.isThermalActive();
     const hat = prof.equippedHat ?? null;
     const neck = prof.equippedNeck ?? null;
     const face = prof.equippedFace ?? null;

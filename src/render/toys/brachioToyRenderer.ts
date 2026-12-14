@@ -1,19 +1,15 @@
 /**
- * Three.js renderer for Baby Brachiosaurus signature toys:
+ * Three.js visual renderer for Baby Brachiosaurus signature toys (`FlowerRingSim`):
  * - Long-Neck Flower Ring-Toss prop (`toy_flower_ring`)
  * - 1-draw-call `InstancedMesh` expanding pastel starlight floor ripples for Stomp Dance
  */
 
 import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
-import type { FlowerRingStimulus } from '../../core/brain/petBrain.ts';
-import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
-import { resolveToyRoomCollision, type ToyBounceResult } from '../../core/sims/toyPhysics.ts';
+import { FlowerRingSim } from '../../core/sims/flowerRingSim.ts';
 import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
 import { createInstancedStompRippleMaterial, enableCastShadow } from './toyShaders.ts';
 
-const MAX_INDOOR_THROW_SPEED = 4.4;
-const FISH_GRAVITY = -4.0;
 const MAX_STOMP_RIPPLES = 4;
 
 interface StompRippleSlot {
@@ -26,31 +22,10 @@ interface StompRippleSlot {
 
 export class BrachioToyRenderer {
   private readonly scene: THREE.Scene;
+  private readonly sim: FlowerRingSim;
 
   // Long-Neck Flower Ring-Toss prop
   private flowerRingMesh: THREE.Object3D | null = null;
-  private flowerRingActive = false;
-  private flowerRingHeld = false;
-  private flowerRingId = 0;
-  private nextFlowerRingId = 1;
-  private readonly flowerRingPos = new THREE.Vector3();
-  private readonly flowerRingVel = new THREE.Vector3();
-  private flowerRingAge = 0;
-  private flowerRingBloomAge = 1;
-  private readonly scratchRingLaunchVel = new THREE.Vector3();
-  private readonly scratchBounce: ToyBounceResult = {
-    bounced: false,
-    impactSpeed: 0,
-    onSurfaceTop: false,
-  };
-  private readonly scratchFlowerRingStim: FlowerRingStimulus = {
-    id: 0,
-    active: true,
-    heldByUser: false,
-    x: 0,
-    y: 0,
-    z: 0,
-  };
 
   // 1-draw-call InstancedMesh Stomp Dance starlight floor ripples
   private readonly stompRipples: StompRippleSlot[] = [];
@@ -61,8 +36,9 @@ export class BrachioToyRenderer {
   private readonly stompZeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
   private stompClock = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, sim: FlowerRingSim = new FlowerRingSim()) {
     this.scene = scene;
+    this.sim = sim;
 
     const stompGeo = new THREE.PlaneGeometry(0.32, 0.32);
     stompGeo.rotateX(-Math.PI * 0.5);
@@ -112,69 +88,8 @@ export class BrachioToyRenderer {
     this.scene.add(this.flowerRingMesh);
   }
 
-  public holdFlowerRing(pos: THREE.Vector3): void {
-    this.flowerRingId = this.nextFlowerRingId++;
-    this.flowerRingActive = true;
-    this.flowerRingHeld = true;
-    this.flowerRingAge = 0;
-    this.flowerRingBloomAge = 0;
-    this.flowerRingPos.copy(pos);
-    this.flowerRingVel.set(0, 0, 0);
-    if (this.flowerRingMesh) {
-      this.flowerRingMesh.visible = true;
-      this.flowerRingMesh.position.copy(pos);
-    }
-  }
-
-  public releaseFlowerRing(pos: THREE.Vector3, velocity: THREE.Vector3): void {
-    this.flowerRingId = this.nextFlowerRingId++;
-    this.flowerRingActive = true;
-    this.flowerRingHeld = false;
-    this.flowerRingAge = 0;
-    if (this.flowerRingBloomAge >= 1) this.flowerRingBloomAge = 0.25;
-    this.flowerRingPos.copy(pos);
-    this.flowerRingVel.copy(velocity);
-    if (this.flowerRingVel.length() > MAX_INDOOR_THROW_SPEED) {
-      this.flowerRingVel.setLength(MAX_INDOOR_THROW_SPEED);
-    }
-    if (this.flowerRingMesh) {
-      this.flowerRingMesh.visible = true;
-      this.flowerRingMesh.position.copy(pos);
-    }
-  }
-
-  public tossFlowerRingToward(
-    origin: THREE.Vector3,
-    targetX: number,
-    targetY: number,
-    targetZ: number,
-  ): void {
-    const flightTime = 0.72;
-    const vx = Math.max(-2.6, Math.min(2.6, (targetX - origin.x) / flightTime));
-    const vz = Math.max(-2.6, Math.min(2.6, (targetZ - origin.z) / flightTime));
-    const vy = Math.max(
-      1.6,
-      Math.min(3.4, (targetY - origin.y - 0.5 * FISH_GRAVITY * flightTime * flightTime) / flightTime),
-    );
-    this.scratchRingLaunchVel.set(vx, vy, vz);
-    this.releaseFlowerRing(origin, this.scratchRingLaunchVel);
-  }
-
-  public clearFlowerRing(): void {
-    this.flowerRingActive = false;
-    this.flowerRingHeld = false;
+  public hideFlowerRing(): void {
     if (this.flowerRingMesh) this.flowerRingMesh.visible = false;
-  }
-
-  public getFlowerRingStimulus(): FlowerRingStimulus | null {
-    if (!this.flowerRingActive) return null;
-    this.scratchFlowerRingStim.id = this.flowerRingId;
-    this.scratchFlowerRingStim.active = true;
-    this.scratchFlowerRingStim.heldByUser = this.flowerRingHeld;
-    this.scratchFlowerRingStim.x = this.flowerRingPos.x;
-    this.scratchFlowerRingStim.y = this.flowerRingPos.y;
-    this.scratchFlowerRingStim.z = this.flowerRingPos.z;
-    return this.scratchFlowerRingStim;
   }
 
   public spawnStompRipple(x: number, floorY: number, z: number): void {
@@ -192,40 +107,15 @@ export class BrachioToyRenderer {
     slot.z = z;
   }
 
-  public update(dt: number, area: RoomPlayArea): void {
-    // 1. Flower Ring-Toss flight, bloom & spin
-    if (this.flowerRingActive && this.flowerRingMesh) {
-      if (this.flowerRingBloomAge < 1) {
-        this.flowerRingBloomAge = Math.min(1, this.flowerRingBloomAge + dt / 0.3);
+  public sync(dt: number): void {
+    // 1. Flower Ring-Toss visual transform, bloom & spin
+    if (this.flowerRingMesh) {
+      this.flowerRingMesh.visible = this.sim.active;
+      if (this.sim.active) {
+        this.flowerRingMesh.scale.setScalar(Math.max(0.01, evaluateBloomScale(this.sim.bloomAge)));
+        this.flowerRingMesh.position.set(this.sim.pos.x, this.sim.pos.y, this.sim.pos.z);
+        this.flowerRingMesh.rotation.y = this.sim.spinYaw;
       }
-      this.flowerRingMesh.scale.setScalar(Math.max(0.01, evaluateBloomScale(this.flowerRingBloomAge)));
-      if (!this.flowerRingHeld) {
-        this.flowerRingAge += dt;
-        this.flowerRingVel.y += FISH_GRAVITY * dt;
-        this.flowerRingPos.addScaledVector(this.flowerRingVel, dt);
-        const floorStopY = area.floorY + 0.025;
-        if (this.flowerRingPos.y <= floorStopY) {
-          this.flowerRingPos.y = floorStopY;
-          this.flowerRingVel.y = Math.abs(this.flowerRingVel.y) * 0.28;
-          this.flowerRingVel.x *= 0.68;
-          this.flowerRingVel.z *= 0.68;
-          if (Math.abs(this.flowerRingVel.y) < 0.14) this.flowerRingVel.y = 0;
-        }
-        resolveToyRoomCollision(
-          this.flowerRingPos,
-          this.flowerRingVel,
-          area,
-          0.075,
-          0.55,
-          dt,
-          this.scratchBounce,
-        );
-        this.flowerRingMesh.rotation.y += dt * 4.2;
-        if (this.flowerRingAge > 11.0) {
-          this.clearFlowerRing();
-        }
-      }
-      this.flowerRingMesh.position.copy(this.flowerRingPos);
     }
 
     // 2. 1-Draw-Call Instanced Stomp Dance starlight floor ripples
@@ -264,7 +154,7 @@ export class BrachioToyRenderer {
   }
 
   public dispose(registry: GpuDisposalRegistry): void {
-    this.clearFlowerRing();
+    this.hideFlowerRing();
     for (let i = 0; i < this.stompRipples.length; i++) {
       this.stompRipples[i].active = false;
       this.stompRipples[i].timer = 0;

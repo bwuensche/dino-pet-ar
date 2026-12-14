@@ -139,6 +139,7 @@ export interface InputDirectorHost {
     | 'triggerBrachioNeckHugAction'
     | 'triggerBrachioStompDanceAction'
     | 'toggleXylophoneAction'
+    | 'strikeXylophoneBar'
     | 'selectDesktopTool'
     | 'applySelectedTool'
     | 'spawnTabletThermal'
@@ -241,7 +242,7 @@ export class InputDirector implements InputDirectorPort {
   public handleTugPlayerRelease(): void {
     const { host } = this;
     const rexSlot = host.pool.getActiveSlotBySpecies('rex_baby');
-    const result = host.world.toys.releaseTugPlayer(
+    const result = host.world.toySims.tugRope.releasePlayerHold(
       host.world.nestPos.y,
       rexSlot?.brain.yaw ?? host.pool.brain.yaw,
     );
@@ -576,7 +577,8 @@ export class InputDirector implements InputDirectorPort {
     scratchVel.z /= flightTime;
     scratchVel.y = (targetPt.y + 0.08 - scratchPos.y + 0.5 * 7.8 * flightTime * flightTime) / flightTime;
     host.gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
-    host.world.toys.throwBall(scratchPos, scratchVel);
+    const { x: px, y: py, z: pz } = scratchPos;
+    host.world.toySims.fetchBall.throwBall(px, py, pz, scratchVel.x, scratchVel.y, scratchVel.z);
     host.world.audio.playThrowWhoosh();
   }
 
@@ -592,11 +594,12 @@ export class InputDirector implements InputDirectorPort {
       this.tabletTugDragging = true;
     }
     this.computeTugAnchorFromRay(raycaster, host.world.nestPos.y, scratchPos);
-    if (host.world.toys.getTugRopeMode() === 'tug_player') {
-      host.world.toys.updateTugPlayerAnchor(scratchPos, host.world.nestPos.y);
+    const tugRope = host.world.toySims.tugRope;
+    if (tugRope.mode === 'tug_player') {
+      tugRope.setPlayerAnchor(scratchPos, host.world.nestPos.y);
     } else {
       host.gimmicks.activate('tug_rope', host.pool.getGimmickCtx(), { phase: 'held' });
-      if (host.world.toys.getTugRopeMode() === 'tug_buddy') {
+      if (tugRope.mode === 'tug_buddy') {
         const activeSlots = host.pool.activeSlots;
         for (let i = 0; i < activeSlots.length; i++) {
           if (activeSlots[i].speciesId !== 'rex_baby') {
@@ -606,14 +609,14 @@ export class InputDirector implements InputDirectorPort {
         const rexSlot = host.pool.getActiveSlotBySpecies('rex_baby');
         if (rexSlot) {
           rexSlot.actor.getMouthWorldPosition(scratchMouth);
-          host.world.toys.startTugInvite(scratchPos, host.world.nestPos.y);
-          host.world.toys.startTugPlayerPull(scratchMouth);
+          tugRope.startPlayerInvite(scratchPos, host.world.nestPos.y);
+          tugRope.startPlayerTug(scratchMouth);
           host.gimmicks.activate('tug_rope', host.pool.getGimmickCtx(), { phase: 'active' });
         } else {
-          host.world.toys.startTugInvite(scratchPos, host.world.nestPos.y);
+          tugRope.startPlayerInvite(scratchPos, host.world.nestPos.y);
         }
       } else {
-        host.world.toys.startTugInvite(scratchPos, host.world.nestPos.y);
+        tugRope.startPlayerInvite(scratchPos, host.world.nestPos.y);
       }
       host.world.particles.burstSparkles(scratchPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
       host.world.audio.playUiPop(1.06);
@@ -719,7 +722,9 @@ export class InputDirector implements InputDirectorPort {
           }
         }
         gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.launchFishArc(scratchPos, scratchCarryPos);
+        const { x: sx, y: sy, z: sz } = scratchPos;
+        const { x: cx, y: cy, z: cz } = scratchCarryPos;
+        toySims.treats.launchFishArc(sx, sy, sz, cx, cy, cz);
         particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb], 8);
         audio.playThrowWhoosh();
         refreshHint();
@@ -727,22 +732,16 @@ export class InputDirector implements InputDirectorPort {
       }
       case 'amber': {
         gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
-        if (mode === 'tablet') {
-          const pt = this.resolveTabletFloorPoint(
-            scratchSurfaceHits,
-            scratchCarryPos,
-            4.2,
-            raycaster.ray.direction,
-          );
-          roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-          toys.spawnTreasureInRoom(pt.x, nestPos.y, pt.z);
-          particles.burstSparkles(pt, [0xffd466, 0xf5a623, 0xffffff], 14);
-        } else if (scratchSurfaceHits.length > 0) {
-          const pt = scratchSurfaceHits[0].point;
-          toys.spawnTreasureInRoom(pt.x, nestPos.y, pt.z);
+        const pt =
+          mode === 'tablet'
+            ? this.resolveTabletFloorPoint(scratchSurfaceHits, scratchCarryPos, 4.2, raycaster.ray.direction)
+            : scratchSurfaceHits[0]?.point;
+        if (pt) {
+          if (mode === 'tablet') roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
+          toySims.aerial.spawnTreasureInRoom(pt.x, nestPos.y, pt.z);
           particles.burstSparkles(pt, [0xffd466, 0xf5a623, 0xffffff], 14);
         } else {
-          toys.spawnTreasureInRoom(0.65, nestPos.y, -0.65);
+          toySims.aerial.spawnTreasureInRoom(0.65, nestPos.y, -0.65);
         }
         audio.playTreasureGlint();
         refreshHint();
@@ -761,11 +760,8 @@ export class InputDirector implements InputDirectorPort {
         scratchDir.set(pt.x - brain.x, 0, pt.z - brain.z);
         if (scratchDir.lengthSq() < 0.04) scratchDir.set(Math.sin(brain.yaw), 0, Math.cos(brain.yaw));
         scratchDir.normalize();
-        toys.spawnMelonBowlingLane(
-          scratchPos.set(pt.x - scratchDir.x * 0.52, nestPos.y, pt.z - scratchDir.z * 0.52),
-          scratchDir,
-          roomWorld.playArea,
-        );
+        const { x: dx, z: dz } = scratchDir;
+        toySims.bowling.spawnLane(pt.x - dx * 0.52, pt.z - dz * 0.52, dx, dz, roomWorld.playArea);
         if (host.pool.isPlaydateActive()) {
           host.world.playdateDirector.notifyBuddyCheerSquad(activeMembers, 'trike_baby', pt.x, pt.z);
         }
@@ -799,7 +795,7 @@ export class InputDirector implements InputDirectorPort {
         const aimX = bBrain.isBrachiosaurus() ? bBrain.x * 0.7 + targetPt.x * 0.3 : targetPt.x;
         const aimZ = bBrain.isBrachiosaurus() ? bBrain.z * 0.7 + targetPt.z * 0.3 : targetPt.z;
         gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.tossFlowerRingToward(scratchPos, aimX, nestPos.y + 0.42, aimZ);
+        toySims.flowerRing.tossToward(scratchPos.x, scratchPos.y, scratchPos.z, aimX, nestPos.y + 0.42, aimZ);
         particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
         audio.playThrowWhoosh();
         refreshHint();
@@ -819,7 +815,7 @@ export class InputDirector implements InputDirectorPort {
           roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
         }
         gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
+        toySims.treats.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
         particles.burstSparkles(
           pt,
           tool === 'pepper'
@@ -924,13 +920,11 @@ export class InputDirector implements InputDirectorPort {
             raycaster.ray.direction,
           );
           roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-          scratchPos.set(pt.x, pt.y + 0.16, pt.z);
-          toys.setFireflyTarget(scratchPos);
+          toySims.aerial.setFireflyTarget(pt.x, pt.y + 0.16, pt.z);
           audio.playFireflyChime();
         } else if (scratchSurfaceHits.length > 0) {
           const pt = scratchSurfaceHits[0].point;
-          scratchPos.set(pt.x, pt.y + 0.15, pt.z);
-          toys.setFireflyTarget(scratchPos);
+          toySims.aerial.setFireflyTarget(pt.x, pt.y + 0.15, pt.z);
           audio.playFireflyChime();
         }
         return;
@@ -948,15 +942,19 @@ export class InputDirector implements InputDirectorPort {
     const xyloBar = toys.hitTestXylophoneRay(raycaster);
     if (xyloBar !== null) {
       gimmicks.touchActivity('xylophone');
-      toys.strikeXylophoneBar(xyloBar);
-      const xyloStim = toys.getXylophoneStimulus();
+      host.actions.strikeXylophoneBar(xyloBar);
+      const xyloStim = toySims.keepsakes.getXylophoneStimulus();
       if (xyloStim && brain.state !== 'XYLOPHONE_PLAY' && brain.state !== 'XYLOPHONE_APPROACH') {
         brain.inviteToXylophone(xyloStim, roomWorld.playArea);
       }
       return;
     }
 
-    if (toys.tryCollectWelcomeGiftRay(raycaster, scratchPos)) {
+    const rOrg = raycaster.ray.origin;
+    const rDir = raycaster.ray.direction;
+    if (
+      toySims.keepsakes.tryCollectWelcomeGiftRay(rOrg.x, rOrg.y, rOrg.z, rDir.x, rDir.y, rDir.z, scratchPos)
+    ) {
       gimmicks.recordUse('welcome_gift', host.pool.getGimmickCtx());
       particles.burstGoldenHearts(scratchPos, 10);
       particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
@@ -991,8 +989,19 @@ export class InputDirector implements InputDirectorPort {
       return;
     }
 
-    if (toys.hitTestBallRay(raycaster.ray, mode === 'tablet' ? 0.24 : 0.14)) {
-      toys.getBallPosition(scratchPos);
+    if (
+      toySims.fetchBall.hitTestRay(
+        rOrg.x,
+        rOrg.y,
+        rOrg.z,
+        rDir.x,
+        rDir.y,
+        rDir.z,
+        mode === 'tablet' ? 0.24 : 0.14,
+      )
+    ) {
+      const bp = toySims.fetchBall.pos;
+      scratchPos.set(bp.x, bp.y, bp.z);
       gimmicks.dismiss('fetch_ball', 'manual_toggle', host.pool.getGimmickCtx());
       particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
       audio.playChirp(0.85);
@@ -1007,7 +1016,10 @@ export class InputDirector implements InputDirectorPort {
       return;
     }
 
-    if (host.pool.getActiveSlotBySpecies('rex_baby') && toys.hitTestFloorTugRope(raycaster.ray, 0.22)) {
+    if (
+      host.pool.getActiveSlotBySpecies('rex_baby') &&
+      toySims.tugRope.hitTestFloorRay(rOrg.x, rOrg.y, rOrg.z, rDir.x, rDir.y, rDir.z, 0.22)
+    ) {
       if (roster.activeSpeciesId !== 'rex_baby') {
         host.pool.focusLeadSpecies('rex_baby', true);
       }
@@ -1036,7 +1048,7 @@ export class InputDirector implements InputDirectorPort {
       const tapCtx = this.scratchDinoTapCtx;
       tapCtx.playdateActive = host.pool.isPlaydateActive();
       tapCtx.state = hitSlot.brain.state;
-      tapCtx.ballActiveOrCarried = Boolean(toys.getBallStimulus()?.active) || anyCarryingBall;
+      tapCtx.ballActiveOrCarried = Boolean(toySims.fetchBall.getStimulus()?.active) || anyCarryingBall;
       tapCtx.carryingBall = hitSlot.brain.carryingBall;
       tapCtx.isFlyingSpecies = hitSlot.brain.isFlyingSpecies();
       tapCtx.distToNestM = Math.hypot(hitSlot.brain.x - nestPos.x, hitSlot.brain.z - nestPos.z);
@@ -1241,7 +1253,7 @@ export class InputDirector implements InputDirectorPort {
     if (this.pointerIsDown && this.desktopTugDragging && tool === 'tug_rope' && brain.isHatchedAndReady()) {
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
       this.computeTugAnchorFromRay(raycaster, host.world.nestPos.y, scratchPos);
-      host.world.toys.updateTugPlayerAnchor(scratchPos, host.world.nestPos.y);
+      host.world.toySims.tugRope.setPlayerAnchor(scratchPos, host.world.nestPos.y);
       return;
     }
 
@@ -1274,18 +1286,17 @@ export class InputDirector implements InputDirectorPort {
       return;
     }
 
-    if (tool === 'firefly' && host.world.toys.isFireflyActive()) {
+    if (tool === 'firefly' && host.world.toySims.aerial.isFireflyActive()) {
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
       scratchHits.length = 0;
       raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
       if (scratchHits.length > 0) {
         const pt = scratchHits[0].point;
-        scratchPos.set(
+        host.world.toySims.aerial.setFireflyTarget(
           Math.max(-1.85, Math.min(1.85, pt.x)),
           pt.y + 0.14,
           Math.max(-1.95, Math.min(1.85, pt.z)),
         );
-        host.world.toys.setFireflyTarget(scratchPos);
       }
       return;
     }
@@ -1302,8 +1313,14 @@ export class InputDirector implements InputDirectorPort {
 
     if (tool === 'hand' && !this.pointerIsDown && brain.isHatchedAndReady()) {
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
-      host.world.toys.setBallHighlight(host.world.toys.hitTestBallRay(raycaster.ray, 0.14));
-      host.world.toys.setFloorTugRopeHighlighted(host.world.toys.hitTestFloorTugRope(raycaster.ray, 0.2));
+      const ro = raycaster.ray.origin;
+      const rd = raycaster.ray.direction;
+      host.world.toys.setBallHighlight(
+        host.world.toySims.fetchBall.hitTestRay(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, 0.14),
+      );
+      host.world.toys.setFloorTugRopeHighlighted(
+        host.world.toySims.tugRope.hitTestFloorRay(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, 0.2),
+      );
     }
   };
 
@@ -1420,7 +1437,7 @@ export class InputDirector implements InputDirectorPort {
   // ---- Handheld Tablet / iOS / Photo Playroom Touch Listeners ----
 
   private readonly onTabletPointerDown = (e: PointerEvent): void => {
-    const { host, raycaster, scratchPos, scratchCarryPos, scratchHits, scratchPetHit } = this;
+    const { host, raycaster, scratchCarryPos, scratchHits, scratchPetHit } = this;
     if (!host.session.isHandheldOverlayActive()) return;
     host.world.audio.unlock();
     host.hud.setDrawerOpen(false);
@@ -1508,18 +1525,21 @@ export class InputDirector implements InputDirectorPort {
       if (host.hotspots.hitsNestCushionByRay(raycaster)) {
         return;
       }
-      if (!host.world.toys.isFireflyActive()) {
+      if (!host.world.toySims.aerial.isFireflyActive()) {
         host.gimmicks.activate('firefly', host.pool.getGimmickCtx());
-        scratchPos.set(brain.x + 0.3, host.world.nestPos.y + 0.18, brain.z + 0.3);
-        host.world.toys.setFireflyActive(true, scratchPos);
+        host.world.toySims.aerial.setFireflyActive(
+          true,
+          brain.x + 0.3,
+          host.world.nestPos.y + 0.18,
+          brain.z + 0.3,
+        );
         host.world.audio.playFireflyChime();
       }
       scratchHits.length = 0;
       raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
       const pt = this.resolveTabletFloorPoint(scratchHits, scratchCarryPos, 4.2);
       host.world.roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      scratchPos.set(pt.x, pt.y + 0.16, pt.z);
-      host.world.toys.setFireflyTarget(scratchPos);
+      host.world.toySims.aerial.setFireflyTarget(pt.x, pt.y + 0.16, pt.z);
     }
   };
 
@@ -1614,7 +1634,7 @@ export class InputDirector implements InputDirectorPort {
     if (tool === 'tug_rope' && this.tabletTugDragging && this.tabletTouches.size === 1) {
       this.setRayFromTabletScreen(e.clientX, e.clientY);
       this.computeTugAnchorFromRay(raycaster, host.world.nestPos.y, scratchPos);
-      host.world.toys.updateTugPlayerAnchor(scratchPos, host.world.nestPos.y);
+      host.world.toySims.tugRope.setPlayerAnchor(scratchPos, host.world.nestPos.y);
       return;
     }
 
@@ -1647,14 +1667,13 @@ export class InputDirector implements InputDirectorPort {
       return;
     }
 
-    if (tool === 'firefly' && host.world.toys.isFireflyActive()) {
+    if (tool === 'firefly' && host.world.toySims.aerial.isFireflyActive()) {
       this.setRayFromTabletScreen(e.clientX, e.clientY);
       scratchHits.length = 0;
       raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
       const pt = this.resolveTabletFloorPoint(scratchHits, scratchCarryPos, 4.2);
       host.world.roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-      scratchPos.set(pt.x, pt.y + 0.16, pt.z);
-      host.world.toys.setFireflyTarget(scratchPos);
+      host.world.toySims.aerial.setFireflyTarget(pt.x, pt.y + 0.16, pt.z);
       return;
     }
 
@@ -1819,40 +1838,35 @@ export class InputDirector implements InputDirectorPort {
       const launch = computeFlickLaunchVelocity(tool, scratchCamFwd, scratchCamRight, flickInput);
       scratchVel.set(launch.x, launch.y, launch.z);
 
+      const { x: px, y: py, z: pz } = scratchPos;
+      const { x: vx, y: vy, z: vz } = scratchVel;
       switch (tool) {
         case 'ball':
           host.gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
-          host.world.toys.throwBall(scratchPos, scratchVel);
+          host.world.toySims.fetchBall.throwBall(px, py, pz, vx, vy, vz);
           host.world.audio.playThrowWhoosh();
           break;
         case 'snowball':
           host.gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
-          host.world.toySims.snowball.throwSnowball(
-            scratchPos.x,
-            scratchPos.y,
-            scratchPos.z,
-            scratchVel.x,
-            scratchVel.y,
-            scratchVel.z,
-          );
+          host.world.toySims.snowball.throwSnowball(px, py, pz, vx, vy, vz);
           host.world.particles.burstSnowFlurry(scratchPos, 8, false);
           host.world.audio.playSnowFling();
           break;
         case 'amber':
           host.gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
-          host.world.toys.throwTreasure(scratchPos, scratchVel);
+          host.world.toySims.aerial.throwTreasure(px, py, pz, vx, vy, vz);
           host.world.particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 12);
           host.world.audio.playTreasureGlint();
           break;
         case 'melon':
           host.gimmicks.activate('melon_bowling', host.pool.getGimmickCtx(), { phase: 'active' });
-          host.world.toys.throwMelon(scratchPos, scratchVel, host.world.roomWorld.playArea);
+          host.world.toySims.bowling.throwMelon(px, py, pz, vx, vy, vz, host.world.roomWorld.playArea);
           host.world.particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 12);
           host.world.audio.playMelonRollNudge();
           break;
         case 'flower_ring':
           host.gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-          host.world.toys.releaseFlowerRing(scratchPos, scratchVel);
+          host.world.toySims.flowerRing.release(px, py, pz, vx, vy, vz);
           host.world.particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
           host.world.audio.playThrowWhoosh();
           break;
@@ -1863,7 +1877,7 @@ export class InputDirector implements InputDirectorPort {
         case 'fern':
         case 'leaf_branch':
           host.gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-          host.world.toys.tossTreat(tool, scratchPos, scratchVel);
+          host.world.toySims.treats.tossTreat(tool, px, py, pz, vx, vy, vz);
           host.world.particles.burstSparkles(
             scratchPos,
             tool === 'fish'

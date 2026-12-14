@@ -53,7 +53,7 @@ export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDep
       toys.dismissGimmick('firefly');
     },
     bubbles: () => {
-      toys.dismissGimmick('bubbles');
+      toySims.clearGimmick('bubbles');
     },
     tug_rope: () => {
       deps.clearTugInputState();
@@ -78,7 +78,7 @@ export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDep
       toys.dismissGimmick('flower_ring');
     },
     snowball: () => {
-      toys.dismissGimmick('snowball');
+      toySims.clearGimmick('snowball');
     },
     xylophone: () => {
       toys.dismissGimmick('xylophone');
@@ -116,6 +116,21 @@ export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDep
       }
       if (id === 'bubbles') {
         return toySims.bubbles.getActiveCount() === 0 && !deps.isHeldGimmick('bubbles');
+      }
+      if (id === 'thermal') {
+        return !toySims.aerial.isThermalActive();
+      }
+      if (id === 'flower_ring') {
+        return !toySims.flowerRing.active && !deps.isHeldGimmick('flower_ring');
+      }
+      if (id === 'xylophone') {
+        return !toySims.keepsakes.isXylophoneActive();
+      }
+      if (id === 'welcome_gift') {
+        return toySims.keepsakes.welcomeGiftState === 'hidden';
+      }
+      if (id === 'snowball') {
+        return !toySims.snowball.hasActiveSnow() && !deps.isHeldGimmick('snowball');
       }
       return false;
     },

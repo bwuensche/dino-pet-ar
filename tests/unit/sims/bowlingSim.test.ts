@@ -9,7 +9,7 @@ import {
   MAX_BOWLING_PINS,
 } from '../../../src/core/sims/bowlingSim.ts';
 import { createDefaultPlaypen } from '../../../src/core/navigation/roomGraph.ts';
-import { BOWLING_MELON_RADIUS } from '../../../src/core/sims/toyPhysics.ts';
+import { BOWLING_MELON_RADIUS, computeGroundedSphereVisualY } from '../../../src/core/sims/toyPhysics.ts';
 
 describe('BowlingSim (Pure-TS Melon Bowling Physics)', () => {
   it('places a neat 3-pin bowling triangle ahead of the melon in spawnLane()', () => {
@@ -182,5 +182,28 @@ describe('BowlingSim (Pure-TS Melon Bowling Physics)', () => {
       expect(Number.isFinite(pin.pos.y)).toBe(true);
       expect(Number.isFinite(pin.pos.z)).toBe(true);
     }
+  });
+
+  it('resets lastMelonSupportY to area.floorY while held so negative-Y AR floors or prior tables never clamp the held melon upward', () => {
+    const negFloorArea = createDefaultPlaypen(0, 0, -1.2, 2.0);
+    const sim = new BowlingSim(() => 0.5);
+
+    // 1. Fresh hold on a negative-Y AR floor: initial lastMelonSupportY (0) must reset to -1.2
+    const handY = -0.35;
+    sim.holdMelon(0.1, handY, 0.2);
+    sim.step(1 / 72, negFloorArea);
+    expect(sim.lastMelonSupportY).toBeCloseTo(negFloorArea.floorY, 5);
+    expect(
+      computeGroundedSphereVisualY(sim.melonPos.y, sim.lastMelonSupportY, BOWLING_MELON_RADIUS, 1),
+    ).toBeCloseTo(handY, 5);
+
+    // 2. After resting on a raised table (obsTop), picking up the melon resets lastMelonSupportY to floorY
+    sim.lastMelonSupportY = 0.72;
+    sim.holdMelon(0.1, 0.35, 0.2);
+    sim.step(1 / 72, negFloorArea);
+    expect(sim.lastMelonSupportY).toBeCloseTo(negFloorArea.floorY, 5);
+    expect(
+      computeGroundedSphereVisualY(sim.melonPos.y, sim.lastMelonSupportY, BOWLING_MELON_RADIUS, 1),
+    ).toBeCloseTo(0.35, 5);
   });
 });

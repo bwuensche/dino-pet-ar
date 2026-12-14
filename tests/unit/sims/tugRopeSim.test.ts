@@ -242,4 +242,32 @@ describe('Baby T-Rex Dino Tug-of-War Rope', () => {
     expect(rex.carryingTugRope).toBe(false);
     expect(sim.update(0.05, 0, { x: 0, y: 0.28, z: 0 }, null)).toEqual([]);
   });
+
+  it('tracks buddyEligible, zero-GC getStimulus() null on floor_rest, and floor ray hit-testing directly in TugRopeSim', () => {
+    const sim = new TugRopeSim();
+    expect(sim.getStimulus()).toBeNull();
+    expect(sim.isBuddyEligible()).toBe(false);
+
+    // Held invite emits zero-GC stimulus and is not buddy-eligible
+    sim.startPlayerInvite({ x: 0, y: 0.35, z: 0.4 }, 0);
+    const s1 = sim.getStimulus();
+    const s2 = sim.getStimulus();
+    expect(s1).not.toBeNull();
+    expect(s1).toBe(s2);
+    expect(s1?.mode).toBe('held_invite');
+    expect(sim.isBuddyEligible()).toBe(false);
+
+    // Player releasing invite cleanly onto floor enables buddyEligible once, silences getStimulus(), and allows ray re-grab
+    expect(sim.releasePlayerHold(0, 0)).toBe('dropped');
+    expect(sim.mode).toBe('floor_rest');
+    expect(sim.isBuddyEligible()).toBe(true);
+    expect(sim.getStimulus()).toBeNull();
+    expect(sim.hitTestFloorRay(0, 0.06, 1.0, 0, 0, -1, 0.2)).toBe(true);
+    expect(sim.hitTestFloorRay(0, 0.06, 1.0, 0, 0, 1, 0.2)).toBe(false);
+
+    // Rex-dropped floor rope (allowPlaydateBuddyTug = false) is NOT buddy-eligible
+    sim.placeOnFloor({ x: 0.2, y: 0, z: -0.3 }, 0, 0, false);
+    expect(sim.isBuddyEligible()).toBe(false);
+    expect(sim.getStimulus()).toBeNull();
+  });
 });

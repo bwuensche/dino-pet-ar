@@ -113,6 +113,7 @@ export interface XrInteractionHost {
   readonly actions: Pick<
     PlayroomActionsPort,
     | 'toggleXylophoneAction'
+    | 'strikeXylophoneBar'
     | 'spawnMelonBowlingAction'
     | 'triggerBrachioStompDanceAction'
     | 'popBubbleWithJuice'
@@ -373,11 +374,11 @@ export class XrInteractionController implements XrInteractionsPort {
         break;
       }
       case 'firefly':
-        if (toys.isFireflyActive()) {
+        if (toySims.aerial.isFireflyActive()) {
           gimmicks.dismiss('firefly', 'manual_toggle', host.pool.getGimmickCtx());
         } else {
           gimmicks.activate('firefly', host.pool.getGimmickCtx());
-          toys.setFireflyActive(true, handPos);
+          toySims.aerial.setFireflyActive(true, handPos.x, handPos.y, handPos.z);
           audio.playFireflyChime();
           brain.triggerMenuAnticipation('firefly');
         }
@@ -390,7 +391,7 @@ export class XrInteractionController implements XrInteractionsPort {
         const hoopY = Math.max(nestPos.y + 0.85, handPos.y + 0.08);
         const hoopZ = handPos.z - (dz / len) * 0.25;
         const facingYaw = Math.atan2(dx, dz);
-        toys.spawnHoop(hoopX, hoopY, hoopZ, facingYaw);
+        toySims.aerial.spawnHoop(hoopX, hoopY, hoopZ, facingYaw);
         scratchPos.set(hoopX, hoopY, hoopZ);
         particles.burstSparkles(scratchPos, [0xe6b450, 0x7ef2e4, 0xffffff], 14);
         audio.playHoopWhooshChime(1);
@@ -398,7 +399,7 @@ export class XrInteractionController implements XrInteractionsPort {
       }
       case 'amber':
         this.heldItems.pickup('amber', 'right', mode);
-        toys.holdTreasure(handPos);
+        toySims.aerial.holdTreasure(handPos.x, handPos.y, handPos.z);
         particles.burstSparkles(handPos, [0xffd466, 0xf5a623, 0xffffff], 10);
         audio.playTreasureGlint();
         brain.triggerMenuAnticipation('amber');
@@ -409,14 +410,14 @@ export class XrInteractionController implements XrInteractionsPort {
         break;
       case 'flower_ring':
         this.heldItems.pickup('flower_ring', 'right', mode);
-        toys.holdFlowerRing(handPos);
+        toySims.flowerRing.hold(handPos.x, handPos.y, handPos.z);
         particles.burstSparkles(handPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 10);
         audio.playChirp(0.86);
         brain.triggerMenuAnticipation('flower_ring');
         break;
       case 'tug_rope':
         this.heldItems.pickup('tug_rope', 'right', mode);
-        toys.startTugInvite(handPos, nestPos.y);
+        toySims.tugRope.startPlayerInvite(handPos, nestPos.y);
         particles.burstSparkles(handPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
         audio.playUiPop(1.08);
         brain.triggerMenuAnticipation('tug_rope');
@@ -426,7 +427,7 @@ export class XrInteractionController implements XrInteractionsPort {
         break;
       case 'ball':
         this.heldItems.pickup('ball', 'right', mode);
-        toys.holdBall(handPos);
+        toySims.fetchBall.hold(handPos.x, handPos.y, handPos.z);
         particles.burstSparkles(handPos, [0x62d9cb, 0xffe37d], 8);
         audio.playUiPop(1.08);
         brain.triggerMenuAnticipation('ball');
@@ -446,7 +447,7 @@ export class XrInteractionController implements XrInteractionsPort {
       case 'fern':
       case 'leaf_branch':
         this.heldItems.pickup(slot, 'right', mode);
-        toys.holdTreat(slot, handPos);
+        toySims.treats.holdTreat(slot, handPos.x, handPos.y, handPos.z);
         particles.burstSparkles(
           handPos,
           slot === 'pepper'
@@ -774,16 +775,17 @@ export class XrInteractionController implements XrInteractionsPort {
       const pokedBar = toys.hitTestXylophonePoint(h.tipPos);
       if (pokedBar !== null) {
         audio.unlock();
-        if (toys.strikeXylophoneBar(pokedBar)) {
+        if (host.actions.strikeXylophoneBar(pokedBar)) {
           gimmicks.touchActivity('xylophone');
           xrInput.pulseHaptics(h.side, 0.35, 35);
-          const xyloStim = toys.getXylophoneStimulus();
+          const xyloStim = toySims.keepsakes.getXylophoneStimulus();
           if (xyloStim && brain.state !== 'XYLOPHONE_PLAY' && brain.state !== 'XYLOPHONE_APPROACH') {
             brain.inviteToXylophone(xyloStim, roomWorld.playArea);
           }
         }
       }
-      if (toys.tryCollectWelcomeGiftPoint(h.tipPos, scratchPos)) {
+      const tp = h.tipPos;
+      if (toySims.keepsakes.tryCollectWelcomeGiftPoint(tp.x, tp.y, tp.z, scratchPos)) {
         audio.unlock();
         gimmicks.recordUse('welcome_gift', host.pool.getGimmickCtx());
         particles.burstGoldenHearts(scratchPos, 10);
@@ -791,9 +793,11 @@ export class XrInteractionController implements XrInteractionsPort {
         audio.playWelcomeGiftDrop();
         xrInput.pulseHaptics(h.side, 0.5, 55);
       }
-      raycaster.set(h.rayOrigin, h.rayDir);
-      const nearBall = toys.hitTestBallPoint(h.tipPos, 0.22);
-      const aimedBall = !quickRing.isVisible() && toys.hitTestBallRay(raycaster.ray, 0.18);
+      const ro = h.rayOrigin;
+      const rd = h.rayDir;
+      const nearBall = toySims.fetchBall.hitTestPoint(tp.x, tp.y, tp.z, 0.22);
+      const aimedBall =
+        !quickRing.isVisible() && toySims.fetchBall.hitTestRay(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, 0.18);
       if (nearBall || aimedBall) {
         ballHovered = true;
       }
@@ -802,57 +806,64 @@ export class XrInteractionController implements XrInteractionsPort {
 
       const wantGrabBall =
         (nearBall || aimedBall) &&
-        (h.pinchJustStarted || (h.pinching && toys.hitTestBallPoint(h.tipPos, 0.14)));
+        (h.pinchJustStarted || (h.pinching && toySims.fetchBall.hitTestPoint(tp.x, tp.y, tp.z, 0.14)));
 
       if (wantGrabBall) {
         audio.unlock();
-        toys.getBallPosition(scratchPos);
+        const bp = toySims.fetchBall.pos;
+        scratchPos.set(bp.x, bp.y, bp.z);
         particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
         audio.playChirp(0.8);
         xrInput.pulseHaptics(h.side, 0.45, 55);
         gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'held' });
         this.heldItems.pickup('ball', h.side, 'pinch');
-        toys.holdBall(h.tipPos, dt);
+        toySims.fetchBall.hold(tp.x, tp.y, tp.z, dt);
         toys.setBallHighlight(false);
         return;
       }
 
       // Direct physical or ray-pinch re-grab of a resting floor Tug-of-War Rope!
-      if (!quickRing.isVisible() && h.pinchJustStarted && toys.hitTestFloorTugRope(raycaster.ray, 0.24)) {
+      if (
+        !quickRing.isVisible() &&
+        h.pinchJustStarted &&
+        toySims.tugRope.hitTestFloorRay(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, 0.24)
+      ) {
         audio.unlock();
-        particles.burstSparkles(h.tipPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
+        particles.burstSparkles(tp, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
         audio.playUiPop(1.08);
         xrInput.pulseHaptics(h.side, 0.42, 50);
         gimmicks.activate('tug_rope', host.pool.getGimmickCtx(), { phase: 'held' });
         this.heldItems.pickup('tug_rope', h.side, 'pinch');
-        toys.startTugInvite(h.tipPos, nestPos.y);
+        toySims.tugRope.startPlayerInvite(tp, nestPos.y);
         return;
       }
 
       // Direct physical pickup of a delivered Amber Gem (to re-toss!)
-      if (h.pinchJustStarted && toys.hitTestTreasurePoint(h.tipPos, 0.2)) {
+      if (h.pinchJustStarted && toySims.aerial.hitTestTreasurePoint(tp.x, tp.y, tp.z, 0.2)) {
         audio.unlock();
-        toys.getTreasurePosition(scratchPos);
+        const ap = toySims.aerial.amberPos;
+        scratchPos.set(ap.x, ap.y, ap.z);
         particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 10);
         audio.playTreasureGlint();
         xrInput.pulseHaptics(h.side, 0.4, 45);
         gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'held' });
         this.heldItems.pickup('amber', h.side, 'pinch');
-        toys.holdTreasure(h.tipPos, dt);
+        toySims.aerial.holdTreasure(tp.x, tp.y, tp.z, dt);
         toys.setBallHighlight(false);
         return;
       }
 
       // Direct physical pickup of a treat resting on the floor (before the dino reaches it)
-      if (h.pinchJustStarted && toys.hitTestTreatPoint(h.tipPos, 0.18)) {
+      if (h.pinchJustStarted && toySims.treats.hitTestTreatPoint(tp.x, tp.y, tp.z, 0.18)) {
         audio.unlock();
-        const treatKind = toys.getActiveTreatType();
-        toys.getTreatPosition(scratchPos);
+        const treatKind = toySims.treats.getActiveTreatType();
+        const trp = toySims.treats.slots[0].pos;
+        scratchPos.set(trp.x, trp.y, trp.z);
         particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb], 8);
         xrInput.pulseHaptics(h.side, 0.35, 45);
         gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'held' });
         this.heldItems.pickup(treatKind, h.side, 'pinch');
-        toys.holdTreat(treatKind, h.tipPos, dt);
+        toySims.treats.holdTreat(treatKind, tp.x, tp.y, tp.z, dt);
         toys.setBallHighlight(false);
         return;
       }
@@ -860,14 +871,13 @@ export class XrInteractionController implements XrInteractionsPort {
     toys.setBallHighlight(ballHovered);
 
     // 5. Floating Firefly Aiming (index finger or controller ray onto floor OR real Quest couch/table!)
-    if (toys.isFireflyActive() && rightHand.tracked) {
+    if (toySims.aerial.isFireflyActive() && rightHand.tracked) {
       raycaster.set(rightHand.rayOrigin, rightHand.rayDir);
       scratchHits.length = 0;
       raycaster.intersectObjects(roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
       if (scratchHits.length > 0) {
         const pt = scratchHits[0].point;
-        scratchPos.set(pt.x, pt.y + 0.15, pt.z);
-        toys.setFireflyTarget(scratchPos);
+        toySims.aerial.setFireflyTarget(pt.x, pt.y + 0.15, pt.z);
       }
     }
 
@@ -884,7 +894,7 @@ export class XrInteractionController implements XrInteractionsPort {
       }
     }
     const ballActiveOrCarried =
-      playdateActive && (Boolean(toys.getBallStimulus()?.active) || anyCarryingBall);
+      playdateActive && (Boolean(toySims.fetchBall.getStimulus()?.active) || anyCarryingBall);
 
     for (let hi = 0; hi < 2; hi++) {
       const h = handsRightFirst[hi];
@@ -904,7 +914,7 @@ export class XrInteractionController implements XrInteractionsPort {
         }
       } else if (h.pinchJustStarted && !this.heldItems.isHolding()) {
         raycaster.set(h.rayOrigin, h.rayDir);
-        const nestHandled = toys.isFireflyActive()
+        const nestHandled = toySims.aerial.isFireflyActive()
           ? worldHotspots.tryInteractNestCushionByRay(raycaster)
           : worldHotspots.tryInteractNestByRay(raycaster);
         if (nestHandled) {
@@ -1030,7 +1040,7 @@ export class XrInteractionController implements XrInteractionsPort {
         if (swipeHand) {
           audio.unlock();
           gimmicks.activate('thermal', host.pool.getGimmickCtx());
-          toys.spawnThermal(swipeHand.palmPos.x, swipeHand.palmPos.z, nestPos.y);
+          toySims.aerial.spawnThermal(swipeHand.palmPos.x, swipeHand.palmPos.z, nestPos.y);
           if (playdateActive) {
             playdateDirector.tryFlybyPlayerJumpIn(activeMembers);
           }
@@ -1113,7 +1123,7 @@ export class XrInteractionController implements XrInteractionsPort {
       activeTrikeSlot &&
       activeTrikeSlot.brain.isHatchedAndReady() &&
       !quickRing.isVisible() &&
-      !toys.isFireflyActive()
+      !toySims.aerial.isFireflyActive()
     ) {
       const sparHand =
         rightHand.tracked && rightHand.sparOfferHeld
@@ -1154,7 +1164,7 @@ export class XrInteractionController implements XrInteractionsPort {
       rightHand.tracked &&
       rightHand.pinchJustStarted &&
       !quickRing.isVisible() &&
-      !toys.isFireflyActive() &&
+      !toySims.aerial.isFireflyActive() &&
       !brain.perchedOnHand
     ) {
       raycaster.set(rightHand.rayOrigin, rightHand.rayDir);
@@ -1182,25 +1192,25 @@ export class XrInteractionController implements XrInteractionsPort {
   }
 
   private syncHeldToyPose(kind: HeldItemKind, pos: THREE.Vector3, dt: number): void {
-    const { toys, toySims, nestPos } = this.host.world;
+    const { toySims, nestPos } = this.host.world;
     switch (kind) {
       case 'ball':
-        toys.holdBall(pos, dt);
+        toySims.fetchBall.hold(pos.x, pos.y, pos.z, dt);
         break;
       case 'snowball':
         toySims.snowball.holdSnowball(pos.x, pos.y, pos.z);
         break;
       case 'amber':
-        toys.holdTreasure(pos, dt);
+        toySims.aerial.holdTreasure(pos.x, pos.y, pos.z, dt);
         break;
       case 'melon':
-        toys.holdMelon(pos);
+        toySims.bowling.holdMelon(pos.x, pos.y, pos.z);
         break;
       case 'flower_ring':
-        toys.holdFlowerRing(pos);
+        toySims.flowerRing.hold(pos.x, pos.y, pos.z);
         break;
       case 'tug_rope':
-        toys.updateTugPlayerAnchor(pos, nestPos.y);
+        toySims.tugRope.setPlayerAnchor(pos, nestPos.y);
         break;
       case 'berry':
       case 'biscuit':
@@ -1208,7 +1218,7 @@ export class XrInteractionController implements XrInteractionsPort {
       case 'fish':
       case 'fern':
       case 'leaf_branch':
-        toys.holdTreat(kind, pos, dt);
+        toySims.treats.holdTreat(kind, pos.x, pos.y, pos.z, dt);
         break;
       case 'bubbles':
       case 'tambourine':
@@ -1224,11 +1234,11 @@ export class XrInteractionController implements XrInteractionsPort {
   ): void {
     const { host } = this;
     const { gimmicks } = host;
-    const { toys, toySims, audio } = host.world;
+    const { toySims, audio } = host.world;
     const { xrInput } = host.ar;
     if (kind === 'ball') {
       gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
-      toys.throwBall(pos, vel);
+      toySims.fetchBall.throwBall(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
       audio.playThrowWhoosh();
     } else if (kind === 'snowball') {
       gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
@@ -1236,11 +1246,11 @@ export class XrInteractionController implements XrInteractionsPort {
       audio.playSnowFling();
     } else if (kind === 'amber') {
       gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
-      toys.throwTreasure(pos, vel);
+      toySims.aerial.throwTreasure(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
       audio.playThrowWhoosh();
     } else if (kind === 'fish') {
       gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-      toys.tossTreat('fish', pos, vel);
+      toySims.treats.tossTreat('fish', pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
       audio.playThrowWhoosh();
     }
     xrInput.pulseHaptics(side, 0.5, 65);
@@ -1249,29 +1259,31 @@ export class XrInteractionController implements XrInteractionsPort {
   private releaseHeldItemOnDrop(kind: HeldItemKind, pos: THREE.Vector3, vel: THREE.Vector3): void {
     const { host } = this;
     const { gimmicks } = host;
-    const { toys, toySims, roomWorld } = host.world;
+    const { toySims, roomWorld } = host.world;
     switch (kind) {
-      case 'ball':
+      case 'ball': {
         gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
-        toys.getBallPosition(pos);
-        toys.throwBall(pos, vel);
+        const bp = toySims.fetchBall.pos;
+        toySims.fetchBall.throwBall(bp.x, bp.y, bp.z, vel.x, vel.y, vel.z);
         break;
+      }
       case 'snowball':
         gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
         toySims.snowball.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
         break;
-      case 'amber':
+      case 'amber': {
         gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
-        toys.getTreasurePosition(pos);
-        toys.throwTreasure(pos, vel);
+        const ap = toySims.aerial.amberPos;
+        toySims.aerial.throwTreasure(ap.x, ap.y, ap.z, vel.x, vel.y, vel.z);
         break;
+      }
       case 'melon':
         gimmicks.activate('melon_bowling', host.pool.getGimmickCtx(), { phase: 'active' });
-        toys.throwMelon(pos, vel, roomWorld.playArea);
+        toySims.bowling.throwMelon(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, roomWorld.playArea);
         break;
       case 'flower_ring':
         gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.releaseFlowerRing(pos, vel);
+        toySims.flowerRing.release(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
         break;
       case 'tug_rope':
         host.input.handleTugPlayerRelease();
@@ -1281,11 +1293,12 @@ export class XrInteractionController implements XrInteractionsPort {
       case 'pepper':
       case 'fish':
       case 'fern':
-      case 'leaf_branch':
+      case 'leaf_branch': {
         gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.getTreatPosition(pos);
-        toys.tossTreat(kind, pos, vel);
+        const trp = toySims.treats.slots[0].pos;
+        toySims.treats.tossTreat(kind, trp.x, trp.y, trp.z, vel.x, vel.y, vel.z);
         break;
+      }
       case 'bubbles':
       case 'tambourine':
         break;
@@ -1301,7 +1314,7 @@ export class XrInteractionController implements XrInteractionsPort {
   ): void {
     const { host } = this;
     const { gimmicks } = host;
-    const { toys, toySims, audio, roomWorld } = host.world;
+    const { toySims, audio, roomWorld } = host.world;
     const { xrInput } = host.ar;
     switch (kind) {
       case 'ball':
@@ -1310,7 +1323,7 @@ export class XrInteractionController implements XrInteractionsPort {
           vel.y = Math.max(vel.y, 0.78);
         }
         gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
-        toys.throwBall(pos, vel);
+        toySims.fetchBall.throwBall(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.5, 65);
         break;
@@ -1330,7 +1343,7 @@ export class XrInteractionController implements XrInteractionsPort {
           vel.y = Math.max(vel.y, 0.82);
         }
         gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
-        toys.throwTreasure(pos, vel);
+        toySims.aerial.throwTreasure(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.45, 55);
         break;
@@ -1340,7 +1353,7 @@ export class XrInteractionController implements XrInteractionsPort {
           vel.y = Math.max(vel.y, 0.45);
         }
         gimmicks.activate('melon_bowling', host.pool.getGimmickCtx(), { phase: 'active' });
-        toys.throwMelon(pos, vel, roomWorld.playArea);
+        toySims.bowling.throwMelon(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, roomWorld.playArea);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.45, 55);
         break;
@@ -1350,7 +1363,7 @@ export class XrInteractionController implements XrInteractionsPort {
           vel.y = Math.max(vel.y, 0.95);
         }
         gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.releaseFlowerRing(pos, vel);
+        toySims.flowerRing.release(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.45, 55);
         break;
@@ -1369,7 +1382,7 @@ export class XrInteractionController implements XrInteractionsPort {
           vel.y = Math.max(0.22, vel.y);
         }
         gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toys.tossTreat(kind, pos, vel);
+        toySims.treats.tossTreat(kind, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
         audio.playThrowWhoosh();
         xrInput.pulseHaptics(side, 0.3, 40);
         break;

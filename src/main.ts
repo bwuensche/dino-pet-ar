@@ -294,7 +294,6 @@ async function bootstrap(): Promise<void> {
 
   const actions = new PlayroomActions(runtime);
   runtime.actions = actions;
-  actions.bindToyCallbacks();
 
   const pool = new CompanionPool(runtime, {
     profilesState,

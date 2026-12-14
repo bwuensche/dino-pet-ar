@@ -112,8 +112,6 @@ function createLoopHarness(opts?: {
   let activeTool: DesktopTool = 'hand';
   let heldItem: HeldItem = null;
   let ballStim: { active: boolean; x: number; y: number; z: number; heldByPlayer: boolean } | null = null;
-  let tugActive = false;
-  let tugBuddyEligible = false;
   let clockMs = 1000;
 
   const rex = makeSlot('rex_baby', 0.2, 0.2);
@@ -165,8 +163,9 @@ function createLoopHarness(opts?: {
   const offscreenHudHideAll = vi.fn<() => void>();
   const offscreen3dUpdate = vi.fn<() => void>();
   const offscreen3dHideAll = vi.fn<() => void>();
-  const toysUpdate = vi.fn<() => void>();
-  const startTugBuddyPull = vi.fn<() => void>();
+  const toysSync = vi.fn<() => void>();
+  const stepPlayroomToysWithFeedback = vi.fn<() => void>();
+  const startBuddyTugSpy = vi.spyOn(toySims.tugRope, 'startBuddyTug');
   const stepBubblesSpy = vi.spyOn(toySims, 'stepBubbles');
 
   const eggNestRoot = new THREE.Group();
@@ -202,26 +201,7 @@ function createLoopHarness(opts?: {
         nudgePassingFernRustle: vi.fn<() => void>(),
       } as unknown as PlayroomLoopHost['world']['eggNest'],
       toys: {
-        update: toysUpdate,
-        getThermalStimulus: () => null,
-        getHoopStimuli: () => [],
-        getTreasureStimulus: () => null,
-        getBallStimulus: () => ballStim,
-        getFireflyStimulus: () => null,
-        getMelonStimulus: () => null,
-        getFlowerRingStimulus: () => null,
-        getTugRopeStimulus: () => null,
-        getXylophoneStimulus: () => null,
-        isThermalActive: () => false,
-        isTugRopeActive: () => tugActive,
-        isTugBuddyEligible: () => tugBuddyEligible,
-        getTugBuddySpecies: () => null,
-        getTugFloorPosition: (out: THREE.Vector3) => out.set(0.1, 0, 0.1),
-        startTugBuddyPull,
-        updateTugRope: () => [],
-        finishEatenTreatsBy: vi.fn<() => void>(),
-        syncEatenTreatMouthAnchor: vi.fn<() => void>(),
-        getTreatStimulusForSpecies: () => null,
+        sync: toysSync,
       } as unknown as PlayroomLoopHost['world']['toys'],
       toySims,
       bubbleRenderer: { sync: vi.fn<() => void>() } as unknown as PlayroomLoopHost['world']['bubbleRenderer'],
@@ -369,6 +349,7 @@ function createLoopHarness(opts?: {
       isDesktopRightHandOffered: () => false,
       isDesktopLeftHandOffered: () => false,
       triggerFrostEdgeSplash: vi.fn<() => void>(),
+      stepPlayroomToysWithFeedback,
       showBondToast,
       updateHintForState,
       updateTabletHint,
@@ -442,8 +423,9 @@ function createLoopHarness(opts?: {
     offscreenHudHideAll,
     offscreen3dUpdate,
     offscreen3dHideAll,
-    toysUpdate,
-    startTugBuddyPull,
+    toysSync,
+    stepPlayroomToysWithFeedback,
+    startBuddyTugSpy,
     stepBubblesSpy,
     setMode: (next: PlaySessionMode) => {
       mode = next;
@@ -468,10 +450,18 @@ function createLoopHarness(opts?: {
     },
     setBallStim: (next: typeof ballStim) => {
       ballStim = next;
+      if (next && next.active) {
+        toySims.fetchBall.throwBall(next.x, next.y, next.z, 0, 0, 0);
+      } else {
+        toySims.fetchBall.hide();
+      }
     },
     setTugState: (active: boolean, buddyEligible: boolean) => {
-      tugActive = active;
-      tugBuddyEligible = buddyEligible;
+      if (active) {
+        toySims.tugRope.placeOnFloor({ x: 0.1, y: 0, z: 0.1 }, 0, 0, buddyEligible);
+      } else {
+        toySims.tugRope.reset();
+      }
     },
     advanceClockMs: (delta: number) => {
       clockMs += delta;
@@ -493,7 +483,8 @@ describe('PlayroomLoop 6-phase behavioral contract (src/app/playroomLoop.ts)', (
     // Phase 2-5 gameplay systems must NOT tick during menu showcase
     expect(h.stepBubblesSpy).not.toHaveBeenCalled();
     expect(h.rex.updateSpy).not.toHaveBeenCalled();
-    expect(h.toysUpdate).not.toHaveBeenCalled();
+    expect(h.toysSync).not.toHaveBeenCalled();
+    expect(h.stepPlayroomToysWithFeedback).not.toHaveBeenCalled();
     expect(h.bandJamStepFrame).not.toHaveBeenCalled();
     expect(h.updateHintForState).not.toHaveBeenCalled();
   });
@@ -524,11 +515,12 @@ describe('PlayroomLoop 6-phase behavioral contract (src/app/playroomLoop.ts)', (
     h.loop.stepFrame(0.016);
 
     const second = h.rex.capturedInputs[1];
-    expect(second.ball).toBe(stim);
+    expect(second.ball).toEqual({ active: true, carried: false, x: 0.6, y: 0.05, z: -0.4 });
     expect(second.winterActive).toBe(true);
     expect(second.heldToyLookTarget).toEqual({ x: 0.35, y: 0.95, z: -0.45 });
     expect(h.bandJamStepFrame).toHaveBeenCalledTimes(2);
-    expect(h.toysUpdate).toHaveBeenCalledTimes(2);
+    expect(h.toysSync).toHaveBeenCalledTimes(2);
+    expect(h.stepPlayroomToysWithFeedback).toHaveBeenCalledTimes(2);
   });
 
   it('hides nest, companions, and offscreen bubbles during placement and switches 3D Living Room vs AR environment', () => {
@@ -566,7 +558,7 @@ describe('PlayroomLoop 6-phase behavioral contract (src/app/playroomLoop.ts)', (
     // Step 20 frames (1.0s) -> timer builds up without firing yet
     for (let i = 0; i < 20; i++) h.loop.stepFrame(0.05);
     expect(h.loop.tugFloorIdleTimer).toBeCloseTo(1.0, 2);
-    expect(h.startTugBuddyPull).not.toHaveBeenCalled();
+    expect(h.startBuddyTugSpy).not.toHaveBeenCalled();
 
     // Resetting clears the idle accumulator
     h.loop.resetTugIdleTimer();
@@ -583,7 +575,7 @@ describe('PlayroomLoop 6-phase behavioral contract (src/app/playroomLoop.ts)', (
       h.trike!.slot.brain.z = 0.1;
       h.loop.stepFrame(0.05);
     }
-    expect(h.startTugBuddyPull).toHaveBeenCalledTimes(1);
+    expect(h.startBuddyTugSpy).toHaveBeenCalledTimes(1);
     expect(h.showBondToast).toHaveBeenCalledWith(
       expect.stringContaining('Tug-of-War!'),
       2400,

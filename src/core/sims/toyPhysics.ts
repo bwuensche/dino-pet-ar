@@ -20,6 +20,12 @@ export interface ToyBounceResult {
 
 export interface BallisticBodyConfig {
   radius: number;
+  /**
+   * Optional horizontal/OBB/wall collision radius passed to `resolveToyRoomCollision()` when a
+   * toy's floor half-thickness (`radius`) is smaller than its outer radius (e.g. a flat torus ring).
+   * Defaults to `radius`.
+   */
+  roomCollisionRadius?: number;
   gravity: number;
   floorRestitution: number;
   floorBounceMinSpeed: number;
@@ -137,11 +143,17 @@ export function stepBallisticBody(
   }
 
   if (config.resolveRoomCollision !== false) {
+    const roomRadius =
+      config.roomCollisionRadius !== undefined &&
+      Number.isFinite(config.roomCollisionRadius) &&
+      config.roomCollisionRadius > 0
+        ? config.roomCollisionRadius
+        : safeRadius;
     resolveToyRoomCollision(
       pos,
       vel,
       area,
-      safeRadius,
+      roomRadius,
       config.wallRestitution,
       safeDt,
       SCRATCH_BALLISTIC_BOUNCE,
@@ -150,7 +162,7 @@ export function stepBallisticBody(
     out.roomImpactSpeed = SCRATCH_BALLISTIC_BOUNCE.impactSpeed;
     out.onSurfaceTop = SCRATCH_BALLISTIC_BOUNCE.onSurfaceTop;
     if (SCRATCH_BALLISTIC_BOUNCE.onSurfaceTop) {
-      out.supportY = pos.y - safeRadius;
+      out.supportY = pos.y - roomRadius;
     }
   }
 

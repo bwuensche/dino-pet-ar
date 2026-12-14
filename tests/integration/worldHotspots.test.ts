@@ -56,13 +56,11 @@ function createHotspotHarness(opts?: {
         interactions: nestInteractions,
         getHotspotWorldPosition: (_kind: string, _idx: number, out: THREE.Vector3) => out.set(0, 0.1, 0),
       },
-      toys: {
-        setFireflyActive,
-        setFireflyTarget,
-        throwBall,
-      },
+      toys: {},
       toySims: {
         bubbles: { spawnBubble },
+        aerial: { setFireflyActive, setFireflyTarget },
+        fetchBall: { throwBall },
       },
       particles: {
         burstSparkles: vi.fn<() => void>(),

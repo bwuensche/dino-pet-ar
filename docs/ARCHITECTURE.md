@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Organized into **11 acyclic pure-TS domain folders** — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `wearables.ts`, `petState.ts`, `bondProgression.ts`), `audio/` (`audioDesign.ts`, `bandJamMusic.ts`, `bandJamSequencer.ts`), `platform/` (`sessionState.ts`, `cameraArMath.ts`, `pwaInstall.ts`, `animReviewParams.ts`), `hud/` (`kidMenu.ts`, `hudState.ts`, `offscreenIndicator.ts`, `showcaseCamera.ts`), `spatial/` (12-strata 2.5D mapping, OBB extraction, photo CV, light estimation & spatial/nest policies), `navigation/` (`roomGraph.ts` named facade over 6 floor/airspace modules), `persistence/` (`*Store.ts` versioned stores), `sims/` (`toyPhysics.ts` + `playroomToysSim.ts`, `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`), `brain/` (`petBrain.ts` 79-state facade, 9 internal handlers/helpers & `facialMorphSolver.ts`), `gameplay/` (`gimmickCoordinator.ts`, `playdateRoster.ts`, `playdateBallRally.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), and `input/` (`desktopShortcuts.ts`, `tabletGestures.ts`, `tapPriority.ts`, `xrHeldItem.ts`) — with **zero Three.js or WebXR DOM imports** (enforced mechanically by `.oxlintrc.json` intra-layer walls and `tests/guardrails/architectureGuardrails.test.ts`!). All pure-TS domains, cross-layer `src/app/` orchestrators (`PlayroomRuntime`, `SessionController`, `PlayroomLoop`, `BandJamController`, `CompanionPool`, `InputDirector`, `XrInteractionController`, `PlayroomActions`, `BrainEventRouter`, `WorldHotspots`), runtime/asset guardrails & spatial benchmarks are verified by **`527` Vitest tests** across **`48` suites** (plus fast targeted scripts `pnpm run test:unit`, `test:integration`, `test:guardrails`, `test:benchmarks`) and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Organized into **11 acyclic pure-TS domain folders** — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `wearables.ts`, `petState.ts`, `bondProgression.ts`), `audio/` (`audioDesign.ts`, `bandJamMusic.ts`, `bandJamSequencer.ts`), `platform/` (`sessionState.ts`, `cameraArMath.ts`, `pwaInstall.ts`, `animReviewParams.ts`), `hud/` (`kidMenu.ts`, `hudState.ts`, `offscreenIndicator.ts`, `showcaseCamera.ts`), `spatial/` (12-strata 2.5D mapping, OBB extraction, photo CV, light estimation & spatial/nest policies), `navigation/` (`roomGraph.ts` named facade over 6 floor/airspace modules), `persistence/` (`*Store.ts` versioned stores), `sims/` (`toyPhysics.ts` + `playroomToysSim.ts` composing all 9 pure-TS toy sims: `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`, `fetchBallSim.ts`, `aerialToySim.ts`, `flowerRingSim.ts`, `keepsakeToySim.ts`), `brain/` (`petBrain.ts` 79-state facade, 9 internal handlers/helpers & `facialMorphSolver.ts`), `gameplay/` (`gimmickCoordinator.ts`, `playdateRoster.ts`, `playdateBallRally.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), and `input/` (`desktopShortcuts.ts`, `tabletGestures.ts`, `tapPriority.ts`, `xrHeldItem.ts`) — with **zero Three.js or WebXR DOM imports** (enforced mechanically by `.oxlintrc.json` intra-layer walls and `tests/guardrails/architectureGuardrails.test.ts`!). All pure-TS domains, cross-layer `src/app/` orchestrators (`PlayroomRuntime`, `SessionController`, `PlayroomLoop`, `BandJamController`, `CompanionPool`, `InputDirector`, `XrInteractionController`, `PlayroomActions`, `BrainEventRouter`, `WorldHotspots`), runtime/asset guardrails & spatial benchmarks are verified by **`543` Vitest tests** across **`52` suites** (plus fast targeted scripts `pnpm run test:unit`, `test:integration`, `test:guardrails`, `test:benchmarks`) and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -114,17 +114,21 @@ ar-dino-pet/
 │   │   │   ├── roomScanStore.ts     # SavedRoomScan schema, nest-local XZ transforms, validation clamps & live-room merge
 │   │   │   ├── photoRoomStore.ts    # Browser-persisted multi-room (up to 3) Photo Playroom library
 │   │   │   └── grownUpPrefsStore.ts # Grown-Up preferences persistence (volume, break timer minutes, Little Explorer, preferred play mode)
-│   │   ├── sims/                    # [7] Pure-TS zero-GC toy/physics simulations (toyPhysics + 6 *Sim.ts)
+│   │   ├── sims/                    # [11] Pure-TS zero-GC toy/physics simulations (toyPhysics + playroomToysSim + 9 *Sim.ts, owning all toy stimulus types)
 │   │   │   ├── toyPhysics.ts        # Shared stepBallisticBody, OBB/wall-plane/EDT collision, settle deadband & grounded sphere visual Y
-│   │   │   ├── playroomToysSim.ts   # PlayroomToySims unified owner composing all 5 toy sims with unified stepping & clear helpers
+│   │   │   ├── playroomToysSim.ts   # PlayroomToySims unified owner composing all 9 toy sims with unified stepping & clearGimmick()
 │   │   │   ├── bubbleSim.ts         # 16-slot Floating Soap Bubble simulation
 │   │   │   ├── snowballSim.ts       # Winter Snowball Fight & 3-stage Snowman simulation
-│   │   │   ├── tugRopeSim.ts        # Tug-of-War catenary rope & tug-strength simulation
-│   │   │   ├── bowlingSim.ts        # 3-pin Melon Bowling triangle, knock physics & strike batching
-│   │   │   └── treatPoolSim.ts      # 4-slot Picnic Treat scatter, ballistic arc, bite-claim & mouth tracking
+│   │   │   ├── tugRopeSim.ts        # Tug-of-War catenary rope, buddy-tug eligibility, floor ray hit-test & TugRopeStimulus
+│   │   │   ├── bowlingSim.ts        # 3-pin Melon Bowling triangle, knock physics, MelonStimulus & strike batching
+│   │   │   ├── treatPoolSim.ts      # 4-slot Picnic Treat scatter, ballistic arc, bite-claim, mouth tracking & TreatStimulus
+│   │   │   ├── fetchBallSim.ts      # Fetch Ball + Lv 7 Rainbow Ball ballistic physics, 4-style buddy-pass solver, hit-tests & BallStimulus
+│   │   │   ├── aerialToySim.ts      # Firefly follow/nudge, 8.5s Thermal, 3-slot Sky Hoops, Amber Treasure ballistics & aerial stimuli
+│   │   │   ├── flowerRingSim.ts     # Brachiosaurus Flower Ring-Toss ballistic arc, monotonic id, 11s TTL & FlowerRingStimulus
+│   │   │   └── keepsakeToySim.ts    # Lv 8 6-bar Xylophone cooldown/glow/TTL & Lv 7+ Welcome-Home Gift FSM + XylophoneStimulus
 │   │   ├── brain/                   # [11] Single-dino 79-state AI engine & pure-TS facial morph solver
 │   │   │   ├── petBrain.ts          # Deep public facade: encapsulated 9 state bags, BrainFrameInputs update(), zero-GC BrainSnapshot & O(1) dispatch
-│   │   │   ├── types.ts             # BrainState, StateSpec, BrainFrameInputs, BrainEvent, BrainSnapshot, single-source reset*State() bags & BrainContext
+│   │   │   ├── types.ts             # BrainState, StateSpec, BrainFrameInputs (re-exporting toy stimulus types from ../sims/), BrainEvent, BrainSnapshot & BrainContext
 │   │   │   ├── stateRegistry.ts     # Unified exhaustive STATE_SPECS (79, deriving BRAIN_STATE_PRIORITY & BRAIN_STATE_MORPH_PROFILE) & CLEAR_GIMMICK_HANDLERS (24)
 │   │   │   ├── locomotion.ts        # Pure-Pursuit followPath, flyToward3D, sanitizePose & jump/nest/takeoff helpers
 │   │   │   ├── bondAndThoughts.ts   # Bonding v3 grantBond, Thought/Desire/Milestone bubble lifecycle & mood cooldowns
@@ -160,20 +164,20 @@ ar-dino-pet/
 │   │   │   ├── skinShader.ts        # Biological multi-scale PBR skin + thin-membrane SSS/backlit shader patcher
 │   │   │   ├── wearableMount.ts     # Upright bone anchors, 23 wearable profiles (<= 1.5 Hz), cloth flex shader & fitGroups
 │   │   │   └── smoothClipBlender.ts # Explicit sum===1.0 weight crossfade blender (anti-antipode spin freeze)
-│   │   ├── toys/                    # [13] Unified ToyManager, shaders, gimmick adapter & 10 toy *Renderer.ts
-│   │   │   ├── toyManager.ts        # ToyManager facade + cascading dispose() over all modular toy renderers
-│   │   │   ├── toyShaders.ts        # Shared Quest-3-safe GLSL shaders, BallBounceCallback, cast-shadow & rolling helpers
-│   │   │   ├── gimmickAdapter.ts    # Exhaustive Record<GimmickId, ...> runtime teardown adapter
-│   │   │   ├── aerialToyRenderer.ts # Firefly, Thermal column, 3 Sky Hoops & Amber Treasure renderer
+│   │   ├── toys/                    # [13] Visual-only ToyManager seam, shaders, gimmick adapter & 10 toy *Renderer.ts (zero RoomPlayArea/physics)
+│   │   │   ├── toyManager.ts        # Visual-only ToyManager seam: load(), sync(dt, ...), dismissGimmick(), dispose(), visual toggles, xylophone mesh hit-tests & Band/Tambourine
+│   │   │   ├── toyShaders.ts        # Shared Quest-3-safe GLSL shaders, cast-shadow & rolling helpers
+│   │   │   ├── gimmickAdapter.ts    # Exhaustive Record<GimmickId, ...> runtime teardown adapter routing sim clears directly to PlayroomToySims
+│   │   │   ├── aerialToyRenderer.ts # Visual-only Firefly, Thermal column, 3 Sky Hoops & Amber Treasure renderer backed by AerialToySim
 │   │   │   ├── bandInstrumentRenderer.ts # Tambourine + 4-Piece Dino Band Orchestra renderer
-│   │   │   ├── bowlingRenderer.ts   # Melon Bowling renderer backed by pure-TS BowlingSim
-│   │   │   ├── brachioToyRenderer.ts # Flower Ring-Toss & InstancedMesh Stomp Ripples renderer
-│   │   │   ├── bubbleRenderer.ts    # Single InstancedMesh Quest-3-stereo-safe Fresnel Soap Bubbles
-│   │   │   ├── fetchBallRenderer.ts # Fetch Ball + Lv 7 Musical Rainbow Fetch Ball renderer
-│   │   │   ├── snowballRenderer.ts  # Instanced Snowballs, 3-stage Snowman & melting Frost Patches renderer
-│   │   │   ├── treatRenderer.ts     # 4-slot Picnic Treat & sculpted bite-stage renderer backed by TreatPoolSim
-│   │   │   ├── tugRopeRenderer.ts   # Tug-of-War Rope prop & live Bishop-frame catenary renderer
-│   │   │   └── xylophoneAndGiftRenderer.ts # Lv 8 Mini-Xylophone & Lv 7+ Welcome-Home Gift renderer
+│   │   │   ├── bowlingRenderer.ts   # Visual-only Melon Bowling renderer backed by BowlingSim
+│   │   │   ├── brachioToyRenderer.ts # Visual-only Flower Ring-Toss & InstancedMesh Stomp Ripples renderer backed by FlowerRingSim
+│   │   │   ├── bubbleRenderer.ts    # Single InstancedMesh Quest-3-stereo-safe Fresnel Soap Bubbles backed by BubbleSim
+│   │   │   ├── fetchBallRenderer.ts # Visual-only Fetch Ball + Lv 7 Musical Rainbow Fetch Ball renderer backed by FetchBallSim
+│   │   │   ├── snowballRenderer.ts  # Instanced Snowballs, 3-stage Snowman & melting Frost Patches renderer backed by SnowballSim
+│   │   │   ├── treatRenderer.ts     # Visual-only 4-slot Picnic Treat & sculpted bite-stage renderer backed by TreatPoolSim
+│   │   │   ├── tugRopeRenderer.ts   # Visual-only Tug-of-War Rope prop & live Bishop-frame catenary renderer backed by TugRopeSim
+│   │   │   └── xylophoneAndGiftRenderer.ts # Visual-only Lv 8 Mini-Xylophone & Lv 7+ Welcome-Home Gift renderer backed by KeepsakeToySim
 │   │   ├── xrUi/                    # [4] 3D Three.js diegetic XR UI widgets (100% *3D.ts)
 │   │   │   ├── quickRing3D.ts       # Quest 3 Palm-Up 8-slot fixed-angle 3D Quick Ring + Center Bubble Hub
 │   │   │   ├── roomScanPanel3D.ts   # Meta Quest 3 stereo floating 3D Room Scan control card
@@ -235,11 +239,11 @@ ar-dino-pet/
 │   └── dev/                         # [2] Lazy-loaded interactive developer QA sandboxes (isolated from app/ui/main)
 │       ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │       └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 48 Vitest suites (527 tests) across 4 purpose-driven buckets (zero root .test.ts files)
+└── tests/                           # 52 Vitest suites (540 tests) across 4 purpose-driven buckets (zero root .test.ts files)
     ├── fixtures/traces/             # Recorded .ardtrace.gz captures (written by vite.config.ts dev middleware)
-    ├── unit/                        # [33] Fast deterministic pure-TS & isolated render tests (`pnpm run test:unit`)
+    ├── unit/                        # [37] Fast deterministic pure-TS & isolated render tests (`pnpm run test:unit`)
     │   ├── domain/                  # [8] bondingV3, facialMorphSolver, gimmickLifecycle, livingRoom, nestInteractions, petBrainInvariants, petCore, playdateDirector
-    │   ├── sims/                    # [7] bowlingSim, bubbleSim, playroomToysSim, snowballSim, toyPhysics, treatPoolSim, tugRopeSim (1:1 mirror of src/core/sims/)
+    │   ├── sims/                    # [11] aerialToySim, bowlingSim, bubbleSim, fetchBallSim, flowerRingSim, keepsakeToySim, playroomToysSim, snowballSim, toyPhysics, treatPoolSim, tugRopeSim (1:1 mirror of src/core/sims/)
     │   ├── spatial/                 # [5] lightEstimation, nestAnchorPolicy, photoRoomScanner, roomScanStore, spatialPolicy
     │   ├── platform/                # [11] animReviewParams, cameraArMath, corePolicies, hudState, kidMenu, offscreenIndicator, playerProfiles, pwaInstall, showcaseCamera, tabletGestures, tapPriority
     │   └── render/                  # [2] audioDesign (4-species mock AudioContext matrix), lightingRig
@@ -365,7 +369,7 @@ All gameplay consumes clean intent signals rather than raw device APIs, coordina
 
 Because `public/assets/models/*.glb` strictly follow glTF 2.0 contracts and `src/core/` has zero Three.js/DOM dependencies, porting to a native standalone Quest 3 APK in **Godot 4 + OpenXR** requires:
 1. **3D Assets:** Drop `public/assets/models/*.glb` straight into Godot 4 (all bones, Cycles PBR maps, morph targets, sockets, and NLA clips import natively).
-2. **Core Domain (`src/core/`):** Translate all 11 pure-TS domains — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `wearables.ts`, `petState.ts`, `bondProgression.ts`), `brain/` (`petBrain.ts`, `facialMorphSolver.ts` & handlers), `gameplay/` (`gimmickCoordinator.ts`, `playdateRoster.ts`, `playdateBallRally.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), `sims/` (`toyPhysics.ts`, `playroomToysSim.ts`, `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`), `navigation/` (`roomGraph.ts` + 6 modules), `spatial/` (`spatialMapper.ts`, `strataGrid.ts`, `obb.ts`, `spatialPolicy.ts`, `nestAnchorPolicy.ts`, `lightEstimation.ts`, `photoRoomScanner.ts`), `persistence/` (`*Store.ts`), `audio/`, `hud/`, `input/`, and `platform/` — 1:1 into GDScript or C#.
+2. **Core Domain (`src/core/`):** Translate all 11 pure-TS domains — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `wearables.ts`, `petState.ts`, `bondProgression.ts`), `brain/` (`petBrain.ts`, `facialMorphSolver.ts` & handlers), `gameplay/` (`gimmickCoordinator.ts`, `playdateRoster.ts`, `playdateBallRally.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), `sims/` (`toyPhysics.ts`, `playroomToysSim.ts`, `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`, `fetchBallSim.ts`, `aerialToySim.ts`, `flowerRingSim.ts`, `keepsakeToySim.ts`), `navigation/` (`roomGraph.ts` + 6 modules), `spatial/` (`spatialMapper.ts`, `strataGrid.ts`, `obb.ts`, `spatialPolicy.ts`, `nestAnchorPolicy.ts`, `lightEstimation.ts`, `photoRoomScanner.ts`), `persistence/` (`*Store.ts`), `audio/`, `hud/`, `input/`, and `platform/` — 1:1 into GDScript or C#.
 3. **Engine Boundary:** Replace only `src/xr/` (Godot OpenXR Meta Scene API + Depth API + Hand Tracking) and `src/render/` (`Node3D` / `AnimationTree` / `AudioStreamPlayer3D`).
 
 ---
