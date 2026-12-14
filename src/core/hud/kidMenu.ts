@@ -9,22 +9,22 @@ import {
   type BondLevel,
   type BondPillar,
 } from '../domain/bondingV3.ts';
+import { getBondProgress, getLevelUnlockDetails, isXylophoneUnlocked } from '../domain/bondProgression.ts';
 import {
-  getBondProgress,
-  getLevelUnlockDetails,
-  isWearableAvailableForSpecies,
-  isXylophoneUnlocked,
   TRICK_CATALOG,
-  WEARABLE_CATALOG,
   type PetMood,
   type PetProfile,
   type ThoughtBubbleKind,
   type ThoughtBubbleSource,
   type TrickId,
+} from '../domain/petState.ts';
+import {
+  isWearableAvailableForSpecies,
+  WEARABLE_CATALOG,
   type WearableId,
   type WearableMeta,
   type WearableSlot,
-} from '../domain/petState.ts';
+} from '../domain/wearables.ts';
 import type { PlayModeChoice } from '../platform/sessionState.ts';
 import { getSpeciesConfig, type SpeciesHighlight, type SpeciesId } from '../domain/species.ts';
 

@@ -10,16 +10,18 @@ import {
 } from '../domain/bondingV3.ts';
 import {
   completeBondMilestone,
+  getPendingMilestone,
+  isGiftBringerUnlocked,
+  syncUnlocksForLevel,
+} from '../domain/bondProgression.ts';
+import {
   createInitialMoods,
   getDominantMood,
   getMoodScore,
-  getPendingMilestone,
   getPetScale,
-  isGiftBringerUnlocked,
   isReturningAfterBreak,
   recordDailyVisit,
   stepCozyMoods,
-  syncUnlocksForLevel,
   type MoodScores,
   type PetProfile,
   type ThoughtBubbleKind,

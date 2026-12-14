@@ -159,3 +159,46 @@ export function shouldHideEntitiesUntilPlaced(mode: PlaySessionMode): boolean {
   }
   return false;
 }
+
+/**
+ * Zero-GC precautionary Cozy Break Timer: counts elapsed active play seconds and fires
+ * once per session when the parent-configured threshold is reached.
+ */
+export class CozyBreakTimer {
+  private elapsedSec = 0;
+  private prompted = false;
+
+  public reset(): void {
+    this.elapsedSec = 0;
+    this.prompted = false;
+  }
+
+  public getElapsedSec(): number {
+    return this.elapsedSec;
+  }
+
+  public hasPrompted(): boolean {
+    return this.prompted;
+  }
+
+  /**
+   * Advances timer by `dt` seconds. Returns `true` on the exact frame the break reminder triggers.
+   */
+  public step(dt: number, inActivePlaySession: boolean, breakTimerMin: number): boolean {
+    if (!inActivePlaySession) {
+      this.elapsedSec = 0;
+      this.prompted = false;
+      return false;
+    }
+    if (breakTimerMin <= 0 || this.prompted) {
+      return false;
+    }
+    const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    this.elapsedSec += safeDt;
+    if (this.elapsedSec >= breakTimerMin * 60) {
+      this.prompted = true;
+      return true;
+    }
+    return false;
+  }
+}

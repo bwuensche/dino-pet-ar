@@ -20,12 +20,8 @@ import {
   KID_TOOL_META,
   type KidToolId,
 } from '../../../src/core/hud/kidMenu.ts';
-import {
-  addBondXp,
-  BOND_XP_THRESHOLDS,
-  createInitialProfileForSpecies,
-  type BondLevel,
-} from '../../../src/core/domain/petState.ts';
+import { addBondXp, BOND_XP_THRESHOLDS } from '../../../src/core/domain/bondProgression.ts';
+import { createInitialProfileForSpecies, type BondLevel } from '../../../src/core/domain/petState.ts';
 import { ALL_SPECIES_IDS, type SpeciesId } from '../../../src/core/domain/species.ts';
 
 const ALL_BOND_LEVELS: readonly BondLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];

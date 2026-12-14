@@ -19,21 +19,22 @@ import {
   addBondXp,
   BOND_XP_THRESHOLDS,
   completeBondMilestone,
-  createInitialProfileForSpecies,
-  cycleUnlockedWearable,
   getBondProgress,
   getPendingMilestone,
+  inferMilestoneForCategory,
   isGiftBringerUnlocked,
   isMusicalRainbowBallUnlocked,
   isSparkleTrailUnlocked,
   isXylophoneUnlocked,
   KEEPSAKE_STEP_XP,
-  toggleEquipWearable,
-} from '../../../src/core/domain/petState.ts';
+} from '../../../src/core/domain/bondProgression.ts';
+import { createInitialProfileForSpecies } from '../../../src/core/domain/petState.ts';
+import { cycleUnlockedWearable, toggleEquipWearable } from '../../../src/core/domain/wearables.ts';
 import { PetBrain } from '../../../src/core/brain/petBrain.ts';
 import { createDefaultPlaypen } from '../../../src/core/navigation/roomGraph.ts';
 import {
-  loadPetRoster,
+  getActivePlayerProfile,
+  loadPlayerProfiles,
   SAVE_STORAGE_KEY,
   type StorageLike,
 } from '../../../src/core/persistence/saveStore.ts';
@@ -292,7 +293,7 @@ describe('Bonding System v3: Anti-Exploit Math, Pacing & Guided Milestones', () 
     };
     storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(legacyV2));
 
-    const loaded = loadPetRoster(storage);
+    const loaded = getActivePlayerProfile(loadPlayerProfiles(storage)).roster;
     // Rex at 145 XP Lv 2 gets bumped smoothly to 160 BP and keeps Lv 2 + retroactive Lv 1 & Lv 2 milestones
     expect(loaded.profiles.rex_baby.bondLevel).toBe(2);
     expect(loaded.profiles.rex_baby.bondXp).toBe(160);
@@ -303,6 +304,15 @@ describe('Bonding System v3: Anti-Exploit Math, Pacing & Guided Milestones', () 
     expect(loaded.profiles.ptero_mini.bondLevel).toBe(5);
     expect(loaded.profiles.ptero_mini.bondV3.completedMilestones.length).toBe(5);
     expect(loaded.profiles.ptero_mini.bondV3.keepsakes.length).toBe(2);
+
+    // Pure domain milestone inference covers Lv 2..8 milestones without needing PetBrain
+    const p = createInitialProfileForSpecies('rex_baby');
+    expect(inferMilestoneForCategory(p, 'feed', 'feed')).toBe('first_play_or_feed');
+    expect(inferMilestoneForCategory(p, 'pet', 'pet')).toBe('first_trust_touch');
+    expect(inferMilestoneForCategory(p, 'hide_seek', 'hide_seek')).toBe('first_signature_triumph');
+    expect(inferMilestoneForCategory(p, 'rest', 'rest')).toBe('first_cozy_huddle');
+    p.bondLevel = 7;
+    expect(inferMilestoneForCategory(p, 'fetch', 'fetch')).toBe('first_golden_rhythm');
   });
 
   it('derives proxemic orbit radii, emergent personality quirks, and pairwise herd familiarity tiers', () => {

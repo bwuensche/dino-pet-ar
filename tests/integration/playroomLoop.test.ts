@@ -20,8 +20,8 @@ import { LIVING_ROOM_SHADOW_BOUNDS, LivingRoomController } from '../../src/core/
 import { PlaydateDirector } from '../../src/core/gameplay/playdateDirector.ts';
 import type { DesktopTool } from '../../src/core/hud/kidMenu.ts';
 import { createDefaultPlaypen } from '../../src/core/navigation/roomGraph.ts';
-import { CozyBreakTimer, type GrownUpPrefs } from '../../src/core/persistence/grownUpPrefsStore.ts';
-import type { PlaySessionMode } from '../../src/core/platform/sessionState.ts';
+import type { GrownUpPrefs } from '../../src/core/persistence/grownUpPrefsStore.ts';
+import { CozyBreakTimer, type PlaySessionMode } from '../../src/core/platform/sessionState.ts';
 import { PlayroomToySims } from '../../src/core/sims/playroomToysSim.ts';
 
 function makeSlot(

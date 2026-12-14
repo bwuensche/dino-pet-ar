@@ -2,15 +2,23 @@ import { describe, expect, it } from 'vitest';
 import {
   addBondXp,
   BOND_XP_THRESHOLDS,
+  getBondProgress,
+  KEEPSAKE_STEP_XP,
+} from '../../../src/core/domain/bondProgression.ts';
+import {
   createInitialProfile,
   createInitialProfileForSpecies,
-  cycleUnlockedWearable,
-  getBondProgress,
   getPetScale,
-  KEEPSAKE_STEP_XP,
-  toggleEquipWearable,
+  getThoughtBubbleForStampPillar,
+  scoreMoodWithUrgency,
+  SPECIES_THOUGHT_BUBBLES,
 } from '../../../src/core/domain/petState.ts';
-import { getSpeciesConfig } from '../../../src/core/domain/species.ts';
+import {
+  cycleUnlockedWearable,
+  toggleEquipWearable,
+  type WearableId,
+} from '../../../src/core/domain/wearables.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig } from '../../../src/core/domain/species.ts';
 import {
   buildBlockedGridFromMask,
   clampToPlayArea,
@@ -30,16 +38,13 @@ import {
   SURPRISE_EMOTE_TIMING,
   type DinoClipName,
 } from '../../../src/core/brain/petBrain.ts';
-import { ALL_SPECIES_IDS } from '../../../src/core/domain/species.ts';
-import type { WearableId } from '../../../src/core/domain/petState.ts';
 import {
-  clearPetProfile,
-  createInitialRoster,
-  loadPetProfile,
-  loadPetRoster,
+  clearPlayerProfiles,
+  createInitialPlayerProfiles,
+  getActivePlayerProfile,
+  loadPlayerProfiles,
   SAVE_STORAGE_KEY,
-  savePetProfile,
-  savePetRoster,
+  savePlayerProfiles,
   type StorageLike,
 } from '../../../src/core/persistence/saveStore.ts';
 
@@ -472,19 +477,41 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
 
   it('persists and resets pet profile cleanly via SaveStore', () => {
     const storage = createMemoryStorage();
-    const initial = loadPetProfile(storage);
+    const state = loadPlayerProfiles(storage);
+    const active = getActivePlayerProfile(state);
+    const initial = active.roster.profiles[active.roster.activeSpeciesId];
     expect(initial.hatched).toBe(false);
 
     initial.hatched = true;
     addBondXp(initial, BOND_XP_THRESHOLDS[2] + 10);
-    savePetProfile(storage, initial);
+    savePlayerProfiles(storage, state);
 
-    const reloaded = loadPetProfile(storage);
+    const reloadedActive = getActivePlayerProfile(loadPlayerProfiles(storage));
+    const reloaded = reloadedActive.roster.profiles[reloadedActive.roster.activeSpeciesId];
     expect(reloaded.hatched).toBe(true);
     expect(reloaded.bondLevel).toBe(2);
 
-    clearPetProfile(storage);
-    expect(loadPetProfile(storage).hatched).toBe(false);
+    clearPlayerProfiles(storage);
+    const resetActive = getActivePlayerProfile(loadPlayerProfiles(storage));
+    expect(resetActive.roster.profiles[resetActive.roster.activeSpeciesId].hatched).toBe(false);
+
+    // Unified thought bubble table & urgent mood tie-break scoring
+    for (const sid of ALL_SPECIES_IDS) {
+      expect(getThoughtBubbleForStampPillar('FEED', sid)).toBe(SPECIES_THOUGHT_BUBBLES[sid].feed);
+      expect(getThoughtBubbleForStampPillar('PLAY', sid)).toBe(SPECIES_THOUGHT_BUBBLES[sid].stampPlay);
+    }
+    expect(
+      scoreMoodWithUrgency(
+        { curiosity: 0.72, playfulness: 0.65, hunger: 0.7, sleepiness: 0.15, affection: 0.55 },
+        'hungry',
+      ),
+    ).toBeCloseTo(0.78, 5);
+    expect(
+      scoreMoodWithUrgency(
+        { curiosity: 0.72, playfulness: 0.65, hunger: 0.25, sleepiness: 0.7, affection: 0.55 },
+        'sleepy',
+      ),
+    ).toBeCloseTo(0.79, 5);
   });
 
   it('migrates legacy v1 saves and preserves independent per-species profiles in the roster', () => {
@@ -494,7 +521,8 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     addBondXp(legacyRex, BOND_XP_THRESHOLDS[2] + 10);
     storage.setItem(SAVE_STORAGE_KEY, JSON.stringify({ schemaVersion: 1, profile: legacyRex }));
 
-    const migrated = loadPetRoster(storage);
+    const migratedState = loadPlayerProfiles(storage);
+    const migrated = getActivePlayerProfile(migratedState).roster;
     expect(migrated.activeSpeciesId).toBe('rex_baby');
     expect(migrated.profiles.rex_baby.hatched).toBe(true);
     expect(migrated.profiles.rex_baby.bondLevel).toBe(2);
@@ -505,9 +533,9 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     migrated.activeSpeciesId = 'ptero_mini';
     migrated.profiles.ptero_mini.hatched = true;
     addBondXp(migrated.profiles.ptero_mini, BOND_XP_THRESHOLDS[3] + 20);
-    savePetRoster(storage, migrated);
+    savePlayerProfiles(storage, migratedState);
 
-    const reloaded = loadPetRoster(storage);
+    const reloaded = getActivePlayerProfile(loadPlayerProfiles(storage)).roster;
     expect(reloaded.activeSpeciesId).toBe('ptero_mini');
     expect(reloaded.profiles.ptero_mini.bondLevel).toBe(3);
     expect(reloaded.profiles.rex_baby.bondLevel).toBe(2);
@@ -1049,7 +1077,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     };
     storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(oldSave));
 
-    const loaded = loadPetRoster(storage);
+    const loaded = getActivePlayerProfile(loadPlayerProfiles(storage)).roster;
     expect(loaded.profiles.rex_baby.bondLevel).toBe(4);
     expect(loaded.profiles.rex_baby.bondXp).toBe(BOND_XP_THRESHOLDS[4]);
     expect(loaded.profiles.rex_baby.unlockedTricks).toContain('trick_highfive');
@@ -1192,11 +1220,13 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
         mem.delete(k);
       },
     };
-    const roster = createInitialRoster('trike_baby');
+    const state = createInitialPlayerProfiles();
+    const roster = getActivePlayerProfile(state).roster;
+    roster.activeSpeciesId = 'trike_baby';
     roster.profiles.trike_baby.hatched = true;
     addBondXp(roster.profiles.trike_baby, 160);
-    savePetRoster(storage, roster);
-    const loaded = loadPetRoster(storage);
+    savePlayerProfiles(storage, state);
+    const loaded = getActivePlayerProfile(loadPlayerProfiles(storage)).roster;
     expect(loaded.activeSpeciesId).toBe('trike_baby');
     expect(loaded.profiles.trike_baby.hatched).toBe(true);
     expect(loaded.profiles.trike_baby.bondLevel).toBe(2);
@@ -1649,11 +1679,13 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
         mem.delete(k);
       },
     };
-    const roster = createInitialRoster('brachio_baby');
+    const state = createInitialPlayerProfiles();
+    const roster = getActivePlayerProfile(state).roster;
+    roster.activeSpeciesId = 'brachio_baby';
     roster.profiles.brachio_baby.hatched = true;
     addBondXp(roster.profiles.brachio_baby, 160);
-    savePetRoster(storage, roster);
-    const loaded = loadPetRoster(storage);
+    savePlayerProfiles(storage, state);
+    const loaded = getActivePlayerProfile(loadPlayerProfiles(storage)).roster;
     expect(loaded.activeSpeciesId).toBe('brachio_baby');
     expect(loaded.profiles.brachio_baby.hatched).toBe(true);
     expect(loaded.profiles.brachio_baby.bondLevel).toBe(2);

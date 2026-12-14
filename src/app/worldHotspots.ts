@@ -16,7 +16,7 @@ import {
   ROOM_TIME_OF_DAY_ORDER,
 } from '../core/gameplay/livingRoom.ts';
 import type { NestHotspotKind } from '../core/gameplay/nestInteractions.ts';
-import { getBondProgress } from '../core/domain/petState.ts';
+import { getBondProgress } from '../core/domain/bondProgression.ts';
 import type {
   BandJamPort,
   CompanionPoolPort,

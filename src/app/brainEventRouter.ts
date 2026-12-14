@@ -19,9 +19,10 @@ import {
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import type { QuickRingAction } from '../core/hud/kidMenu.ts';
 import type { BrainEvent } from '../core/brain/petBrain.ts';
-import { getLevelUnlockDetails, getPetDisplayName } from '../core/domain/petState.ts';
-import { canActivatePlaydate, recordHerdCoopMoment } from '../core/gameplay/playdateDirector.ts';
-import { isSantaWearable } from '../core/domain/seasons.ts';
+import { getLevelUnlockDetails } from '../core/domain/bondProgression.ts';
+import { getPetDisplayName } from '../core/domain/petState.ts';
+import { hasEffectiveSantaWearable } from '../core/domain/wearables.ts';
+import { canActivatePlaydate, recordHerdCoopMoment } from '../core/gameplay/playdateRoster.ts';
 import { getSpeciesConfig } from '../core/domain/species.ts';
 import { isConsumableTreatKind } from '../core/input/xrHeldItem.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
@@ -158,12 +159,7 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
     const sBrain = slot.brain;
     scratchPos.set(sBrain.x, sBrain.y + 0.32, sBrain.z);
     host.world.particles.burstHearts(scratchPos, 4);
-    if (
-      host.world.isWinterSeasonActive() &&
-      (isSantaWearable(sBrain.profile.equippedHat) ||
-        isSantaWearable(sBrain.profile.equippedNeck) ||
-        isSantaWearable(sBrain.profile.equippedFace))
-    ) {
+    if (hasEffectiveSantaWearable(sBrain.profile, host.world.isWinterSeasonActive())) {
       host.world.audio.playSleighBellJingle(true);
     }
   },
@@ -395,12 +391,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     host.world.toys.nudgeMelon(ev.dirX, ev.dirZ);
     host.world.audio.playMelonRollNudge();
     if (host.pool.isPlaydateActive()) {
-      host.world.playdateDirector.notifyMelonBowlingStart(
-        host.pool.activeMembers,
-        slot.speciesId,
-        ev.x,
-        ev.z,
-      );
+      host.world.playdateDirector.notifyBuddyCheerSquad(host.pool.activeMembers, slot.speciesId, ev.x, ev.z);
     }
     scratchPos.set(ev.x, ev.y + 0.06, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 14);
@@ -507,7 +498,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     host.ar.xrInput.pulseHaptics('right', 0.48, 60);
     host.world.particles.burstSparkles(scratchTugMouth, [0xeb654b, 0xe6b56a, 0x42beb0], 14);
     if (host.pool.isPlaydateActive()) {
-      host.world.playdateDirector.notifyTugStart(
+      host.world.playdateDirector.notifyBuddyCheerSquad(
         host.pool.activeMembers,
         slot.speciesId,
         slot.brain.x,
@@ -683,7 +674,6 @@ const PLAYDATE_HANDLERS = {
     host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0xa78bfa, 0xffffff], 14);
     host.world.particles.burstGoldenHearts(scratchPos, 6);
     if (host.pool.isPlaydateActive()) {
-      host.world.playdateDirector.syncNapOffsets(host.pool.activeMembers);
       host.world.playdateDirector.notifyContagiousYawn(host.pool.activeMembers, slot.speciesId, true);
     }
     slot.brain.toggleNap(host.world.roomWorld.playArea);
@@ -716,7 +706,6 @@ const PLAYDATE_HANDLERS = {
   autonomous_nap_start(_ev, ctx) {
     const { host, slot } = ctx;
     if (host.pool.isPlaydateActive()) {
-      host.world.playdateDirector.syncNapOffsets(host.pool.activeMembers);
       host.world.playdateDirector.notifyContagiousYawn(host.pool.activeMembers, slot.speciesId, true);
     }
   },

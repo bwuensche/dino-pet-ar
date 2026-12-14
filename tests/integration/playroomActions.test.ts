@@ -10,11 +10,8 @@ import {
   type GimmickId,
 } from '../../src/core/gameplay/gimmickCoordinator.ts';
 import { PetBrain } from '../../src/core/brain/petBrain.ts';
-import {
-  addBondXp,
-  BOND_XP_THRESHOLDS,
-  createInitialProfileForSpecies,
-} from '../../src/core/domain/petState.ts';
+import { addBondXp, BOND_XP_THRESHOLDS } from '../../src/core/domain/bondProgression.ts';
+import { createInitialProfileForSpecies } from '../../src/core/domain/petState.ts';
 import { PlaydateDirector } from '../../src/core/gameplay/playdateDirector.ts';
 import { createDefaultPlaypen } from '../../src/core/navigation/roomGraph.ts';
 import type { SpeciesId } from '../../src/core/domain/species.ts';

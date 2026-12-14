@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEARABLE_CATALOG, type WearableId } from '../../core/domain/petState.ts';
+import { WEARABLE_CATALOG, type WearableId } from '../../core/domain/wearables.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
 import {
   createGpuDisposalRegistry,

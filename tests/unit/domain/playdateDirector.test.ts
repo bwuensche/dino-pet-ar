@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { PetBrain } from '../../../src/core/brain/petBrain.ts';
+import { getFavoriteTreatForSpecies } from '../../../src/core/domain/species.ts';
+import { PlaydateBallRally } from '../../../src/core/gameplay/playdateBallRally.ts';
 import {
-  canActivatePlaydate,
   computeCuddleNapOffset,
   computeGroupPoseSlots,
-  getActiveCompanionIds,
-  getFavoriteTreatForSpecies,
-  getPlaydateSelectionState,
   PlaydateDirector,
+} from '../../../src/core/gameplay/playdateDirector.ts';
+import {
+  canActivatePlaydate,
+  getActiveCompanionIds,
+  getHerdFamiliarityBetween,
+  getPlaydateSelectionState,
+  recordHerdCoopMoment,
   setPlaydateAll,
   setPlaydateSolo,
   togglePlaydateMember,
-} from '../../../src/core/gameplay/playdateDirector.ts';
+} from '../../../src/core/gameplay/playdateRoster.ts';
 import { createDefaultPlaypen, NEST_RADIUS_UPGRADED } from '../../../src/core/navigation/roomGraph.ts';
 import {
+  createInitialPlayerProfiles,
   createInitialRoster,
-  loadPetRoster,
-  savePetRoster,
+  getActivePlayerProfile,
+  loadPlayerProfiles,
+  savePlayerProfiles,
   type StorageLike,
 } from '../../../src/core/persistence/saveStore.ts';
 
@@ -105,7 +112,7 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     expect(director.pickBallChaser(members, 0.9, 0.1, 'rex_baby')).toBe('trike_baby');
 
     // Group Chorus triggers staggered happy_dance across all 3 companions
-    const joined = director.triggerGroupChorus(members, 'happy_dance', 'rex_baby');
+    const joined = director.triggerCopycatTricks(members, 'happy_dance', 'rex_baby').joined;
     expect(joined).toBe(3);
     expect(rex.state).toBe('TRICK');
     expect(rex.getActiveClip()).toBe('happy_dance');
@@ -224,7 +231,7 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     ];
 
     // 1. Melon Bowling Cheer Squad + Strike celebration
-    expect(director.notifyMelonBowlingStart(members, 'trike_baby', 0.9, 0.2)).toBe(1);
+    expect(director.notifyBuddyCheerSquad(members, 'trike_baby', 0.9, 0.2)).toBe(1);
     expect(rex.state).toBe('BUDDY_CHEER');
     expect(rex.getActiveClip()).toBe('buddy_cheer');
     expect(director.notifyMelonStrike(members, 'trike_baby')).toBeGreaterThanOrEqual(1);
@@ -379,7 +386,8 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
         store.delete(k);
       },
     };
-    const roster = createInitialRoster('rex_baby');
+    const profilesState = createInitialPlayerProfiles();
+    const roster = getActivePlayerProfile(profilesState).roster;
     roster.profiles.rex_baby.hatched = true;
     roster.profiles.trike_baby.hatched = true;
     roster.profiles.brachio_baby.hatched = true;
@@ -396,11 +404,63 @@ describe('PlaydateDirector (Multi-Dino Room Party & Chemistry)', () => {
     // Unhatched ptero_mini cannot be invited yet
     expect(togglePlaydateMember(roster, 'ptero_mini').changed).toBe(false);
 
+    // Pairwise herd familiarity helpers
+    expect(getHerdFamiliarityBetween(roster, 'rex_baby', 'brachio_baby')).toEqual({
+      count: 0,
+      tier: 'curious_playmates',
+    });
+    recordHerdCoopMoment(roster, 'rex_baby', 'brachio_baby');
+    recordHerdCoopMoment(roster, 'brachio_baby', 'rex_baby');
+    const tierUp = recordHerdCoopMoment(roster, 'rex_baby', 'brachio_baby');
+    expect(tierUp.tierUp).toBe(true);
+    expect(getHerdFamiliarityBetween(roster, 'brachio_baby', 'rex_baby')).toEqual({
+      count: 3,
+      tier: 'best_buddies',
+    });
+
     // Persists custom playdateMembers & displayMode cleanly across reload
-    savePetRoster(storage, roster);
-    const reloaded = loadPetRoster(storage);
+    savePlayerProfiles(storage, profilesState);
+    const reloaded = getActivePlayerProfile(loadPlayerProfiles(storage)).roster;
     expect(reloaded.displayMode).toBe('custom');
     expect(getActiveCompanionIds(reloaded)).toEqual(['rex_baby', 'brachio_baby']);
+    expect(getHerdFamiliarityBetween(reloaded, 'rex_baby', 'brachio_baby').count).toBe(3);
+
+    // Isolated PlaydateBallRally claim/pass/clear seam
+    const rally = new PlaydateBallRally();
+    const fakeRex = {
+      speciesId: 'rex_baby' as const,
+      brain: {
+        state: 'IDLE',
+        x: 0,
+        z: 0,
+        perchedOnHand: false,
+        currentSurfaceId: null,
+        carryingBall: false,
+        isHatchedAndReady: () => true,
+        isFlyingSpecies: () => false,
+        isCalmForPlaydate: () => true,
+        isBallDropCoolingDown: () => false,
+      },
+    };
+    const fakeTrike = {
+      speciesId: 'trike_baby' as const,
+      brain: {
+        ...fakeRex.brain,
+        x: 1.4,
+        z: 0,
+      },
+    };
+    const rallyMembers = [fakeRex, fakeTrike];
+    expect(rally.pickChaser(rallyMembers, 1.3, 0, 'rex_baby')).toBe('trike_baby');
+    rally.callPassToBuddy('rex_baby');
+    const pass = rally.pickPassReceiver(rallyMembers, 'trike_baby');
+    expect(pass?.receiver.speciesId).toBe('rex_baby');
+    expect(rally.getPassRallyCount()).toBe(1);
+    // Receiver stays locked while passLockTimer is active
+    expect(rally.pickChaser(rallyMembers, 1.3, 0, 'trike_baby')).toBe('rex_baby');
+    rally.step(4.0);
+    rally.clear();
+    expect(rally.getPassRallyCount()).toBe(0);
 
     // Dismissing the current Lead shifts Lead cleanly to the remaining buddy and collapses to solo
     const remLead = togglePlaydateMember(reloaded, 'rex_baby');

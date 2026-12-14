@@ -5,12 +5,8 @@ import {
   type PlayModeChoice,
   type ResolvedPlayMode,
 } from '../core/hud/kidMenu.ts';
-import {
-  getBondProgress,
-  getPetDisplayName,
-  MAX_PET_NICKNAME_LENGTH,
-  PET_NICKNAME_PRESETS,
-} from '../core/domain/petState.ts';
+import { getBondProgress } from '../core/domain/bondProgression.ts';
+import { getPetDisplayName, MAX_PET_NICKNAME_LENGTH, PET_NICKNAME_PRESETS } from '../core/domain/petState.ts';
 import type { SavedPhotoRoom } from '../core/persistence/photoRoomStore.ts';
 import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/platform/pwaInstall.ts';
 import { summarizeSavedRoom, type SavedRoomScan } from '../core/persistence/roomScanStore.ts';

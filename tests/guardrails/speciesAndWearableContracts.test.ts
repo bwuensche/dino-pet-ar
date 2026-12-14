@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { SPECIES_AUDIO_PROFILES } from '../../src/core/audio/audioDesign.ts';
 import { SPECIES_UI_THEME } from '../../src/core/hud/kidMenu.ts';
+import { PET_NICKNAME_PRESETS } from '../../src/core/domain/petState.ts';
 import {
   COSTUME_SETS,
+  getEffectiveEquippedWearable,
+  getEffectiveOutfit,
   getWearableAnchorBone,
   getWearableCrouchHatExtraM,
   getWearableHatClearanceM,
   getWearableShowcaseHatExtraM,
-  PET_NICKNAME_PRESETS,
+  hasEffectiveSantaWearable,
+  isSantaWearable,
+  isValidWearableId,
+  toggleEquipWearable,
   WEARABLE_BY_ID,
   WEARABLE_CATALOG,
-} from '../../src/core/domain/petState.ts';
-import { isSantaWearable } from '../../src/core/domain/seasons.ts';
+  type WearableId,
+} from '../../src/core/domain/wearables.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, SPECIES_REGISTRY } from '../../src/core/domain/species.ts';
 import {
   BIOLOGICAL_SKIN_PROFILES,
@@ -87,5 +93,74 @@ describe('Species & Wearable Single-Source-of-Truth Registry Contracts', () => {
       expect(WEARABLE_BY_ID[set.neck].speciesOnly).toBe(set.speciesOnly);
       expect(WEARABLE_BY_ID[set.face].speciesOnly).toBe(set.speciesOnly);
     }
+  });
+
+  it('computes effective outfit and Santa presence from WEARABLE_BY_ID winter metadata', () => {
+    const santaProfile = {
+      equippedHat: 'santa_hat',
+      equippedNeck: 'santa_cloak',
+      equippedFace: 'santa_beard',
+    };
+    expect(getEffectiveOutfit(santaProfile, true)).toEqual({
+      hat: 'santa_hat',
+      neck: 'santa_cloak',
+      face: 'santa_beard',
+    });
+    expect(hasEffectiveSantaWearable(santaProfile, true)).toBe(true);
+    expect(getEffectiveOutfit(santaProfile, false)).toEqual({
+      hat: null,
+      neck: null,
+      face: null,
+    });
+    expect(hasEffectiveSantaWearable(santaProfile, false)).toBe(false);
+
+    const mixedProfile = {
+      equippedHat: 'santa_hat',
+      equippedNeck: 'cozy_scarf',
+      equippedFace: 'star_shades',
+    };
+    expect(getEffectiveOutfit(mixedProfile, false)).toEqual({
+      hat: null,
+      neck: 'cozy_scarf',
+      face: 'star_shades',
+    });
+    expect(hasEffectiveSantaWearable(mixedProfile, true)).toBe(true);
+    expect(hasEffectiveSantaWearable(mixedProfile, false)).toBe(false);
+  });
+
+  it('rejects Object.prototype keys and unknown persisted wearable IDs across all lookup helpers', () => {
+    expect(Object.getPrototypeOf(WEARABLE_BY_ID)).toBeNull();
+    const untrustedKeys = ['toString', 'constructor', 'valueOf', 'hasOwnProperty', '__proto__', 'unknown_id'];
+
+    for (const key of untrustedKeys) {
+      expect(isValidWearableId(key)).toBe(false);
+      expect(getEffectiveEquippedWearable(key, true)).toBeNull();
+      expect(getEffectiveEquippedWearable(key, false)).toBeNull();
+      expect(isSantaWearable(key)).toBe(false);
+      expect(getWearableHatClearanceM(key)).toBe(0);
+      expect(getWearableCrouchHatExtraM(key)).toBe(0);
+      expect(getWearableShowcaseHatExtraM(key)).toBe(0);
+
+      const profile = {
+        speciesId: 'rex_baby' as const,
+        unlockedWearables: [key],
+        equippedHat: null,
+        equippedNeck: null,
+        equippedFace: null,
+      };
+      expect(toggleEquipWearable(profile, key as WearableId, true)).toBe(false);
+    }
+
+    const corruptProfile = {
+      equippedHat: 'toString',
+      equippedNeck: 'constructor',
+      equippedFace: '__proto__',
+    };
+    expect(getEffectiveOutfit(corruptProfile, true)).toEqual({
+      hat: null,
+      neck: null,
+      face: null,
+    });
+    expect(hasEffectiveSantaWearable(corruptProfile, true)).toBe(false);
   });
 });

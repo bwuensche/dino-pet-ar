@@ -7,17 +7,14 @@
  */
 
 import { sanitizePhotoCalibration, type PhotoRoomCalibration } from '../spatial/photoRoomScanner.ts';
+import type { StorageLike } from './saveStore.ts';
+
+export type { StorageLike };
 
 export const PHOTO_ROOM_STORAGE_KEY = 'ar_dino_pet_photo_room_v1';
 export const MAX_SAVED_PHOTO_ROOMS = 3;
 export const MAX_ROOM_NAME_LENGTH = 24;
 const MAX_DATA_URL_LENGTH = 1_800_000; // Supports crisp 2048px high-quality JPEGs while keeping localStorage healthy
-
-export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
 
 export interface SavedPhotoRoom {
   schemaVersion: 1;
@@ -89,7 +86,7 @@ function normalizeSingleRoom(raw: Partial<SavedPhotoRoom>, fallbackIdx: number):
   };
 }
 
-function writeLibrary(storage: StorageLike, lib: SavedPhotoRoomLibrary): boolean {
+function writeLibrary(storage: StorageLike, lib: SavedPhotoRoomLibrary): SavedPhotoRoomLibrary | null {
   // Try writing full library; if quota is tight, progressively trim oldest inactive rooms!
   let rooms = lib.rooms.slice(0, MAX_SAVED_PHOTO_ROOMS);
   while (rooms.length > 0) {
@@ -101,9 +98,9 @@ function writeLibrary(storage: StorageLike, lib: SavedPhotoRoomLibrary): boolean
     };
     try {
       storage.setItem(PHOTO_ROOM_STORAGE_KEY, JSON.stringify(payload));
-      return true;
+      return payload;
     } catch {
-      if (rooms.length === 1) return false;
+      if (rooms.length === 1) return null;
       // Drop the oldest non-active room and retry
       const dropIdx = rooms.findIndex((r) => r.id !== activeId);
       if (dropIdx >= 0) {
@@ -115,9 +112,9 @@ function writeLibrary(storage: StorageLike, lib: SavedPhotoRoomLibrary): boolean
   }
   try {
     storage.removeItem(PHOTO_ROOM_STORAGE_KEY);
-    return true;
+    return { schemaVersion: 2, activeRoomId: null, rooms: [] };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -226,10 +223,11 @@ export function upsertPhotoRoom(
     activeRoomId: saved.id,
     rooms: nextRooms,
   };
-  if (!writeLibrary(storage, nextLib)) {
+  const written = writeLibrary(storage, nextLib);
+  if (!written) {
     return null;
   }
-  return { library: loadPhotoRoomLibrary(storage), saved };
+  return { library: written, saved };
 }
 
 export function setActivePhotoRoomId(
@@ -239,8 +237,7 @@ export function setActivePhotoRoomId(
   const current = loadPhotoRoomLibrary(storage);
   if (!storage || !current.rooms.some((r) => r.id === roomId)) return current;
   const next: SavedPhotoRoomLibrary = { ...current, activeRoomId: roomId };
-  writeLibrary(storage, next);
-  return next;
+  return writeLibrary(storage, next) ?? next;
 }
 
 export function deleteSavedPhotoRoom(
@@ -263,29 +260,7 @@ export function deleteSavedPhotoRoom(
     activeRoomId: nextActive,
     rooms: remaining,
   };
-  writeLibrary(storage, next);
-  return next;
-}
-
-/**
- * Convenience single-room saver (updates active room or creates one if empty).
- */
-export function savePhotoRoom(
-  storage: StorageLike | null | undefined,
-  imageDataUrl: string,
-  calibration: PhotoRoomCalibration,
-): SavedPhotoRoom | null {
-  const current = loadPhotoRoomLibrary(storage);
-  const active = getActivePhotoRoom(current);
-  const res = upsertPhotoRoom(storage, imageDataUrl, calibration, {
-    roomId: active?.imageDataUrl === imageDataUrl ? active.id : null,
-    name: active?.imageDataUrl === imageDataUrl ? active.name : undefined,
-  });
-  return res ? res.saved : null;
-}
-
-export function loadPhotoRoom(storage: StorageLike | null | undefined): SavedPhotoRoom | null {
-  return getActivePhotoRoom(loadPhotoRoomLibrary(storage));
+  return writeLibrary(storage, next) ?? next;
 }
 
 export function clearPhotoRoom(storage: StorageLike | null | undefined): void {

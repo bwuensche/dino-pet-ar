@@ -14,7 +14,7 @@ import { getHerdFamiliarityLabel } from '../core/domain/bondingV3.ts';
 import { getPetScale } from '../core/domain/petState.ts';
 import type { SpeciesId } from '../core/domain/species.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
-import { recordHerdCoopMoment } from '../core/gameplay/playdateDirector.ts';
+import { recordHerdCoopMoment } from '../core/gameplay/playdateRoster.ts';
 import type { AudioEngine } from '../render/audio/audioEngine.ts';
 import type { BandInstrumentLivePose, BandInstrumentStageTarget } from '../render/toys/toyManager.ts';
 import type {

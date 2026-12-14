@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   analyzeRoomPhoto,
   buildPlayAreaFromPhotoRoom,
@@ -13,11 +13,9 @@ import {
   clearPhotoRoom,
   deleteSavedPhotoRoom,
   getActivePhotoRoom,
-  loadPhotoRoom,
   loadPhotoRoomLibrary,
   MAX_SAVED_PHOTO_ROOMS,
   PHOTO_ROOM_STORAGE_KEY,
-  savePhotoRoom,
   setActivePhotoRoomId,
   summarizePhotoRoom,
   upsertPhotoRoom,
@@ -250,10 +248,10 @@ describe('Photo Room Persistence Store', () => {
       lighting: DEFAULT_PHOTO_LIGHTING,
     });
 
-    const saved = savePhotoRoom(store, 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', cal);
+    const saved = upsertPhotoRoom(store, 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', cal);
     expect(saved).not.toBeNull();
 
-    const loaded = loadPhotoRoom(store);
+    const loaded = getActivePhotoRoom(loadPhotoRoomLibrary(store));
     expect(loaded).not.toBeNull();
     expect(loaded!.calibration.horizonY).toBeCloseTo(0.34, 3);
     expect(loaded!.calibration.zones).toHaveLength(2);
@@ -265,7 +263,7 @@ describe('Photo Room Persistence Store', () => {
     });
 
     clearPhotoRoom(store);
-    expect(loadPhotoRoom(store)).toBeNull();
+    expect(getActivePhotoRoom(loadPhotoRoomLibrary(store))).toBeNull();
   });
 
   it('rejects non-image URLs, oversized payloads, and corrupt JSON safely', () => {
@@ -283,11 +281,52 @@ describe('Photo Room Persistence Store', () => {
       lighting: DEFAULT_PHOTO_LIGHTING,
     });
 
-    expect(savePhotoRoom(store, 'https://example.com/evil.jpg', cal)).toBeNull();
-    expect(savePhotoRoom(store, `data:image/jpeg;base64,${'A'.repeat(1_850_000)}`, cal)).toBeNull();
+    expect(upsertPhotoRoom(store, 'https://example.com/evil.jpg', cal)).toBeNull();
+    expect(upsertPhotoRoom(store, `data:image/jpeg;base64,${'A'.repeat(1_850_000)}`, cal)).toBeNull();
 
     store.setItem(PHOTO_ROOM_STORAGE_KEY, '{not valid json');
-    expect(loadPhotoRoom(store)).toBeNull();
+    expect(getActivePhotoRoom(loadPhotoRoomLibrary(store))).toBeNull();
+  });
+
+  it('writes and returns the library from upsertPhotoRoom() with a single storage read and single JSON.parse', () => {
+    const map = new Map<string, string>();
+    const getItem = vi.fn<(k: string) => string | null>((k) => map.get(k) ?? null);
+    const setItem = vi.fn<(k: string, v: string) => void>((k, v) => {
+      map.set(k, v);
+    });
+    const removeItem = vi.fn<(k: string) => void>((k) => {
+      map.delete(k);
+    });
+    const store: StorageLike = { getItem, setItem, removeItem };
+    const cal = sanitizePhotoCalibration({
+      imageWidth: 1280,
+      imageHeight: 720,
+      horizonY: 0.35,
+      floorLineY: 0.56,
+      cameraHeightM: 1.15,
+      cameraFovDeg: 48,
+      nestU: 0.5,
+      nestV: 0.78,
+      zones: [],
+      lighting: DEFAULT_PHOTO_LIGHTING,
+    });
+
+    // Seed an initial room so the next upsert must parse existing storage once
+    const first = upsertPhotoRoom(store, 'data:image/jpeg;base64,ROOM1', cal, { name: 'Room 1' });
+    expect(first).not.toBeNull();
+
+    getItem.mockClear();
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    try {
+      const second = upsertPhotoRoom(store, 'data:image/jpeg;base64,ROOM2', cal, { name: 'Room 2' });
+      expect(second).not.toBeNull();
+      expect(second!.library.rooms).toHaveLength(2);
+      expect(second!.library.activeRoomId).toBe(second!.saved.id);
+      expect(getItem).toHaveBeenCalledTimes(1);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      parseSpy.mockRestore();
+    }
   });
 
   it('supports saving multiple room snapshots (up to 3), switching rooms, renaming, deleting, and migrating legacy v1 saves', () => {

@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import type { BrainSnapshot } from '../../core/brain/types.ts';
-import { getWearableAnchorBone, WEARABLE_CATALOG, type WearableId } from '../../core/domain/petState.ts';
+import { getWearableAnchorBone, WEARABLE_CATALOG, type WearableId } from '../../core/domain/wearables.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
 import { createGpuDisposalRegistry, disposeObject3DTree } from '../scene/gltfLoaders.ts';
 import type { SharedPrototypeRegistry } from '../scene/sharedPrototypeRegistry.ts';

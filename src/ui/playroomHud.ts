@@ -26,20 +26,18 @@ import {
   type ToyDockSlotId,
 } from '../core/hud/kidMenu.ts';
 import type { HandPerchSide } from '../core/brain/petBrain.ts';
+import { isXylophoneUnlocked } from '../core/domain/bondProgression.ts';
+import { getPetDisplayName, TRICK_CATALOG, type PetProfile, type TrickId } from '../core/domain/petState.ts';
 import {
   COSTUME_SETS,
-  getPetDisplayName,
+  getEffectiveOutfit,
   isCostumeSetEquipped,
   isWearableAvailableForSpecies,
-  isXylophoneUnlocked,
-  TRICK_CATALOG,
   WEARABLE_CATALOG,
   type CostumeSetId,
-  type PetProfile,
-  type TrickId,
   type WearableId,
   type WearableSlot,
-} from '../core/domain/petState.ts';
+} from '../core/domain/wearables.ts';
 import type { PetRosterSave } from '../core/persistence/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { FriendsTrayView } from './friendsTray.ts';
@@ -1664,8 +1662,9 @@ class PlayroomHudSurface {
       visibleSetCount += 1;
       btn.classList.toggle('equipped', isCostumeSetEquipped(profile, set, winterActive));
     }
+    const effectiveOutfit = getEffectiveOutfit(profile, winterActive);
     const equippedCount =
-      (profile.equippedHat ? 1 : 0) + (profile.equippedNeck ? 1 : 0) + (profile.equippedFace ? 1 : 0);
+      (effectiveOutfit.hat ? 1 : 0) + (effectiveOutfit.neck ? 1 : 0) + (effectiveOutfit.face ? 1 : 0);
     this.clearWearablesBtn.classList.toggle('hidden', !profile.hatched || equippedCount < 2);
     this.dressupSetsSection.classList.toggle('hidden', visibleSetCount === 0);
 
@@ -1682,9 +1681,9 @@ class PlayroomHudSurface {
       unlockedWearableCount += 1;
       slotCounts[meta.slot] += 1;
       const equipped =
-        profile.equippedHat === meta.id ||
-        profile.equippedNeck === meta.id ||
-        profile.equippedFace === meta.id;
+        effectiveOutfit.hat === meta.id ||
+        effectiveOutfit.neck === meta.id ||
+        effectiveOutfit.face === meta.id;
       btn.classList.toggle('equipped', equipped);
     }
     for (const slot of WEARABLE_SLOT_ORDER) {

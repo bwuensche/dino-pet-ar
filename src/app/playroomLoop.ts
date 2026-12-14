@@ -17,7 +17,8 @@
 import * as THREE from 'three';
 import type { BubbleTarget } from '../core/sims/bubbleSim.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
-import type { CozyBreakTimer, GrownUpPrefs } from '../core/persistence/grownUpPrefsStore.ts';
+import type { GrownUpPrefs } from '../core/persistence/grownUpPrefsStore.ts';
+import type { CozyBreakTimer } from '../core/platform/sessionState.ts';
 import { getDesireActionTarget, getPortraitMicroBadge, type DesktopTool } from '../core/hud/kidMenu.ts';
 import { LIVING_ROOM_SHADOW_BOUNDS } from '../core/gameplay/livingRoom.ts';
 import {
@@ -33,10 +34,10 @@ import {
   type HandPerchStimulus,
   type HoopStimulus,
 } from '../core/brain/petBrain.ts';
+import { isSparkleTrailUnlocked } from '../core/domain/bondProgression.ts';
 import {
   getPetDisplayName,
   getPetScale,
-  isSparkleTrailUnlocked,
   type PetMood,
   type ThoughtBubbleKind,
   type ThoughtBubbleSource,

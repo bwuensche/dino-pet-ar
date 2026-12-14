@@ -767,7 +767,7 @@ export class InputDirector implements InputDirectorPort {
           roomWorld.playArea,
         );
         if (host.pool.isPlaydateActive()) {
-          host.world.playdateDirector.notifyMelonBowlingStart(activeMembers, 'trike_baby', pt.x, pt.z);
+          host.world.playdateDirector.notifyBuddyCheerSquad(activeMembers, 'trike_baby', pt.x, pt.z);
         }
         particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
         audio.playThrowWhoosh();

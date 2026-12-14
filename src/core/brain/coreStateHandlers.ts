@@ -1,13 +1,8 @@
 import { getSpeciesConfig } from '../domain/species.ts';
 import type { BubbleTarget } from '../sims/bubbleSim.ts';
 import { getPersonalityQuirk, getProxemicOrbitRadius } from '../domain/bondingV3.ts';
-import {
-  getPendingMilestone,
-  getPetScale,
-  isGiftBringerUnlocked,
-  TRICK_CATALOG,
-  type TrickId,
-} from '../domain/petState.ts';
+import { getPendingMilestone, isGiftBringerUnlocked } from '../domain/bondProgression.ts';
+import { getPetScale, TRICK_CATALOG, type TrickId } from '../domain/petState.ts';
 import {
   clampToHopSurface,
   clampToPlayArea,

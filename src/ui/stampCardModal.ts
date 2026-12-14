@@ -3,16 +3,16 @@ import {
   BOND_MILESTONES,
   BOND_PILLAR_META,
   getHerdFamiliarityLabel,
-  getHerdFamiliarityTier,
-  getHerdPairKey,
   getPersonalityQuirk,
   getPersonalityQuirkLabel,
   SPECIES_KEEPSAKES,
 } from '../core/domain/bondingV3.ts';
+import { getBondProgress } from '../core/domain/bondProgression.ts';
+import { getPetDisplayName, type PetProfile } from '../core/domain/petState.ts';
+import { getHatchedSpeciesIds, getHerdFamiliarityBetween } from '../core/gameplay/playdateRoster.ts';
 import { buildDinoDetailsModel } from '../core/hud/kidMenu.ts';
-import { getBondProgress, getPetDisplayName, type PetProfile } from '../core/domain/petState.ts';
 import type { PetRosterSave } from '../core/persistence/saveStore.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 
 function speciesPortraitBadge(sid: SpeciesId, sizeClass = 'stamp-portrait-sm'): string {
   const cfg = getSpeciesConfig(sid);
@@ -425,15 +425,14 @@ export class StampCardModal {
     // 6. Multi-Dino Herd Familiarity (when >= 2 species are hatched)
     let herdHtml = '';
     if (roster) {
-      const hatched = ALL_SPECIES_IDS.filter((sid) => roster.profiles[sid]?.hatched);
+      const hatched = getHatchedSpeciesIds(roster);
       if (hatched.length >= 2) {
         const pairs: string[] = [];
         for (let i = 0; i < hatched.length; i++) {
           for (let j = i + 1; j < hatched.length; j++) {
             const a = hatched[i];
             const b = hatched[j];
-            const count = roster.herdFamiliarity?.[getHerdPairKey(a, b)] ?? 0;
-            const tier = getHerdFamiliarityTier(count);
+            const { tier } = getHerdFamiliarityBetween(roster, a, b);
             const tierVisual = isLittle
               ? tier === 'pack_family'
                 ? '🌟'

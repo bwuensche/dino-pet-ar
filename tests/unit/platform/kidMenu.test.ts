@@ -20,22 +20,21 @@ import {
   WEARABLE_SLOT_ORDER,
   type KidToolId,
 } from '../../../src/core/hud/kidMenu.ts';
+import { migrateProfileForBondThresholds } from '../../../src/core/domain/bondProgression.ts';
+import { createInitialProfileForSpecies, TRICK_CATALOG } from '../../../src/core/domain/petState.ts';
 import {
   clearAllWearables,
   COSTUME_SETS,
-  createInitialProfileForSpecies,
   getAvailableCostumeSets,
   getSpeciesSignatureWearables,
   isCostumeSetEquipped,
   isWearableAvailableForSpecies,
-  migrateProfileForBondThresholds,
   toggleCostumeSet,
   toggleEquipWearable,
-  TRICK_CATALOG,
   WEARABLE_BY_ID,
   WEARABLE_CATALOG,
   type WearableId,
-} from '../../../src/core/domain/petState.ts';
+} from '../../../src/core/domain/wearables.ts';
 import { ALL_SPECIES_IDS } from '../../../src/core/domain/species.ts';
 import {
   getActionIconHtml,

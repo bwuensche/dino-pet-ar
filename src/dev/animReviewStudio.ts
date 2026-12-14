@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { formatAnimReviewQuery, type AnimReviewTarget } from '../core/platform/animReviewParams.ts';
-import { COSTUME_SETS, type CostumeSetId } from '../core/domain/petState.ts';
+import { COSTUME_SETS, type CostumeSetId } from '../core/domain/wearables.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { DinoActor, LOOPING_CLIPS } from '../render/dino/dinoActor.ts';
 import { initSharedGltfLoaders } from '../render/scene/gltfLoaders.ts';

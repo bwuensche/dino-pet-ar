@@ -48,32 +48,3 @@ export function isWinterSeason(now: Date = new Date(), querySearch?: string | nu
   const month = now.getMonth(); // 0 = Jan, 1 = Feb, ..., 11 = Dec
   return month === 11 || month === 0 || month === 1;
 }
-
-export function isSantaWearable(wearableId: string | null | undefined): boolean {
-  return wearableId === 'santa_hat' || wearableId === 'santa_cloak' || wearableId === 'santa_beard';
-}
-
-export function isWearableSeasonallyAvailable(wearableId: string, winterActive: boolean): boolean {
-  if (isSantaWearable(wearableId)) return winterActive;
-  return true;
-}
-
-/**
- * Non-destructively hides seasonal wearables (Santa Hat, Santa Cloak, Santa Beard)
- * outside their active season while preserving the player's saved outfit preferences until next winter!
- */
-export function getEffectiveEquippedWearable(
-  equipped: string | null | undefined,
-  winterActive: boolean,
-): string | null {
-  if (!equipped) return null;
-  if (isSantaWearable(equipped) && !winterActive) return null;
-  return equipped;
-}
-
-/**
- * Backward-compatible alias for `getEffectiveEquippedWearable()` for hat slots.
- */
-export function getEffectiveEquippedHat(equippedHat: string | null, winterActive: boolean): string | null {
-  return getEffectiveEquippedWearable(equippedHat, winterActive);
-}

@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { getPetDisplayName, sanitizePetNickname } from '../../../src/core/domain/petState.ts';
 import {
+  clearPlayerProfiles,
   createInitialPlayerProfiles,
   createPlayerProfile,
   deletePlayerProfile,
   getActivePlayerProfile,
-  loadPetRoster,
   loadPlayerProfiles,
   MAX_PLAYER_PROFILES,
   SAVE_STORAGE_KEY,
-  savePetRoster,
   savePlayerProfiles,
   setActivePlayerProfile,
   updatePlayerProfile,
@@ -112,16 +111,22 @@ describe('Kid Profiles & Custom Dino Nicknames (schemaVersion 3)', () => {
     expect(getActivePlayerProfile(reloaded).roster.profiles.rex_baby.hatched).toBe(false);
     expect(getActivePlayerProfile(reloaded).roster.profiles.trike_baby.nickname).toBe('Bumpy');
 
-    // Backward-compatible savePetRoster only mutates active kid (Leo) and keeps Mia intact
-    const leoRoster = loadPetRoster(storage);
+    // Saving active kid (Leo) keeps sibling profile (Mia) completely intact
+    const leoRoster = getActivePlayerProfile(reloaded).roster;
     leoRoster.profiles.ptero_mini.hatched = true;
-    savePetRoster(storage, leoRoster);
+    savePlayerProfiles(storage, reloaded);
 
     const afterRosterSave = loadPlayerProfiles(storage);
     const miaReloaded = afterRosterSave.profiles.find((p) => p.name === 'Mia');
     expect(miaReloaded?.roster.profiles.rex_baby.nickname).toBe('Chompy');
     expect(miaReloaded?.roster.profiles.rex_baby.bondLevel).toBe(3);
     expect(miaReloaded?.roster.profiles.ptero_mini.hatched).toBe(false);
+
+    // clearPlayerProfiles wipes persisted profiles cleanly
+    clearPlayerProfiles(storage);
+    const cleared = loadPlayerProfiles(storage);
+    expect(cleared.profiles).toHaveLength(1);
+    expect(getActivePlayerProfile(cleared).name).toBe('Player 1');
   });
 
   it('enforces max 6 profiles, auto-names blank names, and refuses deleting the last profile', () => {

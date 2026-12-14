@@ -19,13 +19,17 @@ import type { BondPillar } from '../core/domain/bondingV3.ts';
 import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
 import { PetBrain } from '../core/brain/petBrain.ts';
 import {
-  createInitialProfileForSpecies,
   getBondProgress,
-  getPetDisplayName,
   isMusicalRainbowBallUnlocked,
   isXylophoneUnlocked,
+} from '../core/domain/bondProgression.ts';
+import {
+  createInitialProfileForSpecies,
+  getPetDisplayName,
   sanitizePetNickname,
 } from '../core/domain/petState.ts';
+import { getEffectiveOutfit } from '../core/domain/wearables.ts';
+import type { PlaydateMember } from '../core/gameplay/playdateDirector.ts';
 import {
   canActivatePlaydate,
   getActiveCompanionIds,
@@ -34,8 +38,7 @@ import {
   setPlaydateAll,
   setPlaydateSolo,
   togglePlaydateMember,
-  type PlaydateMember,
-} from '../core/gameplay/playdateDirector.ts';
+} from '../core/gameplay/playdateRoster.ts';
 import { clampToPlayArea } from '../core/navigation/roomGraph.ts';
 import {
   createPlayerProfile,
@@ -48,7 +51,6 @@ import {
   type PlayerProfilesSave,
   type ProfileAvatarId,
 } from '../core/persistence/saveStore.ts';
-import { getEffectiveEquippedWearable } from '../core/domain/seasons.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
 import { DinoActor } from '../render/dino/dinoActor.ts';
@@ -368,21 +370,13 @@ export class CompanionPool implements CompanionPoolPort {
     this.roster.profiles[sid] = prof;
     const winter = host.world.isWinterSeasonActive();
 
+    const outfit = getEffectiveOutfit(prof, winter);
     if (existing) {
       if (!existing.actor.isLoadedForSpecies(sid)) {
-        await existing.actor.reloadSpecies(
-          sid,
-          getEffectiveEquippedWearable(prof.equippedHat, winter),
-          getEffectiveEquippedWearable(prof.equippedNeck, winter),
-          getEffectiveEquippedWearable(prof.equippedFace, winter),
-        );
+        await existing.actor.reloadSpecies(sid, outfit.hat, outfit.neck, outfit.face);
         await this.opts.warmUpShaders(existing.actor.root);
       }
-      existing.actor.applyWearables(
-        getEffectiveEquippedWearable(prof.equippedHat, winter),
-        getEffectiveEquippedWearable(prof.equippedNeck, winter),
-        getEffectiveEquippedWearable(prof.equippedFace, winter),
-      );
+      existing.actor.applyWearables(outfit.hat, outfit.neck, outfit.face);
       return existing;
     }
 
@@ -395,11 +389,7 @@ export class CompanionPool implements CompanionPoolPort {
     const cfg = getSpeciesConfig(sid);
     const newActor = new DinoActor(host.render.scene, { prototypes: this.opts.prototypes });
     await newActor.load(cfg.modelPath, sid);
-    newActor.applyWearables(
-      getEffectiveEquippedWearable(prof.equippedHat, winter),
-      getEffectiveEquippedWearable(prof.equippedNeck, winter),
-      getEffectiveEquippedWearable(prof.equippedFace, winter),
-    );
+    newActor.applyWearables(outfit.hat, outfit.neck, outfit.face);
     await this.opts.warmUpShaders(newActor.root);
     const newThought = new ThoughtBubble3D(host.render.scene);
     const newBrain = new PetBrain(
@@ -615,11 +605,11 @@ export class CompanionPool implements CompanionPoolPort {
       return;
     }
     host.gimmicks.activate('party_chorus', this.getGimmickCtx());
-    const joined = host.world.playdateDirector.triggerGroupChorus(
+    const joined = host.world.playdateDirector.triggerCopycatTricks(
       this.activeMembers,
       'happy_dance',
       this.roster.activeSpeciesId,
-    );
+    ).joined;
     if (joined > 0) {
       host.actions.showBondToast(`🎉 Party Dance! All ${joined} dinos dancing together!`, 2400, {
         tone: 'celebration',
@@ -1077,11 +1067,8 @@ export class CompanionPool implements CompanionPoolPort {
       slot.lastSnapshot = null;
       slot.thoughtBubble.root.visible = false;
       slot.actor.resetVisualScale();
-      slot.actor.applyWearables(
-        getEffectiveEquippedWearable(kidPet.equippedHat, winter),
-        getEffectiveEquippedWearable(kidPet.equippedNeck, winter),
-        getEffectiveEquippedWearable(kidPet.equippedFace, winter),
-      );
+      const outfit = getEffectiveOutfit(kidPet, winter);
+      slot.actor.applyWearables(outfit.hat, outfit.neck, outfit.face);
     }
 
     await this.ensureSlot(this.roster.activeSpeciesId);
@@ -1183,11 +1170,10 @@ export class CompanionPool implements CompanionPoolPort {
     host.xr.clearHeldItem();
     if (host.hud.getActiveTool() !== 'hand') host.hud.setActiveTool('hand');
     if (this.isPlaydateActive()) {
-      host.world.playdateDirector.syncNapOffsets(this.activeMembers);
+      host.world.playdateDirector.notifyContagiousYawn(this.activeMembers, this.roster.activeSpeciesId, true);
       if (this.brain.state !== 'SLEEPING') {
         this.brain.toggleNap(host.world.roomWorld.playArea);
       }
-      host.world.playdateDirector.notifyContagiousYawn(this.activeMembers, this.roster.activeSpeciesId, true);
       for (let i = 0; i < this.activeSlots.length; i++) {
         const sb = this.activeSlots[i].brain;
         if (sb.profile.hatched && !sb.isHeadingToSleep()) {

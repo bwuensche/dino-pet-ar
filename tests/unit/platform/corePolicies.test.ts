@@ -21,7 +21,6 @@ import {
 } from '../../../src/core/input/xrHeldItem.ts';
 import {
   clearGrownUpPrefs,
-  CozyBreakTimer,
   DEFAULT_GROWNUP_PREFS,
   GROWNUP_PREFS_KEY,
   loadGrownUpPrefs,
@@ -29,6 +28,7 @@ import {
 } from '../../../src/core/persistence/grownUpPrefsStore.ts';
 import type { StorageLike } from '../../../src/core/persistence/saveStore.ts';
 import {
+  CozyBreakTimer,
   isActivePlaySessionMode,
   isArNestPlacedMode,
   isDesktopInteractiveSessionMode,

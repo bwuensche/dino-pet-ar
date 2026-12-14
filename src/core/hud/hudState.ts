@@ -1,4 +1,5 @@
-import { getBondProgress, type PetProfile } from '../domain/petState.ts';
+import { getBondProgress } from '../domain/bondProgression.ts';
+import type { PetProfile } from '../domain/petState.ts';
 import type { SpeciesId } from '../domain/species.ts';
 import {
   formatLittleExplorerActionIcon,

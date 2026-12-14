@@ -12,7 +12,8 @@ import {
   WING_FOLD_DRAPE_MIN_RAD,
 } from '../../../src/core/brain/facialMorphSolver.ts';
 import { PetBrain } from '../../../src/core/brain/petBrain.ts';
-import { createInitialProfileForSpecies, WEARABLE_CATALOG } from '../../../src/core/domain/petState.ts';
+import { createInitialProfileForSpecies } from '../../../src/core/domain/petState.ts';
+import { WEARABLE_CATALOG } from '../../../src/core/domain/wearables.ts';
 import { createDefaultPlaypen } from '../../../src/core/navigation/roomGraph.ts';
 import { ALL_SPECIES_IDS } from '../../../src/core/domain/species.ts';
 import { DinoActor } from '../../../src/render/dino/dinoActor.ts';

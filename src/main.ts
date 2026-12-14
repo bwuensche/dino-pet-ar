@@ -6,10 +6,10 @@ import { parseAnimReviewParams } from './core/platform/animReviewParams.ts';
 import { GimmickCoordinator } from './core/gameplay/gimmickCoordinator.ts';
 import {
   clearGrownUpPrefs,
-  CozyBreakTimer,
   loadGrownUpPrefs as loadStoredGrownUpPrefs,
   persistGrownUpPrefs as persistStoredGrownUpPrefs,
 } from './core/persistence/grownUpPrefsStore.ts';
+import { CozyBreakTimer } from './core/platform/sessionState.ts';
 import { LivingRoomController, resolveInitialTimeOfDay } from './core/gameplay/livingRoom.ts';
 import { PetBrain } from './core/brain/petBrain.ts';
 import {
@@ -17,15 +17,16 @@ import {
   BOND_XP_THRESHOLDS,
   isMusicalRainbowBallUnlocked,
   isXylophoneUnlocked,
-  type BondLevel,
-} from './core/domain/petState.ts';
+} from './core/domain/bondProgression.ts';
+import type { BondLevel } from './core/domain/petState.ts';
+import { getEffectiveOutfit } from './core/domain/wearables.ts';
 import { PlaydateDirector } from './core/gameplay/playdateDirector.ts';
 import {
+  clearPlayerProfiles,
   getActivePlayerProfile,
   loadPlayerProfiles,
-  SAVE_STORAGE_KEY,
 } from './core/persistence/saveStore.ts';
-import { getEffectiveEquippedWearable, isWinterSeason } from './core/domain/seasons.ts';
+import { isWinterSeason } from './core/domain/seasons.ts';
 import type { ShowcaseStageRect } from './core/hud/showcaseCamera.ts';
 import { PlayroomToySims } from './core/sims/playroomToysSim.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig } from './core/domain/species.ts';
@@ -186,11 +187,8 @@ async function bootstrap(): Promise<void> {
     probeXrCapabilities(),
   ]);
   initialDinoActor.mountSharedPrototypes();
-  initialDinoActor.applyWearables(
-    getEffectiveEquippedWearable(initialBrain.profile.equippedHat, winterSeasonActive),
-    getEffectiveEquippedWearable(initialBrain.profile.equippedNeck, winterSeasonActive),
-    getEffectiveEquippedWearable(initialBrain.profile.equippedFace, winterSeasonActive),
-  );
+  const initialOutfit = getEffectiveOutfit(initialBrain.profile, winterSeasonActive);
+  initialDinoActor.applyWearables(initialOutfit.hat, initialOutfit.neck, initialOutfit.face);
   const snowballRenderer = new SnowballRenderer(scene, prototypes, toySims.snowball);
   const initialSlot: CompanionSlot = {
     speciesId: initialRoster.activeSpeciesId,
@@ -398,12 +396,8 @@ async function bootstrap(): Promise<void> {
     onResetAllDeviceData: () => {
       session.clearSavedRoomData(false);
       session.clearAllPhotoRoomsData();
-      try {
-        storage?.removeItem(SAVE_STORAGE_KEY);
-        clearGrownUpPrefs(storage);
-      } catch {
-        // Ignore storage errors
-      }
+      clearPlayerProfiles(storage);
+      clearGrownUpPrefs(storage);
       window.location.reload();
     },
     onShowToast: (text, dur, opts) => hud.showCelebrationToast(text, dur, opts),

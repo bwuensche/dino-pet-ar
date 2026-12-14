@@ -13,17 +13,16 @@ import type {
   PetPersonalityQuirk,
   SatiationReason,
 } from '../domain/bondingV3.ts';
-import {
-  getWearableCrouchHatExtraM,
-  type BondLevel,
-  type MoodScores,
-  type PetMood,
-  type PetProfile,
-  type ThoughtBubbleKind,
-  type ThoughtBubbleSource,
-  type TrickId,
-  type WearableId,
+import type {
+  BondLevel,
+  MoodScores,
+  PetMood,
+  PetProfile,
+  ThoughtBubbleKind,
+  ThoughtBubbleSource,
+  TrickId,
 } from '../domain/petState.ts';
+import { getWearableCrouchHatExtraM, type WearableId } from '../domain/wearables.ts';
 import type {
   HighRoostSpot,
   ObstacleClearanceResult,

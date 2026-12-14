@@ -14,18 +14,17 @@ import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import type { CelebrationToastOptions, DesktopTool } from '../core/hud/kidMenu.ts';
 import type { BrainState, HandPerchSide } from '../core/brain/petBrain.ts';
+import { getBondProgress, isXylophoneUnlocked } from '../core/domain/bondProgression.ts';
+import { getPetDisplayName, type TrickId } from '../core/domain/petState.ts';
 import {
   clearAllWearables,
-  getBondProgress,
-  getPetDisplayName,
-  isXylophoneUnlocked,
+  getEffectiveOutfit,
+  isSantaWearable,
   toggleCostumeSet,
   toggleEquipWearable,
   type CostumeSetId,
-  type TrickId,
   type WearableId,
-} from '../core/domain/petState.ts';
-import { getEffectiveEquippedWearable, isSantaWearable } from '../core/domain/seasons.ts';
+} from '../core/domain/wearables.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
 import type { EntryScreen } from '../ui/entryScreen.ts';
@@ -785,7 +784,7 @@ export class PlayroomActions implements PlayroomActionsPort {
     bowlerActor.getForwardDirection(scratchDir);
     host.world.toys.spawnMelonBowlingLane(scratchPos, scratchDir, host.world.roomWorld.playArea);
     if (pool.isPlaydateActive()) {
-      host.world.playdateDirector.notifyMelonBowlingStart(
+      host.world.playdateDirector.notifyBuddyCheerSquad(
         pool.activeMembers,
         'trike_baby',
         bowlerBrain.x + scratchDir.x * 0.72,
@@ -975,11 +974,8 @@ export class PlayroomActions implements PlayroomActionsPort {
     host.world.audio.unlock();
     host.hud.clearNewUnlockItem('wearable', wearableId);
     if (!toggleEquipWearable(brain.profile, wearableId, winterSeasonActive)) return;
-    actor.applyWearables(
-      getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
-      getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
-      getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
-    );
+    const outfit = getEffectiveOutfit(brain.profile, winterSeasonActive);
+    actor.applyWearables(outfit.hat, outfit.neck, outfit.face);
     actor.getHeadWorldPosition(scratchPos);
     const nowEquipped =
       brain.profile.equippedHat === wearableId ||
@@ -1014,11 +1010,8 @@ export class PlayroomActions implements PlayroomActionsPort {
     hud.clearNewUnlockItem('wearable', res.set.hat);
     hud.clearNewUnlockItem('wearable', res.set.neck);
     hud.clearNewUnlockItem('wearable', res.set.face);
-    actor.applyWearables(
-      getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
-      getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
-      getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
-    );
+    const outfit = getEffectiveOutfit(brain.profile, winterSeasonActive);
+    actor.applyWearables(outfit.hat, outfit.neck, outfit.face);
     actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstSparkles(
       scratchPos,

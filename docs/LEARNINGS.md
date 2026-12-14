@@ -202,7 +202,7 @@
 - **Area:** Persistence (`saveStore.ts`)
 - **Symptom:** `normalizeRoster()` loaded `herdFamiliarity` and `playdateMembers`, yet `savePlayerProfiles()` rebuilt `roster` with only `{ activeSpeciesId, displayMode, profiles }`, silently dropping `herdFamiliarity` on every save.
 - **Root Cause:** Hand-copied field subset in `savePlayerProfiles()` instead of copying every persisted `PetRosterSave` property.
-- **Rule (Never Again):** Whenever adding a persistent field to `PetRosterSave`, update BOTH `normalizeRoster()` AND `savePlayerProfiles()` in `src/core/persistence/saveStore.ts` and add a `savePetRoster → loadPetRoster` round-trip test in `tests/unit/platform/playerProfiles.test.ts` or `tests/unit/domain/playdateDirector.test.ts`.
+- **Rule (Never Again):** Whenever adding a persistent field to `PetRosterSave`, update BOTH `normalizeRoster()` AND `savePlayerProfiles()` in `src/core/persistence/saveStore.ts` and add a `savePlayerProfiles → loadPlayerProfiles` round-trip test in `tests/unit/platform/playerProfiles.test.ts` or `tests/unit/domain/playdateDirector.test.ts`.
 
 ---
 

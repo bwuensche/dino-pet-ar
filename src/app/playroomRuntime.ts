@@ -25,7 +25,8 @@ import type {
   PetBrain,
   PetZone,
 } from '../core/brain/petBrain.ts';
-import type { CostumeSetId, TrickId, WearableId } from '../core/domain/petState.ts';
+import type { TrickId } from '../core/domain/petState.ts';
+import type { CostumeSetId, WearableId } from '../core/domain/wearables.ts';
 import type { SpeciesId } from '../core/domain/species.ts';
 import type {
   GimmickCoordinator,

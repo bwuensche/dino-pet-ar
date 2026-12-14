@@ -23,7 +23,8 @@ import {
 } from '../core/gameplay/livingRoom.ts';
 import { resolveQuestAutoNestPosition } from '../core/spatial/nestAnchorPolicy.ts';
 import type { DinoClipName } from '../core/brain/petBrain.ts';
-import { getPetScale, getWearableShowcaseHatExtraM } from '../core/domain/petState.ts';
+import { getPetScale } from '../core/domain/petState.ts';
+import { getEffectiveOutfit, getWearableShowcaseHatExtraM } from '../core/domain/wearables.ts';
 import { type PhotoRoomCalibration } from '../core/spatial/photoRoomScanner.ts';
 import {
   clearPhotoRoom,
@@ -43,7 +44,6 @@ import {
   saveSavedRoomScan,
   type SavedRoomScan,
 } from '../core/persistence/roomScanStore.ts';
-import { getEffectiveEquippedHat } from '../core/domain/seasons.ts';
 import {
   isActivePlaySessionMode,
   isArNestPlacedMode,
@@ -592,10 +592,7 @@ export class SessionController implements SessionPort {
     this.lastMenuPortraitMode = isPortrait;
     host.render.controls.enabled = true;
 
-    const effectiveHat = getEffectiveEquippedHat(
-      pool.brain.profile.equippedHat,
-      host.world.isWinterSeasonActive(),
-    );
+    const effectiveHat = getEffectiveOutfit(pool.brain.profile, host.world.isWinterSeasonActive()).hat;
     const stageRect = this.opts.getShowcaseStageRect();
     if (isPortrait && stageRect) {
       host.render.container.style.setProperty('--showcase-stage-h', `${Math.round(stageRect.height + 40)}px`);

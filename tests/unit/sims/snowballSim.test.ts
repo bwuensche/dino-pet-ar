@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { isWinterSeason, parseWinterQueryOverride } from '../../../src/core/domain/seasons.ts';
+import { createInitialProfileForSpecies } from '../../../src/core/domain/petState.ts';
 import {
-  getEffectiveEquippedHat,
-  getEffectiveEquippedWearable,
+  cycleUnlockedWearable,
+  getEffectiveOutfit,
+  getVisibleWearables,
+  hasEffectiveSantaWearable,
   isSantaWearable,
   isWearableSeasonallyAvailable,
-  isWinterSeason,
-  parseWinterQueryOverride,
-} from '../../../src/core/domain/seasons.ts';
-import {
-  createInitialProfileForSpecies,
-  cycleUnlockedWearable,
-  getVisibleWearables,
   toggleEquipWearable,
-} from '../../../src/core/domain/petState.ts';
+} from '../../../src/core/domain/wearables.ts';
 import {
   BASE_SNOWBALL_RADIUS,
   MAX_SNOWBALL_RADIUS,
@@ -60,13 +57,19 @@ describe('Winter Season Gating & Lv 1 Santa Hat', () => {
     expect(profile.equippedHat).toBe('santa_hat');
     expect(profile.equippedNeck).toBe('santa_cloak');
     expect(profile.equippedFace).toBe('santa_beard');
-    expect(getEffectiveEquippedHat(profile.equippedHat, true)).toBe('santa_hat');
-    expect(getEffectiveEquippedWearable(profile.equippedNeck, true)).toBe('santa_cloak');
-    expect(getEffectiveEquippedWearable(profile.equippedFace, true)).toBe('santa_beard');
+    expect(getEffectiveOutfit(profile, true)).toEqual({
+      hat: 'santa_hat',
+      neck: 'santa_cloak',
+      face: 'santa_beard',
+    });
+    expect(hasEffectiveSantaWearable(profile, true)).toBe(true);
     // Outside winter, all 3 slots tuck away non-destructively while preserving saved preferences
-    expect(getEffectiveEquippedHat(profile.equippedHat, false)).toBeNull();
-    expect(getEffectiveEquippedWearable(profile.equippedNeck, false)).toBeNull();
-    expect(getEffectiveEquippedWearable(profile.equippedFace, false)).toBeNull();
+    expect(getEffectiveOutfit(profile, false)).toEqual({
+      hat: null,
+      neck: null,
+      face: null,
+    });
+    expect(hasEffectiveSantaWearable(profile, false)).toBe(false);
 
     // Quick Ring cycle equips non-seasonal Lv 1 signature costume outside winter (never Santa!)
     // and includes the full 3-slot Santa combo during winter!

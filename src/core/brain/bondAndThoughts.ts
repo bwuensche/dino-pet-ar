@@ -15,10 +15,17 @@ import {
   completeBondMilestone,
   getLevelUnlockDetails,
   getPendingMilestone,
+  inferMilestoneForCategory,
+} from '../domain/bondProgression.ts';
+import {
+  getMoodScore,
   getThoughtBubbleForDesire,
   getThoughtBubbleForMilestone,
   getThoughtBubbleForMood,
+  getThoughtBubbleForStampPillar,
   isThoughtFulfilledByCategory,
+  MOOD_PRIORITY_ORDER,
+  scoreMoodWithUrgency,
   type PetMood,
   type ThoughtBubbleKind,
 } from '../domain/petState.ts';
@@ -51,45 +58,25 @@ function isPlaydateBubbleState(ctx: BrainContext): boolean {
   );
 }
 
+function clearFulfilledThought(ctx: BrainContext, kind: ThoughtBubbleKind): void {
+  const b = ctx.bond;
+  b.activeThought = null;
+  b.thoughtSource = null;
+  b.thoughtVisibleTimer = 0;
+  b.recentThoughtKind = null;
+  b.recentThoughtSource = null;
+  b.recentThoughtGraceTimer = 0;
+  b.thoughtCooldownTimer = 14 + ctx.rng() * 5;
+  ctx.pendingEvents.push({ type: 'thought_fulfilled', kind });
+}
+
 /**
  * Diegetic Stamp Medallion Hint: tapping an unlit Daily Stamp on the 3D Cozy Floor Nest
  * makes the dino pop up the matching species-aware pictorial Thought Bubble!
  */
 export function showStampHintBubble(ctx: BrainContext, pillar: BondPillar): ThoughtBubbleKind | null {
   if (!ctx.isHatchedAndReady()) return null;
-  const sp = ctx.profile.speciesId;
-  let kind: ThoughtBubbleKind;
-  switch (pillar) {
-    case 'CARE_TOUCH':
-      kind = 'pet_heart';
-      break;
-    case 'FEED':
-      kind =
-        sp === 'ptero_mini'
-          ? 'food_fish'
-          : sp === 'trike_baby'
-            ? 'food_fern'
-            : sp === 'brachio_baby'
-              ? 'food_leaves'
-              : 'food_berry';
-      break;
-    case 'PLAY':
-      kind =
-        sp === 'ptero_mini'
-          ? 'play_bubbles'
-          : sp === 'trike_baby'
-            ? 'play_melon'
-            : sp === 'brachio_baby'
-              ? 'play_ring'
-              : 'play_ball';
-      break;
-    case 'EXPRESS':
-      kind = 'trick_star';
-      break;
-    case 'COZY_SOCIAL':
-      kind = 'sleep_moon';
-      break;
-  }
+  const kind = getThoughtBubbleForStampPillar(pillar, ctx.profile.speciesId);
   ctx.bond.activeThought = kind;
   ctx.bond.thoughtSource = 'stamp_hint';
   ctx.bond.thoughtVisibleTimer = 5.5;
@@ -102,33 +89,15 @@ function pickUnsatisfiedAmbientMood(ctx: BrainContext): PetMood | null {
   let bestWeight = -1;
   const cd = ctx.bond.moodThoughtCooldowns;
 
-  const sleepScore = ctx.moods.sleepiness;
-  if (cd.sleepy <= 0 && sleepScore >= 0.56) {
-    const w = sleepScore + (sleepScore >= 0.7 ? 0.09 : 0);
-    if (w > bestWeight) {
-      bestWeight = w;
-      bestMood = 'sleepy';
+  for (let i = 0; i < MOOD_PRIORITY_ORDER.length; i++) {
+    const mood = MOOD_PRIORITY_ORDER[i];
+    if (cd[mood] > 0) continue;
+    if (getMoodScore(ctx.moods, mood) < 0.56) continue;
+    const weight = scoreMoodWithUrgency(ctx.moods, mood);
+    if (weight > bestWeight) {
+      bestWeight = weight;
+      bestMood = mood;
     }
-  }
-  const hungerScore = ctx.moods.hunger;
-  if (cd.hungry <= 0 && hungerScore >= 0.56) {
-    const w = hungerScore + (hungerScore >= 0.7 ? 0.08 : 0);
-    if (w > bestWeight) {
-      bestWeight = w;
-      bestMood = 'hungry';
-    }
-  }
-  if (cd.affectionate <= 0 && ctx.moods.affection >= 0.56 && ctx.moods.affection > bestWeight) {
-    bestWeight = ctx.moods.affection;
-    bestMood = 'affectionate';
-  }
-  if (cd.playful <= 0 && ctx.moods.playfulness >= 0.56 && ctx.moods.playfulness > bestWeight) {
-    bestWeight = ctx.moods.playfulness;
-    bestMood = 'playful';
-  }
-  if (cd.curious <= 0 && ctx.moods.curiosity >= 0.56 && ctx.moods.curiosity > bestWeight) {
-    bestWeight = ctx.moods.curiosity;
-    bestMood = 'curious';
   }
   return bestMood;
 }
@@ -175,14 +144,7 @@ function tryFulfillNonDesireThoughtBubble(ctx: BrainContext, v3Category: BondV3C
     currentSource !== 'milestone' &&
     isThoughtFulfilledByCategory(currentThought, v3Category)
   ) {
-    b.activeThought = null;
-    b.thoughtSource = null;
-    b.thoughtVisibleTimer = 0;
-    b.recentThoughtKind = null;
-    b.recentThoughtSource = null;
-    b.recentThoughtGraceTimer = 0;
-    b.thoughtCooldownTimer = 14 + ctx.rng() * 5;
-    ctx.pendingEvents.push({ type: 'thought_fulfilled', kind: currentThought });
+    clearFulfilledThought(ctx, currentThought);
     return true;
   }
   return false;
@@ -317,63 +279,6 @@ export function updateThoughtBubble(ctx: BrainContext, dt: number, hasHideout: b
   }
 }
 
-function inferMilestoneForCategory(
-  ctx: BrainContext,
-  rawCategory: BondActivityCategory,
-  v3Category: BondV3Category,
-): BondMilestoneId | null {
-  const done = ctx.profile.bondV3.completedMilestones;
-  const stampsCount = ctx.profile.bondV3.stampsToday.length;
-  if (ctx.profile.bondLevel >= 7 && !done.includes('first_golden_rhythm')) {
-    if (
-      stampsCount >= 4 ||
-      rawCategory === 'fetch' ||
-      rawCategory === 'serenade' ||
-      rawCategory === 'xylophone'
-    ) {
-      return 'first_golden_rhythm';
-    }
-  }
-  if (ctx.profile.bondLevel >= 6 && !done.includes('first_melody_maker')) {
-    if (rawCategory === 'serenade' || rawCategory === 'xylophone' || v3Category === 'playdate') {
-      return 'first_melody_maker';
-    }
-  }
-  if (
-    ctx.profile.bondLevel >= 5 &&
-    done.includes('first_cozy_huddle') &&
-    !done.includes('first_musical_heartbeat')
-  ) {
-    if (stampsCount >= 3 || v3Category === 'trick' || v3Category === 'feed') {
-      return 'first_musical_heartbeat';
-    }
-  }
-
-  switch (v3Category) {
-    case 'feed':
-    case 'fetch':
-    case 'bubbles':
-    case 'fireflies':
-      return 'first_play_or_feed';
-    case 'pet':
-    case 'groom':
-      return 'first_trust_touch';
-    case 'aerial_melon':
-      if (rawCategory === 'falconry' || rawCategory === 'spar') {
-        return done.includes('first_trust_touch') ? 'first_signature_triumph' : 'first_trust_touch';
-      }
-      return done.includes('first_play_or_feed') ? 'first_signature_triumph' : 'first_play_or_feed';
-    case 'hide_seek':
-      return 'first_signature_triumph';
-    case 'rest':
-    case 'playdate':
-      return 'first_cozy_huddle';
-    case 'trick':
-    case 'wearable':
-      return null;
-  }
-}
-
 function emitMilestoneAndLevelEvents(
   ctx: BrainContext,
   milestoneId: BondMilestoneId | null | undefined,
@@ -395,14 +300,7 @@ function emitMilestoneAndLevelEvents(
           b.activeThought ??
           b.recentThoughtKind ??
           getThoughtBubbleForMilestone(milestoneId, ctx.profile.speciesId);
-        b.activeThought = null;
-        b.thoughtSource = null;
-        b.thoughtVisibleTimer = 0;
-        b.recentThoughtKind = null;
-        b.recentThoughtSource = null;
-        b.recentThoughtGraceTimer = 0;
-        b.thoughtCooldownTimer = 14 + ctx.rng() * 5;
-        ctx.pendingEvents.push({ type: 'thought_fulfilled', kind: fulfilledKind });
+        clearFulfilledThought(ctx, fulfilledKind);
       }
     }
     if (mRes.leveledUp) {
@@ -418,19 +316,13 @@ function emitMilestoneAndLevelEvents(
   if (leveledUp) {
     b.lastMilestonePrompted = null;
     const details = getLevelUnlockDetails(newLevel);
-    const unlockedFeatures: string[] = [];
-    if (newLevel === 7) {
-      unlockedFeatures.push('rainbow_ball', 'gift_bringer');
-    } else if (newLevel === 8) {
-      unlockedFeatures.push('xylophone', 'sparkle_trail');
-    }
     ctx.pendingEvents.push({
       type: 'bond_level_up',
       level: newLevel,
       title: details.title,
       unlockedTricks: details.tricks.map((t) => t.id),
       unlockedWearables: details.wearables.map((w) => w.id),
-      unlockedFeatures: unlockedFeatures.length > 0 ? unlockedFeatures : undefined,
+      unlockedFeatures: details.features.length > 0 ? [...details.features] : undefined,
     });
   } else if (xpRes.pendingMilestone && b.lastMilestonePrompted !== xpRes.pendingMilestone.id) {
     b.lastMilestonePrompted = xpRes.pendingMilestone.id;
@@ -457,7 +349,8 @@ export function grantBond(
 ): void {
   const b = ctx.bond;
   const v3Category = mapLegacyBondCategory(category);
-  const inferredMilestone = opts?.milestoneTrigger ?? inferMilestoneForCategory(ctx, category, v3Category);
+  const inferredMilestone =
+    opts?.milestoneTrigger ?? inferMilestoneForCategory(ctx.profile, category, v3Category);
 
   if (opts?.bypassModifiers) {
     const res = addBondXp(ctx.profile, baseXp, { requireMilestones: true });
@@ -552,14 +445,7 @@ export function grantBond(
   if (bout.fulfilledDesire) {
     const currentThought = b.activeThought ?? (b.recentThoughtGraceTimer > 0 ? b.recentThoughtKind : null);
     const fulfilledKind = currentThought ?? getThoughtBubbleForDesire(v3Category, ctx.profile.speciesId);
-    b.activeThought = null;
-    b.thoughtSource = null;
-    b.thoughtVisibleTimer = 0;
-    b.recentThoughtKind = null;
-    b.recentThoughtSource = null;
-    b.recentThoughtGraceTimer = 0;
-    b.thoughtCooldownTimer = 14 + ctx.rng() * 5;
-    ctx.pendingEvents.push({ type: 'thought_fulfilled', kind: fulfilledKind });
+    clearFulfilledThought(ctx, fulfilledKind);
   } else {
     tryFulfillNonDesireThoughtBubble(ctx, v3Category);
   }

@@ -16,7 +16,7 @@ import {
   type DinoClipName,
   type PetZone,
 } from '../../core/brain/petBrain.ts';
-import { getWearableHatClearanceM, type WearableId } from '../../core/domain/petState.ts';
+import { getWearableHatClearanceM, type WearableId } from '../../core/domain/wearables.ts';
 import { getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
 import {
   disposeObject3DTree,

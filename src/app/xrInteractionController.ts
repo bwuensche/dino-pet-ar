@@ -18,9 +18,13 @@ import {
   type GimmickId,
 } from '../core/gameplay/gimmickCoordinator.ts';
 import type { HandPerchStimulus, PetBrain, SparOfferStimulus } from '../core/brain/petBrain.ts';
-import { cycleUnlockedWearable, getPetDisplayName, type TrickId } from '../core/domain/petState.ts';
-import { canActivatePlaydate } from '../core/gameplay/playdateDirector.ts';
-import { getEffectiveEquippedWearable, isSantaWearable } from '../core/domain/seasons.ts';
+import { getPetDisplayName, type TrickId } from '../core/domain/petState.ts';
+import {
+  cycleUnlockedWearable,
+  getEffectiveOutfit,
+  hasEffectiveSantaWearable,
+} from '../core/domain/wearables.ts';
+import { canActivatePlaydate } from '../core/gameplay/playdateRoster.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig } from '../core/domain/species.ts';
 import { resolveDinoTapBehavior } from '../core/input/tapPriority.ts';
 import {
@@ -330,17 +334,10 @@ export class XrInteractionController implements XrInteractionsPort {
       }
       case 'wearable': {
         const equippedId = cycleUnlockedWearable(brain.profile, winterSeasonActive);
-        dinoActor.applyWearables(
-          getEffectiveEquippedWearable(brain.profile.equippedHat, winterSeasonActive),
-          getEffectiveEquippedWearable(brain.profile.equippedNeck, winterSeasonActive),
-          getEffectiveEquippedWearable(brain.profile.equippedFace, winterSeasonActive),
-        );
+        const outfit = getEffectiveOutfit(brain.profile, winterSeasonActive);
+        dinoActor.applyWearables(outfit.hat, outfit.neck, outfit.face);
         dinoActor.getHeadWorldPosition(scratchPos);
-        const anySantaEquipped =
-          isSantaWearable(equippedId) ||
-          isSantaWearable(brain.profile.equippedHat) ||
-          isSantaWearable(brain.profile.equippedNeck) ||
-          isSantaWearable(brain.profile.equippedFace);
+        const anySantaEquipped = hasEffectiveSantaWearable(brain.profile, winterSeasonActive);
         particles.burstSparkles(
           scratchPos,
           anySantaEquipped ? [0xff4d5a, 0xffffff, 0xffd84d] : [0xffd84d, 0x62d9cb, 0xffffff],

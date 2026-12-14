@@ -1,9 +1,5 @@
-import {
-  createInitialProfile,
-  createInitialProfileForSpecies,
-  migrateProfileForBondThresholds,
-  type PetProfile,
-} from '../domain/petState.ts';
+import { migrateProfileForBondThresholds } from '../domain/bondProgression.ts';
+import { createInitialProfileForSpecies, type PetProfile } from '../domain/petState.ts';
 import { ALL_SPECIES_IDS, isValidSpeciesId, type SpeciesId } from '../domain/species.ts';
 
 export const SAVE_STORAGE_KEY = 'ar_dino_pet.save.v1';
@@ -438,46 +434,7 @@ export function savePlayerProfiles(storage: StorageLike | null, state: PlayerPro
   }
 }
 
-/**
- * Loads the active kid's multi-species roster (transparently migrating v1/v2 → v3).
- */
-export function loadPetRoster(storage: StorageLike | null): PetRosterSave {
-  const all = loadPlayerProfiles(storage);
-  return getActivePlayerProfile(all).roster;
-}
-
-/**
- * Persists the active kid's multi-species roster while keeping sibling profiles untouched.
- */
-export function savePetRoster(storage: StorageLike | null, roster: PetRosterSave): void {
-  if (!storage) return;
-  const all = loadPlayerProfiles(storage);
-  const active = getActivePlayerProfile(all);
-  active.roster = roster;
-  savePlayerProfiles(storage, all);
-}
-
-/**
- * Convenience helpers preserved for backward compatibility with single-profile callers & tests.
- */
-export function loadPetProfile(storage: StorageLike | null): PetProfile {
-  const roster = loadPetRoster(storage);
-  return roster.profiles[roster.activeSpeciesId] ?? createInitialProfile();
-}
-
-export function savePetProfile(storage: StorageLike | null, profile: PetProfile): void {
-  if (!storage) return;
-  const roster = loadPetRoster(storage);
-  const sid: SpeciesId = isValidSpeciesId(profile.speciesId) ? profile.speciesId : 'rex_baby';
-  roster.activeSpeciesId = sid;
-  roster.profiles[sid] = {
-    ...profile,
-    speciesId: sid,
-  };
-  savePetRoster(storage, roster);
-}
-
-export function clearPetProfile(storage: StorageLike | null): void {
+export function clearPlayerProfiles(storage: StorageLike | null): void {
   if (!storage) return;
   try {
     storage.removeItem(SAVE_STORAGE_KEY);

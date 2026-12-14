@@ -1,4 +1,5 @@
-import { COSTUME_SETS, TRICK_CATALOG } from '../core/domain/petState.ts';
+import { TRICK_CATALOG } from '../core/domain/petState.ts';
+import { COSTUME_SETS } from '../core/domain/wearables.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { getOrderedWearablesBySlot, WEARABLE_SLOT_ORDER } from '../core/hud/kidMenu.ts';
 import {

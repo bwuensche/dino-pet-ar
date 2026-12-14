@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { getWearableShowcaseHatExtraM } from '../../../src/core/domain/petState.ts';
+import { getWearableShowcaseHatExtraM } from '../../../src/core/domain/wearables.ts';
 import {
   computeShowcaseCameraFrame,
   getSpeciesShowcaseExtents,
