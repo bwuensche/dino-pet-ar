@@ -245,6 +245,7 @@ export class TreatPoolSim {
     vx: number,
     vy: number,
     vz: number,
+    preserveExactVelocity = false,
   ): TreatSlotState {
     this.clearExtraSlots();
     const slot = this.slots[0];
@@ -271,8 +272,9 @@ export class TreatPoolSim {
     let svy = Number.isFinite(vy) ? vy : 0;
     let svz = Number.isFinite(vz) ? vz : 0;
 
-    // Give tossed fish an extra graceful upward loft if barely moving so mid-air catches feel effortless!
-    if (type === 'fish' && svy < 1.55) {
+    // Give tossed fish an extra graceful upward loft if barely moving (for physical XR hand tosses);
+    // skip when caller already solved an exact camera-frustum-framed arc!
+    if (!preserveExactVelocity && type === 'fish' && svy < 1.55) {
       svy = Math.max(1.85, svy + 1.1);
     }
     const speed = Math.hypot(svx, svy, svz);
@@ -288,7 +290,10 @@ export class TreatPoolSim {
     return slot;
   }
 
-  /** Launches a shimmering fish in a high, floaty ~1.35s arc across the room for Mini Pterodactyl mid-air catch! */
+  /**
+   * Launches a shimmering fish in a floaty parabolic arc peaking at `targetY` (true apex height)
+   * and landing near `(targetX, targetZ)` for Mini Pterodactyl mid-air catch!
+   */
   public launchFishArc(
     originX: number,
     originY: number,
@@ -299,17 +304,21 @@ export class TreatPoolSim {
   ): TreatSlotState {
     this.clearExtraSlots();
     const slot = this.slots[0];
-    const flightTime = 1.35;
+    const g = Math.abs(TREAT_FISH_GRAVITY);
     const ox = Number.isFinite(originX) ? originX : 0;
     const oy = Number.isFinite(originY) ? originY : 0;
     const oz = Number.isFinite(originZ) ? originZ : 0;
     const tx = Number.isFinite(targetX) ? targetX : 0;
-    const ty = Number.isFinite(targetY) ? targetY : 0;
+    const ty = Number.isFinite(targetY) ? targetY : oy + 0.35;
     const tz = Number.isFinite(targetZ) ? targetZ : 0;
 
+    const apexY = Math.max(oy + 0.08, ty);
+    const vy = Math.min(3.2, Math.sqrt(2 * g * (apexY - oy)));
+    const tUp = vy / g;
+    const tDown = Math.sqrt((2 * Math.max(0.25, apexY)) / g);
+    const flightTime = Math.max(0.65, tUp + tDown);
     const vx = Math.max(-2.2, Math.min(2.2, (tx - ox) / flightTime));
     const vz = Math.max(-2.2, Math.min(2.2, (tz - oz) / flightTime));
-    const vy = Math.max(2.35, (ty - oy - 0.5 * TREAT_FISH_GRAVITY * flightTime * flightTime) / flightTime);
 
     slot.id = this.nextTreatId++;
     slot.type = 'fish';
@@ -330,7 +339,7 @@ export class TreatPoolSim {
     slot.pos.y = oy;
     slot.pos.z = oz;
     slot.vel.x = vx;
-    slot.vel.y = Math.min(3.4, vy);
+    slot.vel.y = vy;
     slot.vel.z = vz;
     return slot;
   }
@@ -379,6 +388,7 @@ export class TreatPoolSim {
     fwdZ: number,
     speciesIds: readonly SpeciesId[],
     area: RoomPlayArea,
+    fishLaunchOverride?: { origin: ToyVec3Like; velocity: ToyVec3Like } | null,
   ): number {
     const safeFloorY = Number.isFinite(area.floorY) ? area.floorY : 0;
     const ox = Number.isFinite(originX) ? originX : area.centerX;
@@ -424,17 +434,32 @@ export class TreatPoolSim {
       slot.pos.z = oz;
 
       if (treatType === 'fish') {
-        const flightTime = 1.38;
-        const vx = Math.max(-2.1, Math.min(2.1, (landing.x - slot.pos.x) / flightTime));
-        const vz = Math.max(-2.1, Math.min(2.1, (landing.z - slot.pos.z) / flightTime));
-        const targetPeakY = safeFloorY + 1.18;
-        const vy = Math.max(
-          2.35,
-          (targetPeakY - slot.pos.y - 0.5 * TREAT_FISH_GRAVITY * flightTime * flightTime) / flightTime,
-        );
-        slot.vel.x = vx;
-        slot.vel.y = Math.min(3.35, vy);
-        slot.vel.z = vz;
+        if (
+          fishLaunchOverride &&
+          Number.isFinite(fishLaunchOverride.origin.x) &&
+          Number.isFinite(fishLaunchOverride.origin.y) &&
+          Number.isFinite(fishLaunchOverride.origin.z) &&
+          Number.isFinite(fishLaunchOverride.velocity.x) &&
+          Number.isFinite(fishLaunchOverride.velocity.y) &&
+          Number.isFinite(fishLaunchOverride.velocity.z)
+        ) {
+          slot.pos.x = fishLaunchOverride.origin.x;
+          slot.pos.y = fishLaunchOverride.origin.y;
+          slot.pos.z = fishLaunchOverride.origin.z;
+          slot.vel.x = fishLaunchOverride.velocity.x;
+          slot.vel.y = fishLaunchOverride.velocity.y;
+          slot.vel.z = fishLaunchOverride.velocity.z;
+        } else {
+          const g = Math.abs(TREAT_FISH_GRAVITY);
+          const apexY = Math.max(slot.pos.y + 0.14, safeFloorY + 1.05);
+          const vy = Math.min(3.2, Math.sqrt(2 * g * (apexY - slot.pos.y)));
+          const flightTime = Math.max(0.75, vy / g + Math.sqrt((2 * Math.max(0.15, apexY - safeFloorY)) / g));
+          const vx = Math.max(-2.1, Math.min(2.1, (landing.x - slot.pos.x) / flightTime));
+          const vz = Math.max(-2.1, Math.min(2.1, (landing.z - slot.pos.z) / flightTime));
+          slot.vel.x = vx;
+          slot.vel.y = vy;
+          slot.vel.z = vz;
+        }
       } else {
         const flightTime = 0.68;
         const vx = Math.max(-2.4, Math.min(2.4, (landing.x - slot.pos.x) / flightTime));

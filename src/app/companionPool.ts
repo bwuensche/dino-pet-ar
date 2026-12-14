@@ -52,25 +52,27 @@ import {
   type ProfileAvatarId,
 } from '../core/persistence/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
-import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
+import { computeForwardFloorSpot, computeScreenFramedFishThrow } from '../core/input/tabletGestures.ts';
 import { DinoActor } from '../render/dino/dinoActor.ts';
 import type { SharedPrototypeRegistry } from '../render/scene/sharedPrototypeRegistry.ts';
 import { ThoughtBubble3D } from '../render/xrUi/thoughtBubble3D.ts';
 import type { EntryScreen } from '../ui/entryScreen.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
 import type { StampCardModal } from '../ui/stampCardModal.ts';
-import type {
-  ArHardwarePort,
-  CompanionPoolPort,
-  CompanionSlot,
-  CompanionZoneHit,
-  LivingRoomPort,
-  PlayroomActionsPort,
-  RenderContextPort,
-  ScreenOverlaysPort,
-  SessionPort,
-  WorldSubsystemsPort,
-  XrInteractionsPort,
+import {
+  createScratchCameraBasis,
+  fillPerspectiveCameraBasis,
+  type ArHardwarePort,
+  type CompanionPoolPort,
+  type CompanionSlot,
+  type CompanionZoneHit,
+  type LivingRoomPort,
+  type PlayroomActionsPort,
+  type RenderContextPort,
+  type ScreenOverlaysPort,
+  type SessionPort,
+  type WorldSubsystemsPort,
+  type XrInteractionsPort,
 } from './playroomRuntime.ts';
 
 const EMPTY_STAMPS: readonly BondPillar[] = [];
@@ -647,6 +649,32 @@ export class CompanionPool implements CompanionPoolPort {
     else scratchDir.normalize();
 
     const activeIds = this.activeSlots.filter((s) => s.brain.isHatchedAndReady()).map((s) => s.speciesId);
+    let fishOverride: {
+      origin: { x: number; y: number; z: number };
+      velocity: { x: number; y: number; z: number };
+    } | null = null;
+    if (
+      !originOverride &&
+      activeIds.includes('ptero_mini') &&
+      (!host.session.isWebXrActive() || host.session.isHandheldOverlayActive())
+    ) {
+      const { scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
+      host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+      const camBasis = fillPerspectiveCameraBasis(
+        activeCam,
+        scratchCamPos,
+        scratchCamFwd,
+        scratchCamRight,
+        scratchCamUp,
+        createScratchCameraBasis(),
+      );
+      const framed = computeScreenFramedFishThrow({
+        camera: camBasis,
+        floorY: host.world.roomWorld.playArea.floorY,
+        roomBounds: host.world.roomWorld.tier === 'ar_playpen' ? null : host.world.roomWorld.playArea,
+      });
+      fishOverride = { origin: framed.origin, velocity: framed.velocity };
+    }
     const spawned = host.world.toySims.treats.spawnPicnicScatter(
       scratchPos.x,
       scratchPos.y,
@@ -655,6 +683,7 @@ export class CompanionPool implements CompanionPoolPort {
       scratchDir.z,
       activeIds,
       host.world.roomWorld.playArea,
+      fishOverride,
     );
     if (spawned > 0) {
       host.gimmicks.activate('treat', this.getGimmickCtx(), { phase: 'active', uses: spawned });

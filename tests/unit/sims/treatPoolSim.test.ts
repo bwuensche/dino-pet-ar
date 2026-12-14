@@ -55,6 +55,18 @@ describe('TreatPoolSim (Pure-TS 4-Slot Picnic Treat Pool)', () => {
     expect(fishSlot.airborne).toBe(true);
     expect(Math.hypot(fishSlot.vel.x, fishSlot.vel.y, fishSlot.vel.z)).toBeCloseTo(MAX_TREAT_THROW_SPEED, 4);
 
+    // preserveExactVelocity = true preserves pre-framed screen-safe fish arcs without upward loft override
+    const framedSlot = sim.tossTreat('fish', 0, 0.4, 1.0, 0.1, 1.35, -1.1, true);
+    expect(framedSlot.vel.y).toBeCloseTo(1.35, 4);
+
+    // launchFishArc treats targetY as true apex height (never overshooting above targetY)
+    const apexSlot = sim.launchFishArc(0, 0.4, 1.0, 0, 0.82, -0.3);
+    const predictedApexY = apexSlot.pos.y + (apexSlot.vel.y * apexSlot.vel.y) / (2 * 4.0);
+    expect(predictedApexY).toBeCloseTo(0.82, 2);
+
+    // Re-launch fast fish to test trail ticks, floor settle & wall clamping
+    sim.tossTreat('fish', 0, 0.8, 0, 8.0, 0.2, 0);
+
     let fishTrailCount = 0;
     for (let i = 0; i < 180; i++) {
       sim.step(1 / 60, area, () => {

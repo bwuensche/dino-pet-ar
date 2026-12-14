@@ -758,7 +758,10 @@ export const stepAirFishIntercept: StateStepFn = (ctx, dt, area, _playerPos, cfg
   }
 
   const beakY = ctx.y + 0.14;
-  const actualDist = Math.hypot(treat.x - ctx.x, treat.y - beakY, treat.z - ctx.z);
+  const preDx = treat.x - ctx.x;
+  const preDy = treat.y - beakY;
+  const preDz = treat.z - ctx.z;
+  const actualDist = Math.hypot(preDx, preDy, preDz);
   const interceptSpeed = cfg.flightSpeedMps * 1.82;
   const leadTime = treat.airborne ? Math.min(0.42, actualDist / Math.max(0.6, interceptSpeed)) : 0;
   SCRATCH_PT_A.x = treat.x + (treat.vx ?? 0) * leadTime;
@@ -769,8 +772,13 @@ export const stepAirFishIntercept: StateStepFn = (ctx, dt, area, _playerPos, cfg
   SCRATCH_PT_A.z = treat.z + (treat.vz ?? 0) * leadTime;
   flyToward3D(ctx, area, SCRATCH_PT_A, interceptSpeed, dt, false);
 
-  const postDist = Math.hypot(treat.x - ctx.x, treat.y - (ctx.y + 0.14), treat.z - ctx.z);
-  if (postDist <= 0.42 || actualDist <= 0.42) {
+  const postDx = treat.x - ctx.x;
+  const postDy = treat.y - (ctx.y + 0.14);
+  const postDz = treat.z - ctx.z;
+  const caught =
+    (Math.abs(postDy) <= 0.24 && Math.hypot(postDx, postDy * 1.5, postDz) <= 0.4) ||
+    (Math.abs(preDy) <= 0.24 && Math.hypot(preDx, preDy * 1.5, preDz) <= 0.4);
+  if (caught) {
     const catchX = treat.x;
     const catchY = treat.y;
     const catchZ = treat.z;

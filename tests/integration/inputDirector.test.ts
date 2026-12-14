@@ -59,6 +59,7 @@ function createInputHarness(opts?: {
   const touchActivity = vi.fn<() => void>();
   const recordUse = vi.fn<() => void>();
   const throwSnowball = vi.fn<() => void>();
+  const tossTreat = vi.fn<() => void>();
   const beckonTo = vi.fn<() => void>();
   const applyPetting = vi.fn<() => void>();
   const celebrateHop = vi.fn<() => void>();
@@ -177,7 +178,7 @@ function createInputHarness(opts?: {
         treats: {
           launchFishArc: vi.fn<() => void>(),
           spawnTreatOnFloor: vi.fn<() => void>(),
-          tossTreat: vi.fn<() => void>(),
+          tossTreat,
         },
       },
       bubbleRenderer: { raycastBubbleId: () => opts?.hitBubbleId ?? null },
@@ -342,6 +343,8 @@ function createInputHarness(opts?: {
 
   return {
     director: new InputDirector(host),
+    cam,
+    tossTreat,
     rexSlot,
     activateNestHotspot,
     hitsNestCushionByRay,
@@ -632,5 +635,41 @@ describe('InputDirector (src/app/inputDirector.ts)', () => {
       expect.closeTo(2.2 - 1.55, 1),
       0,
     );
+  });
+
+  it('frames desktop and tablet fish throws inside the active camera frustum using exact velocity', () => {
+    const h = createInputHarness({ hitCompanion: false, isFlying: true, hasSurfaceTarget: true });
+    // Match default 3D Living Room camera framing
+    h.cam.fov = 52;
+    h.cam.aspect = 16 / 9;
+    h.cam.position.set(0, 0.92, 1.56);
+    h.cam.lookAt(0, 0.24, 0);
+    h.cam.updateProjectionMatrix();
+    h.cam.updateMatrixWorld(true);
+
+    const centerRay = new THREE.Raycaster(
+      new THREE.Vector3(0, 0.92, 1.56),
+      new THREE.Vector3(0, -0.68, -1.56).normalize(),
+    );
+    h.director.handleToolOrHandTap('desktop', 'fish', centerRay);
+
+    expect(h.tossTreat).toHaveBeenCalledTimes(1);
+    const [treatType, ox, oy, oz, vx, vy, vz, preserveExact] = h.tossTreat.mock.calls[0] as unknown as [
+      string,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      boolean,
+    ];
+    expect(treatType).toBe('fish');
+    expect(preserveExact).toBe(true);
+    // Apex stays well below the 0.99m top frustum ceiling of the 3D Living Room camera!
+    const apexY = oy + (vy * vy) / (2 * 4.0);
+    expect(apexY).toBeLessThan(0.9);
+    expect(apexY).toBeGreaterThan(0.5);
+    expect(Number.isFinite(ox + oz + vx + vz)).toBe(true);
   });
 });

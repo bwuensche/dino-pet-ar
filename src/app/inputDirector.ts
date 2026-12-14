@@ -23,23 +23,27 @@ import { getSpeciesConfig } from '../core/domain/species.ts';
 import {
   computeFlickLaunchVelocity,
   computeForwardFloorSpot,
+  computeScreenFramedFishThrow,
   isUpwardFlick,
+  type Vec3Like,
 } from '../core/input/tabletGestures.ts';
 import { isFlickThrowableTool, resolveDinoTapBehavior } from '../core/input/tapPriority.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
-import type {
-  ArHardwarePort,
-  BandJamPort,
-  CompanionPoolPort,
-  CompanionSlot,
-  CompanionZoneHit,
-  InputDirectorPort,
-  PlayroomActionsPort,
-  RenderContextPort,
-  SessionPort,
-  TapSurfaceMode,
-  WorldHotspotPort,
-  WorldSubsystemsPort,
+import {
+  createScratchCameraBasis,
+  fillPerspectiveCameraBasis,
+  type ArHardwarePort,
+  type BandJamPort,
+  type CompanionPoolPort,
+  type CompanionSlot,
+  type CompanionZoneHit,
+  type InputDirectorPort,
+  type PlayroomActionsPort,
+  type RenderContextPort,
+  type SessionPort,
+  type TapSurfaceMode,
+  type WorldHotspotPort,
+  type WorldSubsystemsPort,
 } from './playroomRuntime.ts';
 
 export type { TapSurfaceMode };
@@ -205,6 +209,7 @@ export class InputDirector implements InputDirectorPort {
   private readonly scratchCamFwd = new THREE.Vector3();
   private readonly scratchCamRight = new THREE.Vector3();
   private readonly scratchCamUp = new THREE.Vector3();
+  private readonly scratchCameraBasis = createScratchCameraBasis();
   private readonly scratchEggCenter = new THREE.Vector3();
   private readonly scratchEggSphere = new THREE.Sphere();
   private readonly touchOrbitSpherical = new THREE.Spherical();
@@ -553,6 +558,41 @@ export class InputDirector implements InputDirectorPort {
     return outPt;
   }
 
+  private launchFramedFish(
+    mode: TapSurfaceMode,
+    targetPoint: Vec3Like | null,
+    flickVelocity: Vec3Like | null,
+    sparkleCount: number,
+  ): void {
+    const { host, scratchPos, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
+    const cam = mode === 'tablet' ? host.session.getActiveTabletCamera() : host.render.camera;
+    if (mode === 'tablet') {
+      host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
+    }
+    const camBasis = fillPerspectiveCameraBasis(
+      cam,
+      scratchCamPos,
+      scratchCamFwd,
+      scratchCamRight,
+      scratchCamUp,
+      this.scratchCameraBasis,
+      mode === 'desktop',
+    );
+    const { roomWorld, toySims, particles, audio } = host.world;
+    const { origin: o, velocity: v } = computeScreenFramedFishThrow({
+      camera: camBasis,
+      floorY: roomWorld.playArea.floorY,
+      roomBounds: roomWorld.tier === 'ar_playpen' ? null : roomWorld.playArea,
+      targetPoint,
+      flickVelocity,
+    });
+    scratchPos.set(o.x, o.y, o.z);
+    host.gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
+    toySims.treats.tossTreat('fish', o.x, o.y, o.z, v.x, v.y, v.z, true);
+    particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb], sparkleCount);
+    audio.toys.playThrowWhoosh();
+  }
+
   private launchBallToward(mode: TapSurfaceMode, targetPt: THREE.Vector3): void {
     const { host, scratchPos, scratchVel, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } =
       this;
@@ -696,35 +736,12 @@ export class InputDirector implements InputDirectorPort {
 
     switch (tool) {
       case 'fish': {
-        if (mode === 'tablet') {
-          host.session.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
-          scratchPos
-            .copy(scratchCamPos)
-            .addScaledVector(scratchCamFwd, 0.25)
-            .addScaledVector(scratchCamUp, -0.14);
-          if (scratchSurfaceHits.length > 0) {
-            scratchCarryPos.copy(scratchSurfaceHits[0].point);
-            scratchCarryPos.y = Math.max(nestPos.y + 0.95, scratchCarryPos.y + 0.85);
-          } else {
-            const spot = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, nestPos.y, 1.25);
-            scratchCarryPos.set(spot.x, nestPos.y + 1.12, spot.z);
-          }
-        } else {
-          scratchPos.copy(host.render.camera.position);
-          scratchPos.y -= 0.16;
-          if (scratchSurfaceHits.length > 0) {
-            scratchCarryPos.copy(scratchSurfaceHits[0].point);
-            scratchCarryPos.y = Math.max(nestPos.y + 0.95, scratchCarryPos.y + 0.85);
-          } else {
-            scratchCarryPos.set(0, nestPos.y + 1.15, -0.2);
-          }
-        }
-        gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        const { x: sx, y: sy, z: sz } = scratchPos;
-        const { x: cx, y: cy, z: cz } = scratchCarryPos;
-        toySims.treats.launchFishArc(sx, sy, sz, cx, cy, cz);
-        particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb], 8);
-        audio.toys.playThrowWhoosh();
+        this.launchFramedFish(
+          mode,
+          scratchSurfaceHits.length > 0 ? scratchSurfaceHits[0].point : null,
+          null,
+          8,
+        );
         refreshHint();
         return;
       }
@@ -1867,6 +1884,8 @@ export class InputDirector implements InputDirectorPort {
           host.world.audio.toys.playThrowWhoosh();
           break;
         case 'fish':
+          this.launchFramedFish('tablet', null, launch, 10);
+          break;
         case 'berry':
         case 'biscuit':
         case 'pepper':
@@ -1876,13 +1895,11 @@ export class InputDirector implements InputDirectorPort {
           host.world.toySims.treats.tossTreat(tool, px, py, pz, vx, vy, vz);
           host.world.particles.burstSparkles(
             scratchPos,
-            tool === 'fish'
-              ? [0xa6f0ff, 0xe8fbff, 0x62d9cb]
-              : tool === 'pepper'
-                ? [0xff5722, 0xffd166]
-                : tool === 'fern' || tool === 'leaf_branch'
-                  ? [0x45b85a, 0x8ce06c, 0xffe37d]
-                  : [0xffe37d, 0x62d9cb],
+            tool === 'pepper'
+              ? [0xff5722, 0xffd166]
+              : tool === 'fern' || tool === 'leaf_branch'
+                ? [0x45b85a, 0x8ce06c, 0xffe37d]
+                : [0xffe37d, 0x62d9cb],
             10,
           );
           host.world.audio.toys.playThrowWhoosh();

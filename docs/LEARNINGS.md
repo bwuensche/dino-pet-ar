@@ -223,6 +223,12 @@
 - **Root Cause:** `flyToward3D()` unconditionally applied inward wall margins, and non-flying states snapped `y` to `floorY` without checking `currentRoostId` or `WALL_CLINGING`.
 - **Rule (Never Again):** Pass `allowWallEdge = true` to `flyToward3D()` during `FLY_TO_ROOST` and `FLY_TO_WALL`, resolve `currentRoostId` inside `getCurrentSupportY(area)`, and exclude `WALL_CLINGING` from floor-snap and level-pitch decay blocks.
 
+### [2026-12-14] Frustum-Framed Mid-Air Fish Throws in Screen-Based Views (`computeScreenFramedFishThrow`)
+- **Area:** Gameplay / Camera Frustum & Aerial Intercept (`tabletGestures.ts`, `treatPoolSim.ts`, `flightHandlers.ts`, `inputDirector.ts`, `companionPool.ts`)
+- **Symptom:** Throwing a fish to `ptero_mini` in the 3D Living Room (clicks, touch flicks, or Playdate Picnic Scatter) frequently caused the fish to be caught completely above or outside the screen.
+- **Root Cause:** The 3D Living Room camera (`(0, 0.92, 1.56) -> (0, 0.24, 0)`, `52°` vFOV) pitches `-23.5°` downward, so the top viewport edge at room center sits at only `y ≈ 0.99 m`. Meanwhile `launchFishArc()` treated `targetY` (`>= 0.95 m`) as a `t = 1.35 s` endpoint (`apexY ≈ 1.77–1.96 m`), upward flicks + `tossTreat()`'s automatic `vy` loft shot to `1.27–1.75 m`, upper-wall clicks passed through to distant `floorHitPlane` coordinates, and `stepAirFishIntercept`'s spherical `0.42 m` catch radius allowed high-diving `ptero_mini` to snap the fish while still above the top edge.
+- **Rule (Never Again):** Route all non-headset screen-based fish throws (clicks, taps, touch flicks, and Playdate Picnic Scatter) through pure-TS `computeScreenFramedFishThrow()` (binary-searching `apexY` against the live `CameraBasis` so the entire parabola stays within `ndcY <= 0.50`, `|ndcX| <= 0.66`, and bounded room walls) with `tossTreat(..., preserveExactVelocity = true)`, treat `launchFishArc()`'s `targetY` as true apex height, and keep `stepAirFishIntercept`'s vertical catch envelope tightened (`|dy| <= 0.24`, `hypot(dx, dy*1.5, dz) <= 0.40`) so diving catches stay visibly on screen (`tests/unit/platform/tabletGestures.test.ts`).
+
 ### [2026-12-12] `savePlayerProfiles()` Must Preserve All Optional `PetRosterSave` Fields
 - **Area:** Persistence (`saveStore.ts`)
 - **Symptom:** `normalizeRoster()` loaded `herdFamiliarity` and `playdateMembers`, yet `savePlayerProfiles()` rebuilt `roster` with only `{ activeSpeciesId, displayMode, profiles }`, silently dropping `herdFamiliarity` on every save.

@@ -28,6 +28,7 @@ import type {
 import type { TrickId } from '../core/domain/petState.ts';
 import type { CostumeSetId, WearableId } from '../core/domain/wearables.ts';
 import type { SpeciesId } from '../core/domain/species.ts';
+import type { CameraBasis } from '../core/hud/offscreenIndicator.ts';
 import type {
   GimmickCoordinator,
   GimmickId,
@@ -548,4 +549,53 @@ export function createPlayroomRuntime(base: PlayroomRuntimeBase): PlayroomRuntim
       photoPlayroomModalPort = v;
     },
   };
+}
+
+/** Allocates a reusable zero-GC `CameraBasis` struct for frustum projection/framing helpers. */
+export function createScratchCameraBasis(): CameraBasis {
+  return {
+    pos: { x: 0, y: 0.92, z: 1.56 },
+    forward: { x: 0, y: -0.4, z: -0.916 },
+    right: { x: 1, y: 0, z: 0 },
+    up: { x: 0, y: 0.916, z: -0.4 },
+    tanHalfFovX: 0.72,
+    tanHalfFovY: 0.48,
+  };
+}
+
+/** Populates `out` zero-GC from a `THREE.PerspectiveCamera` and its world basis vectors. */
+export function fillPerspectiveCameraBasis(
+  cam: THREE.PerspectiveCamera,
+  pos: THREE.Vector3,
+  fwd: THREE.Vector3,
+  right: THREE.Vector3,
+  up: THREE.Vector3,
+  out: CameraBasis,
+  readWorldFromCam = false,
+): CameraBasis {
+  if (readWorldFromCam) {
+    cam.getWorldPosition(pos);
+    cam.getWorldDirection(fwd);
+    up.set(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
+    right.crossVectors(fwd, up).normalize();
+    if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
+  }
+  const m = cam.projectionMatrix.elements;
+  const m0 = Math.abs(m[0]);
+  const m5 = Math.abs(m[5]);
+  out.pos.x = pos.x;
+  out.pos.y = pos.y;
+  out.pos.z = pos.z;
+  out.forward.x = fwd.x;
+  out.forward.y = fwd.y;
+  out.forward.z = fwd.z;
+  out.right.x = right.x;
+  out.right.y = right.y;
+  out.right.z = right.z;
+  out.up.x = up.x;
+  out.up.y = up.y;
+  out.up.z = up.z;
+  out.tanHalfFovX = m0 > 1e-4 ? 1 / m0 : 0.72;
+  out.tanHalfFovY = m5 > 1e-4 ? 1 / m5 : 0.48;
+  return out;
 }
