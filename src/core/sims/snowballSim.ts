@@ -1,6 +1,6 @@
 import { clampToPlayArea, type RoomPlayArea } from '../navigation/roomGraph.ts';
 import type { SpeciesId } from '../domain/species.ts';
-import { resolveToyRoomCollision, type ToyBounceResult } from './toyPhysics.ts';
+import { stepBallisticBody, type BallisticBodyConfig, type BallisticStepResult } from './toyPhysics.ts';
 
 export const MAX_SNOWBALLS = 4;
 export const MAX_FROST_PATCHES = 6;
@@ -148,10 +148,26 @@ export class SnowballSim {
   private readonly events: SnowballEvent[] = [];
   private readonly scratchPos = { x: 0, y: 0, z: 0 };
   private readonly scratchVel = { x: 0, y: 0, z: 0 };
-  private readonly scratchBounce: ToyBounceResult = {
-    bounced: false,
-    impactSpeed: 0,
+  private readonly scratchBallisticConfig: BallisticBodyConfig = {
+    radius: BASE_SNOWBALL_RADIUS,
+    gravity: SNOWBALL_GRAVITY,
+    floorRestitution: 0.24,
+    floorBounceMinSpeed: 0.75,
+    floorBounceHorizDamping: 0.72,
+    floorRollDrag: 1.55,
+    floorStopSpeed: 0.04,
+    applyRollDragOnBounce: false,
+    wallRestitution: 0.24,
+  };
+  private readonly scratchBallistic: BallisticStepResult = {
+    floorHit: false,
+    floorBounced: false,
+    floorSettled: false,
+    floorImpactSpeed: 0,
+    roomBounced: false,
+    roomImpactSpeed: 0,
     onSurfaceTop: false,
+    supportY: 0,
   };
 
   constructor() {
@@ -660,13 +676,35 @@ export class SnowballSim {
 
       const prevX = s.x;
       const prevZ = s.z;
+      const wasAirborne = s.mode === 'airborne';
+      const preSpeed = Math.hypot(s.vx, s.vy, s.vz);
 
-      if (s.mode === 'airborne') {
-        s.vy += SNOWBALL_GRAVITY * safeDt;
-      }
-      s.x += s.vx * safeDt;
-      s.y += s.vy * safeDt;
-      s.z += s.vz * safeDt;
+      this.scratchPos.x = s.x;
+      this.scratchPos.y = s.y;
+      this.scratchPos.z = s.z;
+      this.scratchVel.x = s.vx;
+      this.scratchVel.y = s.vy;
+      this.scratchVel.z = s.vz;
+      this.scratchBallisticConfig.radius = s.radius;
+      this.scratchBallisticConfig.gravity = wasAirborne ? SNOWBALL_GRAVITY : 0;
+      this.scratchBallisticConfig.floorRestitution = s.hasBouncedFloor ? 0 : 0.24;
+      this.scratchBallisticConfig.floorBounceMinSpeed = s.hasBouncedFloor ? Infinity : 0.75;
+      this.scratchBallisticConfig.floorRollDrag = s.growing ? 0.58 : 1.55;
+
+      const bRes = stepBallisticBody(
+        this.scratchPos,
+        this.scratchVel,
+        area,
+        this.scratchBallisticConfig,
+        safeDt,
+        this.scratchBallistic,
+      );
+      s.x = this.scratchPos.x;
+      s.y = this.scratchPos.y;
+      s.z = this.scratchPos.z;
+      s.vx = this.scratchVel.x;
+      s.vy = this.scratchVel.y;
+      s.vz = this.scratchVel.z;
 
       // Rolling spin visuals
       const dxStep = s.x - prevX;
@@ -678,7 +716,7 @@ export class SnowballSim {
       }
 
       // Check player splash from dino-thrown / bomber snowballs!
-      if ((s.owner === 'dino' || s.owner === 'bomber') && s.mode === 'airborne') {
+      if ((s.owner === 'dino' || s.owner === 'bomber') && wasAirborne) {
         const distPlayer = Math.hypot(s.x - safeHeadX, s.y - safeHeadY, s.z - safeHeadZ);
         if (distPlayer < 0.48) {
           s.active = false;
@@ -702,9 +740,9 @@ export class SnowballSim {
       }
 
       // Direct hit check against active hatched dinos!
-      if (s.mode === 'airborne' && s.age > 0.04) {
+      if (wasAirborne && s.age > 0.04) {
         let hitDino = false;
-        const speed = Math.hypot(s.vx, s.vy, s.vz);
+        const speed = Math.max(preSpeed, Math.hypot(s.vx, s.vy, s.vz));
         for (let dIdx = 0; dIdx < dinos.length; dIdx++) {
           const d = dinos[dIdx];
           if (!d.hatched) continue;
@@ -764,7 +802,7 @@ export class SnowballSim {
         if (
           distSnowmanXZ <= SNOWMAN_STACK_RADIUS * 0.72 &&
           heightOk &&
-          (s.hasBouncedFloor || s.mode === 'rolling' || s.vy < 0)
+          (s.hasBouncedFloor || bRes.floorHit || s.mode === 'rolling' || s.vy < 0)
         ) {
           const tiers = s.radius >= 0.105 ? 2 : 1;
           s.active = false;
@@ -781,12 +819,9 @@ export class SnowballSim {
         }
       }
 
-      // Floor landing & rolling transition
-      const floorContactY = area.floorY + s.radius;
-      if (s.y <= floorContactY) {
-        s.y = floorContactY;
-        const impactY = Math.abs(s.vy);
-        if (s.owner === 'bomber' && impactY > 1.2) {
+      // Floor landing & rolling transition (physics already resolved by `stepBallisticBody`)
+      if (bRes.floorHit) {
+        if (s.owner === 'bomber' && bRes.floorImpactSpeed > 1.2) {
           // Bomber snowball explodes in a joyful snow shower on impact!
           s.active = false;
           this.spawnFrostPatch(s.x, area.floorY, s.z, 0.28);
@@ -812,15 +847,11 @@ export class SnowballSim {
           continue;
         }
 
-        if (impactY > 0.75 && !s.hasBouncedFloor) {
+        if (bRes.floorBounced) {
           s.hasBouncedFloor = true;
-          s.vy = impactY * 0.24; // Soft snowy thump bounce!
-          s.vx *= 0.72;
-          s.vz *= 0.72;
           this.spawnFrostPatch(s.x, area.floorY, s.z, 0.12);
           // Start a Snowman base mound if a player snowball lands cleanly and no snowman is active yet!
           if (s.canBuildSnowman && !this.snowman.active) {
-            // Check if another rolling player snowball is already nearby to begin a snowman pile!
             const nearbyPeer = this.snowballs.find(
               (other) =>
                 other.active &&
@@ -847,15 +878,9 @@ export class SnowballSim {
             }
           }
         } else {
-          s.vy = 0;
           s.mode = 'rolling';
           s.hasBouncedFloor = true;
-          const drag = Math.exp(-safeDt * (s.growing ? 0.58 : 1.55));
-          s.vx *= drag;
-          s.vz *= drag;
-          if (Math.hypot(s.vx, s.vz) < 0.04) {
-            s.vx = 0;
-            s.vz = 0;
+          if (s.vx === 0 && s.vz === 0) {
             // Resting player snowball next to another resting/rolling player snowball starts stacking!
             if (s.canBuildSnowman && !this.snowman.active && s.age > 0.35) {
               const peer = this.snowballs.find(
@@ -924,30 +949,7 @@ export class SnowballSim {
         }
       }
 
-      // Room walls, rotated OBB furniture & EDT BlockedGrid collision
-      this.scratchPos.x = s.x;
-      this.scratchPos.y = s.y;
-      this.scratchPos.z = s.z;
-      this.scratchVel.x = s.vx;
-      this.scratchVel.y = s.vy;
-      this.scratchVel.z = s.vz;
-      resolveToyRoomCollision(
-        this.scratchPos,
-        this.scratchVel,
-        area,
-        s.radius,
-        0.24,
-        safeDt,
-        this.scratchBounce,
-      );
-      s.x = this.scratchPos.x;
-      s.y = this.scratchPos.y;
-      s.z = this.scratchPos.z;
-      s.vx = this.scratchVel.x;
-      s.vy = this.scratchVel.y;
-      s.vz = this.scratchVel.z;
-
-      if (this.scratchBounce.bounced) {
+      if (bRes.roomBounced) {
         // Hard wall/furniture impact explodes the snowball in a powdery POOF!
         if (s.growing && s.radius >= 0.095) {
           const sx = s.x;
@@ -957,7 +959,7 @@ export class SnowballSim {
           s.active = false;
           this.spawnFrostPatch(sx, area.floorY, sz, 0.32);
           this.events.push({ type: 'giant_pop', x: sx, y: sy, z: sz, radius: sr });
-        } else if (this.scratchBounce.impactSpeed >= 1.85 && !this.scratchBounce.onSurfaceTop) {
+        } else if (bRes.roomImpactSpeed >= 1.85 && !bRes.onSurfaceTop) {
           const sx = s.x;
           const sy = s.y;
           const sz = s.z;

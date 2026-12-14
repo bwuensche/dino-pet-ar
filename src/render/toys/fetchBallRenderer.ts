@@ -17,12 +17,8 @@ import {
   resolveToyRoomCollision,
   type ToyBounceResult,
 } from '../../core/sims/toyPhysics.ts';
-import {
-  disposeObject3DTree,
-  rollObjectByVelocity,
-  type BallBounceCallback,
-  type ToyGpuDisposalRegistry,
-} from './toyShaders.ts';
+import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
+import { rollObjectByVelocity, type BallBounceCallback } from './toyShaders.ts';
 
 export type { BallBounceCallback };
 
@@ -421,9 +417,9 @@ export class FetchBallRenderer {
     }
   }
 
-  public dispose(registry: ToyGpuDisposalRegistry): void {
+  public dispose(registry: GpuDisposalRegistry): void {
     this.hideBall();
-    disposeObject3DTree(this.ballRoot, registry, true);
+    disposeObject3DTree(this.ballRoot, { registry, detachFromParent: true });
     this.ballMesh = null;
     this.ballCoreMat = null;
     this.ballStripeMat = null;

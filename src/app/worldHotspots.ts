@@ -9,7 +9,7 @@
  */
 
 import * as THREE from 'three';
-import type { BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
 import type { CelebrationToastOptions } from '../core/hud/kidMenu.ts';
 import {
@@ -56,7 +56,7 @@ export interface WorldHotspotHost {
   readonly livingRoomActor: Pick<LivingRoomActor, 'root' | 'hitTestHotspot'>;
   readonly livingRoomController: LivingRoomController;
   readonly toys: ToyManager;
-  readonly bubbleSim: BubbleSim;
+  readonly toySims: PlayroomToySims;
   readonly gimmicks: GimmickCoordinator;
   readonly nestPos: { readonly x: number; readonly y: number; readonly z: number };
   readonly getLeadBrain: () => HotspotCompanionSlot['brain'];
@@ -348,7 +348,7 @@ export class WorldHotspotController {
           if (this.basketSurpriseToggle === 1) {
             host.gimmicks.activate('bubbles', host.getGimmickCtx());
             for (let b = 0; b < 3; b++) {
-              host.bubbleSim.spawnBubble(
+              host.toySims.bubbles.spawnBubble(
                 1.68 - b * 0.06,
                 0.34 + b * 0.05,
                 0.42 - b * 0.06,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TreatType } from '../../core/domain/gimmickTypes.ts';
+import { createGpuDisposalRegistry, disposeObject3DTree } from './gltfLoaders.ts';
 
 type ParticleStyle = 'sparkle' | 'heart' | 'smoke' | 'note' | 'zzz' | 'question';
 
@@ -820,6 +821,7 @@ export class ParticlePool {
   }
 
   public dispose(): void {
+    const registry = createGpuDisposalRegistry();
     const meshes = [
       this.sparkleMesh,
       this.puffMesh,
@@ -828,21 +830,8 @@ export class ParticlePool {
       this.zzzMesh,
       this.questionMesh,
     ];
-    const disposedGeos = new Set<THREE.BufferGeometry>();
-    for (const mesh of meshes) {
-      mesh.removeFromParent();
-      if (mesh instanceof THREE.InstancedMesh) {
-        mesh.dispose();
-      }
-      if (!disposedGeos.has(mesh.geometry)) {
-        disposedGeos.add(mesh.geometry);
-        mesh.geometry.dispose();
-      }
-      const mat = mesh.material;
-      if (mat instanceof THREE.MeshBasicMaterial) {
-        mat.map?.dispose();
-        mat.dispose();
-      }
+    for (let i = 0; i < meshes.length; i++) {
+      disposeObject3DTree(meshes[i], { registry, detachFromParent: true });
     }
   }
 }

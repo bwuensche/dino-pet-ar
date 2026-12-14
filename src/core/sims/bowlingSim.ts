@@ -8,8 +8,9 @@
 import { clampToPlayArea, type RoomPlayArea } from '../navigation/roomGraph.ts';
 import {
   BOWLING_MELON_RADIUS,
-  resolveToyRoomCollision,
-  type ToyBounceResult,
+  stepBallisticBody,
+  type BallisticBodyConfig,
+  type BallisticStepResult,
   type ToyVec3Like,
 } from './toyPhysics.ts';
 
@@ -35,6 +36,28 @@ export const BOWLING_STRIKE_BATCH_SEC = 0.22;
 export const BOWLING_PIN_FADE_START_SEC = 2.6;
 export const BOWLING_PIN_FADE_DUR_SEC = 0.8;
 export const BOWLING_IDLE_DESPAWN_SEC = 5.0;
+
+const MELON_BALLISTIC_CONFIG: Readonly<BallisticBodyConfig> = {
+  radius: BOWLING_MELON_RADIUS,
+  gravity: BOWLING_GRAVITY,
+  floorRestitution: 0.35,
+  floorBounceMinSpeed: 0.35,
+  floorRollDrag: 1.45,
+  floorStopSpeed: 0.04,
+  applyRollDragOnBounce: true,
+  wallRestitution: 0.58,
+};
+
+const PIN_BALLISTIC_CONFIG: Readonly<BallisticBodyConfig> = {
+  radius: BOWLING_PIN_FLOOR_MIN_Y_OFFSET,
+  gravity: BOWLING_GRAVITY,
+  floorRestitution: 0.35,
+  floorBounceMinSpeed: 0.35,
+  floorRollDrag: 4.0,
+  applyRollDragOnBounce: true,
+  wallRestitution: 0,
+  resolveRoomCollision: false,
+};
 
 /** 3-pin triangle layout offsets `[rightM, forwardM]` relative to pin triangle center. */
 export const BOWLING_TRIANGLE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
@@ -82,10 +105,15 @@ export class BowlingSim {
   private readonly lastHitPos: ToyVec3Like = { x: 0, y: 0, z: 0 };
   private readonly rng: () => number;
 
-  private readonly scratchBounce: ToyBounceResult = {
-    bounced: false,
-    impactSpeed: 0,
+  private readonly scratchBallistic: BallisticStepResult = {
+    floorHit: false,
+    floorBounced: false,
+    floorSettled: false,
+    floorImpactSpeed: 0,
+    roomBounced: false,
+    roomImpactSpeed: 0,
     onSurfaceTop: false,
+    supportY: 0,
   };
   private readonly scratchStim: MelonStimulus = {
     active: true,
@@ -373,50 +401,25 @@ export class BowlingSim {
       }
 
       if (!this.melonHeldByUser) {
-        this.melonVel.y += BOWLING_GRAVITY * safeDt;
-        this.melonPos.x += this.melonVel.x * safeDt;
-        this.melonPos.y += this.melonVel.y * safeDt;
-        this.melonPos.z += this.melonVel.z * safeDt;
-
-        const minY = area.floorY + BOWLING_MELON_RADIUS;
-        if (this.melonPos.y < minY) {
-          this.melonPos.y = minY;
-          const impact = Math.abs(this.melonVel.y);
-          if (impact > 0.35) {
-            this.melonSquash = Math.min(0.24, impact * 0.075);
-            this.melonVel.y = impact * 0.35;
-            out.melonBounced = true;
-            out.melonBounceIntensity = Math.min(0.8, impact / 3.5);
-          } else {
-            this.melonVel.y = 0;
-          }
-          // Cozy floor rolling friction
-          const rollDrag = Math.exp(-safeDt * 1.45);
-          this.melonVel.x *= rollDrag;
-          this.melonVel.z *= rollDrag;
-          if (Math.hypot(this.melonVel.x, this.melonVel.z) < 0.04) {
-            this.melonVel.x = 0;
-            this.melonVel.z = 0;
-          }
-        }
-
-        const wallRes = resolveToyRoomCollision(
+        const bRes = stepBallisticBody(
           this.melonPos,
           this.melonVel,
           area,
-          BOWLING_MELON_RADIUS,
-          0.58,
+          MELON_BALLISTIC_CONFIG,
           safeDt,
-          this.scratchBounce,
+          this.scratchBallistic,
         );
-        if (wallRes.onSurfaceTop) {
-          out.melonSupportY = this.melonPos.y - BOWLING_MELON_RADIUS;
+        out.melonSupportY = bRes.supportY;
+        if (bRes.floorBounced) {
+          this.melonSquash = Math.min(0.24, bRes.floorImpactSpeed * 0.075);
+          out.melonBounced = true;
+          out.melonBounceIntensity = Math.min(0.8, bRes.floorImpactSpeed / 3.5);
         }
-        if (wallRes.bounced && wallRes.impactSpeed > 0.4) {
+        if (bRes.roomBounced && bRes.roomImpactSpeed > 0.4) {
           out.melonBounced = true;
           out.melonBounceIntensity = Math.max(
             out.melonBounceIntensity,
-            Math.min(1, wallRes.impactSpeed / 3.5),
+            Math.min(1, bRes.roomImpactSpeed / 3.5),
           );
         }
 
@@ -485,18 +488,15 @@ export class BowlingSim {
       if (!pin.knocked) continue;
 
       pin.fadeTimer += safeDt;
-      pin.vel.y += BOWLING_GRAVITY * safeDt;
-      pin.pos.x += pin.vel.x * safeDt;
-      pin.pos.y += pin.vel.y * safeDt;
-      pin.pos.z += pin.vel.z * safeDt;
-
-      const minPinY = area.floorY + BOWLING_PIN_FLOOR_MIN_Y_OFFSET;
-      if (pin.pos.y < minPinY) {
-        pin.pos.y = minPinY;
-        pin.vel.y = Math.abs(pin.vel.y) > 0.35 ? Math.abs(pin.vel.y) * 0.35 : 0;
-        const linearDrag = Math.exp(-safeDt * 4.0);
-        pin.vel.x *= linearDrag;
-        pin.vel.z *= linearDrag;
+      const pinRes = stepBallisticBody(
+        pin.pos,
+        pin.vel,
+        area,
+        PIN_BALLISTIC_CONFIG,
+        safeDt,
+        this.scratchBallistic,
+      );
+      if (pinRes.floorHit) {
         const rotDrag = Math.exp(-safeDt * 4.5);
         pin.rotVel.x *= rotDrag;
         pin.rotVel.y *= rotDrag;

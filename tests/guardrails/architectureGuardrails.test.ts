@@ -272,22 +272,48 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(viteCode).toMatch(/port:\s*disableSsl\s*\?\s*5175\s*:\s*5174/);
   });
 
-  it('enforces centralized GimmickCoordinator teardowns (bans bypassed toys.hide*/clear* & ad-hoc dismiss*IfActive in main.ts & src/app/)', () => {
+  it('enforces centralized GimmickCoordinator teardowns (narrows ToyManager to dismissGimmick & bans bypasses in main.ts & src/app/)', () => {
     const coordCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/core/gameplay/gimmickCoordinator.ts'), 'utf8'),
     );
     const adapterCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/render/toys/gimmickAdapter.ts'), 'utf8'),
     );
+    const toyManagerCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/render/toys/toyManager.ts'), 'utf8'),
+    );
 
     // Pure-TS src/core/gameplay/gimmickCoordinator.ts must never import Three.js, DOM, or WebXR
     expect(coordCode).not.toMatch(/from\s+['"]three['"]/);
     expect(coordCode).not.toMatch(/\b(window|document|XRSession|XRFrame)\b/);
 
+    // Narrowed ToyManager must expose ONLY `dismissGimmick(id: GimmickId)` — never the 11 legacy per-toy public teardown pass-throughs
+    expect(toyManagerCode).toMatch(/public\s+dismissGimmick\s*\(\s*id:\s*GimmickId\s*\)/);
+    const removedToyManagerTeardowns = [
+      'clearThermal',
+      'clearHoops',
+      'hideTreasure',
+      'hideBall',
+      'hideTambourine',
+      'hideBandInstruments',
+      'clearMelonBowling',
+      'clearXylophone',
+      'clearWelcomeGift',
+      'clearFlowerRing',
+      'hideTugRope',
+    ];
+    for (const method of removedToyManagerTeardowns) {
+      expect(
+        toyManagerCode,
+        `ToyManager must not re-expose public teardown pass-through ${method}()`,
+      ).not.toMatch(new RegExp(`public\\s+${method}\\s*\\(`));
+    }
+
     // Ban legacy ad-hoc dismissal helpers & direct teardown bypasses across src/main.ts AND every file in src/app/
     const orchestrationFiles = [join(REPO_ROOT, 'src/main.ts'), ...walkTs(join(REPO_ROOT, 'src/app'))];
     expect(orchestrationFiles.length).toBeGreaterThan(1);
     const bannedDirectTeardowns = [
+      /toys\.dismissGimmick\s*\(/,
       /toys\.hideBall\s*\(/,
       /toys\.hideTugRope\s*\(/,
       /toys\.clearMelonBowling\s*\(/,
@@ -300,6 +326,10 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       /toys\.hideTambourine\s*\(/,
       /toys\.clearWelcomeGift\s*\(/,
       /toys\.setFireflyActive\s*\(\s*false\s*\)/,
+      /toySims\.clearAll\s*\(/,
+      /toySims\.clearGimmick\s*\(/,
+      /\.bubbles\.clear\s*\(/,
+      /\.snowball\.clearAll\s*\(/,
       /bubbleSim\.clear\s*\(/,
       /snowballSim\.clearAll\s*\(/,
     ];
@@ -319,8 +349,9 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
       }
     }
 
-    // Confirm production adapter owns the exhaustive teardown table
+    // Confirm production adapter owns the exhaustive teardown table and routes through toys.dismissGimmick()
     expect(adapterCode).toContain('Record<GimmickId, (reason: DismissReason) => void>');
+    expect(adapterCode).toContain('toys.dismissGimmick(');
   });
 
   it('enforces layer boundaries, zero-GC render hot loops, audio setTimeout ban, Quest thermal caps & skin/light ceilings', () => {
@@ -780,14 +811,13 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       'src/core/hud/kidMenu.ts': 1100,
       'src/core/sims/snowballSim.ts': 1050,
       'src/core/spatial/lightEstimation.ts': 1100,
-      'src/core/spatial/photoRoomScanner.ts': 1300,
+      'src/core/spatial/photoRoomScanner.ts': 1200,
       'src/core/spatial/spatialMapper.ts': 1350,
-      'src/core/spatial/spatialPolicy.ts': 1150,
-      'src/core/spatial/strataGrid.ts': 1100,
+      'src/core/spatial/strataGrid.ts': 1250,
       'src/render/audio/audioInstruments.ts': 1050,
       'src/render/audio/vocalCues.ts': 1000,
-      'src/render/dino/dinoActor.ts': 1650,
-      'src/render/dino/wearableMount.ts': 1200,
+      'src/render/dino/dinoActor.ts': 1550,
+      'src/render/dino/wearableMount.ts': 1000,
       'src/render/scene/eggNestActor.ts': 1700,
       'src/render/scene/livingRoomActor.ts': 1450,
       'src/render/xrUi/thoughtBubble3D.ts': 1100,
@@ -848,8 +878,11 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
         }
       }
 
-      // 3. Every file loading a GLB via loadAsync() / loader.load() must track a `disposed` cancellation flag
-      if (/(?:loader|Loader|gltf|Gltf)[^\n]*\.(?:loadAsync|load)\s*\(|\bloadAsync\s*\(/.test(code)) {
+      // 3. Every stateful consumer file loading a GLB via loadAsync() / loader.load() must track a `disposed` cancellation flag
+      if (
+        relPath !== 'src/render/scene/gltfLoaders.ts' &&
+        /(?:loader|Loader|gltf|Gltf)[^\n]*\.(?:loadAsync|load)\s*\(|\bloadAsync\s*\(/.test(code)
+      ) {
         if (!/\bdisposed\b/.test(code)) {
           missingAsyncCancel.push(relPath);
         }

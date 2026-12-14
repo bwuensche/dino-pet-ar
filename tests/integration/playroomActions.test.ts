@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompanionPool } from '../../src/app/companionPool.ts';
 import { PlayroomActions, type PlayroomActionsHost } from '../../src/app/playroomActions.ts';
 import type { SessionController } from '../../src/app/sessionController.ts';
-import { BubbleSim } from '../../src/core/sims/bubbleSim.ts';
+import { PlayroomToySims } from '../../src/core/sims/playroomToysSim.ts';
 import {
   ALL_GIMMICK_IDS,
   GimmickCoordinator,
@@ -197,7 +197,7 @@ function createActionsHarness(opts?: {
       getHandheldSpatialSummary: () => '',
     } as unknown as PlayroomActionsHost['roomWorld'],
     toys: toys as unknown as PlayroomActionsHost['toys'],
-    bubbleSim: new BubbleSim(),
+    toySims: new PlayroomToySims(),
     particles: particles as unknown as PlayroomActionsHost['particles'],
     audio: audio as unknown as PlayroomActionsHost['audio'],
     playdateDirector: new PlaydateDirector(),

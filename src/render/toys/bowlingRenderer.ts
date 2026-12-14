@@ -16,13 +16,8 @@ import {
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
 import { BOWLING_MELON_RADIUS, computeGroundedSphereVisualY } from '../../core/sims/toyPhysics.ts';
-import {
-  disposeObject3DTree,
-  enableCastShadow,
-  rollObjectByVelocity,
-  type BallBounceCallback,
-  type ToyGpuDisposalRegistry,
-} from './toyShaders.ts';
+import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
+import { enableCastShadow, rollObjectByVelocity, type BallBounceCallback } from './toyShaders.ts';
 
 interface BowlingPinVisual {
   mesh: THREE.Object3D;
@@ -31,7 +26,7 @@ interface BowlingPinVisual {
 
 export class BowlingRenderer {
   private readonly scene: THREE.Scene;
-  private readonly sim = new BowlingSim();
+  private readonly sim: BowlingSim;
   private readonly melonRoot = new THREE.Group();
   private melonMesh: THREE.Object3D | null = null;
   private readonly pinVisuals: BowlingPinVisual[] = [];
@@ -51,8 +46,9 @@ export class BowlingRenderer {
     autoCleared: false,
   };
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, sim: BowlingSim = new BowlingSim()) {
     this.scene = scene;
+    this.sim = sim;
     this.melonRoot.name = 'bowling_melon_root';
     this.melonRoot.visible = false;
 
@@ -205,14 +201,6 @@ export class BowlingRenderer {
     }
   }
 
-  public isMelonActive(): boolean {
-    return this.sim.isMelonActive();
-  }
-
-  public hasStandingBowlingBlocks(): boolean {
-    return this.sim.hasStandingPins();
-  }
-
   public getMelonStimulus(): MelonStimulus | null {
     return this.sim.getMelonStimulus();
   }
@@ -299,12 +287,12 @@ export class BowlingRenderer {
     }
   }
 
-  public dispose(registry: ToyGpuDisposalRegistry): void {
+  public dispose(registry: GpuDisposalRegistry): void {
     this.clearMelonBowling();
-    disposeObject3DTree(this.melonRoot, registry, true);
+    disposeObject3DTree(this.melonRoot, { registry, detachFromParent: true });
     this.melonMesh = null;
     for (let i = 0; i < this.pinVisuals.length; i++) {
-      disposeObject3DTree(this.pinVisuals[i].mesh, registry, true);
+      disposeObject3DTree(this.pinVisuals[i].mesh, { registry, detachFromParent: true });
       this.pinVisuals[i].materials.length = 0;
     }
   }

@@ -1,5 +1,14 @@
 import * as THREE from 'three';
-import { createConfiguredGltfLoader, disposeObject3DTree } from './gltfLoaders.ts';
+import {
+  disposeObject3DTree,
+  resolveGltfLoader,
+  type GltfLoaderAdapter,
+  type GltfLoaderInput,
+} from './gltfLoaders.ts';
+
+export interface LivingRoomActorOptions {
+  loadGltf?: GltfLoaderInput;
+}
 import {
   getLivingRoomAtmosphere,
   type LivingRoomAtmosphere,
@@ -473,6 +482,7 @@ export class LivingRoomActor {
   private readonly targetColorScratch = new THREE.Color();
   private readonly scratchHitPoint = new THREE.Vector3();
 
+  private readonly loader: GltfLoaderAdapter;
   private currentEnvIntensity = 0.5;
   private currentSunbeamOpacity = 0.3;
   private currentDustOpacity = 0.65;
@@ -480,7 +490,8 @@ export class LivingRoomActor {
   private currentLampPointIntensity = 0.35;
   private currentCelestialY = 0.68;
 
-  constructor() {
+  constructor(opts?: LivingRoomActorOptions) {
+    this.loader = resolveGltfLoader(opts?.loadGltf);
     this.root.name = 'pixar_living_room_diorama';
 
     // 1. Animated Window Sky & Storybook Vista Plane (recessed cleanly inside left window frame)
@@ -765,8 +776,7 @@ export class LivingRoomActor {
     if (this.disposed || this.loaded) return Promise.resolve();
     if (this.loadingPromise) return this.loadingPromise;
 
-    const loader = createConfiguredGltfLoader();
-    const pending = loader
+    const pending = this.loader
       .loadAsync(LIVING_ROOM_MODEL_URL)
       .then((gltf) => {
         const scene = gltf.scene;

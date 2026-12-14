@@ -18,13 +18,12 @@ import type {
 } from '../../core/brain/petBrain.ts';
 import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
 import { resolveToyRoomCollision, type ToyBounceResult } from '../../core/sims/toyPhysics.ts';
+import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
 import {
   applyIridescenceToObject,
   createSkyHoopShaderMaterial,
   createThermalWindRibbonMaterial,
-  disposeObject3DTree,
   enableCastShadow,
-  type ToyGpuDisposalRegistry,
 } from './toyShaders.ts';
 
 const MAX_INDOOR_THROW_SPEED = 4.4;
@@ -660,7 +659,7 @@ export class AerialToyRenderer {
     }
   }
 
-  public dispose(registry: ToyGpuDisposalRegistry): void {
+  public dispose(registry: GpuDisposalRegistry): void {
     this.setFireflyActive(false);
     this.clearThermal();
     this.clearHoops();
@@ -671,18 +670,18 @@ export class AerialToyRenderer {
     this.scene.remove(this.amberLight);
     this.amberLight.dispose();
 
-    disposeObject3DTree(this.fireflyMesh, registry, true);
+    disposeObject3DTree(this.fireflyMesh, { registry, detachFromParent: true });
     this.fireflyMesh = null;
     this.fireflyWingL = null;
     this.fireflyWingR = null;
 
-    disposeObject3DTree(this.amberMesh, registry, true);
+    disposeObject3DTree(this.amberMesh, { registry, detachFromParent: true });
     this.amberMesh = null;
 
-    disposeObject3DTree(this.thermalGroup, registry, true);
+    disposeObject3DTree(this.thermalGroup, { registry, detachFromParent: true });
 
     for (let i = 0; i < this.skyHoops.length; i++) {
-      disposeObject3DTree(this.skyHoops[i].group, registry, true);
+      disposeObject3DTree(this.skyHoops[i].group, { registry, detachFromParent: true });
     }
     this.hoopStimBuf.length = 0;
   }

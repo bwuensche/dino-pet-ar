@@ -1,28 +1,29 @@
 /**
  * Production `GimmickRuntimeAdapter` bridging the pure-TS `GimmickCoordinator`
- * to Three.js (`ToyManager`), pure-TS world sims (`BubbleSim`, `SnowballSim`),
- * `PlaydateDirector`, scoped audio timers, and platform input/drag state.
+ * to Three.js (`ToyManager`), unified pure-TS `PlayroomToySims`, `PlaydateDirector`,
+ * scoped audio timers, and platform input/drag state.
  *
- * This module is the ONLY authorized teardown site for `ToyManager` prop dismissal
- * methods (enforced by CI in `tests/assetAndGuardrails.test.ts`), guaranteeing
- * zero forgotten cleanups across Desktop, Tablet/iOS, Photo Playroom, and Quest 3.
+ * This module is the ONLY authorized teardown site for `ToyManager.dismissGimmick()`
+ * and `PlayroomToySims` dismissal helpers (enforced by CI in
+ * `tests/guardrails/architectureGuardrails.test.ts`), guaranteeing zero forgotten
+ * cleanups across Desktop, Tablet/iOS, Photo Playroom, and Quest 3.
  */
 
-import type { BubbleSim } from '../../core/sims/bubbleSim.ts';
 import type {
   DismissReason,
   GimmickId,
   GimmickRuntimeAdapter,
 } from '../../core/gameplay/gimmickCoordinator.ts';
 import type { PlaydateDirector } from '../../core/gameplay/playdateDirector.ts';
-import type { SnowballSim } from '../../core/sims/snowballSim.ts';
+import type { PlayroomToySims } from '../../core/sims/playroomToysSim.ts';
 import type { ToyManager } from './toyManager.ts';
 
 export interface ProductionGimmickAdapterDeps {
   readonly toys: ToyManager;
-  readonly bubbleSim: BubbleSim;
-  readonly snowballSim: SnowballSim;
+  readonly toySims: PlayroomToySims;
   readonly playdateDirector: PlaydateDirector;
+  readonly isBandJamActive: () => boolean;
+  readonly isHeldGimmick: (id: GimmickId) => boolean;
   readonly clearTugInputState: () => void;
   readonly clearHandPerchOffers: () => void;
   readonly stopBandJam: (playFinale: boolean) => void;
@@ -35,60 +36,59 @@ const noopTeardown = (): void => {
 };
 
 /**
- * Exhaustively maps every `GimmickId` to its runtime teardown handler.
+ * Exhaustively maps every `GimmickId` to its runtime teardown handler and live sim probes.
  * Adding a new `GimmickId` without wiring its teardown here is a TypeScript compile error!
  */
 export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDeps): GimmickRuntimeAdapter {
-  const { toys, bubbleSim, snowballSim, playdateDirector } = deps;
+  const { toys, toySims, playdateDirector } = deps;
 
   const teardown: Record<GimmickId, (reason: DismissReason) => void> = {
     treat: () => {
-      toys.consumeTreat();
+      toys.dismissGimmick('treat');
     },
     fetch_ball: () => {
-      toys.hideBall();
+      toys.dismissGimmick('fetch_ball');
       playdateDirector.clearBallClaim();
     },
     firefly: () => {
-      toys.setFireflyActive(false);
+      toys.dismissGimmick('firefly');
     },
     bubbles: () => {
-      bubbleSim.clear();
+      toys.dismissGimmick('bubbles');
     },
     tug_rope: () => {
       deps.clearTugInputState();
-      toys.hideTugRope();
+      toys.dismissGimmick('tug_rope');
     },
     thermal: () => {
-      toys.clearThermal();
+      toys.dismissGimmick('thermal');
     },
     sky_hoops: () => {
-      toys.clearHoops();
+      toys.dismissGimmick('sky_hoops');
     },
     amber_treasure: () => {
-      toys.hideTreasure();
+      toys.dismissGimmick('amber_treasure');
     },
     hand_perch: () => {
       deps.clearHandPerchOffers();
     },
     melon_bowling: () => {
-      toys.clearMelonBowling();
+      toys.dismissGimmick('melon_bowling');
     },
     flower_ring: () => {
-      toys.clearFlowerRing();
+      toys.dismissGimmick('flower_ring');
     },
     snowball: () => {
-      snowballSim.clearAll();
+      toys.dismissGimmick('snowball');
     },
     xylophone: () => {
-      toys.clearXylophone();
+      toys.dismissGimmick('xylophone');
     },
     welcome_gift: () => {
-      toys.clearWelcomeGift();
+      toys.dismissGimmick('welcome_gift');
     },
     band_jam: (reason) => {
-      toys.hideTambourine();
-      toys.hideBandInstruments();
+      toys.dismissGimmick('band_jam');
       deps.stopBandJam(reason === 'expired' || reason === 'manual_toggle');
     },
     play_spar: noopTeardown,
@@ -106,5 +106,20 @@ export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDep
     teardown,
     cancelScopedAudio: deps.cancelScopedAudio,
     clearHeldInputIfMatches: deps.clearHeldInputIfMatches,
+    shouldEnterRest: (id) => {
+      if (id === 'melon_bowling') {
+        return !toySims.bowling.hasStandingPins();
+      }
+      return false;
+    },
+    isSimDepleted: (id) => {
+      if (id === 'band_jam') {
+        return !deps.isBandJamActive();
+      }
+      if (id === 'bubbles') {
+        return toySims.bubbles.getActiveCount() === 0 && !deps.isHeldGimmick('bubbles');
+      }
+      return false;
+    },
   };
 }

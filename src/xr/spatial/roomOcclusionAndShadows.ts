@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { DepthObstacleMap } from '../../core/spatial/depthObstacles.ts';
 import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
 import { localCornersToWorldBoundsXZ, type SavedRoomScan } from '../../core/persistence/roomScanStore.ts';
+import type { StrataOccupancyGrid } from '../../core/spatial/strataGrid.ts';
 import {
   collectOcclusionSlabs,
   type CoveredCenterXZ,
@@ -25,7 +25,8 @@ function createRectLoopGeometry(
 /**
  * Owns AR depth-mask tabletop/furniture occlusion slabs (`renderOrder = -1`),
  * directional `ShadowMaterial` floor & elevated furniture shadow catchers (`renderOrder = 0`),
- * saved-room Ghost Room alignment preview, and spatial debug wireframe overlays.
+ * invisible Photo Playroom & scanned-furniture raycast tops, saved-room Ghost Room alignment
+ * preview, and spatial debug wireframe overlays driven directly by `StrataOccupancyGrid`.
  *
  * Pre-allocates scratch transforms & slab buffers for zero steady-state GC churn and ensures
  * every `InstancedMesh`, geometry, and material is properly disposed on rebuild and teardown.
@@ -33,6 +34,7 @@ function createRectLoopGeometry(
 export class RoomOcclusionAndShadows {
   public readonly tabletopOcclusionGroup = new THREE.Group();
   public readonly shadowCatcherGroup = new THREE.Group();
+  public readonly furnitureRayGroup = new THREE.Group();
   public readonly debugOverlayGroup = new THREE.Group();
   public readonly savedPreviewGroup = new THREE.Group();
 
@@ -40,6 +42,8 @@ export class RoomOcclusionAndShadows {
   public readonly wireframeMaterial: THREE.MeshBasicMaterial;
   public readonly tabletopOcclusionInst: THREE.InstancedMesh;
 
+  private readonly furnitureRayMeshes: THREE.Mesh[] = [];
+  private readonly furnitureHitMat = new THREE.MeshBasicMaterial({ visible: false });
   private readonly surfaceShadowGroup = new THREE.Group();
   private readonly surfaceShadowInst: THREE.InstancedMesh;
   private readonly floorShadowCatcher: THREE.Mesh;
@@ -62,6 +66,7 @@ export class RoomOcclusionAndShadows {
     this.tabletopOcclusionGroup.visible = false;
     this.shadowCatcherGroup.name = 'ar_shadow_catchers';
     this.shadowCatcherGroup.visible = false;
+    this.furnitureRayGroup.name = 'room_furniture_raycast_group';
     this.debugOverlayGroup.name = 'room_debug_overlay';
     this.debugOverlayGroup.visible = false;
     this.savedPreviewGroup.name = 'saved_room_alignment_preview';
@@ -369,7 +374,80 @@ export class RoomOcclusionAndShadows {
     }
   }
 
-  public rebuildDebugOverlay(playArea: RoomPlayArea, depthObstacles: DepthObstacleMap): void {
+  public appendFurnitureRaycastTargets(out: THREE.Object3D[]): void {
+    for (let i = 0; i < this.furnitureRayMeshes.length; i++) {
+      out.push(this.furnitureRayMeshes[i]);
+    }
+  }
+
+  public clearFurnitureRayMeshes(): void {
+    while (this.furnitureRayMeshes.length > 0) {
+      const m = this.furnitureRayMeshes.pop()!;
+      this.furnitureRayGroup.remove(m);
+      m.geometry.dispose();
+    }
+  }
+
+  /**
+   * Builds invisible raycast volumes for Photo Playroom furniture (couches, tables, shelves, walls)
+   * so tapping directly on furniture in a room photo commands couch-hops, high roosts, and wall clings.
+   */
+  public buildPhotoPlayroomRayMeshes(playArea: RoomPlayArea): void {
+    this.clearFurnitureRayMeshes();
+    for (const surf of playArea.hopSurfaces) {
+      const w = Math.max(0.24, surf.maxX - surf.minX);
+      const d = Math.max(0.24, surf.maxZ - surf.minZ);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), this.furnitureHitMat);
+      mesh.position.set((surf.minX + surf.maxX) * 0.5, surf.surfaceY - 0.02, (surf.minZ + surf.maxZ) * 0.5);
+      mesh.name = `photo_hop_${surf.id}`;
+      this.furnitureRayGroup.add(mesh);
+      this.furnitureRayMeshes.push(mesh);
+    }
+
+    for (const roost of playArea.highRoosts) {
+      const w = Math.max(0.26, roost.maxX - roost.minX);
+      const d = Math.max(0.22, roost.maxZ - roost.minZ);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), this.furnitureHitMat);
+      mesh.position.set(roost.x, roost.y - 0.02, roost.z);
+      mesh.name = `photo_roost_${roost.id}`;
+      this.furnitureRayGroup.add(mesh);
+      this.furnitureRayMeshes.push(mesh);
+    }
+
+    for (const wc of playArea.wallClings) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.06), this.furnitureHitMat);
+      mesh.position.set(wc.x, wc.y, wc.z);
+      mesh.rotation.y = Math.atan2(wc.nx, wc.nz);
+      mesh.name = `photo_wall_${wc.id}`;
+      this.furnitureRayGroup.add(mesh);
+      this.furnitureRayMeshes.push(mesh);
+    }
+  }
+
+  /**
+   * Builds oriented invisible raycast tops for scanned/saved AR obstacles so tapping a rotated
+   * couch or table commands a hop right onto it.
+   */
+  public rebuildScannedFurnitureRayMeshes(playArea: RoomPlayArea): void {
+    this.clearFurnitureRayMeshes();
+    for (const obs of playArea.obstacles) {
+      const h = obs.height ?? 0.45;
+      if (h < 0.16 || h > 0.85) continue;
+      const w = obs.obb ? obs.obb.hx * 2 : obs.maxX - obs.minX;
+      const d = obs.obb ? obs.obb.hz * 2 : obs.maxZ - obs.minZ;
+      const cx = obs.obb ? obs.obb.cx : (obs.minX + obs.maxX) * 0.5;
+      const cz = obs.obb ? obs.obb.cz : (obs.minZ + obs.maxZ) * 0.5;
+      const rayGeo = new THREE.PlaneGeometry(w, d);
+      rayGeo.rotateX(-Math.PI / 2);
+      const rayMesh = new THREE.Mesh(rayGeo, this.furnitureHitMat);
+      rayMesh.position.set(cx, playArea.floorY + h, cz);
+      if (obs.obb) rayMesh.rotation.y = -obs.obb.yaw;
+      this.furnitureRayGroup.add(rayMesh);
+      this.furnitureRayMeshes.push(rayMesh);
+    }
+  }
+
+  public rebuildDebugOverlay(playArea: RoomPlayArea, strataGrid: StrataOccupancyGrid): void {
     this.disposeDebugOverlayChildren();
 
     const a = playArea;
@@ -386,8 +464,8 @@ export class RoomOcclusionAndShadows {
     );
     this.debugOverlayGroup.add(floorLoop);
 
-    // 1b. Scanned walkable floor tiles (translucent emerald grid painted live as you pan!)
-    const scannedFloorTiles = depthObstacles.exportFloorCells();
+    // 1b. Scanned walkable floor tiles (translucent emerald grid driven by StrataOccupancyGrid FLAG_FLOOR_SEEN!)
+    const scannedFloorTiles = strataGrid.exportFloorTiles();
     if (scannedFloorTiles.length > 0) {
       const fGeo = new THREE.PlaneGeometry(0.24, 0.24);
       fGeo.rotateX(-Math.PI / 2);
@@ -406,9 +484,9 @@ export class RoomOcclusionAndShadows {
       this.debugOverlayGroup.add(fInst);
     }
 
-    // 1c. Live 3D hit-scanned obstacle height pillars (glowing teal columns at real obstacle height!)
-    const depthCells = depthObstacles.exportConfirmedCells();
-    if (depthCells.length > 0) {
+    // 1c. Live 3D scanned obstacle height pillars (glowing teal columns driven by StrataOccupancyGrid!)
+    const heightColumns = strataGrid.exportOccupiedHeightColumns();
+    if (heightColumns.length > 0) {
       const pillarGeo = new THREE.BoxGeometry(0.13, 1.0, 0.13);
       const pillarMat = new THREE.MeshBasicMaterial({
         color: 0x38d3b4,
@@ -416,9 +494,9 @@ export class RoomOcclusionAndShadows {
         opacity: 0.34,
         depthWrite: false,
       });
-      const pInst = new THREE.InstancedMesh(pillarGeo, pillarMat, depthCells.length);
-      for (let i = 0; i < depthCells.length; i++) {
-        const c = depthCells[i];
+      const pInst = new THREE.InstancedMesh(pillarGeo, pillarMat, heightColumns.length);
+      for (let i = 0; i < heightColumns.length; i++) {
+        const c = heightColumns[i];
         const h = Math.max(0.12, Math.min(1.65, c.height));
         this.scratchV0.set(c.x, a.floorY + h * 0.5, c.z);
         this.scratchV1.set(1, h, 1);
@@ -555,6 +633,7 @@ export class RoomOcclusionAndShadows {
   }
 
   public dispose(): void {
+    this.clearFurnitureRayMeshes();
     this.disposeDebugOverlayChildren();
     this.disposeSavedPreviewChildren();
 
@@ -566,6 +645,7 @@ export class RoomOcclusionAndShadows {
 
     this.floorShadowCatcher.geometry.dispose();
 
+    this.furnitureHitMat.dispose();
     this.occlusionMaterial.dispose();
     this.shadowCatcherMaterial.dispose();
     this.wireframeMaterial.dispose();

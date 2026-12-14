@@ -16,6 +16,8 @@ import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import type { BrainSnapshot } from '../../core/brain/types.ts';
 import { getWearableAnchorBone, WEARABLE_CATALOG, type WearableId } from '../../core/domain/petState.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
+import { createGpuDisposalRegistry, disposeObject3DTree } from '../scene/gltfLoaders.ts';
+import type { SharedPrototypeRegistry } from '../scene/sharedPrototypeRegistry.ts';
 import { getSpeciesRenderProfile } from './speciesRenderProfiles.ts';
 
 const TWO_PI = Math.PI * 2;
@@ -74,8 +76,6 @@ export interface WearableRenderProfile {
   readonly flexMode?: WearableFlexMode;
   /** Optional per-species override for GPU vertex-flex mode (e.g. Trike saddle-cloak). */
   readonly flexModeBySpecies?: Partial<Record<SpeciesId, WearableFlexMode>>;
-  /** Optional species-tailored glTF node override (e.g. `santa_cloak` -> `wearable_santa_cloak_trike`). */
-  readonly variantNodeBySpecies?: Partial<Record<SpeciesId, string>>;
   /** Universal fit transform in glTF upright anchor space (+X right, +Y up, +Z forward). */
   readonly fit?: WearableFitTransform;
   /** Per-species fit transform in glTF upright anchor space (+X right, +Y up, +Z forward). */
@@ -291,9 +291,6 @@ export const WEARABLE_RENDER_PROFILES: Record<WearableId, WearableRenderProfile>
     flexModeBySpecies: {
       trike_baby: 'trike_saddle',
     },
-    variantNodeBySpecies: {
-      trike_baby: 'wearable_santa_cloak_trike',
-    },
     fitBySpecies: {
       rex_baby: { pos: [0, 0, 0], rot: [0, 0, 0], scl: [1, 1, 1] },
       ptero_mini: { pos: [0, 0.004, -0.002], rot: [0.1, 0, 0], scl: [0.7, 0.84, 0.84] },
@@ -471,68 +468,15 @@ function enableMountedPropShadows(obj: THREE.Object3D, isSharedPropInstance: boo
   });
 }
 
-export function disposeObjectGpuResources(
-  root: THREE.Object3D,
-  disposedGeos: Set<THREE.BufferGeometry>,
-  disposedMats: Set<THREE.Material>,
-  disposedTexs: Set<THREE.Texture>,
-): void {
-  root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh)) return;
-    if (obj.geometry && !disposedGeos.has(obj.geometry)) {
-      disposedGeos.add(obj.geometry);
-      obj.geometry.dispose();
-    }
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    for (let i = 0; i < mats.length; i++) {
-      const m = mats[i];
-      if (!m || disposedMats.has(m)) continue;
-      disposedMats.add(m);
-      disposeMaterialTextures(m, disposedTexs);
-      m.dispose();
-    }
-  });
-}
-
-const MATERIAL_TEXTURE_SLOTS = [
-  'map',
-  'normalMap',
-  'roughnessMap',
-  'metalnessMap',
-  'aoMap',
-  'emissiveMap',
-  'clearcoatNormalMap',
-  'clearcoatRoughnessMap',
-  'alphaMap',
-  'bumpMap',
-] as const;
-
 /**
- * Safely disposes every GPU texture attached to a Three.js material without double-disposing
- * textures shared across slots (e.g. packed ORM maps or clearcoatNormalMap === normalMap).
- */
-export function disposeMaterialTextures(mat: THREE.Material, disposedTexs: Set<THREE.Texture>): void {
-  const rec = mat as unknown as Record<string, unknown>;
-  for (let i = 0; i < MATERIAL_TEXTURE_SLOTS.length; i++) {
-    const tex = rec[MATERIAL_TEXTURE_SLOTS[i]];
-    if (tex instanceof THREE.Texture && !disposedTexs.has(tex)) {
-      disposedTexs.add(tex);
-      tex.dispose();
-    }
-  }
-}
-
-/**
- * Manages wearable prototypes, mounted `fitGroup`-isolated instances, GPU cloth flex shaders,
- * winter comedy snow props, and Brachiosaurus stacked flower rings for a single `DinoActor`.
+ * Manages mounted `fitGroup`-isolated wearable instances, GPU cloth flex shaders,
+ * winter comedy snow props, and Brachiosaurus stacked flower rings for a single `DinoActor`,
+ * reading shared glTF prototypes from an explicit `SharedPrototypeRegistry`.
  */
 export class WearableMountController {
-  private readonly wearablePrototypes = new Map<WearableId, THREE.Object3D>();
-  private readonly wearableVariantPrototypes = new Map<string, THREE.Object3D>();
-  private readonly propPrototypes = new Map<string, THREE.Object3D>();
+  private readonly prototypes: SharedPrototypeRegistry | null;
   private readonly mountedEntries: MountedWearableEntry[] = [];
   private readonly mountedWearableAnchors: THREE.Group[] = [];
-  private ownsWearablePrototypes = false;
   private equippedHatId: WearableId | null = null;
 
   private readonly mountedSnowAnchors: THREE.Group[] = [];
@@ -542,69 +486,12 @@ export class WearableMountController {
   private neckSnowMesh: THREE.Object3D | null = null;
   private readonly brachioStackedRings: THREE.Object3D[] = [];
 
-  public extractFromGltf(wearablesScene: THREE.Object3D, costumesScene: THREE.Object3D | null): void {
-    this.disposeOwnedPrototypes();
-    this.wearablePrototypes.clear();
-    this.wearableVariantPrototypes.clear();
-    this.ownsWearablePrototypes = true;
-
-    for (const meta of WEARABLE_CATALOG) {
-      const node =
-        wearablesScene.getObjectByName(meta.nodeName) ??
-        costumesScene?.getObjectByName(meta.nodeName) ??
-        null;
-      if (node) {
-        this.wearablePrototypes.set(meta.id, node.clone(true));
-      }
-
-      const variants = WEARABLE_RENDER_PROFILES[meta.id].variantNodeBySpecies;
-      if (variants) {
-        for (const [speciesKey, variantNodeName] of Object.entries(variants)) {
-          if (!variantNodeName) continue;
-          const vNode =
-            wearablesScene.getObjectByName(variantNodeName) ??
-            costumesScene?.getObjectByName(variantNodeName) ??
-            null;
-          if (vNode) {
-            this.wearableVariantPrototypes.set(`${meta.id}:${speciesKey}`, vNode.clone(true));
-          }
-        }
-      }
-    }
-  }
-
-  public setPropMeshPrototypes(protos: Map<string, THREE.Object3D>): void {
-    this.propPrototypes.clear();
-    for (const [k, v] of protos.entries()) {
-      this.propPrototypes.set(k, v);
-    }
-  }
-
-  /** Shares loaded wearable & prop prototypes from the lead `DinoActor` (zero extra fetches/GPU copies). */
-  public shareFrom(other: WearableMountController): void {
-    this.disposeOwnedPrototypes();
-    this.ownsWearablePrototypes = false;
-    this.wearablePrototypes.clear();
-    for (const [id, proto] of other.wearablePrototypes.entries()) {
-      this.wearablePrototypes.set(id, proto);
-    }
-    this.wearableVariantPrototypes.clear();
-    for (const [key, proto] of other.wearableVariantPrototypes.entries()) {
-      this.wearableVariantPrototypes.set(key, proto);
-    }
-    this.propPrototypes.clear();
-    for (const [id, proto] of other.propPrototypes.entries()) {
-      this.propPrototypes.set(id, proto);
-    }
+  constructor(prototypes?: SharedPrototypeRegistry) {
+    this.prototypes = prototypes ?? null;
   }
 
   public hasWearablesLoaded(): boolean {
-    return this.wearablePrototypes.size > 0;
-  }
-
-  public cloneWearableIcon(id: WearableId): THREE.Object3D | null {
-    const proto = this.wearablePrototypes.get(id);
-    return proto ? proto.clone(true) : null;
+    return this.prototypes?.hasWearablesLoaded() ?? false;
   }
 
   public getEquippedHatId(): WearableId | null {
@@ -613,21 +500,15 @@ export class WearableMountController {
 
   /** Detaches all mounted wearable upright anchors and disposes cloned flex shader materials. */
   private clearMountedWearables(): void {
-    const disposedMats = new Set<THREE.Material>();
+    const registry = createGpuDisposalRegistry();
     for (let i = 0; i < this.mountedWearableAnchors.length; i++) {
-      const anchor = this.mountedWearableAnchors[i];
-      anchor.traverse((obj) => {
-        if (!(obj instanceof THREE.Mesh)) return;
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (let mIdx = 0; mIdx < mats.length; mIdx++) {
-          const m = mats[mIdx];
-          if (m && m.userData?.isClonedWearableFlexMat && !disposedMats.has(m)) {
-            disposedMats.add(m);
-            m.dispose();
-          }
-        }
+      disposeObject3DTree(this.mountedWearableAnchors[i], {
+        detachFromParent: true,
+        registry,
+        shouldSkipGeometry: () => true,
+        shouldSkipMaterial: (mat) => !mat.userData?.isClonedWearableFlexMat,
+        shouldSkipTexture: () => true,
       });
-      anchor.removeFromParent();
     }
     this.mountedWearableAnchors.length = 0;
     this.mountedEntries.length = 0;
@@ -647,44 +528,23 @@ export class WearableMountController {
     this.brachioStackedRings.length = 0;
   }
 
-  /** Disposes loaded wearable prototype GPU resources ONLY if owned by this controller (not shared!). */
-  public disposeOwnedPrototypes(): void {
-    this.disposeOwnedFallbackMeshes();
-    if (!this.ownsWearablePrototypes) {
-      this.wearablePrototypes.clear();
-      this.wearableVariantPrototypes.clear();
-      this.propPrototypes.clear();
-      return;
-    }
-    const disposedGeos = new Set<THREE.BufferGeometry>();
-    const disposedMats = new Set<THREE.Material>();
-    const disposedTexs = new Set<THREE.Texture>();
-    for (const proto of this.wearablePrototypes.values()) {
-      disposeObjectGpuResources(proto, disposedGeos, disposedMats, disposedTexs);
-    }
-    for (const proto of this.wearableVariantPrototypes.values()) {
-      disposeObjectGpuResources(proto, disposedGeos, disposedMats, disposedTexs);
-    }
-    this.wearablePrototypes.clear();
-    this.wearableVariantPrototypes.clear();
-    this.propPrototypes.clear();
-    this.ownsWearablePrototypes = false;
+  /** Disposes mounted per-actor flex materials & fallback meshes without touching shared prototypes. */
+  public dispose(): void {
+    this.clearMounted();
   }
 
   private disposeOwnedFallbackMeshes(): void {
     if (this.ownedFallbackMeshes.length === 0) return;
-    const disposedGeos = new Set<THREE.BufferGeometry>();
-    const disposedMats = new Set<THREE.Material>();
-    const disposedTexs = new Set<THREE.Texture>();
+    const registry = createGpuDisposalRegistry();
     for (let i = 0; i < this.ownedFallbackMeshes.length; i++) {
-      disposeObjectGpuResources(this.ownedFallbackMeshes[i], disposedGeos, disposedMats, disposedTexs);
+      disposeObject3DTree(this.ownedFallbackMeshes[i], { registry });
     }
     this.ownedFallbackMeshes.length = 0;
   }
 
   public mountWearables(actorRoot: THREE.Object3D, speciesId: SpeciesId, bones: WearableMountBones): void {
     this.clearMountedWearables();
-    if (this.wearablePrototypes.size === 0) return;
+    if (!this.prototypes?.hasWearablesLoaded()) return;
 
     // Ensure rest-pose world matrices are current before computing upright anchor inverses
     actorRoot.updateMatrixWorld(true);
@@ -748,8 +608,7 @@ export class WearableMountController {
     for (const meta of WEARABLE_CATALOG) {
       if (meta.speciesOnly && meta.speciesOnly !== speciesId) continue;
       const profile = WEARABLE_RENDER_PROFILES[meta.id];
-      const variantKey = `${meta.id}:${speciesId}`;
-      const proto = this.wearableVariantPrototypes.get(variantKey) ?? this.wearablePrototypes.get(meta.id);
+      const proto = this.prototypes.getWearablePrototype(meta.id, speciesId);
       if (!proto) continue;
 
       let parent: THREE.Group | null;
@@ -843,7 +702,7 @@ export class WearableMountController {
         const anchor = createUprightBoneAnchor(bones.socketMouth, actorRoot, 'rex_snout_snow_anchor');
         this.mountedSnowAnchors.push(anchor);
 
-        const snoutProto = this.propPrototypes.get('prop_snout_snow');
+        const snoutProto = this.prototypes?.getPropPrototype('prop_snout_snow');
         let puff: THREE.Object3D;
         if (snoutProto) {
           puff = snoutProto.clone(true);
@@ -867,7 +726,7 @@ export class WearableMountController {
         const anchor = createUprightBoneAnchor(bones.headBone, actorRoot, 'trike_horn_snow_anchor');
         this.mountedSnowAnchors.push(anchor);
 
-        const snowballProto = this.propPrototypes.get('toy_snowball');
+        const snowballProto = this.prototypes?.getPropPrototype('toy_snowball');
         let kebab: THREE.Object3D;
         if (snowballProto) {
           kebab = snowballProto.clone(true);
@@ -891,7 +750,7 @@ export class WearableMountController {
         const anchor = createUprightBoneAnchor(bones.neckBone, actorRoot, 'brachio_neck_props_anchor');
         this.mountedSnowAnchors.push(anchor);
 
-        const neckSnowProto = this.propPrototypes.get('prop_neck_snow_ring');
+        const neckSnowProto = this.prototypes?.getPropPrototype('prop_neck_snow_ring');
         let snowRing: THREE.Object3D;
         if (neckSnowProto) {
           snowRing = neckSnowProto.clone(true);
@@ -913,7 +772,7 @@ export class WearableMountController {
         this.neckSnowMesh = snowRing;
 
         // 3 Stacked Sculpted Flower Toss Rings along Brachio's long neck
-        const flowerRingProto = this.propPrototypes.get('toy_flower_ring');
+        const flowerRingProto = this.prototypes?.getPropPrototype('toy_flower_ring');
         const ringPalette = [0xff8ec4, 0x7dc4ff, 0xffe46b];
         for (let i = 0; i < 3; i++) {
           let ringObj: THREE.Object3D;

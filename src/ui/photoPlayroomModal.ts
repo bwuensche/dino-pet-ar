@@ -806,11 +806,7 @@ export class PhotoPlayroomModal {
     const lightPx = this.uvToCanvas(cal.lighting.lightSourceU, cal.lighting.lightSourceV);
 
     // Live 3D perspective shadow cast preview under the Nest matching the detected/dragged room light!
-    const shadowProj = computeShadowProjectionVector(
-      cal.lighting.lightDirX,
-      cal.lighting.lightDirY,
-      cal.lighting.lightDirZ,
-    );
+    const shadowProj = computeShadowProjectionVector(cal.lighting.dirX, cal.lighting.dirY, cal.lighting.dirZ);
     const tipWorldX = built.nestPos.x + shadowProj.castX * 0.44;
     const tipWorldZ = built.nestPos.z + shadowProj.castZ * 0.44;
     const tipUv = worldToPhotoUv(cal, tipWorldX, 0, tipWorldZ);
@@ -1280,9 +1276,9 @@ export class PhotoPlayroomModal {
             ...this.calibration.lighting,
             lightSourceU: nu,
             lightSourceV: nv,
-            lightDirX: nextDir.x,
-            lightDirY: nextDir.y,
-            lightDirZ: nextDir.z,
+            dirX: nextDir.x,
+            dirY: nextDir.y,
+            dirZ: nextDir.z,
           },
         });
         this.redraw();

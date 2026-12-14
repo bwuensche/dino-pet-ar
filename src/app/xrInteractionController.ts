@@ -18,7 +18,8 @@
  */
 
 import * as THREE from 'three';
-import type { BubblePopEvent, BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
+import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import {
   QUICK_RING_TO_GIMMICK,
   type GimmickCoordinator,
@@ -35,7 +36,6 @@ import {
 } from '../core/gameplay/playdateDirector.ts';
 import type { PetRosterSave } from '../core/persistence/saveStore.ts';
 import { getEffectiveEquippedWearable, isSantaWearable } from '../core/domain/seasons.ts';
-import type { SnowballSim } from '../core/sims/snowballSim.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { resolveDinoTapBehavior } from '../core/input/tapPriority.ts';
 import {
@@ -86,8 +86,7 @@ export interface XrInteractionHost {
   readonly eggNest: EggNestActor;
   readonly worldHotspots: WorldHotspotController;
   readonly toys: ToyManager;
-  readonly bubbleSim: BubbleSim;
-  readonly snowballSim: SnowballSim;
+  readonly toySims: PlayroomToySims;
   readonly particles: ParticlePool;
   readonly audio: AudioEngine;
   readonly gimmicks: GimmickCoordinator;
@@ -256,6 +255,10 @@ export class XrInteractionController {
     return this.heldItem;
   }
 
+  public isHoldingGimmick(id: GimmickId): boolean {
+    return this.heldItem !== null && HELD_ITEM_TO_GIMMICK[this.heldItem.kind] === id;
+  }
+
   public clearHeldItem(): void {
     this.heldItem = null;
   }
@@ -272,7 +275,7 @@ export class XrInteractionController {
 
   public activateQuickRingSlot(slot: QuickRingAction, handPos: THREE.Vector3, mode: HeldMode): void {
     const { host, scratchPos } = this;
-    const { audio, xrInput, gimmicks, toys, particles, snowballSim, playerHeadWorld, nestPos } = host;
+    const { audio, xrInput, gimmicks, toys, toySims, particles, playerHeadWorld, nestPos } = host;
     const brain = host.getLeadBrain();
     const dinoActor = host.getLeadActor();
     const roster = host.getRoster();
@@ -473,7 +476,7 @@ export class XrInteractionController {
       case 'snowball':
         if (!winterSeasonActive) return;
         this.heldItem = { kind: 'snowball', side: 'right', mode, heldElapsed: 0, lostTrackTime: 0 };
-        snowballSim.holdSnowball(handPos.x, handPos.y, handPos.z);
+        toySims.snowball.holdSnowball(handPos.x, handPos.y, handPos.z);
         particles.burstSnowFlurry(handPos, 8, false);
         audio.playSnowCrunchRoll();
         brain.triggerMenuAnticipation('snowball');
@@ -532,8 +535,7 @@ export class XrInteractionController {
       eggNest,
       worldHotspots,
       toys,
-      bubbleSim,
-      snowballSim,
+      toySims,
       particles,
       audio,
       gimmicks,
@@ -768,7 +770,7 @@ export class XrInteractionController {
             audio.playThrowWhoosh();
           } else if (held.kind === 'snowball') {
             gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
-            snowballSim.throwSnowball(
+            toySims.snowball.throwSnowball(
               scratchCarryPos.x,
               scratchCarryPos.y,
               scratchCarryPos.z,
@@ -990,7 +992,7 @@ export class XrInteractionController {
       const h = handsRightFirst[hi];
       if (!h.tracked) continue;
       // Pop any floating soap bubble directly with bare fingertips!
-      const handPop = bubbleSim.popNearPoint(h.tipPos.x, h.tipPos.y, h.tipPos.z, 0.055, true, null);
+      const handPop = toySims.bubbles.popNearPoint(h.tipPos.x, h.tipPos.y, h.tipPos.z, 0.055, true, null);
       if (handPop) {
         host.popBubbleWithJuice(handPop, 1);
         xrInput.pulseHaptics(h.side, 0.24, 24);
@@ -1283,13 +1285,13 @@ export class XrInteractionController {
   }
 
   private syncHeldToyPose(held: HeldItemState, pos: THREE.Vector3, dt: number): void {
-    const { toys, snowballSim, nestPos } = this.host;
+    const { toys, toySims, nestPos } = this.host;
     switch (held.kind) {
       case 'ball':
         toys.holdBall(pos, dt);
         break;
       case 'snowball':
-        snowballSim.holdSnowball(pos.x, pos.y, pos.z);
+        toySims.snowball.holdSnowball(pos.x, pos.y, pos.z);
         break;
       case 'amber':
         toys.holdTreasure(pos, dt);
@@ -1319,7 +1321,7 @@ export class XrInteractionController {
 
   private releaseHeldItemOnDrop(held: HeldItemState, pos: THREE.Vector3, vel: THREE.Vector3): void {
     const { host } = this;
-    const { gimmicks, toys, snowballSim, roomWorld } = host;
+    const { gimmicks, toys, toySims, roomWorld } = host;
     switch (held.kind) {
       case 'ball':
         gimmicks.activate('fetch_ball', host.getGimmickCtx(), { phase: 'active' });
@@ -1328,7 +1330,7 @@ export class XrInteractionController {
         break;
       case 'snowball':
         gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
-        snowballSim.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
+        toySims.snowball.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
         break;
       case 'amber':
         gimmicks.activate('amber_treasure', host.getGimmickCtx(), { phase: 'active' });
@@ -1369,7 +1371,7 @@ export class XrInteractionController {
     vel: THREE.Vector3,
   ): void {
     const { host } = this;
-    const { gimmicks, toys, snowballSim, audio, xrInput, roomWorld } = host;
+    const { gimmicks, toys, toySims, audio, xrInput, roomWorld } = host;
     switch (held.kind) {
       case 'ball':
         if (vel.length() < 0.35) {
@@ -1387,7 +1389,7 @@ export class XrInteractionController {
           vel.y = Math.max(vel.y, 0.72);
         }
         gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
-        snowballSim.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
+        toySims.snowball.throwSnowball(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, { reuseHeld: true });
         audio.playSnowFling();
         xrInput.pulseHaptics(held.side, 0.45, 55);
         break;

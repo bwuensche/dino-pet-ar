@@ -1,7 +1,7 @@
 /**
  * Public `ToyManager` facade composing focused Three.js sub-renderers under `src/render/toys/`
- * and pure-TS simulations (`TreatPoolSim`, `BowlingSim`, `TugRopeSim`) with zero per-frame
- * allocations and full cascading GPU `dispose()`.
+ * backed by unified pure-TS `PlayroomToySims` (`TreatPoolSim`, `BowlingSim`, `TugRopeSim`)
+ * with zero per-frame allocations, centralized `dismissGimmick()` teardown, and full GPU `dispose()`.
  */
 
 import * as THREE from 'three';
@@ -19,11 +19,13 @@ import type {
   WelcomeGiftKind,
   XylophoneStimulus,
 } from '../../core/brain/petBrain.ts';
+import type { GimmickId } from '../../core/domain/gimmickTypes.ts';
 import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
+import { PlayroomToySims } from '../../core/sims/playroomToysSim.ts';
 import type { TugRopeEvent, TugRopeMode } from '../../core/sims/tugRopeSim.ts';
-import { createConfiguredGltfLoader } from '../scene/gltfLoaders.ts';
-import { createToyGpuDisposalRegistry, disposeObject3DTree } from './toyShaders.ts';
+import { createGpuDisposalRegistry, type GltfLoaderInput } from '../scene/gltfLoaders.ts';
+import { SharedPrototypeRegistry, type ToyIconKind } from '../scene/sharedPrototypeRegistry.ts';
 import { AerialToyRenderer, type AerialToyCallbacks } from './aerialToyRenderer.ts';
 import {
   BandInstrumentRenderer,
@@ -37,76 +39,22 @@ import { TreatRenderer } from './treatRenderer.ts';
 import { TugRopeRenderer } from './tugRopeRenderer.ts';
 import { XylophoneAndGiftRenderer } from './xylophoneAndGiftRenderer.ts';
 
-export type { BandInstrumentLivePose, BandInstrumentStageTarget };
+export type { BandInstrumentLivePose, BandInstrumentStageTarget, ToyIconKind };
 
-export type ToyIconKind =
-  | 'berry'
-  | 'biscuit'
-  | 'pepper'
-  | 'fish'
-  | 'amber'
-  | 'fern'
-  | 'melon'
-  | 'ball'
-  | 'firefly'
-  | 'snowball'
-  | 'xylophone'
-  | 'leaf_branch'
-  | 'flower_ring'
-  | 'tambourine'
-  | 'tug_rope';
-
-const NODE_BY_KIND: Record<ToyIconKind, string> = {
-  berry: 'toy_berry',
-  biscuit: 'toy_biscuit',
-  pepper: 'toy_pepper',
-  fish: 'toy_fish',
-  amber: 'toy_amber',
-  fern: 'toy_fern',
-  melon: 'toy_melon',
-  ball: 'toy_ball',
-  firefly: 'toy_firefly',
-  snowball: 'toy_snowball',
-  xylophone: 'toy_xylophone',
-  leaf_branch: 'toy_leaf_branch',
-  flower_ring: 'toy_flower_ring',
-  tambourine: 'toy_tambourine',
-  tug_rope: 'toy_tug_rope',
-};
-
-const EXTRA_PROTOTYPE_NODES: readonly string[] = [
-  'toy_bowling_pin',
-  'gift_star_pebble',
-  'gift_meadow_blossom',
-  'gift_sky_feather',
-  'gift_cloud_blossom',
-  'snowman_stage_1',
-  'snowman_stage_2',
-  'snowman_stage_3',
-  'prop_snout_snow',
-  'prop_neck_snow_ring',
-  'toy_snowball',
-  'toy_flower_ring',
-  'toy_berry_bite_1',
-  'toy_berry_bite_2',
-  'toy_biscuit_bite_1',
-  'toy_biscuit_bite_2',
-  'toy_pepper_bite_1',
-  'toy_fish_bite_1',
-  'toy_fern_bite_1',
-  'toy_fern_bite_2',
-  'toy_leaf_branch_bite_1',
-  'toy_leaf_branch_bite_2',
-  'toy_tug_knot',
-];
+export interface ToyManagerOptions {
+  prototypes?: SharedPrototypeRegistry;
+  toySims?: PlayroomToySims;
+  loadGltf?: GltfLoaderInput;
+}
 
 /**
- * Loads `public/assets/models/toys.glb` and coordinates all interactive toy sub-renderers
- * with zero per-frame allocations and full cascading GPU disposal.
+ * Coordinates all interactive toy sub-renderers using shared prototypes from `SharedPrototypeRegistry`
+ * and pure-TS `PlayroomToySims` with zero per-frame allocations and full cascading GPU disposal.
  */
 export class ToyManager {
-  private readonly prototypes = new Map<ToyIconKind, THREE.Object3D>();
-  private readonly extraPrototypes = new Map<string, THREE.Object3D>();
+  private readonly prototypes: SharedPrototypeRegistry;
+  private readonly ownsPrototypes: boolean;
+  private readonly toySims: PlayroomToySims;
   private disposed = false;
 
   // Cohesive internal sub-renderers
@@ -131,14 +79,17 @@ export class ToyManager {
   public onMelonBlockStrike?: (pinsKnocked: number, pos: THREE.Vector3) => void;
   public onXylophoneNote?: (barIndex: number, pos: THREE.Vector3) => void;
 
-  constructor(scene: THREE.Scene) {
-    this.treats = new TreatRenderer(scene);
+  constructor(scene: THREE.Scene, opts?: ToyManagerOptions) {
+    this.ownsPrototypes = !opts?.prototypes;
+    this.prototypes = opts?.prototypes ?? new SharedPrototypeRegistry({ loadGltf: opts?.loadGltf });
+    this.toySims = opts?.toySims ?? new PlayroomToySims();
+    this.treats = new TreatRenderer(scene, this.toySims.treats);
     this.fetchBall = new FetchBallRenderer(scene);
-    this.bowling = new BowlingRenderer(scene);
-    this.band = new BandInstrumentRenderer(scene);
+    this.bowling = new BowlingRenderer(scene, this.toySims.bowling);
+    this.band = new BandInstrumentRenderer(scene, { loadGltf: opts?.loadGltf });
     this.aerial = new AerialToyRenderer(scene);
     this.brachio = new BrachioToyRenderer(scene);
-    this.tugRope = new TugRopeRenderer(scene);
+    this.tugRope = new TugRopeRenderer(scene, this.toySims.tugRope);
     this.xyloAndGift = new XylophoneAndGiftRenderer(scene);
 
     this.aerialCallbacks = {
@@ -149,66 +100,95 @@ export class ToyManager {
   }
 
   public async load(url = 'assets/models/toys.glb'): Promise<void> {
-    const loader = createConfiguredGltfLoader();
-    const gltf = await loader.loadAsync(url);
-    if (this.disposed) {
-      const reg = createToyGpuDisposalRegistry();
-      disposeObject3DTree(gltf.scene, reg, false);
-      return;
-    }
+    if (this.disposed) return;
+    await this.prototypes.loadToys(url);
+    if (this.disposed) return;
 
-    for (const [kind, nodeName] of Object.entries(NODE_BY_KIND) as Array<[ToyIconKind, string]>) {
-      const found = gltf.scene.getObjectByName(nodeName);
-      if (found) {
-        this.prototypes.set(kind, found);
-      }
-    }
+    const iconProtos = this.prototypes.getToyIconPrototypes();
+    const propProtos = this.prototypes.getPropPrototypes();
 
-    for (let i = 0; i < EXTRA_PROTOTYPE_NODES.length; i++) {
-      const extraName = EXTRA_PROTOTYPE_NODES[i];
-      const found = gltf.scene.getObjectByName(extraName);
-      if (found) {
-        this.extraPrototypes.set(extraName, found);
-      }
-    }
-
-    this.treats.mountPrototypes(this.prototypes, this.extraPrototypes);
-    this.fetchBall.mountPrototype(this.prototypes.get('ball'));
-    this.bowling.mountPrototypes(this.prototypes.get('melon'), this.extraPrototypes.get('toy_bowling_pin'));
-    this.band.mountTambourinePrototype(this.prototypes.get('tambourine'));
-    this.aerial.mountPrototypes(this.prototypes.get('firefly'), this.prototypes.get('amber'));
-    this.brachio.mountPrototype(this.prototypes.get('flower_ring'));
-    this.tugRope.mountPrototypes(this.prototypes.get('tug_rope'), this.extraPrototypes.get('toy_tug_knot'));
-    this.xyloAndGift.mountPrototypes(this.prototypes.get('xylophone'), this.extraPrototypes);
-  }
-
-  public cloneExtraProp(nodeName: string): THREE.Object3D | null {
-    const proto = this.extraPrototypes.get(nodeName);
-    return proto ? proto.clone(true) : null;
-  }
-
-  public getMountedPropPrototypes(): Map<string, THREE.Object3D> {
-    return this.extraPrototypes;
-  }
-
-  public cloneIcon(kind: ToyIconKind): THREE.Object3D {
-    const proto = this.prototypes.get(kind);
-    if (proto) {
-      return proto.clone(true);
-    }
-    return new THREE.Mesh(
-      new THREE.SphereGeometry(0.025, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0x45b7aa }),
+    this.treats.mountPrototypes(iconProtos, propProtos);
+    this.fetchBall.mountPrototype(this.prototypes.getToyIconPrototype('ball'));
+    this.bowling.mountPrototypes(
+      this.prototypes.getToyIconPrototype('melon'),
+      this.prototypes.getPropPrototype('toy_bowling_pin'),
     );
+    this.band.mountTambourinePrototype(this.prototypes.getToyIconPrototype('tambourine'));
+    this.aerial.mountPrototypes(
+      this.prototypes.getToyIconPrototype('firefly'),
+      this.prototypes.getToyIconPrototype('amber'),
+    );
+    this.brachio.mountPrototype(this.prototypes.getToyIconPrototype('flower_ring'));
+    this.tugRope.mountPrototypes(
+      this.prototypes.getToyIconPrototype('tug_rope'),
+      this.prototypes.getPropPrototype('toy_tug_knot'),
+    );
+    this.xyloAndGift.mountPrototypes(this.prototypes.getToyIconPrototype('xylophone'), propProtos);
+  }
+
+  // ---- Centralized Gimmick Teardown Seam (called exclusively by `gimmickAdapter.ts`) ----
+  public dismissGimmick(id: GimmickId): void {
+    switch (id) {
+      case 'treat':
+        this.treats.consumeTreat();
+        break;
+      case 'fetch_ball':
+        this.fetchBall.hideBall();
+        break;
+      case 'firefly':
+        this.aerial.setFireflyActive(false);
+        break;
+      case 'bubbles':
+        this.toySims.bubbles.clear();
+        break;
+      case 'tug_rope':
+        this.tugRope.hideTugRope();
+        break;
+      case 'thermal':
+        this.aerial.clearThermal();
+        break;
+      case 'sky_hoops':
+        this.aerial.clearHoops();
+        break;
+      case 'amber_treasure':
+        this.aerial.hideTreasure();
+        break;
+      case 'melon_bowling':
+        this.bowling.clearMelonBowling();
+        break;
+      case 'flower_ring':
+        this.brachio.clearFlowerRing();
+        break;
+      case 'snowball':
+        this.toySims.snowball.clearAll();
+        break;
+      case 'xylophone':
+        this.xyloAndGift.clearXylophone();
+        break;
+      case 'welcome_gift':
+        this.xyloAndGift.clearWelcomeGift();
+        break;
+      case 'band_jam':
+        this.band.hideTambourine();
+        this.band.hideBandInstruments();
+        break;
+      case 'hand_perch':
+      case 'play_spar':
+      case 'table_hide':
+      case 'table_peek':
+      case 'neck_hug':
+      case 'stomp_dance':
+      case 'clap_recall':
+      case 'gather_pose':
+      case 'party_chorus':
+      case 'trick':
+        break;
+    }
   }
 
   // ---- Treats (Zero-GC 4-Slot Pool: Single Treats + Playdate Picnic Snack Scatter!) ----
   public holdTreat(type: TreatType, worldPos: THREE.Vector3, dt = 0): void {
     this.treats.holdTreat(type, worldPos, dt);
-  }
-
-  public isTreatGrabbable(): boolean {
-    return this.treats.isTreatGrabbable();
   }
 
   public getActiveTreatType(): TreatType {
@@ -277,10 +257,6 @@ export class ToyManager {
     return this.treats.getActiveTreatCount();
   }
 
-  public getTreatStimulus(): TreatStimulus | null {
-    return this.treats.getTreatStimulus();
-  }
-
   public getTreatStimulusForSpecies(speciesId: SpeciesId): TreatStimulus | null {
     return this.treats.getTreatStimulusForSpecies(speciesId);
   }
@@ -288,10 +264,6 @@ export class ToyManager {
   // ---- Bare-Hand Swirling Thermal Updraft Column ----
   public spawnThermal(x: number, z: number, floorY: number): void {
     this.aerial.spawnThermal(x, z, floorY);
-  }
-
-  public clearThermal(): void {
-    this.aerial.clearThermal();
   }
 
   public isThermalActive(): boolean {
@@ -313,10 +285,6 @@ export class ToyManager {
 
   public markHoopPassed(id: number): void {
     this.aerial.markHoopPassed(id);
-  }
-
-  public clearHoops(): void {
-    this.aerial.clearHoops();
   }
 
   public hasActiveHoops(): boolean {
@@ -348,14 +316,6 @@ export class ToyManager {
     this.aerial.deliverTreasureAt(x, y, z, toHand);
   }
 
-  public hideTreasure(): void {
-    this.aerial.hideTreasure();
-  }
-
-  public isTreasureGrabbable(): boolean {
-    return this.aerial.isTreasureGrabbable();
-  }
-
   public hitTestTreasurePoint(worldPoint: THREE.Vector3, radius = 0.2): boolean {
     return this.aerial.hitTestTreasurePoint(worldPoint, radius);
   }
@@ -382,10 +342,6 @@ export class ToyManager {
     passStyle: 'bat' | 'nudge' | 'arc' | 'aerial',
   ): void {
     this.fetchBall.launchBuddyPassBall(fromX, fromY, fromZ, toX, toZ, passStyle);
-  }
-
-  public isBallGrabbable(): boolean {
-    return this.fetchBall.isBallGrabbable();
   }
 
   public getBallPosition(out: THREE.Vector3): THREE.Vector3 {
@@ -416,24 +372,12 @@ export class ToyManager {
     this.fetchBall.dropBallAt(x, floorY, z);
   }
 
-  public hideBall(): void {
-    this.fetchBall.hideBall();
-  }
-
   public getBallStimulus(): BallStimulus | null {
     return this.fetchBall.getBallStimulus();
   }
 
-  public isBallActive(): boolean {
-    return this.fetchBall.isBallActive();
-  }
-
   public setMusicalRainbowBallEnabled(enabled: boolean): void {
     this.fetchBall.setMusicalRainbowBallEnabled(enabled);
-  }
-
-  public isMusicalRainbowBallEnabled(): boolean {
-    return this.fetchBall.isMusicalRainbowBallEnabled();
   }
 
   // ---- Playdate 2.0 Dino Tambourine & 4-Piece Band Orchestra ----
@@ -443,10 +387,6 @@ export class ToyManager {
 
   public setTambourinePose(pos: THREE.Vector3, yaw: number): void {
     this.band.setTambourinePose(pos, yaw);
-  }
-
-  public hideTambourine(): void {
-    this.band.hideTambourine();
   }
 
   public isTambourineActive(): boolean {
@@ -475,10 +415,6 @@ export class ToyManager {
 
   public hideBandInstrumentForSpecies(speciesId: SpeciesId): void {
     this.band.hideBandInstrumentForSpecies(speciesId);
-  }
-
-  public hideBandInstruments(): void {
-    this.band.hideBandInstruments();
   }
 
   public hasActiveBandInstruments(): boolean {
@@ -544,18 +480,6 @@ export class ToyManager {
     this.bowling.nudgeMelon(dirX, dirZ);
   }
 
-  public clearMelonBowling(): void {
-    this.bowling.clearMelonBowling();
-  }
-
-  public isMelonActive(): boolean {
-    return this.bowling.isMelonActive();
-  }
-
-  public hasStandingBowlingBlocks(): boolean {
-    return this.bowling.hasStandingBowlingBlocks();
-  }
-
   public getMelonStimulus(): MelonStimulus | null {
     return this.bowling.getMelonStimulus();
   }
@@ -563,10 +487,6 @@ export class ToyManager {
   // ---- Lv 8 Interactive Floor Mini-Xylophone ----
   public placeXylophone(worldPos: THREE.Vector3, faceYaw: number, area: RoomPlayArea): void {
     this.xyloAndGift.placeXylophone(worldPos, faceYaw, area);
-  }
-
-  public clearXylophone(): void {
-    this.xyloAndGift.clearXylophone();
   }
 
   public isXylophoneActive(): boolean {
@@ -598,14 +518,6 @@ export class ToyManager {
     this.xyloAndGift.dropWelcomeGiftAt(x, y, z);
   }
 
-  public isWelcomeGiftOnFloor(): boolean {
-    return this.xyloAndGift.isWelcomeGiftOnFloor();
-  }
-
-  public clearWelcomeGift(): void {
-    this.xyloAndGift.clearWelcomeGift();
-  }
-
   public tryCollectWelcomeGiftPoint(worldPoint: THREE.Vector3, outPos?: THREE.Vector3): boolean {
     return this.xyloAndGift.tryCollectWelcomeGiftPoint(worldPoint, outPos);
   }
@@ -630,10 +542,6 @@ export class ToyManager {
     targetZ: number,
   ): void {
     this.brachio.tossFlowerRingToward(origin, targetX, targetY, targetZ);
-  }
-
-  public clearFlowerRing(): void {
-    this.brachio.clearFlowerRing();
   }
 
   public getFlowerRingStimulus(): FlowerRingStimulus | null {
@@ -683,10 +591,6 @@ export class ToyManager {
     return this.tugRope.releaseTugPlayer(floorY, dropYaw);
   }
 
-  public hideTugRope(): void {
-    this.tugRope.hideTugRope();
-  }
-
   public isTugBuddyEligible(): boolean {
     return this.tugRope.isTugBuddyEligible();
   }
@@ -701,14 +605,6 @@ export class ToyManager {
 
   public isTugRopeActive(): boolean {
     return this.tugRope.isTugRopeActive();
-  }
-
-  public getTugTension01(): number {
-    return this.tugRope.getTugTension01();
-  }
-
-  public getTugPullMeter01(): number {
-    return this.tugRope.getTugPullMeter01();
   }
 
   public getTugBuddySpecies(): SpeciesId | null {
@@ -763,7 +659,11 @@ export class ToyManager {
     if (this.disposed) return;
     this.disposed = true;
 
-    const registry = createToyGpuDisposalRegistry();
+    const registry = createGpuDisposalRegistry();
+    if (!this.ownsPrototypes) {
+      // Preserve shared `toys.glb` prototypes owned by the external `SharedPrototypeRegistry`!
+      this.prototypes.seedOwnedResources(registry);
+    }
     this.treats.dispose(registry);
     this.fetchBall.dispose(registry);
     this.bowling.dispose(registry);
@@ -773,15 +673,9 @@ export class ToyManager {
     this.tugRope.dispose(registry);
     this.xyloAndGift.dispose(registry);
 
-    for (const proto of this.prototypes.values()) {
-      disposeObject3DTree(proto, registry, false);
+    if (this.ownsPrototypes) {
+      this.prototypes.dispose(registry);
     }
-    this.prototypes.clear();
-
-    for (const proto of this.extraPrototypes.values()) {
-      disposeObject3DTree(proto, registry, false);
-    }
-    this.extraPrototypes.clear();
 
     this.onBallBounce = undefined;
     this.onFireflyTrail = undefined;

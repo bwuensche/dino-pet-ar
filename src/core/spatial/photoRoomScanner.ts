@@ -13,7 +13,7 @@ import {
   clampLightDirection,
   computeAmbientShadowTint,
   lightDirectionFromPhotoUv,
-  type EstimatedRoomLighting,
+  type PhotoLightingAnalysis,
 } from './lightEstimation.ts';
 import {
   buildBlockedGridFromMask,
@@ -41,37 +41,8 @@ export interface PhotoRoomZone {
   openUnderneath?: boolean;
 }
 
-export interface PhotoRoomLighting {
-  /** Ambient ceiling/window sky hemisphere tint (0xRRGGBB). */
-  hemiSkyHex: number;
-  /** Ambient floor bounce hemisphere tint (0xRRGGBB). */
-  hemiGroundHex: number;
-  /** Key directional light tint (0xRRGGBB). */
-  keyHex: number;
-  /** Suggested renderer exposure multiplier (~0.92..1.18). */
-  exposure: number;
-  /** Warmth indicator [-1 cool .. +1 warm]. */
-  warmth: number;
-  /** Unit world light direction pointing FROM floor TOWARD dominant room light source (camera looks -Z). */
-  lightDirX: number;
-  lightDirY: number;
-  lightDirZ: number;
-  /** Normalized photo anchor [0..1] of the dominant light source (e.g. window/lamp) for interactive tweaking. */
-  lightSourceU: number;
-  lightSourceV: number;
-  /** Key directional light intensity multiplier (~1.05..1.72). */
-  keyIntensity: number;
-  /** Hemisphere ambient intensity (~1.02..1.40). */
-  hemiIntensity: number;
-  /** AR shadow catcher opacity (0.18..0.46). */
-  shadowStrength: number;
-  /** PCF shadow penumbra blur radius (1.8..4.8). */
-  shadowSoftness: number;
-  /** Ambient-harmonized shadow tint (0xRRGGBB). */
-  shadowTintHex: number;
-  /** Directional focus confidence [0..1]. */
-  directness: number;
-}
+/** Unified room-photo lighting analysis & calibration payload (extends `EstimatedRoomLighting` directly). */
+export type PhotoRoomLighting = PhotoLightingAnalysis;
 
 export interface PhotoRoomCalibration {
   imageWidth: number;
@@ -125,46 +96,25 @@ export interface PhotoRoomBuildResult {
 export const DEFAULT_PHOTO_LIGHTING: PhotoRoomLighting = (() => {
   const dir = lightDirectionFromPhotoUv(0.72, 0.22, 0.56, 0.85);
   return {
-    hemiSkyHex: 0xfffaf0,
-    hemiGroundHex: 0x8d887e,
-    keyHex: 0xfff3de,
-    exposure: 1.08,
-    warmth: 0.15,
-    lightDirX: dir.x,
-    lightDirY: dir.y,
-    lightDirZ: dir.z,
-    lightSourceU: 0.72,
-    lightSourceV: 0.22,
-    keyIntensity: 1.65,
-    hemiIntensity: 0.94,
-    shadowStrength: 0.44,
-    shadowSoftness: 2.5,
-    shadowTintHex: 0x121722,
-    directness: 0.58,
-  };
-})();
-
-/** Converts a calibrated `PhotoRoomLighting` payload directly into `EstimatedRoomLighting` for `SceneLightingRig`. */
-export function photoLightingToEstimatedRoomLighting(lit: PhotoRoomLighting): EstimatedRoomLighting {
-  const dir = clampLightDirection(lit.lightDirX, lit.lightDirY, lit.lightDirZ);
-  return {
     source: 'photo_scan',
     dirX: dir.x,
     dirY: dir.y,
     dirZ: dir.z,
-    keyHex: lit.keyHex,
-    keyIntensity: lit.keyIntensity,
-    hemiSkyHex: lit.hemiSkyHex,
-    hemiGroundHex: lit.hemiGroundHex,
-    hemiIntensity: lit.hemiIntensity,
-    exposure: lit.exposure,
-    warmth: lit.warmth,
-    shadowStrength: lit.shadowStrength,
-    shadowSoftness: lit.shadowSoftness,
-    shadowTintHex: lit.shadowTintHex,
-    directness: lit.directness,
+    keyHex: 0xfff3de,
+    keyIntensity: 1.65,
+    hemiSkyHex: 0xfffaf0,
+    hemiGroundHex: 0x8d887e,
+    hemiIntensity: 0.94,
+    exposure: 1.08,
+    warmth: 0.15,
+    shadowStrength: 0.44,
+    shadowSoftness: 2.5,
+    shadowTintHex: 0x121722,
+    directness: 0.58,
+    lightSourceU: 0.72,
+    lightSourceV: 0.22,
   };
-}
+})();
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -229,7 +179,12 @@ export function sanitizePhotoCalibration(cal: PhotoRoomCalibration): PhotoRoomCa
     }
   }
 
-  const lit = (cal.lighting ?? DEFAULT_PHOTO_LIGHTING) as Partial<PhotoRoomLighting>;
+  type LegacyPhotoLightingInput = Partial<PhotoRoomLighting> & {
+    lightDirX?: number;
+    lightDirY?: number;
+    lightDirZ?: number;
+  };
+  const lit = (cal.lighting ?? DEFAULT_PHOTO_LIGHTING) as LegacyPhotoLightingInput;
   const warmth = round3(clamp(Number.isFinite(lit.warmth) ? lit.warmth! : 0.15, -1, 1));
   const lightSourceU = round3(
     clamp(
@@ -246,29 +201,23 @@ export function sanitizePhotoCalibration(cal: PhotoRoomCalibration): PhotoRoomCa
       maxLightV,
     ),
   );
-  const hasExplicitDir =
-    Number.isFinite(lit.lightDirX) && Number.isFinite(lit.lightDirY) && Number.isFinite(lit.lightDirZ);
+  // Accept both canonical `dirX/Y/Z` and legacy persisted `lightDirX/Y/Z` keys seamlessly
+  const rawDirX = Number.isFinite(lit.dirX) ? lit.dirX : lit.lightDirX;
+  const rawDirY = Number.isFinite(lit.dirY) ? lit.dirY : lit.lightDirY;
+  const rawDirZ = Number.isFinite(lit.dirZ) ? lit.dirZ : lit.lightDirZ;
+  const hasExplicitDir = Number.isFinite(rawDirX) && Number.isFinite(rawDirY) && Number.isFinite(rawDirZ);
   const cleanDir = hasExplicitDir
-    ? clampLightDirection(lit.lightDirX!, lit.lightDirY!, lit.lightDirZ!)
+    ? clampLightDirection(rawDirX!, rawDirY!, rawDirZ!)
     : lightDirectionFromPhotoUv(lightSourceU, lightSourceV, floorLineY, 0.85);
   const directness = round3(
     clamp(Number.isFinite(lit.directness) ? lit.directness! : DEFAULT_PHOTO_LIGHTING.directness, 0.12, 0.96),
   );
   const lighting: PhotoRoomLighting = {
-    hemiSkyHex: Number.isFinite(lit.hemiSkyHex)
-      ? lit.hemiSkyHex! & 0xffffff
-      : DEFAULT_PHOTO_LIGHTING.hemiSkyHex,
-    hemiGroundHex: Number.isFinite(lit.hemiGroundHex)
-      ? lit.hemiGroundHex! & 0xffffff
-      : DEFAULT_PHOTO_LIGHTING.hemiGroundHex,
+    source: 'photo_scan',
+    dirX: cleanDir.x,
+    dirY: cleanDir.y,
+    dirZ: cleanDir.z,
     keyHex: Number.isFinite(lit.keyHex) ? lit.keyHex! & 0xffffff : DEFAULT_PHOTO_LIGHTING.keyHex,
-    exposure: round3(clamp(Number.isFinite(lit.exposure) ? lit.exposure! : 1.08, 0.9, 1.22)),
-    warmth,
-    lightDirX: cleanDir.x,
-    lightDirY: cleanDir.y,
-    lightDirZ: cleanDir.z,
-    lightSourceU,
-    lightSourceV,
     keyIntensity: round3(
       clamp(
         Number.isFinite(lit.keyIntensity) ? lit.keyIntensity! : DEFAULT_PHOTO_LIGHTING.keyIntensity,
@@ -276,6 +225,12 @@ export function sanitizePhotoCalibration(cal: PhotoRoomCalibration): PhotoRoomCa
         2.05,
       ),
     ),
+    hemiSkyHex: Number.isFinite(lit.hemiSkyHex)
+      ? lit.hemiSkyHex! & 0xffffff
+      : DEFAULT_PHOTO_LIGHTING.hemiSkyHex,
+    hemiGroundHex: Number.isFinite(lit.hemiGroundHex)
+      ? lit.hemiGroundHex! & 0xffffff
+      : DEFAULT_PHOTO_LIGHTING.hemiGroundHex,
     hemiIntensity: round3(
       clamp(
         Number.isFinite(lit.hemiIntensity) ? lit.hemiIntensity! : DEFAULT_PHOTO_LIGHTING.hemiIntensity,
@@ -283,6 +238,8 @@ export function sanitizePhotoCalibration(cal: PhotoRoomCalibration): PhotoRoomCa
         1.5,
       ),
     ),
+    exposure: round3(clamp(Number.isFinite(lit.exposure) ? lit.exposure! : 1.08, 0.9, 1.22)),
+    warmth,
     shadowStrength: round3(
       clamp(
         Number.isFinite(lit.shadowStrength) ? lit.shadowStrength! : DEFAULT_PHOTO_LIGHTING.shadowStrength,
@@ -301,6 +258,8 @@ export function sanitizePhotoCalibration(cal: PhotoRoomCalibration): PhotoRoomCa
       ? lit.shadowTintHex! & 0xffffff
       : computeAmbientShadowTint(warmth),
     directness,
+    lightSourceU,
+    lightSourceV,
   };
 
   return {
@@ -917,25 +876,7 @@ export function analyzeRoomPhoto(
   }
 
   // 9. Estimate directional light source, shadow strength/softness & ambient shadow tint from the room photo!
-  const litEst = analyzePhotoLighting(rgba, w, h, floorLineY, horizonY);
-  const lighting: PhotoRoomLighting = {
-    hemiSkyHex: litEst.hemiSkyHex,
-    hemiGroundHex: litEst.hemiGroundHex,
-    keyHex: litEst.keyHex,
-    exposure: litEst.exposure,
-    warmth: litEst.warmth,
-    lightDirX: litEst.dirX,
-    lightDirY: litEst.dirY,
-    lightDirZ: litEst.dirZ,
-    lightSourceU: litEst.lightSourceU,
-    lightSourceV: litEst.lightSourceV,
-    keyIntensity: litEst.keyIntensity,
-    hemiIntensity: litEst.hemiIntensity,
-    shadowStrength: litEst.shadowStrength,
-    shadowSoftness: litEst.shadowSoftness,
-    shadowTintHex: litEst.shadowTintHex,
-    directness: litEst.directness,
-  };
+  const lighting = analyzePhotoLighting(rgba, w, h, floorLineY, horizonY);
 
   return sanitizePhotoCalibration({
     imageWidth: sourceWidth,

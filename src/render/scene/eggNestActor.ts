@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import {
-  createConfiguredGltfLoader,
   disposeObject3DTree,
+  resolveGltfLoader,
   upgradeToIridescentPhysical,
+  type GltfLoaderAdapter,
+  type GltfLoaderInput,
 } from './gltfLoaders.ts';
+
+export interface EggNestActorOptions {
+  loadGltf?: GltfLoaderInput;
+}
 import { ALL_BOND_PILLARS, BOND_PILLAR_META, type BondPillar } from '../../core/domain/bondingV3.ts';
 import {
   evaluateBloomScale,
@@ -165,10 +171,12 @@ export class EggNestActor {
   private lastBondStampMask = -1;
   private lastBondReunion = false;
   private lastBondUpgradesBuilt = false;
+  private readonly loader: GltfLoaderAdapter;
   private upgradesBuilt = false;
   private disposed = false;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, opts?: EggNestActorOptions) {
+    this.loader = resolveGltfLoader(opts?.loadGltf);
     this.root.name = 'egg_and_nest_root';
     this.root.add(this.eggGroup);
 
@@ -1163,10 +1171,9 @@ export class EggNestActor {
     upgradesUrl = 'assets/models/nest_upgrades.glb',
   ): Promise<void> {
     if (this.disposed) return;
-    const loader = createConfiguredGltfLoader();
     const [baseGltf, upgradesGltf] = await Promise.all([
-      loader.loadAsync(baseUrl),
-      loader.loadAsync(upgradesUrl).catch((err) => {
+      this.loader.loadAsync(baseUrl),
+      this.loader.loadAsync(upgradesUrl).catch((err) => {
         console.warn('[EggNestActor] Failed to load nest_upgrades.glb:', err);
         return null;
       }),

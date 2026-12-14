@@ -26,10 +26,7 @@ import {
 import { resolveQuestAutoNestPosition } from '../core/spatial/nestAnchorPolicy.ts';
 import type { DinoClipName } from '../core/brain/petBrain.ts';
 import { getPetScale } from '../core/domain/petState.ts';
-import {
-  photoLightingToEstimatedRoomLighting,
-  type PhotoRoomCalibration,
-} from '../core/spatial/photoRoomScanner.ts';
+import { type PhotoRoomCalibration } from '../core/spatial/photoRoomScanner.ts';
 import {
   clearPhotoRoom,
   deleteSavedPhotoRoom,
@@ -430,7 +427,7 @@ export class SessionController {
   // ---- Lighting & Living Room Atmosphere ----
 
   public applyPhotoRoomLighting(cal: PhotoRoomCalibration): void {
-    const est = photoLightingToEstimatedRoomLighting(cal.lighting);
+    const est = cal.lighting;
     this.host.lightingRig.setQualityTier('high');
     this.host.lightingRig.setTargetLighting(est, true);
     this.host.roomWorld.setShadowCatcherStyle(est.shadowTintHex, est.shadowStrength);

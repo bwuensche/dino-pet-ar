@@ -14,7 +14,8 @@
 
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { BubblePopEvent, BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
+import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import { applyTouchOrbitDelta } from '../core/platform/cameraArMath.ts';
 import { resolveDesktopShortcut } from '../core/input/desktopShortcuts.ts';
 import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
@@ -29,7 +30,6 @@ import {
 } from '../core/persistence/photoRoomStore.ts';
 import type { PlaydateDirector, PlaydateMember } from '../core/gameplay/playdateDirector.ts';
 import type { PetRosterSave, StorageLike } from '../core/persistence/saveStore.ts';
-import type { SnowballSim } from '../core/sims/snowballSim.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import {
   computeFlickLaunchVelocity,
@@ -85,9 +85,8 @@ export interface InputDirectorHost {
   readonly eggNest: EggNestActor;
   readonly worldHotspots: WorldHotspotController;
   readonly toys: ToyManager;
-  readonly bubbleSim: BubbleSim;
+  readonly toySims: PlayroomToySims;
   readonly bubbleRenderer: BubbleRenderer;
-  readonly snowballSim: SnowballSim;
   readonly particles: ParticlePool;
   readonly audio: AudioEngine;
   readonly gimmicks: GimmickCoordinator;
@@ -690,8 +689,7 @@ export class InputDirector {
     const activeSlots = host.getActiveSlots();
     const activeMembers = host.getActiveMembers();
     const roster = host.getRoster();
-    const { nestPos, roomWorld, toys, bubbleSim, bubbleRenderer, snowballSim, particles, audio, gimmicks } =
-      host;
+    const { nestPos, roomWorld, toys, toySims, bubbleRenderer, particles, audio, gimmicks } = host;
 
     const refreshHint = mode === 'desktop' ? host.updateHintForState : host.updateTabletHint;
 
@@ -890,7 +888,7 @@ export class InputDirector {
           scratchVel.x /= ft;
           scratchVel.z /= ft;
           scratchVel.y = (hitPt.y - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-          snowballSim.throwSnowball(
+          toySims.snowball.throwSnowball(
             scratchPos.x,
             scratchPos.y,
             scratchPos.z,
@@ -917,7 +915,7 @@ export class InputDirector {
         scratchVel.x /= ft;
         scratchVel.z /= ft;
         scratchVel.y = (pt.y + 0.06 - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-        snowballSim.throwSnowball(
+        toySims.snowball.throwSnowball(
           scratchPos.x,
           scratchPos.y,
           scratchPos.z,
@@ -967,7 +965,7 @@ export class InputDirector {
         bubbleRenderer.raycastBubbleId(
           raycaster.ray.origin,
           raycaster.ray.direction,
-          bubbleSim,
+          toySims.bubbles,
           mode === 'tablet' ? 0.065 : undefined,
         ),
       hitTambourine: () => toys.hitTestTambourine(raycaster.ray),
@@ -1013,7 +1011,7 @@ export class InputDirector {
         });
         return;
       case 'bubble': {
-        const popped = bubbleSim.popById(action.bubbleId, true, null);
+        const popped = toySims.bubbles.popById(action.bubbleId, true, null);
         if (popped) host.popBubbleWithJuice(popped, 1);
         return;
       }
@@ -1223,10 +1221,10 @@ export class InputDirector {
       const hitBubbleId = host.bubbleRenderer.raycastBubbleId(
         raycaster.ray.origin,
         raycaster.ray.direction,
-        host.bubbleSim,
+        host.toySims.bubbles,
       );
       if (hitBubbleId !== null) {
-        const popped = host.bubbleSim.popById(hitBubbleId, true, null);
+        const popped = host.toySims.bubbles.popById(hitBubbleId, true, null);
         if (popped) host.popBubbleWithJuice(popped, 1);
       } else {
         scratchHits.length = 0;
@@ -1493,11 +1491,11 @@ export class InputDirector {
       const hitBubbleId = host.bubbleRenderer.raycastBubbleId(
         raycaster.ray.origin,
         raycaster.ray.direction,
-        host.bubbleSim,
+        host.toySims.bubbles,
         0.06,
       );
       if (hitBubbleId !== null) {
-        const popped = host.bubbleSim.popById(hitBubbleId, true, null);
+        const popped = host.toySims.bubbles.popById(hitBubbleId, true, null);
         if (popped) host.popBubbleWithJuice(popped, 1);
       } else {
         scratchHits.length = 0;
@@ -1847,7 +1845,7 @@ export class InputDirector {
           break;
         case 'snowball':
           host.gimmicks.activate('snowball', host.getGimmickCtx(), { phase: 'active', uses: 4 });
-          host.snowballSim.throwSnowball(
+          host.toySims.snowball.throwSnowball(
             scratchPos.x,
             scratchPos.y,
             scratchPos.z,

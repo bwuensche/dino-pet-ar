@@ -2,71 +2,6 @@ import { computeSquaredEDT, isPointInOBB } from '../spatial/obb.ts';
 import { getEffectiveHardMargin, type BlockedGrid, type RoomPlayArea } from './types.ts';
 
 /**
- * Rasterizes flat `[x0, z0, x1, z1, ...]` real-world obstacle sample points into a compact
- * inflated 2D occupancy grid so angled couches, chair legs, walls, and unlabeled Quest 3
- * `global mesh` obstacles are avoided accurately without giant Axis-Aligned Box overshoot.
- */
-export function buildBlockedGridFromPoints(
-  area: RoomPlayArea,
-  pointsXZ: ArrayLike<number>,
-  cellSize = 0.12,
-  inflateRadius = Math.max(0.18, area.margin * 0.85),
-): BlockedGrid | null {
-  if (pointsXZ.length < 2) return null;
-
-  const originX = area.centerX - area.halfWidth;
-  const originZ = area.centerZ - area.halfDepth;
-  const spanX = area.halfWidth * 2;
-  const spanZ = area.halfDepth * 2;
-  const effCell = Math.max(cellSize, spanX / 72, spanZ / 72);
-  const cols = Math.max(4, Math.ceil(spanX / effCell));
-  const rows = Math.max(4, Math.ceil(spanZ / effCell));
-  const raw = new Uint8Array(cols * rows);
-
-  let anyHit = false;
-  for (let i = 0; i + 1 < pointsXZ.length; i += 2) {
-    const px = pointsXZ[i];
-    const pz = pointsXZ[i + 1];
-    const cx = Math.floor((px - originX) / effCell);
-    const cz = Math.floor((pz - originZ) / effCell);
-    if (cx >= 0 && cx < cols && cz >= 0 && cz < rows) {
-      raw[cz * cols + cx] = 1;
-      anyHit = true;
-    }
-  }
-
-  if (!anyHit) return null;
-
-  // Dilate occupied cells with a circular brush matching the dino's body radius
-  const padCells = Math.max(1, Math.ceil(inflateRadius / effCell));
-  const padR2 = (inflateRadius / effCell + 0.15) ** 2;
-  const offsets: Array<[number, number]> = [];
-  for (let dz = -padCells; dz <= padCells; dz++) {
-    for (let dx = -padCells; dx <= padCells; dx++) {
-      if (dx * dx + dz * dz <= padR2) {
-        offsets.push([dx, dz]);
-      }
-    }
-  }
-
-  const cells = new Uint8Array(cols * rows);
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (!raw[r * cols + c]) continue;
-      for (let k = 0; k < offsets.length; k++) {
-        const nx = c + offsets[k][0];
-        const nz = r + offsets[k][1];
-        if (nx >= 0 && nx < cols && nz >= 0 && nz < rows) {
-          cells[nz * cols + nx] = 1;
-        }
-      }
-    }
-  }
-
-  return { originX, originZ, cellSize: effCell, cols, rows, cells };
-}
-
-/**
  * Builds an exact pet-radius-inflated `BlockedGrid` from an un-dilated binary occupancy mask
  * via the 2-pass 1D squared Euclidean Distance Transform (`computeSquaredEDT`).
  * Preserves narrow 0.65m aisles accurately without distorting segmented furniture shapes!
@@ -93,65 +28,6 @@ export function buildBlockedGridFromMask(
     }
   }
   return { originX, originZ, cellSize, cols, rows, cells, hardRadiusM, edtDistSq };
-}
-
-/**
- * Samples BOTH the perimeter edges AND the solid interior of a 2D XZ polygon into `outPointsXZ`
- * at `step` spacing so wide sofas, beds, and dining tables are completely solid inside `BlockedGrid`
- * (preventing hollow centers where a dino could glitch inside a bed or couch!).
- */
-export function sampleFilledPolygonXZ(
-  points: ReadonlyArray<{ x: number; z: number }>,
-  outPointsXZ: number[],
-  step = 0.12,
-): void {
-  const n = points.length;
-  if (n < 2) return;
-
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-
-  for (let i = 0; i < n; i++) {
-    const a = points[i];
-    const b = points[(i + 1) % n];
-    if (a.x < minX) minX = a.x;
-    if (a.x > maxX) maxX = a.x;
-    if (a.z < minZ) minZ = a.z;
-    if (a.z > maxZ) maxZ = a.z;
-
-    const dist = Math.hypot(b.x - a.x, b.z - a.z);
-    const segSteps = Math.max(1, Math.min(28, Math.ceil(dist / step)));
-    for (let s = 0; s <= segSteps; s++) {
-      const t = s / segSteps;
-      outPointsXZ.push(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
-    }
-  }
-
-  if (n < 3) return;
-  const spanX = maxX - minX;
-  const spanZ = maxZ - minZ;
-  if (spanX < step * 1.2 || spanZ < step * 1.2 || spanX > 5.0 || spanZ > 5.0) return;
-
-  const effStep = Math.max(step, Math.max(spanX, spanZ) / 22);
-  for (let z = minZ + effStep * 0.5; z < maxZ; z += effStep) {
-    for (let x = minX + effStep * 0.5; x < maxX; x += effStep) {
-      // Standard even-odd ray-cast point-in-polygon check
-      let inside = false;
-      for (let i = 0, j = n - 1; i < n; j = i++) {
-        const xi = points[i].x;
-        const zi = points[i].z;
-        const xj = points[j].x;
-        const zj = points[j].z;
-        const intersects = zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-12) + xi;
-        if (intersects) inside = !inside;
-      }
-      if (inside) {
-        outPointsXZ.push(x, z);
-      }
-    }
-  }
 }
 
 export function isPointInBlockedGrid(grid: BlockedGrid | null | undefined, x: number, z: number): boolean {

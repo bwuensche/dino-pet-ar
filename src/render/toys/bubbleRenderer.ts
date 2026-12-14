@@ -85,6 +85,7 @@ function createIridescentBubbleMaterial(): THREE.ShaderMaterial {
  * so players can tap or click floating bubbles directly on Tablet, iOS, and Desktop!
  */
 export class BubbleRenderer {
+  private readonly sim: BubbleSim | null;
   private readonly instancedMesh: THREE.InstancedMesh;
   private readonly material: THREE.ShaderMaterial;
   private readonly dummy = new THREE.Object3D();
@@ -93,7 +94,8 @@ export class BubbleRenderer {
   private readonly scratchZero = new THREE.Matrix4().makeScale(0, 0, 0);
   private clock = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, sim: BubbleSim | null = null) {
+    this.sim = sim;
     // Subdiv 3 stays silky smooth even on Brachiosaurus's giant 12 cm bubbles in 1 instanced draw call!
     const geo = new THREE.IcosahedronGeometry(1, 3);
     this.material = createIridescentBubbleMaterial();
@@ -115,7 +117,8 @@ export class BubbleRenderer {
     scene.add(this.instancedMesh);
   }
 
-  public sync(dt: number, slots: readonly BubbleSlot[]): void {
+  public sync(dt: number, slots: readonly BubbleSlot[] | undefined = this.sim?.getSlots()): void {
+    if (!slots) return;
     this.clock += dt;
     this.material.uniforms.uTime.value = this.clock;
 
@@ -159,9 +162,10 @@ export class BubbleRenderer {
   public raycastBubbleId(
     rayOrigin: THREE.Vector3,
     rayDir: THREE.Vector3,
-    sim: BubbleSim,
+    sim: BubbleSim | null = this.sim,
     padding = 0.04,
   ): number | null {
+    if (!sim) return null;
     const slots = sim.getSlots();
     let bestId: number | null = null;
     let bestT = Infinity;

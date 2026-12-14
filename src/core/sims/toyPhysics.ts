@@ -18,6 +18,145 @@ export interface ToyBounceResult {
   onSurfaceTop: boolean;
 }
 
+export interface BallisticBodyConfig {
+  radius: number;
+  gravity: number;
+  floorRestitution: number;
+  floorBounceMinSpeed: number;
+  floorBounceHorizDamping?: number;
+  floorRollDrag?: number;
+  floorStopSpeed?: number;
+  /** When true, horizontal velocity zeroes immediately upon settling on the floor (e.g. treats). */
+  stopHorizOnFloorSettle?: boolean;
+  /** When true, `floorRollDrag` is also applied on floor bounce frames (e.g. rolling melon). */
+  applyRollDragOnBounce?: boolean;
+  wallRestitution: number;
+  /** Defaults to true; set false for cosmetic debris that skips room-wall deflection (e.g. knocked pins). */
+  resolveRoomCollision?: boolean;
+}
+
+export interface BallisticStepResult {
+  floorHit: boolean;
+  floorBounced: boolean;
+  floorSettled: boolean;
+  floorImpactSpeed: number;
+  roomBounced: boolean;
+  roomImpactSpeed: number;
+  onSurfaceTop: boolean;
+  supportY: number;
+}
+
+const SCRATCH_BALLISTIC_BOUNCE: ToyBounceResult = {
+  bounced: false,
+  impactSpeed: 0,
+  onSurfaceTop: false,
+};
+
+/**
+ * Shared zero-GC ballistic physics stepper used across `BowlingSim`, `TreatPoolSim`, and `SnowballSim`.
+ * Integrates gravity, resolves floor bounce/settle & rolling drag, and optionally runs
+ * `resolveToyRoomCollision()` against furniture OBBs, walls, nest rim, and un-inflated `BlockedGrid`.
+ */
+export function stepBallisticBody(
+  pos: ToyVec3Like,
+  vel: ToyVec3Like,
+  area: RoomPlayArea,
+  config: Readonly<BallisticBodyConfig>,
+  dt: number,
+  out: BallisticStepResult,
+): BallisticStepResult {
+  out.floorHit = false;
+  out.floorBounced = false;
+  out.floorSettled = false;
+  out.floorImpactSpeed = 0;
+  out.roomBounced = false;
+  out.roomImpactSpeed = 0;
+  out.onSurfaceTop = false;
+  out.supportY = Number.isFinite(area.floorY) ? area.floorY : 0;
+
+  if (!Number.isFinite(dt) || dt <= 0) {
+    return out;
+  }
+  const safeDt = Math.min(0.05, dt);
+  const safeRadius = Number.isFinite(config.radius) && config.radius > 0 ? config.radius : 0.05;
+  const safeGravity = Number.isFinite(config.gravity) ? config.gravity : 0;
+
+  if (!Number.isFinite(pos.x)) pos.x = area.centerX;
+  if (!Number.isFinite(pos.y)) pos.y = out.supportY + safeRadius;
+  if (!Number.isFinite(pos.z)) pos.z = area.centerZ;
+  if (!Number.isFinite(vel.x)) vel.x = 0;
+  if (!Number.isFinite(vel.y)) vel.y = 0;
+  if (!Number.isFinite(vel.z)) vel.z = 0;
+
+  vel.y += safeGravity * safeDt;
+  pos.x += vel.x * safeDt;
+  pos.y += vel.y * safeDt;
+  pos.z += vel.z * safeDt;
+
+  const minY = out.supportY + safeRadius;
+  if (pos.y <= minY) {
+    pos.y = minY;
+    out.floorHit = true;
+    const impact = Math.abs(vel.y);
+    out.floorImpactSpeed = impact;
+
+    if (impact > config.floorBounceMinSpeed && config.floorRestitution > 0) {
+      vel.y = impact * config.floorRestitution;
+      if (config.floorBounceHorizDamping !== undefined) {
+        vel.x *= config.floorBounceHorizDamping;
+        vel.z *= config.floorBounceHorizDamping;
+      }
+      out.floorBounced = true;
+      if (config.applyRollDragOnBounce && config.floorRollDrag !== undefined && config.floorRollDrag > 0) {
+        const drag = Math.exp(-safeDt * config.floorRollDrag);
+        vel.x *= drag;
+        vel.z *= drag;
+        const stopSpd = config.floorStopSpeed ?? 0;
+        if (stopSpd > 0 && vel.x * vel.x + vel.z * vel.z < stopSpd * stopSpd) {
+          vel.x = 0;
+          vel.z = 0;
+        }
+      }
+    } else {
+      vel.y = 0;
+      out.floorSettled = true;
+      if (config.stopHorizOnFloorSettle) {
+        vel.x = 0;
+        vel.z = 0;
+      } else if (config.floorRollDrag !== undefined && config.floorRollDrag > 0) {
+        const drag = Math.exp(-safeDt * config.floorRollDrag);
+        vel.x *= drag;
+        vel.z *= drag;
+        const stopSpd = config.floorStopSpeed ?? 0;
+        if (stopSpd > 0 && vel.x * vel.x + vel.z * vel.z < stopSpd * stopSpd) {
+          vel.x = 0;
+          vel.z = 0;
+        }
+      }
+    }
+  }
+
+  if (config.resolveRoomCollision !== false) {
+    resolveToyRoomCollision(
+      pos,
+      vel,
+      area,
+      safeRadius,
+      config.wallRestitution,
+      safeDt,
+      SCRATCH_BALLISTIC_BOUNCE,
+    );
+    out.roomBounced = SCRATCH_BALLISTIC_BOUNCE.bounced;
+    out.roomImpactSpeed = SCRATCH_BALLISTIC_BOUNCE.impactSpeed;
+    out.onSurfaceTop = SCRATCH_BALLISTIC_BOUNCE.onSurfaceTop;
+    if (SCRATCH_BALLISTIC_BOUNCE.onSurfaceTop) {
+      out.supportY = pos.y - safeRadius;
+    }
+  }
+
+  return out;
+}
+
 /**
  * Computes the world-space center Y for a rolling/bouncing spherical toy whose visual squash,
  * bloom, or hover-highlight scale (`scaleY`) is applied on an unrotated outer wrapper group.

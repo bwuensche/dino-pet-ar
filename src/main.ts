@@ -3,7 +3,6 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
 import { parseAnimReviewParams } from './core/platform/animReviewParams.ts';
-import { BubbleSim } from './core/sims/bubbleSim.ts';
 import { GimmickCoordinator } from './core/gameplay/gimmickCoordinator.ts';
 import {
   clearGrownUpPrefs,
@@ -28,7 +27,7 @@ import {
 } from './core/persistence/saveStore.ts';
 import { getEffectiveEquippedWearable, isWinterSeason } from './core/domain/seasons.ts';
 import type { ShowcaseStageRect } from './core/hud/showcaseCamera.ts';
-import { SnowballSim } from './core/sims/snowballSim.ts';
+import { PlayroomToySims } from './core/sims/playroomToysSim.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig } from './core/domain/species.ts';
 import { AudioEngine } from './render/audio/audioEngine.ts';
 import { BubbleRenderer } from './render/toys/bubbleRenderer.ts';
@@ -39,6 +38,7 @@ import { initSharedGltfLoaders } from './render/scene/gltfLoaders.ts';
 import { SceneLightingRig } from './render/scene/lightingRig.ts';
 import { createWarmLivingRoomEnvironment, LivingRoomActor } from './render/scene/livingRoomActor.ts';
 import { ParticlePool } from './render/scene/particlePool.ts';
+import { SharedPrototypeRegistry } from './render/scene/sharedPrototypeRegistry.ts';
 import { SnowballRenderer } from './render/toys/snowballRenderer.ts';
 import { ToyManager } from './render/toys/toyManager.ts';
 import { OffscreenBubble3D } from './render/xrUi/offscreenBubble3D.ts';
@@ -157,34 +157,34 @@ async function bootstrap(): Promise<void> {
     { x: nestPos.x, z: nestPos.z },
     nestPos.y,
   );
-  const bubbleSim = new BubbleSim();
-  const snowballSim = new SnowballSim();
+  const toySims = new PlayroomToySims();
   const playdateDirector = new PlaydateDirector();
   const audio = new AudioEngine();
   audio.setSpecies(initialRoster.activeSpeciesId);
+  const prototypes = new SharedPrototypeRegistry();
   const particles = new ParticlePool(scene);
   const eggNest = new EggNestActor(scene);
-  const initialDinoActor = new DinoActor(scene);
+  const initialDinoActor = new DinoActor(scene, { prototypes });
   const initialThoughtBubble = new ThoughtBubble3D(scene);
-  const bubbleRenderer = new BubbleRenderer(scene);
-  const toys = new ToyManager(scene);
+  const bubbleRenderer = new BubbleRenderer(scene, toySims.bubbles);
+  const toys = new ToyManager(scene, { prototypes, toySims });
   const xrInput = new XrInputAdapter();
   eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
 
-  const [, , , probedCapabilities] = await Promise.all([
+  const [, , , , probedCapabilities] = await Promise.all([
+    prototypes.loadAll(),
     eggNest.load(),
     initialDinoActor.load(initialSpeciesCfg.modelPath, initialRoster.activeSpeciesId),
     toys.load(),
     probeXrCapabilities(),
   ]);
-  const snowballRenderer = new SnowballRenderer(scene, toys);
-  initialDinoActor.setPropMeshPrototypes(toys.getMountedPropPrototypes());
-  await initialDinoActor.loadWearables();
+  initialDinoActor.mountSharedPrototypes();
   initialDinoActor.applyWearables(
     getEffectiveEquippedWearable(initialBrain.profile.equippedHat, winterSeasonActive),
     getEffectiveEquippedWearable(initialBrain.profile.equippedNeck, winterSeasonActive),
     getEffectiveEquippedWearable(initialBrain.profile.equippedFace, winterSeasonActive),
   );
+  const snowballRenderer = new SnowballRenderer(scene, prototypes, toySims.snowball);
   const initialSlot: CompanionSlot = {
     speciesId: initialRoster.activeSpeciesId,
     brain: initialBrain,
@@ -196,7 +196,7 @@ async function bootstrap(): Promise<void> {
   eggNest.setHatchedImmediate(initialBrain.profile.hatched);
   eggNest.setWinterSeason(winterSeasonActive);
 
-  const quickRing = new QuickRing3D(scene, toys, initialDinoActor);
+  const quickRing = new QuickRing3D(scene, prototypes);
   quickRing.setSpeciesMode(initialRoster.activeSpeciesId);
   quickRing.setWinterMode(winterSeasonActive);
   quickRing.setXylophoneUnlocked(isXylophoneUnlocked(initialBrain.profile.bondLevel));
@@ -256,9 +256,8 @@ async function bootstrap(): Promise<void> {
     livingRoomController,
     eggNest,
     toys,
-    bubbleSim,
+    toySims,
     bubbleRenderer,
-    snowballSim,
     snowballRenderer,
     particles,
     audio,
@@ -320,7 +319,7 @@ async function bootstrap(): Promise<void> {
     profilesState,
     qaBondLevelOverride,
     initialSlot,
-    wearableSourceActor: initialDinoActor,
+    prototypes,
     getEntryScreen: () => entryScreen,
     getDesktopHud: () => desktopHud,
     getHandheldHud: () => handheldHud,
@@ -338,12 +337,13 @@ async function bootstrap(): Promise<void> {
   });
   const poolBindings = pool.getBindings();
 
-  const gimmicks = new GimmickCoordinator(
+  const gimmicks: GimmickCoordinator = new GimmickCoordinator(
     createProductionGimmickAdapter({
       toys,
-      bubbleSim,
-      snowballSim,
+      toySims,
       playdateDirector,
+      isBandJamActive: () => playdateDirector.isBandJamActive(pool.activeMembers),
+      isHeldGimmick: (id): boolean => xrInteractions.isHoldingGimmick(id),
       clearTugInputState: () => {
         inputDirector.clearTugDragState();
         playroomLoop?.resetTugIdleTimer();

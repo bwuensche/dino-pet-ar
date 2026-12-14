@@ -6,16 +6,9 @@ import {
   type SnowballSim,
 } from '../../core/sims/snowballSim.ts';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
-import type { ToyManager } from './toyManager.ts';
-
-function enableSnowShadows(obj: THREE.Object3D): void {
-  obj.traverse((child) => {
-    if (child instanceof THREE.Mesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
-    }
-  });
-}
+import { createGpuDisposalRegistry, disposeObject3DTree } from '../scene/gltfLoaders.ts';
+import type { SharedPrototypeRegistry } from '../scene/sharedPrototypeRegistry.ts';
+import { enableCastShadow, rollObjectByVelocity } from './toyShaders.ts';
 
 /**
  * 1-draw-call Instanced crystalline frost-lace floor shader (zero CanvasTexture!).
@@ -104,24 +97,22 @@ export class SnowballRenderer {
   private readonly snowmanStageGroups: readonly [THREE.Group, THREE.Group, THREE.Group];
   private readonly stageBloom: [number, number, number] = [0, 0, 0];
   private lastSnowmanStage = 0;
+  private readonly prototypes: SharedPrototypeRegistry;
+  private readonly sim: SnowballSim | null;
   private readonly buildRing: THREE.Mesh;
   private readonly buildRingMat: THREE.MeshBasicMaterial;
-  private readonly ownsSnowmanGeos: boolean;
   private clock = 0;
 
-  constructor(scene: THREE.Scene, toys: ToyManager) {
+  constructor(scene: THREE.Scene, prototypes: SharedPrototypeRegistry, sim: SnowballSim | null = null) {
+    this.prototypes = prototypes;
+    this.sim = sim;
     this.root.name = 'winter_snowball_renderer';
 
     // 1. Pre-allocate 4 snowball meshes cloned from Blender's `toy_snowball`
     for (let i = 0; i < MAX_SNOWBALLS; i++) {
-      const mesh = toys.cloneIcon('snowball');
+      const mesh = prototypes.cloneToyIcon('snowball');
       mesh.name = `winter_snowball_${i}`;
-      mesh.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = false;
-        }
-      });
+      enableCastShadow(mesh, false);
       mesh.visible = false;
       this.root.add(mesh);
       this.snowballMeshes.push(mesh);
@@ -159,25 +150,23 @@ export class SnowballRenderer {
     this.snowmanGroup.name = 'winter_mini_snowman';
     this.snowmanGroup.visible = false;
 
-    const sculptedStage1 = toys.cloneExtraProp('snowman_stage_1');
-    const sculptedStage2 = toys.cloneExtraProp('snowman_stage_2');
-    const sculptedStage3 = toys.cloneExtraProp('snowman_stage_3');
+    const sculptedStage1 = prototypes.cloneProp('snowman_stage_1');
+    const sculptedStage2 = prototypes.cloneProp('snowman_stage_2');
+    const sculptedStage3 = prototypes.cloneProp('snowman_stage_3');
 
     this.snowmanBase = new THREE.Group();
     this.snowmanTorso = new THREE.Group();
     this.snowmanHead = new THREE.Group();
 
     if (sculptedStage1 && sculptedStage2 && sculptedStage3) {
-      this.ownsSnowmanGeos = false;
-      enableSnowShadows(sculptedStage1);
-      enableSnowShadows(sculptedStage2);
-      enableSnowShadows(sculptedStage3);
+      enableCastShadow(sculptedStage1, true);
+      enableCastShadow(sculptedStage2, true);
+      enableCastShadow(sculptedStage3, true);
       this.snowmanBase.add(sculptedStage1);
       this.snowmanTorso.add(sculptedStage2);
       this.snowmanHead.add(sculptedStage3);
       this.snowmanGroup.add(this.snowmanBase, this.snowmanTorso, this.snowmanHead);
     } else {
-      this.ownsSnowmanGeos = true;
       const snowMat = new THREE.MeshStandardMaterial({
         color: 0xf4fbff,
         emissive: 0xc2e9ff,
@@ -293,7 +282,8 @@ export class SnowballRenderer {
     scene.add(this.root);
   }
 
-  public sync(sim: SnowballSim, dt: number): void {
+  public sync(dt: number, sim: SnowballSim | null = this.sim): void {
+    if (!sim) return;
     this.clock += dt;
     this.patchMat.uniforms.uTime.value = this.clock;
 
@@ -317,13 +307,15 @@ export class SnowballRenderer {
       mesh.scale.setScalar(baseScale);
 
       // True world-axis quaternion rolling proportional to horizontal distance / radius (zero gimbal wobble!)
-      const hSpeed = Math.hypot(s.vx, s.vz);
-      if (hSpeed > 0.02) {
-        const angle = (hSpeed * dt) / Math.max(0.03, s.radius);
-        this.scratchAxis.set(s.vz / hSpeed, 0, -s.vx / hSpeed);
-        this.scratchQuat.setFromAxisAngle(this.scratchAxis, angle);
-        mesh.quaternion.premultiply(this.scratchQuat);
-      }
+      rollObjectByVelocity(
+        mesh,
+        s.vx,
+        s.vz,
+        dt,
+        Math.max(0.03, s.radius),
+        this.scratchAxis,
+        this.scratchQuat,
+      );
     }
 
     // 2. Sync 1-draw-call Instanced crystalline melting floor frost patches
@@ -399,29 +391,9 @@ export class SnowballRenderer {
   }
 
   public dispose(): void {
-    this.root.removeFromParent();
-    this.patchInstanced.dispose();
-    this.patchInstanced.geometry.dispose();
-    this.patchMat.dispose();
-    this.buildRing.geometry.dispose();
-    this.buildRingMat.dispose();
-
-    if (this.ownsSnowmanGeos) {
-      const geos = new Set<THREE.BufferGeometry>();
-      const mats = new Set<THREE.Material>();
-      this.snowmanGroup.traverse((obj) => {
-        if (obj instanceof THREE.InstancedMesh) {
-          obj.dispose();
-        }
-        if (obj instanceof THREE.Mesh) {
-          geos.add(obj.geometry);
-          const list = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of list) mats.add(m);
-        }
-      });
-      for (const g of geos) g.dispose();
-      for (const m of mats) m.dispose();
-    }
+    const registry = createGpuDisposalRegistry();
+    this.prototypes.seedOwnedResources(registry);
+    disposeObject3DTree(this.root, { registry, detachFromParent: true });
     this.root.clear();
   }
 }

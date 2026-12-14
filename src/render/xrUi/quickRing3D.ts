@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import type { ToyIconKind, ToyManager } from '../toys/toyManager.ts';
-import type { DinoActor } from '../dino/dinoActor.ts';
-import { disposeObject3DTree } from '../scene/gltfLoaders.ts';
+import { createGpuDisposalRegistry, disposeObject3DTree } from '../scene/gltfLoaders.ts';
+import type { SharedPrototypeRegistry, ToyIconKind } from '../scene/sharedPrototypeRegistry.ts';
 import { BubbleRenderer } from '../toys/bubbleRenderer.ts';
 import { SPECIES_UI_THEME, type QuickRingAction } from '../../core/hud/kidMenu.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
@@ -86,41 +85,43 @@ export class QuickRing3D {
   private readonly bondHubBeadCount = 12;
   private bondHubMesh!: THREE.InstancedMesh;
   private lastBondHubKey = '';
+  private readonly prototypes: SharedPrototypeRegistry;
   private ringMat: THREE.MeshBasicMaterial | null = null;
   private speciesOrbitMat: THREE.MeshBasicMaterial | null = null;
   private readonly ownedObjects: THREE.Object3D[] = [];
 
-  constructor(scene: THREE.Scene, toys: ToyManager, dinoActor?: DinoActor) {
+  constructor(scene: THREE.Scene, prototypes: SharedPrototypeRegistry) {
+    this.prototypes = prototypes;
     this.root.name = 'palm_quick_ring_3d';
     this.root.visible = false;
 
-    this.berryIcon = toys.cloneIcon('berry');
+    this.berryIcon = prototypes.cloneToyIcon('berry');
     this.berryIcon.scale.setScalar(0.64);
     // Playdate Picnic Trio icon (Berry + Fish + Fern clustered neatly for Quest 3 Slot 0!)
     this.picnicIcon = new THREE.Group();
-    const pBerry = toys.cloneIcon('berry');
+    const pBerry = prototypes.cloneToyIcon('berry');
     pBerry.scale.setScalar(0.42);
     pBerry.position.set(-0.011, -0.002, 0.006);
-    const pFish = toys.cloneIcon('fish');
+    const pFish = prototypes.cloneToyIcon('fish');
     pFish.scale.setScalar(0.38);
     pFish.position.set(0.011, 0.004, -0.004);
     pFish.rotation.y = 0.6;
-    const pFern = toys.cloneIcon('fern');
+    const pFern = prototypes.cloneToyIcon('fern');
     pFern.scale.setScalar(0.38);
     pFern.position.set(0, -0.003, -0.01);
     this.picnicIcon.add(pBerry, pFish, pFern);
 
-    this.biscuitIcon = toys.cloneIcon('biscuit');
+    this.biscuitIcon = prototypes.cloneToyIcon('biscuit');
     this.biscuitIcon.scale.setScalar(0.64);
-    this.fishIcon = toys.cloneIcon('fish');
+    this.fishIcon = prototypes.cloneToyIcon('fish');
     this.fishIcon.scale.setScalar(0.58);
-    this.fernIcon = toys.cloneIcon('fern');
+    this.fernIcon = prototypes.cloneToyIcon('fern');
     this.fernIcon.scale.setScalar(0.56);
-    this.leafBranchIcon = toys.cloneIcon('leaf_branch');
+    this.leafBranchIcon = prototypes.cloneToyIcon('leaf_branch');
     this.leafBranchIcon.scale.setScalar(0.54);
-    this.flowerRingIcon = toys.cloneIcon('flower_ring');
+    this.flowerRingIcon = prototypes.cloneToyIcon('flower_ring');
     this.flowerRingIcon.scale.setScalar(0.32);
-    this.tugRopeIcon = toys.cloneIcon('tug_rope');
+    this.tugRopeIcon = prototypes.cloneToyIcon('tug_rope');
     this.tugRopeIcon.scale.setScalar(0.24);
     this.tugRopeIcon.rotation.z = 0.32;
     const stompGroup = new THREE.Group();
@@ -158,7 +159,7 @@ export class QuickRing3D {
     stompGroup.add(stompOuter, stompInner, stompGem);
     this.stompDanceIcon = stompGroup;
     this.ownedObjects.push(this.stompDanceIcon);
-    this.pepperIcon = toys.cloneIcon('pepper');
+    this.pepperIcon = prototypes.cloneToyIcon('pepper');
     this.pepperIcon.scale.setScalar(0.64);
     this.hoopIcon = new THREE.Mesh(
       new THREE.TorusGeometry(0.019, 0.004, 8, 24),
@@ -170,15 +171,15 @@ export class QuickRing3D {
       }),
     );
     this.ownedObjects.push(this.hoopIcon);
-    this.ballIcon = toys.cloneIcon('ball');
+    this.ballIcon = prototypes.cloneToyIcon('ball');
     this.ballIcon.scale.setScalar(0.46);
-    this.amberIcon = toys.cloneIcon('amber');
+    this.amberIcon = prototypes.cloneToyIcon('amber');
     this.amberIcon.scale.setScalar(0.62);
-    this.melonIcon = toys.cloneIcon('melon');
+    this.melonIcon = prototypes.cloneToyIcon('melon');
     this.melonIcon.scale.setScalar(0.36);
-    this.snowballIcon = toys.cloneIcon('snowball');
+    this.snowballIcon = prototypes.cloneToyIcon('snowball');
     this.snowballIcon.scale.setScalar(0.5);
-    this.xylophoneIcon = toys.cloneIcon('xylophone');
+    this.xylophoneIcon = prototypes.cloneToyIcon('xylophone');
     this.xylophoneIcon.scale.setScalar(0.18);
 
     const ringGeo = new THREE.TorusGeometry(RING_RADIUS, 0.0035, 10, 44);
@@ -322,7 +323,7 @@ export class QuickRing3D {
         icon = switcher;
         this.ownedObjects.push(icon);
       } else if (kind === 'wearable') {
-        const crown = dinoActor?.cloneWearableIcon('golden_crown');
+        const crown = prototypes.cloneWearableIcon('golden_crown');
         if (crown) {
           icon = crown;
         } else {
@@ -341,7 +342,7 @@ export class QuickRing3D {
         icon = BubbleRenderer.createQuickRingBubbleClusterIcon();
         this.ownedObjects.push(icon);
       } else {
-        icon = toys.cloneIcon(kind as ToyIconKind);
+        icon = prototypes.cloneToyIcon(kind as ToyIconKind);
         icon.scale.setScalar(0.64);
       }
       slotGroup.add(icon);
@@ -414,7 +415,7 @@ export class QuickRing3D {
         depthWrite: false,
       }),
     );
-    const bonusBallIcon = toys.cloneIcon('ball');
+    const bonusBallIcon = prototypes.cloneToyIcon('ball');
     bonusBallIcon.scale.setScalar(0.56);
     bonusBallGroup.add(bonusBallHalo, bonusBallIcon);
     this.root.add(bonusBallGroup);
@@ -439,7 +440,7 @@ export class QuickRing3D {
         depthWrite: false,
       }),
     );
-    const bonusPepperIcon = toys.cloneIcon('pepper');
+    const bonusPepperIcon = prototypes.cloneToyIcon('pepper');
     bonusPepperIcon.scale.setScalar(0.58);
     bonusPepperGroup.add(bonusPepperHalo, bonusPepperIcon);
     this.root.add(bonusPepperGroup);
@@ -465,7 +466,7 @@ export class QuickRing3D {
         depthWrite: false,
       }),
     );
-    const tambIcon = toys.cloneIcon('tambourine');
+    const tambIcon = prototypes.cloneToyIcon('tambourine');
     tambIcon.scale.setScalar(0.32);
     tambIcon.rotation.x = 0.42;
     tambGroup.add(tambHalo, tambIcon);
@@ -850,30 +851,36 @@ export class QuickRing3D {
   }
 
   public dispose(): void {
-    const halos = new Set<THREE.BufferGeometry>();
-    for (const slot of this.slots) {
-      halos.add(slot.halo.geometry);
-      if (slot.halo.material instanceof THREE.Material) {
-        slot.halo.material.dispose();
-      }
-    }
-    for (const geo of halos) geo.dispose();
+    const registry = createGpuDisposalRegistry();
+    this.prototypes.seedOwnedResources(registry);
+    disposeObject3DTree(this.root, { registry, detachFromParent: true });
 
-    for (const obj of this.ownedObjects) {
-      disposeObject3DTree(obj);
+    const swappableIcons = [
+      this.berryIcon,
+      this.picnicIcon,
+      this.biscuitIcon,
+      this.fishIcon,
+      this.fernIcon,
+      this.leafBranchIcon,
+      this.flowerRingIcon,
+      this.stompDanceIcon,
+      this.pepperIcon,
+      this.hoopIcon,
+      this.ballIcon,
+      this.tugRopeIcon,
+      this.amberIcon,
+      this.melonIcon,
+      this.snowballIcon,
+      this.xylophoneIcon,
+      ...this.ownedObjects,
+    ];
+    for (let i = 0; i < swappableIcons.length; i++) {
+      disposeObject3DTree(swappableIcons[i], { registry });
     }
     this.ownedObjects.length = 0;
 
-    if (this.bondHubMesh instanceof THREE.InstancedMesh) {
-      this.bondHubMesh.dispose();
-    }
-    this.bondHubMesh.geometry.dispose();
-    if (this.bondHubMesh.material instanceof THREE.Material) {
-      this.bondHubMesh.material.dispose();
-    }
     this.ringMat = null;
     this.speciesOrbitMat = null;
-    this.root.removeFromParent();
     this.root.clear();
   }
 }

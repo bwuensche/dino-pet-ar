@@ -36,13 +36,11 @@ export {
 
 export {
   buildBlockedGridFromMask,
-  buildBlockedGridFromPoints,
   computeReachableMask,
   isPointBlockedByWallPlanes,
   isPointInBlockedGrid,
   isPointReachable,
   isPointWalkable,
-  sampleFilledPolygonXZ,
 } from './blockedGrid.ts';
 
 export {

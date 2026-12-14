@@ -1,6 +1,5 @@
 /**
- * Quest-3-safe custom GLSL toy shaders, shared toy callback types, rolling math, and
- * deduplicated GPU disposal utilities for `ToyManager`.
+ * Quest-3-safe custom GLSL toy shaders, shared toy callback types, and rolling math for `ToyManager`.
  *
  * All rhythmic shader oscillations stay strictly <= 1.5 Hz for photosensitive comfort, and
  * zero `transmission` passes are used to keep Quest 3 passthrough locked at 72–90 FPS.
@@ -262,81 +261,4 @@ export function rollObjectByVelocity(
   scratchAxis.set(vz / speed, 0, -vx / speed);
   scratchQuat.setFromAxisAngle(scratchAxis, angle);
   obj.quaternion.premultiply(scratchQuat);
-}
-
-/** Shared GPU resource disposal tracker so shared glTF geometries/materials/textures are disposed once cleanly. */
-export interface ToyGpuDisposalRegistry {
-  geometries: Set<THREE.BufferGeometry>;
-  materials: Set<THREE.Material>;
-  textures: Set<THREE.Texture>;
-}
-
-export function createToyGpuDisposalRegistry(): ToyGpuDisposalRegistry {
-  return {
-    geometries: new Set<THREE.BufferGeometry>(),
-    materials: new Set<THREE.Material>(),
-    textures: new Set<THREE.Texture>(),
-  };
-}
-
-const MATERIAL_TEXTURE_SLOTS = [
-  'map',
-  'normalMap',
-  'roughnessMap',
-  'metalnessMap',
-  'aoMap',
-  'emissiveMap',
-  'clearcoatNormalMap',
-  'clearcoatRoughnessMap',
-  'alphaMap',
-  'bumpMap',
-] as const;
-
-function disposeMaterialOnce(mat: THREE.Material, registry: ToyGpuDisposalRegistry): void {
-  if (registry.materials.has(mat)) return;
-  registry.materials.add(mat);
-
-  // Dispose any textures referenced by standard/basic/physical material texture slots once
-  const rec = mat as unknown as Record<string, unknown>;
-  for (let i = 0; i < MATERIAL_TEXTURE_SLOTS.length; i++) {
-    const tex = rec[MATERIAL_TEXTURE_SLOTS[i]];
-    if (tex instanceof THREE.Texture && !registry.textures.has(tex)) {
-      registry.textures.add(tex);
-      tex.dispose();
-    }
-  }
-  mat.dispose();
-}
-
-/**
- * Traverses an `Object3D` subtree, disposes every `InstancedMesh` buffer, unique `BufferGeometry`,
- * `Material`, and attached `Texture`, and detaches `root` from its parent if requested.
- */
-export function disposeObject3DTree(
-  root: THREE.Object3D | null | undefined,
-  registry: ToyGpuDisposalRegistry,
-  detachFromParent = true,
-): void {
-  if (!root) return;
-  root.traverse((obj) => {
-    if (obj instanceof THREE.InstancedMesh) {
-      obj.dispose();
-    }
-    if (obj instanceof THREE.Mesh) {
-      if (obj.geometry && !registry.geometries.has(obj.geometry)) {
-        registry.geometries.add(obj.geometry);
-        obj.geometry.dispose();
-      }
-      if (Array.isArray(obj.material)) {
-        for (let i = 0; i < obj.material.length; i++) {
-          disposeMaterialOnce(obj.material[i], registry);
-        }
-      } else if (obj.material) {
-        disposeMaterialOnce(obj.material, registry);
-      }
-    }
-  });
-  if (detachFromParent && root.parent) {
-    root.parent.remove(root);
-  }
 }

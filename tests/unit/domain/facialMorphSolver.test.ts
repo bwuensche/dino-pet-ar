@@ -16,6 +16,7 @@ import { createInitialProfileForSpecies, WEARABLE_CATALOG } from '../../../src/c
 import { createDefaultPlaypen } from '../../../src/core/navigation/roomGraph.ts';
 import { ALL_SPECIES_IDS } from '../../../src/core/domain/species.ts';
 import { DinoActor } from '../../../src/render/dino/dinoActor.ts';
+import { SharedPrototypeRegistry } from '../../../src/render/scene/sharedPrototypeRegistry.ts';
 import {
   buildBiologicalSkinSnippet,
   enhanceSpeciesMaterials,
@@ -262,8 +263,9 @@ describe('WEARABLE_RENDER_PROFILES, createUprightBoneAnchor & Biological Skin Sh
     santaHatMesh.name = 'wearable_santa_hat';
     wearablesScene.add(santaHatMesh);
 
-    const mount = new WearableMountController();
-    mount.extractFromGltf(wearablesScene, null);
+    const prototypes = new SharedPrototypeRegistry();
+    prototypes.registerWearablesFromGltf(wearablesScene, null);
+    const mount = new WearableMountController(prototypes);
     mount.mountWearables(actorRoot, 'ptero_mini', {
       headBone: null,
       neckBone: null,
@@ -283,7 +285,8 @@ describe('WEARABLE_RENDER_PROFILES, createUprightBoneAnchor & Biological Skin Sh
     expect(mountedHat.scale.x).toBeCloseTo(0.01, 5);
     expect(fitGroup!.scale.x).toBeCloseTo(0.9, 5);
 
-    mount.disposeOwnedPrototypes();
+    mount.dispose();
+    prototypes.dispose();
   });
 
   it('clamps thin-membrane biological SSS/backlit strengths and binds clearcoat normal/roughness maps', () => {

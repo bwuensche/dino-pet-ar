@@ -12,7 +12,8 @@
 
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { BubblePopEvent, BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
+import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import type { GimmickCoordinator, GimmickId } from '../core/gameplay/gimmickCoordinator.ts';
 import type { CelebrationToastOptions, DesktopTool } from '../core/hud/kidMenu.ts';
 import type { BrainState, HandPerchSide } from '../core/brain/petBrain.ts';
@@ -50,7 +51,7 @@ export interface PlayroomActionsHost {
   readonly controls: OrbitControls;
   readonly roomWorld: RoomWorld;
   readonly toys: ToyManager;
-  readonly bubbleSim: BubbleSim;
+  readonly toySims: PlayroomToySims;
   readonly particles: ParticlePool;
   readonly audio: AudioEngine;
   readonly playdateDirector: PlaydateDirector;
@@ -585,7 +586,7 @@ export class PlayroomActions {
     const { host, scratchPos } = this;
     const pool = host.getPool();
     host.getGimmicks().activate('bubbles', pool.getGimmickCtx());
-    host.bubbleSim.spawnBurst(x, y, z, count, dirX, dirY, dirZ);
+    host.toySims.bubbles.spawnBurst(x, y, z, count, dirX, dirY, dirZ);
     scratchPos.set(x, y, z);
     host.particles.burstSparkles(scratchPos, BUBBLE_RAINBOW_COLORS, 7);
     if (playSound) {

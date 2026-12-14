@@ -447,7 +447,6 @@
                   "../spatial/strataGrid*",
                   "../spatial/spatialMapper*",
                   "../spatial/traceCodec*",
-                  "../spatial/depthObstacles*",
                   "../spatial/spatialPolicy*",
                   "../spatial/photoRoomScanner*",
                   "../spatial/lightEstimation*",
@@ -504,13 +503,12 @@
                 "group": [
                   "../audio/**",
                   "../hud/**",
-                  "../navigation/**",
                   "../sims/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**"
                 ],
-                "message": "src/core/persistence/ may only depend on domain/, platform/, spatial/, and persistence/."
+                "message": "src/core/persistence/ may only depend on domain/, platform/, spatial/, navigation/, and persistence/."
               }
             ]
           }

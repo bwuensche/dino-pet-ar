@@ -1,5 +1,4 @@
-import { describe, expect, it } from 'vitest';
-import { DepthObstacleMap } from '../../../src/core/spatial/depthObstacles.ts';
+import { describe, expect, it, vi } from 'vitest';
 import {
   clearSavedRoomScan,
   hasSavedRoomContent,
@@ -15,6 +14,7 @@ import {
   worldToNestLocalXZ,
   type SavedRoomScan,
 } from '../../../src/core/persistence/roomScanStore.ts';
+import { StrataOccupancyGrid } from '../../../src/core/spatial/strataGrid.ts';
 
 function createMemoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -138,20 +138,105 @@ describe('roomScanStore pure coordinate transforms & persistence', () => {
     expect(loadSavedRoomScan(storage)).toBeNull();
   });
 
-  it('exports confirmed DepthObstacleMap cells and re-imports them as pinned session obstacles', () => {
-    const mapA = new DepthObstacleMap({ cellSize: 0.16, minHitsToConfirm: 1, ttlSec: 15.0 });
-    mapA.addSample(1.12, 0.46, -0.88, 0, 1.0);
-    mapA.addSample(-0.92, 0.34, -1.24, 0, 1.0);
-    const exported = mapA.exportConfirmedCells();
-    expect(exported.length).toBe(2);
+  it('exports floor tiles & occupied height columns from StrataOccupancyGrid and re-imports saved columns cleanly', () => {
+    const gridA = new StrataOccupancyGrid(10.0, 0.06);
+    gridA.floorAnchorY = 0;
+    gridA.floorAnchorLocked = true;
 
-    const mapB = new DepthObstacleMap({ cellSize: 0.16, minHitsToConfirm: 2, ttlSec: 15.0 });
+    // Direct floor ray sets FLAG_FLOOR_SEEN -> visible in emerald floor-tile export & count
+    const floorDist = Math.hypot(0.6, -1.2, -1.0);
+    gridA.integrateRay(0, 1.2, 0, 0.6 / floorDist, -1.2 / floorDist, -1.0 / floorDist, floorDist);
+    expect(gridA.getFloorTileCount()).toBeGreaterThanOrEqual(1);
+    expect(gridA.exportFloorTiles().length).toBe(gridA.getFloorTileCount());
+
+    // Stamp two furniture height columns at distinct spots (sofa 0.48m, counter 1.15m)
+    expect(gridA.stampSavedHeightColumn(1.12, 0.48, -0.88)).toBe(true);
+    expect(gridA.stampSavedHeightColumn(-0.92, 1.15, -1.24)).toBe(true);
+    expect(gridA.stampSavedHeightColumn(0.5, 0.04, -0.5)).toBe(false); // below min band
+
+    const exported = gridA.exportOccupiedHeightColumns();
+    expect(exported.length).toBeGreaterThanOrEqual(2);
+    expect(gridA.getOccupiedColumnCount()).toBe(exported.length);
+
+    // Re-import exported columns into a fresh session grid and verify persistence across bake()
+    const gridB = new StrataOccupancyGrid(10.0, 0.06);
     for (const c of exported) {
-      expect(mapB.importPinnedCell(c.x, c.height, c.z, 1.0)).toBe(true);
+      expect(gridB.stampSavedHeightColumn(c.x, c.height, c.z)).toBe(true);
     }
-    expect(mapB.getConfirmedCount()).toBe(2);
-    // Pinned imported cells survive far past TTL!
-    expect(mapB.prune(500.0)).toBe(false);
-    expect(mapB.getConfirmedCount()).toBe(2);
+    const bake = gridB.bake();
+    expect(bake.blockedCount).toBeGreaterThan(0);
+    expect(gridB.getOccupiedColumnCount()).toBeGreaterThanOrEqual(2);
+    // Clearing near the nest removes only nearby columns
+    gridB.clearNear(1.12, -0.88, 0.36);
+    expect(gridB.getOccupiedColumnCount()).toBeLessThan(exported.length);
+  });
+
+  it('caches macro-block counts across steady frames, invalidates on mutation/bake, skips unobserved cells, and early-breaks per block', () => {
+    const grid = new StrataOccupancyGrid(10.0, 0.05);
+    const scanSpy = vi.spyOn(
+      grid as unknown as { scanMacroBlocks: (...args: unknown[]) => number },
+      'scanMacroBlocks',
+    );
+    const sampleSpy = vi.spyOn(
+      grid as unknown as { sampleCellOccupiedHeightM: (cIdx: number) => number },
+      'sampleCellOccupiedHeightM',
+    );
+
+    // Empty grid fast path: O(1) without scanning any cells
+    expect(grid.getFloorTileCount()).toBe(0);
+    expect(grid.getOccupiedColumnCount()).toBe(0);
+    expect(scanSpy).toHaveBeenCalledTimes(0);
+
+    // Stamp a single 4x4 occupied patch (fits inside 1-4 macro-blocks) + 1 floor ray
+    expect(grid.stampSavedHeightColumn(0.0, 0.55, 0.0)).toBe(true);
+    const floorDist = Math.hypot(0.6, -1.2, -1.0);
+    grid.integrateRay(0, 1.2, 0, 0.6 / floorDist, -1.2 / floorDist, -1.0 / floorDist, floorDist);
+
+    const colCount = grid.getOccupiedColumnCount();
+    const floorCount = grid.getFloorTileCount();
+    expect(colCount).toBeGreaterThanOrEqual(1);
+    expect(floorCount).toBeGreaterThanOrEqual(1);
+    expect(scanSpy).toHaveBeenCalledTimes(2);
+
+    // Unobserved skip + early-break: sampleCellOccupiedHeightM should only touch observed cells
+    // and far fewer than the 40,000 total grid cells!
+    const countSampleCalls = sampleSpy.mock.calls.length;
+    expect(countSampleCalls).toBeGreaterThan(0);
+    expect(countSampleCalls).toBeLessThan(200);
+
+    // Steady-state repeated queries (60-90 Hz hot loop) hit the O(1) cache with zero scans
+    for (let i = 0; i < 10; i++) {
+      expect(grid.getOccupiedColumnCount()).toBe(colCount);
+      expect(grid.getFloorTileCount()).toBe(floorCount);
+    }
+    expect(scanSpy).toHaveBeenCalledTimes(2);
+
+    // Count matches full export length exactly
+    const exportedCols = grid.exportOccupiedHeightColumns();
+    expect(colCount).toBe(exportedCols.length);
+    // Export inspects every cell in occupied blocks to find max height, whereas counting early-breaks
+    expect(sampleSpy.mock.calls.length - countSampleCalls).toBeGreaterThan(countSampleCalls);
+
+    // Parameter change recomputes cleanly instead of returning stale count for different blockSizeM
+    const coarseCount = grid.getOccupiedColumnCount(0.4, 640);
+    expect(coarseCount).toBe(grid.exportOccupiedHeightColumns(0.4, 640).length);
+
+    // Mutations (bake, clearNear, clear) invalidate the occupied-column cache cleanly
+    grid.getOccupiedColumnCount(); // prime default cache
+    const scansBeforeBake = scanSpy.mock.calls.length;
+    grid.bake();
+    expect(grid.getOccupiedColumnCount()).toBe(grid.exportOccupiedHeightColumns().length);
+    expect(scanSpy.mock.calls.length).toBeGreaterThan(scansBeforeBake);
+
+    const scansBeforeClearNear = scanSpy.mock.calls.length;
+    grid.clearNear(0.0, 0.0, 0.4);
+    expect(grid.getOccupiedColumnCount()).toBe(0);
+    expect(scanSpy.mock.calls.length).toBeGreaterThan(scansBeforeClearNear);
+
+    grid.clear();
+    const scansAfterClear = scanSpy.mock.calls.length;
+    expect(grid.getFloorTileCount()).toBe(0);
+    expect(grid.getOccupiedColumnCount()).toBe(0);
+    expect(scanSpy.mock.calls.length).toBe(scansAfterClear);
   });
 });

@@ -1,0 +1,3 @@
+# Keep QuestSoftOcclusionController Unwired Pending Quest 3 GPU Depth
+
+`src/xr/spatial/questSoftOcclusion.ts` is intentionally kept in the repository and verified by `tests/benchmarks/spatialBenchmark.test.ts` even though it currently has no production caller in `src/`. Meta Quest 3 WebXR `gpu-optimized` depth sensing reports `depthFar === Infinity` and requires careful feathering before shipping to headset passthrough (see `docs/LEARNINGS.md` §1.1), so we retain this tested helper as our staged landing spot for future Quest 3 GPU soft occlusion rather than deleting and re-deriving the projection math later.

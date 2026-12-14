@@ -9,7 +9,12 @@
 import type { TreatType } from '../domain/gimmickTypes.ts';
 import { clampToPlayArea, type RoomPlayArea } from '../navigation/roomGraph.ts';
 import { getFavoriteTreatForSpecies, type SpeciesId } from '../domain/species.ts';
-import { resolveToyRoomCollision, type ToyBounceResult, type ToyVec3Like } from './toyPhysics.ts';
+import {
+  stepBallisticBody,
+  type BallisticBodyConfig,
+  type BallisticStepResult,
+  type ToyVec3Like,
+} from './toyPhysics.ts';
 
 export interface TreatStimulus {
   /** Optional pool slot ID (used by Playdate Picnic Snack Scatter so each dino consumes its own treat!). */
@@ -34,6 +39,26 @@ export const TREAT_COLLISION_RADIUS = 0.036;
 export const TREAT_HAND_DETACH_DIST = 0.48;
 export const TREAT_MID_AIR_SWALLOW_SEC = 0.45;
 export const TREAT_PREFERRED_RESERVE_SEC = 4.6;
+
+const TREAT_BALLISTIC_CONFIG: Readonly<BallisticBodyConfig> = {
+  radius: TREAT_COLLISION_RADIUS,
+  gravity: TREAT_GRAVITY,
+  floorRestitution: 0.42,
+  floorBounceMinSpeed: 0.35,
+  floorBounceHorizDamping: 0.72,
+  stopHorizOnFloorSettle: true,
+  wallRestitution: 0.5,
+};
+
+const FISH_BALLISTIC_CONFIG: Readonly<BallisticBodyConfig> = {
+  radius: TREAT_COLLISION_RADIUS,
+  gravity: TREAT_FISH_GRAVITY,
+  floorRestitution: 0.42,
+  floorBounceMinSpeed: 0.35,
+  floorBounceHorizDamping: 0.72,
+  stopHorizOnFloorSettle: true,
+  wallRestitution: 0.5,
+};
 
 export interface TreatSlotState {
   id: number;
@@ -67,10 +92,15 @@ export class TreatPoolSim {
   public readonly slots: readonly TreatSlotState[];
   private nextTreatId = 1;
   private readonly rng: () => number;
-  private readonly scratchBounce: ToyBounceResult = {
-    bounced: false,
-    impactSpeed: 0,
+  private readonly scratchBallistic: BallisticStepResult = {
+    floorHit: false,
+    floorBounced: false,
+    floorSettled: false,
+    floorImpactSpeed: 0,
+    roomBounced: false,
+    roomImpactSpeed: 0,
     onSurfaceTop: false,
+    supportY: 0,
   };
 
   constructor(rng: () => number = Math.random) {
@@ -660,41 +690,23 @@ export class TreatPoolSim {
       }
 
       if (!slot.held && !slot.eatenAttachedToMouth) {
-        const g = slot.type === 'fish' ? TREAT_FISH_GRAVITY : TREAT_GRAVITY;
-        slot.vel.y += g * safeDt;
-        slot.pos.x += slot.vel.x * safeDt;
-        slot.pos.y += slot.vel.y * safeDt;
-        slot.pos.z += slot.vel.z * safeDt;
-
-        const minY = area.floorY + TREAT_COLLISION_RADIUS;
-        if (slot.pos.y < minY) {
-          slot.pos.y = minY;
-          const impact = Math.abs(slot.vel.y);
-          if (impact > 0.35) {
-            slot.squash = Math.min(0.28, impact * 0.09);
-            slot.vel.y = -slot.vel.y * 0.42;
-            slot.vel.x *= 0.72;
-            slot.vel.z *= 0.72;
-          } else {
-            slot.vel.x = 0;
-            slot.vel.y = 0;
-            slot.vel.z = 0;
-            slot.airborne = false;
-          }
-        }
-        if (slot.pos.y <= minY + 0.04 && Math.abs(slot.vel.y) <= 0.25) {
-          slot.airborne = false;
-        }
-
-        resolveToyRoomCollision(
+        const ballisticRes = stepBallisticBody(
           slot.pos,
           slot.vel,
           area,
-          TREAT_COLLISION_RADIUS,
-          0.5,
+          slot.type === 'fish' ? FISH_BALLISTIC_CONFIG : TREAT_BALLISTIC_CONFIG,
           safeDt,
-          this.scratchBounce,
+          this.scratchBallistic,
         );
+        if (ballisticRes.floorBounced) {
+          slot.squash = Math.min(0.28, ballisticRes.floorImpactSpeed * 0.09);
+        } else if (ballisticRes.floorSettled) {
+          slot.airborne = false;
+        }
+        const minY = area.floorY + TREAT_COLLISION_RADIUS;
+        if (slot.pos.y <= minY + 0.04 && Math.abs(slot.vel.y) <= 0.25) {
+          slot.airborne = false;
+        }
 
         if (slot.type === 'fish' && slot.airborne) {
           slot.fishTrailTimer += safeDt;

@@ -15,7 +15,8 @@
 
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { BubbleSim, BubbleTarget } from '../core/sims/bubbleSim.ts';
+import type { BubbleTarget } from '../core/sims/bubbleSim.ts';
+import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import type { CozyBreakTimer, GrownUpPrefs } from '../core/persistence/grownUpPrefsStore.ts';
 import {
@@ -46,7 +47,7 @@ import {
   type ThoughtBubbleSource,
 } from '../core/domain/petState.ts';
 import type { PlaydateDirector } from '../core/gameplay/playdateDirector.ts';
-import type { DinoColliderInfo, SnowballEvent, SnowballSim } from '../core/sims/snowballSim.ts';
+import type { DinoColliderInfo, SnowballEvent } from '../core/sims/snowballSim.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { computeForwardFloorSpot, computeScreenPerchPose } from '../core/input/tabletGestures.ts';
 import type { AudioEngine } from '../render/audio/audioEngine.ts';
@@ -193,9 +194,8 @@ export interface PlayroomLoopHost {
   readonly livingRoomController: LivingRoomController;
   readonly eggNest: EggNestActor;
   readonly toys: ToyManager;
-  readonly bubbleSim: BubbleSim;
+  readonly toySims: PlayroomToySims;
   readonly bubbleRenderer: BubbleRenderer;
-  readonly snowballSim: SnowballSim;
   readonly snowballRenderer: SnowballRenderer;
   readonly particles: ParticlePool;
   readonly audio: AudioEngine;
@@ -539,7 +539,7 @@ export class PlayroomLoop {
 
     // Phase 2: Soap Bubbles, Multi-Dino Playdate Director & GimmickCoordinator Arbitration
     const currentHeldItem = host.xrInteractions.getHeldItem();
-    this.stepPhase2BubblesPlaydateAndGimmicks(dt, currentHeldItem);
+    this.stepPhase2BubblesPlaydateAndGimmicks(dt);
 
     // Phase 3: Companion Brains, Events, Actors, ThoughtBubbles & Nest Rim Ferns
     const vis = this.scratchNestVisibilityInput;
@@ -1073,12 +1073,12 @@ export class PlayroomLoop {
 
   // ---- Phase 2: Soap Bubbles, Playdate Director & GimmickCoordinator ----
 
-  private stepPhase2BubblesPlaydateAndGimmicks(dt: number, currentHeldItem: HeldItem): void {
+  private stepPhase2BubblesPlaydateAndGimmicks(dt: number): void {
     const { host, scratchPos } = this;
-    const { bubbleSim, bubbleRenderer, roomWorld, particles, playdateDirector, gimmicks, toys, pool } = host;
+    const { toySims, bubbleRenderer, roomWorld, particles, playdateDirector, gimmicks, pool } = host;
 
-    bubbleSim.step(dt, roomWorld.playArea);
-    const ambientPops = bubbleSim.drainPopEvents();
+    toySims.stepBubbles(dt, roomWorld.playArea);
+    const ambientPops = toySims.bubbles.drainPopEvents();
     for (let i = 0; i < ambientPops.length; i++) {
       const pop = ambientPops[i];
       if (!pop.byPlayer && !pop.bySpecies) {
@@ -1086,7 +1086,7 @@ export class PlayroomLoop {
         particles.burstSparkles(scratchPos, BUBBLE_RAINBOW_COLORS, 5);
       }
     }
-    bubbleRenderer.sync(dt, bubbleSim.getSlots());
+    bubbleRenderer.sync(dt, toySims.bubbles.getSlots());
 
     if (pool.activeMembers.length > 1) {
       const pdEvent = playdateDirector.step(dt, pool.activeMembers, roomWorld.playArea);
@@ -1130,21 +1130,7 @@ export class PlayroomLoop {
     }
 
     const frameGimmickCtx = pool.getGimmickCtx();
-    if (gimmicks.isActiveOrResting('band_jam') && !playdateDirector.isBandJamActive(pool.activeMembers)) {
-      gimmicks.dismiss('band_jam', 'expired', frameGimmickCtx);
-    }
-    if (gimmicks.getPhase('melon_bowling') === 'active' && !toys.hasStandingBowlingBlocks()) {
-      gimmicks.enterRest('melon_bowling');
-    }
-    if (
-      gimmicks.isActiveOrResting('bubbles') &&
-      bubbleSim.getActiveCount() === 0 &&
-      currentHeldItem?.kind !== 'bubbles'
-    ) {
-      gimmicks.dismiss('bubbles', 'expired', frameGimmickCtx);
-    }
     gimmicks.step(dt, frameGimmickCtx);
-    gimmicks.clearEvents();
   }
 
   // ---- Phase 3: Companion Brains, Events, Actors & ThoughtBubbles ----
@@ -1166,18 +1152,7 @@ export class PlayroomLoop {
       scratchHeldToyTarget,
       scratchBomberTarget,
     } = this;
-    const {
-      pool,
-      gimmicks,
-      toys,
-      playdateDirector,
-      bubbleSim,
-      snowballSim,
-      roomWorld,
-      eggNest,
-      particles,
-      xrInput,
-    } = host;
+    const { pool, gimmicks, toys, toySims, playdateDirector, roomWorld, eggNest, particles, xrInput } = host;
     const activeSlots = pool.activeSlots;
     const activeMembers = pool.activeMembers;
     const winter = host.isWinterSeasonActive();
@@ -1251,10 +1226,8 @@ export class PlayroomLoop {
       }
       const sb = slot.brain;
       const isPtero = slot.speciesId === 'ptero_mini';
-      const isTrike = slot.speciesId === 'trike_baby';
-      const isBrachio = slot.speciesId === 'brachio_baby';
 
-      const treatStim = gimmicks.canEmitStimulus('treat')
+      const treatStim = gimmicks.canEmitStimulusForSpecies('treat', slot.speciesId)
         ? toys.getTreatStimulusForSpecies(slot.speciesId)
         : null;
       const allowTreat = !treatStim
@@ -1266,24 +1239,36 @@ export class PlayroomLoop {
           ? null
           : treatStim;
       sb.setTreatStimulus(allowTreat);
-      sb.setThermalStimulus(isPtero ? thermalStim : null);
-      sb.setHoopStimuli(isPtero ? hoopStims : EMPTY_HOOP_STIMS);
-      sb.setTreasureStimulus(isPtero ? treasureStim : null);
+      sb.setThermalStimulus(
+        gimmicks.canEmitStimulusForSpecies('thermal', slot.speciesId) ? thermalStim : null,
+      );
+      sb.setHoopStimuli(
+        gimmicks.canEmitStimulusForSpecies('sky_hoops', slot.speciesId) ? hoopStims : EMPTY_HOOP_STIMS,
+      );
+      sb.setTreasureStimulus(
+        gimmicks.canEmitStimulusForSpecies('amber_treasure', slot.speciesId) ? treasureStim : null,
+      );
       sb.setBallStimulus(ballStim && (!ballChaserId || ballChaserId === slot.speciesId) ? ballStim : null);
       sb.setHeldToyLookTarget(heldToyTarget);
       sb.setFireflyStimulus(fireflyStim);
-      sb.setMelonStimulus(isTrike ? melonStim : null);
-      sb.setFlowerRingStimulus(isBrachio ? flowerRingStim : null);
-      sb.setTugRopeStimulus(slot.speciesId === 'rex_baby' ? tugRopeStim : null);
+      sb.setMelonStimulus(
+        gimmicks.canEmitStimulusForSpecies('melon_bowling', slot.speciesId) ? melonStim : null,
+      );
+      sb.setFlowerRingStimulus(
+        gimmicks.canEmitStimulusForSpecies('flower_ring', slot.speciesId) ? flowerRingStim : null,
+      );
+      sb.setTugRopeStimulus(
+        gimmicks.canEmitStimulusForSpecies('tug_rope', slot.speciesId) ? tugRopeStim : null,
+      );
       sb.setXylophoneStimulus(xyloStim);
 
       let bubbleTarget: BubbleTarget | null = null;
       if (
-        gimmicks.canEmitStimulus('bubbles') &&
-        bubbleSim.getActiveCount() > 0 &&
+        gimmicks.canEmitStimulusForSpecies('bubbles', slot.speciesId) &&
+        toySims.bubbles.getActiveCount() > 0 &&
         sb.canTrackOrChaseBubble()
       ) {
-        bubbleTarget = bubbleSim.findTargetForSpecies(
+        bubbleTarget = toySims.bubbles.findTargetForSpecies(
           slot.speciesId,
           sb.x,
           sb.y,
@@ -1291,16 +1276,16 @@ export class PlayroomLoop {
           roomWorld.playArea.floorY,
         );
       } else {
-        bubbleSim.releaseClaimsFor(slot.speciesId);
+        toySims.bubbles.releaseClaimsFor(slot.speciesId);
       }
       sb.setBubbleStimulus(bubbleTarget);
 
       if (winter) {
-        const snowAllowed = gimmicks.canEmitStimulus('snowball');
+        const snowAllowed = gimmicks.canEmitStimulusForSpecies('snowball', slot.speciesId);
         const snowStim = snowAllowed
-          ? snowballSim.getBestSnowballForSpecies(slot.speciesId, sb.x, sb.z)
+          ? toySims.snowball.getBestSnowballForSpecies(slot.speciesId, sb.x, sb.z)
           : null;
-        const snowmanStim = snowAllowed ? snowballSim.getSnowmanStimulus() : null;
+        const snowmanStim = snowAllowed ? toySims.snowball.getSnowmanStimulus() : null;
         let bomberTarget: { x: number; z: number } | null = null;
         if (snowAllowed && isPtero && playdateActive) {
           const picked = playdateDirector.pickSnowBomberBuddyTarget(activeMembers, 'ptero_mini');
@@ -1420,7 +1405,7 @@ export class PlayroomLoop {
       audio,
       particles,
       xrInput,
-      snowballSim,
+      toySims,
       snowballRenderer,
     } = host;
     const activeSlots = pool.activeSlots;
@@ -1528,9 +1513,9 @@ export class PlayroomLoop {
 
     if (
       host.isWinterSeasonActive() &&
-      (snowballSim.hasActiveSnow() || currentHeldItem?.kind === 'snowball')
+      (toySims.snowball.hasActiveSnow() || currentHeldItem?.kind === 'snowball')
     ) {
-      snowballSim.syncTalonCarried('ptero_mini', scratchTalon.x, scratchTalon.y, scratchTalon.z);
+      toySims.snowball.syncTalonCarried('ptero_mini', scratchTalon.x, scratchTalon.y, scratchTalon.z);
       this.snowActiveColliders.length = 0;
       for (let i = 0; i < activeSlots.length && i < this.snowDinoCollidersPool.length; i++) {
         const s = activeSlots[i];
@@ -1544,7 +1529,7 @@ export class PlayroomLoop {
         c.hatched = s.brain.isHatchedAndReady();
         this.snowActiveColliders.push(c);
       }
-      const snowEvs: readonly SnowballEvent[] = snowballSim.step(
+      const snowEvs: readonly SnowballEvent[] = toySims.stepSnowball(
         dt,
         roomWorld.playArea,
         this.snowActiveColliders,
@@ -1634,7 +1619,7 @@ export class PlayroomLoop {
         }
       }
     }
-    snowballRenderer.sync(snowballSim, dt);
+    snowballRenderer.sync(dt, toySims.snowball);
   }
 
   // ---- Phase 5: QuickRing, Particles, CozyBreakTimer, HUD & Offscreen Bubbles ----

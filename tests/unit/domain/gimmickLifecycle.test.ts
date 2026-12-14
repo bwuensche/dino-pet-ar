@@ -16,6 +16,8 @@ import { BRAIN_STATE_PRIORITY, PetBrain, type BrainState } from '../../../src/co
 import { createInitialProfileForSpecies } from '../../../src/core/domain/petState.ts';
 import { createDefaultPlaypen } from '../../../src/core/navigation/roomGraph.ts';
 import { ALL_SPECIES_IDS, type SpeciesId } from '../../../src/core/domain/species.ts';
+import { BowlingSim } from '../../../src/core/sims/bowlingSim.ts';
+import { BubbleSim } from '../../../src/core/sims/bubbleSim.ts';
 import { TugRopeSim } from '../../../src/core/sims/tugRopeSim.ts';
 
 function makeHatchedBrain(speciesId: SpeciesId): PetBrain {
@@ -171,7 +173,6 @@ describe('GimmickCoordinator — Universal Table-Driven Lifecycle Invariants', (
           if (id === 'amber_treasure') ownerBrain.carryingTreasure = true;
           if (id === 'snowball') ownerBrain.carryingSnowballInTalons = true;
 
-          coord.drainEvents();
           rec.resetCounts();
 
           coord.transition(trigger, ctx);
@@ -189,12 +190,12 @@ describe('GimmickCoordinator — Universal Table-Driven Lifecycle Invariants', (
           expect(ownerBrain.carryingTreasure).toBe(false);
           expect(ownerBrain.carryingSnowballInTalons).toBe(false);
 
-          // Simulate 120 ticks (6.0 s) post-dismissal -> ZERO subsequent coordinator events or re-entries!
-          coord.drainEvents();
+          // Simulate 120 ticks (6.0 s) post-dismissal -> stays inactive with ZERO subsequent teardowns or re-entries!
           rec.resetCounts();
           for (let tick = 0; tick < 120; tick++) {
-            const evs = coord.step(0.05, ctx);
-            expect(evs.length).toBe(0);
+            coord.step(0.05, ctx);
+            expect(coord.getPhase(id)).toBe('inactive');
+            expect(coord.canEmitStimulus(id)).toBe(false);
             ownerBrain.update(0.05, area, playerPos);
             expect(spec.brainStates.includes(ownerBrain.state)).toBe(false);
           }
@@ -267,7 +268,6 @@ describe('GimmickCoordinator — Universal Table-Driven Lifecycle Invariants', (
         // Simulate 300 ticks (15.0 s) across all 4 dinos with stimulus gated by `canEmitStimulus(id)`
         for (let tick = 0; tick < 300; tick++) {
           coord.step(0.05, ctx);
-          coord.clearEvents();
           expect(coord.canEmitStimulus(id)).toBe(false);
           for (const sid of ALL_SPECIES_IDS) {
             const b = brains[sid];
@@ -343,13 +343,11 @@ describe('GimmickCoordinator — Universal Table-Driven Lifecycle Invariants', (
               : 10;
 
         coord.activate(id, ctx, { phase: 'active' });
-        coord.drainEvents();
 
         // Advance to half TTL -> still active
         const halfSteps = Math.floor((ttl * 0.5) / 0.1);
         for (let i = 0; i < halfSteps; i++) {
           coord.step(0.1, ctx);
-          coord.clearEvents();
         }
         expect(coord.getPhase(id)).toBe('active');
         expect(rec.teardownCounts[id]).toBe(0);
@@ -363,15 +361,15 @@ describe('GimmickCoordinator — Universal Table-Driven Lifecycle Invariants', (
         const fullSteps = Math.ceil((ttl + 0.5) / 0.1);
         for (let i = 0; i < fullSteps; i++) {
           coord.step(0.1, ctx);
-          coord.clearEvents();
         }
         expect(coord.getPhase(id)).toBe('inactive');
         expect(coord.canEmitStimulus(id)).toBe(false);
         expect(rec.teardownCounts[id]).toBe(1);
 
-        // Further stepping emits zero events
+        // Further stepping stays inactive and performs zero additional teardowns
         for (let i = 0; i < 40; i++) {
-          expect(coord.step(0.05, ctx).length).toBe(0);
+          coord.step(0.05, ctx);
+          expect(coord.getPhase(id)).toBe('inactive');
         }
         expect(rec.teardownCounts[id]).toBe(1);
       });
@@ -645,6 +643,89 @@ describe('GimmickCoordinator — Universal Table-Driven Lifecycle Invariants', (
         const evs = tugSim.update(0.03, 0, { x: 0, y: 0.28, z: 0 }, null);
         expect(evs.length).toBe(0);
       }
+    });
+
+    it('enforces GIMMICK_CATALOG speciesOwner eligibility via canEmitStimulusForSpecies()', () => {
+      const rec = createRecordingAdapter();
+      const coord = new GimmickCoordinator(rec.adapter);
+      const { ctx } = makeAllSpeciesContext('rex_baby');
+
+      for (const id of persistentGimmicks) {
+        const spec = GIMMICK_CATALOG[id];
+        coord.activate(id, ctx, { phase: 'active' });
+        for (const sid of ALL_SPECIES_IDS) {
+          const expected = spec.speciesOwner === 'all' || spec.speciesOwner === sid;
+          expect(coord.canEmitStimulusForSpecies(id, sid), `${id} stimulus eligibility for ${sid}`).toBe(
+            expected,
+          );
+        }
+        coord.dismiss(id, 'manual_toggle', ctx);
+        for (const sid of ALL_SPECIES_IDS) {
+          expect(coord.canEmitStimulusForSpecies(id, sid)).toBe(false);
+        }
+      }
+    });
+
+    it('auto-rests melon_bowling and auto-dismisses depleted bubbles/band_jam inside step() via adapter probes', () => {
+      const area = createDefaultPlaypen(0, 0, 0);
+      const bowling = new BowlingSim(() => 0.5);
+      const bubbles = new BubbleSim(() => 0.5);
+      let bandJamRunning = true;
+      let holdingBubbleWand = false;
+
+      const rec = createRecordingAdapter();
+      const coord = new GimmickCoordinator({
+        ...rec.adapter,
+        shouldEnterRest: (id) => (id === 'melon_bowling' ? !bowling.hasStandingPins() : false),
+        isSimDepleted: (id) => {
+          if (id === 'band_jam') return !bandJamRunning;
+          if (id === 'bubbles') return bubbles.getActiveCount() === 0 && !holdingBubbleWand;
+          return false;
+        },
+      });
+      const { ctx } = makeAllSpeciesContext('trike_baby');
+
+      // 1. Melon bowling stays active while pins stand, then auto-enters resting when pins clear, then expires after 5s!
+      bowling.spawnLane(0, 0, 0, 1, area);
+      coord.activate('melon_bowling', ctx, { phase: 'active' });
+      coord.step(0.05, ctx);
+      expect(coord.getPhase('melon_bowling')).toBe('active');
+      expect(coord.canEmitStimulusForSpecies('melon_bowling', 'trike_baby')).toBe(true);
+
+      for (const pin of bowling.pins) pin.knocked = true;
+      coord.step(0.05, ctx);
+      expect(coord.getPhase('melon_bowling')).toBe('resting');
+      expect(coord.canEmitStimulusForSpecies('melon_bowling', 'trike_baby')).toBe(false);
+
+      for (let i = 0; i < 60; i++) coord.step(0.1, ctx);
+      expect(coord.getPhase('melon_bowling')).toBe('inactive');
+      expect(rec.teardownCounts.melon_bowling).toBe(1);
+
+      // 2. Bubbles stay active while floating or while wand is held, then auto-dismiss when empty & released
+      bubbles.spawnBubble(0, 0.5, 0);
+      coord.activate('bubbles', ctx, { phase: 'active' });
+      coord.step(0.05, ctx);
+      expect(coord.getPhase('bubbles')).toBe('active');
+
+      bubbles.clear();
+      holdingBubbleWand = true;
+      coord.step(0.05, ctx);
+      expect(coord.getPhase('bubbles')).toBe('active');
+
+      holdingBubbleWand = false;
+      coord.step(0.05, ctx);
+      expect(coord.getPhase('bubbles')).toBe('inactive');
+      expect(rec.teardownCounts.bubbles).toBe(1);
+
+      // 3. Band Jam stays active while running, then auto-dismisses when Playdate band stops
+      coord.activate('band_jam', ctx, { phase: 'active' });
+      coord.step(0.05, ctx);
+      expect(coord.getPhase('band_jam')).toBe('active');
+
+      bandJamRunning = false;
+      coord.step(0.05, ctx);
+      expect(coord.getPhase('band_jam')).toBe('inactive');
+      expect(rec.teardownCounts.band_jam).toBe(1);
     });
   });
 });

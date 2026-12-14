@@ -40,6 +40,17 @@ export interface ExclusionCircleXZ {
   radius: number;
 }
 
+export interface StrataFloorTile {
+  x: number;
+  z: number;
+}
+
+export interface StrataHeightColumn {
+  x: number;
+  height: number;
+  z: number;
+}
+
 export interface StrataGridBakeResult {
   /** Crisp un-dilated floor obstacle mask (1 = blocked, 0 = walkable). */
   blockedMask: Uint8Array;
@@ -98,6 +109,14 @@ export class StrataOccupancyGrid {
   private readonly cclQueue: Int32Array;
   private readonly cclCells: Int32Array;
 
+  // Cached macro-block counts (invalidated on grid mutation/bake — O(1) steady-state reads)
+  private hasFloorSeenCells = false;
+  private hasObservedCells = false;
+  private floorSeenVersion = 0;
+  private occupiedVersion = 0;
+  private readonly floorCountCache = { version: -1, step: 0, max: 0, count: 0 };
+  private readonly occupiedCountCache = { version: -1, step: 0, max: 0, count: 0 };
+
   constructor(worldSizeM = 10.0, resM = 0.05) {
     this.res = resM;
     this.invRes = 1.0 / resM;
@@ -143,6 +162,12 @@ export class StrataOccupancyGrid {
     this.ringCnt.fill(0);
     this.floorAnchorY = 0;
     this.floorAnchorLocked = false;
+    this.hasFloorSeenCells = false;
+    this.hasObservedCells = false;
+    this.floorSeenVersion++;
+    this.occupiedVersion++;
+    this.floorCountCache.version = -1;
+    this.occupiedCountCache.version = -1;
   }
 
   /** Maps relative height above `floorAnchorY` to vertical stratum index `[0..11]`, or `-1` if out of range. */
@@ -236,6 +261,7 @@ export class StrataOccupancyGrid {
 
       let tPrev = 0.0;
       const span = tEnd - tStart;
+      let carved = false;
       for (let step = 0; step < 140; step++) {
         const tNext = tMaxX < tMaxZ ? (tMaxX < 1.0 ? tMaxX : 1.0) : tMaxZ < 1.0 ? tMaxZ : 1.0;
         const relY = camY + dy * (tStart + 0.5 * (tPrev + tNext) * span) - floorY;
@@ -243,6 +269,7 @@ export class StrataOccupancyGrid {
         if (gx >= 0 && gx < n && gz >= 0 && gz < n) {
           const cIdx = gz * n + gx;
           this.flags[cIdx] |= FLAG_OBSERVED;
+          this.hasObservedCells = true;
           const b = this.yToBin(relY);
           if (b >= 1 && b <= 10) {
             const binLo = 0.08 + (b - 1) * 0.12;
@@ -253,7 +280,11 @@ export class StrataOccupancyGrid {
             if (!aboveSurfaceTop && relY >= binLo + 0.025 && relY <= binLo + 0.095) {
               const off = b * cells + cIdx;
               const nv = this.logOdds[off] + L_FREE_Q;
-              this.logOdds[off] = nv < L_MIN_Q ? L_MIN_Q : nv;
+              const clamped = nv < L_MIN_Q ? L_MIN_Q : nv;
+              if (clamped !== this.logOdds[off]) {
+                this.logOdds[off] = clamped;
+                carved = true;
+              }
             }
           }
         }
@@ -268,6 +299,7 @@ export class StrataOccupancyGrid {
           gz += stepZ;
         }
       }
+      if (carved) this.occupiedVersion++;
     }
 
     // 2. Mark occupied bin at hit endpoint
@@ -299,6 +331,8 @@ export class StrataOccupancyGrid {
     if (b < 0) return;
     const cIdx = hgz * n + hgx;
     this.flags[cIdx] |= FLAG_OBSERVED;
+    this.hasObservedCells = true;
+    this.occupiedVersion++;
 
     const off = b * cells + cIdx;
     const nv = this.logOdds[off] + occDeltaQ;
@@ -307,7 +341,11 @@ export class StrataOccupancyGrid {
     const mm = Math.round(hy * 1000);
     if (b === 0) {
       this.floorYmm[cIdx] = mm;
-      this.flags[cIdx] |= FLAG_FLOOR_SEEN;
+      if ((this.flags[cIdx] & FLAG_FLOOR_SEEN) === 0) {
+        this.flags[cIdx] |= FLAG_FLOOR_SEEN;
+        this.hasFloorSeenCells = true;
+        this.floorSeenVersion++;
+      }
       // Direct floor observation verifies open air directly above the floor (Bins 1 & 2: 0.08–0.32 m),
       // wiping out floor-level specular outliers and accelerating under-table hideout carving!
       const b1Off = cells + cIdx;
@@ -347,6 +385,8 @@ export class StrataOccupancyGrid {
     const cells = this.n * this.n;
     const cIdx = gz * this.n + gx;
     this.flags[cIdx] |= FLAG_OBSERVED;
+    this.hasObservedCells = true;
+    this.occupiedVersion++;
     const off = b * cells + cIdx;
     const nv = this.logOdds[off] + deltaQ;
     this.logOdds[off] = nv > L_MAX_Q ? L_MAX_Q : nv < L_MIN_Q ? L_MIN_Q : nv;
@@ -381,6 +421,8 @@ export class StrataOccupancyGrid {
     const cells = this.n * this.n;
     const cIdx = gz * this.n + gx;
     this.flags[cIdx] |= FLAG_OBSERVED;
+    this.hasObservedCells = true;
+    this.occupiedVersion++;
     for (let b = bMin; b <= bMax; b++) {
       const off = b * cells + cIdx;
       if (this.logOdds[off] < priorQ) {
@@ -431,6 +473,7 @@ export class StrataOccupancyGrid {
 
     const cells = this.n * this.n;
     const floorY = this.floorAnchorY;
+    let touched = false;
 
     for (let gz = gz0; gz <= gz1; gz++) {
       const cz = this.originZ + (gz + 0.5) * this.res;
@@ -448,6 +491,7 @@ export class StrataOccupancyGrid {
 
         const cIdx = gz * this.n + gx;
         this.flags[cIdx] |= FLAG_OBSERVED;
+        touched = true;
         if (markSemanticOpenUnder) {
           this.flags[cIdx] |= FLAG_SEMANTIC_OPEN_UNDER;
         }
@@ -470,6 +514,10 @@ export class StrataOccupancyGrid {
           }
         }
       }
+    }
+    if (touched) {
+      this.hasObservedCells = true;
+      this.occupiedVersion++;
     }
   }
 
@@ -495,6 +543,7 @@ export class StrataOccupancyGrid {
     const maxY = Math.max(y0, y1, y2) - floorY;
     if (maxY < 0.08 || minY > maxRelY) return;
 
+    let touched = false;
     const sampleSeg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
       const dist = Math.hypot(bx - ax, by - ay, bz - az);
       const steps = Math.max(1, Math.min(48, Math.ceil(dist / (this.res * 0.85))));
@@ -512,6 +561,7 @@ export class StrataOccupancyGrid {
         if (bin < 1) continue;
         const cIdx = gz * this.n + gx;
         this.flags[cIdx] |= FLAG_OBSERVED;
+        touched = true;
         const off = bin * this.n * this.n + cIdx;
         if (this.logOdds[off] < occQ) {
           this.logOdds[off] = occQ;
@@ -542,6 +592,10 @@ export class StrataOccupancyGrid {
         sampleSeg(px, py, pz, qx, qy, qz);
       }
     }
+    if (touched) {
+      this.hasObservedCells = true;
+      this.occupiedVersion++;
+    }
   }
 
   /**
@@ -553,6 +607,7 @@ export class StrataOccupancyGrid {
     const gzC = this.worldToCellZ(cz);
     const r2 = radius * radius;
     const cells = this.n * this.n;
+    let cleared = false;
     for (let dz = -rCells; dz <= rCells; dz++) {
       const gz = gzC + dz;
       if (gz < 0 || gz >= this.n) continue;
@@ -570,8 +625,10 @@ export class StrataOccupancyGrid {
         this.highYmm[cIdx] = 0;
         this.ringCnt[cIdx] = 0;
         this.flags[cIdx] &= ~(FLAG_HYST_BLOCKED | FLAG_HIDEOUT);
+        cleared = true;
       }
     }
+    if (cleared) this.occupiedVersion++;
   }
 
   /**
@@ -945,6 +1002,7 @@ export class StrataOccupancyGrid {
       }
     }
 
+    this.occupiedVersion++;
     return {
       blockedMask: blocked,
       airBlockedMask: airBlocked,
@@ -956,6 +1014,153 @@ export class StrataOccupancyGrid {
       hideoutCount,
       floorCount,
     };
+  }
+
+  /**
+   * Stamps a saved height-column cell (`[wx, heightAboveFloor, wz]`) as a solid prior footprint
+   * matching a ~16 cm pillar so restored `SavedRoomScan.depthCells` survive speckle filtering.
+   */
+  public stampSavedHeightColumn(wx: number, heightAboveFloor: number, wz: number, halfSpanM = 0.08): boolean {
+    if (
+      !Number.isFinite(wx) ||
+      !Number.isFinite(heightAboveFloor) ||
+      !Number.isFinite(wz) ||
+      heightAboveFloor < 0.1 ||
+      heightAboveFloor > 1.7
+    ) {
+      return false;
+    }
+    const gx0 = Math.max(0, this.worldToCellX(wx - halfSpanM));
+    const gx1 = Math.min(this.n - 1, this.worldToCellX(wx + halfSpanM));
+    const gz0 = Math.max(0, this.worldToCellZ(wz - halfSpanM));
+    const gz1 = Math.min(this.n - 1, this.worldToCellZ(wz + halfSpanM));
+    if (gx0 > gx1 || gz0 > gz1) return false;
+    for (let gz = gz0; gz <= gz1; gz++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        this.stampColumnPrior(gx, gz, 0.1, heightAboveFloor, L_SOLID_PRIOR_Q);
+      }
+    }
+    return true;
+  }
+
+  private sampleCellOccupiedHeightM(cIdx: number): number {
+    if ((this.flags[cIdx] & FLAG_OBSERVED) === 0 && this.blockedMask[cIdx] === 0) return 0;
+    const cells = this.n * this.n;
+    const lo = this.logOdds;
+    let maxQ = -127;
+    let topBin = -1;
+    for (let b = 1; b < NBINS; b++) {
+      const q = lo[b * cells + cIdx];
+      if (q > maxQ) maxQ = q;
+      if (q >= LOW_BODY_OCC_Q) topBin = b;
+    }
+    if (this.blockedMask[cIdx] === 0 && maxQ < BLOCK_ON_Q) return 0;
+    let h = topBin >= 1 ? (topBin === 11 ? 1.65 : 0.08 + (topBin - 0.5) * 0.12) : 0;
+    const hopM = this.hopTopYmm[cIdx] * 0.001;
+    if (hopM >= 0.1 && hopM > h) h = hopM;
+    const highM = this.highYmm[cIdx] * 0.001;
+    if (highM >= 0.72 && highM <= 1.7 && highM > h) h = highM;
+    return h >= 0.1 ? Math.min(1.7, h) : 0;
+  }
+
+  private scanMacroBlocks(
+    blockSizeM: number,
+    maxBlocks: number,
+    mode: 'floor' | 'height',
+    outFloor?: StrataFloorTile[],
+    outHeight?: StrataHeightColumn[],
+  ): number {
+    const step = Math.max(1, Math.round(blockSizeM * this.invRes));
+    const n = this.n;
+    const flags = this.flags;
+    const blocked = this.blockedMask;
+    const breakOnFirst = mode === 'floor' || !outHeight;
+    let count = 0;
+    for (let gz0 = 0; gz0 < n && count < maxBlocks; gz0 += step) {
+      const gz1 = Math.min(n, gz0 + step);
+      for (let gx0 = 0; gx0 < n && count < maxBlocks; gx0 += step) {
+        const gx1 = Math.min(n, gx0 + step);
+        let value = 0;
+        for (let gz = gz0; gz < gz1; gz++) {
+          const row = gz * n;
+          for (let gx = gx0; gx < gx1; gx++) {
+            const cIdx = row + gx;
+            if (mode === 'floor') {
+              if ((flags[cIdx] & FLAG_FLOOR_SEEN) !== 0) {
+                value = 1;
+                break;
+              }
+            } else {
+              if ((flags[cIdx] & FLAG_OBSERVED) === 0 && blocked[cIdx] === 0) continue;
+              const h = this.sampleCellOccupiedHeightM(cIdx);
+              if (h > value) {
+                value = h;
+                if (breakOnFirst) break;
+              }
+            }
+          }
+          if (breakOnFirst && value > 0) break;
+        }
+        if (value > 0) {
+          count++;
+          if (outFloor || outHeight) {
+            const x = this.originX + (gx0 + (gx1 - gx0) * 0.5) * this.res;
+            const z = this.originZ + (gz0 + (gz1 - gz0) * 0.5) * this.res;
+            if (outFloor) outFloor.push({ x, z });
+            else if (outHeight) outHeight.push({ x, height: value, z });
+          }
+        }
+      }
+    }
+    return count;
+  }
+
+  private cachedMacroCount(
+    cache: { version: number; step: number; max: number; count: number },
+    version: number,
+    blockSizeM: number,
+    maxBlocks: number,
+    mode: 'floor' | 'height',
+  ): number {
+    const step = Math.max(1, Math.round(blockSizeM * this.invRes));
+    if (cache.version === version && cache.step === step && cache.max === maxBlocks) return cache.count;
+    cache.count = this.scanMacroBlocks(blockSizeM, maxBlocks, mode);
+    cache.version = version;
+    cache.step = step;
+    cache.max = maxBlocks;
+    return cache.count;
+  }
+
+  public getFloorTileCount(tileSizeM = 0.24, maxTiles = 280): number {
+    return this.hasFloorSeenCells
+      ? this.cachedMacroCount(this.floorCountCache, this.floorSeenVersion, tileSizeM, maxTiles, 'floor')
+      : 0;
+  }
+
+  public exportFloorTiles(tileSizeM = 0.24, maxTiles = 280): StrataFloorTile[] {
+    if (!this.hasFloorSeenCells) return [];
+    const out: StrataFloorTile[] = [];
+    this.scanMacroBlocks(tileSizeM, maxTiles, 'floor', out);
+    return out;
+  }
+
+  public exportOccupiedHeightColumns(pillarSizeM = 0.16, maxColumns = 640): StrataHeightColumn[] {
+    if (!this.hasObservedCells) return [];
+    const out: StrataHeightColumn[] = [];
+    this.scanMacroBlocks(pillarSizeM, maxColumns, 'height', undefined, out);
+    return out;
+  }
+
+  public getOccupiedColumnCount(pillarSizeM = 0.16, maxColumns = 640): number {
+    return this.hasObservedCells
+      ? this.cachedMacroCount(
+          this.occupiedCountCache,
+          this.occupiedVersion,
+          pillarSizeM,
+          maxColumns,
+          'height',
+        )
+      : 0;
   }
 
   /** Exact 5-sample median + MAD outlier guard (zero GC, in-place insertion sort). */

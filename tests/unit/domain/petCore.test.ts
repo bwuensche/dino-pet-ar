@@ -12,7 +12,7 @@ import {
 } from '../../../src/core/domain/petState.ts';
 import { getSpeciesConfig } from '../../../src/core/domain/species.ts';
 import {
-  buildBlockedGridFromPoints,
+  buildBlockedGridFromMask,
   clampToPlayArea,
   createDefaultPlaypen,
   findFloorPath,
@@ -60,6 +60,21 @@ function makeHatchedIdleBrain() {
   for (let i = 0; i < 25; i++) brain.update(0.05, area, { x: 0, z: 1.5 });
   brain.drainEvents();
   return { brain, area };
+}
+
+function buildBarrierGrid(area: ReturnType<typeof createDefaultPlaypen>, pointsXZ: number[]) {
+  const cellSize = 0.12;
+  const originX = area.centerX - area.halfWidth;
+  const originZ = area.centerZ - area.halfDepth;
+  const cols = Math.ceil((area.halfWidth * 2) / cellSize);
+  const rows = Math.ceil((area.halfDepth * 2) / cellSize);
+  const mask = new Uint8Array(cols * rows);
+  for (let i = 0; i + 1 < pointsXZ.length; i += 2) {
+    const c = Math.floor((pointsXZ[i] - originX) / cellSize);
+    const r = Math.floor((pointsXZ[i + 1] - originZ) / cellSize);
+    if (c >= 0 && c < cols && r >= 0 && r < rows) mask[r * cols + c] = 1;
+  }
+  return buildBlockedGridFromMask(originX, originZ, cols, rows, cellSize, mask, 0.2);
 }
 
 describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
@@ -412,7 +427,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     for (let x = -0.6; x <= 0.6; x += 0.08) {
       pts.push(x, 0.0);
     }
-    area.blockedGrid = buildBlockedGridFromPoints(area, pts, 0.12, 0.2);
+    area.blockedGrid = buildBarrierGrid(area, pts);
     expect(area.blockedGrid).not.toBeNull();
     expect(isPointWalkable(area, 0, 0)).toBe(false);
 
@@ -428,7 +443,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
       fullWall.push(x, 0.0);
     }
     const walledArea = createDefaultPlaypen(0, 0, 0, 2.0);
-    walledArea.blockedGrid = buildBlockedGridFromPoints(walledArea, fullWall, 0.12, 0.2);
+    walledArea.blockedGrid = buildBarrierGrid(walledArea, fullWall);
     const blockedPath = findFloorPath(walledArea, 0, 1.0, 0, -1.0);
     for (const wp of blockedPath) {
       expect(wp.z).toBeGreaterThan(0.05);
@@ -445,7 +460,7 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
 
     // After a few steps, Quest room mesh reveals a center table/chair right ahead at z = 0
     for (let i = 0; i < 5; i++) brain.update(0.05, dynArea, { x: 0, z: 1.5 });
-    dynArea.blockedGrid = buildBlockedGridFromPoints(dynArea, pts, 0.12, 0.2);
+    dynArea.blockedGrid = buildBarrierGrid(dynArea, pts);
 
     for (let i = 0; i < 160; i++) {
       brain.update(0.05, dynArea, { x: 0, z: 1.5 });

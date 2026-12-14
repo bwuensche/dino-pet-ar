@@ -115,11 +115,13 @@ function createXrHarness(opts?: {
       hitTestTreatPoint: () => false,
       getBallStimulus: () => null,
     },
-    bubbleSim: {
-      popNearPoint: () => null,
-    },
-    snowballSim: {
-      holdSnowball: vi.fn<() => void>(),
+    toySims: {
+      bubbles: {
+        popNearPoint: () => null,
+      },
+      snowball: {
+        holdSnowball: vi.fn<() => void>(),
+      },
     },
     particles: {
       burstSparkles: vi.fn<() => void>(),

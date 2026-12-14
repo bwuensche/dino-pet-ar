@@ -10,12 +10,8 @@ import type { TreatStimulus, TreatType } from '../../core/brain/petBrain.ts';
 import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
 import { MAX_ACTIVE_TREATS, TreatPoolSim, type TreatSlotState } from '../../core/sims/treatPoolSim.ts';
-import {
-  applyIridescenceToObject,
-  disposeObject3DTree,
-  enableCastShadow,
-  type ToyGpuDisposalRegistry,
-} from './toyShaders.ts';
+import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
+import { applyIridescenceToObject, enableCastShadow } from './toyShaders.ts';
 
 const ALL_TREAT_TYPES: readonly TreatType[] = ['berry', 'biscuit', 'pepper', 'fish', 'fern', 'leaf_branch'];
 
@@ -36,7 +32,7 @@ interface TreatVisualSlot {
 }
 
 export class TreatRenderer {
-  private readonly sim = new TreatPoolSim();
+  private readonly sim: TreatPoolSim;
   private readonly visuals: TreatVisualSlot[] = [];
   private readonly scratchFishTrailPos = new THREE.Vector3();
   private activeFishTrailCb: ((pos: THREE.Vector3) => void) | undefined;
@@ -48,7 +44,8 @@ export class TreatRenderer {
     this.activeFishTrailCb(this.scratchFishTrailPos);
   };
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, sim: TreatPoolSim = new TreatPoolSim()) {
+    this.sim = sim;
     for (let i = 0; i < MAX_ACTIVE_TREATS; i++) {
       const group = new THREE.Group();
       group.name = `treat_slot_${i}`;
@@ -177,10 +174,6 @@ export class TreatRenderer {
     this.syncAllVisibilities();
   }
 
-  public isTreatGrabbable(): boolean {
-    return this.sim.isTreatGrabbable();
-  }
-
   public getActiveTreatType(): TreatType {
     return this.sim.getActiveTreatType();
   }
@@ -300,10 +293,6 @@ export class TreatRenderer {
     return this.sim.getActiveTreatCount();
   }
 
-  public getTreatStimulus(): TreatStimulus | null {
-    return this.sim.getTreatStimulus();
-  }
-
   public getTreatStimulusForSpecies(speciesId: SpeciesId): TreatStimulus | null {
     return this.sim.getTreatStimulusForSpecies(speciesId);
   }
@@ -332,11 +321,11 @@ export class TreatRenderer {
     }
   }
 
-  public dispose(registry: ToyGpuDisposalRegistry): void {
+  public dispose(registry: GpuDisposalRegistry): void {
     this.sim.clearAll();
     for (let i = 0; i < this.visuals.length; i++) {
       const vis = this.visuals[i];
-      disposeObject3DTree(vis.group, registry, true);
+      disposeObject3DTree(vis.group, { registry, detachFromParent: true });
       vis.meshes.clear();
       vis.biteMeshes.clear();
     }

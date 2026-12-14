@@ -13,7 +13,7 @@ import {
   resolveToyRoomCollision,
   type ToyBounceResult,
 } from '../../../src/core/sims/toyPhysics.ts';
-import { createToyGpuDisposalRegistry, disposeObject3DTree } from '../../../src/render/toys/toyShaders.ts';
+import { createGpuDisposalRegistry, disposeObject3DTree } from '../../../src/render/scene/gltfLoaders.ts';
 import { ToyManager } from '../../../src/render/toys/toyManager.ts';
 
 function buildGridWithSolidWallAtX(wallX: number, inflateRadiusM = 0.22) {
@@ -405,15 +405,20 @@ describe('Toy ground physics & anti-flicker stability', () => {
     for (const spy of matSpies) expect(spy).toHaveBeenCalledTimes(1);
   });
 
-  it('disposeObject3DTree() disposes all 10 PBR material texture slots (incl. clearcoatNormalMap, clearcoatRoughnessMap, bumpMap) once', () => {
+  it('disposeObject3DTree() disposes all 15 PBR material texture slots, Points, Line, and respects detachFromParent & skip predicates', () => {
     const sharedOrm = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     const mapTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    const normalTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const normalTex = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
     const emissiveTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const clearcoatTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     const clearcoatNormalTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     const clearcoatRoughnessTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     const alphaTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     const bumpTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const sheenColorTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const sheenRoughTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const envTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    const specTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 
     const mat = new THREE.MeshPhysicalMaterial({
       map: mapTex,
@@ -422,29 +427,72 @@ describe('Toy ground physics & anti-flicker stability', () => {
       metalnessMap: sharedOrm,
       aoMap: sharedOrm,
       emissiveMap: emissiveTex,
+      clearcoatMap: clearcoatTex,
       clearcoatNormalMap: clearcoatNormalTex,
       clearcoatRoughnessMap: clearcoatRoughnessTex,
       alphaMap: alphaTex,
       bumpMap: bumpTex,
+      sheenColorMap: sheenColorTex,
+      sheenRoughnessMap: sheenRoughTex,
+      envMap: envTex,
     });
+    const specMat = new THREE.MeshPhongMaterial({ specularMap: specTex });
     const geo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    const ptsGeo = new THREE.BufferGeometry();
+    const ptsMat = new THREE.PointsMaterial();
+    const lineGeo = new THREE.BufferGeometry();
+    const lineMat = new THREE.LineBasicMaterial();
+    const skippedGeo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
+    const skippedMat = new THREE.MeshBasicMaterial();
+    const skippedMesh = new THREE.Mesh(skippedGeo, skippedMat);
+    skippedMesh.userData.keepAlive = true;
+
+    const parent = new THREE.Group();
     const root = new THREE.Group();
-    root.add(new THREE.Mesh(geo, mat));
+    root.add(
+      new THREE.Mesh(geo, [mat, specMat]),
+      new THREE.Points(ptsGeo, ptsMat),
+      new THREE.Line(lineGeo, lineMat),
+      skippedMesh,
+    );
+    parent.add(root);
 
     const allTex = [
       sharedOrm,
       mapTex,
       normalTex,
       emissiveTex,
+      clearcoatTex,
       clearcoatNormalTex,
       clearcoatRoughnessTex,
       alphaTex,
       bumpTex,
+      sheenColorTex,
+      sheenRoughTex,
+      envTex,
+      specTex,
     ];
     const texSpies = allTex.map((t) => vi.spyOn(t, 'dispose'));
+    const ptsGeoSpy = vi.spyOn(ptsGeo, 'dispose');
+    const ptsMatSpy = vi.spyOn(ptsMat, 'dispose');
+    const lineGeoSpy = vi.spyOn(lineGeo, 'dispose');
+    const lineMatSpy = vi.spyOn(lineMat, 'dispose');
+    const skippedGeoSpy = vi.spyOn(skippedGeo, 'dispose');
+    const skippedMatSpy = vi.spyOn(skippedMat, 'dispose');
 
-    disposeObject3DTree(root, createToyGpuDisposalRegistry(), false);
+    disposeObject3DTree(root, {
+      registry: createGpuDisposalRegistry(),
+      detachFromParent: true,
+      shouldSkipObject: (obj) => Boolean(obj.userData?.keepAlive),
+    });
 
+    expect(root.parent).toBeNull();
     for (const spy of texSpies) expect(spy).toHaveBeenCalledTimes(1);
+    expect(ptsGeoSpy).toHaveBeenCalledTimes(1);
+    expect(ptsMatSpy).toHaveBeenCalledTimes(1);
+    expect(lineGeoSpy).toHaveBeenCalledTimes(1);
+    expect(lineMatSpy).toHaveBeenCalledTimes(1);
+    expect(skippedGeoSpy).not.toHaveBeenCalled();
+    expect(skippedMatSpy).not.toHaveBeenCalled();
   });
 });

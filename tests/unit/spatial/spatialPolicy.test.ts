@@ -5,21 +5,23 @@ import {
   type HideoutSpot,
   type RectObstacle,
 } from '../../../src/core/navigation/roomGraph.ts';
-import type { SavedRoomScan } from '../../../src/core/persistence/roomScanStore.ts';
+import {
+  buildSavedRoomScan,
+  mergeSavedScanWithLive,
+  transformSavedScanObstacles,
+  type SavedRoomScan,
+} from '../../../src/core/persistence/roomScanStore.ts';
 import {
   buildPlaypenFallbackWallClings,
-  buildSavedRoomScan,
   collectOcclusionSlabs,
   evaluateReticleHit,
   findLowestHandheldFloorY,
-  mergeSavedScanWithLive,
   pickBestQuestFloorPlane,
   RETICLE_FLICKER_GRACE_MS,
   ReticleStabilityFilter,
   scoreQuestFloorPlane,
   shouldIncludeOcclusionSlab,
   SOLID_OCCLUSION_LABELS,
-  transformSavedScanObstacles,
   type CoveredCenterXZ,
   type OcclusionSlabSpec,
   type QuestFloorPlaneCandidate,
@@ -32,10 +34,13 @@ import {
 import {
   extractXrPlanePolygon,
   syncDetectedXrPlanes,
+  XrSpatialFrameCollector,
   type PlaneEntry,
   type SharedSpatialRegistry,
   type XRDetectedPlane,
-} from '../../../src/xr/spatial/questSpatialIngest.ts';
+} from '../../../src/xr/spatial/xrSpatialFrameCollector.ts';
+import { SpatialMapper } from '../../../src/core/spatial/spatialMapper.ts';
+import { SpatialTraceRecorder } from '../../../src/xr/spatial/traceRecorder.ts';
 import { RoomWorld } from '../../../src/xr/spatial/roomWorld.ts';
 
 function makePlane(overrides: Partial<QuestFloorPlaneCandidate> = {}): QuestFloorPlaneCandidate {
@@ -574,5 +579,112 @@ describe('Shared extractXrPlanePolygon & RoomWorld lifecycle', () => {
     room.dispose();
     expect(floorGeoSpy).toHaveBeenCalledTimes(1);
     expect(reticleGeoSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('collects XR spatial frames via shared XrSpatialFrameCollector and drives RoomWorld debug overlay from StrataOccupancyGrid', () => {
+    const mapper = new SpatialMapper({ worldSizeM: 10.0, resM: 0.06 });
+    const recorder = new SpatialTraceRecorder();
+    const collector = new XrSpatialFrameCollector(mapper, recorder);
+
+    const viewMat = new THREE.Matrix4().makeTranslation(0, 1.25, 0);
+    const projMat = new THREE.Matrix4().makePerspective(-1, 1, 1, -1, 0.1, 10);
+    const hitMat = new THREE.Matrix4().makeTranslation(0.4, 0.0, -1.2);
+    const fakeHitSource = {} as XRHitTestSource;
+    const fakeFrame = {
+      getViewerPose: () => ({
+        transform: { matrix: new Float32Array(viewMat.elements) },
+        views: [{ projectionMatrix: new Float32Array(projMat.elements) }],
+      }),
+      getHitTestResults: () => [
+        {
+          getPose: () => ({ transform: { matrix: new Float32Array(hitMat.elements) } }),
+        },
+      ],
+    } as unknown as XRFrame;
+    const fakeRef = {} as XRReferenceSpace;
+
+    collector.beginFrame(fakeFrame, fakeRef);
+    expect(collector.sampleHitTestRay(fakeFrame, fakeRef, fakeHitSource, 0, 'plane', 0.25)).toBe(true);
+    collector.ingestAndRecord({ timestampMs: 100 });
+    expect(mapper.getStats().framesIngested).toBe(1);
+    expect(mapper.grid.getFloorTileCount()).toBeGreaterThanOrEqual(1);
+
+    // RoomWorld debug overlay renders floor tiles & height pillars directly from spatialMapper.grid
+    const scene = new THREE.Scene();
+    const room = new RoomWorld(scene);
+    room.configureArMode(0, 0, 0);
+    room.spatialMapper.grid.stampSavedHeightColumn(1.2, 0.6, -1.0);
+    const floorRayDist = Math.hypot(0.5, -1.2, -1.0);
+    room.spatialMapper.grid.integrateRay(
+      0,
+      1.2,
+      0,
+      0.5 / floorRayDist,
+      -1.2 / floorRayDist,
+      -1.0 / floorRayDist,
+      floorRayDist,
+    );
+    room.setDebugWireframe(true);
+
+    const instancedChildren = room.debugOverlayGroup.children.filter((c) => c instanceof THREE.InstancedMesh);
+    expect(instancedChildren.length).toBeGreaterThanOrEqual(2);
+    const stats = room.getHandheldScanStats();
+    expect(stats.floorTileCount).toBeGreaterThanOrEqual(1);
+    expect(stats.obstacleCount).toBeGreaterThanOrEqual(1);
+    expect(stats.hasData).toBe(true);
+
+    room.dispose();
+  });
+
+  it('re-ingests static ARCore planes with unchanged lastChangedTime after RoomWorld.clearSavedRoomBaseline()', () => {
+    const scene = new THREE.Scene();
+    const room = new RoomWorld(scene);
+    room.configureArMode(0, 0, 0);
+
+    const viewMat = new THREE.Matrix4().makeTranslation(0, 1.3, 0);
+    const projMat = new THREE.Matrix4().makePerspective(-1, 1, 1, -1, 0.1, 10);
+    const tablePlaneMat = new THREE.Matrix4().makeTranslation(0, 0.46, -1.4);
+    const staticTablePlane: XRDetectedPlane = {
+      planeSpace: {} as XRSpace,
+      orientation: 'horizontal',
+      semanticLabel: 'table',
+      lastChangedTime: 1000,
+      polygon: [
+        { x: -0.6, y: 0, z: -0.4, w: 1 } as DOMPointReadOnly,
+        { x: 0.6, y: 0, z: -0.4, w: 1 } as DOMPointReadOnly,
+        { x: 0.6, y: 0, z: 0.4, w: 1 } as DOMPointReadOnly,
+        { x: -0.6, y: 0, z: 0.4, w: 1 } as DOMPointReadOnly,
+      ],
+    };
+    const detectedPlanes = new Set<XRDetectedPlane>([staticTablePlane]);
+    const fakeFrame = {
+      session: {},
+      detectedPlanes,
+      getViewerPose: () => ({
+        transform: { matrix: new Float32Array(viewMat.elements) },
+        views: [{ projectionMatrix: new Float32Array(projMat.elements) }],
+      }),
+      getPose: (space: XRSpace) =>
+        space === staticTablePlane.planeSpace
+          ? { transform: { matrix: new Float32Array(tablePlaneMat.elements) } }
+          : null,
+    } as unknown as XRFrame;
+    const fakeRef = {} as XRReferenceSpace;
+
+    // Frame 1: detect static ARCore table plane
+    room.updateHandheldSpatialData(fakeFrame, fakeRef, undefined, undefined, 0, 0, false, true);
+    expect(room.spatialMapper.getStats().planesActive).toBe(1);
+
+    // Clear saved room baseline (wipes SpatialMapper + must also clear XrSpatialFrameCollector plane cache)
+    room.clearSavedRoomBaseline(0, 0, 0);
+    expect(room.spatialMapper.getStats().planesActive).toBe(0);
+
+    // Frame 2: same static ARCore plane with UNCHANGED lastChangedTime must be re-ingested immediately
+    room.updateHandheldSpatialData(fakeFrame, fakeRef, undefined, undefined, 0, 0, false, true);
+    expect(room.spatialMapper.getStats().planesActive).toBe(1);
+    expect(room.getHandheldScanStats().hasData).toBe(true);
+    expect(room.playArea.obstacles.length + room.playArea.hopSurfaces.length).toBeGreaterThanOrEqual(1);
+
+    room.dispose();
   });
 });

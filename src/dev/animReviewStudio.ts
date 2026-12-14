@@ -14,6 +14,7 @@ import { COSTUME_SETS, type CostumeSetId } from '../core/domain/petState.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { DinoActor, LOOPING_CLIPS } from '../render/dino/dinoActor.ts';
 import { initSharedGltfLoaders } from '../render/scene/gltfLoaders.ts';
+import { SharedPrototypeRegistry } from '../render/scene/sharedPrototypeRegistry.ts';
 import type { DinoClipName } from '../core/brain/petBrain.ts';
 
 type CameraPreset = '34' | 'side' | 'front' | 'top' | 'head';
@@ -199,9 +200,10 @@ export async function launchAnimReviewStudio(initial: AnimReviewTarget): Promise
   ].join(';');
   canvasHost.appendChild(hudPill);
 
-  // ---- DinoActor Instance ----
-  const dino = new DinoActor(scene);
-  await dino.loadWearables();
+  // ---- Shared Prototype Registry & DinoActor Instance ----
+  const prototypes = new SharedPrototypeRegistry();
+  await prototypes.loadWearables();
+  const dino = new DinoActor(scene, { prototypes });
 
   // ---- Interactive State ----
   let currentSpecies: SpeciesId = initial.speciesId;

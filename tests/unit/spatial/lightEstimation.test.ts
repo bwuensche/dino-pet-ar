@@ -16,7 +16,6 @@ import {
 } from '../../../src/core/spatial/lightEstimation.ts';
 import {
   DEFAULT_PHOTO_LIGHTING,
-  photoLightingToEstimatedRoomLighting,
   sanitizePhotoCalibration,
   type PhotoRoomCalibration,
 } from '../../../src/core/spatial/photoRoomScanner.ts';
@@ -304,8 +303,8 @@ describe('Pure-TS Light & Shadow Estimation Engine', () => {
     expect(converged.dirX).toBeGreaterThan(0.5);
   });
 
-  it('migrates legacy v1 PhotoRoomCalibration saves missing directional light fields losslessly', () => {
-    const legacyCal = {
+  it('migrates legacy v1 and legacy lightDirX/Y/Z PhotoRoomCalibration saves into unified PhotoLightingAnalysis', () => {
+    const legacyV1Cal = {
       imageWidth: 1280,
       imageHeight: 720,
       horizonY: 0.36,
@@ -324,15 +323,38 @@ describe('Pure-TS Light & Shadow Estimation Engine', () => {
       },
     } as unknown as PhotoRoomCalibration;
 
-    const migrated = sanitizePhotoCalibration(legacyCal);
-    expect(Number.isFinite(migrated.lighting.lightDirX)).toBe(true);
-    expect(migrated.lighting.lightDirY).toBeGreaterThan(0.5);
+    const migrated = sanitizePhotoCalibration(legacyV1Cal);
+    expect(migrated.lighting.source).toBe('photo_scan');
+    expect(Number.isFinite(migrated.lighting.dirX)).toBe(true);
+    expect(migrated.lighting.dirY).toBeGreaterThan(0.5);
     expect(migrated.lighting.shadowStrength).toBeGreaterThan(0.18);
     expect(migrated.lighting.shadowSoftness).toBeGreaterThan(1.5);
     expect(migrated.lighting.shadowTintHex).toBe(computeAmbientShadowTint(0.3));
 
-    const converted = photoLightingToEstimatedRoomLighting(DEFAULT_PHOTO_LIGHTING);
-    expect(converted.source).toBe('photo_scan');
-    expect(Math.hypot(converted.dirX, converted.dirY, converted.dirZ)).toBeCloseTo(1, 2);
+    // Legacy persisted JSON carrying `lightDirX/Y/Z` (without `dirX/Y/Z`) preserves direction losslessly
+    const legacyDirCal = {
+      ...legacyV1Cal,
+      lighting: {
+        hemiSkyHex: 0xfff8ea,
+        hemiGroundHex: 0x8a8278,
+        keyHex: 0xfff0d4,
+        exposure: 1.05,
+        warmth: 0.2,
+        lightDirX: -0.6,
+        lightDirY: 0.72,
+        lightDirZ: -0.35,
+      },
+    } as unknown as PhotoRoomCalibration;
+    const migratedLegacyDir = sanitizePhotoCalibration(legacyDirCal);
+    expect(migratedLegacyDir.lighting.source).toBe('photo_scan');
+    expect(migratedLegacyDir.lighting.dirX).toBeLessThan(-0.4);
+    expect(migratedLegacyDir.lighting.dirY).toBeGreaterThan(0.5);
+    expect(migratedLegacyDir.lighting.dirZ).toBeLessThan(0);
+
+    // DEFAULT_PHOTO_LIGHTING is directly an EstimatedRoomLighting (`source === 'photo_scan'`)
+    expect(DEFAULT_PHOTO_LIGHTING.source).toBe('photo_scan');
+    expect(
+      Math.hypot(DEFAULT_PHOTO_LIGHTING.dirX, DEFAULT_PHOTO_LIGHTING.dirY, DEFAULT_PHOTO_LIGHTING.dirZ),
+    ).toBeCloseTo(1, 2);
   });
 });

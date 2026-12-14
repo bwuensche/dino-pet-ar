@@ -17,7 +17,8 @@ import {
   getHerdFamiliarityLabel,
   getPersonalityQuirkLabel,
 } from '../core/domain/bondingV3.ts';
-import type { BubblePopEvent, BubbleSim } from '../core/sims/bubbleSim.ts';
+import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
+import type { PlayroomToySims } from '../core/sims/playroomToysSim.ts';
 import type { GimmickCoordinator, GimmickTransitionContext } from '../core/gameplay/gimmickCoordinator.ts';
 import type { CelebrationToastOptions, FunDrawerTab, QuickRingAction } from '../core/hud/kidMenu.ts';
 import type { LivingRoomController } from '../core/gameplay/livingRoom.ts';
@@ -37,7 +38,6 @@ import {
 import type { RoomPlayArea } from '../core/navigation/roomGraph.ts';
 import type { PetRosterSave } from '../core/persistence/saveStore.ts';
 import { isSantaWearable } from '../core/domain/seasons.ts';
-import type { SnowballSim } from '../core/sims/snowballSim.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { isConsumableTreatKind, type HeldItemKind } from '../core/input/xrHeldItem.ts';
 import type { AudioEngine } from '../render/audio/audioEngine.ts';
@@ -103,8 +103,7 @@ export interface BrainEventHost {
   readonly particles: ParticlePool;
   readonly eggNest: EggNestActor;
   readonly toys: ToyManager;
-  readonly bubbleSim: BubbleSim;
-  readonly snowballSim: SnowballSim;
+  readonly toySims: PlayroomToySims;
   readonly playdateDirector: PlaydateDirector;
   readonly gimmicks: GimmickCoordinator;
   readonly xrInput: Pick<XrInputAdapter, 'pulseHaptics'>;
@@ -531,7 +530,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     host.audio.playBrachioPeekOrPuff(true);
     for (let b = 0; b < 3; b++) {
       const spread = (b - 1) * 0.24;
-      host.bubbleSim.spawnBubble(
+      host.toySims.bubbles.spawnBubble(
         ev.x + Math.cos(sBrain.yaw) * spread * 0.35,
         ev.y + b * 0.04,
         ev.z - Math.sin(sBrain.yaw) * spread * 0.35,
@@ -771,7 +770,7 @@ const PLAYDATE_HANDLERS = {
 const WINTER_HANDLERS = {
   snow_brain_freeze(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.snowballSim.popSnowball(ev.snowballId, { big: false, floorY: host.getRoomPlayArea().floorY });
+    host.toySims.snowball.popSnowball(ev.snowballId, { big: false, floorY: host.getRoomPlayArea().floorY });
     host.audio.playChomp(true);
     host.audio.playBrainFreezeShiver();
     scratchPos.set(ev.x, ev.y + 0.08, ev.z);
@@ -781,7 +780,7 @@ const WINTER_HANDLERS = {
   },
   snow_neck_catch(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.snowballSim.popSnowball(ev.snowballId, { big: false, floorY: host.getRoomPlayArea().floorY });
+    host.toySims.snowball.popSnowball(ev.snowballId, { big: false, floorY: host.getRoomPlayArea().floorY });
     host.audio.playSnowPoof(false);
     host.audio.playBrachioPeekOrPuff(false);
     scratchPos.set(ev.x, ev.y + 0.08, ev.z);
@@ -803,7 +802,7 @@ const WINTER_HANDLERS = {
       scratchVel.x /= ft;
       scratchVel.z /= ft;
       scratchVel.y = (host.playerHeadWorld.y - 0.1 - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-      host.snowballSim.throwSnowball(
+      host.toySims.snowball.throwSnowball(
         scratchPos.x,
         scratchPos.y,
         scratchPos.z,
@@ -818,7 +817,13 @@ const WINTER_HANDLERS = {
   },
   snow_kick(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.snowballSim.kickSnowballToward(ev.snowballId, ev.targetX, ev.targetY, ev.targetZ, slot.speciesId);
+    host.toySims.snowball.kickSnowballToward(
+      ev.snowballId,
+      ev.targetX,
+      ev.targetY,
+      ev.targetZ,
+      slot.speciesId,
+    );
     host.audio.playSnowFling();
     host.audio.playChirp(0.95);
     scratchPos.set(ev.x, ev.y + 0.06, ev.z);
@@ -831,7 +836,7 @@ const WINTER_HANDLERS = {
   },
   snow_trike_push(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.snowballSim.pushSnowballGrowing(ev.snowballId, ev.dirX, ev.dirZ, 1.72);
+    host.toySims.snowball.pushSnowballGrowing(ev.snowballId, ev.dirX, ev.dirZ, 1.72);
     host.audio.playSparBoop();
     host.audio.playSnowCrunchRoll();
     scratchPos.set(ev.x, ev.y + 0.06, ev.z);
@@ -851,7 +856,7 @@ const WINTER_HANDLERS = {
     scratchVel.x /= ft;
     scratchVel.z /= ft;
     scratchVel.y = (ev.targetY - scratchPos.y + 0.5 * 7.2 * ft * ft) / ft;
-    host.snowballSim.throwSnowball(
+    host.toySims.snowball.throwSnowball(
       scratchPos.x,
       scratchPos.y + 0.08,
       scratchPos.z,
@@ -871,7 +876,7 @@ const WINTER_HANDLERS = {
   },
   snow_bomber_grab(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.snowballSim.attachToTalons(ev.snowballId, slot.speciesId);
+    host.toySims.snowball.attachToTalons(ev.snowballId, slot.speciesId);
     host.audio.playSnowCrunchRoll();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.particles.burstSnowFlurry(scratchPos, 10, false);
@@ -882,7 +887,7 @@ const WINTER_HANDLERS = {
   },
   snow_bomber_drop(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.snowballSim.dropFromTalons(slot.speciesId, ev.vx, ev.vz);
+    host.toySims.snowball.dropFromTalons(slot.speciesId, ev.vx, ev.vz);
     if (host.isPlaydateActive()) {
       host.playdateDirector.advanceSnowBomberTarget(host.getActiveMembers().length);
     }
@@ -893,7 +898,7 @@ const WINTER_HANDLERS = {
   },
   snow_air_shred(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.snowballSim.popSnowball(ev.snowballId, {
+    host.toySims.snowball.popSnowball(ev.snowballId, {
       big: true,
       fromShred: true,
       floorY: host.getRoomPlayArea().floorY,
@@ -910,7 +915,7 @@ const WINTER_HANDLERS = {
   },
   snowman_smash_impact(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.snowballSim.smashSnowman(slot.speciesId);
+    host.toySims.snowball.smashSnowman(slot.speciesId);
     host.audio.playSnowmanSmash();
     host.xrInput.pulseHaptics('left', 0.45, 75);
     host.xrInput.pulseHaptics('right', 0.45, 75);
@@ -1076,7 +1081,7 @@ const CARE_AND_TOY_HANDLERS = {
   },
   bubble_pop(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    const popped = host.bubbleSim.popById(ev.bubbleId, false, slot.speciesId);
+    const popped = host.toySims.bubbles.popById(ev.bubbleId, false, slot.speciesId);
     if (popped) {
       host.popBubbleWithJuice(popped, ev.streak);
     } else {

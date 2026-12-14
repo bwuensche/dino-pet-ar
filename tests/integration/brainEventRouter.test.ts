@@ -137,8 +137,10 @@ function createHarness(overrides: Partial<BrainEventHost> = {}) {
     particles: createRecordingProxy(calls, 'particles') as unknown as BrainEventHost['particles'],
     eggNest: createRecordingProxy(calls, 'eggNest') as unknown as BrainEventHost['eggNest'],
     toys: createRecordingProxy(calls, 'toys') as unknown as BrainEventHost['toys'],
-    bubbleSim: createRecordingProxy(calls, 'bubbleSim') as unknown as BrainEventHost['bubbleSim'],
-    snowballSim: createRecordingProxy(calls, 'snowballSim') as unknown as BrainEventHost['snowballSim'],
+    toySims: {
+      bubbles: createRecordingProxy(calls, 'bubbleSim'),
+      snowball: createRecordingProxy(calls, 'snowballSim'),
+    } as unknown as BrainEventHost['toySims'],
     playdateDirector: createRecordingProxy(
       calls,
       'playdateDirector',

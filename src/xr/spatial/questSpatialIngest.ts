@@ -1,51 +1,19 @@
 import * as THREE from 'three';
 import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
-import {
-  createIdentityMat4,
-  matrix4ToPose,
-  type RigidPose,
-  type SpatialHitSample,
-  type SpatialMeshSample,
-  type SpatialPlaneSample,
-  type SpatialSensorFrame,
-} from '../../core/spatial/sensorFrame.ts';
-import type { SpatialMapper } from '../../core/spatial/spatialMapper.ts';
+import { matrix4ToPose, type SpatialMeshSample } from '../../core/spatial/sensorFrame.ts';
 import type { ExclusionCircleXZ } from '../../core/spatial/strataGrid.ts';
 import {
   HOPPABLE_LABELS,
   pickBestQuestFloorPlane,
   SOLID_OCCLUSION_LABELS,
-  type QuestFloorPlaneCandidate,
   type RoomTier,
 } from '../../core/spatial/spatialPolicy.ts';
-import type { SpatialTraceRecorder } from './traceRecorder.ts';
-
-export interface XRAnchorLike {
-  anchorSpace: XRSpace;
-  delete(): void;
-}
-
-export interface XRDetectedPlane {
-  planeSpace: XRSpace;
-  polygon: DOMPointReadOnly[];
-  orientation: 'horizontal' | 'vertical';
-  semanticLabel?: string;
-  lastChangedTime: number;
-}
-
-export interface XRDetectedMesh {
-  meshSpace: XRSpace;
-  vertices: Float32Array;
-  indices: Uint32Array;
-  semanticLabel?: string;
-  lastChangedTime: number;
-}
-
-export interface XRFrameWithSpatial extends XRFrame {
-  detectedPlanes?: Set<XRDetectedPlane>;
-  detectedMeshes?: Set<XRDetectedMesh>;
-  createAnchor?: (pose: XRRigidTransform, space: XRSpace) => Promise<XRAnchorLike>;
-}
+import {
+  isFiniteBox,
+  type XRDetectedMesh,
+  type XRFrameWithSpatial,
+  type XrSpatialFrameCollector,
+} from './xrSpatialFrameCollector.ts';
 
 export interface OcclusionMeshEntry {
   occlusionMesh: THREE.Mesh;
@@ -55,175 +23,27 @@ export interface OcclusionMeshEntry {
   worldBox: THREE.Box3;
 }
 
-export interface PlaneEntry extends QuestFloorPlaneCandidate {
-  lastChangedTime: number;
-  label: string;
-  orientation: 'horizontal' | 'vertical';
-  worldBox: THREE.Box3;
-}
-
-export interface ProbeHitTestSource {
-  source: XRHitTestSource;
-  entityType: 'plane' | 'point';
-}
-
-export interface SharedSpatialRegistry {
-  readonly xrPlaneEntries: Map<XRDetectedPlane, PlaneEntry>;
-  readonly xrPlaneIds: Map<XRDetectedPlane, number>;
-  allocEntityId(): number;
-}
-
-export function isFiniteBox(box: THREE.Box3): boolean {
-  return (
-    !box.isEmpty() &&
-    Number.isFinite(box.min.x) &&
-    Number.isFinite(box.min.y) &&
-    Number.isFinite(box.min.z) &&
-    Number.isFinite(box.max.x) &&
-    Number.isFinite(box.max.y) &&
-    Number.isFinite(box.max.z)
-  );
-}
-
-/**
- * Shared zero-GC polygon transform for both Quest 3 and Android ARCore `XRDetectedPlane`s:
- * transforms `xrPlane.polygon` into world-space `Float32Array` while updating `outWorldBox`
- * in place with pre-allocated scratch math (zero per-vertex `THREE.Vector3` or `THREE.Box3` churn!).
- */
-export function extractXrPlanePolygon(
-  xrPlane: XRDetectedPlane,
-  pose: XRPose,
-  outWorldBox: THREE.Box3,
-  scratchMat: THREE.Matrix4,
-  scratchVec: THREE.Vector3,
-): Float32Array {
-  scratchMat.fromArray(pose.transform.matrix);
-  outWorldBox.makeEmpty();
-  const len = xrPlane.polygon.length;
-  const flatPoly = new Float32Array(len * 3);
-  for (let i = 0; i < len; i++) {
-    const pt = xrPlane.polygon[i];
-    scratchVec.set(pt.x, pt.y, pt.z).applyMatrix4(scratchMat);
-    outWorldBox.expandByPoint(scratchVec);
-    flatPoly[i * 3] = scratchVec.x;
-    flatPoly[i * 3 + 1] = scratchVec.y;
-    flatPoly[i * 3 + 2] = scratchVec.z;
-  }
-  return flatPoly;
-}
-
-/** Copies `worldBox` coordinates onto a `PlaneEntry` so it acts directly as a `QuestFloorPlaneCandidate`. */
-export function syncPlaneEntryBounds(entry: PlaneEntry): void {
-  entry.minX = entry.worldBox.min.x;
-  entry.maxX = entry.worldBox.max.x;
-  entry.minY = entry.worldBox.min.y;
-  entry.maxY = entry.worldBox.max.y;
-  entry.minZ = entry.worldBox.min.z;
-  entry.maxZ = entry.worldBox.max.z;
-}
-
-/**
- * Shared `XRDetectedPlane` sync loop for both Meta Quest 3 and Android ARCore:
- * handles removed/subsumed planes, updates `PlaneEntry` bounds via `extractXrPlanePolygon`,
- * and appends `SpatialPlaneSample` deltas into pre-allocated scratch arrays.
- */
-export function syncDetectedXrPlanes(
-  registry: SharedSpatialRegistry,
-  planes: Set<XRDetectedPlane>,
-  frame: XRFrame,
-  refSpace: XRReferenceSpace,
-  scratchMat: THREE.Matrix4,
-  scratchVec: THREE.Vector3,
-  outPlanes: SpatialPlaneSample[],
-  outRemovedIds: number[],
-): boolean {
-  let changed = false;
-  for (const xrPlane of registry.xrPlaneEntries.keys()) {
-    if (!planes.has(xrPlane)) {
-      registry.xrPlaneEntries.delete(xrPlane);
-      const oldId = registry.xrPlaneIds.get(xrPlane);
-      if (oldId !== undefined) {
-        outRemovedIds.push(oldId);
-        registry.xrPlaneIds.delete(xrPlane);
-      }
-      changed = true;
-    }
-  }
-
-  for (const xrPlane of planes) {
-    if (xrPlane.polygon.length < 3) continue;
-    const pose = frame.getPose(xrPlane.planeSpace, refSpace);
-    if (!pose) continue;
-
-    let pId = registry.xrPlaneIds.get(xrPlane);
-    if (pId === undefined) {
-      pId = registry.allocEntityId();
-      registry.xrPlaneIds.set(xrPlane, pId);
-    }
-
-    const label = (xrPlane.semanticLabel ?? 'other').toLowerCase().trim();
-    let entry = registry.xrPlaneEntries.get(xrPlane);
-    if (!entry || entry.lastChangedTime !== xrPlane.lastChangedTime) {
-      const targetBox = entry ? entry.worldBox : new THREE.Box3();
-      const flatPoly = extractXrPlanePolygon(xrPlane, pose, targetBox, scratchMat, scratchVec);
-      if (!entry) {
-        entry = {
-          lastChangedTime: xrPlane.lastChangedTime,
-          label,
-          orientation: xrPlane.orientation,
-          worldBox: targetBox,
-          minX: 0,
-          maxX: 0,
-          minY: 0,
-          maxY: 0,
-          minZ: 0,
-          maxZ: 0,
-        };
-        registry.xrPlaneEntries.set(xrPlane, entry);
-      } else {
-        entry.lastChangedTime = xrPlane.lastChangedTime;
-        entry.label = label;
-        entry.orientation = xrPlane.orientation;
-      }
-      syncPlaneEntryBounds(entry);
-      outPlanes.push({
-        id: pId,
-        orientation: xrPlane.orientation,
-        label,
-        pose: matrix4ToPose(pose.transform.matrix),
-        worldPolygon: flatPoly,
-        lastChangedTime: xrPlane.lastChangedTime,
-      });
-      changed = true;
-    }
-  }
-  return changed;
-}
-
-export interface QuestSpatialHost {
+export interface SpatialRoomHost {
   readonly playArea: RoomPlayArea;
-  readonly floorHitPlane: THREE.Mesh;
-  readonly spatialMapper: SpatialMapper;
-  readonly traceRecorder: SpatialTraceRecorder;
+  readonly nestAnchorX: number;
+  readonly nestAnchorZ: number;
+  setFloorY(floorY: number): void;
+  onSpatialBaked(rebuildFurnitureRays: boolean, dinoX?: number, dinoZ?: number): void;
+}
+
+export interface QuestSpatialHost extends SpatialRoomHost {
   readonly occlusionGroup: THREE.Group;
   readonly occlusionMaterial: THREE.MeshBasicMaterial;
   readonly wireframeMaterial: THREE.MeshBasicMaterial;
   getTier(): RoomTier;
   setTier(tier: RoomTier): void;
-  getNestAnchorX(): number;
-  getNestAnchorZ(): number;
   isDebugWireframeEnabled(): boolean;
-  getHitTestSource(): XRHitTestSource | null;
-  getProbeHitTestSources(): ReadonlyArray<ProbeHitTestSource>;
-  updatePlaypenFallbackWallClings(): void;
-  rebuildTabletopOcclusionSlabs(dinoX?: number, dinoZ?: number): void;
-  rebuildDebugOverlay(): void;
 }
 
 /**
  * Meta Quest 3 spatial ingestion pipeline:
  * - Consumes `plane-detection`, `mesh-detection` (semantic volumes + `'global mesh'`), and
- *   Horizon Browser 40.4+ depth-backed hit-test rays.
+ *   Horizon Browser 40.4+ depth-backed hit-test rays via shared `XrSpatialFrameCollector`.
  * - Maintains depth-only solid-furniture occlusion meshes (`renderOrder = -1`, gated by
  *   `SOLID_OCCLUSION_LABELS`) and debug wireframes.
  * - Routes geometry deltas into the pure-TS 12-strata `SpatialMapper`.
@@ -234,37 +54,15 @@ export class QuestSpatialIngest {
   private lastQuestHitSampleMs = 0;
   private lastQuestBakeMs = 0;
 
-  private readonly identityMat4 = createIdentityMat4();
-  private readonly viewerMatScratch = new Float32Array(16);
-  private readonly viewerProjScratch = new Float32Array(16);
-  private readonly camPoseScratch: RigidPose = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
   private readonly frameMeshesScratch: SpatialMeshSample[] = [];
   private readonly removedMeshIdsScratch: number[] = [];
-  private readonly framePlanesScratch: SpatialPlaneSample[] = [];
-  private readonly removedPlaneIdsScratch: number[] = [];
-  private readonly frameHitsScratch: SpatialHitSample[] = [];
-  private readonly sensorFrameScratch: SpatialSensorFrame;
-  private readonly scratchMat = new THREE.Matrix4();
-  private readonly scratchVec = new THREE.Vector3();
 
-  private readonly registry: SharedSpatialRegistry;
+  private readonly collector: XrSpatialFrameCollector;
   private readonly host: QuestSpatialHost;
 
-  constructor(registry: SharedSpatialRegistry, host: QuestSpatialHost) {
-    this.registry = registry;
+  constructor(collector: XrSpatialFrameCollector, host: QuestSpatialHost) {
+    this.collector = collector;
     this.host = host;
-    this.sensorFrameScratch = {
-      timestampMs: 0,
-      cameraPose: this.camPoseScratch,
-      cameraMatrix: this.viewerMatScratch,
-      projMatrix: this.viewerProjScratch,
-      planes: this.framePlanesScratch,
-      removedPlaneIds: undefined,
-      meshes: this.frameMeshesScratch,
-      removedMeshIds: undefined,
-      hits: this.frameHitsScratch,
-      cpuDepth: null,
-    };
   }
 
   public getMeshCount(): number {
@@ -272,11 +70,11 @@ export class QuestSpatialIngest {
   }
 
   public hasQuestNativeSpatialData(): boolean {
-    return this.xrMeshEntries.size > 0 || this.registry.xrPlaneEntries.size > 0;
+    return this.xrMeshEntries.size > 0 || this.collector.xrPlaneEntries.size > 0;
   }
 
   public hasQuestNativeFloorPlane(): boolean {
-    for (const pEntry of this.registry.xrPlaneEntries.values()) {
+    for (const pEntry of this.collector.xrPlaneEntries.values()) {
       if (pEntry.orientation === 'horizontal' && pEntry.label === 'floor' && isFiniteBox(pEntry.worldBox)) {
         return true;
       }
@@ -327,52 +125,6 @@ export class QuestSpatialIngest {
     this.xrMeshIds.clear();
   }
 
-  private sampleQuestRay(
-    frame: XRFrame,
-    refSpace: XRReferenceSpace,
-    src: XRHitTestSource,
-    rayId: number,
-  ): boolean {
-    try {
-      const results = frame.getHitTestResults(src);
-      if (results.length === 0) return false;
-      const hitPose = results[0].getPose(refSpace);
-      if (!hitPose) return false;
-      const m = hitPose.transform.matrix;
-      const hx = m[12];
-      const hy = m[13];
-      const hz = m[14];
-      if (!Number.isFinite(hx) || !Number.isFinite(hy) || !Number.isFinite(hz)) return false;
-      const camPose = this.camPoseScratch;
-      const rx = hx - camPose.px;
-      const ry = hy - camPose.py;
-      const rz = hz - camPose.pz;
-      const dist = Math.hypot(rx, ry, rz);
-      if (dist < 0.22 || dist > 4.5) return false;
-      this.frameHitsScratch.push({
-        rayId,
-        entityType: 'mesh',
-        originX: camPose.px,
-        originY: camPose.py,
-        originZ: camPose.pz,
-        dirX: rx / dist,
-        dirY: ry / dist,
-        dirZ: rz / dist,
-        hitX: hx,
-        hitY: hy,
-        hitZ: hz,
-        normalX: m[4],
-        normalY: m[5],
-        normalZ: m[6],
-        distance: dist,
-      });
-      return true;
-    } catch {
-      // Ignore transient hit-test frame errors
-      return false;
-    }
-  }
-
   /**
    * Ingests Quest 3 `detectedMeshes`, `detectedPlanes`, and live depth-backed hit-test rays
    * into `SpatialMapper` and updates play-area floor bounds, occlusion slabs, and debug overlays.
@@ -390,26 +142,12 @@ export class QuestSpatialIngest {
     if ((!meshes || meshes.size === 0) && (!planes || planes.size === 0)) return;
 
     const nowMs = performance.now();
-    const viewerPose = frame.getViewerPose(refSpace);
-    if (viewerPose && viewerPose.views.length > 0) {
-      this.viewerMatScratch.set(viewerPose.transform.matrix);
-      this.viewerProjScratch.set(viewerPose.views[0].projectionMatrix);
-    } else {
-      this.viewerMatScratch.set(this.identityMat4);
-      this.viewerProjScratch.set(this.identityMat4);
-    }
-    matrix4ToPose(this.viewerMatScratch, this.camPoseScratch);
+    this.collector.beginFrame(frame, refSpace);
 
     const frameMeshes = this.frameMeshesScratch;
     const removedMeshIds = this.removedMeshIdsScratch;
-    const framePlanes = this.framePlanesScratch;
-    const removedPlaneIds = this.removedPlaneIdsScratch;
-    const frameHits = this.frameHitsScratch;
     frameMeshes.length = 0;
     removedMeshIds.length = 0;
-    framePlanes.length = 0;
-    removedPlaneIds.length = 0;
-    frameHits.length = 0;
     let spatialChanged = false;
 
     // 1. Sync detected XR meshes (occlusion + world boxes + SpatialMeshSample deltas)
@@ -435,7 +173,7 @@ export class QuestSpatialIngest {
 
         let mId = this.xrMeshIds.get(xrMesh);
         if (mId === undefined) {
-          mId = this.registry.allocEntityId();
+          mId = this.collector.allocEntityId();
           this.xrMeshIds.set(xrMesh, mId);
         }
 
@@ -474,58 +212,47 @@ export class QuestSpatialIngest {
           spatialChanged = true;
         }
 
-        this.scratchMat.fromArray(pose.transform.matrix);
-        entry.occlusionMesh.matrix.copy(this.scratchMat);
-        entry.wireframeMesh.matrix.copy(this.scratchMat);
+        this.collector.scratchMat.fromArray(pose.transform.matrix);
+        entry.occlusionMesh.matrix.copy(this.collector.scratchMat);
+        entry.wireframeMesh.matrix.copy(this.collector.scratchMat);
         entry.occlusionMesh.matrixWorldNeedsUpdate = true;
         entry.wireframeMesh.matrixWorldNeedsUpdate = true;
 
         if (entry.occlusionMesh.geometry.boundingBox) {
-          entry.worldBox.copy(entry.occlusionMesh.geometry.boundingBox).applyMatrix4(this.scratchMat);
+          entry.worldBox
+            .copy(entry.occlusionMesh.geometry.boundingBox)
+            .applyMatrix4(this.collector.scratchMat);
         }
       }
     }
 
-    // 2. Sync detected XR planes independently via shared `syncDetectedXrPlanes`
-    if (planes) {
-      if (
-        syncDetectedXrPlanes(
-          this.registry,
-          planes,
-          frame,
-          refSpace,
-          this.scratchMat,
-          this.scratchVec,
-          framePlanes,
-          removedPlaneIds,
-        )
-      ) {
-        spatialChanged = true;
-      }
+    // 2. Sync detected XR planes via shared `XrSpatialFrameCollector`
+    if (this.collector.syncPlanes(planes, frame, refSpace)) {
+      spatialChanged = true;
     }
 
     // 3. Sample 6–9 live Horizon Browser 40.4+ depth-backed hit-test rays at ~10 Hz
-    const primaryHitSource = this.host.getHitTestSource();
-    const probeSources = this.host.getProbeHitTestSources();
+    const primaryHitSource = this.collector.hitTestSource;
+    const probeSources = this.collector.probeHitTestSources;
     if ((primaryHitSource || probeSources.length > 0) && nowMs - this.lastQuestHitSampleMs >= 100) {
       this.lastQuestHitSampleMs = nowMs;
-      if (primaryHitSource && this.sampleQuestRay(frame, refSpace, primaryHitSource, 0)) {
+      if (primaryHitSource && this.collector.sampleHitTestRay(frame, refSpace, primaryHitSource, 0, 'mesh')) {
         spatialChanged = true;
       }
       for (let i = 0; i < probeSources.length; i++) {
-        if (this.sampleQuestRay(frame, refSpace, probeSources[i].source, i + 1)) {
+        if (this.collector.sampleHitTestRay(frame, refSpace, probeSources[i].source, i + 1, 'mesh')) {
           spatialChanged = true;
         }
       }
     }
 
-    if (!spatialChanged && !this.host.traceRecorder.isRecording()) return;
+    if (!spatialChanged && !this.collector.traceRecorder.isRecording()) return;
 
     // 4. Finalize room bounds from floor planes / global mesh via pure-TS `pickBestQuestFloorPlane`
     const playArea = this.host.playArea;
-    const nestX = this.host.getNestAnchorX();
-    const nestZ = this.host.getNestAnchorZ();
-    const bestFloorPlane = pickBestQuestFloorPlane(this.registry.xrPlaneEntries.values(), nestX, nestZ);
+    const nestX = this.host.nestAnchorX;
+    const nestZ = this.host.nestAnchorZ;
+    const bestFloorPlane = pickBestQuestFloorPlane(this.collector.xrPlaneEntries.values(), nestX, nestZ);
 
     let floorUpdated = false;
     if (bestFloorPlane) {
@@ -533,10 +260,9 @@ export class QuestSpatialIngest {
       playArea.centerZ = (bestFloorPlane.minZ + bestFloorPlane.maxZ) * 0.5;
       playArea.halfWidth = Math.max(1.2, Math.min(4.5, (bestFloorPlane.maxX - bestFloorPlane.minX) * 0.5));
       playArea.halfDepth = Math.max(1.2, Math.min(4.5, (bestFloorPlane.maxZ - bestFloorPlane.minZ) * 0.5));
-      playArea.floorY = bestFloorPlane.minY;
-      this.host.spatialMapper.grid.floorAnchorY = playArea.floorY;
-      this.host.spatialMapper.grid.floorAnchorLocked = true;
-      this.host.floorHitPlane.position.y = playArea.floorY;
+      this.host.setFloorY(bestFloorPlane.minY);
+      this.collector.spatialMapper.grid.floorAnchorY = bestFloorPlane.minY;
+      this.collector.spatialMapper.grid.floorAnchorLocked = true;
       this.host.setTier('ar_room_scan');
       floorUpdated = true;
     }
@@ -556,47 +282,36 @@ export class QuestSpatialIngest {
           Math.min(4.5, (mEntry.worldBox.max.z - mEntry.worldBox.min.z) * 0.5),
         );
         if (mEntry.label === 'floor') {
-          playArea.floorY = mEntry.worldBox.max.y;
-          this.host.spatialMapper.grid.floorAnchorY = playArea.floorY;
-          this.host.spatialMapper.grid.floorAnchorLocked = true;
-          this.host.floorHitPlane.position.y = playArea.floorY;
+          this.host.setFloorY(mEntry.worldBox.max.y);
+          this.collector.spatialMapper.grid.floorAnchorY = mEntry.worldBox.max.y;
+          this.collector.spatialMapper.grid.floorAnchorLocked = true;
         }
         this.host.setTier('ar_room_scan');
       }
     }
 
     // 5. Ingest into unified 12-strata SpatialMapper (and trace recorder if active)
-    const sensorFrame = this.sensorFrameScratch;
-    sensorFrame.timestampMs = nowMs;
-    sensorFrame.removedPlaneIds = removedPlaneIds.length > 0 ? removedPlaneIds : undefined;
-    sensorFrame.removedMeshIds = removedMeshIds.length > 0 ? removedMeshIds : undefined;
-    this.host.spatialMapper.ingestFrame(sensorFrame, undefined, undefined, 0, extraExcludes);
-    if (this.host.traceRecorder.isRecording()) {
-      if (this.host.traceRecorder.pushFrame(sensorFrame)) {
-        void this.host.traceRecorder.stopAndExport();
-      }
-    }
+    this.collector.ingestAndRecord({
+      timestampMs: nowMs,
+      meshes: frameMeshes,
+      removedMeshIds,
+      extraExcludes,
+    });
 
     // Bake at ~5 Hz (or immediately on plane/mesh geometry delta)
-    const geometryDelta = framePlanes.length > 0 || frameMeshes.length > 0 || removedMeshIds.length > 0;
+    const geometryDelta =
+      this.collector.hasPlaneDelta() || frameMeshes.length > 0 || removedMeshIds.length > 0;
     if (!geometryDelta && nowMs - this.lastQuestBakeMs < 200) return;
     this.lastQuestBakeMs = nowMs;
 
-    this.host.spatialMapper.bakeIntoPlayArea(playArea, nestX, nestZ, dinoX, dinoZ);
-    if (playArea.wallClings.length === 0) {
-      this.host.updatePlaypenFallbackWallClings();
-    }
-    this.host.rebuildTabletopOcclusionSlabs();
-
+    this.collector.spatialMapper.bakeIntoPlayArea(playArea, nestX, nestZ, dinoX, dinoZ);
     if (
       this.host.getTier() !== 'ar_room_scan' &&
       (playArea.obstacles.length > 0 || playArea.blockedGrid !== null)
     ) {
       this.host.setTier('ar_room_scan');
     }
-    if (this.host.isDebugWireframeEnabled()) {
-      this.host.rebuildDebugOverlay();
-    }
+    this.host.onSpatialBaked(false);
   }
 
   private createXrMeshEntry(

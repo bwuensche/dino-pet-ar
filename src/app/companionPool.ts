@@ -65,6 +65,7 @@ import { DinoActor } from '../render/dino/dinoActor.ts';
 import type { EggNestActor } from '../render/scene/eggNestActor.ts';
 import type { LivingRoomActor } from '../render/scene/livingRoomActor.ts';
 import type { ParticlePool } from '../render/scene/particlePool.ts';
+import type { SharedPrototypeRegistry } from '../render/scene/sharedPrototypeRegistry.ts';
 import type {
   BandInstrumentLivePose,
   BandInstrumentStageTarget,
@@ -107,7 +108,7 @@ export interface CompanionPoolHost {
   readonly profilesState: PlayerProfilesSave;
   readonly qaBondLevelOverride: number | null;
   readonly initialSlot: CompanionSlot;
-  readonly wearableSourceActor: DinoActor;
+  readonly prototypes: SharedPrototypeRegistry;
   readonly roomWorld: RoomWorld;
   readonly livingRoomActor: LivingRoomActor;
   readonly livingRoomController: LivingRoomController;
@@ -420,9 +421,6 @@ export class CompanionPool {
         );
         await host.warmUpShaders(existing.actor.root);
       }
-      if (!existing.actor.hasWearablesLoaded()) {
-        existing.actor.shareWearablesFrom(host.wearableSourceActor);
-      }
       existing.actor.applyWearables(
         getEffectiveEquippedWearable(prof.equippedHat, winter),
         getEffectiveEquippedWearable(prof.equippedNeck, winter),
@@ -438,9 +436,8 @@ export class CompanionPool {
     }
 
     const cfg = getSpeciesConfig(sid);
-    const newActor = new DinoActor(host.scene);
+    const newActor = new DinoActor(host.scene, { prototypes: host.prototypes });
     await newActor.load(cfg.modelPath, sid);
-    newActor.shareWearablesFrom(host.wearableSourceActor);
     newActor.applyWearables(
       getEffectiveEquippedWearable(prof.equippedHat, winter),
       getEffectiveEquippedWearable(prof.equippedNeck, winter),

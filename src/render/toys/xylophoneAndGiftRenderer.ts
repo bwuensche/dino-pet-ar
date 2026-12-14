@@ -8,8 +8,12 @@ import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import type { WelcomeGiftKind, XylophoneStimulus } from '../../core/brain/petBrain.ts';
 import { clampToPlayArea, type RoomPlayArea } from '../../core/navigation/roomGraph.ts';
-import { upgradeToIridescentPhysical } from '../scene/gltfLoaders.ts';
-import { disposeObject3DTree, enableCastShadow, type ToyGpuDisposalRegistry } from './toyShaders.ts';
+import {
+  disposeObject3DTree,
+  upgradeToIridescentPhysical,
+  type GpuDisposalRegistry,
+} from '../scene/gltfLoaders.ts';
+import { enableCastShadow } from './toyShaders.ts';
 
 function getWelcomeGiftColors(kind: WelcomeGiftKind): { colorHex: number; emitHex: number } {
   switch (kind) {
@@ -355,16 +359,16 @@ export class XylophoneAndGiftRenderer {
     }
   }
 
-  public dispose(registry: ToyGpuDisposalRegistry): void {
+  public dispose(registry: GpuDisposalRegistry): void {
     this.clearXylophone();
     this.clearWelcomeGift();
-    disposeObject3DTree(this.xyloRoot, registry, true);
+    disposeObject3DTree(this.xyloRoot, { registry, detachFromParent: true });
     this.xyloRoot = null;
     this.xyloBars.length = 0;
     this.xyloBarMats.length = 0;
     this.scratchXyloHits.length = 0;
 
-    disposeObject3DTree(this.welcomeGiftGroup, registry, true);
+    disposeObject3DTree(this.welcomeGiftGroup, { registry, detachFromParent: true });
     this.welcomeGiftFallbackCore = null;
     this.welcomeGiftMeshes.clear();
   }

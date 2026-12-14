@@ -456,6 +456,17 @@ export interface GimmickRuntimeAdapter {
   readonly teardown: Record<GimmickId, (reason: DismissReason) => void>;
   readonly cancelScopedAudio?: (id: GimmickId, reason: DismissReason) => void;
   readonly clearHeldInputIfMatches?: (id: GimmickId) => void;
+  /**
+   * Optional live probe returning `true` when an active `active_to_passive_rest` gimmick
+   * has no remaining playable targets and should auto-enter passive rest (e.g. 0 standing bowling pins).
+   */
+  readonly shouldEnterRest?: (id: GimmickId) => boolean;
+  /**
+   * Optional live probe returning `true` when an active/resting gimmick's live simulation
+   * has naturally depleted/ended and should auto-dismiss as `'expired'`
+   * (e.g. 0 floating bubbles when wand is not held, or Band Jam finished).
+   */
+  readonly isSimDepleted?: (id: GimmickId) => boolean;
 }
 
 export interface GimmickTransitionContext {
@@ -467,12 +478,6 @@ export interface GimmickTransitionContext {
   readonly removedSpeciesId?: SpeciesId;
 }
 
-export interface GimmickCoordinatorEvent {
-  type: 'activated' | 'entered_rest' | 'consumed' | 'expired' | 'dismissed';
-  gimmickId: GimmickId;
-  reason?: DismissReason;
-}
-
 interface GimmickSlotRuntime {
   phase: GimmickPhase;
   elapsedSec: number;
@@ -481,19 +486,16 @@ interface GimmickSlotRuntime {
   autonomousRestTriggersRemaining: number;
 }
 
-const MAX_EVENT_POOL = 48;
-
 /**
  * Deep module owning ALL gimmick lifecycle transitions, conflict dismissals,
- * passive-rest gating, consumable counters, TTL expiry, and PetBrain teardown.
+ * passive-rest gating, live sim auto-rest/emptiness detection, consumable counters,
+ * TTL expiry, species-owner stimulus gating, and PetBrain teardown.
  *
- * Pre-allocates all slot state and event buffers for zero-GC 72–90 FPS execution.
+ * Pre-allocates all slot state for zero-GC 72–90 FPS execution.
  */
 export class GimmickCoordinator {
   private readonly adapter: GimmickRuntimeAdapter;
   private readonly slots: Record<GimmickId, GimmickSlotRuntime>;
-  private readonly eventPool: GimmickCoordinatorEvent[];
-  private readonly activeEvents: GimmickCoordinatorEvent[] = [];
   private activeToolId: KidToolId = 'hand';
 
   constructor(adapter: GimmickRuntimeAdapter) {
@@ -510,11 +512,6 @@ export class GimmickCoordinator {
       };
     }
     this.slots = initSlots;
-    this.eventPool = Array.from({ length: MAX_EVENT_POOL }, () => ({
-      type: 'dismissed' as const,
-      gimmickId: 'fetch_ball' as GimmickId,
-      reason: undefined,
-    }));
   }
 
   public getActiveTool(): KidToolId {
@@ -544,6 +541,16 @@ export class GimmickCoordinator {
       return Boolean(spec.policy.stimulateWhileHeld);
     }
     return false;
+  }
+
+  /**
+   * Authoritative per-species stimulus gate combining gimmick lifecycle phase
+   * (`canEmitStimulus`) with `GIMMICK_CATALOG[id].speciesOwner` eligibility.
+   */
+  public canEmitStimulusForSpecies(id: GimmickId, speciesId: SpeciesId): boolean {
+    if (!this.canEmitStimulus(id)) return false;
+    const owner = GIMMICK_CATALOG[id].speciesOwner;
+    return owner === 'all' || owner === speciesId;
   }
 
   /**
@@ -623,13 +630,12 @@ export class GimmickCoordinator {
     const slot = this.slots[id];
     const policy = spec.policy;
     if (policy.kind === 'instant_action') {
-      // Instant actions dismiss conflicts & emit activation, without remaining latched as a persistent prop.
+      // Instant actions dismiss conflicts without remaining latched as a persistent prop.
       slot.phase = 'inactive';
       slot.elapsedSec = 0;
       slot.ttlSec = 0;
       slot.remainingUses = 0;
       slot.autonomousRestTriggersRemaining = 0;
-      this.pushEvent('activated', id);
       return;
     }
 
@@ -651,8 +657,6 @@ export class GimmickCoordinator {
       slot.remainingUses = 0;
       slot.ttlSec = 0;
     }
-
-    this.pushEvent('activated', id);
   }
 
   /** Resets the idle timer on a `persist_until_switched` gimmick (e.g. tapping a Xylophone bar). */
@@ -680,7 +684,6 @@ export class GimmickCoordinator {
       slot.ttlSec = 0;
       slot.autonomousRestTriggersRemaining = 0;
     }
-    this.pushEvent('entered_rest', id);
   }
 
   /**
@@ -708,7 +711,6 @@ export class GimmickCoordinator {
     if (spec.policy.kind !== 'consumable') return false;
     slot.remainingUses = Math.max(0, slot.remainingUses - Math.max(1, count));
     if (slot.remainingUses <= 0) {
-      this.pushEvent('consumed', id);
       this.dismiss(id, 'consumed', ctx);
       return true;
     }
@@ -820,17 +822,13 @@ export class GimmickCoordinator {
     for (let i = 0; i < ctx.activeBrains.length; i++) {
       ctx.activeBrains[i].clearGimmick(id);
     }
-
-    if (wasActive) {
-      this.pushEvent('dismissed', id, reason);
-    }
   }
 
   /**
-   * Zero-GC per-frame tick: advances TTLs/rest timers, enforces Playdate/owner invariants,
-   * and returns the reusable array of events emitted since the last `step()` call.
+   * Zero-GC per-frame tick: checks live sim auto-rest & emptiness probes, advances
+   * TTLs/rest timers, and enforces Playdate/owner invariants.
    */
-  public step(dt: number, ctx: GimmickTransitionContext): readonly GimmickCoordinatorEvent[] {
+  public step(dt: number, ctx: GimmickTransitionContext): void {
     const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.1, dt) : 0;
 
     for (let i = 0; i < ALL_GIMMICK_IDS.length; i++) {
@@ -851,44 +849,29 @@ export class GimmickCoordinator {
         continue;
       }
 
+      // Live sim auto-rest transition (e.g. Melon Bowling once 0 pins remain standing)
+      if (
+        slot.phase === 'active' &&
+        spec.policy.kind === 'active_to_passive_rest' &&
+        this.adapter.shouldEnterRest?.(id)
+      ) {
+        this.enterRest(id);
+      }
+
+      // Live sim emptiness/completion dismissal (e.g. 0 bubbles & wand not held, or Band Jam finished)
+      if (this.adapter.isSimDepleted?.(id)) {
+        this.dismiss(id, 'expired', ctx);
+        continue;
+      }
+
       // Advance active / idle / resting TTLs (never expire a prop currently held in player's hand!)
       if (slot.phase !== 'held' && slot.ttlSec > 0 && safeDt > 0) {
         slot.elapsedSec += safeDt;
         if (slot.elapsedSec >= slot.ttlSec) {
-          this.pushEvent('expired', id, 'expired');
           this.dismiss(id, 'expired', ctx);
         }
       }
     }
-
-    return this.activeEvents;
-  }
-
-  /** Clears the buffered coordinator events after consumers process them. */
-  public drainEvents(): readonly GimmickCoordinatorEvent[] {
-    if (this.activeEvents.length === 0) return this.activeEvents;
-    const copy = this.activeEvents.slice();
-    this.activeEvents.length = 0;
-    return copy;
-  }
-
-  /** Zero-GC event clear for hot render loops that iterate `step()` return value directly. */
-  public clearEvents(): void {
-    this.activeEvents.length = 0;
-  }
-
-  private pushEvent(
-    type: GimmickCoordinatorEvent['type'],
-    gimmickId: GimmickId,
-    reason?: DismissReason,
-  ): void {
-    const idx = this.activeEvents.length;
-    if (idx >= MAX_EVENT_POOL) return;
-    const ev = this.eventPool[idx];
-    ev.type = type;
-    ev.gimmickId = gimmickId;
-    ev.reason = reason;
-    this.activeEvents.push(ev);
   }
 
   private anyBrainInGimmickStates(id: GimmickId, brains: readonly GimmickBrainTarget[]): boolean {

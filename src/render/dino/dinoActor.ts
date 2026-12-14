@@ -18,7 +18,13 @@ import {
 } from '../../core/brain/petBrain.ts';
 import { getWearableHatClearanceM, type WearableId } from '../../core/domain/petState.ts';
 import { getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
-import { createConfiguredGltfLoader } from '../scene/gltfLoaders.ts';
+import {
+  disposeObject3DTree,
+  resolveGltfLoader,
+  type GltfLoaderAdapter,
+  type GltfLoaderInput,
+} from '../scene/gltfLoaders.ts';
+import type { SharedPrototypeRegistry } from '../scene/sharedPrototypeRegistry.ts';
 import { enhanceSpeciesMaterials } from './skinShader.ts';
 import { SmoothClipBlender } from './smoothClipBlender.ts';
 import {
@@ -28,16 +34,16 @@ import {
   type BiologicalSkinProfile,
   type SpeciesTouchZoneSpec,
 } from './speciesRenderProfiles.ts';
-import {
-  disposeMaterialTextures,
-  disposeObjectGpuResources,
-  WearableMountController,
-  type WearableMountBones,
-} from './wearableMount.ts';
+import { WearableMountController, type WearableMountBones } from './wearableMount.ts';
 
 export { AMBIENT_BLINK_SUPPRESSED_CLIPS, BIOLOGICAL_SKIN_PROFILES, type BiologicalSkinProfile };
 
-export interface DinoSockets {
+export interface DinoActorOptions {
+  prototypes?: SharedPrototypeRegistry;
+  loadGltf?: GltfLoaderInput;
+}
+
+interface DinoSockets {
   mouth: THREE.Object3D | null;
   hat: THREE.Object3D | null;
   neck: THREE.Object3D | null;
@@ -80,8 +86,9 @@ export class DinoActor {
   private mixer: THREE.AnimationMixer | null = null;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private readonly clipBlender = new SmoothClipBlender();
-  private readonly wearables = new WearableMountController();
-  private readonly loader = createConfiguredGltfLoader();
+  private readonly prototypes: SharedPrototypeRegistry | null;
+  private readonly wearables: WearableMountController;
+  private readonly loader: GltfLoaderAdapter;
   private readonly shadowMesh: THREE.Mesh;
 
   private headBone: THREE.Object3D | null = null;
@@ -180,7 +187,10 @@ export class DinoActor {
   private unlockRevealChild: THREE.Object3D | null = null;
   private unlockRevealOwnsFallback = false;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, opts?: DinoActorOptions) {
+    this.prototypes = opts?.prototypes ?? null;
+    this.wearables = new WearableMountController(opts?.prototypes);
+    this.loader = resolveGltfLoader(opts?.loadGltf);
     this.root.name = 'rex_baby_actor_root';
     this.shadowMesh = this.createContactShadow();
     this.root.add(this.shadowMesh);
@@ -294,12 +304,7 @@ export class DinoActor {
     // on Quest 3 can NEVER delete your active dino and leave modelRoot = null!
     const gltf = await this.loader.loadAsync(url);
     if (this.disposed) {
-      disposeObjectGpuResources(
-        gltf.scene,
-        new Set<THREE.BufferGeometry>(),
-        new Set<THREE.Material>(),
-        new Set<THREE.Texture>(),
-      );
+      disposeObject3DTree(gltf.scene);
       return;
     }
     this.disposeCurrentModel();
@@ -398,12 +403,8 @@ export class DinoActor {
     }
     this.clipBlender.bind(this.actions);
 
-    // Re-mount already-loaded wearables & winter/ring props onto the newly loaded species sockets!
-    const bones = this.getMountBones();
-    if (this.wearables.hasWearablesLoaded()) {
-      this.wearables.mountWearables(this.root, speciesId, bones);
-    }
-    this.wearables.mountWinterSnowProps(this.root, speciesId, bones);
+    // Mount shared wearables & winter/ring props onto the newly loaded species sockets!
+    this.mountSharedPrototypes();
 
     this.playClip('idle', 0);
   }
@@ -462,145 +463,56 @@ export class DinoActor {
     this.hasRestQuats = false;
 
     if (this.modelRoot) {
-      this.root.remove(this.modelRoot);
-      const disposedGeos = new Set<THREE.BufferGeometry>();
-      const disposedMats = new Set<THREE.Material>();
-      const disposedTexs = new Set<THREE.Texture>();
-      this.modelRoot.traverse((obj) => {
-        if (obj.userData?.isWearableInstance) {
-          // Dispose ONLY per-species cloned flex materials (shared prototype geometries & KTX2 textures stay intact!)
-          if (obj instanceof THREE.Mesh) {
-            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-            for (let i = 0; i < mats.length; i++) {
-              const m = mats[i];
-              if (m && m.userData?.isClonedWearableFlexMat && !disposedMats.has(m)) {
-                disposedMats.add(m);
-                m.dispose();
-              }
-            }
-          }
-          return;
-        }
-        if (obj.userData?.isSharedPropInstance) {
-          // Shared prop clones from `toys.glb` — never dispose `ToyManager`'s shared GPU resources!
-          return;
-        }
-        if (obj instanceof THREE.Mesh) {
-          if (obj.geometry && !disposedGeos.has(obj.geometry)) {
-            disposedGeos.add(obj.geometry);
-            obj.geometry.dispose();
-          }
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (let i = 0; i < mats.length; i++) {
-            const m = mats[i];
-            if (!m || disposedMats.has(m)) continue;
-            disposedMats.add(m);
-            disposeMaterialTextures(m, disposedTexs);
-            m.dispose();
-          }
-        }
+      disposeObject3DTree(this.modelRoot, {
+        detachFromParent: true,
+        shouldSkipObject: (obj) => Boolean(obj.userData?.isSharedPropInstance),
+        shouldSkipGeometry: (geo, obj) =>
+          Boolean(obj.userData?.isWearableInstance) || (this.prototypes?.ownsGeometry(geo) ?? false),
+        shouldSkipMaterial: (mat, obj) =>
+          (Boolean(obj.userData?.isWearableInstance) && !mat.userData?.isClonedWearableFlexMat) ||
+          (this.prototypes?.ownsMaterial(mat) ?? false),
+        shouldSkipTexture: (tex, mat) =>
+          Boolean(mat.userData?.isClonedWearableFlexMat) || (this.prototypes?.ownsTexture(tex) ?? false),
       });
       this.modelRoot = null;
     }
   }
 
   /**
-   * Disposes all GPU geometries, materials, textures, and owned prototypes created by this actor.
-   * Idempotent and safe to call on Playdate companions sharing prototypes from the lead actor.
+   * Disposes all GPU geometries, materials, and textures owned by this actor.
+   * Idempotent and safe to call on Playdate companions sharing a `SharedPrototypeRegistry`.
    */
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.disposeCurrentModel();
-    this.wearables.disposeOwnedPrototypes();
+    this.wearables.dispose();
     this.disposeUnlockRevealChild();
-
-    this.shadowMesh.geometry.dispose();
-    const shadowMat = this.shadowMesh.material as THREE.MeshBasicMaterial;
-    if (shadowMat.map) shadowMat.map.dispose();
-    shadowMat.dispose();
-
-    this.cheerHaloMesh.geometry.dispose();
-    this.cheerHaloMat.dispose();
-    this.focusRingMesh.geometry.dispose();
-    this.focusRingMat.dispose();
-    this.highFiveRingMesh.geometry.dispose();
-    this.highFiveRingMat.dispose();
-    this.hitTarget.geometry.dispose();
-    const hitMat = this.hitTarget.material;
-    if (Array.isArray(hitMat)) {
-      for (let i = 0; i < hitMat.length; i++) hitMat[i].dispose();
-    } else {
-      hitMat.dispose();
-    }
-    this.root.removeFromParent();
+    disposeObject3DTree(this.root, { detachFromParent: true });
   }
 
   private disposeUnlockRevealChild(): void {
     if (!this.unlockRevealChild) return;
-    this.unlockRevealGroup.remove(this.unlockRevealChild);
-    if (this.unlockRevealOwnsFallback && this.unlockRevealChild instanceof THREE.Mesh) {
-      this.unlockRevealChild.geometry.dispose();
-      const mat = this.unlockRevealChild.material;
-      if (Array.isArray(mat)) {
-        for (let i = 0; i < mat.length; i++) mat[i].dispose();
-      } else {
-        mat.dispose();
-      }
+    if (this.unlockRevealOwnsFallback) {
+      disposeObject3DTree(this.unlockRevealChild, { detachFromParent: true });
+    } else {
+      this.unlockRevealGroup.remove(this.unlockRevealChild);
     }
     this.unlockRevealChild = null;
     this.unlockRevealOwnsFallback = false;
   }
 
   /**
-   * Loads `wearables.glb` and `species_costumes.glb` in parallel and mounts each accessory
-   * onto an upright counter-rotated anchor inside socket_hat, socket_neck, head, or jaw.
+   * Mounts (or re-mounts) wearables and winter/ring props from the injected `SharedPrototypeRegistry`
+   * onto this actor's current species skeleton sockets.
    */
-  public async loadWearables(
-    url = 'assets/models/wearables.glb',
-    costumesUrl = 'assets/models/species_costumes.glb',
-  ): Promise<void> {
-    if (this.disposed) return;
-    const [gltf, costumesGltf] = await Promise.all([
-      this.loader.loadAsync(url),
-      this.loader.loadAsync(costumesUrl).catch(() => null),
-    ]);
-    if (this.disposed) {
-      const disposedGeos = new Set<THREE.BufferGeometry>();
-      const disposedMats = new Set<THREE.Material>();
-      const disposedTexs = new Set<THREE.Texture>();
-      disposeObjectGpuResources(gltf.scene, disposedGeos, disposedMats, disposedTexs);
-      if (costumesGltf) {
-        disposeObjectGpuResources(costumesGltf.scene, disposedGeos, disposedMats, disposedTexs);
-      }
-      return;
-    }
-    this.wearables.extractFromGltf(gltf.scene, costumesGltf?.scene ?? null);
-    if (this.modelRoot) {
-      this.wearables.mountWearables(this.root, this.currentSpeciesId, this.getMountBones());
-    }
-  }
-
-  /** Registers Cycles-baked prop prototypes from `toys.glb` for snout/horn/neck snow & Brachio flower rings. */
-  public setPropMeshPrototypes(protos: Map<string, THREE.Object3D>): void {
-    this.wearables.setPropMeshPrototypes(protos);
-    if (this.modelRoot) {
-      this.wearables.mountWinterSnowProps(this.root, this.currentSpeciesId, this.getMountBones());
-    }
-  }
-
-  /** Shares already-loaded wearables.glb & prop prototypes across Playdate Mode companions (zero extra fetches!). */
-  public shareWearablesFrom(other: DinoActor): void {
-    this.wearables.shareFrom(other.wearables);
-    if (this.modelRoot) {
-      const bones = this.getMountBones();
+  public mountSharedPrototypes(): void {
+    if (!this.modelRoot) return;
+    const bones = this.getMountBones();
+    if (this.wearables.hasWearablesLoaded()) {
       this.wearables.mountWearables(this.root, this.currentSpeciesId, bones);
-      this.wearables.mountWinterSnowProps(this.root, this.currentSpeciesId, bones);
     }
-  }
-
-  public hasWearablesLoaded(): boolean {
-    return this.wearables.hasWearablesLoaded();
+    this.wearables.mountWinterSnowProps(this.root, this.currentSpeciesId, bones);
   }
 
   public triggerArriveBloom(): void {
@@ -631,14 +543,6 @@ export class DinoActor {
     equippedFace: string | null = null,
   ): void {
     this.wearables.applyWearables(equippedHat, equippedNeck, equippedFace);
-  }
-
-  public cloneWearableIcon(id: WearableId): THREE.Object3D | null {
-    return this.wearables.cloneWearableIcon(id);
-  }
-
-  public getSockets(): DinoSockets {
-    return this.sockets;
   }
 
   public getMouthWorldPosition(out: THREE.Vector3): THREE.Vector3 {
@@ -795,7 +699,7 @@ export class DinoActor {
   public triggerLevelUpReveal(unlockedWearable?: WearableId): void {
     this.levelUpBounceTimer = 0.85;
     this.disposeUnlockRevealChild();
-    const preview = unlockedWearable ? this.cloneWearableIcon(unlockedWearable) : null;
+    const preview = unlockedWearable ? (this.prototypes?.cloneWearableIcon(unlockedWearable) ?? null) : null;
     if (preview) {
       preview.scale.setScalar(1.35);
       this.unlockRevealChild = preview;
@@ -1390,10 +1294,6 @@ export class DinoActor {
 
   public getClipDuration(clipName: string): number {
     return this.actions.get(clipName)?.getClip().duration ?? 0;
-  }
-
-  public getCurrentReviewClip(): string {
-    return this.clipBlender.getCurrentClip() ?? 'idle';
   }
 
   public setReviewClip(clipName: string, fadeSec: number, forceLoop: boolean, nonce = -1): void {

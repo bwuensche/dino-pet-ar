@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeObject3DTree } from '../scene/gltfLoaders.ts';
 
 export interface QuestScanPanelStatus {
   mode: string;
@@ -261,15 +262,7 @@ export class RoomScanPanel3D {
   }
 
   public dispose(): void {
-    this.root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) m.dispose();
-      }
-    });
-    this.cardTexture?.dispose();
-    this.root.removeFromParent();
+    disposeObject3DTree(this.root, { detachFromParent: true });
     this.root.clear();
   }
 }

@@ -38,17 +38,14 @@ import {
   setMockRoomFallbackVisualsVisible,
   type MockRoomMeshes,
 } from './mockRoomBuilder.ts';
-import {
-  QuestSpatialIngest,
-  type PlaneEntry,
-  type ProbeHitTestSource,
-  type SharedSpatialRegistry,
-  type XRAnchorLike,
-  type XRDetectedPlane,
-  type XRFrameWithSpatial,
-} from './questSpatialIngest.ts';
+import { QuestSpatialIngest } from './questSpatialIngest.ts';
 import { RoomOcclusionAndShadows } from './roomOcclusionAndShadows.ts';
 import { SpatialTraceRecorder } from './traceRecorder.ts';
+import {
+  XrSpatialFrameCollector,
+  type XRAnchorLike,
+  type XRFrameWithSpatial,
+} from './xrSpatialFrameCollector.ts';
 
 export { SOLID_OCCLUSION_LABELS, type RoomTier };
 
@@ -85,12 +82,10 @@ export class RoomWorld {
 
   private readonly mockMeshes: MockRoomMeshes;
   private readonly occlusionAndShadows = new RoomOcclusionAndShadows();
-  private readonly registry: SharedSpatialRegistry;
+  private readonly frameCollector: XrSpatialFrameCollector;
   private readonly questIngest: QuestSpatialIngest;
   private readonly handheldIngest: HandheldSpatialIngest;
 
-  private hitTestSource: XRHitTestSource | null = null;
-  private readonly probeHitTestSources: ProbeHitTestSource[] = [];
   private hitTestRequested = false;
 
   private readonly reticleFilter = new ReticleStabilityFilter();
@@ -99,6 +94,15 @@ export class RoomWorld {
   private readonly scratchReticleOut: ReticleVec3 = { x: 0, y: 0, z: 0 };
   private readonly surfaceRaycastTargetsScratch: THREE.Object3D[] = [];
   private readonly aerialRaycastTargetsScratch: THREE.Object3D[] = [];
+  private readonly scanSummaryScratch = {
+    mode: '',
+    obstacleCount: 0,
+    hopSurfaceCount: 0,
+    roostCount: 0,
+    floorTileCount: 0,
+    hasData: false,
+    isQuestNative: false,
+  };
 
   private nestAnchorX = 0;
   private nestAnchorZ = 0;
@@ -145,21 +149,21 @@ export class RoomWorld {
     this.reticle.visible = false;
     scene.add(this.reticle);
 
-    let nextEntityId = 1;
-    this.registry = {
-      xrPlaneEntries: new Map<XRDetectedPlane, PlaneEntry>(),
-      xrPlaneIds: new Map<XRDetectedPlane, number>(),
-      allocEntityId: () => nextEntityId++,
-    };
+    this.frameCollector = new XrSpatialFrameCollector(this.spatialMapper, this.traceRecorder);
 
     const getPlayArea = (): RoomPlayArea => this.playArea;
-    const sharedHost = {
+    const getNestAnchorX = (): number => this.nestAnchorX;
+    const getNestAnchorZ = (): number => this.nestAnchorZ;
+    const spatialHost = {
       get playArea(): RoomPlayArea {
         return getPlayArea();
       },
-      floorHitPlane: this.floorHitPlane,
-      spatialMapper: this.spatialMapper,
-      traceRecorder: this.traceRecorder,
+      get nestAnchorX(): number {
+        return getNestAnchorX();
+      },
+      get nestAnchorZ(): number {
+        return getNestAnchorZ();
+      },
       occlusionGroup: this.occlusionGroup,
       occlusionMaterial: this.occlusionMaterial,
       wireframeMaterial: this.occlusionAndShadows.wireframeMaterial,
@@ -167,19 +171,18 @@ export class RoomWorld {
       setTier: (tier: RoomTier) => {
         this.tier = tier;
       },
-      getNestAnchorX: () => this.nestAnchorX,
-      getNestAnchorZ: () => this.nestAnchorZ,
       isDebugWireframeEnabled: () => this.debugWireframe,
-      getHitTestSource: () => this.hitTestSource,
-      getProbeHitTestSources: () => this.probeHitTestSources,
-      updatePlaypenFallbackWallClings: () => this.updatePlaypenFallbackWallClings(),
-      rebuildTabletopOcclusionSlabs: (dinoX?: number, dinoZ?: number) =>
-        this.rebuildTabletopOcclusionSlabs(dinoX, dinoZ),
-      rebuildDebugOverlay: () => this.rebuildDebugOverlay(),
+      setFloorY: (floorY: number) => {
+        this.playArea.floorY = floorY;
+        this.floorHitPlane.position.y = floorY;
+      },
+      onSpatialBaked: (rebuildFurnitureRays: boolean, dinoX?: number, dinoZ?: number) => {
+        this.syncPostBakeVisuals(rebuildFurnitureRays, dinoX, dinoZ);
+      },
     };
 
-    this.questIngest = new QuestSpatialIngest(this.registry, sharedHost);
-    this.handheldIngest = new HandheldSpatialIngest(this.registry, sharedHost);
+    this.questIngest = new QuestSpatialIngest(this.frameCollector, spatialHost);
+    this.handheldIngest = new HandheldSpatialIngest(this.frameCollector, spatialHost);
 
     this.mockMeshes = buildDesktopMockRoom(this.mockRoomGroup);
     this.configureDesktopPlayArea();
@@ -188,7 +191,7 @@ export class RoomWorld {
     scene.add(this.occlusionGroup);
     scene.add(this.occlusionAndShadows.tabletopOcclusionGroup);
     scene.add(this.shadowCatcherGroup);
-    scene.add(this.handheldIngest.handheldFurnitureGroup);
+    scene.add(this.occlusionAndShadows.furnitureRayGroup);
     scene.add(this.debugOverlayGroup);
     scene.add(this.savedPreviewGroup);
   }
@@ -285,7 +288,7 @@ export class RoomWorld {
     );
     this.floorHitPlane.position.set(0, this.playArea.floorY, this.playArea.centerZ);
 
-    this.handheldIngest.buildPhotoPlayroomRayMeshes(this.playArea);
+    this.occlusionAndShadows.buildPhotoPlayroomRayMeshes(this.playArea);
     this.rebuildTabletopOcclusionSlabs();
     this.rebuildDebugOverlay();
     return built;
@@ -306,7 +309,6 @@ export class RoomWorld {
       this.nestZoneEnabled,
     );
     this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.36);
-    this.handheldIngest.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.36);
     this.rebuildTabletopOcclusionSlabs();
   }
 
@@ -393,9 +395,9 @@ export class RoomWorld {
       let anchorPromise: Promise<XRAnchorLike> | null = null;
 
       // 1. Prefer attaching directly to a live floor hit-test result in this exact frame if within 8 cm
-      if (this.hitTestSource) {
+      if (this.frameCollector.hitTestSource) {
         try {
-          const hitResults = frame.getHitTestResults(this.hitTestSource);
+          const hitResults = frame.getHitTestResults(this.frameCollector.hitTestSource);
           for (let i = 0; i < hitResults.length; i++) {
             const hr = hitResults[i];
             if (typeof hr.createAnchor !== 'function') break;
@@ -538,14 +540,10 @@ export class RoomWorld {
     this.nestAnchorX = nestCenterX;
     this.nestAnchorZ = nestCenterZ;
 
-    const prevFloorY = this.playArea.floorY;
-    if (Math.abs(floorY - prevFloorY) > 0.005) {
-      this.handheldIngest.depthObstacles.rebaselineHeights(floorY - prevFloorY);
+    if (Math.abs(floorY - this.playArea.floorY) > 0.005) {
       this.playArea.floorY = floorY;
     }
 
-    this.handheldIngest.depthObstacles.removeNear(nestCenterX, nestCenterZ, 0.36);
-    this.handheldIngest.depthObstacles.pinConfirmedCells();
     this.spatialMapper.grid.floorAnchorY = floorY;
     this.spatialMapper.grid.floorAnchorLocked = true;
     this.spatialMapper.grid.clearNear(nestCenterX, nestCenterZ, 0.36);
@@ -616,9 +614,23 @@ export class RoomWorld {
 
   private clearHandheldSpatialCache(): void {
     this.handheldIngest.clearCache();
+    this.occlusionAndShadows.clearFurnitureRayMeshes();
     this.spatialMapper.clear();
-    this.registry.xrPlaneIds.clear();
+    this.frameCollector.clearPlaneIds();
     this.questIngest.resetTimersAndIds();
+  }
+
+  private syncPostBakeVisuals(rebuildFurnitureRays: boolean, dinoX?: number, dinoZ?: number): void {
+    if (rebuildFurnitureRays) {
+      this.occlusionAndShadows.rebuildScannedFurnitureRayMeshes(this.playArea);
+    }
+    if (this.playArea.wallClings.length === 0) {
+      this.updatePlaypenFallbackWallClings();
+    }
+    this.rebuildTabletopOcclusionSlabs(dinoX, dinoZ);
+    if (this.debugWireframe) {
+      this.rebuildDebugOverlay();
+    }
   }
 
   private updatePlaypenFallbackWallClings(): void {
@@ -670,7 +682,7 @@ export class RoomWorld {
       return out;
     }
     this.questIngest.appendSurfaceRaycastTargets(out);
-    this.handheldIngest.appendRaycastTargets(out);
+    this.occlusionAndShadows.appendFurnitureRaycastTargets(out);
     out.push(this.floorHitPlane);
     return out;
   }
@@ -690,7 +702,7 @@ export class RoomWorld {
       return out;
     }
     this.questIngest.appendAerialRaycastTargets(out);
-    this.handheldIngest.appendRaycastTargets(out);
+    this.occlusionAndShadows.appendFurnitureRaycastTargets(out);
     out.push(this.floorHitPlane);
     return out;
   }
@@ -708,7 +720,7 @@ export class RoomWorld {
       } catch {
         source = await session.requestHitTestSource({ space: viewerSpace });
       }
-      this.hitTestSource = source ?? null;
+      this.frameCollector.hitTestSource = source ?? null;
 
       if (enableMultiRayProbes && typeof XRRay === 'function') {
         const fanDirs: Array<[number, number, number]> = [
@@ -731,11 +743,11 @@ export class RoomWorld {
               offsetRay: ray,
               entityTypes: [entityType],
             });
-            if (probe) this.probeHitTestSources.push({ source: probe, entityType });
+            if (probe) this.frameCollector.probeHitTestSources.push({ source: probe, entityType });
           } catch {
             try {
               const probe = await session.requestHitTestSource({ space: viewerSpace, offsetRay: ray });
-              if (probe) this.probeHitTestSources.push({ source: probe, entityType: 'plane' });
+              if (probe) this.frameCollector.probeHitTestSources.push({ source: probe, entityType: 'plane' });
             } catch {
               // Device/browser may cap concurrent hit-test sources; gracefully keep whichever succeeded
             }
@@ -750,20 +762,20 @@ export class RoomWorld {
         this.clearXrMeshes();
       });
     } catch {
-      this.hitTestSource = null;
+      this.frameCollector.hitTestSource = null;
     }
   }
 
   private cancelHitTestSources(): void {
     try {
-      this.hitTestSource?.cancel();
+      this.frameCollector.hitTestSource?.cancel();
     } catch {
       // ignore
     }
-    this.hitTestSource = null;
-    while (this.probeHitTestSources.length > 0) {
+    this.frameCollector.hitTestSource = null;
+    while (this.frameCollector.probeHitTestSources.length > 0) {
       try {
-        this.probeHitTestSources.pop()?.source.cancel();
+        this.frameCollector.probeHitTestSources.pop()?.source.cancel();
       } catch {
         // ignore
       }
@@ -773,7 +785,7 @@ export class RoomWorld {
 
   private clearXrMeshes(): void {
     this.questIngest.clearMeshes();
-    this.registry.xrPlaneEntries.clear();
+    this.frameCollector.clearPlanes();
     this.clearHandheldSpatialCache();
   }
 
@@ -815,36 +827,32 @@ export class RoomWorld {
     hasData: boolean;
     isQuestNative: boolean;
   } {
+    const out = this.scanSummaryScratch;
     if (this.tier === 'photo_playroom') {
-      return {
-        mode: 'Photo Room Scan',
-        obstacleCount: this.playArea.obstacles.length,
-        hopSurfaceCount: this.playArea.hopSurfaces.length,
-        roostCount: this.playArea.highRoosts.length,
-        floorTileCount: 0,
-        hasData: true,
-        isQuestNative: false,
-      };
+      out.mode = 'Photo Room Scan';
+      out.obstacleCount = this.playArea.obstacles.length;
+      out.hopSurfaceCount = this.playArea.hopSurfaces.length;
+      out.roostCount = this.playArea.highRoosts.length;
+      out.floorTileCount = 0;
+      out.hasData = true;
+      out.isQuestNative = false;
+      return out;
     }
     if (this.hasQuestNativeSpatialData() && this.tier === 'ar_room_scan') {
-      const hopSurfaceCount = this.playArea.hopSurfaces.length;
-      const roostCount = this.playArea.highRoosts.length;
-      const obstacleCount =
+      out.mode = 'Quest Room Mesh';
+      out.obstacleCount =
         this.playArea.obstacles.length + (this.playArea.blockedGrid ? this.questIngest.getMeshCount() : 0);
-      return {
-        mode: 'Quest Room Mesh',
-        obstacleCount,
-        hopSurfaceCount,
-        roostCount,
-        floorTileCount: 0,
-        hasData: true,
-        isQuestNative: true,
-      };
+      out.hopSurfaceCount = this.playArea.hopSurfaces.length;
+      out.roostCount = this.playArea.highRoosts.length;
+      out.floorTileCount = 0;
+      out.hasData = true;
+      out.isQuestNative = true;
+      return out;
     }
     const stats = this.getHandheldScanStats();
     const { handheldCpuDepthStreaming, handheldPlanesActive, handheldDepthActive } =
       this.handheldIngest.getStatusFlags();
-    const mode = handheldCpuDepthStreaming
+    out.mode = handheldCpuDepthStreaming
       ? handheldPlanesActive
         ? 'CPU Depth + Planes'
         : 'ARCore CPU Depth'
@@ -855,11 +863,13 @@ export class RoomWorld {
           : handheldDepthActive
             ? 'Hit-Scan'
             : 'Scanning… look around furniture';
-    return {
-      mode,
-      ...stats,
-      isQuestNative: false,
-    };
+    out.obstacleCount = stats.obstacleCount;
+    out.hopSurfaceCount = stats.hopSurfaceCount;
+    out.roostCount = stats.roostCount;
+    out.floorTileCount = stats.floorTileCount;
+    out.hasData = stats.hasData;
+    out.isQuestNative = false;
+    return out;
   }
 
   public getHandheldSpatialSummary(): string {
@@ -878,7 +888,7 @@ export class RoomWorld {
   }
 
   private rebuildDebugOverlay(): void {
-    this.occlusionAndShadows.rebuildDebugOverlay(this.playArea, this.handheldIngest.depthObstacles);
+    this.occlusionAndShadows.rebuildDebugOverlay(this.playArea, this.spatialMapper.grid);
   }
 
   public resetReticleCache(): void {
@@ -887,13 +897,13 @@ export class RoomWorld {
   }
 
   public updateArHitTest(frame: XRFrame, refSpace: XRReferenceSpace, showReticle: boolean): boolean {
-    if (!this.hitTestSource || !showReticle) {
+    if (!this.frameCollector.hitTestSource || !showReticle) {
       this.reticle.visible = false;
       this.reticleFilter.markMissed();
       return false;
     }
 
-    const results = frame.getHitTestResults(this.hitTestSource);
+    const results = frame.getHitTestResults(this.frameCollector.hitTestSource);
     if (results.length > 0) {
       const viewerPose = frame.getViewerPose(refSpace);
       let camPos: ReticleVec3 | null = null;
@@ -965,7 +975,6 @@ export class RoomWorld {
     this.cancelHitTestSources();
     this.clearNestAnchor();
     this.clearXrMeshes();
-    this.handheldIngest.dispose();
     this.occlusionAndShadows.dispose();
     disposeMockRoom(this.mockRoomGroup);
 

@@ -80,8 +80,10 @@ function createHotspotHarness(opts?: {
       setFireflyTarget,
       throwBall,
     },
-    bubbleSim: {
-      spawnBubble,
+    toySims: {
+      bubbles: {
+        spawnBubble,
+      },
     },
     gimmicks: {
       activate: activateGimmick,

@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Organized into **11 acyclic pure-TS domain folders** — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `petState.ts`), `audio/` (`audioDesign.ts`, `bandJamMusic.ts`, `bandJamSequencer.ts`), `platform/` (`sessionState.ts`, `cameraArMath.ts`, `pwaInstall.ts`, `animReviewParams.ts`), `hud/` (`kidMenu.ts`, `hudState.ts`, `offscreenIndicator.ts`, `showcaseCamera.ts`), `spatial/` (12-strata 2.5D mapping, OBB extraction, photo CV, light estimation & spatial/nest policies), `navigation/` (`roomGraph.ts` named facade over 6 floor/airspace modules), `persistence/` (`*Store.ts` versioned stores), `sims/` (`toyPhysics.ts` + `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`), `brain/` (`petBrain.ts` 79-state facade, 9 internal handlers/helpers & `facialMorphSolver.ts`), `gameplay/` (`gimmickCoordinator.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), and `input/` (`desktopShortcuts.ts`, `tabletGestures.ts`, `tapPriority.ts`, `xrHeldItem.ts`) — with **zero Three.js or WebXR DOM imports** (enforced mechanically by `.oxlintrc.json` intra-layer walls and `tests/guardrails/architectureGuardrails.test.ts`!). All pure-TS domains, cross-layer `src/app/` orchestrators, runtime/asset guardrails & spatial benchmarks are verified by **`508` Vitest tests** across **`47` suites** (plus fast targeted scripts `pnpm run test:unit`, `test:integration`, `test:guardrails`, `test:benchmarks`) and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Organized into **11 acyclic pure-TS domain folders** — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `petState.ts`), `audio/` (`audioDesign.ts`, `bandJamMusic.ts`, `bandJamSequencer.ts`), `platform/` (`sessionState.ts`, `cameraArMath.ts`, `pwaInstall.ts`, `animReviewParams.ts`), `hud/` (`kidMenu.ts`, `hudState.ts`, `offscreenIndicator.ts`, `showcaseCamera.ts`), `spatial/` (12-strata 2.5D mapping, OBB extraction, photo CV, light estimation & spatial/nest policies), `navigation/` (`roomGraph.ts` named facade over 6 floor/airspace modules), `persistence/` (`*Store.ts` versioned stores), `sims/` (`toyPhysics.ts` + `playroomToysSim.ts`, `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`), `brain/` (`petBrain.ts` 79-state facade, 9 internal handlers/helpers & `facialMorphSolver.ts`), `gameplay/` (`gimmickCoordinator.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), and `input/` (`desktopShortcuts.ts`, `tabletGestures.ts`, `tapPriority.ts`, `xrHeldItem.ts`) — with **zero Three.js or WebXR DOM imports** (enforced mechanically by `.oxlintrc.json` intra-layer walls and `tests/guardrails/architectureGuardrails.test.ts`!). All pure-TS domains, cross-layer `src/app/` orchestrators, runtime/asset guardrails & spatial benchmarks are verified by **`509` Vitest tests** across **`47` suites** (plus fast targeted scripts `pnpm run test:unit`, `test:integration`, `test:guardrails`, `test:benchmarks`) and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -87,32 +87,32 @@ ar-dino-pet/
 │   │   │   ├── hudState.ts          # FIFO ToastQueue, TwoTapConfirmMachine, 5-slot ToyDockState & memoized diff keys
 │   │   │   ├── offscreenIndicator.ts # Behind-camera-safe 2D/3D Peek-a-Boo indicator & Playdate separation math
 │   │   │   └── showcaseCamera.ts    # Entry Screen setViewOffset() framing & showcase backdrop mode resolver
-│   │   ├── spatial/                 # [10] 12-Strata 2.5D mapping, OBBs, photo CV, light estimation & spatial policies
+│   │   ├── spatial/                 # [9] 12-Strata 2.5D mapping, OBBs, photo CV, light estimation & spatial policies
 │   │   │   ├── sensorFrame.ts       # Normalized cross-platform depth/plane/mesh/hit-test frame contract
-│   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + Amanatides-Woo DDA ray carving + 2-pass EDT costmap
+│   │   │   ├── strataGrid.ts        # Zero-GC 12-strata log-odds grid + DDA carving + floor-tile/height-column queries
 │   │   │   ├── obb.ts               # Rotating Calipers minimum-area OBBs & non-convex 45° L-sectional splitting
 │   │   │   ├── spatialMapper.ts     # Unified Quest 3 + Android ARCore sensor fusion & tabletop HideoutSpot extraction
 │   │   │   ├── traceCodec.ts        # Compact .ardtrace.gz binary spatial trace encoder/decoder
-│   │   │   ├── depthObstacles.ts    # Height-field sample filter, polygon interior fill & furniture cluster extractor
-│   │   │   ├── spatialPolicy.ts     # Quest floor scoring, reticle stability filter, occlusion allowlist & saved-scan transforms
+│   │   │   ├── spatialPolicy.ts     # Quest floor scoring, reticle stability filter, occlusion allowlist & fallback wall clings
 │   │   │   ├── photoRoomScanner.ts  # Client-side CV room-photo scanner, cover-fit perspective math & RoomPlayArea builder
 │   │   │   ├── lightEstimation.ts   # Photo peak-cluster, live Camera AR & WebXR light-probe directional shadow estimator
 │   │   │   └── nestAnchorPolicy.ts  # Pure-TS WebXR XRAnchor drift stabilization & static initial-placement lifecycle
 │   │   ├── navigation/              # [7] 2D/3D play-area floor pathfinding & aerial steering
 │   │   │   ├── roomGraph.ts         # Named entry facade re-exporting all public navigation symbols
 │   │   │   ├── types.ts             # RoomPlayArea, obstacle/spot interfaces & createDefaultPlaypen()
-│   │   │   ├── blockedGrid.ts       # BlockedGrid rasterization, polygon sampling & BFS reachability mask
+│   │   │   ├── blockedGrid.ts       # 2-pass EDT BlockedGrid builder & BFS reachability mask
 │   │   │   ├── clearanceAndSliding.ts # OBB/wall/EDT clearance queries, tangent wall-sliding & stepFloorSafe()
 │   │   │   ├── furnitureSpots.ts    # NestZone, HopSurface, HideoutSpot, HighRoostSpot & WallClingSpot builders/pickers
 │   │   │   ├── floorPathfinder.ts   # Binary-heap A* floor pathfinder, LOS string-pulling & wander sampling
 │   │   │   └── airspace.ts          # 3D aerial clearance & upper-air obstacle avoidance steering for flying species
 │   │   ├── persistence/             # [4] Versioned StorageLike persistence stores (100% *Store.ts)
 │   │   │   ├── saveStore.ts         # v3 multi-kid PlayerProfilesSave persistence (lossless v1/v2→v3 + Bonding v3 migration)
-│   │   │   ├── roomScanStore.ts     # Browser-persisted room layout serialization
+│   │   │   ├── roomScanStore.ts     # SavedRoomScan schema, nest-local XZ transforms, validation clamps & live-room merge
 │   │   │   ├── photoRoomStore.ts    # Browser-persisted multi-room (up to 3) Photo Playroom library
 │   │   │   └── grownUpPrefsStore.ts # Grown-Up preferences persistence & zero-GC CozyBreakTimer
-│   │   ├── sims/                    # [6] Pure-TS zero-GC toy/physics simulations (toyPhysics + 5 *Sim.ts)
-│   │   │   ├── toyPhysics.ts        # Shared OBB/wall-plane/EDT collision, settle deadband & grounded sphere visual Y
+│   │   ├── sims/                    # [7] Pure-TS zero-GC toy/physics simulations (toyPhysics + 6 *Sim.ts)
+│   │   │   ├── toyPhysics.ts        # Shared stepBallisticBody, OBB/wall-plane/EDT collision, settle deadband & grounded sphere visual Y
+│   │   │   ├── playroomToysSim.ts   # PlayroomToySims unified owner composing all 5 toy sims with unified stepping & clear helpers
 │   │   │   ├── bubbleSim.ts         # 16-slot Floating Soap Bubble simulation
 │   │   │   ├── snowballSim.ts       # Winter Snowball Fight & 3-stage Snowman simulation
 │   │   │   ├── tugRopeSim.ts        # Tug-of-War catenary rope & tug-strength simulation
@@ -141,8 +141,9 @@ ar-dino-pet/
 │   │       ├── tapPriority.ts       # Canonical lazy-probed Desktop/Handheld/Quest tap & companion precedence
 │   │       └── xrHeldItem.ts        # Quest 3 280 ms occlusion grace, quick-tap carry promotion & Quick Ring dwell rules
 │   ├── render/                      # Three.js presentation & WebAudio layer across 5 subdomains (zero ui/xr/app/dev/sim)
-│   │   ├── scene/                   # [5] Shared loaders, lighting, world actors & pooled VFX
-│   │   │   ├── gltfLoaders.ts       # Shared KTX2Loader + GLTFLoader factory, upgradeToIridescentPhysical() & disposeObject3DTree()
+│   │   ├── scene/                   # [6] Shared loaders, prototype ownership, lighting, world actors & pooled VFX
+│   │   │   ├── gltfLoaders.ts       # Shared KTX2Loader + GltfLoadFn seam, upgradeToIridescentPhysical() & unified disposeObject3DTree()
+│   │   │   ├── sharedPrototypeRegistry.ts # Explicit owner of shared wearables.glb, species_costumes.glb & toys.glb prototypes
 │   │   │   ├── lightingRig.ts       # Adaptive PCFShadowMap rig (2048² / 1024² / 512²) & smooth light blending
 │   │   │   ├── livingRoomActor.ts   # Lazy-loaded living_room.glb, sky/sunbeam/dust/fairy shaders & Easter-Egg animations
 │   │   │   ├── eggNestActor.ts      # Speckled egg + Lv 2–8 Cozy Floor Nest sanctuary + pond/aurora shaders
@@ -155,7 +156,7 @@ ar-dino-pet/
 │   │   │   └── smoothClipBlender.ts # Explicit sum===1.0 weight crossfade blender (anti-antipode spin freeze)
 │   │   ├── toys/                    # [13] Unified ToyManager, shaders, gimmick adapter & 10 toy *Renderer.ts
 │   │   │   ├── toyManager.ts        # ToyManager facade + cascading dispose() over all modular toy renderers
-│   │   │   ├── toyShaders.ts        # Shared Quest-3-safe GLSL shaders, BallBounceCallback & GPU disposal registry
+│   │   │   ├── toyShaders.ts        # Shared Quest-3-safe GLSL shaders, BallBounceCallback, cast-shadow & rolling helpers
 │   │   │   ├── gimmickAdapter.ts    # Exhaustive Record<GimmickId, ...> runtime teardown adapter
 │   │   │   ├── aerialToyRenderer.ts # Firefly, Thermal column, 3 Sky Hoops & Amber Treasure renderer
 │   │   │   ├── bandInstrumentRenderer.ts # Tambourine + 4-Piece Dino Band Orchestra renderer
@@ -188,12 +189,13 @@ ar-dino-pet/
 │   │   │   ├── xrLightEstimator.ts  # Optional WebXR XRLightProbe / XRLightEstimate directional lighting wrapper
 │   │   │   ├── cameraArSession.ts   # iPhone/iPad rear-camera <video> + 3DoF gyro + 48×36 live light estimator
 │   │   │   └── photoPlayroomSession.ts # Full-bleed locked room-photo backdrop & cover-fit perspective camera sync
-│   │   └── spatial/                 # [8] Live room world, sensor ingest, occlusion/shadows, mock room & traces
+│   │   └── spatial/                 # [9] Live room world, shared XR frame collector, sensor ingest, occlusion/shadows, mock room & traces
 │   │       ├── roomWorld.ts         # 3-tier spatial room facade coordinating SpatialMapper, ingest, occlusion & mock room w/ dispose()
-│   │       ├── questSpatialIngest.ts # Quest 3 plane + mesh barycentric ingest & zero-GC extractXrPlanePolygon()
-│   │       ├── handheldSpatialIngest.ts # Android ARCore guided scan (10 Hz depth + 12 Hz 3×3 hit-test + unlabeled planes)
+│   │       ├── xrSpatialFrameCollector.ts # Shared viewer-pose, XRPlane sync, hit-test ray sampling, SpatialSensorFrame & trace capture
+│   │       ├── questSpatialIngest.ts # Quest 3 plane + mesh barycentric ingest & depth-only solid-furniture occlusion meshes
+│   │       ├── handheldSpatialIngest.ts # Android ARCore guided scan (10 Hz depth + 12 Hz 3×3 hit-test + SavedRoomScan baseline)
 │   │       ├── androidDepthSampler.ts # 10 Hz Android ARCore CPU depth sampler (Chrome 139+ pause/resume)
-│   │       ├── roomOcclusionAndShadows.ts # Tabletop depth-mask occlusion slabs (-1), ShadowMaterial catchers (0) & Ghost Room
+│   │       ├── roomOcclusionAndShadows.ts # Tabletop occlusion slabs (-1), ShadowMaterial catchers (0), furniture ray tops & Ghost Room
 │   │       ├── questSoftOcclusion.ts # Optional Meta Quest 3 GPU-optimized soft occlusion helper (test-verified)
 │   │       ├── mockRoomBuilder.ts   # Desktop Tier 3 4 m × 4 m procedural mock living room builder
 │   │       └── traceRecorder.ts     # Live .ardtrace.gz session trace capture + DEV-gated upload
@@ -223,12 +225,12 @@ ar-dino-pet/
 │   └── dev/                         # [2] Lazy-loaded interactive developer QA sandboxes (isolated from app/ui/main)
 │       ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │       └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 47 Vitest suites (508 tests) across 4 purpose-driven buckets (zero root .test.ts files)
+└── tests/                           # 47 Vitest suites (509 tests) across 4 purpose-driven buckets (zero root .test.ts files)
     ├── fixtures/traces/             # Recorded .ardtrace.gz captures (written by vite.config.ts dev middleware)
     ├── unit/                        # [33] Fast deterministic pure-TS & isolated render tests (`pnpm run test:unit`)
     │   ├── domain/                  # [8] bondingV3, facialMorphSolver, gimmickLifecycle, livingRoom, nestInteractions, petBrainInvariants, petCore, playdateDirector
-    │   ├── sims/                    # [6] bowlingSim, bubbleSim, snowballSim, toyPhysics, treatPoolSim, tugRopeSim (1:1 mirror of src/core/sims/)
-    │   ├── spatial/                 # [6] depthObstacles, lightEstimation, nestAnchorPolicy, photoRoomScanner, roomScanStore, spatialPolicy
+    │   ├── sims/                    # [7] bowlingSim, bubbleSim, playroomToysSim, snowballSim, toyPhysics, treatPoolSim, tugRopeSim (1:1 mirror of src/core/sims/)
+    │   ├── spatial/                 # [5] lightEstimation, nestAnchorPolicy, photoRoomScanner, roomScanStore, spatialPolicy
     │   ├── platform/                # [11] animReviewParams, cameraArMath, corePolicies, hudState, kidMenu, offscreenIndicator, playerProfiles, pwaInstall, showcaseCamera, tabletGestures, tapPriority
     │   └── render/                  # [2] audioDesign (4-species mock AudioContext matrix), lightingRig
     ├── integration/                 # [7] Cross-layer src/app/ orchestrator tests (`pnpm run test:integration`)
@@ -314,7 +316,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 `BrainSnapshot` emits a monotonic `clipNonce` whenever a one-shot animation triggers so `DinoActor.playClip()` never restarts one-shot clips every frame yet cleanly replays repeated actions.
 
 ### `DinoActor` Presentation Layer (`src/render/dino/dinoActor.ts`, `skinShader.ts`, `wearableMount.ts`)
-- **Atomic Species Loading & Lifecycle Safety (`reloadSpecies()`, `dispose()`):** Uses the shared `KTX2Loader`-wired `GLTFLoader` (`src/render/scene/gltfLoaders.ts`, hardware-transcoding BasisU KTX2 textures into ASTC/ETC2/BC7 GPU VRAM), awaits `loadAsync()` *before* disposing the previous model so transient Wi-Fi glitches never leave `modelRoot = null`, immediately disposes late-arriving async GLBs if `dispose()` ran in flight, applies multi-scale reptilian PBR + thin-membrane SSS/backlit shaders via `src/render/dino/skinShader.ts`, and shares `wearables.glb` / `species_costumes.glb` prototypes across Playdate companions via `shareWearablesFrom()`.
+- **Atomic Species Loading & Lifecycle Safety (`reloadSpecies()`, `dispose()`):** Uses the shared `KTX2Loader`-wired glTF loader seam (`src/render/scene/gltfLoaders.ts`, hardware-transcoding BasisU KTX2 textures into ASTC/ETC2/BC7 GPU VRAM and supporting optional `GltfLoadFn` injection), awaits `loadAsync()` *before* disposing the previous model so transient Wi-Fi glitches never leave `modelRoot = null`, immediately disposes late-arriving async GLBs if `dispose()` ran in flight, applies multi-scale reptilian PBR + thin-membrane SSS/backlit shaders via `src/render/dino/skinShader.ts`, and reads shared `wearables.glb` / `species_costumes.glb` / `toys.glb` prototypes from `SharedPrototypeRegistry` (`src/render/scene/sharedPrototypeRegistry.ts`).
 - **Drift-Free Procedural Overlays & Pure-TS Morph Solver (`src/core/brain/facialMorphSolver.ts`):** Snapshots post-mixer `*AnimQuat` quaternions for `neck`, `head`, `wing_upper_L/R`, and `wing_forearm_L/R`, restores ONLY `*AnimQuat` before the next `AnimationMixer.update(dt)`, delegates all 79-state glTF morph targets and `wing_fold_drape` wrist-angle smoothing to pure-TS `src/core/brain/facialMorphSolver.ts`, and layers clamped additive `lookAt`, crest/wing/frill/dome grooming preen (`groomBlend`), and splayed wing-claw wall clinging (`wallClingBlend`).
 - **Upright Counter-Rotated Sockets (`src/render/dino/wearableMount.ts`):** `WearableMountController` creates tracked inverse-rest-quaternion child anchors under `socket_hat`, `socket_neck`, `face_bridge` (`head`), and `jaw_beard` (`jaw`) (auto-scaled per species) with `fitGroup` isolation and GPU cloth flex shaders so all 23 wearables sit upright regardless of Blender bone roll and clean up cleanly on re-mount or `dispose()`.
 - **Bone-Bound Touch & Carrying Points:** Centralizes `COMMON_TOUCH_ZONES` and per-species `groomZones` in `src/render/dino/speciesRenderProfiles.ts` (`head`, `chin`, `belly`, `crest`, `wing`, `frill`, `horns`, `dome`, and `long_neck`), plus `getMouthWorldPosition()` (`socket_mouth`) and `getTalonWorldPosition()` (`foot_L`/`foot_R` midpoint).
@@ -352,7 +354,7 @@ All gameplay consumes clean intent signals rather than raw device APIs:
 
 Because `public/assets/models/*.glb` strictly follow glTF 2.0 contracts and `src/core/` has zero Three.js/DOM dependencies, porting to a native standalone Quest 3 APK in **Godot 4 + OpenXR** requires:
 1. **3D Assets:** Drop `public/assets/models/*.glb` straight into Godot 4 (all bones, Cycles PBR maps, morph targets, sockets, and NLA clips import natively).
-2. **Core Domain (`src/core/`):** Translate all 11 pure-TS domains — `domain/` (`species.ts`, `petState.ts`, `bondingV3.ts`, `seasons.ts`, `gimmickTypes.ts`), `brain/` (`petBrain.ts`, `facialMorphSolver.ts` & handlers), `gameplay/` (`playdateDirector.ts`, `gimmickCoordinator.ts`, `nestInteractions.ts`, `livingRoom.ts`), `sims/` (`toyPhysics.ts`, `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`), `navigation/` (`roomGraph.ts` + 6 modules), `spatial/` (`spatialMapper.ts`, `strataGrid.ts`, `obb.ts`, `spatialPolicy.ts`, `nestAnchorPolicy.ts`, `lightEstimation.ts`, `photoRoomScanner.ts`), `persistence/` (`*Store.ts`), `audio/`, `hud/`, `input/`, and `platform/` — 1:1 into GDScript or C#.
+2. **Core Domain (`src/core/`):** Translate all 11 pure-TS domains — `domain/` (`species.ts`, `petState.ts`, `bondingV3.ts`, `seasons.ts`, `gimmickTypes.ts`), `brain/` (`petBrain.ts`, `facialMorphSolver.ts` & handlers), `gameplay/` (`playdateDirector.ts`, `gimmickCoordinator.ts`, `nestInteractions.ts`, `livingRoom.ts`), `sims/` (`toyPhysics.ts`, `playroomToysSim.ts`, `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`), `navigation/` (`roomGraph.ts` + 6 modules), `spatial/` (`spatialMapper.ts`, `strataGrid.ts`, `obb.ts`, `spatialPolicy.ts`, `nestAnchorPolicy.ts`, `lightEstimation.ts`, `photoRoomScanner.ts`), `persistence/` (`*Store.ts`), `audio/`, `hud/`, `input/`, and `platform/` — 1:1 into GDScript or C#.
 3. **Engine Boundary:** Replace only `src/xr/` (Godot OpenXR Meta Scene API + Depth API + Hand Tracking) and `src/render/` (`Node3D` / `AnimationTree` / `AudioStreamPlayer3D`).
 
 ---

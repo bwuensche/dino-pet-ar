@@ -129,9 +129,11 @@ function createInputHarness(opts?: {
       hasActiveBandInstruments: () => false,
       isTambourineActive: () => false,
     },
-    bubbleSim: { popById: () => null },
+    toySims: {
+      bubbles: { popById: () => null },
+      snowball: { throwSnowball },
+    },
     bubbleRenderer: { raycastBubbleId: () => null },
-    snowballSim: { throwSnowball },
     particles: {
       burstSparkles: vi.fn<() => void>(),
       burstGoldenHearts: vi.fn<() => void>(),

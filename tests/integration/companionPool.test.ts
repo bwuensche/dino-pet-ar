@@ -18,6 +18,7 @@ import {
   type StorageLike,
 } from '../../src/core/persistence/saveStore.ts';
 import type { SpeciesId } from '../../src/core/domain/species.ts';
+import { SharedPrototypeRegistry } from '../../src/render/scene/sharedPrototypeRegistry.ts';
 
 function createMemoryStorage(): StorageLike & { store: Map<string, string> } {
   const store = new Map<string, string>();
@@ -67,8 +68,6 @@ function createStubSlot(
     hitTarget: hitMesh,
     isLoadedForSpecies: (sid: SpeciesId) => sid === speciesId,
     reloadSpecies: async () => {},
-    hasWearablesLoaded: () => true,
-    shareWearablesFrom: () => {},
     applyWearables: (hat: string | null, neck: string | null, face: string | null) => {
       rec.appliedWearables.push([hat, neck, face]);
     },
@@ -244,7 +243,7 @@ function createPoolHarness(opts?: {
     profilesState,
     qaBondLevelOverride: null,
     initialSlot,
-    wearableSourceActor: initialSlot.actor,
+    prototypes: new SharedPrototypeRegistry(),
     roomWorld: {
       playArea: area,
       syncNestZone: () => {},

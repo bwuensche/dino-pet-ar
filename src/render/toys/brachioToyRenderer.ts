@@ -9,12 +9,8 @@ import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import type { FlowerRingStimulus } from '../../core/brain/petBrain.ts';
 import type { RoomPlayArea } from '../../core/navigation/roomGraph.ts';
 import { resolveToyRoomCollision, type ToyBounceResult } from '../../core/sims/toyPhysics.ts';
-import {
-  createInstancedStompRippleMaterial,
-  disposeObject3DTree,
-  enableCastShadow,
-  type ToyGpuDisposalRegistry,
-} from './toyShaders.ts';
+import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
+import { createInstancedStompRippleMaterial, enableCastShadow } from './toyShaders.ts';
 
 const MAX_INDOOR_THROW_SPEED = 4.4;
 const FISH_GRAVITY = -4.0;
@@ -267,14 +263,14 @@ export class BrachioToyRenderer {
     }
   }
 
-  public dispose(registry: ToyGpuDisposalRegistry): void {
+  public dispose(registry: GpuDisposalRegistry): void {
     this.clearFlowerRing();
     for (let i = 0; i < this.stompRipples.length; i++) {
       this.stompRipples[i].active = false;
       this.stompRipples[i].timer = 0;
     }
-    disposeObject3DTree(this.flowerRingMesh, registry, true);
+    disposeObject3DTree(this.flowerRingMesh, { registry, detachFromParent: true });
     this.flowerRingMesh = null;
-    disposeObject3DTree(this.stompInstanced, registry, true);
+    disposeObject3DTree(this.stompInstanced, { registry, detachFromParent: true });
   }
 }

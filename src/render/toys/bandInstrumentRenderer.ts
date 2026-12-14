@@ -6,14 +6,18 @@
 import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
-import { createConfiguredGltfLoader } from '../scene/gltfLoaders.ts';
 import {
-  createTambourineRippleMaterial,
-  createToyGpuDisposalRegistry,
   disposeObject3DTree,
-  enableCastShadow,
-  type ToyGpuDisposalRegistry,
-} from './toyShaders.ts';
+  resolveGltfLoader,
+  type GpuDisposalRegistry,
+  type GltfLoaderAdapter,
+  type GltfLoaderInput,
+} from '../scene/gltfLoaders.ts';
+import { createTambourineRippleMaterial, enableCastShadow } from './toyShaders.ts';
+
+export interface BandInstrumentRendererOptions {
+  loadGltf?: GltfLoaderInput;
+}
 
 export interface BandInstrumentStageTarget {
   speciesId: SpeciesId;
@@ -95,6 +99,7 @@ export class BandInstrumentRenderer {
   private readonly tambourineHitSphere = new THREE.Sphere(new THREE.Vector3(), 0.16);
 
   // Playdate 2.0 4-Piece Dino Orchestra (lazy-loaded `band_instruments.glb`, zero-GC!)
+  private readonly loader: GltfLoaderAdapter;
   private disposed = false;
   private bandInstrumentsLoaded = false;
   private bandInstrumentsLoadPromise: Promise<void> | null = null;
@@ -103,7 +108,8 @@ export class BandInstrumentRenderer {
   private readonly scratchBandHitSphere = new THREE.Sphere(new THREE.Vector3(), 0.17);
   private readonly scratchFollowPos = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, opts?: BandInstrumentRendererOptions) {
+    this.loader = resolveGltfLoader(opts?.loadGltf);
     this.tambourineRoot.name = 'playdate_tambourine_root';
     this.tambourineRoot.visible = false;
     scene.add(this.tambourineRoot);
@@ -216,60 +222,51 @@ export class BandInstrumentRenderer {
   public ensureBandInstrumentsLoaded(url = 'assets/models/band_instruments.glb'): Promise<void> {
     if (this.disposed || this.bandInstrumentsLoaded) return Promise.resolve();
     if (this.bandInstrumentsLoadPromise) return this.bandInstrumentsLoadPromise;
-    const loader = createConfiguredGltfLoader();
-    this.bandInstrumentsLoadPromise = new Promise<void>((resolve) => {
-      loader.load(
-        url,
-        (gltf) => {
-          if (this.disposed) {
-            disposeObject3DTree(gltf.scene, createToyGpuDisposalRegistry(), false);
-            resolve();
-            return;
-          }
-          for (let i = 0; i < ALL_SPECIES_IDS.length; i++) {
-            const sid = ALL_SPECIES_IDS[i];
-            const entry = this.bandInstruments.get(sid);
-            if (!entry || entry.mesh) continue;
-            const node = gltf.scene.getObjectByName(getSpeciesConfig(sid).bandInstrumentNode);
-            if (node) {
-              const mesh = node.clone(true);
-              mesh.position.set(0, 0, 0);
-              mesh.rotation.set(0, 0, 0);
-              mesh.scale.setScalar(1);
-              enableCastShadow(mesh, false);
-              entry.mesh = mesh;
-              entry.root.add(mesh);
-            }
-          }
-          this.bandInstrumentsLoaded = true;
-          resolve();
-        },
-        undefined,
-        () => {
-          if (this.disposed) {
-            resolve();
-            return;
-          }
-          // Graceful geometric fallback if GLB fails to fetch
-          for (let i = 0; i < ALL_SPECIES_IDS.length; i++) {
-            const sid = ALL_SPECIES_IDS[i];
-            const entry = this.bandInstruments.get(sid);
-            if (!entry || entry.mesh) continue;
-            const fallback = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.06, 0.065, 0.14, 12),
-              new THREE.MeshStandardMaterial({ color: 0xd49c54, roughness: 0.45 }),
-            );
-            fallback.position.y = sid === 'ptero_mini' ? 0 : 0.07;
-            enableCastShadow(fallback, false);
-            entry.mesh = fallback;
-            entry.root.add(fallback);
-          }
-          this.bandInstrumentsLoaded = true;
-          resolve();
-        },
-      );
-    });
+    this.bandInstrumentsLoadPromise = this.loadBandInstrumentsInternal(url);
     return this.bandInstrumentsLoadPromise;
+  }
+
+  private async loadBandInstrumentsInternal(url: string): Promise<void> {
+    try {
+      const gltf = await this.loader.loadAsync(url);
+      if (this.disposed) {
+        disposeObject3DTree(gltf.scene);
+        return;
+      }
+      for (let i = 0; i < ALL_SPECIES_IDS.length; i++) {
+        const sid = ALL_SPECIES_IDS[i];
+        const entry = this.bandInstruments.get(sid);
+        if (!entry || entry.mesh) continue;
+        const node = gltf.scene.getObjectByName(getSpeciesConfig(sid).bandInstrumentNode);
+        if (node) {
+          const mesh = node.clone(true);
+          mesh.position.set(0, 0, 0);
+          mesh.rotation.set(0, 0, 0);
+          mesh.scale.setScalar(1);
+          enableCastShadow(mesh, false);
+          entry.mesh = mesh;
+          entry.root.add(mesh);
+        }
+      }
+      this.bandInstrumentsLoaded = true;
+    } catch {
+      if (this.disposed) return;
+      // Graceful geometric fallback if GLB fails to fetch
+      for (let i = 0; i < ALL_SPECIES_IDS.length; i++) {
+        const sid = ALL_SPECIES_IDS[i];
+        const entry = this.bandInstruments.get(sid);
+        if (!entry || entry.mesh) continue;
+        const fallback = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.065, 0.14, 12),
+          new THREE.MeshStandardMaterial({ color: 0xd49c54, roughness: 0.45 }),
+        );
+        fallback.position.y = sid === 'ptero_mini' ? 0 : 0.07;
+        enableCastShadow(fallback, false);
+        entry.mesh = fallback;
+        entry.root.add(fallback);
+      }
+      this.bandInstrumentsLoaded = true;
+    }
   }
 
   public spawnBandInstruments(targets: readonly BandInstrumentStageTarget[], floorY: number): void {
@@ -589,14 +586,14 @@ export class BandInstrumentRenderer {
     }
   }
 
-  public dispose(registry: ToyGpuDisposalRegistry): void {
+  public dispose(registry: GpuDisposalRegistry): void {
     this.disposed = true;
     this.hideTambourine();
     this.hideBandInstruments();
-    disposeObject3DTree(this.tambourineRoot, registry, true);
+    disposeObject3DTree(this.tambourineRoot, { registry, detachFromParent: true });
     this.tambourineMesh = null;
     for (const entry of this.bandInstruments.values()) {
-      disposeObject3DTree(entry.root, registry, true);
+      disposeObject3DTree(entry.root, { registry, detachFromParent: true });
       entry.mesh = null;
     }
     this.bandInstruments.clear();

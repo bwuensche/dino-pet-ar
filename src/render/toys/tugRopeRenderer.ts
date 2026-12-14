@@ -15,12 +15,13 @@ import {
   type TugRopeEvent,
   type TugRopeMode,
 } from '../../core/sims/tugRopeSim.ts';
-import { disposeObject3DTree, enableCastShadow, type ToyGpuDisposalRegistry } from './toyShaders.ts';
+import { disposeObject3DTree, type GpuDisposalRegistry } from '../scene/gltfLoaders.ts';
+import { enableCastShadow } from './toyShaders.ts';
 
 const EMPTY_TUG_EVENTS: TugRopeEvent[] = [];
 
 export class TugRopeRenderer {
-  private readonly tugSim = new TugRopeSim();
+  private readonly tugSim: TugRopeSim;
   private readonly tugPropRoot = new THREE.Group();
   private tugPropMesh: THREE.Object3D | null = null;
   private readonly tugLiveGroup = new THREE.Group();
@@ -59,7 +60,8 @@ export class TugRopeRenderer {
     isBuddyTug: false,
   };
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, sim: TugRopeSim = new TugRopeSim()) {
+    this.tugSim = sim;
     this.tugPropRoot.name = 'tug_rope_prop_root';
     this.tugPropRoot.visible = false;
     scene.add(this.tugPropRoot);
@@ -216,14 +218,6 @@ export class TugRopeRenderer {
 
   public isTugRopeActive(): boolean {
     return this.tugSim.isActive();
-  }
-
-  public getTugTension01(): number {
-    return this.tugSim.tension01;
-  }
-
-  public getTugPullMeter01(): number {
-    return this.tugSim.pullMeter01;
   }
 
   public getTugBuddySpecies(): SpeciesId | null {
@@ -416,10 +410,10 @@ export class TugRopeRenderer {
     }
   }
 
-  public dispose(registry: ToyGpuDisposalRegistry): void {
+  public dispose(registry: GpuDisposalRegistry): void {
     this.hideTugRope();
-    disposeObject3DTree(this.tugPropRoot, registry, true);
-    disposeObject3DTree(this.tugLiveGroup, registry, true);
+    disposeObject3DTree(this.tugPropRoot, { registry, detachFromParent: true });
+    disposeObject3DTree(this.tugLiveGroup, { registry, detachFromParent: true });
     this.tugPropMesh = null;
     this.tugKnotA = null;
     this.tugKnotB = null;
