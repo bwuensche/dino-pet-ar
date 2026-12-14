@@ -7,6 +7,7 @@ import {
   type ViewportSafeInsets,
 } from '../core/hud/offscreenIndicator.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { attachXrDomOverlayGuard } from './modals/modalShell.ts';
 
 export type { OffscreenDinoTarget };
 
@@ -35,13 +36,14 @@ interface BubbleDomSlot {
 /**
  * Kid-friendly 2D glossy "Peek-a-Boo" Off-Screen Dino Indicator Bubbles.
  *
- * Pre-allocates 3 zero-GC DOM bubble buttons (one per species) so Playdate Mode
- * can indicate up to 3 off-screen dinos simultaneously without overlap.
+ * Pre-allocates zero-GC DOM bubble buttons (one per registered species) so Playdate Mode
+ * can indicate multiple off-screen dinos simultaneously without overlap.
  * Tapping a bubble calls that dino right over into view!
  */
 export class OffscreenBubbleHud {
   public readonly root: HTMLDivElement;
   private readonly slots = new Map<SpeciesId, BubbleDomSlot>();
+  private readonly targetMap = new Map<SpeciesId, OffscreenDinoTarget>();
   private readonly activeScreenSlots: BubbleScreenSlot[] = [];
   private readonly computedBySpecies = new Map<
     SpeciesId,
@@ -54,7 +56,9 @@ export class OffscreenBubbleHud {
       proximityScale: number;
     }
   >();
+  private readonly cleanups: Array<() => void> = [];
   private clock = 0;
+  private disposed = false;
 
   public setLittleExplorerMode(enabled: boolean): void {
     this.root.classList.toggle('is-little-explorer', enabled);
@@ -88,19 +92,16 @@ export class OffscreenBubbleHud {
       `;
 
       // WebXR dom-overlay & mobile touch guardrails (LEARNINGS.md)
-      btn.addEventListener('beforexrselect', (ev) => {
-        ev.preventDefault();
-      });
-      btn.addEventListener('pointerdown', (ev) => {
-        ev.stopPropagation();
-      });
-      btn.addEventListener('click', (ev) => {
+      this.cleanups.push(attachXrDomOverlayGuard(btn));
+      const onClick = (ev: MouseEvent): void => {
         ev.stopPropagation();
         btn.classList.remove('ob-tapped');
         void btn.offsetWidth;
         btn.classList.add('ob-tapped');
         onTapDino(sid);
-      });
+      };
+      btn.addEventListener('click', onClick);
+      this.cleanups.push(() => btn.removeEventListener('click', onClick));
 
       this.root.appendChild(btn);
       this.slots.set(sid, {
@@ -165,14 +166,13 @@ export class OffscreenBubbleHud {
     this.clock += dt;
     this.activeScreenSlots.length = 0;
     this.computedBySpecies.clear();
-
-    const targetMap = new Map<SpeciesId, OffscreenDinoTarget>();
+    this.targetMap.clear();
     for (let i = 0; i < targets.length; i++) {
-      targetMap.set(targets[i].speciesId, targets[i]);
+      this.targetMap.set(targets[i].speciesId, targets[i]);
     }
 
     for (const [sid, slot] of this.slots.entries()) {
-      const target = targetMap.get(sid);
+      const target = this.targetMap.get(sid);
       if (!target || target.suppressed) {
         slot.prevVisible = false;
         continue;
@@ -307,8 +307,15 @@ export class OffscreenBubbleHud {
   }
 
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.hideAll();
+    for (let i = this.cleanups.length - 1; i >= 0; i--) {
+      this.cleanups[i]();
+    }
+    this.cleanups.length = 0;
     this.slots.clear();
+    this.targetMap.clear();
     this.computedBySpecies.clear();
     this.activeScreenSlots.length = 0;
     this.root.remove();

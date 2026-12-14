@@ -13,14 +13,11 @@ import { getHatchedSpeciesIds, getHerdFamiliarityBetween } from '../core/gamepla
 import { buildDinoDetailsModel } from '../core/hud/kidMenu.ts';
 import type { PetRosterSave } from '../core/persistence/saveStore.ts';
 import { getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { bindModalShell, type ModalShellHandle } from './modals/modalShell.ts';
 
 function speciesPortraitBadge(sid: SpeciesId, sizeClass = 'stamp-portrait-sm'): string {
   const cfg = getSpeciesConfig(sid);
   return `<span class="stamp-portrait-orb ${sizeClass} species-ring-${sid}"><img src="${cfg.portraitPath}" alt="${cfg.shortName}" loading="eager" decoding="async" /></span>`;
-}
-
-function stopEventPropagation(ev: Event): void {
-  ev.stopPropagation();
 }
 
 /**
@@ -44,11 +41,7 @@ export class StampCardModal {
   private lastRoster: PetRosterSave | null = null;
   private lastTitleHtml = '';
   private lastBodyHtml = '';
-  private readonly onWindowKeyDown = (ev: KeyboardEvent): void => {
-    if (ev.key === 'Escape' && this.isOpen) {
-      this.close();
-    }
-  };
+  private readonly shell: ModalShellHandle;
 
   constructor(container: HTMLElement) {
     this.root = document.createElement('div');
@@ -67,16 +60,6 @@ export class StampCardModal {
       </div>
     `;
 
-    // Prevent WebXR dom-overlay touch leaks into the 3D room
-    this.root.addEventListener('beforexrselect', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-    });
-    this.root.addEventListener('pointerdown', stopEventPropagation);
-    this.root.addEventListener('pointermove', stopEventPropagation);
-    this.root.addEventListener('pointerup', stopEventPropagation);
-    this.root.addEventListener('touchstart', stopEventPropagation, { passive: true });
-
     this.backdrop = this.root.querySelector('.stamp-card-backdrop') as HTMLDivElement;
     this.panel = this.root.querySelector('.stamp-card-panel') as HTMLDivElement;
     this.titleEl = this.root.querySelector('#stamp-card-title') as HTMLDivElement;
@@ -84,18 +67,34 @@ export class StampCardModal {
     this.statsToggleBtn = this.root.querySelector('#stamp-card-stats-btn') as HTMLButtonElement;
     const closeBtn = this.root.querySelector('#stamp-card-close-btn') as HTMLButtonElement;
 
-    this.backdrop.addEventListener('click', () => this.close());
-    closeBtn.addEventListener('click', () => this.close());
-    window.addEventListener('keydown', this.onWindowKeyDown);
-    this.statsToggleBtn.addEventListener('click', () => {
-      this.setShowDetails(!this.showDetails);
+    this.shell = bindModalShell({
+      backdrop: this.backdrop,
+      closeButtons: [closeBtn],
+      isOpen: () => this.isOpen,
+      onClose: () => this.close(),
+      xrOverlayGuardRoot: this.root,
+      xrOverlayGuardOptions: {
+        stopPropagationOnXrSelect: true,
+        stopPointerMove: true,
+        stopPointerUp: true,
+        stopTouchStart: true,
+      },
     });
-    this.bodyEl.addEventListener('click', (ev) => {
+
+    const onStatsClick = (): void => {
+      this.setShowDetails(!this.showDetails);
+    };
+    this.statsToggleBtn.addEventListener('click', onStatsClick);
+    this.shell.addCleanup(() => this.statsToggleBtn.removeEventListener('click', onStatsClick));
+
+    const onBodyClick = (ev: MouseEvent): void => {
       const target = ev.target as HTMLElement | null;
       if (target?.closest('[data-stamp-back-overview]')) {
         this.setShowDetails(false);
       }
-    });
+    };
+    this.bodyEl.addEventListener('click', onBodyClick);
+    this.shell.addCleanup(() => this.bodyEl.removeEventListener('click', onBodyClick));
 
     container.appendChild(this.root);
   }
@@ -475,7 +474,7 @@ export class StampCardModal {
 
   public dispose(): void {
     this.close();
-    window.removeEventListener('keydown', this.onWindowKeyDown);
+    this.shell.dispose();
     this.root.remove();
   }
 }

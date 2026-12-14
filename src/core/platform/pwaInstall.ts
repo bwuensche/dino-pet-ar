@@ -10,6 +10,7 @@ import { isAppleMobilePlatform } from './cameraArMath.ts';
 
 export type PwaPlatform = 'meta_quest' | 'android' | 'ios_safari' | 'ios_other' | 'desktop';
 export type PwaGuideTab = 'android' | 'ios' | 'meta_quest' | 'desktop';
+export type NativeInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
 
 /** Placeholder token in public/sw.js stamped with a deterministic content hash during Vite build. */
 export const SW_BUILD_VERSION_PLACEHOLDER = '__AR_DINO_BUILD_VERSION__';

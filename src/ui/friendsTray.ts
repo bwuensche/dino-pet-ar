@@ -1,4 +1,5 @@
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { attachXrDomOverlayGuard } from './modals/modalShell.ts';
 
 export interface FriendsTrayOptions {
   /** Extra layout class applied alongside `friends-picker-tray` (e.g. `tab-friends-tray`, `hud-friends-tray`, `entry-friends-tray`). */
@@ -25,14 +26,6 @@ export interface FriendsTrayState {
   readonly activeIds: readonly SpeciesId[];
   readonly hatchedIds: readonly SpeciesId[];
   readonly leadId?: SpeciesId;
-}
-
-function preventXrSelect(ev: Event): void {
-  ev.preventDefault();
-}
-
-function stopPointerDownPropagation(ev: Event): void {
-  ev.stopPropagation();
 }
 
 /**
@@ -160,12 +153,7 @@ export class FriendsTrayView {
   private installOverlayGuards(): void {
     const guarded: HTMLElement[] = [this.root, this.allBtn, this.soloBtn, ...this.friendButtons.values()];
     for (const el of guarded) {
-      el.addEventListener('beforexrselect', preventXrSelect);
-      el.addEventListener('pointerdown', stopPointerDownPropagation);
-      this.cleanups.push(() => {
-        el.removeEventListener('beforexrselect', preventXrSelect);
-        el.removeEventListener('pointerdown', stopPointerDownPropagation);
-      });
+      this.cleanups.push(attachXrDomOverlayGuard(el));
     }
   }
 

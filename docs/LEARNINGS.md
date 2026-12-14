@@ -167,6 +167,15 @@
 - **Root Cause:** `.stamp-adult-stats` appended below the fold inside a `max-height: min(86dvh, 660px)` scrolling modal without swapping views or scrolling, and rendered raw internal engine keys.
 - **Rule (Never Again):** Secondary view toggles inside height-capped modals MUST swap the active body view in place and reset `panel.scrollTop = 0` for immediate above-the-fold feedback; translate all internal metrics into plain-English insights via `buildDinoDetailsModel()`.
 
+### [2026-12-14] Shared Modal Shell, UI Async `disposed` Guards & Zero-GC Off-Screen Bubbles (`src/ui/modals/modalShell.ts`, `pwaController.ts`, `offscreenBubbleHud.ts`, `tests/unit/ui/`)
+- **Area:** UI Lifecycle & Zero-GC DOM (`src/ui/modals/*`, `entryScreen.ts`, `photoPlayroomModal.ts`, `playroomHud.ts`, `pwaController.ts`, `offscreenBubbleHud.ts`)
+- **Symptom:** (1) `PhotoPlayroomModal` omitted Escape-key dismissal while 5 modals inside `entryScreen.ts` duplicated backdrop/Escape/timer wiring. (2) `PwaInstallController` lacked `dispose()`, leaking global `window`/`document`/`matchMedia`/`serviceWorker` listeners and its 30-minute polling interval. (3) `OffscreenBubbleHud.update()` allocated a fresh `new Map()` every animation frame. (4) Hiding `EntryScreen` mid-hold left `grownUpHoldTimer` armed, and late `.then`/`.finally`/`img.onload`/rAF callbacks could touch removed DOM nodes after `dispose()`.
+- **Root Cause:** Modal dismissal, WebXR `dom-overlay` guards, and window timer adapters were hand-wired in each UI class without shared teardown or `happy-dom` behavioral test coverage.
+- **Rule (Never Again):**
+  1. Route every DOM modal through `bindModalShell()`, every WebXR `dom-overlay` element through `attachXrDomOverlayGuard()`, and every browser `TwoTapConfirmMachine` through `createWindowTimerAdapter()` from `src/ui/modals/modalShell.ts` (keeping `src/ui/modals/` leaf-only — zero imports back into `src/ui/` so the folder DAG stays acyclic).
+  2. Every stateful UI controller (`*Modal`, `*Hud`, `EntryScreen`, `PwaInstallController`, `FriendsTrayView`, `ScreenOverlays`) MUST expose idempotent `dispose()`, guard every async `.then`/`.finally`/`img.onload`/rAF/timer callback with `this.disposed`, reuse pre-allocated collections in per-frame `update()` loops, and cancel active hold timers on `hideMenu()`.
+  3. Cover UI DOM interactions and teardown with per-file `// @vitest-environment happy-dom` suites under `tests/unit/ui/`.
+
 ---
 
 ### 1.4 Gameplay State Machines, Bonding, Playdate & Persistence

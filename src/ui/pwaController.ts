@@ -2,9 +2,12 @@ import {
   computePwaInstallUiState,
   shouldTriggerSwUpdateCheck,
   SW_UPDATE_POLL_INTERVAL_MS,
+  type NativeInstallOutcome,
   type PwaEnvironmentInput,
   type PwaInstallUiState,
 } from '../core/platform/pwaInstall.ts';
+
+export type { NativeInstallOutcome };
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -15,8 +18,6 @@ interface NavigatorWithStandalone extends Navigator {
   standalone?: boolean;
 }
 
-export type NativeInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
-
 /**
  * Coordinates Service Worker registration & build-versioned auto-updates (production builds),
  * Chromium `beforeinstallprompt` capture (Android Chrome, Desktop, Meta Quest Browser),
@@ -25,6 +26,7 @@ export type NativeInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
 export class PwaInstallController {
   private deferredPrompt: BeforeInstallPromptEvent | null = null;
   private listeners = new Set<(state: PwaInstallUiState) => void>();
+  private cleanups: Array<() => void> = [];
   private state: PwaInstallUiState;
   private previewOverride: string | null = null;
   private swRegistration: ServiceWorkerRegistration | null = null;
@@ -34,6 +36,9 @@ export class PwaInstallController {
   private userRequestedUpdate = false;
   private hasReloadedForUpdate = false;
   private lastUpdateCheckMs = 0;
+  private updatePollIntervalId: number | null = null;
+  private reloadFallbackTimerId: number | null = null;
+  private disposed = false;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -50,6 +55,7 @@ export class PwaInstallController {
   }
 
   public subscribe(listener: (state: PwaInstallUiState) => void): () => void {
+    if (this.disposed) return () => {};
     this.listeners.add(listener);
     listener(this.state);
     return () => {
@@ -58,16 +64,16 @@ export class PwaInstallController {
   }
 
   public async triggerNativeInstall(): Promise<NativeInstallOutcome> {
-    if (!this.deferredPrompt) return 'unavailable';
+    if (this.disposed || !this.deferredPrompt) return 'unavailable';
     const promptEvt = this.deferredPrompt;
     this.deferredPrompt = null;
     try {
       await promptEvt.prompt();
       const choice = await promptEvt.userChoice;
-      this.refresh();
+      if (!this.disposed) this.refresh();
       return choice.outcome === 'accepted' ? 'accepted' : 'dismissed';
     } catch {
-      this.refresh();
+      if (!this.disposed) this.refresh();
       return 'unavailable';
     }
   }
@@ -77,39 +83,42 @@ export class PwaInstallController {
    * Safe against double-reloads and unexpected mid-session interruptions.
    */
   public applyUpdate(): void {
-    if (this.updateApplying) return;
+    if (this.disposed || this.updateApplying) return;
     if (!this.updateAvailable && this.previewOverride !== 'update') return;
 
     this.updateApplying = true;
     this.userRequestedUpdate = true;
     this.refresh();
 
+    const scheduleReloadFallback = (delayMs: number): void => {
+      if (this.reloadFallbackTimerId !== null) {
+        window.clearTimeout(this.reloadFallbackTimerId);
+      }
+      this.reloadFallbackTimerId = window.setTimeout(() => {
+        this.reloadFallbackTimerId = null;
+        if (!this.disposed && !this.hasReloadedForUpdate) {
+          this.hasReloadedForUpdate = true;
+          window.location.reload();
+        }
+      }, delayMs);
+    };
+
     const worker = this.waitingWorker ?? this.swRegistration?.waiting ?? null;
     if (worker) {
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- ServiceWorker.postMessage takes (message, transfer?), not targetOrigin
       worker.postMessage({ type: 'SKIP_WAITING' });
       // Fallback in case a browser does not emit controllerchange promptly after skipWaiting
-      window.setTimeout(() => {
-        if (!this.hasReloadedForUpdate) {
-          this.hasReloadedForUpdate = true;
-          window.location.reload();
-        }
-      }, 2500);
+      scheduleReloadFallback(2500);
       return;
     }
 
     // Preview mode or already-activated update fallback
-    window.setTimeout(() => {
-      if (!this.hasReloadedForUpdate) {
-        this.hasReloadedForUpdate = true;
-        window.location.reload();
-      }
-    }, 250);
+    scheduleReloadFallback(250);
   }
 
   /** Triggers a throttled Service Worker update check (bypasses GitHub Pages HTTP cache via updateViaCache: 'none'). */
   public checkForUpdate(force = false): void {
-    if (!this.swRegistration) return;
+    if (this.disposed || !this.swRegistration) return;
     const now = Date.now();
     const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
     if (!force && !shouldTriggerSwUpdateCheck(now, this.lastUpdateCheckMs, isOnline)) return;
@@ -117,6 +126,28 @@ export class PwaInstallController {
     void this.swRegistration.update().catch(() => {
       // Ignore transient offline / network errors during background update checks
     });
+  }
+
+  /** Idempotently detaches all global listeners, Service Worker observers, polling intervals, and timeouts. */
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.updatePollIntervalId !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.updatePollIntervalId);
+      this.updatePollIntervalId = null;
+    }
+    if (this.reloadFallbackTimerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.reloadFallbackTimerId);
+      this.reloadFallbackTimerId = null;
+    }
+    for (let i = this.cleanups.length - 1; i >= 0; i--) {
+      this.cleanups[i]();
+    }
+    this.cleanups.length = 0;
+    this.listeners.clear();
+    this.deferredPrompt = null;
+    this.swRegistration = null;
+    this.waitingWorker = null;
   }
 
   private computeCurrentState(): PwaInstallUiState {
@@ -182,6 +213,7 @@ export class PwaInstallController {
   }
 
   private refresh(): void {
+    if (this.disposed) return;
     this.state = this.computeCurrentState();
     for (const fn of this.listeners) {
       fn(this.state);
@@ -191,37 +223,48 @@ export class PwaInstallController {
   private attachListeners(): void {
     if (typeof window === 'undefined') return;
 
-    window.addEventListener('beforeinstallprompt', (event) => {
+    const onBeforeInstallPrompt = (event: Event): void => {
       event.preventDefault();
       this.deferredPrompt = event as BeforeInstallPromptEvent;
       this.refresh();
-    });
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    this.cleanups.push(() => window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt));
 
-    window.addEventListener('appinstalled', () => {
+    const onAppInstalled = (): void => {
       this.deferredPrompt = null;
       this.refresh();
-    });
+    };
+    window.addEventListener('appinstalled', onAppInstalled);
+    this.cleanups.push(() => window.removeEventListener('appinstalled', onAppInstalled));
 
     if (typeof window.matchMedia === 'function') {
       const mql = window.matchMedia('(display-mode: standalone)');
-      const onChange = () => this.refresh();
+      const onChange = (): void => this.refresh();
       if (typeof mql.addEventListener === 'function') {
         mql.addEventListener('change', onChange);
+        this.cleanups.push(() => mql.removeEventListener('change', onChange));
       }
     }
 
     // Re-check for fresh GitHub Pages builds whenever a suspended PWA returns to foreground or reconnects
-    document.addEventListener('visibilitychange', () => {
+    const onVisibilityChange = (): void => {
       if (document.visibilityState === 'visible') {
         this.checkForUpdate();
       }
-    });
-    window.addEventListener('online', () => {
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    this.cleanups.push(() => document.removeEventListener('visibilitychange', onVisibilityChange));
+
+    const onOnline = (): void => {
       this.checkForUpdate();
-    });
+    };
+    window.addEventListener('online', onOnline);
+    this.cleanups.push(() => window.removeEventListener('online', onOnline));
   }
 
   private markUpdateReady(worker: ServiceWorker | null): void {
+    if (this.disposed) return;
     this.waitingWorker = worker;
     if (!this.updateAvailable) {
       this.updateAvailable = true;
@@ -238,36 +281,47 @@ export class PwaInstallController {
     const optInDevSw = new URLSearchParams(window.location.search).get('sw') === '1';
     if (!import.meta.env.PROD && !optInDevSw) return;
 
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (this.userRequestedUpdate && !this.hasReloadedForUpdate) {
+    const swContainer = navigator.serviceWorker;
+    const onControllerChange = (): void => {
+      if (!this.disposed && this.userRequestedUpdate && !this.hasReloadedForUpdate) {
         this.hasReloadedForUpdate = true;
         window.location.reload();
       }
-    });
+    };
+    swContainer.addEventListener('controllerchange', onControllerChange);
+    this.cleanups.push(() => swContainer.removeEventListener('controllerchange', onControllerChange));
 
     const performRegister = (): void => {
-      void navigator.serviceWorker
+      if (this.disposed) return;
+      void swContainer
         .register('./sw.js', { scope: './', updateViaCache: 'none' })
         .then((registration) => {
+          if (this.disposed) return;
           this.swRegistration = registration;
           this.lastUpdateCheckMs = Date.now();
 
-          if (registration.waiting && navigator.serviceWorker.controller) {
+          if (registration.waiting && swContainer.controller) {
             this.markUpdateReady(registration.waiting);
           }
 
-          registration.addEventListener('updatefound', () => {
+          const onUpdateFound = (): void => {
+            if (this.disposed) return;
             const installing = registration.installing;
             if (!installing) return;
-            installing.addEventListener('statechange', () => {
-              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+            const onStateChange = (): void => {
+              if (this.disposed) return;
+              if (installing.state === 'installed' && swContainer.controller) {
                 this.markUpdateReady(registration.waiting ?? installing);
               }
-            });
-          });
+            };
+            installing.addEventListener('statechange', onStateChange);
+            this.cleanups.push(() => installing.removeEventListener('statechange', onStateChange));
+          };
+          registration.addEventListener('updatefound', onUpdateFound);
+          this.cleanups.push(() => registration.removeEventListener('updatefound', onUpdateFound));
 
-          window.setInterval(() => {
-            if (document.visibilityState === 'visible') {
+          this.updatePollIntervalId = window.setInterval(() => {
+            if (!this.disposed && document.visibilityState === 'visible') {
               this.checkForUpdate();
             }
           }, SW_UPDATE_POLL_INTERVAL_MS);
@@ -281,6 +335,7 @@ export class PwaInstallController {
       performRegister();
     } else {
       window.addEventListener('load', performRegister, { once: true });
+      this.cleanups.push(() => window.removeEventListener('load', performRegister));
     }
   }
 }

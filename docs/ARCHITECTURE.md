@@ -11,7 +11,7 @@
 ## 1. Architectural Principles
 
 1. **Fast Cross-Device WebXR Iteration:** Save TypeScript or Blender asset changes on Mac → hot-reload immediately on Meta Quest 3, Android Tablets/Phones, and iPhone/iPad over local Wi-Fi HTTPS, or verify live in Desktop Preview (`pnpm run dev:http`).
-2. **Engine-Agnostic Core (`src/core/`):** Organized into **11 acyclic pure-TS domain folders** — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `wearables.ts`, `petState.ts`, `bondProgression.ts`), `audio/` (`audioDesign.ts`, `bandJamMusic.ts`, `bandJamSequencer.ts`), `platform/` (`sessionState.ts`, `cameraArMath.ts`, `pwaInstall.ts`, `animReviewParams.ts`), `hud/` (`kidMenu.ts`, `hudState.ts`, `offscreenIndicator.ts`, `showcaseCamera.ts`), `spatial/` (12-strata 2.5D mapping, OBB extraction, photo CV, light estimation & spatial/nest policies), `navigation/` (`roomGraph.ts` named facade over 6 floor/airspace modules), `persistence/` (`*Store.ts` versioned stores), `sims/` (`toyPhysics.ts` + `playroomToysSim.ts` composing all 9 pure-TS toy sims: `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`, `fetchBallSim.ts`, `aerialToySim.ts`, `flowerRingSim.ts`, `keepsakeToySim.ts`), `brain/` (`petBrain.ts` 79-state facade, 9 internal handlers/helpers & `facialMorphSolver.ts`), `gameplay/` (`gimmickCoordinator.ts`, `playdateRoster.ts`, `playdateBallRally.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), and `input/` (`desktopShortcuts.ts`, `tabletGestures.ts`, `tapPriority.ts`, `xrHeldItem.ts`) — with **zero Three.js or WebXR DOM imports** (enforced mechanically by `.oxlintrc.json` intra-layer walls and `tests/guardrails/architectureGuardrails.test.ts`!). All pure-TS domains, cross-layer `src/app/` orchestrators (`PlayroomRuntime`, `SessionController`, `PlayroomLoop`, `BandJamController`, `CompanionPool`, `InputDirector`, `XrInteractionController`, `PlayroomActions`, `BrainEventRouter`, `WorldHotspots`), runtime/asset guardrails & spatial benchmarks are verified by **`560` Vitest tests** across **`54` suites** (plus fast targeted scripts `pnpm run test:unit`, `test:integration`, `test:guardrails`, `test:benchmarks`) and map cleanly to a future Godot 4 port.
+2. **Engine-Agnostic Core (`src/core/`):** Organized into **11 acyclic pure-TS domain folders** — `domain/` (`species.ts`, `seasons.ts`, `gimmickTypes.ts`, `bondingV3.ts`, `wearables.ts`, `petState.ts`, `bondProgression.ts`), `audio/` (`audioDesign.ts`, `bandJamMusic.ts`, `bandJamSequencer.ts`), `platform/` (`sessionState.ts`, `cameraArMath.ts`, `pwaInstall.ts`, `animReviewParams.ts`), `hud/` (`kidMenu.ts`, `hudState.ts`, `offscreenIndicator.ts`, `showcaseCamera.ts`), `spatial/` (12-strata 2.5D mapping, OBB extraction, photo CV, light estimation & spatial/nest policies), `navigation/` (`roomGraph.ts` named facade over 6 floor/airspace modules), `persistence/` (`*Store.ts` versioned stores), `sims/` (`toyPhysics.ts` + `playroomToysSim.ts` composing all 9 pure-TS toy sims: `bubbleSim.ts`, `snowballSim.ts`, `tugRopeSim.ts`, `bowlingSim.ts`, `treatPoolSim.ts`, `fetchBallSim.ts`, `aerialToySim.ts`, `flowerRingSim.ts`, `keepsakeToySim.ts`), `brain/` (`petBrain.ts` 79-state facade, 9 internal handlers/helpers & `facialMorphSolver.ts`), `gameplay/` (`gimmickCoordinator.ts`, `playdateRoster.ts`, `playdateBallRally.ts`, `playdateDirector.ts`, `nestInteractions.ts`, `livingRoom.ts`), and `input/` (`desktopShortcuts.ts`, `tabletGestures.ts`, `tapPriority.ts`, `xrHeldItem.ts`) — with **zero Three.js or WebXR DOM imports** (enforced mechanically by `.oxlintrc.json` intra-layer walls and `tests/guardrails/architectureGuardrails.test.ts`!). All pure-TS domains, cross-layer `src/app/` orchestrators (`PlayroomRuntime`, `SessionController`, `PlayroomLoop`, `BandJamController`, `CompanionPool`, `InputDirector`, `XrInteractionController`, `PlayroomActions`, `BrainEventRouter`, `WorldHotspots`), runtime/asset guardrails & spatial benchmarks are verified by **`584` Vitest tests** across **`59` suites** (plus fast targeted scripts `pnpm run test:unit`, `test:integration`, `test:guardrails`, `test:benchmarks`) and map cleanly to a future Godot 4 port.
 3. **Graceful Spatial & Device Degradation:** Only `['local-floor']` is ever placed in WebXR `requiredFeatures`. All spatial, hand-tracking, depth-sensing, `light-estimation`, and `dom-overlay` capabilities live in `optionalFeatures` so the app gracefully adapts across Quest 3 Room Scan, Android ARCore Handheld AR, iPhone/iPad Camera AR / Touch 3D Room, Floor Playpen fallback, and Desktop Mock Room.
 4. **Strict 72–90 FPS Budget:** Pre-allocated instanced particle/bubble pools, zero-GC scratch `Vector3`/`Quaternion`/`Euler`/`Matrix4` objects in render loops, compact Cycles-PBR `.glb` models (`≤ 20k` tris, `≤ 32` bones), and a single adaptive `PCFShadowMap` directional light (`512²` Quest 3 stereo & live mobile AR / `1024²` Photo Playroom with tight texel-snapped dino tracking / `2048²` fixed full-room frustum in 3D Living Room) paired with `ShadowMaterial` AR catchers.
 
@@ -209,15 +209,22 @@ ar-dino-pet/
 │   │       ├── questSoftOcclusion.ts # Optional Meta Quest 3 GPU-optimized soft occlusion helper (test-verified)
 │   │       ├── mockRoomBuilder.ts   # Desktop Tier 3 4 m × 4 m procedural mock living room builder
 │   │       └── traceRecorder.ts     # Live .ardtrace.gz session trace capture + DEV-gated upload
-│   ├── ui/                          # [11] 100% DOM-only UI layer (ZERO Three.js, ZERO src/xr/, enforced by Oxlint)
-│   │   ├── playroomHud.ts           # Single Playroom HUD seam managing desktop & handheld WebXR `dom-overlay` layouts w/ `beforexrselect` & `dispose()`
+│   ├── ui/                          # [11 + modals/6] 100% DOM-only UI layer (ZERO Three.js, ZERO src/xr/, enforced by Oxlint)
+│   │   ├── modals/                  # [6] Shared modal shell & EntryScreen's 5 self-contained modal modules (acyclic `ui -> ui/modals -> core`)
+│   │   │   ├── modalShell.ts        # Shared `bindModalShell()` (backdrop + Escape + cleanup), `attachXrDomOverlayGuard()` & `createWindowTimerAdapter()`
+│   │   │   ├── grownUpModal.ts      # Grown-Up Corner modal w/ 1.8 s parental hold gate, `cancelHold()`, scroll shadows & 2-tap data wipes
+│   │   │   ├── kidProfileModal.ts   # Kid Player Profile create / edit / 2-tap delete modal
+│   │   │   ├── petNicknameModal.ts  # Dino Nickname modal w/ species 1-tap presets & reset-to-default
+│   │   │   ├── resetEggModal.ts     # Reset Dino to Egg modal w/ per-species 2-tap confirm
+│   │   │   └── pwaInstallModal.ts   # Cross-device 4-platform "Save as Web App" install guide modal
+│   │   ├── playroomHud.ts           # Single Playroom HUD seam managing desktop & handheld WebXR `dom-overlay` layouts w/ `attachXrDomOverlayGuard()` & `dispose()`
 │   │   ├── playroomHudMarkup.ts     # Pure HTML template builders for PlayroomHud Toy Dock, Fun Drawer & A5 wearable rows
-│   │   ├── entryScreen.ts           # Live 3D Showcase Entry Menu & 5 Modals (Profiles, Nicknames, Reset Egg, Grown-Ups, PWA) w/ `dispose()`
-│   │   ├── photoPlayroomModal.ts    # Interactive Photo Playroom upload/scan/zone-tuning setup modal
-│   │   ├── stampCardModal.ts        # Zero-literacy Picture-Book Stamp Card modal (with discreet adult 📊 details toggle)
-│   │   ├── offscreenBubbleHud.ts    # Zero-GC 3-slot glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles
+│   │   ├── entryScreen.ts           # Live 3D Showcase Entry Menu composing the 5 `src/ui/modals/*Modal.ts` modules w/ `dispose()`
+│   │   ├── photoPlayroomModal.ts    # Interactive Photo Playroom upload/scan/zone-tuning setup modal (Escape/backdrop via `modalShell.ts`, `disposed` async guards)
+│   │   ├── stampCardModal.ts        # Zero-literacy Picture-Book Stamp Card modal (with discreet adult 📊 details toggle & `modalShell.ts`)
+│   │   ├── offscreenBubbleHud.ts    # Zero-GC pre-allocated multi-species glossy 2D tappable "Peek-a-Boo" off-screen dino bubbles w/ `dispose()`
 │   │   ├── screenOverlays.ts        # Lightweight DOM-only photo shutter flash & winter frost edge splash overlays w/ `dispose()`
-│   │   ├── pwaController.ts         # `beforeinstallprompt` handler & 4-platform Install Guide modal
+│   │   ├── pwaController.ts         # `beforeinstallprompt`, SW update controller & idempotent `dispose()` detaching global/SW listeners & timers
 │   │   ├── photoCapture.ts          # Pure DOM/Canvas EXIF-aware photo decoder, ImageCapture.takePhoto() & sample generator
 │   │   ├── itemIcons.ts             # Concrete 48×48 Storybook SVG icon registry
 │   │   └── friendsTray.ts           # Self-contained `FriendsTrayView` component (root, listeners, sync, setOpen, dispose) shared by PlayroomHud & EntryScreen
@@ -239,14 +246,15 @@ ar-dino-pet/
 │   └── dev/                         # [2] Lazy-loaded interactive developer QA sandboxes (isolated from app/ui/main)
 │       ├── spatialTestGround.ts     # Interactive `?testground=1` 3D spatial sandbox & trace scrubber
 │       └── animReviewStudio.ts      # Interactive `?animReview=` live Three.js animation review studio
-└── tests/                           # 54 Vitest suites (560 tests) across 4 purpose-driven buckets (zero root .test.ts files)
+└── tests/                           # 59 Vitest suites (584 tests) across 4 purpose-driven buckets (zero root .test.ts files)
     ├── fixtures/traces/             # Recorded .ardtrace.gz captures (written by vite.config.ts dev middleware)
-    ├── unit/                        # [39] Fast deterministic pure-TS & isolated render tests (`pnpm run test:unit`)
+    ├── unit/                        # [44] Fast deterministic pure-TS, isolated render & `happy-dom` UI tests (`pnpm run test:unit`)
     │   ├── domain/                  # [8] bondingV3, facialMorphSolver, gimmickLifecycle, livingRoom, nestInteractions, petBrainInvariants, petCore, playdateDirector
     │   ├── sims/                    # [11] aerialToySim, bowlingSim, bubbleSim, fetchBallSim, flowerRingSim, keepsakeToySim, playroomToysSim, snowballSim, toyPhysics, treatPoolSim, tugRopeSim (1:1 mirror of src/core/sims/)
     │   ├── spatial/                 # [5] lightEstimation, nestAnchorPolicy, photoRoomScanner, roomScanStore, spatialPolicy
     │   ├── platform/                # [12] animReviewParams, cameraArMath, cameraArSession, corePolicies, hudState, kidMenu, offscreenIndicator, playerProfiles, pwaInstall, showcaseCamera, tabletGestures, tapPriority
-    │   └── render/                  # [3] audioDesign (4-species mock AudioContext matrix), lightingRig, particlePool
+    │   ├── render/                  # [3] audioDesign (4-species mock AudioContext matrix), lightingRig, particlePool
+    │   └── ui/                      # [5] Per-file `happy-dom` behavioral DOM suites: entryScreen, friendsTray, modalsAndPwa, playroomHud, screenOverlays
     ├── integration/                 # [8] Cross-layer src/app/ orchestrator tests (`pnpm run test:integration`)
     │   └── brainEventRouter, companionPool, inputDirector, playroomActions, playroomLoop, sessionController, worldHotspots, xrInteractionController
     ├── guardrails/                  # [6] Contracts, static/runtime safety & 60 FPS animation checks (`pnpm run test:guardrails`)

@@ -261,7 +261,11 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(css).toMatch(/\.tab-fun-btn\s*\{[^}]*position:\s*sticky/);
 
     const hudCode = stripJsComments(readFileSync(join(REPO_ROOT, 'src/ui/playroomHud.ts'), 'utf8'));
-    expect(hudCode).toContain("'beforexrselect'");
+    const modalShellCode = stripJsComments(
+      readFileSync(join(REPO_ROOT, 'src/ui/modals/modalShell.ts'), 'utf8'),
+    );
+    expect(modalShellCode).toContain("'beforexrselect'");
+    expect(hudCode).toContain('attachXrDomOverlayGuard(');
     expect(hudCode).toContain('public dispose(');
     expect(hudCode).toContain('public setActiveLayout(');
     expect(hudCode).toContain('public getHandheldOverlayRoot(');
@@ -836,7 +840,7 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       'src/render/scene/eggNestActor.ts': 1685,
       'src/render/scene/livingRoomActor.ts': 1405,
       'src/render/xrUi/thoughtBubble3D.ts': 1070,
-      'src/ui/entryScreen.ts': 2005,
+      'src/ui/entryScreen.ts': 1080,
       'src/ui/photoPlayroomModal.ts': 1380,
       'src/ui/playroomHud.ts': 2030,
       'src/xr/spatial/roomWorld.ts': 1025,

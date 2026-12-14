@@ -22,6 +22,7 @@ import {
   isLiveCameraSnapshotSupported,
   scanPhotoDataUrl,
 } from './photoCapture.ts';
+import { bindModalShell, type ModalShellHandle } from './modals/modalShell.ts';
 
 export interface PhotoPlayroomModalCallbacks {
   /** Called immediately after capturing/uploading/editing a room snapshot so it persists for future sessions! */
@@ -105,7 +106,9 @@ export class PhotoPlayroomModal {
   private readonly clearBtn: HTMLButtonElement;
   private readonly editorSnapBtn: HTMLButtonElement;
   private readonly callbacks: PhotoPlayroomModalCallbacks;
+  private readonly shell: ModalShellHandle;
   private adjustOpen = false;
+  private disposed = false;
 
   private library: SavedPhotoRoomLibrary = { schemaVersion: 2, activeRoomId: null, rooms: [] };
   private editingRoomId: string | null = null;
@@ -293,6 +296,13 @@ export class PhotoPlayroomModal {
     this.emptySnapBtn.classList.toggle('hidden', !canSnap);
     this.editorSnapBtn.classList.toggle('hidden', !canSnap);
 
+    this.shell = bindModalShell({
+      backdrop: this.backdrop,
+      closeButtons: [this.backdrop.querySelector<HTMLButtonElement>('#btn-photo-room-close')],
+      isOpen: () => this.isOpen(),
+      onClose: () => this.close(),
+    });
+
     this.bindEvents();
   }
 
@@ -408,8 +418,14 @@ export class PhotoPlayroomModal {
         }
       }
 
-      // If user closed modal, flipped camera, or switched views while awaiting permission, release camera immediately!
-      if (seq !== this.cameraRequestSeq || !this.isOpen() || this.cameraStage.classList.contains('hidden')) {
+      const isStaleRequest = (): boolean =>
+        this.disposed ||
+        seq !== this.cameraRequestSeq ||
+        !this.isOpen() ||
+        this.cameraStage.classList.contains('hidden');
+
+      // If user closed modal, disposed, flipped camera, or switched views while awaiting permission, release camera immediately!
+      if (isStaleRequest()) {
         for (const t of stream.getTracks()) t.stop();
         return;
       }
@@ -426,14 +442,10 @@ export class PhotoPlayroomModal {
         // Ignore transient Safari autoplay race
       }
 
-      if (seq !== this.cameraRequestSeq || !this.isOpen() || this.cameraStage.classList.contains('hidden')) {
+      if (isStaleRequest()) {
         for (const t of stream.getTracks()) t.stop();
-        if (this.cameraStream === stream) {
-          this.cameraStream = null;
-        }
-        if (this.cameraVideo.srcObject === stream) {
-          this.cameraVideo.srcObject = null;
-        }
+        if (this.cameraStream === stream) this.cameraStream = null;
+        if (this.cameraVideo.srcObject === stream) this.cameraVideo.srcObject = null;
         return;
       }
 
@@ -444,7 +456,7 @@ export class PhotoPlayroomModal {
       this.cameraSnapBtn.disabled = false;
       this.cameraStatusEl.textContent = `📷 Aim to show your floor & furniture, then tap Snap & Scan!${resLabel}`;
     } catch (err) {
-      if (seq !== this.cameraRequestSeq) return;
+      if (this.disposed || seq !== this.cameraRequestSeq) return;
       const msg = err instanceof Error ? err.message : String(err);
       if (this.imageDataUrl && this.calibration) {
         this.showEditorView();
@@ -563,6 +575,7 @@ export class PhotoPlayroomModal {
     img.addEventListener(
       'load',
       () => {
+        if (this.disposed || this.imageDataUrl !== imageDataUrl) return;
         this.previewImg = img;
         this.resizeCanvasToWrap();
         if (playScanAnim) {
@@ -581,6 +594,10 @@ export class PhotoPlayroomModal {
     this.scanAnimStartMs = performance.now();
     this.statusPill.textContent = '🔍 Scanning floor perspective & furniture…';
     const tick = (): void => {
+      if (this.disposed) {
+        this.scanAnimRaf = null;
+        return;
+      }
       const elapsed = performance.now() - this.scanAnimStartMs;
       this.redraw();
       if (elapsed < 820) {
@@ -969,12 +986,6 @@ export class PhotoPlayroomModal {
   }
 
   private bindEvents(): void {
-    const closeBtn = this.backdrop.querySelector('#btn-photo-room-close');
-    closeBtn?.addEventListener('click', () => this.close());
-    this.backdrop.addEventListener('click', (ev) => {
-      if (ev.target === this.backdrop) this.close();
-    });
-
     const handleGalleryFile = (file: File): void => {
       this.stopCameraStream();
       this.emptyErrorEl.textContent = '🔍 Scanning your gallery photo…';
@@ -982,6 +993,7 @@ export class PhotoPlayroomModal {
       this.statusPill.textContent = '🔍 Decoding & scanning your gallery photo…';
       void decodeAndScanRoomPhotoFile(file)
         .then((res) => {
+          if (this.disposed) return;
           this.emptyErrorEl.classList.add('hidden');
           const baseName = file.name
             .replace(/\.[^.]+$/, '')
@@ -994,6 +1006,7 @@ export class PhotoPlayroomModal {
           this.saveAndLoadNewSnapshot(res.imageDataUrl, res.calibration, niceName);
         })
         .catch((err) => {
+          if (this.disposed) return;
           const msg = `Could not read photo (${err instanceof Error ? err.message : String(err)}). Try JPG, PNG, or WebP!`;
           this.statusPill.textContent = msg;
           this.emptyErrorEl.textContent = msg;
@@ -1064,15 +1077,18 @@ export class PhotoPlayroomModal {
       this.cameraStatusEl.textContent = '✨ Capturing high-res room snapshot & scanning…';
       void captureHighResCameraSnapshot(this.cameraVideo, this.cameraStream)
         .then((scanned) => {
+          if (this.disposed) return;
           this.stopCameraStream();
           this.saveAndLoadNewSnapshot(scanned.imageDataUrl, scanned.calibration);
         })
         .catch((err) => {
+          if (this.disposed) return;
           this.cameraSnapBtn.disabled = false;
           this.cameraStatusEl.textContent =
             err instanceof Error ? err.message : 'Could not capture room snapshot — try again!';
         })
         .finally(() => {
+          if (this.disposed) return;
           this.cameraCapturing = false;
         });
     });
@@ -1096,7 +1112,7 @@ export class PhotoPlayroomModal {
       if (!this.imageDataUrl) return;
       this.statusPill.textContent = '🔍 Re-scanning room photo…';
       void scanPhotoDataUrl(this.imageDataUrl).then((cal) => {
-        if (!this.imageDataUrl) return;
+        if (this.disposed || !this.imageDataUrl) return;
         this.calibration = sanitizePhotoCalibration(cal);
         this.persistCurrentEdits();
         this.loadIntoEditor(this.imageDataUrl, this.calibration, true);
@@ -1342,9 +1358,12 @@ export class PhotoPlayroomModal {
     this.canvas.addEventListener('pointercancel', endDrag);
 
     window.addEventListener('resize', this.onWindowResize);
+    this.shell.addCleanup(() => window.removeEventListener('resize', this.onWindowResize));
   }
 
   public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     if (this.isOpen()) {
       this.close();
     } else {
@@ -1353,7 +1372,7 @@ export class PhotoPlayroomModal {
       this.dragTarget = null;
       this.backdrop.classList.add('hidden');
     }
-    window.removeEventListener('resize', this.onWindowResize);
+    this.shell.dispose();
     this.backdrop.remove();
   }
 }

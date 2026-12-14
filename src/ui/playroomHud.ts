@@ -42,6 +42,7 @@ import type { PetRosterSave } from '../core/persistence/saveStore.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { FriendsTrayView } from './friendsTray.ts';
 import { getActionIconHtml, getToolIconHtml } from './itemIcons.ts';
+import { attachXrDomOverlayGuard, createWindowTimerAdapter } from './modals/modalShell.ts';
 import {
   buildDesktopMarkup,
   buildHandheldMarkup,
@@ -276,6 +277,7 @@ class PlayroomHudSurface {
   private lastScanStatusText = '';
 
   private readonly handleWindowKeydown: ((ev: KeyboardEvent) => void) | null = null;
+  private readonly cleanups: Array<() => void> = [];
   private disposed = false;
 
   constructor(
@@ -293,10 +295,7 @@ class PlayroomHudSurface {
     this.hasHighRoostRoom = layout === 'desktop';
     this.hasWallClingRoom = layout === 'desktop';
 
-    const timerAdapter = {
-      setTimeout: (fn: () => void, ms: number) => window.setTimeout(fn, ms),
-      clearTimeout: (id: number) => window.clearTimeout(id),
-    };
+    const timerAdapter = createWindowTimerAdapter();
     this.resetConfirm = new TwoTapConfirmMachine<'reset'>({
       timeoutMs: layout === 'handheld' ? 4500 : 4200,
       timer: timerAdapter,
@@ -377,9 +376,9 @@ class PlayroomHudSurface {
     }
 
     this.hintCtrl = new AutoHideHintController({
-      setTimeout: (fn, ms) => window.setTimeout(fn, ms),
-      clearTimeout: (id) => window.clearTimeout(id),
+      ...timerAdapter,
       onRender: (text, visible) => {
+        if (this.disposed) return;
         this.hintEl.textContent = text;
         this.hintEl.classList.toggle('hint-faded', !visible);
       },
@@ -490,12 +489,7 @@ class PlayroomHudSurface {
     for (const el of this.hudRoot.querySelectorAll<HTMLElement>(
       'button, .tab-top-bar, .tab-scan-banner, .tab-place-banner, .tab-fun-drawer, .tab-dock, .tool-mini-tray',
     )) {
-      el.addEventListener('beforexrselect', (ev) => {
-        ev.preventDefault();
-      });
-      el.addEventListener('pointerdown', (ev) => {
-        ev.stopPropagation();
-      });
+      this.cleanups.push(attachXrDomOverlayGuard(el));
     }
   }
 
@@ -556,15 +550,18 @@ class PlayroomHudSurface {
         void callbacks
           .onSelectSpecies(sid)
           .then(() => {
+            if (this.disposed) return;
             this.peerSync.syncActiveSpecies(sid);
           })
           .catch((err: unknown) => {
+            if (this.disposed) return;
             console.warn('[PlayroomHud] Species switch failed:', err);
             if (this.layout === 'handheld') {
               this.setHint(`Couldn't load ${getSpeciesConfig(sid).shortName} — please try again!`);
             }
           })
           .finally(() => {
+            if (this.disposed) return;
             this.isSwitchingSpecies = false;
             for (const b of this.speciesButtons.values()) b.disabled = false;
           });
@@ -623,6 +620,7 @@ class PlayroomHudSurface {
       if (this.lastHatchedCount < 2 || !callbacks.onTogglePlaydateMember) {
         this.playdateBtn.disabled = true;
         void callbacks.onTogglePlaydate().finally(() => {
+          if (this.disposed) return;
           this.playdateBtn.disabled = false;
         });
         return;
@@ -880,8 +878,7 @@ class PlayroomHudSurface {
       btn.setAttribute('aria-label', meta.label);
       btn.innerHTML = `<span class="tool-tray-emoji">${getToolIconHtml(tid)}</span><span class="tool-tray-label">${meta.shortLabel}</span>`;
       if (this.layout === 'handheld') {
-        btn.addEventListener('beforexrselect', (ev) => ev.preventDefault());
-        btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        attachXrDomOverlayGuard(btn);
       }
       btn.addEventListener('click', () => {
         this.callbacks.onUiPop?.(1.1);
@@ -1412,8 +1409,9 @@ class PlayroomHudSurface {
     this.bondBadgeBtn.classList.add('bond-pulse');
     if (this.bondPulseTimer !== null) window.clearTimeout(this.bondPulseTimer);
     this.bondPulseTimer = window.setTimeout(() => {
-      this.bondBadgeBtn.classList.remove('bond-pulse');
       this.bondPulseTimer = null;
+      if (this.disposed) return;
+      this.bondBadgeBtn.classList.remove('bond-pulse');
     }, 580);
   }
 
@@ -1449,8 +1447,7 @@ class PlayroomHudSurface {
       actBtn.textContent = display.actionLabel;
       const fn = active.opts.onAction;
       if (this.layout === 'handheld') {
-        actBtn.addEventListener('beforexrselect', (ev) => ev.preventDefault());
-        actBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        attachXrDomOverlayGuard(actBtn);
       }
       actBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -1468,6 +1465,7 @@ class PlayroomHudSurface {
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
       this.toastTimer = null;
+      if (this.disposed) return;
       this.toastQueue.advance();
       this.renderActiveToast();
     }, display.durationMs);
@@ -1730,6 +1728,10 @@ class PlayroomHudSurface {
     if (this.handleWindowKeydown) {
       window.removeEventListener('keydown', this.handleWindowKeydown);
     }
+    for (let i = this.cleanups.length - 1; i >= 0; i--) {
+      this.cleanups[i]();
+    }
+    this.cleanups.length = 0;
     this.overlayRoot.remove();
     if (this.layout === 'desktop') {
       this.hintEl.remove();

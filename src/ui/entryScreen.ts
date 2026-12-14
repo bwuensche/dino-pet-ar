@@ -1,32 +1,32 @@
-import { computePlaydateSyncKey, TwoTapConfirmMachine } from '../core/hud/hudState.ts';
+import { getBondProgress } from '../core/domain/bondProgression.ts';
+import { getPetDisplayName } from '../core/domain/petState.ts';
+import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import { computePlaydateSyncKey } from '../core/hud/hudState.ts';
 import {
   resolvePrimaryPlayMode,
   type CelebrationToastOptions,
   type PlayModeChoice,
   type ResolvedPlayMode,
 } from '../core/hud/kidMenu.ts';
-import { getBondProgress } from '../core/domain/bondProgression.ts';
-import { getPetDisplayName, MAX_PET_NICKNAME_LENGTH, PET_NICKNAME_PRESETS } from '../core/domain/petState.ts';
+import type { ShowcaseStageRect } from '../core/hud/showcaseCamera.ts';
 import type { SavedPhotoRoom } from '../core/persistence/photoRoomStore.ts';
-import { getPwaInstallGuide, type PwaGuideTab, type PwaInstallUiState } from '../core/platform/pwaInstall.ts';
 import { summarizeSavedRoom, type SavedRoomScan } from '../core/persistence/roomScanStore.ts';
 import {
   getActivePlayerProfile,
   getProfileAvatarEmoji,
-  MAX_PLAYER_NAME_LENGTH,
   MAX_PLAYER_PROFILES,
-  PROFILE_AVATARS,
-  PROFILE_COLORS,
   type PetRosterSave,
-  type PlayerProfile,
   type PlayerProfilesSave,
   type ProfileAvatarId,
 } from '../core/persistence/saveStore.ts';
+import type { NativeInstallOutcome, PwaInstallUiState } from '../core/platform/pwaInstall.ts';
 import type { XrCapabilityReport } from '../core/platform/sessionState.ts';
-import type { ShowcaseStageRect } from '../core/hud/showcaseCamera.ts';
-import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
 import { FriendsTrayView } from './friendsTray.ts';
-import type { NativeInstallOutcome } from './pwaController.ts';
+import { GrownUpModal } from './modals/grownUpModal.ts';
+import { KidProfileModal } from './modals/kidProfileModal.ts';
+import { PetNicknameModal } from './modals/petNicknameModal.ts';
+import { PwaInstallModal } from './modals/pwaInstallModal.ts';
+import { ResetEggModal } from './modals/resetEggModal.ts';
 
 const RESOLVED_MODE_TO_CHOICE: Record<ResolvedPlayMode, PlayModeChoice> = {
   webxr_ar: 'live_ar',
@@ -82,13 +82,9 @@ export interface EntryScreenCallbacks {
   onUiOpen?: () => void;
 }
 
-type GrownUpDeleteKey = 'scans' | 'photos' | 'all';
-
-const GROWNUP_HOLD_MS = 1800;
-
 /**
- * Pure Entry Screen & 5 Modals (Kid Profiles, Pet Nicknames, Reset Dino to Egg,
- * Grown-Up Corner with 1.8 s parental hold, and PWA Install Guide).
+ * Pure Entry Screen composing the 5 self-contained modal modules under `src/ui/modals/`
+ * (`PwaInstallModal`, `KidProfileModal`, `PetNicknameModal`, `ResetEggModal`, `GrownUpModal`).
  * Zero Playroom HUD code — gameplay HUD lives in `src/ui/playroomHud.ts`.
  */
 export class EntryScreen {
@@ -114,62 +110,21 @@ export class EntryScreen {
   private readonly kidSwitcherTray: HTMLDivElement;
   private readonly kidStrip: HTMLDivElement;
   private readonly editActiveKidBtn: HTMLButtonElement;
-  private readonly kidModal: HTMLDivElement;
-  private readonly kidModalTitle: HTMLElement;
-  private readonly kidNameInput: HTMLInputElement;
-  private readonly kidAvatarGrid: HTMLDivElement;
-  private readonly kidColorGrid: HTMLDivElement;
-  private readonly kidSaveBtn: HTMLButtonElement;
-  private readonly kidDeleteBtn: HTMLButtonElement;
 
-  private readonly nickModal: HTMLDivElement;
-  private readonly nickModalTitle: HTMLElement;
-  private readonly nickModalPortrait: HTMLImageElement;
-  private readonly nickInput: HTMLInputElement;
-  private readonly nickPresetsWrap: HTMLDivElement;
-  private readonly nickSaveBtn: HTMLButtonElement;
-  private readonly nickClearBtn: HTMLButtonElement;
-
-  private readonly installAppBtn: HTMLButtonElement;
   private readonly pwaUpdateBanner: HTMLDivElement;
   private readonly pwaUpdateRefreshBtn: HTMLButtonElement;
   private readonly pwaUpdateDismissBtn: HTMLButtonElement;
-  private readonly pwaModal: HTMLDivElement;
-  private readonly pwaBadge: HTMLSpanElement;
-  private readonly pwaTitle: HTMLElement;
-  private readonly pwaSubtitle: HTMLParagraphElement;
-  private readonly pwaStepsList: HTMLOListElement;
-  private readonly pwaTipBox: HTMLDivElement;
-  private readonly pwaNativeBtn: HTMLButtonElement;
-  private readonly pwaTabButtons = new Map<PwaGuideTab, HTMLButtonElement>();
 
   private readonly menuMuteBtn: HTMLButtonElement;
-  private readonly resetEntryBtn: HTMLButtonElement;
-  private readonly grownUpBtn: HTMLButtonElement;
-  private readonly grownUpHoldTip: HTMLSpanElement;
   private readonly questSafetyNote: HTMLDivElement;
-  private readonly grownUpModal: HTMLDivElement;
-  private readonly grownUpCard: HTMLDivElement;
-  private readonly grownUpBody: HTMLDivElement;
-  private readonly grownUpPrivacyAccordion: HTMLDetailsElement;
-  private readonly grownUpAutoSaveHint: HTMLSpanElement;
-  private readonly grownUpVolRange: HTMLInputElement;
-  private readonly grownUpVolLabel: HTMLSpanElement;
-  private readonly grownUpAgeStandardBtn: HTMLButtonElement;
-  private readonly grownUpAgeLittleBtn: HTMLButtonElement;
-  private readonly grownUpTimerButtons = new Map<number, HTMLButtonElement>();
-  private readonly grownUpClearScansBtn: HTMLButtonElement;
-  private readonly grownUpClearPhotosBtn: HTMLButtonElement;
-  private readonly grownUpResetAllBtn: HTMLButtonElement;
-  private readonly grownUpPhotoRoomBtn: HTMLButtonElement;
-  private readonly grownUpStatus: HTMLParagraphElement;
-
-  private readonly resetModal: HTMLDivElement;
-  private readonly resetModalSub: HTMLParagraphElement;
-  private readonly resetDinoList: HTMLDivElement;
-
   private readonly playdateEntryBtn: HTMLButtonElement;
   private readonly entryFriendsTray: FriendsTrayView;
+
+  private readonly pwaModal: PwaInstallModal;
+  private readonly kidModal: KidProfileModal;
+  private readonly nickModal: PetNicknameModal;
+  private readonly resetModal: ResetEggModal;
+  private readonly grownUpModal: GrownUpModal;
 
   private readonly entrySpeciesCards = new Map<SpeciesId, HTMLButtonElement>();
   private readonly entrySpeciesName = new Map<SpeciesId, HTMLElement>();
@@ -178,31 +133,16 @@ export class EntryScreen {
   private readonly entrySpeciesXpWrap = new Map<SpeciesId, HTMLSpanElement>();
 
   private readonly callbacks: EntryScreenCallbacks;
-  private readonly deleteKidConfirm: TwoTapConfirmMachine<'delete_kid'>;
-  private readonly resetRowConfirm: TwoTapConfirmMachine<SpeciesId>;
-  private readonly grownUpDeleteConfirm: TwoTapConfirmMachine<GrownUpDeleteKey>;
+  private readonly resizeObservers: ResizeObserver[] = [];
 
-  private grownUpHoldTimer: number | null = null;
-  private grownUpTipTimer: number | null = null;
-  private grownUpSaveHintTimer: number | null = null;
-  private grownUpHoldTriggered = false;
-  private grownUpVolume01 = 0.85;
-  private grownUpBreakTimerMin = 0;
   private littleExplorerMode = false;
   private preferredPlayMode: PlayModeChoice = 'auto';
-
   private forceShowScanRoomBtn = false;
   private savedRoomScan: SavedRoomScan | null = null;
   private savedPhotoRoom: SavedPhotoRoom | null = null;
   private savedPhotoRoomCount = 0;
   private kidTrayOpen = false;
   private pwaUpdateDismissed = false;
-  private latestPwaState: PwaInstallUiState | null = null;
-  private activePwaTab: PwaGuideTab = 'android';
-  private kidModalMode: 'create' | 'edit' = 'create';
-  private kidModalTargetId: string | null = null;
-  private kidModalAvatar: ProfileAvatarId = 'dino';
-  private kidModalColor: string = PROFILE_COLORS[0];
   private latestProfiles: PlayerProfilesSave | null = null;
   private isSwitchingProfile = false;
   private lastPlaydateHatchedCount = 0;
@@ -213,34 +153,11 @@ export class EntryScreen {
   private lastCapabilities: XrCapabilityReport | null = null;
   private friendlyStatusMessage = '';
   private resolvedPrimaryMode: ResolvedPlayMode = 'desktop';
-
-  private readonly resizeObservers: ResizeObserver[] = [];
-  private readonly handleWindowResize: () => void;
-  private readonly handleWindowKeydown: (ev: KeyboardEvent) => void;
+  private disposed = false;
 
   constructor(container: HTMLElement, initialSpeciesId: SpeciesId, callbacks: EntryScreenCallbacks) {
     this.activeSpeciesId = initialSpeciesId;
     this.callbacks = callbacks;
-
-    const timerAdapter = {
-      setTimeout: (fn: () => void, ms: number) => window.setTimeout(fn, ms),
-      clearTimeout: (id: number) => window.clearTimeout(id),
-    };
-    this.deleteKidConfirm = new TwoTapConfirmMachine<'delete_kid'>({
-      timeoutMs: 3600,
-      timer: timerAdapter,
-      onChange: (state) => this.renderDeleteKidConfirmVisual(state.armedKey === 'delete_kid'),
-    });
-    this.resetRowConfirm = new TwoTapConfirmMachine<SpeciesId>({
-      timeoutMs: 4200,
-      timer: timerAdapter,
-      onChange: (state) => this.renderResetRowConfirmVisual(state.armedKey),
-    });
-    this.grownUpDeleteConfirm = new TwoTapConfirmMachine<GrownUpDeleteKey>({
-      timeoutMs: 4200,
-      timer: timerAdapter,
-      onChange: (state) => this.renderGrownUpDeleteConfirmVisual(state.armedKey),
-    });
 
     const speciesCardsHtml = ALL_SPECIES_IDS.map((sid) => {
       const cfg = getSpeciesConfig(sid);
@@ -261,16 +178,6 @@ export class EntryScreen {
         </button>
       `;
     }).join('');
-
-    const avatarButtonsHtml = PROFILE_AVATARS.map(
-      (a) =>
-        `<button type="button" class="kid-avatar-opt" data-avatar-opt="${a.id}" aria-label="${a.label}" title="${a.label}">${a.emoji}</button>`,
-    ).join('');
-
-    const colorSwatchesHtml = PROFILE_COLORS.map(
-      (hex) =>
-        `<button type="button" class="kid-color-opt" data-color-opt="${hex}" style="--swatch:${hex}" aria-label="Color ${hex}"></button>`,
-    ).join('');
 
     this.backdrop = document.createElement('div');
     this.backdrop.className = 'overlay-backdrop';
@@ -393,191 +300,10 @@ export class EntryScreen {
           <p class="status-line" id="xr-status-line"></p>
         </div>
       </aside>
-
-      <div class="entry-modal-backdrop hidden" id="pwa-install-modal" role="dialog" aria-modal="true" aria-labelledby="pwa-modal-title">
-        <div class="entry-modal-card pwa-modal-card">
-          <div class="entry-modal-head">
-            <div class="pwa-modal-head-left">
-              <img class="pwa-modal-icon" src="./assets/icons/icon-192.png" alt="AR Dino Pet App Icon" />
-              <div class="pwa-modal-head-text">
-                <span class="pwa-modal-badge" id="pwa-modal-badge">📱 Save as Web App</span>
-                <h2 id="pwa-modal-title">Save AR Dino Pet</h2>
-              </div>
-            </div>
-            <button type="button" class="modal-close-btn" id="btn-pwa-modal-close" aria-label="Close">✖️</button>
-          </div>
-
-          <div class="pwa-tab-strip" role="tablist" aria-label="Choose device">
-            <button type="button" class="pwa-tab-btn" data-pwa-tab="android" role="tab">📱 Android</button>
-            <button type="button" class="pwa-tab-btn" data-pwa-tab="ios" role="tab">🍎 iOS / iPad</button>
-            <button type="button" class="pwa-tab-btn" data-pwa-tab="meta_quest" role="tab">🥽 Quest</button>
-            <button type="button" class="pwa-tab-btn" data-pwa-tab="desktop" role="tab">💻 Desktop</button>
-          </div>
-
-          <p class="pwa-modal-sub" id="pwa-modal-sub"></p>
-          <ol class="pwa-step-list" id="pwa-step-list"></ol>
-          <div class="pwa-tip-box hidden" id="pwa-tip-box"></div>
-
-          <div class="entry-modal-actions">
-            <button type="button" class="modal-btn modal-btn-primary hidden" id="btn-pwa-native-install">📲 Install Now</button>
-            <div class="entry-modal-actions-right">
-              <button type="button" class="modal-btn modal-btn-ghost" id="btn-pwa-done">Got It!</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="entry-modal-backdrop hidden" id="kid-profile-modal" role="dialog" aria-modal="true" aria-labelledby="kid-modal-title">
-        <div class="entry-modal-card">
-          <div class="entry-modal-head">
-            <h2 id="kid-modal-title">Add Player</h2>
-            <button type="button" class="modal-close-btn" id="btn-kid-modal-close" aria-label="Close">✖️</button>
-          </div>
-          <label class="modal-field-label" for="kid-name-input">Player's Name <span class="modal-optional">(optional)</span></label>
-          <input type="text" class="modal-text-input" id="kid-name-input" maxlength="${MAX_PLAYER_NAME_LENGTH}" placeholder="e.g. Dino Pal or Explorer 1" autocomplete="off" />
-
-          <div class="modal-field-label">Pick an Icon</div>
-          <div class="kid-avatar-grid" id="kid-avatar-grid">${avatarButtonsHtml}</div>
-
-          <div class="modal-field-label">Pick a Color</div>
-          <div class="kid-color-grid" id="kid-color-grid">${colorSwatchesHtml}</div>
-
-          <div class="entry-modal-actions">
-            <button type="button" class="modal-btn modal-btn-danger hidden" id="btn-kid-delete">🗑️ Delete</button>
-            <div class="entry-modal-actions-right">
-              <button type="button" class="modal-btn modal-btn-ghost" id="btn-kid-cancel">Cancel</button>
-              <button type="button" class="modal-btn modal-btn-primary" id="btn-kid-save">Save Player</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="entry-modal-backdrop hidden" id="pet-nickname-modal" role="dialog" aria-modal="true" aria-labelledby="nick-modal-title">
-        <div class="entry-modal-card">
-          <div class="entry-modal-head">
-            <div class="nick-modal-head-left">
-              <img class="nick-modal-portrait" id="nick-modal-portrait" src="" alt="" />
-              <h2 id="nick-modal-title">Name Your Dino</h2>
-            </div>
-            <button type="button" class="modal-close-btn" id="btn-nick-modal-close" aria-label="Close">✖️</button>
-          </div>
-          <label class="modal-field-label" for="pet-nick-input">Nickname <span class="modal-optional">(optional)</span></label>
-          <input type="text" class="modal-text-input" id="pet-nick-input" maxlength="${MAX_PET_NICKNAME_LENGTH}" placeholder="e.g. Chompy, Sky, Bumpy…" autocomplete="off" />
-
-          <div class="modal-field-label">Quick 1-Tap Ideas</div>
-          <div class="nick-presets-wrap" id="nick-presets-wrap"></div>
-
-          <div class="entry-modal-actions">
-            <button type="button" class="modal-btn modal-btn-ghost" id="btn-nick-clear">Use Default</button>
-            <div class="entry-modal-actions-right">
-              <button type="button" class="modal-btn modal-btn-ghost" id="btn-nick-cancel">Cancel</button>
-              <button type="button" class="modal-btn modal-btn-primary" id="btn-nick-save">Save Name</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="entry-modal-backdrop hidden" id="reset-egg-modal" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
-        <div class="entry-modal-card reset-modal-card">
-          <div class="entry-modal-head">
-            <h2 id="reset-modal-title">🥚 Reset Dino to Egg</h2>
-            <button type="button" class="modal-close-btn" id="btn-reset-modal-close" aria-label="Close">✖️</button>
-          </div>
-          <p class="reset-modal-sub" id="reset-modal-sub">Tap a hatched dino twice to confirm resetting it back to a fresh egg.</p>
-          <div class="reset-dino-list" id="reset-dino-list"></div>
-          <div class="entry-modal-actions">
-            <div class="entry-modal-actions-right">
-              <button type="button" class="modal-btn modal-btn-ghost" id="btn-reset-cancel">Cancel</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="entry-modal-backdrop hidden" id="grownup-modal" role="dialog" aria-modal="true" aria-labelledby="grownup-modal-title">
-        <div class="entry-modal-card grownup-modal-card" id="grownup-modal-card">
-          <div class="entry-modal-head grownup-modal-head">
-            <h2 id="grownup-modal-title">⚙️ Grown-Up Corner</h2>
-            <button type="button" class="modal-close-btn" id="btn-grownup-close" aria-label="Close">✖️</button>
-          </div>
-
-          <div class="grownup-body-wrap">
-            <div class="grownup-body" id="grownup-body">
-              <div class="grownup-section">
-                <div class="modal-field-label">🧒 Kid Play Style</div>
-                <div class="grownup-age-grid">
-                  <button type="button" class="grownup-age-btn active" id="btn-age-standard">
-                    <strong>🦖 Dino Trainer (7+)</strong>
-                    <span>Full toys, tricks &amp; room tools</span>
-                  </button>
-                  <button type="button" class="grownup-age-btn" id="btn-age-little">
-                    <strong>🧒 Little Explorer (3–6)</strong>
-                    <span>All toys &amp; gimmicks • 100% picture-only (zero reading)</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="grownup-section">
-                <div class="grownup-row-head">
-                  <label class="modal-field-label" for="grownup-volume-range">🔊 Volume</label>
-                  <span class="grownup-val-pill" id="grownup-volume-label">85%</span>
-                </div>
-                <input type="range" class="grownup-range" id="grownup-volume-range" min="10" max="100" step="5" value="85" />
-                <p class="grownup-note">Includes a built-in soft limiter to protect young ears on speakers &amp; headphones.</p>
-              </div>
-
-              <div class="grownup-section">
-                <div class="modal-field-label">🌙 Precautionary Cozy Break Timer</div>
-                <div class="grownup-timer-strip" id="grownup-timer-strip">
-                  <button type="button" class="grownup-timer-btn active" data-break-min="0">Off</button>
-                  <button type="button" class="grownup-timer-btn" data-break-min="10">10 min</button>
-                  <button type="button" class="grownup-timer-btn" data-break-min="15">15 min</button>
-                  <button type="button" class="grownup-timer-btn" data-break-min="20">20 min</button>
-                  <button type="button" class="grownup-timer-btn" data-break-min="30">30 min</button>
-                </div>
-                <p class="grownup-note">When time is up, dinos gently yawn and curl up for a cozy nest nap. For first Quest sessions, try a 5 → 10 → 20 min ramp with 15-min breaks.</p>
-              </div>
-
-              <div class="grownup-section">
-                <div class="modal-field-label">📲 App, Room Photo &amp; Egg Management</div>
-                <div class="grownup-tools-row">
-                  <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-grownup-photo-room">🖼️ Setup Room Photo</button>
-                  <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-install-app">📲 Save as App</button>
-                  <button type="button" class="modal-btn modal-btn-ghost grownup-tool-btn" id="btn-reset-entry">🥚 Reset Dino to Egg</button>
-                </div>
-              </div>
-
-              <details class="grownup-section grownup-accordion" id="grownup-privacy-accordion">
-                <summary class="grownup-accordion-summary">
-                  <span class="grownup-accordion-copy">
-                    <span class="modal-field-label">🔒 On-Device Privacy &amp; Saved Data</span>
-                    <span class="grownup-accordion-sub">100% local · Clear scans, photos, or reset device</span>
-                  </span>
-                  <span class="grownup-accordion-chevron" aria-hidden="true">▾</span>
-                </summary>
-                <div class="grownup-accordion-body">
-                  <p class="grownup-note">Zero accounts, zero ads, zero analytics, zero cloud uploads. Saves, room scans, and room photos stay strictly inside this browser's local storage.</p>
-                  <div class="grownup-delete-stack">
-                    <button type="button" class="modal-btn modal-btn-ghost grownup-del-btn" id="btn-grownup-clear-scans">🗑️ Clear Saved Room Scans</button>
-                    <button type="button" class="modal-btn modal-btn-ghost grownup-del-btn" id="btn-grownup-clear-photos">🗑️ Clear All Saved Room Photos</button>
-                    <button type="button" class="modal-btn modal-btn-danger grownup-del-btn" id="btn-grownup-reset-all">⚠️ Reset All Data on This Device</button>
-                  </div>
-                  <p class="grownup-status hidden" id="grownup-status" role="status"></p>
-                </div>
-              </details>
-            </div>
-            <div class="grownup-scroll-fade" aria-hidden="true"></div>
-          </div>
-
-          <div class="entry-modal-actions grownup-modal-footer">
-            <span class="grownup-autosave-hint" id="grownup-autosave-hint" role="status" aria-live="polite">✓ Changes save automatically</span>
-            <button type="button" class="modal-btn modal-btn-primary grownup-done-btn" id="btn-grownup-done">Done</button>
-          </div>
-        </div>
-      </div>
     `;
     container.appendChild(this.backdrop);
 
-    // Query DOM references
+    // Query Entry Deck DOM references
     this.stageHud = this.backdrop.querySelector('.menu-stage-hud') as HTMLDivElement;
     this.arBtn = this.backdrop.querySelector('#btn-enter-ar') as HTMLButtonElement;
     this.scanRoomArBtn = this.backdrop.querySelector('#btn-scan-room-ar') as HTMLButtonElement;
@@ -596,34 +322,16 @@ export class EntryScreen {
     this.stageGreetBtn = this.backdrop.querySelector('#btn-stage-greet') as HTMLButtonElement;
 
     this.menuMuteBtn = this.backdrop.querySelector('#btn-menu-mute') as HTMLButtonElement;
-    this.resetEntryBtn = this.backdrop.querySelector('#btn-reset-entry') as HTMLButtonElement;
-    this.grownUpBtn = this.backdrop.querySelector('#btn-grownup-corner') as HTMLButtonElement;
-    this.grownUpHoldTip = this.backdrop.querySelector('#grownup-hold-tip') as HTMLSpanElement;
     this.questSafetyNote = this.backdrop.querySelector('#quest-safety-note') as HTMLDivElement;
-    this.grownUpModal = this.backdrop.querySelector('#grownup-modal') as HTMLDivElement;
-    this.grownUpCard = this.backdrop.querySelector('#grownup-modal-card') as HTMLDivElement;
-    this.grownUpBody = this.backdrop.querySelector('#grownup-body') as HTMLDivElement;
-    this.grownUpPrivacyAccordion = this.backdrop.querySelector(
-      '#grownup-privacy-accordion',
-    ) as HTMLDetailsElement;
-    this.grownUpAutoSaveHint = this.backdrop.querySelector('#grownup-autosave-hint') as HTMLSpanElement;
-    this.grownUpVolRange = this.backdrop.querySelector('#grownup-volume-range') as HTMLInputElement;
-    this.grownUpVolLabel = this.backdrop.querySelector('#grownup-volume-label') as HTMLSpanElement;
-    this.grownUpAgeStandardBtn = this.backdrop.querySelector('#btn-age-standard') as HTMLButtonElement;
-    this.grownUpAgeLittleBtn = this.backdrop.querySelector('#btn-age-little') as HTMLButtonElement;
-    this.grownUpClearScansBtn = this.backdrop.querySelector('#btn-grownup-clear-scans') as HTMLButtonElement;
-    this.grownUpClearPhotosBtn = this.backdrop.querySelector(
-      '#btn-grownup-clear-photos',
-    ) as HTMLButtonElement;
-    this.grownUpResetAllBtn = this.backdrop.querySelector('#btn-grownup-reset-all') as HTMLButtonElement;
-    this.grownUpPhotoRoomBtn = this.backdrop.querySelector('#btn-grownup-photo-room') as HTMLButtonElement;
-    this.grownUpStatus = this.backdrop.querySelector('#grownup-status') as HTMLParagraphElement;
-
-    this.resetModal = this.backdrop.querySelector('#reset-egg-modal') as HTMLDivElement;
-    this.resetModalSub = this.backdrop.querySelector('#reset-modal-sub') as HTMLParagraphElement;
-    this.resetDinoList = this.backdrop.querySelector('#reset-dino-list') as HTMLDivElement;
-
     this.playdateEntryBtn = this.backdrop.querySelector('#btn-entry-playdate') as HTMLButtonElement;
+    this.kidSwitcherBtn = this.backdrop.querySelector('#btn-kid-switcher') as HTMLButtonElement;
+    this.kidSwitcherTray = this.backdrop.querySelector('#kid-switcher-tray') as HTMLDivElement;
+    this.kidStrip = this.backdrop.querySelector('#kid-profile-strip') as HTMLDivElement;
+    this.editActiveKidBtn = this.backdrop.querySelector('#btn-edit-active-kid') as HTMLButtonElement;
+    this.pwaUpdateBanner = this.backdrop.querySelector('#pwa-update-banner') as HTMLDivElement;
+    this.pwaUpdateRefreshBtn = this.backdrop.querySelector('#btn-pwa-update-refresh') as HTMLButtonElement;
+    this.pwaUpdateDismissBtn = this.backdrop.querySelector('#btn-pwa-update-dismiss') as HTMLButtonElement;
+
     this.entryFriendsTray = new FriendsTrayView(
       {
         extraClass: 'entry-friends-tray',
@@ -643,58 +351,55 @@ export class EntryScreen {
     const friendsSlot = this.backdrop.querySelector('[data-entry-friends-slot]');
     friendsSlot?.replaceWith(this.entryFriendsTray.root);
 
-    this.kidSwitcherBtn = this.backdrop.querySelector('#btn-kid-switcher') as HTMLButtonElement;
-    this.kidSwitcherTray = this.backdrop.querySelector('#kid-switcher-tray') as HTMLDivElement;
-    this.kidStrip = this.backdrop.querySelector('#kid-profile-strip') as HTMLDivElement;
-    this.editActiveKidBtn = this.backdrop.querySelector('#btn-edit-active-kid') as HTMLButtonElement;
-    this.kidModal = this.backdrop.querySelector('#kid-profile-modal') as HTMLDivElement;
-    this.kidModalTitle = this.backdrop.querySelector('#kid-modal-title') as HTMLElement;
-    this.kidNameInput = this.backdrop.querySelector('#kid-name-input') as HTMLInputElement;
-    this.kidAvatarGrid = this.backdrop.querySelector('#kid-avatar-grid') as HTMLDivElement;
-    this.kidColorGrid = this.backdrop.querySelector('#kid-color-grid') as HTMLDivElement;
-    this.kidSaveBtn = this.backdrop.querySelector('#btn-kid-save') as HTMLButtonElement;
-    this.kidDeleteBtn = this.backdrop.querySelector('#btn-kid-delete') as HTMLButtonElement;
-
-    this.nickModal = this.backdrop.querySelector('#pet-nickname-modal') as HTMLDivElement;
-    this.nickModalTitle = this.backdrop.querySelector('#nick-modal-title') as HTMLElement;
-    this.nickModalPortrait = this.backdrop.querySelector('#nick-modal-portrait') as HTMLImageElement;
-    this.nickInput = this.backdrop.querySelector('#pet-nick-input') as HTMLInputElement;
-    this.nickPresetsWrap = this.backdrop.querySelector('#nick-presets-wrap') as HTMLDivElement;
-    this.nickSaveBtn = this.backdrop.querySelector('#btn-nick-save') as HTMLButtonElement;
-    this.nickClearBtn = this.backdrop.querySelector('#btn-nick-clear') as HTMLButtonElement;
-
-    this.installAppBtn = this.backdrop.querySelector('#btn-install-app') as HTMLButtonElement;
-    this.pwaUpdateBanner = this.backdrop.querySelector('#pwa-update-banner') as HTMLDivElement;
-    this.pwaUpdateRefreshBtn = this.backdrop.querySelector('#btn-pwa-update-refresh') as HTMLButtonElement;
-    this.pwaUpdateDismissBtn = this.backdrop.querySelector('#btn-pwa-update-dismiss') as HTMLButtonElement;
-    this.pwaModal = this.backdrop.querySelector('#pwa-install-modal') as HTMLDivElement;
-    this.pwaBadge = this.backdrop.querySelector('#pwa-modal-badge') as HTMLSpanElement;
-    this.pwaTitle = this.backdrop.querySelector('#pwa-modal-title') as HTMLElement;
-    this.pwaSubtitle = this.backdrop.querySelector('#pwa-modal-sub') as HTMLParagraphElement;
-    this.pwaStepsList = this.backdrop.querySelector('#pwa-step-list') as HTMLOListElement;
-    this.pwaTipBox = this.backdrop.querySelector('#pwa-tip-box') as HTMLDivElement;
-    this.pwaNativeBtn = this.backdrop.querySelector('#btn-pwa-native-install') as HTMLButtonElement;
-
-    this.handleWindowResize = (): void => {
-      if (!this.grownUpModal.classList.contains('hidden')) {
-        this.updateGrownUpScrollState();
-      }
-    };
-    this.handleWindowKeydown = (ev: KeyboardEvent): void => {
-      if (ev.key !== 'Escape') return;
-      if (!this.pwaModal.classList.contains('hidden')) this.pwaModal.classList.add('hidden');
-      if (!this.resetModal.classList.contains('hidden')) this.closeResetModal();
-      if (!this.grownUpModal.classList.contains('hidden')) this.closeGrownUpModal();
-      if (!this.kidModal.classList.contains('hidden')) this.closeKidModal();
-      if (!this.nickModal.classList.contains('hidden')) this.nickModal.classList.add('hidden');
-    };
-    window.addEventListener('resize', this.handleWindowResize, { passive: true });
-    window.addEventListener('keydown', this.handleWindowKeydown);
+    // Compose the 5 self-contained Entry Screen modals inside this.backdrop
+    this.pwaModal = new PwaInstallModal(this.backdrop, {
+      onTriggerNativeInstall: () => callbacks.onTriggerNativeInstall(),
+      onShowToast: (text, durationMs) => callbacks.onShowToast?.(text, durationMs),
+      onUiPop: (pitchScale) => callbacks.onUiPop?.(pitchScale),
+    });
+    this.kidModal = new KidProfileModal(this.backdrop, {
+      onCreateProfile: (input) => callbacks.onCreateProfile(input),
+      onUpdateProfile: (id, patch) => callbacks.onUpdateProfile(id, patch),
+      onDeleteProfile: (id) => callbacks.onDeleteProfile(id),
+      onUiPop: (pitchScale) => callbacks.onUiPop?.(pitchScale),
+    });
+    this.nickModal = new PetNicknameModal(this.backdrop, {
+      onRenamePet: (sid, name) => callbacks.onRenamePet(sid, name),
+      onUiPop: (pitchScale) => callbacks.onUiPop?.(pitchScale),
+    });
+    this.resetModal = new ResetEggModal(this.backdrop, {
+      onConfirmResetEgg: (sid, petName) => {
+        callbacks.onResetEgg(sid);
+        this.statusLine.textContent = `🥚 ${petName} reset to a fresh egg! Ready to hatch.`;
+        callbacks.onShowToast?.(`🥚 ${petName} reset to a fresh egg!`, 2800);
+      },
+    });
+    this.grownUpModal = new GrownUpModal(
+      {
+        container: this.backdrop,
+        triggerBtn: this.backdrop.querySelector('#btn-grownup-corner') as HTMLButtonElement,
+        holdTipEl: this.backdrop.querySelector('#grownup-hold-tip') as HTMLSpanElement,
+      },
+      {
+        onSetMasterVolume: (v) => callbacks.onSetMasterVolume(v),
+        onSetBreakTimerMin: (mins) => callbacks.onSetBreakTimerMin(mins),
+        onSetLittleExplorerMode: (enabled) => {
+          this.setLittleExplorerMode(enabled);
+          this.refreshHeroCtaCopy();
+          callbacks.onSetLittleExplorerMode?.(enabled);
+        },
+        onClearSavedRoomScans: () => callbacks.onClearSavedRoomScans(),
+        onClearAllPhotoRooms: () => callbacks.onClearAllPhotoRooms(),
+        onResetAllDeviceData: () => callbacks.onResetAllDeviceData(),
+        onOpenPhotoPlayroom: () => callbacks.onOpenPhotoPlayroom(),
+        onOpenInstallApp: () => this.pwaModal.openOrTriggerInstall(),
+        onOpenResetEgg: () => this.resetModal.open(this.latestRoster, this.activeSpeciesId),
+        onUiPop: (pitchScale) => callbacks.onUiPop?.(pitchScale),
+        onUiOpen: () => callbacks.onUiOpen?.(),
+      },
+    );
 
     this.bindEntryListeners();
-    this.bindGrownUpModalListeners();
-    this.bindKidAndNicknameModalListeners();
-    this.bindPwaAndResetModalListeners();
     this.setActiveSpecies(initialSpeciesId);
   }
 
@@ -730,13 +435,26 @@ export class EntryScreen {
 
     this.spotlightRenameBtn.addEventListener('click', () => {
       callbacks.onUiOpen?.();
-      this.openNicknameModal();
+      const activePet = this.latestRoster?.profiles[this.activeSpeciesId] ?? null;
+      this.nickModal.open(this.activeSpeciesId, activePet?.nickname ?? null);
     });
 
     this.menuMuteBtn.addEventListener('click', () => {
       const muted = callbacks.onToggleMute();
       this.setMuted(muted);
       if (!muted) callbacks.onUiPop?.(1.1);
+    });
+
+    this.kidSwitcherBtn.addEventListener('click', () => {
+      callbacks.onUiPop?.(1.06);
+      this.kidTrayOpen = !this.kidTrayOpen;
+      this.kidSwitcherTray.classList.toggle('hidden', !this.kidTrayOpen);
+      this.kidSwitcherBtn.setAttribute('aria-expanded', this.kidTrayOpen ? 'true' : 'false');
+    });
+
+    this.editActiveKidBtn.addEventListener('click', () => {
+      if (!this.latestProfiles) return;
+      this.kidModal.open('edit', getActivePlayerProfile(this.latestProfiles));
     });
 
     // Mode Pill Switcher (Live AR / Photo Room / 3D Room)
@@ -791,6 +509,7 @@ export class EntryScreen {
             try {
               await callbacks.onEnterCameraAr();
             } catch (err) {
+              if (this.disposed) return;
               this.statusLine.textContent = `Camera AR unavailable (${err instanceof Error ? err.message : String(err)}) — switch to Photo Room or 3D Room!`;
               this.arBtn.disabled = false;
             }
@@ -801,6 +520,7 @@ export class EntryScreen {
             try {
               await callbacks.onEnterAr();
             } catch (err) {
+              if (this.disposed) return;
               this.statusLine.textContent = `Could not start AR: ${err instanceof Error ? err.message : String(err)}`;
               this.arBtn.disabled = false;
             }
@@ -818,6 +538,7 @@ export class EntryScreen {
         try {
           await callbacks.onEnterArWithRoomScan();
         } catch (err) {
+          if (this.disposed) return;
           this.statusLine.textContent = `Could not start Room Scan AR: ${err instanceof Error ? err.message : String(err)}`;
           this.arBtn.disabled = false;
           this.scanRoomArBtn.disabled = false;
@@ -831,343 +552,14 @@ export class EntryScreen {
       if (this.lastPlaydateHatchedCount < 2 || !callbacks.onTogglePlaydateMember) {
         this.playdateEntryBtn.disabled = true;
         void callbacks.onTogglePlaydate().finally(() => {
+          if (this.disposed) return;
           this.playdateEntryBtn.disabled = false;
         });
         return;
       }
       this.setEntryFriendsTrayOpen(!this.entryFriendsTray.isOpen());
     });
-  }
 
-  private bindGrownUpModalListeners(): void {
-    const { callbacks } = this;
-
-    const openGrownUpCorner = (): void => {
-      callbacks.onUiOpen?.();
-      this.grownUpDeleteConfirm.disarm();
-      this.resetGrownUpSavedHint();
-      this.grownUpPrivacyAccordion.open = false;
-      this.grownUpStatus.classList.add('hidden');
-      this.renderGrownUpModalState();
-      this.grownUpModal.classList.remove('hidden');
-      this.grownUpBody.scrollTop = 0;
-      this.updateGrownUpScrollState();
-      window.requestAnimationFrame(() => this.updateGrownUpScrollState());
-    };
-    const showHoldWhisper = (): void => {
-      this.grownUpHoldTip.classList.remove('hidden');
-      if (this.grownUpTipTimer !== null) window.clearTimeout(this.grownUpTipTimer);
-      this.grownUpTipTimer = window.setTimeout(() => {
-        this.grownUpHoldTip.classList.add('hidden');
-        this.grownUpTipTimer = null;
-      }, 2400);
-    };
-    const cancelGrownUpHold = (): void => {
-      this.grownUpBtn.classList.remove('is-holding');
-      if (this.grownUpHoldTimer !== null) {
-        window.clearTimeout(this.grownUpHoldTimer);
-        this.grownUpHoldTimer = null;
-      }
-    };
-    const startGrownUpHold = (): void => {
-      this.grownUpHoldTriggered = false;
-      this.grownUpBtn.classList.remove('is-holding');
-      void this.grownUpBtn.offsetWidth;
-      this.grownUpBtn.classList.add('is-holding');
-      if (this.grownUpHoldTimer !== null) window.clearTimeout(this.grownUpHoldTimer);
-      this.grownUpHoldTimer = window.setTimeout(() => {
-        this.grownUpHoldTimer = null;
-        this.grownUpHoldTriggered = true;
-        this.grownUpBtn.classList.remove('is-holding');
-        this.grownUpHoldTip.classList.add('hidden');
-        openGrownUpCorner();
-      }, GROWNUP_HOLD_MS);
-    };
-
-    this.grownUpBtn.addEventListener('pointerdown', (ev) => {
-      if (ev.shiftKey) {
-        ev.preventDefault();
-        this.grownUpHoldTriggered = true;
-        openGrownUpCorner();
-        return;
-      }
-      startGrownUpHold();
-    });
-    this.grownUpBtn.addEventListener('pointerup', () => {
-      if (!this.grownUpHoldTriggered && this.grownUpHoldTimer !== null) {
-        cancelGrownUpHold();
-        callbacks.onUiPop?.(0.85);
-        showHoldWhisper();
-      } else {
-        cancelGrownUpHold();
-      }
-    });
-    this.grownUpBtn.addEventListener('pointerleave', cancelGrownUpHold);
-    this.grownUpBtn.addEventListener('pointercancel', cancelGrownUpHold);
-    this.grownUpBtn.addEventListener('keydown', (ev) => {
-      if ((ev.key === 'Enter' || ev.key === ' ') && !ev.repeat) {
-        ev.preventDefault();
-        startGrownUpHold();
-      }
-    });
-    this.grownUpBtn.addEventListener('keyup', (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') {
-        if (!this.grownUpHoldTriggered && this.grownUpHoldTimer !== null) {
-          cancelGrownUpHold();
-          showHoldWhisper();
-        } else {
-          cancelGrownUpHold();
-        }
-      }
-    });
-
-    this.grownUpAgeStandardBtn.addEventListener('click', () => {
-      callbacks.onUiPop?.(1.0);
-      this.setLittleExplorerMode(false);
-      this.renderGrownUpModalState();
-      this.refreshHeroCtaCopy();
-      this.flashGrownUpSavedHint();
-      callbacks.onSetLittleExplorerMode?.(false);
-    });
-    this.grownUpAgeLittleBtn.addEventListener('click', () => {
-      callbacks.onUiPop?.(1.14);
-      this.setLittleExplorerMode(true);
-      this.renderGrownUpModalState();
-      this.refreshHeroCtaCopy();
-      this.flashGrownUpSavedHint();
-      callbacks.onSetLittleExplorerMode?.(true);
-    });
-
-    for (const btn of this.grownUpModal.querySelectorAll<HTMLButtonElement>('[data-break-min]')) {
-      const mins = Number(btn.dataset.breakMin ?? '0');
-      this.grownUpTimerButtons.set(mins, btn);
-      btn.addEventListener('click', () => {
-        callbacks.onUiPop?.(1.0);
-        this.grownUpBreakTimerMin = mins;
-        this.renderGrownUpModalState();
-        this.flashGrownUpSavedHint();
-        callbacks.onSetBreakTimerMin(mins);
-      });
-    }
-    this.grownUpVolRange.addEventListener('input', () => {
-      const pct = Math.max(10, Math.min(100, Number(this.grownUpVolRange.value) || 85));
-      this.grownUpVolume01 = pct / 100;
-      this.grownUpVolLabel.textContent = `${pct}%`;
-      this.flashGrownUpSavedHint();
-      callbacks.onSetMasterVolume(this.grownUpVolume01);
-    });
-    this.grownUpBody.addEventListener('scroll', () => this.updateGrownUpScrollState(), { passive: true });
-    this.grownUpPrivacyAccordion.addEventListener('toggle', () => {
-      if (!this.grownUpPrivacyAccordion.open) {
-        this.grownUpDeleteConfirm.disarm();
-        this.updateGrownUpScrollState();
-        return;
-      }
-      callbacks.onUiPop?.(0.94);
-      window.requestAnimationFrame(() => {
-        const reducedMotion =
-          typeof window.matchMedia === 'function' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        this.grownUpPrivacyAccordion.scrollIntoView({
-          block: 'nearest',
-          behavior: reducedMotion ? 'auto' : 'smooth',
-        });
-        this.updateGrownUpScrollState();
-      });
-    });
-
-    const handleGrownUpDeleteTap = (kind: GrownUpDeleteKey, doneText: string, action: () => void): void => {
-      if (this.grownUpDeleteConfirm.tap(kind) === 'armed') return;
-      action();
-      this.grownUpStatus.textContent = doneText;
-      this.grownUpStatus.classList.remove('hidden');
-      this.renderGrownUpModalState();
-    };
-    this.grownUpClearScansBtn.addEventListener('click', () => {
-      handleGrownUpDeleteTap('scans', '✅ Saved room scans deleted from this device.', () =>
-        callbacks.onClearSavedRoomScans(),
-      );
-    });
-    this.grownUpClearPhotosBtn.addEventListener('click', () => {
-      handleGrownUpDeleteTap('photos', '✅ All saved room photos deleted from this device.', () =>
-        callbacks.onClearAllPhotoRooms(),
-      );
-    });
-    this.grownUpResetAllBtn.addEventListener('click', () => {
-      handleGrownUpDeleteTap('all', '✅ All local saves, scans, and photos cleared.', () =>
-        callbacks.onResetAllDeviceData(),
-      );
-    });
-
-    this.grownUpPhotoRoomBtn.addEventListener('click', () => {
-      this.closeGrownUpModal();
-      callbacks.onOpenPhotoPlayroom();
-    });
-    this.resetEntryBtn.addEventListener('click', () => {
-      this.closeGrownUpModal();
-      this.openResetEggModal();
-    });
-
-    this.backdrop
-      .querySelector('#btn-grownup-close')
-      ?.addEventListener('click', () => this.closeGrownUpModal());
-    this.backdrop
-      .querySelector('#btn-grownup-done')
-      ?.addEventListener('click', () => this.closeGrownUpModal());
-    this.grownUpModal.addEventListener('click', (e) => {
-      if (e.target === this.grownUpModal) this.closeGrownUpModal();
-    });
-  }
-
-  private bindKidAndNicknameModalListeners(): void {
-    const { callbacks } = this;
-
-    this.kidSwitcherBtn.addEventListener('click', () => {
-      callbacks.onUiPop?.(1.06);
-      this.kidTrayOpen = !this.kidTrayOpen;
-      this.kidSwitcherTray.classList.toggle('hidden', !this.kidTrayOpen);
-      this.kidSwitcherBtn.setAttribute('aria-expanded', this.kidTrayOpen ? 'true' : 'false');
-    });
-
-    this.editActiveKidBtn.addEventListener('click', () => {
-      if (!this.latestProfiles) return;
-      this.openKidModal('edit', getActivePlayerProfile(this.latestProfiles));
-    });
-
-    for (const btn of this.kidAvatarGrid.querySelectorAll<HTMLButtonElement>('[data-avatar-opt]')) {
-      btn.addEventListener('click', () => {
-        callbacks.onUiPop?.(1.06);
-        this.kidModalAvatar = btn.dataset.avatarOpt as ProfileAvatarId;
-        this.syncKidModalSelections();
-      });
-    }
-    for (const btn of this.kidColorGrid.querySelectorAll<HTMLButtonElement>('[data-color-opt]')) {
-      btn.addEventListener('click', () => {
-        callbacks.onUiPop?.(1.06);
-        const col = btn.dataset.colorOpt;
-        if (col) {
-          this.kidModalColor = col;
-          this.syncKidModalSelections();
-        }
-      });
-    }
-    this.backdrop
-      .querySelector('#btn-kid-modal-close')
-      ?.addEventListener('click', () => this.closeKidModal());
-    this.backdrop.querySelector('#btn-kid-cancel')?.addEventListener('click', () => this.closeKidModal());
-    this.kidModal.addEventListener('click', (ev) => {
-      if (ev.target === this.kidModal) this.closeKidModal();
-    });
-    this.kidNameInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        this.kidSaveBtn.click();
-      } else if (ev.key === 'Escape') {
-        this.closeKidModal();
-      }
-    });
-    this.kidSaveBtn.addEventListener('click', () => {
-      const name = this.kidNameInput.value;
-      const avatar = this.kidModalAvatar;
-      const colorHex = this.kidModalColor;
-      if (this.kidModalMode === 'create') {
-        this.kidSaveBtn.disabled = true;
-        void callbacks.onCreateProfile({ name, avatar, colorHex }).finally(() => {
-          this.kidSaveBtn.disabled = false;
-          this.closeKidModal();
-        });
-      } else if (this.kidModalTargetId) {
-        callbacks.onUpdateProfile(this.kidModalTargetId, { name, avatar, colorHex });
-        this.closeKidModal();
-      }
-    });
-    this.kidDeleteBtn.addEventListener('click', () => {
-      if (!this.kidModalTargetId || !this.latestProfiles || this.latestProfiles.profiles.length <= 1) return;
-      if (this.deleteKidConfirm.tap('delete_kid') === 'armed') return;
-      const idToDelete = this.kidModalTargetId;
-      this.kidDeleteBtn.disabled = true;
-      void callbacks.onDeleteProfile(idToDelete).finally(() => {
-        this.kidDeleteBtn.disabled = false;
-        this.closeKidModal();
-      });
-    });
-
-    // Pet Nickname Modal
-    const closeNickModal = (): void => {
-      this.nickModal.classList.add('hidden');
-    };
-    this.backdrop.querySelector('#btn-nick-modal-close')?.addEventListener('click', closeNickModal);
-    this.backdrop.querySelector('#btn-nick-cancel')?.addEventListener('click', closeNickModal);
-    this.nickModal.addEventListener('click', (ev) => {
-      if (ev.target === this.nickModal) closeNickModal();
-    });
-    this.nickInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        this.nickSaveBtn.click();
-      } else if (ev.key === 'Escape') {
-        closeNickModal();
-      }
-    });
-    this.nickSaveBtn.addEventListener('click', () => {
-      const val = this.nickInput.value.trim();
-      callbacks.onRenamePet(this.activeSpeciesId, val || null);
-      closeNickModal();
-    });
-    this.nickClearBtn.addEventListener('click', () => {
-      callbacks.onRenamePet(this.activeSpeciesId, null);
-      closeNickModal();
-    });
-  }
-
-  private bindPwaAndResetModalListeners(): void {
-    const { callbacks } = this;
-
-    this.backdrop
-      .querySelector('#btn-reset-modal-close')
-      ?.addEventListener('click', () => this.closeResetModal());
-    this.backdrop.querySelector('#btn-reset-cancel')?.addEventListener('click', () => this.closeResetModal());
-    this.resetModal.addEventListener('click', (ev) => {
-      if (ev.target === this.resetModal) this.closeResetModal();
-    });
-
-    for (const btn of this.pwaModal.querySelectorAll<HTMLButtonElement>('[data-pwa-tab]')) {
-      const tab = btn.dataset.pwaTab as PwaGuideTab;
-      this.pwaTabButtons.set(tab, btn);
-      btn.addEventListener('click', () => {
-        callbacks.onUiPop?.(1.0);
-        this.renderPwaGuideTab(tab);
-      });
-    }
-    const closePwaModal = (): void => {
-      this.pwaModal.classList.add('hidden');
-    };
-    this.backdrop.querySelector('#btn-pwa-modal-close')?.addEventListener('click', closePwaModal);
-    this.backdrop.querySelector('#btn-pwa-done')?.addEventListener('click', closePwaModal);
-    this.pwaModal.addEventListener('click', (ev) => {
-      if (ev.target === this.pwaModal) closePwaModal();
-    });
-
-    const runNativeInstall = async (): Promise<void> => {
-      const outcome = await callbacks.onTriggerNativeInstall();
-      if (outcome === 'accepted') {
-        closePwaModal();
-        callbacks.onShowToast?.('📲 AR Dino Pet saved to your device!', 3400);
-      } else if (outcome === 'unavailable') {
-        this.openPwaModal();
-      }
-    };
-    this.installAppBtn.addEventListener('click', () => {
-      this.closeGrownUpModal();
-      if (this.latestPwaState?.hasNativePrompt) {
-        void runNativeInstall();
-      } else {
-        this.openPwaModal();
-      }
-    });
-    this.pwaNativeBtn.addEventListener('click', () => {
-      void runNativeInstall();
-    });
     this.pwaUpdateRefreshBtn.addEventListener('click', () => {
       callbacks.onApplyPwaUpdate();
     });
@@ -1178,7 +570,7 @@ export class EntryScreen {
   }
 
   private async triggerSpeciesSelect(sid: SpeciesId): Promise<void> {
-    if (this.isSwitchingSpecies) return;
+    if (this.isSwitchingSpecies || this.disposed) return;
     if (sid === this.activeSpeciesId) {
       this.callbacks.onUiPop?.(1.12);
       this.callbacks.onShowcaseGreet();
@@ -1190,314 +582,19 @@ export class EntryScreen {
     this.statusLine.textContent = `Bringing out ${getSpeciesConfig(sid).displayName}…`;
     try {
       await this.callbacks.onSelectSpecies(sid);
+      if (this.disposed) return;
       this.setActiveSpecies(sid);
       this.statusLine.textContent =
         this.friendlyStatusMessage || `${getSpeciesConfig(sid).displayName} is ready to play!`;
     } catch (err) {
+      if (this.disposed) return;
       this.statusLine.textContent = `Could not switch dino: ${err instanceof Error ? err.message : String(err)}`;
     } finally {
-      this.isSwitchingSpecies = false;
-      for (const btn of this.entrySpeciesCards.values()) btn.disabled = false;
-    }
-  }
-
-  private renderDeleteKidConfirmVisual(armed: boolean): void {
-    this.kidDeleteBtn.classList.toggle('armed', armed);
-    if (!armed) {
-      this.kidDeleteBtn.textContent = '🗑️ Delete';
-      return;
-    }
-    const target = this.latestProfiles?.profiles.find((p) => p.id === this.kidModalTargetId);
-    const label = target?.name ?? 'this player';
-    this.kidDeleteBtn.textContent = `⚠️ Delete ${label}'s dinos?`;
-  }
-
-  private renderResetRowConfirmVisual(armedSpecies: SpeciesId | null): void {
-    for (const row of this.resetDinoList.querySelectorAll<HTMLButtonElement>('.reset-dino-row')) {
-      const sid = row.dataset.resetSpecies as SpeciesId | undefined;
-      const isArmed = Boolean(armedSpecies && sid === armedSpecies);
-      row.classList.toggle('armed', isArmed);
-      const pill = row.querySelector<HTMLSpanElement>('.reset-dino-pill');
-      if (pill && row.classList.contains('is-hatched')) {
-        pill.textContent = isArmed ? '⚠️ Tap Again' : 'Reset Egg';
+      if (!this.disposed) {
+        this.isSwitchingSpecies = false;
+        for (const btn of this.entrySpeciesCards.values()) btn.disabled = false;
       }
     }
-  }
-
-  private renderGrownUpDeleteConfirmVisual(armedKind: GrownUpDeleteKey | null): void {
-    this.grownUpClearScansBtn.classList.toggle('armed', armedKind === 'scans');
-    this.grownUpClearPhotosBtn.classList.toggle('armed', armedKind === 'photos');
-    this.grownUpResetAllBtn.classList.toggle('armed', armedKind === 'all');
-
-    this.grownUpClearScansBtn.textContent =
-      armedKind === 'scans' ? '⚠️ Tap again to clear saved room scans' : '🗑️ Clear Saved Room Scans';
-    this.grownUpClearPhotosBtn.textContent =
-      armedKind === 'photos'
-        ? '⚠️ Tap again to delete all room photos'
-        : this.savedPhotoRoomCount > 0
-          ? `🗑️ Clear All Saved Room Photos (${this.savedPhotoRoomCount})`
-          : '🗑️ Clear All Saved Room Photos';
-    this.grownUpResetAllBtn.textContent =
-      armedKind === 'all' ? '⚠️ Tap again to wipe ALL local data' : '⚠️ Reset All Data on This Device';
-  }
-
-  private closeKidModal(): void {
-    this.deleteKidConfirm.disarm();
-    this.kidModal.classList.add('hidden');
-  }
-
-  private closeResetModal(): void {
-    this.resetRowConfirm.disarm();
-    this.resetModal.classList.add('hidden');
-  }
-
-  private closeGrownUpModal(): void {
-    this.grownUpDeleteConfirm.disarm();
-    this.resetGrownUpSavedHint();
-    this.grownUpPrivacyAccordion.open = false;
-    this.grownUpModal.classList.add('hidden');
-  }
-
-  private updateGrownUpScrollState(): void {
-    const el = this.grownUpBody;
-    const hasAbove = el.scrollTop > 4;
-    const hasBelow = el.scrollHeight - el.scrollTop - el.clientHeight > 6;
-    this.grownUpCard.classList.toggle('has-more-above', hasAbove);
-    this.grownUpCard.classList.toggle('has-more-below', hasBelow);
-  }
-
-  private resetGrownUpSavedHint(): void {
-    if (this.grownUpSaveHintTimer !== null) {
-      window.clearTimeout(this.grownUpSaveHintTimer);
-      this.grownUpSaveHintTimer = null;
-    }
-    this.grownUpAutoSaveHint.textContent = '✓ Changes save automatically';
-    this.grownUpAutoSaveHint.classList.remove('is-saved');
-  }
-
-  private flashGrownUpSavedHint(label = '✓ Saved!'): void {
-    if (this.grownUpSaveHintTimer !== null) {
-      window.clearTimeout(this.grownUpSaveHintTimer);
-    }
-    this.grownUpAutoSaveHint.textContent = label;
-    this.grownUpAutoSaveHint.classList.add('is-saved');
-    this.grownUpSaveHintTimer = window.setTimeout(() => {
-      this.grownUpSaveHintTimer = null;
-      this.grownUpAutoSaveHint.textContent = '✓ Changes save automatically';
-      this.grownUpAutoSaveHint.classList.remove('is-saved');
-    }, 1600);
-  }
-
-  private renderGrownUpModalState(): void {
-    const pct = Math.round(Math.max(0.1, Math.min(1, this.grownUpVolume01)) * 100);
-    this.grownUpVolRange.value = String(pct);
-    this.grownUpVolLabel.textContent = `${pct}%`;
-    this.grownUpAgeStandardBtn.classList.toggle('active', !this.littleExplorerMode);
-    this.grownUpAgeLittleBtn.classList.toggle('active', this.littleExplorerMode);
-    for (const [mins, btn] of this.grownUpTimerButtons.entries()) {
-      btn.classList.toggle('active', mins === this.grownUpBreakTimerMin);
-    }
-    this.grownUpClearScansBtn.disabled = !this.savedRoomScan;
-    this.grownUpClearPhotosBtn.disabled = this.savedPhotoRoomCount === 0;
-    if (!this.grownUpDeleteConfirm.isArmed()) {
-      this.grownUpClearPhotosBtn.textContent =
-        this.savedPhotoRoomCount > 0
-          ? `🗑️ Clear All Saved Room Photos (${this.savedPhotoRoomCount})`
-          : '🗑️ Clear All Saved Room Photos';
-    }
-  }
-
-  private openResetEggModal(): void {
-    this.resetRowConfirm.disarm();
-    this.resetDinoList.innerHTML = '';
-    let hatchedCount = 0;
-
-    for (const sid of ALL_SPECIES_IDS) {
-      const cfg = getSpeciesConfig(sid);
-      const profile = this.latestRoster?.profiles[sid] ?? null;
-      const isHatched = Boolean(profile?.hatched);
-      if (isHatched) hatchedCount += 1;
-
-      const petName = getPetDisplayName(profile, true);
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = `reset-dino-row${isHatched ? ' is-hatched' : ' is-egg'}${sid === this.activeSpeciesId ? ' is-current' : ''}`;
-      row.dataset.resetSpecies = sid;
-      row.disabled = !isHatched;
-
-      const portrait = document.createElement('img');
-      portrait.className = 'reset-dino-portrait';
-      portrait.src = cfg.portraitPath;
-      portrait.alt = petName;
-
-      const meta = document.createElement('span');
-      meta.className = 'reset-dino-meta';
-
-      const nameEl = document.createElement('strong');
-      nameEl.className = 'reset-dino-name';
-      nameEl.textContent = petName;
-
-      const subEl = document.createElement('span');
-      subEl.className = 'reset-dino-status';
-      if (isHatched && profile) {
-        const prog = getBondProgress(profile);
-        subEl.textContent = prog.isMaxLevel
-          ? `★ Lv ${prog.level} ${prog.title} (Max)`
-          : `★ Lv ${prog.level} ${prog.title}`;
-      } else {
-        subEl.textContent = '🥚 Already an unhatched egg';
-      }
-      meta.append(nameEl, subEl);
-
-      const pill = document.createElement('span');
-      pill.className = `reset-dino-pill${isHatched ? ' is-danger' : ''}`;
-      pill.textContent = isHatched ? 'Reset Egg' : 'Egg';
-
-      row.append(portrait, meta, pill);
-
-      if (isHatched) {
-        row.addEventListener('click', () => {
-          if (this.resetRowConfirm.tap(sid) === 'armed') return;
-          this.resetModal.classList.add('hidden');
-          this.callbacks.onResetEgg(sid);
-          this.statusLine.textContent = `🥚 ${petName} reset to a fresh egg! Ready to hatch.`;
-          this.callbacks.onShowToast?.(`🥚 ${petName} reset to a fresh egg!`, 2800);
-        });
-      }
-      this.resetDinoList.appendChild(row);
-    }
-
-    this.resetModalSub.textContent =
-      hatchedCount > 0
-        ? 'Tap any hatched dino twice to confirm resetting it back to a fresh egg.'
-        : 'All dinos are already fresh unhatched eggs! Pick a dino and play to hatch it.';
-    this.resetModal.classList.remove('hidden');
-  }
-
-  private syncKidModalSelections(): void {
-    for (const btn of this.kidAvatarGrid.querySelectorAll<HTMLButtonElement>('[data-avatar-opt]')) {
-      btn.classList.toggle('active', btn.dataset.avatarOpt === this.kidModalAvatar);
-    }
-    for (const btn of this.kidColorGrid.querySelectorAll<HTMLButtonElement>('[data-color-opt]')) {
-      btn.classList.toggle('active', btn.dataset.colorOpt === this.kidModalColor);
-    }
-  }
-
-  private openKidModal(mode: 'create' | 'edit', target?: PlayerProfile): void {
-    this.deleteKidConfirm.disarm();
-    this.kidModalMode = mode;
-    if (mode === 'edit' && target) {
-      this.kidModalTargetId = target.id;
-      this.kidModalTitle.textContent = `Edit ${target.name}`;
-      this.kidNameInput.value = target.name;
-      this.kidModalAvatar = target.avatar;
-      this.kidModalColor = target.colorHex;
-      this.kidSaveBtn.textContent = 'Save Changes';
-      const canDelete = (this.latestProfiles?.profiles.length ?? 1) > 1;
-      this.kidDeleteBtn.classList.toggle('hidden', !canDelete);
-    } else {
-      const nextIdx = this.latestProfiles?.profiles.length ?? 1;
-      this.kidModalTargetId = null;
-      this.kidModalTitle.textContent = 'Add Player';
-      this.kidNameInput.value = '';
-      this.kidNameInput.placeholder = `e.g. Dino Pal (default: Player ${nextIdx + 1})`;
-      this.kidModalAvatar = PROFILE_AVATARS[nextIdx % PROFILE_AVATARS.length]?.id ?? 'rainbow';
-      this.kidModalColor = PROFILE_COLORS[nextIdx % PROFILE_COLORS.length] ?? PROFILE_COLORS[0];
-      this.kidSaveBtn.textContent = 'Add Player';
-      this.kidDeleteBtn.classList.add('hidden');
-    }
-    this.syncKidModalSelections();
-    this.kidModal.classList.remove('hidden');
-  }
-
-  private openNicknameModal(): void {
-    const cfg = getSpeciesConfig(this.activeSpeciesId);
-    const activePet = this.latestRoster?.profiles[this.activeSpeciesId] ?? null;
-    const currentNick = activePet?.nickname ?? '';
-    this.nickModalTitle.textContent = `Name ${cfg.shortName}`;
-    this.nickModalPortrait.src = cfg.portraitPath;
-    this.nickModalPortrait.alt = cfg.shortName;
-    this.nickInput.value = currentNick;
-    this.nickClearBtn.classList.toggle('hidden', !currentNick);
-
-    const presets = PET_NICKNAME_PRESETS[this.activeSpeciesId];
-    this.nickPresetsWrap.innerHTML = '';
-    for (const preset of presets) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = `nick-preset-chip${currentNick === preset ? ' active' : ''}`;
-      chip.textContent = preset;
-      chip.addEventListener('click', () => {
-        this.callbacks.onUiPop?.(1.08);
-        this.nickInput.value = preset;
-        for (const c of this.nickPresetsWrap.querySelectorAll('.nick-preset-chip')) {
-          c.classList.toggle('active', c === chip);
-        }
-      });
-      this.nickPresetsWrap.appendChild(chip);
-    }
-    this.nickModal.classList.remove('hidden');
-  }
-
-  private openPwaModal(tab?: PwaGuideTab): void {
-    const initialTab = tab ?? this.latestPwaState?.defaultTab ?? 'android';
-    this.renderPwaGuideTab(initialTab);
-    this.pwaModal.classList.remove('hidden');
-  }
-
-  private renderPwaGuideTab(tab: PwaGuideTab): void {
-    this.activePwaTab = tab;
-    for (const [id, btn] of this.pwaTabButtons.entries()) {
-      const active = id === tab;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
-    }
-
-    const pwa = this.latestPwaState;
-    const guide = getPwaInstallGuide(tab, {
-      isIosNonSafari: pwa?.isIosNonSafari ?? false,
-      isSecureContext: pwa?.isSecureContext ?? true,
-      isPrivateLanHost: pwa?.isPrivateLanHost ?? false,
-      hasNativePrompt: Boolean(pwa?.hasNativePrompt && pwa.defaultTab === tab),
-    });
-
-    this.pwaBadge.textContent = guide.badge;
-    this.pwaTitle.textContent = guide.title;
-    this.pwaSubtitle.textContent = guide.subtitle;
-
-    this.pwaStepsList.innerHTML = '';
-    guide.steps.forEach((step, idx) => {
-      const li = document.createElement('li');
-      li.className = 'pwa-step-item';
-
-      const num = document.createElement('span');
-      num.className = 'pwa-step-num';
-      num.setAttribute('aria-hidden', 'true');
-      num.textContent = `${idx + 1}`;
-
-      const body = document.createElement('div');
-      body.className = 'pwa-step-body';
-
-      const heading = document.createElement('strong');
-      heading.className = 'pwa-step-title';
-      heading.textContent = `${step.icon} ${step.title}`;
-
-      const detail = document.createElement('span');
-      detail.className = 'pwa-step-detail';
-      detail.textContent = step.detail;
-
-      body.append(heading, detail);
-      li.append(num, body);
-      this.pwaStepsList.appendChild(li);
-    });
-
-    if (guide.tip) {
-      this.pwaTipBox.textContent = guide.tip;
-      this.pwaTipBox.classList.remove('hidden');
-    } else {
-      this.pwaTipBox.classList.add('hidden');
-    }
-    this.pwaNativeBtn.classList.toggle('hidden', !(pwa?.hasNativePrompt && pwa.defaultTab === tab));
   }
 
   private setEntryFriendsTrayOpen(open: boolean): void {
@@ -1640,7 +737,7 @@ export class EntryScreen {
   public setLittleExplorerMode(enabled: boolean): void {
     this.littleExplorerMode = enabled;
     this.backdrop.classList.toggle('is-little-explorer', enabled);
-    this.grownUpHoldTip.textContent = enabled ? '🔒 ⏳' : '🔒 Hold 2s for Grown-Ups';
+    this.grownUpModal.setLittleExplorerMode(enabled);
     if (this.latestRoster) {
       this.syncRoster(this.latestRoster);
     }
@@ -1652,40 +749,30 @@ export class EntryScreen {
     littleExplorerMode?: boolean;
     preferredPlayMode?: PlayModeChoice;
   }): void {
-    this.grownUpVolume01 = prefs.volume01;
-    this.grownUpBreakTimerMin = prefs.breakTimerMin;
     if (typeof prefs.littleExplorerMode === 'boolean') {
       this.setLittleExplorerMode(prefs.littleExplorerMode);
     }
     if (prefs.preferredPlayMode) {
       this.preferredPlayMode = prefs.preferredPlayMode;
     }
-    this.renderGrownUpModalState();
+    this.grownUpModal.syncPrefs(prefs);
     this.refreshHeroCtaCopy();
   }
 
   public syncPwaInstallState(state: PwaInstallUiState): void {
-    this.latestPwaState = state;
-    this.installAppBtn.classList.toggle('hidden', !state.showInstallButton);
-    this.installAppBtn.classList.toggle('is-native-ready', state.hasNativePrompt);
-    this.installAppBtn.textContent = state.buttonLabel;
-    this.pwaNativeBtn.classList.toggle('hidden', !state.hasNativePrompt);
-    this.pwaNativeBtn.textContent =
-      state.platform === 'meta_quest' ? '📲 Install to Quest' : '📲 Install Now';
+    this.grownUpModal.syncPwaInstallButton(state);
+    this.pwaModal.syncState(state);
 
     const showUpdateBanner = state.updateAvailable && !this.pwaUpdateDismissed;
     this.pwaUpdateBanner.classList.toggle('hidden', !showUpdateBanner);
     this.pwaUpdateRefreshBtn.disabled = state.updateApplying;
     this.pwaUpdateRefreshBtn.textContent = state.updateApplying ? '⏳ Updating…' : '🔄 Refresh';
     this.pwaUpdateDismissBtn.classList.toggle('hidden', state.updateApplying);
-
-    if (!this.pwaModal.classList.contains('hidden')) {
-      this.renderPwaGuideTab(this.activePwaTab);
-    }
   }
 
   public syncPlayerProfiles(state: PlayerProfilesSave): void {
     this.latestProfiles = state;
+    this.kidModal.syncProfiles(state);
     const active = getActivePlayerProfile(state);
 
     const swAvatar = this.backdrop.querySelector('#kid-switcher-avatar');
@@ -1715,14 +802,15 @@ export class EntryScreen {
 
       btn.append(avSpan, nameSpan);
       btn.addEventListener('click', () => {
-        if (this.isSwitchingProfile) return;
+        if (this.isSwitchingProfile || this.disposed) return;
         this.callbacks.onUiPop?.(1.06);
         if (kid.id === active.id) {
-          this.openKidModal('edit', kid);
+          this.kidModal.open('edit', kid);
           return;
         }
         this.isSwitchingProfile = true;
         void this.callbacks.onSelectProfile(kid.id).finally(() => {
+          if (this.disposed) return;
           this.isSwitchingProfile = false;
           this.kidTrayOpen = false;
           this.kidSwitcherTray.classList.add('hidden');
@@ -1743,7 +831,7 @@ export class EntryScreen {
       addBtn.innerHTML = '<span class="kid-add-plus">➕</span><span class="kid-add-label">Add Player</span>';
       addBtn.addEventListener('click', () => {
         this.callbacks.onUiOpen?.();
-        this.openKidModal('create');
+        this.kidModal.open('create');
       });
       this.kidStrip.appendChild(addBtn);
     }
@@ -1779,9 +867,7 @@ export class EntryScreen {
         if (xpWrap) xpWrap.classList.add('hidden');
       }
     }
-    this.resetEntryBtn.disabled = hatchedCount === 0;
-    this.resetEntryBtn.title =
-      hatchedCount > 0 ? 'Reset a hatched dino back to an unhatched egg' : 'All dinos are already eggs';
+    this.grownUpModal.setResetEggEnabled(hatchedCount > 0);
     this.refreshMenuShowcaseCopy();
   }
 
@@ -1806,6 +892,7 @@ export class EntryScreen {
 
   public syncSavedRoom(scan: SavedRoomScan | null): void {
     this.savedRoomScan = scan;
+    this.grownUpModal.syncSavedRoom(Boolean(scan));
     this.refreshScanBtnCopy();
     this.refreshHeroCtaCopy();
   }
@@ -1813,6 +900,7 @@ export class EntryScreen {
   public syncSavedPhotoRoom(room: SavedPhotoRoom | null, totalCount = room ? 1 : 0): void {
     this.savedPhotoRoom = room;
     this.savedPhotoRoomCount = totalCount;
+    this.grownUpModal.syncSavedPhotoRoomCount(totalCount);
     this.refreshPhotoRoomBtnCopy();
     this.refreshHeroCtaCopy();
   }
@@ -1856,6 +944,7 @@ export class EntryScreen {
     let lastTop = -1;
     let lastLeft = -1;
     const ro = new ResizeObserver(() => {
+      if (this.disposed) return;
       const r = this.stageHud.getBoundingClientRect();
       if (
         Math.abs(r.width - lastW) < 2 &&
@@ -1930,41 +1019,30 @@ export class EntryScreen {
   }
 
   public hideMenu(): void {
-    this.deleteKidConfirm.disarm();
-    this.resetRowConfirm.disarm();
+    this.grownUpModal.cancelHold(true);
     this.kidTrayOpen = false;
     this.kidSwitcherTray.classList.add('hidden');
     this.kidSwitcherBtn.setAttribute('aria-expanded', 'false');
     this.setEntryFriendsTrayOpen(false);
-    this.kidModal.classList.add('hidden');
-    this.nickModal.classList.add('hidden');
-    this.pwaModal.classList.add('hidden');
-    this.resetModal.classList.add('hidden');
-    this.closeGrownUpModal();
+    this.kidModal.close();
+    this.nickModal.close();
+    this.pwaModal.close();
+    this.resetModal.close();
+    this.grownUpModal.close();
     this.backdrop.classList.add('hidden');
   }
 
   public dispose(): void {
-    this.deleteKidConfirm.dispose();
-    this.resetRowConfirm.dispose();
-    this.grownUpDeleteConfirm.dispose();
+    if (this.disposed) return;
+    this.disposed = true;
+    this.pwaModal.dispose();
+    this.kidModal.dispose();
+    this.nickModal.dispose();
+    this.resetModal.dispose();
+    this.grownUpModal.dispose();
     this.entryFriendsTray.dispose();
-    if (this.grownUpHoldTimer !== null) {
-      window.clearTimeout(this.grownUpHoldTimer);
-      this.grownUpHoldTimer = null;
-    }
-    if (this.grownUpTipTimer !== null) {
-      window.clearTimeout(this.grownUpTipTimer);
-      this.grownUpTipTimer = null;
-    }
-    if (this.grownUpSaveHintTimer !== null) {
-      window.clearTimeout(this.grownUpSaveHintTimer);
-      this.grownUpSaveHintTimer = null;
-    }
     for (const ro of this.resizeObservers) ro.disconnect();
     this.resizeObservers.length = 0;
-    window.removeEventListener('resize', this.handleWindowResize);
-    window.removeEventListener('keydown', this.handleWindowKeydown);
     this.backdrop.remove();
   }
 }
