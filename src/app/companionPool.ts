@@ -327,7 +327,7 @@ export class CompanionPool implements CompanionPoolPort {
       reunionBank > 0,
     );
     if (bloomRes.newlyBloomedTier !== null && !showcaseActive) {
-      host.world.audio.playNestBloomFanfare();
+      host.world.audio.world.playNestBloomFanfare();
       scratchPos.set(host.world.nestPos.x, host.world.nestPos.y + 0.14, host.world.nestPos.z);
       host.world.particles.burstSparkles(scratchPos, [0xffe066, 0x62d9cb, 0xff9a8b, 0xc084fc], 24);
       host.world.particles.burstGoldenHearts(scratchPos, 8);
@@ -339,7 +339,7 @@ export class CompanionPool implements CompanionPoolPort {
         iconText: '🌿 🪺 ✨',
       });
     } else if (bloomRes.newlyBloomedCharm && !showcaseActive) {
-      host.world.audio.playNestKeepsakeChime();
+      host.world.audio.world.playNestKeepsakeChime();
       host.world.eggNest.getHotspotWorldPosition('keepsake_nook', 0, scratchPos);
       host.world.particles.burstSparkles(scratchPos, [0xffe066, 0x67e8f9, 0xffffff], 14);
     }
@@ -599,7 +599,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public triggerPartyChorus(): void {
     const { host } = this;
-    host.world.audio.unlock();
     if (!this.isPlaydateActive()) {
       host.gimmicks.activate('trick', this.getGimmickCtx());
       this.brain.performTrick('happy_dance');
@@ -622,7 +621,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public triggerPicnicScatter(originOverride?: THREE.Vector3): void {
     const { host, scratchPos, scratchDir } = this;
-    host.world.audio.unlock();
     if (!this.isPlaydateActive()) return;
     host.gimmicks.activate('treat', this.getGimmickCtx(), {
       phase: 'active',
@@ -653,7 +651,7 @@ export class CompanionPool implements CompanionPoolPort {
     );
     if (spawned > 0) {
       host.gimmicks.activate('treat', this.getGimmickCtx(), { phase: 'active', uses: spawned });
-      host.world.audio.playPicnicScatter();
+      host.world.audio.toys.playPicnicScatter();
       host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0x7ef2e4, 0x8ce076, 0xff9ec4], 20);
       host.actions.showBondToast(
         `🧺 Picnic Time! Favorite snacks scattered for all ${spawned} dinos!`,
@@ -670,7 +668,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public triggerGatherPose(): void {
     const { host, scratchPos, scratchDir, scratchCarryPos } = this;
-    host.world.audio.unlock();
     if (!this.isPlaydateActive()) return;
     host.gimmicks.activate('gather_pose', this.getGimmickCtx());
 
@@ -691,7 +688,7 @@ export class CompanionPool implements CompanionPoolPort {
       7.2,
     );
     if (slots.length > 0) {
-      host.world.audio.playClapSound();
+      host.world.audio.gimmicks.playClapSound();
       const midX = slots.reduce((acc, s) => acc + s.x, 0) / slots.length;
       const midZ = slots.reduce((acc, s) => acc + s.z, 0) / slots.length;
       scratchCarryPos.set(midX, host.world.roomWorld.playArea.floorY + 0.35, midZ);
@@ -711,8 +708,7 @@ export class CompanionPool implements CompanionPoolPort {
 
   public captureGroupPhoto(): void {
     const { host } = this;
-    host.world.audio.unlock();
-    host.world.audio.playPhotoShutter();
+    host.world.audio.world.playPhotoShutter();
 
     host.overlays.triggerPhotoFlash();
 
@@ -782,7 +778,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public async togglePlaydateMemberInRoom(speciesId: SpeciesId): Promise<void> {
     const { host, scratchPos } = this;
-    host.world.audio.unlock();
     if (!this.roster.profiles[speciesId]?.hatched) {
       host.actions.showBondToast('🥚 Hatch that egg first to invite them!', 2200, { iconText: '🥚 🐾' });
       return;
@@ -814,7 +809,7 @@ export class CompanionPool implements CompanionPoolPort {
       const departing = this.companions.get(removedId);
       if (departing) {
         departing.brain.startBuddyFarewell(host.world.playerHeadWorld.x, host.world.playerHeadWorld.z, 0.82);
-        host.world.audio.playWaveHello();
+        host.world.audio.vocals.playWaveHello();
         host.actions.showBondToast(
           `👋 ${getPetDisplayName(departing.brain.profile, true)} waved bye for now!`,
           2000,
@@ -845,9 +840,12 @@ export class CompanionPool implements CompanionPoolPort {
         arrived.actor.getHeadWorldPosition(scratchPos);
         host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 20);
         const cfg = getSpeciesConfig(res.invited);
-        host.world.audio.withSpeciesVoice(cfg.voicePitchMultiplier, res.invited === 'ptero_mini', () =>
-          host.world.audio.playChirp(0.95),
-        );
+        host.world.audio.pushSpecies(res.invited);
+        try {
+          host.world.audio.vocals.playChirp(0.95);
+        } finally {
+          host.world.audio.popSpecies();
+        }
         host.actions.showBondToast(
           `🐾 ${getPetDisplayName(arrived.brain.profile, true)} joined the Playdate! (${res.activeIds.length})`,
           2200,
@@ -861,7 +859,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public async inviteAllPlaydateFriends(): Promise<void> {
     const { host, scratchPos } = this;
-    host.world.audio.unlock();
     if (!canActivatePlaydate(this.roster)) {
       const count = getHatchedSpeciesIds(this.roster).length;
       host.actions.showBondToast(
@@ -892,7 +889,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public async setSoloPlaydateMode(): Promise<void> {
     const { host } = this;
-    host.world.audio.unlock();
     for (const tid of this.farewellTimers.values()) clearTimeout(tid);
     this.farewellTimers.clear();
     host.gimmicks.transition('playdate_solo_exit', {
@@ -920,7 +916,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public async togglePlaydateMode(): Promise<boolean> {
     const { host } = this;
-    host.world.audio.unlock();
     if (!canActivatePlaydate(this.roster)) {
       const count = getHatchedSpeciesIds(this.roster).length;
       host.actions.showBondToast(
@@ -970,7 +965,7 @@ export class CompanionPool implements CompanionPoolPort {
         if (slot) {
           slot.actor.getHeadWorldPosition(scratchPos);
           host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 12);
-          host.world.audio.playChirp(0.9);
+          host.world.audio.vocals.playChirp(0.9);
         }
         host.actions.updateHintForState();
         return;
@@ -1039,9 +1034,12 @@ export class CompanionPool implements CompanionPoolPort {
       } else {
         scratchPos.set(sparkleX, sparkleY + 0.28, sparkleZ);
         host.world.particles.burstSparkles(scratchPos, SPECIES_SWITCH_SPARKLES[nextId], 24);
-        host.world.audio.withSpecies(nextId, () => {
-          host.world.audio.playChirp(0.95);
-        });
+        host.world.audio.pushSpecies(nextId);
+        try {
+          host.world.audio.vocals.playChirp(0.95);
+        } finally {
+          host.world.audio.popSpecies();
+        }
       }
       host.actions.updateHintForState();
     } catch (err) {
@@ -1095,7 +1093,6 @@ export class CompanionPool implements CompanionPoolPort {
   }
 
   public async switchPlayerProfile(profileId: string): Promise<void> {
-    this.host.world.audio.unlock();
     if (profileId === this.opts.profilesState.activeProfileId) return;
     this.persistActiveRoster();
     if (!setActivePlayerProfile(this.opts.profilesState, profileId)) return;
@@ -1108,7 +1105,6 @@ export class CompanionPool implements CompanionPoolPort {
     avatar: ProfileAvatarId;
     colorHex: string;
   }): Promise<void> {
-    this.host.world.audio.unlock();
     this.persistActiveRoster();
     const created = createPlayerProfile(this.opts.profilesState, input);
     if (!created) return;
@@ -1120,14 +1116,12 @@ export class CompanionPool implements CompanionPoolPort {
     profileId: string,
     patch: { name: string; avatar: ProfileAvatarId; colorHex: string },
   ): void {
-    this.host.world.audio.unlock();
     if (!updatePlayerProfile(this.opts.profilesState, profileId, patch)) return;
     savePlayerProfiles(this.host.render.storage, this.opts.profilesState);
     this.host.entryScreen.syncPlayerProfiles(this.opts.profilesState);
   }
 
   public async handleDeleteProfile(profileId: string): Promise<boolean> {
-    this.host.world.audio.unlock();
     this.persistActiveRoster();
     const wasActive = profileId === this.opts.profilesState.activeProfileId;
     const deleted = deletePlayerProfile(this.opts.profilesState, profileId);
@@ -1143,7 +1137,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public handleRenamePet(speciesId: SpeciesId, nickname: string | null): void {
     const { host } = this;
-    host.world.audio.unlock();
     const clean = sanitizePetNickname(nickname);
     const prof = this.roster.profiles[speciesId] ?? createInitialProfileForSpecies(speciesId);
     prof.nickname = clean;
@@ -1159,9 +1152,12 @@ export class CompanionPool implements CompanionPoolPort {
     host.entryScreen.syncRoster(this.roster);
     host.hud.syncRosterNames(this.roster);
     host.actions.updateHintForState();
-    host.world.audio.withSpecies(speciesId, () => {
-      host.world.audio.playChirp(0.95);
-    });
+    host.world.audio.pushSpecies(speciesId);
+    try {
+      host.world.audio.vocals.playChirp(0.95);
+    } finally {
+      host.world.audio.popSpecies();
+    }
     if (host.session.isMenuShowcaseActive() && speciesId === this.roster.activeSpeciesId) {
       host.session.triggerMenuShowcaseGreet(false);
     }
@@ -1233,7 +1229,7 @@ export class CompanionPool implements CompanionPoolPort {
       scratchPos.copy(host.world.eggNest.root.position);
       scratchPos.y += 0.16;
       host.world.particles.burstSparkles(scratchPos, [0xffe49e, 0x8ef5e8, 0xffffff], 18);
-      host.world.audio.playEggTap(0.2);
+      host.world.audio.world.playEggTap(0.2);
     }
 
     host.actions.updateHintForState();
@@ -1249,7 +1245,6 @@ export class CompanionPool implements CompanionPoolPort {
 
   public callDinoFromOffscreenBubble(sid: SpeciesId): void {
     const { host, scratchPos, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
-    host.world.audio.unlock();
     const slot = this.getActiveSlotBySpecies(sid) ?? this.companions.get(sid);
     if (!slot) return;
     const sb = slot.brain;
@@ -1265,9 +1260,12 @@ export class CompanionPool implements CompanionPoolPort {
     const front = computeForwardFloorSpot(scratchCamPos, scratchCamFwd, floorY, 1.05);
     host.world.roomWorld.ensureArPlaypenIncludes(front.x, front.z, sb.x, sb.z);
 
-    host.world.audio.withSpeciesAndPosition(sid, sb.x, sb.y + 0.25, sb.z, false, () => {
-      host.world.audio.playChirp(0.98);
-    });
+    host.world.audio.pushSpeciesAndWorldSource(sid, sb.x, sb.y + 0.25, sb.z, false);
+    try {
+      host.world.audio.vocals.playChirp(0.98);
+    } finally {
+      host.world.audio.popSpeciesAndWorldSource();
+    }
 
     const inLiveAr = host.session.isWebXrActive() || host.session.isCameraArActive();
     if (sb.state === 'EGG_IDLE') {
@@ -1305,7 +1303,7 @@ export class CompanionPool implements CompanionPoolPort {
 
     scratchPos.set(front.x, floorY + 0.18, front.z);
     host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
-    host.world.audio.playUiPop(1.1);
+    host.world.audio.world.playUiPop(1.1);
     host.actions.showBondToast(`✨ Calling ${petName} over!`, 1800, { tone: 'info', iconText: '🐾 ✨' });
   }
 }

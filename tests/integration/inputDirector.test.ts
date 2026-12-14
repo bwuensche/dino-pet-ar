@@ -187,11 +187,25 @@ function createInputHarness(opts?: {
         burstSnowFlurry: vi.fn<() => void>(),
       },
       audio: {
-        unlock: vi.fn<() => void>(),
-        playUiPop: vi.fn<() => void>(),
-        playChirp: vi.fn<() => void>(),
-        playSnowFling: vi.fn<() => void>(),
-        playWelcomeGiftDrop: vi.fn<() => void>(),
+        pushSpecies: vi.fn<() => void>(),
+        popSpecies: vi.fn<() => void>(),
+        world: {
+          playUiPop: vi.fn<() => void>(),
+        },
+        vocals: {
+          playChirp: vi.fn<() => void>(),
+        },
+        toys: {
+          playThrowWhoosh: vi.fn<() => void>(),
+          playSnowFling: vi.fn<() => void>(),
+          playWelcomeGiftDrop: vi.fn<() => void>(),
+          playFireflyChime: vi.fn<() => void>(),
+          playBubbleWandShimmer: vi.fn<() => void>(),
+        },
+        gimmicks: {
+          playTreasureGlint: vi.fn<() => void>(),
+          playMelonRollNudge: vi.fn<() => void>(),
+        },
       },
       playdateDirector: {
         notifyBuddyPetting: vi.fn<() => void>(),

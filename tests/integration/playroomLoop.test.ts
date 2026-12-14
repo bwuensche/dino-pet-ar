@@ -218,11 +218,24 @@ function createLoopHarness(opts?: {
       } as unknown as PlayroomLoopHost['world']['particles'],
       audio: {
         setListenerPose,
-        playTugBite: vi.fn<() => void>(),
-        playTugGrowlCreak: vi.fn<() => void>(),
-        playContentedHum: vi.fn<() => void>(),
-        playRecordBeatNote: vi.fn<() => void>(),
-        withWorldSource: (_x: number, _y: number, _z: number, _m: boolean, fn: () => void) => fn(),
+        pushWorldSource: vi.fn<() => void>(),
+        popWorldSource: vi.fn<() => void>(),
+        toys: {
+          playTugBite: vi.fn<() => void>(),
+          playTugGrowlCreak: vi.fn<() => void>(),
+          playSnowPoof: vi.fn<() => void>(),
+          playSnowmanBuildChime: vi.fn<() => void>(),
+          playSnowCrunchRoll: vi.fn<() => void>(),
+        },
+        vocals: {
+          playContentedHum: vi.fn<() => void>(),
+        },
+        world: {
+          playSleighBellJingle: vi.fn<() => void>(),
+        },
+        band: {
+          playRecordBeatNote: vi.fn<() => void>(),
+        },
       } as unknown as PlayroomLoopHost['world']['audio'],
       playdateDirector,
       nestPos: { x: 0, y: 0, z: 0 },

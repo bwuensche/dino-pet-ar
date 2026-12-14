@@ -362,7 +362,6 @@ async function bootstrap(): Promise<void> {
     onEnterDesktop: () =>
       tabletUiPreviewParam ? session.enterTouchLivingRoom() : session.enterDesktopPlay(),
     onResetEgg: (sid) => {
-      audio.unlock();
       pool.resetEgg(sid);
     },
     onTriggerNativeInstall: () => pwaController.triggerNativeInstall(),

@@ -158,17 +158,6 @@ export function resolveSpeciesVocalFrequencies(
 }
 
 /**
- * Backwards-compatible fallback when older callers pass `(pitchMultiplier, isPterosaur)`
- * instead of an explicit `SpeciesId`.
- */
-export function inferSpeciesIdFromVoice(pitchMultiplier: number, isPterosaur: boolean): SpeciesId {
-  if (isPterosaur || pitchMultiplier >= 1.24) return 'ptero_mini';
-  if (pitchMultiplier <= 0.79) return 'brachio_baby';
-  if (pitchMultiplier <= 0.92) return 'trike_baby';
-  return 'rex_baby';
-}
-
-/**
  * Pediatric hearing comfort & ear-safety mastering constants (research/xr-kids-apps/02_SAFETY_PRIVACY_AND_COMPLIANCE.md).
  * Kids' ear canals resonate strongly around 3–4.5 kHz, so a gentle comfort dip + warm top-end rolloff
  * + mandatory soft limiter keeps strap speakers and headphones plush and never piercing.
@@ -242,14 +231,20 @@ export const NEUTRAL_SPATIAL_PARAMS: SpatialAudioParams = {
 };
 
 /**
- * Pure-TS 3D spatial solver mapping a world-space dino/toy/nest coordinate relative to the
- * active camera/headset into kid-comfortable stereo pan, distance gain, rear-pinna warmth,
- * under-table muffle cutoff, and room reverb depth.
+ * Zero-GC pure-TS 3D spatial solver writing kid-comfortable stereo pan, distance gain,
+ * rear-pinna warmth, under-table muffle cutoff, and room reverb depth directly into `out`.
  */
-export function computeSpatialAudioParams(listener: ListenerPose, source: SpatialSource): SpatialAudioParams {
-  const dx = source.x - listener.x;
-  const dy = source.y - listener.y;
-  const dz = source.z - listener.z;
+export function computeSpatialAudioParamsInto(
+  listener: ListenerPose,
+  x: number,
+  y: number,
+  z: number,
+  muffled: boolean,
+  out: SpatialAudioParams,
+): SpatialAudioParams {
+  const dx = x - listener.x;
+  const dy = y - listener.y;
+  const dz = z - listener.z;
   const distSq = dx * dx + dy * dy + dz * dz;
   const dist = Math.sqrt(distSq);
 
@@ -284,19 +279,33 @@ export function computeSpatialAudioParams(listener: ListenerPose, source: Spatia
 
   // Muffled under a table/egg (~940 Hz), subtly warmed behind head (~6200 Hz), crisp in front (18000 Hz)
   let muffleCutoffHz = 18000;
-  if (source.muffled) {
+  if (muffled) {
     muffleCutoffHz = PEDIATRIC_AUDIO_SAFETY.muffledLowpassHz;
   } else if (isBehind) {
     muffleCutoffHz = 6200;
   }
 
-  return {
-    pan,
-    distanceGain,
-    muffleCutoffHz,
-    reverbSend,
-    isBehind,
-  };
+  out.pan = pan;
+  out.distanceGain = distanceGain;
+  out.muffleCutoffHz = muffleCutoffHz;
+  out.reverbSend = reverbSend;
+  out.isBehind = isBehind;
+  return out;
+}
+
+/**
+ * Pure-TS 3D spatial solver mapping a world-space dino/toy/nest coordinate relative to the
+ * active camera/headset into kid-comfortable stereo pan, distance gain, rear-pinna warmth,
+ * under-table muffle cutoff, and room reverb depth.
+ */
+export function computeSpatialAudioParams(listener: ListenerPose, source: SpatialSource): SpatialAudioParams {
+  return computeSpatialAudioParamsInto(listener, source.x, source.y, source.z, Boolean(source.muffled), {
+    pan: 0,
+    distanceGain: 1,
+    muffleCutoffHz: 18000,
+    reverbSend: 0.16,
+    isBehind: false,
+  });
 }
 
 /**
@@ -347,7 +356,7 @@ export function microJitter(u: number, maxPct = 0.05): number {
  */
 export const CUE_COOLDOWN_SEC = {
   footstep: 0.075,
-  chirp: 0.085,
+  chirp: 0.09,
   bubble: 0.038,
   ui: 0.032,
   rustle: 0.065,

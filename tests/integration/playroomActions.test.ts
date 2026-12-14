@@ -53,29 +53,47 @@ function createActionsHarness(opts?: {
   const uiPops: Array<number | undefined> = [];
   let xyloIntroArpeggios = 0;
   const audio = {
-    unlock: () => {},
     isMuted: () => false,
     setMuted: () => {},
-    playFireflyChime: () => {
-      fireflyChimes++;
+    pushWorldSource: () => {},
+    popWorldSource: () => {},
+    toys: {
+      playFireflyChime: () => {
+        fireflyChimes++;
+      },
+      playBubblePop: () => {},
+      playBubbleBlow: () => {},
+      playBallBounce: () => {},
+      playRainbowBallChime: () => {},
     },
-    playSleighBellJingle: (big: boolean) => {
-      sleighBells.push(big);
+    world: {
+      playSleighBellJingle: (big: boolean) => {
+        sleighBells.push(big);
+      },
+      playUiPop: (p?: number) => {
+        uiPops.push(p);
+      },
+      playUiOpen: () => {},
+      playUiMysteryShimmer: () => {},
     },
-    playChirp: () => {},
-    playWarmPlink: () => {
-      warmPlinks++;
+    vocals: {
+      playChirp: () => {},
+      playConfusedQuestion: () => {},
     },
-    playUiPop: (p?: number) => {
-      uiPops.push(p);
+    band: {
+      playWarmPlink: () => {
+        warmPlinks++;
+      },
+      playXylophoneBar: () => {},
+      playXylophoneIntroArpeggio: () => {
+        xyloIntroArpeggios++;
+      },
     },
-    playXylophoneBar: () => {},
-    playXylophoneIntroArpeggio: () => {
-      xyloIntroArpeggios++;
+    gimmicks: {
+      playClapSound: () => {},
+      playThermalWhoosh: () => {},
+      playHoopWhooshChime: () => {},
     },
-    playBubblePop: () => {},
-    playBubbleBlow: () => {},
-    withWorldSource: (_x: number, _y: number, _z: number, _h: boolean, fn: () => void) => fn(),
   };
 
   const particles = {

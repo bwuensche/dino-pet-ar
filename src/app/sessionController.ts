@@ -572,10 +572,9 @@ export class SessionController implements SessionPort {
 
   public cycleRoomTimeOfDay(): void {
     if (!this.is3DLivingRoomVisible()) return;
-    this.host.world.audio.unlock();
     const next = this.host.livingRoom.livingRoomController.cycleTimeOfDay();
     const meta = ROOM_TIME_OF_DAY_META[next];
-    this.host.world.audio.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(next));
+    this.host.world.audio.world.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(next));
     this.restoreDefaultLighting(false, false);
     this.syncLivingRoomHudState();
     this.host.actions.showBondToast(meta.toastText, 2400, { tone: 'info', iconText: meta.toastIconText });
@@ -679,7 +678,6 @@ export class SessionController implements SessionPort {
     if (this.mode.kind !== 'menu_showcase') return;
     const { host, scratchPos } = this;
     const pool = host.pool;
-    if (withSound) host.world.audio.unlock();
 
     const sid = pool.roster.activeSpeciesId;
     const emotes = SHOWCASE_GREET_EMOTES[sid];
@@ -694,24 +692,24 @@ export class SessionController implements SessionPort {
 
     if (withSound) {
       if (pick.clip === 'trick_rawr') {
-        host.world.audio.playTinyRawr();
+        host.world.audio.vocals.playTinyRawr();
       } else if (pick.clip === 'happy_dance') {
-        host.world.audio.playDanceBeat();
+        host.world.audio.band.playDanceBeat();
       } else if (pick.clip === 'curious_tilt') {
-        host.world.audio.playCuriousTilt();
+        host.world.audio.vocals.playCuriousTilt();
       } else if (pick.clip === 'spar_boop') {
-        host.world.audio.playSparBoop();
+        host.world.audio.gimmicks.playSparBoop();
       } else if (pick.clip === 'spar_paw') {
-        host.world.audio.playSparPawScrape();
+        host.world.audio.gimmicks.playSparPawScrape();
       } else if (pick.clip === 'stomp_dance') {
-        host.world.audio.playBrachioStompBeat(1);
+        host.world.audio.gimmicks.playBrachioStompBeat(1);
       } else if (pick.clip === 'neck_stretch' || pick.clip === 'ring_catch') {
-        host.world.audio.playBrachioPeekOrPuff(false);
+        host.world.audio.gimmicks.playBrachioPeekOrPuff(false);
       } else if (pick.clip === 'fly_flap') {
-        host.world.audio.playWingFlap(0.9);
-        host.world.audio.playChirp(0.95);
+        host.world.audio.gimmicks.playWingFlap(0.9);
+        host.world.audio.vocals.playChirp(0.95);
       } else {
-        host.world.audio.playChirp(0.95);
+        host.world.audio.vocals.playChirp(0.95);
       }
     }
 
@@ -867,13 +865,11 @@ export class SessionController implements SessionPort {
   }
 
   public openPhotoPlayroomModal(autoOpenCamera = false): void {
-    this.host.world.audio.unlock();
     this.stopShowcaseCameraPreview(true);
     this.host.photoPlayroomModal.open(this.photoRoomLibrary, autoOpenCamera);
   }
 
   public launchSavedPhotoRoom(): void {
-    this.host.world.audio.unlock();
     if (this.savedPhotoRoom) {
       this.startPhotoPlayroomSession(this.savedPhotoRoom.imageDataUrl, this.savedPhotoRoom.calibration, {
         roomId: this.savedPhotoRoom.id,
@@ -885,7 +881,6 @@ export class SessionController implements SessionPort {
   }
 
   public toggleDesktopPhotoBackdrop(): boolean {
-    this.host.world.audio.unlock();
     if (!this.savedPhotoRoom) {
       this.host.photoPlayroomModal.open(this.photoRoomLibrary);
       return false;
@@ -897,7 +892,6 @@ export class SessionController implements SessionPort {
   }
 
   public toggleTabletPhotoBackdrop(): boolean {
-    this.host.world.audio.unlock();
     if (this.mode.kind === 'photo_playroom') {
       this.enterTouchLivingRoom(false);
       this.syncLivingRoomHudState();
@@ -916,7 +910,6 @@ export class SessionController implements SessionPort {
   }
 
   public snapCameraToPhotoPlayroom(): void {
-    this.host.world.audio.unlock();
     const camVideo = this.host.ar.cameraAr.getVideoElement();
     if (!camVideo) {
       this.host.photoPlayroomModal.open(this.photoRoomLibrary, true);
@@ -939,7 +932,6 @@ export class SessionController implements SessionPort {
       this.finishTabletRoomScan();
       return;
     }
-    this.host.world.audio.unlock();
     const nextPlacing = !this.isTabletPlacingNest();
     this.setTabletPlacingNest(nextPlacing);
     const hud = this.host.hud;
@@ -981,7 +973,6 @@ export class SessionController implements SessionPort {
   }
 
   public clearSavedRoomData(fromTablet = false): void {
-    if (fromTablet) this.host.world.audio.unlock();
     clearSavedRoomScan(this.host.render.storage);
     this.savedRoomScan = null;
     this.savedRoomAppliedInSession = false;
@@ -1095,7 +1086,6 @@ export class SessionController implements SessionPort {
 
   public enterDesktopPlay(): void {
     const { host } = this;
-    host.world.audio.unlock();
     this.showcaseCamera.stop();
     this.exitMenuShowcase({ kind: 'desktop_3d', photoBackdrop: false }, true);
     host.entryScreen.hideMenu();
@@ -1355,7 +1345,6 @@ export class SessionController implements SessionPort {
     const entryScreen = host.entryScreen;
     const hud = host.hud;
 
-    host.world.audio.unlock();
     if (this.mode.kind === 'camera_ar') {
       host.ar.cameraAr.stop();
     }
@@ -1412,7 +1401,7 @@ export class SessionController implements SessionPort {
 
     scratchPos.set(host.world.nestPos.x, host.world.nestPos.y + 0.16, host.world.nestPos.z);
     host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
-    host.world.audio.playChirp(0.95);
+    host.world.audio.vocals.playChirp(0.95);
     hud.showCelebrationToast('🖼️ Photo Playroom Ready! Lay tablet flat & play with both hands!', 3000);
     host.actions.updateTabletHint();
   }
@@ -1429,7 +1418,6 @@ export class SessionController implements SessionPort {
     const entryScreen = host.entryScreen;
     const hud = host.hud;
 
-    host.world.audio.unlock();
     this.stopShowcaseCameraPreview(true);
     try {
       await host.ar.cameraAr.start();
@@ -1487,7 +1475,6 @@ export class SessionController implements SessionPort {
     const entryScreen = host.entryScreen;
     const hud = host.hud;
 
-    host.world.audio.unlock();
     this.showcaseCamera.stop();
     if (this.mode.kind === 'camera_ar') {
       host.ar.cameraAr.stop();
@@ -1930,7 +1917,6 @@ export class SessionController implements SessionPort {
     const { nestPos, roomWorld } = this.host.world;
     if (this.mode.kind !== 'xr_quest' || this.mode.scanPhase !== 'scanning') return;
     const { host, scratchPos, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
-    host.world.audio.unlock();
     host.ar.roomScanPanel3D.setVisible(false);
     roomWorld.setDebugWireframe(false);
     host.hud.setRoomDebugActive(false);
@@ -1961,7 +1947,7 @@ export class SessionController implements SessionPort {
     host.world.eggNest.root.visible = true;
     scratchPos.set(nestPos.x, nestPos.y + 0.14, nestPos.z);
     host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
-    host.world.audio.playChirp(1.06);
+    host.world.audio.vocals.playChirp(1.06);
   }
 
   public finishTabletRoomScan(): void {
@@ -1969,7 +1955,6 @@ export class SessionController implements SessionPort {
     const { nestPos, roomWorld } = host.world;
     const pool = host.pool;
     const hud = host.hud;
-    host.world.audio.unlock();
 
     if (this.mode.kind === 'xr_handheld') {
       this.mode = { ...this.mode, scanPhase: 'ready', nestPlaced: true };
@@ -2006,7 +1991,7 @@ export class SessionController implements SessionPort {
 
     scratchPos.set(nestPos.x, nestPos.y + 0.08, nestPos.z);
     host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
-    host.world.audio.playChirp(1.06);
+    host.world.audio.vocals.playChirp(1.06);
 
     const stats = roomWorld.getHandheldScanStats();
     if (didSaveRoom) {
@@ -2031,7 +2016,6 @@ export class SessionController implements SessionPort {
     const { nestPos, roomWorld } = host.world;
     const pool = host.pool;
     const hud = host.hud;
-    host.world.audio.unlock();
     this.getActiveCameraBasis(scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp);
     const nestYaw =
       Math.hypot(scratchCamFwd.x, scratchCamFwd.z) > 1e-3 ? Math.atan2(scratchCamFwd.x, scratchCamFwd.z) : 0;
@@ -2089,7 +2073,7 @@ export class SessionController implements SessionPort {
 
       scratchPos.set(nestPos.x, nestPos.y + 0.06, nestPos.z);
       host.world.particles.burstSparkles(scratchPos, [0x34d399, 0x62d9cb, 0xffffff], 14);
-      host.world.audio.playChirp(0.96);
+      host.world.audio.vocals.playChirp(0.96);
       host.actions.updateTabletHint();
       return;
     }
@@ -2135,7 +2119,7 @@ export class SessionController implements SessionPort {
 
     scratchPos.set(nestPos.x, nestPos.y + 0.08, nestPos.z);
     host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 16);
-    host.world.audio.playChirp(0.88);
+    host.world.audio.vocals.playChirp(0.88);
     hud.setPlacementMode(false, false, 'place');
     if (loadedSavedStats) {
       hud.showCelebrationToast(

@@ -92,13 +92,13 @@ export class WorldHotspotController implements WorldHotspotPort {
     });
     if (!outcome) return false;
 
-    world.audio.unlock();
     world.eggNest.getHotspotWorldPosition(kind, index, scratchPos);
 
-    world.audio.withWorldSource(scratchPos.x, scratchPos.y, scratchPos.z, false, () => {
+    world.audio.pushWorldSource(scratchPos.x, scratchPos.y, scratchPos.z, false);
+    try {
       switch (outcome.type) {
         case 'tuck_in_call':
-          world.audio.playNestTuckInLullaby(false);
+          world.audio.world.playNestTuckInLullaby(false);
           world.particles.burstSparkles(scratchPos, [0xffe37d, 0xa8e6cf, 0xffffff], 14);
           pool.callDinosToBedtime();
           actions.showBondToast('🌙 Cozy bedtime! Calling your buddy to the nest...', 2400, {
@@ -107,7 +107,7 @@ export class WorldHotspotController implements WorldHotspotPort {
           break;
 
         case 'tuck_in_soothe':
-          world.audio.playNestTuckInLullaby(false);
+          world.audio.world.playNestTuckInLullaby(false);
           world.particles.burstHearts(scratchPos, 5);
           for (let i = 0; i < activeSlots.length; i++) {
             activeSlots[i].brain.sootheSleepingInNest();
@@ -118,7 +118,7 @@ export class WorldHotspotController implements WorldHotspotPort {
           break;
 
         case 'wake_up_call':
-          world.audio.playNestTuckInLullaby(true);
+          world.audio.world.playNestTuckInLullaby(true);
           world.particles.burstSparkles(scratchPos, [0xffe37d, 0x62d9cb, 0xffffff], 14);
           for (let i = 0; i < activeSlots.length; i++) {
             if (activeSlots[i].brain.state === 'SLEEPING') {
@@ -131,7 +131,7 @@ export class WorldHotspotController implements WorldHotspotPort {
           break;
 
         case 'fern_fireflies':
-          world.audio.playNestFernRustle();
+          world.audio.world.playNestFernRustle();
           for (let i = 0; i < 6; i++) {
             scratchCarryPos.set(
               scratchPos.x + (Math.random() - 0.5) * 0.16,
@@ -148,7 +148,7 @@ export class WorldHotspotController implements WorldHotspotPort {
           break;
 
         case 'blossom_petals':
-          world.audio.playNestBlossomPop();
+          world.audio.world.playNestBlossomPop();
           world.particles.burstSparkles(scratchPos, [0xff8a7a, 0xffe066, 0xffb3c6, 0xffffff], 18);
           if (outcome.triggerSniffSneeze) {
             leadBrain.reactToNestInteraction('blossom_sneeze', playArea);
@@ -156,7 +156,7 @@ export class WorldHotspotController implements WorldHotspotPort {
           break;
 
         case 'mushroom_note':
-          world.audio.playNestToadstoolNote(outcome.freqHz);
+          world.audio.band.playNestToadstoolNote(outcome.freqHz);
           world.particles.burstMusicalNotes(scratchPos, 4, true);
           world.particles.burstSparkles(
             scratchPos,
@@ -171,7 +171,7 @@ export class WorldHotspotController implements WorldHotspotPort {
           break;
 
         case 'pond_wish':
-          world.audio.playNestPondSplash();
+          world.audio.world.playNestPondSplash();
           world.particles.burstSparkles(scratchPos, [0x67e8f9, 0x5eead4, 0xffffff], 16);
           if (outcome.spawnWishingBubble) {
             actions.spawnBubbleFountain(
@@ -189,13 +189,13 @@ export class WorldHotspotController implements WorldHotspotPort {
           break;
 
         case 'aurora_chime':
-          world.audio.playNestAuroraChime();
+          world.audio.world.playNestAuroraChime();
           world.particles.burstSparkles(scratchPos, [0x67e8f9, 0xc084fc, 0xfde047, 0xf9a8d4], 22);
           world.particles.burstMusicalNotes(scratchPos, 5, true);
           break;
 
         case 'stamp_tap':
-          world.audio.playNestKeepsakeChime();
+          world.audio.world.playNestKeepsakeChime();
           world.particles.burstSparkles(
             scratchPos,
             outcome.alreadyEarned ? [0xffe066, 0xffb703] : [0x62d9cb, 0xffffff],
@@ -207,7 +207,7 @@ export class WorldHotspotController implements WorldHotspotPort {
           break;
 
         case 'keepsake_chime':
-          world.audio.playNestKeepsakeChime();
+          world.audio.world.playNestKeepsakeChime();
           world.particles.burstGoldenHearts(scratchPos, 6);
           world.particles.burstSparkles(scratchPos, [0xffe066, 0x67e8f9, 0xf472b6], 14);
           actions.showBondToast(
@@ -220,7 +220,9 @@ export class WorldHotspotController implements WorldHotspotPort {
           );
           break;
       }
-    });
+    } finally {
+      world.audio.popWorldSource();
+    }
 
     pool.persistActiveRoster();
     actions.updateHintForState();
@@ -267,14 +269,16 @@ export class WorldHotspotController implements WorldHotspotPort {
 
     const leadBrain = pool.brain;
     const activeSlots = pool.activeSlots;
-    world.audio.unlock();
     const wp = hit.worldPoint;
 
     switch (outcome.type) {
       case 'lamp_toggled': {
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () =>
-          world.audio.playLampSwitch(outcome.lampOn),
-        );
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playLampSwitch(outcome.lampOn);
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstSparkles(
           hit.worldPoint,
           outcome.lampOn ? [0xffdf8a, 0xffb347, 0xffffff] : [0x8ea4d8, 0xdce6ff],
@@ -293,9 +297,12 @@ export class WorldHotspotController implements WorldHotspotPort {
         return true;
       }
       case 'window_breeze': {
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () =>
-          world.audio.playWindowBreeze(outcome.winter),
-        );
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playWindowBreeze(outcome.winter);
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstSparkles(
           hit.worldPoint,
           outcome.winter ? [0xe8f6ff, 0xa5d8ff, 0xffffff] : [0xfff4c2, 0x99e2b4, 0xffffff],
@@ -307,18 +314,33 @@ export class WorldHotspotController implements WorldHotspotPort {
         return true;
       }
       case 'plant_rustle': {
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () => world.audio.playNestFernRustle());
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playNestFernRustle();
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstSparkles(hit.worldPoint, [0x74c67a, 0xb7e48a, 0xffe066], 14);
         return true;
       }
       case 'cushion_squish': {
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () => world.audio.playCushionSquish());
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playCushionSquish();
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstHearts(hit.worldPoint, 4);
         return true;
       }
       case 'portrait_sparkle': {
-        world.audio.playUiPop(1.22);
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () => world.audio.playDesireChime());
+        world.audio.world.playUiPop(1.22);
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.band.playDesireChime();
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstSparkles(hit.worldPoint, [0xffe066, 0x62d9cb, 0xff9a8b], 16);
         if (leadBrain.isHatchedAndReady()) {
           leadBrain.celebrateHop(false);
@@ -326,7 +348,12 @@ export class WorldHotspotController implements WorldHotspotPort {
         return true;
       }
       case 'basket_rustle': {
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () => world.audio.playBasketRustle());
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playBasketRustle();
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstSparkles(hit.worldPoint, [0x62d9cb, 0xf59e0b, 0xff8577], 16);
         if (leadBrain.isHatchedAndReady()) {
           this.basketSurpriseToggle = (this.basketSurpriseToggle + 1) % 2;
@@ -360,7 +387,12 @@ export class WorldHotspotController implements WorldHotspotPort {
               scratchVel.y,
               scratchVel.z,
             );
-            world.audio.withWorldSource(1.66, 0.36, 0.4, false, () => world.audio.playThrowWhoosh());
+            world.audio.pushWorldSource(1.66, 0.36, 0.4, false);
+            try {
+              world.audio.toys.playThrowWhoosh();
+            } finally {
+              world.audio.popWorldSource();
+            }
             actions.showBondToast('🧺 Surprise fetch ball bounced out of the basket!', 2200, {
               tone: 'info',
               iconText: '🧺 🎾 ✨',
@@ -371,10 +403,13 @@ export class WorldHotspotController implements WorldHotspotPort {
       }
       case 'clock_cycle_time': {
         const meta = ROOM_TIME_OF_DAY_META[outcome.nextTimeOfDay];
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () => {
-          world.audio.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(outcome.nextTimeOfDay));
-          world.audio.playCuckooChirp();
-        });
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playRoomClockChime(ROOM_TIME_OF_DAY_ORDER.indexOf(outcome.nextTimeOfDay));
+          world.audio.world.playCuckooChirp();
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstSparkles(hit.worldPoint, [0xffe066, 0xf6c453, 0xffffff], 16);
         session.restoreDefaultLighting(false, false);
         session.syncLivingRoomHudState();
@@ -391,9 +426,12 @@ export class WorldHotspotController implements WorldHotspotPort {
         if (outcome.playing && bandJam.isActive()) {
           bandJam.stop(false);
         }
-        world.audio.withWorldSource(-1.46, 0.62, -1.88, false, () =>
-          world.audio.playRecordNeedleDrop(outcome.playing),
-        );
+        world.audio.pushWorldSource(-1.46, 0.62, -1.88, false);
+        try {
+          world.audio.world.playRecordNeedleDrop(outcome.playing);
+        } finally {
+          world.audio.popWorldSource();
+        }
         scratchPos.set(-1.46, 0.72, -1.88);
         if (outcome.playing) {
           world.particles.burstMusicalNotes(scratchPos, 6, true);
@@ -417,9 +455,12 @@ export class WorldHotspotController implements WorldHotspotPort {
         return true;
       }
       case 'star_globe_toggled': {
-        world.audio.withWorldSource(1.6, 1.1, -1.94, false, () =>
-          world.audio.playStarProjectorToggle(outcome.projectorOn),
-        );
+        world.audio.pushWorldSource(1.6, 1.1, -1.94, false);
+        try {
+          world.audio.world.playStarProjectorToggle(outcome.projectorOn);
+        } finally {
+          world.audio.popWorldSource();
+        }
         scratchPos.set(1.6, 1.15, -1.94);
         world.particles.burstSparkles(
           scratchPos,
@@ -451,7 +492,12 @@ export class WorldHotspotController implements WorldHotspotPort {
         return true;
       }
       case 'window_bench_hop': {
-        world.audio.withWorldSource(-1.94, 0.44, -0.35, false, () => world.audio.playCushionSquish());
+        world.audio.pushWorldSource(-1.94, 0.44, -0.35, false);
+        try {
+          world.audio.world.playCushionSquish();
+        } finally {
+          world.audio.popWorldSource();
+        }
         scratchPos.set(-1.94, 0.48, -0.35);
         world.particles.burstSparkles(scratchPos, [0xfff2b2, 0xffe066, 0x99e2b4], 16);
         if (leadBrain.isHatchedAndReady()) {
@@ -465,7 +511,12 @@ export class WorldHotspotController implements WorldHotspotPort {
       }
       case 'corkboard_chime': {
         const earned = leadBrain.profile.bondV3?.stampsToday?.length ?? 0;
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () => world.audio.playCorkboardChime(earned));
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playCorkboardChime(earned);
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstSparkles(hit.worldPoint, [0xffd24c, 0x62d9cb, 0xff9a8b, 0xffffff], 18);
         if (leadBrain.isHatchedAndReady()) {
           leadBrain.celebrateHop(false);
@@ -480,7 +531,12 @@ export class WorldHotspotController implements WorldHotspotPort {
         return true;
       }
       case 'floor_pouf_squish': {
-        world.audio.withWorldSource(wp.x, wp.y, wp.z, false, () => world.audio.playCushionSquish());
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playCushionSquish();
+        } finally {
+          world.audio.popWorldSource();
+        }
         world.particles.burstHearts(hit.worldPoint, 5);
         if (leadBrain.isHatchedAndReady()) {
           leadBrain.triggerSurpriseEmote('silly_wiggle');

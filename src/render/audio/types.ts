@@ -6,6 +6,9 @@ import {
 } from '../../core/audio/audioDesign.ts';
 import { type AudioCueBus, routeCueOutput } from './audioInstruments.ts';
 
+export type ChirpPriority = 'lead' | 'buddy';
+export type CueGate = (autoUnlock?: boolean) => boolean;
+
 /**
  * Shared runtime bus & species context handed by `AudioEngine` to every modular cue pack.
  * Pre-allocated once on `AudioEngine` so cue playback creates zero wrapper allocations.
@@ -15,7 +18,45 @@ export interface AudioBusContext {
   readonly profile: SpeciesAudioProfile;
   readonly activeSpatial: SpatialAudioParams;
   getBus(spatialOverride?: SpatialAudioParams): AudioCueBus;
+  /** Zero-GC variant of `getBus()` reusing a pre-allocated spatial scratch with an overridden lowpass cutoff. */
+  getBusWithMuffleCutoff(muffleCutoffHz: number): AudioCueBus;
   tryConsumeCooldown(category: CueCooldownCategory): boolean;
+  /** Unconditionally records the cooldown timestamp (e.g., lead chirps stagger subsequent buddy chirps). */
+  recordCooldown(category: CueCooldownCategory): void;
+}
+
+export type BoundCuePack<T extends Record<string, (c: AudioBusContext, ...args: never[]) => void>> = {
+  readonly [K in keyof T]: T[K] extends (c: AudioBusContext, ...args: infer A) => void
+    ? (...args: A) => void
+    : never;
+};
+
+/**
+ * Constructs a typed domain sub-facade ONCE on `AudioEngine` over the shared `canEmit()` gate.
+ * Uses fixed-arity wrappers (up to 4 cue arguments) to avoid per-call rest-args array allocations.
+ */
+export function bindCuePack<T extends Record<string, (c: AudioBusContext, ...args: never[]) => void>>(
+  pack: T,
+  c: AudioBusContext,
+  canEmit: CueGate,
+  autoUnlockKeys?: ReadonlySet<keyof T>,
+): BoundCuePack<T> {
+  const bound: Record<string, unknown> = {};
+  for (const key of Object.keys(pack) as (keyof T & string)[]) {
+    const fn = pack[key] as unknown as (
+      ctx: AudioBusContext,
+      a?: unknown,
+      b?: unknown,
+      d?: unknown,
+      e?: unknown,
+    ) => void;
+    const autoUnlock = autoUnlockKeys?.has(key) ?? false;
+    bound[key] = (a?: unknown, b?: unknown, d?: unknown, e?: unknown) => {
+      if (!canEmit(autoUnlock)) return;
+      fn(c, a, b, d, e);
+    };
+  }
+  return bound as BoundCuePack<T>;
 }
 
 export interface PitchSweepToneOpts {

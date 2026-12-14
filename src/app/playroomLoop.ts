@@ -1161,7 +1161,7 @@ export class PlayroomLoop {
               gimmicks.activate('tug_rope', pool.getGimmickCtx(), { phase: 'active' });
               bSlot.actor.getMouthWorldPosition(scratchTugBuddyMouth);
               toySims.tugRope.startBuddyTug(tugRexMouthVec, scratchTugBuddyMouth, pickedBuddy, 4.0);
-              audio.playTugBite();
+              audio.toys.playTugBite();
               host.actions.showBondToast(
                 `🪢 ${getPetDisplayName(rexSlot!.brain.profile, true)} & ${getPetDisplayName(bSlot.brain.profile, true)} Tug-of-War!`,
                 2400,
@@ -1182,7 +1182,7 @@ export class PlayroomLoop {
         const tev = tugEvents[ti];
         switch (tev.type) {
           case 'tug_creak':
-            audio.playTugGrowlCreak(tev.tension01);
+            audio.toys.playTugGrowlCreak(tev.tension01);
             if (currentHeldItem?.kind === 'tug_rope') {
               xrInput.pulseHaptics(currentHeldItem.side, 0.25 + tev.intensity01 * 0.42, 48);
             }
@@ -1258,51 +1258,52 @@ export class PlayroomLoop {
         switch (sev.type) {
           case 'poof':
             scratchPos.set(sev.x, sev.y, sev.z);
-            if (sev.fromShred) {
-              particles.burstSnowCurtain(scratchPos);
-            } else {
-              particles.burstSnowFlurry(scratchPos, sev.big ? 22 : 14, sev.big);
+            if (sev.fromShred) particles.burstSnowCurtain(scratchPos);
+            else particles.burstSnowFlurry(scratchPos, sev.big ? 22 : 14, sev.big);
+            audio.pushWorldSource(sev.x, sev.y, sev.z, false);
+            try {
+              audio.toys.playSnowPoof(sev.big);
+            } finally {
+              audio.popWorldSource();
             }
-            audio.withWorldSource(sev.x, sev.y, sev.z, false, () => {
-              audio.playSnowPoof(sev.big);
-            });
             break;
           case 'player_splash':
-            audio.playSnowPoof(false);
-            audio.playSleighBellJingle(true);
+            audio.toys.playSnowPoof(false);
+            audio.world.playSleighBellJingle(true);
             host.actions.triggerFrostEdgeSplash();
             host.actions.showBondToast(
               sev.fromBomber ? '❄️🦅 Snowball Bomber got you!!' : '❄️ Snowball SPLASH!!',
               1800,
-              {
-                tone: 'action',
-                iconText: sev.fromBomber ? '🦅 ❄️ 💥' : '❄️ 💥',
-              },
+              { tone: 'action', iconText: sev.fromBomber ? '🦅 ❄️ 💥' : '❄️ 💥' },
             );
             break;
-          case 'dino_direct_hit': {
-            const hitSlot = pool.getActiveSlotBySpecies(sev.speciesId);
-            if (hitSlot) {
-              hitSlot.brain.onSnowballDirectHit(sev.snowballId, sev.highAirborne);
-            }
+          case 'dino_direct_hit':
+            pool
+              .getActiveSlotBySpecies(sev.speciesId)
+              ?.brain.onSnowballDirectHit(sev.snowballId, sev.highAirborne);
             break;
-          }
           case 'giant_pop':
             scratchPos.set(sev.x, sev.y, sev.z);
             particles.burstSnowFlurry(scratchPos, 30, true);
-            audio.withWorldSource(sev.x, sev.y, sev.z, false, () => {
-              audio.playSnowPoof(true);
-              audio.playSleighBellJingle(true);
-            });
+            audio.pushWorldSource(sev.x, sev.y, sev.z, false);
+            try {
+              audio.toys.playSnowPoof(true);
+              audio.world.playSleighBellJingle(true);
+            } finally {
+              audio.popWorldSource();
+            }
             host.actions.showBondToast('❄️💥 GIANT SNOWBALL POP!!', 2100, {
               tone: 'celebration',
               iconText: '❄️ 💥 ✨',
             });
             break;
           case 'snowman_stack':
-            audio.withWorldSource(sev.x, sev.y, sev.z, false, () => {
-              audio.playSnowmanBuildChime(sev.stage);
-            });
+            audio.pushWorldSource(sev.x, sev.y, sev.z, false);
+            try {
+              audio.toys.playSnowmanBuildChime(sev.stage);
+            } finally {
+              audio.popWorldSource();
+            }
             scratchPos.set(sev.x, sev.y + 0.16, sev.z);
             particles.burstSnowFlurry(scratchPos, sev.stage >= 3 ? 24 : 12, sev.stage >= 3);
             host.actions.showBondToast(
@@ -1321,17 +1322,16 @@ export class PlayroomLoop {
           case 'roll_trail':
             scratchPos.set(sev.x, sev.y, sev.z);
             particles.burstSnowFlurry(scratchPos, 4, false);
-            audio.withWorldSource(sev.x, sev.y, sev.z, false, () => {
-              audio.playSnowCrunchRoll();
-            });
-            break;
-          case 'buddy_splash': {
-            const bSlot = pool.getActiveSlotBySpecies(sev.speciesId);
-            if (bSlot) {
-              bSlot.brain.onSnowBuddySplash();
+            audio.pushWorldSource(sev.x, sev.y, sev.z, false);
+            try {
+              audio.toys.playSnowCrunchRoll();
+            } finally {
+              audio.popWorldSource();
             }
             break;
-          }
+          case 'buddy_splash':
+            pool.getActiveSlotBySpecies(sev.speciesId)?.brain.onSnowBuddySplash();
+            break;
           case 'snowman_smash':
             break;
         }
@@ -1384,7 +1384,7 @@ export class PlayroomLoop {
 
     if (cozyBreakTimer.step(dt, session.isActivePlay(), grownUpPrefs.breakTimerMin)) {
       pool.callDinosToBedtime();
-      audio.playContentedHum();
+      audio.vocals.playContentedHum();
       host.actions.showBondToast('🌙 Sleepy dino! Great time for a 15-min eye break!', 5500, {
         tone: 'info',
         iconText: '🌙 💤 ✨',
@@ -1700,12 +1700,15 @@ export class PlayroomLoop {
       if (!bandJam.isActive() && livingRoomController.recordTrack !== 'off') {
         const beatNotes = livingRoomController.advanceRecordPlayerStep(dt, winter);
         if (beatNotes) {
-          audio.withWorldSource(-1.46, 0.62, -1.88, false, () => {
+          audio.pushWorldSource(-1.46, 0.62, -1.88, false);
+          try {
             for (let ni = 0; ni < beatNotes.length; ni++) {
               const bn = beatNotes[ni];
-              audio.playRecordBeatNote(bn.instrument, bn.freqHz, bn.duration, bn.gain);
+              audio.band.playRecordBeatNote(bn.instrument, bn.freqHz, bn.duration, bn.gain);
             }
-          });
+          } finally {
+            audio.popWorldSource();
+          }
         }
         if (livingRoomController.consumeRecordNoteParticlePulse(dt)) {
           scratchPos.set(-1.46, 0.72, -1.88);

@@ -123,7 +123,7 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
   egg_tap(ev, ctx) {
     const { host, scratchPos } = ctx;
     host.world.eggNest.onEggTap(ev.progress);
-    host.world.audio.playEggTap(ev.progress);
+    host.world.audio.world.playEggTap(ev.progress);
     scratchPos.set(host.world.nestPos.x, host.world.nestPos.y + 0.16, host.world.nestPos.z);
     host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0xf6eed4], 8);
   },
@@ -131,13 +131,13 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
     const { host, isLead, eggTapsToHatch } = ctx;
     host.world.eggNest.triggerEggInviteWiggle(ev.eggTaps / Math.max(1, eggTapsToHatch));
     if (isLead && !host.session.isMenuShowcaseActive()) {
-      host.world.audio.playEggWigglePeep(ev.eggTaps);
+      host.world.audio.world.playEggWigglePeep(ev.eggTaps);
     }
   },
   egg_hatch(_ev, ctx) {
     const { host, scratchPos } = ctx;
     host.world.eggNest.triggerHatchPop();
-    host.world.audio.playHatchPop();
+    host.world.audio.world.playHatchPop();
     host.ar.xrInput.pulseHaptics('left', 0.42, 70);
     host.ar.xrInput.pulseHaptics('right', 0.42, 70);
     scratchPos.set(host.world.nestPos.x, host.world.nestPos.y + 0.18, host.world.nestPos.z);
@@ -153,10 +153,7 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
     }
   },
   chirp(ev, ctx) {
-    const { host, isLead } = ctx;
-    if (isLead || host.world.audio.canPlayBuddyChirp()) {
-      host.world.audio.playChirp(ev.energy);
-    }
+    ctx.host.world.audio.vocals.playChirp(ev.energy, ctx.isLead ? 'lead' : 'buddy');
   },
   happy_hop(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
@@ -164,25 +161,25 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
     scratchPos.set(sBrain.x, sBrain.y + 0.32, sBrain.z);
     host.world.particles.burstHearts(scratchPos, 4);
     if (hasEffectiveSantaWearable(sBrain.profile, host.world.isWinterSeasonActive())) {
-      host.world.audio.playSleighBellJingle(true);
+      host.world.audio.world.playSleighBellJingle(true);
     }
   },
   footstep(_ev, ctx) {
-    if (ctx.isLead) ctx.host.world.audio.playFootstep();
+    if (ctx.isLead) ctx.host.world.audio.vocals.playFootstep();
   },
   wing_flap(ev, ctx) {
-    ctx.host.world.audio.playWingFlap(ev.intensity);
+    ctx.host.world.audio.gimmicks.playWingFlap(ev.intensity);
   },
   hop_jump(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playHopBoing(ev.direction === 'up');
+    host.world.audio.vocals.playHopBoing(ev.direction === 'up');
     scratchPos.set(slot.brain.x, slot.brain.y + 0.05, slot.brain.z);
     host.world.particles.burstDustPuffs(scratchPos, 6, 0xe7dec8);
   },
   hop_land(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     const sBrain = slot.brain;
-    host.world.audio.playFootstep();
+    host.world.audio.vocals.playFootstep();
     scratchPos.set(sBrain.x, sBrain.y + 0.03, sBrain.z);
     host.world.particles.burstDustPuffs(scratchPos, 6, 0xe7dec8);
     if (host.livingRoom.livingRoomActor.root.visible && sBrain.y > 0.25 && sBrain.z < -1.0) {
@@ -192,37 +189,36 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
   },
   hide_duck_in(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playSneakyGiggle();
+    host.world.audio.vocals.playSneakyGiggle();
     scratchPos.set(ev.x, ev.y + 0.04, ev.z);
     host.world.particles.burstDustPuffs(scratchPos, 6, 0xd8c8f5);
   },
   hide_rustle_giggle(ev, ctx) {
     const { host, isLead, scratchPos } = ctx;
-    if (isLead) host.world.audio.playSneakyGiggle();
+    if (isLead) host.world.audio.vocals.playSneakyGiggle();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstDustPuffs(scratchPos, 4, 0xd8c8f5);
   },
   hide_peek_out(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playChirp(0.76);
+    host.world.audio.vocals.playChirp(0.76);
     scratchPos.set(ev.x, ev.y + 0.08, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0xa78bfa, 0xffe37d, 0xffffff], 8);
   },
   hide_peekaboo_pounce(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playPeekabooPop();
+    host.world.audio.vocals.playPeekabooPop();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xa78bfa, 0xffe37d, 0xffffff], 22);
     host.actions.showBondToast('🙈 Peek-a-BOO!!', 2000, { tone: 'action', iconText: '🙈 👀 ✨' });
     host.pool.persistActiveRoster();
   },
   perch_locator_chirp(_ev, ctx) {
-    const { host, isLead } = ctx;
-    if (isLead || host.world.audio.canPlayBuddyChirp()) host.world.audio.playChirp(0.76);
+    ctx.host.world.audio.vocals.playChirp(0.76, ctx.isLead ? 'lead' : 'buddy');
   },
   target_unreachable(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playConfusedQuestion();
+    host.world.audio.vocals.playConfusedQuestion();
     slot.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstQuestionMarks(scratchPos, 2);
   },
@@ -233,7 +229,7 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
     if (!isLead || host.session.isMenuShowcaseActive()) return;
     const state = slot.brain.state;
     if (state !== 'IDLE' && state !== 'WANDER' && state !== 'HAND_PERCHED') {
-      host.world.audio.playChirp(0.66);
+      host.world.audio.vocals.playChirp(0.66);
     }
     slot.actor.getHeadWorldPosition(scratchPos);
     scratchPos.y += 0.08;
@@ -244,7 +240,7 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
 const AERIAL_AND_SPECIES_HANDLERS = {
   hand_perch_land(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playHandPerchTouchdown();
+    host.world.audio.gimmicks.playHandPerchTouchdown();
     host.ar.xrInput.pulseHaptics(ev.side, 0.38, 65);
     scratchPos.set(slot.brain.x, slot.brain.y + 0.04, slot.brain.z);
     host.world.particles.burstSparkles(scratchPos, [0xf4c97a, 0xffe37d, 0xffffff], 12);
@@ -252,7 +248,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   hand_shuttle_land(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playHandPerchTouchdown();
+    host.world.audio.gimmicks.playHandPerchTouchdown();
     host.ar.xrInput.pulseHaptics(ev.side, 0.55, 85);
     scratchPos.set(slot.brain.x, slot.brain.y + 0.08, slot.brain.z);
     host.world.particles.burstGoldenHearts(scratchPos, 6);
@@ -260,27 +256,27 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     host.pool.persistActiveRoster();
   },
   hand_perch_takeoff(_ev, ctx) {
-    ctx.host.world.audio.playWingFlap(0.95);
+    ctx.host.world.audio.gimmicks.playWingFlap(0.95);
     ctx.host.ar.xrInput.pulseHaptics('right', 0.42, 50);
   },
   air_fish_catch(ev, ctx) {
     const { host, scratchPos } = ctx;
     ctx.caughtFishMidAirThisFrame = true;
-    host.world.audio.playFishCatchSnap();
+    host.world.audio.gimmicks.playFishCatchSnap();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb, 0xffe37d], 26);
     host.ar.xrInput.pulseHaptics('right', 0.48, 70);
   },
   thermal_barrel_roll(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playBarrelRollTrill();
+    host.world.audio.gimmicks.playBarrelRollTrill();
     scratchPos.set(slot.brain.x, slot.brain.y + 0.14, slot.brain.z);
     host.world.particles.burstSparkles(scratchPos, [0x8ef5e8, 0xffe49e, 0xffffff], 24);
     host.pool.persistActiveRoster();
   },
   clap_recall_shriek(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playClapRecallShriek();
+    host.world.audio.gimmicks.playClapRecallShriek();
     scratchPos.set(slot.brain.x, slot.brain.y + 0.18, slot.brain.z);
     host.world.particles.burstSparkles(scratchPos, [0xf4c97a, 0xffe37d, 0xffffff], 14);
   },
@@ -290,7 +286,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     if (!host.world.toySims.aerial.hasActiveHoops()) {
       host.gimmicks.recordUse('sky_hoops', host.pool.getGimmickCtx(), 3);
     }
-    host.world.audio.playHoopWhooshChime(ev.combo);
+    host.world.audio.gimmicks.playHoopWhooshChime(ev.combo);
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0xe6b450, 0x7ef2e4, 0xffffff], 24);
     host.ar.xrInput.pulseHaptics('right', 0.45, 65);
@@ -299,7 +295,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   treasure_pickup(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     host.world.toySims.aerial.setTreasureCarriedByTalons(true);
-    host.world.audio.playTreasureGlint();
+    host.world.audio.gimmicks.playTreasureGlint();
     slot.actor.getTalonWorldPosition(scratchPos);
     host.world.particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 16);
   },
@@ -322,7 +318,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     }
     host.world.toySims.aerial.deliverTreasureAt(deliverX, ev.y, deliverZ, ev.toHand);
     host.gimmicks.enterRest('amber_treasure');
-    host.world.audio.playTreasureDeliverChime();
+    host.world.audio.gimmicks.playTreasureDeliverChime();
     scratchPos.set(deliverX, ev.y, deliverZ);
     host.world.particles.burstGoldenHearts(scratchPos, 5);
     host.world.particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0x7ef2e4, 0xffffff], 22);
@@ -331,30 +327,30 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   high_roost_land(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playHighRoostLand();
+    host.world.audio.gimmicks.playHighRoostLand();
     scratchPos.set(slot.brain.x, slot.brain.y + 0.04, slot.brain.z);
     host.world.particles.burstDustPuffs(scratchPos, 6, 0xf4e3c2);
     host.pool.persistActiveRoster();
   },
   wall_cling_grab(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playWallClawCling();
+    host.world.audio.gimmicks.playWallClawCling();
     scratchPos.set(slot.brain.x, slot.brain.y + 0.14, slot.brain.z);
     host.world.particles.burstDustPuffs(scratchPos, 6, 0xe8dff0);
     host.ar.xrInput.pulseHaptics('right', 0.3, 45);
     host.pool.persistActiveRoster();
   },
   wall_cling_release(_ev, ctx) {
-    ctx.host.world.audio.playWingFlap(0.85);
+    ctx.host.world.audio.gimmicks.playWingFlap(0.85);
   },
   groom_preen(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     if (ev.zone === 'frill' || ev.zone === 'horns') {
-      host.world.audio.playFrillPurrRumble(ev.zone);
+      host.world.audio.gimmicks.playFrillPurrRumble(ev.zone);
     } else if (ev.zone === 'dome' || ev.zone === 'long_neck') {
-      host.world.audio.playBrachioNeckHug();
+      host.world.audio.gimmicks.playBrachioNeckHug();
     } else {
-      host.world.audio.playAvianPreenTrill(ev.zone);
+      host.world.audio.gimmicks.playAvianPreenTrill(ev.zone);
     }
     slot.actor.getHeadWorldPosition(scratchPos);
     scratchPos.y += 0.04;
@@ -372,14 +368,14 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   spar_paw_scrape(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playSparPawScrape();
+    host.world.audio.gimmicks.playSparPawScrape();
     scratchPos.set(slot.brain.x, slot.brain.y + 0.04, slot.brain.z);
     host.world.particles.burstDustPuffs(scratchPos, 6, 0xe6c391);
   },
   spar_boop_hit(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playSparBoop();
-    host.world.audio.playChirp(0.95);
+    host.world.audio.gimmicks.playSparBoop();
+    host.world.audio.vocals.playChirp(0.95);
     host.ar.xrInput.pulseHaptics(ev.side, 0.72, 95);
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0xf0c975, 0xd86e46, 0xffffff], 22);
@@ -393,7 +389,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   melon_nudge(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     host.world.toySims.bowling.nudgeMelon(ev.dirX, ev.dirZ);
-    host.world.audio.playMelonRollNudge();
+    host.world.audio.gimmicks.playMelonRollNudge();
     if (host.pool.isPlaydateActive()) {
       host.world.playdateDirector.notifyBuddyCheerSquad(host.pool.activeMembers, slot.speciesId, ev.x, ev.z);
     }
@@ -403,7 +399,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   melon_strike(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playBowlingBlocksClatter(ev.pinsKnocked);
+    host.world.audio.gimmicks.playBowlingBlocksClatter(ev.pinsKnocked);
     scratchPos.set(ev.x, ev.y + 0.1, ev.z);
     host.world.particles.burstSparkles(
       scratchPos,
@@ -425,14 +421,14 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   brachio_table_peek(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playBrachioPeekOrPuff(false);
+    host.world.audio.gimmicks.playBrachioPeekOrPuff(false);
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0x6da6f2, 0xa78bfa, 0xffe37d], 14);
   },
   brachio_ring_catch(ev, ctx) {
     const { host, scratchPos } = ctx;
     host.gimmicks.recordUse('flower_ring', host.pool.getGimmickCtx());
-    host.world.audio.playBrachioRingCatch(ev.stackCount);
+    host.world.audio.gimmicks.playBrachioRingCatch(ev.stackCount);
     host.ar.xrInput.pulseHaptics('right', 0.4, 55);
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 14 + ev.stackCount * 4);
@@ -444,7 +440,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   brachio_ring_shake(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playBrachioRingShake();
+    host.world.audio.gimmicks.playBrachioRingShake();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstGoldenHearts(scratchPos, 8);
     host.world.particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b, 0xa78bfa], 24);
@@ -455,13 +451,13 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   brachio_neck_hug(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playBrachioNeckHug();
+    host.world.audio.gimmicks.playBrachioNeckHug();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstHearts(scratchPos, 10);
   },
   brachio_stomp_beat(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playBrachioStompBeat(ev.beat);
+    host.world.audio.gimmicks.playBrachioStompBeat(ev.beat);
     host.ar.xrInput.pulseHaptics('left', 0.28, 40);
     host.ar.xrInput.pulseHaptics('right', 0.28, 40);
     host.world.toys.spawnStompRipple(ev.x, ev.y, ev.z);
@@ -474,7 +470,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   brachio_bubble_puff(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     const sBrain = slot.brain;
-    host.world.audio.playBrachioPeekOrPuff(true);
+    host.world.audio.gimmicks.playBrachioPeekOrPuff(true);
     for (let b = 0; b < 3; b++) {
       const spread = (b - 1) * 0.24;
       host.world.toySims.bubbles.spawnBubble(
@@ -498,7 +494,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
       host.gimmicks.activate('tug_rope', host.pool.getGimmickCtx(), { phase: 'active' });
       host.world.toySims.tugRope.startPlayerTug(scratchTugMouth);
     }
-    host.world.audio.playTugBite();
+    host.world.audio.toys.playTugBite();
     host.ar.xrInput.pulseHaptics('right', 0.48, 60);
     host.world.particles.burstSparkles(scratchTugMouth, [0xeb654b, 0xe6b56a, 0x42beb0], 14);
     if (host.pool.isPlaydateActive()) {
@@ -517,7 +513,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   tug_tumble_plop(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playTugTumblePlop();
+    host.world.audio.toys.playTugTumblePlop();
     scratchPos.set(ev.x, ev.y + 0.05, ev.z);
     host.world.particles.burstDustPuffs(scratchPos, 11);
     host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0xeb654b, 0x62d9cb], 14);
@@ -527,7 +523,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
   },
   tug_pop_win(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playTugPopBoing();
+    host.world.audio.toys.playTugPopBoing();
     host.ar.xrInput.pulseHaptics('right', 0.55, 70);
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstGoldenHearts(scratchPos, 6);
@@ -542,14 +538,14 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     const { host, slot, scratchTugMouth } = ctx;
     slot.actor.getMouthWorldPosition(scratchTugMouth);
     host.world.toySims.tugRope.startRexCarry(scratchTugMouth);
-    host.world.audio.playTugBite();
+    host.world.audio.toys.playTugBite();
   },
   tug_drop(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.toySims.tugRope.placeOnFloor(scratchPos, host.world.nestPos.y, slot.brain.yaw);
     host.gimmicks.enterRest('tug_rope', { allowAutonomousTrigger: false });
-    host.world.audio.playUiPop(0.95);
+    host.world.audio.world.playUiPop(0.95);
     host.world.particles.burstSparkles(scratchPos, [0xe6b56a, 0x42beb0], 8);
   },
 } satisfies Partial<BrainEventHandlerMap>;
@@ -557,9 +553,7 @@ const AERIAL_AND_SPECIES_HANDLERS = {
 const PLAYDATE_HANDLERS = {
   buddy_greet_chirp(ev, ctx) {
     const { host, slot, scratchPos, celebrateHerdTierUp } = ctx;
-    if (host.world.audio.canPlayBuddyChirp()) {
-      host.world.audio.playChirp(0.85);
-    }
+    host.world.audio.vocals.playChirp(0.85, 'buddy');
     const herdRes = recordHerdCoopMoment(host.pool.roster, slot.speciesId, ev.partnerId);
     celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
     scratchPos.set(ev.x, ev.y, ev.z);
@@ -568,7 +562,7 @@ const PLAYDATE_HANDLERS = {
   },
   buddy_spar_boop(ev, ctx) {
     const { host, slot, scratchPos, celebrateHerdTierUp } = ctx;
-    host.world.audio.playSparBoop();
+    host.world.audio.gimmicks.playSparBoop();
     const herdRes = recordHerdCoopMoment(host.pool.roster, slot.speciesId, ev.partnerId);
     celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
     scratchPos.set(ev.x, ev.y, ev.z);
@@ -588,7 +582,7 @@ const PLAYDATE_HANDLERS = {
       ev.passStyle,
     );
     const rally = Math.max(1, host.world.playdateDirector.getBallPassRallyCount());
-    host.world.audio.playPassBounceChime(rally);
+    host.world.audio.toys.playPassBounceChime(rally);
     host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 14);
     const herdRes = recordHerdCoopMoment(host.pool.roster, slot.speciesId, ev.receiverId);
     celebrateHerdTierUp(herdRes, scratchPos.x, scratchPos.y + 0.15, scratchPos.z);
@@ -601,7 +595,7 @@ const PLAYDATE_HANDLERS = {
   },
   buddy_sky_boop_connect(ev, ctx) {
     const { host, slot, scratchPos, celebrateHerdTierUp } = ctx;
-    host.world.audio.playSkyBoopDuet();
+    host.world.audio.vocals.playSkyBoopDuet();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstGoldenHearts(scratchPos, 8);
     host.world.particles.burstSparkles(scratchPos, [0x7aa4f0, 0xf5c84b, 0xffffff], 16);
@@ -615,7 +609,7 @@ const PLAYDATE_HANDLERS = {
   },
   buddy_spar_highfive(ev, ctx) {
     const { host, slot, scratchPos, celebrateHerdTierUp } = ctx;
-    host.world.audio.playHighFiveSlap();
+    host.world.audio.vocals.playHighFiveSlap();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstGoldenHearts(scratchPos, 8);
     host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xd86e46, 0xffffff], 18);
@@ -629,7 +623,7 @@ const PLAYDATE_HANDLERS = {
   },
   buddy_flyby_turbo(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playThermalWhoosh();
+    host.world.audio.gimmicks.playThermalWhoosh();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0x7ef2e4, 0xffe37d, 0xffffff], 22);
     host.actions.showBondToast('🦅 Turbo Flyby Barrel-Roll!!', 2100, {
@@ -640,14 +634,13 @@ const PLAYDATE_HANDLERS = {
   },
   buddy_band_riff(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    if (ev.isSolo) {
-      host.world.audio.withWorldSource(ev.x, ev.y, ev.z, false, () => {
-        host.world.audio.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, true);
-      });
-    } else if (!host.bandJam.isActive()) {
-      host.world.audio.withWorldSource(ev.x, ev.y, ev.z, false, () => {
-        host.world.audio.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, false);
-      });
+    if (ev.isSolo || !host.bandJam.isActive()) {
+      host.world.audio.pushWorldSource(ev.x, ev.y, ev.z, false);
+      try {
+        host.world.audio.band.playBandSpeciesRiff(slot.speciesId, ev.beatIndex, ev.isSolo);
+      } finally {
+        host.world.audio.popWorldSource();
+      }
     }
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstMusicalNotes(scratchPos, ev.isSolo ? 7 : 3, true);
@@ -657,7 +650,7 @@ const PLAYDATE_HANDLERS = {
   },
   buddy_highfive_connect(ev, ctx) {
     const { host, slot, scratchPos, celebrateHerdTierUp } = ctx;
-    host.world.audio.playHighFiveSlap();
+    host.world.audio.vocals.playHighFiveSlap();
     const herdRes = recordHerdCoopMoment(host.pool.roster, slot.speciesId, ev.partnerId);
     celebrateHerdTierUp(herdRes, ev.x, ev.y, ev.z);
     scratchPos.set(ev.x, ev.y, ev.z);
@@ -673,7 +666,7 @@ const PLAYDATE_HANDLERS = {
   },
   slow_pet_lullaby(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playLullabyHum();
+    host.world.audio.vocals.playLullabyHum();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0xa78bfa, 0xffffff], 14);
     host.world.particles.burstGoldenHearts(scratchPos, 6);
@@ -722,8 +715,8 @@ const WINTER_HANDLERS = {
       big: false,
       floorY: host.world.roomWorld.playArea.floorY,
     });
-    host.world.audio.playChomp(true);
-    host.world.audio.playBrainFreezeShiver();
+    host.world.audio.toys.playChomp(true);
+    host.world.audio.toys.playBrainFreezeShiver();
     scratchPos.set(ev.x, ev.y + 0.08, ev.z);
     host.world.particles.burstSnowFlurry(scratchPos, 14, false);
     host.actions.showBondToast('🥶 BRAIN FREEZE!!', 1900, { tone: 'action', iconText: '🥶 ❄️' });
@@ -735,8 +728,8 @@ const WINTER_HANDLERS = {
       big: false,
       floorY: host.world.roomWorld.playArea.floorY,
     });
-    host.world.audio.playSnowPoof(false);
-    host.world.audio.playBrachioPeekOrPuff(false);
+    host.world.audio.toys.playSnowPoof(false);
+    host.world.audio.gimmicks.playBrachioPeekOrPuff(false);
     scratchPos.set(ev.x, ev.y + 0.08, ev.z);
     host.world.particles.burstSnowFlurry(scratchPos, 16, false);
     host.actions.showBondToast('❄️ Frosty Neck Ring!!', 1900, { tone: 'action', iconText: '❄️ 🦕' });
@@ -744,8 +737,8 @@ const WINTER_HANDLERS = {
   },
   snow_frost_sneeze(ev, ctx) {
     const { host, slot, scratchPos, scratchDir, scratchVel } = ctx;
-    host.world.audio.playSneezeBlast();
-    host.world.audio.playSnowPoof(false);
+    host.world.audio.vocals.playSneezeBlast();
+    host.world.audio.toys.playSnowPoof(false);
     slot.actor.getMouthWorldPosition(scratchPos);
     slot.actor.getForwardDirection(scratchDir);
     host.world.particles.burstFrostSneeze(scratchPos, scratchDir);
@@ -769,7 +762,7 @@ const WINTER_HANDLERS = {
         scratchVel.z,
         { owner: 'dino', sourceSpecies: slot.speciesId, canBuildSnowman: false },
       );
-      host.world.audio.playSnowFling();
+      host.world.audio.toys.playSnowFling();
     }
     host.pool.persistActiveRoster();
   },
@@ -782,8 +775,8 @@ const WINTER_HANDLERS = {
       ev.targetZ,
       slot.speciesId,
     );
-    host.world.audio.playSnowFling();
-    host.world.audio.playChirp(0.95);
+    host.world.audio.toys.playSnowFling();
+    host.world.audio.vocals.playChirp(0.95);
     scratchPos.set(ev.x, ev.y + 0.06, ev.z);
     host.world.particles.burstSnowFlurry(scratchPos, 12, false);
     host.actions.showBondToast('❄️ Snowball Fight! Incoming!!', 1800, {
@@ -795,8 +788,8 @@ const WINTER_HANDLERS = {
   snow_trike_push(ev, ctx) {
     const { host, scratchPos } = ctx;
     host.world.toySims.snowball.pushSnowballGrowing(ev.snowballId, ev.dirX, ev.dirZ, 1.72);
-    host.world.audio.playSparBoop();
-    host.world.audio.playSnowCrunchRoll();
+    host.world.audio.gimmicks.playSparBoop();
+    host.world.audio.toys.playSnowCrunchRoll();
     scratchPos.set(ev.x, ev.y + 0.06, ev.z);
     host.world.particles.burstSnowFlurry(scratchPos, 14, false);
     host.actions.showBondToast('🦕 Giant Growing Snowball Roll!!', 2000, {
@@ -823,8 +816,8 @@ const WINTER_HANDLERS = {
       scratchVel.z,
       { owner: 'dino', sourceSpecies: slot.speciesId, canBuildSnowman: false },
     );
-    host.world.audio.playSnowFling();
-    host.world.audio.playChirp(0.92);
+    host.world.audio.toys.playSnowFling();
+    host.world.audio.vocals.playChirp(0.92);
     host.world.particles.burstSnowFlurry(scratchPos, 14, false);
     host.actions.showBondToast('🦕 Horn-Kebab FLING!! ❄️', 1900, {
       tone: 'action',
@@ -835,7 +828,7 @@ const WINTER_HANDLERS = {
   snow_bomber_grab(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     host.world.toySims.snowball.attachToTalons(ev.snowballId, slot.speciesId);
-    host.world.audio.playSnowCrunchRoll();
+    host.world.audio.toys.playSnowCrunchRoll();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSnowFlurry(scratchPos, 10, false);
     host.actions.showBondToast('🦅 Snowball Bomber taking off!! ❄️', 2000, {
@@ -849,7 +842,7 @@ const WINTER_HANDLERS = {
     if (host.pool.isPlaydateActive()) {
       host.world.playdateDirector.advanceSnowBomberTarget(host.pool.activeMembers.length);
     }
-    host.world.audio.playSnowFling();
+    host.world.audio.toys.playSnowFling();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSnowFlurry(scratchPos, 12, false);
     host.pool.persistActiveRoster();
@@ -861,8 +854,8 @@ const WINTER_HANDLERS = {
       fromShred: true,
       floorY: host.world.roomWorld.playArea.floorY,
     });
-    host.world.audio.playSnowPoof(true);
-    host.world.audio.playSleighBellJingle(true);
+    host.world.audio.toys.playSnowPoof(true);
+    host.world.audio.world.playSleighBellJingle(true);
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSnowCurtain(scratchPos);
     host.actions.showBondToast('🦅 Mid-Air Snow Shred!! ✨❄️', 2100, {
@@ -874,7 +867,7 @@ const WINTER_HANDLERS = {
   snowman_smash_impact(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     host.world.toySims.snowball.smashSnowman(slot.speciesId);
-    host.world.audio.playSnowmanSmash();
+    host.world.audio.toys.playSnowmanSmash();
     host.ar.xrInput.pulseHaptics('left', 0.45, 75);
     host.ar.xrInput.pulseHaptics('right', 0.45, 75);
     scratchPos.set(ev.x, ev.y, ev.z);
@@ -884,7 +877,7 @@ const WINTER_HANDLERS = {
   },
   snow_buddy_shake(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playGiggle();
+    host.world.audio.vocals.playGiggle();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSnowFlurry(scratchPos, 12, false);
     host.actions.showBondToast('❄️ Snow Shake-Off!!', 1900, { tone: 'action', iconText: '❄️ ✨' });
@@ -892,8 +885,8 @@ const WINTER_HANDLERS = {
   },
   snow_neck_shake(ev, ctx) {
     const { host, scratchPos } = ctx;
-    host.world.audio.playSnowPoof(true);
-    host.world.audio.playBrachioRingShake();
+    host.world.audio.toys.playSnowPoof(true);
+    host.world.audio.gimmicks.playBrachioRingShake();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSnowFlurry(scratchPos, 24, false);
   },
@@ -902,7 +895,7 @@ const WINTER_HANDLERS = {
 const CARE_AND_TOY_HANDLERS = {
   pet_purr(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playPurr(slot.lastSnapshot?.boutProgress01 ?? 0);
+    host.world.audio.vocals.playPurr(slot.lastSnapshot?.boutProgress01 ?? 0);
     slot.actor.getHeadWorldPosition(scratchPos);
     scratchPos.y += 0.06;
     host.world.particles.burstHearts(scratchPos, 5);
@@ -910,7 +903,7 @@ const CARE_AND_TOY_HANDLERS = {
   },
   tickle_giggle(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playGiggle();
+    host.world.audio.vocals.playGiggle();
     slot.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstHearts(scratchPos, 6);
     host.pool.persistActiveRoster();
@@ -936,7 +929,7 @@ const CARE_AND_TOY_HANDLERS = {
     const { host, slot, scratchPos, scratchDir } = ctx;
     slot.actor.getMouthWorldPosition(scratchPos);
     slot.actor.getForwardDirection(scratchDir);
-    host.world.audio.playTreatBite(ev.treat, ev.biteIndex, ev.totalBites, ev.slowChew);
+    host.world.audio.toys.playTreatBite(ev.treat, ev.biteIndex, ev.totalBites, ev.slowChew);
     host.world.particles.burstFoodCrumbs(scratchPos, ev.treat, scratchDir, ev.isFinalBite ? 11 : 8);
 
     const held = host.xr.getHeldItem();
@@ -974,7 +967,7 @@ const CARE_AND_TOY_HANDLERS = {
   },
   treat_gulp(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playGulp(ev.slowChew);
+    host.world.audio.toys.playGulp(ev.slowChew);
     slot.actor.getHeadWorldPosition(scratchPos);
     scratchPos.y += 0.05;
     host.world.particles.burstHearts(scratchPos, ev.slowChew ? 4 : 3);
@@ -988,11 +981,11 @@ const CARE_AND_TOY_HANDLERS = {
     }
   },
   sneeze_inhale(_ev, ctx) {
-    ctx.host.world.audio.playSneezeInhale();
+    ctx.host.world.audio.vocals.playSneezeInhale();
   },
   sneeze_blast(_ev, ctx) {
     const { host, slot, scratchPos, scratchDir } = ctx;
-    host.world.audio.playSneezeBlast();
+    host.world.audio.vocals.playSneezeBlast();
     host.ar.xrInput.pulseHaptics('right', 0.36, 55);
     slot.actor.getMouthWorldPosition(scratchPos);
     slot.actor.getForwardDirection(scratchDir);
@@ -1005,7 +998,7 @@ const CARE_AND_TOY_HANDLERS = {
     const { host, slot } = ctx;
     const sBrain = slot.brain;
     host.world.toySims.fetchBall.setCarriedByDino(true);
-    host.world.audio.playBallCatchYip();
+    host.world.audio.toys.playBallCatchYip();
     if (host.pool.isPlaydateActive()) {
       const passPick = host.world.playdateDirector.pickBallPassReceiver(
         host.pool.activeMembers,
@@ -1027,7 +1020,7 @@ const CARE_AND_TOY_HANDLERS = {
     const { host, slot } = ctx;
     host.world.toySims.fetchBall.dropAt(ev.x, host.world.roomWorld.playArea.floorY, ev.z);
     host.gimmicks.enterRest('fetch_ball');
-    host.world.audio.playBallDropPlop();
+    host.world.audio.toys.playBallDropPlop();
     if (host.pool.isPlaydateActive()) {
       host.world.playdateDirector.notifyBallReturned(host.pool.activeMembers, slot.speciesId);
     }
@@ -1039,7 +1032,7 @@ const CARE_AND_TOY_HANDLERS = {
     scratchPos.set(fp.x, fp.y, fp.z);
     host.world.particles.burstSparkles(scratchPos, [0xffe97d, 0x62d9cb, 0xffffff], 16);
     host.world.toySims.aerial.nudgeFireflyPlayfully(host.world.roomWorld.playArea);
-    host.world.audio.playFireflyChime();
+    host.world.audio.toys.playFireflyChime();
     host.pool.persistActiveRoster();
   },
   bubble_pop(ev, ctx) {
@@ -1050,7 +1043,7 @@ const CARE_AND_TOY_HANDLERS = {
     } else {
       scratchPos.set(ev.x, ev.y, ev.z);
       host.world.particles.burstSparkles(scratchPos, BUBBLE_RAINBOW_COLORS, 12);
-      host.world.audio.playBubblePop('medium', ev.streak);
+      host.world.audio.toys.playBubblePop('medium', ev.streak);
     }
     host.pool.persistActiveRoster();
   },
@@ -1059,37 +1052,37 @@ const CARE_AND_TOY_HANDLERS = {
     slot.actor.getHeadWorldPosition(scratchPos);
     switch (ev.trick) {
       case 'trick_rawr':
-        host.world.audio.playTinyRawr();
+        host.world.audio.vocals.playTinyRawr();
         host.world.particles.burstSparkles(scratchPos, [0xff8c42, 0xffd166, 0x62d9cb], 16);
         break;
       case 'trick_spin':
-        host.world.audio.playSpinWhoosh();
+        host.world.audio.vocals.playSpinWhoosh();
         host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 18);
         break;
       case 'curious_tilt':
-        host.world.audio.playCuriousTilt();
+        host.world.audio.vocals.playCuriousTilt();
         host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xf4eead], 8);
         break;
       case 'yawn_stretch':
-        host.world.audio.playCozyYawn();
+        host.world.audio.vocals.playCozyYawn();
         host.world.particles.burstDustPuffs(scratchPos, 5, 0xf4eead);
         if (host.pool.isPlaydateActive()) {
           host.world.playdateDirector.notifyContagiousYawn(host.pool.activeMembers, slot.speciesId, false);
         }
         break;
       case 'happy_dance':
-        host.world.audio.playDanceBeat();
+        host.world.audio.band.playDanceBeat();
         host.world.particles.burstMusicalNotes(scratchPos, 4, true);
         host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffd166, 0xff9ec4, 0xffffff], 14);
         break;
       case 'shy_peek':
-        host.world.audio.playPeekABoo();
+        host.world.audio.vocals.playPeekABoo();
         host.world.particles.burstHearts(scratchPos, 6);
         break;
       case 'trick_serenade': {
         const idx = host.pool.activeSlots.findIndex((s) => s.speciesId === slot.speciesId);
         const partIdx = (Math.max(0, idx) % 3) as 0 | 1 | 2;
-        host.world.audio.playDinoSerenade(partIdx);
+        host.world.audio.vocals.playDinoSerenade(partIdx);
         host.world.particles.burstMusicalNotes(scratchPos, 8, true);
         if (isLead) {
           host.actions.showBondToast(
@@ -1106,7 +1099,7 @@ const CARE_AND_TOY_HANDLERS = {
         break;
       }
       case 'trick_highfive':
-        host.world.audio.playHighFiveSlap();
+        host.world.audio.vocals.playHighFiveSlap();
         host.world.particles.burstHearts(scratchPos, 7);
         break;
     }
@@ -1117,20 +1110,20 @@ const CARE_AND_TOY_HANDLERS = {
     slot.actor.getHeadWorldPosition(scratchPos);
     switch (ev.emote) {
       case 'wave_hello':
-        host.world.audio.playWaveHello();
+        host.world.audio.vocals.playWaveHello();
         host.world.particles.burstHearts(scratchPos, 6);
         host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
         break;
       case 'silly_wiggle':
-        host.world.audio.playSillyWiggle();
+        host.world.audio.vocals.playSillyWiggle();
         host.world.particles.burstSparkles(scratchPos, [0xff9ec4, 0xffd166, 0x62d9cb, 0xa78bfa], 18);
         break;
       case 'playful_bow':
-        host.world.audio.playPlayfulBow();
+        host.world.audio.vocals.playPlayfulBow();
         host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0xf4c97a, 0xffffff], 16);
         break;
       case 'tail_chase':
-        host.world.audio.playTailChase();
+        host.world.audio.vocals.playTailChase();
         host.world.particles.burstSparkles(scratchPos, [0x62d9cb, 0xffd166, 0xff9ec4], 15);
         break;
     }
@@ -1147,7 +1140,7 @@ const CARE_AND_TOY_HANDLERS = {
   welcome_gift_deliver(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     host.world.toySims.keepsakes.dropWelcomeGiftAt(ev.x, ev.y, ev.z);
-    host.world.audio.playWelcomeGiftDrop();
+    host.world.audio.toys.playWelcomeGiftDrop();
     scratchPos.set(ev.x, ev.y + 0.08, ev.z);
     host.world.particles.burstGoldenHearts(scratchPos, 10);
     host.world.particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 18);
@@ -1159,7 +1152,7 @@ const CARE_AND_TOY_HANDLERS = {
     host.pool.persistActiveRoster();
   },
   tummy_rumble(_ev, ctx) {
-    ctx.host.world.audio.playTummyRumble();
+    ctx.host.world.audio.vocals.playTummyRumble();
   },
   tummy_full_decline(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
@@ -1175,7 +1168,7 @@ const CARE_AND_TOY_HANDLERS = {
     slot.actor.getHeadWorldPosition(scratchPos);
     scratchPos.y += 0.08;
     host.world.particles.burstMusicalNotes(scratchPos, 6);
-    host.world.audio.playContentedHum();
+    host.world.audio.vocals.playContentedHum();
     host.actions.showBondToast(
       `😋 ${getPetDisplayName(slot.brain.profile, true)}'s tummy is happily full!`,
       2600,
@@ -1186,18 +1179,18 @@ const CARE_AND_TOY_HANDLERS = {
     );
   },
   slow_chew_enjoy(_ev, ctx) {
-    ctx.host.world.audio.playSlowChew();
+    ctx.host.world.audio.toys.playSlowChew();
   },
   sleep_zzz(_ev, ctx) {
     const { host, slot, isLead, scratchPos } = ctx;
-    if (isLead) host.world.audio.playSleepSigh();
+    if (isLead) host.world.audio.vocals.playSleepSigh();
     slot.actor.getHeadWorldPosition(scratchPos);
     scratchPos.y += 0.05;
     host.world.particles.spawnSleepZzz(scratchPos);
   },
   welcome_back(_ev, ctx) {
     const { host, slot, isLead, scratchPos } = ctx;
-    host.world.audio.playWaveHello();
+    host.world.audio.vocals.playWaveHello();
     slot.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstHearts(scratchPos, 10);
     if (isLead) {
@@ -1210,7 +1203,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
   thought_fulfilled(_ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     slot.thoughtBubble.triggerFulfilledPop();
-    host.world.audio.playThoughtFulfilledChime();
+    host.world.audio.band.playThoughtFulfilledChime();
     slot.actor.getHeadWorldPosition(scratchPos);
     scratchPos.y += 0.12;
     host.world.particles.burstGoldenHearts(scratchPos, 7);
@@ -1218,13 +1211,13 @@ const BOND_AND_PROGRESS_HANDLERS = {
   },
   desire_started(_ev, ctx) {
     if (ctx.isLead) {
-      ctx.host.world.audio.playDesireChime();
+      ctx.host.world.audio.band.playDesireChime();
     }
   },
   quirk_emerged(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
     const qLabel = getPersonalityQuirkLabel(ev.quirk);
-    host.world.audio.playWaveHello();
+    host.world.audio.vocals.playWaveHello();
     slot.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstGoldenHearts(scratchPos, 8);
     if (qLabel) {
@@ -1243,7 +1236,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
         slot.actor.triggerMoodCheer();
         slot.actor.getHeadWorldPosition(scratchPos);
         if (ev.earnedStamp) {
-          host.world.audio.playGoldenStampChime();
+          host.world.audio.band.playGoldenStampChime();
           host.ar.xrInput.pulseHaptics('right', 0.36, 55);
           const pillarIdx = ev.pillar ? ALL_BOND_PILLARS.indexOf(ev.pillar) : -1;
           if (pillarIdx >= 0) {
@@ -1268,8 +1261,8 @@ const BOND_AND_PROGRESS_HANDLERS = {
             );
           }
         } else {
-          host.world.audio.playMoodMatchChime();
-          host.world.audio.playChirp(0.92);
+          host.world.audio.band.playMoodMatchChime();
+          host.world.audio.vocals.playChirp(0.92);
           host.world.particles.burstGoldenHearts(scratchPos, 8);
           host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0xfff4b0, 0x62d9cb], 10);
         }
@@ -1279,7 +1272,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
       slot.actor.getHeadWorldPosition(scratchPos);
       host.world.particles.burstHearts(scratchPos, 3);
       if (isLead) {
-        host.world.audio.playWarmPlink(Math.floor(nowMs * 0.004) % 5);
+        host.world.audio.band.playWarmPlink(Math.floor(nowMs * 0.004) % 5);
         host.actions.pulseBondBar();
       }
     }
@@ -1293,12 +1286,12 @@ const BOND_AND_PROGRESS_HANDLERS = {
       slot.actor.getHeadWorldPosition(scratchPos);
       scratchPos.y += 0.08;
       host.world.particles.burstMusicalNotes(scratchPos, 5);
-      host.world.audio.playContentedHum();
+      host.world.audio.vocals.playContentedHum();
     }
   },
   reunion_spark_ready(_ev, ctx) {
     const { host, slot, scratchPos, scratchStampTarget } = ctx;
-    host.world.audio.playReunionSparkFanfare();
+    host.world.audio.band.playReunionSparkFanfare();
     slot.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstGoldenHearts(scratchPos, 10);
     scratchStampTarget.set(host.world.nestPos.x, host.world.nestPos.y, host.world.nestPos.z);
@@ -1311,7 +1304,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
   },
   milestone_unlocked(ev, ctx) {
     const { host, slot, scratchPos, scratchStampTarget } = ctx;
-    host.world.audio.playMilestoneStickerChime();
+    host.world.audio.band.playMilestoneStickerChime();
     host.ar.xrInput.pulseHaptics('right', 0.4, 60);
     slot.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstGoldenHearts(scratchPos, 10);
@@ -1325,7 +1318,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
   },
   milestone_invitation(ev, ctx) {
     const { host, slot, scratchPos } = ctx;
-    host.world.audio.playMoodMatchChime();
+    host.world.audio.band.playMoodMatchChime();
     slot.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0xfff5b8, 0xffffff], 14);
     host.actions.showBondToast(
@@ -1337,7 +1330,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
   bond_level_up(ev, ctx) {
     const { host, slot, isLead, scratchPos, scratchStampTarget } = ctx;
     const sBrain = slot.brain;
-    host.world.audio.playLevelUpFanfare();
+    host.world.audio.band.playLevelUpFanfare();
     host.ar.xrInput.pulseHaptics('left', 0.46, 75);
     host.ar.xrInput.pulseHaptics('right', 0.46, 75);
     scratchPos.set(sBrain.x, sBrain.y + 0.35, sBrain.z);
@@ -1386,7 +1379,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
   },
   keepsake_tier_up(ev, ctx) {
     const { host, slot, isLead, scratchPos } = ctx;
-    host.world.audio.playKeepsakeUnlockChime();
+    host.world.audio.band.playKeepsakeUnlockChime();
     scratchPos.set(host.world.nestPos.x, host.world.nestPos.y + 0.22, host.world.nestPos.z);
     host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0xfff09e, 0x62d9cb], 24);
     slot.brain.reactToNestInteraction('bloom', host.world.roomWorld.playArea);
@@ -1403,8 +1396,8 @@ const BOND_AND_PROGRESS_HANDLERS = {
   high_five_connect(ev, ctx) {
     const { host, slot, isLead, scratchPos } = ctx;
     slot.actor.triggerMoodCheer();
-    host.world.audio.playHighFiveSlap();
-    host.world.audio.playMoodMatchChime();
+    host.world.audio.vocals.playHighFiveSlap();
+    host.world.audio.band.playMoodMatchChime();
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstGoldenHearts(scratchPos, 12);
     host.world.particles.burstSparkles(scratchPos, [0xffd84d, 0x62d9cb, 0xffffff], 18);
@@ -1414,7 +1407,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
   daily_visit_bonus(ev, ctx) {
     const { host, slot, isLead, scratchPos } = ctx;
     slot.actor.triggerMoodCheer();
-    host.world.audio.playMoodMatchChime();
+    host.world.audio.band.playMoodMatchChime();
     slot.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstGoldenHearts(scratchPos, 10);
     if (isLead) host.actions.pulseBondBar();
@@ -1455,7 +1448,7 @@ export class BrainEventRouter implements BrainEventRouterPort {
       z: number,
     ): void => {
       if (!res.tierUp) return;
-      this.host.world.audio.playHerdTierFanfare();
+      this.host.world.audio.band.playHerdTierFanfare();
       scratchPos.set(x, y + 0.14, z);
       this.host.world.particles.burstGoldenHearts(scratchPos, 10);
       const tierLabel = getHerdFamiliarityLabel(res.tier);
@@ -1494,22 +1487,24 @@ export class BrainEventRouter implements BrainEventRouterPort {
 
     const isUnderTableMuffled = sBrain.state === 'UNDER_HIDE' || sBrain.state === 'UNDER_PEEK';
     const soundY = sBrain.y + sCfg.baseHeightMeters * 0.68;
-    this.host.world.audio.withSpeciesAndPosition(
+    this.host.world.audio.pushSpeciesAndWorldSource(
       slot.speciesId,
       sBrain.x,
       soundY,
       sBrain.z,
       isUnderTableMuffled,
-      () => {
-        for (let i = 0; i < events.length; i++) {
-          const ev = events[i];
-          const handler = BRAIN_EVENT_HANDLERS[ev.type] as (
-            event: BrainEvent,
-            context: BrainEventDispatchContext,
-          ) => void;
-          handler(ev, ctx);
-        }
-      },
     );
+    try {
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
+        const handler = BRAIN_EVENT_HANDLERS[ev.type] as (
+          event: BrainEvent,
+          context: BrainEventDispatchContext,
+        ) => void;
+        handler(ev, ctx);
+      }
+    } finally {
+      this.host.world.audio.popSpeciesAndWorldSource();
+    }
   }
 }

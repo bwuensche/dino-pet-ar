@@ -10,7 +10,13 @@ import {
   playSpeciesVocal,
   playWoodBlockTap,
 } from './audioInstruments.ts';
-import { type AudioBusContext, playPitchSweepTone } from './types.ts';
+import {
+  type AudioBusContext,
+  bindCuePack,
+  type BoundCuePack,
+  type CueGate,
+  playPitchSweepTone,
+} from './types.ts';
 import { playChirpAt, playGiggleCue } from './vocalCues.ts';
 import { playSleighBellJingleCue } from './worldAndUiCues.ts';
 
@@ -744,4 +750,39 @@ export function playTugTumblePlopCue(c: AudioBusContext): void {
   playChirpAt(now + 0.18, 0.95, bus, c.profile);
   playCelestaNote(bus, { freq: 880, startTime: now + 0.24, duration: 0.28, gain: 0.07 });
   playCelestaNote(bus, { freq: 1174.66, startTime: now + 0.33, duration: 0.3, gain: 0.075 });
+}
+
+const TOY_CUES = {
+  playChomp: playChompCue,
+  playTreatBite: playTreatBiteCue,
+  playGulp: playGulpCue,
+  playSlowChew: playSlowChewCue,
+  playBallBounce: playBallBounceCue,
+  playBallCatchYip: playBallCatchYipCue,
+  playBallDropPlop: playBallDropPlopCue,
+  playThrowWhoosh: playThrowWhooshCue,
+  playFireflyChime: playFireflyChimeCue,
+  playBubblePop: playBubblePopCue,
+  playBubbleBlow: playBubbleBlowCue,
+  playBubbleWandShimmer: playBubbleWandShimmerCue,
+  playSnowPoof: playSnowPoofCue,
+  playSnowCrunchRoll: playSnowCrunchRollCue,
+  playBrainFreezeShiver: playBrainFreezeShiverCue,
+  playSnowFling: playSnowFlingCue,
+  playSnowmanBuildChime: playSnowmanBuildChimeCue,
+  playSnowmanSmash: playSnowmanSmashCue,
+  playRainbowBallChime: playRainbowBallChimeCue,
+  playPicnicScatter: playPicnicScatterCue,
+  playWelcomeGiftDrop: playWelcomeGiftDropCue,
+  playPassBounceChime: playPassBounceChimeCue,
+  playTugBite: playTugBiteCue,
+  playTugGrowlCreak: playTugGrowlCreakCue,
+  playTugPopBoing: playTugPopBoingCue,
+  playTugTumblePlop: playTugTumblePlopCue,
+} as const;
+
+export type ToyCues = BoundCuePack<typeof TOY_CUES>;
+
+export function createToyCues(c: AudioBusContext, canEmit: CueGate): ToyCues {
+  return bindCuePack(TOY_CUES, c, canEmit);
 }

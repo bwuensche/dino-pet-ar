@@ -129,10 +129,29 @@ function createXrHarness(opts?: {
       },
       audio: {
         unlock: vi.fn<() => void>(),
-        playUiPop: vi.fn<() => void>(),
-        playThrowWhoosh: vi.fn<() => void>(),
-        playChirp: vi.fn<() => void>(),
-        playSnowCrunchRoll: vi.fn<() => void>(),
+        pushSpecies: vi.fn<() => void>(),
+        popSpecies: vi.fn<() => void>(),
+        world: {
+          playUiPop: vi.fn<() => void>(),
+          playSleighBellJingle: vi.fn<() => void>(),
+        },
+        toys: {
+          playThrowWhoosh: vi.fn<() => void>(),
+          playSnowCrunchRoll: vi.fn<() => void>(),
+          playSnowFling: vi.fn<() => void>(),
+          playWelcomeGiftDrop: vi.fn<() => void>(),
+          playFireflyChime: vi.fn<() => void>(),
+          playBubbleWandShimmer: vi.fn<() => void>(),
+        },
+        vocals: {
+          playChirp: vi.fn<() => void>(),
+        },
+        gimmicks: {
+          playHoopWhooshChime: vi.fn<() => void>(),
+          playTreasureGlint: vi.fn<() => void>(),
+          playClapSound: vi.fn<() => void>(),
+          playThermalWhoosh: vi.fn<() => void>(),
+        },
       },
       playdateDirector: { trySparPlayerJumpIn },
       playerHeadWorld: new THREE.Vector3(0, 1.5, 0),

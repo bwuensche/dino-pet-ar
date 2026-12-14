@@ -149,24 +149,30 @@ function createPoolHarness(opts?: {
   let setBondVisualsCalls = 0;
 
   const audio = {
-    unlock: () => {},
     setSpecies: (sid: SpeciesId) => {
       audioSpeciesCalls.push(sid);
     },
-    playChirp: () => {},
-    playUiPop: () => {},
-    playEggTap: () => {},
-    playWaveHello: () => {},
-    withSpecies: (_s: SpeciesId, fn: () => void) => fn(),
-    withSpeciesVoice: (_p: number, _f: boolean, fn: () => void) => fn(),
-    withSpeciesAndPosition: (
-      _s: SpeciesId,
-      _x: number,
-      _y: number,
-      _z: number,
-      _h: boolean,
-      fn: () => void,
-    ) => fn(),
+    pushSpecies: () => {},
+    popSpecies: () => {},
+    pushSpeciesAndWorldSource: () => {},
+    popSpeciesAndWorldSource: () => {},
+    vocals: {
+      playChirp: () => {},
+      playWaveHello: () => {},
+    },
+    world: {
+      playUiPop: () => {},
+      playEggTap: () => {},
+      playNestBloomFanfare: () => {},
+      playNestKeepsakeChime: () => {},
+      playPhotoShutter: () => {},
+    },
+    toys: {
+      playPicnicScatter: () => {},
+    },
+    gimmicks: {
+      playClapSound: () => {},
+    },
   };
 
   const entryScreen = {

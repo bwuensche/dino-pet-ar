@@ -9,7 +9,13 @@ import {
   playWoodBlockTap,
   routeCueOutput,
 } from './audioInstruments.ts';
-import { type AudioBusContext, playPitchSweepTone } from './types.ts';
+import {
+  type AudioBusContext,
+  bindCuePack,
+  type BoundCuePack,
+  type CueGate,
+  playPitchSweepTone,
+} from './types.ts';
 
 // =========================================================================
 // Pterodactyl Aerial & Falconry Cues
@@ -559,4 +565,36 @@ export function playBrachioPeekOrPuffCue(c: AudioBusContext, isPuff = false): vo
     breathScale: isPuff ? 2.2 : 1.1,
     waveformOverride: 'sine',
   });
+}
+
+const GIMMICK_CUES = {
+  playWingFlap: playWingFlapCue,
+  playFishCatchSnap: playFishCatchSnapCue,
+  playThermalWhoosh: playThermalWhooshCue,
+  playBarrelRollTrill: playBarrelRollTrillCue,
+  playClapSound: playClapSoundCue,
+  playClapRecallShriek: playClapRecallShriekCue,
+  playHoopWhooshChime: playHoopWhooshChimeCue,
+  playTreasureGlint: playTreasureGlintCue,
+  playTreasureDeliverChime: playTreasureDeliverChimeCue,
+  playAvianPreenTrill: playAvianPreenTrillCue,
+  playWallClawCling: playWallClawClingCue,
+  playHighRoostLand: playHighRoostLandCue,
+  playHandPerchTouchdown: playHandPerchTouchdownCue,
+  playSparPawScrape: playSparPawScrapeCue,
+  playSparBoop: playSparBoopCue,
+  playMelonRollNudge: playMelonRollNudgeCue,
+  playBowlingBlocksClatter: playBowlingBlocksClatterCue,
+  playFrillPurrRumble: playFrillPurrRumbleCue,
+  playBrachioRingCatch: playBrachioRingCatchCue,
+  playBrachioRingShake: playBrachioRingShakeCue,
+  playBrachioNeckHug: playBrachioNeckHugCue,
+  playBrachioStompBeat: playBrachioStompBeatCue,
+  playBrachioPeekOrPuff: playBrachioPeekOrPuffCue,
+} as const;
+
+export type GimmickCues = BoundCuePack<typeof GIMMICK_CUES>;
+
+export function createGimmickCues(c: AudioBusContext, canEmit: CueGate): GimmickCues {
+  return bindCuePack(GIMMICK_CUES, c, canEmit);
 }

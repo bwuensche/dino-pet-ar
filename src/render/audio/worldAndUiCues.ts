@@ -8,7 +8,13 @@ import {
   playSpeciesVocal,
   playWoodBlockTap,
 } from './audioInstruments.ts';
-import { type AudioBusContext, playPitchSweepTone } from './types.ts';
+import {
+  type AudioBusContext,
+  bindCuePack,
+  type BoundCuePack,
+  type CueGate,
+  playPitchSweepTone,
+} from './types.ts';
 import { playChirpAt } from './vocalCues.ts';
 
 // =========================================================================
@@ -42,10 +48,7 @@ export function playEggTapCue(c: AudioBusContext, progress: number): void {
     reverbMul: 0.3,
   });
 
-  const muffledBus = c.getBus({
-    ...c.activeSpatial,
-    muffleCutoffHz: Math.min(c.activeSpatial.muffleCutoffHz, 1280 + p * 520),
-  });
+  const muffledBus = c.getBusWithMuffleCutoff(Math.min(c.activeSpatial.muffleCutoffHz, 1280 + p * 520));
   playSpeciesVocal(muffledBus, profile, {
     startTime: now + 0.065,
     duration: 0.17,
@@ -108,10 +111,7 @@ export function playHatchPopCue(c: AudioBusContext): void {
 export function playEggWigglePeepCue(c: AudioBusContext, taps = 0): void {
   const now = c.ctx.currentTime;
   const profile = c.profile;
-  const muffledBus = c.getBus({
-    ...c.activeSpatial,
-    muffleCutoffHz: Math.min(c.activeSpatial.muffleCutoffHz, 1050),
-  });
+  const muffledBus = c.getBusWithMuffleCutoff(Math.min(c.activeSpatial.muffleCutoffHz, 1050));
 
   playWoodBlockTap(muffledBus, {
     startTime: now,
@@ -555,4 +555,50 @@ export function playCorkboardChimeCue(c: AudioBusContext, earnedCount: number): 
       reverbMul: 1.35,
     });
   }
+}
+
+const WORLD_CUES = {
+  playEggTap: playEggTapCue,
+  playHatchPop: playHatchPopCue,
+  playEggWigglePeep: playEggWigglePeepCue,
+  playPhotoShutter: playPhotoShutterCue,
+  playUiPop: playUiPopCue,
+  playUiOpen: playUiOpenCue,
+  playUiMysteryShimmer: playUiMysteryShimmerCue,
+  playSleighBellJingle: playSleighBellJingleCue,
+  playNestTuckInLullaby: playNestTuckInLullabyCue,
+  playNestFernRustle: playNestFernRustleCue,
+  playNestBlossomPop: playNestBlossomPopCue,
+  playNestPondSplash: playNestPondSplashCue,
+  playNestAuroraChime: playNestAuroraChimeCue,
+  playNestBloomFanfare: playNestBloomFanfareCue,
+  playNestKeepsakeChime: playNestKeepsakeChimeCue,
+  playLampSwitch: playLampSwitchCue,
+  playWindowBreeze: playWindowBreezeCue,
+  playRoomClockChime: playRoomClockChimeCue,
+  playCushionSquish: playCushionSquishCue,
+  playBasketRustle: playBasketRustleCue,
+  playRecordNeedleDrop: playRecordNeedleDropCue,
+  playStarProjectorToggle: playStarProjectorToggleCue,
+  playCuckooChirp: playCuckooChirpCue,
+  playCorkboardChime: playCorkboardChimeCue,
+} as const;
+
+const WORLD_AUTO_UNLOCK_KEYS: ReadonlySet<keyof typeof WORLD_CUES> = new Set([
+  'playUiPop',
+  'playUiOpen',
+  'playUiMysteryShimmer',
+  'playNestTuckInLullaby',
+  'playNestFernRustle',
+  'playNestBlossomPop',
+  'playNestPondSplash',
+  'playNestAuroraChime',
+  'playNestBloomFanfare',
+  'playNestKeepsakeChime',
+]);
+
+export type WorldCues = BoundCuePack<typeof WORLD_CUES>;
+
+export function createWorldCues(c: AudioBusContext, canEmit: CueGate): WorldCues {
+  return bindCuePack(WORLD_CUES, c, canEmit, WORLD_AUTO_UNLOCK_KEYS);
 }

@@ -160,10 +160,13 @@ export class PlayroomActions implements PlayroomActionsPort {
   };
   private readonly onToyBallBounce: FetchBallBounceCallback = (intensity, rainbowNoteIdx, x, y, z) => {
     const { audio, particles } = this.host.world;
-    audio.withWorldSource(x, y, z, false, () => {
-      if (rainbowNoteIdx !== undefined) audio.playRainbowBallChime(rainbowNoteIdx, intensity);
-      else audio.playBallBounce(intensity);
-    });
+    audio.pushWorldSource(x, y, z, false);
+    try {
+      if (rainbowNoteIdx !== undefined) audio.toys.playRainbowBallChime(rainbowNoteIdx, intensity);
+      else audio.toys.playBallBounce(intensity);
+    } finally {
+      audio.popWorldSource();
+    }
     if (rainbowNoteIdx !== undefined) {
       particles.burstSparkles(
         this.scratchToyCbPos.set(x, y, z),
@@ -204,7 +207,7 @@ export class PlayroomActions implements PlayroomActionsPort {
       host.world.roomWorld.playArea,
       this.scratchToyStepOpts,
     );
-    if (res.bowling.melonBounced) host.world.audio.playBallBounce(res.bowling.melonBounceIntensity);
+    if (res.bowling.melonBounced) host.world.audio.toys.playBallBounce(res.bowling.melonBounceIntensity);
     if (res.bowling.strikeKnockedCount > 0) {
       const pool = host.pool;
       const trikeSlot = pool.getActiveSlotBySpecies('trike_baby');
@@ -225,9 +228,12 @@ export class PlayroomActions implements PlayroomActionsPort {
     const struck = host.world.toySims.keepsakes.strikeXylophoneBar(barIndex);
     if (struck === null) return false;
     host.world.toys.getXylophoneBarWorldPosition(struck, scratchPos);
-    host.world.audio.withWorldSource(scratchPos.x, scratchPos.y, scratchPos.z, false, () => {
-      host.world.audio.playXylophoneBar(struck);
-    });
+    host.world.audio.pushWorldSource(scratchPos.x, scratchPos.y, scratchPos.z, false);
+    try {
+      host.world.audio.band.playXylophoneBar(struck);
+    } finally {
+      host.world.audio.popWorldSource();
+    }
     host.world.particles.burstMusicalNotes(scratchPos, 5, true);
     return true;
   }
@@ -514,9 +520,12 @@ export class PlayroomActions implements PlayroomActionsPort {
     const { host, scratchPos } = this;
     scratchPos.set(ev.x, ev.y, ev.z);
     host.world.particles.burstSparkles(scratchPos, BUBBLE_RAINBOW_COLORS, ev.sizeTier === 'giant' ? 16 : 11);
-    host.world.audio.withWorldSource(ev.x, ev.y, ev.z, false, () => {
-      host.world.audio.playBubblePop(ev.sizeTier, streak);
-    });
+    host.world.audio.pushWorldSource(ev.x, ev.y, ev.z, false);
+    try {
+      host.world.audio.toys.playBubblePop(ev.sizeTier, streak);
+    } finally {
+      host.world.audio.popWorldSource();
+    }
   }
 
   public spawnBubbleFountain(
@@ -536,9 +545,12 @@ export class PlayroomActions implements PlayroomActionsPort {
     scratchPos.set(x, y, z);
     host.world.particles.burstSparkles(scratchPos, BUBBLE_RAINBOW_COLORS, 7);
     if (playSound) {
-      host.world.audio.withWorldSource(x, y, z, false, () => {
-        host.world.audio.playBubbleBlow();
-      });
+      host.world.audio.pushWorldSource(x, y, z, false);
+      try {
+        host.world.audio.toys.playBubbleBlow();
+      } finally {
+        host.world.audio.popWorldSource();
+      }
     }
     if (pool.isPlaydateActive()) {
       host.world.playdateDirector.tryFlybyPlayerJumpIn(pool.activeMembers);
@@ -552,7 +564,6 @@ export class PlayroomActions implements PlayroomActionsPort {
     const { host } = this;
     const pool = host.pool;
     const brain = pool.brain;
-    host.world.audio.unlock();
     const ctx = pool.getGimmickCtx();
     host.gimmicks.selectTool(tool, ctx);
     if (tool === 'firefly') {
@@ -563,7 +574,7 @@ export class PlayroomActions implements PlayroomActionsPort {
         host.world.nestPos.y + 0.16,
         brain.z + 0.35,
       );
-      host.world.audio.playFireflyChime();
+      host.world.audio.toys.playFireflyChime();
     }
     if (tool !== 'hand' && brain.isHatchedAndReady()) {
       brain.triggerMenuAnticipation(tool);
@@ -579,7 +590,6 @@ export class PlayroomActions implements PlayroomActionsPort {
     const { host } = this;
     const pool = host.pool;
     const session = host.session;
-    host.world.audio.unlock();
     if (!getSpeciesConfig(pool.brain.profile.speciesId).canPerchOnHand) {
       this.desktopRightHandOffered = false;
       this.desktopLeftHandOffered = false;
@@ -610,7 +620,6 @@ export class PlayroomActions implements PlayroomActionsPort {
     const { host } = this;
     const pool = host.pool;
     const session = host.session;
-    host.world.audio.unlock();
     if (!getSpeciesConfig(pool.brain.profile.speciesId).canPerchOnHand || !pool.brain.isHatchedAndReady()) {
       session.syncScreenPerchOffer(false);
       return false;
@@ -631,7 +640,6 @@ export class PlayroomActions implements PlayroomActionsPort {
 
   public commandTakeoff(source: HudActionSource): void {
     const { host } = this;
-    host.world.audio.unlock();
     if (source === 'tablet') {
       host.session.syncScreenPerchOffer(false);
     } else {
@@ -644,10 +652,9 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerDesktopClapRecall(source: HudActionSource = 'desktop'): void {
     const { host } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     if (!pool.brain.isFlyingSpecies() || !pool.brain.isHatchedAndReady()) return;
     host.gimmicks.activate('clap_recall', pool.getGimmickCtx());
-    host.world.audio.playClapSound();
+    host.world.audio.gimmicks.playClapSound();
     pool.brain.triggerClapRecall(
       host.world.roomWorld.playArea,
       { x: host.world.playerHeadWorld.x, z: host.world.playerHeadWorld.z },
@@ -659,7 +666,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public spawnDesktopThermal(): void {
     const { host, scratchPos } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     const pteroSlot = pool.getActiveSlotBySpecies('ptero_mini');
     if (!pteroSlot || !pteroSlot.brain.isHatchedAndReady()) return;
     host.gimmicks.activate('thermal', pool.getGimmickCtx());
@@ -667,7 +673,7 @@ export class PlayroomActions implements PlayroomActionsPort {
     if (pool.isPlaydateActive()) {
       host.world.playdateDirector.tryFlybyPlayerJumpIn(pool.activeMembers);
     }
-    host.world.audio.playThermalWhoosh();
+    host.world.audio.gimmicks.playThermalWhoosh();
     scratchPos.set(0.0, host.world.nestPos.y + 0.35, -0.22);
     host.world.particles.burstSparkles(scratchPos, [0x8ef5e8, 0xffe49e, 0xffffff], 16);
     host.render.controls.target.set(0.0, 0.92, -0.18);
@@ -677,7 +683,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public spawnTabletThermal(): void {
     const { host, scratchPos, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     const pteroSlot = pool.getActiveSlotBySpecies('ptero_mini');
     if (!pteroSlot || !pteroSlot.brain.isHatchedAndReady()) return;
     host.gimmicks.activate('thermal', pool.getGimmickCtx());
@@ -687,7 +692,7 @@ export class PlayroomActions implements PlayroomActionsPort {
     if (pool.isPlaydateActive()) {
       host.world.playdateDirector.tryFlybyPlayerJumpIn(pool.activeMembers);
     }
-    host.world.audio.playThermalWhoosh();
+    host.world.audio.gimmicks.playThermalWhoosh();
     scratchPos.set(spot.x, host.world.nestPos.y + 0.35, spot.z);
     host.world.particles.burstSparkles(scratchPos, [0x8ef5e8, 0xffe49e, 0xffffff], 18);
     this.updateTabletHint();
@@ -696,14 +701,13 @@ export class PlayroomActions implements PlayroomActionsPort {
   public spawnDesktopHoops(): void {
     const { host, scratchPos } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     if (!pool.brain.isFlyingSpecies() || !pool.brain.isHatchedAndReady()) return;
     if (host.world.toySims.aerial.hasActiveHoops()) {
       host.gimmicks.dismiss('sky_hoops', 'manual_toggle', pool.getGimmickCtx());
     } else {
       host.gimmicks.activate('sky_hoops', pool.getGimmickCtx(), { uses: 3 });
       host.world.toySims.aerial.spawnHoopCourse(host.world.nestPos.y);
-      host.world.audio.playHoopWhooshChime(1);
+      host.world.audio.gimmicks.playHoopWhooshChime(1);
       scratchPos.set(0.0, host.world.nestPos.y + 1.25, -0.5);
       host.world.particles.burstSparkles(scratchPos, [0xe6b450, 0x7ef2e4, 0xffffff], 18);
       host.render.controls.target.set(0.0, 1.05, -0.35);
@@ -714,7 +718,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public spawnTabletHoops(): void {
     const { host, scratchPos, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     if (!pool.brain.isFlyingSpecies() || !pool.brain.isHatchedAndReady()) return;
     if (host.world.toySims.aerial.hasActiveHoops()) {
       host.gimmicks.dismiss('sky_hoops', 'manual_toggle', pool.getGimmickCtx());
@@ -736,7 +739,7 @@ export class PlayroomActions implements PlayroomActionsPort {
       const hy = host.world.nestPos.y + oy;
       host.world.toySims.aerial.spawnHoop(hx, hy, hz, baseYaw);
     }
-    host.world.audio.playHoopWhooshChime(1);
+    host.world.audio.gimmicks.playHoopWhooshChime(1);
     scratchPos.set(center.x, host.world.nestPos.y + 1.2, center.z);
     host.world.particles.burstSparkles(scratchPos, [0xe6b450, 0x7ef2e4, 0xffffff], 18);
     this.updateTabletHint();
@@ -745,7 +748,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerDesktopGroom(fromTablet = false): void {
     const { host } = this;
     const brain = host.pool.brain;
-    host.world.audio.unlock();
     if (!brain.isHatchedAndReady()) return;
     switch (brain.profile.speciesId) {
       case 'ptero_mini': {
@@ -777,7 +779,6 @@ export class PlayroomActions implements PlayroomActionsPort {
     const { host, scratchPos } = this;
     const pool = host.pool;
     const brain = pool.brain;
-    host.world.audio.unlock();
     if (!brain.isTriceratops() || !brain.isHatchedAndReady()) return;
     host.gimmicks.activate('play_spar', pool.getGimmickCtx());
     // Position the virtual play-spar palm ~0.85m in front of the Triceratops toward the player!
@@ -801,7 +802,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public spawnMelonBowlingAction(): void {
     const { host, scratchDir, scratchCarryPos } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     const trikeSlot = pool.getActiveSlotBySpecies('trike_baby');
     const bowlerBrain = trikeSlot?.brain ?? pool.brain;
     const bowlerActor = trikeSlot?.actor ?? pool.actor;
@@ -832,7 +832,7 @@ export class PlayroomActions implements PlayroomActionsPort {
       [0x8ce076, 0xf0c975, 0xffffff],
       14,
     );
-    host.world.audio.playChirp(0.88);
+    host.world.audio.vocals.playChirp(0.88);
     this.updateHintForState();
     if (host.session.isHandheldOverlayActive()) this.updateTabletHint();
   }
@@ -840,7 +840,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerBrachioTablePeekAction(): void {
     const { host } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     const brachioSlot = pool.getActiveSlotBySpecies('brachio_baby');
     const bBrain = brachioSlot?.brain ?? pool.brain;
     if (!bBrain.isBrachiosaurus() || !bBrain.isHatchedAndReady()) return;
@@ -859,7 +858,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerBrachioNeckHugAction(): void {
     const { host } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     const brachioSlot = pool.getActiveSlotBySpecies('brachio_baby');
     const bBrain = brachioSlot?.brain ?? pool.brain;
     if (!bBrain.isBrachiosaurus() || !bBrain.isHatchedAndReady()) return;
@@ -873,7 +871,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerBrachioStompDanceAction(): void {
     const { host } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     const brachioSlot = pool.getActiveSlotBySpecies('brachio_baby');
     const bBrain = brachioSlot?.brain ?? pool.brain;
     if (!bBrain.isBrachiosaurus() || !bBrain.isHatchedAndReady()) return;
@@ -887,7 +884,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerDesktopHighRoost(fromTablet = false): void {
     const { host } = this;
     const brain = host.pool.brain;
-    host.world.audio.unlock();
     if (!brain.isFlyingSpecies() || !brain.isHatchedAndReady()) return;
     this.clearDesktopHandPerchOffers();
     if (brain.commandHighRoost(host.world.roomWorld.playArea)) {
@@ -900,7 +896,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerDesktopWallCling(fromTablet = false): void {
     const { host } = this;
     const brain = host.pool.brain;
-    host.world.audio.unlock();
     if (!brain.isFlyingSpecies() || !brain.isHatchedAndReady()) return;
     this.clearDesktopHandPerchOffers();
     if (brain.commandWallCling(host.world.roomWorld.playArea)) {
@@ -914,9 +909,8 @@ export class PlayroomActions implements PlayroomActionsPort {
     const { host, scratchPos } = this;
     const pool = host.pool;
     const brain = pool.brain;
-    host.world.audio.unlock();
     if (!brain.isHatchedAndReady() || !isXylophoneUnlocked(brain.profile.bondLevel)) {
-      host.world.audio.playWarmPlink();
+      host.world.audio.band.playWarmPlink();
       this.showBondToast('🎁 Keep playing together to unlock a musical surprise!', 2400, {
         tone: 'info',
         iconText: '🎁 🎶',
@@ -925,7 +919,7 @@ export class PlayroomActions implements PlayroomActionsPort {
     }
     if (host.world.toySims.keepsakes.isXylophoneActive() && !customPos) {
       host.gimmicks.dismiss('xylophone', 'manual_toggle', pool.getGimmickCtx());
-      host.world.audio.playUiPop(0.88);
+      host.world.audio.world.playUiPop(0.88);
       this.showBondToast('🎶 Mini-Xylophone tucked away!', 1600, {
         tone: 'info',
         iconText: '🎶 🧺',
@@ -959,7 +953,7 @@ export class PlayroomActions implements PlayroomActionsPort {
       host.world.roomWorld.playArea,
     );
     host.world.particles.burstSparkles(placePos, [0xf05454, 0xffe054, 0x4cc97a, 0x45b8e6, 0xa774f5], 16);
-    host.world.audio.playXylophoneIntroArpeggio();
+    host.world.audio.band.playXylophoneIntroArpeggio();
     const xyloStim = host.world.toySims.keepsakes.getXylophoneStimulus();
     if (xyloStim) {
       brain.inviteToXylophone(xyloStim, host.world.roomWorld.playArea);
@@ -977,7 +971,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerTrickAction(trickId: TrickId, source: HudActionSource): void {
     const { host } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     host.hud.clearNewUnlockItem('trick', trickId);
     host.gimmicks.activate('trick', pool.getGimmickCtx());
     if (pool.isPlaydateActive()) {
@@ -1008,7 +1001,6 @@ export class PlayroomActions implements PlayroomActionsPort {
     const brain = pool.brain;
     const actor = pool.actor;
     const winterSeasonActive = host.world.isWinterSeasonActive();
-    host.world.audio.unlock();
     host.hud.clearNewUnlockItem('wearable', wearableId);
     if (!toggleEquipWearable(brain.profile, wearableId, winterSeasonActive)) return;
     const outfit = getEffectiveOutfit(brain.profile, winterSeasonActive);
@@ -1024,9 +1016,9 @@ export class PlayroomActions implements PlayroomActionsPort {
       16,
     );
     if (isSantaWearable(wearableId) && nowEquipped) {
-      host.world.audio.playSleighBellJingle(false);
+      host.world.audio.world.playSleighBellJingle(false);
     }
-    host.world.audio.playChirp(0.85);
+    host.world.audio.vocals.playChirp(0.85);
     if (nowEquipped) {
       brain.notifyWearableEquipped();
     }
@@ -1040,7 +1032,6 @@ export class PlayroomActions implements PlayroomActionsPort {
     const brain = pool.brain;
     const actor = pool.actor;
     const winterSeasonActive = host.world.isWinterSeasonActive();
-    host.world.audio.unlock();
     const res = toggleCostumeSet(brain.profile, setId, winterSeasonActive);
     if (!res.changed || !res.set) return;
     const hud = host.hud;
@@ -1056,9 +1047,9 @@ export class PlayroomActions implements PlayroomActionsPort {
       res.equipped ? 24 : 12,
     );
     if (setId === 'winter_santa' && res.equipped) {
-      host.world.audio.playSleighBellJingle(true);
+      host.world.audio.world.playSleighBellJingle(true);
     } else {
-      host.world.audio.playChirp(res.equipped ? 1.05 : 0.78);
+      host.world.audio.vocals.playChirp(res.equipped ? 1.05 : 0.78);
     }
     if (res.equipped) {
       brain.notifyWearableEquipped();
@@ -1074,12 +1065,11 @@ export class PlayroomActions implements PlayroomActionsPort {
   public clearWearablesAction(source: HudActionSource): void {
     const { host, scratchPos } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     if (!clearAllWearables(pool.brain.profile)) return;
     pool.actor.applyWearables(null, null, null);
     pool.actor.getHeadWorldPosition(scratchPos);
     host.world.particles.burstSparkles(scratchPos, [0xffffff, 0x93c5fd], 10);
-    host.world.audio.playChirp(0.75);
+    host.world.audio.vocals.playChirp(0.75);
     pool.persistActiveRoster();
     this.refreshHintsForSource(source);
   }
@@ -1087,7 +1077,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public toggleNapAction(source: HudActionSource): void {
     const { host } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     if (pool.brain.state === 'SLEEPING') {
       pool.brain.toggleNap(host.world.roomWorld.playArea);
       if (pool.isPlaydateActive()) {
@@ -1109,7 +1098,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public triggerHappyHopAction(source: HudActionSource): void {
     const { host } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     pool.brain.celebrateHop();
     pool.persistActiveRoster();
     this.refreshHintsForSource(source);
@@ -1118,7 +1106,6 @@ export class PlayroomActions implements PlayroomActionsPort {
   public toggleCouchHopAction(source: HudActionSource): void {
     const { host } = this;
     const brain = host.pool.brain;
-    host.world.audio.unlock();
     if (brain.currentSurfaceId !== null) {
       brain.hopDownToFloor(host.world.roomWorld.playArea);
     } else if (host.world.roomWorld.playArea.hopSurfaces.length > 0) {
@@ -1130,14 +1117,13 @@ export class PlayroomActions implements PlayroomActionsPort {
   public toggleTableHideAction(source: HudActionSource): void {
     const { host } = this;
     const pool = host.pool;
-    host.world.audio.unlock();
     host.gimmicks.activate('table_hide', pool.getGimmickCtx());
     const ok = pool.brain.hideUnderTable(host.world.roomWorld.playArea, {
       x: host.world.playerHeadWorld.x,
       z: host.world.playerHeadWorld.z,
     });
     if (!ok) {
-      host.world.audio.playConfusedQuestion();
+      host.world.audio.vocals.playConfusedQuestion();
       this.showBondToast(
         source === 'tablet'
           ? '🙈 Scan a table or desk first so your dino can hide underneath!'
@@ -1151,7 +1137,6 @@ export class PlayroomActions implements PlayroomActionsPort {
 
   public toggleMuteAction(): boolean {
     const { host } = this;
-    host.world.audio.unlock();
     const nextMuted = !host.world.audio.isMuted();
     host.world.audio.setMuted(nextMuted);
     host.entryScreen?.setMuted(nextMuted);
@@ -1177,7 +1162,6 @@ export class PlayroomActions implements PlayroomActionsPort {
     };
     return {
       onSelectSpecies: async (speciesId: SpeciesId) => {
-        host.world.audio.unlock();
         await host.pool.switchSpecies(speciesId);
         syncTablet();
       },
@@ -1233,12 +1217,11 @@ export class PlayroomActions implements PlayroomActionsPort {
       onClearWearables: () => this.clearWearablesAction(this.getActiveHudSource()),
       onToggleMute: () => this.toggleMuteAction(),
       onOpenStampCard: () => {
-        host.world.audio.unlock();
         this.openStampCard();
       },
-      onUiPop: (pitchScale?: number) => host.world.audio.playUiPop(pitchScale),
-      onUiOpen: () => host.world.audio.playUiOpen(),
-      onUiMystery: () => host.world.audio.playUiMysteryShimmer(),
+      onUiPop: (pitchScale?: number) => host.world.audio.world.playUiPop(pitchScale),
+      onUiOpen: () => host.world.audio.world.playUiOpen(),
+      onUiMystery: () => host.world.audio.world.playUiMysteryShimmer(),
     };
   }
 
@@ -1269,7 +1252,6 @@ export class PlayroomActions implements PlayroomActionsPort {
           : host.session.toggleDesktopPhotoBackdrop(),
       onSnapCameraPlayroom: () => host.session.snapCameraToPhotoPlayroom(),
       onResetEgg: () => {
-        host.world.audio.unlock();
         host.pool.resetEgg();
         this.refreshHintsForActiveMode();
       },

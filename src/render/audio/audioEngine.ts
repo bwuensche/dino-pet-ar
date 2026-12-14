@@ -1,37 +1,47 @@
 import {
-  computeSpatialAudioParams,
+  computeSpatialAudioParamsInto,
   CUE_COOLDOWN_SEC,
   type CueCooldownCategory,
   getSpeciesAudioProfile,
-  inferSpeciesIdFromVoice,
   type ListenerPose,
   NEUTRAL_SPATIAL_PARAMS,
   PEDIATRIC_AUDIO_SAFETY,
   type SpatialAudioParams,
   type SpeciesAudioProfile,
 } from '../../core/audio/audioDesign.ts';
-import type { BandStepEvent } from '../../core/audio/bandJamMusic.ts';
-import type { TreatType } from '../../core/domain/gimmickTypes.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
 import { type AudioCueBus, type AudioNoiseBank, createAudioNoiseBank } from './audioInstruments.ts';
-import * as bandCues from './bandAndMusicCues.ts';
-import * as gimmickCues from './speciesGimmickCues.ts';
-import * as toyCues from './toyAndFoodCues.ts';
+import { type BandCues, createBandCues } from './bandAndMusicCues.ts';
+import { createGimmickCues, type GimmickCues } from './speciesGimmickCues.ts';
+import { createToyCues, type ToyCues } from './toyAndFoodCues.ts';
 import type { AudioBusContext } from './types.ts';
-import * as vocalCues from './vocalCues.ts';
-import * as worldCues from './worldAndUiCues.ts';
+import { createVocalCues, type VocalCues } from './vocalCues.ts';
+import { createWorldCues, type WorldCues } from './worldAndUiCues.ts';
+
+function cloneNeutralSpatial(): SpatialAudioParams {
+  return {
+    pan: NEUTRAL_SPATIAL_PARAMS.pan,
+    distanceGain: NEUTRAL_SPATIAL_PARAMS.distanceGain,
+    muffleCutoffHz: NEUTRAL_SPATIAL_PARAMS.muffleCutoffHz,
+    reverbSend: NEUTRAL_SPATIAL_PARAMS.reverbSend,
+    isBehind: NEUTRAL_SPATIAL_PARAMS.isBehind,
+  };
+}
 
 /**
- * Storybook Acoustic Toy-Box Web Audio Engine (Mastering & Routing Facade).
+ * Storybook Acoustic Toy-Box Web Audio Engine (Mastering, Spatial Scoping & Lifecycle Deep Module).
  *
  * 100% procedural Web Audio with zero external downloads (instant offline PWA):
  * - Pediatric ear-safety mastering chain:
  *   `dryBus + warmRoomReverb -> comfortEQ (-2.8 dB @ 3.6 kHz) -> warmLowpass (11.2 kHz) -> masterGain -> DynamicsCompressorNode (-6 dB) -> destination`
  * - Pre-baked zero-GC multi-color noise bank (`white`, `pink`, `brown`, `crackle`) + cozy living-room stereo impulse response
- * - Single-source 4-species vocal profiles via `SPECIES_AUDIO_PROFILES` (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`)
- * - 5 modular cue packs under `src/render/audio/` receiving a pre-allocated zero-GC `AudioBusContext`
+ * - 5 typed domain sub-facades (`world`, `vocals`, `toys`, `gimmicks`, `band`) constructed once over one shared `canEmit()` gate
+ * - Zero-GC stack-backed species & spatial source scoping (`push*`/`pop*`), passive document-level gesture unlock,
+ *   suspended/interrupted-context auto-resume, smooth mute ramp, and clean `dispose()`.
  */
 export class AudioEngine {
+  private static readonly INITIAL_SCOPE_DEPTH = 16;
+
   private ctx: AudioContext | null = null;
   private dryBus: GainNode | null = null;
   private reverbSend: GainNode | null = null;
@@ -44,9 +54,24 @@ export class AudioEngine {
   private noiseBank: AudioNoiseBank | null = null;
   private muted = false;
   private unlockedOnce = false;
+  private disposed = false;
+  private gestureListenersAttached = false;
   private activeSpeciesId: SpeciesId = 'rex_baby';
   private listenerInitialized = false;
-  private activeSpatial: SpatialAudioParams = NEUTRAL_SPATIAL_PARAMS;
+
+  private readonly speciesStack: SpeciesId[] = Array.from(
+    { length: AudioEngine.INITIAL_SCOPE_DEPTH },
+    () => 'rex_baby',
+  );
+  private speciesStackDepth = 0;
+
+  private readonly spatialStack: SpatialAudioParams[] = Array.from(
+    { length: AudioEngine.INITIAL_SCOPE_DEPTH + 1 },
+    () => cloneNeutralSpatial(),
+  );
+  private spatialStackDepth = 0;
+  private activeSpatial: SpatialAudioParams = this.spatialStack[0];
+  private readonly muffleSpatialScratch: SpatialAudioParams = cloneNeutralSpatial();
 
   private readonly listenerPose: ListenerPose = {
     x: 0,
@@ -73,6 +98,21 @@ export class AudioEngine {
   /** Reused zero-GC `AudioCueBus` scratch returned by `getBus()`. */
   private busScratch: AudioCueBus | null = null;
 
+  /** 1. Egg Hatching, UI, Nest & Living Room World Cues. */
+  public readonly world: WorldCues;
+  /** 2. Core 4-Species Expressive Vocals, Emotes & Locomotion. */
+  public readonly vocals: VocalCues;
+  /** 3. Treats, Toys, Bubbles, Snowballs & Tug-of-War Rope. */
+  public readonly toys: ToyCues;
+  /** 4. Species-Exclusive Gimmicks (Pterodactyl, Triceratops, Brachiosaurus). */
+  public readonly gimmicks: GimmickCues;
+  /** 5. Band Jam Orchestra, Instruments & Progression Celebrations. */
+  public readonly band: BandCues;
+
+  private readonly onUserGestureUnlock = (): void => {
+    this.unlock();
+  };
+
   constructor() {
     const readCtx = (): AudioContext => {
       if (!this.ctx) throw new Error('AudioContext not initialized');
@@ -81,7 +121,10 @@ export class AudioEngine {
     const readSpeciesId = (): SpeciesId => this.activeSpeciesId;
     const readSpatial = (): SpatialAudioParams => this.activeSpatial;
     const getBus = (spatialOverride?: SpatialAudioParams): AudioCueBus => this.getBus(spatialOverride);
+    const getBusWithMuffleCutoff = (muffleCutoffHz: number): AudioCueBus =>
+      this.getBusWithMuffleCutoff(muffleCutoffHz);
     const tryConsumeCooldown = (category: CueCooldownCategory): boolean => this.tryConsumeCooldown(category);
+    const recordCooldown = (category: CueCooldownCategory): void => this.recordCooldown(category);
 
     this.busCtx = {
       get ctx(): AudioContext {
@@ -94,19 +137,51 @@ export class AudioEngine {
         return readSpatial();
       },
       getBus,
+      getBusWithMuffleCutoff,
       tryConsumeCooldown,
+      recordCooldown,
     };
+
+    const canEmit = (autoUnlock = false): boolean => this.canEmit(autoUnlock);
+    this.world = createWorldCues(this.busCtx, canEmit);
+    this.vocals = createVocalCues(this.busCtx, canEmit);
+    this.toys = createToyCues(this.busCtx, canEmit);
+    this.gimmicks = createGimmickCues(this.busCtx, canEmit);
+    this.band = createBandCues(this.busCtx, canEmit);
+
+    this.installGestureUnlockListeners();
+  }
+
+  private installGestureUnlockListeners(): void {
+    if (this.gestureListenersAttached || this.disposed || typeof document === 'undefined') return;
+    const opts: AddEventListenerOptions = { passive: true, capture: true };
+    document.addEventListener('pointerdown', this.onUserGestureUnlock, opts);
+    document.addEventListener('keydown', this.onUserGestureUnlock, opts);
+    document.addEventListener('touchend', this.onUserGestureUnlock, opts);
+    this.gestureListenersAttached = true;
+  }
+
+  private removeGestureUnlockListeners(): void {
+    if (!this.gestureListenersAttached || typeof document === 'undefined') return;
+    const opts: EventListenerOptions = { capture: true };
+    document.removeEventListener('pointerdown', this.onUserGestureUnlock, opts);
+    document.removeEventListener('keydown', this.onUserGestureUnlock, opts);
+    document.removeEventListener('touchend', this.onUserGestureUnlock, opts);
+    this.gestureListenersAttached = false;
+  }
+
+  private markUnlockedIfRunning(): void {
+    if (this.ctx && this.ctx.state === 'running') {
+      this.unlockedOnce = true;
+      this.removeGestureUnlockListeners();
+    }
   }
 
   public setMasterVolume(volume01: number): void {
     this.masterVolume = Math.max(0.1, Math.min(1.0, volume01));
-    if (this.masterGain && this.ctx) {
+    if (!this.muted && this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.02);
     }
-  }
-
-  public getMasterVolume(): number {
-    return this.masterVolume;
   }
 
   public hasLimiter(): boolean {
@@ -152,32 +227,37 @@ export class AudioEngine {
     return this.busScratch;
   }
 
+  private getBusWithMuffleCutoff(muffleCutoffHz: number): AudioCueBus {
+    const src = this.activeSpatial;
+    const dst = this.muffleSpatialScratch;
+    dst.pan = src.pan;
+    dst.distanceGain = src.distanceGain;
+    dst.muffleCutoffHz = muffleCutoffHz;
+    dst.reverbSend = src.reverbSend;
+    dst.isBehind = src.isBehind;
+    return this.getBus(dst);
+  }
+
   public setSpecies(speciesId: SpeciesId): void {
     this.activeSpeciesId = speciesId;
   }
 
-  public withSpecies(speciesId: SpeciesId, fn: () => void): void {
-    const prevSpecies = this.activeSpeciesId;
-    this.activeSpeciesId = speciesId;
-    try {
-      fn();
-    } finally {
-      this.activeSpeciesId = prevSpecies;
+  /** Zero-GC species scope push (pair with `popSpecies()` in `try/finally`). */
+  public pushSpecies(speciesId: SpeciesId): void {
+    if (this.speciesStackDepth >= this.speciesStack.length) {
+      this.speciesStack.push(this.activeSpeciesId);
+    } else {
+      this.speciesStack[this.speciesStackDepth] = this.activeSpeciesId;
     }
+    this.speciesStackDepth += 1;
+    this.activeSpeciesId = speciesId;
   }
 
-  public setSpeciesVoice(pitchMultiplier: number, isPterosaur: boolean): void {
-    const clampedPitch = Math.max(0.6, Math.min(2.2, pitchMultiplier));
-    this.activeSpeciesId = inferSpeciesIdFromVoice(clampedPitch, isPterosaur);
-  }
-
-  public withSpeciesVoice(pitchMultiplier: number, isPterosaur: boolean, fn: () => void): void {
-    const prevSpecies = this.activeSpeciesId;
-    this.setSpeciesVoice(pitchMultiplier, isPterosaur);
-    try {
-      fn();
-    } finally {
-      this.activeSpeciesId = prevSpecies;
+  /** Restores the previous species pushed via `pushSpecies()`. */
+  public popSpecies(): void {
+    if (this.speciesStackDepth > 0) {
+      this.speciesStackDepth -= 1;
+      this.activeSpeciesId = this.speciesStack[this.speciesStackDepth];
     }
   }
 
@@ -204,36 +284,52 @@ export class AudioEngine {
     this.listenerInitialized = true;
   }
 
-  public withWorldSource(x: number, y: number, z: number, muffled: boolean, fn: () => void): void {
-    const prevSpatial = this.activeSpatial;
-    this.activeSpatial = this.listenerInitialized
-      ? computeSpatialAudioParams(this.listenerPose, { x, y, z, muffled })
-      : muffled
-        ? { ...NEUTRAL_SPATIAL_PARAMS, muffleCutoffHz: PEDIATRIC_AUDIO_SAFETY.muffledLowpassHz }
-        : NEUTRAL_SPATIAL_PARAMS;
-    try {
-      fn();
-    } finally {
-      this.activeSpatial = prevSpatial;
+  /** Zero-GC spatial source push (pair with `popWorldSource()` in `try/finally`). */
+  public pushWorldSource(x: number, y: number, z: number, muffled = false): void {
+    const nextDepth = this.spatialStackDepth + 1;
+    if (nextDepth >= this.spatialStack.length) {
+      this.spatialStack.push(cloneNeutralSpatial());
     }
+    this.spatialStackDepth = nextDepth;
+    const slot = this.spatialStack[nextDepth];
+    if (this.listenerInitialized) {
+      computeSpatialAudioParamsInto(this.listenerPose, x, y, z, muffled, slot);
+    } else {
+      slot.pan = NEUTRAL_SPATIAL_PARAMS.pan;
+      slot.distanceGain = NEUTRAL_SPATIAL_PARAMS.distanceGain;
+      slot.muffleCutoffHz = muffled
+        ? PEDIATRIC_AUDIO_SAFETY.muffledLowpassHz
+        : NEUTRAL_SPATIAL_PARAMS.muffleCutoffHz;
+      slot.reverbSend = NEUTRAL_SPATIAL_PARAMS.reverbSend;
+      slot.isBehind = NEUTRAL_SPATIAL_PARAMS.isBehind;
+    }
+    this.activeSpatial = slot;
   }
 
-  public withSpeciesAndPosition(
+  /** Restores the previous spatial source pushed via `pushWorldSource()`. */
+  public popWorldSource(): void {
+    if (this.spatialStackDepth > 0) {
+      this.spatialStackDepth -= 1;
+    }
+    this.activeSpatial = this.spatialStack[this.spatialStackDepth];
+  }
+
+  /** Combined zero-GC species + spatial push (pair with `popSpeciesAndWorldSource()` in `try/finally`). */
+  public pushSpeciesAndWorldSource(
     speciesId: SpeciesId,
     x: number,
     y: number,
     z: number,
-    muffled: boolean,
-    fn: () => void,
+    muffled = false,
   ): void {
-    this.withSpecies(speciesId, () => {
-      this.withWorldSource(x, y, z, muffled, fn);
-    });
+    this.pushSpecies(speciesId);
+    this.pushWorldSource(x, y, z, muffled);
   }
 
-  public canPlayBuddyChirp(): boolean {
-    if (!this.ctx) return true;
-    return this.tryConsumeCooldown('chirp');
+  /** Restores both spatial source and species pushed via `pushSpeciesAndWorldSource()`. */
+  public popSpeciesAndWorldSource(): void {
+    this.popWorldSource();
+    this.popSpecies();
   }
 
   private tryConsumeCooldown(category: CueCooldownCategory): boolean {
@@ -244,46 +340,76 @@ export class AudioEngine {
     return true;
   }
 
+  private recordCooldown(category: CueCooldownCategory): void {
+    if (!this.ctx) return;
+    this.lastCueTimeSec[category] = this.ctx.currentTime;
+  }
+
+  private resumeIfNotRunning(): void {
+    if (!this.ctx || this.ctx.state === 'closed') return;
+    // WebKit/iOS Safari transitions AudioContext.state to non-standard 'interrupted'
+    // after lock-screen, app-switch, or call interruptions; resume any non-running live state.
+    if ((this.ctx.state as string) !== 'running') {
+      const ctxRef = this.ctx;
+      void ctxRef
+        .resume()
+        .then(() => {
+          if (this.ctx === ctxRef && !this.disposed) {
+            this.markUnlockedIfRunning();
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
   private canEmit(autoUnlock = false): boolean {
-    if (this.muted) return false;
-    if (autoUnlock && !this.ctx) this.unlock();
-    return this.ctx !== null;
+    if (this.disposed || this.muted) return false;
+    if (!this.ctx) {
+      if (autoUnlock) this.unlock();
+      if (!this.ctx) return false;
+    }
+    if (this.ctx.state === 'closed') return false;
+    this.resumeIfNotRunning();
+    return true;
   }
 
   public unlock(): void {
-    if (typeof window === 'undefined') return;
+    if (this.disposed || typeof window === 'undefined') return;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
         this.initAudioGraph(this.ctx);
       }
     }
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
+    if (!this.ctx || this.ctx.state === 'closed') return;
+
+    this.resumeIfNotRunning();
+
+    if (!this.unlockedOnce) {
+      try {
+        const silentBuf = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(this.getOutputNode());
+        src.start(0);
+      } catch {
+        // Ignore if context is not yet ready
       }
-      if (!this.unlockedOnce) {
-        try {
-          const silentBuf = this.ctx.createBuffer(1, 1, 22050);
-          const src = this.ctx.createBufferSource();
-          src.buffer = silentBuf;
-          src.connect(this.getOutputNode());
-          src.start(0);
-          this.unlockedOnce = true;
-        } catch {
-          // Ignore if context is not yet ready
-        }
-      }
+      this.markUnlockedIfRunning();
     }
   }
 
   public attachContextForTesting(ctx: AudioContext): void {
+    this.disposed = false;
     this.ctx = ctx;
-    this.unlockedOnce = true;
     this.initAudioGraph(ctx);
+    this.unlockedOnce = ctx.state === 'running';
+    if (this.unlockedOnce) {
+      this.removeGestureUnlockListeners();
+    }
   }
 
   private initAudioGraph(ctx: AudioContext): void {
@@ -291,7 +417,7 @@ export class AudioEngine {
     dryBus.gain.value = 1.0;
 
     const masterGain = ctx.createGain();
-    masterGain.gain.value = this.masterVolume;
+    masterGain.gain.value = this.muted ? 0 : this.masterVolume;
 
     let mixDestination: AudioNode = masterGain;
 
@@ -356,385 +482,39 @@ export class AudioEngine {
   }
 
   public setMuted(muted: boolean): void {
+    if (this.muted === muted) return;
     this.muted = muted;
+    if (this.masterGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      const target = muted ? 0 : this.masterVolume;
+      if (typeof this.masterGain.gain.cancelScheduledValues === 'function') {
+        this.masterGain.gain.cancelScheduledValues(now);
+      }
+      this.masterGain.gain.setTargetAtTime(target, now, 0.015);
+    }
   }
 
   public isMuted(): boolean {
     return this.muted;
   }
 
-  // 1. Egg Hatching, UI, Nest & Living Room World Cues
-  public playEggTap(progress: number): void {
-    if (this.canEmit()) worldCues.playEggTapCue(this.busCtx, progress);
-  }
-  public playHatchPop(): void {
-    if (this.canEmit()) worldCues.playHatchPopCue(this.busCtx);
-  }
-  public playEggWigglePeep(taps = 0): void {
-    if (this.canEmit()) worldCues.playEggWigglePeepCue(this.busCtx, taps);
-  }
-  public playPhotoShutter(): void {
-    if (this.canEmit()) worldCues.playPhotoShutterCue(this.busCtx);
-  }
-  public playUiPop(pitchScale = 1.0): void {
-    if (this.canEmit(true)) worldCues.playUiPopCue(this.busCtx, pitchScale);
-  }
-  public playUiOpen(): void {
-    if (this.canEmit(true)) worldCues.playUiOpenCue(this.busCtx);
-  }
-  public playUiMysteryShimmer(): void {
-    if (this.canEmit(true)) worldCues.playUiMysteryShimmerCue(this.busCtx);
-  }
-  public playSleighBellJingle(soft = false): void {
-    if (this.canEmit()) worldCues.playSleighBellJingleCue(this.busCtx, soft);
-  }
-  public playNestTuckInLullaby(isWake = false): void {
-    if (this.canEmit(true)) worldCues.playNestTuckInLullabyCue(this.busCtx, isWake);
-  }
-  public playNestFernRustle(): void {
-    if (this.canEmit(true)) worldCues.playNestFernRustleCue(this.busCtx);
-  }
-  public playNestBlossomPop(): void {
-    if (this.canEmit(true)) worldCues.playNestBlossomPopCue(this.busCtx);
-  }
-  public playNestPondSplash(): void {
-    if (this.canEmit(true)) worldCues.playNestPondSplashCue(this.busCtx);
-  }
-  public playNestAuroraChime(): void {
-    if (this.canEmit(true)) worldCues.playNestAuroraChimeCue(this.busCtx);
-  }
-  public playNestBloomFanfare(): void {
-    if (this.canEmit(true)) worldCues.playNestBloomFanfareCue(this.busCtx);
-  }
-  public playNestKeepsakeChime(): void {
-    if (this.canEmit(true)) worldCues.playNestKeepsakeChimeCue(this.busCtx);
-  }
-  public playLampSwitch(lampOn: boolean): void {
-    if (this.canEmit()) worldCues.playLampSwitchCue(this.busCtx, lampOn);
-  }
-  public playWindowBreeze(winter: boolean): void {
-    if (this.canEmit()) worldCues.playWindowBreezeCue(this.busCtx, winter);
-  }
-  public playRoomClockChime(modeIndex: number): void {
-    if (this.canEmit()) worldCues.playRoomClockChimeCue(this.busCtx, modeIndex);
-  }
-  public playCushionSquish(): void {
-    if (this.canEmit()) worldCues.playCushionSquishCue(this.busCtx);
-  }
-  public playBasketRustle(): void {
-    if (this.canEmit()) worldCues.playBasketRustleCue(this.busCtx);
-  }
-  public playRecordNeedleDrop(starting: boolean): void {
-    if (this.canEmit()) worldCues.playRecordNeedleDropCue(this.busCtx, starting);
-  }
-  public playStarProjectorToggle(on: boolean): void {
-    if (this.canEmit()) worldCues.playStarProjectorToggleCue(this.busCtx, on);
-  }
-  public playCuckooChirp(): void {
-    if (this.canEmit()) worldCues.playCuckooChirpCue(this.busCtx);
-  }
-  public playCorkboardChime(earnedCount: number): void {
-    if (this.canEmit()) worldCues.playCorkboardChimeCue(this.busCtx, earnedCount);
-  }
-
-  // 2. Core 4-Species Expressive Vocals, Emotes & Locomotion
-  public playChirp(energy = 0.7): void {
-    if (this.canEmit()) vocalCues.playChirpCue(this.busCtx, energy);
-  }
-  public playPurr(progress01 = 0): void {
-    if (this.canEmit()) vocalCues.playPurrCue(this.busCtx, progress01);
-  }
-  public playGiggle(): void {
-    if (this.canEmit()) vocalCues.playGiggleCue(this.busCtx);
-  }
-  public playTinyRawr(): void {
-    if (this.canEmit()) vocalCues.playTinyRawrCue(this.busCtx);
-  }
-  public playCuriousTilt(): void {
-    if (this.canEmit()) vocalCues.playCuriousTiltCue(this.busCtx);
-  }
-  public playCozyYawn(): void {
-    if (this.canEmit()) vocalCues.playCozyYawnCue(this.busCtx);
-  }
-  public playContentedHum(): void {
-    if (this.canEmit()) vocalCues.playContentedHumCue(this.busCtx);
-  }
-  public playSleepSigh(): void {
-    if (this.canEmit()) vocalCues.playSleepSighCue(this.busCtx);
-  }
-  public playConfusedQuestion(): void {
-    if (this.canEmit()) vocalCues.playConfusedQuestionCue(this.busCtx);
-  }
-  public playSneakyGiggle(): void {
-    if (this.canEmit()) vocalCues.playSneakyGiggleCue(this.busCtx);
-  }
-  public playPeekabooPop(): void {
-    if (this.canEmit()) vocalCues.playPeekabooPopCue(this.busCtx);
-  }
-  public playWaveHello(): void {
-    if (this.canEmit()) vocalCues.playWaveHelloCue(this.busCtx);
-  }
-  public playTummyRumble(): void {
-    if (this.canEmit()) vocalCues.playTummyRumbleCue(this.busCtx);
-  }
-  public playSneezeInhale(): void {
-    if (this.canEmit()) vocalCues.playSneezeInhaleCue(this.busCtx);
-  }
-  public playSneezeBlast(): void {
-    if (this.canEmit()) vocalCues.playSneezeBlastCue(this.busCtx);
-  }
-  public playFootstep(): void {
-    if (this.canEmit()) vocalCues.playFootstepCue(this.busCtx);
-  }
-  public playHopBoing(isUp = true): void {
-    if (this.canEmit()) vocalCues.playHopBoingCue(this.busCtx, isUp);
-  }
-  public playSpinWhoosh(): void {
-    if (this.canEmit()) vocalCues.playSpinWhooshCue(this.busCtx);
-  }
-  public playHighFiveSlap(): void {
-    if (this.canEmit()) vocalCues.playHighFiveSlapCue(this.busCtx);
-  }
-  public playPeekABoo(): void {
-    if (this.canEmit()) vocalCues.playPeekABooCue(this.busCtx);
-  }
-  public playSillyWiggle(): void {
-    if (this.canEmit()) vocalCues.playSillyWiggleCue(this.busCtx);
-  }
-  public playPlayfulBow(): void {
-    if (this.canEmit()) vocalCues.playPlayfulBowCue(this.busCtx);
-  }
-  public playTailChase(): void {
-    if (this.canEmit()) vocalCues.playTailChaseCue(this.busCtx);
-  }
-  public playDinoSerenade(harmonyPart: 0 | 1 | 2 = 0): void {
-    if (this.canEmit()) vocalCues.playDinoSerenadeCue(this.busCtx, harmonyPart);
-  }
-  public playLullabyHum(): void {
-    if (this.canEmit()) vocalCues.playLullabyHumCue(this.busCtx);
-  }
-  public playSkyBoopDuet(): void {
-    if (this.canEmit()) vocalCues.playSkyBoopDuetCue(this.busCtx);
-  }
-
-  // 3. Treats, Toys, Bubbles, Snowballs & Tug-of-War Rope
-  public playChomp(crunchy = false): void {
-    if (this.canEmit()) toyCues.playChompCue(this.busCtx, crunchy);
-  }
-  public playTreatBite(treat: TreatType, biteIndex: number, totalBites: number, slowChew = false): void {
-    if (this.canEmit()) toyCues.playTreatBiteCue(this.busCtx, treat, biteIndex, totalBites, slowChew);
-  }
-  public playGulp(slowChew = false): void {
-    if (this.canEmit()) toyCues.playGulpCue(this.busCtx, slowChew);
-  }
-  public playSlowChew(): void {
-    if (this.canEmit()) toyCues.playSlowChewCue(this.busCtx);
-  }
-  public playBallBounce(intensity = 0.7): void {
-    if (this.canEmit()) toyCues.playBallBounceCue(this.busCtx, intensity);
-  }
-  public playBallCatchYip(): void {
-    if (this.canEmit()) toyCues.playBallCatchYipCue(this.busCtx);
-  }
-  public playBallDropPlop(): void {
-    if (this.canEmit()) toyCues.playBallDropPlopCue(this.busCtx);
-  }
-  public playThrowWhoosh(): void {
-    if (this.canEmit()) toyCues.playThrowWhooshCue(this.busCtx);
-  }
-  public playFireflyChime(): void {
-    if (this.canEmit()) toyCues.playFireflyChimeCue(this.busCtx);
-  }
-  public playBubblePop(sizeTier: 'small' | 'medium' | 'giant' = 'medium', streak = 1): void {
-    if (this.canEmit()) toyCues.playBubblePopCue(this.busCtx, sizeTier, streak);
-  }
-  public playBubbleBlow(): void {
-    if (this.canEmit()) toyCues.playBubbleBlowCue(this.busCtx);
-  }
-  public playBubbleWandShimmer(): void {
-    if (this.canEmit()) toyCues.playBubbleWandShimmerCue(this.busCtx);
-  }
-  public playSnowPoof(big = false): void {
-    if (this.canEmit()) toyCues.playSnowPoofCue(this.busCtx, big);
-  }
-  public playSnowCrunchRoll(): void {
-    if (this.canEmit()) toyCues.playSnowCrunchRollCue(this.busCtx);
-  }
-  public playBrainFreezeShiver(): void {
-    if (this.canEmit()) toyCues.playBrainFreezeShiverCue(this.busCtx);
-  }
-  public playSnowFling(): void {
-    if (this.canEmit()) toyCues.playSnowFlingCue(this.busCtx);
-  }
-  public playSnowmanBuildChime(stage: 1 | 2 | 3): void {
-    if (this.canEmit()) toyCues.playSnowmanBuildChimeCue(this.busCtx, stage);
-  }
-  public playSnowmanSmash(): void {
-    if (this.canEmit()) toyCues.playSnowmanSmashCue(this.busCtx);
-  }
-  public playRainbowBallChime(noteIndex: number, intensity = 0.8): void {
-    if (this.canEmit()) toyCues.playRainbowBallChimeCue(this.busCtx, noteIndex, intensity);
-  }
-  public playPicnicScatter(): void {
-    if (this.canEmit()) toyCues.playPicnicScatterCue(this.busCtx);
-  }
-  public playWelcomeGiftDrop(): void {
-    if (this.canEmit()) toyCues.playWelcomeGiftDropCue(this.busCtx);
-  }
-  public playPassBounceChime(comboStep: number): void {
-    if (this.canEmit()) toyCues.playPassBounceChimeCue(this.busCtx, comboStep);
-  }
-  public playTugBite(): void {
-    if (this.canEmit()) toyCues.playTugBiteCue(this.busCtx);
-  }
-  public playTugGrowlCreak(tension01: number): void {
-    if (this.canEmit()) toyCues.playTugGrowlCreakCue(this.busCtx, tension01);
-  }
-  public playTugPopBoing(): void {
-    if (this.canEmit()) toyCues.playTugPopBoingCue(this.busCtx);
-  }
-  public playTugTumblePlop(): void {
-    if (this.canEmit()) toyCues.playTugTumblePlopCue(this.busCtx);
-  }
-
-  // 4. Species-Exclusive Gimmicks (Pterodactyl, Triceratops, Brachiosaurus)
-  public playWingFlap(intensity = 0.7): void {
-    if (this.canEmit()) gimmickCues.playWingFlapCue(this.busCtx, intensity);
-  }
-  public playFishCatchSnap(): void {
-    if (this.canEmit()) gimmickCues.playFishCatchSnapCue(this.busCtx);
-  }
-  public playThermalWhoosh(): void {
-    if (this.canEmit()) gimmickCues.playThermalWhooshCue(this.busCtx);
-  }
-  public playBarrelRollTrill(): void {
-    if (this.canEmit()) gimmickCues.playBarrelRollTrillCue(this.busCtx);
-  }
-  public playClapSound(): void {
-    if (this.canEmit()) gimmickCues.playClapSoundCue(this.busCtx);
-  }
-  public playClapRecallShriek(): void {
-    if (this.canEmit()) gimmickCues.playClapRecallShriekCue(this.busCtx);
-  }
-  public playHoopWhooshChime(combo = 1): void {
-    if (this.canEmit()) gimmickCues.playHoopWhooshChimeCue(this.busCtx, combo);
-  }
-  public playTreasureGlint(): void {
-    if (this.canEmit()) gimmickCues.playTreasureGlintCue(this.busCtx);
-  }
-  public playTreasureDeliverChime(): void {
-    if (this.canEmit()) gimmickCues.playTreasureDeliverChimeCue(this.busCtx);
-  }
-  public playAvianPreenTrill(zone: 'crest' | 'wing'): void {
-    if (this.canEmit()) gimmickCues.playAvianPreenTrillCue(this.busCtx, zone);
-  }
-  public playWallClawCling(): void {
-    if (this.canEmit()) gimmickCues.playWallClawClingCue(this.busCtx);
-  }
-  public playHighRoostLand(): void {
-    if (this.canEmit()) gimmickCues.playHighRoostLandCue(this.busCtx);
-  }
-  public playHandPerchTouchdown(): void {
-    if (this.canEmit()) gimmickCues.playHandPerchTouchdownCue(this.busCtx);
-  }
-  public playSparPawScrape(): void {
-    if (this.canEmit()) gimmickCues.playSparPawScrapeCue(this.busCtx);
-  }
-  public playSparBoop(): void {
-    if (this.canEmit()) gimmickCues.playSparBoopCue(this.busCtx);
-  }
-  public playMelonRollNudge(): void {
-    if (this.canEmit()) gimmickCues.playMelonRollNudgeCue(this.busCtx);
-  }
-  public playBowlingBlocksClatter(pinsKnocked: number): void {
-    if (this.canEmit()) gimmickCues.playBowlingBlocksClatterCue(this.busCtx, pinsKnocked);
-  }
-  public playFrillPurrRumble(zone: 'frill' | 'horns'): void {
-    if (this.canEmit()) gimmickCues.playFrillPurrRumbleCue(this.busCtx, zone);
-  }
-  public playBrachioRingCatch(stackCount: number): void {
-    if (this.canEmit()) gimmickCues.playBrachioRingCatchCue(this.busCtx, stackCount);
-  }
-  public playBrachioRingShake(): void {
-    if (this.canEmit()) gimmickCues.playBrachioRingShakeCue(this.busCtx);
-  }
-  public playBrachioNeckHug(): void {
-    if (this.canEmit()) gimmickCues.playBrachioNeckHugCue(this.busCtx);
-  }
-  public playBrachioStompBeat(beat: number): void {
-    if (this.canEmit()) gimmickCues.playBrachioStompBeatCue(this.busCtx, beat);
-  }
-  public playBrachioPeekOrPuff(isPuff = false): void {
-    if (this.canEmit()) gimmickCues.playBrachioPeekOrPuffCue(this.busCtx, isPuff);
-  }
-
-  // 5. Band Jam Orchestra, Instruments & Progression Celebrations
-  public playDanceBeat(): void {
-    if (this.canEmit()) bandCues.playDanceBeatCue(this.busCtx);
-  }
-  public playXylophoneBar(barIndex: number): void {
-    if (this.canEmit()) bandCues.playXylophoneBarCue(this.busCtx, barIndex);
-  }
-  public playXylophoneIntroArpeggio(): void {
-    if (this.canEmit()) bandCues.playXylophoneIntroArpeggioCue(this.busCtx);
-  }
-  public playNestToadstoolNote(freqHz: number): void {
-    if (this.canEmit(true)) bandCues.playNestToadstoolNoteCue(this.busCtx, freqHz);
-  }
-  public playRecordBeatNote(
-    instrument: 'marimba' | 'kalimba' | 'celesta' | 'harp',
-    freqHz: number,
-    duration: number,
-    gain: number,
-  ): void {
-    if (this.canEmit()) bandCues.playRecordBeatNoteCue(this.busCtx, instrument, freqHz, duration, gain);
-  }
-  public playTambourineJingle(accent = false): void {
-    if (this.canEmit()) bandCues.playTambourineJingleCue(this.busCtx, accent);
-  }
-  public playBandCountIn(): void {
-    if (this.canEmit()) bandCues.playBandCountInCue(this.busCtx);
-  }
-  public playBandStep(ev: BandStepEvent): void {
-    if (this.canEmit()) bandCues.playBandStepCue(this.busCtx, ev);
-  }
-  public playBandConductorAccent(beatIndex: number): void {
-    if (this.canEmit()) bandCues.playBandConductorAccentCue(this.busCtx, beatIndex);
-  }
-  public playBandFinaleCadence(activeSpecies: readonly SpeciesId[]): void {
-    if (this.canEmit()) bandCues.playBandFinaleCadenceCue(this.busCtx, activeSpecies);
-  }
-  public playBandSpeciesRiff(speciesId: SpeciesId, beatIndex: number, isSolo: boolean): void {
-    if (this.canEmit()) bandCues.playBandSpeciesRiffCue(this.busCtx, speciesId, beatIndex, isSolo);
-  }
-  public playMoodMatchChime(): void {
-    if (this.canEmit()) bandCues.playMoodMatchChimeCue(this.busCtx);
-  }
-  public playThoughtFulfilledChime(): void {
-    if (this.canEmit()) bandCues.playThoughtFulfilledChimeCue(this.busCtx);
-  }
-  public playGoldenStampChime(): void {
-    if (this.canEmit()) bandCues.playGoldenStampChimeCue(this.busCtx);
-  }
-  public playMilestoneStickerChime(): void {
-    if (this.canEmit()) bandCues.playMilestoneStickerChimeCue(this.busCtx);
-  }
-  public playLevelUpFanfare(): void {
-    if (this.canEmit()) bandCues.playLevelUpFanfareCue(this.busCtx);
-  }
-  public playKeepsakeUnlockChime(): void {
-    if (this.canEmit()) bandCues.playKeepsakeUnlockChimeCue(this.busCtx);
-  }
-  public playReunionSparkFanfare(): void {
-    if (this.canEmit()) bandCues.playReunionSparkFanfareCue(this.busCtx);
-  }
-  public playHerdTierFanfare(): void {
-    if (this.canEmit()) bandCues.playHerdTierFanfareCue(this.busCtx);
-  }
-  public playWarmPlink(step = 0): void {
-    if (this.canEmit()) bandCues.playWarmPlinkCue(this.busCtx, step);
-  }
-  public playDesireChime(): void {
-    if (this.canEmit()) bandCues.playDesireChimeCue(this.busCtx);
+  public dispose(): void {
+    this.disposed = true;
+    this.removeGestureUnlockListeners();
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.dryBus = null;
+    this.reverbSend = null;
+    this.reverbConvolver = null;
+    this.comfortEq = null;
+    this.warmLowpass = null;
+    this.masterGain = null;
+    this.limiter = null;
+    this.noiseBank = null;
+    this.busScratch = null;
+    this.unlockedOnce = false;
+    if (ctx && typeof ctx.close === 'function' && ctx.state !== 'closed') {
+      void ctx.close().catch(() => {});
+    }
   }
 }

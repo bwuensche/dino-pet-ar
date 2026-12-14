@@ -66,8 +66,8 @@ Winter Snowballs, Bonding v3 keepsakes, Quick Ring, or CI guardrails) is missed.
   - Extend Picnic Snack Scatter (`spawnPicnicScatter`) if 4+ dinos are hatched simultaneously
 - [ ] **`src/render/xrUi/thoughtBubble3D.ts`** *(if new thought bubble icons)*
   - Paint new crisp pre-baked canvas icons for the species' favorite treat/toy
-- [ ] **`src/render/audio/audioEngine.ts`** (and `src/render/audio/*Cues.ts`)
-  - Wire species voice characteristics in `setSpeciesVoice()` / `withSpeciesVoice()` (and Playdate multi-part Sing-Along harmony)
+- [ ] **`src/core/audio/audioDesign.ts`**, **`src/render/audio/audioEngine.ts`** & **`src/render/audio/*Cues.ts`**
+  - Add the species biological formant & vocal profile to `SPECIES_AUDIO_PROFILES` (`src/core/audio/audioDesign.ts`, plus Playdate multi-part Sing-Along harmony) and use `pushSpecies()` / `popSpecies()` (or `pushSpeciesAndWorldSource()` / `popSpeciesAndWorldSource()`) for zero-GC Playdate voice scoping in `AudioEngine`
   - Add synthesized procedural SFX for every new gimmick & grooming zone
 - [ ] **`src/render/scene/particlePool.ts`** *(optional)*
   - Add themed burst helpers for signature gimmicks if needed (zero-GC!)

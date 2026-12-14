@@ -359,8 +359,16 @@ function createSessionHarness(opts?: {
       audio: {
         unlock: () => {},
         isMuted: () => false,
-        playChirp: () => {},
-        playRoomClockChime: () => {},
+        vocals: { playChirp: () => {}, playTinyRawr: () => {}, playCuriousTilt: () => {} },
+        world: { playRoomClockChime: () => {} },
+        band: { playDanceBeat: () => {} },
+        gimmicks: {
+          playSparBoop: () => {},
+          playSparPawScrape: () => {},
+          playBrachioStompBeat: () => {},
+          playBrachioPeekOrPuff: () => {},
+          playWingFlap: () => {},
+        },
       } as unknown as SessionControllerHost['world']['audio'],
       nestPos,
       isWinterSeasonActive: () => false,

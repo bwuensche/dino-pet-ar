@@ -9,13 +9,13 @@
  */
 
 import * as THREE from 'three';
+import type { BandStepEvent } from '../core/audio/bandJamMusic.ts';
 import { BandJamSequencer } from '../core/audio/bandJamSequencer.ts';
 import { getHerdFamiliarityLabel } from '../core/domain/bondingV3.ts';
 import { getPetScale } from '../core/domain/petState.ts';
 import type { SpeciesId } from '../core/domain/species.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import { recordHerdCoopMoment } from '../core/gameplay/playdateRoster.ts';
-import type { AudioEngine } from '../render/audio/audioEngine.ts';
 import type { BandInstrumentLivePose, BandInstrumentStageTarget } from '../render/toys/toyManager.ts';
 import type {
   BandJamPort,
@@ -81,7 +81,7 @@ export class BandJamController implements BandJamPort {
       for (let i = 0; i < activeSlots.length; i++) {
         this.finaleSpeciesScratch.push(activeSlots[i].speciesId);
       }
-      this.host.world.audio.playBandFinaleCadence(this.finaleSpeciesScratch);
+      this.host.world.audio.band.playBandFinaleCadence(this.finaleSpeciesScratch);
     }
   }
 
@@ -89,7 +89,6 @@ export class BandJamController implements BandJamPort {
     const { host, scratchPos, scratchDir, scratchCarryPos } = this;
     const { world, livingRoom, gimmicks, pool, session, actions } = host;
 
-    world.audio.unlock();
     if (!pool.isPlaydateActive()) {
       actions.showBondToast('🐾 Invite 2+ dinos for Dino Band Jam!', 2200, { iconText: '🥁 🐾' });
       return;
@@ -160,7 +159,7 @@ export class BandJamController implements BandJamPort {
       }
 
       scratchCarryPos.set(cx / slots.length, stageFloorY + 0.34, cz / slots.length);
-      world.audio.playBandCountIn();
+      world.audio.band.playBandCountIn();
       world.particles.burstMusicalNotes(scratchCarryPos, 8, true);
       actions.showBondToast('🥁 Dino Band Jam! Tap any dino or instrument for a Solo Riff!', 2800, {
         tone: 'celebration',
@@ -176,7 +175,6 @@ export class BandJamController implements BandJamPort {
     const { world, pool, actions } = host;
 
     if (!this.sequencer.triggerBeat(this.getNowMs(), soloSpeciesId)) return;
-    world.audio.unlock();
     const beatNum = world.playdateDirector.getBandBeatCount() + 1;
     const isAccent = soloSpeciesId !== null || beatNum % 4 === 0;
     if (world.toys.isTambourineActive()) {
@@ -199,7 +197,7 @@ export class BandJamController implements BandJamPort {
       }
     }
     if (soloSpeciesId === null) {
-      world.audio.playBandConductorAccent(beatNum);
+      world.audio.band.playBandConductorAccent(beatNum);
     }
     world.playdateDirector.triggerBandBeat(pool.activeMembers, soloSpeciesId);
     if (beatNum > 0 && beatNum % 4 === 0 && pool.activeMembers.length >= 2) {
@@ -223,14 +221,17 @@ export class BandJamController implements BandJamPort {
 
   private readonly onBandJamStep = (
     p: BandInstrumentLivePose,
-    stepEv: Parameters<AudioEngine['playBandStep']>[0],
+    stepEv: BandStepEvent,
     curStep: number,
   ): void => {
     const { world } = this.host;
     const { scratchPos } = this;
-    world.audio.withWorldSource(p.x, p.y + 0.24, p.z, false, () => {
-      world.audio.playBandStep(stepEv);
-    });
+    world.audio.pushWorldSource(p.x, p.y + 0.24, p.z, false);
+    try {
+      world.audio.band.playBandStep(stepEv);
+    } finally {
+      world.audio.popWorldSource();
+    }
     if (stepEv.accent && curStep % 4 === 0) {
       world.toys.pulseBandInstrument(p.speciesId, false);
     }

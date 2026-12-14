@@ -20,17 +20,12 @@ function createRecordingProxy(log: string[], prefix: string): Record<string, unk
     {},
     {
       get(_target, prop: string) {
-        if (prop === 'withSpeciesAndPosition') {
-          return (_sid: SpeciesId, _x: number, _y: number, _z: number, _muffled: boolean, fn: () => void) => {
-            fn();
-          };
+        if (
+          prefix === 'audio' &&
+          (prop === 'world' || prop === 'vocals' || prop === 'toys' || prop === 'gimmicks' || prop === 'band')
+        ) {
+          return createRecordingProxy(log, `${prefix}.${prop}`);
         }
-        if (prop === 'withWorldSource') {
-          return (_x: number, _y: number, _z: number, _muffled: boolean, fn: () => void) => {
-            fn();
-          };
-        }
-        if (prop === 'canPlayBuddyChirp') return () => true;
         if (prop === 'hasActiveHoops') return () => false;
         if (prop === 'getActiveTreatCount') return () => 0;
         if (prop === 'getBallPassRallyCount') return () => 2;
@@ -501,20 +496,20 @@ describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
     // In IDLE, PetBrain already emits a companion chirp, so menu_anticipation sparks without double-chirping
     h.router.dispatch(h.slot, [{ type: 'menu_anticipation', tool: 'ball' }]);
     expect(h.calls).toContain('particles.burstSparkles');
-    expect(h.calls).not.toContain('audio.playChirp');
+    expect(h.calls).not.toContain('audio.vocals.playChirp');
 
     // In non-idle active states (e.g., HAPPY_HOP), menu_anticipation also plays a subtle species chirp
     const active = createHarness();
     active.slot.brain.state = 'HAPPY_HOP';
     active.router.dispatch(active.slot, [{ type: 'menu_anticipation', tool: 'ball' }]);
-    expect(active.calls).toContain('audio.playChirp');
+    expect(active.calls).toContain('audio.vocals.playChirp');
     expect(active.calls).toContain('particles.burstSparkles');
 
     // Suppressed during menu showcase so menu idle previews stay calm
     const showcase = createHarness({ menuShowcaseActive: true });
     showcase.slot.brain.state = 'HAPPY_HOP';
     showcase.router.dispatch(showcase.slot, [{ type: 'menu_anticipation', tool: 'ball' }]);
-    expect(showcase.calls).not.toContain('audio.playChirp');
+    expect(showcase.calls).not.toContain('audio.vocals.playChirp');
     expect(showcase.calls).not.toContain('particles.burstSparkles');
   });
 
@@ -562,10 +557,10 @@ describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
     h.router.dispatch(h.slot, [ALL_BRAIN_EVENT_FIXTURES.happy_satiated]);
     h.advanceNow(500);
     h.router.dispatch(h.slot, [ALL_BRAIN_EVENT_FIXTURES.happy_satiated]);
-    expect(h.calls.filter((c) => c === 'audio.playContentedHum')).toHaveLength(1);
+    expect(h.calls.filter((c) => c === 'audio.vocals.playContentedHum')).toHaveLength(1);
 
     h.advanceNow(1500);
     h.router.dispatch(h.slot, [ALL_BRAIN_EVENT_FIXTURES.happy_satiated]);
-    expect(h.calls.filter((c) => c === 'audio.playContentedHum')).toHaveLength(2);
+    expect(h.calls.filter((c) => c === 'audio.vocals.playContentedHum')).toHaveLength(2);
   });
 });

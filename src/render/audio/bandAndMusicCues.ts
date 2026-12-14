@@ -13,14 +13,13 @@ import {
   playHarpPluck,
   playKalimbaNote,
   playMarimbaNote,
-  playNoiseLayer,
   playPanFluteNote,
   playPlushBassNote,
   playSpeciesVocal,
   playTambourineHit,
   playWoodBlockTap,
 } from './audioInstruments.ts';
-import { type AudioBusContext, playPitchSweepTone } from './types.ts';
+import { type AudioBusContext, bindCuePack, type BoundCuePack, type CueGate } from './types.ts';
 
 const BAND_FINALE_CHEER_HZ: Record<SpeciesId, number> = {
   rex_baby: 370,
@@ -124,45 +123,6 @@ export function playRecordBeatNoteCue(
     case 'harp':
       playHarpPluck(bus, { freq: freqHz, startTime: now, duration, gain, reverbMul: 1.2 });
       break;
-  }
-}
-
-/** Playdate 2.0: Crisp carved-oak drum tap + shimmering golden brass jingle zills (`toy_tambourine`)! */
-export function playTambourineJingleCue(c: AudioBusContext, accent = false): void {
-  const now = c.ctx.currentTime;
-  const bus = c.getBus();
-
-  playPitchSweepTone(bus, {
-    startTime: now,
-    duration: 0.11,
-    freqStart: accent ? 245 : 210,
-    freqEnd: 118,
-    freqEndAt: 0.09,
-    gain: accent ? 0.16 : 0.12,
-    attack: 0.006,
-    type: 'triangle',
-    reverbMul: 0.72,
-    tailPad: 0.01,
-  });
-
-  playNoiseLayer(bus, 'crackle', {
-    startTime: now + 0.004,
-    duration: accent ? 0.24 : 0.16,
-    gain: accent ? 0.09 : 0.065,
-    filterType: 'bandpass',
-    freqStart: 4200,
-    freqEnd: 5800,
-    q: 2.4,
-    attack: 0.008,
-  });
-  const zills = accent ? [2637.0, 3136.0, 3951.0] : [2637.0, 3520.0];
-  for (let i = 0; i < zills.length; i++) {
-    playCelestaNote(bus, {
-      freq: zills[i],
-      startTime: now + i * 0.018,
-      duration: accent ? 0.2 : 0.13,
-      gain: accent ? 0.048 : 0.036,
-    });
   }
 }
 
@@ -575,4 +535,35 @@ export function playDesireChimeCue(c: AudioBusContext): void {
   const vp = Math.max(0.84, Math.min(1.24, c.profile.pitchMultiplier));
   playCelestaNote(bus, { freq: 659.25 * vp, startTime: now, duration: 0.24, gain: 0.062 });
   playCelestaNote(bus, { freq: 880.0 * vp, startTime: now + 0.085, duration: 0.3, gain: 0.07 });
+}
+
+const BAND_CUES = {
+  playDanceBeat: playDanceBeatCue,
+  playXylophoneBar: playXylophoneBarCue,
+  playXylophoneIntroArpeggio: playXylophoneIntroArpeggioCue,
+  playNestToadstoolNote: playNestToadstoolNoteCue,
+  playRecordBeatNote: playRecordBeatNoteCue,
+  playBandCountIn: playBandCountInCue,
+  playBandStep: playBandStepCue,
+  playBandConductorAccent: playBandConductorAccentCue,
+  playBandFinaleCadence: playBandFinaleCadenceCue,
+  playBandSpeciesRiff: playBandSpeciesRiffCue,
+  playMoodMatchChime: playMoodMatchChimeCue,
+  playThoughtFulfilledChime: playThoughtFulfilledChimeCue,
+  playGoldenStampChime: playGoldenStampChimeCue,
+  playMilestoneStickerChime: playMilestoneStickerChimeCue,
+  playLevelUpFanfare: playLevelUpFanfareCue,
+  playKeepsakeUnlockChime: playKeepsakeUnlockChimeCue,
+  playReunionSparkFanfare: playReunionSparkFanfareCue,
+  playHerdTierFanfare: playHerdTierFanfareCue,
+  playWarmPlink: playWarmPlinkCue,
+  playDesireChime: playDesireChimeCue,
+} as const;
+
+const BAND_AUTO_UNLOCK_KEYS: ReadonlySet<keyof typeof BAND_CUES> = new Set(['playNestToadstoolNote']);
+
+export type BandCues = BoundCuePack<typeof BAND_CUES>;
+
+export function createBandCues(c: AudioBusContext, canEmit: CueGate): BandCues {
+  return bindCuePack(BAND_CUES, c, canEmit, BAND_AUTO_UNLOCK_KEYS);
 }

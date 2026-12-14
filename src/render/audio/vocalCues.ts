@@ -15,21 +15,23 @@ import {
   playWoodBlockTap,
   routeCueOutput,
 } from './audioInstruments.ts';
-import { type AudioBusContext, playPitchSweepTone } from './types.ts';
+import {
+  type AudioBusContext,
+  bindCuePack,
+  type BoundCuePack,
+  type ChirpPriority,
+  type CueGate,
+  playPitchSweepTone,
+} from './types.ts';
 
-const FOOTSTEP_BRUSH_NOISE: Record<SpeciesId, 'pink' | 'brown'> = {
-  rex_baby: 'pink',
-  ptero_mini: 'pink',
-  trike_baby: 'pink',
-  brachio_baby: 'brown',
+const FOOTSTEP_BRUSH: Record<SpeciesId, readonly ['pink' | 'brown', number]> = {
+  rex_baby: ['pink', 620],
+  ptero_mini: ['pink', 1450],
+  trike_baby: ['pink', 620],
+  brachio_baby: ['brown', 620],
 };
 
-const FOOTSTEP_BRUSH_HZ: Record<SpeciesId, number> = {
-  rex_baby: 620,
-  ptero_mini: 1450,
-  trike_baby: 620,
-  brachio_baby: 620,
-};
+const pt = (at: number, ratio: number) => ({ at, ratio });
 
 /** Sample-accurate species chirp scheduled at an explicit Web Audio timestamp. */
 export function playChirpAt(
@@ -38,22 +40,14 @@ export function playChirpAt(
   bus: AudioCueBus,
   profile: SpeciesAudioProfile,
 ): void {
-  const jitter = microJitter(Math.random(), 0.055);
-  const baseHz = (420 + energy * 165) * jitter;
-
+  const baseHz = (420 + energy * 165) * microJitter(Math.random(), 0.055);
   switch (profile.id) {
     case 'ptero_mini':
-      // Crisp double-inflection avian syrinx chirp
       playSpeciesVocal(bus, profile, {
         startTime,
         duration: 0.21,
         baseHz,
-        pitchCurve: [
-          { at: 0, ratio: 0.94 },
-          { at: 0.34, ratio: 1.54 + energy * 0.2 },
-          { at: 0.72, ratio: 1.18 },
-          { at: 1, ratio: 0.96 },
-        ],
+        pitchCurve: [pt(0, 0.94), pt(0.34, 1.54 + energy * 0.2), pt(0.72, 1.18), pt(1, 0.96)],
         gain: 0.13,
         attack: 0.015,
         vowelOpenStart: 0.95,
@@ -62,16 +56,11 @@ export function playChirpAt(
       });
       break;
     case 'trike_baby':
-      // Warm bouncy calf-honk chirp!
       playSpeciesVocal(bus, profile, {
         startTime,
         duration: 0.22,
         baseHz: baseHz * 0.96,
-        pitchCurve: [
-          { at: 0, ratio: 0.88 },
-          { at: 0.42, ratio: 1.38 + energy * 0.18 },
-          { at: 1, ratio: 1.08 },
-        ],
+        pitchCurve: [pt(0, 0.88), pt(0.42, 1.38 + energy * 0.18), pt(1, 1.08)],
         gain: 0.145,
         attack: 0.02,
         vowelOpenStart: 0.86,
@@ -79,16 +68,11 @@ export function playChirpAt(
       });
       break;
     case 'brachio_baby':
-      // Singing gentle-giant wooden-flute call!
       playSpeciesVocal(bus, profile, {
         startTime,
         duration: 0.29,
         baseHz: baseHz * 0.94,
-        pitchCurve: [
-          { at: 0, ratio: 0.86 },
-          { at: 0.48, ratio: 1.34 + energy * 0.16 },
-          { at: 1, ratio: 1.14 },
-        ],
+        pitchCurve: [pt(0, 0.86), pt(0.48, 1.34 + energy * 0.16), pt(1, 1.14)],
         gain: 0.145,
         attack: 0.028,
         vowelOpenStart: 0.9,
@@ -98,16 +82,11 @@ export function playChirpAt(
       });
       break;
     case 'rex_baby':
-      // Playful puppy-like Baby T-Rex yip!
       playSpeciesVocal(bus, profile, {
         startTime,
         duration: 0.21,
         baseHz,
-        pitchCurve: [
-          { at: 0, ratio: 0.92 },
-          { at: 0.42, ratio: 1.46 + energy * 0.2 },
-          { at: 1, ratio: 1.16 },
-        ],
+        pitchCurve: [pt(0, 0.92), pt(0.42, 1.46 + energy * 0.2), pt(1, 1.16)],
         gain: 0.14,
         attack: 0.016,
         vowelOpenStart: 0.92,
@@ -117,7 +96,12 @@ export function playChirpAt(
   }
 }
 
-export function playChirpCue(c: AudioBusContext, energy = 0.7): void {
+export function playChirpCue(c: AudioBusContext, energy = 0.7, priority: ChirpPriority = 'lead'): void {
+  if (priority === 'buddy') {
+    if (!c.tryConsumeCooldown('chirp')) return;
+  } else {
+    c.recordCooldown('chirp');
+  }
   playChirpAt(c.ctx.currentTime, energy, c.getBus(), c.profile);
 }
 
@@ -203,11 +187,7 @@ export function playGiggleCue(c: AudioBusContext): void {
       startTime: now + idx * 0.088,
       duration: 0.088,
       baseHz: bases[idx],
-      pitchCurve: [
-        { at: 0, ratio: 0.92 },
-        { at: 0.65, ratio: 1.28 },
-        { at: 1, ratio: 1.08 },
-      ],
+      pitchCurve: [pt(0, 0.92), pt(0.65, 1.28), pt(1, 1.08)],
       gain: 0.115 + idx * 0.01,
       attack: 0.012,
       vowelOpenStart: 1.05,
@@ -230,12 +210,7 @@ export function playTinyRawrCue(c: AudioBusContext): void {
         startTime: now,
         duration: 0.56,
         baseHz: 620,
-        pitchCurve: [
-          { at: 0, ratio: 0.96 },
-          { at: 0.25, ratio: 1.65 },
-          { at: 0.62, ratio: 1.32 },
-          { at: 1, ratio: 0.84 },
-        ],
+        pitchCurve: [pt(0, 0.96), pt(0.25, 1.65), pt(0.62, 1.32), pt(1, 0.84)],
         gain: 0.15,
         attack: 0.035,
         vowelOpenStart: 0.95,
@@ -251,12 +226,7 @@ export function playTinyRawrCue(c: AudioBusContext): void {
         startTime: now,
         duration: 0.66,
         baseHz: 310,
-        pitchCurve: [
-          { at: 0, ratio: 0.86 },
-          { at: 0.3, ratio: 1.52 },
-          { at: 0.68, ratio: 1.35 },
-          { at: 1, ratio: 0.88 },
-        ],
+        pitchCurve: [pt(0, 0.86), pt(0.3, 1.52), pt(0.68, 1.35), pt(1, 0.88)],
         gain: 0.16,
         attack: 0.048,
         vowelOpenStart: 0.82,
@@ -272,12 +242,7 @@ export function playTinyRawrCue(c: AudioBusContext): void {
         startTime: now,
         duration: 0.6,
         baseHz: 330,
-        pitchCurve: [
-          { at: 0, ratio: 0.9 },
-          { at: 0.26, ratio: 1.64 },
-          { at: 0.6, ratio: 1.25 },
-          { at: 1, ratio: 0.78 },
-        ],
+        pitchCurve: [pt(0, 0.9), pt(0.26, 1.64), pt(0.6, 1.25), pt(1, 0.78)],
         gain: 0.155,
         attack: 0.04,
         vowelOpenStart: 0.78,
@@ -305,11 +270,7 @@ export function playCuriousTiltCue(c: AudioBusContext): void {
     startTime: c.ctx.currentTime,
     duration: 0.3,
     baseHz: 390,
-    pitchCurve: [
-      { at: 0, ratio: 0.94 },
-      { at: 0.55, ratio: 1.56 },
-      { at: 1, ratio: 1.82 },
-    ],
+    pitchCurve: [pt(0, 0.94), pt(0.55, 1.56), pt(1, 1.82)],
     gain: 0.125,
     attack: 0.025,
     vowelOpenStart: 0.85,
@@ -327,12 +288,7 @@ export function playCozyYawnCue(c: AudioBusContext): void {
     startTime: now + 0.1,
     duration: 1.18,
     baseHz: 330,
-    pitchCurve: [
-      { at: 0, ratio: 0.95 },
-      { at: 0.36, ratio: 1.48 },
-      { at: 0.72, ratio: 1.02 },
-      { at: 1, ratio: 0.62 },
-    ],
+    pitchCurve: [pt(0, 0.95), pt(0.36, 1.48), pt(0.72, 1.02), pt(1, 0.62)],
     gain: 0.11,
     attack: 0.24,
     vowelOpenStart: 0.82,
@@ -366,11 +322,7 @@ export function playContentedHumCue(c: AudioBusContext): void {
       startTime: now + idx * 0.13,
       duration: 0.24,
       baseHz: notes[idx],
-      pitchCurve: [
-        { at: 0, ratio: 0.96 },
-        { at: 0.55, ratio: 1.04 },
-        { at: 1, ratio: 1.0 },
-      ],
+      pitchCurve: [pt(0, 0.96), pt(0.55, 1.04), pt(1, 1.0)],
       gain: 0.088,
       attack: 0.035,
       vowelOpenStart: 0.72,
@@ -387,10 +339,7 @@ export function playSleepSighCue(c: AudioBusContext): void {
     startTime: c.ctx.currentTime,
     duration: 0.48,
     baseHz: 265,
-    pitchCurve: [
-      { at: 0, ratio: 1.04 },
-      { at: 1, ratio: 0.72 },
-    ],
+    pitchCurve: [pt(0, 1.04), pt(1, 0.72)],
     gain: 0.052,
     attack: 0.11,
     vowelOpenStart: 0.68,
@@ -407,11 +356,7 @@ export function playConfusedQuestionCue(c: AudioBusContext): void {
     startTime: c.ctx.currentTime,
     duration: 0.31,
     baseHz: 430,
-    pitchCurve: [
-      { at: 0, ratio: 1.04 },
-      { at: 0.36, ratio: 0.76 },
-      { at: 1, ratio: 1.44 },
-    ],
+    pitchCurve: [pt(0, 1.04), pt(0.36, 0.76), pt(1, 1.44)],
     gain: 0.11,
     attack: 0.024,
     vowelOpenStart: 0.9,
@@ -431,11 +376,7 @@ export function playSneakyGiggleCue(c: AudioBusContext): void {
       startTime: now + i * 0.095,
       duration: 0.095,
       baseHz: notes[i],
-      pitchCurve: [
-        { at: 0, ratio: 0.94 },
-        { at: 0.7, ratio: 1.22 },
-        { at: 1, ratio: 1.1 },
-      ],
+      pitchCurve: [pt(0, 0.94), pt(0.7, 1.22), pt(1, 1.1)],
       gain: 0.09,
       attack: 0.014,
       vowelOpenStart: 0.85,
@@ -449,10 +390,7 @@ export function playSneakyGiggleCue(c: AudioBusContext): void {
 export function playPeekabooPopCue(c: AudioBusContext): void {
   const now = c.ctx.currentTime;
   // Pop out unmuffled so the reveal feels bright and crisp!
-  const crispBus = c.getBus({
-    ...c.activeSpatial,
-    muffleCutoffHz: 18000,
-  });
+  const crispBus = c.getBusWithMuffleCutoff(18000);
 
   playMarimbaNote(crispBus, { freq: 587.33, startTime: now, duration: 0.15, gain: 0.095 });
   playMarimbaNote(crispBus, { freq: 739.99, startTime: now + 0.075, duration: 0.16, gain: 0.105 });
@@ -470,10 +408,7 @@ export function playWaveHelloCue(c: AudioBusContext): void {
     startTime: now + 0.12,
     duration: 0.17,
     baseHz: 480,
-    pitchCurve: [
-      { at: 0, ratio: 0.94 },
-      { at: 1, ratio: 1.52 },
-    ],
+    pitchCurve: [pt(0, 0.94), pt(1, 1.52)],
     gain: 0.12,
     attack: 0.02,
     vowelOpenStart: 0.95,
@@ -483,10 +418,7 @@ export function playWaveHelloCue(c: AudioBusContext): void {
     startTime: now + 0.44,
     duration: 0.21,
     baseHz: 540,
-    pitchCurve: [
-      { at: 0, ratio: 0.96 },
-      { at: 1, ratio: 1.64 },
-    ],
+    pitchCurve: [pt(0, 0.96), pt(1, 1.64)],
     gain: 0.13,
     attack: 0.02,
     vowelOpenStart: 1.0,
@@ -564,10 +496,7 @@ export function playSneezeInhaleCue(c: AudioBusContext): void {
     startTime: now,
     duration: 0.17,
     baseHz: 330,
-    pitchCurve: [
-      { at: 0, ratio: 0.9 },
-      { at: 1, ratio: 1.55 },
-    ],
+    pitchCurve: [pt(0, 0.9), pt(1, 1.55)],
     gain: 0.085,
     attack: 0.03,
     vowelOpenStart: 0.9,
@@ -579,10 +508,7 @@ export function playSneezeInhaleCue(c: AudioBusContext): void {
     startTime: now + 0.21,
     duration: 0.22,
     baseHz: 440,
-    pitchCurve: [
-      { at: 0, ratio: 1.0 },
-      { at: 1, ratio: 1.85 },
-    ],
+    pitchCurve: [pt(0, 1.0), pt(1, 1.85)],
     gain: 0.115,
     attack: 0.035,
     vowelOpenStart: 1.05,
@@ -615,11 +541,7 @@ export function playSneezeBlastCue(c: AudioBusContext): void {
     startTime: now,
     duration: 0.21,
     baseHz: 780,
-    pitchCurve: [
-      { at: 0, ratio: 1.28 },
-      { at: 0.35, ratio: 0.86 },
-      { at: 1, ratio: 0.36 },
-    ],
+    pitchCurve: [pt(0, 1.28), pt(0.35, 0.86), pt(1, 0.36)],
     gain: 0.18,
     attack: 0.006,
     vowelOpenStart: 1.45,
@@ -662,12 +584,13 @@ export function playFootstepCue(c: AudioBusContext): void {
     tailPad: 0.008,
   });
 
-  playNoiseLayer(bus, FOOTSTEP_BRUSH_NOISE[profile.id], {
+  const [brushNoise, brushHz] = FOOTSTEP_BRUSH[profile.id];
+  playNoiseLayer(bus, brushNoise, {
     startTime: now,
     duration: 0.045,
     gain: profile.footstepGain * 0.42,
     filterType: 'bandpass',
-    freqStart: FOOTSTEP_BRUSH_HZ[profile.id] * jitter,
+    freqStart: brushHz * jitter,
     freqEnd: 320,
     q: 1.5,
     attack: 0.004,
@@ -698,10 +621,7 @@ export function playHopBoingCue(c: AudioBusContext, isUp = true): void {
       startTime: now + 0.02,
       duration: 0.11,
       baseHz: 420,
-      pitchCurve: [
-        { at: 0, ratio: 0.92 },
-        { at: 1, ratio: 1.38 },
-      ],
+      pitchCurve: [pt(0, 0.92), pt(1, 1.38)],
       gain: 0.068,
       attack: 0.015,
       vibratoScale: 0.3,
@@ -761,10 +681,7 @@ export function playPeekABooCue(c: AudioBusContext): void {
     startTime: now + 0.08,
     duration: 0.22,
     baseHz: 450,
-    pitchCurve: [
-      { at: 0, ratio: 1.04 },
-      { at: 1, ratio: 0.72 },
-    ],
+    pitchCurve: [pt(0, 1.04), pt(1, 0.72)],
     gain: 0.075,
     attack: 0.025,
     vowelOpenStart: 0.8,
@@ -866,11 +783,7 @@ export function playDinoSerenadeCue(c: AudioBusContext, harmonyPart: 0 | 1 | 2 =
       startTime: t,
       duration: dur,
       baseHz: baseMelody[idx] * ratio,
-      pitchCurve: [
-        { at: 0, ratio: 0.95 },
-        { at: 0.2, ratio: 1.0 },
-        { at: 1, ratio: 1.01 },
-      ],
+      pitchCurve: [pt(0, 0.95), pt(0.2, 1.0), pt(1, 1.01)],
       gain: harmonyPart === 0 ? 0.125 : 0.082,
       attack: 0.032,
       vowelOpenStart: 0.96,
@@ -905,11 +818,7 @@ export function playSkyBoopDuetCue(c: AudioBusContext): void {
     duration: 0.42,
     baseHz: 185,
     alreadyScaled: true,
-    pitchCurve: [
-      { at: 0, ratio: 0.98 },
-      { at: 0.5, ratio: 1.24 },
-      { at: 1, ratio: 1.12 },
-    ],
+    pitchCurve: [pt(0, 0.98), pt(0.5, 1.24), pt(1, 1.12)],
     gain: 0.11,
     attack: 0.05,
   });
@@ -918,13 +827,44 @@ export function playSkyBoopDuetCue(c: AudioBusContext): void {
     duration: 0.34,
     baseHz: 680,
     alreadyScaled: true,
-    pitchCurve: [
-      { at: 0, ratio: 0.94 },
-      { at: 0.5, ratio: 1.28 },
-      { at: 1, ratio: 1.1 },
-    ],
+    pitchCurve: [pt(0, 0.94), pt(0.5, 1.28), pt(1, 1.1)],
     gain: 0.095,
     attack: 0.03,
   });
   playCelestaNote(bus, { freq: 1046.5, startTime: now + 0.14, duration: 0.3, gain: 0.06 });
+}
+
+const VOCAL_CUES = {
+  playChirp: playChirpCue,
+  playPurr: playPurrCue,
+  playGiggle: playGiggleCue,
+  playTinyRawr: playTinyRawrCue,
+  playCuriousTilt: playCuriousTiltCue,
+  playCozyYawn: playCozyYawnCue,
+  playContentedHum: playContentedHumCue,
+  playSleepSigh: playSleepSighCue,
+  playConfusedQuestion: playConfusedQuestionCue,
+  playSneakyGiggle: playSneakyGiggleCue,
+  playPeekabooPop: playPeekabooPopCue,
+  playWaveHello: playWaveHelloCue,
+  playTummyRumble: playTummyRumbleCue,
+  playSneezeInhale: playSneezeInhaleCue,
+  playSneezeBlast: playSneezeBlastCue,
+  playFootstep: playFootstepCue,
+  playHopBoing: playHopBoingCue,
+  playSpinWhoosh: playSpinWhooshCue,
+  playHighFiveSlap: playHighFiveSlapCue,
+  playPeekABoo: playPeekABooCue,
+  playSillyWiggle: playSillyWiggleCue,
+  playPlayfulBow: playPlayfulBowCue,
+  playTailChase: playTailChaseCue,
+  playDinoSerenade: playDinoSerenadeCue,
+  playLullabyHum: playLullabyHumCue,
+  playSkyBoopDuet: playSkyBoopDuetCue,
+} as const;
+
+export type VocalCues = BoundCuePack<typeof VOCAL_CUES>;
+
+export function createVocalCues(c: AudioBusContext, canEmit: CueGate): VocalCues {
+  return bindCuePack(VOCAL_CUES, c, canEmit);
 }

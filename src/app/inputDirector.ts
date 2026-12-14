@@ -404,7 +404,6 @@ export class InputDirector implements InputDirectorPort {
         host.actions.triggerDesktopWallCling(false);
         return true;
       case 'takeoff':
-        host.world.audio.unlock();
         host.actions.clearDesktopHandPerchOffers();
         brain.commandTakeoff(host.world.roomWorld.playArea);
         host.actions.updateHintForState();
@@ -457,7 +456,6 @@ export class InputDirector implements InputDirectorPort {
         host.pool.triggerGatherPose();
         return true;
       case 'hide_under_table':
-        host.world.audio.unlock();
         host.gimmicks.activate('table_hide', host.pool.getGimmickCtx());
         brain.hideUnderTable(host.world.roomWorld.playArea, {
           x: host.world.playerHeadWorld.x,
@@ -579,7 +577,7 @@ export class InputDirector implements InputDirectorPort {
     host.gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
     const { x: px, y: py, z: pz } = scratchPos;
     host.world.toySims.fetchBall.throwBall(px, py, pz, scratchVel.x, scratchVel.y, scratchVel.z);
-    host.world.audio.playThrowWhoosh();
+    host.world.audio.toys.playThrowWhoosh();
   }
 
   private startTugRopeDrag(mode: TapSurfaceMode): boolean {
@@ -619,7 +617,7 @@ export class InputDirector implements InputDirectorPort {
         tugRope.startPlayerInvite(scratchPos, host.world.nestPos.y);
       }
       host.world.particles.burstSparkles(scratchPos, [0xeb654b, 0xe6b56a, 0x42beb0], 10);
-      host.world.audio.playUiPop(1.06);
+      host.world.audio.world.playUiPop(1.06);
     }
     return true;
   }
@@ -726,7 +724,7 @@ export class InputDirector implements InputDirectorPort {
         const { x: cx, y: cy, z: cz } = scratchCarryPos;
         toySims.treats.launchFishArc(sx, sy, sz, cx, cy, cz);
         particles.burstSparkles(scratchPos, [0xa6f0ff, 0xe8fbff, 0x62d9cb], 8);
-        audio.playThrowWhoosh();
+        audio.toys.playThrowWhoosh();
         refreshHint();
         return;
       }
@@ -743,7 +741,7 @@ export class InputDirector implements InputDirectorPort {
         } else {
           toySims.aerial.spawnTreasureInRoom(0.65, nestPos.y, -0.65);
         }
-        audio.playTreasureGlint();
+        audio.gimmicks.playTreasureGlint();
         refreshHint();
         return;
       }
@@ -766,7 +764,7 @@ export class InputDirector implements InputDirectorPort {
           host.world.playdateDirector.notifyBuddyCheerSquad(activeMembers, 'trike_baby', pt.x, pt.z);
         }
         particles.burstSparkles(pt, [0x8ce076, 0xf0c975, 0xffffff], 14);
-        audio.playThrowWhoosh();
+        audio.toys.playThrowWhoosh();
         refreshHint();
         return;
       }
@@ -797,7 +795,7 @@ export class InputDirector implements InputDirectorPort {
         gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
         toySims.flowerRing.tossToward(scratchPos.x, scratchPos.y, scratchPos.z, aimX, nestPos.y + 0.42, aimZ);
         particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
-        audio.playThrowWhoosh();
+        audio.toys.playThrowWhoosh();
         refreshHint();
         return;
       }
@@ -825,7 +823,7 @@ export class InputDirector implements InputDirectorPort {
               : [0xffe37d, 0x62d9cb],
           8,
         );
-        audio.playUiPop(1.06);
+        audio.world.playUiPop(1.06);
         refreshHint();
         return;
       }
@@ -880,7 +878,7 @@ export class InputDirector implements InputDirectorPort {
             scratchVel.y,
             scratchVel.z,
           );
-          audio.playSnowFling();
+          audio.toys.playSnowFling();
           refreshHint();
           return;
         }
@@ -907,7 +905,7 @@ export class InputDirector implements InputDirectorPort {
           scratchVel.y,
           scratchVel.z,
         );
-        audio.playSnowFling();
+        audio.toys.playSnowFling();
         refreshHint();
         return;
       }
@@ -921,11 +919,11 @@ export class InputDirector implements InputDirectorPort {
           );
           roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
           toySims.aerial.setFireflyTarget(pt.x, pt.y + 0.16, pt.z);
-          audio.playFireflyChime();
+          audio.toys.playFireflyChime();
         } else if (scratchSurfaceHits.length > 0) {
           const pt = scratchSurfaceHits[0].point;
           toySims.aerial.setFireflyTarget(pt.x, pt.y + 0.15, pt.z);
-          audio.playFireflyChime();
+          audio.toys.playFireflyChime();
         }
         return;
       }
@@ -958,7 +956,7 @@ export class InputDirector implements InputDirectorPort {
       gimmicks.recordUse('welcome_gift', host.pool.getGimmickCtx());
       particles.burstGoldenHearts(scratchPos, 10);
       particles.burstSparkles(scratchPos, [0xfde047, 0x67e8f9, 0xf472b6], 16);
-      audio.playWelcomeGiftDrop();
+      audio.toys.playWelcomeGiftDrop();
       host.actions.showBondToast('🎁 Collected your dino’s welcome gift! 💛', 2400, {
         tone: 'celebration',
         iconText: '🎁 💛 ✨',
@@ -1004,7 +1002,7 @@ export class InputDirector implements InputDirectorPort {
       scratchPos.set(bp.x, bp.y, bp.z);
       gimmicks.dismiss('fetch_ball', 'manual_toggle', host.pool.getGimmickCtx());
       particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d], 10);
-      audio.playChirp(0.85);
+      audio.vocals.playChirp(0.85);
       host.hud.setActiveTool('ball');
       if (mode === 'tablet') {
         host.actions.applySelectedTool('ball');
@@ -1031,7 +1029,7 @@ export class InputDirector implements InputDirectorPort {
         host.actions.selectDesktopTool('tug_rope');
         host.hud.setHint('Picked up the Tug Rope! Click & drag to play Tug-of-War with Baby T-Rex!');
       }
-      audio.playUiPop(1.08);
+      audio.world.playUiPop(1.08);
       return;
     }
 
@@ -1075,9 +1073,12 @@ export class InputDirector implements InputDirectorPort {
           hitSlot.actor.pulseLeadFocusHalo(hCfg.accentHex);
           hitSlot.actor.getHeadWorldPosition(scratchPos);
           particles.burstSparkles(scratchPos, [0x62d9cb, 0xffe37d, 0xffffff], 12);
-          audio.withSpeciesVoice(hCfg.voicePitchMultiplier, hitSlot.speciesId === 'ptero_mini', () =>
-            audio.playChirp(0.95),
-          );
+          audio.pushSpecies(hitSlot.speciesId);
+          try {
+            audio.vocals.playChirp(0.95);
+          } finally {
+            audio.popSpecies();
+          }
           host.actions.showBondToast(
             `🎾 Passing next to ${getPetDisplayName(hitSlot.brain.profile, true)}!`,
             1800,
@@ -1155,7 +1156,7 @@ export class InputDirector implements InputDirectorPort {
         mode === 'tablet' ? [0x62d9cb, 0xf4eead, 0xffffff] : [0x62d9cb, 0xf4eead],
         mode === 'tablet' ? 12 : 8,
       );
-      audio.playUiPop(1.12);
+      audio.world.playUiPop(1.12);
       if (mode === 'tablet') {
         host.hud.setHint(brain.isFlyingSpecies() ? '🦅 Flying right over!' : '🐾 Running right over!');
       } else {
@@ -1189,13 +1190,11 @@ export class InputDirector implements InputDirectorPort {
     const brain = host.pool.brain;
     const tool = host.hud.getActiveTool();
     if (tool === 'tug_rope' && brain.isHatchedAndReady()) {
-      host.world.audio.unlock();
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
       this.startTugRopeDrag('desktop');
       return;
     }
     if (tool === 'bubbles' && brain.isHatchedAndReady()) {
-      host.world.audio.unlock();
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
       if (host.hotspots.hitsNestCushionByRay(raycaster)) {
         return;
@@ -1226,7 +1225,6 @@ export class InputDirector implements InputDirectorPort {
       this.setRayFromDesktopPointer(e.clientX, e.clientY);
       const hitPet = host.pool.findByPetRay(raycaster, scratchPetHit);
       if (hitPet) {
-        host.world.audio.unlock();
         if (hitPet.slot.speciesId !== host.pool.roster.activeSpeciesId) {
           host.pool.focusLeadSpecies(hitPet.slot.speciesId, true);
         }
@@ -1280,7 +1278,7 @@ export class InputDirector implements InputDirectorPort {
         );
         if (nowMs - this.lastBubbleWandAudioMs >= 220) {
           this.lastBubbleWandAudioMs = nowMs;
-          host.world.audio.playBubbleWandShimmer();
+          host.world.audio.toys.playBubbleWandShimmer();
         }
       }
       return;
@@ -1366,7 +1364,6 @@ export class InputDirector implements InputDirectorPort {
     if (dragDist > 8) return;
     if (wasPetting && (dragDist > 4 || petHoldMs >= 320)) return;
 
-    host.world.audio.unlock();
     this.setRayFromDesktopPointer(e.clientX, e.clientY);
 
     const brain = host.pool.brain;
@@ -1439,7 +1436,6 @@ export class InputDirector implements InputDirectorPort {
   private readonly onTabletPointerDown = (e: PointerEvent): void => {
     const { host, raycaster, scratchCarryPos, scratchHits, scratchPetHit } = this;
     if (!host.session.isHandheldOverlayActive()) return;
-    host.world.audio.unlock();
     host.hud.setDrawerOpen(false);
 
     this.tabletTouches.set(e.pointerId, {
@@ -1533,7 +1529,7 @@ export class InputDirector implements InputDirectorPort {
           host.world.nestPos.y + 0.18,
           brain.z + 0.3,
         );
-        host.world.audio.playFireflyChime();
+        host.world.audio.toys.playFireflyChime();
       }
       scratchHits.length = 0;
       raycaster.intersectObjects(host.world.roomWorld.getSurfaceRaycastTargets(), false, scratchHits);
@@ -1661,7 +1657,7 @@ export class InputDirector implements InputDirectorPort {
         );
         if (nowMs - this.lastBubbleWandAudioMs >= 220) {
           this.lastBubbleWandAudioMs = nowMs;
-          host.world.audio.playBubbleWandShimmer();
+          host.world.audio.toys.playBubbleWandShimmer();
         }
       }
       return;
@@ -1786,7 +1782,7 @@ export class InputDirector implements InputDirectorPort {
               [0x62d9cb, 0xffe37d, 0xffffff],
               14,
             );
-            host.world.audio.playChirp(0.9);
+            host.world.audio.vocals.playChirp(0.9);
           }
           host.session.setTabletPlacingNest(false);
           host.hud.setPlacementMode(false, false, 'place');
@@ -1844,31 +1840,31 @@ export class InputDirector implements InputDirectorPort {
         case 'ball':
           host.gimmicks.activate('fetch_ball', host.pool.getGimmickCtx(), { phase: 'active' });
           host.world.toySims.fetchBall.throwBall(px, py, pz, vx, vy, vz);
-          host.world.audio.playThrowWhoosh();
+          host.world.audio.toys.playThrowWhoosh();
           break;
         case 'snowball':
           host.gimmicks.activate('snowball', host.pool.getGimmickCtx(), { phase: 'active', uses: 4 });
           host.world.toySims.snowball.throwSnowball(px, py, pz, vx, vy, vz);
           host.world.particles.burstSnowFlurry(scratchPos, 8, false);
-          host.world.audio.playSnowFling();
+          host.world.audio.toys.playSnowFling();
           break;
         case 'amber':
           host.gimmicks.activate('amber_treasure', host.pool.getGimmickCtx(), { phase: 'active' });
           host.world.toySims.aerial.throwTreasure(px, py, pz, vx, vy, vz);
           host.world.particles.burstSparkles(scratchPos, [0xffd466, 0xf5a623, 0xffffff], 12);
-          host.world.audio.playTreasureGlint();
+          host.world.audio.gimmicks.playTreasureGlint();
           break;
         case 'melon':
           host.gimmicks.activate('melon_bowling', host.pool.getGimmickCtx(), { phase: 'active' });
           host.world.toySims.bowling.throwMelon(px, py, pz, vx, vy, vz, host.world.roomWorld.playArea);
           host.world.particles.burstSparkles(scratchPos, [0x8ce076, 0xf0c975, 0xffffff], 12);
-          host.world.audio.playMelonRollNudge();
+          host.world.audio.gimmicks.playMelonRollNudge();
           break;
         case 'flower_ring':
           host.gimmicks.activate('flower_ring', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
           host.world.toySims.flowerRing.release(px, py, pz, vx, vy, vz);
           host.world.particles.burstSparkles(scratchPos, [0xff8ec4, 0x7dc4ff, 0xffe46b], 12);
-          host.world.audio.playThrowWhoosh();
+          host.world.audio.toys.playThrowWhoosh();
           break;
         case 'fish':
         case 'berry':
@@ -1889,7 +1885,7 @@ export class InputDirector implements InputDirectorPort {
                   : [0xffe37d, 0x62d9cb],
             10,
           );
-          host.world.audio.playThrowWhoosh();
+          host.world.audio.toys.playThrowWhoosh();
           break;
       }
       host.actions.updateTabletHint();
