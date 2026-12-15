@@ -557,6 +557,70 @@ export function playCorkboardChimeCue(c: AudioBusContext, earnedCount: number): 
   }
 }
 
+/** Crystalline ascending mirror shimmer when tapping or admiring the Storybook Floor Mirror. */
+export function playMirrorShimmerCue(c: AudioBusContext): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  const notes = [880.0, 1174.66, 1567.98, 2093.0];
+  for (let i = 0; i < notes.length; i++) {
+    playCelestaNote(bus, {
+      freq: notes[i],
+      startTime: now + i * 0.042,
+      duration: 0.34,
+      gain: 0.056 - i * 0.006,
+      reverbMul: 1.4,
+    });
+  }
+}
+
+/** Playful 4-tap wooden block clatter when knocking down the Wooden Block Tower! */
+export function playBlocksTumbleCue(c: AudioBusContext): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  const hits = [
+    { t: 0.0, hz: 420, g: 0.11 },
+    { t: 0.075, hz: 540, g: 0.095 },
+    { t: 0.16, hz: 360, g: 0.09 },
+    { t: 0.255, hz: 480, g: 0.075 },
+    { t: 0.36, hz: 310, g: 0.055 },
+  ];
+  for (let i = 0; i < hits.length; i++) {
+    const h = hits[i];
+    playWoodBlockTap(bus, { freq: h.hz, startTime: now + h.t, gain: h.g, duration: 0.065 });
+  }
+}
+
+/** Ascending cheerful wooden marimba pop-up as tumbled blocks magically spring-stack! */
+export function playBlocksRestackCue(c: AudioBusContext): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  const notes = [392.0, 493.88, 587.33, 783.99];
+  for (let i = 0; i < notes.length; i++) {
+    const t = now + i * 0.11;
+    playMarimbaNote(bus, { freq: notes[i], startTime: t, duration: 0.18, gain: 0.088 });
+    playWoodBlockTap(bus, { freq: notes[i] * 1.15, startTime: t + 0.012, gain: 0.05, duration: 0.05 });
+  }
+  playCelestaNote(bus, { freq: 1567.98, startTime: now + 0.44, duration: 0.35, gain: 0.05 });
+}
+
+/** Airy pentatonic bamboo & celesta wind-chime cascade when spinning the Hanging Mobile! */
+export function playMobileChimeCue(c: AudioBusContext): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  const notes = [659.25, 783.99, 987.77, 1318.51, 1567.98];
+  for (let i = 0; i < notes.length; i++) {
+    const t = now + i * 0.062;
+    playKalimbaNote(bus, { freq: notes[i], startTime: t, duration: 0.36, gain: 0.062 });
+    playCelestaNote(bus, {
+      freq: notes[i] * 2,
+      startTime: t + 0.02,
+      duration: 0.38,
+      gain: 0.032,
+      reverbMul: 1.5,
+    });
+  }
+}
+
 const WORLD_CUES = {
   playEggTap: playEggTapCue,
   playHatchPop: playHatchPopCue,
@@ -582,6 +646,10 @@ const WORLD_CUES = {
   playStarProjectorToggle: playStarProjectorToggleCue,
   playCuckooChirp: playCuckooChirpCue,
   playCorkboardChime: playCorkboardChimeCue,
+  playMirrorShimmer: playMirrorShimmerCue,
+  playBlocksTumble: playBlocksTumbleCue,
+  playBlocksRestack: playBlocksRestackCue,
+  playMobileChime: playMobileChimeCue,
 } as const;
 
 const WORLD_AUTO_UNLOCK_KEYS: ReadonlySet<keyof typeof WORLD_CUES> = new Set([

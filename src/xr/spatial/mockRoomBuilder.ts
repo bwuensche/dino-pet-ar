@@ -246,6 +246,15 @@ export function buildDesktopMockPlayArea(nestZoneBondLevel: number, nestZoneEnab
       height: 0.95,
     },
     { id: 'mock_floor_pouf', label: 'pouf', minX: -1.98, maxX: -1.54, minZ: 0.6, maxZ: 1.04, height: 0.21 },
+    {
+      id: 'mock_floor_mirror',
+      label: 'mirror',
+      minX: 1.82,
+      maxX: 2.18,
+      minZ: 0.62,
+      maxZ: 1.12,
+      height: 0.78,
+    },
   ];
   playArea.highRoosts = [
     {

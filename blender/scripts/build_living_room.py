@@ -2209,6 +2209,152 @@ def build_winter_decor(mats: dict):
     return join_objects(parts, "room_winter_decor", pivot=(0.0, 0.0, 0.0))
 
 
+def build_floor_mirror(mats: dict):
+    """Arched honey-oak Storybook Floor Mirror leaning near the front-right wall (+2.00, -0.86) angled toward rug & camera."""
+    cx, cy = 2.00, -0.86
+    pivot = (cx, cy, 0.0)
+    w, h = 0.46, 0.74
+    bar = 0.036
+    depth = 0.034
+    lean = 0.095  # Gentle cozy lean against the right wall
+    parts = [
+        # Outer oak frame rails built centered at origin in local space before rotating/placing
+        make_beveled_box("mirror_bot", (depth, w, bar), (0.0, 0.0, 0.04 + bar * 0.5), bevel_w=0.006, bevel_segs=1, mat=mats["oak_furniture"]),
+        make_beveled_box("mirror_top", (depth, w, bar), (0.0, 0.0, 0.04 + h - bar * 0.5), bevel_w=0.008, bevel_segs=1, mat=mats["oak_furniture"]),
+        make_beveled_box("mirror_l", (depth, bar, h - bar * 2), (0.0, -w * 0.5 + bar * 0.5, 0.04 + h * 0.5), bevel_w=0.006, bevel_segs=1, mat=mats["oak_furniture"]),
+        make_beveled_box("mirror_r", (depth, bar, h - bar * 2), (0.0, w * 0.5 - bar * 0.5, 0.04 + h * 0.5), bevel_w=0.006, bevel_segs=1, mat=mats["oak_furniture"]),
+        # Solid oak backer + recessed clean storybook mirror surface (strictly in front of backer)
+        make_beveled_box("mirror_back", (0.012, w - bar * 1.4, h - bar * 1.4), (0.012, 0.0, 0.04 + h * 0.5), bevel_w=0.002, bevel_segs=1, mat=mats["walnut_dark"]),
+        make_beveled_box("mirror_glass", (0.006, w - bar * 1.85, h - bar * 1.85), (-0.009, 0.0, 0.04 + h * 0.5), bevel_w=0.001, bevel_segs=1, mat=mats["ceramic_cream"]),
+        # Cute brass crown finial on top center
+        make_cylinder("mirror_finial_stem", 0.014, 0.008, 0.032, (0.0, 0.0, 0.04 + h + 0.016), segs=8, mat=mats["brass"]),
+    ]
+    bm_star = bmesh.new()
+    bmesh.ops.create_icosphere(bm_star, subdivisions=1, radius=0.024)
+    bmesh.ops.translate(bm_star, vec=(0.0, 0.0, 0.04 + h + 0.044), verts=bm_star.verts)
+    parts.append(create_mesh_object("mirror_finial_star", bm_star, mat=mats["amber_gem"], smooth=False))
+
+    # Apply cozy backward lean (+Y rotation tilts top toward +X wall)
+    lean_mat = Euler((0.0, lean, 0.0), "XYZ").to_matrix().to_4x4()
+    for p in parts:
+        p.data.transform(lean_mat)
+
+    # Rounded oak floor feet + rear kickstand strut strictly behind the mirror backer (zero glass poke!)
+    parts.extend([
+        make_beveled_box("mirror_foot_l", (0.14, 0.044, 0.042), (0.02, -w * 0.36, 0.021), bevel_w=0.008, bevel_segs=1, mat=mats["walnut_dark"]),
+        make_beveled_box("mirror_foot_r", (0.14, 0.044, 0.042), (0.02, w * 0.36, 0.021), bevel_w=0.008, bevel_segs=1, mat=mats["walnut_dark"]),
+        make_beveled_box("mirror_stand", (0.020, 0.032, 0.38), (0.105, 0.0, 0.19), bevel_w=0.003, bevel_segs=1, mat=mats["walnut_dark"], rot_euler=(0.0, -0.22, 0.0)),
+    ])
+
+    # Angle +18 deg around Z so mirror glass faces (-X, -Y) in Blender -> (-X, +Z) in Three.js straight toward rug & front camera!
+    place_mat = Matrix.Translation((cx, cy, 0.0)) @ Euler((0.0, 0.0, 0.32), "XYZ").to_matrix().to_4x4()
+    for p in parts:
+        p.data.transform(place_mat)
+
+    return join_objects(parts, "room_floor_mirror", pivot=pivot)
+
+
+def build_block_tower(mats: dict):
+    """4 independent beveled pastel wooden toy blocks stacked at the front-left rug edge (-1.05, -0.76)."""
+    cx, cy = -1.05, -0.76
+    specs = [
+        ("room_block_0", 0.135, 0.0675, 0.04, mats["book_coral"], mats["cream_trim"]),
+        ("room_block_1", 0.125, 0.1975, 0.15, mats["book_mustard"], mats["oak_furniture"]),
+        ("room_block_2", 0.115, 0.3175, -0.12, mats["book_teal"], mats["cream_trim"]),
+        ("room_block_3", 0.102, 0.4260, 0.08, mats["oak_furniture"], mats["amber_gem"]),
+    ]
+    blocks = []
+    for idx, (name, sz, cz, yaw, body_mat, accent_mat) in enumerate(specs):
+        parts = [
+            make_beveled_box(
+                f"{name}_cube",
+                (sz, sz, sz),
+                (cx, cy, cz),
+                bevel_w=0.011,
+                bevel_segs=1,
+                mat=body_mat,
+                rot_euler=(0.0, 0.0, yaw),
+            ),
+            # Cute inset storybook stripe/emblem band
+            make_beveled_box(
+                f"{name}_trim",
+                (sz * 1.025, sz * 0.56, sz * 0.24),
+                (cx, cy, cz),
+                bevel_w=0.003,
+                bevel_segs=1,
+                mat=accent_mat,
+                rot_euler=(0.0, 0.0, yaw),
+            ),
+        ]
+        if idx == 3:
+            # Tiny golden star knob atop the tower crown block!
+            bm_s = bmesh.new()
+            bmesh.ops.create_icosphere(bm_s, subdivisions=1, radius=0.019)
+            bmesh.ops.translate(bm_s, vec=(cx, cy, cz + sz * 0.5 + 0.015), verts=bm_s.verts)
+            parts.append(create_mesh_object("room_block_3_star", bm_s, mat=mats["amber_gem"], smooth=False))
+        blocks.append(join_objects(parts, name, pivot=(cx, cy, cz)))
+    return blocks
+
+
+def build_wind_mobile(mats: dict):
+    """Hanging Starlight Wind-Chime Mobile suspended from ceiling near the sunlit window (-1.34, -0.10, pivot Z = 2.38)."""
+    cx, cy, top_z = -1.34, -0.10, 2.38
+    pivot = (cx, cy, top_z)
+    arm_z = 1.32
+    parts = [
+        # Brass ceiling canopy rosette + slender suspension rod down to wooden crossbars
+        make_cylinder("mobile_rosette", 0.034, 0.024, 0.018, (cx, cy, top_z), segs=8, mat=mats["brass"]),
+        make_cylinder("mobile_main_cord", 0.0035, 0.0035, top_z - arm_z, (cx, cy, (top_z + arm_z) * 0.5), segs=6, mat=mats["brass"]),
+        make_cylinder("mobile_hub", 0.026, 0.026, 0.018, (cx, cy, arm_z), segs=10, mat=mats["brass"]),
+        # Two crossed warm oak balance dowels
+        make_cylinder("mobile_arm_x", 0.008, 0.008, 0.36, (cx, cy, arm_z), segs=8, mat=mats["oak_furniture"], rot_euler=(0.0, math.pi * 0.5, 0.0)),
+        make_cylinder("mobile_arm_y", 0.008, 0.008, 0.36, (cx, cy, arm_z), segs=8, mat=mats["oak_furniture"], rot_euler=(math.pi * 0.5, 0.0, 0.0)),
+        # Center lower golden star chime right in Brachio's nose-boop sweet spot (Z ~ 0.98m)!
+        make_cylinder("mobile_center_cord", 0.003, 0.003, 0.31, (cx, cy, arm_z - 0.16), segs=6, mat=mats["brass"]),
+        make_cylinder("mobile_center_chime", 0.014, 0.018, 0.068, (cx, cy, 1.01), segs=8, mat=mats["amber_gem"]),
+    ]
+
+    charm_specs = [
+        (0.165, 0.0, 1.12, mats["book_teal"], "tube"),
+        (-0.165, 0.0, 1.08, mats["book_coral"], "tube"),
+        (0.0, 0.165, 1.14, mats["book_mustard"], "star"),
+        (0.0, -0.165, 1.07, mats["celestial_indigo"], "star"),
+    ]
+    for ci, (dx, dy, charm_z, cmat, shape) in enumerate(charm_specs):
+        cord_len = arm_z - charm_z
+        parts.append(
+            make_cylinder(
+                f"mobile_cord_{ci}",
+                0.0025,
+                0.0025,
+                cord_len,
+                (cx + dx, cy + dy, charm_z + cord_len * 0.5),
+                segs=6,
+                mat=mats["brass"],
+            )
+        )
+        if shape == "tube":
+            parts.append(
+                make_cylinder(
+                    f"mobile_tube_{ci}",
+                    0.011,
+                    0.011,
+                    0.095,
+                    (cx + dx, cy + dy, charm_z - 0.04),
+                    segs=8,
+                    mat=cmat,
+                )
+            )
+        else:
+            bm_c = bmesh.new()
+            bmesh.ops.create_icosphere(bm_c, subdivisions=1, radius=0.028)
+            bmesh.ops.scale(bm_c, vec=(1.0, 0.48, 1.15), verts=bm_c.verts)
+            bmesh.ops.translate(bm_c, vec=(cx + dx, cy + dy, charm_z - 0.02), verts=bm_c.verts)
+            parts.append(create_mesh_object(f"mobile_star_{ci}", bm_c, mat=cmat, smooth=False))
+
+    return join_objects(parts, "room_wind_mobile", pivot=pivot)
+
+
 def main() -> None:
     clear_scene()
 
@@ -2275,6 +2421,9 @@ def main() -> None:
     room_frame_L, room_portrait_L = build_gallery_frame("room_frame_L", "room_portrait_L", -1.04, mats)
     room_frame_R, room_portrait_R = build_gallery_frame("room_frame_R", "room_portrait_R", 1.04, mats)
     room_winter_decor = build_winter_decor(mats)
+    room_floor_mirror = build_floor_mirror(mats)
+    room_blocks = build_block_tower(mats)
+    room_wind_mobile = build_wind_mobile(mats)
 
     # Bake Atlas 1: room_architecture (1024^2 Albedo + Normal, 512^2 ORM with real Cycles corner & furniture AO!)
     print("[living_room] Baking Atlas 1: room_architecture (1024^2 PBR + real Cycles corner AO)...")
@@ -2317,6 +2466,9 @@ def main() -> None:
         room_frame_L,
         room_frame_R,
         room_winter_decor,
+        room_floor_mirror,
+        *room_blocks,
+        room_wind_mobile,
     ]
     print("[living_room] Baking Atlas 2: room_props (1024^2 PBR + metallic)...")
     bake_shared_pbr_atlas(

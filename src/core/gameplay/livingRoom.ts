@@ -1,4 +1,15 @@
 import { clampLightDirection, type EstimatedRoomLighting } from '../spatial/lightEstimation.ts';
+import {
+  createBlockTowerSlots,
+  launchBlockTowerSlots,
+  resetStackedBlocks,
+  snapshotBlocksForRestack,
+  stepTumbledBlocksPhysics,
+  type BlockScatterPose,
+  type BlockTowerState,
+} from './blockTowerPhysics.ts';
+
+export type { BlockScatterPose, BlockTowerState };
 
 /**
  * Pure TypeScript 3D Living Room Time-of-Day & Interactive Easter Eggs Controller.
@@ -104,7 +115,10 @@ export type LivingRoomHotspotKind =
   | 'star_globe'
   | 'window_bench'
   | 'corkboard'
-  | 'floor_pouf';
+  | 'floor_pouf'
+  | 'floor_mirror'
+  | 'block_tower'
+  | 'wind_mobile';
 
 export type RecordTrackId = 'off' | 'sunny_bossa' | 'dino_ragtime' | 'cozy_lullaby';
 
@@ -298,6 +312,8 @@ export function getRecordStepNotes(
 export interface LivingRoomTapContext {
   nowSec: number;
   winter: boolean;
+  /** When true, tapping a stacked block tower wobbles it & invites a dino to bash it instead of instant collapse. */
+  inviteDinoToTopple?: boolean;
 }
 
 export type LivingRoomInteractionOutcome =
@@ -317,7 +333,12 @@ export type LivingRoomInteractionOutcome =
   | { type: 'star_globe_toggled'; projectorOn: boolean }
   | { type: 'window_bench_hop' }
   | { type: 'corkboard_chime' }
-  | { type: 'floor_pouf_squish' };
+  | { type: 'floor_pouf_squish' }
+  | { type: 'mirror_shimmer' }
+  | { type: 'blocks_wobble_invite' }
+  | { type: 'blocks_knocked' }
+  | { type: 'blocks_restacked' }
+  | { type: 'mobile_spun' };
 
 /**
  * Resolves the initial 3D Living Room Time-of-Day, honoring `?timeOfDay=morning|golden|cozy_night`
@@ -493,6 +514,8 @@ export class LivingRoomController {
   public windowBenchBounceTimer = 0;
   public corkboardWiggleTimer = 0;
   public floorPoufSquishTimer = 0;
+  public mirrorShimmerTimer = 0;
+  public mobileTiltTimer = 0;
 
   // Smooth visual blend scalars & continuous mechanical angles
   public lampGlow01 = 0.22;
@@ -501,6 +524,16 @@ export class LivingRoomController {
   public recordArm01 = 0;
   public starProjectorGlow01 = 0;
   public starGlobeAngle = 0;
+  public mobileSpinAngle = 0;
+  public mobileSpinVel = 0;
+  public mobileTiltPhase = 0;
+
+  // Knock-down wooden block tower pure-TS multi-bounce physics state (4 pre-allocated slots, zero GC)
+  public blockTowerState: BlockTowerState = 'stacked';
+  public blockTowerTimer = 0;
+  public blockWobbleTimer = 0;
+  public readonly blockScatter: readonly BlockScatterPose[] = createBlockTowerSlots();
+  private autoRecordToggle = 0;
 
   // Record player acoustic beat scheduler
   private recordStepAccumSec = 0;
@@ -534,6 +567,67 @@ export class LivingRoomController {
   public triggerSympatheticPillowBounce(): void {
     this.pillowBounceTimerL = Math.max(this.pillowBounceTimerL, 0.72);
     this.pillowBounceTimerR = Math.max(this.pillowBounceTimerR, 0.65);
+  }
+
+  public triggerBasketWiggle(): void {
+    this.basketWiggleTimer = Math.max(this.basketWiggleTimer, 0.85);
+  }
+
+  public triggerPoufSquish(): void {
+    this.floorPoufSquishTimer = Math.max(this.floorPoufSquishTimer, 0.8);
+  }
+
+  public triggerPlantRustle(): void {
+    this.plantRustleTimer = Math.max(this.plantRustleTimer, 1.15);
+  }
+
+  public triggerMirrorShimmer(): void {
+    this.mirrorShimmerTimer = Math.max(this.mirrorShimmerTimer, 1.65);
+  }
+
+  public spinWindMobile(impulse = 3.2): void {
+    this.mobileSpinVel = Math.min(5.2, Math.max(this.mobileSpinVel + impulse, impulse));
+    this.mobileTiltTimer = Math.max(this.mobileTiltTimer, 2.8);
+  }
+
+  public triggerBlockTowerWobble(durationSec = 1.25): void {
+    if (this.blockTowerState !== 'stacked') return;
+    this.blockWobbleTimer = Math.max(this.blockWobbleTimer, durationSec);
+  }
+
+  public knockDownBlocks(impulseDirX = 0.55, impulseDirZ = 0.35): boolean {
+    const canFinishRestackKnock = this.blockTowerState === 'restacking' && this.blockTowerTimer >= 0.42;
+    if (this.blockTowerState !== 'stacked' && !canFinishRestackKnock) return false;
+    this.blockTowerState = 'tumbled';
+    this.blockTowerTimer = 0;
+    this.blockWobbleTimer = 0;
+    launchBlockTowerSlots(this.blockScatter, impulseDirX, impulseDirZ);
+    return true;
+  }
+
+  public restackBlocks(): boolean {
+    if (this.blockTowerState !== 'tumbled') return false;
+    snapshotBlocksForRestack(this.blockScatter);
+    this.blockTowerState = 'restacking';
+    this.blockTowerTimer = 0;
+    this.blockWobbleTimer = 0;
+    return true;
+  }
+
+  /** Starts a cozy record track autonomously when the turntable is idle (never overrides an active track). */
+  public startAutonomousRecordTrack(preferLullaby: boolean): RecordTrackId | null {
+    if (this.recordTrack !== 'off') return null;
+    const next: RecordTrackId = preferLullaby
+      ? 'cozy_lullaby'
+      : this.autoRecordToggle++ % 2 === 0
+        ? 'sunny_bossa'
+        : 'dino_ragtime';
+    this.recordTrack = next;
+    this.recordTapTimer = 0.65;
+    this.recordStepAccumSec = 0.99;
+    this.recordStepIndex = 0;
+    this.recordNoteVisualTimer = 0.25;
+    return next;
   }
 
   /** Pauses the corner record player cleanly (e.g., when starting Band Jam or leaving the 3D Living Room). */
@@ -669,6 +763,32 @@ export class LivingRoomController {
         this.floorPoufSquishTimer = 0.8;
         return { type: 'floor_pouf_squish' };
       }
+      case 'floor_mirror': {
+        if (!this.consumeCooldown('floor_mirror', now, 0.55)) return null;
+        this.triggerMirrorShimmer();
+        return { type: 'mirror_shimmer' };
+      }
+      case 'block_tower': {
+        if (!this.consumeCooldown('block_tower', now, 0.45)) return null;
+        if (this.blockTowerState === 'stacked') {
+          if (ctx.inviteDinoToTopple) {
+            this.triggerBlockTowerWobble(1.3);
+            return { type: 'blocks_wobble_invite' };
+          }
+          this.knockDownBlocks(0.65, 0.35);
+          return { type: 'blocks_knocked' };
+        }
+        if (this.blockTowerState === 'tumbled') {
+          this.restackBlocks();
+          return { type: 'blocks_restacked' };
+        }
+        return null;
+      }
+      case 'wind_mobile': {
+        if (!this.consumeCooldown('wind_mobile', now, 0.45)) return null;
+        this.spinWindMobile(3.4);
+        return { type: 'mobile_spun' };
+      }
     }
     return null;
   }
@@ -693,6 +813,34 @@ export class LivingRoomController {
       this.corkboardWiggleTimer = Math.max(0, this.corkboardWiggleTimer - safeDt);
     if (this.floorPoufSquishTimer > 0)
       this.floorPoufSquishTimer = Math.max(0, this.floorPoufSquishTimer - safeDt);
+    if (this.mirrorShimmerTimer > 0) this.mirrorShimmerTimer = Math.max(0, this.mirrorShimmerTimer - safeDt);
+    if (this.mobileTiltTimer > 0) this.mobileTiltTimer = Math.max(0, this.mobileTiltTimer - safeDt);
+    // Wrap modulo 40*PI (exact shared period for sin(phase) and cos(phase * 0.85) -> zero wrap snap!)
+    this.mobileTiltPhase = (this.mobileTiltPhase + safeDt * 4.2) % (Math.PI * 40);
+    if (this.mobileSpinVel > 0.005) {
+      this.mobileSpinAngle = (this.mobileSpinAngle + safeDt * this.mobileSpinVel) % (Math.PI * 2);
+      this.mobileSpinVel *= Math.exp(-safeDt * 0.72);
+    } else {
+      // Gentle ambient room draft drift
+      this.mobileSpinAngle = (this.mobileSpinAngle + safeDt * 0.16) % (Math.PI * 2);
+      this.mobileSpinVel = 0;
+    }
+
+    if (this.blockWobbleTimer > 0) this.blockWobbleTimer = Math.max(0, this.blockWobbleTimer - safeDt);
+    if (this.blockTowerState === 'tumbled') {
+      this.blockTowerTimer += safeDt;
+      stepTumbledBlocksPhysics(this.blockScatter, safeDt);
+      if (this.blockTowerTimer >= 26.0) {
+        this.restackBlocks();
+      }
+    } else if (this.blockTowerState === 'restacking') {
+      this.blockTowerTimer += safeDt;
+      if (this.blockTowerTimer >= 0.95) {
+        this.blockTowerState = 'stacked';
+        this.blockTowerTimer = 0;
+        resetStackedBlocks(this.blockScatter);
+      }
+    }
 
     const targetAtmo = getLivingRoomAtmosphere(this.timeOfDay, this.lampOn, winter);
     const blend = 1 - Math.exp(-safeDt * 4.5);

@@ -109,7 +109,7 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
-const STANDARD_33_CLIPS = [
+const STANDARD_34_CLIPS = [
   'idle',
   'walk',
   'run',
@@ -143,6 +143,7 @@ const STANDARD_33_CLIPS = [
   'startle_giggle',
   'cuddle_nuzzle',
   'pass_toss',
+  'tower_bash',
 ] as const;
 
 const REX_2_CLIPS = ['tug_pull', 'tug_tumble'] as const;
@@ -203,12 +204,12 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       // Required NLA animation clips
       const requiredClips =
         config.locomotionMode === 'flying'
-          ? [...STANDARD_33_CLIPS, ...FLYING_10_CLIPS]
+          ? [...STANDARD_34_CLIPS, ...FLYING_10_CLIPS]
           : speciesId === 'trike_baby'
-            ? [...STANDARD_33_CLIPS, ...TRIKE_3_CLIPS]
+            ? [...STANDARD_34_CLIPS, ...TRIKE_3_CLIPS]
             : speciesId === 'brachio_baby'
-              ? [...STANDARD_33_CLIPS, ...BRACHIO_5_CLIPS]
-              : [...STANDARD_33_CLIPS, ...REX_2_CLIPS];
+              ? [...STANDARD_34_CLIPS, ...BRACHIO_5_CLIPS]
+              : [...STANDARD_34_CLIPS, ...REX_2_CLIPS];
       for (const clip of requiredClips) {
         expect(glb.clipNames.has(clip), `${speciesId} missing required clip "${clip}"`).toBe(true);
       }
@@ -445,7 +446,7 @@ describe('3D .glb Asset Pipeline Contracts', () => {
   it('living_room.glb exports Pixar/Ghibli diorama & all interactive Easter-Egg nodes with KTX2 PBR, TANGENTs and zero transmission', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/living_room.glb'));
     expect(glb.triangleCount).toBeGreaterThan(0);
-    expect(glb.triangleCount).toBeLessThanOrEqual(25_000);
+    expect(glb.triangleCount).toBeLessThanOrEqual(25_500);
     expect(glb.byteLength).toBeLessThanOrEqual(3.5 * 1024 * 1024);
     expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
     expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
@@ -472,12 +473,18 @@ describe('3D .glb Asset Pipeline Contracts', () => {
       'room_portrait_L',
       'room_portrait_R',
       'room_winter_decor',
+      'room_floor_mirror',
+      'room_block_0',
+      'room_block_1',
+      'room_block_2',
+      'room_block_3',
+      'room_wind_mobile',
     ];
     for (const reqNode of requiredNodes) {
       expect(glb.nodeNames.has(reqNode), `living_room.glb missing node "${reqNode}"`).toBe(true);
     }
     const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
-    expect(prims.length).toBeLessThanOrEqual(24);
+    expect(prims.length).toBeLessThanOrEqual(30);
     for (const prim of prims) {
       expect(prim.attributes?.TEXCOORD_0, 'living_room.glb primitive missing TEXCOORD_0').toBeDefined();
       expect(prim.attributes?.TANGENT, 'living_room.glb primitive missing precomputed TANGENT').toBeDefined();

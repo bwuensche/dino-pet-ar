@@ -312,7 +312,127 @@ export function populateRoomInterests(
     );
   }
 
-  // 8. Guaranteed open-floor curiosity spot (ensures every room, even an empty playpen, has affordances)
+  // 8. 3D Living Room interactive toybox props (strictly gated on env.livingRoomVisible so AR stays clean!)
+  if (env.livingRoomVisible) {
+    // Approach sits squarely along the camera-angled mirror's outward normal (-0.945, +0.313) at 0.56 m
+    const mirrorSpot = clampToPlayArea(area, 1.46, 0.98);
+    pushInterest(
+      pool,
+      'room_mirror',
+      'room_mirror',
+      2.0,
+      floorY + 0.38,
+      0.86,
+      mirrorSpot.x,
+      mirrorSpot.z,
+      'Storybook Mirror',
+      0.88,
+    );
+
+    if (env.livingRoomBlocksStacked) {
+      const blocksSpot = clampToPlayArea(area, -0.73, 0.72);
+      pushInterest(
+        pool,
+        'room_blocks',
+        'room_blocks',
+        -1.05,
+        floorY + 0.24,
+        0.76,
+        blocksSpot.x,
+        blocksSpot.z,
+        'Wooden Block Tower',
+        0.95,
+      );
+    }
+
+    const mobileSpot = clampToPlayArea(area, -1.18, 0.16);
+    pushInterest(
+      pool,
+      'room_mobile',
+      'room_mobile',
+      -1.34,
+      floorY + 1.06,
+      0.1,
+      mobileSpot.x,
+      mobileSpot.z,
+      'Starlight Wind-Chime Mobile',
+      0.93,
+    );
+
+    const basketSpot = clampToPlayArea(area, 1.36, 0.46);
+    pushInterest(
+      pool,
+      'room_toy_basket',
+      'room_toy_basket',
+      1.68,
+      floorY + 0.24,
+      0.42,
+      basketSpot.x,
+      basketSpot.z,
+      'Woven Toy Basket',
+      0.84,
+    );
+
+    const recordSpot = clampToPlayArea(area, -1.34, -1.36);
+    pushInterest(
+      pool,
+      'room_record_player',
+      'room_record_player',
+      -1.46,
+      floorY + 0.68,
+      -1.86,
+      recordSpot.x,
+      recordSpot.z,
+      'Vintage Record Player',
+      env.livingRoomRecordPlaying ? 0.9 : 0.78,
+    );
+
+    const poufSpot = clampToPlayArea(area, -1.42, 0.82);
+    pushInterest(
+      pool,
+      'room_pouf',
+      'room_pouf',
+      -1.76,
+      floorY + 0.16,
+      0.82,
+      poufSpot.x,
+      poufSpot.z,
+      'Knitted Floor Pouf',
+      0.76,
+    );
+
+    const plantSpot = clampToPlayArea(area, 1.52, -1.04);
+    pushInterest(
+      pool,
+      'room_plant',
+      'room_plant',
+      1.9,
+      floorY + 0.48,
+      -1.12,
+      plantSpot.x,
+      plantSpot.z,
+      'Potted Monstera',
+      0.74,
+    );
+
+    if (env.livingRoomStarGlobeOn) {
+      const globeSpot = clampToPlayArea(area, 1.12, -1.16);
+      pushInterest(
+        pool,
+        'room_star_globe',
+        'room_star_globe',
+        1.6,
+        floorY + 1.12,
+        -1.94,
+        globeSpot.x,
+        globeSpot.z,
+        'Starlight Globe',
+        0.88,
+      );
+    }
+  }
+
+  // 9. Guaranteed open-floor curiosity spot (ensures every room, even an empty playpen, has affordances)
   const openX = area.centerX + (dinoX >= area.centerX ? -0.45 : 0.45);
   const openZ = area.centerZ + (dinoZ >= area.centerZ ? -0.35 : 0.35);
   const openSpot = clampToPlayArea(area, openX, openZ);

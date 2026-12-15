@@ -17,6 +17,9 @@ import {
 } from '../core/gameplay/livingRoom.ts';
 import type { NestHotspotKind } from '../core/gameplay/nestInteractions.ts';
 import { getBondProgress } from '../core/domain/bondProgression.ts';
+import { getActivitySpecById } from '../core/mind/activityCatalog.ts';
+import type { RoomInterest } from '../core/mind/types.ts';
+import { clampToPlayArea } from '../core/navigation/roomGraph.ts';
 import type {
   BandJamPort,
   CompanionPoolPort,
@@ -59,6 +62,51 @@ export interface WorldHotspotHost {
   >;
   readonly nowSec?: () => number;
 }
+
+const MIRROR_TAP_INTEREST_SCRATCH: RoomInterest = {
+  id: 'room_mirror',
+  kind: 'room_mirror',
+  x: 2.0,
+  y: 0.38,
+  z: 0.86,
+  approachX: 1.46,
+  approachZ: 0.98,
+  label: 'Storybook Mirror',
+  salience: 1.0,
+  surfaceId: null,
+  hideoutId: null,
+  roostId: null,
+};
+
+const BLOCKS_TAP_INTEREST_SCRATCH: RoomInterest = {
+  id: 'room_blocks',
+  kind: 'room_blocks',
+  x: -1.05,
+  y: 0.24,
+  z: 0.76,
+  approachX: -0.73,
+  approachZ: 0.72,
+  label: 'Wooden Block Tower',
+  salience: 1.0,
+  surfaceId: null,
+  hideoutId: null,
+  roostId: null,
+};
+
+const MOBILE_TAP_INTEREST_SCRATCH: RoomInterest = {
+  id: 'room_mobile',
+  kind: 'room_mobile',
+  x: -1.34,
+  y: 1.06,
+  z: 0.1,
+  approachX: -1.18,
+  approachZ: 0.16,
+  label: 'Starlight Wind-Chime Mobile',
+  salience: 1.0,
+  surfaceId: null,
+  hideoutId: null,
+  roostId: null,
+};
 
 export class WorldHotspotController implements WorldHotspotPort {
   private readonly scratchPos = new THREE.Vector3();
@@ -254,6 +302,72 @@ export class WorldHotspotController implements WorldHotspotPort {
     return this.activateNestHotspot(hit.kind, hit.index);
   }
 
+  private canAnyGroundDinoStartBlockTopple(): boolean {
+    const { pool } = this.host;
+    const check = (b: typeof pool.brain): boolean => {
+      if (!b.isHatchedAndReady() || typeof b.startDirectedBeatActivity !== 'function') return false;
+      if (b.isFlyingState?.() || Boolean(b.currentSurfaceId)) return false;
+      return (
+        b.state === 'IDLE' ||
+        b.state === 'WANDER' ||
+        b.state === 'AUTONOMOUS_BEAT' ||
+        b.state === 'APPROACH_PLAYER' ||
+        b.state === 'HAPPY_HOP' ||
+        b.state === 'SURPRISE_EMOTE'
+      );
+    };
+    if (check(pool.brain)) return true;
+    for (let i = 0; i < pool.activeSlots.length; i++) {
+      if (check(pool.activeSlots[i].brain)) return true;
+    }
+    return false;
+  }
+
+  private startBlockToppleOnBestDino(): boolean {
+    const { world, pool } = this.host;
+    const blocksSpec = getActivitySpecById('blocks_cheeky_topple');
+    if (!blocksSpec) return false;
+    const area = world.roomWorld.playArea;
+    const spot = clampToPlayArea(area, -0.73, 0.72);
+    BLOCKS_TAP_INTEREST_SCRATCH.y = area.floorY + 0.24;
+    BLOCKS_TAP_INTEREST_SCRATCH.approachX = spot.x;
+    BLOCKS_TAP_INTEREST_SCRATCH.approachZ = spot.z;
+
+    const leadBrain = pool.brain;
+    if (
+      leadBrain.isHatchedAndReady() &&
+      typeof leadBrain.startDirectedBeatActivity === 'function' &&
+      leadBrain.startDirectedBeatActivity(blocksSpec, BLOCKS_TAP_INTEREST_SCRATCH, area, true)
+    ) {
+      return true;
+    }
+    for (let i = 0; i < pool.activeSlots.length; i++) {
+      const b = pool.activeSlots[i].brain;
+      if (b === leadBrain || !b.isHatchedAndReady()) continue;
+      if (
+        typeof b.startDirectedBeatActivity === 'function' &&
+        b.startDirectedBeatActivity(blocksSpec, BLOCKS_TAP_INTEREST_SCRATCH, area, true)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private hasDinoAlreadyHeadingToBlocks(): boolean {
+    const slots = this.host.pool.activeSlots;
+    for (let i = 0; i < slots.length; i++) {
+      const b = slots[i].brain;
+      if (b.state === 'AUTONOMOUS_BEAT' && b.getMindDecisionTrace?.().chosenId === 'blocks_cheeky_topple') {
+        return true;
+      }
+    }
+    const lead = this.host.pool.brain;
+    return (
+      lead.state === 'AUTONOMOUS_BEAT' && lead.getMindDecisionTrace?.().chosenId === 'blocks_cheeky_topple'
+    );
+  }
+
   public tryInteractLivingRoomByRay(ray: THREE.Raycaster): boolean {
     const { host, scratchPos, scratchVel } = this;
     const { world, livingRoom, gimmicks, pool, bandJam, session, actions } = host;
@@ -261,9 +375,17 @@ export class WorldHotspotController implements WorldHotspotPort {
     if (!livingRoom.livingRoomActor.root.visible) return false;
     const hit = livingRoom.livingRoomActor.hitTestHotspot(ray);
     if (!hit) return false;
+
+    const shouldInviteDinoToTopple =
+      hit.kind === 'block_tower' &&
+      livingRoom.livingRoomController.blockTowerState === 'stacked' &&
+      !this.hasDinoAlreadyHeadingToBlocks() &&
+      this.canAnyGroundDinoStartBlockTopple();
+
     const outcome = livingRoom.livingRoomController.handleHotspotTap(hit.kind, hit.variant, {
       nowSec: this.getNowSec(),
       winter: world.isWinterSeasonActive(),
+      inviteDinoToTopple: shouldInviteDinoToTopple,
     });
     if (!outcome) return false;
 
@@ -541,6 +663,131 @@ export class WorldHotspotController implements WorldHotspotPort {
         if (leadBrain.isHatchedAndReady()) {
           leadBrain.triggerSurpriseEmote('silly_wiggle');
         }
+        return true;
+      }
+      case 'mirror_shimmer': {
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playMirrorShimmer();
+        } finally {
+          world.audio.popWorldSource();
+        }
+        world.particles.burstSparkles(hit.worldPoint, [0xfff5cc, 0xa5e8ff, 0xffffff], 16);
+        if (leadBrain.isHatchedAndReady()) {
+          const mirrorSpec = getActivitySpecById('mirror_self_discovery');
+          const area = world.roomWorld.playArea;
+          const spot = clampToPlayArea(area, 1.46, 0.98);
+          MIRROR_TAP_INTEREST_SCRATCH.y = area.floorY + 0.38;
+          MIRROR_TAP_INTEREST_SCRATCH.approachX = spot.x;
+          MIRROR_TAP_INTEREST_SCRATCH.approachZ = spot.z;
+          const startedMirror =
+            mirrorSpec !== null &&
+            typeof leadBrain.startDirectedBeatActivity === 'function' &&
+            leadBrain.startDirectedBeatActivity(mirrorSpec, MIRROR_TAP_INTEREST_SCRATCH, area, true);
+          if (!startedMirror) {
+            leadBrain.beckonTo(area, spot.x, spot.z);
+          }
+        }
+        actions.showBondToast('🪞 Storybook Mirror — who is that cute dino?!', 2200, {
+          tone: 'info',
+          iconText: '🪞 ✨ 🦖',
+        });
+        return true;
+      }
+      case 'blocks_wobble_invite': {
+        const started = this.startBlockToppleOnBestDino();
+        if (!started && livingRoom.livingRoomController.knockDownBlocks(0.65, 0.35)) {
+          world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+          try {
+            world.audio.world.playBlocksTumble();
+          } finally {
+            world.audio.popWorldSource();
+          }
+          world.particles.burstDustPuffs(hit.worldPoint, 8);
+          world.particles.burstSparkles(hit.worldPoint, [0xf59e0b, 0x62d9cb, 0xff8577], 12);
+          actions.showBondToast('🧱 Timber! Tap blocks to stack them!', 2300, {
+            tone: 'info',
+            iconText: '🧱 💥 ✨',
+          });
+          return true;
+        }
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playUiPop(0.88);
+        } finally {
+          world.audio.popWorldSource();
+        }
+        world.particles.burstSparkles(hit.worldPoint, [0xffe066, 0xf59e0b, 0x62d9cb], 12);
+        actions.showBondToast('🧱 Watch out — here comes your dino to bash the tower!', 2300, {
+          tone: 'info',
+          iconText: '🧱 👀 🦖',
+        });
+        return true;
+      }
+      case 'blocks_knocked': {
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playBlocksTumble();
+        } finally {
+          world.audio.popWorldSource();
+        }
+        world.particles.burstDustPuffs(hit.worldPoint, 8);
+        world.particles.burstSparkles(hit.worldPoint, [0xf59e0b, 0x62d9cb, 0xff8577], 12);
+        for (let i = 0; i < activeSlots.length; i++) {
+          if (activeSlots[i].brain.isHatchedAndReady()) {
+            activeSlots[i].brain.celebrateHop(false);
+          }
+        }
+        actions.showBondToast('🧱 Timber! Tap blocks to stack them!', 2300, {
+          tone: 'info',
+          iconText: '🧱 💥 ✨',
+        });
+        return true;
+      }
+      case 'blocks_restacked': {
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playBlocksRestack();
+        } finally {
+          world.audio.popWorldSource();
+        }
+        world.particles.burstSparkles(hit.worldPoint, [0xffe066, 0x62d9cb, 0xff9a8b, 0xffffff], 18);
+        // Invite the best available ground dino to sneak over and bash the freshly stacked tower!
+        this.startBlockToppleOnBestDino();
+        actions.showBondToast('🧱✨ All stacked — watch out, dinos!', 2200, {
+          tone: 'info',
+          iconText: '🧱 ✨ 🦖',
+        });
+        return true;
+      }
+      case 'mobile_spun': {
+        world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
+        try {
+          world.audio.world.playMobileChime();
+        } finally {
+          world.audio.popWorldSource();
+        }
+        world.particles.burstSparkles(hit.worldPoint, [0xffe066, 0x8be9fd, 0xff9a8b, 0xffffff], 18);
+        world.particles.burstMusicalNotes(hit.worldPoint, 4, true);
+        if (leadBrain.isHatchedAndReady()) {
+          const mobileSpec = getActivitySpecById('mobile_chime_play');
+          const area = world.roomWorld.playArea;
+          const spot = clampToPlayArea(area, -1.18, 0.16);
+          MOBILE_TAP_INTEREST_SCRATCH.y = area.floorY + 1.06;
+          MOBILE_TAP_INTEREST_SCRATCH.approachX = spot.x;
+          MOBILE_TAP_INTEREST_SCRATCH.approachZ = spot.z;
+          const startedMobile =
+            mobileSpec !== null &&
+            typeof leadBrain.startDirectedBeatActivity === 'function' &&
+            leadBrain.startDirectedBeatActivity(mobileSpec, MOBILE_TAP_INTEREST_SCRATCH, area, true);
+          if (!startedMobile) {
+            leadBrain.triggerSurpriseEmote('wave_hello');
+          }
+        }
+        actions.showBondToast('🎐 Starlight Wind-Chime Mobile spinning!', 2200, {
+          tone: 'info',
+          iconText: '🎐 ✨ ♪',
+        });
         return true;
       }
     }

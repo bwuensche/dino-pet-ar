@@ -22,7 +22,7 @@ Blender runs headlessly on macOS via `/Applications/Blender.app/Contents/MacOS/B
 | `pnpm run assets:band_instruments` | `blender/scripts/build_band_instruments.py` + `nest_bake_utils.py` | `public/assets/models/band_instruments.glb` | `1.00 MiB` (Mipmapped KTX2 + `KHR_mesh_quantization` + `TANGENT`, lazy-loaded on Band Jam!) · **4** species orchestra instruments (`inst_rex_bongo`, `inst_trike_tambourine`, `inst_brachio_chimes`, `inst_ptero_panflute`, `3,312` tris, `4` prims, `1` unified PBR atlas!) |
 | `pnpm run assets:wearables` | `blender/scripts/build_wearables.py` + `nest_bake_utils.py` | `public/assets/models/wearables.glb` | `1.48 MiB` (Mipmapped KTX2 + `KHR_mesh_quantization`) · **11** universal & Winter wearables + Trike saddle-cloak variant (`16,848` tris, `12` prims / `1` unified PBR atlas!) |
 | `pnpm run assets:species_costumes` | `blender/scripts/build_species_costumes.py` + `nest_bake_utils.py` | `public/assets/models/species_costumes.glb` | `1.62 MiB` (Mipmapped KTX2 + `KHR_mesh_quantization`) · **12** tailored Lv 1 species costume pieces (`4 dinos × 3 slots`, `17,476` tris, `12` prims / `1` unified PBR atlas!) |
-| `pnpm run assets:living_room` | `blender/scripts/build_living_room.py` + `nest_bake_utils.py` | `public/assets/models/living_room.glb` | `2.88 MiB` (Mipmapped KTX2 + `KHR_mesh_quantization` + `TANGENT`, 0 physical sheen mats, lazy-loaded in 3D Living Room only!) · `23,832` tris · `22` nodes · Pixar/Ghibli cutaway living-room diorama, real Cycles corner AO, dynamic portrait frames & interactive Easter-Egg props |
+| `pnpm run assets:living_room` | `blender/scripts/build_living_room.py` + `nest_bake_utils.py` | `public/assets/models/living_room.glb` | `2.95 MiB` (Mipmapped KTX2 + `KHR_mesh_quantization` + `TANGENT`, 0 physical sheen mats, lazy-loaded in 3D Living Room only!) · `25,012` tris · `28` nodes · Pixar/Ghibli cutaway living-room diorama, real Cycles corner AO, dynamic portrait frames, Storybook Floor Mirror, 4-Cube Knock-Down Block Tower, Hanging Starlight Wind-Chime Mobile & interactive Easter-Egg props |
 | `pnpm run assets:all` | Runs all 11 scripts sequentially | All runtime `.glb` files | Full clean rebuild |
 
 Each character build script also renders rest-pose and mid-action verification snapshots into `blender/work/` (git-ignored) using EEVEE when a Metal GPU is available and automatically falling back to Cycles CPU + OIDN denoising in sandboxed/headless environments without Metal access, so geometry, eye catchlights, jaw rotation direction, and wing folding are verified crash-free every build.
@@ -163,8 +163,9 @@ root
 | | `startle_giggle` | No | Comical 44f (`1.83 s`) 3-beat startle hop-back → curious peek → relieved crescent-eye belly-giggle (Spicy Pepper Sneeze Chain) |
 | | `cuddle_nuzzle` | Yes | Seamless 36f (`1.50 s`, `0.67 Hz`) warm side-leaning cheek-to-shoulder cuddle purr (`BUDDY_CUDDLE_JOIN`) |
 | | `pass_toss` | No | Snappy 30f (`1.25 s`) wind-up → species ball launch at `0.42 s` (snout-bat / horn-scoop / dome-arc / beak-lob) → proud watch-it-fly (`BUDDY_PASS`) |
+| **Living Room Toybox (1)** | `tower_bash` | No | Species-unique 44f (`1.83 s`, impact peak at `f22`) wooden block tower bash (Rex side-coil snout/tail whip, Trike hoof-paw horn-boop charge, Brachio 3-segment neck sweep, Ptero wing-gust & beak-poke) + joyful victory hop (`blocks_cheeky_topple`) |
 
-### Extra Flight, Falconry & Aerial Stunt Clips (`+10` on `ptero_mini.glb` → `43` Clips Total)
+### Extra Flight, Falconry & Aerial Stunt Clips (`+10` on `ptero_mini.glb` → `44` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |
@@ -179,7 +180,7 @@ root
 | `fish_gulp_soar` | No | Joyful 36f (`1.50 s`) mid-air fish-tail hold → skyward raptor toss-gulp (`puff_cheeks` + `blink_crescent`) → beaming wing surge settling seamlessly into `fly_glide` |
 | `talon_snatch` | No | Osprey 20f (`0.83 s`) air-brake flare throwing talons forward (`foot_L`/`foot_R`) to skim-snatch Amber Gems before a power-climb pull-out (`TREASURE_SWOOP`) |
 
-### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `36` Clips Total)
+### Extra Triceratops Clips (`+3` on `trike_baby.glb` → `37` Clips Total)
 
 | Clip Name | Loop | Description |
 | :--- | :---: | :--- |

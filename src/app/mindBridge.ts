@@ -8,11 +8,23 @@
 
 import type * as THREE from 'three';
 import type { BrainEvent } from '../core/brain/petBrain.ts';
+import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import { TOADSTOOL_NOTE_FREQS_HZ } from '../core/gameplay/nestInteractions.ts';
 import type { MindEnvironmentSnapshot } from '../core/mind/types.ts';
-import type { LivingRoomPort, SessionPort, WorldSubsystemsPort } from './playroomRuntime.ts';
+import type {
+  BandJamPort,
+  CompanionPoolPort,
+  LivingRoomPort,
+  SessionPort,
+  WorldSubsystemsPort,
+} from './playroomRuntime.ts';
 
 const MIND_SPARKLE_COLORS: readonly number[] = [0xffe066, 0x7ef2e6, 0xffffff];
+const MIRROR_SPARKLE_COLORS: readonly number[] = [0xfff5cc, 0xa5e8ff, 0xffffff];
+const BLOCK_SPARKLE_COLORS: readonly number[] = [0xf59e0b, 0x62d9cb, 0xff8577];
+const MOBILE_SPARKLE_COLORS: readonly number[] = [0xffe066, 0x8be9fd, 0xff9a8b, 0xffffff];
+const BASKET_SPARKLE_COLORS: readonly number[] = [0x62d9cb, 0xf59e0b, 0xff8577];
+const PLANT_SPARKLE_COLORS: readonly number[] = [0x74c67a, 0xb7e48a, 0xffe066];
 let toadstoolPokeSeq = 0;
 
 export interface MindEnvSourceHost {
@@ -32,9 +44,16 @@ export function populateMindEnvForFrame(
   const tod = host.livingRoom.livingRoomController.timeOfDay;
   out.timeOfDay = tod === 'cozy_night' ? 'night' : tod === 'golden' ? 'sunset' : 'morning';
 
-  // Desktop / Touch 3D Living Room sunlit window floor patch near the window wall
+  // Desktop / Touch 3D Living Room sunlit window floor patch & interactive room props
   const floorY = host.world.roomWorld.playArea.floorY;
-  const showSun = host.session.is3DLivingRoomVisible() && out.timeOfDay !== 'night';
+  const lrVisible = host.session.is3DLivingRoomVisible();
+  const lrCtrl = host.livingRoom.livingRoomController;
+  out.livingRoomVisible = lrVisible;
+  out.livingRoomBlocksStacked = lrVisible && lrCtrl.blockTowerState === 'stacked';
+  out.livingRoomRecordPlaying = lrVisible && lrCtrl.recordTrack !== 'off';
+  out.livingRoomStarGlobeOn = lrVisible && lrCtrl.starProjectorOn;
+
+  const showSun = lrVisible && out.timeOfDay !== 'night';
   out.sunbeamActive = showSun;
   if (showSun) {
     out.sunbeamX = -0.68;
@@ -76,6 +95,10 @@ export interface MindEventTargetHost {
   readonly world: Pick<WorldSubsystemsPort, 'particles' | 'audio' | 'toySims'> & {
     readonly nestInteractions?: WorldSubsystemsPort['nestInteractions'];
   };
+  readonly livingRoom?: LivingRoomPort;
+  readonly bandJam?: Pick<BandJamPort, 'isActive'>;
+  readonly gimmicks?: Pick<GimmickCoordinator, 'activate'>;
+  readonly pool?: Pick<CompanionPoolPort, 'getGimmickCtx'>;
 }
 
 export function handleMindBeatFxEvent(
@@ -144,6 +167,83 @@ export function handleMindPropPokeEvent(
     }
     case 'dust_pounce': {
       host.world.particles.burstDustPuffs(scratchPos, 7);
+      break;
+    }
+    case 'mirror_admire': {
+      if (host.livingRoom?.livingRoomActor?.root.visible === false) break;
+      host.livingRoom?.livingRoomController.triggerMirrorShimmer();
+      host.world.audio.world.playMirrorShimmer();
+      host.world.particles.burstSparkles(scratchPos, MIRROR_SPARKLE_COLORS, 14);
+      break;
+    }
+    case 'knock_blocks': {
+      if (host.livingRoom?.livingRoomActor?.root.visible === false) break;
+      const ctrl = host.livingRoom?.livingRoomController;
+      if (ctrl && ctrl.knockDownBlocks(ev.x - ev.fromX, ev.z - ev.fromZ)) {
+        host.world.audio.world.playBlocksTumble();
+        host.world.particles.burstDustPuffs(scratchPos, 10);
+        host.world.particles.burstSparkles(scratchPos, BLOCK_SPARKLE_COLORS, 16);
+      }
+      break;
+    }
+    case 'spin_mobile': {
+      if (host.livingRoom?.livingRoomActor?.root.visible === false) break;
+      host.livingRoom?.livingRoomController.spinWindMobile(3.2);
+      host.world.audio.world.playMobileChime();
+      host.world.particles.burstSparkles(scratchPos, MOBILE_SPARKLE_COLORS, 14);
+      host.world.particles.burstMusicalNotes(scratchPos, 4, true);
+      break;
+    }
+    case 'poke_toy_basket': {
+      if (host.livingRoom?.livingRoomActor?.root.visible === false) break;
+      host.livingRoom?.livingRoomController.triggerBasketWiggle();
+      host.world.audio.world.playBasketRustle();
+      host.world.particles.burstSparkles(scratchPos, BASKET_SPARKLE_COLORS, 12);
+      // Activate 'bubbles' through GimmickCoordinator when Band Jam isn't running so dinos actively chase & pop them!
+      if (!host.bandJam?.isActive()) {
+        if (host.gimmicks && host.pool) {
+          host.gimmicks.activate('bubbles', host.pool.getGimmickCtx());
+        }
+        for (let b = 0; b < 3; b++) {
+          host.world.toySims.bubbles.spawnBubble(
+            ev.x - 0.04 - b * 0.05,
+            ev.y + 0.14 + b * 0.05,
+            ev.z - b * 0.05,
+            -0.44 - b * 0.07,
+            0.34 + b * 0.05,
+            -0.18 + (b - 1) * 0.12,
+            b === 1 ? 'giant' : 'medium',
+            null,
+          );
+        }
+      }
+      break;
+    }
+    case 'nudge_record_player': {
+      if (host.livingRoom?.livingRoomActor?.root.visible === false) break;
+      const ctrl = host.livingRoom?.livingRoomController;
+      const muted = typeof host.world.audio.isMuted === 'function' && host.world.audio.isMuted();
+      if (ctrl && !muted && !host.bandJam?.isActive() && ctrl.recordTrack === 'off') {
+        const started = ctrl.startAutonomousRecordTrack(ctrl.timeOfDay === 'cozy_night');
+        if (started) {
+          host.world.audio.world.playRecordNeedleDrop(true);
+        }
+      }
+      host.world.particles.burstMusicalNotes(scratchPos, 6, true);
+      break;
+    }
+    case 'squish_pouf': {
+      if (host.livingRoom?.livingRoomActor?.root.visible === false) break;
+      host.livingRoom?.livingRoomController.triggerPoufSquish();
+      host.world.audio.world.playCushionSquish();
+      host.world.particles.burstHearts(scratchPos, 5);
+      break;
+    }
+    case 'sniff_plant': {
+      if (host.livingRoom?.livingRoomActor?.root.visible === false) break;
+      host.livingRoom?.livingRoomController.triggerPlantRustle();
+      host.world.audio.world.playNestFernRustle();
+      host.world.particles.burstSparkles(scratchPos, PLANT_SPARKLE_COLORS, 10);
       break;
     }
   }

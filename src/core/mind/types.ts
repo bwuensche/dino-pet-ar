@@ -38,7 +38,8 @@ export type MindClipName =
   | 'frill_groom'
   | 'neck_stretch'
   | 'table_peek'
-  | 'stomp_dance';
+  | 'stomp_dance'
+  | 'tower_bash';
 
 export type MindMorphMood = 'neutral' | 'curious' | 'happy' | 'cheeky' | 'fierce' | 'cozy' | 'shy';
 
@@ -55,6 +56,14 @@ export type RoomInterestKind =
   | 'nest_cushion'
   | 'idle_ball'
   | 'idle_melon'
+  | 'room_mirror'
+  | 'room_blocks'
+  | 'room_mobile'
+  | 'room_toy_basket'
+  | 'room_record_player'
+  | 'room_pouf'
+  | 'room_plant'
+  | 'room_star_globe'
   | 'player'
   | 'open_floor';
 
@@ -73,7 +82,7 @@ export interface RoomInterest {
   roostId: string | null;
 }
 
-export const MAX_ROOM_INTERESTS = 24;
+export const MAX_ROOM_INTERESTS = 32;
 
 export interface RoomInterestPool {
   readonly items: RoomInterest[];
@@ -110,6 +119,14 @@ export interface MindEnvironmentSnapshot extends PlayerPresenceSignal {
   idleMelonX: number;
   idleMelonY: number;
   idleMelonZ: number;
+  /** True when the Cycles-baked 3D Living Room diorama is active & visible. */
+  livingRoomVisible: boolean;
+  /** True when the 4-cube wooden block tower is currently stacked and ready to topple! */
+  livingRoomBlocksStacked: boolean;
+  /** True when the Vintage Record Player is currently spinning a track. */
+  livingRoomRecordPlaying: boolean;
+  /** True when the Back-Right Starlight Projector Globe is currently casting constellations. */
+  livingRoomStarGlobeOn: boolean;
 }
 
 export function createMindEnvironmentSnapshot(): MindEnvironmentSnapshot {
@@ -129,6 +146,10 @@ export function createMindEnvironmentSnapshot(): MindEnvironmentSnapshot {
     idleMelonX: 0,
     idleMelonY: 0,
     idleMelonZ: 0,
+    livingRoomVisible: false,
+    livingRoomBlocksStacked: false,
+    livingRoomRecordPlaying: false,
+    livingRoomStarGlobeOn: false,
     playerIdleSec: 0,
     playerMovedRecently: false,
     playerLookingAtDino: false,
@@ -151,6 +172,10 @@ export function resetMindEnvironmentSnapshot(env: MindEnvironmentSnapshot): void
   env.idleMelonX = 0;
   env.idleMelonY = 0;
   env.idleMelonZ = 0;
+  env.livingRoomVisible = false;
+  env.livingRoomBlocksStacked = false;
+  env.livingRoomRecordPlaying = false;
+  env.livingRoomStarGlobeOn = false;
   env.playerIdleSec = 0;
   env.playerMovedRecently = false;
   env.playerLookingAtDino = false;
@@ -189,7 +214,14 @@ export type BeatPropAction =
   | 'nudge_idle_melon'
   | 'poke_toadstool'
   | 'pond_ripple'
-  | 'dust_pounce';
+  | 'dust_pounce'
+  | 'mirror_admire'
+  | 'knock_blocks'
+  | 'spin_mobile'
+  | 'poke_toy_basket'
+  | 'nudge_record_player'
+  | 'squish_pouf'
+  | 'sniff_plant';
 
 export interface StoryBeatSpec {
   readonly kind: BeatKind;
@@ -228,6 +260,14 @@ export type ActivityId =
   | 'brachio_sky_sway'
   | 'ptero_shiny_inspect'
   | 'couch_edge_play_bow'
+  | 'mirror_self_discovery'
+  | 'blocks_cheeky_topple'
+  | 'mobile_chime_play'
+  | 'basket_bubble_raid'
+  | 'record_player_boogie'
+  | 'pouf_squish_bounce'
+  | 'plant_leaf_tickle'
+  | 'star_globe_wonder'
   | 'story_contagion_join'
   | 'story_ambush_seeker'
   | 'story_sky_tease_flyer'

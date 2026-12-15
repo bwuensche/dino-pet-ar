@@ -6,6 +6,7 @@
  */
 
 import type { SpeciesId } from '../domain/species.ts';
+import { LIVING_ROOM_ACTIVITY_SPECS } from './livingRoomActivities.ts';
 import type { ActivityId, ActivitySpec, MindClipName, StoryBeatSpec } from './types.ts';
 
 export function resolveBeatClip(beat: StoryBeatSpec, speciesId: SpeciesId): MindClipName {
@@ -807,6 +808,7 @@ export const MIND_ACTIVITY_CATALOG: readonly ActivitySpec[] = [
       },
     ],
   },
+  ...LIVING_ROOM_ACTIVITY_SPECS,
 ];
 
 export function getActivitySpecById(id: ActivityId): ActivitySpec | null {

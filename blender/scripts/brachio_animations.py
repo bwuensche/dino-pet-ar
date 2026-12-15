@@ -67,6 +67,8 @@ REQUIRED_CLIPS = (
     "startle_giggle",
     "cuddle_nuzzle",
     "pass_toss",
+    # Living Room Block Tower sweeping long-neck bash clip:
+    "tower_bash",
 )
 
 # Shared eye & eyelid centers/gaze vectors (imported by build_brachio_baby.py for exact concentric rig!)
@@ -2692,5 +2694,89 @@ def build_all_brachio_animations(arm_obj, mesh_obj=None):
             (13, {"happy_smile": 1.0, "brow_fierce": 0.0}),
             (20, {"happy_smile": 1.0, "blink_crescent": 0.35}),
             (30, {"happy_smile": 0.45, "blink_crescent": 0.0}),
+        ],
+    )
+
+    # 39. tower_bash (44f / 1.833s one-shot) — Playful bowling-ball 3-segment neck sweep + happy stomp!
+    _build_clip(
+        arm_obj,
+        "tower_bash",
+        44,
+        [
+            (1, _brachio_neutral_boop),
+            (7, {
+                "hips": {"loc": (0.0, 0.005, -0.002), "rot": (2.0, 0.0, -3.0)},
+                "chest": {"rot": (2.0, 0.0, -3.0)},
+                "neck": {"rot": (8.0, -6.0, -10.0)},
+                "neck_02": {"rot": (8.0, -6.0, -12.0)},
+                "neck_03": {"rot": (6.0, -6.0, -10.0)},
+                "head": {"rot": (-10.0, 8.0, 12.0)},
+                "jaw": {"rot": (8.0, 0.0, 0.0)},
+                "tail_01": {"rot": (10.0, 0.0, 14.0)},
+                "tail_02": {"rot": (8.0, 0.0, 16.0)},
+            }),
+            (14, {
+                # Graceful S-curve neck windup coiled low & right eyeing the crown star block!
+                "hips": {"loc": (0.006, 0.010, -0.003), "rot": (4.0, 0.0, -5.0)},
+                "chest": {"rot": (4.0, 0.0, -5.0)},
+                "neck": {"rot": (16.0, -10.0, -16.0)},
+                "neck_02": {"rot": (14.0, -10.0, -16.0)},
+                "neck_03": {"rot": (10.0, -8.0, -14.0)},
+                "head": {"rot": (-14.0, 12.0, 16.0)},
+                "jaw": {"rot": (12.0, 0.0, 0.0)},
+                "tail_01": {"rot": (12.0, 0.0, 20.0)},
+                "tail_02": {"rot": (10.0, 0.0, 24.0)},
+            }),
+            (22, {
+                # IMPACT PEAK (f22 = 0.92s): Sweeping long-neck dome-bonk arc straight through the blocks!
+                "hips": {"loc": (-0.006, -0.016, 0.004), "rot": (3.0, 0.0, 6.0)},
+                "chest": {"rot": (3.0, 0.0, 6.0)},
+                "neck": {"rot": (10.0, 12.0, 16.0)},
+                "neck_02": {"rot": (10.0, 12.0, 18.0)},
+                "neck_03": {"rot": (8.0, 10.0, 16.0)},
+                "head": {"rot": (4.0, 8.0, 12.0)},
+                "jaw": {"rot": (22.0, 0.0, 0.0)},
+                "tail_01": {"rot": (14.0, 0.0, -22.0)},
+                "tail_02": {"rot": (12.0, 0.0, -26.0)},
+                "tail_03": {"rot": (10.0, 0.0, -20.0)},
+            }),
+            (31, {
+                # Proud gentle-giant neck lift + dainty front-foot happy stomp!
+                "hips": {"loc": (0.0, -0.004, 0.012), "rot": (-4.0, 0.0, 0.0)},
+                "chest": {"rot": (-4.0, 0.0, 0.0)},
+                "neck": {"rot": (-8.0, -2.0, 4.0)},
+                "neck_02": {"rot": (-6.0, -2.0, 4.0)},
+                "neck_03": {"rot": (-4.0, -2.0, 4.0)},
+                "head": {"rot": (-4.0, -6.0, -4.0)},
+                "jaw": {"rot": (18.0, 0.0, 0.0)},
+                "front_upper_L": {"rot": (24.0, 0.0, 0.0)},
+                "front_lower_L": {"rot": (-28.0, 0.0, 0.0)},
+                "tail_01": {"rot": (12.0, 0.0, 20.0)},
+                "tail_02": {"rot": (10.0, 0.0, 24.0)},
+                "tail_03": {"rot": (8.0, 0.0, 18.0)},
+            }),
+            (38, {
+                "hips": {"loc": (0.0, 0.0, 0.002), "rot": (-1.0, 0.0, 0.0)},
+                "neck": {"rot": (-2.0, 0.0, -2.0)},
+                "neck_02": {"rot": (-2.0, 0.0, -2.0)},
+                "neck_03": {"rot": (-1.0, 0.0, -2.0)},
+                "head": {"rot": (-1.0, 2.0, 2.0)},
+                "jaw": {"rot": (10.0, 0.0, 0.0)},
+                "front_upper_L": {"rot": (0.0, 0.0, 0.0)},
+                "front_lower_L": {"rot": (0.0, 0.0, 0.0)},
+                "tail_01": {"rot": (10.0, 0.0, -14.0)},
+                "tail_02": {"rot": (8.0, 0.0, -16.0)},
+            }),
+            (44, _brachio_neutral_boop),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[
+            (1, {"happy_smile": 0.45, "brow_fierce": 0.0, "blink_crescent": 0.0}),
+            (14, {"happy_smile": 0.65, "brow_fierce": 0.35, "blink_crescent": 0.0}),
+            (22, {"happy_smile": 1.0, "brow_fierce": 0.0, "blink_crescent": 0.0}),
+            (31, {"happy_smile": 1.0, "brow_fierce": 0.0, "blink_crescent": 0.50}),
+            (38, {"happy_smile": 0.75, "brow_fierce": 0.0, "blink_crescent": 0.0}),
+            (44, {"happy_smile": 0.45, "brow_fierce": 0.0, "blink_crescent": 0.0}),
         ],
     )

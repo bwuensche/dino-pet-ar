@@ -208,4 +208,79 @@ describe('3D Living Room Time-of-Day & Interactive Easter Eggs (Pure TS)', () =>
     });
     expect(ctrl.floorPoufSquishTimer).toBeGreaterThan(0.5);
   });
+
+  it('handles Storybook Floor Mirror, Knock-Down Wooden Block Tower (tap & 26s auto-restack), Wind Mobile & autonomous DJ', () => {
+    const ctrl = new LivingRoomController('morning');
+
+    // Mirror shimmer
+    expect(ctrl.handleHotspotTap('floor_mirror', 'right', { nowSec: 1.0, winter: false })).toEqual({
+      type: 'mirror_shimmer',
+    });
+    expect(ctrl.mirrorShimmerTimer).toBeGreaterThan(1.0);
+
+    // Block tower: stacked -> wobble invite -> manual knock -> multi-bounce physics -> tap restack -> stacked
+    expect(ctrl.blockTowerState).toBe('stacked');
+    expect(
+      ctrl.handleHotspotTap('block_tower', 'left', { nowSec: 1.5, winter: false, inviteDinoToTopple: true }),
+    ).toEqual({
+      type: 'blocks_wobble_invite',
+    });
+    expect(ctrl.blockTowerState).toBe('stacked');
+    expect(ctrl.blockWobbleTimer).toBeGreaterThan(0.5);
+
+    expect(ctrl.handleHotspotTap('block_tower', 'left', { nowSec: 2.0, winter: false })).toEqual({
+      type: 'blocks_knocked',
+    });
+    expect(ctrl.blockTowerState).toBe('tumbled');
+    // Step ballistic physics: crown block pops UP first, bounces, and all 4 settle neatly inside rug bounds!
+    let crownPeakedUp = false;
+    for (let i = 0; i < 40; i++) {
+      ctrl.step(0.05, false);
+      if (ctrl.blockScatter[3].dy > 0.04) crownPeakedUp = true;
+    }
+    expect(crownPeakedUp).toBe(true);
+    for (let i = 0; i < 4; i++) {
+      const b = ctrl.blockScatter[i];
+      expect(b.settled).toBe(true);
+      expect(b.dx).toBeGreaterThanOrEqual(-0.37);
+      expect(b.dx).toBeLessThanOrEqual(0.49);
+      expect(b.dz).toBeGreaterThanOrEqual(-0.45);
+      expect(b.dz).toBeLessThanOrEqual(0.53);
+    }
+
+    expect(ctrl.handleHotspotTap('block_tower', 'left', { nowSec: 3.0, winter: false })).toEqual({
+      type: 'blocks_restacked',
+    });
+    expect(ctrl.blockTowerState).toBe('restacking');
+    // Late restacking (>= 0.42s) allows immediate dino bash without race-condition drop!
+    for (let i = 0; i < 10; i++) ctrl.step(0.05, false);
+    expect(ctrl.knockDownBlocks(-0.4, 0.2)).toBe(true);
+    expect(ctrl.blockTowerState).toBe('tumbled');
+    expect(ctrl.restackBlocks()).toBe(true);
+    for (let i = 0; i < 20; i++) ctrl.step(0.05, false);
+    expect(ctrl.blockTowerState).toBe('stacked');
+
+    // Autonomous knock + 26s auto-tidy restack
+    expect(ctrl.knockDownBlocks(1, 0)).toBe(true);
+    expect(ctrl.knockDownBlocks(1, 0)).toBe(false); // already tumbled
+    for (let i = 0; i < 264; i++) ctrl.step(0.1, false);
+    expect(ctrl.blockTowerState).toBe('restacking');
+    for (let i = 0; i < 12; i++) ctrl.step(0.1, false);
+    expect(ctrl.blockTowerState).toBe('stacked');
+
+    // Hanging wind-chime mobile spins and smoothly damps
+    expect(ctrl.handleHotspotTap('wind_mobile', 'left', { nowSec: 4.0, winter: false })).toEqual({
+      type: 'mobile_spun',
+    });
+    const startVel = ctrl.mobileSpinVel;
+    expect(startVel).toBeGreaterThan(2.5);
+    for (let i = 0; i < 40; i++) ctrl.step(0.05, false);
+    expect(ctrl.mobileSpinVel).toBeLessThan(startVel);
+    expect(ctrl.mobileSpinAngle).toBeGreaterThan(0);
+
+    // Autonomous Record Player starts a cozy track when off, never overrides an active track
+    const started = ctrl.startAutonomousRecordTrack(false);
+    expect(started).toBe('sunny_bossa');
+    expect(ctrl.startAutonomousRecordTrack(true)).toBeNull();
+  });
 });

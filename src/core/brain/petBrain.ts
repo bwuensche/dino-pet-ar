@@ -1755,8 +1755,9 @@ export class PetBrain {
     activity: ActivitySpec,
     interest: RoomInterest | null,
     area: RoomPlayArea,
+    forcePreempt = false,
   ): boolean {
-    return startDirectedBeatActivity(this.ctx, activity, interest, area);
+    return startDirectedBeatActivity(this.ctx, activity, interest, area, forcePreempt);
   }
   public abortDirectedBeat(): void {
     abortDirectedBeat(this.ctx);

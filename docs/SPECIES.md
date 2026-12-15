@@ -143,7 +143,7 @@ In addition to all shared interactions (petting, berries, spicy pepper, fetch ba
 | **Lv 6–8** | Starlight Harmony | `1.152×` → `1.196×` | ~53–55 cm |
 
 ### Signature Grounded Gentle Giant & 5 Exclusive Baby Brachiosaurus Traits
-In addition to all shared interactions (petting, berries, biscuits, spicy pepper, fetch ball, firefly, soap bubbles, winter snowballs, tricks, 3-slot wearables, cozy moods, and Lv 6–8 musical toys), `brachio_baby` adds **5 dedicated Brachiosaurus animations** (`neck_stretch`, `neck_hug`, `ring_catch`, `stomp_dance`, `table_peek` — **38 NLA clips total!**) plus **5 exclusive AR gimmicks**:
+In addition to all shared interactions (petting, berries, biscuits, spicy pepper, fetch ball, firefly, soap bubbles, winter snowballs, tricks, 3-slot wearables, cozy moods, and Lv 6–8 musical toys), `brachio_baby` adds **5 dedicated Brachiosaurus animations** (`neck_stretch`, `neck_hug`, `ring_catch`, `stomp_dance`, `table_peek` — **39 NLA clips total!**) plus **5 exclusive AR gimmicks**:
 
 1. **🌿 Treetop Leaf-Branch (`toy_leaf_branch`, Favorite Treat)** — Hold or toss a lush prehistoric leaf branch high up (`+0.92 × scale` vertical reach!); Brachio cranes its long neck gracefully (`neck_stretch`) to nibble leaves straight from high hands with crisp leafy crunch & extra hunger relief (`-0.45`).
 2. **👀 Over-Table / Over-Couch Peek (`TABLE_PEEK_APPROACH` → `TABLE_PEEK`)** — Unlike smaller dinos that hop onto couches or crawl under tables, this **Grounded Gentle Giant** trots right beside your scanned table or couch and cranes its long neck **over the top edge** (`table_peek`) to peek at you with a cheerful wave!

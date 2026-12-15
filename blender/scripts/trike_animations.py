@@ -61,6 +61,8 @@ REQUIRED_CLIPS = (
     "startle_giggle",
     "cuddle_nuzzle",
     "pass_toss",
+    # Living Room Block Tower cheeky horn-boop bash clip:
+    "tower_bash",
 )
 
 # Shared eye & eyelid centers/gaze vectors (imported by build_trike_baby.py for exact concentric rig!)
@@ -2348,6 +2350,97 @@ def build_all_trike_animations(arm_obj, mesh_obj=None):
             (13, {"happy_smile": 1.0, "brow_fierce": 0.0}),
             (20, {"happy_smile": 1.0, "blink_crescent": 0.35}),
             (30, {"happy_smile": 0.45, "blink_crescent": 0.0}),
+        ],
+    )
+
+    # 37. tower_bash (44f / 1.833s one-shot) — Mini bull-charge hoof paw + snappy horn-boop bash + proud prance!
+    _build_clip(
+        arm_obj,
+        "tower_bash",
+        44,
+        [
+            (1, _trike_neutral_boop),
+            (7, {
+                # Cheeky lowered horns + right front hoof lifted to paw the rug!
+                "hips": {"loc": (0.0, 0.010, -0.003), "rot": (4.0, 0.0, 0.0)},
+                "spine": {"rot": (3.0, 0.0, 0.0)},
+                "chest": {"rot": (4.0, 0.0, 0.0)},
+                "neck": {"rot": (10.0, 0.0, 0.0)},
+                "head": {"rot": (14.0, 0.0, 4.0)},
+                "jaw": {"rot": (6.0, 0.0, 0.0)},
+                "front_upper_R": {"rot": (28.0, 0.0, 0.0)},
+                "front_lower_R": {"rot": (-36.0, 0.0, 0.0)},
+                "tail_01": {"rot": (10.0, 0.0, -14.0)},
+                "tail_02": {"rot": (8.0, 0.0, -18.0)},
+            }),
+            (14, {
+                # Hoof scrape back + coiled springy launch squat!
+                "hips": {"loc": (0.0, 0.018, -0.006), "rot": (6.0, 0.0, 0.0)},
+                "spine": {"rot": (4.0, 0.0, 0.0)},
+                "chest": {"rot": (6.0, 0.0, 0.0)},
+                "neck": {"rot": (14.0, 0.0, -4.0)},
+                "head": {"rot": (18.0, 0.0, -4.0)},
+                "jaw": {"rot": (10.0, 0.0, 0.0)},
+                "front_upper_R": {"rot": (-10.0, 0.0, 0.0)},
+                "front_lower_R": {"rot": (8.0, 0.0, 0.0)},
+                "tail_01": {"rot": (12.0, 0.0, 18.0)},
+                "tail_02": {"rot": (10.0, 0.0, 22.0)},
+            }),
+            (22, {
+                # IMPACT PEAK (f22 = 0.92s): Forward mini-charge horn-flick bash! (frill-safe backward pitch = -13 deg!)
+                "hips": {"loc": (0.0, -0.028, 0.008), "rot": (-2.0, 0.0, 4.0)},
+                "spine": {"rot": (-2.0, 0.0, 4.0)},
+                "chest": {"rot": (-2.0, 0.0, 4.0)},
+                "neck": {"rot": (-3.0, 4.0, 6.0)},
+                "head": {"rot": (-4.0, 6.0, 8.0)},
+                "jaw": {"rot": (20.0, 0.0, 0.0)},
+                "front_upper_L": {"rot": (16.0, 0.0, 0.0)},
+                "front_lower_L": {"rot": (-18.0, 0.0, 0.0)},
+                "front_upper_R": {"rot": (16.0, 0.0, 0.0)},
+                "front_lower_R": {"rot": (-18.0, 0.0, 0.0)},
+                "tail_01": {"rot": (16.0, 0.0, -24.0)},
+                "tail_02": {"rot": (14.0, 0.0, -28.0)},
+                "tail_03": {"rot": (12.0, 0.0, -22.0)},
+            }),
+            (31, {
+                # Proud joyful victory prance + happy tail swish!
+                "hips": {"loc": (0.0, -0.008, 0.016), "rot": (-2.0, 0.0, -3.0)},
+                "spine": {"rot": (-1.0, 0.0, -2.0)},
+                "chest": {"rot": (-2.0, 0.0, -2.0)},
+                "neck": {"rot": (-2.0, -5.0, -6.0)},
+                "head": {"rot": (-3.0, -7.0, -8.0)},
+                "jaw": {"rot": (18.0, 0.0, 0.0)},
+                "front_upper_L": {"rot": (20.0, 0.0, 0.0)},
+                "front_lower_L": {"rot": (-24.0, 0.0, 0.0)},
+                "front_upper_R": {"rot": (20.0, 0.0, 0.0)},
+                "front_lower_R": {"rot": (-24.0, 0.0, 0.0)},
+                "tail_01": {"rot": (14.0, 0.0, 22.0)},
+                "tail_02": {"rot": (12.0, 0.0, 26.0)},
+                "tail_03": {"rot": (10.0, 0.0, 20.0)},
+            }),
+            (38, {
+                "hips": {"loc": (0.0, 0.0, 0.002), "rot": (1.0, 0.0, 0.0)},
+                "neck": {"rot": (0.0, 2.0, 2.0)},
+                "head": {"rot": (0.0, 3.0, 3.0)},
+                "jaw": {"rot": (10.0, 0.0, 0.0)},
+                "front_upper_L": {"rot": (0.0, 0.0, 0.0)},
+                "front_lower_L": {"rot": (0.0, 0.0, 0.0)},
+                "front_upper_R": {"rot": (0.0, 0.0, 0.0)},
+                "front_lower_R": {"rot": (0.0, 0.0, 0.0)},
+                "tail_01": {"rot": (10.0, 0.0, -14.0)},
+                "tail_02": {"rot": (8.0, 0.0, -16.0)},
+            }),
+            (44, _trike_neutral_boop),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[
+            (1, {"happy_smile": 0.45, "brow_fierce": 0.0, "blink_crescent": 0.0}),
+            (14, {"happy_smile": 0.55, "brow_fierce": 0.65, "blink_crescent": 0.0}),
+            (22, {"happy_smile": 1.0, "brow_fierce": 0.15, "blink_crescent": 0.0}),
+            (31, {"happy_smile": 1.0, "brow_fierce": 0.0, "blink_crescent": 0.55}),
+            (38, {"happy_smile": 0.75, "brow_fierce": 0.0, "blink_crescent": 0.0}),
+            (44, {"happy_smile": 0.45, "brow_fierce": 0.0, "blink_crescent": 0.0}),
         ],
     )
 

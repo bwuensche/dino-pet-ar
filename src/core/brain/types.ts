@@ -37,6 +37,7 @@ import type {
   ActivityId,
   BeatPropAction,
   BeatSparkleStyle,
+  MindClipName,
   MindEnvironmentSnapshot,
   MindMorphMood,
   MindRuntimeState,
@@ -320,51 +321,25 @@ export const ONE_SHOT_STATE_DURATIONS = {
 } as const;
 
 export type DinoClipName =
-  | 'idle'
-  | 'walk'
-  | 'run'
-  | 'happy_hop'
+  | MindClipName
   | 'hatch_pop'
-  | 'pet_purr'
   | 'tickle_squirm'
   | 'eat_chomp'
   | 'sneeze_puff'
-  | 'stalk_crouch'
-  | 'pounce'
   | 'sleep_loop'
   | 'jump_up'
   | 'jump_down'
-  | 'trick_rawr'
-  | 'trick_spin'
   | 'trick_highfive'
-  | 'curious_tilt'
-  | 'yawn_stretch'
-  | 'happy_dance'
-  | 'shy_peek'
-  | 'wave_hello'
-  | 'silly_wiggle'
-  | 'playful_bow'
-  | 'tail_chase'
   | 'fly_flap'
   | 'fly_glide'
   | 'takeoff'
   | 'land'
   | 'hand_perch'
-  | 'spar_paw'
-  | 'spar_boop'
-  | 'frill_groom'
-  | 'neck_stretch'
   | 'neck_hug'
   | 'ring_catch'
-  | 'stomp_dance'
-  | 'table_peek'
   | 'band_jam'
-  | 'buddy_boop'
-  | 'buddy_cheer'
   | 'parade_march'
   | 'photo_pose'
-  | 'startle_giggle'
-  | 'cuddle_nuzzle'
   | 'pass_toss'
   | 'sky_boop_hover'
   | 'fish_dive_stoop'
@@ -639,6 +614,8 @@ export type BrainEvent =
       x: number;
       y: number;
       z: number;
+      fromX: number;
+      fromZ: number;
       toPlayerX: number;
       toPlayerZ: number;
     }

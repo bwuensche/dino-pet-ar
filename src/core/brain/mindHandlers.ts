@@ -228,6 +228,10 @@ export function syncMindEnvironment(ctx: BrainContext, incoming: MindEnvironment
   dst.idleMelonX = incoming.idleMelonX;
   dst.idleMelonY = incoming.idleMelonY;
   dst.idleMelonZ = incoming.idleMelonZ;
+  dst.livingRoomVisible = incoming.livingRoomVisible;
+  dst.livingRoomBlocksStacked = incoming.livingRoomBlocksStacked;
+  dst.livingRoomRecordPlaying = incoming.livingRoomRecordPlaying;
+  dst.livingRoomStarGlobeOn = incoming.livingRoomStarGlobeOn;
   dst.playerIdleSec = incoming.playerIdleSec;
   dst.playerMovedRecently = incoming.playerMovedRecently;
   dst.playerLookingAtDino = incoming.playerLookingAtDino;
@@ -310,12 +314,22 @@ export function startDirectedBeatActivity(
   activity: ActivitySpec,
   interest: RoomInterest | null,
   area: RoomPlayArea,
+  forcePreempt = false,
 ): boolean {
   if (!ctx.isHatchedAndReady() || ctx.isMidJump() || ctx.flight.perchedOnHand) return false;
-  if (!ctx.isCalmRoam() || ctx.core.wantNap) return false;
+  const canPreempt =
+    forcePreempt &&
+    (ctx.isCalmRoam() ||
+      ctx.state === 'APPROACH_PLAYER' ||
+      ctx.state === 'HAPPY_HOP' ||
+      ctx.state === 'SURPRISE_EMOTE');
+  if ((!ctx.isCalmRoam() && !canPreempt) || ctx.core.wantNap) return false;
   if (activity.requiresGround && (ctx.isFlyingState() || ctx.nav.currentSurfaceId !== null)) return false;
 
   const mind = ctx.mind;
+  if (mind.runner.active) {
+    abortAutonomousBeat(ctx);
+  }
   const started = startBeatActivity(
     mind.runner,
     mind.stepOut,
@@ -593,6 +607,14 @@ export const stepAutonomousBeat: StateStepFn = (ctx, dt, area, playerPos, cfg) =
   }
 
   const activeActivity = mind.runner.activity;
+  if (
+    activeActivity.requiredInterest !== null &&
+    activeActivity.requiredInterest.startsWith('room_') &&
+    !mind.env.livingRoomVisible
+  ) {
+    abortDirectedBeat(ctx);
+    return;
+  }
   const activeInterestId = mind.runner.interestId;
   const out = mind.stepOut;
 
@@ -626,7 +648,7 @@ export const stepAutonomousBeat: StateStepFn = (ctx, dt, area, playerPos, cfg) =
     if (out.gaze === 'player') {
       faceToward(ctx, playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 1.15);
     } else if (out.gaze === 'interest') {
-      faceToward(ctx, out.targetX, out.targetZ, dt, cfg.turnSpeedRadPerSec * 1.1);
+      faceToward(ctx, out.targetX, out.targetZ, dt, cfg.turnSpeedRadPerSec * 1.45);
     }
   }
 
@@ -639,6 +661,8 @@ export const stepAutonomousBeat: StateStepFn = (ctx, dt, area, playerPos, cfg) =
       x: out.targetX,
       y: out.targetY,
       z: out.targetZ,
+      fromX: ctx.x,
+      fromZ: ctx.z,
       toPlayerX: playerPos.x,
       toPlayerZ: playerPos.z,
     });

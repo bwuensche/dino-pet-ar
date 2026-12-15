@@ -13,6 +13,7 @@ import {
   type LivingRoomHotspotKind,
 } from '../../core/gameplay/livingRoom.ts';
 import { getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
+import { LivingRoomToyProps } from './livingRoomToyProps.ts';
 
 export interface LivingRoomActorOptions {
   loadGltf?: GltfLoaderInput;
@@ -416,6 +417,7 @@ export class LivingRoomActor {
   private floorPoufObj: THREE.Object3D | null = null;
   private corkboardObj: THREE.Object3D | null = null;
   private winterDecorObj: THREE.Object3D | null = null;
+  private readonly toyProps = new LivingRoomToyProps();
 
   // Rest transforms captured right after GLB load (zero drift!)
   private readonly restRotations = new Map<THREE.Object3D, THREE.Euler>();
@@ -898,11 +900,15 @@ export class LivingRoomActor {
         if (this.windowBenchObj) this.registerHotspotObject(this.windowBenchObj, 'window_bench', 'left');
         if (this.floorPoufObj) this.registerHotspotObject(this.floorPoufObj, 'floor_pouf', 'left');
         if (this.corkboardObj) this.registerHotspotObject(this.corkboardObj, 'corkboard', 'right');
-
+        this.toyProps.bindFromScene(
+          scene,
+          this.restPositions,
+          this.restRotations,
+          this.restScales,
+          (o, k, v) => this.registerHotspotObject(o, k, v),
+        );
         this.root.add(scene);
         this.loaded = true;
-
-        // Re-apply pending portraits immediately upon load
         if (this.currentPortraitKeyL) {
           const kL = this.currentPortraitKeyL;
           const kR = this.currentPortraitKeyR;
@@ -910,7 +916,6 @@ export class LivingRoomActor {
           this.currentPortraitKeyR = '';
           this.applyPortraitsByKey(kL, kR);
         }
-
         this.onLoadedCallback?.();
       })
       .catch((err: unknown) => {
@@ -921,24 +926,19 @@ export class LivingRoomActor {
     this.loadingPromise = pending;
     return pending;
   }
-
-  /** Syncs the 5 live 3D Golden Star pins along the Right-Wall Corkboard to today's earned Daily Golden Stamps! */
   public setEarnedDailyStampCount(count: number): void {
     const clamped = Math.max(0, Math.min(CORKBOARD_STAMP_COUNT, Math.floor(count)));
     if (clamped === this.earnedDailyStampCount) return;
     this.earnedDailyStampCount = clamped;
     this.refreshCorkboardStampColors();
   }
-
   private refreshCorkboardStampColors(): void {
     for (let i = 0; i < CORKBOARD_STAMP_COUNT; i++) {
       const earned = i < this.earnedDailyStampCount;
       this.corkStampColorScratch.setHex(earned ? 0xffd24c : 0xcbbba4);
       this.corkStampInst.setColorAt(i, this.corkStampColorScratch);
     }
-    if (this.corkStampInst.instanceColor) {
-      this.corkStampInst.instanceColor.needsUpdate = true;
-    }
+    if (this.corkStampInst.instanceColor) this.corkStampInst.instanceColor.needsUpdate = true;
   }
 
   /** Updates the 2 framed oak wall pictures with the player's hatched dinos (or latest Save Photo snapshot!). */
@@ -977,7 +977,6 @@ export class LivingRoomActor {
       this.assignTextureToMesh(this.portraitRMesh, tex);
     });
   }
-
   private applyPortraitsByKey(leftKey: string, rightKey: string): void {
     if (leftKey !== this.currentPortraitKeyL) {
       this.currentPortraitKeyL = leftKey;
@@ -985,14 +984,11 @@ export class LivingRoomActor {
     }
     if (rightKey !== this.currentPortraitKeyR) {
       this.currentPortraitKeyR = rightKey;
-      if (rightKey === '__custom_photo__' && this.customPhotoTexture) {
+      if (rightKey === '__custom_photo__' && this.customPhotoTexture)
         this.assignTextureToMesh(this.portraitRMesh, this.customPhotoTexture);
-      } else {
-        this.loadAndAssignPortrait(this.portraitRMesh, rightKey);
-      }
+      else this.loadAndAssignPortrait(this.portraitRMesh, rightKey);
     }
   }
-
   private loadAndAssignPortrait(mesh: THREE.Mesh | null, url: string): void {
     if (this.disposed || !mesh || !url || url === '__custom_photo__') return;
     const cached = this.portraitTextureCache.get(url);
@@ -1012,7 +1008,6 @@ export class LivingRoomActor {
       this.assignTextureToMesh(mesh, tex);
     });
   }
-
   private assignTextureToMesh(mesh: THREE.Mesh | null, tex: THREE.Texture): void {
     if (!mesh) return;
     const mat = mesh.material;
@@ -1285,10 +1280,11 @@ export class LivingRoomActor {
       this.starProjUniforms.uIntensity.value = Math.min(1, starGlow * todBoost);
     }
 
-    // 10. Sunlit Window Bench Cushion, Front-Left Knitted Floor Pouf & Kid-Art Corkboard!
+    // 10. Sunlit Window Bench Cushion, Front-Left Knitted Floor Pouf, Corkboard & Interactive Toy Props!
     this.animateSquishProp(this.windowBenchObj, controller.windowBenchBounceTimer, 0.75, 0.14, 0.022);
     this.animateSquishProp(this.floorPoufObj, controller.floorPoufSquishTimer, 0.8, 0.22, 0.025);
     this.animateFrameWiggle(this.corkboardObj, controller.corkboardWiggleTimer, 0.85);
+    this.toyProps.update(elapsedSec, controller, this.restPositions, this.restRotations, this.restScales);
 
     // 11. Rising Coffee-Table Cocoa Steam + Live Golden Stamp Pins on the Corkboard!
     if (!this.reducedAmbientFx) this.steamUniforms.uTime.value = elapsedSec;
@@ -1390,6 +1386,7 @@ export class LivingRoomActor {
       tex.dispose();
     }
     this.portraitTextureCache.clear();
+    this.toyProps.dispose();
     this.lampLight.removeFromParent();
     this.lampLight.dispose();
     disposeObject3DTree(this.root);

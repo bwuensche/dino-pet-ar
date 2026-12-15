@@ -7,6 +7,7 @@ import {
 import { createBrainFrameInputs, PetBrain } from '../../../src/core/brain/petBrain.ts';
 import { createInitialProfileForSpecies } from '../../../src/core/domain/petState.ts';
 import { ALL_SPECIES_IDS, type SpeciesId } from '../../../src/core/domain/species.ts';
+import { MIND_ACTIVITY_CATALOG } from '../../../src/core/mind/activityCatalog.ts';
 import { createMindEnvironmentSnapshot, type ActivityId } from '../../../src/core/mind/types.ts';
 import { createDefaultPlaypen, rebuildHopSurfaces } from '../../../src/core/navigation/roomGraph.ts';
 
@@ -420,5 +421,229 @@ describe('DinoMind Headless 60 Hz Simulation, Invariants & Interruptibility', ()
     expect(sawCautionTilt).toBe(true);
     expect(sawQuestionFx).toBe(true);
     expect(eventuallyBit).toBe(true);
+  });
+
+  it('autonomously discovers and pokes 3D Living Room props when livingRoomVisible=true and never fires them in AR (false)', () => {
+    const area = makeRoomFixture('living_room');
+    const livingRoomActivities = new Set([
+      'mirror_self_discovery',
+      'blocks_cheeky_topple',
+      'mobile_chime_play',
+      'basket_bubble_raid',
+      'record_player_boogie',
+      'pouf_squish_bounce',
+      'plant_leaf_tickle',
+      'star_globe_wonder',
+    ]);
+    const livingRoomPokes = new Set([
+      'mirror_admire',
+      'knock_blocks',
+      'spin_mobile',
+      'poke_toy_basket',
+      'nudge_record_player',
+      'squish_pouf',
+      'sniff_plant',
+    ]);
+
+    // 1. Living Room visible -> all 4 species discover living-room props & fire real prop pokes
+    const seenActs = new Set<string>();
+    const seenPokes = new Set<string>();
+    for (let s = 0; s < ALL_SPECIES_IDS.length; s++) {
+      const brain = createHatchedBrain(ALL_SPECIES_IDS[s], 7700 + s * 31);
+      const inputs = createBrainFrameInputs();
+      const env = createMindEnvironmentSnapshot();
+      env.livingRoomVisible = true;
+      env.livingRoomBlocksStacked = true;
+      env.livingRoomStarGlobeOn = true;
+      env.playerIdleSec = 10;
+      inputs.mindEnv = env;
+      inputs.playerPos.x = 0;
+      inputs.playerPos.z = 1.65;
+
+      for (let i = 0; i < 2400; i++) {
+        brain.update(0.05, area, inputs);
+        const actId = brain.getActiveMindActivityId();
+        if (actId && livingRoomActivities.has(actId)) seenActs.add(actId);
+        for (const ev of brain.drainEvents()) {
+          if (ev.type === 'mind_prop_poke' && livingRoomPokes.has(ev.action)) {
+            seenPokes.add(ev.action);
+          }
+        }
+      }
+    }
+    expect(seenActs.size).toBeGreaterThanOrEqual(4);
+    expect(seenPokes.size).toBeGreaterThanOrEqual(3);
+
+    // 2. AR / Photo Playroom (livingRoomVisible = false) -> ZERO 3D living-room prop activities ever fire!
+    const arBrain = createHatchedBrain('rex_baby', 9901);
+    const arInputs = createBrainFrameInputs();
+    const arEnv = createMindEnvironmentSnapshot();
+    arEnv.livingRoomVisible = false;
+    arEnv.livingRoomBlocksStacked = false;
+    arEnv.playerIdleSec = 10;
+    arInputs.mindEnv = arEnv;
+    arInputs.playerPos.z = 1.65;
+
+    for (let i = 0; i < 1800; i++) {
+      arBrain.update(0.05, area, arInputs);
+      const actId = arBrain.getActiveMindActivityId();
+      expect(actId && livingRoomActivities.has(actId)).toBeFalsy();
+      arBrain.drainEvents();
+    }
+  });
+
+  it('mirror_self_discovery walks squarely in front of the mirror and turns body & gaze straight into the mirror glass', () => {
+    const area = makeRoomFixture('living_room');
+    const brain = createHatchedBrain('rex_baby', 4422);
+    const inputs = createBrainFrameInputs();
+    const env = createMindEnvironmentSnapshot();
+    env.livingRoomVisible = true;
+    inputs.mindEnv = env;
+    inputs.playerPos.x = 0;
+    inputs.playerPos.z = 1.65;
+
+    const mirrorSpec = MIND_ACTIVITY_CATALOG.find((a) => a.id === 'mirror_self_discovery')!;
+    const mirrorInterest = {
+      id: 'room_mirror',
+      kind: 'room_mirror' as const,
+      x: 2.0,
+      y: 0.38,
+      z: 0.86,
+      approachX: 1.46,
+      approachZ: 0.98,
+      label: 'Storybook Mirror',
+      salience: 1.0,
+      surfaceId: null,
+      hideoutId: null,
+      roostId: null,
+    };
+
+    expect(brain.startDirectedBeatActivity(mirrorSpec, mirrorInterest, area, true)).toBe(true);
+
+    let staredIntoMirror = false;
+    let actedIntoMirror = false;
+    for (let i = 0; i < 320; i++) {
+      brain.update(0.05, area, inputs);
+      const snap = brain.getSnapshot(area);
+      if (snap.state === 'AUTONOMOUS_BEAT' && snap.lookAtWorldPoint) {
+        const lookingAtGlass =
+          Math.abs(snap.lookAtWorldPoint.x - 2.0) < 0.05 && Math.abs(snap.lookAtWorldPoint.z - 0.86) < 0.05;
+        // Facing vector toward mirror (+X direction from approachX=1.46 -> targetX=2.0)
+        const facingMirror = Math.sin(snap.yaw) > 0.7;
+        if (lookingAtGlass && facingMirror && snap.clip === 'curious_tilt') staredIntoMirror = true;
+        if (lookingAtGlass && facingMirror && snap.clip === 'trick_rawr') actedIntoMirror = true;
+      }
+      brain.drainEvents();
+    }
+    expect(staredIntoMirror).toBe(true);
+    expect(actedIntoMirror).toBe(true);
+  });
+
+  it('reaches and pokes the Block Tower & Wind-Chime Mobile from the far opposite side of the room and selects both autonomously', () => {
+    const area = makeRoomFixture('living_room');
+    const env = createMindEnvironmentSnapshot();
+    env.livingRoomVisible = true;
+    env.livingRoomBlocksStacked = true;
+    env.playerIdleSec = 10;
+    const inputs = createBrainFrameInputs();
+    inputs.mindEnv = env;
+    inputs.playerPos.x = 0;
+    inputs.playerPos.z = 1.65;
+
+    // 1. Far-side cross-room walk for Rex -> blocks_cheeky_topple MUST complete & fire 'knock_blocks'
+    const rex = createHatchedBrain('rex_baby', 6101);
+    rex.x = 1.35;
+    rex.z = -0.65;
+    const blocksSpec = MIND_ACTIVITY_CATALOG.find((a) => a.id === 'blocks_cheeky_topple')!;
+    expect(
+      rex.startDirectedBeatActivity(
+        blocksSpec,
+        {
+          id: 'room_blocks',
+          kind: 'room_blocks',
+          x: -1.05,
+          y: 0.24,
+          z: 0.76,
+          approachX: -0.73,
+          approachZ: 0.72,
+          label: 'Wooden Block Tower',
+          salience: 0.95,
+          surfaceId: null,
+          hideoutId: null,
+          roostId: null,
+        },
+        area,
+        true,
+      ),
+    ).toBe(true);
+    let knockedBlocks = false;
+    let sawTowerBashClip = false;
+    let strikeDistM = Infinity;
+    for (let i = 0; i < 360; i++) {
+      rex.update(0.05, area, inputs);
+      if (rex.getSnapshot(area).clip === 'tower_bash') sawTowerBashClip = true;
+      for (const ev of rex.drainEvents()) {
+        if (ev.type === 'mind_prop_poke' && ev.action === 'knock_blocks') {
+          knockedBlocks = true;
+          strikeDistM = Math.hypot(ev.x - ev.fromX, ev.z - ev.fromZ);
+        }
+      }
+      if (knockedBlocks) break;
+    }
+    expect(knockedBlocks).toBe(true);
+    expect(sawTowerBashClip).toBe(true);
+    expect(strikeDistM).toBeLessThan(0.5);
+
+    // 2. Far-side cross-room walk for Brachio -> mobile_chime_play MUST complete & fire 'spin_mobile'
+    const brachio = createHatchedBrain('brachio_baby', 6202);
+    brachio.x = 1.25;
+    brachio.z = 0.65;
+    const mobileSpec = MIND_ACTIVITY_CATALOG.find((a) => a.id === 'mobile_chime_play')!;
+    expect(
+      brachio.startDirectedBeatActivity(
+        mobileSpec,
+        {
+          id: 'room_mobile',
+          kind: 'room_mobile',
+          x: -1.34,
+          y: 1.06,
+          z: 0.1,
+          approachX: -1.18,
+          approachZ: 0.16,
+          label: 'Starlight Wind-Chime Mobile',
+          salience: 0.93,
+          surfaceId: null,
+          hideoutId: null,
+          roostId: null,
+        },
+        area,
+        true,
+      ),
+    ).toBe(true);
+    let spunMobile = false;
+    for (let i = 0; i < 360; i++) {
+      brachio.update(0.05, area, inputs);
+      for (const ev of brachio.drainEvents()) {
+        if (ev.type === 'mind_prop_poke' && ev.action === 'spin_mobile') spunMobile = true;
+      }
+      if (spunMobile) break;
+    }
+    expect(spunMobile).toBe(true);
+
+    // 3. Pure hands-off watch (90s): Rex organically picks blocks_cheeky_topple & Brachio organically picks mobile_chime_play
+    const autoRex = createHatchedBrain('rex_baby', 8811);
+    const autoBrachio = createHatchedBrain('brachio_baby', 8822);
+    let autoRexBlocks = false;
+    let autoBrachioMobile = false;
+    for (let i = 0; i < 1800; i++) {
+      autoRex.update(0.05, area, inputs);
+      autoBrachio.update(0.05, area, inputs);
+      if (autoRex.getActiveMindActivityId() === 'blocks_cheeky_topple') autoRexBlocks = true;
+      if (autoBrachio.getActiveMindActivityId() === 'mobile_chime_play') autoBrachioMobile = true;
+      autoRex.drainEvents();
+      autoBrachio.drainEvents();
+    }
+    expect(autoRexBlocks).toBe(true);
+    expect(autoBrachioMobile).toBe(true);
   });
 });

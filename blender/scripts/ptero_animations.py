@@ -69,6 +69,8 @@ REQUIRED_CLIPS = (
     "fish_lunge_snap",
     "fish_gulp_soar",
     "talon_snatch",
+    # Living Room Block Tower wing-gust & beak-poke bash clip:
+    "tower_bash",
 )
 
 EYE_CENTER_L = Vector((0.0132, -0.076, 0.2240))
@@ -2621,6 +2623,108 @@ def build_all_ptero_animations(arm_obj, mesh_obj=None):
             (5, {"wing_fold_drape": 0.0, "brow_fierce": 0.85, "happy_smile": 0.0}),
             (9, {"wing_fold_drape": 0.0, "brow_fierce": 0.0, "happy_smile": 0.90}),
             (20, {"wing_fold_drape": 0.0, "brow_fierce": 0.0, "happy_smile": 0.70}),
+        ],
+    )
+
+    # 44. tower_bash (44f / 1.833s one-shot) — Smooth wing unfurl + dramatic forward wing-gust & beak-poke bash!
+    _build_clip(
+        arm_obj,
+        "tower_bash",
+        44,
+        [
+            (1, _ptero_boop_neutral),
+            (7, _merge(
+                # Intermediate unfurl keyframe (zero arm-through-membrane clipping!)
+                _folded_wings(0.52, droop=6),
+                {
+                    "hips": {"loc": (0.0, 0.006, 0.004), "rot": (-6.0, 0.0, 0.0)},
+                    "spine": {"rot": (-4.0, 0.0, 0.0)},
+                    "neck": {"rot": (-10.0, 0.0, 0.0)},
+                    "head": {"rot": (-6.0, 4.0, 4.0)},
+                    "jaw": {"rot": (8.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (6.0, 0.0, -10.0)},
+                },
+            )),
+            (14, _merge(
+                # Dramatic wings-drawn-back wind-up crouching at the wooden block tower!
+                _wings_sym(
+                    upper_flap=16.0,
+                    upper_sweep=24.0,
+                    upper_twist=8.0,
+                    fore_flap=6.0,
+                    fore_sweep=10.0,
+                    hand_flap=4.0,
+                    hand_sweep=14.0,
+                    tip_flap=4.0,
+                    tip_sweep=8.0,
+                ),
+                {
+                    "hips": {"loc": (0.0, 0.014, 0.008), "rot": (-10.0, 0.0, 0.0)},
+                    "spine": {"rot": (-6.0, 0.0, 0.0)},
+                    "neck": {"rot": (-12.0, 0.0, 0.0)},
+                    "head": {"rot": (-4.0, 0.0, 0.0)},
+                    "jaw": {"rot": (12.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (8.0, 0.0, 14.0)},
+                },
+            )),
+            (22, _merge(
+                # IMPACT PEAK (f22 = 0.92s): Big double-wing forward WHOOSH gust + cheeky beak-poke!
+                _wings_sym(
+                    upper_flap=-12.0,
+                    upper_sweep=-20.0,
+                    upper_twist=-12.0,
+                    fore_flap=-8.0,
+                    fore_sweep=-10.0,
+                    hand_flap=-6.0,
+                    hand_sweep=-6.0,
+                    tip_flap=4.0,
+                    tip_sweep=4.0,
+                ),
+                {
+                    "hips": {"loc": (0.0, -0.022, 0.014), "rot": (16.0, 0.0, 0.0)},
+                    "spine": {"rot": (8.0, 0.0, 0.0)},
+                    "neck": {"rot": (10.0, 0.0, 0.0)},
+                    "head": {"rot": (8.0, 0.0, 0.0)},
+                    "jaw": {"rot": (24.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (14.0, 0.0, -18.0)},
+                    "tail_02": {"rot": (12.0, 0.0, -20.0)},
+                },
+            )),
+            (30, _merge(
+                # Celebratory bounce + intermediate wing tuck!
+                _folded_wings(0.45, droop=6),
+                {
+                    "hips": {"loc": (0.0, -0.006, 0.020), "rot": (-4.0, 0.0, 0.0)},
+                    "spine": {"rot": (-2.0, 0.0, 0.0)},
+                    "neck": {"rot": (-6.0, 4.0, 6.0)},
+                    "head": {"rot": (-4.0, 6.0, 8.0)},
+                    "jaw": {"rot": (18.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (12.0, 0.0, 18.0)},
+                    "tail_02": {"rot": (10.0, 0.0, 20.0)},
+                },
+            )),
+            (37, _merge(
+                _folded_wings(0.84, droop=4),
+                {
+                    "hips": {"loc": (0.0, 0.0, 0.004), "rot": (2.0, 0.0, 0.0)},
+                    "neck": {"rot": (0.0, -3.0, -4.0)},
+                    "head": {"rot": (0.0, -4.0, -4.0)},
+                    "jaw": {"rot": (10.0, 0.0, 0.0)},
+                    "tail_01": {"rot": (6.0, 0.0, -10.0)},
+                },
+            )),
+            (44, _ptero_boop_neutral),
+        ],
+        is_loop=False,
+        mesh_obj=mesh_obj,
+        morph_keys=[
+            (1, {"wing_fold_drape": 0.96, "happy_smile": 0.35, "brow_fierce": 0.0}),
+            (7, {"wing_fold_drape": 0.45, "happy_smile": 0.45, "brow_fierce": 0.40}),
+            (14, {"wing_fold_drape": 0.0, "happy_smile": 0.55, "brow_fierce": 0.60}),
+            (22, {"wing_fold_drape": 0.0, "happy_smile": 1.0, "brow_fierce": 0.10}),
+            (30, {"wing_fold_drape": 0.40, "happy_smile": 1.0, "blink_crescent": 0.55}),
+            (37, {"wing_fold_drape": 0.85, "happy_smile": 0.75, "blink_crescent": 0.0}),
+            (44, {"wing_fold_drape": 0.96, "happy_smile": 0.35, "blink_crescent": 0.0}),
         ],
     )
 
