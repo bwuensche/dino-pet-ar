@@ -850,11 +850,24 @@ export class QuickRing3D {
     }
   }
 
-  public dispose(): void {
-    const registry = createGpuDisposalRegistry();
-    this.prototypes.seedOwnedResources(registry);
-    disposeObject3DTree(this.root, { registry, detachFromParent: true });
+  /** Upgrades Quest 3 Wearables slot from fallback cone to sculpted crown once deferred `wearables.glb` loads. */
+  public upgradeWearableIcon(): void {
+    const slot = this.slots.find((s) => s.kind === 'wearable');
+    if (!slot) return;
+    const crown = this.prototypes.cloneWearableIcon('golden_crown');
+    if (!crown) return;
+    const oldIdx = this.ownedObjects.indexOf(slot.icon);
+    if (oldIdx < 0) return; // Already upgraded to real prototype
+    this.ownedObjects.splice(oldIdx, 1);
+    const reg = createGpuDisposalRegistry();
+    this.prototypes.seedOwnedResources(reg);
+    disposeObject3DTree(slot.icon, { registry: reg, detachFromParent: true });
+    crown.scale.setScalar(0.65);
+    slot.group.add(crown);
+    slot.icon = crown;
+  }
 
+  public dispose(): void {
     const swappableIcons = [
       this.berryIcon,
       this.picnicIcon,
@@ -874,6 +887,11 @@ export class QuickRing3D {
       this.xylophoneIcon,
       ...this.ownedObjects,
     ];
+    this.prototypes.releaseDeferredToyIcons([this.root, ...swappableIcons]);
+    const registry = createGpuDisposalRegistry();
+    this.prototypes.seedOwnedResources(registry);
+    disposeObject3DTree(this.root, { registry, detachFromParent: true });
+
     for (let i = 0; i < swappableIcons.length; i++) {
       disposeObject3DTree(swappableIcons[i], { registry });
     }

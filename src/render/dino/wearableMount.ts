@@ -1,14 +1,6 @@
 /**
  * Wearable Mounting, GPU Cloth Flex & Winter/Ring Prop Attachments (`src/render/dino/wearableMount.ts`).
- *
- * Extracted from `DinoActor` to provide:
- * 1. One shared `createUprightBoneAnchor(bone, actorRoot, name, scale)` helper (eliminating 6x
- *    duplicated quaternion inversion across hat/neck/face/jaw/winter anchors).
- * 2. Compile-time exhaustive `WEARABLE_RENDER_PROFILES: Record<WearableId, WearableRenderProfile>`
- *    holding shadow casting, GPU vertex-flex modes, species variant glTF nodes, `fitGroup`
- *    calibration transforms, and typed secondary-motion frequencies (all strictly `<= 1.5 Hz`).
- * 3. Zero-GC per-frame secondary motion, elastic equip blooms, winter snow attachments, and
- *    Brachiosaurus stacked flower rings, with strict shared-prototype GPU disposal safety.
+ * Owns rest-pose upright anchors, exhaustive per-species render profiles (`<= 1.5 Hz`), and GPU cleanup.
  */
 
 import * as THREE from 'three';
@@ -461,28 +453,29 @@ export function installWearableFlexShader(
   return uniforms;
 }
 
-function enableMountedPropShadows(obj: THREE.Object3D, isSharedPropInstance: boolean): void {
+function setObjectCastShadow(obj: THREE.Object3D | null, cast: boolean): void {
+  obj?.traverse((c) => {
+    if (c instanceof THREE.Mesh) c.castShadow = cast;
+  });
+}
+
+function enableMountedPropShadows(obj: THREE.Object3D, isShared: boolean, cast = true): void {
   obj.traverse((child) => {
-    if (isSharedPropInstance) {
-      child.userData.isSharedPropInstance = true;
-    }
+    if (isShared) child.userData.isSharedPropInstance = true;
     if (child instanceof THREE.Mesh) {
-      child.castShadow = true;
+      child.castShadow = cast;
       child.receiveShadow = false;
     }
   });
 }
 
-/**
- * Manages mounted `fitGroup`-isolated wearable instances, GPU cloth flex shaders,
- * winter comedy snow props, and Brachiosaurus stacked flower rings for a single `DinoActor`,
- * reading shared glTF prototypes from an explicit `SharedPrototypeRegistry`.
- */
+/** Manages mounted wearables, GPU flex shaders, winter snow props & Brachio flower rings. */
 export class WearableMountController {
   private readonly prototypes: SharedPrototypeRegistry | null;
   private readonly mountedEntries: MountedWearableEntry[] = [];
   private readonly mountedById = new Map<WearableId, MountedWearableEntry>();
   private readonly mountedWearableAnchors: THREE.Group[] = [];
+  private accessoryShadowsEnabled = true;
   private wearableAnchorState: {
     speciesId: SpeciesId;
     hatSlotGroup: THREE.Group | null;
@@ -559,9 +552,7 @@ export class WearableMountController {
 
   public mountWearables(actorRoot: THREE.Object3D, speciesId: SpeciesId, bones: WearableMountBones): void {
     this.clearMountedWearables();
-    if (!this.prototypes?.hasWearablesLoaded()) return;
-
-    // Ensure rest-pose world matrices are current before computing upright anchor inverses
+    // Always build upright socket anchors in rest pose (even before deferred wearables.glb resolves!)
     actorRoot.updateMatrixWorld(true);
 
     const speciesRender = getSpeciesRenderProfile(speciesId);
@@ -584,50 +575,46 @@ export class WearableMountController {
       : null;
     if (neckAnchor) this.mountedWearableAnchors.push(neckAnchor);
 
-    // Per-species hat crown seating offset (e.g. `trike_baby`)
     let hatSlotGroup: THREE.Group | null = hatAnchor;
     if (hatAnchor && speciesRender.hatSeatOffset) {
       const hatOffset = new THREE.Group();
       hatOffset.name = `${speciesId}_hat_seat_offset`;
-      hatOffset.position.set(
-        speciesRender.hatSeatOffset[0],
-        speciesRender.hatSeatOffset[1],
-        speciesRender.hatSeatOffset[2],
-      );
+      hatOffset.position.set(...speciesRender.hatSeatOffset);
       hatAnchor.add(hatOffset);
       hatSlotGroup = hatOffset;
     }
-
-    // 3rd wearable slot (`face`: Star Shades, Aviator Goggles, species eyewear)
     let faceSlotGroup: THREE.Group | null = null;
     if (bones.headBone) {
       const faceAnchor = createUprightBoneAnchor(bones.headBone, actorRoot, 'head_face_upright_anchor');
       this.mountedWearableAnchors.push(faceAnchor);
       faceSlotGroup = new THREE.Group();
       faceSlotGroup.name = 'face_slot_offset';
-      faceSlotGroup.position.set(
-        speciesRender.faceSlot.pos[0],
-        speciesRender.faceSlot.pos[1],
-        speciesRender.faceSlot.pos[2],
-      );
+      faceSlotGroup.position.set(...speciesRender.faceSlot.pos);
       faceSlotGroup.scale.setScalar(speciesRender.faceSlot.scale);
       faceAnchor.add(faceSlotGroup);
     }
-
-    // Jaw upright anchor specifically for `santa_beard`
     const jawBeardAnchor = bones.jawBone
       ? createUprightBoneAnchor(bones.jawBone, actorRoot, 'jaw_beard_upright_anchor')
       : null;
     if (jawBeardAnchor) this.mountedWearableAnchors.push(jawBeardAnchor);
+    this.wearableAnchorState = { speciesId, hatSlotGroup, neckAnchor, faceSlotGroup, jawBeardAnchor };
+  }
 
-    // Store lightweight upright socket anchors; individual wearables are cloned & flex-patched lazily on equip!
-    this.wearableAnchorState = {
-      speciesId,
-      hatSlotGroup,
-      neckAnchor,
-      faceSlotGroup,
-      jawBeardAnchor,
-    };
+  public setAccessoryShadowsEnabled(enabled: boolean): void {
+    if (this.accessoryShadowsEnabled === enabled) return;
+    this.accessoryShadowsEnabled = enabled;
+    for (let i = 0; i < this.mountedEntries.length; i++) {
+      setObjectCastShadow(
+        this.mountedEntries[i].mesh,
+        enabled && this.mountedEntries[i].profile.castsSilhouetteShadow,
+      );
+    }
+    setObjectCastShadow(this.snoutSnowMesh, enabled);
+    setObjectCastShadow(this.hornSnowMesh, enabled);
+    setObjectCastShadow(this.neckSnowMesh, enabled);
+    for (let i = 0; i < this.brachioStackedRings.length; i++) {
+      setObjectCastShadow(this.brachioStackedRings[i], enabled);
+    }
   }
 
   private ensureWearableMounted(wearableId: string | null): void {
@@ -656,7 +643,7 @@ export class WearableMountController {
     mounted.traverse((child) => {
       child.userData.isWearableInstance = true;
       if (child instanceof THREE.Mesh) {
-        child.castShadow = profile.castsSilhouetteShadow;
+        child.castShadow = this.accessoryShadowsEnabled && profile.castsSilhouetteShadow;
         child.receiveShadow = false;
       }
     });
@@ -721,23 +708,28 @@ export class WearableMountController {
       return fallbackSnowMat;
     };
 
+    const mountPropOrFallback = (protoName: string, makeFallback: () => THREE.Mesh): THREE.Object3D => {
+      const proto = this.prototypes?.getPropPrototype(protoName);
+      if (proto) {
+        const cloned = proto.clone(true);
+        enableMountedPropShadows(cloned, true, this.accessoryShadowsEnabled);
+        return cloned;
+      }
+      const fb = makeFallback();
+      this.ownedFallbackMeshes.push(fb);
+      enableMountedPropShadows(fb, false, this.accessoryShadowsEnabled);
+      return fb;
+    };
+
     switch (speciesId) {
       case 'rex_baby': {
         if (!bones.socketMouth) break;
         const anchor = createUprightBoneAnchor(bones.socketMouth, actorRoot, 'rex_snout_snow_anchor');
         this.mountedSnowAnchors.push(anchor);
-
-        const snoutProto = this.prototypes?.getPropPrototype('prop_snout_snow');
-        let puff: THREE.Object3D;
-        if (snoutProto) {
-          puff = snoutProto.clone(true);
-          enableMountedPropShadows(puff, true);
-        } else {
-          const fallbackMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 1), getFallbackSnowMat());
-          this.ownedFallbackMeshes.push(fallbackMesh);
-          puff = fallbackMesh;
-          enableMountedPropShadows(puff, false);
-        }
+        const puff = mountPropOrFallback(
+          'prop_snout_snow',
+          () => new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 1), getFallbackSnowMat()),
+        );
         puff.name = 'rex_snout_snow_puff';
         puff.position.set(0, 0.045, 0.032);
         puff.scale.set(1.12, 0.88, 1.05);
@@ -750,19 +742,11 @@ export class WearableMountController {
         if (!bones.headBone) break;
         const anchor = createUprightBoneAnchor(bones.headBone, actorRoot, 'trike_horn_snow_anchor');
         this.mountedSnowAnchors.push(anchor);
-
-        const snowballProto = this.prototypes?.getPropPrototype('toy_snowball');
-        let kebab: THREE.Object3D;
-        if (snowballProto) {
-          kebab = snowballProto.clone(true);
-          kebab.scale.setScalar(0.95);
-          enableMountedPropShadows(kebab, true);
-        } else {
-          const fallbackMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 1), getFallbackSnowMat());
-          this.ownedFallbackMeshes.push(fallbackMesh);
-          kebab = fallbackMesh;
-          enableMountedPropShadows(kebab, false);
-        }
+        const kebab = mountPropOrFallback(
+          'toy_snowball',
+          () => new THREE.Mesh(new THREE.IcosahedronGeometry(0.042, 1), getFallbackSnowMat()),
+        );
+        if (this.prototypes?.getPropPrototype('toy_snowball')) kebab.scale.setScalar(0.95);
         kebab.name = 'trike_horn_snowball_kebab';
         kebab.position.set(0, 0.025, 0.135);
         kebab.visible = false;
@@ -774,22 +758,11 @@ export class WearableMountController {
         if (!bones.neckBone) break;
         const anchor = createUprightBoneAnchor(bones.neckBone, actorRoot, 'brachio_neck_props_anchor');
         this.mountedSnowAnchors.push(anchor);
-
-        const neckSnowProto = this.prototypes?.getPropPrototype('prop_neck_snow_ring');
-        let snowRing: THREE.Object3D;
-        if (neckSnowProto) {
-          snowRing = neckSnowProto.clone(true);
-          enableMountedPropShadows(snowRing, true);
-        } else {
-          const fallbackRing = new THREE.Mesh(
-            new THREE.TorusGeometry(0.056, 0.016, 10, 24),
-            getFallbackSnowMat(),
-          );
-          fallbackRing.rotation.x = Math.PI * 0.5;
-          this.ownedFallbackMeshes.push(fallbackRing);
-          snowRing = fallbackRing;
-          enableMountedPropShadows(snowRing, false);
-        }
+        const snowRing = mountPropOrFallback('prop_neck_snow_ring', () => {
+          const r = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.016, 10, 24), getFallbackSnowMat());
+          r.rotation.x = Math.PI * 0.5;
+          return r;
+        });
         snowRing.name = 'brachio_neck_snow_ring';
         snowRing.position.set(0, 0.095, 0.012);
         snowRing.visible = false;
@@ -797,31 +770,24 @@ export class WearableMountController {
         this.neckSnowMesh = snowRing;
 
         // 3 Stacked Sculpted Flower Toss Rings along Brachio's long neck
-        const flowerRingProto = this.prototypes?.getPropPrototype('toy_flower_ring');
+        const hasFlowerProto = Boolean(this.prototypes?.getPropPrototype('toy_flower_ring'));
         const ringPalette = [0xff8ec4, 0x7dc4ff, 0xffe46b];
         for (let i = 0; i < 3; i++) {
-          let ringObj: THREE.Object3D;
-          if (flowerRingProto) {
-            ringObj = flowerRingProto.clone(true);
-            const s = 0.78 - i * 0.03;
-            ringObj.scale.set(s, 0.84, s);
-            ringObj.rotation.set((i - 1) * 0.08, i * 1.15, 0);
-            enableMountedPropShadows(ringObj, true);
-          } else {
+          const ringObj = mountPropOrFallback('toy_flower_ring', () => {
             const mat = new THREE.MeshStandardMaterial({
               color: ringPalette[i],
               emissive: ringPalette[i],
               emissiveIntensity: 0.28,
               roughness: 0.34,
             });
-            const fallbackTorus = new THREE.Mesh(
-              new THREE.TorusGeometry(0.056 - i * 0.002, 0.0105, 10, 28),
-              mat,
-            );
-            fallbackTorus.rotation.x = Math.PI * 0.5 + (i - 1) * 0.08;
-            this.ownedFallbackMeshes.push(fallbackTorus);
-            ringObj = fallbackTorus;
-            enableMountedPropShadows(ringObj, false);
+            const fb = new THREE.Mesh(new THREE.TorusGeometry(0.056 - i * 0.002, 0.0105, 10, 28), mat);
+            fb.rotation.x = Math.PI * 0.5 + (i - 1) * 0.08;
+            return fb;
+          });
+          if (hasFlowerProto) {
+            const s = 0.78 - i * 0.03;
+            ringObj.scale.set(s, 0.84, s);
+            ringObj.rotation.set((i - 1) * 0.08, i * 1.15, 0);
           }
           ringObj.name = `brachio_stacked_flower_ring_${i}`;
           ringObj.position.set(0, 0.055 + i * 0.034, 0.01);
@@ -834,6 +800,38 @@ export class WearableMountController {
       case 'ptero_mini':
         break;
     }
+  }
+
+  /** Upgrades fallback winter snow / Brachio ring meshes in place once deferred `toys.glb` loads. */
+  public upgradeWinterSnowPrototypes(): void {
+    if (!this.prototypes?.hasToysLoaded() || this.ownedFallbackMeshes.length === 0) return;
+    const swap = (cur: THREE.Object3D | null, name: string, post?: (o: THREE.Object3D) => void) => {
+      const proto = cur?.parent ? this.prototypes?.getPropPrototype(name) : undefined;
+      if (!cur || !cur.parent || !proto) return cur;
+      const next = proto.clone(true);
+      enableMountedPropShadows(next, true, this.accessoryShadowsEnabled);
+      next.name = cur.name;
+      next.position.copy(cur.position);
+      next.rotation.copy(cur.rotation);
+      next.scale.copy(cur.scale);
+      next.visible = cur.visible;
+      post?.(next);
+      cur.parent.add(next);
+      cur.removeFromParent();
+      return next;
+    };
+    this.snoutSnowMesh = swap(this.snoutSnowMesh, 'prop_snout_snow');
+    this.hornSnowMesh = swap(this.hornSnowMesh, 'toy_snowball', (o) => o.scale.setScalar(0.95));
+    this.neckSnowMesh = swap(this.neckSnowMesh, 'prop_neck_snow_ring', (o) => o.rotation.set(0, 0, 0));
+    for (let i = 0; i < this.brachioStackedRings.length; i++) {
+      const s = 0.78 - i * 0.03;
+      const next = swap(this.brachioStackedRings[i], 'toy_flower_ring', (o) => {
+        o.scale.set(s, 0.84, s);
+        o.rotation.set((i - 1) * 0.08, i * 1.15, 0);
+      });
+      if (next) this.brachioStackedRings[i] = next;
+    }
+    this.disposeOwnedFallbackMeshes();
   }
 
   public applyWearables(

@@ -1,17 +1,7 @@
 /**
  * Companion Pool, Multi-Kid Profile & Multi-Dino Playdate Orchestrator (`src/app/companionPool.ts`).
- *
- * Deep module owning:
- *  - Active companion slots (`companions`, `activeSlots`, `activeMembers`, lead `brain` & `actor`)
- *  - Multi-kid profile persistence (`profilesState`, `roster`, `persistActiveRoster`,
- *    `applyActivePlayerProfile`, `switchPlayerProfile`, create/update/delete profile, `handleRenamePet`)
- *  - Multi-species roster switching (`ensureSlot`, `focusLeadSpecies`, `syncActiveCompanions`,
- *    `switchSpecies`, `resetEgg`)
- *  - Multi-Dino Playdate lifecycle (`isPlaydateActive`, `syncPlaydateUi`, `togglePlaydateMemberInRoom`,
- *    `inviteAllPlaydateFriends`, `setSoloPlaydateMode`, `togglePlaydateMode`, farewell timers)
- *  - Group moments (`triggerPartyChorus`, `triggerPicnicScatter`, `triggerGatherPose`, `captureGroupPhoto`)
- *  - Cozy Nest bond visual sync, Bedtime tuck-in, Off-screen Peek-a-Boo recall, and zero-GC
- *    ray/point companion hit queries (`findByPetRay`, `findByHitRay`, `findByPoint`).
+ * Owns active companion slots, multi-kid save profiles, species switching, Playdate lifecycle,
+ * group moments, nest bond visual sync, and zero-GC ray/point companion hit queries.
  */
 
 import * as THREE from 'three';
@@ -145,7 +135,7 @@ export interface CompanionPoolOptions {
   readonly initialSlot: CompanionSlot;
   readonly prototypes: SharedPrototypeRegistry;
   readonly warmUpShaders: (targetObj: THREE.Object3D) => Promise<void>;
-  /** Optional factory override for headless Vitest unit tests (avoids loading real .glb files). */
+  readonly mobileBalancedSkin?: boolean;
   readonly createSlotFactory?: (
     sid: SpeciesId,
     profile: PetRosterSave['profiles'][SpeciesId],
@@ -159,11 +149,8 @@ export class CompanionPool implements CompanionPoolPort {
   public readonly companions = new Map<SpeciesId, CompanionSlot>();
   public activeSlots: CompanionSlot[];
   public activeMembers: PlaydateMember[];
-
   private isSwitchingSpecies = false;
   private readonly farewellTimers = new Map<SpeciesId, ReturnType<typeof setTimeout>>();
-
-  // Primitive dirty-check cache for zero-GC steady-state syncBondVisuals()
   private lastBondSyncLead: SpeciesId | null = null;
   private lastBondSyncSlotCount = -1;
   private lastBondSyncHatchedMask = -1;
@@ -373,6 +360,12 @@ export class CompanionPool implements CompanionPoolPort {
     this.host.ar.quickRing.setPlaydateRosterState(sel.hatchedIds, sel.activeIds);
   }
 
+  private reducedShadowDetail = false;
+  public setReducedShadowDetail(reduced: boolean): void {
+    this.reducedShadowDetail = reduced;
+    for (const slot of this.companions.values()) slot.actor.setReducedShadowDetail(reduced);
+  }
+
   public async ensureSlot(sid: SpeciesId): Promise<CompanionSlot> {
     const { host } = this;
     const existing = this.companions.get(sid);
@@ -397,7 +390,11 @@ export class CompanionPool implements CompanionPoolPort {
     }
 
     const cfg = getSpeciesConfig(sid);
-    const newActor = new DinoActor(host.render.scene, { prototypes: this.opts.prototypes });
+    const newActor = new DinoActor(host.render.scene, {
+      prototypes: this.opts.prototypes,
+      mobileBalanced: this.opts.mobileBalancedSkin,
+    });
+    newActor.setReducedShadowDetail(this.reducedShadowDetail);
     await newActor.load(cfg.modelPath, sid);
     newActor.applyWearables(outfit.hat, outfit.neck, outfit.face);
     await this.opts.warmUpShaders(newActor.root);
@@ -415,6 +412,9 @@ export class CompanionPool implements CompanionPoolPort {
       lastSnapshot: null,
     };
     this.companions.set(sid, slot);
+    newActor.setReducedShadowDetail(this.reducedShadowDetail);
+    if (this.opts.prototypes.hasWearablesLoaded())
+      newActor.applyWearables(outfit.hat, outfit.neck, outfit.face);
     return slot;
   }
 

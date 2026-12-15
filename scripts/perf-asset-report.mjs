@@ -22,14 +22,9 @@ const DIST_ASSETS_DIR = join(REPO_ROOT, 'dist/assets');
 const GLB_MAGIC = 0x46546c67;
 const KTX2_MAGIC = Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-// Cold-start blocking .glb list for Lv 1 fresh boot (nest_upgrades.glb is deferred post-first-frame)
-const BOOT_BLOCKING_MODELS = new Set([
-  'rex_baby.glb',
-  'egg_and_nest.glb',
-  'toys.glb',
-  'wearables.glb',
-  'species_costumes.glb',
-]);
+// Cold-start blocking .glb list for Lv 1 fresh unadorned boot
+// (toys.glb, wearables.glb, species_costumes.glb & nest_upgrades.glb are deferred post-first-frame)
+const BOOT_BLOCKING_MODELS = new Set(['rex_baby.glb', 'egg_and_nest.glb']);
 
 function round2(n) {
   return Math.round(n * 100) / 100;

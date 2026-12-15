@@ -4,18 +4,22 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import './style.css';
 import { parseAnimReviewParams } from './core/platform/animReviewParams.ts';
 import { isHandheldTouchDevice } from './core/platform/cameraArMath.ts';
+import {
+  clearAdaptiveQualityTier,
+  loadAdaptiveQualityTier,
+} from './core/persistence/adaptiveQualityStore.ts';
 import { GimmickCoordinator } from './core/gameplay/gimmickCoordinator.ts';
 import {
   clearGrownUpPrefs,
   loadGrownUpPrefs as loadStoredGrownUpPrefs,
   persistGrownUpPrefs as persistStoredGrownUpPrefs,
 } from './core/persistence/grownUpPrefsStore.ts';
+import { CozyBreakTimer, resolveWebGlAntialias } from './core/platform/sessionState.ts';
 import {
-  CozyBreakTimer,
-  resolveTargetPixelRatio,
-  resolveWebGlAntialias,
-} from './core/platform/sessionState.ts';
-import { AdaptiveQualityBridge } from './app/adaptiveQualityBridge.ts';
+  AdaptiveQualityBridge,
+  preloadDeferredPlayroomAssets,
+  resolveBootDisplayCaps,
+} from './app/adaptiveQualityBridge.ts';
 import { LivingRoomController, resolveInitialTimeOfDay } from './core/gameplay/livingRoom.ts';
 import { NestInteractionController } from './core/gameplay/nestInteractions.ts';
 import { PetBrain } from './core/brain/petBrain.ts';
@@ -89,7 +93,6 @@ async function bootstrap(): Promise<void> {
   const rawQaBond = Number(bootParams.get('bondLevel'));
   const qaBondLevelOverride: BondLevel | null =
     Number.isInteger(rawQaBond) && rawQaBond >= 1 && rawQaBond <= 8 ? (rawQaBond as BondLevel) : null;
-
   if (bootParams.get('testground') === '1') {
     const { launchSpatialTestGround } = await import('./dev/spatialTestGround.ts');
     launchSpatialTestGround();
@@ -101,7 +104,6 @@ async function bootstrap(): Promise<void> {
     await launchAnimReviewStudio(animReviewTarget);
     return;
   }
-
   const container = document.getElementById('app');
   if (!container) throw new Error('Missing #app mount element.');
 
@@ -117,9 +119,16 @@ async function bootstrap(): Promise<void> {
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(pointer: coarse)').matches,
     });
+  const storage = typeof window !== 'undefined' ? window.localStorage : null;
   const bootCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null;
+  const initialSavedTier = isHandheldBoot ? (loadAdaptiveQualityTier(storage) ?? 0) : 0;
+  const bootCaps = resolveBootDisplayCaps(
+    window.devicePixelRatio,
+    isHandheldBoot,
+    bootCores,
+    initialSavedTier,
+  );
 
-  // ---- Renderer (transparent alpha canvas required for Quest 3 Color Passthrough!) ----
   const renderer = new THREE.WebGLRenderer({
     antialias: resolveWebGlAntialias({
       devicePixelRatio: window.devicePixelRatio,
@@ -129,14 +138,9 @@ async function bootstrap(): Promise<void> {
     powerPreference: 'high-performance',
   });
   const applyDisplayCaps = (handheld: boolean, rig?: SceneLightingRig): void => {
-    renderer.setPixelRatio(
-      resolveTargetPixelRatio({
-        devicePixelRatio: window.devicePixelRatio,
-        isHandheldDevice: handheld,
-        hardwareConcurrency: bootCores,
-      }),
-    );
-    if (rig) rig.setMaxShadowMapSize(handheld ? 1024 : 2048);
+    const caps = resolveBootDisplayCaps(window.devicePixelRatio, handheld, bootCores, initialSavedTier);
+    renderer.setPixelRatio(caps.pixelRatio);
+    if (rig) rig.setMaxShadowMapSize(caps.maxShadowMapSize);
   };
   applyDisplayCaps(isHandheldBoot);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -147,12 +151,9 @@ async function bootstrap(): Promise<void> {
   renderer.xr.setReferenceSpaceType('local-floor');
   container.appendChild(renderer.domElement);
   initSharedGltfLoaders(renderer);
-
-  // ---- Scene, IBL Environments, Lighting & Orbit Controls ----
   const scene = new THREE.Scene();
   const desktopBg = new THREE.Color(0xdbe8e6);
   scene.background = desktopBg;
-
   const pmrem = new THREE.PMREMGenerator(renderer);
   const roomEnv = new RoomEnvironment();
   const arEnvTex = pmrem.fromScene(roomEnv, 0.04, 0.1, 100, { size: 128 }).texture;
@@ -162,13 +163,13 @@ async function bootstrap(): Promise<void> {
   const pmremDoneMs = performance.now();
   scene.environment = warmRoomEnvTex;
   scene.environmentIntensity = 0.5;
-
   const lightingRig = new SceneLightingRig(scene, renderer);
   applyDisplayCaps(isHandheldBoot, lightingRig);
   const xrLightEstimator = new XrLightEstimator();
   const livingRoomController = new LivingRoomController(resolveInitialTimeOfDay(window.location.search));
   const nestInteractions = new NestInteractionController();
   const livingRoomActor = new LivingRoomActor({ lightHost: scene });
+  livingRoomActor.setReducedAmbientFx(bootCaps.reducedAmbientFx);
   scene.add(livingRoomActor.root);
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 30);
@@ -183,7 +184,6 @@ async function bootstrap(): Promise<void> {
   controls.update();
 
   // ---- Persistence, Core Sims, Scene Actors & Initial glTF Load ----
-  const storage = typeof window !== 'undefined' ? window.localStorage : null;
   const profilesState = loadPlayerProfiles(storage);
   const initialRoster = getActivePlayerProfile(profilesState).roster;
   if (qaBondLevelOverride !== null) {
@@ -211,25 +211,28 @@ async function bootstrap(): Promise<void> {
   const prototypes = new SharedPrototypeRegistry();
   const particles = new ParticlePool(scene);
   const eggNest = new EggNestActor(scene);
-  const initialDinoActor = new DinoActor(scene, { prototypes });
+  const initialDinoActor = new DinoActor(scene, { prototypes, mobileBalanced: isHandheldBoot });
+  initialDinoActor.setReducedShadowDetail(bootCaps.reducedShadowDetail);
   const initialThoughtBubble = new ThoughtBubble3D(scene);
   const bubbleRenderer = new BubbleRenderer(scene, toySims.bubbles);
   const toys = new ToyManager(scene, { prototypes, toySims });
   const xrInput = new XrInputAdapter();
   eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
 
+  const initialOutfit = getEffectiveOutfit(initialBrain.profile, winterSeasonActive);
+  const needsWearablesAtBoot = Boolean(initialOutfit.hat || initialOutfit.neck || initialOutfit.face);
   const deferNestUpgrades = initialBrain.profile.bondLevel < 2 && qaBondLevelOverride === null;
-  const [, , , , probedCapabilities] = await Promise.all([
-    prototypes.loadAll(),
+  const [, , , probedCapabilities] = await Promise.all([
+    needsWearablesAtBoot ? prototypes.loadWearables() : Promise.resolve(),
     eggNest.load(undefined, undefined, { deferUpgrades: deferNestUpgrades }),
     initialDinoActor.load(initialSpeciesCfg.modelPath, initialRoster.activeSpeciesId),
-    toys.load(),
     probeXrCapabilities(),
   ]);
   const assetsLoadedMs = performance.now();
   initialDinoActor.mountSharedPrototypes();
-  const initialOutfit = getEffectiveOutfit(initialBrain.profile, winterSeasonActive);
-  initialDinoActor.applyWearables(initialOutfit.hat, initialOutfit.neck, initialOutfit.face);
+  if (needsWearablesAtBoot) {
+    initialDinoActor.applyWearables(initialOutfit.hat, initialOutfit.neck, initialOutfit.face);
+  }
   const snowballRenderer = new SnowballRenderer(scene, prototypes, toySims.snowball);
   const initialSlot: CompanionSlot = {
     speciesId: initialRoster.activeSpeciesId,
@@ -322,7 +325,7 @@ async function bootstrap(): Promise<void> {
     void warmUpShaders(livingRoomActor.root);
   });
 
-  // ---- Deep Orchestrators (`src/app/`) ----
+  let adaptiveQualityRef: AdaptiveQualityBridge | null = null;
   const session = new SessionController(runtime, {
     getShowcaseStageRect: () => getShowcaseStageRect?.() ?? null,
     onPhotoPreferredInMenu: () => {
@@ -331,6 +334,7 @@ async function bootstrap(): Promise<void> {
       entryScreen.setPreferredPlayMode('photo_room');
     },
     closeOverlaysForModeExit: () => stampCard.close(),
+    onSyncViewportPixelRatio: (forceHandheld) => adaptiveQualityRef?.syncPixelRatioNow(forceHandheld),
   });
   runtime.session = session;
   void warmUpShaders(initialDinoActor.root);
@@ -345,6 +349,7 @@ async function bootstrap(): Promise<void> {
     initialSlot,
     prototypes,
     warmUpShaders,
+    mobileBalancedSkin: isHandheldBoot,
   });
   runtime.pool = pool;
 
@@ -440,6 +445,7 @@ async function bootstrap(): Promise<void> {
       session.clearAllPhotoRoomsData();
       clearPlayerProfiles(storage);
       clearGrownUpPrefs(storage);
+      clearAdaptiveQualityTier(storage);
       window.location.reload();
     },
     onShowToast: (text, dur, opts) => hud.showCelebrationToast(text, dur, opts),
@@ -506,7 +512,16 @@ async function bootstrap(): Promise<void> {
     getMode: () => session.getMode(),
     isHandheldDevice,
     hardwareConcurrency: bootCores,
+    storage,
+    onReducedShadowDetailChange: (reduced) => {
+      pool.setReducedShadowDetail(reduced);
+      toys.setAccessoryShadowsEnabled(!reduced);
+      snowballRenderer.setAccessoryShadowsEnabled(!reduced);
+    },
+    onReducedAmbientFxChange: (reduced) => livingRoomActor.setReducedAmbientFx(reduced),
   });
+  adaptiveQualityRef = adaptiveQuality;
+  adaptiveQuality.syncInitial();
 
   playroomLoop = new PlayroomLoop(runtime, {
     warmRoomEnvTex,
@@ -535,13 +550,22 @@ async function bootstrap(): Promise<void> {
     };
   }
   playroomLoop.start();
-  if (deferNestUpgrades) {
-    void eggNest.ensureUpgradesLoaded();
-  }
+  const backgroundAssetsTask = preloadDeferredPlayroomAssets({
+    toys,
+    prototypes,
+    snowballRenderer,
+    quickRing,
+    eggNest,
+    getCompanionSlots: () => pool.companions.values(),
+    getEffectiveOutfit,
+    needsWearablesAtBoot,
+    deferNestUpgrades,
+    winterSeasonActive,
+  });
 
   if (perfBenchParam) {
     const loopRef = playroomLoop;
-    void import('./dev/perfBenchHarness.ts').then(({ attachPerfBenchHarness }) => {
+    void import('./dev/perfBenchHarness.ts').then(({ attachPerfBenchHarness }) =>
       attachPerfBenchHarness(
         {
           renderer,
@@ -562,12 +586,13 @@ async function bootstrap(): Promise<void> {
             loopRef.frameMetricsObserver = cb;
           },
           enterPlaydateStressScene: async () => {
+            await backgroundAssetsTask;
             for (const sid of ALL_SPECIES_IDS) {
               const p = pool.roster.profiles[sid];
-              if (!p) continue;
-              p.hatched = true;
-              const targetXp = BOND_XP_THRESHOLDS[8];
-              if (p.bondXp < targetXp) addBondXp(p, targetXp - p.bondXp);
+              if (p) {
+                p.hatched = true;
+                if (p.bondXp < BOND_XP_THRESHOLDS[8]) addBondXp(p, BOND_XP_THRESHOLDS[8] - p.bondXp);
+              }
             }
             if (!session.isActivePlay()) {
               if (isHandheldDevice) session.enterTouchLivingRoom();
@@ -581,16 +606,12 @@ async function bootstrap(): Promise<void> {
             toySims.aerial.setFireflyActive(true, 0.35, 0.88, -0.25);
             bandJam.trigger();
           },
-          returnToShowcase: () => {
-            session.exitPlayToMenu();
-          },
+          returnToShowcase: () => session.exitPlayToMenu(),
         },
         perfBenchParam,
-      );
-    });
+      ),
+    );
   }
 }
 
-bootstrap().catch((err) => {
-  console.error('AR Dino Pet failed to initialize:', err);
-});
+bootstrap().catch((err) => console.error('AR Dino Pet failed to initialize:', err));

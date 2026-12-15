@@ -101,6 +101,7 @@ export class BandInstrumentRenderer {
   // Playdate 2.0 4-Piece Dino Orchestra (lazy-loaded `band_instruments.glb`, zero-GC!)
   private readonly loader: GltfLoaderAdapter;
   private disposed = false;
+  private accessoryShadowsEnabled = true;
   private bandInstrumentsLoaded = false;
   private bandInstrumentsLoadPromise: Promise<void> | null = null;
   private readonly bandInstruments = new Map<SpeciesId, BandInstrumentEntry>();
@@ -156,6 +157,21 @@ export class BandInstrumentRenderer {
     }
   }
 
+  public setAccessoryShadowsEnabled(enabled: boolean): void {
+    if (this.accessoryShadowsEnabled === enabled) return;
+    this.accessoryShadowsEnabled = enabled;
+    const applyCast = (obj: THREE.Object3D | null): void => {
+      if (!obj) return;
+      obj.traverse((c) => {
+        if (c instanceof THREE.Mesh) c.castShadow = enabled;
+      });
+    };
+    applyCast(this.tambourineMesh);
+    for (const entry of this.bandInstruments.values()) {
+      applyCast(entry.mesh);
+    }
+  }
+
   public mountTambourinePrototype(tambProto: THREE.Object3D | undefined): void {
     if (tambProto) {
       this.tambourineMesh = tambProto.clone(true);
@@ -165,7 +181,12 @@ export class BandInstrumentRenderer {
         new THREE.MeshStandardMaterial({ color: 0xb67c46, roughness: 0.55 }),
       );
     }
-    enableCastShadow(this.tambourineMesh);
+    this.tambourineMesh.traverse((c) => {
+      if (c instanceof THREE.Mesh) {
+        c.castShadow = this.accessoryShadowsEnabled;
+        c.receiveShadow = false;
+      }
+    });
     this.tambourineRoot.add(this.tambourineMesh);
   }
 
@@ -243,7 +264,12 @@ export class BandInstrumentRenderer {
           mesh.position.set(0, 0, 0);
           mesh.rotation.set(0, 0, 0);
           mesh.scale.setScalar(1);
-          enableCastShadow(mesh, false);
+          mesh.traverse((c) => {
+            if (c instanceof THREE.Mesh) {
+              c.castShadow = this.accessoryShadowsEnabled;
+              c.receiveShadow = false;
+            }
+          });
           entry.mesh = mesh;
           entry.root.add(mesh);
         }
@@ -261,7 +287,9 @@ export class BandInstrumentRenderer {
           new THREE.MeshStandardMaterial({ color: 0xd49c54, roughness: 0.45 }),
         );
         fallback.position.y = sid === 'ptero_mini' ? 0 : 0.07;
-        enableCastShadow(fallback, false);
+        if (this.accessoryShadowsEnabled) {
+          enableCastShadow(fallback, false);
+        }
         entry.mesh = fallback;
         entry.root.add(fallback);
       }

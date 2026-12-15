@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   disposeObject3DTree,
   resolveGltfLoader,
@@ -23,6 +24,16 @@ export interface LivingRoomHotspotHit {
   kind: LivingRoomHotspotKind;
   variant: 'left' | 'right';
   worldPoint: THREE.Vector3;
+}
+
+function mergeAndDisposeGeos(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(geos, false) as THREE.BufferGeometry | null;
+  if (!merged) {
+    for (let i = 1; i < geos.length; i++) geos[i].dispose();
+    return geos[0] ?? new THREE.BufferGeometry();
+  }
+  for (let i = 0; i < geos.length; i++) geos[i].dispose();
+  return merged;
 }
 
 const LIVING_ROOM_MODEL_URL = './assets/models/living_room.glb';
@@ -456,6 +467,8 @@ export class LivingRoomActor {
   private readonly starProjGroup = new THREE.Group();
   private readonly starProjUniforms: { uTime: { value: number }; uIntensity: { value: number } };
   private readonly steamUniforms: { uTime: { value: number } };
+  private readonly steamMesh: THREE.Mesh;
+  private reducedAmbientFx = false;
   private readonly corkStampInst: THREE.InstancedMesh;
   private readonly corkStampColorScratch = new THREE.Color();
   private earnedDailyStampCount = 0;
@@ -544,17 +557,24 @@ export class LivingRoomActor {
       side: THREE.DoubleSide,
     });
     const shaftSpecs = [
-      { pos: [-1.36, 0.96, -0.52], rotY: 0.1, rotZ: -0.96, w: 0.66, h: 2.35 },
-      { pos: [-1.3, 0.94, -0.2], rotY: -0.1, rotZ: -0.98, w: 0.62, h: 2.35 },
-      { pos: [-1.4, 0.98, -0.36], rotY: 0.34, rotZ: -0.94, w: 0.56, h: 2.2 },
+      [-1.36, 0.96, -0.52, 0.1, -0.96, 0.66, 2.35],
+      [-1.3, 0.94, -0.2, -0.1, -0.98, 0.62, 2.35],
+      [-1.4, 0.98, -0.36, 0.34, -0.94, 0.56, 2.2],
     ];
-    for (const spec of shaftSpecs) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(spec.w, spec.h), sunbeamMat);
-      m.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-      m.rotation.set(0, spec.rotY, spec.rotZ);
-      m.renderOrder = 2;
-      this.sunbeamGroup.add(m);
-    }
+    const shaftDummy = new THREE.Object3D();
+    const sunbeamMesh = new THREE.Mesh(
+      mergeAndDisposeGeos(
+        shaftSpecs.map(([x, y, z, ry, rz, w, h]) => {
+          shaftDummy.position.set(x, y, z);
+          shaftDummy.rotation.set(0, ry, rz);
+          shaftDummy.updateMatrix();
+          return new THREE.PlaneGeometry(w, h).applyMatrix4(shaftDummy.matrix);
+        }),
+      ),
+      sunbeamMat,
+    );
+    sunbeamMesh.renderOrder = 2;
+    this.sunbeamGroup.add(sunbeamMesh);
     this.root.add(this.sunbeamGroup);
 
     // 3. Floating Golden Dust Motes drifting lazily through the window light cone
@@ -595,15 +615,10 @@ export class LivingRoomActor {
     this.dustPoints.renderOrder = 3;
     this.root.add(this.dustPoints);
 
-    // 4. Warm Arched Floor Lamp Point Light + Soft Additive Glow Halo inside shade
-    // Shade top mount in Blender (-1.58, +1.56, 1.78) -> Three.js (-1.58, 1.78, -1.56)
-    // Mounted on `opts?.lightHost` (scene root) when provided so hiding `this.root` in AR/Photo modes
-    // keeps `NUM_POINT_LIGHTS` invariant (zero full-scene GLSL shader recompilation hitches!).
     this.lampLight = new THREE.PointLight(0xffca7a, 0.35, 4.8, 1.55);
     this.lampLight.position.set(-1.58, 1.58, -1.56);
     this.lampLight.castShadow = false;
     (opts?.lightHost ?? this.root).add(this.lampLight);
-
     this.lampHaloMat = new THREE.MeshBasicMaterial({
       color: 0xffd28a,
       transparent: true,
@@ -615,9 +630,6 @@ export class LivingRoomActor {
     this.lampHaloMesh.position.set(-1.58, 1.6, -1.56);
     this.lampHaloMesh.renderOrder = 2;
     this.root.add(this.lampHaloMesh);
-
-    // 4B. Starlight Projector Globe Inner Glow + Upper-Wall Drifting Constellation Projection!
-    // Globe center in Blender (+1.60, +1.94, 1.095) -> Three.js (+1.60, 1.095, -1.94)
     this.starGlobeHaloMat = new THREE.MeshBasicMaterial({
       color: 0xaed4ff,
       transparent: true,
@@ -643,19 +655,17 @@ export class LivingRoomActor {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    // Project stars cleanly across the upper plaster of the back, left, and right walls!
-    const backStars = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 1.38), starProjMat);
-    backStars.position.set(0, 1.66, -2.186);
-    const leftStars = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 1.38), starProjMat);
-    leftStars.position.set(-2.186, 1.66, 0);
-    leftStars.rotation.y = Math.PI * 0.5;
-    const rightStars = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 1.38), starProjMat);
-    rightStars.position.set(2.186, 1.66, 0);
-    rightStars.rotation.y = -Math.PI * 0.5;
-    for (const sPlane of [backStars, leftStars, rightStars]) {
-      sPlane.renderOrder = 2;
-      this.starProjGroup.add(sPlane);
-    }
+    // Project stars cleanly across the upper plaster of the back, left, and right walls (1 merged draw call!)
+    const starsMesh = new THREE.Mesh(
+      mergeAndDisposeGeos([
+        new THREE.PlaneGeometry(4.26, 1.38).translate(0, 1.66, -2.186),
+        new THREE.PlaneGeometry(4.26, 1.38).rotateY(Math.PI * 0.5).translate(-2.186, 1.66, 0),
+        new THREE.PlaneGeometry(4.26, 1.38).rotateY(-Math.PI * 0.5).translate(2.186, 1.66, 0),
+      ]),
+      starProjMat,
+    );
+    starsMesh.renderOrder = 2;
+    this.starProjGroup.add(starsMesh);
     this.starProjGroup.visible = false;
     this.root.add(this.starProjGroup);
 
@@ -698,14 +708,16 @@ export class LivingRoomActor {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const steamA = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.22), steamMat);
-    steamA.position.set(1.68, 0.67, -0.32);
-    steamA.renderOrder = 3;
-    const steamB = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.22), steamMat);
-    steamB.position.set(1.68, 0.67, -0.32);
-    steamB.rotation.y = Math.PI * 0.5;
-    steamB.renderOrder = 3;
-    this.root.add(steamA, steamB);
+    this.steamMesh = new THREE.Mesh(
+      mergeAndDisposeGeos([
+        new THREE.PlaneGeometry(0.11, 0.22),
+        new THREE.PlaneGeometry(0.11, 0.22).rotateY(Math.PI * 0.5),
+      ]),
+      steamMat,
+    );
+    this.steamMesh.position.set(1.68, 0.67, -0.32);
+    this.steamMesh.renderOrder = 3;
+    this.root.add(this.steamMesh);
 
     // 4E. 5 Live Golden Stamp Stars mounted along the bottom rail of the Right-Wall Kid-Art Corkboard!
     // Corkboard strip in Blender (2.156, 0.14, 1.385) -> Three.js (2.142, 1.385, -0.14)
@@ -756,12 +768,11 @@ export class LivingRoomActor {
       this.fairyBasePositions.push(p.clone());
     }
 
-    const tubeA = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPtsA), 20, 0.004, 5, false),
-      fairyCordMat,
-    );
-    const tubeB = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPtsB), 20, 0.004, 5, false),
+    const fairyCordMesh = new THREE.Mesh(
+      mergeAndDisposeGeos([
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPtsA), 20, 0.004, 5, false),
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPtsB), 20, 0.004, 5, false),
+      ]),
       fairyCordMat,
     );
     const tableShadowProxy = new THREE.Mesh(
@@ -774,13 +785,19 @@ export class LivingRoomActor {
     tableShadowProxy.raycast = () => {};
     this.root.add(tableShadowProxy);
 
-    this.fairyGroup.add(tubeA, tubeB, this.fairyBulbInst);
+    this.fairyGroup.add(fairyCordMesh, this.fairyBulbInst);
     this.root.add(this.fairyGroup);
     this.frameOutput = {
       bgColor: this.curBgColor,
       envIntensity: this.currentEnvIntensity,
       targetAtmosphere: getLivingRoomAtmosphere('morning', false, false),
     };
+  }
+
+  public setReducedAmbientFx(reduced: boolean): void {
+    this.reducedAmbientFx = reduced;
+    this.steamMesh.visible = !reduced;
+    if (reduced) this.dustPoints.visible = false;
   }
 
   public isLoaded(): boolean {
@@ -820,55 +837,36 @@ export class LivingRoomActor {
           }
         });
 
-        this.lampShadeObj = scene.getObjectByName('room_lamp_shade') ?? null;
-        this.curtainLObj = scene.getObjectByName('room_curtain_L') ?? null;
-        this.curtainRObj = scene.getObjectByName('room_curtain_R') ?? null;
-        this.plantFoliageObj = scene.getObjectByName('room_plant_foliage') ?? null;
-        this.pillowLObj = scene.getObjectByName('room_pillow_L') ?? null;
-        this.pillowRObj = scene.getObjectByName('room_pillow_R') ?? null;
-        this.frameLObj = scene.getObjectByName('room_frame_L') ?? null;
-        this.frameRObj = scene.getObjectByName('room_frame_R') ?? null;
-        this.portraitLMesh = (scene.getObjectByName('room_portrait_L') as THREE.Mesh | undefined) ?? null;
-        this.portraitRMesh = (scene.getObjectByName('room_portrait_R') as THREE.Mesh | undefined) ?? null;
-        this.toyBasketObj = scene.getObjectByName('room_toy_basket') ?? null;
-        this.wallClockObj = scene.getObjectByName('room_wall_clock') ?? null;
-        this.clockPendulumObj = scene.getObjectByName('room_clock_pendulum') ?? null;
-        this.clockBirdieObj = scene.getObjectByName('room_clock_birdie') ?? null;
-        this.recordDiscObj = scene.getObjectByName('room_record_disc') ?? null;
-        this.recordArmObj = scene.getObjectByName('room_record_arm') ?? null;
-        this.starGlobeObj = scene.getObjectByName('room_star_globe') ?? null;
-        this.windowBenchObj = scene.getObjectByName('room_window_bench') ?? null;
-        this.floorPoufObj = scene.getObjectByName('room_floor_pouf') ?? null;
-        this.corkboardObj = scene.getObjectByName('room_corkboard') ?? null;
-        this.winterDecorObj = scene.getObjectByName('room_winter_decor') ?? null;
-
-        // Capture rest transforms for clean additive spring animations
-        for (const obj of [
-          this.lampShadeObj,
-          this.curtainLObj,
-          this.curtainRObj,
-          this.plantFoliageObj,
-          this.pillowLObj,
-          this.pillowRObj,
-          this.frameLObj,
-          this.frameRObj,
-          this.toyBasketObj,
-          this.wallClockObj,
-          this.clockPendulumObj,
-          this.clockBirdieObj,
-          this.recordDiscObj,
-          this.recordArmObj,
-          this.starGlobeObj,
-          this.windowBenchObj,
-          this.floorPoufObj,
-          this.corkboardObj,
-        ]) {
+        const getAnimated = (name: string): THREE.Object3D | null => {
+          const obj = scene.getObjectByName(name) ?? null;
           if (obj) {
             this.restRotations.set(obj, obj.rotation.clone());
             this.restPositions.set(obj, obj.position.clone());
             this.restScales.set(obj, obj.scale.clone());
           }
-        }
+          return obj;
+        };
+        this.lampShadeObj = getAnimated('room_lamp_shade');
+        this.curtainLObj = getAnimated('room_curtain_L');
+        this.curtainRObj = getAnimated('room_curtain_R');
+        this.plantFoliageObj = getAnimated('room_plant_foliage');
+        this.pillowLObj = getAnimated('room_pillow_L');
+        this.pillowRObj = getAnimated('room_pillow_R');
+        this.frameLObj = getAnimated('room_frame_L');
+        this.frameRObj = getAnimated('room_frame_R');
+        this.portraitLMesh = (scene.getObjectByName('room_portrait_L') as THREE.Mesh | undefined) ?? null;
+        this.portraitRMesh = (scene.getObjectByName('room_portrait_R') as THREE.Mesh | undefined) ?? null;
+        this.toyBasketObj = getAnimated('room_toy_basket');
+        this.wallClockObj = getAnimated('room_wall_clock');
+        this.clockPendulumObj = getAnimated('room_clock_pendulum');
+        this.clockBirdieObj = getAnimated('room_clock_birdie');
+        this.recordDiscObj = getAnimated('room_record_disc');
+        this.recordArmObj = getAnimated('room_record_arm');
+        this.starGlobeObj = getAnimated('room_star_globe');
+        this.windowBenchObj = getAnimated('room_window_bench');
+        this.floorPoufObj = getAnimated('room_floor_pouf');
+        this.corkboardObj = getAnimated('room_corkboard');
+        this.winterDecorObj = scene.getObjectByName('room_winter_decor') ?? null;
 
         // Capture dedicated emissive material on the floor lamp shade
         if (this.lampShadeObj) {
@@ -1086,10 +1084,13 @@ export class LivingRoomActor {
     this.sunbeamUniforms.uOpacity.value = this.currentSunbeamOpacity * (1.0 + breeze01 * 0.14);
     this.sunbeamGroup.visible = this.currentSunbeamOpacity > 0.01;
 
-    this.dustUniforms.uTime.value = elapsedSec;
-    this.dustUniforms.uBreeze.value = breeze01;
-    this.dustUniforms.uOpacity.value = this.currentDustOpacity;
-    this.dustUniforms.uColor.value.copy(this.curSunbeam);
+    this.dustPoints.visible = !this.reducedAmbientFx && this.currentDustOpacity > 0.01;
+    if (this.dustPoints.visible) {
+      this.dustUniforms.uTime.value = elapsedSec;
+      this.dustUniforms.uBreeze.value = breeze01;
+      this.dustUniforms.uOpacity.value = this.currentDustOpacity;
+      this.dustUniforms.uColor.value.copy(this.curSunbeam);
+    }
 
     // Update Floor Lamp warm glow & emissive shade
     this.lampLight.intensity = this.currentLampPointIntensity;
@@ -1290,7 +1291,7 @@ export class LivingRoomActor {
     this.animateFrameWiggle(this.corkboardObj, controller.corkboardWiggleTimer, 0.85);
 
     // 11. Rising Coffee-Table Cocoa Steam + Live Golden Stamp Pins on the Corkboard!
-    this.steamUniforms.uTime.value = elapsedSec;
+    if (!this.reducedAmbientFx) this.steamUniforms.uTime.value = elapsedSec;
     if (this.earnedDailyStampCount > 0 || !this.corkStampsIdleUploaded) {
       for (let i = 0; i < CORKBOARD_STAMP_COUNT; i++) {
         const earned = i < this.earnedDailyStampCount;

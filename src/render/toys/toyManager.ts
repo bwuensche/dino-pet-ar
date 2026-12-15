@@ -160,6 +160,10 @@ export class ToyManager {
   }
 
   // ---- Visual-Only Toggles & Effects ----
+  public setAccessoryShadowsEnabled(enabled: boolean): void {
+    this.band.setAccessoryShadowsEnabled(enabled);
+  }
+
   public setBallHighlight(highlighted: boolean): void {
     this.fetchBall.setBallHighlight(highlighted);
   }

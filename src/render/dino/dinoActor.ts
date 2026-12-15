@@ -28,9 +28,9 @@ import {
 import type { SharedPrototypeRegistry } from '../scene/sharedPrototypeRegistry.ts';
 import { applyPlayFlourishOverlay } from './playFlourishOverlays.ts';
 import {
+  applyDinoShadowDetail,
   enhanceSpeciesMaterials,
   getSharedContactShadowTexture,
-  isNonSilhouetteSubmesh,
   isSharedContactShadowTexture,
   stripZeroDeltaMorphTargets,
 } from './skinShader.ts';
@@ -49,6 +49,7 @@ export { AMBIENT_BLINK_SUPPRESSED_CLIPS, BIOLOGICAL_SKIN_PROFILES, type Biologic
 export interface DinoActorOptions {
   prototypes?: SharedPrototypeRegistry;
   loadGltf?: GltfLoaderInput;
+  mobileBalanced?: boolean;
 }
 
 interface DinoSockets {
@@ -82,11 +83,7 @@ export const LOOPING_CLIPS = new Set<DinoClipName>([
   'tug_pull',
 ]);
 
-/**
- * Loads and animates playable dinosaur `.glb` rigs (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`).
- * Public presentation facade over `SmoothClipBlender`, `facialMorphSolver`, `skinShader`,
- * `speciesRenderProfiles`, and `WearableMountController`.
- */
+/** Loads and animates playable dinosaur `.glb` rigs (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`). */
 export class DinoActor {
   public readonly root = new THREE.Group();
   public readonly hitTarget: THREE.Mesh;
@@ -98,6 +95,11 @@ export class DinoActor {
   private readonly prototypes: SharedPrototypeRegistry | null;
   private readonly wearables: WearableMountController;
   private readonly loader: GltfLoaderAdapter;
+  private readonly mobileBalanced: boolean;
+  private reducedShadowDetail = false;
+  private desiredHat: string | null = null;
+  private desiredNeck: string | null = null;
+  private desiredFace: string | null = null;
   private readonly shadowMesh: THREE.Mesh;
 
   private headBone: THREE.Object3D | null = null;
@@ -202,6 +204,7 @@ export class DinoActor {
     this.prototypes = opts?.prototypes ?? null;
     this.wearables = new WearableMountController(opts?.prototypes);
     this.loader = resolveGltfLoader(opts?.loadGltf);
+    this.mobileBalanced = opts?.mobileBalanced ?? false;
     this.root.name = 'rex_baby_actor_root';
     this.shadowMesh = this.createContactShadow();
     this.root.add(this.shadowMesh);
@@ -339,8 +342,6 @@ export class DinoActor {
         const lowerName = obj.name.toLowerCase();
         const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
         const matNamesLower = matList.map((m) => (m?.name ?? '').toLowerCase());
-        // Skip shadow-map rendering on tiny interior sub-meshes (eyes, teeth, tongue, lashes) — saves 12-16 skinned shadow draws in 4-Dino Playdate!
-        obj.castShadow = !isNonSilhouetteSubmesh(lowerName, matNamesLower);
         if (obj.morphTargetDictionary && obj.morphTargetInfluences) {
           const dict = obj.morphTargetDictionary;
           const smileIdx = dict['happy_smile'] ?? -1;
@@ -373,7 +374,8 @@ export class DinoActor {
     this.wingBonesScratch[2] = this.wingForearmL;
     this.wingBonesScratch[3] = this.wingForearmR;
 
-    enhanceSpeciesMaterials(this.modelRoot, speciesId);
+    enhanceSpeciesMaterials(this.modelRoot, speciesId, { mobileBalanced: this.mobileBalanced });
+    applyDinoShadowDetail(this.modelRoot, speciesId, this.reducedShadowDetail);
 
     // Capture initial rest-pose quaternions BEFORE playing animations!
     this.snapshotPostMixerQuats();
@@ -447,10 +449,7 @@ export class DinoActor {
     this.wingHandR = null;
     this.footL = null;
     this.footR = null;
-    this.wingBonesScratch[0] = null;
-    this.wingBonesScratch[1] = null;
-    this.wingBonesScratch[2] = null;
-    this.wingBonesScratch[3] = null;
+    this.wingBonesScratch.fill(null);
     this.morphMeshes = [];
     resetFacialMorphState(this.morphState);
     this.groomBlend = 0;
@@ -458,7 +457,6 @@ export class DinoActor {
     this.sockets = { mouth: null, hat: null, neck: null };
     this.wearables.clearMounted();
     this.hasRestQuats = false;
-
     if (this.modelRoot) {
       disposeObject3DTree(this.modelRoot, {
         detachFromParent: true,
@@ -475,10 +473,7 @@ export class DinoActor {
     }
   }
 
-  /**
-   * Disposes all GPU geometries, materials, and textures owned by this actor.
-   * Idempotent and safe to call on Playdate companions sharing a `SharedPrototypeRegistry`.
-   */
+  /** Idempotent GPU disposal safe across shared-prototype Playdate companions. */
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -502,47 +497,51 @@ export class DinoActor {
     this.unlockRevealOwnsFallback = false;
   }
 
-  /**
-   * Mounts (or re-mounts) wearables and winter/ring props from the injected `SharedPrototypeRegistry`
-   * onto this actor's current species skeleton sockets.
-   */
+  /** Mounts rest-pose upright wearable & snow/ring anchors once during `DinoActor.load()`. */
   public mountSharedPrototypes(): void {
     if (!this.modelRoot) return;
     const bones = this.getMountBones();
-    if (this.wearables.hasWearablesLoaded()) {
-      this.wearables.mountWearables(this.root, this.currentSpeciesId, bones);
-    }
+    this.wearables.mountWearables(this.root, this.currentSpeciesId, bones);
     this.wearables.mountWinterSnowProps(this.root, this.currentSpeciesId, bones);
   }
-
+  public upgradeWinterSnowPrototypes(): void {
+    this.wearables.upgradeWinterSnowPrototypes();
+  }
   public triggerArriveBloom(): void {
     this.arriveBloomTimer = 0.34;
   }
-
-  /** Briefly pulses a soft species-tinted floor halo (1.2s) when switching Lead Dino in Playdate Mode! */
   public pulseLeadFocusHalo(accentHex: string): void {
     this.focusRingMat.color.set(accentHex);
     this.focusRingTimer = this.focusRingDuration;
     this.focusRingMesh.visible = true;
   }
-
+  public setReducedShadowDetail(reduced: boolean): void {
+    if (this.reducedShadowDetail === reduced) return;
+    this.reducedShadowDetail = reduced;
+    if (this.modelRoot) applyDinoShadowDetail(this.modelRoot, this.currentSpeciesId, reduced);
+    this.wearables.setAccessoryShadowsEnabled(!reduced);
+  }
   public setHiddenByRoster(hidden: boolean): void {
     this.hiddenByRoster = hidden;
-    if (hidden) {
-      this.root.visible = false;
-    }
+    if (hidden) this.root.visible = false;
   }
-
   public isLoadedForSpecies(speciesId: SpeciesId): boolean {
     return this.modelRoot !== null && this.currentSpeciesId === speciesId;
   }
-
-  public applyWearables(
-    equippedHat: string | null,
-    equippedNeck: string | null,
-    equippedFace: string | null = null,
-  ): void {
-    this.wearables.applyWearables(equippedHat, equippedNeck, equippedFace);
+  public applyWearables(hat: string | null, neck: string | null, face: string | null = null): void {
+    this.desiredHat = hat;
+    this.desiredNeck = neck;
+    this.desiredFace = face;
+    this.wearables.applyWearables(hat, neck, face);
+    if (!this.wearables.hasWearablesLoaded() && this.prototypes && (hat || neck || face)) {
+      void this.prototypes
+        .loadWearables()
+        .then(() => {
+          if (!this.disposed)
+            this.wearables.applyWearables(this.desiredHat, this.desiredNeck, this.desiredFace);
+        })
+        .catch(() => {});
+    }
   }
 
   private boneMatricesFresh = false;

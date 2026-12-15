@@ -19,7 +19,9 @@ import { createDefaultPlaypen } from '../../../src/core/navigation/roomGraph.ts'
 import { ALL_SPECIES_IDS } from '../../../src/core/domain/species.ts';
 import { DinoActor } from '../../../src/render/dino/dinoActor.ts';
 import { SharedPrototypeRegistry } from '../../../src/render/scene/sharedPrototypeRegistry.ts';
+import { SnowballRenderer } from '../../../src/render/toys/snowballRenderer.ts';
 import {
+  applyDinoShadowDetail,
   buildBiologicalSkinSnippet,
   enhanceSpeciesMaterials,
   MEMBRANE_BACK_STRENGTH_MAX,
@@ -603,5 +605,194 @@ describe('DinoActor Headless Construction, Deterministic Clock & Complete GPU Di
       'rex_skin_0.morphTargetInfluences',
       'rex_norm_only.morphTargetInfluences',
     ]);
+  });
+
+  it('mobileBalanced biological skin skips secondary clearcoat maps/sheen and clamps anisotropy to 2 while keeping SSS', () => {
+    const bodyMatName = BIOLOGICAL_SKIN_PROFILES.rex_baby.bodyMaterials[0];
+    const root = new THREE.Group();
+    const mat = new THREE.MeshPhysicalMaterial({
+      name: bodyMatName,
+      clearcoat: 0.45,
+      sheen: 0.35,
+    });
+    mat.map = new THREE.Texture();
+    mat.normalMap = new THREE.Texture();
+    mat.roughnessMap = new THREE.Texture();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), mat);
+    root.add(mesh);
+
+    enhanceSpeciesMaterials(root, 'rex_baby', { mobileBalanced: true });
+    expect(mat.clearcoatNormalMap).toBeNull();
+    expect(mat.clearcoatRoughnessMap).toBeNull();
+    expect(mat.sheen).toBe(0);
+    expect(mat.map.anisotropy).toBe(2);
+    expect(mat.normalMap.anisotropy).toBe(2);
+    expect(mat.customProgramCacheKey()).toBe('bio_skin_sss_v3');
+
+    // Default (Desktop / Quest 3) keeps full clearcoat normal/roughness & 4x anisotropy
+    const desktopMat = new THREE.MeshPhysicalMaterial({
+      name: bodyMatName,
+      clearcoat: 0.45,
+      sheen: 0.35,
+    });
+    desktopMat.normalMap = new THREE.Texture();
+    desktopMat.roughnessMap = new THREE.Texture();
+    const desktopRoot = new THREE.Group();
+    desktopRoot.add(new THREE.Mesh(new THREE.BoxGeometry(), desktopMat));
+    enhanceSpeciesMaterials(desktopRoot, 'rex_baby');
+    expect(desktopMat.clearcoatNormalMap).toBe(desktopMat.normalMap);
+    expect(desktopMat.clearcoatRoughnessMap).toBe(desktopMat.roughnessMap);
+    expect(desktopMat.sheen).toBe(0.35);
+    expect(desktopMat.normalMap.anisotropy).toBe(4);
+  });
+
+  it('applyDinoShadowDetail uses real glTF material lists (drops mat_rex_oral, mat_rex_deep_teal, mat_ptero_dark_scales)', () => {
+    const rexRoot = new THREE.Group();
+    const rexSkin = new THREE.Mesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ name: BIOLOGICAL_SKIN_PROFILES.rex_baby.bodyMaterials[0] }),
+    );
+    const rexOral = new THREE.Mesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ name: 'mat_rex_oral' }),
+    );
+    const rexDeepTeal = new THREE.Mesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ name: 'mat_rex_deep_teal' }),
+    );
+    rexRoot.add(rexSkin, rexOral, rexDeepTeal);
+
+    applyDinoShadowDetail(rexRoot, 'rex_baby', false);
+    expect(rexSkin.castShadow).toBe(true);
+    expect(rexOral.castShadow).toBe(false);
+    expect(rexDeepTeal.castShadow).toBe(true);
+
+    applyDinoShadowDetail(rexRoot, 'rex_baby', true);
+    expect(rexSkin.castShadow).toBe(true);
+    expect(rexOral.castShadow).toBe(false);
+    expect(rexDeepTeal.castShadow).toBe(false);
+
+    const pteroRoot = new THREE.Group();
+    const pteroBody = new THREE.Mesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ name: BIOLOGICAL_SKIN_PROFILES.ptero_mini.bodyMaterials[0] }),
+    );
+    const pteroMembrane = new THREE.Mesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ name: BIOLOGICAL_SKIN_PROFILES.ptero_mini.membraneMaterials![0] }),
+    );
+    const pteroDarkScales = new THREE.Mesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ name: 'mat_ptero_dark_scales' }),
+    );
+    pteroRoot.add(pteroBody, pteroMembrane, pteroDarkScales);
+
+    applyDinoShadowDetail(pteroRoot, 'ptero_mini', true);
+    expect(pteroBody.castShadow).toBe(true);
+    expect(pteroMembrane.castShadow).toBe(true);
+    expect(pteroDarkScales.castShadow).toBe(false);
+  });
+
+  it('SharedPrototypeRegistry hydrates deferred toy icons and skips holders released on consumer dispose', () => {
+    const registry = new SharedPrototypeRegistry();
+    const liveHolder = registry.cloneToyIcon('berry');
+    const deadHolder = registry.cloneToyIcon('berry');
+    expect(liveHolder.name).toBe('deferred_toy_icon_berry');
+    liveHolder.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = true;
+    });
+
+    // Simulate consumer disposal before toys.glb finishes loading
+    registry.releaseDeferredToyIcons(deadHolder);
+    deadHolder.clear();
+
+    const toysScene = new THREE.Group();
+    const realBerry = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.03, 1),
+      new THREE.MeshStandardMaterial(),
+    );
+    realBerry.name = 'toy_berry';
+    toysScene.add(realBerry);
+    registry.registerToysFromGltf(toysScene, true);
+
+    expect(liveHolder.children).toHaveLength(1);
+    expect(liveHolder.children[0].name).toBe('toy_berry');
+    expect((liveHolder.children[0] as THREE.Mesh).castShadow).toBe(true);
+    expect(deadHolder.children).toHaveLength(0);
+    registry.dispose();
+  });
+
+  it('upgradeWinterSnowPrototypes preserves equipped wearables & rest-pose anchors mid-animation and SnowballRenderer honors accessory shadows', () => {
+    const registry = new SharedPrototypeRegistry();
+    const wearablesScene = new THREE.Group();
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshStandardMaterial());
+    crown.name = 'wearable_golden_crown';
+    wearablesScene.add(crown);
+    registry.registerWearablesFromGltf(wearablesScene, null, true);
+
+    const actorRoot = new THREE.Group();
+    const headBone = new THREE.Bone();
+    const socketHat = new THREE.Bone();
+    const socketMouth = new THREE.Bone();
+    headBone.add(socketHat, socketMouth);
+    actorRoot.add(headBone);
+
+    const mount = new WearableMountController(registry);
+    const bones = {
+      headBone,
+      neckBone: null,
+      jawBone: null,
+      socketHat,
+      socketNeck: null,
+      socketMouth,
+    };
+    mount.mountWearables(actorRoot, 'rex_baby', bones);
+    mount.mountWinterSnowProps(actorRoot, 'rex_baby', bones);
+    mount.applyWearables('golden_crown', null, null);
+    expect(mount.getEquippedHatId()).toBe('golden_crown');
+
+    // Rotate head mid-animation, then register deferred toys.glb & upgrade snow props in place
+    headBone.rotation.set(0.6, 0.4, -0.3);
+    actorRoot.updateMatrixWorld(true);
+    const hatAnchorBefore = socketHat.children[0];
+    const hatQuatBefore = hatAnchorBefore.quaternion.clone();
+
+    const toysScene = new THREE.Group();
+    for (const n of ['prop_snout_snow', 'snowman_stage_1', 'snowman_stage_2', 'snowman_stage_3']) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), new THREE.MeshStandardMaterial());
+      m.name = n;
+      toysScene.add(m);
+    }
+    registry.registerToysFromGltf(toysScene, true);
+    mount.upgradeWinterSnowPrototypes();
+
+    // Equipped crown & rest-pose upright anchor must remain completely intact!
+    expect(mount.getEquippedHatId()).toBe('golden_crown');
+    expect(socketHat.children[0]).toBe(hatAnchorBefore);
+    expect(hatAnchorBefore.quaternion.angleTo(hatQuatBefore)).toBeLessThan(1e-6);
+
+    // SnowballRenderer.mountPrototypes() honors setAccessoryShadowsEnabled(false)
+    const scene = new THREE.Scene();
+    const snowReg = new SharedPrototypeRegistry();
+    const snowScene = new THREE.Group();
+    for (const n of ['snowman_stage_1', 'snowman_stage_2', 'snowman_stage_3']) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial());
+      m.name = n;
+      snowScene.add(m);
+    }
+    const snowRenderer = new SnowballRenderer(scene, snowReg, null);
+    snowRenderer.setAccessoryShadowsEnabled(false);
+    snowReg.registerToysFromGltf(snowScene, true);
+    snowRenderer.mountPrototypes();
+    const castingMeshes: THREE.Mesh[] = [];
+    snowRenderer.root.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.castShadow) castingMeshes.push(o);
+    });
+    expect(castingMeshes).toHaveLength(0);
+
+    snowRenderer.dispose();
+    snowReg.dispose();
+    mount.dispose();
+    registry.dispose();
   });
 });

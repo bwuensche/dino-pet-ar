@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
+import {
+  clearAdaptiveQualityTier,
+  loadAdaptiveQualityTier,
+  saveAdaptiveQualityTier,
+} from '../../../src/core/persistence/adaptiveQualityStore.ts';
+import type { StorageLike } from '../../../src/core/persistence/saveStore.ts';
 import { AdaptiveQualityController } from '../../../src/core/platform/adaptiveQuality.ts';
 import { resolveWebGlAntialias } from '../../../src/core/platform/sessionState.ts';
+
+function makeMemoryStorage(): StorageLike {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
+  };
+}
 
 describe('AdaptiveQualityController & Mobile MSAA Policy', () => {
   it('disables 4x MSAA on HiDPI handhelds while keeping Desktop and 1x displays antialiased', () => {
@@ -28,12 +47,13 @@ describe('AdaptiveQualityController & Mobile MSAA Policy', () => {
     expect(ctrl.getProfile().shadowCadence).toBe(2);
     expect(ctrl.resolveEffectivePixelRatio(1.5)).toBeCloseTo(1.275, 1);
 
-    // Continue slow frames -> reaches tier 2 (512px shadows) then tier 3 (cadence 3)
+    // Continue slow frames -> reaches tier 2 (512px shadows) then tier 3 (cadence 4)
     for (let i = 0; i < 120; i++) {
       ctrl.recordFrame(38, 'touch_3d');
     }
     expect(ctrl.getTier()).toBe(3);
-    expect(ctrl.getProfile().shadowCadence).toBe(3);
+    expect(ctrl.getProfile().shadowCadence).toBe(4);
+    expect(ctrl.getProfile().reducedShadowDetail).toBe(true);
     expect(ctrl.getProfile().handheldShadowCap).toBe(512);
     expect(ctrl.resolveEffectivePixelRatio(1.5)).toBeCloseTo(0.9, 2);
 
@@ -91,5 +111,42 @@ describe('AdaptiveQualityController & Mobile MSAA Policy', () => {
       desktop.recordFrame(20, 'desktop_3d');
     }
     expect(desktop.getTier()).toBe(0);
+    expect(desktop.getProfile().reducedShadowDetail).toBe(false);
+  });
+
+  it('persists learned adaptive quality tiers safely and rate-limits DPR resize cooldowns', () => {
+    const storage = makeMemoryStorage();
+    expect(loadAdaptiveQualityTier(null)).toBeNull();
+    expect(loadAdaptiveQualityTier(storage)).toBeNull();
+
+    saveAdaptiveQualityTier(storage, 2);
+    expect(loadAdaptiveQualityTier(storage)).toBe(2);
+
+    // Rejects corrupted or out-of-range stored values
+    storage.setItem('ar_dino_adaptive_tier_v1', JSON.stringify({ version: 1, tier: 9 }));
+    expect(loadAdaptiveQualityTier(storage)).toBeNull();
+    storage.setItem('ar_dino_adaptive_tier_v1', '{bad-json');
+    expect(loadAdaptiveQualityTier(storage)).toBeNull();
+
+    saveAdaptiveQualityTier(storage, 3);
+    clearAdaptiveQualityTier(storage);
+    expect(loadAdaptiveQualityTier(storage)).toBeNull();
+
+    // Boots straight into persisted initialTier and enforces DPR resize cooldown
+    const ctrl = new AdaptiveQualityController({
+      isHandheldDevice: true,
+      initialTier: 2,
+      dprResizeCooldownSec: 2.0,
+    });
+    expect(ctrl.getTier()).toBe(2);
+    expect(ctrl.getProfile().reducedShadowDetail).toBe(true);
+    expect(ctrl.canApplyDprChange()).toBe(true);
+    ctrl.markDprApplied();
+    expect(ctrl.canApplyDprChange()).toBe(false);
+
+    for (let i = 0; i < 30; i++) ctrl.recordFrame(20, 'touch_3d'); // 0.6 s
+    expect(ctrl.canApplyDprChange()).toBe(false);
+    for (let i = 0; i < 100; i++) ctrl.recordFrame(20, 'touch_3d'); // +2.0 s
+    expect(ctrl.canApplyDprChange()).toBe(true);
   });
 });

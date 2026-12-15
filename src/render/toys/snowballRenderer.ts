@@ -95,6 +95,9 @@ export class SnowballRenderer {
   private readonly snowmanTorso: THREE.Group;
   private readonly snowmanHead: THREE.Group;
   private readonly snowmanStageGroups: readonly [THREE.Group, THREE.Group, THREE.Group];
+  private accessoryShadowsEnabled = true;
+  private sculptedSnowmanMounted = false;
+  private disposed = false;
   private readonly stageBloom: [number, number, number] = [0, 0, 0];
   private lastSnowmanStage = 0;
   private readonly prototypes: SharedPrototypeRegistry;
@@ -166,6 +169,7 @@ export class SnowballRenderer {
       this.snowmanTorso.add(sculptedStage2);
       this.snowmanHead.add(sculptedStage3);
       this.snowmanGroup.add(this.snowmanBase, this.snowmanTorso, this.snowmanHead);
+      this.sculptedSnowmanMounted = true;
     } else {
       const snowMat = new THREE.MeshStandardMaterial({
         color: 0xf4fbff,
@@ -282,6 +286,51 @@ export class SnowballRenderer {
     scene.add(this.root);
   }
 
+  public setAccessoryShadowsEnabled(enabled: boolean): void {
+    if (this.accessoryShadowsEnabled === enabled) return;
+    this.accessoryShadowsEnabled = enabled;
+    const applyCast = (obj: THREE.Object3D): void => {
+      obj.traverse((c) => {
+        if (c instanceof THREE.Mesh) c.castShadow = enabled;
+      });
+    };
+    for (let i = 0; i < this.snowballMeshes.length; i++) applyCast(this.snowballMeshes[i]);
+    for (let i = 0; i < this.snowmanStageGroups.length; i++) applyCast(this.snowmanStageGroups[i]);
+  }
+
+  /** Upgrades fallback snowman geometry to sculpted KTX2 meshes once deferred `toys.glb` finishes loading. */
+  public mountPrototypes(): void {
+    if (this.disposed || this.sculptedSnowmanMounted) return;
+    const s1 = this.prototypes.cloneProp('snowman_stage_1');
+    const s2 = this.prototypes.cloneProp('snowman_stage_2');
+    const s3 = this.prototypes.cloneProp('snowman_stage_3');
+    if (!s1 || !s2 || !s3) return;
+    const reg = createGpuDisposalRegistry();
+    this.prototypes.seedOwnedResources(reg);
+    for (const grp of this.snowmanStageGroups) {
+      while (grp.children.length > 0) {
+        const child = grp.children[grp.children.length - 1];
+        grp.remove(child);
+        disposeObject3DTree(child, { registry: reg });
+      }
+    }
+    const applyStageShadows = (obj: THREE.Object3D): void => {
+      obj.traverse((c) => {
+        if (c instanceof THREE.Mesh) {
+          c.castShadow = this.accessoryShadowsEnabled;
+          c.receiveShadow = true;
+        }
+      });
+    };
+    applyStageShadows(s1);
+    applyStageShadows(s2);
+    applyStageShadows(s3);
+    this.snowmanBase.add(s1);
+    this.snowmanTorso.add(s2);
+    this.snowmanHead.add(s3);
+    this.sculptedSnowmanMounted = true;
+  }
+
   public sync(dt: number, sim: SnowballSim | null = this.sim): void {
     if (!sim) return;
     this.clock += dt;
@@ -391,6 +440,8 @@ export class SnowballRenderer {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.prototypes.releaseDeferredToyIcons(this.root);
     const registry = createGpuDisposalRegistry();
     this.prototypes.seedOwnedResources(registry);
     disposeObject3DTree(this.root, { registry, detachFromParent: true });

@@ -1124,6 +1124,7 @@ describe('Folder Architecture, DAG, Naming, Lifecycle & Test-Tree Guardrails', (
       'grownUpPrefsStore.ts': 'tests/unit/platform/corePolicies.test.ts',
       'photoRoomStore.ts': 'tests/unit/spatial/photoRoomScanner.test.ts',
       'roomScanStore.ts': 'tests/unit/spatial/roomScanStore.test.ts',
+      'adaptiveQualityStore.ts': 'tests/unit/platform/adaptiveQuality.test.ts',
     };
     for (const abs of walkTs(join(REPO_ROOT, 'src/core/persistence'))) {
       const name = basename(abs);

@@ -167,7 +167,7 @@ export interface SessionControllerOptions {
   readonly getShowcaseStageRect: () => ShowcaseStageRect | null;
   readonly onPhotoPreferredInMenu?: () => void;
   readonly closeOverlaysForModeExit?: () => void;
-  /** Optional seams for headless Vitest testing (defaults to real WebXR helpers). */
+  readonly onSyncViewportPixelRatio?: (forceHandheld: boolean) => void;
   readonly requestXrSession?: (domOverlayRoot: HTMLElement) => Promise<XRSession>;
   readonly detectHandheldXrSession?: (session: XRSession) => boolean;
   readonly createShowcaseCamera?: (
@@ -178,10 +178,7 @@ export interface SessionControllerOptions {
 }
 
 export class SessionController implements SessionPort {
-  // Single authoritative session mode (updated strictly on transitions — zero per-frame allocation!)
   private mode: PlaySessionMode = { kind: 'menu_showcase' };
-
-  // Private XR, scan & showcase bookkeeping
   private activeXrSession: XRSession | null = null;
   private xrSessionStartCount = 0;
   private questFloorSnapped = false;
@@ -241,7 +238,6 @@ export class SessionController implements SessionPort {
     { x: 0, z: 0, radius: 0.42 },
   ];
   private readonly spatialExcludeScratch: Array<{ x: number; z: number; radius: number }> = [];
-
   constructor(
     private readonly host: SessionControllerHost,
     private readonly opts: SessionControllerOptions,
@@ -269,6 +265,10 @@ export class SessionController implements SessionPort {
   }
 
   private applyViewportPixelRatio(forceHandheld = false): void {
+    if (this.opts.onSyncViewportPixelRatio) {
+      this.opts.onSyncViewportPixelRatio(forceHandheld);
+      return;
+    }
     if (typeof window === 'undefined') return;
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null;
     const dpr = resolveTargetPixelRatio({

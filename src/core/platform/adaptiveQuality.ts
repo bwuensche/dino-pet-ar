@@ -14,12 +14,14 @@ export interface AdaptiveQualityProfile {
   readonly tier: AdaptiveQualityTier;
   /** Multiplier applied to the base target pixel ratio in non-XR modes. */
   readonly dprScale: number;
-  /** Shadow map render cadence (1 = every frame, 2 = every 2nd frame, 3 = every 3rd frame). */
-  readonly shadowCadence: 1 | 2 | 3;
+  /** Shadow map render cadence (1 = every frame, 2 = every 2nd, 3 = every 3rd, 4 = every 4th). */
+  readonly shadowCadence: 1 | 2 | 3 | 4;
   /** Shadow map resolution ceiling on handheld devices (`1024` or `512`). */
   readonly handheldShadowCap: 512 | 1024;
   /** Maximum active particle slots rendered in `ParticlePool`. */
   readonly maxParticles: number;
+  /** When true, only hero dino body/membrane silhouettes cast shadows (skips small accessories & sub-meshes). */
+  readonly reducedShadowDetail: boolean;
 }
 
 export const ADAPTIVE_QUALITY_PROFILES: readonly AdaptiveQualityProfile[] = [
@@ -29,6 +31,7 @@ export const ADAPTIVE_QUALITY_PROFILES: readonly AdaptiveQualityProfile[] = [
     shadowCadence: 1,
     handheldShadowCap: 1024,
     maxParticles: 144,
+    reducedShadowDetail: false,
   },
   {
     tier: 1,
@@ -36,6 +39,7 @@ export const ADAPTIVE_QUALITY_PROFILES: readonly AdaptiveQualityProfile[] = [
     shadowCadence: 2,
     handheldShadowCap: 1024,
     maxParticles: 96,
+    reducedShadowDetail: true,
   },
   {
     tier: 2,
@@ -43,13 +47,15 @@ export const ADAPTIVE_QUALITY_PROFILES: readonly AdaptiveQualityProfile[] = [
     shadowCadence: 2,
     handheldShadowCap: 512,
     maxParticles: 64,
+    reducedShadowDetail: true,
   },
   {
     tier: 3,
     dprScale: 0.6,
-    shadowCadence: 3,
+    shadowCadence: 4,
     handheldShadowCap: 512,
     maxParticles: 48,
+    reducedShadowDetail: true,
   },
 ];
 
@@ -84,8 +90,10 @@ function getModeThresholds(modeKind: PlaySessionMode['kind'], isHandheldDevice: 
 
 export interface AdaptiveQualityOptions {
   readonly isHandheldDevice: boolean;
+  readonly initialTier?: AdaptiveQualityTier;
   readonly stepDownHoldSec?: number;
   readonly stepUpHoldSec?: number;
+  readonly dprResizeCooldownSec?: number;
   readonly ewmaAlpha?: number;
 }
 
@@ -93,6 +101,7 @@ export class AdaptiveQualityController {
   private isHandheldDevice: boolean;
   private readonly stepDownHoldSec: number;
   private readonly stepUpHoldSec: number;
+  private readonly dprResizeCooldownSec: number;
   private readonly ewmaAlpha: number;
 
   private tier: AdaptiveQualityTier = 0;
@@ -100,15 +109,27 @@ export class AdaptiveQualityController {
   private hasSample = false;
   private overBudgetSec = 0;
   private underBudgetSec = 0;
+  private dprCooldownRemainingSec = 0;
   private lastModeKind: PlaySessionMode['kind'] | null = null;
   private shadowSkipRemaining = 0;
   private forceShadowNext = true;
 
   constructor(opts: AdaptiveQualityOptions) {
     this.isHandheldDevice = opts.isHandheldDevice;
+    const init = opts.initialTier;
+    this.tier = init === 0 || init === 1 || init === 2 || init === 3 ? init : 0;
     this.stepDownHoldSec = opts.stepDownHoldSec ?? 1.6;
     this.stepUpHoldSec = opts.stepUpHoldSec ?? 5.0;
+    this.dprResizeCooldownSec = opts.dprResizeCooldownSec ?? 5.5;
     this.ewmaAlpha = opts.ewmaAlpha ?? 0.08;
+  }
+
+  public canApplyDprChange(): boolean {
+    return this.dprCooldownRemainingSec <= 0;
+  }
+
+  public markDprApplied(): void {
+    this.dprCooldownRemainingSec = this.dprResizeCooldownSec;
   }
 
   public setHandheldDevice(handheld: boolean): void {
@@ -145,7 +166,7 @@ export class AdaptiveQualityController {
 
   /**
    * Decides whether Three.js should re-render the directional shadow map on this frame.
-   * Honors `shadowCadence` (`1` = every frame, `2` = every 2nd frame, `3` = every 3rd frame)
+   * Honors `shadowCadence` (`1` = every frame, `2` = every 2nd, `3` = every 3rd, `4` = every 4th)
    * and always renders immediately after mode switches or explicit `requestImmediateShadowUpdate()`.
    */
   public consumeShadowUpdateDue(): boolean {
@@ -187,6 +208,9 @@ export class AdaptiveQualityController {
     }
 
     const dtSec = Math.min(0.1, frameDeltaMs * 0.001);
+    if (this.dprCooldownRemainingSec > 0) {
+      this.dprCooldownRemainingSec = Math.max(0, this.dprCooldownRemainingSec - dtSec);
+    }
     if (!this.hasSample) {
       this.hasSample = true;
       this.ewmaMs = frameDeltaMs;
@@ -228,6 +252,7 @@ export class AdaptiveQualityController {
     this.hasSample = false;
     this.overBudgetSec = 0;
     this.underBudgetSec = 0;
+    this.dprCooldownRemainingSec = 0;
     this.shadowSkipRemaining = 0;
     this.forceShadowNext = true;
   }

@@ -100,6 +100,11 @@ export class SharedPrototypeRegistry {
   private readonly wearableVariantPrototypes = new Map<string, THREE.Object3D>();
   private readonly toyIconPrototypes = new Map<ToyIconKind, THREE.Object3D>();
   private readonly propPrototypes = new Map<string, THREE.Object3D>();
+  private readonly deferredToyClones: Array<{
+    kind: ToyIconKind;
+    holder: THREE.Group;
+    fallback: THREE.Mesh;
+  }> = [];
   private readonly ownedSourceRoots: THREE.Object3D[] = [];
   private readonly ownedResources: GpuDisposalRegistry = createGpuDisposalRegistry();
 
@@ -239,6 +244,42 @@ export class SharedPrototypeRegistry {
       }
     }
     this.toysLoaded = true;
+    // Hydrate any placeholder holders cloned before `toys.glb` finished background loading (e.g. QuickRing3D, SnowballRenderer)
+    for (let i = 0; i < this.deferredToyClones.length; i++) {
+      const entry = this.deferredToyClones[i];
+      if (entry.holder.userData.deferredCloneDisposed) continue;
+      const proto = this.toyIconPrototypes.get(entry.kind);
+      if (!proto) continue;
+      const castShadow = entry.fallback.castShadow;
+      const receiveShadow = entry.fallback.receiveShadow;
+      disposeObject3DTree(entry.fallback, { detachFromParent: true });
+      const hydrated = proto.clone(true);
+      hydrated.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = castShadow;
+          obj.receiveShadow = receiveShadow;
+        }
+      });
+      entry.holder.add(hydrated);
+    }
+    this.deferredToyClones.length = 0;
+  }
+
+  /** Marks deferred toy icon holders under `targets` as disposed so late `toys.glb` loads skip them. */
+  public releaseDeferredToyIcons(targets: THREE.Object3D | readonly THREE.Object3D[]): void {
+    const roots: readonly THREE.Object3D[] = Array.isArray(targets) ? targets : [targets];
+    for (let r = 0; r < roots.length; r++) {
+      roots[r].traverse((obj: THREE.Object3D) => {
+        if (obj.name.startsWith('deferred_toy_icon_')) {
+          obj.userData.deferredCloneDisposed = true;
+        }
+      });
+    }
+    for (let i = this.deferredToyClones.length - 1; i >= 0; i--) {
+      if (this.deferredToyClones[i].holder.userData.deferredCloneDisposed) {
+        this.deferredToyClones.splice(i, 1);
+      }
+    }
   }
 
   public hasWearablesLoaded(): boolean {
@@ -275,10 +316,17 @@ export class SharedPrototypeRegistry {
     if (proto) {
       return proto.clone(true);
     }
-    return new THREE.Mesh(
+    const holder = new THREE.Group();
+    holder.name = `deferred_toy_icon_${kind}`;
+    const fallback = new THREE.Mesh(
       new THREE.SphereGeometry(0.025, 10, 8),
       new THREE.MeshStandardMaterial({ color: 0x45b7aa }),
     );
+    holder.add(fallback);
+    if (!this.disposed && !this.toysLoaded) {
+      this.deferredToyClones.push({ kind, holder, fallback });
+    }
+    return holder;
   }
 
   public getPropPrototype(nodeName: string): THREE.Object3D | undefined {
@@ -341,6 +389,7 @@ export class SharedPrototypeRegistry {
     this.wearableVariantPrototypes.clear();
     this.toyIconPrototypes.clear();
     this.propPrototypes.clear();
+    this.deferredToyClones.length = 0;
     this.ownedSourceRoots.length = 0;
     this.ownedResources.geometries.clear();
     this.ownedResources.materials.clear();
