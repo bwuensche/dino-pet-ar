@@ -522,7 +522,6 @@ async function bootstrap(): Promise<void> {
   });
   adaptiveQualityRef = adaptiveQuality;
   adaptiveQuality.syncInitial();
-
   playroomLoop = new PlayroomLoop(runtime, {
     warmRoomEnvTex,
     arEnvTex,
@@ -532,7 +531,6 @@ async function bootstrap(): Promise<void> {
     grownUpPrefs,
     onBeforeRender: (frameDeltaMs) => adaptiveQuality.onBeforeRender(frameDeltaMs),
   });
-
   // Attach listeners & start showcase/render loop only after every controller is initialized (zero TDZ race!)
   session.attach();
   inputDirector.attach();
@@ -562,7 +560,6 @@ async function bootstrap(): Promise<void> {
     deferNestUpgrades,
     winterSeasonActive,
   });
-
   if (perfBenchParam) {
     const loopRef = playroomLoop;
     void import('./dev/perfBenchHarness.ts').then(({ attachPerfBenchHarness }) =>
@@ -612,6 +609,10 @@ async function bootstrap(): Promise<void> {
       ),
     );
   }
+  if (bootParams.get('aiDebug') === '1') {
+    void import('./dev/aiDebugOverlay.ts')
+      .then((m) => m.mountAiDebugOverlay(pool, playdateDirector))
+      .catch(() => {});
+  }
 }
-
 bootstrap().catch((err) => console.error('AR Dino Pet failed to initialize:', err));

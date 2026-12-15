@@ -615,8 +615,11 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     // 8. src/core/brain/*, src/core/sims/*, and src/core/navigation/* runtime hot paths stay 100% pure TS with zero Map/Set hot allocations
     const mapSetAllocRe = /\bnew\s+(?:Map|Set)\s*[(<]/;
     const indentedMapSetAllocRe = /^\s{2,}.*\bnew\s+(?:Map|Set)\s*[(<]/;
-    const brainFiles = walkTs(join(REPO_ROOT, 'src/core/brain'));
-    expect(brainFiles.length).toBeGreaterThanOrEqual(11);
+    const brainFiles = [
+      ...walkTs(join(REPO_ROOT, 'src/core/brain')),
+      ...walkTs(join(REPO_ROOT, 'src/core/mind')),
+    ];
+    expect(brainFiles.length).toBeGreaterThanOrEqual(18);
     const brainHotMapSetAllocs: string[] = [];
     for (const file of brainFiles) {
       const code = stripJsComments(readFileSync(file, 'utf8'));

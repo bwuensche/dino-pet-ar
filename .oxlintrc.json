@@ -146,6 +146,7 @@
                   "../navigation/**",
                   "../persistence/**",
                   "../sims/**",
+                  "../mind/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**"
@@ -205,6 +206,7 @@
                   "../navigation/**",
                   "../persistence/**",
                   "../sims/**",
+                  "../mind/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**"
@@ -264,6 +266,7 @@
                   "../navigation/**",
                   "../persistence/**",
                   "../sims/**",
+                  "../mind/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**"
@@ -322,6 +325,7 @@
                   "../navigation/**",
                   "../persistence/**",
                   "../sims/**",
+                  "../mind/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**"
@@ -381,6 +385,7 @@
                   "../hud/**",
                   "../persistence/**",
                   "../sims/**",
+                  "../mind/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**"
@@ -440,6 +445,7 @@
                   "../hud/**",
                   "../persistence/**",
                   "../sims/**",
+                  "../mind/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**",
@@ -504,6 +510,7 @@
                   "../audio/**",
                   "../hud/**",
                   "../sims/**",
+                  "../mind/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**"
@@ -562,6 +569,7 @@
                   "../hud/**",
                   "../spatial/**",
                   "../persistence/**",
+                  "../mind/**",
                   "../brain/**",
                   "../gameplay/**",
                   "../input/**"
@@ -623,7 +631,66 @@
                   "../gameplay/**",
                   "../input/**"
                 ],
-                "message": "src/core/brain/ may only depend on domain/, navigation/, sims/, and brain/."
+                "message": "src/core/brain/ may only depend on domain/, navigation/, sims/, mind/, and brain/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/mind/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/core/ must stay pure TypeScript with zero Three.js imports (Godot 4 portability)."
+              },
+              {
+                "group": [
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../ui/**",
+                  "../../ui/**",
+                  "../../../ui/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/core/ must not import from outer presentation, XR, UI, app, dev, or sim layers."
+              },
+              {
+                "group": [
+                  "../audio/**",
+                  "../platform/**",
+                  "../hud/**",
+                  "../spatial/**",
+                  "../persistence/**",
+                  "../sims/**",
+                  "../brain/**",
+                  "../gameplay/**",
+                  "../input/**"
+                ],
+                "message": "src/core/mind/ may only depend on domain/, navigation/, and mind/."
               }
             ]
           }
@@ -727,6 +794,7 @@
                   "../navigation/**",
                   "../persistence/**",
                   "../sims/**",
+                  "../mind/**",
                   "../brain/petBrain*",
                   "../brain/bondAndThoughts*",
                   "../brain/coreStateHandlers*",

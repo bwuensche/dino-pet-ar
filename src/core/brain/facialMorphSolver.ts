@@ -185,6 +185,32 @@ export function stepFacialMorphs(
     targetPuff = 0.95;
     targetSmile = 0.58;
     targetBlink = Math.max(targetBlink, 0.35);
+  } else if (snapshot.state === 'AUTONOMOUS_BEAT' && snapshot.beatMorphMood) {
+    switch (snapshot.beatMorphMood) {
+      case 'happy':
+        targetSmile = 0.86;
+        break;
+      case 'cheeky':
+        targetSmile = 0.9;
+        targetBlink = Math.max(targetBlink, 0.28);
+        break;
+      case 'fierce':
+        targetFierce = 0.86;
+        break;
+      case 'cozy':
+        targetSmile = 0.72;
+        targetBlink = Math.max(targetBlink, 0.65);
+        break;
+      case 'curious':
+        targetSmile = 0.42;
+        break;
+      case 'shy':
+        targetSmile = 0.54;
+        targetBlink = Math.max(targetBlink, 0.32);
+        break;
+      case 'neutral':
+        break;
+    }
   } else if (profile === 'eating') {
     if (snapshot.eatingTreatType === 'pepper' && snapshot.eatingBiteStage >= 1) {
       targetFierce = 0.45;

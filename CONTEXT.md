@@ -80,6 +80,26 @@ _Avoid_: Chain emote, social cascade
 Persisted pairwise social familiarity earned between two species across shared Playdate sessions.
 _Avoid_: Buddy XP, friendship score
 
+**Dino Mind**:
+The offline pure-TS autonomous deliberation layer (`src/core/mind/`) that gives each species distinct personality-driven curiosity, short-term comedic memory, and Pixar-readable multi-beat behavior on top of `PetBrain`'s motor states.
+_Avoid_: Idle RNG, script queue
+
+**Room Interest**:
+A typed, scored affordance extracted from the active `RoomPlayArea`, resting toys, sunbeams, nest props, or player presence that a dinosaur can autonomously notice, inspect, poke, or bask in.
+_Avoid_: Waypoint tag, prop anchor
+
+**Beat Activity**:
+A bounded, instantly interruptible declarative sequence of readable Pixar beats (`notice`, `approach`, `act`, `cheeky_check`, `payoff`) executed inside `PetBrain`'s calm `AUTONOMOUS_BEAT` state.
+_Avoid_: Cutscene, idle macro
+
+**Playdate Vignette**:
+A role-based multi-dino cartoon story (`PlaydateStoryDirector`) casting 2+ companions into synchronized setup, cheeky escalation, and warm payoff beats with an open door for player jump-ins and zero-orphan interruption.
+_Avoid_: Scripted event, buddy cutscene
+
+**Curiosity Contagion**:
+The lightweight Playdate blackboard broadcast through which one dinosaur's solo discovery invites nearby calm buddies to wander over and investigate too without triggering feedback loops.
+_Avoid_: Swarm follow, herd mimicry
+
 ### Bonding & Cozy Progression
 
 **Heart Stage**:

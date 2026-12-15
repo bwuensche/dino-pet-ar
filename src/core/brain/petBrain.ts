@@ -133,6 +133,23 @@ import {
   triggerStompDance,
 } from './speciesGimmickHandlers.ts';
 import {
+  abortDirectedBeat,
+  createMindRuntimeState,
+  createSnapshotScratch,
+  getActiveContagionSignal,
+  resetMindRuntimeState,
+  startDirectedBeatActivity,
+  stepMindBackground,
+  syncMindEnvironment,
+} from './mindHandlers.ts';
+import type {
+  ActivitySpec,
+  ContagionSignal,
+  MindDecisionTrace,
+  MindRuntimeState,
+  RoomInterest,
+} from '../mind/types.ts';
+import {
   BRAIN_STATE_MORPH_PROFILE,
   BRAIN_STATE_PRIORITY,
   clearGimmickInBrain,
@@ -251,83 +268,6 @@ function isBrainFrameInputs(value: Vec2 | BrainFrameInputs): value is BrainFrame
   return 'playerPos' in value;
 }
 
-function createSnapshotScratch(): BrainSnapshot {
-  return {
-    state: 'EGG_IDLE',
-    clip: 'idle',
-    clipNonce: 0,
-    mood: 'curious',
-    moodIntensity: 0.5,
-    tummyFullness01: 0,
-    boutProgress01: 0,
-    waitingForHeldTreat: false,
-    awaitingHighFive: false,
-    carryingGiftKind: null,
-    quirk: null,
-    hasReunionSpark: false,
-    isSlowChewing: false,
-    eatingTreatType: null,
-    eatingTreatId: null,
-    eatingBiteStage: 0,
-    eatingGulping: false,
-    fullTummyDeclineActive: false,
-    menuAnticipationActive: false,
-    x: 0,
-    y: 0,
-    z: 0,
-    yaw: 0,
-    pitch: 0,
-    roll: 0,
-    scale: 1,
-    eggTapProgress: 0,
-    carryingBall: false,
-    carryingTugRope: false,
-    tugTension01: 0,
-    tugLift01: 0,
-    carryingTreasure: false,
-    carryingSnowballInTalons: false,
-    snoutSnowVisible: false,
-    hornSnowVisible: false,
-    neckSnowVisible: false,
-    stackedRingsCount: 0,
-    currentSurfaceId: null,
-    airborneHeight: 0,
-    isFlying: false,
-    isHandPerched: false,
-    perchedHandSide: null,
-    roostLabel: null,
-    isWallClinging: false,
-    wallNormalX: 0,
-    wallNormalZ: 0,
-    groomZone: null,
-    hoopCombo: 0,
-    isUnderTable: false,
-    underTableCrouch: 0,
-    overheadCeilingY: null,
-    hideoutLabel: null,
-    thoughtBubble: null,
-    thoughtBubbleIsGolden: false,
-    thoughtBubbleSource: null,
-    activeDesireCategory: null,
-    pendingMilestone: null,
-    activeTrick: null,
-    activeSurprise: null,
-    sneezeInhaling: false,
-    snowReactKind: null,
-    snowReactPhase: 0,
-    snowmanSmashPhase: null,
-    xylophoneNoteNonce: 0,
-    bandBeatNonce: 0,
-    fishCatchAnimScale: 1,
-    fishCatchImpactNonce: 0,
-    playFlourish: 'none',
-    slowPetCalm01: 0,
-    buddyFarewellProgress01: 0,
-    lookAtPlayer: false,
-    lookAtWorldPoint: null,
-  };
-}
-
 export class PetBrain {
   public readonly profile: PetProfile;
   public readonly moods: MoodScores;
@@ -342,6 +282,7 @@ export class PetBrain {
   private readonly core: CoreInteractionState;
   private readonly nav: NavState;
   private readonly bond: BondRuntimeState;
+  private readonly mind: MindRuntimeState;
   private readonly ctx: BrainContext;
   private readonly lookAtScratch: WorldPoint3 = { x: 0, y: 0, z: 0 };
   private readonly snapshotScratch: BrainSnapshot = createSnapshotScratch();
@@ -353,42 +294,36 @@ export class PetBrain {
   public set state(v: BrainState) {
     this.ctx.state = v;
   }
-
   public get x(): number {
     return this.ctx.x;
   }
   public set x(v: number) {
     this.ctx.x = v;
   }
-
   public get y(): number {
     return this.ctx.y;
   }
   public set y(v: number) {
     this.ctx.y = v;
   }
-
   public get z(): number {
     return this.ctx.z;
   }
   public set z(v: number) {
     this.ctx.z = v;
   }
-
   public get yaw(): number {
     return this.ctx.yaw;
   }
   public set yaw(v: number) {
     this.ctx.yaw = v;
   }
-
   public get pitch(): number {
     return this.ctx.pitch;
   }
   public set pitch(v: number) {
     this.ctx.pitch = v;
   }
-
   public get roll(): number {
     return this.ctx.roll;
   }
@@ -481,6 +416,7 @@ export class PetBrain {
     this.core = createCoreInteractionState(this.rng);
     this.nav = createNavState(nestPos.x, nestPos.z);
     this.bond = createBondRuntimeState();
+    this.mind = createMindRuntimeState(profile.speciesId);
 
     this.ctx = {
       profile: this.profile,
@@ -506,6 +442,7 @@ export class PetBrain {
       core: this.core,
       nav: this.nav,
       bond: this.bond,
+      mind: this.mind,
       isHatchedAndReady: () => this.isHatchedAndReady(),
       isFlyingSpecies: () => this.isFlyingSpecies(),
       isRex: () => this.isRex(),
@@ -514,6 +451,7 @@ export class PetBrain {
       isFlyingState: () => this.isFlyingState(),
       isMidJump: () => this.isMidJump(),
       canEnterStimulus: (priority, opts) => this.canEnterStimulus(priority, opts),
+      isCalmRoam: () => this.isCalmRoam(),
       isCalmForPlaydate: () => this.isCalmForPlaydate(),
       isCalmForPairChemistry: () => this.isCalmForPairChemistry(),
       celebrateHop: (awardBond) => this.celebrateHop(awardBond),
@@ -587,7 +525,7 @@ export class PetBrain {
   public notifyWearableEquipped(): void {
     if (!this.isHatchedAndReady()) return;
     grantBond(this.ctx, 12, 'wearable');
-    if (this.ctx.state === 'IDLE' || this.ctx.state === 'WANDER' || this.ctx.state === 'HAND_PERCHED') {
+    if (this.isCalmRoam() || this.ctx.state === 'HAND_PERCHED') {
       this.ctx.clipNonce += 1;
       this.ctx.state = 'HAPPY_HOP';
       this.ctx.stateTimer = 0;
@@ -682,6 +620,7 @@ export class PetBrain {
     resetCoreInteractionState(this.core, this.rng);
     resetNavState(this.nav, nestPos.x, nestPos.z);
     resetBondRuntimeState(this.bond);
+    resetMindRuntimeState(this.mind, this.profile.speciesId);
   }
 
   // ============================================================================
@@ -948,7 +887,7 @@ export class PetBrain {
     if (this.ctx.state === 'SLEEPING') return;
     this.core.menuAnticipationTimer = 0.85;
     this.ctx.pendingEvents.push({ type: 'menu_anticipation', tool });
-    if (this.ctx.state === 'IDLE' || this.ctx.state === 'WANDER' || this.ctx.state === 'HAND_PERCHED') {
+    if (this.isCalmRoam() || this.ctx.state === 'HAND_PERCHED') {
       this.ctx.pendingEvents.push({ type: 'chirp', energy: 0.76 });
     }
   }
@@ -1074,30 +1013,26 @@ export class PetBrain {
     setBubbleStimulus(this.ctx, target);
   }
 
-  // ============================================================================
-  // Multi-Dino Playdate Public API
-  // ============================================================================
+  private isCalmRoam(): boolean {
+    const st = this.ctx.state;
+    return st === 'IDLE' || st === 'WANDER' || st === 'AUTONOMOUS_BEAT';
+  }
 
+  // Multi-Dino Playdate Public API
   public isInCoordinatedPlaydateState(): boolean {
     return STATE_SPECS[this.ctx.state].tier === 'coordinated_playdate';
   }
 
   public isCalmForPlaydate(): boolean {
+    const st = this.ctx.state;
     return (
       this.isHatchedAndReady() &&
-      (this.ctx.state === 'IDLE' ||
-        this.ctx.state === 'WANDER' ||
-        this.ctx.state === 'HIGH_ROOSTED' ||
-        this.ctx.state === 'BUDDY_CHEER' ||
-        this.ctx.state === 'BUDDY_PARADE')
+      (this.isCalmRoam() || st === 'HIGH_ROOSTED' || st === 'BUDDY_CHEER' || st === 'BUDDY_PARADE')
     );
   }
 
   public isCalmForPairChemistry(): boolean {
-    return (
-      this.isHatchedAndReady() &&
-      (this.ctx.state === 'IDLE' || this.ctx.state === 'WANDER' || this.ctx.state === 'HIGH_ROOSTED')
-    );
+    return this.isHatchedAndReady() && (this.isCalmRoam() || this.ctx.state === 'HIGH_ROOSTED');
   }
 
   public setNapOffset(offsetX: number, offsetZ: number): void {
@@ -1302,6 +1237,7 @@ export class PetBrain {
 
   private applyFrameInputs(inputs: BrainFrameInputs): void {
     this.bond.playdateActiveHint = inputs.playdateActive;
+    syncMindEnvironment(this.ctx, inputs.mindEnv);
     this.setHeldToyLookTarget(inputs.heldToyLookTarget);
 
     // Apply in deterministic priority order: treat -> player_direct -> play_toy -> ambient
@@ -1446,6 +1382,7 @@ export class PetBrain {
     }
 
     this.stepCooldownsAndTimers(dt, area);
+    stepMindBackground(this.ctx, dt, safePlayerPos);
 
     // Keep perched flying dino glued smoothly to the player's moving hand, and launch on flick or hand-drop
     const f = this.flight;
@@ -1801,8 +1738,30 @@ export class PetBrain {
       st === 'BUDDY_FAREWELL'
         ? Math.max(0, Math.min(1, this.ctx.stateTimer / Math.max(0.1, p.farewellDuration)))
         : 0;
+    s.beatMorphMood = st === 'AUTONOMOUS_BEAT' ? this.mind.activeMorph : null;
+    s.activeMindActivityId = st === 'AUTONOMOUS_BEAT' ? (this.mind.runner.activity?.id ?? null) : null;
     s.lookAtPlayer = lookAtWorldPoint === null && STATE_SPECS[st].lookAtPlayer;
     s.lookAtWorldPoint = lookAtWorldPoint;
     return s;
+  }
+
+  public getMindDecisionTrace(): Readonly<MindDecisionTrace> {
+    return this.mind.trace;
+  }
+  public getActiveMindActivityId(): string | null {
+    return this.ctx.state === 'AUTONOMOUS_BEAT' ? (this.mind.runner.activity?.id ?? null) : null;
+  }
+  public startDirectedBeatActivity(
+    activity: ActivitySpec,
+    interest: RoomInterest | null,
+    area: RoomPlayArea,
+  ): boolean {
+    return startDirectedBeatActivity(this.ctx, activity, interest, area);
+  }
+  public abortDirectedBeat(): void {
+    abortDirectedBeat(this.ctx);
+  }
+  public getActiveContagionSignal(): Readonly<ContagionSignal> | null {
+    return getActiveContagionSignal(this.ctx);
   }
 }

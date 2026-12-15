@@ -214,6 +214,25 @@ export class FetchBallSim {
     this.squash = 0.24;
   }
 
+  /** Gently nudges a resting (non-fetchable) ball toward a target point for a playful invitation! */
+  public nudgeToward(targetX: number, targetZ: number, speedMps = 1.15): boolean {
+    if (!this.active || this.fetchable || this.carried || this.heldByUser) return false;
+    if (!Number.isFinite(targetX) || !Number.isFinite(targetZ) || !Number.isFinite(speedMps)) {
+      return false;
+    }
+    const dx = targetX - this.pos.x;
+    const dz = targetZ - this.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const nx = dist > 1e-4 ? dx / dist : 0;
+    const nz = dist > 1e-4 ? dz / dist : 1;
+    const safeSpeed = Math.max(0.2, Math.min(2.0, speedMps));
+    this.vel.x = nx * safeSpeed;
+    this.vel.y = 0.28;
+    this.vel.z = nz * safeSpeed;
+    this.squash = 0.22;
+    return true;
+  }
+
   public setCarriedByDino(carried: boolean): void {
     this.carried = carried;
     if (carried) {

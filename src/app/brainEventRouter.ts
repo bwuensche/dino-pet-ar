@@ -1,13 +1,4 @@
-/**
- * Exhaustive, zero-GC BrainEvent Router (`src/app/brainEventRouter.ts`).
- *
- * Bridges pure-TS `PetBrain` events (`BrainEvent`, 103 variants) to audio, particles,
- * 3D props, haptics, Playdate chemistry, HUD unlock beacons, and persistence through
- * narrow `PlayroomRuntime` port slices.
- *
- * Adding any new `BrainEvent` variant to `src/core/brain/petBrain.ts` is a TypeScript compile
- * error here until registered in `BRAIN_EVENT_HANDLERS: BrainEventHandlerMap`!
- */
+/** Exhaustive, zero-GC BrainEvent Router bridging PetBrain events to audio, particles, props, haptics, Playdate & HUD. */
 
 import * as THREE from 'three';
 import {
@@ -27,6 +18,7 @@ import { getSpeciesConfig } from '../core/domain/species.ts';
 import { isConsumableTreatKind } from '../core/input/xrHeldItem.ts';
 import { getMaxTreatBiteStage } from '../core/sims/treatPoolSim.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
+import { handleMindBeatFxEvent, handleMindPropPokeEvent } from './mindBridge.ts';
 import {
   BUBBLE_RAINBOW_COLORS,
   type ArHardwarePort,
@@ -57,7 +49,7 @@ export interface BrainEventHost {
     | 'nestPos'
     | 'playerHeadWorld'
     | 'isWinterSeasonActive'
-  >;
+  > & { readonly nestInteractions?: WorldSubsystemsPort['nestInteractions'] };
   readonly livingRoom: LivingRoomPort;
   readonly ar: Pick<ArHardwarePort, 'xrInput' | 'quickRing'>;
   readonly gimmicks: GimmickCoordinator;
@@ -224,11 +216,11 @@ const EGG_AND_LOCOMOTION_HANDLERS = {
   },
   menu_anticipation(_ev, ctx) {
     // Bi-directional Menu -> Dino anticipation: immediate visual perk sparkle + subtle species chirp!
-    // (When IDLE/WANDER/HAND_PERCHED, PetBrain already emits a companion `chirp` event in the same batch.)
+    // (When IDLE/WANDER/AUTONOMOUS_BEAT/HAND_PERCHED, PetBrain already emits a companion `chirp` event in the same batch.)
     const { host, slot, isLead, scratchPos } = ctx;
     if (!isLead || host.session.isMenuShowcaseActive()) return;
     const state = slot.brain.state;
-    if (state !== 'IDLE' && state !== 'WANDER' && state !== 'HAND_PERCHED') {
+    if (state !== 'IDLE' && state !== 'WANDER' && state !== 'AUTONOMOUS_BEAT' && state !== 'HAND_PERCHED') {
       host.world.audio.vocals.playChirp(0.66);
     }
     slot.actor.getHeadWorldPosition(scratchPos);
@@ -533,7 +525,14 @@ const AERIAL_AND_SPECIES_HANDLERS = {
     host.world.particles.burstDustPuffs(scratchPos, 11);
     host.world.particles.burstSparkles(scratchPos, [0xffe37d, 0xeb654b, 0x62d9cb], 14);
     if (host.pool.isPlaydateActive()) {
-      host.world.playdateDirector.notifyTugTumble(host.pool.activeMembers, slot.speciesId, ev.x, ev.z);
+      const pdArea = host.world.roomWorld.playArea;
+      host.world.playdateDirector.notifyTugTumble(
+        host.pool.activeMembers,
+        slot.speciesId,
+        ev.x,
+        ev.z,
+        pdArea,
+      );
     }
   },
   tug_pop_win(ev, ctx) {
@@ -1006,7 +1005,11 @@ const CARE_AND_TOY_HANDLERS = {
     slot.actor.getForwardDirection(scratchDir);
     host.world.particles.burstSneezePuff(scratchPos, scratchDir);
     if (host.pool.isPlaydateActive()) {
-      host.world.playdateDirector.notifyPepperSneeze(host.pool.activeMembers, slot.speciesId);
+      host.world.playdateDirector.notifyPepperSneeze(
+        host.pool.activeMembers,
+        slot.speciesId,
+        host.world.roomWorld.playArea,
+      );
     }
   },
   ball_pickup(_ev, ctx) {
@@ -1449,7 +1452,7 @@ const BOND_AND_PROGRESS_HANDLERS = {
 } satisfies Partial<BrainEventHandlerMap>;
 
 /**
- * Single authoritative, compile-time exhaustive handler table covering ALL 103 `BrainEvent`s.
+ * Single authoritative, compile-time exhaustive handler table covering ALL 109 `BrainEvent`s.
  */
 export const BRAIN_EVENT_HANDLERS: BrainEventHandlerMap = {
   ...EGG_AND_LOCOMOTION_HANDLERS,
@@ -1458,6 +1461,8 @@ export const BRAIN_EVENT_HANDLERS: BrainEventHandlerMap = {
   ...WINTER_HANDLERS,
   ...CARE_AND_TOY_HANDLERS,
   ...BOND_AND_PROGRESS_HANDLERS,
+  mind_beat_fx: (ev, ctx) => handleMindBeatFxEvent(ev, ctx.host, ctx.scratchPos),
+  mind_prop_poke: (ev, ctx) => handleMindPropPokeEvent(ev, ctx.host, ctx.scratchPos),
 };
 
 /**

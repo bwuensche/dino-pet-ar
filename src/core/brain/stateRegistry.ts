@@ -53,6 +53,12 @@ import {
 } from './flightHandlers.ts';
 import { resetStuckTracker } from './locomotion.ts';
 import {
+  getAutonomousBeatClip,
+  getAutonomousBeatLookAt,
+  getSeekTreatClip,
+  stepAutonomousBeat,
+} from './mindHandlers.ts';
+import {
   stepBuddyBandJam,
   stepBuddyCheer,
   stepBuddyCuddleJoin,
@@ -352,13 +358,9 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
   TICKLED: spec(stepPettedOrTickled, 'protected_care', 'bliss_touch', 'tickle_squirm', {
     lookAtPlayer: true,
   }),
-  SEEK_TREAT: spec(
-    stepSeekTreat,
-    'active_gimmick',
-    'neutral',
-    (ctx) => (ctx.flight.seekingAirTreat ? 'fly_flap' : ctx.core.waitingForHeldTreat ? 'idle' : 'run'),
-    { getLookAt: lookAtActiveTreat },
-  ),
+  SEEK_TREAT: spec(stepSeekTreat, 'active_gimmick', 'neutral', getSeekTreatClip, {
+    getLookAt: lookAtActiveTreat,
+  }),
   EATING: spec(
     stepEating,
     'protected_care',
@@ -449,6 +451,10 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
     'happy',
     (ctx) => ctx.core.activeSurprise ?? 'wave_hello',
   ),
+  AUTONOMOUS_BEAT: spec(stepAutonomousBeat, 'calm', 'neutral', getAutonomousBeatClip, {
+    lookAtPlayer: true,
+    getLookAt: getAutonomousBeatLookAt,
+  }),
   SLEEPING: spec(stepSleeping, 'protected_care', 'neutral', 'sleep_loop'),
   BUBBLE_CHASE: spec(
     stepBubbleChase,

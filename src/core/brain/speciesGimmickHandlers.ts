@@ -326,8 +326,7 @@ export function notifyMelonStrike(
   grantBond(ctx, xp, 'bowling');
   ctx.pendingEvents.push({ type: 'melon_strike', pinsKnocked: clamped, x, y, z });
   const canReact =
-    ctx.state === 'IDLE' ||
-    ctx.state === 'WANDER' ||
+    ctx.isCalmRoam() ||
     ctx.state === 'MELON_CHASE' ||
     (ctx.state === 'MELON_NUDGE' && ctx.gimmick.melonNudgeSent);
   if (!canReact) return;

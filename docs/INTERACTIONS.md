@@ -44,6 +44,12 @@ Your dino shifts naturally among **5 moods** (`curious`, `playful`, `hungry`, `s
 
 > **Welcome-Back Greeting:** Returning after **5+ minutes away** triggers a joyful `welcome_back` + `happy_hop` celebration automatically when your hatched dino wakes up!
 >
+> **Living Dino Mind — Solo Pixar Life & Cheeky Initiative (`src/core/mind/` + `AUTONOMOUS_BEAT`):** Even when you sit back and watch without touching a single button, every hatched dinosaur runs a 100% offline **Dino Mind** that reads your real or virtual room (`RoomInterestCatalog`) and plays out readable multi-beat mini-moments (`notice → approach → act → cheeky_check → payoff`) with species-distinct soul (`SPECIES_MIND_PROFILES`) and anti-repetition memory (`ShortTermMemoryRing`):
+> - **Living *In* the Room:** Dinos sniff furniture edges, stretch into playful bows beside the couch, curl up to bask in warm Living Room sunbeams, sniff the Cozy Floor Nest, **cheekily poke Lv 6 Musical Toadstools** (playing real bouncy mushroom notes and glancing back to see if you noticed!) or peer into the **Lv 7 Crystal Wishing Pond** (triggering real water ripples!).
+> - **Cheeky Play Invitations:** If a Fetch Ball or Prehistoric Bowling Melon sits idle nearby, a playful dino trots over, **nudges it gently toward you** (`FetchBallSim.nudgeToward` / `BowlingSim.nudgeToward`), and does a cheeky peek to invite a game!
+> - **Species Soul & Comedic Memory:** `rex_baby` stalks floating dust motes and practices brave little roars at its own shadow; `ptero_mini` scouts from above and plays magpie inspecting shiny spots; `trike_baby` scrapes the floor in a playful mini-dare; `brachio_baby` sways dreamily under high ceilings. And if a dino recently sneezed from a **Spicy Pepper**, offering another within 90 seconds triggers a funny suspicious `curious_tilt` pause before it bravely chomps it anyway!
+> - **Instant 1-Tap Interruptibility:** Every autonomous beat runs in `PetBrain`'s calm tier — petting, calling, feeding, or tossing any toy interrupts cleanly on the very first frame with zero frustration.
+>
 > **Rare Surprise Moments (`SURPRISE_EMOTE`):** Every **~1 to 1.5 minutes** of calm idle or perched time (`48–90 s` cooldown with an organic `35–42%` chance and anti-repeat variety, after a `24–42 s` initial grace window), any hatched dino (Lv 1–8) may surprise kids with one of **4 spontaneous animations** — **Friendly Wave (`wave_hello`)**, **Silly Wiggle Dance (`silly_wiggle`)**, **Playful Bow (`playful_bow`)**, or **Silly Tail Chase (`tail_chase`, floor/couch only)** — complete with playful chirps/chimes and sparkle bursts! Surprises never interrupt active play and yield instantly if you pet, feed, or toss a toy.
 
 ---
@@ -218,6 +224,16 @@ In the `👑 Dress-Up` tab (`PlayroomHud` — Handheld & Desktop), items follow 
     - **Dino Pass-Around Fetch (`BUDDY_PASS` → `pass_toss`):** Continuous 30-frame wind-up → `0.42 s` species-styled pass launch (Rex bouncy snout-bat, Trike crisp low horn-scoop, Brachio high-arc dome-boop, Ptero beak-lob) → proud watch-it-fly follow-through!
     - **Brachio ↔ Ptero Sky-High Nose Boop (`BUDDY_SKY_BOOP` → Ptero `sky_boop_hover`):** Upon reaching eye-level beside Brachio's dome, Mini Pterodactyl shifts into a buoyant wing-heart hover-boop loop with crescent-eye duet trills!
   - Also includes **Contagious Yawn → Cuddle-Pile Nap**, **Copycat Tricks & Buddy High-Five**, **Soft Personal-Space Separation (`0.44 m`)**, **Playful Zoomie Tag (`BUDDY_PLAY`)**, **Staggered Group Chorus (`🎉 Party Dance`)**, **Amber Buddy Gifting**, and **🧺 Picnic Snack Scatter (`K`)**.
+- **"Saturday Morning Cartoon" Playdate Stories & Curiosity Contagion (`src/core/gameplay/playdateStories.ts`):**
+  - **Curiosity Contagion:** When one dino autonomously investigates an interesting spot in the room, nearby calm buddies pick up the broadcast and wander over to peek too (with loop-proof guards so directed stories never cascade endlessly).
+  - **6 Role-Based Multi-Beat Vignettes** (casting any species matching roles like `can_fly`, `grounded`, `bold`, `mischievous`, `gentle`, `curious` — zero hardcoded species walls!):
+    1. **Under-Table Peek-a-Boo Ambush (`peekaboo_ambush`):** A cheeky buddy hides under a scanned table while another trots curiously near — then *POP!* out jumps the ambusher for a startle-and-giggle payoff!
+    2. **Sky Tease (`sky_tease`):** A cheeky flyer and grounded buddy share a playful face-off wiggle, hop, and friendly boop with sparkling hearts.
+    3. **"Look What I Found!" (`look_what_i_found`):** One curious dino discovers a room spot and calls a buddy over for a shared sniff-and-hop celebration.
+    4. **Tiny Roar Oops (`tiny_roar_oops`):** A bold dino puffs up for a dramatic mini-roar, startles a friend, then both burst into giggles.
+    5. **"Pet Me Too!" (`pet_me_too`):** When you pet one dino, a nearby buddy trots up with a heart bubble nudging politely for its turn!
+    6. **Empathy Check-In (`buddy_check_in`):** After a buddy sneezes from a Spicy Pepper or tumbles backward in Tug-of-War, a gentle friend trots over to check in with a warm sniff and cozy `cuddle_nuzzle` with hearts!
+  - **Open-Door Player Join & Zero-Orphan Safety:** Petting or tickling any dino mid-vignette smoothly lets you cuddle it while its released buddies pop a delighted celebration hop — no dino is ever left frozen waiting for an interrupted partner.
 
 ### 4.10 Winter Season Gimmick: Snowball Fight, Build-a-Snowman & Full Lv 1 Santa Outfit (`SnowballSim` + `Santa Hat/Cloak/Beard`, Dec 1 – Feb 28/29)
 Automatically active during **Winter Season** (`Dec 1 – Feb 28/29` local time, or testable year-round via `?winter=1` / `?winter=0` in `src/core/domain/seasons.ts`), bringing a zero-GC 4-slot **Snowball** toy (`toy_snowball`) + melting floor frost patches + **Mini AR Snowman** (`src/core/sims/snowballSim.ts`, `src/render/toys/snowballRenderer.ts`) alongside the full 3-slot Lv 1 **Santa Outfit** (`santa_hat`, `santa_cloak`, `santa_beard` — all non-destructively tucked away outside winter):
@@ -385,4 +401,4 @@ Every rewarded interaction routes through **Bonding System v3**'s **5 Care Pilla
 - [HOW_TO_PLAY.md](./HOW_TO_PLAY.md) — Plain-language Player's Guide for kids & adults
 - [SPECIES.md](./SPECIES.md) — Profiles, visual styles, scale curves, and speeds for `rex_baby`, `ptero_mini`, `trike_baby` & `brachio_baby`
 - [CONTROLS.md](./CONTROLS.md) — Exact Quest 3 hand gestures, Touch Plus controls, Android/iOS touch HUD, and Desktop shortcuts
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — `PetBrain` 79-state machine, 12-strata spatial mapping, and persistence
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — `PetBrain` 81-state machine, 12-strata spatial mapping, and persistence

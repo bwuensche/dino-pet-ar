@@ -4,6 +4,7 @@ import type { TrickId } from '../domain/petState.ts';
 import { clampToPlayArea, type RoomPlayArea } from '../navigation/roomGraph.ts';
 import { getSpeciesConfig, type SpeciesId } from '../domain/species.ts';
 import { PlaydateBallRally } from './playdateBallRally.ts';
+import { PlaydateStoryDirector, type PlaydateStoryId, type PlaydateStoryTrace } from './playdateStories.ts';
 
 export interface PlaydateMember {
   speciesId: SpeciesId;
@@ -37,20 +38,17 @@ export interface PlaydateEvent {
     | 'gather_pose_started'
     | 'gather_pose_wave'
     | 'chorus_started'
-    | 'herd_tier_up';
+    | 'herd_tier_up'
+    | 'buddy_story'
+    | 'buddy_contagion';
   a: SpeciesId;
   b?: SpeciesId;
   count?: number;
   tier?: HerdFamiliarityTier;
+  storyId?: PlaydateStoryId;
 }
 
-/**
- * Computes neat cuddle-pile nap offsets around the shared Cozy Floor Nest:
- * - Slot 0 curls up right inside the cozy center leaf bowl `(0, 0)` (hopping in over the front rim!).
- * - Slots 1–3 curl up in a cozy outer semicircle arc in front of the nest (`r ≈ 0.58–0.60 m`,
- *   pairwise `>= 0.52 m` apart) completely clear of the twig rim, Lv 2–8 ferns, Keepsake Nook,
- *   Wishing Pond, Musical Toadstools, and back Vine Arch!
- */
+/** Computes neat cuddle-pile nap offsets around the shared Cozy Floor Nest (slot 0 in bowl, slots 1–3 on clear front arc). */
 export function computeCuddleNapOffset(index: number, total: number): { x: number; z: number } {
   if (total <= 1 || index <= 0) return { x: 0, z: 0 };
   if (total === 2) {
@@ -67,11 +65,7 @@ export function computeCuddleNapOffset(index: number, total: number): { x: numbe
   return outerSlots[(index - 1) % outerSlots.length];
 }
 
-/**
- * Computes a tiered photo semicircle in front of the player camera/headset for Gather & Group Pose:
- * - Ground dinos (`rex_baby`, `trike_baby`) line up cleanly in front left/right (`±0.34m`).
- * - Flying dino (`ptero_mini`) hovers centered slightly behind (`+0.24m`) at `floorY + 0.62m`.
- */
+/** Computes a tiered photo semicircle in front of the player for Gather & Group Pose. */
 export function computeGroupPoseSlots(
   members: readonly PlaydateMember[],
   playerX: number,
@@ -150,14 +144,7 @@ export function computeGroupPoseSlots(
   return slots;
 }
 
-/**
- * Pure-TypeScript Multi-Dino Playdate Coordinator (zero Three.js / WebXR imports).
- * Orchestrates:
- * - Soft personal-space separation & shared toy arbitration
- * - Pillar 1: Species-Specific Trio Chemistry (T-Rex ↔ Trike Play-Spar, Ptero Low Flyby & Shadow Chase, Melon Bowling Cheer Squad)
- * - Pillar 2: Contagious Moments (Follow-the-Leader Parade, Contagious Yawn → Cuddle-Pile Nap, Spicy Pepper Sneeze Chain, Copycat Tricks & Buddy High-Five)
- * - Pillar 3: Playdate-Only Tools (Picnic Snack Scatter matching & Gather Herd / Group Pose formation)
- */
+/** Pure-TS Multi-Dino Playdate Coordinator (separation, toy arbitration, Trio Chemistry, Contagious Chains & Cartoon Stories). */
 export class PlaydateDirector {
   private greetCooldown = 6.0;
   private tagCooldown = 10.0;
@@ -165,6 +152,7 @@ export class PlaydateDirector {
   private yawnChainCooldown = 0;
   private cuddleJoinCooldown = 0;
   private readonly ballRally = new PlaydateBallRally();
+  private readonly stories: PlaydateStoryDirector;
   private lastPairChemistryKind: 'spar' | 'sky_boop' | 'flyby' | null = null;
   private readonly pairCandidates: Array<'spar' | 'sky_boop' | 'flyby'> = [];
   private flybyBuddyCursor = 0;
@@ -176,6 +164,10 @@ export class PlaydateDirector {
 
   constructor(rng: () => number = Math.random) {
     this.rng = rng;
+    this.stories = new PlaydateStoryDirector(rng);
+  }
+  public getStoryTrace(): Readonly<PlaydateStoryTrace> {
+    return this.stories.getTrace();
   }
 
   public clearBallClaim(): void {
@@ -254,7 +246,11 @@ export class PlaydateDirector {
     playerZ: number,
     area: RoomPlayArea,
   ): SpeciesId[] {
-    if (this.cuddleJoinCooldown > 0 || members.length < 2) return [];
+    if (members.length < 2) return [];
+    if (this.cuddleJoinCooldown > 0) {
+      const petEv = this.stories.tryStartPetMeToo(members, pettedId, playerX, playerZ, area);
+      return petEv ? [petEv.a] : [];
+    }
     const petted = members.find((m) => m.speciesId === pettedId);
     if (!petted || petted.brain.isFlyingState() || petted.brain.currentSurfaceId !== null) return [];
 
@@ -284,6 +280,9 @@ export class PlaydateDirector {
     }
     if (joined.length > 0) {
       this.cuddleJoinCooldown = 9.5;
+    } else {
+      const ev = this.stories.tryStartPetMeToo(members, pettedId, playerX, playerZ, area);
+      if (ev) joined.push(ev.a);
     }
     return joined;
   }
@@ -488,11 +487,13 @@ export class PlaydateDirector {
     tuggerId: SpeciesId,
     rexX: number,
     rexZ: number,
+    area?: RoomPlayArea,
   ): number {
+    const empathy = area ? this.stories.tryStartEmpathyCheckIn(members, tuggerId, area) : null;
     let giggled = 0;
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
-      if (m.speciesId === tuggerId) continue;
+      if (m.speciesId === tuggerId || (empathy && m.speciesId === empathy.a)) continue;
       if (m.brain.state === 'BUDDY_CHEER' || m.brain.isCalmForPlaydate()) {
         m.brain.queueDelayedReaction('pepper_startle', 0.16 + giggled * 0.14, {
           partnerId: tuggerId,
@@ -627,13 +628,18 @@ export class PlaydateDirector {
    * Pillar 2.3 — Spicy Pepper Sneeze Chain Reaction!
    * Nearby buddies startle with `shy_peek` -> `curious_tilt` + giggles!
    */
-  public notifyPepperSneeze(members: readonly PlaydateMember[], sneezerId: SpeciesId): number {
+  public notifyPepperSneeze(
+    members: readonly PlaydateMember[],
+    sneezerId: SpeciesId,
+    area?: RoomPlayArea,
+  ): number {
+    const empathy = area ? this.stories.tryStartEmpathyCheckIn(members, sneezerId, area) : null;
     const sneezer = members.find((m) => m.speciesId === sneezerId);
     if (!sneezer || members.length < 2) return 0;
     let startled = 0;
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
-      if (m.speciesId === sneezerId) continue;
+      if (m.speciesId === sneezerId || (empathy && m.speciesId === empathy.a)) continue;
       if (!m.brain.isCalmForPlaydate() || m.brain.perchedOnHand || m.brain.isFlyingState()) continue;
       const dist = Math.hypot(m.brain.x - sneezer.brain.x, m.brain.z - sneezer.brain.z);
       if (dist <= 2.5) {
@@ -937,6 +943,20 @@ export class PlaydateDirector {
       }
     }
 
+    // 2c. "Saturday Morning Cartoon" Multi-Beat Stories & Curiosity Contagion
+    const storyEv = this.stories.step(dt, members, area);
+    if (storyEv) {
+      this.pairChemistryCooldown = Math.max(this.pairChemistryCooldown, 12.0);
+      this.greetCooldown = Math.max(this.greetCooldown, 10.0);
+      return {
+        type: storyEv.kind === 'contagion_started' ? 'buddy_contagion' : 'buddy_story',
+        a: storyEv.a,
+        b: storyEv.b,
+        storyId: storyEv.storyId,
+      };
+    }
+    if (this.stories.isStoryActive()) return null;
+
     // 3. Pillar 1 — Species-Specific Pair Chemistry (fair anti-repeat selection across Spar, Sky Boop & Low Flyby!)
     if (this.pairChemistryCooldown <= 0) {
       const pteroReady = Boolean(
@@ -1025,13 +1045,9 @@ export class PlaydateDirector {
             brachio.brain.z,
             area,
           );
-          const okB = brachio.brain.startBuddySkyBoop(
-            'ptero_mini',
-            ptero.brain.x,
-            boopY,
-            ptero.brain.z,
-            area,
-          );
+          const okB = okP
+            ? brachio.brain.startBuddySkyBoop('ptero_mini', ptero.brain.x, boopY, ptero.brain.z, area)
+            : false;
           if (okP && okB) {
             this.lastPairChemistryKind = 'sky_boop';
             this.pairChemistryCooldown = 21.0 + this.rng() * 9.0;

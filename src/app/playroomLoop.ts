@@ -27,6 +27,8 @@ import {
   type OffscreenDinoTarget,
   type ViewportSafeInsets,
 } from '../core/hud/offscreenIndicator.ts';
+import { createMindEnvironmentSnapshot } from '../core/mind/types.ts';
+import { populateMindEnvForFrame } from './mindBridge.ts';
 import {
   createBrainFrameInputs,
   type BrainFrameInputs,
@@ -238,6 +240,7 @@ export class PlayroomLoop {
   private readonly scratchCamFwd = new THREE.Vector3();
   private readonly scratchCamRight = new THREE.Vector3();
   private readonly scratchCamUp = new THREE.Vector3();
+  private readonly mindEnvScratch = createMindEnvironmentSnapshot();
   private readonly frameInputsBySpecies: Record<SpeciesId, BrainFrameInputs> = {
     rex_baby: createBrainFrameInputs(),
     ptero_mini: createBrainFrameInputs(),
@@ -455,10 +458,11 @@ export class PlayroomLoop {
     playFlourish: 'none',
     slowPetCalm01: 0,
     buddyFarewellProgress01: 0,
+    beatMorphMood: null,
+    activeMindActivityId: null,
     lookAtPlayer: true,
     lookAtWorldPoint: null,
   };
-
   constructor(
     private readonly host: PlayroomLoopHost,
     private readonly opts: PlayroomLoopOptions,
@@ -856,15 +860,15 @@ export class PlayroomLoop {
           case 'gather_pose_started':
           case 'chorus_started':
           case 'herd_tier_up':
+          case 'buddy_story':
+          case 'buddy_contagion':
             break;
         }
       }
     }
-
     const frameGimmickCtx = pool.getGimmickCtx();
     gimmicks.step(dt, frameGimmickCtx);
   }
-
   // ---- Phase 3: Companion Brains, Events, Actors & ThoughtBubbles ----
 
   private stepPhase3Companions(
@@ -945,7 +949,7 @@ export class PlayroomLoop {
     );
 
     host.input.stepPettingStrokes(dt, nowBoutMs);
-
+    const leadMindEnv = populateMindEnvForFrame(this.mindEnvScratch, host, maxNestBondLevel);
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
       if (hidingNestAndDinos) {
@@ -1037,14 +1041,10 @@ export class PlayroomLoop {
         inputs.snowBomberTarget = null;
       }
       inputs.playdateActive = playdateActive;
-
+      inputs.mindEnv = leadMindEnv;
       sb.update(dt, roomWorld.playArea, inputs);
-
       const evs = sb.drainEvents();
-      if (evs.length > 0) {
-        host.brainEvents.dispatch(slot, evs);
-      }
-
+      if (evs.length > 0) host.brainEvents.dispatch(slot, evs);
       const slotSnap = sb.getSnapshot(roomWorld.playArea);
       slot.lastSnapshot = slotSnap;
       slot.actor.update(dt, slotSnap, host.world.playerHeadWorld);

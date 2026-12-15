@@ -296,6 +296,25 @@ export class BowlingSim {
     this.melonIdleTimer = 0;
   }
 
+  /** Gently nudges a resting melon (with no active bowling pins) toward a target point! */
+  public nudgeToward(targetX: number, targetZ: number, speedMps = 1.05): boolean {
+    if (!this.melonActive || this.melonHeldByUser || this.hasStandingPins()) return false;
+    if (!Number.isFinite(targetX) || !Number.isFinite(targetZ) || !Number.isFinite(speedMps)) {
+      return false;
+    }
+    const dx = targetX - this.melonPos.x;
+    const dz = targetZ - this.melonPos.z;
+    const dist = Math.hypot(dx, dz);
+    const nx = dist > 1e-4 ? dx / dist : 0;
+    const nz = dist > 1e-4 ? dz / dist : 1;
+    const safeSpeed = Math.max(0.2, Math.min(1.8, speedMps));
+    this.melonVel.x = nx * safeSpeed;
+    this.melonVel.y = 0.16;
+    this.melonVel.z = nz * safeSpeed;
+    this.melonSquash = 0.14;
+    return true;
+  }
+
   public clear(): void {
     this.melonActive = false;
     this.melonHeldByUser = false;

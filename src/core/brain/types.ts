@@ -34,6 +34,14 @@ import type {
 } from '../domain/petState.ts';
 import { getWearableCrouchHatExtraM, type WearableId } from '../domain/wearables.ts';
 import type {
+  ActivityId,
+  BeatPropAction,
+  BeatSparkleStyle,
+  MindEnvironmentSnapshot,
+  MindMorphMood,
+  MindRuntimeState,
+} from '../mind/types.ts';
+import type {
   HighRoostSpot,
   ObstacleClearanceResult,
   RoomPlayArea,
@@ -136,7 +144,8 @@ export type BrainState =
   | 'TUG_APPROACH'
   | 'TUG_PULL'
   | 'TUG_TUMBLE'
-  | 'TUG_RETURN';
+  | 'TUG_RETURN'
+  | 'AUTONOMOUS_BEAT';
 
 export type BrainStateTier =
   | 'calm'
@@ -209,6 +218,8 @@ export interface BrainFrameInputs {
   snowBomberTarget: Vec2 | null;
   /** Whether Multi-Dino Playdate Mode is currently active (for Desire Bubble selection). */
   playdateActive: boolean;
+  /** Optional room ambience, idle-toy & player-presence snapshot for DinoMind. */
+  mindEnv?: MindEnvironmentSnapshot;
 }
 
 const EMPTY_FRAME_HOOPS: readonly HoopStimulus[] = [];
@@ -236,6 +247,7 @@ export function resetBrainFrameInputs(inputs: BrainFrameInputs): void {
   inputs.snowman = null;
   inputs.snowBomberTarget = null;
   inputs.playdateActive = false;
+  inputs.mindEnv = undefined;
 }
 
 export function createBrainFrameInputs(): BrainFrameInputs {
@@ -620,6 +632,16 @@ export type BrainEvent =
       y: number;
       z: number;
     }
+  | { type: 'mind_beat_fx'; style: Exclude<BeatSparkleStyle, 'none'>; x: number; y: number; z: number }
+  | {
+      type: 'mind_prop_poke';
+      action: Exclude<BeatPropAction, 'none'>;
+      x: number;
+      y: number;
+      z: number;
+      toPlayerX: number;
+      toPlayerZ: number;
+    }
   | {
       type: 'snow_horn_fling';
       x: number;
@@ -775,6 +797,8 @@ export interface BrainSnapshot {
   slowPetCalm01: number;
   /** 0..1 wave-bye departure fade progress when dismissed from a custom Playdate session. */
   buddyFarewellProgress01: number;
+  beatMorphMood: MindMorphMood | null;
+  activeMindActivityId: ActivityId | null;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
 }
@@ -903,9 +927,7 @@ export function isValidArea(area: RoomPlayArea): boolean {
   );
 }
 
-// ============================================================================
 // Grouped Pre-Allocated Transient State Bags (Allocated ONCE, Reset In-Place!)
-// ============================================================================
 
 export interface HideState {
   activeHideoutId: string | null;
@@ -1789,6 +1811,7 @@ export interface BrainContext {
   readonly core: CoreInteractionState;
   readonly nav: NavState;
   readonly bond: BondRuntimeState;
+  readonly mind: MindRuntimeState;
 
   // Pure state & capability predicates
   isHatchedAndReady(): boolean;
@@ -1799,10 +1822,10 @@ export interface BrainContext {
   isFlyingState(): boolean;
   isMidJump(): boolean;
   canEnterStimulus(priority: BrainStimulusPriority, opts?: { allowFromHandPerch?: boolean }): boolean;
+  isCalmRoam(): boolean;
   isCalmForPlaydate(): boolean;
   isCalmForPairChemistry(): boolean;
-
-  // Narrow cross-domain transition primitives (keeps all 5 handler files acyclic!)
+  // Narrow cross-domain transition primitives (keeps handler files acyclic)
   celebrateHop(awardBond?: boolean): void;
   performTrick(trickId: TrickId, awardXp?: boolean): boolean;
   dropBallHere(): void;

@@ -438,13 +438,23 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
   perch_locator_chirp: { type: 'perch_locator_chirp', x: 0, y: 1.0, z: 0 },
   quirk_emerged: { type: 'quirk_emerged', quirk: 'cuddlebug' },
   menu_anticipation: { type: 'menu_anticipation', tool: 'ball' },
+  mind_beat_fx: { type: 'mind_beat_fx', style: 'sparkle', x: 0, y: 0.3, z: 0 },
+  mind_prop_poke: {
+    type: 'mind_prop_poke',
+    action: 'nudge_idle_ball',
+    x: 0.4,
+    y: 0.05,
+    z: 0.4,
+    toPlayerX: 0,
+    toPlayerZ: 1.5,
+  },
 };
 
 describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
-  it('registers and cleanly dispatches all 107 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
+  it('registers and cleanly dispatches all 109 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
     const allEvents = Object.values(ALL_BRAIN_EVENT_FIXTURES);
-    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(107);
-    expect(allEvents).toHaveLength(107);
+    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(109);
+    expect(allEvents).toHaveLength(109);
 
     const h = createHarness();
     for (const ev of allEvents) {

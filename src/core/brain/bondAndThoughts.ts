@@ -37,6 +37,7 @@ function isCalmForThoughtBubble(ctx: BrainContext): boolean {
     (ctx.state === 'IDLE' ||
       ctx.state === 'WANDER' ||
       ctx.state === 'APPROACH_PLAYER' ||
+      ctx.state === 'AUTONOMOUS_BEAT' ||
       ctx.state === 'HIGH_ROOSTED' ||
       ctx.state === 'WALL_CLINGING' ||
       ctx.state === 'HAND_PERCHED')
@@ -223,7 +224,11 @@ export function updateThoughtBubble(ctx: BrainContext, dt: number, hasHideout: b
   }
 
   b.thoughtCooldownTimer -= dt;
-  if (b.thoughtCooldownTimer <= 0) {
+  const freshDesireReady =
+    b.activeDesireCategory === null &&
+    b.desireCooldownTimer <= 0 &&
+    ctx.profile.bondV3.desiresRewardedToday < BOND_V3_CONSTANTS.desireMaxPerDay;
+  if (b.thoughtCooldownTimer <= 0 || (freshDesireReady && b.thoughtCooldownTimer <= 6.0)) {
     // Priority 1: Guided Milestone Invitation when BP is ready for the next Heart Stage!
     const pending = getPendingMilestone(ctx.profile);
     if (pending) {
@@ -238,11 +243,7 @@ export function updateThoughtBubble(ctx: BrainContext, dt: number, hasHideout: b
     }
 
     // Priority 2: Expressive Desire Bubble (+15 BP flat, max 4/day, min 180s interval)
-    if (
-      b.activeDesireCategory === null &&
-      b.desireCooldownTimer <= 0 &&
-      ctx.profile.bondV3.desiresRewardedToday < BOND_V3_CONSTANTS.desireMaxPerDay
-    ) {
+    if (freshDesireReady) {
       b.activeDesireCategory = pickDesireCategory(
         ctx.profile.bondV3,
         ctx.profile.speciesId,
@@ -265,6 +266,8 @@ export function updateThoughtBubble(ctx: BrainContext, dt: number, hasHideout: b
       b.thoughtVisibleTimer = 5.4;
       return;
     }
+
+    if (b.thoughtCooldownTimer > 0) return;
 
     // Priority 3: Cozy mood ambient thought bubble (skip moods recently satisfied by the player!)
     const pickedMood = pickUnsatisfiedAmbientMood(ctx);

@@ -135,12 +135,7 @@ export function startBuddyFlyby(
   area: RoomPlayArea,
 ): boolean {
   if (!ctx.isFlyingSpecies() || !ctx.isHatchedAndReady() || ctx.flight.perchedOnHand) return false;
-  if (
-    ctx.state !== 'FLY_PATROL' &&
-    ctx.state !== 'IDLE' &&
-    ctx.state !== 'WANDER' &&
-    ctx.state !== 'HIGH_ROOSTED'
-  ) {
+  if (ctx.state !== 'FLY_PATROL' && !ctx.isCalmRoam() && ctx.state !== 'HIGH_ROOSTED') {
     return false;
   }
   const p = ctx.playdate;
@@ -591,12 +586,7 @@ export function startBuddySkyBoop(
   if (!ctx.isHatchedAndReady() || ctx.isMidJump() || ctx.flight.perchedOnHand) return false;
   const p = ctx.playdate;
   if (ctx.isFlyingSpecies()) {
-    if (
-      ctx.state !== 'FLY_PATROL' &&
-      ctx.state !== 'IDLE' &&
-      ctx.state !== 'WANDER' &&
-      ctx.state !== 'HIGH_ROOSTED'
-    ) {
+    if (ctx.state !== 'FLY_PATROL' && !ctx.isCalmRoam() && ctx.state !== 'HIGH_ROOSTED') {
       return false;
     }
     const safe = clampToPlayArea(area, targetX, targetZ);

@@ -504,6 +504,8 @@ export function resolvePlayFlourish(ctx: BrainContext): PlayFlourishKind {
   }
   if (st === 'HOP_APPROACH') return pa.hopCoilTimer > 0 ? 'hop_coil' : 'none';
   if (st === 'MELON_NUDGE') return ctx.gimmick.melonNudgeSent ? 'bowl_watch' : 'none';
-  if (st === 'WANDER') return pa.wanderStyle === 'sniff' ? 'sniff_explore' : 'none';
+  if (st === 'WANDER' || st === 'AUTONOMOUS_BEAT') {
+    return pa.wanderStyle === 'sniff' ? 'sniff_explore' : 'none';
+  }
   return 'none';
 }

@@ -26,6 +26,7 @@ import {
   type Vec2,
 } from '../navigation/roomGraph.ts';
 import { emitFullTummyDecline, grantBond } from './bondAndThoughts.ts';
+import { recordMindEvent, stepSpicyPepperCaution, tryStartAutonomousMindActivity } from './mindHandlers.ts';
 import {
   beginNestHopIn,
   beginNestHopOut,
@@ -1413,6 +1414,10 @@ export const stepSeekTreat: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
 
   const eatHorizDist = c.activeTreat.held ? 0.3 : 0.34;
   if (horizDist <= eatHorizDist && withinVerticalReach && canEatHeld) {
+    if (c.activeTreat.type === 'pepper' && stepSpicyPepperCaution(ctx, c.activeTreat.id ?? -1, dt)) {
+      ctx.nav.pathQueue = [];
+      return;
+    }
     const consumedId = c.activeTreat.id;
     const offeredType = c.activeTreat.type;
     const wasHeld = c.activeTreat.held;
@@ -1434,6 +1439,7 @@ export const stepSeekTreat: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     beginPhasedEating(ctx, offeredType, consumedId, wasHeld, isFavHerb);
     return;
   }
+  ctx.mind.pepperCautionTimer = 0;
 
   if (horizDist <= 0.42 && (!withinVerticalReach || !canEatHeld)) {
     c.waitingForHeldTreat = true;
@@ -1567,6 +1573,7 @@ export const stepSneezing: StateStepFn = (ctx, _dt, area) => {
   }
   if (!c.sneezeBlasted && ctx.stateTimer >= 0.71) {
     c.sneezeBlasted = true;
+    recordMindEvent(ctx, 'sneeze_pepper', 'pepper');
     ctx.pendingEvents.push({ type: 'sneeze_blast' });
     const recoilX = ctx.x - Math.sin(ctx.yaw) * 0.07;
     const recoilZ = ctx.z - Math.cos(ctx.yaw) * 0.07;
@@ -1854,7 +1861,7 @@ export const stepIdle: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
     return;
   }
   if (ctx.stateTimer >= ctx.nextActionDelay) {
-    if (ctx.isFlyingSpecies() && ctx.rng() < 0.62) {
+    if (ctx.isFlyingSpecies() && ctx.rng() < 0.36) {
       ctx.flight.flyWaypointsLeft = 2 + Math.floor(ctx.rng() * 3);
       sampleFlightPointInto(ctx, area, ctx.flight.flyTarget);
       startTakeoff(ctx, 'FLY_PATROL');
@@ -1869,6 +1876,8 @@ export const stepIdle: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
         ctx.state = 'WANDER';
         ctx.stateTimer = 0;
       }
+    } else if (ctx.rng() < 0.72 && tryStartAutonomousMindActivity(ctx, area, playerPos)) {
+      return;
     } else if (area.hopSurfaces.length > 0 && ctx.rng() < 0.2) {
       const pick = area.hopSurfaces[Math.floor(ctx.rng() * area.hopSurfaces.length)];
       hopToSurface(ctx, area, pick.id);
