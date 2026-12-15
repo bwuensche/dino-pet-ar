@@ -49,32 +49,52 @@ describe('ParticlePool (src/render/scene/particlePool.ts)', () => {
     pool.dispose();
   });
 
-  it('clears the previous style mesh matrix cleanly when the 144-slot ring buffer wraps around', () => {
+  it('densely compacts active GPU instance counts across ring-buffer wraparound and honors maxActive cap', () => {
     const scene = new THREE.Scene();
     const pool = new ParticlePool(scene);
     const meshes = getSceneInstancedMeshes(scene);
     const sparkleMesh = meshes[0];
     const heartMesh = meshes[2];
 
-    // Fill all 144 slots with sparkles and tick once so slot 0 has a live non-zero sparkle matrix
+    // Fill all 144 slots with sparkles and tick once
     pool.burstSparkles(new THREE.Vector3(0, 0.5, 0), undefined, 144);
     pool.update(0.05);
+    expect(sparkleMesh.count).toBe(144);
     expect(getMatrixScaleLen(sparkleMesh, 0)).toBeGreaterThan(0.1);
-    expect(getMatrixScaleLen(sparkleMesh, 1)).toBeGreaterThan(0.1);
 
-    // Overwrite slots 0..3 with hearts via ring-buffer wraparound
+    // Overwrite 4 slots with hearts via ring-buffer wraparound
     pool.burstHearts(new THREE.Vector3(0, 0.5, 0), 4);
-    // Previous sparkle instances at indices 0..3 must be cleared to zero matrix immediately!
-    for (let i = 0; i < 4; i++) {
-      expect(getMatrixScaleLen(sparkleMesh, i)).toBe(0);
-    }
-    // Untouched sparkle slot 4 remains intact
-    expect(getMatrixScaleLen(sparkleMesh, 4)).toBeGreaterThan(0.1);
-
     pool.update(0.05);
+    expect(sparkleMesh.count).toBe(140);
     expect(heartMesh.visible).toBe(true);
+    expect(heartMesh.count).toBe(4);
     expect(getMatrixScaleLen(heartMesh, 0)).toBeGreaterThan(0.1);
-    expect(getMatrixScaleLen(sparkleMesh, 0)).toBe(0);
+    expect(getMatrixScaleLen(sparkleMesh, 140)).toBe(0);
+
+    // Advance past sparkle lifetimes (~1.0s) while hearts (~1.6s) remain alive:
+    // heartMesh.count stays compacted to exact live count (<= 4), never 144!
+    pool.update(1.1);
+    expect(sparkleMesh.visible).toBe(false);
+    expect(sparkleMesh.count).toBe(0);
+    expect(heartMesh.count).toBeLessThanOrEqual(4);
+
+    // Adaptive quality particle cap bounds burst slots cleanly & guards NaN inputs
+    pool.setMaxActiveParticles(48);
+    pool.burstSparkles(new THREE.Vector3(0, 0.5, 0), undefined, 80);
+    pool.update(0.05);
+    expect(sparkleMesh.count).toBeLessThanOrEqual(48);
+
+    pool.setMaxActiveParticles(Number.NaN);
+    pool.burstSparkles(new THREE.Vector3(0, 0.5, 0), [0x112233], 4);
+    pool.update(0.05);
+    const liveColorBefore = new THREE.Color();
+    sparkleMesh.getColorAt(0, liveColorBefore);
+
+    // Spawning AFTER update() must not mutate already-packed GPU instanceColor for the current render
+    pool.burstSparkles(new THREE.Vector3(0, 0.5, 0), [0xff00ff], 2);
+    const liveColorAfter = new THREE.Color();
+    sparkleMesh.getColorAt(0, liveColorAfter);
+    expect(liveColorAfter.getHex()).toBe(liveColorBefore.getHex());
 
     pool.dispose();
   });

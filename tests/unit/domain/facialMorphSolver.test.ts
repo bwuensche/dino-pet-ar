@@ -25,6 +25,7 @@ import {
   MEMBRANE_BACK_STRENGTH_MAX,
   MEMBRANE_SSS_STRENGTH_MAX,
   resolveBiologicalSkinUniformValues,
+  stripZeroDeltaMorphTargets,
 } from '../../../src/render/dino/skinShader.ts';
 import { BIOLOGICAL_SKIN_PROFILES } from '../../../src/render/dino/speciesRenderProfiles.ts';
 import {
@@ -541,5 +542,66 @@ describe('DinoActor Headless Construction, Deterministic Clock & Complete GPU Di
     expect(res.morphs.blink_crescent).toBeGreaterThan(0.9);
 
     actor.dispose();
+  });
+
+  it('stripZeroDeltaMorphTargets strips dummy zero-delta sub-mesh morphs while preserving real skin morphs', () => {
+    const root = new THREE.Group();
+
+    const skinGeo = new THREE.BufferGeometry();
+    skinGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    skinGeo.morphAttributes.position = [new THREE.Float32BufferAttribute([0, 0.05, 0, 0, 0, 0, 0, 0, 0], 3)];
+    const skinMesh = new THREE.Mesh(skinGeo, new THREE.MeshStandardMaterial());
+    skinMesh.name = 'rex_skin_0';
+    skinMesh.morphTargetDictionary = { happy_smile: 0 };
+    skinMesh.morphTargetInfluences = [0];
+
+    const teethGeo = new THREE.BufferGeometry();
+    teethGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    teethGeo.morphAttributes.position = [new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)];
+    const teethMesh = new THREE.Mesh(teethGeo, new THREE.MeshStandardMaterial());
+    teethMesh.name = 'rex_teeth_5';
+    teethMesh.morphTargetDictionary = { happy_smile: 0 };
+    teethMesh.morphTargetInfluences = [0];
+
+    const normalOnlyGeo = new THREE.BufferGeometry();
+    normalOnlyGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    normalOnlyGeo.morphAttributes.position = [
+      new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3),
+    ];
+    normalOnlyGeo.morphAttributes.normal = [
+      new THREE.Float32BufferAttribute([0, 0.25, 0, 0, 0, 0, 0, 0, 0], 3),
+    ];
+    const normalOnlyMesh = new THREE.Mesh(normalOnlyGeo, new THREE.MeshStandardMaterial());
+    normalOnlyMesh.name = 'rex_norm_only';
+    normalOnlyMesh.morphTargetDictionary = { happy_smile: 0 };
+    normalOnlyMesh.morphTargetInfluences = [0];
+
+    const unnamedGeo = new THREE.BufferGeometry();
+    unnamedGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    unnamedGeo.morphAttributes.position = [new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)];
+    const unnamedMesh = new THREE.Mesh(unnamedGeo, new THREE.MeshStandardMaterial());
+    unnamedMesh.morphTargetDictionary = { happy_smile: 0 };
+    unnamedMesh.morphTargetInfluences = [0];
+
+    root.add(skinMesh, teethMesh, normalOnlyMesh, unnamedMesh);
+    const clip = new THREE.AnimationClip('idle', 1, [
+      new THREE.NumberKeyframeTrack('rex_skin_0.morphTargetInfluences', [0, 1], [0, 1]),
+      new THREE.NumberKeyframeTrack('rex_teeth_5.morphTargetInfluences', [0, 1], [0, 1]),
+      new THREE.NumberKeyframeTrack('rex_norm_only.morphTargetInfluences', [0, 1], [0, 1]),
+      new THREE.NumberKeyframeTrack(`${unnamedMesh.uuid}.morphTargetInfluences`, [0, 1], [0, 1]),
+    ]);
+
+    const stripped = stripZeroDeltaMorphTargets(root, [clip]);
+    expect(stripped).toBe(2);
+    expect(skinMesh.morphTargetInfluences).toEqual([0]);
+    expect(skinGeo.morphAttributes.position).toHaveLength(1);
+    expect(normalOnlyMesh.morphTargetInfluences).toEqual([0]);
+    expect(teethMesh.morphTargetInfluences).toBeUndefined();
+    expect(teethGeo.morphAttributes.position).toBeUndefined();
+    expect(unnamedMesh.morphTargetInfluences).toBeUndefined();
+    expect(clip.tracks.map((t) => t.name)).toEqual([
+      'rex_skin_0.morphTargetInfluences',
+      'rex_norm_only.morphTargetInfluences',
+    ]);
   });
 });

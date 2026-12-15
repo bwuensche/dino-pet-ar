@@ -372,9 +372,8 @@ export function createWarmLivingRoomEnvironment(
  * Time-of-Day atmosphere (window vista, volumetric sunbeams, dust motes, fairy lights,
  * floor lamp warmth), dynamic dino portrait frames, and interactive Easter Eggs.
  */
-const NO_CAST_SHADOW_ROOM_RE =
-  /^room_(?:portrait_[LR]|frame_[LR]|corkboard|wall_clock|clock_(?:pendulum|birdie)|record_(?:disc|arm)|winter_decor)$/;
-
+// Static Cycles-AO room meshes skip real-time shadow casting (-23.8k tris / -22 shadow draws per shadow pass),
+// paired with a 2-triangle shadow-only coffee-table tabletop proxy so UNDER_HIDE dinos keep overhead shadow!
 export class LivingRoomActor {
   public readonly root = new THREE.Group();
 
@@ -765,6 +764,16 @@ export class LivingRoomActor {
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPtsB), 20, 0.004, 5, false),
       fairyCordMat,
     );
+    const tableShadowProxy = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.76, 0.66).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    tableShadowProxy.name = 'room_table_shadow_proxy';
+    tableShadowProxy.position.set(1.44, 0.465, -0.45);
+    tableShadowProxy.castShadow = true;
+    tableShadowProxy.raycast = () => {};
+    this.root.add(tableShadowProxy);
+
     this.fairyGroup.add(tubeA, tubeB, this.fairyBulbInst);
     this.root.add(this.fairyGroup);
     this.frameOutput = {
@@ -801,7 +810,7 @@ export class LivingRoomActor {
         scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
             obj.receiveShadow = true;
-            obj.castShadow = !NO_CAST_SHADOW_ROOM_RE.test(obj.name);
+            obj.castShadow = false;
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {
               if (m instanceof THREE.MeshStandardMaterial) {
@@ -1362,15 +1371,10 @@ export class LivingRoomActor {
     });
   }
 
-  /**
-   * Toggles 3D Living Room visibility while keeping `lampLight.visible = true` invariant
-   * (zeroing `lampLight.intensity = 0` when hidden) to avoid Three.js `NUM_POINT_LIGHTS` shader recompiles.
-   */
+  /** Keeps `lampLight.visible = true` invariant (zeroing intensity when hidden) to prevent shader recompiles. */
   public setRoomVisible(visible: boolean): void {
     this.root.visible = visible;
-    if (!visible) {
-      this.lampLight.intensity = 0;
-    }
+    if (!visible) this.lampLight.intensity = 0;
   }
 
   public dispose(): void {

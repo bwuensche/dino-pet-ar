@@ -140,6 +140,7 @@ export class SceneLightingRig {
       this.keyLight.shadow.map.dispose();
       this.keyLight.shadow.map = null;
     }
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   public getQualityTier(): ShadowQualityTier {
@@ -190,6 +191,7 @@ export class SceneLightingRig {
     } else {
       this.smoothedHalfExtent = Math.min(2.75, Math.max(1.45, this.smoothedHalfExtent));
     }
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   public getFixedShadowFrustum(): FixedShadowFrustum | null {
@@ -215,6 +217,7 @@ export class SceneLightingRig {
     if (immediate) {
       this.current = { ...estimate };
       this.applyImmediateColors();
+      this.renderer.shadowMap.needsUpdate = true;
     }
   }
 

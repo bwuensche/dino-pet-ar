@@ -727,8 +727,8 @@ export class EggNestActor {
       return inst;
     };
 
-    // Lv 2: Ferns & Fiddleheads
-    this.fernFrondInst = makeInst('nest_fern_frond', this.fernSpecs, true);
+    // Lv 2: Ferns & Fiddleheads (grounded with Cycles AO — skip 60 Hz shadow-map re-rasterization!)
+    this.fernFrondInst = makeInst('nest_fern_frond', this.fernSpecs, false);
     this.fiddleheadInst = makeInst('nest_fiddlehead', this.fiddleSpecs, false);
     if (this.fernFrondInst) this.lv2FernGroup.add(this.fernFrondInst);
     if (this.fiddleheadInst) this.lv2FernGroup.add(this.fiddleheadInst);
@@ -760,7 +760,7 @@ export class EggNestActor {
     if (this.butterBlossomInst) this.lv4FlowerGroup.add(this.butterBlossomInst);
 
     // Lv 5: Multi-Spire Honey-Amber Crystal Clusters
-    this.amberClusterInst = makeInst('nest_amber_cluster', this.amberSpecs, true);
+    this.amberClusterInst = makeInst('nest_amber_cluster', this.amberSpecs, false);
     if (this.amberClusterInst) this.lv5CrystalGroup.add(this.amberClusterInst);
 
     // Lv 6: 6 Individually-Squishable Musical Toadstools (2 InstancedMeshes!)
@@ -768,13 +768,13 @@ export class EggNestActor {
     const violetProto = this.extractPrototypeMesh(upgradeScene, 'nest_mushroom_violet');
     if (tealProto) {
       this.mushTealInst = new THREE.InstancedMesh(tealProto.geometry, tealProto.material, 3);
-      this.mushTealInst.castShadow = true;
+      this.mushTealInst.castShadow = false;
       this.mushTealInst.receiveShadow = true;
       this.lv6MushroomGroup.add(this.mushTealInst);
     }
     if (violetProto) {
       this.mushVioletInst = new THREE.InstancedMesh(violetProto.geometry, violetProto.material, 3);
-      this.mushVioletInst.castShadow = true;
+      this.mushVioletInst.castShadow = false;
       this.mushVioletInst.receiveShadow = true;
       this.lv6MushroomGroup.add(this.mushVioletInst);
     }
@@ -785,7 +785,7 @@ export class EggNestActor {
     if (basinProto) {
       const basin = basinProto.clone();
       basin.rotation.y = -0.32;
-      basin.castShadow = true;
+      basin.castShadow = false;
       basin.receiveShadow = true;
       this.lv7PondGroup.add(basin);
     }
@@ -804,7 +804,7 @@ export class EggNestActor {
     const archProto = this.extractPrototypeMesh(upgradeScene, 'nest_vine_arch');
     if (archProto) {
       const arch = archProto.clone();
-      arch.castShadow = true;
+      arch.castShadow = false;
       arch.receiveShadow = true;
       this.vineArchObj = arch;
       this.lv8AuroraGroup.add(arch);
@@ -911,7 +911,7 @@ export class EggNestActor {
     const nookProto = this.extractPrototypeMesh(upgradeScene, 'nest_keepsake_nook');
     if (nookProto) {
       const nook = nookProto.clone();
-      nook.castShadow = true;
+      nook.castShadow = false;
       nook.receiveShadow = true;
       this.keepsakeNookGroup.add(nook);
     }
@@ -1218,7 +1218,7 @@ export class EggNestActor {
         this.nestMossRing = child;
         child.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
-            obj.castShadow = true;
+            obj.castShadow = false;
             obj.receiveShadow = true;
             if (obj.material instanceof THREE.MeshStandardMaterial) {
               this.nestBaseMaterials.push(obj.material);

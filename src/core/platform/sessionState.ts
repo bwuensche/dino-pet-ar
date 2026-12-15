@@ -105,6 +105,22 @@ export function resolveTargetPixelRatio(input: PixelRatioPolicyInput): number {
   return Math.min(dpr, handheldCap);
 }
 
+/**
+ * Resolves `WebGLRenderer({ antialias })` at startup:
+ * Disables costly 4x MSAA on HiDPI handheld devices (`DPR >= 1.75`) where alpha-composited
+ * tile-memory MSAA resolves burn ~25-35% GPU bandwidth for negligible visual gain, while keeping
+ * MSAA enabled on Desktop displays, 1x screens, and Meta Quest 3.
+ */
+export function resolveWebGlAntialias(input: {
+  readonly devicePixelRatio: number;
+  readonly isHandheldDevice: boolean;
+}): boolean {
+  if (!input.isHandheldDevice) return true;
+  const dpr =
+    Number.isFinite(input.devicePixelRatio) && input.devicePixelRatio > 0 ? input.devicePixelRatio : 1;
+  return dpr < 1.75;
+}
+
 export interface XrFramebufferScaleInput {
   readonly devicePixelRatio: number;
   readonly isHandheldSession: boolean;

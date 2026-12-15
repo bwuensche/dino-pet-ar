@@ -260,3 +260,52 @@ export function isNonSilhouetteSubmesh(meshNameLower: string, matNamesLower: rea
   }
   return false;
 }
+
+/**
+ * Strips Blender's dummy 1-vertex all-zero morph targets from non-deforming dino sub-meshes
+ * (eyes, teeth, tongue, claws, nails, lashes) and prunes their redundant `*.morphTargetInfluences`
+ * tracks from loaded clips so Three.js never compiles `USE_MORPHTARGETS` shaders or allocates
+ * wasted `DataArrayTexture`s for meshes that never deform.
+ */
+export function stripZeroDeltaMorphTargets(
+  modelRoot: THREE.Object3D,
+  animations: readonly THREE.AnimationClip[],
+): number {
+  const strippedNames = new Set<string>();
+  modelRoot.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const morphAttrs = obj.geometry?.morphAttributes;
+    if (!morphAttrs || (!obj.morphTargetDictionary && !obj.morphTargetInfluences)) return;
+    const lists = [morphAttrs.position, morphAttrs.normal, morphAttrs.tangent];
+    let hasAnyList = false;
+    for (let k = 0; k < lists.length; k++) {
+      const list = lists[k];
+      if (!list || list.length === 0) continue;
+      hasAnyList = true;
+      for (let t = 0; t < list.length; t++) {
+        const arr = list[t].array;
+        for (let i = 0; i < arr.length; i++) {
+          if (Math.abs(arr[i]) > 1e-6) return;
+        }
+      }
+    }
+    if (!hasAnyList) return;
+    delete morphAttrs.position;
+    delete morphAttrs.normal;
+    delete morphAttrs.tangent;
+    obj.morphTargetDictionary = undefined;
+    obj.morphTargetInfluences = undefined;
+    strippedNames.add(obj.name || obj.uuid);
+  });
+
+  if (strippedNames.size > 0) {
+    const suffix = '.morphTargetInfluences';
+    for (let c = 0; c < animations.length; c++) {
+      const clip = animations[c];
+      clip.tracks = clip.tracks.filter(
+        (tr) => !tr.name.endsWith(suffix) || !strippedNames.has(tr.name.slice(0, -suffix.length)),
+      );
+    }
+  }
+  return strippedNames.size;
+}

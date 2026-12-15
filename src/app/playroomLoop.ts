@@ -177,6 +177,7 @@ export interface PlayroomLoopOptions {
   readonly offscreenBubble3D: Pick<OffscreenBubble3D, 'update' | 'hideAll'>;
   readonly cozyBreakTimer: CozyBreakTimer;
   readonly grownUpPrefs: GrownUpPrefs;
+  readonly onBeforeRender?: (frameDeltaMs: number) => void;
   readonly nowMs?: () => number;
 }
 
@@ -184,6 +185,7 @@ export class PlayroomLoop {
   public tugFloorIdleTimer = 0;
 
   public frameMetricsObserver: ((frameDeltaMs: number, cpuMs: number) => void) | null = null;
+  private lastRawDtMs = 16.67;
   private readonly frameTimer = new THREE.Timer();
   private lastBoutShimmerMs = 0;
   private readonly lastReadout = {
@@ -497,6 +499,7 @@ export class PlayroomLoop {
   };
 
   public stepFrame(rawDt: number, xrFrame?: XRFrame): void {
+    this.lastRawDtMs = Number.isFinite(rawDt) ? rawDt * 1000 : 16.67;
     const dt = Number.isFinite(rawDt) ? Math.max(0, Math.min(rawDt, 0.05)) : 0;
     const { host, scratchCamPos, scratchCamFwd, scratchCamRight, scratchCamUp } = this;
 
@@ -701,6 +704,7 @@ export class PlayroomLoop {
       }
       this.opts.offscreenBubbleHud.hideAll();
       this.opts.offscreenBubble3D.hideAll();
+      this.opts.onBeforeRender?.(this.lastRawDtMs);
       renderer.render(host.render.scene, camera);
       return true;
     }
@@ -1739,6 +1743,7 @@ export class PlayroomLoop {
       roomWorld.syncShadowCatcherCenter(shadowCenterX, shadowFloorY, shadowCenterZ);
     }
 
+    this.opts.onBeforeRender?.(this.lastRawDtMs);
     renderer.render(scene, camera);
   }
 }

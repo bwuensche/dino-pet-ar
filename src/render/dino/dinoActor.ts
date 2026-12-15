@@ -32,6 +32,7 @@ import {
   getSharedContactShadowTexture,
   isNonSilhouetteSubmesh,
   isSharedContactShadowTexture,
+  stripZeroDeltaMorphTargets,
 } from './skinShader.ts';
 import { SmoothClipBlender } from './smoothClipBlender.ts';
 import {
@@ -307,6 +308,7 @@ export class DinoActor {
     this.root.add(this.modelRoot);
 
     const speciesRender = getSpeciesRenderProfile(speciesId);
+    stripZeroDeltaMorphTargets(this.modelRoot, gltf.animations);
     this.modelRoot.traverse((obj) => {
       if (obj.name === 'head') this.headBone = obj;
       if (obj.name === 'neck') this.neckBone = obj;
@@ -1338,9 +1340,6 @@ export class DinoActor {
 
     // Non-clipping wearable secondary motion, elastic equip blooms, winter snow & Brachio rings!
     this.wearables.update(safeDt, this.elapsedSec, snapshot);
-
-    // Single downward world-matrix sweep after all animation + procedural bone overlays so external
-    // mouth/head/talon/touch-zone queries read `matrixWorld` directly without redundant ancestor walks.
     this.root.updateWorldMatrix(false, true);
     this.boneMatricesFresh = true;
   }

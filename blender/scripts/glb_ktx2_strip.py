@@ -15,7 +15,11 @@ Post-export optimizer for Blender 5.3 KTX2 (`KHR_texture_basisu`) glTF binaries 
 4. Applies `KHR_mesh_quantization` to base primitive `NORMAL`/`TANGENT` (`INT16` norm, stride 8)
    and `[0, 1]` `TEXCOORD_0` (`UINT16` norm, stride 4) while keeping `POSITION`, `JOINTS_0`,
    `WEIGHTS_0`, and morph targets exact `float32`/`uint`.
-5. Repacks the BIN chunk with strict 4-byte alignment and updates `extensionsUsed`/`extensionsRequired`.
+5. Enables hardware backface culling (`doubleSided: false`) automatically on materials used
+   exclusively by topologically closed, outward-wound (`signedVol > 0`, `0` welded boundary edges)
+   opaque meshes — cutting GPU fragment rasterization nearly in half while keeping single-sheet
+   membranes and thin shells `doubleSided: true`.
+6. Repacks the BIN chunk with strict 4-byte alignment and updates `extensionsUsed`/`extensionsRequired`.
 
 Can be imported by `build_*.py` via `strip_ktx2_fallback_images(glb_path)` OR run standalone:
     /Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13 \\
@@ -791,12 +795,93 @@ def _quantize_vertex_attributes(
     return new_bv_chunks, quantized_count
 
 
+def _enable_watertight_backface_culling(gltf: dict[str, Any], bin_data: bytes) -> int:
+    """Set `doubleSided = False` on opaque materials used strictly by closed, outward-wound primitives.
+
+    Verifies welded topological closure (0 boundary edges at 0.1 mm weld) and positive signed
+    volume (outward CCW winding) so single-sheet wing membranes and curved eyelid shells remain
+    untouched (`doubleSided: True`). Returns the count of materials converted to backface-culled.
+    """
+    materials = gltf.get("materials", [])
+    if not materials:
+        return 0
+
+    mat_has_open_or_inverted: set[int] = set()
+    mat_seen: set[int] = set()
+
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            mat_idx = prim.get("material")
+            if not isinstance(mat_idx, int) or not (0 <= mat_idx < len(materials)):
+                continue
+            mat_seen.add(mat_idx)
+            if mat_idx in mat_has_open_or_inverted:
+                continue
+            mat = materials[mat_idx]
+            if not mat.get("doubleSided", False) or mat.get("alphaMode", "OPAQUE") != "OPAQUE":
+                mat_has_open_or_inverted.add(mat_idx)
+                continue
+            if prim.get("mode", 4) != 4:
+                mat_has_open_or_inverted.add(mat_idx)
+                continue
+            pos_idx = (prim.get("attributes") or {}).get("POSITION")
+            idx_acc_idx = prim.get("indices")
+            if not isinstance(pos_idx, int) or not isinstance(idx_acc_idx, int):
+                mat_has_open_or_inverted.add(mat_idx)
+                continue
+            pos = _read_accessor_array(gltf, bin_data, pos_idx)
+            indices = _read_accessor_array(gltf, bin_data, idx_acc_idx)
+            if pos is None or indices is None or pos.ndim != 2 or indices.size < 3 or indices.size % 3 != 0:
+                mat_has_open_or_inverted.add(mat_idx)
+                continue
+            tris = indices.reshape(-1, 3)
+            # Weld vertices at 0.1 mm resolution to verify closed, consistently-oriented shells
+            qpos = np.round(pos.astype(np.float64) * 10000.0).astype(np.int64)
+            vmap: dict[tuple[int, int, int], int] = {}
+            lookup = np.empty(len(qpos), dtype=np.int32)
+            for vi, pt in enumerate(qpos):
+                k = (int(pt[0]), int(pt[1]), int(pt[2]))
+                wid = vmap.get(k)
+                if wid is None:
+                    wid = len(vmap)
+                    vmap[k] = wid
+                lookup[vi] = wid
+            wtris = lookup[tris]
+            dir_edges: dict[tuple[int, int], int] = {}
+            for a, b, c in wtris:
+                ia, ib, ic = int(a), int(b), int(c)
+                if ia == ib or ib == ic or ic == ia:
+                    continue
+                for u, v in ((ia, ib), (ib, ic), (ic, ia)):
+                    dir_edges[(u, v)] = dir_edges.get((u, v), 0) + 1
+            if not dir_edges or any(dir_edges.get((v, u), 0) != cnt for (u, v), cnt in dir_edges.items()):
+                mat_has_open_or_inverted.add(mat_idx)
+                continue
+            v0 = pos[tris[:, 0]].astype(np.float64)
+            v1 = pos[tris[:, 1]].astype(np.float64)
+            v2 = pos[tris[:, 2]].astype(np.float64)
+            signed_vol = float(np.sum(np.einsum("ij,ij->i", v0, np.cross(v1, v2))) / 6.0)
+            if signed_vol <= 1e-9:
+                mat_has_open_or_inverted.add(mat_idx)
+
+    culled_count = 0
+    for mat_idx in mat_seen:
+        if mat_idx in mat_has_open_or_inverted:
+            continue
+        mat = materials[mat_idx]
+        if mat.get("doubleSided", False):
+            mat["doubleSided"] = False
+            culled_count += 1
+    return culled_count
+
+
 def strip_ktx2_fallback_images(
     glb_path: str,
     *,
     generate_mipmaps: bool = True,
     optimize_animations: bool = True,
     quantize_attributes: bool = True,
+    cull_watertight_backfaces: bool = True,
     strip_sheen: bool = False,
 ) -> tuple[int, int]:
     """Post-process a KTX2-enabled .glb in place:
@@ -952,6 +1037,11 @@ def strip_ktx2_fallback_images(
         quant_bv_chunks, quantized_acc = _quantize_vertex_attributes(gltf, bin_data)
         replaced_bv_bytes.update(quant_bv_chunks)
 
+    # 2e. Enable hardware backface culling on verified watertight opaque materials
+    culled_mats = 0
+    if cull_watertight_backfaces:
+        culled_mats = _enable_watertight_backface_culling(gltf, bin_data)
+
     accessors = gltf.get("accessors", [])
 
     # 3. Keep only bufferViews still referenced by kept images or accessors
@@ -1091,6 +1181,8 @@ def strip_ktx2_fallback_images(
         extras.append(f"-{stripped_ch} const anim ch ({kept_ch} kept, -{deduped_acc} dup acc)")
     if quantized_acc:
         extras.append(f"{quantized_acc} quant attrs")
+    if culled_mats:
+        extras.append(f"{culled_mats} backface-culled mats")
     if sheen_stripped:
         extras.append(f"-{sheen_stripped} sheen mats")
     extra_str = f" [{', '.join(extras)}]" if extras else ""

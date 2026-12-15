@@ -164,12 +164,12 @@ export class ParticlePool {
   private readonly questionMesh: THREE.InstancedMesh;
   private readonly meshes: readonly THREE.InstancedMesh[];
   private readonly liveCounts = new Int32Array(STYLE_COUNT);
-  private readonly maxLiveIndex = new Int32Array(STYLE_COUNT);
-  private readonly dirtyFlags = new Uint8Array(STYLE_COUNT);
+  private readonly prevLiveCounts = new Int32Array(STYLE_COUNT);
   private readonly slots: ParticleSlot[] = [];
   private readonly dummy = new THREE.Object3D();
   private readonly zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
   private cursor = 0;
+  private maxActiveSlots = MAX_PARTICLES;
 
   constructor(scene: THREE.Scene) {
     const sparkleGeo = new THREE.OctahedronGeometry(0.016, 0);
@@ -263,16 +263,21 @@ export class ParticlePool {
     }
   }
 
-  private allocSlot(): number {
-    const index = this.cursor;
-    this.cursor = (this.cursor + 1) % MAX_PARTICLES;
-    const slot = this.slots[index];
-    if (slot.active) {
-      // Clear previous mesh instance cleanly when wrapping ring buffer
-      const prevMesh = this.meshes[slot.style];
-      prevMesh.setMatrixAt(index, this.zeroMatrix);
-      prevMesh.instanceMatrix.needsUpdate = true;
+  /** Smoothly caps peak active particle slots (called by AdaptiveQualityController under mobile load). */
+  public setMaxActiveParticles(maxActive: number): void {
+    const safe = Number.isFinite(maxActive) ? Math.floor(maxActive) : MAX_PARTICLES;
+    const clamped = Math.max(24, Math.min(MAX_PARTICLES, safe));
+    this.maxActiveSlots = clamped;
+    if (this.cursor >= clamped) this.cursor = 0;
+    for (let i = clamped; i < MAX_PARTICLES; i++) {
+      this.slots[i].active = false;
     }
+  }
+
+  private allocSlot(): number {
+    const cap = this.maxActiveSlots;
+    const index = this.cursor % cap;
+    this.cursor = (index + 1) % cap;
     return index;
   }
 
@@ -299,9 +304,7 @@ export class ParticlePool {
       slot.gravity = 1.8;
       slot.size = 0.65 + Math.random() * 0.85;
       slot.color.setHex(hexColors[i % hexColors.length]);
-      this.sparkleMesh.setColorAt(index, slot.color);
     }
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
   }
 
   /**
@@ -360,9 +363,7 @@ export class ParticlePool {
       slot.gravity = gravity;
       slot.size = (treat === 'biscuit' ? 0.58 : 0.72) + Math.random() * 0.45;
       slot.color.setHex(palette[i % palette.length]);
-      this.sparkleMesh.setColorAt(index, slot.color);
     }
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
   }
 
   public burstHearts(origin: THREE.Vector3, count = 6): void {
@@ -396,9 +397,7 @@ export class ParticlePool {
       slot.gravity = -0.05;
       slot.size = (vibrant ? 0.92 : 0.78) + Math.random() * 0.22;
       slot.color.setHex(palette[i % palette.length]);
-      this.noteMesh.setColorAt(index, slot.color);
     }
-    if (this.noteMesh.instanceColor) this.noteMesh.instanceColor.needsUpdate = true;
   }
 
   /** Friendly sky-amber "?" puff when a toy is unreachable behind furniture! */
@@ -419,9 +418,7 @@ export class ParticlePool {
       slot.gravity = -0.02;
       slot.size = 0.92 - i * 0.14;
       slot.color.setHex(QUESTION_PALETTE[i % QUESTION_PALETTE.length]);
-      this.questionMesh.setColorAt(index, slot.color);
     }
-    if (this.questionMesh.instanceColor) this.questionMesh.instanceColor.needsUpdate = true;
   }
 
   /** Soft earthy dust/leaf puffs for hops & under-table rustling (de-duplicates gold sparkles!). */
@@ -444,9 +441,7 @@ export class ParticlePool {
       slot.gravity = 0.15;
       slot.size = 0.52 + Math.random() * 0.32;
       slot.color.setHex(colorHex);
-      this.puffMesh.setColorAt(index, slot.color);
     }
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   /** Soft rainbow-starlight trail motes for Lv 8 Forever Legend sprints, hops & flight dives! */
@@ -466,8 +461,6 @@ export class ParticlePool {
     slot.gravity = 0.35;
     slot.size = 0.55 + Math.random() * 0.45;
     slot.color.setHex(STARLIGHT_TRAIL_PALETTE[Math.floor(Math.random() * STARLIGHT_TRAIL_PALETTE.length)]);
-    this.sparkleMesh.setColorAt(index, slot.color);
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
   }
 
   /**
@@ -501,10 +494,7 @@ export class ParticlePool {
       slot.gravity = gravity;
       slot.size = 0.72 + Math.random() * 0.35;
       slot.color.setHex(HEART_SPARK_ARC_PALETTE[i % HEART_SPARK_ARC_PALETTE.length]);
-      this.meshes[slot.style].setColorAt(index, slot.color);
     }
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
-    if (this.heartMesh.instanceColor) this.heartMesh.instanceColor.needsUpdate = true;
   }
 
   private burstHeartPalette(origin: THREE.Vector3, count: number, palette: readonly number[]): void {
@@ -525,9 +515,7 @@ export class ParticlePool {
       slot.gravity = -0.12; // Floats gently upward!
       slot.size = 0.85 + Math.random() * 0.42;
       slot.color.setHex(palette[i % palette.length]);
-      this.heartMesh.setColorAt(index, slot.color);
     }
-    if (this.heartMesh.instanceColor) this.heartMesh.instanceColor.needsUpdate = true;
   }
 
   public burstSneezePuff(origin: THREE.Vector3, forwardDir: THREE.Vector3): void {
@@ -554,10 +542,7 @@ export class ParticlePool {
       slot.color.setHex(
         isEmber ? (i % 6 === 0 ? 0xff5a2c : 0xffd166) : SNEEZE_SMOKE_PALETTE[i % SNEEZE_SMOKE_PALETTE.length],
       );
-      this.meshes[slot.style].setColorAt(index, slot.color);
     }
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   public spawnFireflyMote(origin: THREE.Vector3): void {
@@ -576,8 +561,6 @@ export class ParticlePool {
     slot.gravity = 0.05;
     slot.size = 0.42 + Math.random() * 0.28;
     slot.color.setHex(Math.random() > 0.4 ? 0xffe97d : 0xb8f8f0);
-    this.sparkleMesh.setColorAt(index, slot.color);
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
   }
 
   public spawnSleepZzz(origin: THREE.Vector3): void {
@@ -597,9 +580,7 @@ export class ParticlePool {
       slot.gravity = -0.02;
       slot.size = 0.62 + i * 0.18;
       slot.color.setHex(0xb8d4ff);
-      this.zzzMesh.setColorAt(index, slot.color);
     }
-    if (this.zzzMesh.instanceColor) this.zzzMesh.instanceColor.needsUpdate = true;
   }
 
   /** Fluffy snow POOF cloud + crystalline falling snowflakes on snowball impact or giant burst! */
@@ -626,10 +607,7 @@ export class ParticlePool {
         ? (big ? 0.72 : 0.52) + Math.random() * 0.55
         : (big ? 1.35 : 0.85) + Math.random() * 0.65;
       slot.color.setHex(SNOW_FLURRY_PALETTE[i % SNOW_FLURRY_PALETTE.length]);
-      this.meshes[slot.style].setColorAt(index, slot.color);
     }
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   /** Baby T-Rex Brain-Freeze icy-mist ACHOO! — frosty crystalline blast instead of spicy embers! */
@@ -653,10 +631,7 @@ export class ParticlePool {
       slot.gravity = isCrystal ? 0.65 : -0.14;
       slot.size = isCrystal ? 0.75 + Math.random() * 0.45 : 1.0 + Math.random() * 0.8;
       slot.color.setHex(FROST_SNEEZE_PALETTE[i % FROST_SNEEZE_PALETTE.length]);
-      this.meshes[slot.style].setColorAt(index, slot.color);
     }
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   /** Mini Pterodactyl Mid-Air Snow Shred: glittering curtain of gently falling snowflakes! */
@@ -679,10 +654,7 @@ export class ParticlePool {
       slot.gravity = 0.38;
       slot.size = slot.style === STYLE_SPARKLE ? 0.6 + Math.random() * 0.55 : 0.75 + Math.random() * 0.45;
       slot.color.setHex(SNOW_CURTAIN_PALETTE[i % SNOW_CURTAIN_PALETTE.length]);
-      this.meshes[slot.style].setColorAt(index, slot.color);
     }
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   /** Epic Mini AR Snowman Smash explosion: snow chunks + carrot orange + stick brown + icy stars! */
@@ -708,20 +680,16 @@ export class ParticlePool {
       // Mostly bright snow with pops of carrot orange, twig brown & star gold!
       const colorHex = i < 22 ? SNOWMAN_EXPLOSION_PALETTE[i % 3] : SNOWMAN_EXPLOSION_PALETTE[3 + (i % 3)];
       slot.color.setHex(colorHex);
-      this.meshes[slot.style].setColorAt(index, slot.color);
     }
-    if (this.sparkleMesh.instanceColor) this.sparkleMesh.instanceColor.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
   }
 
   public update(dt: number, cameraQuat?: THREE.Quaternion): void {
     for (let sIdx = 0; sIdx < STYLE_COUNT; sIdx++) {
       this.liveCounts[sIdx] = 0;
-      this.maxLiveIndex[sIdx] = -1;
-      this.dirtyFlags[sIdx] = 0;
     }
 
-    for (let i = 0; i < MAX_PARTICLES; i++) {
+    const cap = this.maxActiveSlots;
+    for (let i = 0; i < cap; i++) {
       const s = this.slots[i];
       if (!s.active) continue;
 
@@ -730,15 +698,11 @@ export class ParticlePool {
       s.age += dt;
 
       if (s.age < 0) {
-        this.liveCounts[style] += 1;
-        if (i > this.maxLiveIndex[style]) this.maxLiveIndex[style] = i;
         continue;
       }
 
       if (s.age >= s.life) {
         s.active = false;
-        targetMesh.setMatrixAt(i, this.zeroMatrix);
-        this.dirtyFlags[style] = 1;
         continue;
       }
 
@@ -775,21 +739,29 @@ export class ParticlePool {
       }
       this.dummy.scale.setScalar(scale);
       this.dummy.updateMatrix();
-      targetMesh.setMatrixAt(i, this.dummy.matrix);
-      this.liveCounts[style] += 1;
-      if (i > this.maxLiveIndex[style]) this.maxLiveIndex[style] = i;
-      this.dirtyFlags[style] = 1;
+      // Dense 0..liveCount-1 packing eliminates ring-buffer wraparound gaps & hidden zero-scaled tris!
+      const writeIdx = this.liveCounts[style]++;
+      targetMesh.setMatrixAt(writeIdx, this.dummy.matrix);
+      targetMesh.setColorAt(writeIdx, s.color);
     }
 
-    // Zero draw calls for idle pools + compact GPU instance count to highest active slot!
+    // Zero draw calls for idle pools + exact dense GPU instance count (zero wasted hidden instances!)
     for (let sIdx = 0; sIdx < STYLE_COUNT; sIdx++) {
       const mesh = this.meshes[sIdx];
-      const live = this.liveCounts[sIdx] > 0;
-      mesh.visible = live;
-      mesh.count = live ? this.maxLiveIndex[sIdx] + 1 : 0;
-      if (this.dirtyFlags[sIdx] !== 0) {
-        mesh.instanceMatrix.needsUpdate = true;
+      const count = this.liveCounts[sIdx];
+      const prevCount = this.prevLiveCounts[sIdx];
+      for (let z = count; z < prevCount; z++) {
+        mesh.setMatrixAt(z, this.zeroMatrix);
       }
+      mesh.visible = count > 0;
+      mesh.count = count;
+      if (count > 0 || prevCount > 0) {
+        mesh.instanceMatrix.needsUpdate = true;
+        if (count > 0 && mesh.instanceColor) {
+          mesh.instanceColor.needsUpdate = true;
+        }
+      }
+      this.prevLiveCounts[sIdx] = count;
     }
   }
 

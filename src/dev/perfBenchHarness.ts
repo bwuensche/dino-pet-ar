@@ -29,6 +29,7 @@ export interface PerfBenchBridge {
   readonly getActiveCompanionCount: () => number;
   readonly getShadowMapSize: () => number;
   readonly getShadowQualityTier: () => string;
+  readonly getAdaptiveQualityTier?: () => number;
   readonly getOverlayHost?: () => HTMLElement;
   readonly setFrameObserver: (cb: ((frameDeltaMs: number, cpuMs: number) => void) | null) => void;
   readonly enterPlaydateStressScene: () => Promise<void>;
@@ -64,6 +65,7 @@ export interface PerfRendererSnapshot {
   readonly drawingBufferHeight: number;
   readonly shadowMapSize: number;
   readonly shadowTier: string;
+  readonly adaptiveTier: number;
   readonly drawCalls: number;
   readonly triangles: number;
   readonly programsCount: number;
@@ -196,6 +198,7 @@ function captureSnapshot(bridge: PerfBenchBridge): PerfRendererSnapshot {
     drawingBufferHeight: gl.drawingBufferHeight,
     shadowMapSize: bridge.getShadowMapSize(),
     shadowTier: bridge.getShadowQualityTier(),
+    adaptiveTier: bridge.getAdaptiveQualityTier ? bridge.getAdaptiveQualityTier() : 0,
     drawCalls: info.render.calls,
     triangles: info.render.triangles,
     programsCount: info.programs ? info.programs.length : 0,
@@ -515,7 +518,7 @@ export function attachPerfBenchHarness(bridge: PerfBenchBridge, rawQueryVal: str
       const bm = bridge.bootMarks;
       const tti = firstFrameAtMs !== null ? round2(firstFrameAtMs - bm.bootStartMs) : null;
       statsPre.textContent = [
-        `Mode: ${snap.mode} | Dinos: ${snap.activeCompanions}`,
+        `Mode: ${snap.mode} | Dinos: ${snap.activeCompanions} | QTier: ${snap.adaptiveTier}`,
         `FPS: ${fps.toFixed(1)} | Frame: ${avgF.toFixed(1)}ms | CPU: ${avgC.toFixed(1)}ms`,
         `Buf: ${snap.drawingBufferWidth}x${snap.drawingBufferHeight} (DPR ${snap.pixelRatio}) | Shdw: ${snap.shadowMapSize} (${snap.shadowTier})`,
         `Calls: ${snap.drawCalls} | Tris: ${snap.triangles} | Progs: ${snap.programsCount} (+${snap.programsCount - initialProgramCount})`,

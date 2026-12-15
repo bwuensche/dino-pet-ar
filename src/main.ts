@@ -3,13 +3,19 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
 import { parseAnimReviewParams } from './core/platform/animReviewParams.ts';
+import { isHandheldTouchDevice } from './core/platform/cameraArMath.ts';
 import { GimmickCoordinator } from './core/gameplay/gimmickCoordinator.ts';
 import {
   clearGrownUpPrefs,
   loadGrownUpPrefs as loadStoredGrownUpPrefs,
   persistGrownUpPrefs as persistStoredGrownUpPrefs,
 } from './core/persistence/grownUpPrefsStore.ts';
-import { CozyBreakTimer, resolveTargetPixelRatio } from './core/platform/sessionState.ts';
+import {
+  CozyBreakTimer,
+  resolveTargetPixelRatio,
+  resolveWebGlAntialias,
+} from './core/platform/sessionState.ts';
+import { AdaptiveQualityBridge } from './app/adaptiveQualityBridge.ts';
 import { LivingRoomController, resolveInitialTimeOfDay } from './core/gameplay/livingRoom.ts';
 import { NestInteractionController } from './core/gameplay/nestInteractions.ts';
 import { PetBrain } from './core/brain/petBrain.ts';
@@ -99,20 +105,29 @@ async function bootstrap(): Promise<void> {
   const container = document.getElementById('app');
   if (!container) throw new Error('Missing #app mount element.');
 
-  // ---- Renderer (transparent alpha canvas required for Quest 3 Color Passthrough!) ----
-  const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    alpha: true,
-    powerPreference: 'high-performance',
-  });
   const isHandheldBoot =
     bootParams.get('tabletUi') === '1' ||
     bootParams.get('iosPreview') === '1' ||
-    (typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: coarse)').matches &&
-      !/OculusBrowser|Quest/i.test(navigator.userAgent || ''));
+    isHandheldTouchDevice({
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      platform: typeof navigator !== 'undefined' ? navigator.platform : '',
+      maxTouchPoints: typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+      coarsePointer:
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches,
+    });
   const bootCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null;
+
+  // ---- Renderer (transparent alpha canvas required for Quest 3 Color Passthrough!) ----
+  const renderer = new THREE.WebGLRenderer({
+    antialias: resolveWebGlAntialias({
+      devicePixelRatio: window.devicePixelRatio,
+      isHandheldDevice: isHandheldBoot,
+    }),
+    alpha: true,
+    powerPreference: 'high-performance',
+  });
   const applyDisplayCaps = (handheld: boolean, rig?: SceneLightingRig): void => {
     renderer.setPixelRatio(
       resolveTargetPixelRatio({
@@ -303,6 +318,7 @@ async function bootstrap(): Promise<void> {
   };
   livingRoomActor.setOnLoaded(() => {
     roomWorld.setMockRoomFallbackVisualsVisible(false);
+    renderer.shadowMap.needsUpdate = true;
     void warmUpShaders(livingRoomActor.root);
   });
 
@@ -483,6 +499,15 @@ async function bootstrap(): Promise<void> {
   const brainEventRouter = new BrainEventRouter(runtime);
   runtime.brainEvents = brainEventRouter;
 
+  const adaptiveQuality = new AdaptiveQualityBridge({
+    renderer,
+    lightingRig,
+    particles,
+    getMode: () => session.getMode(),
+    isHandheldDevice,
+    hardwareConcurrency: bootCores,
+  });
+
   playroomLoop = new PlayroomLoop(runtime, {
     warmRoomEnvTex,
     arEnvTex,
@@ -490,6 +515,7 @@ async function bootstrap(): Promise<void> {
     offscreenBubble3D,
     cozyBreakTimer,
     grownUpPrefs,
+    onBeforeRender: (frameDeltaMs) => adaptiveQuality.onBeforeRender(frameDeltaMs),
   });
 
   // Attach listeners & start showcase/render loop only after every controller is initialized (zero TDZ race!)
@@ -530,6 +556,7 @@ async function bootstrap(): Promise<void> {
           getActiveCompanionCount: () => pool.activeSlots.length,
           getShadowMapSize: () => lightingRig.keyLight.shadow.mapSize.x,
           getShadowQualityTier: () => lightingRig.getQualityTier(),
+          getAdaptiveQualityTier: () => adaptiveQuality.getTier(),
           getOverlayHost: () => (session.isHandheldXrActive() ? hud.getHandheldOverlayRoot() : document.body),
           setFrameObserver: (cb) => {
             loopRef.frameMetricsObserver = cb;
