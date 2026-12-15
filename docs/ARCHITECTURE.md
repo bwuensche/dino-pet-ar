@@ -57,7 +57,7 @@ ar-dino-pet/
 │   ├── ASSET_PIPELINE.md            # Blender 5.3 bpy Cycles pipeline, glTF contracts, QA harness & New Species Playbook
 │   ├── ROADMAP.md                   # Phased milestones & release checklist
 │   ├── LEARNINGS.md                 # Verified mistake & gotcha prevention journal (MUST read first!)
-│   └── adr/                         # Architecture Decision Records (0001-keep-quest-soft-occlusion-unwired.md)
+│   └── adr/                         # Architecture Decision Records (0001–0010, sequential NNNN-slug.md enforced by CI)
 ├── public/
 │   ├── manifest.webmanifest         # Installable PWA manifest (Android, iOS, Meta Quest Horizon OS, Desktop)
 │   ├── sw.js                        # Build-versioned (SHA-256 stamped), subpath-safe offline Service Worker with SKIP_WAITING auto-update
@@ -259,7 +259,7 @@ ar-dino-pet/
     │   └── brainEventRouter, companionPool, inputDirector, playroomActions, playroomLoop, sessionController, worldHotspots, xrInteractionController
     ├── guardrails/                  # [6] Contracts, static/runtime safety & 60 FPS animation checks (`pnpm run test:guardrails`)
     │   ├── assetContracts.test.ts   # .glb poly/bone/morph/KTX2/TANGENT/rug/toy-radii, PWA icons & Blender .py contracts
-    │   ├── architectureGuardrails.test.ts # Depth/naming/zero-cycle DAG, LOC ratchet, zero-GC sweeps (incl. src/xr/sessions & Map/Set), dispose/async/requestSeq gates, single StorageLike, docs & skills links
+    │   ├── architectureGuardrails.test.ts # Depth/naming/zero-cycle DAG, LOC ratchet, zero-GC sweeps, zero-network privacy & SmoothClipBlender gates, dispose/async/requestSeq gates, single StorageLike, ADR/docs/skills links
     │   ├── runtimeGuardrails.test.ts # GPU/InstancedMesh/late-async disposal, QuickRing3D, XrInputAdapter, RoomWorld occlusion & NaN sim fuzzing
     │   ├── speciesAndWearableContracts.test.ts
     │   ├── dinoFeedbackTells.test.ts # Cross-layer multimodal feedback & telltale invariants

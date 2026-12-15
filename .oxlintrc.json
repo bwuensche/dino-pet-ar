@@ -1299,6 +1299,52 @@
       }
     },
     {
+      "files": ["src/ui/modals/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "three",
+                "message": "src/ui/ must stay DOM-only (zero Three.js). Put 3D XR widgets in src/render/xrUi/ and dev studios in src/dev/."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["three/*", "three/**"],
+                "message": "src/ui/ must stay DOM-only (zero Three.js). Put 3D XR widgets in src/render/xrUi/ and dev studios in src/dev/."
+              },
+              {
+                "group": [
+                  "../xr/**",
+                  "../../xr/**",
+                  "../../../xr/**",
+                  "../render/**",
+                  "../../render/**",
+                  "../../../render/**",
+                  "../app/**",
+                  "../../app/**",
+                  "../../../app/**",
+                  "../dev/**",
+                  "../../dev/**",
+                  "../../../dev/**",
+                  "../sim/**",
+                  "../../sim/**",
+                  "../../../sim/**"
+                ],
+                "message": "src/ui/ must not import from src/xr/, src/render/, src/app/, src/dev/, or src/sim/."
+              },
+              {
+                "group": ["../*", "../ui/**", "../../ui/**", "../../../ui/**"],
+                "message": "src/ui/modals/ is a leaf UI domain and may only import from src/core/ and sibling src/ui/modals/ files (never back into src/ui/)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/sim/**/*.ts"],
       "rules": {
         "no-restricted-imports": [

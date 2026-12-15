@@ -1,0 +1,3 @@
+# Single Required WebXR Feature and Four-Tier Graceful Degradation
+
+`src/xr/sessions/xrSession.ts` places only `['local-floor']` in WebXR `requiredFeatures`, keeping `hand-tracking`, `hit-test`, `plane-detection`, `mesh-detection`, `anchors`, `light-estimation`, `depth-sensing`, and `dom-overlay` strictly in `optionalFeatures`. Requiring spatial or hand capabilities upfront aborts `requestSession('immersive-ar')` whenever a headset user skips Room Setup, denies Space Data, or runs on handheld ARCore, so the runtime instead degrades seamlessly across Quest 3 Room Scan, Handheld AR Playpen, Photo Playroom / iOS 3DoF Camera AR, and the Desktop Mock Living Room (enforced by `tests/guardrails/architectureGuardrails.test.ts`).

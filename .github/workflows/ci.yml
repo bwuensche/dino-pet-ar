@@ -52,7 +52,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Run Ruff on blender/scripts
+      - name: Run Ruff on blender/scripts & asset skill scripts
         uses: astral-sh/ruff-action@v3
         with:
-          args: check blender/scripts .agents/skills/studio-3d-asset-workflow/scripts
+          args: check blender/scripts .agents/skills/studio-3d-asset-workflow/scripts .agents/skills/new-wearable/scripts

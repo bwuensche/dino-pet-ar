@@ -78,7 +78,9 @@ Open the hosted HTTPS URL (e.g. GitHub Pages) and tap **`📲 Save as App`** / *
 ### Contributors, Architecture & Asset Pipeline
 | Document | What's Inside |
 | :--- | :--- |
-| [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Repo map, WebXR (`r187` depth + Quest/Android/iOS), 12-strata 2.5D spatial mapping, 79-state `PetBrain`, v3 persistence & Godot 4 portability |
+| [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) | Repo map, WebXR (`r187` depth + Quest/Android/iOS), 12-strata 2.5D spatial mapping, `PetBrain`, v3 persistence & Godot 4 portability |
+| [`docs/adr/`](./docs/adr/) | Concise Architecture Decision Records (`0001`–`0010`) capturing hard-to-reverse architectural trade-offs and their CI guardrails |
+| [`CONTEXT.md`](./CONTEXT.md) | Canonical ubiquitous-language domain glossary for play sessions, spatial rooms, Bonding v3, Playdate, and diegetic XR UX |
 | [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md) | Headless Blender 5.2 Cycles PBR pipeline, `rex_baby`/`ptero_mini`/`trike_baby`/`brachio_baby` contracts, `assets:qa` harness & **New Species Playbook** |
 | [`docs/ROADMAP.md`](./docs/ROADMAP.md) | Completed milestones (0–6D) and remaining polish/native backlog |
 | [`docs/LEARNINGS.md`](./docs/LEARNINGS.md) | Living journal of verified Quest 3, Android ARCore, iOS Safari, Three.js, and Blender 5.2 pitfalls & guardrails |

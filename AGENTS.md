@@ -15,7 +15,8 @@ Before modifying code, Blender scripts, or architecture:
    - Species specs (`rex_baby`, `ptero_mini`, `trike_baby`, `brachio_baby`) → [`docs/SPECIES.md`](./docs/SPECIES.md)
    - Gameplay gimmicks, moods, Bonding System v3, tricks & wearables → [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md)
    - Gestures, Quick Ring, Tablet/iOS Touch HUD & Desktop shortcuts → [`docs/CONTROLS.md`](./docs/CONTROLS.md)
-   - WebXR (`r187`), 12-strata 2.5D spatial mapping, `RoomWorld`, `InputAdapter`, `PetBrain`, persistence & Godot portability → [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
+   - WebXR (`r187`), 12-strata 2.5D spatial mapping, `RoomWorld`, `InputAdapter`, `PetBrain`, persistence & Godot portability → [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) & [`docs/adr/`](./docs/adr/) (`0001`–`0010`)
+   - Canonical ubiquitous-language domain glossary → [`CONTEXT.md`](./CONTEXT.md)
    - Concept art, Blender 5.3 Cycles PBR `bpy`, `.glb` bones/sockets/clips, QA harness & New Species Playbook → [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md)
 
 ---
@@ -69,7 +70,7 @@ Before modifying code, Blender scripts, or architecture:
 | **New gameplay mechanic, toy, mood, Bonding rule, trick, or wearable** | [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md), [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md), [`README.md`](./README.md) (if user-visible highlight), [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
 | **New gesture, HUD button, Quick Ring slot, keyboard shortcut, or URL flag** | [`docs/CONTROLS.md`](./docs/CONTROLS.md) *(verified by CI for Desktop shortcuts!)*, [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md) |
 | **New dinosaur species or model/rig/prop/clip contract change** | [`docs/SPECIES.md`](./docs/SPECIES.md), [`docs/ASSET_PIPELINE.md`](./docs/ASSET_PIPELINE.md), [`docs/HOW_TO_PLAY.md`](./docs/HOW_TO_PLAY.md), [`docs/INTERACTIONS.md`](./docs/INTERACTIONS.md), [`docs/CONTROLS.md`](./docs/CONTROLS.md), [`README.md`](./README.md), [`AGENTS.md`](./AGENTS.md) |
-| **Architecture, module layout, spatial system, persistence schema, or dependency upgrade (e.g. Three.js)** | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md), [`README.md`](./README.md), [`AGENTS.md`](./AGENTS.md) |
+| **Architecture, module layout, spatial system, persistence schema, or dependency upgrade (e.g. Three.js)** | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md), [`docs/adr/`](./docs/adr/) (if hard-to-reverse trade-off), [`CONTEXT.md`](./CONTEXT.md) (if new domain terms), [`README.md`](./README.md), [`AGENTS.md`](./AGENTS.md) |
 | **Any non-obvious bug, WebXR/Quest/ARCore/iOS quirk, or Blender pitfall** | [`docs/LEARNINGS.md`](./docs/LEARNINGS.md) (Section 1 — log immediately with a concrete **Rule (Never Again)**) |
 | **Any milestone item completed or new major phase started** | [`docs/ROADMAP.md`](./docs/ROADMAP.md), [`docs/DESIGN.md`](./docs/DESIGN.md) (if vision/pillars/horizons shift) |
 

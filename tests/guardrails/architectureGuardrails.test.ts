@@ -67,6 +67,7 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
   const REQUIRED_DOC_FILES = [
     'README.md',
     'AGENTS.md',
+    'CONTEXT.md',
     '.github/pull_request_template.md',
     'docs/HOW_TO_PLAY.md',
     'docs/DESIGN.md',
@@ -129,15 +130,23 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     }
   });
 
-  it('keeps all relative markdown file links across README.md, AGENTS.md, docs/*.md, and .agents/skills/**/*.md valid', () => {
+  it('keeps all relative markdown file links across README.md, AGENTS.md, CONTEXT.md, docs/**/*.md, and .agents/skills/**/*.md valid', () => {
     const skillMdFiles = walkExt(join(REPO_ROOT, '.agents/skills'), '.md').map((abs) =>
+      toPosix(relative(REPO_ROOT, abs)),
+    );
+    const adrMdFiles = walkExt(join(REPO_ROOT, 'docs/adr'), '.md').map((abs) =>
       toPosix(relative(REPO_ROOT, abs)),
     );
     expect(
       skillMdFiles.length,
       'Expected project skill markdown files under .agents/skills/',
     ).toBeGreaterThan(0);
-    const markdownFiles = [...REQUIRED_DOC_FILES.filter((f) => f.endsWith('.md')), ...skillMdFiles];
+    expect(adrMdFiles.length, 'Expected ADR markdown files under docs/adr/').toBeGreaterThan(0);
+    const markdownFiles = [
+      ...REQUIRED_DOC_FILES.filter((f) => f.endsWith('.md')),
+      ...adrMdFiles,
+      ...skillMdFiles,
+    ];
     const linkPattern = /!?\[[^\]]*\]\(([^)]+)\)/g;
     let checkedLinkCount = 0;
 
@@ -171,7 +180,46 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     expect(checkedLinkCount).toBeGreaterThan(50);
   });
 
-  it('routes AudioEngine cues through a master soft limiter and DEV-gates traceRecorder uploads', () => {
+  it('enforces sequential NNNN-slug.md naming and valid structure across docs/adr/', () => {
+    const adrDir = join(REPO_ROOT, 'docs/adr');
+    const files = readdirSync(adrDir, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith('.md'))
+      .map((e) => e.name);
+    files.sort();
+    expect(files.length, 'Expected ADRs under docs/adr/').toBeGreaterThanOrEqual(1);
+
+    const adrNameRe = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
+    for (let i = 0; i < files.length; i++) {
+      const name = files[i];
+      const match = name.match(adrNameRe);
+      expect(match, `ADR filename "${name}" must match NNNN-kebab-slug.md`).not.toBeNull();
+      const expectedNum = String(i + 1).padStart(4, '0');
+      expect(match![1], `ADR numbering must be sequential without gaps or duplicates (${name})`).toBe(
+        expectedNum,
+      );
+      const body = readFileSync(join(adrDir, name), 'utf8').trim();
+      const lines = body.split('\n').filter((l) => l.trim().length > 0);
+      expect(lines[0], `${name} must begin with an H1 title`).toMatch(/^#\s+\S+/);
+      expect(lines.length, `${name} must include a decision rationale paragraph`).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('enforces zero-network client-only privacy across src/ (ADR-0006) and routes AudioEngine cues through a master soft limiter', () => {
+    const networkCallRe =
+      /\b(?:fetch\s*\(|XMLHttpRequest\b|sendBeacon\s*\(|new\s+WebSocket\s*\(|new\s+EventSource\s*\()/;
+    const unexpectedNetworkFiles: string[] = [];
+    for (const abs of walkTs(join(REPO_ROOT, 'src'))) {
+      const rel = toPosix(relative(REPO_ROOT, abs));
+      const code = stripJsComments(readFileSync(abs, 'utf8'));
+      if (networkCallRe.test(code) && rel !== 'src/xr/spatial/traceRecorder.ts') {
+        unexpectedNetworkFiles.push(rel);
+      }
+    }
+    expect(
+      unexpectedNetworkFiles,
+      'Production src/ must stay 100% client-side with zero network calls outside DEV-gated traceRecorder.ts (ADR-0006)',
+    ).toEqual([]);
+
     const audioCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/render/audio/audioEngine.ts'), 'utf8'),
     );
@@ -394,6 +442,10 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
         code,
         `${file} (src/render/) must not import src/ui/, src/xr/, src/app/, src/dev/, or src/sim/`,
       ).not.toMatch(/from\s+['"](?:\.\.\/)+(?:ui|xr|app|dev|sim)\//);
+      expect(
+        code,
+        `${file} must route animation transitions through SmoothClipBlender instead of Three.js fadeOut()/crossFadeTo() (ADR-0007)`,
+      ).not.toMatch(/\.(?:fadeOut|crossFadeTo)\s*\(/);
     }
     for (const file of walkTs(join(REPO_ROOT, 'src/xr'))) {
       const code = stripJsComments(readFileSync(file, 'utf8'));
