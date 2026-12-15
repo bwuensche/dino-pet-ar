@@ -11,6 +11,7 @@ import {
   getHopSurfaceById,
   getNestFrontEntryPoint,
   getObstacleClearanceAndNormal,
+  getOverheadClearanceY,
   hasClearFloorLine,
   isAirspaceClear,
   isPointOnHopSurface,
@@ -617,7 +618,11 @@ export function getCurrentSupportY(ctx: BrainContext, area: RoomPlayArea): numbe
 
 /**
  * Checks whether any part of this grounded dino (center, snout, or tail) is currently beneath
- * a verified `HideoutSpot` or `openUnderneath` furniture tabletop, returning the lowest underside Y.
+ * a verified `openUnderneath` tabletop or (while hiding/peeking/exiting) a `HideoutSpot`,
+ * returning the lowest underside Y.
+ *
+ * Prevents phantom crouching outside solid-obstacle tables (`openUnderneath !== true`) when
+ * dinos are simply walking around the room or chasing toys nearby!
  */
 export function getDinoOverheadCeilingY(ctx: BrainContext, area: RoomPlayArea): number | null {
   if (
@@ -626,10 +631,18 @@ export function getDinoOverheadCeilingY(ctx: BrainContext, area: RoomPlayArea): 
     ctx.isFlyingState() ||
     ctx.flight.perchedOnHand ||
     ctx.nav.currentSurfaceId !== null ||
+    ctx.flight.currentRoostId !== null ||
+    ctx.state === 'HIGH_ROOSTED' ||
     ctx.state === 'WALL_CLINGING'
   ) {
     return null;
   }
+
+  const isUnderTableFlow =
+    ctx.state === 'UNDER_HIDE' ||
+    ctx.state === 'UNDER_PEEK' ||
+    ctx.state === 'HIDE_POUNCE_OUT' ||
+    (ctx.state === 'HIDE_APPROACH' && ctx.hide.approachPhase === 'duck_under');
 
   const scale = getPetScale(ctx.profile);
   const moveLookahead = ctx.nav.isRunning ? 0.18 : 0.12;
@@ -638,7 +651,25 @@ export function getDinoOverheadCeilingY(ctx: BrainContext, area: RoomPlayArea): 
   const backExtent = (ctx.isTriceratops() ? 0.31 : ctx.isFlyingSpecies() ? 0.14 : 0.24) * scale;
   const bodyPad = (ctx.isTriceratops() ? 0.11 : 0.09) * scale;
 
-  let ceilY = getBodyOverheadClearanceY(area, ctx.x, ctx.z, ctx.yaw, frontExtent, backExtent, bodyPad);
+  // Use full 3-point snout/tail lookahead against openUnderneath tables (and against all hideouts
+  // during explicit under-table hide/peek/pounce states). Outside hideout states, only check
+  // solid-obstacle hideouts if the dino's center is physically beneath the tabletop!
+  let ceilY = getBodyOverheadClearanceY(
+    area,
+    ctx.x,
+    ctx.z,
+    ctx.yaw,
+    frontExtent,
+    backExtent,
+    bodyPad,
+    isUnderTableFlow,
+  );
+  if (!isUnderTableFlow) {
+    const centerHideCeil = getOverheadClearanceY(area, ctx.x, ctx.z, 0.02, true);
+    if (centerHideCeil !== null && (ceilY === null || centerHideCeil < ceilY)) {
+      ceilY = centerHideCeil;
+    }
+  }
   if (
     ctx.state === 'UNDER_HIDE' ||
     ctx.state === 'UNDER_PEEK' ||
@@ -653,6 +684,10 @@ export function getDinoOverheadCeilingY(ctx: BrainContext, area: RoomPlayArea): 
   return ceilY !== null && ceilY > ctx.y + 0.04 ? ceilY : null;
 }
 
+/**
+ * Returns the `HopSurface` a toy or treat is resting/bouncing directly on top of (e.g. coffee table,
+ * sofa, or window bench), or `null` for floor or high-airborne targets.
+ */
 export function shouldHopDownForTarget(
   ctx: BrainContext,
   area: RoomPlayArea,

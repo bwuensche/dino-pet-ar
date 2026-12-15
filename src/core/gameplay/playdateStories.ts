@@ -141,7 +141,9 @@ function isCalmGrounded(m: StoryMemberView): boolean {
     m.brain.isCalmForPairChemistry() &&
     !m.brain.isFlyingState() &&
     !m.brain.perchedOnHand &&
-    m.brain.currentSurfaceId === null
+    m.brain.currentSurfaceId === null &&
+    m.brain.currentRoostId === null &&
+    m.brain.state !== 'WALL_CLINGING'
   );
 }
 

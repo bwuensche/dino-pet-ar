@@ -36,6 +36,7 @@ import {
   getHopSurfaceById,
   getObstacleClearanceAndNormal,
   isPointInNestZone,
+  isPointOnHighRoost,
   isPointWalkable,
   type RoomPlayArea,
   type Vec2,
@@ -263,6 +264,20 @@ export {
 const FALLBACK_PLAYER_POS: Vec2 = { x: 0, z: 0 };
 // Shared empty array returned by drainEvents() on steady-state frames with zero events
 const EMPTY_EVENTS: BrainEvent[] = [];
+
+function isRoostStationaryState(state: BrainState): boolean {
+  return (
+    state === 'HIGH_ROOSTED' ||
+    state === 'PETTED' ||
+    state === 'TICKLED' ||
+    state === 'GROOMING_PREEN' ||
+    state === 'SURPRISE_EMOTE' ||
+    state === 'TRICK' ||
+    state === 'HAPPY_HOP' ||
+    state === 'EATING' ||
+    state === 'SNEEZING'
+  );
+}
 
 function isBrainFrameInputs(value: Vec2 | BrainFrameInputs): value is BrainFrameInputs {
   return 'playerPos' in value;
@@ -1302,7 +1317,9 @@ export class PetBrain {
       !this.isFlyingState() &&
       !this.flight.perchedOnHand &&
       this.nav.currentSurfaceId === null &&
+      this.flight.currentRoostId === null &&
       !this.isUnderTableState() &&
+      this.ctx.state !== 'HIGH_ROOSTED' &&
       this.ctx.state !== 'WALL_CLINGING'
     ) {
       if (!isPointWalkable(area, this.ctx.x, this.ctx.z, true)) {
@@ -1377,8 +1394,34 @@ export class PetBrain {
         this.nav.currentSurfaceId = null;
       }
     }
-    if (this.flight.currentRoostId !== null && !getHighRoostById(area, this.flight.currentRoostId)) {
-      this.flight.currentRoostId = null;
+    if (this.flight.currentRoostId !== null) {
+      const activeRoost = getHighRoostById(area, this.flight.currentRoostId);
+      const validRoostPose =
+        activeRoost !== null &&
+        isPointOnHighRoost(activeRoost, this.ctx.x, this.ctx.z, 0.16) &&
+        isRoostStationaryState(this.ctx.state);
+      if (!validRoostPose && !this.isFlyingState() && !this.isMidJump()) {
+        this.flight.currentRoostId = null;
+        if (
+          this.isFlyingSpecies() &&
+          this.ctx.y > area.floorY + 0.16 &&
+          (this.ctx.state === 'HIGH_ROOSTED' ||
+            this.ctx.state === 'IDLE' ||
+            this.ctx.state === 'WANDER' ||
+            this.ctx.state === 'AUTONOMOUS_BEAT')
+        ) {
+          this.flight.flyWaypointsLeft = Math.max(1, this.flight.flyWaypointsLeft || 2);
+          sampleFlightPointInto(this.ctx, area, this.flight.flyTarget);
+          if (this.ctx.y >= area.floorY + 0.55) {
+            this.ctx.state = 'FLY_PATROL';
+            this.ctx.stateTimer = 0;
+            this.ctx.nav.pathQueue = [];
+            this.ctx.pendingEvents.push({ type: 'wing_flap', intensity: 0.85 });
+          } else {
+            startTakeoff(this.ctx, 'FLY_PATROL');
+          }
+        }
+      }
     }
 
     this.stepCooldownsAndTimers(dt, area);

@@ -1,4 +1,4 @@
-import { isPointInBlockedGrid, type RoomPlayArea } from '../navigation/roomGraph.ts';
+import { getEffectiveHardMargin, isPointInBlockedGrid, type RoomPlayArea } from '../navigation/roomGraph.ts';
 
 /** Exact sculpted outer radius of `toy_ball` in `toys.glb` (48 mm core + 5 mm raised golden belt). */
 export const FETCH_BALL_RADIUS = 0.053;
@@ -242,6 +242,12 @@ export function resolveToyRoomCollision(
   radius = safeRadius;
   restitution = safeRestitution;
 
+  const playMinX = area.centerX - area.halfWidth;
+  const playMaxX = area.centerX + area.halfWidth;
+  const playMinZ = area.centerZ - area.halfDepth;
+  const playMaxZ = area.centerZ + area.halfDepth;
+  const wallPinchMargin = getEffectiveHardMargin(area);
+
   // 1. Furniture obstacles (OBB-exact when available, AABB fallback):
   //    bounce/settle on top cushion OR deflect horizontally off solid sides (skipping open under-table voids).
   for (let i = 0; i < area.obstacles.length; i++) {
@@ -319,56 +325,79 @@ export function resolveToyRoomCollision(
     }
 
     // Legacy AABB obstacle path (Desktop mock room & non-OBB obstacles)
-    if (
+    // First test landing/resting on the exact tabletop footprint before sealing wall-pinch floor cracks.
+    const withinTrueFootprint =
       pos.x > obs.minX - radius &&
       pos.x < obs.maxX + radius &&
       pos.z > obs.minZ - radius &&
-      pos.z < obs.maxZ + radius
+      pos.z < obs.maxZ + radius;
+    if (
+      withinTrueFootprint &&
+      pos.y - radius >= obsTop - 0.09 &&
+      pos.y - radius <= obsTop + 0.04 &&
+      vel.y <= 0
     ) {
-      if (pos.y - radius >= obsTop - 0.09 && pos.y - radius <= obsTop + 0.04 && vel.y <= 0) {
-        pos.y = obsTop + radius;
-        out.onSurfaceTop = true;
-        const impact = Math.abs(vel.y);
-        if (impact > 0.35) {
-          vel.y = impact * 0.62;
-          vel.x *= 0.85;
-          vel.z *= 0.85;
-          if (impact > out.impactSpeed) out.impactSpeed = impact;
-          out.bounced = true;
-        } else {
-          vel.y = 0;
-          const drag = Math.exp(-safeDt * 4.5);
-          vel.x *= drag;
-          vel.z *= drag;
-          if (vel.x * vel.x + vel.z * vel.z < 0.04 * 0.04) {
-            vel.x = 0;
-            vel.z = 0;
-          }
+      pos.y = obsTop + radius;
+      out.onSurfaceTop = true;
+      const impact = Math.abs(vel.y);
+      if (impact > 0.35) {
+        vel.y = impact * 0.62;
+        vel.x *= 0.85;
+        vel.z *= 0.85;
+        if (impact > out.impactSpeed) out.impactSpeed = impact;
+        out.bounced = true;
+      } else {
+        vel.y = 0;
+        const drag = Math.exp(-safeDt * 4.5);
+        vel.x *= drag;
+        vel.z *= drag;
+        if (vel.x * vel.x + vel.z * vel.z < 0.04 * 0.04) {
+          vel.x = 0;
+          vel.z = 0;
         }
-        continue;
       }
+      continue;
+    }
 
-      if (pos.y - radius > obsTop) continue;
-      if (obs.openUnderneath && pos.y + radius < obsTop - 0.06) continue;
+    if (pos.y - radius > obsTop) continue;
+    if (obs.openUnderneath && pos.y + radius < obsTop - 0.06) continue;
 
-      const dLeft = Math.abs(pos.x - (obs.minX - radius));
-      const dRight = Math.abs(obs.maxX + radius - pos.x);
-      const dNear = Math.abs(pos.z - (obs.minZ - radius));
-      const dFar = Math.abs(obs.maxZ + radius - pos.z);
+    // Seal unwalkable wall-pinch gaps (gap <= dino hard margin) behind wall-adjacent solid furniture
+    // so floor toys bounce back into open reachable playspace instead of wedging behind tables/cabinets.
+    const leftSealed = obs.minX - playMinX <= wallPinchMargin;
+    const rightSealed = playMaxX - obs.maxX <= wallPinchMargin;
+    const nearSealed = obs.minZ - playMinZ <= wallPinchMargin;
+    const farSealed = playMaxZ - obs.maxZ <= wallPinchMargin;
+    const effMinX = leftSealed ? Math.min(obs.minX, playMinX) : obs.minX;
+    const effMaxX = rightSealed ? Math.max(obs.maxX, playMaxX) : obs.maxX;
+    const effMinZ = nearSealed ? Math.min(obs.minZ, playMinZ) : obs.minZ;
+    const effMaxZ = farSealed ? Math.max(obs.maxZ, playMaxZ) : obs.maxZ;
+
+    if (
+      pos.x > effMinX - radius &&
+      pos.x < effMaxX + radius &&
+      pos.z > effMinZ - radius &&
+      pos.z < effMaxZ + radius
+    ) {
+      const dLeft = leftSealed ? Infinity : Math.abs(pos.x - (effMinX - radius));
+      const dRight = rightSealed ? Infinity : Math.abs(effMaxX + radius - pos.x);
+      const dNear = nearSealed ? Infinity : Math.abs(pos.z - (effMinZ - radius));
+      const dFar = farSealed ? Infinity : Math.abs(effMaxZ + radius - pos.z);
       const m = Math.min(dLeft, dRight, dNear, dFar);
+      if (!Number.isFinite(m)) continue;
       let nx = 0;
       let nz = 0;
       if (m === dLeft) {
-        pos.x = obs.minX - radius;
+        pos.x = effMinX - radius;
         nx = -1;
       } else if (m === dRight) {
-        pos.x = obs.maxX + radius;
+        pos.x = effMaxX + radius;
         nx = 1;
       } else if (m === dNear) {
-        pos.z = obs.minZ - radius;
+        pos.z = effMinZ - radius;
         nz = -1;
       } else {
-        pos.z = obs.maxZ + radius;
+        pos.z = effMaxZ + radius;
         nz = 1;
       }
 

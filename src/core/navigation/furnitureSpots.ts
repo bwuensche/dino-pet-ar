@@ -366,12 +366,19 @@ export function rebuildHideoutSpots(area: RoomPlayArea): void {
 
 /**
  * Returns the lowest overhead furniture underside clearance Y (world meters) directly above `(x, z)`
- * across all verified `HideoutSpot`s and `openUnderneath` furniture obstacles, or `null` in open space.
+ * across verified `openUnderneath` furniture obstacles (and optionally solid-base `HideoutSpot`s),
+ * or `null` in open space.
  */
-export function getOverheadClearanceY(area: RoomPlayArea, x: number, z: number, padM = 0.04): number | null {
+export function getOverheadClearanceY(
+  area: RoomPlayArea,
+  x: number,
+  z: number,
+  padM = 0.04,
+  includeSolidHideouts = true,
+): number | null {
   let lowest: number | null = null;
 
-  if (area.hideouts) {
+  if (includeSolidHideouts && area.hideouts) {
     for (let i = 0; i < area.hideouts.length; i++) {
       const h = area.hideouts[i];
       const inside = h.obb
@@ -411,15 +418,28 @@ export function getBodyOverheadClearanceY(
   frontExtentM: number,
   backExtentM: number,
   bodyPadM = 0.07,
+  includeSolidHideouts = true,
 ): number | null {
-  let lowest = getOverheadClearanceY(area, x, z, bodyPadM);
+  let lowest = getOverheadClearanceY(area, x, z, bodyPadM, includeSolidHideouts);
   const sinY = Math.sin(yaw);
   const cosY = Math.cos(yaw);
-  const frontCeil = getOverheadClearanceY(area, x + sinY * frontExtentM, z + cosY * frontExtentM, 0.04);
+  const frontCeil = getOverheadClearanceY(
+    area,
+    x + sinY * frontExtentM,
+    z + cosY * frontExtentM,
+    0.04,
+    includeSolidHideouts,
+  );
   if (frontCeil !== null && (lowest === null || frontCeil < lowest)) {
     lowest = frontCeil;
   }
-  const backCeil = getOverheadClearanceY(area, x - sinY * backExtentM, z - cosY * backExtentM, 0.04);
+  const backCeil = getOverheadClearanceY(
+    area,
+    x - sinY * backExtentM,
+    z - cosY * backExtentM,
+    0.04,
+    includeSolidHideouts,
+  );
   if (backCeil !== null && (lowest === null || backCeil < lowest)) {
     lowest = backCeil;
   }
@@ -474,6 +494,13 @@ export function findHopSurfaceAt(area: RoomPlayArea, x: number, z: number, pad =
 export function getHighRoostById(area: RoomPlayArea, id: string | null): HighRoostSpot | null {
   if (!id) return null;
   return area.highRoosts.find((r) => r.id === id) ?? null;
+}
+
+export function isPointOnHighRoost(roost: HighRoostSpot, x: number, z: number, pad = 0.14): boolean {
+  if (roost.obb) {
+    return isPointInOBB(roost.obb, x, z, pad);
+  }
+  return x >= roost.minX - pad && x <= roost.maxX + pad && z >= roost.minZ - pad && z <= roost.maxZ + pad;
 }
 
 export function findHighRoostAt(
@@ -589,6 +616,47 @@ export function nearestLaunchPoint(surface: HopSurface, fromX: number, fromZ: nu
     const d = Math.hypot(pt.x - fromX, pt.z - fromZ);
     if (d < bestDist) {
       bestDist = d;
+      best = pt;
+    }
+  }
+  return { x: best.x, z: best.z };
+}
+
+/** Returns the `HopSurface` supporting an elevated toy/target at `(tx, ty, tz)`, or `null` if on the floor/high air. */
+export function findTargetHopSurface(
+  area: RoomPlayArea,
+  tx: number,
+  ty: number,
+  tz: number,
+): HopSurface | null {
+  if (ty <= area.floorY + 0.14) return null;
+  const surf = findHopSurfaceAt(area, tx, tz, 0.06);
+  if (!surf) return null;
+  if (ty >= surf.surfaceY - 0.06 && ty <= surf.surfaceY + 0.22) {
+    return surf;
+  }
+  return null;
+}
+
+/**
+ * Picks the best walkable floor edge spot around `surf` for a long-necked Brachiosaurus
+ * reaching across furniture to grab a treat, fetch ball, or snowball at `(targetX, targetZ)`.
+ */
+export function resolveBrachioSurfaceEdgeGoal(
+  surf: HopSurface,
+  dinoX: number,
+  dinoZ: number,
+  targetX: number,
+  targetZ: number,
+): Vec2 | null {
+  if (surf.launchPoints.length === 0) return null;
+  let best = surf.launchPoints[0];
+  let bestScore = Infinity;
+  for (let i = 0; i < surf.launchPoints.length; i++) {
+    const pt = surf.launchPoints[i];
+    const score = Math.hypot(pt.x - targetX, pt.z - targetZ) + 0.35 * Math.hypot(pt.x - dinoX, pt.z - dinoZ);
+    if (score < bestScore) {
+      bestScore = score;
       best = pt;
     }
   }

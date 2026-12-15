@@ -821,16 +821,18 @@ export class InputDirector implements InputDirectorPort {
       case 'pepper':
       case 'fern':
       case 'leaf_branch': {
-        if (mode === 'desktop' && scratchFloorHits.length === 0) return;
+        const treatHits = scratchSurfaceHits.length > 0 ? scratchSurfaceHits : scratchFloorHits;
+        if (mode === 'desktop' && treatHits.length === 0) return;
         const pt =
           mode === 'tablet'
-            ? this.resolveTabletFloorPoint(scratchFloorHits, scratchCarryPos, 4.2, raycaster.ray.direction)
-            : scratchFloorHits[0].point;
+            ? this.resolveTabletFloorPoint(treatHits, scratchCarryPos, 4.2, raycaster.ray.direction)
+            : treatHits[0].point;
         if (mode === 'tablet') {
           roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
         }
         gimmicks.activate('treat', host.pool.getGimmickCtx(), { phase: 'active', uses: 1 });
-        toySims.treats.spawnTreatOnFloor(tool, pt.x, roomWorld.playArea.floorY, pt.z);
+        const spawnBaseY = Math.max(roomWorld.playArea.floorY, pt.y);
+        toySims.treats.spawnTreatOnFloor(tool, pt.x, spawnBaseY, pt.z);
         particles.burstSparkles(
           pt,
           tool === 'pepper'

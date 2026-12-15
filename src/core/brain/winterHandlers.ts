@@ -1,14 +1,25 @@
 import type { SnowballStimulus, SnowmanStimulus } from '../sims/snowballSim.ts';
 import { getPetScale } from '../domain/petState.ts';
-import { clampToPlayArea, findFloorPath, type Vec2 } from '../navigation/roomGraph.ts';
-import { grantBond } from './bondAndThoughts.ts';
 import {
+  clampToPlayArea,
+  findFloorPath,
+  findTargetHopSurface,
+  resolveBrachioSurfaceEdgeGoal,
+  type Vec2,
+} from '../navigation/roomGraph.ts';
+import { grantBond } from './bondAndThoughts.ts';
+import { hopToSurface } from './coreStateHandlers.ts';
+import {
+  clampToCurrentSurface,
   emitTargetUnreachable,
   faceToward,
   flyToward3D,
   followPath,
   initiateHopDown,
+  resetStuckTracker,
   sampleFlightPointInto,
+  shouldHopDownForTarget,
+  shouldReplanToward,
   startTakeoff,
 } from './locomotion.ts';
 import type { BrainContext, StateStepFn, WorldPoint3 } from './types.ts';
@@ -197,14 +208,53 @@ export const stepSnowChase: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
     ctx.stateTimer = 0;
     return;
   }
-  if (ctx.nav.currentSurfaceId !== null) {
-    initiateHopDown(ctx, area, null);
+  const sb = w.activeSnowball;
+  const sbSurf = findTargetHopSurface(area, sb.x, sb.y, sb.z);
+  if (!ctx.isFlyingSpecies() && !ctx.isBrachiosaurus() && sbSurf && ctx.nav.currentSurfaceId !== sbSurf.id) {
+    if (
+      hopToSurface(ctx, area, sbSurf.id, { x: sb.x, z: sb.z }, () => {
+        if (ctx.winter.activeSnowball && ctx.winter.activeSnowball.mode !== 'held') {
+          ctx.state = 'SNOW_CHASE';
+          ctx.stateTimer = 0;
+          resetStuckTracker(ctx);
+        }
+      })
+    ) {
+      return;
+    }
+  }
+  if (shouldHopDownForTarget(ctx, area, sb.x, sb.y, sb.z)) {
+    initiateHopDown(
+      ctx,
+      area,
+      () => {
+        if (ctx.winter.activeSnowball && ctx.winter.activeSnowball.mode !== 'held') {
+          ctx.state = 'SNOW_CHASE';
+          ctx.stateTimer = 0;
+        }
+      },
+      { x: sb.x, z: sb.z },
+    );
     return;
   }
-  const sb = w.activeSnowball;
-  const dist = Math.hypot(sb.x - ctx.x, sb.z - ctx.z);
+
+  const isBrachioTableReach = ctx.isBrachiosaurus() && sbSurf !== null;
+  const safeGoal =
+    (isBrachioTableReach ? resolveBrachioSurfaceEdgeGoal(sbSurf, ctx.x, ctx.z, sb.x, sb.z) : null) ??
+    clampToCurrentSurface(ctx, area, sb.x, sb.z);
+  const distToGoal = Math.hypot(safeGoal.x - ctx.x, safeGoal.z - ctx.z);
+  const realDist = Math.hypot(sb.x - ctx.x, sb.z - ctx.z);
+  const heightDiff = sb.y - ctx.y;
+  const scale = getPetScale(ctx.profile);
+  const brachioReachH = 0.92 * Math.max(0.95, scale);
+  const brachioCloseEdgeH = 0.8 * Math.max(0.95, scale);
   const reach = ctx.isTriceratops() ? 0.34 : 0.32;
-  if (dist <= reach) {
+  const canInteractSnowball = isBrachioTableReach
+    ? (realDist <= brachioCloseEdgeH || (distToGoal <= 0.32 && realDist <= brachioReachH)) &&
+      heightDiff >= -0.1 &&
+      heightDiff <= 0.88 * Math.max(0.95, scale)
+    : realDist <= reach && Math.abs(heightDiff) <= 0.36;
+  if (canInteractSnowball) {
     ctx.nav.pathQueue = [];
     faceToward(ctx, sb.x, sb.z, dt, cfg.turnSpeedRadPerSec * 2.5);
     ctx.moods.playfulness = Math.min(1, ctx.moods.playfulness + 0.16);
@@ -289,13 +339,15 @@ export const stepSnowChase: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
     return;
   }
 
-  const safeGoal = clampToPlayArea(area, sb.x, sb.z);
-  if (ctx.nav.repathTimer <= 0 || ctx.nav.pathQueue.length === 0) {
+  if (shouldReplanToward(ctx, safeGoal.x, safeGoal.z)) {
     ctx.nav.repathTimer = 0.25;
-    ctx.nav.pathQueue = findFloorPath(area, ctx.x, ctx.z, safeGoal.x, safeGoal.z);
+    ctx.nav.pathQueue =
+      ctx.nav.currentSurfaceId === null
+        ? findFloorPath(area, ctx.x, ctx.z, safeGoal.x, safeGoal.z)
+        : [safeGoal];
   }
   const status = followPath(ctx, area, cfg.runSpeedMps * 1.08, dt, true);
-  if (status === 'stuck' || ctx.stateTimer > 5.0) {
+  if (status === 'stuck' || ctx.stateTimer > 7.0) {
     w.cooldown = 3.2;
     emitTargetUnreachable(ctx, 'snowball', sb.x, sb.z);
   }

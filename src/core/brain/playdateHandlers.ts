@@ -28,7 +28,14 @@ export function startBuddyGreet(
   awardXp = true,
   partnerY?: number,
 ): boolean {
-  if (!ctx.isCalmForPlaydate() || ctx.isMidJump() || ctx.flight.perchedOnHand || ctx.isFlyingState()) {
+  if (
+    !ctx.isCalmForPlaydate() ||
+    ctx.isMidJump() ||
+    ctx.flight.perchedOnHand ||
+    ctx.isFlyingState() ||
+    ctx.flight.currentRoostId !== null ||
+    ctx.state === 'WALL_CLINGING'
+  ) {
     return false;
   }
   const p = ctx.playdate;
@@ -226,7 +233,7 @@ export function startBuddyParade(
   ) {
     return false;
   }
-  if (ctx.nav.currentSurfaceId !== null) return false;
+  if (!ctx.isFlyingSpecies() && ctx.nav.currentSurfaceId !== null) return false;
   const p = ctx.playdate;
   const safe = clampToPlayArea(area, targetX, targetZ);
   ctx.core.wantNap = false;

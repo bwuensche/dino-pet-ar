@@ -16,6 +16,7 @@ import {
 import { createGpuDisposalRegistry, disposeObject3DTree } from '../../../src/render/scene/gltfLoaders.ts';
 import { PlayroomToySims } from '../../../src/core/sims/playroomToysSim.ts';
 import { ToyManager } from '../../../src/render/toys/toyManager.ts';
+import { buildDesktopMockPlayArea } from '../../../src/xr/spatial/mockRoomBuilder.ts';
 
 function buildGridWithSolidWallAtX(wallX: number, inflateRadiusM = 0.22) {
   const res = 0.06;
@@ -496,5 +497,35 @@ describe('Toy ground physics & anti-flicker stability', () => {
     expect(lineMatSpy).toHaveBeenCalledTimes(1);
     expect(skippedGeoSpy).not.toHaveBeenCalled();
     expect(skippedMatSpy).not.toHaveBeenCalled();
+  });
+
+  it('seals unwalkable wall-pinch cracks behind mock_table while preserving exact tabletop resting', () => {
+    const area = buildDesktopMockPlayArea(1, true);
+    const out: ToyBounceResult = { bounced: false, impactSpeed: 0, onSurfaceTop: false };
+
+    // 1. A floor fetch ball rolling toward the 13 cm dead zone behind mock_table (x = 1.88, z moving into [-0.78, -0.12])
+    //    must bounce back into open reachable floor instead of wedging between mock_table and the right wall.
+    const pos = { x: 1.88, y: FETCH_BALL_RADIUS, z: -0.08 };
+    const vel = { x: 0.0, y: 0.0, z: -1.2 };
+    resolveToyRoomCollision(pos, vel, area, FETCH_BALL_RADIUS, 0.76, 1 / 60, out);
+    expect(out.bounced).toBe(true);
+    expect(pos.z).toBeGreaterThanOrEqual(-0.12 + FETCH_BALL_RADIUS - 1e-4);
+    expect(vel.z).toBeGreaterThan(0.5);
+
+    // 2. A ball placed directly inside the narrow wall crack (x = 1.88, z = -0.45) is ejected into open floor (z),
+    //    never pushed deeper into the right wall.
+    const trappedPos = { x: 1.88, y: FETCH_BALL_RADIUS, z: -0.45 };
+    const trappedVel = { x: 0.0, y: 0.0, z: 0.0 };
+    resolveToyRoomCollision(trappedPos, trappedVel, area, FETCH_BALL_RADIUS, 0.76, 1 / 60, out);
+    expect(
+      trappedPos.z <= -0.78 - FETCH_BALL_RADIUS + 1e-4 || trappedPos.z >= -0.12 + FETCH_BALL_RADIUS - 1e-4,
+    ).toBe(true);
+
+    // 3. A ball landing cleanly on top of mock_table (y = 0.48 + r) still settles calmly on the tabletop!
+    const topPos = { x: 1.44, y: 0.48 + FETCH_BALL_RADIUS, z: -0.45 };
+    const topVel = { x: 0.0, y: -0.1, z: 0.0 };
+    resolveToyRoomCollision(topPos, topVel, area, FETCH_BALL_RADIUS, 0.76, 1 / 60, out);
+    expect(out.onSurfaceTop).toBe(true);
+    expect(topPos.y).toBeCloseTo(0.48 + FETCH_BALL_RADIUS, 4);
   });
 });

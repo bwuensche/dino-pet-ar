@@ -12,11 +12,14 @@
  * Pure TypeScript (zero Three.js/DOM imports), strictly zero-GC per frame.
  */
 
+import { getPetScale } from '../domain/petState.ts';
 import {
   clampToPlayArea,
   findFloorPath,
   findFloorPathDetailed,
   findHopSurfaceAt,
+  findTargetHopSurface,
+  resolveBrachioSurfaceEdgeGoal,
   stepFloorSafe,
   type Vec2,
 } from '../navigation/roomGraph.ts';
@@ -29,8 +32,10 @@ import {
   flyToward3D,
   followPath,
   initiateHopDown,
+  resetStuckTracker,
   shouldHopDownForTarget,
   shouldReplanToward,
+  startTakeoff,
 } from './locomotion.ts';
 import type { BrainContext, PlayFlourishKind, StateStepFn, WorldPoint3 } from './types.ts';
 
@@ -127,6 +132,27 @@ export const stepFetchChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     }
   }
 
+  // Hop-capable ground dinos hop up onto furniture when a ball rests/bounces on top!
+  const ballSurf = findTargetHopSurface(area, c.activeBall.x, c.activeBall.y, c.activeBall.z);
+  if (
+    !ctx.isFlyingSpecies() &&
+    !ctx.isBrachiosaurus() &&
+    ballSurf &&
+    ctx.nav.currentSurfaceId !== ballSurf.id
+  ) {
+    if (
+      hopToSurface(ctx, area, ballSurf.id, { x: c.activeBall.x, z: c.activeBall.z }, () => {
+        if (ctx.core.activeBall?.active && !ctx.core.activeBall.carried) {
+          ctx.state = 'FETCH_CHASE';
+          ctx.stateTimer = 0;
+          resetStuckTracker(ctx);
+        }
+      })
+    ) {
+      return;
+    }
+  }
+
   if (shouldHopDownForTarget(ctx, area, c.activeBall.x, c.activeBall.y, c.activeBall.z)) {
     initiateHopDown(
       ctx,
@@ -142,10 +168,17 @@ export const stepFetchChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     return;
   }
 
-  const safeBall = clampToCurrentSurface(ctx, area, c.activeBall.x, c.activeBall.z);
+  const isBrachioTableReach = ctx.isBrachiosaurus() && ballSurf !== null;
+  const safeBall =
+    (isBrachioTableReach
+      ? resolveBrachioSurfaceEdgeGoal(ballSurf, ctx.x, ctx.z, c.activeBall.x, c.activeBall.z)
+      : null) ?? clampToCurrentSurface(ctx, area, c.activeBall.x, c.activeBall.z);
   const dist = Math.hypot(safeBall.x - ctx.x, safeBall.z - ctx.z);
   const realBallDist = Math.hypot(c.activeBall.x - ctx.x, c.activeBall.z - ctx.z);
   const ballHeightAboveDino = c.activeBall.y - ctx.y;
+  const scale = getPetScale(ctx.profile);
+  const brachioReachH = 0.92 * Math.max(0.95, scale);
+  const brachioReachY = 0.88 * Math.max(0.95, scale);
 
   // Cartoon wall-ricochet heel-skid brake when the ball reverses behind a sprinting dino!
   if (pa.fetchPhase === 'skid_brake') {
@@ -189,20 +222,39 @@ export const stepFetchChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     }
   }
 
-  // Ground mid-air bounce snatch when closing in on a high-bouncing ball!
-  const reachY = ctx.isBrachiosaurus() ? 0.56 : 0.42;
-  if (realBallDist <= 0.54 && ballHeightAboveDino > 0.16 && ballHeightAboveDino <= reachY) {
+  // Ground mid-air bounce snatch (or Brachiosaurus long-neck furniture edge reach)!
+  const reachY = isBrachioTableReach ? brachioReachY : ctx.isBrachiosaurus() ? 0.56 : 0.42;
+  const wantsNeckReach =
+    isBrachioTableReach &&
+    dist <= 0.36 &&
+    realBallDist <= brachioReachH &&
+    ballHeightAboveDino >= 0 &&
+    ballHeightAboveDino <= reachY;
+  if (
+    wantsNeckReach ||
+    (realBallDist <= 0.54 && ballHeightAboveDino > 0.16 && ballHeightAboveDino <= reachY)
+  ) {
     if (pa.fetchPhase !== 'air_snatch') {
       pa.fetchPhase = 'air_snatch';
       pa.fetchTimer = 0;
       ctx.clipNonce += 1;
+    }
+    if (wantsNeckReach) {
+      pa.fetchTimer += dt;
+      faceToward(ctx, c.activeBall.x, c.activeBall.z, dt, cfg.turnSpeedRadPerSec * 2.2);
     }
   } else if (pa.fetchPhase === 'air_snatch' && (realBallDist > 0.65 || ballHeightAboveDino <= 0.12)) {
     pa.fetchPhase = 'chase';
   }
 
   const catchYAllowance = pa.fetchPhase === 'air_snatch' ? reachY : 0.3;
-  if (realBallDist <= 0.34 && Math.abs(ballHeightAboveDino) < catchYAllowance) {
+  const brachioCloseEdgeH = 0.8 * Math.max(0.95, scale);
+  const inCatchRange = isBrachioTableReach
+    ? (realBallDist <= brachioCloseEdgeH || (dist <= 0.28 && realBallDist <= brachioReachH)) &&
+      ballHeightAboveDino >= -0.08 &&
+      ballHeightAboveDino <= reachY
+    : realBallDist <= 0.34 && Math.abs(ballHeightAboveDino) < catchYAllowance;
+  if (inCatchRange) {
     c.carryingBall = true;
     pa.fetchPhase = 'chase';
     pa.fetchDropDone = false;
@@ -226,12 +278,16 @@ export const stepFetchChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     }
   }
   const ballStatus = followPath(ctx, area, cfg.runSpeedMps * 1.12, dt, true);
+  const fallbackDistH = isBrachioTableReach ? brachioReachH : 0.44;
+  const fallbackDistY = isBrachioTableReach ? reachY : 0.34;
   if (
     ballStatus === 'stuck' ||
-    (ballStatus === 'arrived' && (!ctx.nav.lastPathReachable || (dist <= 0.2 && realBallDist > 0.34))) ||
+    (ballStatus === 'arrived' &&
+      (!ctx.nav.lastPathReachable ||
+        (dist <= 0.2 && realBallDist > (isBrachioTableReach ? brachioReachH : 0.34)))) ||
     ctx.stateTimer > 7.5
   ) {
-    if (realBallDist <= 0.44 && Math.abs(ballHeightAboveDino) < 0.34) {
+    if (realBallDist <= fallbackDistH && Math.abs(ballHeightAboveDino) <= fallbackDistY) {
       c.carryingBall = true;
       pa.fetchPhase = 'chase';
       pa.fetchDropDone = false;
@@ -348,12 +404,27 @@ export const stepFireflyStalk: StateStepFn = (ctx, dt, area, _playerPos, cfg) =>
     return;
   }
 
+  if (ctx.isFlyingSpecies() && (ctx.flight.currentRoostId !== null || ctx.flight.activeWallCling !== null)) {
+    const landPt = clampToPlayArea(area, c.activeFirefly.x, c.activeFirefly.z);
+    ctx.flight.flyTarget.x = landPt.x;
+    ctx.flight.flyTarget.y = area.floorY;
+    ctx.flight.flyTarget.z = landPt.z;
+    ctx.flight.flyDestinationSurfaceId = null;
+    startTakeoff(ctx, 'FLY_TO_TARGET');
+    return;
+  }
+
   const flySurf =
     c.activeFirefly.y > area.floorY + 0.28
       ? findHopSurfaceAt(area, c.activeFirefly.x, c.activeFirefly.z, 0.08)
       : null;
   if (flySurf && ctx.nav.currentSurfaceId !== flySurf.id) {
-    hopToSurface(ctx, area, flySurf.id, { x: c.activeFirefly.x, z: c.activeFirefly.z });
+    hopToSurface(ctx, area, flySurf.id, { x: c.activeFirefly.x, z: c.activeFirefly.z }, () => {
+      if (ctx.core.activeFirefly?.active) {
+        ctx.state = 'FIREFLY_STALK';
+        ctx.stateTimer = 0;
+      }
+    });
     return;
   }
   if (

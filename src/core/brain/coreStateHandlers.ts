@@ -11,6 +11,7 @@ import {
   findHighRoostAt,
   findHopSurfaceAt,
   findNearestWallCling,
+  findTargetHopSurface,
   getHideoutById,
   getHopSurfaceById,
   getNestFrontEntryPoint,
@@ -18,6 +19,7 @@ import {
   nearestLaunchPoint,
   pickHideoutEntryFacing,
   pickNearestHideoutEntry,
+  resolveBrachioSurfaceEdgeGoal,
   sampleHopSurfacePoint,
   sampleWanderPoint,
   stepFloorSafe,
@@ -328,6 +330,15 @@ export function setTreatStimulus(ctx: BrainContext, treat: TreatStimulus | null)
     if (f.perchedOnHand) {
       return;
     }
+    // Gracefully pounce out from under a table before chasing a newly dropped treat so we never
+    // run floor A* starting inside a solid table obstacle!
+    if (ctx.state === 'UNDER_HIDE' || ctx.state === 'UNDER_PEEK') {
+      triggerPeekabooPounceOut(ctx);
+      return;
+    }
+    if (ctx.state === 'HIDE_POUNCE_OUT') {
+      return;
+    }
     if (ctx.state !== 'SEEK_TREAT' && ctx.state !== 'HOP_APPROACH' && ctx.state !== 'AIR_FISH_INTERCEPT') {
       ctx.state = 'SEEK_TREAT';
       ctx.stateTimer = 0;
@@ -447,6 +458,7 @@ export function hopToSurface(
   area: RoomPlayArea,
   surfaceId: string,
   desiredLanding?: Vec2,
+  onLanded?: (() => void) | null,
 ): boolean {
   if (!ctx.isHatchedAndReady() || ctx.isMidJump()) return false;
   if (ctx.isBrachiosaurus()) {
@@ -491,7 +503,7 @@ export function hopToSurface(
 
   if (ctx.nav.currentSurfaceId !== null) {
     initiateHopDown(ctx, area, () => {
-      hopToSurface(ctx, area, surfaceId, landing);
+      hopToSurface(ctx, area, surfaceId, landing, onLanded);
     });
     return true;
   }
@@ -502,7 +514,7 @@ export function hopToSurface(
     launchPoint: launch,
     landingPoint: landing,
   };
-  ctx.nav.hopLandingAction = null;
+  ctx.nav.hopLandingAction = onLanded ?? null;
   ctx.nav.pathQueue = findFloorPath(area, ctx.x, ctx.z, launch.x, launch.z);
   ctx.nav.isRunning = Math.hypot(launch.x - ctx.x, launch.z - ctx.z) > 0.9;
   ctx.core.playAction.hopCoilTimer = 0;
@@ -538,6 +550,7 @@ export function toggleNap(ctx: BrainContext, area?: RoomPlayArea): void {
     ctx.pendingEvents.push({ type: 'trick_start', trick: 'yawn_stretch' });
     return;
   }
+  const wasUnderTable = ctx.state === 'UNDER_HIDE' || ctx.state === 'UNDER_PEEK';
   c.wantNap = true;
   c.activeFirefly = null;
   c.activeTreat = null;
@@ -556,7 +569,9 @@ export function toggleNap(ctx: BrainContext, area?: RoomPlayArea): void {
   c.activeBubble = null;
   w.activeSnowball = null;
   w.activeSnowman = null;
-  ctx.hide.activeHideoutId = null;
+  if (!wasUnderTable) {
+    ctx.hide.activeHideoutId = null;
+  }
   f.carryingTreasure = false;
   w.carryingSnowballInTalons = false;
   f.boomerangPending = false;
@@ -569,6 +584,11 @@ export function toggleNap(ctx: BrainContext, area?: RoomPlayArea): void {
   ctx.nav.hopLandingAction = null;
   if (c.carryingBall) ctx.dropBallHere();
   resetStuckTracker(ctx);
+
+  if (wasUnderTable) {
+    triggerPeekabooPounceOut(ctx, area);
+    return;
+  }
 
   const targetX = ctx.nav.nestX + p.napOffsetX;
   const targetZ = ctx.nav.nestZ + p.napOffsetZ;
@@ -1162,9 +1182,13 @@ export const stepEggHatching: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
 export const stepHappyHop: StateStepFn = (ctx, dt, _area, playerPos, cfg) => {
   faceToward(ctx, playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec);
   if (ctx.stateTimer >= cfg.happyHopDurationSec) {
-    ctx.state = ctx.flight.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
+    ctx.state = ctx.flight.perchedOnHand
+      ? 'HAND_PERCHED'
+      : ctx.flight.currentRoostId !== null
+        ? 'HIGH_ROOSTED'
+        : 'IDLE';
     ctx.stateTimer = 0;
-    ctx.nextActionDelay = 1.8 + ctx.rng() * 1.8;
+    ctx.nextActionDelay = ctx.flight.currentRoostId !== null ? 3.2 + ctx.rng() * 2.2 : 1.8 + ctx.rng() * 1.8;
   }
 };
 
@@ -1209,9 +1233,14 @@ export const stepTrick: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
     ) {
       beginNestHopOut(ctx, area, playerPos);
     } else {
-      ctx.state = ctx.flight.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
+      ctx.state = ctx.flight.perchedOnHand
+        ? 'HAND_PERCHED'
+        : ctx.flight.currentRoostId !== null
+          ? 'HIGH_ROOSTED'
+          : 'IDLE';
       ctx.stateTimer = 0;
-      ctx.nextActionDelay = 1.8 + ctx.rng() * 1.5;
+      ctx.nextActionDelay =
+        ctx.flight.currentRoostId !== null ? 3.2 + ctx.rng() * 2.2 : 1.8 + ctx.rng() * 1.5;
     }
   }
 };
@@ -1335,9 +1364,13 @@ export const stepPettedOrTickled: StateStepFn = (ctx, dt, _area, playerPos, cfg)
   faceToward(ctx, playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 0.7);
   ctx.core.petHoldTimer -= dt;
   if (ctx.core.petHoldTimer <= 0) {
-    ctx.state = ctx.flight.perchedOnHand ? 'HAND_PERCHED' : 'IDLE';
+    ctx.state = ctx.flight.perchedOnHand
+      ? 'HAND_PERCHED'
+      : ctx.flight.currentRoostId !== null
+        ? 'HIGH_ROOSTED'
+        : 'IDLE';
     ctx.stateTimer = 0;
-    ctx.nextActionDelay = 1.8 + ctx.rng() * 1.5;
+    ctx.nextActionDelay = ctx.flight.currentRoostId !== null ? 3.5 + ctx.rng() * 2.4 : 1.8 + ctx.rng() * 1.5;
   }
 };
 
@@ -1352,28 +1385,58 @@ export const stepSeekTreat: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     return;
   }
 
-  if (
+  const treatSurf = !c.activeTreat.held
+    ? findTargetHopSurface(area, c.activeTreat.x, c.activeTreat.y, c.activeTreat.z)
+    : null;
+
+  const pteroShouldFlyToTreat =
     ctx.isFlyingSpecies() &&
-    c.activeTreat.held &&
-    c.activeTreat.y > area.floorY + 0.45 &&
-    !f.perchedOnHand
-  ) {
+    !f.perchedOnHand &&
+    ((c.activeTreat.held && c.activeTreat.y > area.floorY + 0.45) ||
+      f.currentRoostId !== null ||
+      ctx.state === 'WALL_CLINGING' ||
+      (treatSurf !== null && ctx.nav.currentSurfaceId !== treatSurf.id) ||
+      (ctx.y > area.floorY + 0.18 && ctx.nav.currentSurfaceId === null));
+
+  if (pteroShouldFlyToTreat) {
+    f.currentRoostId = null;
+    f.activeWallCling = null;
+    ctx.nav.currentSurfaceId = null;
     f.seekingAirTreat = true;
     c.waitingForHeldTreat = false;
     SCRATCH_CORE_PT.x = c.activeTreat.x;
-    SCRATCH_CORE_PT.y = Math.max(area.floorY + 0.25, c.activeTreat.y - 0.16);
+    SCRATCH_CORE_PT.y = c.activeTreat.held
+      ? Math.max(area.floorY + 0.25, c.activeTreat.y - 0.16)
+      : Math.max(area.floorY + 0.16, c.activeTreat.y + 0.08);
     SCRATCH_CORE_PT.z = c.activeTreat.z;
-    flyToward3D(ctx, area, SCRATCH_CORE_PT, cfg.flightSpeedMps * 1.1, dt, false);
+    flyToward3D(ctx, area, SCRATCH_CORE_PT, cfg.flightSpeedMps * 1.15, dt, false);
     const dist3 = Math.hypot(
       c.activeTreat.x - ctx.x,
       c.activeTreat.y - (ctx.y + 0.18 * getPetScale(ctx.profile)),
       c.activeTreat.z - ctx.z,
     );
-    if (dist3 <= 0.3 && c.treatHoldGrace <= 0) {
+    const canEatNow = c.activeTreat.held ? c.treatHoldGrace <= 0 : true;
+    if (dist3 <= 0.34 && canEatNow) {
       const consumedId = c.activeTreat.id;
       const offeredType = c.activeTreat.type;
       const wasHeld = c.activeTreat.held;
       f.seekingAirTreat = false;
+      if (!wasHeld) {
+        if (treatSurf) {
+          const land = clampToHopSurface(treatSurf, ctx.x, ctx.z);
+          ctx.x = land.x;
+          ctx.z = land.z;
+          ctx.y = treatSurf.surfaceY;
+          ctx.nav.currentSurfaceId = treatSurf.id;
+        } else {
+          const land = clampToPlayArea(area, ctx.x, ctx.z);
+          ctx.x = land.x;
+          ctx.z = land.z;
+          ctx.y = area.floorY;
+        }
+        ctx.pitch = 0;
+        ctx.roll = 0;
+      }
       c.activeTreat = null;
       c.treatWasHeld = false;
       if (offeredType !== 'pepper' && ctx.profile.bondV3.charges.feed < 1.0 - 1e-6) {
@@ -1386,6 +1449,19 @@ export const stepSeekTreat: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     return;
   }
   f.seekingAirTreat = false;
+
+  // Hop-capable ground dinos hop straight up onto the coffee table / sofa / bench when a treat lands there!
+  if (treatSurf && ctx.nav.currentSurfaceId !== treatSurf.id && !ctx.isBrachiosaurus()) {
+    c.waitingForHeldTreat = false;
+    hopToSurface(ctx, area, treatSurf.id, { x: c.activeTreat.x, z: c.activeTreat.z }, () => {
+      if (ctx.core.activeTreat) {
+        ctx.state = 'SEEK_TREAT';
+        ctx.stateTimer = 0;
+        resetStuckTracker(ctx);
+      }
+    });
+    return;
+  }
 
   if (shouldHopDownForTarget(ctx, area, c.activeTreat.x, c.activeTreat.y, c.activeTreat.z)) {
     c.waitingForHeldTreat = false;
@@ -1402,18 +1478,31 @@ export const stepSeekTreat: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     );
     return;
   }
-  const safeTreat = clampToCurrentSurface(ctx, area, c.activeTreat.x, c.activeTreat.z);
+  const isBrachioTableReach = ctx.isBrachiosaurus() && treatSurf !== null;
+  const safeTreat =
+    (isBrachioTableReach
+      ? resolveBrachioSurfaceEdgeGoal(treatSurf, ctx.x, ctx.z, c.activeTreat.x, c.activeTreat.z)
+      : null) ?? clampToCurrentSurface(ctx, area, c.activeTreat.x, c.activeTreat.z);
   const horizDist = Math.hypot(safeTreat.x - ctx.x, safeTreat.z - ctx.z);
+  const realTreatDistNow = Math.hypot(c.activeTreat.x - ctx.x, c.activeTreat.z - ctx.z);
   const scale = getPetScale(ctx.profile);
   const isBrachioHighLeaves = ctx.isBrachiosaurus() && c.activeTreat.type === 'leaf_branch';
-  const mouthReachMaxY = ctx.y + (isBrachioHighLeaves ? 0.92 : ctx.isBrachiosaurus() ? 0.62 : 0.44) * scale;
+  const mouthReachMaxY =
+    ctx.y +
+    (isBrachioHighLeaves ? 0.92 : isBrachioTableReach ? 0.86 : ctx.isBrachiosaurus() ? 0.62 : 0.44) * scale;
   const withinVerticalReach = c.activeTreat.y <= mouthReachMaxY && c.activeTreat.y >= ctx.y - 0.14;
   const canEatHeld = !c.activeTreat.held || c.treatHoldGrace <= 0;
 
   faceToward(ctx, c.activeTreat.x, c.activeTreat.z, dt, cfg.turnSpeedRadPerSec * 1.3);
 
   const eatHorizDist = c.activeTreat.held ? 0.3 : 0.34;
-  if (horizDist <= eatHorizDist && withinVerticalReach && canEatHeld) {
+  const inEatRange = isBrachioTableReach
+    ? realTreatDistNow <= 0.8 * Math.max(0.95, scale) ||
+      (horizDist <= 0.32 && realTreatDistNow <= 0.92 * Math.max(0.95, scale))
+    : c.activeTreat.held
+      ? horizDist <= eatHorizDist
+      : realTreatDistNow <= eatHorizDist;
+  if (inEatRange && withinVerticalReach && canEatHeld) {
     if (c.activeTreat.type === 'pepper' && stepSpicyPepperCaution(ctx, c.activeTreat.id ?? -1, dt)) {
       ctx.nav.pathQueue = [];
       return;
@@ -1469,13 +1558,14 @@ export const stepSeekTreat: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
   const speed = (horizDist > 0.85 ? cfg.runSpeedMps : cfg.walkSpeedMps * 1.15) * foodieBoost;
   const treatStatus = followPath(ctx, area, speed, dt, horizDist > 0.85);
   const realTreatDist = Math.hypot(c.activeTreat.x - ctx.x, c.activeTreat.z - ctx.z);
+  const fallbackEatDist = isBrachioTableReach ? 0.92 * Math.max(0.95, scale) : 0.44;
   if (
     !c.activeTreat.held &&
     (treatStatus === 'stuck' ||
       (treatStatus === 'arrived' && (!ctx.nav.lastPathReachable || realTreatDist > eatHorizDist)) ||
       ctx.stateTimer > 7.0)
   ) {
-    if (realTreatDist <= 0.44 && withinVerticalReach && canEatHeld) {
+    if (realTreatDist <= fallbackEatDist && withinVerticalReach && canEatHeld) {
       const consumedId = c.activeTreat.id;
       const offeredType = c.activeTreat.type;
       c.waitingForHeldTreat = false;
@@ -1556,6 +1646,11 @@ export const stepEating: StateStepFn = (ctx) => {
       ctx.state = 'HAND_PERCHED';
       ctx.stateTimer = 0;
       ctx.pendingEvents.push({ type: 'chirp', energy: 0.9 });
+    } else if (ctx.flight.currentRoostId !== null) {
+      ctx.state = 'HIGH_ROOSTED';
+      ctx.stateTimer = 0;
+      ctx.nextActionDelay = 3.2 + ctx.rng() * 2.2;
+      ctx.pendingEvents.push({ type: 'chirp', energy: 0.9 });
     } else {
       ctx.state = 'HAPPY_HOP';
       ctx.stateTimer = 0;
@@ -1575,19 +1670,25 @@ export const stepSneezing: StateStepFn = (ctx, _dt, area) => {
     c.sneezeBlasted = true;
     recordMindEvent(ctx, 'sneeze_pepper', 'pepper');
     ctx.pendingEvents.push({ type: 'sneeze_blast' });
-    const recoilX = ctx.x - Math.sin(ctx.yaw) * 0.07;
-    const recoilZ = ctx.z - Math.cos(ctx.yaw) * 0.07;
-    const back =
-      ctx.nav.currentSurfaceId === null
-        ? stepFloorSafe(area, ctx.x, ctx.z, recoilX, recoilZ)
-        : clampToCurrentSurface(ctx, area, recoilX, recoilZ);
-    ctx.x = back.x;
-    ctx.z = back.z;
+    if (ctx.flight.currentRoostId === null && !ctx.flight.perchedOnHand) {
+      const recoilX = ctx.x - Math.sin(ctx.yaw) * 0.07;
+      const recoilZ = ctx.z - Math.cos(ctx.yaw) * 0.07;
+      const back =
+        ctx.nav.currentSurfaceId === null
+          ? stepFloorSafe(area, ctx.x, ctx.z, recoilX, recoilZ)
+          : clampToCurrentSurface(ctx, area, recoilX, recoilZ);
+      ctx.x = back.x;
+      ctx.z = back.z;
+    }
   }
   if (ctx.stateTimer >= ONE_SHOT_STATE_DURATIONS.SNEEZING) {
-    ctx.state = 'IDLE';
+    ctx.state = ctx.flight.perchedOnHand
+      ? 'HAND_PERCHED'
+      : ctx.flight.currentRoostId !== null
+        ? 'HIGH_ROOSTED'
+        : 'IDLE';
     ctx.stateTimer = 0;
-    ctx.nextActionDelay = 1.6;
+    ctx.nextActionDelay = ctx.flight.currentRoostId !== null ? 3.2 + ctx.rng() * 2.2 : 1.6;
     ctx.pendingEvents.push({ type: 'chirp', energy: 0.85 });
   }
 };
@@ -1660,14 +1761,14 @@ export const stepHideApproach: StateStepFn = (ctx, dt, area, _playerPos, cfg) =>
     const dx = h.spotPos.x - ctx.x;
     const dz = h.spotPos.z - ctx.z;
     const dist = Math.hypot(dx, dz);
-    if (dist <= 0.08 || ctx.stateTimer > 2.2) {
+    if (dist <= 0.08 || ctx.stateTimer > 2.8) {
       ctx.x = h.spotPos.x;
       ctx.z = h.spotPos.z;
       ctx.state = 'UNDER_HIDE';
       ctx.stateTimer = 0;
       h.duration = 2.0 + ctx.rng() * 2.2;
     } else {
-      const speedMult = h.crouchBlend < 0.85 ? 0.35 : 0.9;
+      const speedMult = h.crouchBlend < 0.5 ? 0.65 : 1.05;
       const step = Math.min(dist, cfg.walkSpeedMps * speedMult * dt);
       ctx.x += (dx / dist) * step;
       ctx.z += (dz / dist) * step;
@@ -1696,10 +1797,14 @@ export const stepUnderHide: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
   }
 
   if (
+    ctx.core.wantNap ||
     ctx.core.activeTreat ||
     (ctx.core.activeBall?.active && !ctx.core.activeBall.carried && ctx.core.ballDropCooldown <= 0) ||
     ctx.core.activeFirefly?.active ||
-    ctx.gimmick.activeMelon?.active
+    ctx.core.activeBubble ||
+    ctx.gimmick.activeMelon?.active ||
+    ctx.tug.activeTugRope?.active ||
+    ctx.winter.activeSnowball
   ) {
     triggerPeekabooPounceOut(ctx, area);
     return;
@@ -1758,10 +1863,14 @@ export const stepUnderPeek: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
   }
 
   const lureActive = Boolean(
+    ctx.core.wantNap ||
     ctx.core.activeTreat ||
     (ctx.core.activeBall?.active && !ctx.core.activeBall.carried && ctx.core.ballDropCooldown <= 0) ||
     ctx.core.activeFirefly?.active ||
-    ctx.gimmick.activeMelon?.active,
+    ctx.core.activeBubble ||
+    ctx.gimmick.activeMelon?.active ||
+    ctx.tug.activeTugRope?.active ||
+    ctx.winter.activeSnowball,
   );
   if (lureActive || ctx.stateTimer >= h.peekDuration) {
     triggerPeekabooPounceOut(ctx, area);
@@ -1801,6 +1910,24 @@ export const stepHidePounceOut: StateStepFn = (ctx, dt, area, playerPos, cfg) =>
       y: ctx.y + 0.18,
       z: ctx.z,
     });
+    if (ctx.core.wantNap) {
+      toggleNap(ctx, area);
+      return;
+    }
+    const waitingLure = Boolean(
+      ctx.core.activeTreat ||
+      (ctx.core.activeBall?.active && !ctx.core.activeBall.carried && ctx.core.ballDropCooldown <= 0) ||
+      ctx.core.activeFirefly?.active ||
+      ctx.gimmick.activeMelon?.active ||
+      ctx.tug.activeTugRope?.active ||
+      ctx.winter.activeSnowball,
+    );
+    if (waitingLure) {
+      ctx.state = 'IDLE';
+      ctx.stateTimer = 0;
+      ctx.nextActionDelay = 0;
+      return;
+    }
     ctx.clipNonce += 1;
     ctx.state = 'HAPPY_HOP';
     ctx.stateTimer = 0;

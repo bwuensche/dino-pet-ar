@@ -324,7 +324,15 @@ export function startDirectedBeatActivity(
       ctx.state === 'HAPPY_HOP' ||
       ctx.state === 'SURPRISE_EMOTE');
   if ((!ctx.isCalmRoam() && !canPreempt) || ctx.core.wantNap) return false;
-  if (activity.requiresGround && (ctx.isFlyingState() || ctx.nav.currentSurfaceId !== null)) return false;
+  if (
+    activity.requiresGround &&
+    (ctx.isFlyingState() ||
+      ctx.nav.currentSurfaceId !== null ||
+      ctx.flight.currentRoostId !== null ||
+      ctx.state === 'WALL_CLINGING')
+  ) {
+    return false;
+  }
 
   const mind = ctx.mind;
   if (mind.runner.active) {
@@ -540,7 +548,14 @@ export function tryStartAutonomousMindActivity(
 ): boolean {
   const mind = ctx.mind;
   if (mind.deliberationCooldownSec > 0 || ctx.core.wantNap) return false;
-  if (ctx.state !== 'IDLE' || ctx.isFlyingState() || ctx.flight.perchedOnHand) return false;
+  if (
+    ctx.state !== 'IDLE' ||
+    ctx.isFlyingState() ||
+    ctx.flight.perchedOnHand ||
+    ctx.flight.currentRoostId !== null
+  ) {
+    return false;
+  }
 
   const effectiveIdleSec = Math.max(mind.env.playerIdleSec, mind.inferredPlayerIdleSec);
   populateRoomInterests(
@@ -568,7 +583,8 @@ export function tryStartAutonomousMindActivity(
   DELIB_CTX_SCRATCH.playerX = playerPos.x;
   DELIB_CTX_SCRATCH.playerZ = playerPos.z;
   DELIB_CTX_SCRATCH.isFlying = ctx.isFlyingState();
-  DELIB_CTX_SCRATCH.onElevatedSurface = ctx.nav.currentSurfaceId !== null;
+  DELIB_CTX_SCRATCH.onElevatedSurface =
+    ctx.nav.currentSurfaceId !== null || ctx.flight.currentRoostId !== null;
   DELIB_CTX_SCRATCH.interests = mind.interestPool;
   DELIB_CTX_SCRATCH.memory = mind.memory;
   DELIB_CTX_SCRATCH.cooldowns = mind.cooldowns;
