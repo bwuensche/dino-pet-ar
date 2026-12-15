@@ -29,7 +29,9 @@ export function initSharedGltfLoaders(renderer: THREE.WebGLRenderer): void {
     // Quest 3 LAN HTTPS, GitHub Pages base:'./', and offline PWA caching with zero CDN calls).
     sharedKtx2Loader = new KTX2Loader();
     sharedKtx2Loader.setTranscoderPath('./assets/basis/');
-    sharedKtx2Loader.setWorkerLimit(2);
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 2;
+    const workerLimit = Math.min(4, Math.max(2, Number.isFinite(cores) && cores > 0 ? Math.floor(cores) : 2));
+    sharedKtx2Loader.setWorkerLimit(workerLimit);
   }
   sharedKtx2Loader.detectSupport(renderer);
 }

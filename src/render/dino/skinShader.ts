@@ -19,44 +19,68 @@ import { BIOLOGICAL_SKIN_PROFILES, type BiologicalSkinProfile } from './speciesR
 export const MEMBRANE_SSS_STRENGTH_MAX = 0.35;
 export const MEMBRANE_BACK_STRENGTH_MAX = 0.55;
 export const BIO_SKIN_LIGHTS_ANCHOR = '#include <lights_fragment_begin>';
+export const BIO_SKIN_UNIFORM_ANCHOR = '#include <common>';
 
 export type SkinMaterialVariant = 'skin' | 'eyelid' | 'membrane';
 
+export interface BiologicalSkinUniformValues {
+  readonly sssStrength: number;
+  readonly backStrength: number;
+  readonly rimStrength: number;
+  readonly sssTint: readonly [number, number, number];
+  readonly rimTint: readonly [number, number, number];
+}
+
 /**
- * Builds the Three.js r187 GLSL fragment snippet for a species's body skin, eyelid, or thin wing membrane.
- * Pure string generator (unit-testable without WebGL context).
+ * Resolves clamped per-material biological SSS uniform values for a species & variant.
+ * Keeping parameters in uniforms lets all 4 dinosaur species share just 2 compiled GLSL programs
+ * (`bio_skin_sss_v3` and `bio_membrane_sss_v5`) instead of compiling 9 separate physical shaders!
  */
-export function buildBiologicalSkinSnippet(
+export function resolveBiologicalSkinUniformValues(
   profile: BiologicalSkinProfile,
   variant: SkinMaterialVariant,
-): string {
+): BiologicalSkinUniformValues {
   const isMembrane = variant === 'membrane';
   const isEyelid = variant === 'eyelid';
 
-  const rawSss = isMembrane
+  const sssStrength = isMembrane
     ? Math.min(MEMBRANE_SSS_STRENGTH_MAX, profile.membraneSssStrength ?? profile.bodySssStrength)
     : isEyelid
       ? profile.eyelidSssStrength
       : profile.bodySssStrength;
-  const rawBack = isMembrane
+  const backStrength = isMembrane
     ? Math.min(MEMBRANE_BACK_STRENGTH_MAX, profile.membraneBackStrength ?? profile.bodyBackStrength)
     : isEyelid
       ? profile.eyelidBackStrength
       : profile.bodyBackStrength;
-  const rawRim = isMembrane
+  const rimStrength = isMembrane
     ? (profile.membraneRimStrength ?? profile.bodyRimStrength)
     : isEyelid
       ? profile.eyelidRimStrength
       : profile.bodyRimStrength;
 
-  const sssStrength = rawSss.toFixed(3);
-  const backStrength = rawBack.toFixed(3);
-  const rimStrength = rawRim.toFixed(3);
+  const sssTint = isMembrane && profile.membraneSssTint ? profile.membraneSssTint : profile.sssTint;
+  const rimTint = isMembrane && profile.membraneRimTint ? profile.membraneRimTint : profile.rimTint;
 
-  const sssTintTuple = isMembrane && profile.membraneSssTint ? profile.membraneSssTint : profile.sssTint;
-  const rimTintTuple = isMembrane && profile.membraneRimTint ? profile.membraneRimTint : profile.rimTint;
-  const sssRgb = `${sssTintTuple[0].toFixed(3)}, ${sssTintTuple[1].toFixed(3)}, ${sssTintTuple[2].toFixed(3)}`;
-  const rimRgb = `${rimTintTuple[0].toFixed(3)}, ${rimTintTuple[1].toFixed(3)}, ${rimTintTuple[2].toFixed(3)}`;
+  return { sssStrength, backStrength, rimStrength, sssTint, rimTint };
+}
+
+const BIO_SKIN_UNIFORM_DECLS = `${BIO_SKIN_UNIFORM_ANCHOR}
+uniform float uBioSssStrength;
+uniform float uBioBackStrength;
+uniform float uBioRimStrength;
+uniform vec3 uBioSssTint;
+uniform vec3 uBioRimTint;`;
+
+/**
+ * Builds the Three.js r187 GLSL fragment snippet for a species's body skin, eyelid, or thin wing membrane.
+ * Driven by per-material uniforms so all 4 species share 2 compiled programs instead of 9.
+ */
+export function buildBiologicalSkinSnippet(
+  _profile: BiologicalSkinProfile,
+  variant: SkinMaterialVariant,
+): string {
+  const isMembrane = variant === 'membrane';
 
   if (isMembrane) {
     return `${BIO_SKIN_LIGHTS_ANCHOR}
@@ -68,14 +92,13 @@ export function buildBiologicalSkinSnippet(
   float bioAbsNL = abs( dot( geometryNormal, bioKeyDir ) );
   float bioSssBand = saturate( ( 1.0 - bioAbsNL ) * 0.62 );
   float bioTissueMask = 1.0 - 0.32 * material.roughness;
-  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseContribution, 0.38 );
-  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseContribution * ( bioSssBand * bioTissueMask * ${sssStrength} );
+  vec3 bioSssTint = mix( uBioSssTint, material.diffuseContribution, 0.38 );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseContribution * ( bioSssBand * bioTissueMask * uBioSssStrength );
 
   float bioBackScatter = pow( saturate( dot( geometryViewDir, -bioKeyDir ) ), 3.0 ) * ( 0.35 + 0.65 * ( 1.0 - bioAbsNL * 0.5 ) );
   float bioGrazing = pow( 1.0 - saturate( abs( dot( geometryNormal, geometryViewDir ) ) ), 2.6 );
-  vec3 bioRimTint = vec3( ${rimRgb} );
   float bioRimWrap = 0.35 + 0.45 * ( 1.0 - bioAbsNL );
-  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseContribution * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * uBioRimTint * material.diffuseContribution * ( bioBackScatter * uBioBackStrength + bioGrazing * bioRimWrap * uBioRimStrength );
 }
 #endif`;
   }
@@ -90,16 +113,15 @@ export function buildBiologicalSkinSnippet(
   float bioWrapNL = saturate( ( bioRawNL + 0.42 ) / 1.42 );
   float bioSssBand = saturate( bioWrapNL - saturate( bioRawNL ) );
   float bioTissueMask = 1.12 - 0.36 * material.roughness;
-  vec3 bioSssTint = mix( vec3( ${sssRgb} ), material.diffuseContribution, 0.46 );
-  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseContribution * ( bioSssBand * bioTissueMask * ${sssStrength} );
+  vec3 bioSssTint = mix( uBioSssTint, material.diffuseContribution, 0.46 );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioSssTint * material.diffuseContribution * ( bioSssBand * bioTissueMask * uBioSssStrength );
 
   // Backlit translucent rim scatter along thin grazing silhouettes
   vec3 bioBackDir = normalize( bioKeyDir + geometryNormal * 0.42 );
   float bioBackScatter = pow( saturate( dot( geometryViewDir, -bioBackDir ) ), 3.0 );
   float bioGrazing = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 2.2 );
-  vec3 bioRimTint = vec3( ${rimRgb} );
   float bioRimWrap = saturate( bioRawNL * 0.5 + 0.55 );
-  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * bioRimTint * material.diffuseContribution * ( bioBackScatter * ${backStrength} + bioGrazing * bioRimWrap * ${rimStrength} );
+  reflectedLight.directDiffuse += bioKeyCol * RECIPROCAL_PI * uBioRimTint * material.diffuseContribution * ( bioBackScatter * uBioBackStrength + bioGrazing * bioRimWrap * uBioRimStrength );
 }
 #endif`;
 }
@@ -140,12 +162,22 @@ export function patchBiologicalSkinMaterial(
     }
   }
 
+  const bioValues = resolveBiologicalSkinUniformValues(profile, variant);
   const bioSnippet = buildBiologicalSkinSnippet(profile, variant);
-  const cacheVersion = variant === 'membrane' ? 'sss_v4' : 'sss_v2';
-  mat.customProgramCacheKey = () => `${profile.cacheKeyPrefix}_${variant}_${cacheVersion}`;
+  const sssTintVec = new THREE.Vector3(bioValues.sssTint[0], bioValues.sssTint[1], bioValues.sssTint[2]);
+  const rimTintVec = new THREE.Vector3(bioValues.rimTint[0], bioValues.rimTint[1], bioValues.rimTint[2]);
+  const programKey = variant === 'membrane' ? 'bio_membrane_sss_v5' : 'bio_skin_sss_v3';
+  mat.customProgramCacheKey = () => programKey;
   mat.onBeforeCompile = (shader) => {
     if (!shader.fragmentShader.includes(BIO_SKIN_LIGHTS_ANCHOR)) return;
-    shader.fragmentShader = shader.fragmentShader.replace(BIO_SKIN_LIGHTS_ANCHOR, bioSnippet);
+    shader.uniforms.uBioSssStrength = { value: bioValues.sssStrength };
+    shader.uniforms.uBioBackStrength = { value: bioValues.backStrength };
+    shader.uniforms.uBioRimStrength = { value: bioValues.rimStrength };
+    shader.uniforms.uBioSssTint = { value: sssTintVec };
+    shader.uniforms.uBioRimTint = { value: rimTintVec };
+    shader.fragmentShader = shader.fragmentShader
+      .replace(BIO_SKIN_UNIFORM_ANCHOR, BIO_SKIN_UNIFORM_DECLS)
+      .replace(BIO_SKIN_LIGHTS_ANCHOR, bioSnippet);
   };
   mat.needsUpdate = true;
 }
@@ -178,4 +210,53 @@ export function enhanceSpeciesMaterials(modelRoot: THREE.Object3D, speciesId: Sp
       patchBiologicalSkinMaterial(mat, bioProfile, variant);
     }
   });
+}
+
+let sharedContactShadowTex: THREE.Texture | null = null;
+
+/** Shared static 128² radial foot-grounding contact shadow texture reused across all DinoActor instances. */
+export function getSharedContactShadowTexture(): THREE.Texture | null {
+  if (sharedContactShadowTex) return sharedContactShadowTex;
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 58);
+    grad.addColorStop(0.0, 'rgba(14, 22, 26, 0.28)');
+    grad.addColorStop(0.55, 'rgba(14, 22, 26, 0.12)');
+    grad.addColorStop(1.0, 'rgba(14, 22, 26, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  sharedContactShadowTex = new THREE.CanvasTexture(canvas);
+  return sharedContactShadowTex;
+}
+
+export function isSharedContactShadowTexture(tex: THREE.Texture): boolean {
+  return sharedContactShadowTex !== null && tex === sharedContactShadowTex;
+}
+
+function matchesNonSilhouetteName(s: string): boolean {
+  return (
+    (s.includes('eye') && !s.includes('eyelid')) ||
+    s.includes('cornea') ||
+    s.includes('pupil') ||
+    s.includes('lash') ||
+    s.includes('tooth') ||
+    s.includes('teeth') ||
+    s.includes('tongue') ||
+    s.includes('mouth_in') ||
+    s.includes('mouth_cavity')
+  );
+}
+
+/** True for interior/tiny sub-meshes (eyes, teeth, tongue, lashes) that do not contribute to ground shadow silhouettes. */
+export function isNonSilhouetteSubmesh(meshNameLower: string, matNamesLower: readonly string[]): boolean {
+  if (matchesNonSilhouetteName(meshNameLower)) return true;
+  for (let i = 0; i < matNamesLower.length; i++) {
+    if (matchesNonSilhouetteName(matNamesLower[i])) return true;
+  }
+  return false;
 }

@@ -135,8 +135,9 @@ function createHeartGeometry(): THREE.BufferGeometry {
   shape.bezierCurveTo(0.028, 0.022, 0.026, -0.002, 0, -0.022);
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 0.008,
+    curveSegments: 6,
     bevelEnabled: true,
-    bevelSegments: 2,
+    bevelSegments: 1,
     steps: 1,
     bevelSize: 0.0025,
     bevelThickness: 0.0025,
@@ -163,6 +164,7 @@ export class ParticlePool {
   private readonly questionMesh: THREE.InstancedMesh;
   private readonly meshes: readonly THREE.InstancedMesh[];
   private readonly liveCounts = new Int32Array(STYLE_COUNT);
+  private readonly maxLiveIndex = new Int32Array(STYLE_COUNT);
   private readonly dirtyFlags = new Uint8Array(STYLE_COUNT);
   private readonly slots: ParticleSlot[] = [];
   private readonly dummy = new THREE.Object3D();
@@ -715,6 +717,7 @@ export class ParticlePool {
   public update(dt: number, cameraQuat?: THREE.Quaternion): void {
     for (let sIdx = 0; sIdx < STYLE_COUNT; sIdx++) {
       this.liveCounts[sIdx] = 0;
+      this.maxLiveIndex[sIdx] = -1;
       this.dirtyFlags[sIdx] = 0;
     }
 
@@ -728,6 +731,7 @@ export class ParticlePool {
 
       if (s.age < 0) {
         this.liveCounts[style] += 1;
+        if (i > this.maxLiveIndex[style]) this.maxLiveIndex[style] = i;
         continue;
       }
 
@@ -773,13 +777,16 @@ export class ParticlePool {
       this.dummy.updateMatrix();
       targetMesh.setMatrixAt(i, this.dummy.matrix);
       this.liveCounts[style] += 1;
+      if (i > this.maxLiveIndex[style]) this.maxLiveIndex[style] = i;
       this.dirtyFlags[style] = 1;
     }
 
-    // Zero draw calls for idle particle pools!
+    // Zero draw calls for idle pools + compact GPU instance count to highest active slot!
     for (let sIdx = 0; sIdx < STYLE_COUNT; sIdx++) {
       const mesh = this.meshes[sIdx];
-      mesh.visible = this.liveCounts[sIdx] > 0;
+      const live = this.liveCounts[sIdx] > 0;
+      mesh.visible = live;
+      mesh.count = live ? this.maxLiveIndex[sIdx] + 1 : 0;
       if (this.dirtyFlags[sIdx] !== 0) {
         mesh.instanceMatrix.needsUpdate = true;
       }

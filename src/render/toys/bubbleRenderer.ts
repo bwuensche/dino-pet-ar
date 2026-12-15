@@ -92,12 +92,13 @@ export class BubbleRenderer {
   private readonly scratchColor = new THREE.Color();
   private readonly scratchDiff = new THREE.Vector3();
   private readonly scratchZero = new THREE.Matrix4().makeScale(0, 0, 0);
+  private readonly lastHueOffsets = new Float32Array(MAX_SOAP_BUBBLES).fill(-1);
   private clock = 0;
 
   constructor(scene: THREE.Scene, sim: BubbleSim | null = null) {
     this.sim = sim;
-    // Subdiv 3 stays silky smooth even on Brachiosaurus's giant 12 cm bubbles in 1 instanced draw call!
-    const geo = new THREE.IcosahedronGeometry(1, 3);
+    // Subdiv 2 (320 tris vs 1,280 tris at subdiv 3): smooth Fresnel silhouette with 4x fewer transparent triangles!
+    const geo = new THREE.IcosahedronGeometry(1, 2);
     this.material = createIridescentBubbleMaterial();
     this.instancedMesh = new THREE.InstancedMesh(geo, this.material, MAX_SOAP_BUBBLES);
     this.instancedMesh.name = 'floating_soap_bubbles_instanced';
@@ -122,14 +123,15 @@ export class BubbleRenderer {
     this.clock += dt;
     this.material.uniforms.uTime.value = this.clock;
 
-    let anyActive = false;
+    let maxActiveIdx = -1;
+    let colorDirty = false;
     for (let i = 0; i < MAX_SOAP_BUBBLES; i++) {
       const s = slots[i];
       if (!s || !s.active) {
         this.instancedMesh.setMatrixAt(i, this.scratchZero);
         continue;
       }
-      anyActive = true;
+      maxActiveIdx = i;
       // Damped elastic bloom pop on spawn + gentle organic soap-bubble drift squash/stretch
       const spawnScale = evaluateBloomScale(Math.min(1, s.age / 0.28));
       const wobble = Math.sin(this.clock * 4.5 + s.phase) * 0.055;
@@ -143,14 +145,20 @@ export class BubbleRenderer {
       this.dummy.updateMatrix();
       this.instancedMesh.setMatrixAt(i, this.dummy.matrix);
 
-      this.scratchColor.setHSL(s.hueOffset, 0.72, 0.82);
-      this.instancedMesh.setColorAt(i, this.scratchColor);
+      if (this.lastHueOffsets[i] !== s.hueOffset) {
+        this.lastHueOffsets[i] = s.hueOffset;
+        this.scratchColor.setHSL(s.hueOffset, 0.72, 0.82);
+        this.instancedMesh.setColorAt(i, this.scratchColor);
+        colorDirty = true;
+      }
     }
 
+    const anyActive = maxActiveIdx >= 0;
     this.instancedMesh.visible = anyActive;
+    this.instancedMesh.count = anyActive ? maxActiveIdx + 1 : 0;
     if (anyActive) {
       this.instancedMesh.instanceMatrix.needsUpdate = true;
-      if (this.instancedMesh.instanceColor) {
+      if (colorDirty && this.instancedMesh.instanceColor) {
         this.instancedMesh.instanceColor.needsUpdate = true;
       }
     }

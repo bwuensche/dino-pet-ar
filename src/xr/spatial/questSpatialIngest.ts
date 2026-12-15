@@ -53,6 +53,9 @@ export class QuestSpatialIngest {
   private readonly xrMeshIds = new Map<XRDetectedMesh, number>();
   private lastQuestHitSampleMs = 0;
   private lastQuestBakeMs = 0;
+  private lastGeometryDeltaMs = 0;
+  private hasInitialGeometryBake = false;
+  private pendingBake = false;
 
   private readonly frameMeshesScratch: SpatialMeshSample[] = [];
   private readonly removedMeshIdsScratch: number[] = [];
@@ -113,6 +116,9 @@ export class QuestSpatialIngest {
     this.xrMeshIds.clear();
     this.lastQuestHitSampleMs = 0;
     this.lastQuestBakeMs = 0;
+    this.lastGeometryDeltaMs = 0;
+    this.hasInitialGeometryBake = false;
+    this.pendingBake = false;
   }
 
   public clearMeshes(): void {
@@ -123,6 +129,9 @@ export class QuestSpatialIngest {
     }
     this.xrMeshEntries.clear();
     this.xrMeshIds.clear();
+    this.lastGeometryDeltaMs = 0;
+    this.hasInitialGeometryBake = false;
+    this.pendingBake = false;
   }
 
   /**
@@ -232,9 +241,27 @@ export class QuestSpatialIngest {
     }
 
     // 3. Sample 6–9 live Horizon Browser 40.4+ depth-backed hit-test rays at ~10 Hz
+    //    Pause continuous polling once OS Space Setup meshes are ingested and settled (>= 3 s with no geometry delta)
+    //    so Quest 3 doesn't burn CPU on forever 5 Hz bakes during normal gameplay!
+    const geometryDelta =
+      this.collector.hasPlaneDelta() || frameMeshes.length > 0 || removedMeshIds.length > 0;
+    if (geometryDelta) {
+      this.lastGeometryDeltaMs = nowMs;
+    }
+    const meshesSettled =
+      !this.pendingBake &&
+      this.xrMeshEntries.size > 0 &&
+      this.hasInitialGeometryBake &&
+      this.lastGeometryDeltaMs > 0 &&
+      nowMs - this.lastGeometryDeltaMs >= 3000;
+
     const primaryHitSource = this.collector.hitTestSource;
     const probeSources = this.collector.probeHitTestSources;
-    if ((primaryHitSource || probeSources.length > 0) && nowMs - this.lastQuestHitSampleMs >= 100) {
+    if (
+      !meshesSettled &&
+      (primaryHitSource || probeSources.length > 0) &&
+      nowMs - this.lastQuestHitSampleMs >= 100
+    ) {
       this.lastQuestHitSampleMs = nowMs;
       if (primaryHitSource && this.collector.sampleHitTestRay(frame, refSpace, primaryHitSource, 0, 'mesh')) {
         spatialChanged = true;
@@ -246,7 +273,11 @@ export class QuestSpatialIngest {
       }
     }
 
-    if (!spatialChanged && !this.collector.traceRecorder.isRecording()) return;
+    if (spatialChanged) {
+      this.pendingBake = true;
+    }
+
+    if (!spatialChanged && !this.pendingBake && !this.collector.traceRecorder.isRecording()) return;
 
     // 4. Finalize room bounds from floor planes / global mesh via pure-TS `pickBestQuestFloorPlane`
     const playArea = this.host.playArea;
@@ -291,18 +322,25 @@ export class QuestSpatialIngest {
     }
 
     // 5. Ingest into unified 12-strata SpatialMapper (and trace recorder if active)
-    this.collector.ingestAndRecord({
-      timestampMs: nowMs,
-      meshes: frameMeshes,
-      removedMeshIds,
-      extraExcludes,
-    });
+    if (spatialChanged || this.collector.traceRecorder.isRecording()) {
+      this.collector.ingestAndRecord({
+        timestampMs: nowMs,
+        meshes: frameMeshes,
+        removedMeshIds,
+        extraExcludes,
+      });
+    }
 
-    // Bake at ~5 Hz (or immediately on plane/mesh geometry delta)
-    const geometryDelta =
-      this.collector.hasPlaneDelta() || frameMeshes.length > 0 || removedMeshIds.length > 0;
-    if (!geometryDelta && nowMs - this.lastQuestBakeMs < 200) return;
+    // Bake immediately on first geometry delta, then throttle consecutive bakes to ~5–6 Hz
+    // (pendingBake ensures throttled geometry/hit deltas are never dropped on subsequent frames)
+    const minBakeIntervalMs = geometryDelta && this.hasInitialGeometryBake ? 160 : 200;
+    if (this.hasInitialGeometryBake && nowMs - this.lastQuestBakeMs < minBakeIntervalMs) return;
+    if (!geometryDelta && !this.pendingBake && nowMs - this.lastQuestBakeMs < 200) return;
     this.lastQuestBakeMs = nowMs;
+    this.pendingBake = false;
+    if (geometryDelta || this.xrMeshEntries.size > 0) {
+      this.hasInitialGeometryBake = true;
+    }
 
     this.collector.spatialMapper.bakeIntoPlayArea(playArea, nestX, nestZ, dinoX, dinoZ);
     if (

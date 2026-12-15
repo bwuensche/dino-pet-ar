@@ -249,6 +249,9 @@ function createLoopHarness(opts?: {
     livingRoom: {
       livingRoomActor: {
         root: livingRoomRoot,
+        setRoomVisible: (visible: boolean) => {
+          livingRoomRoot.visible = visible;
+        },
         ensureLoaded: async () => {},
         setEarnedDailyStampCount: vi.fn<() => void>(),
         update: () => ({ bgColor: new THREE.Color(0xdbe8e6), envIntensity: 0.5 }),

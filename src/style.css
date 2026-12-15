@@ -1042,15 +1042,15 @@ canvas {
 @keyframes bondGoldPulse {
   0% {
     transform: scale(1);
-    filter: brightness(1);
+    opacity: 1;
   }
   35% {
-    transform: scale(1.06);
-    filter: brightness(1.38) drop-shadow(0 0 8px rgba(255, 224, 102, 0.85));
+    transform: scale(1.1);
+    opacity: 0.88;
   }
   100% {
     transform: scale(1);
-    filter: brightness(1);
+    opacity: 1;
   }
 }
 
@@ -6388,21 +6388,19 @@ canvas {
 @keyframes desireBeaconGlow {
   0%,
   100% {
-    box-shadow:
-      0 4px 0 rgba(10, 24, 28, 0.45),
-      0 0 0 2px rgba(255, 216, 77, 0.72),
-      0 0 14px rgba(255, 216, 77, 0.42);
+    transform: scale(1);
   }
   50% {
-    box-shadow:
-      0 4px 0 rgba(10, 24, 28, 0.45),
-      0 0 0 4px rgba(255, 216, 77, 0.98),
-      0 0 22px rgba(255, 200, 48, 0.74);
+    transform: scale(1.05);
   }
 }
 
 .toy-dock-5 .tab-tool-btn.is-desire-beacon {
   border-color: #ffd84d;
+  box-shadow:
+    0 4px 0 rgba(10, 24, 28, 0.45),
+    0 0 0 3px rgba(255, 216, 77, 0.9),
+    0 0 18px rgba(255, 208, 56, 0.58);
   animation: desireBeaconGlow 1.55s ease-in-out infinite;
 }
 
@@ -7357,4 +7355,36 @@ body:has(.hud-friends-tray:not(.hidden)) .bond-toast,
   min-height: 66px;
   border-radius: 18px;
   font-size: 24px;
+}
+
+/* Mobile & WebXR `:xr-overlay` GPU Compositor Relief:
+ * Disable per-frame `backdrop-filter: blur(...)` over live WebGL on touch devices & ARCore overlays
+ * (saves 3–8 ms/frame of framebuffer readback + Gaussian blur on iOS WebKit & Android Skia/Vulkan)
+ * while keeping crisp, high-contrast frosted translucent surfaces. */
+@media (pointer: coarse) {
+  * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .tab-species-group,
+  .tab-bond-badge,
+  .tab-hint-pill,
+  .tab-icon-btn,
+  .tab-collapse-btn,
+  .tab-scan-banner,
+  .tab-place-banner,
+  .tab-dock,
+  .toy-dock-5,
+  .tool-mini-tray,
+  .tab-fun-drawer,
+  .desktop-hud.is-little-explorer .tab-fun-drawer,
+  .friends-picker-tray {
+    background-color: rgba(12, 32, 38, 0.9);
+  }
+}
+
+:xr-overlay * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }

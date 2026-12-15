@@ -14,7 +14,12 @@
 import * as THREE from 'three';
 import { evaluateBloomScale } from '../../core/gameplay/nestInteractions.ts';
 import type { BrainSnapshot } from '../../core/brain/types.ts';
-import { getWearableAnchorBone, WEARABLE_CATALOG, type WearableId } from '../../core/domain/wearables.ts';
+import {
+  getWearableAnchorBone,
+  isValidWearableId,
+  WEARABLE_BY_ID,
+  type WearableId,
+} from '../../core/domain/wearables.ts';
 import type { SpeciesId } from '../../core/domain/species.ts';
 import { createGpuDisposalRegistry, disposeObject3DTree } from '../scene/gltfLoaders.ts';
 import type { SharedPrototypeRegistry } from '../scene/sharedPrototypeRegistry.ts';
@@ -476,7 +481,15 @@ function enableMountedPropShadows(obj: THREE.Object3D, isSharedPropInstance: boo
 export class WearableMountController {
   private readonly prototypes: SharedPrototypeRegistry | null;
   private readonly mountedEntries: MountedWearableEntry[] = [];
+  private readonly mountedById = new Map<WearableId, MountedWearableEntry>();
   private readonly mountedWearableAnchors: THREE.Group[] = [];
+  private wearableAnchorState: {
+    speciesId: SpeciesId;
+    hatSlotGroup: THREE.Group | null;
+    neckAnchor: THREE.Group | null;
+    faceSlotGroup: THREE.Group | null;
+    jawBeardAnchor: THREE.Group | null;
+  } | null = null;
   private equippedHatId: WearableId | null = null;
 
   private readonly mountedSnowAnchors: THREE.Group[] = [];
@@ -512,6 +525,8 @@ export class WearableMountController {
     }
     this.mountedWearableAnchors.length = 0;
     this.mountedEntries.length = 0;
+    this.mountedById.clear();
+    this.wearableAnchorState = null;
   }
 
   /** Clears references to mounted instances before `modelRoot` is detached/disposed. */
@@ -605,65 +620,75 @@ export class WearableMountController {
       : null;
     if (jawBeardAnchor) this.mountedWearableAnchors.push(jawBeardAnchor);
 
-    for (const meta of WEARABLE_CATALOG) {
-      if (meta.speciesOnly && meta.speciesOnly !== speciesId) continue;
-      const profile = WEARABLE_RENDER_PROFILES[meta.id];
-      const proto = this.prototypes.getWearablePrototype(meta.id, speciesId);
-      if (!proto) continue;
+    // Store lightweight upright socket anchors; individual wearables are cloned & flex-patched lazily on equip!
+    this.wearableAnchorState = {
+      speciesId,
+      hatSlotGroup,
+      neckAnchor,
+      faceSlotGroup,
+      jawBeardAnchor,
+    };
+  }
 
-      let parent: THREE.Group | null;
-      switch (getWearableAnchorBone(meta)) {
-        case 'jaw_beard':
-          parent = jawBeardAnchor ?? faceSlotGroup;
-          break;
-        case 'socket_hat':
-          parent = hatSlotGroup;
-          break;
-        case 'face_bridge':
-          parent = faceSlotGroup;
-          break;
-        case 'socket_neck':
-          parent = neckAnchor;
-          break;
+  private ensureWearableMounted(wearableId: string | null): void {
+    if (!wearableId || !this.wearableAnchorState || !this.prototypes?.hasWearablesLoaded()) return;
+    if (!isValidWearableId(wearableId)) return;
+    if (this.mountedById.has(wearableId)) return;
+    const { speciesId, hatSlotGroup, neckAnchor, faceSlotGroup, jawBeardAnchor } = this.wearableAnchorState;
+    const meta = WEARABLE_BY_ID[wearableId];
+    if (meta.speciesOnly && meta.speciesOnly !== speciesId) return;
+    const profile = WEARABLE_RENDER_PROFILES[meta.id];
+    const proto = this.prototypes.getWearablePrototype(meta.id, speciesId);
+    if (!proto) return;
+
+    const anchorBone = getWearableAnchorBone(meta);
+    const parent =
+      anchorBone === 'jaw_beard'
+        ? (jawBeardAnchor ?? faceSlotGroup)
+        : anchorBone === 'socket_hat'
+          ? hatSlotGroup
+          : anchorBone === 'face_bridge'
+            ? faceSlotGroup
+            : neckAnchor;
+    if (!parent) return;
+
+    const mounted = proto.clone(true);
+    mounted.traverse((child) => {
+      child.userData.isWearableInstance = true;
+      if (child instanceof THREE.Mesh) {
+        child.castShadow = profile.castsSilhouetteShadow;
+        child.receiveShadow = false;
       }
-      if (!parent) continue;
+    });
+    mounted.visible = false;
 
-      const mounted = proto.clone(true);
-      mounted.traverse((child) => {
-        child.userData.isWearableInstance = true;
-        if (child instanceof THREE.Mesh) {
-          child.castShadow = profile.castsSilhouetteShadow;
-          child.receiveShadow = false;
-        }
-      });
-      mounted.visible = false;
+    const resolvedFlexMode = profile.flexModeBySpecies?.[speciesId] ?? profile.flexMode;
+    const flexUniforms = resolvedFlexMode ? installWearableFlexShader(mounted, resolvedFlexMode) : null;
 
-      const resolvedFlexMode = profile.flexModeBySpecies?.[speciesId] ?? profile.flexMode;
-      const flexUniforms = resolvedFlexMode ? installWearableFlexShader(mounted, resolvedFlexMode) : null;
-
-      const fitTransform = profile.fitBySpecies?.[speciesId] ?? profile.fit ?? null;
-      if (fitTransform) {
-        // Isolate per-species calibration inside a parent `fitGroup` so runtime blooms on `mounted` never clobber fit!
-        const fitGroup = new THREE.Group();
-        fitGroup.name = `${meta.id}_species_fit`;
-        fitGroup.position.set(fitTransform.pos[0], fitTransform.pos[1], fitTransform.pos[2]);
-        fitGroup.rotation.set(fitTransform.rot[0], fitTransform.rot[1], fitTransform.rot[2]);
-        fitGroup.scale.set(fitTransform.scl[0], fitTransform.scl[1], fitTransform.scl[2]);
-        fitGroup.add(mounted);
-        parent.add(fitGroup);
-      } else {
-        parent.add(mounted);
-      }
-
-      this.mountedEntries.push({
-        id: meta.id,
-        mesh: mounted,
-        profile,
-        flexUniforms,
-        flexPhase: 0,
-        bloomAge: 1,
-      });
+    const fitTransform = profile.fitBySpecies?.[speciesId] ?? profile.fit ?? null;
+    if (fitTransform) {
+      // Isolate per-species calibration inside a parent `fitGroup` so runtime blooms on `mounted` never clobber fit!
+      const fitGroup = new THREE.Group();
+      fitGroup.name = `${meta.id}_species_fit`;
+      fitGroup.position.set(fitTransform.pos[0], fitTransform.pos[1], fitTransform.pos[2]);
+      fitGroup.rotation.set(fitTransform.rot[0], fitTransform.rot[1], fitTransform.rot[2]);
+      fitGroup.scale.set(fitTransform.scl[0], fitTransform.scl[1], fitTransform.scl[2]);
+      fitGroup.add(mounted);
+      parent.add(fitGroup);
+    } else {
+      parent.add(mounted);
     }
+
+    const entry: MountedWearableEntry = {
+      id: meta.id,
+      mesh: mounted,
+      profile,
+      flexUniforms,
+      flexPhase: 0,
+      bloomAge: 1,
+    };
+    this.mountedEntries.push(entry);
+    this.mountedById.set(meta.id, entry);
   }
 
   public mountWinterSnowProps(
@@ -816,6 +841,9 @@ export class WearableMountController {
     equippedNeck: string | null,
     equippedFace: string | null = null,
   ): void {
+    this.ensureWearableMounted(equippedHat);
+    this.ensureWearableMounted(equippedNeck);
+    this.ensureWearableMounted(equippedFace);
     this.equippedHatId = null;
     for (let i = 0; i < this.mountedEntries.length; i++) {
       const entry = this.mountedEntries[i];

@@ -9,7 +9,7 @@ import {
   loadGrownUpPrefs as loadStoredGrownUpPrefs,
   persistGrownUpPrefs as persistStoredGrownUpPrefs,
 } from './core/persistence/grownUpPrefsStore.ts';
-import { CozyBreakTimer } from './core/platform/sessionState.ts';
+import { CozyBreakTimer, resolveTargetPixelRatio } from './core/platform/sessionState.ts';
 import { LivingRoomController, resolveInitialTimeOfDay } from './core/gameplay/livingRoom.ts';
 import { NestInteractionController } from './core/gameplay/nestInteractions.ts';
 import { PetBrain } from './core/brain/petBrain.ts';
@@ -76,7 +76,9 @@ import { WorldHotspotController } from './app/worldHotspots.ts';
 import { XrInteractionController } from './app/xrInteractionController.ts';
 
 async function bootstrap(): Promise<void> {
+  const bootStartMs = performance.now();
   const bootParams = new URLSearchParams(window.location.search);
+  const perfBenchParam = bootParams.get('perfBench');
   const winterSeasonActive = isWinterSeason(new Date(), window.location.search);
   const rawQaBond = Number(bootParams.get('bondLevel'));
   const qaBondLevelOverride: BondLevel | null =
@@ -103,7 +105,25 @@ async function bootstrap(): Promise<void> {
     alpha: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const isHandheldBoot =
+    bootParams.get('tabletUi') === '1' ||
+    bootParams.get('iosPreview') === '1' ||
+    (typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches &&
+      !/OculusBrowser|Quest/i.test(navigator.userAgent || ''));
+  const bootCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null;
+  const applyDisplayCaps = (handheld: boolean, rig?: SceneLightingRig): void => {
+    renderer.setPixelRatio(
+      resolveTargetPixelRatio({
+        devicePixelRatio: window.devicePixelRatio,
+        isHandheldDevice: handheld,
+        hardwareConcurrency: bootCores,
+      }),
+    );
+    if (rig) rig.setMaxShadowMapSize(handheld ? 1024 : 2048);
+  };
+  applyDisplayCaps(isHandheldBoot);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -122,16 +142,18 @@ async function bootstrap(): Promise<void> {
   const roomEnv = new RoomEnvironment();
   const arEnvTex = pmrem.fromScene(roomEnv, 0.04, 0.1, 100, { size: 128 }).texture;
   roomEnv.dispose();
+  const warmRoomEnvTex = createWarmLivingRoomEnvironment(renderer, pmrem);
   pmrem.dispose();
-  const warmRoomEnvTex = createWarmLivingRoomEnvironment(renderer);
+  const pmremDoneMs = performance.now();
   scene.environment = warmRoomEnvTex;
   scene.environmentIntensity = 0.5;
 
   const lightingRig = new SceneLightingRig(scene, renderer);
+  applyDisplayCaps(isHandheldBoot, lightingRig);
   const xrLightEstimator = new XrLightEstimator();
   const livingRoomController = new LivingRoomController(resolveInitialTimeOfDay(window.location.search));
   const nestInteractions = new NestInteractionController();
-  const livingRoomActor = new LivingRoomActor();
+  const livingRoomActor = new LivingRoomActor({ lightHost: scene });
   scene.add(livingRoomActor.root);
 
   const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.05, 30);
@@ -181,13 +203,15 @@ async function bootstrap(): Promise<void> {
   const xrInput = new XrInputAdapter();
   eggNest.setPosition(nestPos.x, nestPos.y, nestPos.z);
 
+  const deferNestUpgrades = initialBrain.profile.bondLevel < 2 && qaBondLevelOverride === null;
   const [, , , , probedCapabilities] = await Promise.all([
     prototypes.loadAll(),
-    eggNest.load(),
+    eggNest.load(undefined, undefined, { deferUpgrades: deferNestUpgrades }),
     initialDinoActor.load(initialSpeciesCfg.modelPath, initialRoster.activeSpeciesId),
     toys.load(),
     probeXrCapabilities(),
   ]);
+  const assetsLoadedMs = performance.now();
   initialDinoActor.mountSharedPrototypes();
   const initialOutfit = getEffectiveOutfit(initialBrain.profile, winterSeasonActive);
   initialDinoActor.applyWearables(initialOutfit.hat, initialOutfit.neck, initialOutfit.face);
@@ -293,7 +317,8 @@ async function bootstrap(): Promise<void> {
     closeOverlaysForModeExit: () => stampCard.close(),
   });
   runtime.session = session;
-  void warmUpShaders(scene);
+  void warmUpShaders(initialDinoActor.root);
+  void warmUpShaders(eggNest.root);
 
   const actions = new PlayroomActions(runtime);
   runtime.actions = actions;
@@ -429,6 +454,9 @@ async function bootstrap(): Promise<void> {
           : 'iPhone & iPad Preview: Touch 3D Living Room ready (open via HTTPS for Camera AR).',
       }
     : probedCapabilities;
+  const isHandheldDevice = capabilities.isHandheldLikely || tabletUiPreviewParam || iosPreviewParam;
+  session.setHandheldDevice(isHandheldDevice);
+  applyDisplayCaps(isHandheldDevice, lightingRig);
   session.setCanPreviewShowcaseCamera(
     capabilities.cameraArSupported && !(capabilities.arSupported && !capabilities.isHandheldLikely),
   );
@@ -473,7 +501,67 @@ async function bootstrap(): Promise<void> {
   session.syncMenuShowcaseBackdrop();
   pool.syncPlaydateUi();
   if (photoRoomParam) photoPlayroomModal.open(session.getPhotoRoomLibrary());
+  const loopStartMs = performance.now();
+  let trueFirstFrameMs: number | null = null;
+  if (perfBenchParam) {
+    playroomLoop.frameMetricsObserver = () => {
+      if (trueFirstFrameMs === null) trueFirstFrameMs = performance.now();
+    };
+  }
   playroomLoop.start();
+  if (deferNestUpgrades) {
+    void eggNest.ensureUpgradesLoaded();
+  }
+
+  if (perfBenchParam) {
+    const loopRef = playroomLoop;
+    void import('./dev/perfBenchHarness.ts').then(({ attachPerfBenchHarness }) => {
+      attachPerfBenchHarness(
+        {
+          renderer,
+          bootMarks: {
+            bootStartMs,
+            pmremDoneMs,
+            assetsLoadedMs,
+            loopStartMs,
+            firstFrameMs: trueFirstFrameMs,
+          },
+          getModeKind: () => session.getMode().kind,
+          getActiveCompanionCount: () => pool.activeSlots.length,
+          getShadowMapSize: () => lightingRig.keyLight.shadow.mapSize.x,
+          getShadowQualityTier: () => lightingRig.getQualityTier(),
+          getOverlayHost: () => (session.isHandheldXrActive() ? hud.getHandheldOverlayRoot() : document.body),
+          setFrameObserver: (cb) => {
+            loopRef.frameMetricsObserver = cb;
+          },
+          enterPlaydateStressScene: async () => {
+            for (const sid of ALL_SPECIES_IDS) {
+              const p = pool.roster.profiles[sid];
+              if (!p) continue;
+              p.hatched = true;
+              const targetXp = BOND_XP_THRESHOLDS[8];
+              if (p.bondXp < targetXp) addBondXp(p, targetXp - p.bondXp);
+            }
+            if (!session.isActivePlay()) {
+              if (isHandheldDevice) session.enterTouchLivingRoom();
+              else session.enterDesktopPlay();
+            }
+            await pool.inviteAllPlaydateFriends();
+            pool.syncBondVisuals();
+          },
+          triggerStressToysAndBand: () => {
+            actions.spawnBubbleFountain(0, 0.72, 0.25, 10, 0, 0.14, -0.05, false);
+            toySims.aerial.setFireflyActive(true, 0.35, 0.88, -0.25);
+            bandJam.trigger();
+          },
+          returnToShowcase: () => {
+            session.exitPlayToMenu();
+          },
+        },
+        perfBenchParam,
+      );
+    });
+  }
 }
 
 bootstrap().catch((err) => {

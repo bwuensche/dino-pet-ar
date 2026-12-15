@@ -16,16 +16,15 @@ export function buildBlockedGridFromMask(
   petRadiusM = 0.16,
   scratchEdt?: Float32Array,
   hardRadiusM?: number,
+  scratchCells?: Uint8Array,
 ): BlockedGrid {
   const edtDistSq = computeSquaredEDT(unDilatedMask, cols, rows, cellSize, scratchEdt);
   const total = cols * rows;
-  const cells = new Uint8Array(total);
+  const cells = scratchCells && scratchCells.length === total ? scratchCells : new Uint8Array(total);
   const effHard = hardRadiusM !== undefined && hardRadiusM > 0 ? hardRadiusM : petRadiusM;
   const r2 = effHard * effHard;
   for (let i = 0; i < total; i++) {
-    if (edtDistSq[i] < r2) {
-      cells[i] = 1;
-    }
+    cells[i] = edtDistSq[i] < r2 ? 1 : 0;
   }
   return { originX, originZ, cellSize, cols, rows, cells, hardRadiusM, edtDistSq };
 }
@@ -176,6 +175,119 @@ export function isOutsideSolidCore(area: RoomPlayArea, x: number, z: number): bo
   return true;
 }
 
+interface CachedSolidObstacle {
+  isObb: boolean;
+  cx: number;
+  cz: number;
+  cos: number;
+  sin: number;
+  hxHard: number;
+  hzHard: number;
+  hxCore: number;
+  hzCore: number;
+  minXHard: number;
+  maxXHard: number;
+  minZHard: number;
+  maxZHard: number;
+  minXCore: number;
+  maxXCore: number;
+  minZCore: number;
+  maxZCore: number;
+}
+
+const cachedObsScratch: CachedSolidObstacle[] = [];
+const cachedObsResult: { items: readonly CachedSolidObstacle[]; count: number } = {
+  items: cachedObsScratch,
+  count: 0,
+};
+
+/**
+ * Internal navigation helper: precomputes OBB `cos`/`sin` and inflated AABB bounds for all solid
+ * (`!openUnderneath`) obstacles into a single non-reentrant module-level scratch buffer so grid
+ * BFS / A* loops perform zero trig and zero heap allocation per call. Callers must consume the
+ * returned slice synchronously before invoking another navigation helper.
+ */
+export function fillCachedSolidObstacles(
+  area: RoomPlayArea,
+  hardMargin: number,
+  corePad: number,
+): { readonly items: readonly CachedSolidObstacle[]; readonly count: number } {
+  let count = 0;
+  const obstacles = area.obstacles;
+  for (let i = 0; i < obstacles.length; i++) {
+    const obs = obstacles[i];
+    if (obs.openUnderneath) continue;
+    let slot = cachedObsScratch[count];
+    if (!slot) {
+      slot = {
+        isObb: false,
+        cx: 0,
+        cz: 0,
+        cos: 1,
+        sin: 0,
+        hxHard: 0,
+        hzHard: 0,
+        hxCore: 0,
+        hzCore: 0,
+        minXHard: 0,
+        maxXHard: 0,
+        minZHard: 0,
+        maxZHard: 0,
+        minXCore: 0,
+        maxXCore: 0,
+        minZCore: 0,
+        maxZCore: 0,
+      };
+      cachedObsScratch.push(slot);
+    }
+    if (obs.obb) {
+      const obb = obs.obb;
+      const c = Math.cos(obb.yaw);
+      const s = Math.sin(obb.yaw);
+      const absC = Math.abs(c);
+      const absS = Math.abs(s);
+      const hxHard = obb.hx + hardMargin;
+      const hzHard = obb.hz + hardMargin;
+      const hxCore = obb.hx + corePad;
+      const hzCore = obb.hz + corePad;
+      const extXHard = absC * hxHard + absS * hzHard;
+      const extZHard = absS * hxHard + absC * hzHard;
+      const extXCore = absC * hxCore + absS * hzCore;
+      const extZCore = absS * hxCore + absC * hzCore;
+      slot.isObb = true;
+      slot.cx = obb.cx;
+      slot.cz = obb.cz;
+      slot.cos = c;
+      slot.sin = s;
+      slot.hxHard = hxHard;
+      slot.hzHard = hzHard;
+      slot.hxCore = hxCore;
+      slot.hzCore = hzCore;
+      slot.minXHard = obb.cx - extXHard;
+      slot.maxXHard = obb.cx + extXHard;
+      slot.minZHard = obb.cz - extZHard;
+      slot.maxZHard = obb.cz + extZHard;
+      slot.minXCore = obb.cx - extXCore;
+      slot.maxXCore = obb.cx + extXCore;
+      slot.minZCore = obb.cz - extZCore;
+      slot.maxZCore = obb.cz + extZCore;
+    } else {
+      slot.isObb = false;
+      slot.minXHard = obs.minX - hardMargin;
+      slot.maxXHard = obs.maxX + hardMargin;
+      slot.minZHard = obs.minZ - hardMargin;
+      slot.maxZHard = obs.maxZ + hardMargin;
+      slot.minXCore = obs.minX - corePad;
+      slot.maxXCore = obs.maxX + corePad;
+      slot.minZCore = obs.minZ - corePad;
+      slot.maxZCore = obs.maxZ + corePad;
+    }
+    count++;
+  }
+  cachedObsResult.count = count;
+  return cachedObsResult;
+}
+
 /**
  * Fast 4-connected BFS flood fill over `area.blockedGrid` from `(seedX, seedZ)` so wandering,
  * clamping, hop-launch points, and hideout entries stay strictly inside the reachable room interior
@@ -208,25 +320,76 @@ export function computeReachableMask(
   sx = Math.max(0, Math.min(bg.cols - 1, sx));
   sz = Math.max(0, Math.min(bg.rows - 1, sz));
 
+  // Precompute play-area bounds, nest circle, and OBB cos/sin once outside the BFS loop!
+  const hardMargin = getEffectiveHardMargin(area);
+  const playMinX = area.centerX - area.halfWidth + hardMargin;
+  const playMaxX = area.centerX + area.halfWidth - hardMargin;
+  const playMinZ = area.centerZ - area.halfDepth + hardMargin;
+  const playMaxZ = area.centerZ + area.halfDepth - hardMargin;
+  const nz = area.nestZone;
+  const nzR2 = nz ? nz.radius * nz.radius : 0;
+  const obsCache = fillCachedSolidObstacles(area, hardMargin, 0.03);
+  const obsItems = obsCache.items;
+  const obsCount = obsCache.count;
+  const walls = area.wallPlanes;
+  const wallCount = walls ? walls.length : 0;
+  const wallFloorCheckY = area.floorY + 0.65;
+  const wallHalfPad = hardMargin * 0.5;
+  const wallBackPad = -(0.08 + hardMargin);
+  const bgCells = bg.cells;
+  const bgOriginX = bg.originX;
+  const bgOriginZ = bg.originZ;
+  const bgCellSize = bg.cellSize;
+  const cols = bg.cols;
+  const rows = bg.rows;
+
   const isCellWalkable = (c: number, r: number): boolean => {
-    if (bg.cells[r * bg.cols + c] === 1) return false;
-    const wx = bg.originX + (c + 0.5) * bg.cellSize;
-    const wz = bg.originZ + (r + 0.5) * bg.cellSize;
-    return isPointWalkable(area, wx, wz);
+    if (bgCells[r * cols + c] === 1) return false;
+    const wx = bgOriginX + (c + 0.5) * bgCellSize;
+    const wz = bgOriginZ + (r + 0.5) * bgCellSize;
+    if (wx < playMinX || wx > playMaxX || wz < playMinZ || wz > playMaxZ) return false;
+    if (nz) {
+      const dx = wx - nz.x;
+      const dz = wz - nz.z;
+      if (dx * dx + dz * dz < nzR2) return false;
+    }
+    for (let i = 0; i < obsCount; i++) {
+      const o = obsItems[i];
+      if (wx < o.minXHard || wx > o.maxXHard || wz < o.minZHard || wz > o.maxZHard) continue;
+      if (!o.isObb) return false;
+      const dx = wx - o.cx;
+      const dz = wz - o.cz;
+      const u = dx * o.cos + dz * o.sin;
+      const v = -dx * o.sin + dz * o.cos;
+      if (Math.abs(u) <= o.hxHard && Math.abs(v) <= o.hzHard) return false;
+    }
+    if (wallCount > 0 && walls) {
+      for (let i = 0; i < wallCount; i++) {
+        const w = walls[i];
+        if (w.minY > wallFloorCheckY) continue;
+        const dx = wx - w.cx;
+        const dz = wz - w.cz;
+        const tang = Math.abs(-dx * w.nz + dz * w.nx);
+        if (tang > w.halfSpan + wallHalfPad) continue;
+        const norm = dx * w.nx + dz * w.nz;
+        if (norm < hardMargin && norm > wallBackPad) return false;
+      }
+    }
+    return true;
   };
 
   const findNearestSeed = (baseX: number, baseZ: number): [number, number] | null => {
-    const cx = Math.max(0, Math.min(bg.cols - 1, Math.floor((baseX - bg.originX) / bg.cellSize)));
-    const cz = Math.max(0, Math.min(bg.rows - 1, Math.floor((baseZ - bg.originZ) / bg.cellSize)));
+    const cx = Math.max(0, Math.min(cols - 1, Math.floor((baseX - bgOriginX) / bgCellSize)));
+    const cz = Math.max(0, Math.min(rows - 1, Math.floor((baseZ - bgOriginZ) / bgCellSize)));
     if (isCellWalkable(cx, cz)) return [cx, cz];
-    const maxRing = Math.min(28, Math.max(10, Math.ceil(1.6 / bg.cellSize)));
+    const maxRing = Math.min(28, Math.max(10, Math.ceil(1.6 / bgCellSize)));
     for (let ring = 1; ring <= maxRing; ring++) {
       for (let dz = -ring; dz <= ring; dz++) {
         for (let dx = -ring; dx <= ring; dx++) {
           if (Math.abs(dx) !== ring && Math.abs(dz) !== ring) continue;
           const nc = cx + dx;
           const nr = cz + dz;
-          if (nc < 0 || nc >= bg.cols || nr < 0 || nr >= bg.rows) continue;
+          if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
           if (isCellWalkable(nc, nr)) return [nc, nr];
         }
       }
@@ -245,13 +408,11 @@ export function computeReachableMask(
   const queue = ensureBfsQueue(total);
   let head = 0;
   let tail = 0;
-  const startIdx = sz * bg.cols + sx;
+  const startIdx = sz * cols + sx;
   mask[startIdx] = 1;
   queue[tail++] = startIdx;
 
   let count = 0;
-  const cols = bg.cols;
-  const rows = bg.rows;
   while (head < tail) {
     const idx = queue[head++];
     count++;
@@ -290,6 +451,6 @@ export function computeReachableMask(
 
   // Only trust reachableMask when the connected floor interior is at least 0.55 m²
   // (prevents a noisy/cluttered nest spot from locking the dino inside a tiny 20cm pocket!)
-  const areaM2 = count * bg.cellSize * bg.cellSize;
+  const areaM2 = count * bgCellSize * bgCellSize;
   return areaM2 >= 0.55 ? { mask, count } : null;
 }

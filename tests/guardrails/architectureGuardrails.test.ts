@@ -593,7 +593,8 @@ describe('Documentation Freshness & Dev Process Guardrails', () => {
     );
     expect(sessionCode).toContain('setFoveation(0.75)');
     expect(mainCode).toContain('compileAsync(');
-    expect(sessionCode).toContain('Math.min(window.devicePixelRatio, 1.5)');
+    expect(sessionCode).toContain('resolveTargetPixelRatio(');
+    expect(sessionCode).toContain('setFramebufferScaleFactor(');
 
     const camArCode = stripJsComments(
       readFileSync(join(REPO_ROOT, 'src/xr/sessions/cameraArSession.ts'), 'utf8'),

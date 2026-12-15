@@ -35,6 +35,8 @@ export interface BubblePopEvent {
   bySpecies: SpeciesId | null;
 }
 
+const EMPTY_BUBBLE_POPS: readonly BubblePopEvent[] = Object.freeze([]);
+
 export interface BubbleTarget {
   id: number;
   x: number;
@@ -393,8 +395,8 @@ export class BubbleSim {
     }
   }
 
-  public drainPopEvents(): BubblePopEvent[] {
-    if (this.popQueue.length === 0) return [];
+  public drainPopEvents(): readonly BubblePopEvent[] {
+    if (this.popQueue.length === 0) return EMPTY_BUBBLE_POPS;
     const copy = this.popQueue.slice();
     this.popQueue.length = 0;
     return copy;

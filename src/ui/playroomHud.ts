@@ -1900,7 +1900,17 @@ export class PlayroomHud {
     this.handheld.setRoomActionAvailability(opts);
   }
 
+  private lastTodVisible: boolean | null = null;
+  private lastTodEmoji = '';
+  private lastTodLabel = '';
+
   public setTimeOfDayState(visible: boolean, emoji: string, label: string): void {
+    if (this.lastTodVisible === visible && this.lastTodEmoji === emoji && this.lastTodLabel === label) {
+      return;
+    }
+    this.lastTodVisible = visible;
+    this.lastTodEmoji = emoji;
+    this.lastTodLabel = label;
     this.desktop.setTimeOfDayState(visible, emoji, label);
     this.handheld.setTimeOfDayState(visible, emoji, label);
   }

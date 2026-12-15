@@ -892,7 +892,17 @@ export class PlaydateDirector {
     }
 
     // 2a. Keep shadow-chasing ground dinos looking up at a low-swooping Mini Pterodactyl!
-    const ptero = members.find((m) => m.speciesId === 'ptero_mini');
+    let ptero: PlaydateMember | undefined;
+    let rex: PlaydateMember | undefined;
+    let trike: PlaydateMember | undefined;
+    let brachio: PlaydateMember | undefined;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.speciesId === 'ptero_mini') ptero = m;
+      else if (m.speciesId === 'rex_baby') rex = m;
+      else if (m.speciesId === 'trike_baby') trike = m;
+      else if (m.speciesId === 'brachio_baby') brachio = m;
+    }
     if (ptero && ptero.brain.state === 'BUDDY_FLYBY') {
       for (let i = 0; i < members.length; i++) {
         const m = members[i];
@@ -929,39 +939,36 @@ export class PlaydateDirector {
 
     // 3. Pillar 1 — Species-Specific Pair Chemistry (fair anti-repeat selection across Spar, Sky Boop & Low Flyby!)
     if (this.pairChemistryCooldown <= 0) {
-      const rex = members.find((m) => m.speciesId === 'rex_baby');
-      const trike = members.find((m) => m.speciesId === 'trike_baby');
-      const brachio = members.find((m) => m.speciesId === 'brachio_baby');
       const pteroReady = Boolean(
         ptero &&
         !ptero.brain.perchedOnHand &&
         (ptero.brain.state === 'FLY_PATROL' || ptero.brain.isCalmForPairChemistry()),
       );
 
-      const canSpar = Boolean(
+      let canSpar = false;
+      if (
         rex &&
         trike &&
         rex.brain.isCalmForPairChemistry() &&
         trike.brain.isCalmForPairChemistry() &&
         rex.brain.currentSurfaceId === null &&
-        trike.brain.currentSurfaceId === null &&
-        (() => {
-          const d = Math.hypot(rex.brain.x - trike.brain.x, rex.brain.z - trike.brain.z);
-          return d >= 0.58 && d <= 1.58;
-        })(),
-      );
+        trike.brain.currentSurfaceId === null
+      ) {
+        const d = Math.hypot(rex.brain.x - trike.brain.x, rex.brain.z - trike.brain.z);
+        canSpar = d >= 0.58 && d <= 1.58;
+      }
 
-      const canSkyBoop = Boolean(
+      let canSkyBoop = false;
+      if (
         ptero &&
         pteroReady &&
         brachio &&
         brachio.brain.isCalmForPairChemistry() &&
-        brachio.brain.currentSurfaceId === null &&
-        (() => {
-          const d = Math.hypot(brachio.brain.x - ptero.brain.x, brachio.brain.z - ptero.brain.z);
-          return d >= 0.45 && d <= 2.85;
-        })(),
-      );
+        brachio.brain.currentSurfaceId === null
+      ) {
+        const d = Math.hypot(brachio.brain.x - ptero.brain.x, brachio.brain.z - ptero.brain.z);
+        canSkyBoop = d >= 0.45 && d <= 2.85;
+      }
 
       let flybyGround: PlaydateMember | null = null;
       let flybyGroundIdx = -1;

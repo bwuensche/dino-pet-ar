@@ -24,6 +24,7 @@ import {
   enhanceSpeciesMaterials,
   MEMBRANE_BACK_STRENGTH_MAX,
   MEMBRANE_SSS_STRENGTH_MAX,
+  resolveBiologicalSkinUniformValues,
 } from '../../../src/render/dino/skinShader.ts';
 import { BIOLOGICAL_SKIN_PROFILES } from '../../../src/render/dino/speciesRenderProfiles.ts';
 import {
@@ -320,19 +321,21 @@ describe('WEARABLE_RENDER_PROFILES, createUprightBoneAnchor & Biological Skin Sh
     prototypes.dispose();
   });
 
-  it('clamps thin-membrane biological SSS/backlit strengths and binds clearcoat normal/roughness maps', () => {
+  it('clamps thin-membrane biological SSS/backlit strengths, shares compiled skin programs across species, and binds clearcoat maps', () => {
     const overBudget = {
       ...BIOLOGICAL_SKIN_PROFILES.ptero_mini,
       membraneSssStrength: 0.95,
       membraneBackStrength: 0.99,
     };
+    const uniforms = resolveBiologicalSkinUniformValues(overBudget, 'membrane');
+    expect(uniforms.sssStrength).toBe(MEMBRANE_SSS_STRENGTH_MAX);
+    expect(uniforms.backStrength).toBe(MEMBRANE_BACK_STRENGTH_MAX);
+
     const snippet = buildBiologicalSkinSnippet(overBudget, 'membrane');
     expect(snippet).toContain('material.diffuseContribution');
     expect(snippet).toContain('abs( dot( geometryNormal, bioKeyDir ) )');
-    expect(snippet).toContain(MEMBRANE_SSS_STRENGTH_MAX.toFixed(3));
-    expect(snippet).toContain(MEMBRANE_BACK_STRENGTH_MAX.toFixed(3));
-    expect(snippet).not.toContain('0.950');
-    expect(snippet).not.toContain('0.990');
+    expect(snippet).toContain('uBioSssStrength');
+    expect(snippet).toContain('uBioBackStrength');
 
     const root = new THREE.Group();
     const normalTex = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
@@ -350,7 +353,7 @@ describe('WEARABLE_RENDER_PROFILES, createUprightBoneAnchor & Biological Skin Sh
     expect(roughTex.anisotropy).toBe(4);
     expect(mat.clearcoatNormalMap).toBe(normalTex);
     expect(mat.clearcoatRoughnessMap).toBe(roughTex);
-    expect(mat.customProgramCacheKey()).toBe('rex_bio_skin_sss_v2');
+    expect(mat.customProgramCacheKey()).toBe('bio_skin_sss_v3');
   });
 });
 

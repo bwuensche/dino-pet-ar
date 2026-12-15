@@ -5,11 +5,8 @@ import {
 } from '../../core/audio/audioDesign.ts';
 
 /**
- * Reusable Storybook Acoustic Instruments, Biological Formant Creature Voice Synth,
- * and Pre-Baked Noise/Impulse Bank for Web Audio.
- *
- * Strictly zero per-tap AudioBuffer allocations and zero direct `ctx.destination` connections —
- * every helper routes exclusively into the caller-provided `AudioCueBus` (`masterGain -> EQ -> limiter`).
+ * Reusable Storybook Acoustic Instruments, Formant Creature Synth & Pre-Baked Noise/IR Bank.
+ * Zero per-tap AudioBuffer allocations; routes strictly via `AudioCueBus` (`masterGain -> EQ -> limiter`).
  */
 
 export type NoiseKind = 'white' | 'pink' | 'brown' | 'crackle';
@@ -148,48 +145,73 @@ export function createAudioNoiseBank(ctx: AudioContext): AudioNoiseBank {
  * Uses `StereoPannerNode` (universally fast & Safari/Quest-safe) + distance gain
  * + optional lowpass filter when muffled under furniture or behind the listener.
  */
+const outletChainMap = new WeakMap<AudioNode, AudioNode[]>();
+
+function disconnectNodes(nodes: readonly AudioNode[]): void {
+  for (let i = 0; i < nodes.length; i++) {
+    try {
+      nodes[i].disconnect();
+    } catch {
+      // Ignore already-disconnected or mock nodes
+    }
+  }
+}
+
+/** Disconnects transient AudioNodes on `ended` (prevents iOS WebKit audio-thread creep). */
+export function attachAutoDisconnect(
+  source: AudioScheduledSourceNode,
+  extraNodes: readonly AudioNode[],
+  outlet?: AudioNode,
+): void {
+  if (typeof source.addEventListener !== 'function') return;
+  source.addEventListener(
+    'ended',
+    () => {
+      disconnectNodes([source, ...extraNodes]);
+      const chain = outlet ? outletChainMap.get(outlet) : undefined;
+      if (outlet && chain) {
+        outletChainMap.delete(outlet);
+        disconnectNodes(chain);
+      }
+    },
+    { once: true },
+  );
+}
+
 export function routeCueOutput(bus: AudioCueBus, reverbSendMultiplier = 1.0): AudioNode {
   const { ctx, dryOut, reverbSend, spatial } = bus;
   const needPan = Math.abs(spatial.pan) > 0.025 && typeof ctx.createStereoPanner === 'function';
   const needMuffle = spatial.muffleCutoffHz < 15000;
   const needDistGain = spatial.distanceGain < 0.99;
   const wantReverb = reverbSend !== null && reverbSendMultiplier > 0.01 && spatial.reverbSend > 0.01;
-
-  // Fast path: centered UI or neutral dry cue with no reverb
-  if (!needPan && !needMuffle && !needDistGain && !wantReverb) {
-    return dryOut;
-  }
+  if (!needPan && !needMuffle && !needDistGain && !wantReverb) return dryOut;
 
   const input = ctx.createGain();
   input.gain.value = spatial.distanceGain;
-
+  const chain: AudioNode[] = [input];
   let head: AudioNode = input;
-
   if (needMuffle) {
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = spatial.muffleCutoffHz;
     lp.Q.value = 0.75;
-    head.connect(lp);
-    head = lp;
+    head = head.connect(lp);
+    chain.push(lp);
   }
-
   if (needPan) {
     const panner = ctx.createStereoPanner();
     panner.pan.value = spatial.pan;
-    head.connect(panner);
-    head = panner;
+    head = head.connect(panner);
+    chain.push(panner);
   }
-
   head.connect(dryOut);
-
   if (wantReverb && reverbSend) {
     const sendGain = ctx.createGain();
     sendGain.gain.value = Math.min(0.45, spatial.reverbSend * reverbSendMultiplier);
-    head.connect(sendGain);
-    sendGain.connect(reverbSend);
+    head.connect(sendGain).connect(reverbSend);
+    chain.push(sendGain);
   }
-
+  outletChainMap.set(input, chain);
   return input;
 }
 
@@ -205,6 +227,8 @@ export interface NoiseLayerOpts {
   reverbMul?: number;
   /** Offset into pre-baked buffer (0..0.25 s) for natural anti-repetition texture variation. */
   bufferOffset?: number;
+  /** Optional shared cue outlet so callers avoid creating duplicate spatial/reverb node chains. */
+  targetOut?: AudioNode;
 }
 
 /** Plays a shaped slice from the pre-baked noise bank (zero buffer allocations). */
@@ -234,8 +258,10 @@ export function playNoiseLayer(bus: AudioCueBus, kind: NoiseKind, opts: NoiseLay
   g.gain.linearRampToValueAtTime(Math.max(0.001, opts.gain), t + attack);
   g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
 
-  const out = routeCueOutput(bus, opts.reverbMul ?? 0.4);
+  const ownedOut = opts.targetOut ? undefined : routeCueOutput(bus, opts.reverbMul ?? 0.4);
+  const out = opts.targetOut ?? ownedOut!;
   src.connect(filter).connect(g).connect(out);
+  attachAutoDisconnect(src, [filter, g], ownedOut);
 
   const offset = Math.max(0, Math.min(0.22, opts.bufferOffset ?? Math.random() * 0.16));
   src.start(t, offset);
@@ -275,6 +301,7 @@ export function playMarimbaNote(bus: AudioCueBus, opts: AcousticNoteOpts): void 
   bodyG.gain.linearRampToValueAtTime(gain, t + 0.006);
   bodyG.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   body.connect(bodyG).connect(out);
+  attachAutoDisconnect(body, [bodyG], out);
   body.start(t);
   body.stop(t + dur + 0.02);
 
@@ -330,6 +357,7 @@ export function playKalimbaNote(bus: AudioCueBus, opts: AcousticNoteOpts): void 
   bodyG.gain.linearRampToValueAtTime(gain, t + 0.007);
   bodyG.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   body.connect(bodyG).connect(out);
+  attachAutoDisconnect(body, [bodyG], out);
   body.start(t);
   body.stop(t + dur + 0.02);
 
@@ -365,6 +393,7 @@ export function playCelestaNote(bus: AudioCueBus, opts: AcousticNoteOpts): void 
   g1.gain.linearRampToValueAtTime(gain, t + 0.008);
   g1.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   f1.connect(g1).connect(out);
+  attachAutoDisconnect(f1, [g1], out);
   f1.start(t);
   f1.stop(t + dur + 0.025);
 
@@ -393,10 +422,7 @@ export function playCelestaNote(bus: AudioCueBus, opts: AcousticNoteOpts): void 
   }
 }
 
-/**
- * Plucked Storybook Harp string:
- * harmonically rich triangle string filtered through a fast-mellowing lowpass envelope.
- */
+/** Plucked Storybook Harp string: triangle + octave overtone through a fast-mellowing lowpass. */
 export function playHarpPluck(bus: AudioCueBus, opts: AcousticNoteOpts): void {
   const { ctx } = bus;
   const t = opts.startTime;
@@ -404,33 +430,27 @@ export function playHarpPluck(bus: AudioCueBus, opts: AcousticNoteOpts): void {
   const gain = opts.gain ?? 0.1;
   const hz = Math.max(160, Math.min(2600, opts.freq));
   const out = routeCueOutput(bus, opts.reverbMul ?? 1.45);
-
   const osc = ctx.createOscillator();
   const osc2 = ctx.createOscillator();
   const lp = ctx.createBiquadFilter();
   const g = ctx.createGain();
-
   osc.type = 'triangle';
   osc.frequency.setValueAtTime(hz, t);
   osc2.type = 'sine';
   osc2.frequency.setValueAtTime(hz * 2.0, t);
-
   lp.type = 'lowpass';
   lp.frequency.setValueAtTime(Math.min(6800, hz * 5.2), t);
   lp.frequency.exponentialRampToValueAtTime(Math.max(420, hz * 1.45), t + dur * 0.72);
   lp.Q.setValueAtTime(1.1, t);
-
   const subG = ctx.createGain();
   subG.gain.value = 0.24;
-
   g.gain.setValueAtTime(0.0008, t);
   g.gain.linearRampToValueAtTime(gain, t + 0.009);
   g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-
   osc.connect(lp);
   osc2.connect(subG).connect(lp);
   lp.connect(g).connect(out);
-
+  attachAutoDisconnect(osc, [osc2, subG, lp, g], out);
   osc.start(t);
   osc2.start(t);
   osc.stop(t + dur + 0.025);
@@ -461,6 +481,7 @@ export function playWoodBlockTap(
   bg.gain.linearRampToValueAtTime(gain, t + 0.004);
   bg.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   body.connect(bg).connect(out);
+  attachAutoDisconnect(body, [bg], out);
   body.start(t);
   body.stop(t + dur + 0.015);
 
@@ -485,7 +506,7 @@ export function playWoodBlockTap(
       freqStart: Math.min(3600, hz * 2.8),
       q: 1.8,
       attack: 0.004,
-      reverbMul: 0.25,
+      targetOut: out,
     });
   }
 }
@@ -665,7 +686,7 @@ export function playSpeciesVocal(
   sourceBus.connect(f2).connect(f2Gain).connect(envGain);
   sourceBus.connect(bodyLp).connect(bodyBridgeGain).connect(envGain);
   envGain.connect(out);
-
+  attachAutoDisconnect(osc, [sub, sourceBus, f1, f2, bodyLp, f1Gain, f2Gain, bodyBridgeGain, envGain], out);
   const stopAt = t + dur + 0.03;
   osc.start(t);
   sub.start(t);
@@ -714,6 +735,7 @@ export function playBongoHit(
   bodyG.gain.linearRampToValueAtTime(gain, t + 0.005);
   bodyG.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   body.connect(bodyG).connect(out);
+  attachAutoDisconnect(body, [bodyG], out);
   body.start(t);
   body.stop(t + dur + 0.02);
 
@@ -740,7 +762,7 @@ export function playBongoHit(
       freqStart: isSlap ? 1680 : isLow ? 780 : 1220,
       q: isSlap ? 2.1 : 1.4,
       attack: 0.004,
-      reverbMul: 0.45,
+      targetOut: out,
     });
   }
 }
@@ -786,6 +808,7 @@ export function playTambourineHit(
     zg.gain.linearRampToValueAtTime(gain * (isShakeOnly ? 0.16 : 0.24), t + i * 0.008 + 0.006);
     zg.gain.exponentialRampToValueAtTime(0.0008, t + i * 0.008 + zillDur);
     z.connect(zg).connect(out);
+    if (i === zillFreqs.length - 1) attachAutoDisconnect(z, [zg], out);
     z.start(t + i * 0.008);
     z.stop(t + i * 0.008 + zillDur + 0.02);
   }
@@ -800,7 +823,7 @@ export function playTambourineHit(
       freqStart: isAccent ? 6200 : 5800,
       q: 2.2,
       attack: 0.005,
-      reverbMul: 0.7,
+      targetOut: out,
     });
   }
 }
@@ -827,6 +850,7 @@ export function playBambooChimeNote(bus: AudioCueBus, opts: AcousticNoteOpts): v
   g1.gain.linearRampToValueAtTime(gain, t + 0.009);
   g1.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   f1.connect(g1).connect(out);
+  attachAutoDisconnect(f1, [g1], out);
   f1.start(t);
   f1.stop(t + dur + 0.03);
 
@@ -854,7 +878,7 @@ export function playBambooChimeNote(bus: AudioCueBus, opts: AcousticNoteOpts): v
       freqStart: Math.min(3000, hz * 2.1),
       q: 2.2,
       attack: 0.004,
-      reverbMul: 0.5,
+      targetOut: out,
     });
   }
 }
@@ -884,6 +908,7 @@ export function playPlushBassNote(bus: AudioCueBus, opts: AcousticNoteOpts): voi
   g.gain.linearRampToValueAtTime(gain, t + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   osc.connect(lp).connect(g).connect(out);
+  attachAutoDisconnect(osc, [lp, g], out);
   osc.start(t);
   osc.stop(t + dur + 0.025);
 }
@@ -934,7 +959,7 @@ export function playPanFluteNote(bus: AudioCueBus, opts: AcousticNoteOpts): void
   f1.connect(env);
   f3.connect(f3Gain).connect(env);
   env.connect(out);
-
+  attachAutoDisconnect(f1, [f3, f3Gain, vib, vibG, env], out);
   const stopAt = t + dur + 0.03;
   f1.start(t);
   f3.start(t);
@@ -953,7 +978,7 @@ export function playPanFluteNote(bus: AudioCueBus, opts: AcousticNoteOpts): void
       freqStart: Math.min(4200, hz * 1.48),
       q: 2.8,
       attack: 0.012,
-      reverbMul: 1.1,
+      targetOut: out,
     });
   }
 }

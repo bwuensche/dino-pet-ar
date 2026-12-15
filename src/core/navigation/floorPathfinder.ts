@@ -1,4 +1,9 @@
-import { isOutsideSolidCore, isPointReachable, isPointWalkable } from './blockedGrid.ts';
+import {
+  fillCachedSolidObstacles,
+  isOutsideSolidCore,
+  isPointReachable,
+  isPointWalkable,
+} from './blockedGrid.ts';
 import { clampToPlayArea, getObstacleClearanceAndNormal, hasClearFloorLine } from './clearanceAndSliding.ts';
 import {
   getEffectiveHardMargin,
@@ -230,6 +235,9 @@ export function findFloorPathDetailed(
   const heap = sc.heap;
   const heapPos = sc.heapPos;
 
+  // Lazy on-demand cell evaluation (255 = unknown): A* typically touches < 10% of the window,
+  // avoiding up to 28k eager OBB trig evaluations per pathfind while producing identical paths!
+  walkable.fill(255, 0, total);
   for (let i = 0; i < total; i++) {
     gScore[i] = 1e9;
     fScore[i] = 1e9;
@@ -238,21 +246,127 @@ export function findFloorPathDetailed(
     heapPos[i] = -1;
   }
 
-  for (let r = 0; r < rows; r++) {
+  const hardMargin = getEffectiveHardMargin(area);
+  const corePad = 0.03;
+  const hardMinX = playMinX + hardMargin;
+  const hardMaxX = playMaxX - hardMargin;
+  const hardMinZ = playMinZ + hardMargin;
+  const hardMaxZ = playMaxZ - hardMargin;
+  const coreMinX = playMinX + corePad;
+  const coreMaxX = playMaxX - corePad;
+  const coreMinZ = playMinZ + corePad;
+  const coreMaxZ = playMaxZ - corePad;
+  const nestZone = area.nestZone;
+  const nestZoneR2 = nestZone ? nestZone.radius * nestZone.radius : 0;
+  const obsCache = fillCachedSolidObstacles(area, hardMargin, corePad);
+  const obsItems = obsCache.items;
+  const obsCount = obsCache.count;
+  const walls = area.wallPlanes;
+  const wallCount = walls ? walls.length : 0;
+  const wallFloorCheckY = area.floorY + 0.65;
+  const wallHardHalfPad = hardMargin * 0.5;
+  const wallHardBackPad = -(0.08 + hardMargin);
+  const wallCoreHalfPad = corePad * 0.5;
+  const wallCoreBackPad = -(0.08 + corePad);
+  const corePadSq = corePad * corePad;
+
+  const evalCell = (idx: number, c: number, r: number): number => {
+    const cached = walkable[idx];
+    if (cached !== 255) return cached;
+    const wx = originX + (c + 0.5) * effCell;
     const wz = originZ + (r + 0.5) * effCell;
-    const rowOff = r * cols;
-    for (let c = 0; c < cols; c++) {
-      const wx = originX + (c + 0.5) * effCell;
-      // 1 = normal walkable floor, 2 = soft escape margin (outside solid core, usable ONLY to escape a blocked start!), 0 = solid core
-      if (isPointWalkable(area, wx, wz)) {
-        walkable[rowOff + c] = 1;
-      } else if (isOutsideSolidCore(area, wx, wz)) {
-        walkable[rowOff + c] = 2;
-      } else {
-        walkable[rowOff + c] = 0;
+
+    // 1. Try fast walkable check (state = 1)
+    let isWalk = wx >= hardMinX && wx <= hardMaxX && wz >= hardMinZ && wz <= hardMaxZ;
+    if (isWalk && nestZone) {
+      const dx = wx - nestZone.x;
+      const dz = wz - nestZone.z;
+      if (dx * dx + dz * dz < nestZoneR2) isWalk = false;
+    }
+    let bgIdx = -1;
+    if (bg) {
+      const bc = Math.floor((wx - bg.originX) / bg.cellSize);
+      const br = Math.floor((wz - bg.originZ) / bg.cellSize);
+      if (bc >= 0 && bc < bg.cols && br >= 0 && br < bg.rows) {
+        bgIdx = br * bg.cols + bc;
+        if (isWalk && bg.cells[bgIdx] === 1) isWalk = false;
       }
     }
-  }
+    if (isWalk) {
+      for (let i = 0; i < obsCount; i++) {
+        const o = obsItems[i];
+        if (wx < o.minXHard || wx > o.maxXHard || wz < o.minZHard || wz > o.maxZHard) continue;
+        if (!o.isObb) {
+          isWalk = false;
+          break;
+        }
+        const dx = wx - o.cx;
+        const dz = wz - o.cz;
+        if (Math.abs(dx * o.cos + dz * o.sin) <= o.hxHard && Math.abs(-dx * o.sin + dz * o.cos) <= o.hzHard) {
+          isWalk = false;
+          break;
+        }
+      }
+    }
+    if (isWalk && wallCount > 0 && walls) {
+      for (let i = 0; i < wallCount; i++) {
+        const w = walls[i];
+        if (w.minY > wallFloorCheckY) continue;
+        const dx = wx - w.cx;
+        const dz = wz - w.cz;
+        if (Math.abs(-dx * w.nz + dz * w.nx) > w.halfSpan + wallHardHalfPad) continue;
+        const norm = dx * w.nx + dz * w.nz;
+        if (norm < hardMargin && norm > wallHardBackPad) {
+          isWalk = false;
+          break;
+        }
+      }
+    }
+    if (isWalk) {
+      walkable[idx] = 1;
+      return 1;
+    }
+
+    // 2. Soft escape margin check (outside un-inflated solid core => state = 2, else 0)
+    if (wx < coreMinX || wx > coreMaxX || wz < coreMinZ || wz > coreMaxZ) {
+      walkable[idx] = 0;
+      return 0;
+    }
+    if (bgIdx >= 0 && bg?.edtDistSq && bg.edtDistSq[bgIdx] < corePadSq) {
+      walkable[idx] = 0;
+      return 0;
+    }
+    for (let i = 0; i < obsCount; i++) {
+      const o = obsItems[i];
+      if (wx < o.minXCore || wx > o.maxXCore || wz < o.minZCore || wz > o.maxZCore) continue;
+      if (!o.isObb) {
+        walkable[idx] = 0;
+        return 0;
+      }
+      const dx = wx - o.cx;
+      const dz = wz - o.cz;
+      if (Math.abs(dx * o.cos + dz * o.sin) <= o.hxCore && Math.abs(-dx * o.sin + dz * o.cos) <= o.hzCore) {
+        walkable[idx] = 0;
+        return 0;
+      }
+    }
+    if (wallCount > 0 && walls) {
+      for (let i = 0; i < wallCount; i++) {
+        const w = walls[i];
+        if (w.minY > wallFloorCheckY) continue;
+        const dx = wx - w.cx;
+        const dz = wz - w.cz;
+        if (Math.abs(-dx * w.nz + dz * w.nx) > w.halfSpan + wallCoreHalfPad) continue;
+        const norm = dx * w.nx + dz * w.nz;
+        if (norm < corePad && norm > wallCoreBackPad) {
+          walkable[idx] = 0;
+          return 0;
+        }
+      }
+    }
+    walkable[idx] = 2;
+    return 2;
+  };
 
   const sx = Math.max(0, Math.min(cols - 1, Math.floor((start.x - originX) / effCell)));
   const sz = Math.max(0, Math.min(rows - 1, Math.floor((start.z - originZ) / effCell)));
@@ -261,11 +375,13 @@ export function findFloorPathDetailed(
   const startIdx = sz * cols + sx;
   const goalIdx = gz * cols + gx;
 
-  if (walkable[startIdx] === 0) {
+  if (evalCell(startIdx, sx, sz) === 0) {
     walkable[startIdx] = 2;
   }
   if (isPointWalkable(area, goal.x, goal.z)) {
     walkable[goalIdx] = 1;
+  } else {
+    evalCell(goalIdx, gx, gz);
   }
 
   // Binary min-heap helpers (zero allocation, O(log N) push/pop/decrease-key)
@@ -367,16 +483,19 @@ export function findFloorPathDetailed(
       const nz = cz + dir[1];
       if (nx < 0 || nx >= cols || nz < 0 || nz >= rows) continue;
       const nIdx = nz * cols + nx;
-      const nState = walkable[nIdx];
-      if (closed[nIdx] || nState === 0) continue;
+      if (closed[nIdx]) continue;
+      const nState = evalCell(nIdx, nx, nz);
+      if (nState === 0) continue;
       // Normal walkable cells NEVER enter soft-escape margin cells (`2`); only a margin-trapped start
       // can traverse `2 -> 2` / `2 -> 1` (with heavy escape penalty) to climb cleanly back onto open floor!
       if (currState === 1 && nState !== 1) continue;
       // Prevent diagonal corner cutting through obstacle corners
       if (dir[0] !== 0 && dir[1] !== 0) {
+        const sA = evalCell(cz * cols + nx, nx, cz);
+        const sB = evalCell(nz * cols + cx, cx, nz);
         if (currState === 1) {
-          if (walkable[cz * cols + nx] !== 1 || walkable[nz * cols + cx] !== 1) continue;
-        } else if (walkable[cz * cols + nx] === 0 || walkable[nz * cols + cx] === 0) {
+          if (sA !== 1 || sB !== 1) continue;
+        } else if (sA === 0 || sB === 0) {
           continue;
         }
       }

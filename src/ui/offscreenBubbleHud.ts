@@ -31,6 +31,9 @@ interface BubbleDomSlot {
   cachedLively: boolean;
   cachedDesire: boolean;
   cachedAria: string;
+  cachedTransform: string;
+  cachedTailTransform: string;
+  cachedOpacity: string;
 }
 
 /**
@@ -45,6 +48,7 @@ export class OffscreenBubbleHud {
   private readonly slots = new Map<SpeciesId, BubbleDomSlot>();
   private readonly targetMap = new Map<SpeciesId, OffscreenDinoTarget>();
   private readonly activeScreenSlots: BubbleScreenSlot[] = [];
+  private readonly scratchTargetPos = { x: 0, y: 0, z: 0 };
   private readonly computedBySpecies = new Map<
     SpeciesId,
     {
@@ -123,6 +127,9 @@ export class OffscreenBubbleHud {
         cachedLively: false,
         cachedDesire: false,
         cachedAria: `Call ${cfg.shortName} over`,
+        cachedTransform: '',
+        cachedTailTransform: '',
+        cachedOpacity: '0',
       });
     }
 
@@ -145,6 +152,7 @@ export class OffscreenBubbleHud {
       slot.fade = 0;
       if (slot.cachedShown) {
         slot.cachedShown = false;
+        slot.cachedOpacity = '0';
         slot.btn.style.opacity = '0';
         slot.btn.style.pointerEvents = 'none';
       }
@@ -178,8 +186,11 @@ export class OffscreenBubbleHud {
         continue;
       }
 
+      this.scratchTargetPos.x = target.worldX;
+      this.scratchTargetPos.y = target.worldY;
+      this.scratchTargetPos.z = target.worldZ;
       const res = computeOffscreenIndicator(
-        { x: target.worldX, y: target.worldY, z: target.worldZ },
+        this.scratchTargetPos,
         cam,
         viewport,
         slot.prevVisible,
@@ -236,6 +247,7 @@ export class OffscreenBubbleHud {
       if (!isRendered) {
         if (slot.cachedShown) {
           slot.cachedShown = false;
+          slot.cachedOpacity = '0';
           slot.btn.style.opacity = '0';
           slot.btn.style.pointerEvents = 'none';
         }
@@ -293,16 +305,28 @@ export class OffscreenBubbleHud {
           slot.btn.setAttribute('aria-label', aria);
         }
 
-        // Cute gentle floating bob + lively wiggle
+        // Cute gentle floating bob + lively wiggle (diff-cached to skip redundant style writes)
         const bobY =
           Math.sin(this.clock * (target.lively ? 5.2 : 2.9) + slotIdx * 2.1) * (target.lively ? 4.2 : 2.8);
         const popScale = (0.76 + 0.24 * slot.fade) * comp.proximityScale;
-        slot.btn.style.transform = `translate3d(${comp.screenX.toFixed(1)}px, ${(comp.screenY + bobY).toFixed(1)}px, 0) translate(-50%, -50%) scale(${popScale.toFixed(3)})`;
+        const nextTransform = `translate3d(${comp.screenX.toFixed(1)}px, ${(comp.screenY + bobY).toFixed(1)}px, 0) translate(-50%, -50%) scale(${popScale.toFixed(3)})`;
+        if (slot.cachedTransform !== nextTransform) {
+          slot.cachedTransform = nextTransform;
+          slot.btn.style.transform = nextTransform;
+        }
         const angleDeg = (comp.pointerAngleRad * 180) / Math.PI;
-        slot.tailOrbit.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`;
+        const nextTail = `rotate(${angleDeg.toFixed(1)}deg)`;
+        if (slot.cachedTailTransform !== nextTail) {
+          slot.cachedTailTransform = nextTail;
+          slot.tailOrbit.style.transform = nextTail;
+        }
       }
 
-      slot.btn.style.opacity = slot.fade.toFixed(3);
+      const nextOpacity = slot.fade.toFixed(3);
+      if (slot.cachedOpacity !== nextOpacity) {
+        slot.cachedOpacity = nextOpacity;
+        slot.btn.style.opacity = nextOpacity;
+      }
     }
   }
 

@@ -56,6 +56,8 @@ import {
   isTabletScanningRoomMode,
   isWebXrSessionMode,
   requiresMobileArThermalCap,
+  resolveTargetPixelRatio,
+  resolveXrFramebufferScaleFactor,
   shouldHideEntitiesUntilPlaced,
   uses3DLivingRoomEnvironment,
   usesPhotoRoomBackdrop,
@@ -70,7 +72,7 @@ import type { SpeciesId } from '../core/domain/species.ts';
 import { computeForwardFloorSpot } from '../core/input/tabletGestures.ts';
 import type { RoomScanPanel3D } from '../render/xrUi/roomScanPanel3D.ts';
 import type { EntryScreen } from '../ui/entryScreen.ts';
-import { captureAndScanVideoFrame } from '../ui/photoCapture.ts';
+import { captureAndScanVideoFrameAsync } from '../ui/photoCapture.ts';
 import type { PhotoPlayroomModal } from '../ui/photoPlayroomModal.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
 import { ShowcaseCameraPreview } from '../xr/sessions/cameraArSession.ts';
@@ -193,6 +195,7 @@ export class SessionController implements SessionPort {
   private lastXrFbHeight = 0;
   private xrOrientationMismatch = false;
   private canPreviewShowcaseCamera = false;
+  private isHandheldDevice = false;
 
   // Private showcase animation state
   private showcaseEmoteClip: DinoClipName = 'idle';
@@ -259,6 +262,21 @@ export class SessionController implements SessionPort {
 
   private getNowMs(): number {
     return this.opts.nowMs ? this.opts.nowMs() : performance.now();
+  }
+
+  public setHandheldDevice(isHandheld: boolean): void {
+    this.isHandheldDevice = isHandheld;
+  }
+
+  private applyViewportPixelRatio(forceHandheld = false): void {
+    if (typeof window === 'undefined') return;
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null;
+    const dpr = resolveTargetPixelRatio({
+      devicePixelRatio: window.devicePixelRatio,
+      isHandheldDevice: forceHandheld || this.isHandheldDevice,
+      hardwareConcurrency: cores,
+    });
+    this.host.render.renderer.setPixelRatio(dpr);
   }
 
   // ---- Narrow Session State Queries ----
@@ -926,16 +944,16 @@ export class SessionController implements SessionPort {
       this.host.photoPlayroomModal.open(this.photoRoomLibrary, true);
       return;
     }
-    try {
-      const snap = captureAndScanVideoFrame(camVideo);
-      this.startPhotoPlayroomSession(snap.imageDataUrl, snap.calibration);
-      this.host.hud.showCelebrationToast(
-        '📸 Room Snapshot scanned & saved! Lay tablet flat & play anytime!',
-        3400,
-      );
-    } catch {
-      this.host.photoPlayroomModal.open(this.photoRoomLibrary, true);
-    }
+    void captureAndScanVideoFrameAsync(camVideo).then(
+      (snap) => {
+        this.startPhotoPlayroomSession(snap.imageDataUrl, snap.calibration);
+        this.host.hud.showCelebrationToast(
+          '📸 Room Snapshot scanned & saved! Lay tablet flat & play anytime!',
+          3400,
+        );
+      },
+      () => this.host.photoPlayroomModal.open(this.photoRoomLibrary, true),
+    );
   }
 
   public toggleTabletMoveNest(): void {
@@ -1067,8 +1085,7 @@ export class SessionController implements SessionPort {
     host.render.scene.background = host.render.desktopBg;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
-    host.render.renderer.setPixelRatio(Math.min(dpr, 2));
+    this.applyViewportPixelRatio();
     host.render.renderer.setSize(vw, vh, false);
     if (opts.resetCameraFov) {
       host.render.camera.fov = 52;
@@ -1181,10 +1198,19 @@ export class SessionController implements SessionPort {
         };
 
     this.exitMenuShowcase(nextMode, false);
-    // Use 512² shadows & 1.5x DPR cap in live handheld/Quest AR to prevent 10-15 min mobile thermal throttling
+    // Use 512² shadows & handheld DPR/XR framebuffer scale cap to prevent mobile thermal throttling
     host.ar.lightingRig.setQualityTier('quest_stereo');
-    if (isHandheld && typeof window !== 'undefined') {
-      host.render.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    if (isHandheld) this.applyViewportPixelRatio(true);
+    if (typeof host.render.renderer.xr.setFramebufferScaleFactor === 'function') {
+      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
+      const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : null;
+      host.render.renderer.xr.setFramebufferScaleFactor(
+        resolveXrFramebufferScaleFactor({
+          devicePixelRatio: dpr,
+          isHandheldSession: isHandheld,
+          hardwareConcurrency: cores,
+        }),
+      );
     }
     host.ar.lightingRig.setTargetLighting(DEFAULT_AR_FALLBACK_LIGHTING, true);
     void host.ar.xrLightEstimator.attachToSession(session);
@@ -1448,9 +1474,7 @@ export class SessionController implements SessionPort {
       throw err;
     }
     host.ar.photoPlayroom.stop();
-    if (typeof window !== 'undefined') {
-      host.render.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    }
+    this.applyViewportPixelRatio(true);
     host.ar.lightingRig.setQualityTier('quest_stereo');
     this.restoreDefaultLighting(true);
     this.showcaseCamera.markPermissionGranted();

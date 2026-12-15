@@ -46,6 +46,7 @@ export class AudioEngine {
   private dryBus: GainNode | null = null;
   private reverbSend: GainNode | null = null;
   private reverbConvolver: ConvolverNode | null = null;
+  private reverbConnected = false;
   private comfortEq: BiquadFilterNode | null = null;
   private warmLowpass: BiquadFilterNode | null = null;
   private masterGain: GainNode | null = null;
@@ -452,14 +453,18 @@ export class AudioEngine {
         convolver.buffer = this.noiseBank.roomIR;
         const reverbWet = ctx.createGain();
         reverbWet.gain.value = PEDIATRIC_AUDIO_SAFETY.roomReverbWetGain;
-        reverbSend.connect(convolver);
+        if (!this.muted) {
+          reverbSend.connect(convolver);
+        }
         convolver.connect(reverbWet);
         reverbWet.connect(mixDestination);
         this.reverbSend = reverbSend;
         this.reverbConvolver = convolver;
+        this.reverbConnected = !this.muted;
       } catch {
         this.reverbSend = null;
         this.reverbConvolver = null;
+        this.reverbConnected = false;
       }
     }
 
@@ -492,6 +497,20 @@ export class AudioEngine {
       }
       this.masterGain.gain.setTargetAtTime(target, now, 0.015);
     }
+    // Bypass stereo ConvolverNode while muted to save audio-thread FFT CPU on mobile/Quest
+    if (this.reverbSend && this.reverbConvolver) {
+      if (muted && this.reverbConnected) {
+        try {
+          this.reverbSend.disconnect(this.reverbConvolver);
+        } catch {
+          // Ignore if already disconnected in headless mocks
+        }
+        this.reverbConnected = false;
+      } else if (!muted && !this.reverbConnected) {
+        this.reverbSend.connect(this.reverbConvolver);
+        this.reverbConnected = true;
+      }
+    }
   }
 
   public isMuted(): boolean {
@@ -506,6 +525,7 @@ export class AudioEngine {
     this.dryBus = null;
     this.reverbSend = null;
     this.reverbConvolver = null;
+    this.reverbConnected = false;
     this.comfortEq = null;
     this.warmLowpass = null;
     this.masterGain = null;

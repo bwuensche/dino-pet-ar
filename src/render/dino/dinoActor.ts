@@ -27,7 +27,12 @@ import {
 } from '../scene/gltfLoaders.ts';
 import type { SharedPrototypeRegistry } from '../scene/sharedPrototypeRegistry.ts';
 import { applyPlayFlourishOverlay } from './playFlourishOverlays.ts';
-import { enhanceSpeciesMaterials } from './skinShader.ts';
+import {
+  enhanceSpeciesMaterials,
+  getSharedContactShadowTexture,
+  isNonSilhouetteSubmesh,
+  isSharedContactShadowTexture,
+} from './skinShader.ts';
 import { SmoothClipBlender } from './smoothClipBlender.ts';
 import {
   BIOLOGICAL_SKIN_PROFILES,
@@ -256,23 +261,7 @@ export class DinoActor {
   }
 
   private createContactShadow(): THREE.Mesh {
-    let tex: THREE.Texture | null = null;
-    if (typeof document !== 'undefined') {
-      const canvas = document.createElement('canvas');
-      canvas.width = 128;
-      canvas.height = 128;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        // Subtle feet-grounding contact AO complementing the real directional PCF cast shadow
-        const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 58);
-        grad.addColorStop(0.0, 'rgba(14, 22, 26, 0.28)');
-        grad.addColorStop(0.55, 'rgba(14, 22, 26, 0.12)');
-        grad.addColorStop(1.0, 'rgba(14, 22, 26, 0.0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 128, 128);
-      }
-      tex = new THREE.CanvasTexture(canvas);
-    }
+    const tex = getSharedContactShadowTexture();
     const geo = new THREE.PlaneGeometry(0.36, 0.42);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
@@ -345,7 +334,11 @@ export class DinoActor {
         } else {
           obj.frustumCulled = false;
         }
-        obj.castShadow = true;
+        const lowerName = obj.name.toLowerCase();
+        const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const matNamesLower = matList.map((m) => (m?.name ?? '').toLowerCase());
+        // Skip shadow-map rendering on tiny interior sub-meshes (eyes, teeth, tongue, lashes) — saves 12-16 skinned shadow draws in 4-Dino Playdate!
+        obj.castShadow = !isNonSilhouetteSubmesh(lowerName, matNamesLower);
         if (obj.morphTargetDictionary && obj.morphTargetInfluences) {
           const dict = obj.morphTargetDictionary;
           const smileIdx = dict['happy_smile'] ?? -1;
@@ -357,17 +350,13 @@ export class DinoActor {
             this.morphMeshes.push({ mesh: obj, smileIdx, blinkIdx, puffIdx, fierceIdx, drapeIdx });
           }
         }
-        const lowerName = obj.name.toLowerCase();
-        const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
-        const isEyeballMat = matList.some((m) => {
-          const mn = (m?.name ?? '').toLowerCase();
-          return (
-            (mn.includes('eye') && !mn.includes('eyelid')) || mn.includes('cornea') || mn.includes('pupil')
-          );
-        });
+        const isEyeballMat = matNamesLower.some(
+          (mn) =>
+            (mn.includes('eye') && !mn.includes('eyelid')) || mn.includes('cornea') || mn.includes('pupil'),
+        );
         // Zero-thickness DoubleSide wing membranes cast real wing shadows onto the room/floor,
         // but skip self-shadow receiving so grazing window light never causes self-shadow acne flicker!
-        const isThinMembraneMat = matList.some((m) => (m?.name ?? '').toLowerCase().includes('membrane'));
+        const isThinMembraneMat = matNamesLower.some((mn) => mn.includes('membrane'));
         obj.receiveShadow =
           !isEyeballMat &&
           !isThinMembraneMat &&
@@ -440,6 +429,7 @@ export class DinoActor {
     this.actions.clear();
     this.clipBlender.clear();
     this.headBone = null;
+    this.boneMatricesFresh = false;
     this.neckBone = null;
     this.neck2Bone = null;
     this.neck3Bone = null;
@@ -493,7 +483,10 @@ export class DinoActor {
     this.disposeCurrentModel();
     this.wearables.dispose();
     this.disposeUnlockRevealChild();
-    disposeObject3DTree(this.root, { detachFromParent: true });
+    disposeObject3DTree(this.root, {
+      detachFromParent: true,
+      shouldSkipTexture: (tex) => isSharedContactShadowTexture(tex),
+    });
   }
 
   private disposeUnlockRevealChild(): void {
@@ -550,11 +543,14 @@ export class DinoActor {
     this.wearables.applyWearables(equippedHat, equippedNeck, equippedFace);
   }
 
+  private boneMatricesFresh = false;
+
+  private readBoneWorldPosition(bone: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+    return this.boneMatricesFresh ? out.setFromMatrixPosition(bone.matrixWorld) : bone.getWorldPosition(out);
+  }
+
   public getMouthWorldPosition(out: THREE.Vector3): THREE.Vector3 {
-    if (this.sockets.mouth) {
-      this.sockets.mouth.getWorldPosition(out);
-      return out;
-    }
+    if (this.sockets.mouth) return this.readBoneWorldPosition(this.sockets.mouth, out);
     return out.set(
       this.root.position.x,
       this.root.position.y + 0.28 * this.root.scale.y,
@@ -563,10 +559,7 @@ export class DinoActor {
   }
 
   public getHeadWorldPosition(out: THREE.Vector3): THREE.Vector3 {
-    if (this.headBone) {
-      this.headBone.getWorldPosition(out);
-      return out;
-    }
+    if (this.headBone) return this.readBoneWorldPosition(this.headBone, out);
     return out.set(
       this.root.position.x,
       this.root.position.y + 0.32 * this.root.scale.y,
@@ -588,8 +581,8 @@ export class DinoActor {
   /** World-space midpoint directly beneath grasping hind talons (used for Pterodactyl amber-stone carrying!). */
   public getTalonWorldPosition(out: THREE.Vector3): THREE.Vector3 {
     if (this.footL && this.footR) {
-      this.footL.getWorldPosition(out);
-      this.footR.getWorldPosition(this.scratchFootR);
+      this.readBoneWorldPosition(this.footL, out);
+      this.readBoneWorldPosition(this.footR, this.scratchFootR);
       out.add(this.scratchFootR).multiplyScalar(0.5);
       out.y -= 0.025 * this.root.scale.y;
       return out;
@@ -635,7 +628,7 @@ export class DinoActor {
         for (let w = 0; w < this.wingBonesScratch.length; w++) {
           const wb = this.wingBonesScratch[w];
           if (!wb) continue;
-          wb.getWorldPosition(this.scratchZone);
+          this.readBoneWorldPosition(wb, this.scratchZone);
           if (worldPoint) {
             if (worldPoint.distanceTo(this.scratchZone) < radius) return spec.zone;
           } else if (ray) {
@@ -647,7 +640,7 @@ export class DinoActor {
       }
       const bone = this.resolveTouchBone(spec.bone);
       if (!bone) continue;
-      bone.getWorldPosition(this.scratchZone);
+      this.readBoneWorldPosition(bone, this.scratchZone);
       if (spec.yOffset !== 0) {
         this.scratchZone.y += spec.yOffset * scale;
       }
@@ -896,7 +889,7 @@ export class DinoActor {
     let targetYaw = 0;
     let targetPitch = 0;
     if (targetWorld && this.headBone) {
-      this.headBone.getWorldPosition(this.scratchHeadWorld);
+      this.readBoneWorldPosition(this.headBone, this.scratchHeadWorld);
       this.scratchDir.subVectors(targetWorld, this.scratchHeadWorld);
       const horizDist = Math.hypot(this.scratchDir.x, this.scratchDir.z);
       if (horizDist > minHorizDist) {
@@ -917,6 +910,7 @@ export class DinoActor {
   public update(dt: number, snapshot: BrainSnapshot, playerHeadWorld: THREE.Vector3): void {
     const isVisible = !this.hiddenByRoster && snapshot.state !== 'EGG_IDLE';
     this.root.visible = isVisible;
+    this.boneMatricesFresh = false;
     if (!isVisible) return;
 
     const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
@@ -1344,6 +1338,11 @@ export class DinoActor {
 
     // Non-clipping wearable secondary motion, elastic equip blooms, winter snow & Brachio rings!
     this.wearables.update(safeDt, this.elapsedSec, snapshot);
+
+    // Single downward world-matrix sweep after all animation + procedural bone overlays so external
+    // mouth/head/talon/touch-zone queries read `matrixWorld` directly without redundant ancestor walks.
+    this.root.updateWorldMatrix(false, true);
+    this.boneMatricesFresh = true;
   }
 
   // ============================================================================
@@ -1389,6 +1388,7 @@ export class DinoActor {
     this.elapsedSec += safeDt;
 
     this.root.visible = true;
+    this.boneMatricesFresh = false;
     this.shadowMesh.visible = true;
     this.shadowMesh.position.y = 0.003;
 
@@ -1432,6 +1432,8 @@ export class DinoActor {
 
     // Gentle idle cloth flex on any previewed wearables
     this.wearables.stepReviewFlex(safeDt);
+    this.root.updateWorldMatrix(false, true);
+    this.boneMatricesFresh = true;
 
     const morphs: Record<string, number> = {};
     for (let i = 0; i < this.morphMeshes.length; i++) {

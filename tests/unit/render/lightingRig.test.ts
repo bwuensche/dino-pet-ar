@@ -123,5 +123,14 @@ describe('SceneLightingRig 3D Living Room shadow stability', () => {
     expect(rig.lightProbe.sh.coefficients[0].x).toBeCloseTo(0.6, 5);
     rig.setSphericalHarmonics(null);
     expect(rig.lightProbe.intensity).toBe(0);
+
+    // Handheld max shadow cap cleanly clamps 3D Living Room to 1024 while keeping Quest at 512
+    const desktopRig = new SceneLightingRig(new THREE.Scene(), createMockRenderer(4096));
+    desktopRig.setQualityTier('living_room');
+    expect(desktopRig.keyLight.shadow.mapSize.x).toBe(2048);
+    desktopRig.setMaxShadowMapSize(1024);
+    expect(desktopRig.keyLight.shadow.mapSize.x).toBe(1024);
+    desktopRig.setQualityTier('quest_stereo');
+    expect(desktopRig.keyLight.shadow.mapSize.x).toBe(512);
   });
 });

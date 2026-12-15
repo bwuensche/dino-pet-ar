@@ -81,6 +81,53 @@ export function requiresMobileArThermalCap(mode: PlaySessionMode): boolean {
   return mode.kind === 'xr_handheld' || mode.kind === 'camera_ar';
 }
 
+export interface PixelRatioPolicyInput {
+  readonly devicePixelRatio: number;
+  readonly isHandheldDevice: boolean;
+  readonly hardwareConcurrency?: number | null;
+}
+
+/**
+ * Resolves the target WebGLRenderer pixel ratio across Desktop, Smartphones, and Tablets:
+ * - Desktop: up to `2.0×` for sharp HiDPI displays
+ * - Modern handhelds (6+ cores, iPhone/iPad/flagship Android): capped at `1.5×`
+ * - Entry / 4-core handhelds (`hardwareConcurrency <= 4`): capped at `1.25×` (~60% fewer pixels than 2.0×)
+ */
+export function resolveTargetPixelRatio(input: PixelRatioPolicyInput): number {
+  const dpr =
+    Number.isFinite(input.devicePixelRatio) && input.devicePixelRatio > 0 ? input.devicePixelRatio : 1;
+  if (!input.isHandheldDevice) {
+    return Math.min(dpr, 2);
+  }
+  const cores = input.hardwareConcurrency;
+  const handheldCap =
+    typeof cores === 'number' && Number.isFinite(cores) && cores > 0 && cores <= 4 ? 1.25 : 1.5;
+  return Math.min(dpr, handheldCap);
+}
+
+export interface XrFramebufferScaleInput {
+  readonly devicePixelRatio: number;
+  readonly isHandheldSession: boolean;
+  readonly hardwareConcurrency?: number | null;
+}
+
+/**
+ * Resolves `renderer.xr.setFramebufferScaleFactor()` (must be set BEFORE `renderer.xr.setSession()`).
+ * In WebXR, `renderer.setPixelRatio()` is ignored by the XR `baseLayer`, so handheld ARCore sessions
+ * MUST scale the XR framebuffer explicitly to avoid rendering at full native 2x–3x resolution.
+ */
+export function resolveXrFramebufferScaleFactor(input: XrFramebufferScaleInput): number {
+  if (!input.isHandheldSession) return 1.0;
+  const dpr =
+    Number.isFinite(input.devicePixelRatio) && input.devicePixelRatio > 0 ? input.devicePixelRatio : 1;
+  const targetDpr = resolveTargetPixelRatio({
+    devicePixelRatio: dpr,
+    isHandheldDevice: true,
+    hardwareConcurrency: input.hardwareConcurrency,
+  });
+  return Math.max(0.5, Math.min(1.0, targetDpr / Math.max(1, dpr)));
+}
+
 /**
  * Explicit `🏠 3D Room` (`desktop_3d` / `touch_3d`) must NEVER be silently redirected to
  * `photo_playroom` even when a saved room photo exists (`LEARNINGS §1.3`).

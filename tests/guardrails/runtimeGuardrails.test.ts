@@ -286,7 +286,7 @@ describe('DinoActor GPU disposal of cloned wearable flex materials (LEARNINGS §
     const capeGeoDisposeSpy = vi.spyOn(capeGeo, 'dispose');
     const capeMatDisposeSpy = vi.spyOn(capeMat, 'dispose');
 
-    // Pass 1: only socketNeck exists (socketHat is null) -> santa_hat must NOT clone its material!
+    // Pass 1: only socketNeck exists (socketHat is null) -> mountWearables prepares anchors lazily (0 clones yet!)
     controller.mountWearables(actorRoot, 'rex_baby', {
       headBone: null,
       neckBone: null,
@@ -297,6 +297,11 @@ describe('DinoActor GPU disposal of cloned wearable flex materials (LEARNINGS §
     });
     expect(hatMatCloneSpy).not.toHaveBeenCalled();
     expect(neckSocket.children.length).toBe(1);
+    expect(neckSocket.children[0].children.length).toBe(0);
+
+    // Equipping superhero_cape lazily clones & flex-patches it; santa_hat still skips because socketHat is null!
+    controller.applyWearables('santa_hat', 'superhero_cape', null);
+    expect(hatMatCloneSpy).not.toHaveBeenCalled();
 
     // Find the cloned flex material attached under neckSocket from pass 1
     const firstPassFlexMats: THREE.Material[] = [];
@@ -321,6 +326,7 @@ describe('DinoActor GPU disposal of cloned wearable flex materials (LEARNINGS §
     });
     expect(firstFlexDisposeSpy).toHaveBeenCalledTimes(1);
     expect(neckSocket.children.length).toBe(1);
+    controller.applyWearables('santa_hat', 'superhero_cape', null);
 
     // clearMounted() detaches the pass 2 anchor and disposes its cloned flex material without touching shared prototypes
     const secondPassFlexMats: THREE.Material[] = [];

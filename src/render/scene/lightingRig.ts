@@ -42,6 +42,7 @@ export class SceneLightingRig {
 
   private readonly renderer: THREE.WebGLRenderer;
   private qualityTier: ShadowQualityTier = 'high';
+  private maxShadowMapSize = 2048;
   private shadowMapSize = SHADOW_MAP_SIZE_BY_TIER.high;
   private fixedFrustum: FixedShadowFrustum | null = null;
 
@@ -105,14 +106,29 @@ export class SceneLightingRig {
   }
 
   /**
-   * Switches shadow map resolution cleanly between 3D Living Room (`2048²`), Photo Playroom (`1024²`),
-   * and Meta Quest 3 / Live Mobile AR (`512²`) to stay locked at 72–90 FPS across every device!
+   * Caps the maximum shadow map resolution across all tiers (e.g. `1024` on Smartphones & Tablets
+   * so the 3D Living Room avoids rendering a `2048²` 4.19M-texel shadow map on mobile tile GPUs).
+   */
+  public setMaxShadowMapSize(maxSize: number): void {
+    const nextMax = Number.isFinite(maxSize) && maxSize >= 512 ? Math.floor(maxSize) : 2048;
+    if (this.maxShadowMapSize === nextMax) return;
+    this.maxShadowMapSize = nextMax;
+    this.applyShadowMapSizeForTier(this.qualityTier);
+  }
+
+  /**
+   * Switches shadow map resolution cleanly between 3D Living Room (`2048²` desktop / `1024²` handheld),
+   * Photo Playroom (`1024²`), and Meta Quest 3 / Live Mobile AR (`512²`) to stay locked at 60–90 FPS!
    */
   public setQualityTier(tier: ShadowQualityTier): void {
     if (this.qualityTier === tier) return;
     this.qualityTier = tier;
+    this.applyShadowMapSizeForTier(tier);
+  }
+
+  private applyShadowMapSizeForTier(tier: ShadowQualityTier): void {
     const maxTex = this.renderer.capabilities?.maxTextureSize;
-    const desired = SHADOW_MAP_SIZE_BY_TIER[tier];
+    const desired = Math.min(SHADOW_MAP_SIZE_BY_TIER[tier], this.maxShadowMapSize);
     const resolved =
       typeof maxTex === 'number' && Number.isFinite(maxTex) && maxTex >= 512
         ? Math.min(desired, maxTex)

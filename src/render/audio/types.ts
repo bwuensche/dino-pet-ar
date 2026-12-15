@@ -4,7 +4,7 @@ import {
   type SpatialAudioParams,
   type SpeciesAudioProfile,
 } from '../../core/audio/audioDesign.ts';
-import { type AudioCueBus, routeCueOutput } from './audioInstruments.ts';
+import { attachAutoDisconnect, type AudioCueBus, routeCueOutput } from './audioInstruments.ts';
 
 export type ChirpPriority = 'lead' | 'buddy';
 export type CueGate = (autoUnlock?: boolean) => boolean;
@@ -97,6 +97,7 @@ export function playPitchSweepTone(bus: AudioCueBus, opts: PitchSweepToneOpts): 
   g.gain.linearRampToValueAtTime(Math.max(0.001, opts.gain), t + attack);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   osc.connect(g).connect(out);
+  attachAutoDisconnect(osc, [g], out);
   osc.start(t);
   osc.stop(t + dur + (opts.tailPad ?? 0.02));
 }

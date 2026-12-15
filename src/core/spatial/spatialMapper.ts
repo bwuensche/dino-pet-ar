@@ -133,10 +133,12 @@ export class SpatialMapper {
   private readonly depthStrideX: number;
   private readonly depthStrideY: number;
   private readonly navMaskScratch: Uint8Array;
+  private readonly blockedCellsScratch: Uint8Array;
   private readonly edtScratch: Float32Array;
   private readonly airEdtScratch: Float32Array;
   private readonly airBlockedCellsScratch: Uint8Array;
   private readonly reachableMaskScratch: Uint8Array;
+  private readonly usedIdsScratch = new Set<string>();
   private readonly meshMatScratch = new Float32Array(16);
 
   private readonly activePlanes = new Map<number, SpatialPlaneSample>();
@@ -169,6 +171,7 @@ export class SpatialMapper {
     this.depthStrideY = options.depthStrideY ?? 1;
     const total = this.grid.n * this.grid.n;
     this.navMaskScratch = new Uint8Array(total);
+    this.blockedCellsScratch = new Uint8Array(total);
     this.edtScratch = new Float32Array(total);
     this.airEdtScratch = new Float32Array(total);
     this.airBlockedCellsScratch = new Uint8Array(total);
@@ -1009,7 +1012,8 @@ export class SpatialMapper {
     const obstacles: RectObstacle[] = [];
     const hideouts: HideoutSpot[] = [];
     const nextObstacleIds: TrackedClusterId[] = [];
-    const usedObsIds = new Set<string>();
+    const usedObsIds = this.usedIdsScratch;
+    usedObsIds.clear();
 
     for (const cl of hopClusters) {
       const h = cl.medianHeightM;
@@ -1074,6 +1078,7 @@ export class SpatialMapper {
       this.petRadiusM,
       this.edtScratch,
       hardRadiusM,
+      this.blockedCellsScratch,
     );
     blockedGrid.observedMask = baked.observedMask;
 
@@ -1102,7 +1107,8 @@ export class SpatialMapper {
 
     const highRoosts: HighRoostSpot[] = [];
     const nextRoostIds: TrackedClusterId[] = [];
-    const usedRoostIds = new Set<string>();
+    const usedRoostIds = this.usedIdsScratch;
+    usedRoostIds.clear();
     for (const cl of perchClusters) {
       const h = cl.medianHeightM;
       if (h <= MIN_HIGH_ROOST_HEIGHT || h > MAX_HIGH_ROOST_HEIGHT) continue;
@@ -1177,7 +1183,8 @@ export class SpatialMapper {
     //        standing-height room scans on Android Tablet & Quest 3 still let dinos hide under real tables!)
     const outOffset = targetArea.margin + 0.14;
     const nextHideoutIds: TrackedClusterId[] = [];
-    const usedHideoutIds = new Set<string>();
+    const usedHideoutIds = this.usedIdsScratch;
+    usedHideoutIds.clear();
     const emitOrientedHideout = (obb: OBB2D, roofH: number): void => {
       if (roofH < MIN_HIDEOUT_HEIGHT || roofH > MAX_HIDEOUT_HEIGHT) return;
       if (obb.hx * 2 < 0.44 || obb.hz * 2 < 0.44) return;

@@ -38,6 +38,8 @@ import {
   isTabletPlacingNestMode,
   isWebXrSessionMode,
   requiresMobileArThermalCap,
+  resolveTargetPixelRatio,
+  resolveXrFramebufferScaleFactor,
   shouldHideEntitiesUntilPlaced,
   uses3DLivingRoomEnvironment,
   usesPhotoRoomBackdrop,
@@ -460,5 +462,41 @@ describe('Desktop Shortcuts & PlaySessionMode (desktopShortcuts.ts, sessionState
 
     const questReady: PlaySessionMode = { kind: 'xr_quest', scanPhase: 'ready', nestPlaced: true };
     expect(shouldHideEntitiesUntilPlaced(questReady)).toBe(false);
+  });
+
+  it('caps handheld DPR & WebXR framebuffer scale factor while preserving Desktop 2x & Quest 1.0x', () => {
+    expect(
+      resolveTargetPixelRatio({ devicePixelRatio: 2, isHandheldDevice: false, hardwareConcurrency: 4 }),
+    ).toBe(2);
+    expect(
+      resolveTargetPixelRatio({ devicePixelRatio: 3, isHandheldDevice: false, hardwareConcurrency: 10 }),
+    ).toBe(2);
+    expect(
+      resolveTargetPixelRatio({ devicePixelRatio: 2, isHandheldDevice: true, hardwareConcurrency: 4 }),
+    ).toBe(1.25);
+    expect(
+      resolveTargetPixelRatio({ devicePixelRatio: 3, isHandheldDevice: true, hardwareConcurrency: 6 }),
+    ).toBe(1.5);
+    expect(
+      resolveXrFramebufferScaleFactor({
+        devicePixelRatio: 2,
+        isHandheldSession: false,
+        hardwareConcurrency: 8,
+      }),
+    ).toBe(1.0);
+    expect(
+      resolveXrFramebufferScaleFactor({
+        devicePixelRatio: 2,
+        isHandheldSession: true,
+        hardwareConcurrency: 4,
+      }),
+    ).toBeCloseTo(0.625, 5);
+    expect(
+      resolveXrFramebufferScaleFactor({
+        devicePixelRatio: 3,
+        isHandheldSession: true,
+        hardwareConcurrency: 8,
+      }),
+    ).toBeCloseTo(0.5, 5);
   });
 });

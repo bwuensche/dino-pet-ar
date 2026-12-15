@@ -15,6 +15,8 @@ import { getSpeciesConfig, type SpeciesId } from '../../core/domain/species.ts';
 
 export interface LivingRoomActorOptions {
   loadGltf?: GltfLoaderInput;
+  /** Optional scene/parent to mount `lampLight` so hiding `root` never toggles `NUM_POINT_LIGHTS` shader recompiles! */
+  lightHost?: THREE.Object3D;
 }
 
 export interface LivingRoomHotspotHit {
@@ -291,8 +293,12 @@ const DUST_FRAG = /* glsl */ `
  * warm honey-oak floor bounce, soft cream ceiling, terracotta back-wall warmth) so dinos'
  * eyes, glossy scales, and wearables reflect the actual storybook living room!
  */
-export function createWarmLivingRoomEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
-  const pmrem = new THREE.PMREMGenerator(renderer);
+export function createWarmLivingRoomEnvironment(
+  renderer: THREE.WebGLRenderer,
+  sharedPmrem?: THREE.PMREMGenerator,
+): THREE.Texture {
+  const ownsPmrem = !sharedPmrem;
+  const pmrem = sharedPmrem ?? new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0xdfd6c7);
 
@@ -347,8 +353,8 @@ export function createWarmLivingRoomEnvironment(renderer: THREE.WebGLRenderer): 
   rightSkyFill.rotation.y = -Math.PI * 0.5;
   envScene.add(rightSkyFill);
 
-  const tex = pmrem.fromScene(envScene, 0.045).texture;
-  pmrem.dispose();
+  const tex = pmrem.fromScene(envScene, 0.045, 0.1, 100, { size: 128 }).texture;
+  if (ownsPmrem) pmrem.dispose();
   envScene.traverse((obj) => {
     if (obj instanceof THREE.InstancedMesh) {
       obj.dispose();
@@ -366,6 +372,9 @@ export function createWarmLivingRoomEnvironment(renderer: THREE.WebGLRenderer): 
  * Time-of-Day atmosphere (window vista, volumetric sunbeams, dust motes, fairy lights,
  * floor lamp warmth), dynamic dino portrait frames, and interactive Easter Eggs.
  */
+const NO_CAST_SHADOW_ROOM_RE =
+  /^room_(?:portrait_[LR]|frame_[LR]|corkboard|wall_clock|clock_(?:pendulum|birdie)|record_(?:disc|arm)|winter_decor)$/;
+
 export class LivingRoomActor {
   public readonly root = new THREE.Group();
 
@@ -451,6 +460,7 @@ export class LivingRoomActor {
   private readonly corkStampInst: THREE.InstancedMesh;
   private readonly corkStampColorScratch = new THREE.Color();
   private earnedDailyStampCount = 0;
+  private corkStampsIdleUploaded = false;
   private readonly fairyGroup = new THREE.Group();
   private readonly frameOutput: {
     bgColor: THREE.Color;
@@ -588,10 +598,12 @@ export class LivingRoomActor {
 
     // 4. Warm Arched Floor Lamp Point Light + Soft Additive Glow Halo inside shade
     // Shade top mount in Blender (-1.58, +1.56, 1.78) -> Three.js (-1.58, 1.78, -1.56)
+    // Mounted on `opts?.lightHost` (scene root) when provided so hiding `this.root` in AR/Photo modes
+    // keeps `NUM_POINT_LIGHTS` invariant (zero full-scene GLSL shader recompilation hitches!).
     this.lampLight = new THREE.PointLight(0xffca7a, 0.35, 4.8, 1.55);
     this.lampLight.position.set(-1.58, 1.58, -1.56);
     this.lampLight.castShadow = false;
-    this.root.add(this.lampLight);
+    (opts?.lightHost ?? this.root).add(this.lampLight);
 
     this.lampHaloMat = new THREE.MeshBasicMaterial({
       color: 0xffd28a,
@@ -789,8 +801,7 @@ export class LivingRoomActor {
         scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
             obj.receiveShadow = true;
-            // Architecture floor/walls receive shadows cleanly; props & furniture also cast soft shadows
-            obj.castShadow = obj.name !== 'room_portrait_L' && obj.name !== 'room_portrait_R';
+            obj.castShadow = !NO_CAST_SHADOW_ROOM_RE.test(obj.name);
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {
               if (m instanceof THREE.MeshStandardMaterial) {
@@ -1271,24 +1282,27 @@ export class LivingRoomActor {
 
     // 11. Rising Coffee-Table Cocoa Steam + Live Golden Stamp Pins on the Corkboard!
     this.steamUniforms.uTime.value = elapsedSec;
-    for (let i = 0; i < CORKBOARD_STAMP_COUNT; i++) {
-      const earned = i < this.earnedDailyStampCount;
-      const z = -0.3 + i * 0.08;
-      const pulse = earned ? 1.08 + 0.12 * Math.sin(elapsedSec * 3.2 + i * 0.9) : 0.72;
-      const chimePop =
-        controller.corkboardWiggleTimer > 0 && earned
-          ? 1 + Math.sin((1 - controller.corkboardWiggleTimer / 0.85) * Math.PI) * 0.35
-          : 1;
-      this.fairyTempPos.set(2.142, 1.385, z);
-      this.fairyTempQuat.setFromAxisAngle(
-        THREE.Object3D.DEFAULT_UP,
-        earned ? elapsedSec * 1.1 + i * 0.7 : 0.4,
-      );
-      this.fairyTempScale.setScalar(pulse * chimePop);
-      this.fairyTempMatrix.compose(this.fairyTempPos, this.fairyTempQuat, this.fairyTempScale);
-      this.corkStampInst.setMatrixAt(i, this.fairyTempMatrix);
+    if (this.earnedDailyStampCount > 0 || !this.corkStampsIdleUploaded) {
+      for (let i = 0; i < CORKBOARD_STAMP_COUNT; i++) {
+        const earned = i < this.earnedDailyStampCount;
+        const z = -0.3 + i * 0.08;
+        const pulse = earned ? 1.08 + 0.12 * Math.sin(elapsedSec * 3.2 + i * 0.9) : 0.72;
+        const chimePop =
+          controller.corkboardWiggleTimer > 0 && earned
+            ? 1 + Math.sin((1 - controller.corkboardWiggleTimer / 0.85) * Math.PI) * 0.35
+            : 1;
+        this.fairyTempPos.set(2.142, 1.385, z);
+        this.fairyTempQuat.setFromAxisAngle(
+          THREE.Object3D.DEFAULT_UP,
+          earned ? elapsedSec * 1.1 + i * 0.7 : 0.4,
+        );
+        this.fairyTempScale.setScalar(pulse * chimePop);
+        this.fairyTempMatrix.compose(this.fairyTempPos, this.fairyTempQuat, this.fairyTempScale);
+        this.corkStampInst.setMatrixAt(i, this.fairyTempMatrix);
+      }
+      this.corkStampInst.instanceMatrix.needsUpdate = true;
+      this.corkStampsIdleUploaded = this.earnedDailyStampCount === 0;
     }
-    this.corkStampInst.instanceMatrix.needsUpdate = true;
 
     this.frameOutput.bgColor = this.curBgColor;
     this.frameOutput.envIntensity = this.currentEnvIntensity;
@@ -1348,6 +1362,17 @@ export class LivingRoomActor {
     });
   }
 
+  /**
+   * Toggles 3D Living Room visibility while keeping `lampLight.visible = true` invariant
+   * (zeroing `lampLight.intensity = 0` when hidden) to avoid Three.js `NUM_POINT_LIGHTS` shader recompiles.
+   */
+  public setRoomVisible(visible: boolean): void {
+    this.root.visible = visible;
+    if (!visible) {
+      this.lampLight.intensity = 0;
+    }
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -1360,6 +1385,8 @@ export class LivingRoomActor {
       tex.dispose();
     }
     this.portraitTextureCache.clear();
+    this.lampLight.removeFromParent();
+    this.lampLight.dispose();
     disposeObject3DTree(this.root);
     this.root.removeFromParent();
     this.root.clear();

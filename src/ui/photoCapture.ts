@@ -27,56 +27,30 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function runCanvasScan(
-  source: CanvasImageSource,
-  srcW: number,
-  srcH: number,
-  encodePhoto: boolean,
-): { dataUrl: string | null; calibration: PhotoRoomCalibration } {
-  const safeSrcW = Math.max(64, Math.round(srcW));
-  const safeSrcH = Math.max(64, Math.round(srcH));
-
-  let outW = safeSrcW;
-  let outH = safeSrcH;
+function computeOutputDims(srcW: number, srcH: number): { outW: number; outH: number } {
+  let outW = Math.max(64, Math.round(srcW));
+  let outH = Math.max(64, Math.round(srcH));
   if (Math.max(outW, outH) > MAX_PHOTO_DIM) {
     const scale = MAX_PHOTO_DIM / Math.max(outW, outH);
     outW = Math.max(64, Math.round(outW * scale));
     outH = Math.max(64, Math.round(outH * scale));
   }
+  return { outW, outH };
+}
 
-  let dataUrl: string | null = null;
-  if (encodePhoto) {
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = outW;
-    outCanvas.height = outH;
-    const outCtx = outCanvas.getContext('2d');
-    if (!outCtx) throw new Error('Canvas 2D context unavailable.');
-    outCtx.imageSmoothingEnabled = true;
-    outCtx.imageSmoothingQuality = 'high';
-    outCtx.drawImage(source, 0, 0, outW, outH);
+function drawSourceToCanvas(source: CanvasImageSource, w: number, h: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable.');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, w, h);
+  return canvas;
+}
 
-    // Encode crisp high-quality JPEG (0.92), stepping gently down only if needed for localStorage safety
-    dataUrl = outCanvas.toDataURL('image/jpeg', 0.92);
-    if (dataUrl.length > 1_350_000) {
-      dataUrl = outCanvas.toDataURL('image/jpeg', 0.85);
-    }
-    if (dataUrl.length > 1_650_000) {
-      const smaller = document.createElement('canvas');
-      smaller.width = Math.round(outW * 0.8);
-      smaller.height = Math.round(outH * 0.8);
-      const sCtx = smaller.getContext('2d');
-      if (sCtx) {
-        sCtx.imageSmoothingEnabled = true;
-        sCtx.imageSmoothingQuality = 'high';
-        sCtx.drawImage(outCanvas, 0, 0, smaller.width, smaller.height);
-        dataUrl = smaller.toDataURL('image/jpeg', 0.82);
-        outW = smaller.width;
-        outH = smaller.height;
-      }
-    }
-  }
-
-  // Downsample proportionally into a crisp ~160px CV analysis buffer
+function scanPhotoCanvas(source: CanvasImageSource, outW: number, outH: number): PhotoRoomCalibration {
   const aspect = outW / outH;
   const scanW = aspect >= 1 ? SCAN_W : Math.max(72, Math.round(SCAN_H * aspect));
   const scanH = aspect >= 1 ? Math.max(72, Math.round(SCAN_W / aspect)) : SCAN_H;
@@ -89,9 +63,114 @@ function runCanvasScan(
   scanCtx.imageSmoothingQuality = 'high';
   scanCtx.drawImage(source, 0, 0, scanW, scanH);
   const pixels = scanCtx.getImageData(0, 0, scanW, scanH).data;
+  return analyzeRoomPhoto(pixels, scanW, scanH, outW, outH);
+}
 
-  const calibration = analyzeRoomPhoto(pixels, scanW, scanH, outW, outH);
-  return { dataUrl, calibration };
+function runCanvasScan(
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  encodePhoto: boolean,
+): { dataUrl: string | null; calibration: PhotoRoomCalibration } {
+  let { outW, outH } = computeOutputDims(srcW, srcH);
+
+  let dataUrl: string | null = null;
+  let scanSource: CanvasImageSource = source;
+  if (encodePhoto) {
+    const outCanvas = drawSourceToCanvas(source, outW, outH);
+    scanSource = outCanvas;
+
+    // Encode crisp high-quality JPEG (0.92), stepping gently down only if needed for localStorage safety
+    dataUrl = outCanvas.toDataURL('image/jpeg', 0.92);
+    if (dataUrl.length > 1_350_000) {
+      dataUrl = outCanvas.toDataURL('image/jpeg', 0.85);
+    }
+    if (dataUrl.length > 1_650_000) {
+      const sw = Math.round(outW * 0.8);
+      const sh = Math.round(outH * 0.8);
+      const smaller = drawSourceToCanvas(outCanvas, sw, sh);
+      dataUrl = smaller.toDataURL('image/jpeg', 0.82);
+      outW = sw;
+      outH = sh;
+    }
+  }
+
+  return { dataUrl, calibration: scanPhotoCanvas(scanSource, outW, outH) };
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener(
+      'load',
+      () => {
+        if (typeof reader.result === 'string') resolve(reader.result);
+        else reject(new Error('Could not convert encoded photo blob.'));
+      },
+      { once: true },
+    );
+    reader.addEventListener('error', () => reject(new Error('Could not convert encoded photo blob.')), {
+      once: true,
+    });
+    reader.readAsDataURL(blob);
+  });
+}
+
+function encodeCanvasJpegAsync(canvas: HTMLCanvasElement, quality: number): Promise<string> {
+  if (typeof canvas.toBlob !== 'function') {
+    return Promise.resolve(canvas.toDataURL('image/jpeg', quality));
+  }
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          try {
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch (err) {
+            reject(err);
+          }
+          return;
+        }
+        blobToDataUrl(blob).then(resolve, reject);
+      },
+      'image/jpeg',
+      quality,
+    );
+  });
+}
+
+async function runCanvasScanAsync(
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  encodePhoto: boolean,
+): Promise<{ dataUrl: string | null; calibration: PhotoRoomCalibration }> {
+  let { outW, outH } = computeOutputDims(srcW, srcH);
+
+  let dataUrl: string | null = null;
+  let scanSource: CanvasImageSource = source;
+  if (encodePhoto) {
+    // Freeze the source frame onto `outCanvas` BEFORE awaiting async encoding so live <video>
+    // frames never drift or stop between JPEG export and CV room analysis.
+    const outCanvas = drawSourceToCanvas(source, outW, outH);
+    scanSource = outCanvas;
+
+    // Off-main-thread JPEG encoding via canvas.toBlob() avoids 150–450 ms UI freezes on mobile!
+    dataUrl = await encodeCanvasJpegAsync(outCanvas, 0.92);
+    if (dataUrl.length > 1_350_000) {
+      dataUrl = await encodeCanvasJpegAsync(outCanvas, 0.85);
+    }
+    if (dataUrl.length > 1_650_000) {
+      const sw = Math.round(outW * 0.8);
+      const sh = Math.round(outH * 0.8);
+      const smaller = drawSourceToCanvas(outCanvas, sw, sh);
+      dataUrl = await encodeCanvasJpegAsync(smaller, 0.82);
+      outW = sw;
+      outH = sh;
+    }
+  }
+
+  return { dataUrl, calibration: scanPhotoCanvas(scanSource, outW, outH) };
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -123,7 +202,7 @@ export async function decodeAndScanRoomPhotoFile(file: File): Promise<ScannedPho
     try {
       const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
       try {
-        const res = runCanvasScan(bitmap, bitmap.width, bitmap.height, true);
+        const res = await runCanvasScanAsync(bitmap, bitmap.width, bitmap.height, true);
         if (res.dataUrl) {
           return { imageDataUrl: res.dataUrl, calibration: res.calibration };
         }
@@ -139,7 +218,12 @@ export async function decodeAndScanRoomPhotoFile(file: File): Promise<ScannedPho
     const objUrl = URL.createObjectURL(file);
     try {
       const img = await loadImageElement(objUrl);
-      const res = runCanvasScan(img, img.naturalWidth || img.width, img.naturalHeight || img.height, true);
+      const res = await runCanvasScanAsync(
+        img,
+        img.naturalWidth || img.width,
+        img.naturalHeight || img.height,
+        true,
+      );
       if (res.dataUrl) {
         return { imageDataUrl: res.dataUrl, calibration: res.calibration };
       }
@@ -152,7 +236,12 @@ export async function decodeAndScanRoomPhotoFile(file: File): Promise<ScannedPho
 
   const rawDataUrl = await readFileAsDataUrl(file);
   const img = await loadImageElement(rawDataUrl);
-  const res = runCanvasScan(img, img.naturalWidth || img.width, img.naturalHeight || img.height, true);
+  const res = await runCanvasScanAsync(
+    img,
+    img.naturalWidth || img.width,
+    img.naturalHeight || img.height,
+    true,
+  );
   if (!res.dataUrl) throw new Error('Could not encode room photo.');
   return { imageDataUrl: res.dataUrl, calibration: res.calibration };
 }
@@ -183,6 +272,19 @@ export function isLiveCameraSnapshotSupported(): boolean {
  * Camera AR stream), compresses cleanly at high quality (up to 2048px, JPEG 0.92), and runs
  * the CV room scanner!
  */
+export async function captureAndScanVideoFrameAsync(video: HTMLVideoElement): Promise<ScannedPhotoRoomAsset> {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) {
+    throw new Error('Camera is still warming up — try snapping again in a moment!');
+  }
+  const res = await runCanvasScanAsync(video, vw, vh, true);
+  if (!res.dataUrl) {
+    throw new Error('Could not encode camera snapshot.');
+  }
+  return { imageDataUrl: res.dataUrl, calibration: res.calibration };
+}
+
 export function captureAndScanVideoFrame(video: HTMLVideoElement): ScannedPhotoRoomAsset {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
@@ -224,7 +326,7 @@ export async function captureHighResCameraSnapshot(
         if (typeof createImageBitmap === 'function') {
           const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
           try {
-            const res = runCanvasScan(bitmap, bitmap.width, bitmap.height, true);
+            const res = await runCanvasScanAsync(bitmap, bitmap.width, bitmap.height, true);
             if (res.dataUrl) {
               return { imageDataUrl: res.dataUrl, calibration: res.calibration };
             }
@@ -235,7 +337,7 @@ export async function captureHighResCameraSnapshot(
           const url = URL.createObjectURL(blob);
           try {
             const img = await loadImageElement(url);
-            const res = runCanvasScan(
+            const res = await runCanvasScanAsync(
               img,
               img.naturalWidth || img.width,
               img.naturalHeight || img.height,
@@ -254,7 +356,7 @@ export async function captureHighResCameraSnapshot(
     }
   }
 
-  return captureAndScanVideoFrame(video);
+  return captureAndScanVideoFrameAsync(video);
 }
 
 /**

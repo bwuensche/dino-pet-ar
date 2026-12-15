@@ -39,7 +39,6 @@ export class AerialToyRenderer {
   private fireflyMesh: THREE.Object3D | null = null;
   private fireflyWingL: THREE.Object3D | null = null;
   private fireflyWingR: THREE.Object3D | null = null;
-  private readonly fireflyLight: THREE.PointLight;
 
   // Rising Thermal Updraft Column
   private readonly thermalGroup = new THREE.Group();
@@ -51,20 +50,19 @@ export class AerialToyRenderer {
 
   // Glinting Prehistoric Amber Treasure Stone
   private amberMesh: THREE.Object3D | null = null;
-  private readonly amberLight: THREE.PointLight;
+
+  // Single pooled always-visible accent PointLight shared by Firefly & Amber (intensity = 0 when idle).
+  // Keeping `.visible = true` guarantees Three.js `NUM_POINT_LIGHTS` never changes at runtime (zero GLSL recompile hitches!).
+  private readonly accentLight: THREE.PointLight;
 
   constructor(scene: THREE.Scene, sim: AerialToySim = new AerialToySim()) {
     this.scene = scene;
     this.sim = sim;
 
     // Gentle decay = 1.0 prevents extreme 1/d^2 near-field pure-white wing blowout when a dino walks past!
-    this.fireflyLight = new THREE.PointLight(0xffe478, 0.34, 1.35, 1.0);
-    this.fireflyLight.visible = false;
-    this.scene.add(this.fireflyLight);
-
-    this.amberLight = new THREE.PointLight(0xffbf47, 0.3, 1.2, 1.0);
-    this.amberLight.visible = false;
-    this.scene.add(this.amberLight);
+    this.accentLight = new THREE.PointLight(0xffe478, 0, 1.35, 1.0);
+    this.accentLight.visible = true;
+    this.scene.add(this.accentLight);
 
     // 3 glowing Floating Sky Hoops (1 Fresnel shimmer shader mesh per hoop!)
     const hoopGeo = new THREE.TorusGeometry(SKY_HOOP_RADIUS, 0.02, 14, 48);
@@ -129,7 +127,7 @@ export class AerialToyRenderer {
 
   public hideFirefly(): void {
     if (this.fireflyMesh) this.fireflyMesh.visible = false;
-    this.fireflyLight.visible = false;
+    if (!this.sim.isAmberLive()) this.accentLight.intensity = 0;
   }
 
   public hideThermal(): void {
@@ -144,16 +142,16 @@ export class AerialToyRenderer {
 
   public hideTreasure(): void {
     if (this.amberMesh) this.amberMesh.visible = false;
-    this.amberLight.visible = false;
+    if (!this.sim.fireflyActive) this.accentLight.intensity = 0;
   }
 
   public sync(dt: number): void {
     const sim = this.sim;
+    let accentAssigned = false;
 
     // 1. Floating Firefly
     if (this.fireflyMesh) {
       this.fireflyMesh.visible = sim.fireflyActive;
-      this.fireflyLight.visible = sim.fireflyActive;
       if (sim.fireflyActive) {
         this.fireflyMesh.scale.setScalar(Math.max(0.01, evaluateBloomScale(sim.fireflyBloomAge)));
         this.fireflyMesh.position.set(
@@ -170,7 +168,11 @@ export class AerialToyRenderer {
           this.fireflyWingL.rotation.z = wingAngle;
           this.fireflyWingR.rotation.z = -wingAngle;
         }
-        this.fireflyLight.position.copy(this.fireflyMesh.position);
+        this.accentLight.color.setHex(0xffe478);
+        this.accentLight.intensity = 0.34;
+        this.accentLight.distance = 1.35;
+        this.accentLight.position.copy(this.fireflyMesh.position);
+        accentAssigned = true;
       }
     }
 
@@ -215,7 +217,6 @@ export class AerialToyRenderer {
     if (this.amberMesh) {
       this.amberMesh.visible = sim.amberActive;
       const amberLive = sim.isAmberLive();
-      this.amberLight.visible = amberLive;
       if (sim.amberActive) {
         this.amberMesh.scale.setScalar(Math.max(0.01, evaluateBloomScale(sim.amberBloomAge)));
         this.amberMesh.position.set(sim.amberPos.x, sim.amberPos.y, sim.amberPos.z);
@@ -224,10 +225,17 @@ export class AerialToyRenderer {
         } else if (!sim.amberHeldByUser) {
           this.amberMesh.rotation.y += dt * 2.1;
         }
-        if (amberLive) {
-          this.amberLight.position.set(sim.amberPos.x, sim.amberPos.y, sim.amberPos.z);
+        if (amberLive && !accentAssigned) {
+          this.accentLight.color.setHex(0xffbf47);
+          this.accentLight.intensity = 0.3;
+          this.accentLight.distance = 1.2;
+          this.accentLight.position.set(sim.amberPos.x, sim.amberPos.y, sim.amberPos.z);
+          accentAssigned = true;
         }
       }
+    }
+    if (!accentAssigned) {
+      this.accentLight.intensity = 0;
     }
   }
 
@@ -237,10 +245,8 @@ export class AerialToyRenderer {
     this.hideHoops();
     this.hideTreasure();
 
-    this.scene.remove(this.fireflyLight);
-    this.fireflyLight.dispose();
-    this.scene.remove(this.amberLight);
-    this.amberLight.dispose();
+    this.scene.remove(this.accentLight);
+    this.accentLight.dispose();
 
     disposeObject3DTree(this.fireflyMesh, { registry, detachFromParent: true });
     this.fireflyMesh = null;

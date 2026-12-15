@@ -183,6 +183,7 @@ export interface PlayroomLoopOptions {
 export class PlayroomLoop {
   public tugFloorIdleTimer = 0;
 
+  public frameMetricsObserver: ((frameDeltaMs: number, cpuMs: number) => void) | null = null;
   private readonly frameTimer = new THREE.Timer();
   private lastBoutShimmerMs = 0;
   private readonly lastReadout = {
@@ -488,7 +489,11 @@ export class PlayroomLoop {
 
   private readonly onAnimationFrame = (_time: number, xrFrame?: XRFrame): void => {
     this.frameTimer.update();
-    this.stepFrame(this.frameTimer.getDelta(), xrFrame);
+    const rawDt = this.frameTimer.getDelta();
+    const obs = this.frameMetricsObserver;
+    const t0 = obs ? performance.now() : 0;
+    this.stepFrame(rawDt, xrFrame);
+    if (obs) obs(rawDt * 1000, performance.now() - t0);
   };
 
   public stepFrame(rawDt: number, xrFrame?: XRFrame): void {
@@ -653,7 +658,7 @@ export class PlayroomLoop {
 
       pool.syncBondVisuals();
       const show3dShowcase = session.is3DLivingRoomVisible();
-      host.livingRoom.livingRoomActor.root.visible = show3dShowcase;
+      host.livingRoom.livingRoomActor.setRoomVisible(show3dShowcase);
       const winter = host.world.isWinterSeasonActive();
       if (show3dShowcase) {
         lightingRig.setQualityTier('living_room');
@@ -1682,7 +1687,7 @@ export class PlayroomLoop {
       ? roomWorld.playArea.floorY
       : host.world.nestPos.y;
     const show3dLivingRoom = session.is3DLivingRoomVisible();
-    livingRoomActor.root.visible = show3dLivingRoom;
+    livingRoomActor.setRoomVisible(show3dLivingRoom);
 
     if (show3dLivingRoom) {
       lightingRig.setQualityTier('living_room');

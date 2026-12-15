@@ -38,11 +38,13 @@ const FULL_SPIN_CLIPS = new Set<string>(['trick_spin', 'tail_chase']);
  */
 export class SmoothClipBlender {
   private readonly states = new Map<string, ActionFadeState>();
+  private readonly fadingStates: ActionFadeState[] = [];
   private currentClip: string | null = null;
   private currentClipNonce = -1;
 
   public bind(actions: Map<string, THREE.AnimationAction>): void {
     this.states.clear();
+    this.fadingStates.length = 0;
     this.currentClip = null;
     this.currentClipNonce = -1;
     for (const [name, action] of actions.entries()) {
@@ -62,6 +64,7 @@ export class SmoothClipBlender {
 
   public clear(): void {
     this.states.clear();
+    this.fadingStates.length = 0;
     this.currentClip = null;
     this.currentClipNonce = -1;
   }
@@ -107,6 +110,7 @@ export class SmoothClipBlender {
     const useFade = fadeSec > 0 && prevExists;
 
     if (!useFade) {
+      this.fadingStates.length = 0;
       for (const [k, st] of this.states.entries()) {
         st.fading = false;
         st.action.stopFading();
@@ -139,6 +143,7 @@ export class SmoothClipBlender {
 
     // If no outgoing action has meaningful weight, start cleanly at weight 1
     if (sumOutgoing <= 0.001) {
+      this.fadingStates.length = 0;
       for (const [k, st] of this.states.entries()) {
         st.fading = false;
         st.action.stopFading();
@@ -164,6 +169,7 @@ export class SmoothClipBlender {
     const outScale =
       Math.abs(sumOutgoing - desiredOutgoingSum) > 0.001 ? desiredOutgoingSum / sumOutgoing : 1;
 
+    this.fadingStates.length = 0;
     for (const [k, st] of this.states.entries()) {
       st.action.stopFading();
       if (k === name) {
@@ -182,6 +188,7 @@ export class SmoothClipBlender {
         st.targetWeight = 1;
         st.elapsed = 0;
         st.duration = fadeSec;
+        this.fadingStates.push(st);
       } else if (st.playing && st.weight > 0.001) {
         const startW = st.weight * outScale;
         st.action.enabled = true;
@@ -195,6 +202,7 @@ export class SmoothClipBlender {
         st.targetWeight = 0;
         st.elapsed = 0;
         st.duration = fadeSec;
+        this.fadingStates.push(st);
       } else {
         st.fading = false;
         st.playing = false;
@@ -209,8 +217,11 @@ export class SmoothClipBlender {
 
   /** Advance active fade weights by `dt` seconds — call immediately before `mixer.update(dt)`. */
   public step(dt: number): void {
-    if (dt <= 0) return;
-    for (const st of this.states.values()) {
+    const fading = this.fadingStates;
+    if (dt <= 0 || fading.length === 0) return;
+    let writeIdx = 0;
+    for (let i = 0; i < fading.length; i++) {
+      const st = fading[i];
       if (!st.fading) continue;
       st.elapsed += dt;
       const u = st.duration > 0 ? Math.min(1, st.elapsed / st.duration) : 1;
@@ -224,7 +235,10 @@ export class SmoothClipBlender {
           st.weight = 0;
           st.action.stop();
         }
+      } else {
+        fading[writeIdx++] = st;
       }
     }
+    fading.length = writeIdx;
   }
 }

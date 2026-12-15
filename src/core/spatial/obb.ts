@@ -288,6 +288,88 @@ export interface ClusterExtractionOptions {
  * Component Labeling (never bridges diagonal corners or walkable aisles!), Rotating Calipers OBBs,
  * and automatic L-shape bisection for non-convex sectionals.
  */
+interface ClusterScratch {
+  cellsCap: number;
+  visited: Uint8Array;
+  queue: Int32Array;
+  clusterCells: Int32Array;
+  pts: Float32Array;
+  quickPts: Float32Array;
+  splitLeft: Int32Array;
+  splitRight: Int32Array;
+  bestLeft: Int32Array;
+  bestRight: Int32Array;
+  histU: Int32Array;
+  histV: Int32Array;
+  heights: number[];
+  obbScratch: OBBScratch;
+}
+
+const clusterScratch: ClusterScratch = {
+  cellsCap: 0,
+  visited: new Uint8Array(0),
+  queue: new Int32Array(0),
+  clusterCells: new Int32Array(0),
+  pts: new Float32Array(0),
+  quickPts: new Float32Array(0),
+  splitLeft: new Int32Array(0),
+  splitRight: new Int32Array(0),
+  bestLeft: new Int32Array(0),
+  bestRight: new Int32Array(0),
+  histU: new Int32Array(12),
+  histV: new Int32Array(12),
+  heights: [],
+  obbScratch: createOBBScratch(2048),
+};
+
+function ensureClusterScratch(cells: number): ClusterScratch {
+  if (clusterScratch.cellsCap < cells) {
+    clusterScratch.cellsCap = cells;
+    clusterScratch.visited = new Uint8Array(cells);
+    clusterScratch.queue = new Int32Array(cells);
+    clusterScratch.clusterCells = new Int32Array(cells);
+    clusterScratch.pts = new Float32Array(cells * 2);
+    clusterScratch.quickPts = new Float32Array(cells * 2);
+    clusterScratch.splitLeft = new Int32Array(cells);
+    clusterScratch.splitRight = new Int32Array(cells);
+    clusterScratch.bestLeft = new Int32Array(cells);
+    clusterScratch.bestRight = new Int32Array(cells);
+  }
+  return clusterScratch;
+}
+
+interface EdtScratch {
+  totalCap: number;
+  dimCap: number;
+  tmp: Float32Array;
+  v: Int32Array;
+  z: Float32Array;
+  f: Float32Array;
+}
+
+const edtScratchPool: EdtScratch = {
+  totalCap: 0,
+  dimCap: 0,
+  tmp: new Float32Array(0),
+  v: new Int32Array(0),
+  z: new Float32Array(0),
+  f: new Float32Array(0),
+};
+
+function ensureEdtScratch(total: number, maxDim: number): EdtScratch {
+  if (edtScratchPool.totalCap < total) {
+    edtScratchPool.totalCap = total;
+    edtScratchPool.tmp = new Float32Array(total);
+  }
+  if (edtScratchPool.dimCap < maxDim) {
+    edtScratchPool.dimCap = maxDim;
+    edtScratchPool.v = new Int32Array(maxDim);
+    edtScratchPool.z = new Float32Array(maxDim + 1);
+    edtScratchPool.f = new Float32Array(maxDim);
+  }
+  return edtScratchPool;
+}
+
 export function extractOrientedClusters(
   mask: Uint8Array,
   n: number,
@@ -297,10 +379,12 @@ export function extractOrientedClusters(
   options: ClusterExtractionOptions,
 ): ExtractedOrientedCluster[] {
   const cells = n * n;
-  const visited = new Uint8Array(cells);
-  const queue = new Int32Array(cells);
-  const clusterCells = new Int32Array(cells);
-  const scratch = createOBBScratch(2048);
+  const cs = ensureClusterScratch(cells);
+  const visited = cs.visited;
+  visited.fill(0, 0, cells);
+  const queue = cs.queue;
+  const clusterCells = cs.clusterCells;
+  const scratch = cs.obbScratch;
   const results: ExtractedOrientedCluster[] = [];
 
   const heightYmm = options.heightYmm ?? null;
@@ -313,7 +397,7 @@ export function extractOrientedClusters(
   const domYaw = options.dominantRoomYawRad ?? null;
 
   const fitSubsetQuickOBB = (subset: Int32Array, subLen: number): OBB2D | null => {
-    const pts = new Float32Array(subLen * 2);
+    const pts = cs.quickPts;
     for (let i = 0; i < subLen; i++) {
       const cIdx = subset[i];
       const gz = (cIdx / n) | 0;
@@ -328,9 +412,10 @@ export function extractOrientedClusters(
     if (subLen < options.minCells) return;
 
     // Gather perimeter points only (or all points if small) for ultra-fast convex hull
-    const pts = new Float32Array(subLen * 2);
+    const pts = cs.pts;
     let ptCount = 0;
-    const heights: number[] = [];
+    const heights = cs.heights;
+    heights.length = 0;
 
     for (let i = 0; i < subLen; i++) {
       const cIdx = subset[i];
@@ -374,6 +459,7 @@ export function extractOrientedClusters(
 
     // Non-convex L-shaped sectional decomposition: split when fillRatio < 0.76 and area > 0.60 m²
     // by picking the axis/cut that minimizes combined child OBB area (< 85% of parent OBB area)!
+    // INVARIANT: `depth` must stay capped at `< 1` while `cs.bestLeft`/`cs.bestRight` are single-level scratch buffers.
     if (splitNonConvex && depth < 1 && obb.fillRatio < 0.76 && obb.area > 0.6) {
       const split = trySplitNonConvexCluster(
         subset,
@@ -385,6 +471,7 @@ export function extractOrientedClusters(
         res,
         options.minCells,
         fitSubsetQuickOBB,
+        cs,
       );
       if (split) {
         fitCellSubset(split.left, split.leftLen, depth + 1);
@@ -427,20 +514,63 @@ export function extractOrientedClusters(
       const gx = cur - gz * n;
       const curH = heightYmm ? heightYmm[cur] : 0;
 
-      // Strict 4-connectivity (N, S, W, E) — never bridges rotated diagonal corners!
-      const tryPush = (nk: number): void => {
-        if (visited[nk] || !mask[nk]) return;
-        if (heightYmm && curH > 0 && heightYmm[nk] > 0) {
-          if (Math.abs(heightYmm[nk] - curH) > maxHeightDeltaMm) return;
+      // Strict 4-connectivity (N, S, W, E) — inlined to avoid per-node closure allocation!
+      if (gx > 0) {
+        const nk = cur - 1;
+        if (
+          !visited[nk] &&
+          mask[nk] &&
+          (!heightYmm ||
+            curH <= 0 ||
+            heightYmm[nk] <= 0 ||
+            Math.abs(heightYmm[nk] - curH) <= maxHeightDeltaMm)
+        ) {
+          visited[nk] = 1;
+          queue[qTail++] = nk;
         }
-        visited[nk] = 1;
-        queue[qTail++] = nk;
-      };
-
-      if (gx > 0) tryPush(cur - 1);
-      if (gx + 1 < n) tryPush(cur + 1);
-      if (gz > 0) tryPush(cur - n);
-      if (gz + 1 < n) tryPush(cur + n);
+      }
+      if (gx + 1 < n) {
+        const nk = cur + 1;
+        if (
+          !visited[nk] &&
+          mask[nk] &&
+          (!heightYmm ||
+            curH <= 0 ||
+            heightYmm[nk] <= 0 ||
+            Math.abs(heightYmm[nk] - curH) <= maxHeightDeltaMm)
+        ) {
+          visited[nk] = 1;
+          queue[qTail++] = nk;
+        }
+      }
+      if (gz > 0) {
+        const nk = cur - n;
+        if (
+          !visited[nk] &&
+          mask[nk] &&
+          (!heightYmm ||
+            curH <= 0 ||
+            heightYmm[nk] <= 0 ||
+            Math.abs(heightYmm[nk] - curH) <= maxHeightDeltaMm)
+        ) {
+          visited[nk] = 1;
+          queue[qTail++] = nk;
+        }
+      }
+      if (gz + 1 < n) {
+        const nk = cur + n;
+        if (
+          !visited[nk] &&
+          mask[nk] &&
+          (!heightYmm ||
+            curH <= 0 ||
+            heightYmm[nk] <= 0 ||
+            Math.abs(heightYmm[nk] - curH) <= maxHeightDeltaMm)
+        ) {
+          visited[nk] = 1;
+          queue[qTail++] = nk;
+        }
+      }
     }
 
     if (clLen >= options.minCells) {
@@ -466,12 +596,19 @@ function trySplitNonConvexCluster(
   res: number,
   minCells: number,
   fitQuick: (cells: Int32Array, len: number) => OBB2D | null,
+  cs: ClusterScratch,
 ): { left: Int32Array; leftLen: number; right: Int32Array; rightLen: number } | null {
   const bins = 12;
   const candidateYaws = [obb.yaw, obb.yaw + Math.PI * 0.25];
 
   let bestAreaSum = obb.area * 0.85; // Must shrink total OBB area by at least 15%
-  let bestSplit: { left: Int32Array; leftLen: number; right: Int32Array; rightLen: number } | null = null;
+  let bestLeftLen = 0;
+  let bestRightLen = 0;
+  let hasBest = false;
+  const histU = cs.histU;
+  const histV = cs.histV;
+  const left = cs.splitLeft;
+  const right = cs.splitRight;
 
   for (const yaw of candidateYaws) {
     const c = Math.cos(yaw);
@@ -495,8 +632,8 @@ function trySplitNonConvexCluster(
     }
     const spanU = Math.max(1e-3, maxU - minU);
     const spanV = Math.max(1e-3, maxV - minV);
-    const histU = new Int32Array(bins);
-    const histV = new Int32Array(bins);
+    histU.fill(0);
+    histV.fill(0);
     for (let i = 0; i < subLen; i++) {
       const cIdx = subset[i];
       const gz = (cIdx / n) | 0;
@@ -534,8 +671,6 @@ function trySplitNonConvexCluster(
     if (bestVBin >= 0) cuts.push({ axis: 'v', coord: minV + (bestVBin / bins) * spanV });
 
     for (const cut of cuts) {
-      const left = new Int32Array(subLen);
-      const right = new Int32Array(subLen);
       let leftLen = 0;
       let rightLen = 0;
       for (let i = 0; i < subLen; i++) {
@@ -559,12 +694,18 @@ function trySplitNonConvexCluster(
       const areaSum = leftObb.area + rightObb.area;
       if (areaSum < bestAreaSum) {
         bestAreaSum = areaSum;
-        bestSplit = { left, leftLen, right, rightLen };
+        cs.bestLeft.set(left.subarray(0, leftLen), 0);
+        cs.bestRight.set(right.subarray(0, rightLen), 0);
+        bestLeftLen = leftLen;
+        bestRightLen = rightLen;
+        hasBest = true;
       }
     }
   }
 
-  return bestSplit;
+  return hasBest
+    ? { left: cs.bestLeft, leftLen: bestLeftLen, right: cs.bestRight, rightLen: bestRightLen }
+    : null;
 }
 
 /**
@@ -679,12 +820,13 @@ export function computeSquaredEDT(
 ): Float32Array {
   const total = cols * rows;
   const INF = 1e12;
-  const tmp = new Float32Array(total);
-  const res = outDistSq && outDistSq.length === total ? outDistSq : new Float32Array(total);
   const maxDim = Math.max(cols, rows);
-  const v = new Int32Array(maxDim);
-  const z = new Float32Array(maxDim + 1);
-  const f = new Float32Array(maxDim);
+  const es = ensureEdtScratch(total, maxDim);
+  const tmp = es.tmp;
+  const res = outDistSq && outDistSq.length === total ? outDistSq : new Float32Array(total);
+  const v = es.v;
+  const z = es.z;
+  const f = es.f;
 
   const edt1D = (len: number, out: Float32Array, start: number, stride: number): void => {
     let k = 0;

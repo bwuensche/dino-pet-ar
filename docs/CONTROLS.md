@@ -209,6 +209,7 @@ Tests **every single Quest 3 & Pterodactyl feature** inside an interactive 3D mo
 - `?littleExplorer=1` / `?littleExplorer=0` — Preview **🧒 Little Explorer (Ages 3–6)** 100% zero-text picture-only mode (or standard **🦖 Dino Trainer 7+**) across Desktop, `?tabletUi=1`, `?iosPreview=1`, and `?photoRoom=1`!
 - `?bondLevel=1..8` — Non-destructive in-memory QA preview at any Bond Heart Stage (e.g. `?bondLevel=8` to test Starlight Harmony Nest upgrades, 3-slot Dress-Up, Sing-Along, Musical Rainbow Fetch Ball & Floor Mini-Xylophone without overwriting `localStorage`).
 - `?questDepth=1` — Opt-in developer flag requesting experimental Quest 3 `gpu-optimized` `depth-sensing` during WebXR headset sessions (off by default on Quest 3 to avoid unused GPU depth overhead; Android ARCore `cpu-optimized` depth stays enabled automatically).
+- `?perfBench=1` (or `?perfBench=playdate` / `?perfBench=showcase`) — Lazy-loaded cross-device performance benchmark & telemetry overlay (zero production bundle cost) measuring cold-start TTI marks, p50/p95/p99 frame & CPU time, 1% low FPS, `renderer.info` draw calls/triangles/shader program deltas, framebuffer resolution, shadow size, and JS heap across Desktop, iOS/iPadOS, Android ARCore, and Meta Quest 3, with JSON export for before/after comparison.
 
 ---
 

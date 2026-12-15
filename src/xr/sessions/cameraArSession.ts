@@ -13,7 +13,9 @@ import {
 
 const LIGHT_SAMPLE_W = 48;
 const LIGHT_SAMPLE_H = 36;
-const LIGHT_SAMPLE_INTERVAL_SEC = 0.28;
+// 1 Hz sampling eliminates 3.5 Hz synchronous GPU->CPU Metal/Skia readback stalls while remaining
+// smooth for slow room lighting changes (further damped by RoomLightSmoother).
+const LIGHT_SAMPLE_INTERVAL_SEC = 1.0;
 
 interface DeviceOrientationEventWithPermission {
   requestPermission?: () => Promise<'granted' | 'denied'>;
@@ -233,7 +235,7 @@ export class CameraArSession {
   }
 
   /**
-   * Throttled (~3.5 Hz), ultra-lightweight (`48×36` px) live rear-camera room lighting sampler.
+   * Throttled (1 Hz), ultra-lightweight (`48×36` px) live rear-camera room lighting sampler.
    * Extracts real-world light direction, shadow contrast & warmth from the live video stream,
    * transforms it into world space via `camera.quaternion`, and smoothly damps against hand jitter!
    */

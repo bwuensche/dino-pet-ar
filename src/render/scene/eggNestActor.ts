@@ -924,20 +924,29 @@ export class EggNestActor {
     ];
     for (let i = 0; i < charmNames.length; i++) {
       const cProto = this.extractPrototypeMesh(upgradeScene, charmNames[i]);
-      if (cProto) {
-        const cObj = cProto.clone();
-        cObj.position.copy(this.keepsakeCharmBasePos[i]);
-        cObj.rotation.y = i * 0.7 - 0.5;
-        cObj.visible = false;
-        cObj.castShadow = false;
-        cObj.receiveShadow = true;
-        this.keepsakeNookGroup.add(cObj);
-        this.keepsakeCharmSlots.push(cObj);
-      }
+      if (!cProto) continue;
+      const cObj = cProto.clone();
+      cObj.position.copy(this.keepsakeCharmBasePos[i]);
+      cObj.rotation.y = i * 0.7 - 0.5;
+      cObj.visible = false;
+      cObj.castShadow = false;
+      cObj.receiveShadow = true;
+      this.keepsakeNookGroup.add(cObj);
+      this.keepsakeCharmSlots.push(cObj);
     }
-
-    // Force immediate refresh of Heart Geodes, Stamp Medallions & Keepsake Nook now that meshes exist!
+    const hadPrev = this.hasLastBondVisuals;
     this.hasLastBondVisuals = false;
+    if (hadPrev) {
+      const prevStamps = ALL_BOND_PILLARS.filter((_, idx) => (this.lastBondStampMask & (1 << idx)) !== 0);
+      this.setBondVisuals(
+        this.lastBondHatched,
+        this.lastBondLevel,
+        this.lastBondFilledCount / Math.max(1, this.bondArcBeadCount),
+        this.lastBondKeepsakes,
+        prevStamps,
+        this.lastBondReunion,
+      );
+    }
   }
 
   public setWinterSeason(winter: boolean): void {
@@ -1184,22 +1193,22 @@ export class EggNestActor {
     return out.copy(this.root.position).setY(this.root.position.y + 0.08);
   }
 
+  private upgradesLoaded = false;
+  private upgradesLoadPromise: Promise<void> | null = null;
+  private fiddleheadsSettled = false;
+
   public async load(
     baseUrl = 'assets/models/egg_and_nest.glb',
     upgradesUrl = 'assets/models/nest_upgrades.glb',
+    opts?: { deferUpgrades?: boolean },
   ): Promise<void> {
     if (this.disposed) return;
-    const [baseGltf, upgradesGltf] = await Promise.all([
+    const [baseGltf] = await Promise.all([
       this.loader.loadAsync(baseUrl),
-      this.loader.loadAsync(upgradesUrl).catch((err) => {
-        console.warn('[EggNestActor] Failed to load nest_upgrades.glb:', err);
-        return null;
-      }),
+      opts?.deferUpgrades ? Promise.resolve() : this.ensureUpgradesLoaded(upgradesUrl),
     ]);
-
     if (this.disposed) {
       disposeObject3DTree(baseGltf.scene);
-      if (upgradesGltf) disposeObject3DTree(upgradesGltf.scene);
       return;
     }
 
@@ -1217,20 +1226,9 @@ export class EggNestActor {
           }
         });
         this.root.add(child);
-      } else if (child.name === 'egg_top') {
-        this.eggTop = child;
-        this.eggGroup.add(child);
-        child.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-            if (obj.material instanceof THREE.MeshStandardMaterial) {
-              this.shellMaterials.push(obj.material);
-            }
-          }
-        });
-      } else if (child.name === 'egg_bottom') {
-        this.eggBottom = child;
+      } else if (child.name === 'egg_top' || child.name === 'egg_bottom') {
+        if (child.name === 'egg_top') this.eggTop = child;
+        else this.eggBottom = child;
         this.eggGroup.add(child);
         child.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
@@ -1262,16 +1260,35 @@ export class EggNestActor {
       }
     }
 
-    if (upgradesGltf) {
-      this.buildUpgradesFromGlb(upgradesGltf.scene);
-    }
-
-    if (this.winterMode) {
-      this.winterMode = false;
-      this.setWinterSeason(true);
-    }
-
+    if (this.winterMode) this.refreshWinterTint();
     this.applyCrackProgress(0);
+  }
+
+  private refreshWinterTint(): void {
+    this.winterMode = false;
+    this.setWinterSeason(true);
+  }
+
+  /** Lazily loads `nest_upgrades.glb` (`1.86 MiB`, 16 KTX2 textures) post-first-frame for Lv 1 cold starts. */
+  public ensureUpgradesLoaded(upgradesUrl = 'assets/models/nest_upgrades.glb'): Promise<void> {
+    if (this.disposed || this.upgradesLoaded) return Promise.resolve();
+    if (!this.upgradesLoadPromise) {
+      this.upgradesLoadPromise = this.loader
+        .loadAsync(upgradesUrl)
+        .then((gltf) => {
+          if (this.disposed || this.upgradesLoaded) disposeObject3DTree(gltf.scene);
+          else {
+            this.upgradesLoaded = true;
+            this.buildUpgradesFromGlb(gltf.scene);
+            if (this.winterMode) this.refreshWinterTint();
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.upgradesLoadPromise = null;
+        });
+    }
+    return this.upgradesLoadPromise;
   }
 
   public setPosition(x: number, y: number, z: number): void {
@@ -1458,7 +1475,7 @@ export class EggNestActor {
       }
       this.fernFrondInst.instanceMatrix.needsUpdate = true;
 
-      if (this.fiddleheadInst) {
+      if (this.fiddleheadInst && (b2 < 1 || rustle > 0 || !this.fiddleheadsSettled)) {
         for (let i = 0; i < this.fiddleSpecs.length; i++) {
           const sp = this.fiddleSpecs[i];
           const s = sp.scale * evaluateBloomScale(b2, sp.stagger);
@@ -1469,6 +1486,7 @@ export class EggNestActor {
           this.fiddleheadInst.setMatrixAt(i, dummy.matrix);
         }
         this.fiddleheadInst.instanceMatrix.needsUpdate = true;
+        this.fiddleheadsSettled = b2 >= 1 && rustle <= 0;
       }
     }
 

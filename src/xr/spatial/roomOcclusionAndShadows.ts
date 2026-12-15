@@ -43,6 +43,8 @@ export class RoomOcclusionAndShadows {
   public readonly tabletopOcclusionInst: THREE.InstancedMesh;
 
   private readonly furnitureRayMeshes: THREE.Mesh[] = [];
+  private readonly scannedRayPool: THREE.Mesh[] = [];
+  private readonly scannedRayPlaneGeo: THREE.PlaneGeometry;
   private readonly furnitureHitMat = new THREE.MeshBasicMaterial({ visible: false });
   private readonly surfaceShadowGroup = new THREE.Group();
   private readonly surfaceShadowInst: THREE.InstancedMesh;
@@ -96,7 +98,8 @@ export class RoomOcclusionAndShadows {
       polygonOffsetUnits: -1,
     });
 
-    const shadowFloorGeo = new THREE.PlaneGeometry(12, 12);
+    // Sized tightly to cover max 2.75 m AR shadow frustum radius without wasting 9-tap PCF across distant pixels
+    const shadowFloorGeo = new THREE.PlaneGeometry(6.2, 6.2);
     shadowFloorGeo.rotateX(-Math.PI / 2);
     this.floorShadowCatcher = new THREE.Mesh(shadowFloorGeo, this.shadowCatcherMaterial);
     this.floorShadowCatcher.name = 'ar_floor_shadow_catcher';
@@ -107,6 +110,8 @@ export class RoomOcclusionAndShadows {
 
     this.surfaceShadowGroup.name = 'ar_surface_shadow_catchers';
     const unitShadowPlaneGeo = new THREE.PlaneGeometry(1, 1);
+    this.scannedRayPlaneGeo = new THREE.PlaneGeometry(1, 1);
+    this.scannedRayPlaneGeo.rotateX(-Math.PI / 2);
     unitShadowPlaneGeo.rotateX(-Math.PI / 2);
     this.surfaceShadowInst = new THREE.InstancedMesh(
       unitShadowPlaneGeo,
@@ -384,7 +389,12 @@ export class RoomOcclusionAndShadows {
     while (this.furnitureRayMeshes.length > 0) {
       const m = this.furnitureRayMeshes.pop()!;
       this.furnitureRayGroup.remove(m);
-      m.geometry.dispose();
+      if (m.geometry !== this.scannedRayPlaneGeo) {
+        m.geometry.dispose();
+      }
+    }
+    for (let i = 0; i < this.scannedRayPool.length; i++) {
+      this.scannedRayPool[i].visible = false;
     }
   }
 
@@ -426,24 +436,53 @@ export class RoomOcclusionAndShadows {
 
   /**
    * Builds oriented invisible raycast tops for scanned/saved AR obstacles so tapping a rotated
-   * couch or table commands a hop right onto it.
+   * couch or table commands a hop right onto it. Reuses pooled meshes + one shared unit PlaneGeometry
+   * to avoid 4–6 Hz GPU buffer allocate/dispose churn during Android ARCore / Quest room scans.
    */
   public rebuildScannedFurnitureRayMeshes(playArea: RoomPlayArea): void {
-    this.clearFurnitureRayMeshes();
-    for (const obs of playArea.obstacles) {
+    // Dispose any non-pooled Photo Playroom box meshes without touching the scanned plane pool
+    for (let i = 0; i < this.furnitureRayMeshes.length; i++) {
+      const m = this.furnitureRayMeshes[i];
+      if (m.geometry !== this.scannedRayPlaneGeo) {
+        this.furnitureRayGroup.remove(m);
+        m.geometry.dispose();
+      }
+    }
+    this.furnitureRayMeshes.length = 0;
+
+    let poolIdx = 0;
+    for (let i = 0; i < playArea.obstacles.length; i++) {
+      const obs = playArea.obstacles[i];
       const h = obs.height ?? 0.45;
       if (h < 0.16 || h > 0.85) continue;
       const w = obs.obb ? obs.obb.hx * 2 : obs.maxX - obs.minX;
       const d = obs.obb ? obs.obb.hz * 2 : obs.maxZ - obs.minZ;
       const cx = obs.obb ? obs.obb.cx : (obs.minX + obs.maxX) * 0.5;
       const cz = obs.obb ? obs.obb.cz : (obs.minZ + obs.maxZ) * 0.5;
-      const rayGeo = new THREE.PlaneGeometry(w, d);
-      rayGeo.rotateX(-Math.PI / 2);
-      const rayMesh = new THREE.Mesh(rayGeo, this.furnitureHitMat);
+
+      let rayMesh = this.scannedRayPool[poolIdx];
+      if (!rayMesh) {
+        rayMesh = new THREE.Mesh(this.scannedRayPlaneGeo, this.furnitureHitMat);
+        this.scannedRayPool.push(rayMesh);
+      }
+      if (rayMesh.parent !== this.furnitureRayGroup) {
+        this.furnitureRayGroup.add(rayMesh);
+      }
       rayMesh.position.set(cx, playArea.floorY + h, cz);
-      if (obs.obb) rayMesh.rotation.y = -obs.obb.yaw;
-      this.furnitureRayGroup.add(rayMesh);
+      rayMesh.rotation.set(0, obs.obb ? -obs.obb.yaw : 0, 0);
+      rayMesh.scale.set(Math.max(0.05, w), 1, Math.max(0.05, d));
+      rayMesh.visible = true;
+      rayMesh.updateMatrixWorld(true);
       this.furnitureRayMeshes.push(rayMesh);
+      poolIdx++;
+    }
+
+    for (let i = poolIdx; i < this.scannedRayPool.length; i++) {
+      const unused = this.scannedRayPool[i];
+      unused.visible = false;
+      if (unused.parent === this.furnitureRayGroup) {
+        this.furnitureRayGroup.remove(unused);
+      }
     }
   }
 
@@ -634,6 +673,8 @@ export class RoomOcclusionAndShadows {
 
   public dispose(): void {
     this.clearFurnitureRayMeshes();
+    this.scannedRayPool.length = 0;
+    this.scannedRayPlaneGeo.dispose();
     this.disposeDebugOverlayChildren();
     this.disposeSavedPreviewChildren();
 
