@@ -325,7 +325,23 @@ export function notifyMelonStrike(
   ctx.moods.playfulness = Math.min(1, ctx.moods.playfulness + 0.14 * clamped);
   grantBond(ctx, xp, 'bowling');
   ctx.pendingEvents.push({ type: 'melon_strike', pinsKnocked: clamped, x, y, z });
-  if (ctx.state === 'IDLE' || ctx.state === 'WANDER' || ctx.state === 'MELON_CHASE') {
+  const canReact =
+    ctx.state === 'IDLE' ||
+    ctx.state === 'WANDER' ||
+    ctx.state === 'MELON_CHASE' ||
+    (ctx.state === 'MELON_NUDGE' && ctx.gimmick.melonNudgeSent);
+  if (!canReact) return;
+  if (clamped >= 2) {
+    const isFullStrike = clamped >= 3;
+    ctx.state = 'TRICK';
+    ctx.stateTimer = 0;
+    ctx.core.activeTrick = isFullStrike ? 'happy_dance' : 'curious_tilt';
+    ctx.core.trickClipOverride = isFullStrike ? 'trick_spin' : null;
+    ctx.core.activeTrickDuration = isFullStrike ? 1.25 : 1.2;
+    ctx.clipNonce += 1;
+    if (isFullStrike) ctx.pendingEvents.push({ type: 'happy_hop' });
+    ctx.pendingEvents.push({ type: 'chirp', energy: isFullStrike ? 1.0 : 0.72 });
+  } else {
     ctx.celebrateHop();
   }
 }
@@ -579,6 +595,7 @@ export const stepMelonChase: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
   if (distToBehind <= 0.18 || (distToMelon <= 0.34 && ctx.stateTimer > 1.2) || ctx.stateTimer > 5.0) {
     ctx.nav.pathQueue = [];
     g.melonNudgeSent = false;
+    ctx.core.playAction.melonAimSent = false;
     ctx.clipNonce += 1;
     ctx.state = 'MELON_NUDGE';
     ctx.stateTimer = 0;
@@ -593,6 +610,7 @@ export const stepMelonChase: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
     if (distToMelon <= 0.5) {
       ctx.nav.pathQueue = [];
       g.melonNudgeSent = false;
+      ctx.core.playAction.melonAimSent = false;
       ctx.clipNonce += 1;
       ctx.state = 'MELON_NUDGE';
       ctx.stateTimer = 0;
@@ -605,6 +623,7 @@ export const stepMelonChase: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
 
 export const stepMelonNudge: StateStepFn = (ctx, dt, _area, _playerPos, cfg) => {
   const g = ctx.gimmick;
+  const pa = ctx.core.playAction;
   const melon = g.activeMelon;
   if (!melon || !melon.active) {
     ctx.state = 'IDLE';
@@ -612,10 +631,19 @@ export const stepMelonNudge: StateStepFn = (ctx, dt, _area, _playerPos, cfg) => 
     return;
   }
   faceToward(ctx, melon.x, melon.z, dt, cfg.turnSpeedRadPerSec * 2.2);
-  if (!g.melonNudgeSent && ctx.stateTimer >= 0.3) {
+  const hasPins = melon.targetBlockX !== undefined;
+  if (hasPins && !pa.melonAimSent) {
+    pa.melonAimSent = true;
+    ctx.pendingEvents.push({ type: 'spar_paw_scrape' });
+  }
+  if (hasPins && ctx.stateTimer >= 0.24 && ctx.stateTimer - dt < 0.24) {
+    ctx.clipNonce += 1;
+  }
+  const nudgeAt = hasPins ? 0.42 : 0.3;
+  if (!g.melonNudgeSent && ctx.stateTimer >= nudgeAt) {
     g.melonNudgeSent = true;
     ctx.moods.playfulness = Math.min(1, ctx.moods.playfulness + 0.18);
-    if (melon.targetBlockX === undefined) {
+    if (!hasPins) {
       grantBond(ctx, 12, 'bowling');
     }
     ctx.pendingEvents.push({
@@ -627,7 +655,7 @@ export const stepMelonNudge: StateStepFn = (ctx, dt, _area, _playerPos, cfg) => 
       z: melon.z,
     });
   }
-  if (ctx.stateTimer >= 1.05) {
+  if (ctx.stateTimer >= (hasPins ? 1.15 : 1.05)) {
     g.melonNudgeCooldown = 2.6;
     ctx.state = 'IDLE';
     ctx.stateTimer = 0;

@@ -173,16 +173,17 @@ In the `👑 Dress-Up` tab (`PlayroomHud` — Handheld & Desktop), items follow 
 
 ### 4.5 Beckon, Tricks & Couch/Table Hopping
 - **Beckon:** Pinch/tap/click any reachable floor or elevated furniture spot to call your dino over (with sparkle target feedback).
-- **Couch & Table Hopping:** Horizontal furniture surfaces `0.16–0.82 m` high and `≥ 0.25 m²` register as `HopSurface`s. Ground dinos pathfind to a perimeter launch point, play `jump_up` along a parabolic arc (`hide_seek` category, `PLAY` pillar), explore the couch top, and hop cleanly down (`jump_down`).
+- **Couch & Table Hopping:** Horizontal furniture surfaces `0.16–0.82 m` high and `≥ 0.25 m²` register as `HopSurface`s. Ground dinos pathfind to a perimeter launch point, look up at the cushion during a crisp `0.28 s` crouch-and-wiggle launch coil (`stalk_crouch` + `hop_coil`), play `jump_up` along a parabolic arc (`hide_seek` category, `PLAY` pillar), explore the couch top, and hop cleanly down (`jump_down`).
+- **Living Idle Personality:** Between toys, calm floor wanders dynamically adapt to mood — curious/hungry dinos stroll nose-down in a gentle `sniff_explore` bob, while playful dinos burst into joyful `zoomie` sprints that cap off with an excited hop!
 - **Tricks:** Trigger any unlocked trick from the Quick Ring, Tablet Fun Drawer, or Desktop HUD (`trick` category, `EXPRESS` pillar). Tapping the dino directly triggers an excited `HAPPY_HOP`.
 
 ### 4.6 Floating Soap Bubbles Toy (`BubbleSim` + `BUBBLE_CHASE` / `BUBBLE_POP`)
 - **Zero-GC Rainbow Bubble Pool:** Blows up to `16` simultaneous iridescent floating soap bubbles across 3 cozy size tiers (`small 3.8 cm`, `medium 5.4 cm`, `giant 7.5 cm`) with buoyant drift, sinusoidal sway, and direct player fingertip/tap popping (`playBubblePop`).
-- **Species-Specific Reactions:**
-  - `rex_baby` chases reachable low bubbles (`≤ 0.78 m`) and leaps up (`pounce`) to snap them!
-  - `ptero_mini` takes wing and swoops through high ceiling bubbles (`0.45–2.25 m`) in mid-air combos!
-  - `trike_baby` trots after low & giant bubbles (`≤ 0.64 m`) and gently **nose-horn boops** (`spar_boop`) them!
-  - `brachio_baby` stretches its long neck tall (`≤ 0.94 m`, `neck_stretch`) to pop player-blown bubbles AND puffs **3 giant shimmering soap bubbles** right back into the room (`brachio_bubble_puff`, tagged `spawnedBy: 'brachio_baby'` so players & Playdate buddies can pop them without triggering an endless Brachio self-chase loop)!
+- **Species- & Size-Aware Reactions:**
+  - `rex_baby` chases reachable low bubbles (`≤ 0.78 m`), gives compact nose-boops to `small` bubbles, leaps (`pounce`) at `medium` bubbles, and bursts into a comical *"popped right on my nose!"* surprise giggle (`startle_giggle` + `bubble_surprise`) when popping `giant` bubbles!
+  - `ptero_mini` takes wing and snaps high ceiling bubbles (`0.45–2.25 m`) mid-flight with `fish_lunge_snap` + elastic catch-pop bursts!
+  - `trike_baby` trots after low & giant bubbles (`≤ 0.64 m`), gently **nose-horn boops** (`spar_boop`) them, and giggles in surprise (`startle_giggle`) on `giant` bubble pops!
+  - `brachio_baby` stretches its long neck tall (`≤ 0.94 m`, `neck_stretch`) to pop player-blown bubbles, puffs its cheeks up (`bubble_puff_inhale` + `puff_cheeks` morph) in a skyward inhale wind-up, AND blows **3 giant shimmering soap bubbles** right back into the room (`brachio_bubble_puff`, tagged `spawnedBy: 'brachio_baby'` so players & Playdate buddies can pop them without triggering an endless Brachio self-chase loop)!
 - **Bonding v3:** Counts toward the `bubbles` category (`PLAY` pillar — requires a completed bout of `≥ 3` popped bubbles, awarding `14` base BP + `PLAY` digestion synergy for `feed`!).
 
 ### 4.7 Diegetic Zero-Text Thought Bubbles (`ThoughtBubble3D`)
@@ -296,7 +297,7 @@ All 4 traits below are exclusive to `trike_baby` (Sunset Terracotta Baby Tricera
 
 ### #2 — Prehistoric Melon Bowling (`MELON_CHASE` → `MELON_NUDGE`)
 - **Props:** Plump striped **Prehistoric Melon** (`toy_melon` in `toys.glb`, radius `6.2 cm`) + zero-GC pool of **3 Soft Prehistoric Bowling Blocks** arranged in a triangle on your floor.
-- **Behavior:** Baby Triceratops runs behind the melon, lines up a push vector aimed straight at the centroid of any standing Bowling Blocks, and head-nudges (`spar_boop` + `playMelonRollNudge`) the melon rolling across the floor! Knocking over 1 / 2 / 3 blocks scatters them with wooden clatter SFX (`playBowlingBlocksClatter`), strike confetti, a celebratory `Happy Hop`, and `aerial_melon` (`PLAY` pillar) Bond progress!
+- **Behavior & Bowling Comedy:** Baby Triceratops runs behind the melon, aims straight at standing Bowling Blocks with a playful foot-scrape wind-up (`spar_paw`), head-nudges (`spar_boop` + `playMelonRollNudge`) the melon rolling across the floor, and cranes forward (`bowl_watch`) watching it roll! Knocking over blocks scatters them with wooden clatter SFX (`playBowlingBlocksClatter`), strike confetti, and outcome-aware comedy: a **3-pin Strike** triggers a showstopper **`trick_spin`** victory celebration, **2 pins** (leaving 1 stubborn pin standing!) sparks a puzzled **`curious_tilt`** head-tilt, and **1 pin** gets a cheerful `Happy Hop` (`aerial_melon`, `PLAY` pillar)!
 
 ### #3 — Frill & Horn-Base Scratching (`GROOMING_PREEN` / `frill_groom`)
 - **Touch Zones:** Two dedicated ceratopsian colliders on `DinoActor` — **`frill`** (wide scalloped frill rim) and **`horns`** (upper forehead & brow horn bases).

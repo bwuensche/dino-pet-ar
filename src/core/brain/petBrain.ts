@@ -66,6 +66,7 @@ import {
   triggerWelcomeGift,
   tryCompleteHighFive,
 } from './coreStateHandlers.ts';
+import { resolvePlayFlourish } from './fetchAndFireflyHandlers.ts';
 import {
   commandHighRoost,
   commandTakeoff,
@@ -1794,12 +1795,7 @@ export class PetBrain {
             : 1.0
         : 1.0;
     s.fishCatchImpactNonce = f.fishCatchImpactNonce;
-    s.playFlourish =
-      st === 'FETCH_CHASE' && c.playAction.fetchPhase === 'skid_brake'
-        ? 'skid_brake'
-        : st === 'FIREFLY_STALK' && c.playAction.fireflyPhase !== 'stalk'
-          ? c.playAction.fireflyPhase
-          : 'none';
+    s.playFlourish = resolvePlayFlourish(this.ctx);
     s.slowPetCalm01 = Math.max(0, Math.min(1, p.slowPetSec / 2.6));
     s.buddyFarewellProgress01 =
       st === 'BUDDY_FAREWELL'

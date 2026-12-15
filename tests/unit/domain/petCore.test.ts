@@ -2389,4 +2389,152 @@ describe('AR Dino Pet pure-TS core (M1 + M2)', () => {
     expect(sawWhiff).toBe(true);
     expect(fBrain.getActiveClip()).toBe('tug_tumble');
   });
+
+  it('performs Living Personality Pack behaviors: giant-bubble surprise, Brachio cheek-puff inhale, Ptero bubble snap, bowling aim & strike/stubborn-pin comedy, hop coil, and sniff/zoomie wanders', () => {
+    // 1. Giant-bubble surprise giggle on Rex + Brachio cheek-puff inhale + Ptero mid-air fish_lunge_snap
+    const { brain: rex, area } = makeHatchedIdleBrain();
+    rex.setBubbleStimulus({
+      id: 41,
+      x: rex.x + 0.16,
+      y: 0.34,
+      z: rex.z + 0.14,
+      radius: 0.075,
+      sizeTier: 'giant',
+    });
+    let sawGiantSurpriseClip = false;
+    let sawGiantSurpriseFlourish = false;
+    for (let i = 0; i < 30; i++) {
+      rex.update(0.05, area, { x: 0, z: 1.4 });
+      const snap = rex.getSnapshot(area);
+      if (snap.state === 'BUBBLE_POP' && snap.clip === 'startle_giggle') sawGiantSurpriseClip = true;
+      if (snap.playFlourish === 'bubble_surprise') sawGiantSurpriseFlourish = true;
+    }
+    expect(sawGiantSurpriseClip).toBe(true);
+    expect(sawGiantSurpriseFlourish).toBe(true);
+
+    const bProfile = createInitialProfileForSpecies('brachio_baby');
+    bProfile.hatched = true;
+    const brachio = new PetBrain(bProfile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 25; i++) brachio.update(0.05, area, { x: 0, z: 1.4 });
+    brachio.setBubbleStimulus({
+      id: 42,
+      x: brachio.x + 0.14,
+      y: 0.52,
+      z: brachio.z + 0.14,
+      radius: 0.054,
+      sizeTier: 'medium',
+    });
+    let sawPuffInhale = false;
+    for (let i = 0; i < 30; i++) {
+      brachio.update(0.05, area, { x: 0, z: 1.4 });
+      if (brachio.getSnapshot(area).playFlourish === 'bubble_puff_inhale') sawPuffInhale = true;
+    }
+    expect(sawPuffInhale).toBe(true);
+
+    const pProfile = createInitialProfileForSpecies('ptero_mini');
+    pProfile.hatched = true;
+    const ptero = new PetBrain(pProfile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 22; i++) ptero.update(0.05, area, { x: 0, z: 1.4 });
+    ptero.commandTakeoff(area);
+    for (let i = 0; i < 20; i++) ptero.update(0.05, area, { x: 0, z: 1.4 });
+    ptero.setBubbleStimulus({
+      id: 43,
+      x: ptero.x + 0.35,
+      y: ptero.y + 0.05,
+      z: ptero.z + 0.1,
+      radius: 0.06,
+      sizeTier: 'medium',
+    });
+    let sawPteroBubbleSnap = false;
+    for (let i = 0; i < 40 && ptero.state === 'BUBBLE_CHASE'; i++) {
+      ptero.update(0.03, area, { x: 0, z: 1.4 });
+      if (ptero.getActiveClip() === 'fish_lunge_snap') sawPteroBubbleSnap = true;
+    }
+    expect(sawPteroBubbleSnap).toBe(true);
+
+    // 2. Trike Melon Bowling: aim scrape -> spar_boop -> bowl_watch + 3-pin Strike spin vs 2-pin stubborn-pin tilt
+    const tProfile = createInitialProfileForSpecies('trike_baby');
+    tProfile.hatched = true;
+    const trike = new PetBrain(tProfile, { x: 0, z: 0 }, 0, () => 0.4);
+    for (let i = 0; i < 25; i++) trike.update(0.05, area, { x: 0, z: 1.4 });
+    trike.setMelonStimulus({
+      active: true,
+      heldByUser: false,
+      x: 0.32,
+      y: 0.062,
+      z: 0.0,
+      moving: false,
+      targetBlockX: 1.15,
+      targetBlockZ: 0.0,
+    });
+    let sawAimPaw = false;
+    let sawBowlWatch = false;
+    for (let i = 0; i < 70; i++) {
+      trike.update(0.04, area, { x: 0, z: 1.4 });
+      const snap = trike.getSnapshot(area);
+      if (snap.state === 'MELON_NUDGE' && snap.clip === 'spar_paw') sawAimPaw = true;
+      if (snap.playFlourish === 'bowl_watch') sawBowlWatch = true;
+      if (sawBowlWatch) break;
+    }
+    expect(sawAimPaw).toBe(true);
+    expect(sawBowlWatch).toBe(true);
+    // 3-pin full strike right during bowl_watch -> showstopper trick_spin celebration!
+    trike.notifyMelonStrike(3, 1.15, 0.08, 0);
+    expect(trike.state).toBe('TRICK');
+    expect(trike.getActiveClip()).toBe('trick_spin');
+    // Finish celebration -> test 2-pin stubborn-pin puzzled curious_tilt!
+    trike.setMelonStimulus(null);
+    for (let i = 0; i < 40; i++) trike.update(0.05, area, { x: 0, z: 1.4 });
+    trike.notifyMelonStrike(2, 1.15, 0.08, 0);
+    expect(trike.state).toBe('TRICK');
+    expect(trike.getActiveClip()).toBe('curious_tilt');
+
+    // 3. Couch/Table Hop Launch Anticipation Coil (stalk_crouch + hop_coil flourish before HOP_UP)
+    const hopArea = createDefaultPlaypen(0, 0, 0, 2.2);
+    hopArea.obstacles.push({
+      id: 'mock_sofa',
+      label: 'couch',
+      minX: -1.0,
+      maxX: 1.0,
+      minZ: -1.9,
+      maxZ: -1.2,
+      height: 0.44,
+    });
+    rebuildHopSurfaces(hopArea);
+    const { brain: hopper } = makeHatchedIdleBrain();
+    expect(hopper.hopToSurface(hopArea, 'mock_sofa', { x: 0, z: -1.55 })).toBe(true);
+    let sawHopCoil = false;
+    let sawHopUp = false;
+    for (let i = 0; i < 160; i++) {
+      hopper.update(0.04, hopArea, { x: 0, z: 1.5 });
+      const snap = hopper.getSnapshot(hopArea);
+      if (snap.state === 'HOP_APPROACH' && snap.playFlourish === 'hop_coil' && snap.clip === 'stalk_crouch') {
+        sawHopCoil = true;
+      }
+      if (snap.state === 'HOP_UP') {
+        sawHopUp = true;
+        break;
+      }
+    }
+    expect(sawHopCoil).toBe(true);
+    expect(sawHopUp).toBe(true);
+
+    // 4. Living Wander Personality: curious/hungry floor wander triggers sniff_explore flourish
+    const sniffProfile = createInitialProfileForSpecies('rex_baby');
+    sniffProfile.hatched = true;
+    const sniffer = new PetBrain(sniffProfile, { x: 0, z: 0 }, 0, () => 0.95);
+    for (let i = 0; i < 25; i++) sniffer.update(0.05, area, { x: 0, z: 2.8 });
+    sniffer.moods.curiosity = 0.85;
+    sniffer.moods.playfulness = 0.2;
+    sniffer.moods.sleepiness = 0.1;
+    let sawSniffWander = false;
+    for (let i = 0; i < 120; i++) {
+      sniffer.update(0.05, area, { x: 0, z: 2.8 });
+      if (sniffer.getSnapshot(area).playFlourish === 'sniff_explore') {
+        sawSniffWander = true;
+        break;
+      }
+    }
+    expect(sawSniffWander).toBe(true);
+  });
 });

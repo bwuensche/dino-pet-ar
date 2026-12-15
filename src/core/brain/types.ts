@@ -475,7 +475,16 @@ export type UnreachableTargetKind =
 
 export type FishCatchStyle = 'dive_stoop' | 'sky_leap' | 'bank_swoop' | 'hover_snatch';
 export type FishInterceptPhase = 'takeoff_surge' | 'dive_stoop' | 'bank_pursuit' | 'lunge_snap';
-export type PlayFlourishKind = 'none' | 'butt_wiggle' | 'skid_brake' | 'nose_stare';
+export type PlayFlourishKind =
+  | 'none'
+  | 'butt_wiggle'
+  | 'skid_brake'
+  | 'nose_stare'
+  | 'bubble_surprise'
+  | 'bubble_puff_inhale'
+  | 'hop_coil'
+  | 'bowl_watch'
+  | 'sniff_explore';
 
 export type BrainEvent =
   | { type: 'egg_tap'; progress: number; taps: number; required: number }
@@ -918,13 +927,20 @@ export interface HideState {
   rustleTimer: number;
 }
 
+function pt2(x = 0, z = 0): Vec2 {
+  return { x, z };
+}
+function pt3(x = 0, y = 0, z = 0): WorldPoint3 {
+  return { x, y, z };
+}
+
 export function createHideState(): HideState {
   const s = {
-    entryOut: { x: 0, z: 0 },
-    peekPos: { x: 0, z: 0 },
-    spotPos: { x: 0, z: 0 },
-    pounceStart: { x: 0, z: 0 },
-    pounceEnd: { x: 0, z: 0 },
+    entryOut: pt2(),
+    peekPos: pt2(),
+    spotPos: pt2(),
+    pounceStart: pt2(),
+    pounceEnd: pt2(),
   } as HideState;
   resetHideState(s);
   return s;
@@ -1044,14 +1060,20 @@ const AERIAL_STUNT_DEFAULTS = {
   treasureWhooshSent: false,
 } as const;
 const PLAY_ACTION_DEFAULTS = {
-  fetchPhase: 'chase',
+  fetchPhase: 'chase' as 'chase' | 'skid_brake' | 'air_snatch' | 'drop_bow',
   fetchTimer: 0,
   fetchFlying: false,
   fetchDropDone: false,
-  fireflyPhase: 'stalk',
-  pounceOutcome: 'pounce',
+  fireflyPhase: 'stalk' as 'stalk' | 'butt_wiggle' | 'nose_stare',
+  pounceOutcome: 'pounce' as 'pounce' | 'whiff',
   whiffChecked: false,
-} as const;
+  bubbleSizeTier: 'medium' as 'small' | 'medium' | 'giant',
+  bubblePteroSnap: false,
+  hopCoilTimer: 0,
+  wanderStyle: 'normal' as 'normal' | 'sniff' | 'zoomie',
+  melonAimSent: false,
+};
+export type PlayActionState = typeof PLAY_ACTION_DEFAULTS;
 
 function createHandOfferScratch(side: HandPerchSide): HandPerchStimulus {
   return { side, ...HAND_OFFER_ZERO };
@@ -1067,11 +1089,11 @@ export function createFlightState(): FlightState {
     handOffers: { left: null, right: null },
     handOfferLeftScratch: createHandOfferScratch('left'),
     handOfferRightScratch: createHandOfferScratch('right'),
-    clapRecallTarget: { x: 0, y: 1.15, z: 0 },
-    flyTarget: { x: 0, y: 1.1, z: 0 },
-    landStart: { x: 0, y: 0, z: 0 },
-    landEnd: { x: 0, y: 0, z: 0 },
-    fishCelebrateTarget: { x: 0, y: 0.72, z: 0 },
+    clapRecallTarget: pt3(0, 1.15, 0),
+    flyTarget: pt3(0, 1.1, 0),
+    landStart: pt3(),
+    landEnd: pt3(),
+    fishCelebrateTarget: pt3(0, 0.72, 0),
     aerialStunt: { ...AERIAL_STUNT_DEFAULTS },
   } as FlightState;
   resetFlightState(s);
@@ -1171,9 +1193,9 @@ export interface SpeciesGimmickState {
 
 export function createSpeciesGimmickState(): SpeciesGimmickState {
   const s = {
-    sparTarget: { x: 0, y: 0.3, z: 0 },
-    tablePeekStandPos: { x: 0, z: 0 },
-    tablePeekLookTarget: { x: 0, y: 0.5, z: 0 },
+    sparTarget: pt3(0, 0.3, 0),
+    tablePeekStandPos: pt2(),
+    tablePeekLookTarget: pt3(0, 0.5, 0),
   } as SpeciesGimmickState;
   resetSpeciesGimmickState(s);
   return s;
@@ -1208,88 +1230,57 @@ export function resetSpeciesGimmickState(s: SpeciesGimmickState): void {
   s.stompBeatTimer = 0;
 }
 
-export interface TugState {
-  carryingTugRope: boolean;
-  activeTugRope: TugRopeStimulus | null;
-  cooldown: number;
-  stalkPhase: boolean;
-  stalkTimer: number;
-  skidDustTimer: number;
-  tumblePlopSent: boolean;
-  isBuddyPull: boolean;
-  buddyTargetX: number;
-  buddyTargetZ: number;
-  buddyDuration: number;
-}
+const TUG_DEFAULTS = {
+  carryingTugRope: false,
+  activeTugRope: null as TugRopeStimulus | null,
+  cooldown: 0,
+  stalkPhase: false,
+  stalkTimer: 0,
+  skidDustTimer: 0,
+  tumblePlopSent: false,
+  isBuddyPull: false,
+  buddyTargetX: 0,
+  buddyTargetZ: 0,
+  buddyDuration: 4.2,
+};
+export type TugState = typeof TUG_DEFAULTS;
 
 export function createTugState(): TugState {
-  const s = {} as TugState;
-  resetTugState(s);
-  return s;
+  return { ...TUG_DEFAULTS };
 }
 
 export function resetTugState(s: TugState): void {
-  s.carryingTugRope = false;
-  s.activeTugRope = null;
-  s.cooldown = 0;
-  s.stalkPhase = false;
-  s.stalkTimer = 0;
-  s.skidDustTimer = 0;
-  s.tumblePlopSent = false;
-  s.isBuddyPull = false;
-  s.buddyTargetX = 0;
-  s.buddyTargetZ = 0;
-  s.buddyDuration = 4.2;
+  Object.assign(s, TUG_DEFAULTS);
 }
 
-export interface WinterState {
-  carryingSnowballInTalons: boolean;
-  activeSnowball: SnowballStimulus | null;
-  activeSnowman: SnowmanStimulus | null;
-  bomberTarget: Vec2 | null;
-  cooldown: number;
-  reactKind: 'brain_freeze' | 'nose_boop' | 'horn_kebab' | 'neck_snow_ring' | 'buddy_shake';
-  reactPhase: number;
-  reactActionSent: boolean;
-  rexSnowToggle: boolean;
-  snoutSnowVisible: boolean;
-  hornSnowVisible: boolean;
-  neckSnowVisible: boolean;
-  bomberDropTimer: number;
-  bomberDropped: boolean;
-  snowmanSmashPhase: 'prep' | 'charge' | 'celebrate';
-  snowmanSmashFlying: boolean;
-  snowmanSmashTarget: WorldPoint3;
-  snowmanSmashHitSent: boolean;
-}
+const WINTER_DEFAULTS = {
+  carryingSnowballInTalons: false,
+  activeSnowball: null as SnowballStimulus | null,
+  activeSnowman: null as SnowmanStimulus | null,
+  bomberTarget: null as Vec2 | null,
+  cooldown: 0,
+  reactKind: 'brain_freeze' as 'brain_freeze' | 'nose_boop' | 'horn_kebab' | 'neck_snow_ring' | 'buddy_shake',
+  reactPhase: 0,
+  reactActionSent: false,
+  rexSnowToggle: false,
+  snoutSnowVisible: false,
+  hornSnowVisible: false,
+  neckSnowVisible: false,
+  bomberDropTimer: 0,
+  bomberDropped: false,
+  snowmanSmashPhase: 'prep' as 'prep' | 'charge' | 'celebrate',
+  snowmanSmashFlying: false,
+  snowmanSmashHitSent: false,
+};
+export type WinterState = typeof WINTER_DEFAULTS & { snowmanSmashTarget: WorldPoint3 };
 
 export function createWinterState(): WinterState {
-  const s = {
-    snowmanSmashTarget: { x: 0, y: 0, z: 0 },
-  } as WinterState;
-  resetWinterState(s);
-  return s;
+  return { ...WINTER_DEFAULTS, snowmanSmashTarget: pt3() };
 }
 
 export function resetWinterState(s: WinterState): void {
-  s.carryingSnowballInTalons = false;
-  s.activeSnowball = null;
-  s.activeSnowman = null;
-  s.bomberTarget = null;
-  s.cooldown = 0;
-  s.reactKind = 'brain_freeze';
-  s.reactPhase = 0;
-  s.reactActionSent = false;
-  s.rexSnowToggle = false;
-  s.snoutSnowVisible = false;
-  s.hornSnowVisible = false;
-  s.neckSnowVisible = false;
-  s.bomberDropTimer = 0;
-  s.bomberDropped = false;
-  s.snowmanSmashPhase = 'prep';
-  s.snowmanSmashFlying = false;
+  Object.assign(s, WINTER_DEFAULTS);
   setPt3(s.snowmanSmashTarget);
-  s.snowmanSmashHitSent = false;
 }
 
 export interface DelayedPlaydateReaction {
@@ -1370,12 +1361,12 @@ export interface PlaydateState {
 
 export function createPlaydateState(): PlaydateState {
   const s = {
-    flybyOver: { x: 0, y: 0.72, z: 0 },
-    flybyExit: { x: 0, y: 0.95, z: 0 },
-    paradeFlyTarget: { x: 0, y: 1.05, z: 0 },
-    gatherPoseSlot: { x: 0, y: 0, z: 0 },
-    bandSlot: { x: 0, y: 0, z: 0 },
-    skyBoopTarget: { x: 0, y: 0, z: 0 },
+    flybyOver: pt3(0, 0.72, 0),
+    flybyExit: pt3(0, 0.95, 0),
+    paradeFlyTarget: pt3(0, 1.05, 0),
+    gatherPoseSlot: pt3(),
+    bandSlot: pt3(),
+    skyBoopTarget: pt3(),
   } as PlaydateState;
   resetPlaydateState(s);
   return s;
@@ -1510,15 +1501,7 @@ export interface CoreInteractionState {
   xyloMelodyStep: number;
   xylophoneNoteNonce: number;
   xyloApproachFlying: boolean;
-  playAction: {
-    fetchPhase: 'chase' | 'skid_brake' | 'air_snatch' | 'drop_bow';
-    fetchTimer: number;
-    fetchFlying: boolean;
-    fetchDropDone: boolean;
-    fireflyPhase: 'stalk' | 'butt_wiggle' | 'nose_stare';
-    pounceOutcome: 'pounce' | 'whiff';
-    whiffChecked: boolean;
-  };
+  playAction: PlayActionState;
 }
 
 export function createCoreInteractionState(rng: () => number): CoreInteractionState {
@@ -1643,12 +1626,12 @@ export interface NavState {
 
 export function createNavState(nestX: number, nestZ: number): NavState {
   const s = {
-    hopStart: { x: 0, y: 0, z: 0 },
-    hopEnd: { x: 0, y: 0, z: 0 },
+    hopStart: pt3(),
+    hopEnd: pt3(),
     pathQueue: [] as Vec2[],
-    lookaheadScratch: { x: 0, z: 0 },
+    lookaheadScratch: pt2(),
     clrScratch: { clearance: 0, nx: 0, nz: 0 },
-    airPushScratch: { x: 0, z: 0 },
+    airPushScratch: pt2(),
   } as NavState;
   resetNavState(s, nestX, nestZ);
   return s;

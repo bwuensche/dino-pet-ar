@@ -210,6 +210,24 @@ describe('Pure-TS Facial Morph & Wing-Fold Drape Solver (src/core/brain/facialMo
     expect(afterOneStep).toBeGreaterThan(0.2);
     expect(afterOneStep).toBeLessThan(0.6);
   });
+
+  it('drives Brachio bubble_puff_inhale cheek inflation and giant-bubble bubble_surprise grin/blink morphs', () => {
+    const snap = makeBaseSnapshot('brachio_baby');
+    snap.state = 'BUBBLE_POP';
+    snap.clip = 'neck_stretch';
+    snap.playFlourish = 'bubble_puff_inhale';
+    const state = createFacialMorphState();
+    const out = createFacialMorphWeights();
+    for (let i = 0; i < 20; i++) stepFacialMorphs(state, out, snap, 0.05, i * 0.05);
+    expect(out.puff_cheeks).toBeGreaterThan(0.8);
+    expect(out.blink_crescent).toBeGreaterThan(0.25);
+
+    snap.clip = 'startle_giggle';
+    snap.playFlourish = 'bubble_surprise';
+    for (let i = 0; i < 20; i++) stepFacialMorphs(state, out, snap, 0.05, 1 + i * 0.05);
+    expect(out.happy_smile).toBeGreaterThan(0.75);
+    expect(out.puff_cheeks).toBeLessThan(0.15);
+  });
 });
 
 describe('WEARABLE_RENDER_PROFILES, createUprightBoneAnchor & Biological Skin Shader', () => {

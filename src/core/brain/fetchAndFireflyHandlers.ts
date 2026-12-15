@@ -32,7 +32,7 @@ import {
   shouldHopDownForTarget,
   shouldReplanToward,
 } from './locomotion.ts';
-import type { BrainContext, StateStepFn, WorldPoint3 } from './types.ts';
+import type { BrainContext, PlayFlourishKind, StateStepFn, WorldPoint3 } from './types.ts';
 
 const SCRATCH_AIR_BALL: WorldPoint3 = { x: 0, y: 0, z: 0 };
 
@@ -485,3 +485,25 @@ export const stepFireflyPounce: StateStepFn = (ctx, _dt, area) => {
     }
   }
 };
+
+/** Derives the active situational procedural play flourish for `DinoActor` & `facialMorphSolver`. */
+export function resolvePlayFlourish(ctx: BrainContext): PlayFlourishKind {
+  const st = ctx.state;
+  const c = ctx.core;
+  const pa = c.playAction;
+  if (st === 'FETCH_CHASE') return pa.fetchPhase === 'skid_brake' ? 'skid_brake' : 'none';
+  if (st === 'FIREFLY_STALK') return pa.fireflyPhase !== 'stalk' ? pa.fireflyPhase : 'none';
+  if (st === 'BUBBLE_POP') {
+    if (ctx.isBrachiosaurus() && c.bubblePopDone && !c.bubblePuffSent && c.bubblePopSpawnedBy === null) {
+      return 'bubble_puff_inhale';
+    }
+    if (!ctx.isBrachiosaurus() && c.bubblePopDone && pa.bubbleSizeTier === 'giant') {
+      return 'bubble_surprise';
+    }
+    return 'none';
+  }
+  if (st === 'HOP_APPROACH') return pa.hopCoilTimer > 0 ? 'hop_coil' : 'none';
+  if (st === 'MELON_NUDGE') return ctx.gimmick.melonNudgeSent ? 'bowl_watch' : 'none';
+  if (st === 'WANDER') return pa.wanderStyle === 'sniff' ? 'sniff_explore' : 'none';
+  return 'none';
+}

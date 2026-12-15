@@ -504,6 +504,7 @@ export function hopToSurface(
   ctx.nav.hopLandingAction = null;
   ctx.nav.pathQueue = findFloorPath(area, ctx.x, ctx.z, launch.x, launch.z);
   ctx.nav.isRunning = Math.hypot(launch.x - ctx.x, launch.z - ctx.z) > 0.9;
+  ctx.core.playAction.hopCoilTimer = 0;
   ctx.state = 'HOP_APPROACH';
   ctx.stateTimer = 0;
   ctx.pendingEvents.push({ type: 'chirp', energy: 0.85 });
@@ -1233,9 +1234,22 @@ export const stepSurpriseEmote: StateStepFn = (ctx, dt, _area, playerPos, cfg) =
 
 export const stepHopApproach: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
   const target = ctx.nav.pendingHopTarget;
+  const pa = ctx.core.playAction;
   if (!target) {
+    pa.hopCoilTimer = 0;
     ctx.state = 'IDLE';
     ctx.stateTimer = 0;
+    return;
+  }
+  const isHoppingDown = target.surfaceId === null;
+  if (pa.hopCoilTimer > 0) {
+    pa.hopCoilTimer += dt;
+    faceToward(ctx, target.landingPoint.x, target.landingPoint.z, dt, cfg.turnSpeedRadPerSec * 2.4);
+    if (pa.hopCoilTimer >= 0.28) {
+      pa.hopCoilTimer = 0;
+      const destSurf = getHopSurfaceById(area, target.surfaceId);
+      beginParabolicJump(ctx, area, destSurf, target.landingPoint, destSurf ? 'up' : 'down');
+    }
     return;
   }
   const hopStatus = followPath(
@@ -1246,10 +1260,10 @@ export const stepHopApproach: StateStepFn = (ctx, dt, area, _playerPos, cfg) => 
     ctx.nav.isRunning,
   );
   const distLaunch = Math.hypot(target.launchPoint.x - ctx.x, target.launchPoint.z - ctx.z);
-  const isHoppingDown = target.surfaceId === null;
   if (!isHoppingDown && (hopStatus === 'stuck' || (ctx.stateTimer > 6.5 && distLaunch > 0.5))) {
     const blockedX = target.launchPoint.x;
     const blockedZ = target.launchPoint.z;
+    pa.hopCoilTimer = 0;
     ctx.nav.pendingHopTarget = null;
     ctx.nav.hopLandingAction = null;
     emitTargetUnreachable(ctx, 'surface', blockedX, blockedZ);
@@ -1263,10 +1277,18 @@ export const stepHopApproach: StateStepFn = (ctx, dt, area, _playerPos, cfg) => 
   ) {
     const destSurf = getHopSurfaceById(area, target.surfaceId);
     const dir: 'up' | 'down' = destSurf ? 'up' : 'down';
+    if (dir === 'up' && !ctx.nav.hopIsNestTransition && ctx.stateTimer <= 6.2) {
+      pa.hopCoilTimer = 0.001;
+      ctx.nav.pathQueue = [];
+      ctx.clipNonce += 1;
+      faceToward(ctx, target.landingPoint.x, target.landingPoint.z, dt, cfg.turnSpeedRadPerSec * 2.4);
+      return;
+    }
     const landPt =
       dir === 'down'
         ? clampToPlayArea(area, target.landingPoint.x, target.landingPoint.z)
         : target.landingPoint;
+    pa.hopCoilTimer = 0;
     beginParabolicJump(ctx, area, destSurf, landPt, dir);
   }
 };
@@ -1910,7 +1932,13 @@ export const stepIdle: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
         const anchorZ = bondLv >= 4 ? playerPos.z : ctx.z;
         const pt = sampleWanderPoint(area, anchorX, anchorZ, ctx.rng, ctx.nav.recentStuckSpot);
         ctx.nav.pathQueue = findFloorPath(area, ctx.x, ctx.z, pt.x, pt.z);
-        ctx.nav.isRunning = bondLv >= 5 && ctx.rng() < (quirk === 'spark_chaser' ? 0.45 : 0.35);
+        const wantZoomie =
+          (bondLv >= 5 && ctx.rng() < (quirk === 'spark_chaser' ? 0.48 : 0.35)) ||
+          (ctx.moods.playfulness >= 0.64 && ctx.rng() < 0.42);
+        const wantSniff =
+          !wantZoomie && (ctx.moods.curiosity >= 0.56 || ctx.moods.hunger >= 0.58 || ctx.rng() < 0.28);
+        ctx.nav.isRunning = wantZoomie;
+        c.playAction.wanderStyle = wantZoomie ? 'zoomie' : wantSniff ? 'sniff' : 'normal';
         ctx.state = 'WANDER';
         ctx.stateTimer = 0;
       }
@@ -1919,7 +1947,9 @@ export const stepIdle: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
 };
 
 export const stepWanderOrApproach: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
+  const pa = ctx.core.playAction;
   if (ctx.nav.pathQueue.length === 0) {
+    pa.wanderStyle = 'normal';
     ctx.state = 'IDLE';
     ctx.stateTimer = 0;
     ctx.nextActionDelay = 1.8 + ctx.rng() * 2.0;
@@ -1933,11 +1963,17 @@ export const stepWanderOrApproach: StateStepFn = (ctx, dt, area, _playerPos, cfg
         : ctx.profile.bondLevel >= 3
           ? 1.08
           : 1.0
-      : 1.0;
+      : pa.wanderStyle === 'sniff'
+        ? 0.78
+        : pa.wanderStyle === 'zoomie'
+          ? 1.18
+          : 1.0;
   const speed = (ctx.nav.isRunning ? cfg.runSpeedMps : cfg.walkSpeedMps) * recallMult;
   const moveStatus = followPath(ctx, area, speed, dt, ctx.nav.isRunning);
   if (moveStatus !== 'moving' || ctx.stateTimer > 12.0) {
     const wasApproach = ctx.state === 'APPROACH_PLAYER';
+    const finishedStyle = pa.wanderStyle;
+    pa.wanderStyle = 'normal';
     const closeToApproachGoal =
       ctx.nav.approachGoalPos !== null &&
       Math.hypot(ctx.nav.approachGoalPos.x - ctx.x, ctx.nav.approachGoalPos.z - ctx.z) <= 0.45;
@@ -1976,10 +2012,20 @@ export const stepWanderOrApproach: StateStepFn = (ctx, dt, area, _playerPos, cfg
       }
     } else if (wasApproach && (moveStatus === 'arrived' || closeToApproachGoal)) {
       celebrateHop(ctx, false);
+    } else if (
+      !wasApproach &&
+      moveStatus === 'arrived' &&
+      finishedStyle === 'zoomie' &&
+      ctx.moods.playfulness >= 0.72
+    ) {
+      celebrateHop(ctx, false);
     } else {
       ctx.state = 'IDLE';
       ctx.stateTimer = 0;
       ctx.nextActionDelay = moveStatus === 'stuck' ? 0.55 : 1.4 + ctx.rng() * 1.8;
+      if (!wasApproach && moveStatus === 'arrived' && finishedStyle === 'sniff') {
+        ctx.pendingEvents.push({ type: 'chirp', energy: 0.48 });
+      }
     }
   }
 };
@@ -2007,9 +2053,17 @@ export const stepBubbleChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => 
     SCRATCH_CORE_PT.x = bubble.x;
     SCRATCH_CORE_PT.y = bubble.y;
     SCRATCH_CORE_PT.z = bubble.z;
-    flyToward3D(ctx, area, SCRATCH_CORE_PT, cfg.flightSpeedMps * 1.28, dt, false);
+    const preDist3 = Math.hypot(bubble.x - ctx.x, bubble.y - ctx.y, bubble.z - ctx.z);
+    const wantSnap = preDist3 <= 0.56;
+    if (wantSnap !== c.playAction.bubblePteroSnap) {
+      c.playAction.bubblePteroSnap = wantSnap;
+      if (wantSnap) ctx.clipNonce += 1;
+    }
+    flyToward3D(ctx, area, SCRATCH_CORE_PT, cfg.flightSpeedMps * (wantSnap ? 1.42 : 1.28), dt, false);
     const dist3 = Math.hypot(bubble.x - ctx.x, bubble.y - ctx.y, bubble.z - ctx.z);
     if (dist3 <= Math.max(0.28, bubble.radius + 0.22)) {
+      c.playAction.bubblePteroSnap = false;
+      f.fishCatchImpactNonce += 1;
       c.bubbleStreakCount = Math.min(4, c.bubbleStreakCount + 1);
       c.bubbleStreakTimer = 8.0;
       ctx.moods.playfulness = Math.min(1, ctx.moods.playfulness + 0.14);
@@ -2031,6 +2085,7 @@ export const stepBubbleChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => 
       c.activeBubble = null;
       ctx.stateTimer = 0;
     } else if (ctx.stateTimer > 6.0) {
+      c.playAction.bubblePteroSnap = false;
       c.activeBubble = null;
       c.bubbleChaseFlying = false;
       f.flyWaypointsLeft = 1;
@@ -2062,6 +2117,7 @@ export const stepBubbleChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => 
     c.bubblePopPos.y = bubble.y;
     c.bubblePopPos.z = bubble.z;
     c.bubblePopSpawnedBy = bubble.spawnedBy ?? null;
+    c.playAction.bubbleSizeTier = bubble.sizeTier;
     c.bubblePopDone = false;
     c.bubblePopStartY = ctx.y;
     ctx.nav.pathQueue = [];
@@ -2088,13 +2144,20 @@ export const stepBubbleChase: StateStepFn = (ctx, dt, area, _playerPos, cfg) => 
 
 export const stepBubblePop: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
   const c = ctx.core;
+  const pa = c.playAction;
   faceToward(ctx, c.bubblePopPos.x, c.bubblePopPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
   const popStyle = cfg.bubblePopStyle;
-  const dur = popStyle === 'puff_back' ? 1.15 : popStyle === 'horn_boop' ? 0.72 : 0.78;
+  const isGiantSurprise = popStyle !== 'puff_back' && pa.bubbleSizeTier === 'giant';
+  const isSmallBoop = popStyle === 'leap_snap' && pa.bubbleSizeTier === 'small';
+  const dur =
+    popStyle === 'puff_back' ? 1.15 : isGiantSurprise ? 1.12 : popStyle === 'horn_boop' ? 0.72 : 0.78;
   const popMoment = popStyle === 'puff_back' ? 0.56 : 0.3;
   if (popStyle === 'leap_snap') {
-    const u = Math.min(1, ctx.stateTimer / dur);
-    const rawHopH = Math.min(0.22, Math.max(0.08, c.bubblePopPos.y - c.bubblePopStartY - 0.22));
+    const hopSpan = isGiantSurprise ? 0.62 : dur;
+    const u = Math.min(1, ctx.stateTimer / hopSpan);
+    const rawHopH = isSmallBoop
+      ? Math.min(0.11, Math.max(0.05, c.bubblePopPos.y - c.bubblePopStartY - 0.24))
+      : Math.min(0.22, Math.max(0.08, c.bubblePopPos.y - c.bubblePopStartY - 0.22));
     const overheadCeil = getDinoOverheadCeilingY(ctx, area);
     const hopH = overheadCeil !== null ? 0 : rawHopH;
     ctx.y = c.bubblePopStartY + 4 * hopH * u * (1 - u);
@@ -2119,7 +2182,12 @@ export const stepBubblePop: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
       y: c.bubblePopPos.y,
       z: c.bubblePopPos.z,
     });
-    ctx.pendingEvents.push({ type: 'chirp', energy: 0.94 });
+    if (isGiantSurprise) {
+      ctx.clipNonce += 1;
+      ctx.pendingEvents.push({ type: 'chirp', energy: 0.98 });
+    } else {
+      ctx.pendingEvents.push({ type: 'chirp', energy: 0.94 });
+    }
     c.activeBubble = null;
   }
   if (

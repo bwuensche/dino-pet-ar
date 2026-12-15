@@ -261,6 +261,12 @@ const lookAtBubble = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null =
 const lookAtBubblePop = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 =>
   setPt(out, ctx.core.bubblePopPos.x, ctx.core.bubblePopPos.y, ctx.core.bubblePopPos.z);
 
+const lookAtHopLanding = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+  const target = ctx.nav.pendingHopTarget;
+  if (ctx.core.playAction.hopCoilTimer <= 0 || !target || target.surfaceId === null) return null;
+  return setPt(out, target.landingPoint.x, ctx.y + 0.48, target.landingPoint.z);
+};
+
 const lookAtSnowball = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
   const s = ctx.winter.activeSnowball;
   return s ? setPt(out, s.x, s.y, s.z) : null;
@@ -405,7 +411,13 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
         : 'pounce',
     { activePlay: true, getLookAt: lookAtFirefly },
   ),
-  HOP_APPROACH: spec(stepHopApproach, 'protected_care', 'neutral', clipRunOrWalk),
+  HOP_APPROACH: spec(
+    stepHopApproach,
+    'protected_care',
+    'neutral',
+    (ctx) => (ctx.core.playAction.hopCoilTimer > 0 ? 'stalk_crouch' : clipRunOrWalk(ctx)),
+    { getLookAt: lookAtHopLanding },
+  ),
   HOP_UP: spec(stepHopArc, 'protected_care', 'neutral', 'jump_up', { activePlay: true }),
   HOP_DOWN: spec(stepHopArc, 'protected_care', 'neutral', 'jump_down'),
   HIDE_APPROACH: spec(stepHideApproach, 'active_gimmick', 'neutral', (ctx) =>
@@ -442,14 +454,25 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
     stepBubbleChase,
     'active_gimmick',
     'neutral',
-    (ctx) => (ctx.core.bubbleChaseFlying ? 'fly_flap' : 'run'),
+    (ctx) =>
+      ctx.core.bubbleChaseFlying
+        ? ctx.core.playAction.bubblePteroSnap
+          ? 'fish_lunge_snap'
+          : 'fly_flap'
+        : 'run',
     { isFlying: (ctx) => ctx.core.bubbleChaseFlying, activePlay: true, getLookAt: lookAtBubble },
   ),
   BUBBLE_POP: spec(
     stepBubblePop,
     'active_gimmick',
     'happy',
-    (ctx) => (ctx.isTriceratops() ? 'spar_boop' : ctx.isBrachiosaurus() ? 'neck_stretch' : 'pounce'),
+    (ctx) => {
+      if (ctx.isBrachiosaurus()) return 'neck_stretch';
+      if (ctx.core.bubblePopDone && ctx.core.playAction.bubbleSizeTier === 'giant') {
+        return 'startle_giggle';
+      }
+      return ctx.isTriceratops() ? 'spar_boop' : 'pounce';
+    },
     { activePlay: true, getLookAt: lookAtBubblePop },
   ),
   XYLOPHONE_APPROACH: spec(
@@ -576,10 +599,14 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
     activePlay: true,
     getLookAt: lookAtMelon,
   }),
-  MELON_NUDGE: spec(stepMelonNudge, 'active_gimmick', 'happy', 'spar_boop', {
-    activePlay: true,
-    getLookAt: lookAtMelon,
-  }),
+  MELON_NUDGE: spec(
+    stepMelonNudge,
+    'active_gimmick',
+    'happy',
+    (ctx) =>
+      ctx.gimmick.activeMelon?.targetBlockX !== undefined && ctx.stateTimer < 0.24 ? 'spar_paw' : 'spar_boop',
+    { activePlay: true, getLookAt: lookAtMelon },
+  ),
   TABLE_PEEK_APPROACH: spec(stepTablePeekApproach, 'active_gimmick', 'neutral', clipRunOrWalk),
   TABLE_PEEK: spec(stepTablePeek, 'active_gimmick', 'peek', 'table_peek', { lookAtPlayer: true }),
   RING_TOSS_CHASE: spec(stepRingTossChase, 'active_gimmick', 'neutral', clipRunOrWalk, {

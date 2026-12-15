@@ -212,6 +212,12 @@ export function stepFacialMorphs(
     targetBlink = Math.max(targetBlink, 0.68);
   } else if (snapshot.sneezeInhaling) {
     targetPuff = 0.85;
+  } else if (snapshot.playFlourish === 'bubble_puff_inhale') {
+    targetPuff = 0.92;
+    targetBlink = Math.max(targetBlink, 0.35);
+  } else if (snapshot.playFlourish === 'bubble_surprise') {
+    targetSmile = 0.84;
+    targetBlink = Math.max(targetBlink, 0.45);
   } else {
     switch (profile) {
       case 'snow_react':
