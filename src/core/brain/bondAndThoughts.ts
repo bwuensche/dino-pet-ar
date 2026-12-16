@@ -10,6 +10,15 @@ import {
   type BondPillar,
   type BondV3Category,
 } from '../domain/bondingV3.ts';
+import { copyContactSignal, type BodyContactSignal, type BodyZoneId } from '../domain/dinoBody.ts';
+import {
+  clampToHopSurface,
+  clampToPlayArea,
+  getHopSurfaceById,
+  stepFloorSafe,
+  type RoomPlayArea,
+} from '../navigation/roomGraph.ts';
+import { clampToCurrentSurface, isInsideNestBed } from './locomotion.ts';
 import {
   addBondXp,
   completeBondMilestone,
@@ -29,7 +38,7 @@ import {
   type PetMood,
   type ThoughtBubbleKind,
 } from '../domain/petState.ts';
-import type { BondActivityCategory, BrainContext, TreatType } from './types.ts';
+import type { BondActivityCategory, BrainContext, PetZone, TreatType, WorldPoint3 } from './types.ts';
 
 function isCalmForThoughtBubble(ctx: BrainContext): boolean {
   return (
@@ -493,4 +502,229 @@ export function emitFullTummyDecline(
     tummyFull: true,
     reason: 'bucket_empty',
   });
+}
+
+// ============================================================================
+// Peer Displacement & Unified Body Contact Signal Intake
+// ============================================================================
+
+const CONTACT_HOLD_SEC = 0.52;
+const CONTACT_EVENT_COOLDOWN_SEC = 0.65;
+
+export function mapPetZoneToBodyZone(zone: PetZone, localDirX = 1): BodyZoneId {
+  switch (zone) {
+    case 'head':
+    case 'chin':
+    case 'crest':
+    case 'frill':
+    case 'horns':
+    case 'dome':
+      return 'head';
+    case 'long_neck':
+      return 'neck';
+    case 'wing':
+      return localDirX >= 0 ? 'wing_left' : 'wing_right';
+    case 'belly':
+      return 'torso';
+  }
+}
+
+export function applyPeerDisplacement(
+  ctx: BrainContext,
+  dx: number,
+  dz: number,
+  dy: number,
+  area: RoomPlayArea,
+  allowAnchoredEscape = false,
+): void {
+  // Roost Containment Invariant (LEARNINGS.md §1.2): NEVER displace a roosted, wall-clinging, or hand-perched dino!
+  if (
+    !ctx.isHatchedAndReady() ||
+    ctx.flight.perchedOnHand ||
+    ctx.flight.currentRoostId !== null ||
+    ctx.state === 'HIGH_ROOSTED' ||
+    ctx.state === 'WALL_CLINGING'
+  ) {
+    return;
+  }
+  if (!allowAnchoredEscape && (ctx.state === 'SLEEPING' || (area.nestZone && isInsideNestBed(ctx, area)))) {
+    return;
+  }
+
+  if (ctx.isFlyingState()) {
+    const f = ctx.flight;
+    if (ctx.state === 'LANDING' && f.landToHand) return;
+    const pad = Math.max(area.margin, 0.24);
+    const spanX = Math.max(0.25, area.halfWidth - pad);
+    const spanZ = Math.max(0.25, area.halfDepth - pad);
+    const nextX = Math.max(area.centerX - spanX, Math.min(area.centerX + spanX, ctx.x + dx));
+    const nextZ = Math.max(area.centerZ - spanZ, Math.min(area.centerZ + spanZ, ctx.z + dz));
+    const nextY = Math.max(area.floorY + 0.14, Math.min(area.floorY + 2.35, ctx.y + dy));
+    const movedX = nextX - ctx.x;
+    const movedZ = nextZ - ctx.z;
+    const movedY = nextY - ctx.y;
+    ctx.x = nextX;
+    ctx.z = nextZ;
+    ctx.y = nextY;
+    if (ctx.state === 'LANDING') {
+      f.landStart.x += movedX;
+      f.landStart.z += movedZ;
+      const safeEnd = clampToPlayArea(area, f.landEnd.x + movedX, f.landEnd.z + movedZ);
+      f.landEnd.x = safeEnd.x;
+      f.landEnd.z = safeEnd.z;
+    } else if (ctx.state === 'TAKEOFF' && movedY > 0) {
+      f.takeoffStartY += movedY;
+    }
+    return;
+  }
+
+  if (ctx.isMidJump()) {
+    const n = ctx.nav;
+    const destSurf = getHopSurfaceById(area, n.hopDestinationSurfaceId);
+    // Use `clampToHopSurface(destSurf, ...)` directly (during HOP_UP `currentSurfaceId` is still null until landing!)
+    const nextEnd = destSurf
+      ? clampToHopSurface(destSurf, n.hopEnd.x + dx, n.hopEnd.z + dz)
+      : stepFloorSafe(area, n.hopEnd.x, n.hopEnd.z, n.hopEnd.x + dx, n.hopEnd.z + dz);
+    const shiftX = nextEnd.x - n.hopEnd.x;
+    const shiftZ = nextEnd.z - n.hopEnd.z;
+    n.hopStart.x += shiftX;
+    n.hopStart.z += shiftZ;
+    n.hopEnd.x = nextEnd.x;
+    n.hopEnd.z = nextEnd.z;
+    ctx.x += shiftX;
+    ctx.z += shiftZ;
+    return;
+  }
+
+  if (ctx.nav.currentSurfaceId !== null) {
+    const clamped = clampToCurrentSurface(ctx, area, ctx.x + dx, ctx.z + dz);
+    ctx.x = clamped.x;
+    ctx.z = clamped.z;
+    return;
+  }
+
+  const stepped = stepFloorSafe(area, ctx.x, ctx.z, ctx.x + dx, ctx.z + dz);
+  ctx.x = stepped.x;
+  ctx.z = stepped.z;
+}
+
+export function receiveBodyContact(ctx: BrainContext, signal: Readonly<BodyContactSignal>): void {
+  const c = ctx.playdate.contact;
+  if (signal.phase === 'exit') {
+    if (c.signal.otherSpeciesId === signal.otherSpeciesId) c.signal.phase = 'exit';
+    return;
+  }
+
+  const incomingPriority = (signal.phase === 'enter' ? 2 : 1) + signal.intensity;
+  const shouldAdopt = incomingPriority >= c.framePriority;
+
+  if (shouldAdopt) {
+    const prevNonce = c.signal.nonce;
+    copyContactSignal(c.signal, signal);
+    c.signal.nonce = signal.phase === 'enter' ? prevNonce + 1 : prevNonce;
+    c.timer = CONTACT_HOLD_SEC;
+    c.framePriority = incomingPriority;
+  }
+
+  if (signal.phase === 'enter' && c.cooldown <= 0) {
+    c.cooldown = CONTACT_EVENT_COOLDOWN_SEC;
+    ctx.pendingEvents.push({
+      type: 'dino_contact',
+      source: signal.source,
+      kind: signal.kind,
+      myZone: signal.myZone,
+      otherZone: signal.otherZone,
+      otherSpeciesId: signal.otherSpeciesId,
+      intensity: signal.intensity,
+      x: signal.worldX,
+      y: signal.worldY,
+      z: signal.worldZ,
+    });
+  }
+}
+
+export function recordPlayerTouchContact(
+  ctx: BrainContext,
+  zone: PetZone,
+  intensity = 0.65,
+  touchWorldPos?: Readonly<WorldPoint3>,
+): void {
+  const c = ctx.playdate.contact;
+  const sig = c.signal;
+  const isFresh = c.timer <= 0.05 || sig.source !== 'player';
+  let localDirX = 0;
+  let localDirZ = 1;
+  let wx = ctx.x;
+  let wy = ctx.y + 0.25;
+  let wz = ctx.z;
+  if (touchWorldPos) {
+    wx = touchWorldPos.x;
+    wy = touchWorldPos.y;
+    wz = touchWorldPos.z;
+    const dx = wx - ctx.x;
+    const dz = wz - ctx.z;
+    const sinY = Math.sin(ctx.yaw);
+    const cosY = Math.cos(ctx.yaw);
+    const rawZ = dx * sinY + dz * cosY;
+    const rawX = dx * cosY - dz * sinY;
+    const len = Math.hypot(rawX, rawZ);
+    if (len > 1e-4) {
+      localDirX = rawX / len;
+      localDirZ = rawZ / len;
+    }
+  }
+  const myZone = mapPetZoneToBodyZone(zone, localDirX);
+  const clampedIntensity = Math.max(0.15, Math.min(1, intensity));
+  sig.source = 'player';
+  sig.phase = isFresh ? 'enter' : 'stay';
+  sig.kind = 'player_touch';
+  sig.myZone = myZone;
+  sig.otherZone = null;
+  sig.otherSpeciesId = null;
+  sig.localDirX = localDirX;
+  sig.localDirZ = localDirZ;
+  sig.worldX = wx;
+  sig.worldY = wy;
+  sig.worldZ = wz;
+  sig.intensity = clampedIntensity;
+  if (isFresh) {
+    sig.nonce += 1;
+    if (c.cooldown <= 0) {
+      c.cooldown = CONTACT_EVENT_COOLDOWN_SEC;
+      ctx.pendingEvents.push({
+        type: 'dino_contact',
+        source: 'player',
+        kind: 'player_touch',
+        myZone,
+        otherZone: null,
+        otherSpeciesId: null,
+        intensity: clampedIntensity,
+        x: wx,
+        y: wy,
+        z: wz,
+      });
+    }
+  }
+  c.timer = CONTACT_HOLD_SEC;
+  c.framePriority = (isFresh ? 2 : 1) + clampedIntensity;
+}
+
+export function stepContactTimers(ctx: BrainContext, dt: number): void {
+  const c = ctx.playdate.contact;
+  c.framePriority = 0;
+  if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
+  if (c.timer > 0) {
+    c.timer = Math.max(0, c.timer - dt);
+    const decay = Math.min(1, c.timer / CONTACT_HOLD_SEC);
+    c.signal.intensity = Math.min(c.signal.intensity, decay);
+    if (c.timer === 0) {
+      c.signal.intensity = 0;
+      c.signal.phase = 'exit';
+    }
+  }
+}
+
+export function getActiveContactReaction(ctx: BrainContext): Readonly<BodyContactSignal> | null {
+  const c = ctx.playdate.contact;
+  return c.timer > 0 && c.signal.intensity > 0.02 ? c.signal : null;
 }

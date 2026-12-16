@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALL_SPECIES_IDS, getSpeciesConfig } from '../../src/core/domain/species.ts';
+import { getSpeciesBodyCollider } from '../../src/core/domain/dinoBody.ts';
 import { BOWLING_MELON_RADIUS, FETCH_BALL_RADIUS } from '../../src/core/sims/toyPhysics.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../..');
@@ -228,6 +229,79 @@ describe('3D .glb Asset Pipeline Contracts', () => {
           true,
         );
       }
+
+      // Anatomical body-collider contract: SPECIES_BODY_COLLIDERS must enclose >= 99% of real .glb mesh vertices!
+      const collider = getSpeciesBodyCollider(speciesId);
+      const rawBuf = readFileSync(modelFile);
+      const chunk0Len = rawBuf.readUInt32LE(12);
+      const binStart = 20 + chunk0Len + 8;
+      const bufferViews =
+        (glb.json as { bufferViews?: Array<{ byteOffset?: number; byteStride?: number }> }).bufferViews ?? [];
+      const accessors = (glb.json.accessors ?? []) as Array<{
+        count: number;
+        bufferView?: number;
+        byteOffset?: number;
+      }>;
+      let totalVerts = 0;
+      let coveredVerts = 0;
+      let meshMaxY = -Infinity;
+      let meshMaxZ = -Infinity;
+      let meshMinZ = Infinity;
+      let meshMaxAbsX = 0;
+      for (const mesh of glb.json.meshes ?? []) {
+        for (const prim of mesh.primitives ?? []) {
+          const posIdx = prim.attributes?.POSITION;
+          if (posIdx === undefined) continue;
+          const acc = accessors[posIdx];
+          if (!acc || acc.bufferView === undefined) continue;
+          const bv = bufferViews[acc.bufferView];
+          const base = binStart + (bv?.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+          const stride = bv?.byteStride ?? 12;
+          for (let vi = 0; vi < acc.count; vi++) {
+            const vx = rawBuf.readFloatLE(base + vi * stride);
+            const vy = rawBuf.readFloatLE(base + vi * stride + 4);
+            const vz = rawBuf.readFloatLE(base + vi * stride + 8);
+            totalVerts++;
+            if (vy > meshMaxY) meshMaxY = vy;
+            if (vz > meshMaxZ) meshMaxZ = vz;
+            if (vz < meshMinZ) meshMinZ = vz;
+            if (Math.abs(vx) > meshMaxAbsX) meshMaxAbsX = Math.abs(vx);
+            // Rest pose for flyers has wings spread, so include flyingOnly zones with zero slack
+            let inside = false;
+            for (const zone of collider.zones) {
+              if (
+                vy >= zone.minY &&
+                vy <= zone.maxY &&
+                Math.hypot(vx - zone.localX, vz - zone.localZ) <= zone.radius
+              ) {
+                inside = true;
+                break;
+              }
+            }
+            if (inside) coveredVerts++;
+          }
+        }
+      }
+      expect(totalVerts).toBeGreaterThan(100);
+      expect(collider.height, `${speciesId} collider height must enclose mesh maxY`).toBeGreaterThanOrEqual(
+        meshMaxY,
+      );
+      expect(
+        collider.frontReach,
+        `${speciesId} collider frontReach must enclose mesh maxZ`,
+      ).toBeGreaterThanOrEqual(meshMaxZ);
+      expect(
+        collider.rearReach,
+        `${speciesId} collider rearReach must enclose mesh |minZ|`,
+      ).toBeGreaterThanOrEqual(Math.abs(meshMinZ));
+      expect(
+        collider.flyingBroadRadius,
+        `${speciesId} collider flyingBroadRadius must enclose mesh max|X|`,
+      ).toBeGreaterThanOrEqual(meshMaxAbsX);
+      expect(
+        coveredVerts / totalVerts,
+        `${speciesId} anatomical zones must enclose >= 99% of .glb mesh vertices`,
+      ).toBeGreaterThanOrEqual(0.99);
     });
   }
 

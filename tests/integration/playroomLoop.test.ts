@@ -689,4 +689,25 @@ describe('PlayroomLoop 6-phase behavioral contract (src/app/playroomLoop.ts)', (
     expect(h.rex.updateSpy).toHaveBeenCalledTimes(1);
     expect(h.renderFn).toHaveBeenCalledTimes(2);
   });
+
+  it('resolves multi-dino collisions post-brain BEFORE actor.update() and delivers contactReaction snapshots', () => {
+    const h = createLoopHarness({ withPlaydateBuddy: true });
+    // Force Rex and Trike directly overlapping before the frame tick
+    h.rex.slot.brain.x = 0;
+    h.rex.slot.brain.z = 0;
+    h.rex.slot.brain.yaw = 0;
+    h.trike!.slot.brain.x = 0;
+    h.trike!.slot.brain.z = 0.08;
+    h.trike!.slot.brain.yaw = Math.PI;
+
+    h.loop.stepFrame(0.016);
+
+    const rexSnap = h.rex.slot.lastSnapshot!;
+    const trikeSnap = h.trike!.slot.lastSnapshot!;
+    // Rendered actor snapshots must already be separated on that very frame (zero 1-frame clipping!)
+    expect(Math.hypot(trikeSnap.x - rexSnap.x, trikeSnap.z - rexSnap.z)).toBeGreaterThan(0.32);
+    expect(rexSnap.contactReaction).not.toBeNull();
+    expect(rexSnap.contactReaction?.source).toBe('dino');
+    expect(trikeSnap.contactReaction).not.toBeNull();
+  });
 });

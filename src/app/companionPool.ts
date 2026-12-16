@@ -16,9 +16,11 @@ import {
 import {
   createInitialProfileForSpecies,
   getPetDisplayName,
+  getPetScale,
   sanitizePetNickname,
 } from '../core/domain/petState.ts';
 import { getEffectiveOutfit } from '../core/domain/wearables.ts';
+import { findClearCompanionSpawnPoint } from '../core/gameplay/dinoContactSolver.ts';
 import type { PlaydateMember } from '../core/gameplay/playdateDirector.ts';
 import {
   canActivatePlaydate,
@@ -459,23 +461,23 @@ export class CompanionPool implements CompanionPoolPort {
       const slot = await this.ensureSlot(sid);
       slot.actor.setHiddenByRoster(false);
 
-      // Spread newly arriving Playdate buddies neatly outside the nest rim so they never clip on spawn!
+      // Spread newly arriving Playdate buddies neatly outside the nest rim & clear of BOTH newly placed AND still-active peers!
       if (!wasActive && desiredIds.length > 1) {
-        const ang = (i / desiredIds.length) * Math.PI * 2 + 0.35;
-        const offR = 0.58;
-        const clamped = clampToPlayArea(
-          host.world.roomWorld.playArea,
-          host.world.nestPos.x + Math.cos(ang) * offR,
-          host.world.nestPos.z + Math.sin(ang) * offR,
-        );
-        slot.brain.setNestPosition(
+        const area = host.world.roomWorld.playArea;
+        const clamped = findClearCompanionSpawnPoint(
+          sid,
+          getPetScale(slot.brain.profile),
+          [...nextMembers, ...this.activeMembers],
           host.world.nestPos.x,
-          host.world.roomWorld.playArea.floorY,
           host.world.nestPos.z,
+          area,
+          i,
+          desiredIds.length,
         );
+        slot.brain.setNestPosition(host.world.nestPos.x, area.floorY, host.world.nestPos.z);
         slot.brain.x = clamped.x;
         slot.brain.z = clamped.z;
-        slot.brain.y = host.world.roomWorld.playArea.floorY;
+        slot.brain.y = area.floorY;
         slot.brain.state = 'HAPPY_HOP';
         slot.actor.triggerArriveBloom();
         const leadSlot = this.companions.get(this.roster.activeSpeciesId);

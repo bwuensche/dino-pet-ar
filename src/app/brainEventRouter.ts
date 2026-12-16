@@ -18,7 +18,7 @@ import { getSpeciesConfig } from '../core/domain/species.ts';
 import { isConsumableTreatKind } from '../core/input/xrHeldItem.ts';
 import { getMaxTreatBiteStage } from '../core/sims/treatPoolSim.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
-import { handleMindBeatFxEvent, handleMindPropPokeEvent } from './mindBridge.ts';
+import { handleDinoContactEvent, handleMindBeatFxEvent, handleMindPropPokeEvent } from './mindBridge.ts';
 import {
   BUBBLE_RAINBOW_COLORS,
   type ArHardwarePort,
@@ -1463,6 +1463,7 @@ export const BRAIN_EVENT_HANDLERS: BrainEventHandlerMap = {
   ...BOND_AND_PROGRESS_HANDLERS,
   mind_beat_fx: (ev, ctx) => handleMindBeatFxEvent(ev, ctx.host, ctx.scratchPos),
   mind_prop_poke: (ev, ctx) => handleMindPropPokeEvent(ev, ctx.host, ctx.scratchPos),
+  dino_contact: handleDinoContactEvent,
 };
 
 /**

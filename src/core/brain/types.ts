@@ -1,4 +1,15 @@
 import { getSpeciesConfig, type SpeciesConfig, type SpeciesId } from '../domain/species.ts';
+import {
+  createContactRuntimeScratch,
+  createPeerNavScratch,
+  resetContactRuntimeScratch,
+  resetPeerNavScratch,
+  type BodyContactSignal,
+  type ContactRuntimeScratch,
+  type DinoContactEventPayload,
+  type PeerDinoBody,
+  type PeerNavScratch,
+} from '../domain/dinoBody.ts';
 import type {
   FireflyStimulus,
   HoopStimulus,
@@ -221,6 +232,7 @@ export interface BrainFrameInputs {
   playdateActive: boolean;
   /** Optional room ambience, idle-toy & player-presence snapshot for DinoMind. */
   mindEnv?: MindEnvironmentSnapshot;
+  peers?: readonly PeerDinoBody[];
 }
 
 const EMPTY_FRAME_HOOPS: readonly HoopStimulus[] = [];
@@ -249,6 +261,7 @@ export function resetBrainFrameInputs(inputs: BrainFrameInputs): void {
   inputs.snowBomberTarget = null;
   inputs.playdateActive = false;
   inputs.mindEnv = undefined;
+  inputs.peers = undefined;
 }
 
 export function createBrainFrameInputs(): BrainFrameInputs {
@@ -662,7 +675,8 @@ export type BrainEvent =
   | { type: 'hide_rustle_giggle'; x: number; y: number; z: number }
   | { type: 'perch_locator_chirp'; x: number; y: number; z: number }
   | { type: 'quirk_emerged'; quirk: PetPersonalityQuirk }
-  | { type: 'menu_anticipation'; tool: string };
+  | { type: 'menu_anticipation'; tool: string }
+  | DinoContactEventPayload;
 
 export interface BrainSnapshot {
   state: BrainState;
@@ -776,6 +790,7 @@ export interface BrainSnapshot {
   buddyFarewellProgress01: number;
   beatMorphMood: MindMorphMood | null;
   activeMindActivityId: ActivityId | null;
+  contactReaction: Readonly<BodyContactSignal> | null;
   lookAtPlayer: boolean;
   lookAtWorldPoint: WorldPoint3 | null;
 }
@@ -1356,6 +1371,7 @@ export interface PlaydateState {
   slowPetHumTimer: number;
   fastTickleSec: number;
   fastTickleCooldown: number;
+  readonly contact: ContactRuntimeScratch;
 }
 
 export function createPlaydateState(): PlaydateState {
@@ -1366,6 +1382,7 @@ export function createPlaydateState(): PlaydateState {
     gatherPoseSlot: pt3(),
     bandSlot: pt3(),
     skyBoopTarget: pt3(),
+    contact: createContactRuntimeScratch(),
   } as PlaydateState;
   resetPlaydateState(s);
   return s;
@@ -1436,6 +1453,7 @@ export function resetPlaydateState(s: PlaydateState): void {
   s.slowPetHumTimer = 0;
   s.fastTickleSec = 0;
   s.fastTickleCooldown = 0;
+  resetContactRuntimeScratch(s.contact);
 }
 
 export interface CoreInteractionState {
@@ -1621,6 +1639,7 @@ export interface NavState {
   approachGoalPos: Vec2 | null;
   readonly clrScratch: ObstacleClearanceResult;
   readonly airPushScratch: Vec2;
+  readonly peerNav: PeerNavScratch;
 }
 
 export function createNavState(nestX: number, nestZ: number): NavState {
@@ -1631,6 +1650,7 @@ export function createNavState(nestX: number, nestZ: number): NavState {
     lookaheadScratch: pt2(),
     clrScratch: { clearance: 0, nx: 0, nz: 0 },
     airPushScratch: pt2(),
+    peerNav: createPeerNavScratch(),
   } as NavState;
   resetNavState(s, nestX, nestZ);
   return s;
@@ -1676,6 +1696,7 @@ export function resetNavState(s: NavState, nestX: number, nestZ: number): void {
   s.clrScratch.nx = 0;
   s.clrScratch.nz = 0;
   setPt2(s.airPushScratch);
+  resetPeerNavScratch(s.peerNav);
 }
 
 export interface BondRuntimeState {
@@ -1817,7 +1838,7 @@ export interface BrainContext {
   peekOverTableOrCouch(area: RoomPlayArea, playerPos: Vec2, surfaceId?: string): boolean;
   commandHighRoost(area: RoomPlayArea, preferredRoostId?: string, desiredSpot?: Vec2): boolean;
   commandWallCling(area: RoomPlayArea, preferredSpot?: WallClingSpot): boolean;
-  applyPetting(zone: PetZone, dt: number, strokeTravelM?: number): void;
+  applyPetting(zone: PetZone, dt: number, strokeTravelM?: number, touchPos?: Readonly<WorldPoint3>): void;
   updateSlowPetLullaby(dt: number, strokeTravelM: number): void;
   notifyTugRexTumbleWin(): void;
 }

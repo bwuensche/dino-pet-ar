@@ -987,7 +987,7 @@ export class XrInteractionController implements XrInteractionsPort {
         if (hitPet.slot.speciesId !== roster.activeSpeciesId) {
           host.pool.focusLeadSpecies(hitPet.slot.speciesId, true);
         }
-        hitPet.slot.brain.applyPetting(hitPet.zone, dt, h.speed * dt);
+        hitPet.slot.brain.applyPetting(hitPet.zone, dt, h.speed * dt, h.tipPos);
         if (playdateActive) {
           playdateDirector.notifyBuddyPetting(
             activeMembers,

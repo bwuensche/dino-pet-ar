@@ -1,3 +1,4 @@
+import type { BodyContactSignal } from '../domain/dinoBody.ts';
 import { getSpeciesConfig, type SpeciesId } from '../domain/species.ts';
 import type { BubbleTarget } from '../sims/bubbleSim.ts';
 import type { SnowballStimulus, SnowmanStimulus } from '../sims/snowballSim.ts';
@@ -42,7 +43,15 @@ import {
   type Vec2,
   type WallClingSpot,
 } from '../navigation/roomGraph.ts';
-import { grantBond, showStampHintBubble, updateThoughtBubble } from './bondAndThoughts.ts';
+import {
+  applyPeerDisplacement,
+  getActiveContactReaction,
+  grantBond,
+  receiveBodyContact,
+  showStampHintBubble,
+  stepContactTimers,
+  updateThoughtBubble,
+} from './bondAndThoughts.ts';
 import {
   applyPetting,
   beckonTo,
@@ -92,7 +101,6 @@ import {
 } from './locomotion.ts';
 import {
   awardBuddyBonus,
-  nudgeFloorPosition,
   performChorusNow,
   queueDelayedReaction,
   startBuddyBandJam,
@@ -482,7 +490,8 @@ export class PetBrain {
       commandHighRoost: (area, preferredRoostId, desiredSpot) =>
         this.commandHighRoost(area, preferredRoostId, desiredSpot),
       commandWallCling: (area, preferredSpot) => this.commandWallCling(area, preferredSpot),
-      applyPetting: (zone, dt, strokeTravelM) => this.applyPetting(zone, dt, strokeTravelM),
+      applyPetting: (zone, dt, strokeTravelM, touchPos) =>
+        this.applyPetting(zone, dt, strokeTravelM, touchPos),
       updateSlowPetLullaby: (dt, strokeTravelM) => this.updateSlowPetLullaby(dt, strokeTravelM),
       notifyTugRexTumbleWin: () => this.notifyTugRexTumbleWin(),
     };
@@ -701,9 +710,7 @@ export class PetBrain {
     clearGimmickInBrain(this.ctx, id);
   }
 
-  // ============================================================================
-  // Flight & Falconry Public API
-  // ============================================================================
+  // --- Flight & Falconry Public API ---
 
   public setHandPerchStimulus(perch: HandPerchStimulus | null): void {
     const side: HandPerchSide = perch?.side ?? 'right';
@@ -746,9 +753,7 @@ export class PetBrain {
     setTreasureStimulus(this.ctx, treasure);
   }
 
-  // ============================================================================
-  // Species-Exclusive Gimmicks Public API
-  // ============================================================================
+  // --- Species-Exclusive Gimmicks Public API ---
 
   public triggerGroomPreen(zone?: GroomZone): boolean {
     return triggerGroomPreen(this.ctx, zone);
@@ -835,8 +840,8 @@ export class PetBrain {
   // Core Care, Toys, Nest, Tricks & Bubbles Public API
   // ============================================================================
 
-  public applyPetting(zone: PetZone, dt: number, strokeTravelM = 0): void {
-    applyPetting(this.ctx, zone, dt, strokeTravelM);
+  public applyPetting(zone: PetZone, dt: number, strokeTravelM = 0, touchPos?: Readonly<WorldPoint3>): void {
+    applyPetting(this.ctx, zone, dt, strokeTravelM, touchPos);
   }
 
   public registerQuickPat(zone: PetZone = 'head'): boolean {
@@ -1243,7 +1248,16 @@ export class PetBrain {
   }
 
   public nudgeFloorPosition(dx: number, dz: number, area: RoomPlayArea): void {
-    nudgeFloorPosition(this.ctx, dx, dz, area);
+    applyPeerDisplacement(this.ctx, dx, dz, 0, area, false);
+  }
+  public isLandingToHand(): boolean {
+    return this.ctx.state === 'LANDING' && this.flight.landToHand;
+  }
+  public applyPeerDisplacement(dx: number, dz: number, dy: number, area: RoomPlayArea, force = false): void {
+    applyPeerDisplacement(this.ctx, dx, dz, dy, area, force);
+  }
+  public receiveBodyContact(signal: Readonly<BodyContactSignal>): void {
+    receiveBodyContact(this.ctx, signal);
   }
 
   // ============================================================================
@@ -1252,6 +1266,7 @@ export class PetBrain {
 
   private applyFrameInputs(inputs: BrainFrameInputs): void {
     this.bond.playdateActiveHint = inputs.playdateActive;
+    if (inputs.peers !== undefined) this.nav.peerNav.peers = inputs.peers;
     syncMindEnvironment(this.ctx, inputs.mindEnv);
     this.setHeldToyLookTarget(inputs.heldToyLookTarget);
 
@@ -1647,6 +1662,7 @@ export class PetBrain {
     if (this.ctx.state !== 'TICKLED') {
       p.fastTickleSec = Math.max(0, p.fastTickleSec - dt * 1.1);
     }
+    stepContactTimers(this.ctx, dt);
   }
 
   public getActiveClip(): DinoClipName {
@@ -1766,14 +1782,9 @@ export class PetBrain {
     s.snowmanSmashPhase = st === 'SNOWMAN_SMASH' ? w.snowmanSmashPhase : null;
     s.xylophoneNoteNonce = c.xylophoneNoteNonce;
     s.bandBeatNonce = p.bandBeatNonce;
+    const fp = f.fishInterceptPhase;
     s.fishCatchAnimScale =
-      st === 'AIR_FISH_INTERCEPT'
-        ? f.fishInterceptPhase === 'takeoff_surge'
-          ? 1.38
-          : f.fishInterceptPhase === 'bank_pursuit'
-            ? 1.24
-            : 1.0
-        : 1.0;
+      st !== 'AIR_FISH_INTERCEPT' ? 1.0 : fp === 'takeoff_surge' ? 1.38 : fp === 'bank_pursuit' ? 1.24 : 1.0;
     s.fishCatchImpactNonce = f.fishCatchImpactNonce;
     s.playFlourish = resolvePlayFlourish(this.ctx);
     s.slowPetCalm01 = Math.max(0, Math.min(1, p.slowPetSec / 2.6));
@@ -1783,6 +1794,7 @@ export class PetBrain {
         : 0;
     s.beatMorphMood = st === 'AUTONOMOUS_BEAT' ? this.mind.activeMorph : null;
     s.activeMindActivityId = st === 'AUTONOMOUS_BEAT' ? (this.mind.runner.activity?.id ?? null) : null;
+    s.contactReaction = getActiveContactReaction(this.ctx);
     s.lookAtPlayer = lookAtWorldPoint === null && STATE_SPECS[st].lookAtPlayer;
     s.lookAtWorldPoint = lookAtWorldPoint;
     return s;

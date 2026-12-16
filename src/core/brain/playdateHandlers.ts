@@ -1,14 +1,13 @@
+import { getDinoScaledHeight, getPairNoseToNoseSpacing } from '../domain/dinoBody.ts';
 import { getSpeciesConfig, type SpeciesId } from '../domain/species.ts';
 import { getPetScale, TRICK_CATALOG, type TrickId } from '../domain/petState.ts';
 import { clampToPlayArea, findFloorPath, stepFloorSafe, type RoomPlayArea } from '../navigation/roomGraph.ts';
 import { grantBond } from './bondAndThoughts.ts';
 import {
-  clampToCurrentSurface,
   faceToward,
   flyToward3D,
   followPath,
   initiateHopDown,
-  isInsideNestBed,
   resetStuckTracker,
   sampleFlightPointInto,
   startTakeoff,
@@ -152,7 +151,8 @@ export function startBuddyFlyby(
   const safeOver = clampToPlayArea(area, overX, overZ);
   const safeExit = clampToPlayArea(area, exitX, exitZ);
   p.flybyOver.x = safeOver.x;
-  p.flybyOver.y = area.floorY + 0.72;
+  const partnerClearY = Math.max(0.76, getDinoScaledHeight(partnerId, 1.2) + 0.24);
+  p.flybyOver.y = area.floorY + partnerClearY;
   p.flybyOver.z = safeOver.z;
   p.flybyExit.x = safeExit.x;
   p.flybyExit.y = area.floorY + 1.05;
@@ -799,29 +799,6 @@ export function awardBuddyBonus(ctx: BrainContext, amount = 5, triggerHop = true
   }
 }
 
-export function nudgeFloorPosition(ctx: BrainContext, dx: number, dz: number, area: RoomPlayArea): void {
-  if (!ctx.isHatchedAndReady() || ctx.isMidJump() || ctx.flight.perchedOnHand || ctx.isFlyingState()) {
-    return;
-  }
-  if (
-    ctx.state === 'WALL_CLINGING' ||
-    ctx.state === 'HIGH_ROOSTED' ||
-    ctx.state === 'SLEEPING' ||
-    (area.nestZone && isInsideNestBed(ctx, area))
-  ) {
-    return;
-  }
-  if (ctx.nav.currentSurfaceId !== null) {
-    const clamped = clampToCurrentSurface(ctx, area, ctx.x + dx, ctx.z + dz);
-    ctx.x = clamped.x;
-    ctx.z = clamped.z;
-    return;
-  }
-  const stepped = stepFloorSafe(area, ctx.x, ctx.z, ctx.x + dx, ctx.z + dz);
-  ctx.x = stepped.x;
-  ctx.z = stepped.z;
-}
-
 // ============================================================================
 // Playdate State Step Handlers (12 BUDDY_* states)
 // ============================================================================
@@ -881,8 +858,14 @@ export const stepBuddySpar: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
     const dx = p.sparMidX - ctx.x;
     const dz = p.sparMidZ - ctx.z;
     const distToMid = Math.hypot(dx, dz);
-    if (distToMid > 0.27 && ctx.stateTimer < 1.55) {
-      const stepDist = Math.min(distToMid - 0.27, cfg.runSpeedMps * 0.9 * dt);
+    const partnerId = p.partnerId ?? (ctx.isTriceratops() ? 'rex_baby' : 'trike_baby');
+    const myScale = getPetScale(ctx.profile);
+    const minHalfGap = Math.max(
+      0.27,
+      getPairNoseToNoseSpacing(ctx.profile.speciesId, myScale, partnerId, Math.max(1, myScale), 0.04) * 0.5,
+    );
+    if (distToMid > minHalfGap && ctx.stateTimer < 1.55) {
+      const stepDist = Math.min(distToMid - minHalfGap, cfg.runSpeedMps * 0.9 * dt);
       const stepped = stepFloorSafe(
         area,
         ctx.x,

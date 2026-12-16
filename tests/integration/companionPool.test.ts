@@ -20,6 +20,12 @@ import {
   type PetRosterSave,
   type StorageLike,
 } from '../../src/core/persistence/saveStore.ts';
+import {
+  createPairOverlapResult,
+  evaluateDinoPairOverlap,
+  type PeerDinoBody,
+} from '../../src/core/domain/dinoBody.ts';
+import { getPetScale } from '../../src/core/domain/petState.ts';
 import type { SpeciesId } from '../../src/core/domain/species.ts';
 import { SharedPrototypeRegistry } from '../../src/render/scene/sharedPrototypeRegistry.ts';
 
@@ -508,6 +514,47 @@ describe('CompanionPool behavioral contract', () => {
     expect(h.bandJam.isActive()).toBe(true);
     h.bandJam.dispose();
     expect(h.bandJam.isActive()).toBe(false);
+    h.pool.dispose();
+  });
+
+  it('spawns Playdate companions clear of a solo brachio_baby that appears later in species order', async () => {
+    const h = createPoolHarness({
+      hatchedSpecies: ['rex_baby', 'ptero_mini', 'trike_baby', 'brachio_baby'],
+    });
+    await h.pool.switchSpecies('brachio_baby');
+    expect(h.pool.activeSlots).toHaveLength(1);
+    const brachio = h.pool.activeSlots[0];
+    // Place solo brachio_baby right onto the nest front-right spawn arc where earlier species try to spawn
+    brachio.brain.x = 0.88;
+    brachio.brain.y = 0;
+    brachio.brain.z = -0.35;
+    brachio.brain.yaw = 0.2;
+
+    await h.pool.inviteAllPlaydateFriends();
+    expect(h.pool.activeSlots).toHaveLength(4);
+
+    const bodies: PeerDinoBody[] = h.pool.activeSlots.map((slot) => ({
+      speciesId: slot.speciesId,
+      x: slot.brain.x,
+      y: slot.brain.y,
+      z: slot.brain.z,
+      yaw: slot.brain.yaw,
+      scale: getPetScale(slot.brain.profile),
+      isFlying: slot.brain.isFlyingState(),
+      crouchScaleY: 1,
+      mobility: 1,
+    }));
+    const overlap = createPairOverlapResult();
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const res = evaluateDinoPairOverlap(bodies[i], bodies[j], 0, overlap);
+        expect(
+          res.overlapping
+            ? `${bodies[i].speciesId}-${bodies[j].speciesId}:${res.penetration.toFixed(3)}`
+            : '',
+        ).toBe('');
+      }
+    }
     h.pool.dispose();
   });
 });

@@ -131,6 +131,7 @@ export function createSnapshotScratch(): BrainSnapshot {
     buddyFarewellProgress01: 0,
     beatMorphMood: null,
     activeMindActivityId: null,
+    contactReaction: null,
     lookAtPlayer: false,
     lookAtWorldPoint: null,
   };

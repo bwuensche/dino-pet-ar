@@ -28,7 +28,7 @@ import {
   type ViewportSafeInsets,
 } from '../core/hud/offscreenIndicator.ts';
 import { createMindEnvironmentSnapshot } from '../core/mind/types.ts';
-import { populateMindEnvForFrame } from './mindBridge.ts';
+import { getPlaydateEventToast, populateMindEnvForFrame } from './mindBridge.ts';
 import {
   createBrainFrameInputs,
   type BrainFrameInputs,
@@ -460,6 +460,7 @@ export class PlayroomLoop {
     buddyFarewellProgress01: 0,
     beatMorphMood: null,
     activeMindActivityId: null,
+    contactReaction: null,
     lookAtPlayer: true,
     lookAtWorldPoint: null,
   };
@@ -825,49 +826,11 @@ export class PlayroomLoop {
     bubbleRenderer.sync(dt, toySims.bubbles.getSlots());
 
     if (pool.activeMembers.length > 1) {
-      const pdEvent = playdateDirector.step(dt, pool.activeMembers, roomWorld.playArea);
-      if (pdEvent) {
-        switch (pdEvent.type) {
-          case 'buddy_flyby':
-            host.actions.showBondToast('🦅 Low Flyby! Chasing Pterodactyl’s shadow!', 2100, {
-              tone: 'action',
-              iconText: '🦅 🐾 ✨',
-            });
-            break;
-          case 'buddy_sky_boop':
-            host.actions.showBondToast('🦒🦅 Sky-High Nose Boop incoming!', 1900, {
-              tone: 'action',
-              iconText: '🦒 🦅 ✨',
-            });
-            break;
-          case 'gather_pose_wave':
-            host.actions.showBondToast('📸 Everyone’s ready! Say rawr!!', 2200, {
-              tone: 'celebration',
-              iconText: '📸 🐾 ✨',
-            });
-            break;
-          case 'buddy_greet':
-          case 'buddy_tag':
-          case 'buddy_spar':
-          case 'buddy_cheer':
-          case 'buddy_parade':
-          case 'buddy_yawn':
-          case 'buddy_sneeze_startle':
-          case 'buddy_highfive':
-          case 'buddy_pass':
-          case 'buddy_cuddle_join':
-          case 'buddy_band_started':
-          case 'gather_pose_started':
-          case 'chorus_started':
-          case 'herd_tier_up':
-          case 'buddy_story':
-          case 'buddy_contagion':
-            break;
-        }
-      }
+      const pdEvent = playdateDirector.step(dt, pool.activeMembers, roomWorld.playArea, true);
+      const toast = getPlaydateEventToast(pdEvent);
+      if (toast) host.actions.showBondToast(toast.msg, toast.ms, toast.opts);
     }
-    const frameGimmickCtx = pool.getGimmickCtx();
-    gimmicks.step(dt, frameGimmickCtx);
+    gimmicks.step(dt, pool.getGimmickCtx());
   }
   // ---- Phase 3: Companion Brains, Events, Actors & ThoughtBubbles ----
 
@@ -950,6 +913,10 @@ export class PlayroomLoop {
 
     host.input.stepPettingStrokes(dt, nowBoutMs);
     const leadMindEnv = populateMindEnvForFrame(this.mindEnvScratch, host, maxNestBondLevel);
+    const peerBodies =
+      !hidingNestAndDinos && activeMembers.length > 1
+        ? playdateDirector.syncPeerBodies(activeMembers, roomWorld.playArea)
+        : undefined;
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
       if (hidingNestAndDinos) {
@@ -1042,9 +1009,26 @@ export class PlayroomLoop {
       }
       inputs.playdateActive = playdateActive;
       inputs.mindEnv = leadMindEnv;
+      inputs.peers = peerBodies;
       sb.update(dt, roomWorld.playArea, inputs);
       const evs = sb.drainEvents();
       if (evs.length > 0) host.brainEvents.dispatch(slot, evs);
+    }
+
+    // Post-brain hard multi-zone separation & anatomical touch tracking BEFORE snapshots & actor render!
+    if (!hidingNestAndDinos && activeMembers.length > 1) {
+      playdateDirector.resolveCollisions(activeMembers, roomWorld.playArea);
+      for (let i = 0; i < activeSlots.length; i++) {
+        const contactEvs = activeSlots[i].brain.drainEvents();
+        if (contactEvs.length > 0) host.brainEvents.dispatch(activeSlots[i], contactEvs);
+      }
+    }
+
+    for (let i = 0; i < activeSlots.length; i++) {
+      const slot = activeSlots[i];
+      if (hidingNestAndDinos) continue;
+      const sb = slot.brain;
+      const isPtero = slot.speciesId === 'ptero_mini';
       const slotSnap = sb.getSnapshot(roomWorld.playArea);
       slot.lastSnapshot = slotSnap;
       slot.actor.update(dt, slotSnap, host.world.playerHeadWorld);

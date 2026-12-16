@@ -16,14 +16,14 @@ import type { PlayFlourishKind } from '../../core/brain/types.ts';
 const SCRATCH_EULER = new THREE.Euler(0, 0, 0, 'YXZ');
 const SCRATCH_QUAT = new THREE.Quaternion();
 
-function overlayBone(
+export function overlayBone(
   bone: THREE.Object3D | null,
   rx: number,
   ry: number,
   rz: number,
-  order: THREE.EulerOrder,
+  order: THREE.EulerOrder = 'YXZ',
 ): void {
-  if (!bone) return;
+  if (!bone || (rx === 0 && ry === 0 && rz === 0)) return;
   SCRATCH_EULER.set(rx, ry, rz, order);
   SCRATCH_QUAT.setFromEuler(SCRATCH_EULER);
   bone.quaternion.multiply(SCRATCH_QUAT);

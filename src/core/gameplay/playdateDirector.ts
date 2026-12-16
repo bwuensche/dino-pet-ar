@@ -1,24 +1,28 @@
 import type { HerdFamiliarityTier } from '../domain/bondingV3.ts';
+import { getDinoScaledHeight, type PeerDinoBody } from '../domain/dinoBody.ts';
 import type { PetBrain } from '../brain/petBrain.ts';
-import type { TrickId } from '../domain/petState.ts';
+import { getPetScale, type TrickId } from '../domain/petState.ts';
 import { clampToPlayArea, type RoomPlayArea } from '../navigation/roomGraph.ts';
-import { getSpeciesConfig, type SpeciesId } from '../domain/species.ts';
+import type { SpeciesId } from '../domain/species.ts';
+import {
+  computeCuddleNapOffset,
+  computeGroupPoseSlots,
+  computeMemberSafeGap,
+  DinoContactSolver,
+  type DinoContactPairRecord,
+  type GroundSlotCandidate,
+} from './dinoContactSolver.ts';
 import { PlaydateBallRally } from './playdateBallRally.ts';
 import { PlaydateStoryDirector, type PlaydateStoryId, type PlaydateStoryTrace } from './playdateStories.ts';
+
+export { computeCuddleNapOffset, computeGroupPoseSlots };
 
 export interface PlaydateMember {
   speciesId: SpeciesId;
   brain: PetBrain;
 }
 
-export interface GroupPoseSlot {
-  speciesId: SpeciesId;
-  x: number;
-  y: number;
-  z: number;
-  faceX: number;
-  faceZ: number;
-}
+export type GroupPoseSlot = GroundSlotCandidate;
 
 export interface PlaydateEvent {
   type:
@@ -48,102 +52,6 @@ export interface PlaydateEvent {
   storyId?: PlaydateStoryId;
 }
 
-/** Computes neat cuddle-pile nap offsets around the shared Cozy Floor Nest (slot 0 in bowl, slots 1–3 on clear front arc). */
-export function computeCuddleNapOffset(index: number, total: number): { x: number; z: number } {
-  if (total <= 1 || index <= 0) return { x: 0, z: 0 };
-  if (total === 2) {
-    return { x: -0.32, z: 0.48 };
-  }
-  if (total === 3) {
-    return index === 1 ? { x: -0.38, z: 0.46 } : { x: 0.38, z: 0.46 };
-  }
-  const outerSlots: ReadonlyArray<{ x: number; z: number }> = [
-    { x: -0.46, z: 0.36 },
-    { x: 0.0, z: 0.6 },
-    { x: 0.48, z: 0.36 },
-  ];
-  return outerSlots[(index - 1) % outerSlots.length];
-}
-
-/** Computes a tiered photo semicircle in front of the player for Gather & Group Pose. */
-export function computeGroupPoseSlots(
-  members: readonly PlaydateMember[],
-  playerX: number,
-  playerZ: number,
-  forwardX: number,
-  forwardZ: number,
-  area: RoomPlayArea,
-): GroupPoseSlot[] {
-  const flen = Math.hypot(forwardX, forwardZ);
-  const fx = flen > 1e-4 ? forwardX / flen : 0;
-  const fz = flen > 1e-4 ? forwardZ / flen : -1;
-  // Lateral right vector perpendicular to forward on XZ plane
-  const rx = -fz;
-  const rz = fx;
-
-  const anchor = clampToPlayArea(area, playerX + fx * 1.32, playerZ + fz * 1.32);
-  const groundMembers = members.filter((m) => !m.brain.isFlyingSpecies() && m.brain.isHatchedAndReady());
-  const flyMembers = members.filter((m) => m.brain.isFlyingSpecies() && m.brain.isHatchedAndReady());
-
-  // Put tall back-row species (e.g. Baby Brachiosaurus) slightly behind the front row when 3+ ground dinos pose together!
-  const frontGround = groundMembers.filter(
-    (m) => !(groundMembers.length >= 3 && getSpeciesConfig(m.speciesId).playdateRow === 'back'),
-  );
-  const backGround = groundMembers.filter(
-    (m) => groundMembers.length >= 3 && getSpeciesConfig(m.speciesId).playdateRow === 'back',
-  );
-
-  const slots: GroupPoseSlot[] = [];
-  const frontCount = frontGround.length;
-  for (let i = 0; i < frontCount; i++) {
-    const spacing = frontCount >= 3 ? 0.54 : 0.66;
-    const lateral = frontCount === 1 ? 0 : (i - (frontCount - 1) * 0.5) * spacing;
-    const rawX = anchor.x + rx * lateral;
-    const rawZ = anchor.z + rz * lateral;
-    const clamped = clampToPlayArea(area, rawX, rawZ);
-    slots.push({
-      speciesId: frontGround[i].speciesId,
-      x: clamped.x,
-      y: area.floorY,
-      z: clamped.z,
-      faceX: playerX,
-      faceZ: playerZ,
-    });
-  }
-
-  for (let i = 0; i < backGround.length; i++) {
-    const lateral = backGround.length === 1 ? 0 : (i - (backGround.length - 1) * 0.5) * 0.6;
-    const rawX = anchor.x + fx * 0.34 + rx * lateral;
-    const rawZ = anchor.z + fz * 0.34 + rz * lateral;
-    const clamped = clampToPlayArea(area, rawX, rawZ);
-    slots.push({
-      speciesId: backGround[i].speciesId,
-      x: clamped.x,
-      y: area.floorY,
-      z: clamped.z,
-      faceX: playerX,
-      faceZ: playerZ,
-    });
-  }
-
-  for (let i = 0; i < flyMembers.length; i++) {
-    const lateral = flyMembers.length === 1 ? 0 : (i - (flyMembers.length - 1) * 0.5) * 0.6;
-    const rawX = anchor.x + fx * 0.24 + rx * lateral;
-    const rawZ = anchor.z + fz * 0.24 + rz * lateral;
-    const clamped = clampToPlayArea(area, rawX, rawZ);
-    slots.push({
-      speciesId: flyMembers[i].speciesId,
-      x: clamped.x,
-      y: area.floorY + 0.62,
-      z: clamped.z,
-      faceX: playerX,
-      faceZ: playerZ,
-    });
-  }
-
-  return slots;
-}
-
 /** Pure-TS Multi-Dino Playdate Coordinator (separation, toy arbitration, Trio Chemistry, Contagious Chains & Cartoon Stories). */
 export class PlaydateDirector {
   private greetCooldown = 6.0;
@@ -152,6 +60,7 @@ export class PlaydateDirector {
   private yawnChainCooldown = 0;
   private cuddleJoinCooldown = 0;
   private readonly ballRally = new PlaydateBallRally();
+  private readonly contactSolver = new DinoContactSolver();
   private readonly stories: PlaydateStoryDirector;
   private lastPairChemistryKind: 'spar' | 'sky_boop' | 'flyby' | null = null;
   private readonly pairCandidates: Array<'spar' | 'sky_boop' | 'flyby'> = [];
@@ -168,6 +77,23 @@ export class PlaydateDirector {
   }
   public getStoryTrace(): Readonly<PlaydateStoryTrace> {
     return this.stories.getTrace();
+  }
+
+  /** Synchronizes zero-GC peer body descriptors for Layer 1 steering inside `PetBrain.update()`. */
+  public syncPeerBodies(members: readonly PlaydateMember[], area: RoomPlayArea): readonly PeerDinoBody[] {
+    return this.contactSolver.syncPeerBodies(members, area);
+  }
+
+  /**
+   * Runs post-brain multi-iteration anatomical separation and delivers unified `BodyContactSignal`s.
+   * Call immediately after all companion `PetBrain.update()` calls and before `DinoActor.update()`.
+   */
+  public resolveCollisions(members: readonly PlaydateMember[], area: RoomPlayArea): number {
+    return this.contactSolver.resolveAndTrack(members, area);
+  }
+
+  public getActiveContacts(): readonly DinoContactPairRecord[] {
+    return this.contactSolver.getActiveContacts();
   }
 
   public clearBallClaim(): void {
@@ -272,8 +198,9 @@ export class PlaydateDirector {
       const d = Math.hypot(m.brain.x - petted.brain.x, m.brain.z - petted.brain.z);
       if (d < 0.38 || d > 2.35) continue;
       const sideSign = joined.length === 0 ? -1 : 1;
-      const slotX = petted.brain.x + rx * 0.52 * sideSign + fx * 0.08;
-      const slotZ = petted.brain.z + rz * 0.52 * sideSign + fz * 0.08;
+      const flankGap = computeMemberSafeGap(petted, m, 0.56, 0.02);
+      const slotX = petted.brain.x + rx * flankGap * sideSign + fx * 0.08;
+      const slotZ = petted.brain.z + rz * flankGap * sideSign + fz * 0.08;
       if (m.brain.startBuddyCuddleJoin(pettedId, slotX, slotZ, playerX, playerZ, area, 5.0)) {
         joined.push(m.speciesId);
       }
@@ -528,7 +455,7 @@ export class PlaydateDirector {
       if (!m.brain.isCalmForPairChemistry()) continue;
       const d = Math.hypot(m.brain.x - ropeX, m.brain.z - ropeZ);
       const sep = Math.hypot(m.brain.x - rex.brain.x, m.brain.z - rex.brain.z);
-      if (d <= 1.25 && sep >= 0.28 && sep <= 1.35 && d < bestDist) {
+      if (d <= 1.25 && sep >= 0.48 && sep <= 1.35 && d < bestDist) {
         bestDist = d;
         bestBuddy = m;
       }
@@ -574,8 +501,9 @@ export class PlaydateDirector {
           joined++;
         }
       } else {
-        const trailX = destX - dirX * (0.58 * groundRank);
-        const trailZ = destZ - dirZ * (0.58 * groundRank);
+        const trailGap = computeMemberSafeGap(leader, m, 0.66, 0.06);
+        const trailX = destX - dirX * (trailGap * groundRank);
+        const trailZ = destZ - dirZ * (trailGap * groundRank);
         if (m.brain.startBuddyParade(trailX, trailZ, area, 4.8)) {
           groundRank++;
           joined++;
@@ -841,7 +769,12 @@ export class PlaydateDirector {
    * 3. Species-specific Trio Chemistry (T-Rex ↔ Trike Play-Spar & Ptero Low Flyby)
    * 4. Friendly Nose-Boop Greetings & Playful Zoomie Tag
    */
-  public step(dtRaw: number, members: readonly PlaydateMember[], area: RoomPlayArea): PlaydateEvent | null {
+  public step(
+    dtRaw: number,
+    members: readonly PlaydateMember[],
+    area: RoomPlayArea,
+    skipCollisionResolve = false,
+  ): PlaydateEvent | null {
     if (members.length < 2) return null;
     const dt = Math.min(Math.max(dtRaw, 0), 0.05);
 
@@ -858,43 +791,9 @@ export class PlaydateDirector {
     }
     this.ballRally.step(dt);
 
-    // 1. Soft personal-space separation so grounded dinos never clip meshes into each other!
-    const minSep = 0.44;
-    for (let i = 0; i < members.length; i++) {
-      const a = members[i].brain;
-      if (
-        !a.isHatchedAndReady() ||
-        a.isFlyingState() ||
-        a.perchedOnHand ||
-        a.state === 'SLEEPING' ||
-        (area.nestZone && a.isInsideNestBed(area))
-      ) {
-        continue;
-      }
-      for (let j = i + 1; j < members.length; j++) {
-        const b = members[j].brain;
-        if (
-          !b.isHatchedAndReady() ||
-          b.isFlyingState() ||
-          b.perchedOnHand ||
-          b.state === 'SLEEPING' ||
-          (area.nestZone && b.isInsideNestBed(area))
-        ) {
-          continue;
-        }
-        if (Math.abs(a.y - b.y) > 0.25) continue;
-
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < minSep) {
-          const nx = dist > 1e-4 ? dx / dist : 1;
-          const nz = dist > 1e-4 ? dz / dist : 0;
-          const push = Math.min(0.06, (minSep - dist) * Math.min(1, dt * 6.5)) * 0.5;
-          a.nudgeFloorPosition(-nx * push, -nz * push, area);
-          b.nudgeFloorPosition(nx * push, nz * push, area);
-        }
-      }
+    // 1. Multi-zone anatomical separation & touch-signal tracking (skipped here when PlayroomLoop runs it post-brain!)
+    if (!skipCollisionResolve) {
+      this.contactSolver.resolveAndTrack(members, area);
     }
 
     // 2a. Keep shadow-chasing ground dinos looking up at a low-swooping Mini Pterodactyl!
@@ -975,7 +874,7 @@ export class PlaydateDirector {
         trike.brain.currentSurfaceId === null
       ) {
         const d = Math.hypot(rex.brain.x - trike.brain.x, rex.brain.z - trike.brain.z);
-        canSpar = d >= 0.58 && d <= 1.58;
+        canSpar = d >= 0.68 && d <= 1.65;
       }
 
       let canSkyBoop = false;
@@ -1037,12 +936,20 @@ export class PlaydateDirector {
             return { type: 'buddy_spar', a: 'rex_baby', b: 'trike_baby' };
           }
         } else if (chosen === 'sky_boop' && ptero && brachio) {
-          const boopY = area.floorY + 0.56;
+          const bScale = getPetScale(brachio.brain.profile);
+          const bHeight = getDinoScaledHeight('brachio_baby', bScale);
+          const boopY = area.floorY + Math.max(0.58, bHeight + 0.08);
+          const bdx = ptero.brain.x - brachio.brain.x;
+          const bdz = ptero.brain.z - brachio.brain.z;
+          const bd = Math.hypot(bdx, bdz);
+          const bux = bd > 1e-4 ? bdx / bd : Math.sin(brachio.brain.yaw);
+          const buz = bd > 1e-4 ? bdz / bd : Math.cos(brachio.brain.yaw);
+          const hoverOffset = 0.42 * bScale;
           const okP = ptero.brain.startBuddySkyBoop(
             'brachio_baby',
-            brachio.brain.x,
+            brachio.brain.x + bux * hoverOffset,
             boopY,
-            brachio.brain.z,
+            brachio.brain.z + buz * hoverOffset,
             area,
           );
           const okB = okP

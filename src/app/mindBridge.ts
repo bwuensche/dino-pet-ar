@@ -8,6 +8,7 @@
 
 import type * as THREE from 'three';
 import type { BrainEvent } from '../core/brain/petBrain.ts';
+import type { PlaydateEvent } from '../core/gameplay/playdateDirector.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import { TOADSTOOL_NOTE_FREQS_HZ } from '../core/gameplay/nestInteractions.ts';
 import type { MindEnvironmentSnapshot } from '../core/mind/types.ts';
@@ -246,5 +247,66 @@ export function handleMindPropPokeEvent(
       host.world.particles.burstSparkles(scratchPos, PLANT_SPARKLE_COLORS, 10);
       break;
     }
+  }
+}
+
+const NOSE_BOOP_SPARKLE_COLORS: readonly number[] = [0xffe37d, 0xffb3c6];
+
+export interface PlaydateToastDescriptor {
+  readonly msg: string;
+  readonly ms: number;
+  readonly opts: { readonly tone: 'action' | 'celebration'; readonly iconText: string };
+}
+
+/** Compile-time exhaustive toast lookup over every `PlaydateEvent['type']` (zero per-frame allocations). */
+const PLAYDATE_EVENT_TOASTS: Record<PlaydateEvent['type'], PlaydateToastDescriptor | null> = {
+  buddy_flyby: {
+    msg: '🦅 Low Flyby! Chasing Pterodactyl’s shadow!',
+    ms: 2100,
+    opts: { tone: 'action', iconText: '🦅 🐾 ✨' },
+  },
+  buddy_sky_boop: {
+    msg: '🦒🦅 Sky-High Nose Boop incoming!',
+    ms: 1900,
+    opts: { tone: 'action', iconText: '🦒 🦅 ✨' },
+  },
+  gather_pose_wave: {
+    msg: '📸 Everyone’s ready! Say rawr!!',
+    ms: 2200,
+    opts: { tone: 'celebration', iconText: '📸 🐾 ✨' },
+  },
+  buddy_greet: null,
+  buddy_tag: null,
+  buddy_spar: null,
+  buddy_cheer: null,
+  buddy_parade: null,
+  buddy_yawn: null,
+  buddy_sneeze_startle: null,
+  buddy_highfive: null,
+  buddy_pass: null,
+  buddy_cuddle_join: null,
+  buddy_band_started: null,
+  gather_pose_started: null,
+  chorus_started: null,
+  herd_tier_up: null,
+  buddy_story: null,
+  buddy_contagion: null,
+};
+
+export function getPlaydateEventToast(event: PlaydateEvent | null): PlaydateToastDescriptor | null {
+  return event ? PLAYDATE_EVENT_TOASTS[event.type] : null;
+}
+
+export function handleDinoContactEvent(
+  ev: Extract<BrainEvent, { type: 'dino_contact' }>,
+  ctx: {
+    readonly host: { readonly world: Pick<WorldSubsystemsPort, 'particles'> };
+    readonly slot: { readonly brain: { readonly state: string } };
+    readonly scratchPos: THREE.Vector3;
+  },
+): void {
+  if (ev.source === 'dino' && ev.kind === 'nose_boop' && ctx.slot.brain.state !== 'BUDDY_GREET') {
+    ctx.scratchPos.set(ev.x, ev.y, ev.z);
+    ctx.host.world.particles.burstSparkles(ctx.scratchPos, NOSE_BOOP_SPARKLE_COLORS, 3);
   }
 }

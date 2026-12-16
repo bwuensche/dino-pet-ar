@@ -8,6 +8,7 @@
 
 import type { PetBrain } from '../brain/petBrain.ts';
 import { getSpeciesConfig, type SpeciesId } from '../domain/species.ts';
+import { computeMemberSafeGap } from './dinoContactSolver.ts';
 import type { RoomInterest } from '../mind/types.ts';
 import { clampToPlayArea, isPointInNestZone, type RoomPlayArea } from '../navigation/roomGraph.ts';
 import {
@@ -300,7 +301,8 @@ export class PlaydateStoryDirector {
     }
     if (!chosen) return null;
 
-    const spot = computeClearSideOffset(petted.brain.x, petted.brain.z, playerX, playerZ, 0.58, 1, area);
+    const safeGap = computeMemberSafeGap(petted, chosen, 0.62, 0.04);
+    const spot = computeClearSideOffset(petted.brain.x, petted.brain.z, playerX, playerZ, safeGap, 1, area);
     const interest = setStoryInterest(playerX, area.floorY + 0.9, playerZ, spot.x, spot.z, 'Pet Me Too');
     if (!chosen.brain.startDirectedBeatActivity(STORY_PET_ME_TOO_SPEC, interest, area)) return null;
 
@@ -337,12 +339,13 @@ export class PlaydateStoryDirector {
     }
     if (!comforter) return null;
 
+    const safeGap = computeMemberSafeGap(distressed, comforter, 0.62, 0.04);
     const spot = computeClearSideOffset(
       distressed.brain.x,
       distressed.brain.z,
       comforter.brain.x,
       comforter.brain.z,
-      0.56,
+      safeGap,
       1,
       area,
     );
@@ -453,7 +456,8 @@ export class PlaydateStoryDirector {
           if (!isCalmGrounded(buddy)) continue;
           const d = Math.hypot(buddy.brain.x - sig.x, buddy.brain.z - sig.z);
           if (d < 0.55 || d > 2.4) continue;
-          const spot = computeClearSideOffset(sig.x, sig.z, buddy.brain.x, buddy.brain.z, 0.58, 1, area);
+          const safeGap = computeMemberSafeGap(scout, buddy, 0.62, 0.04);
+          const spot = computeClearSideOffset(sig.x, sig.z, buddy.brain.x, buddy.brain.z, safeGap, 1, area);
           const interest = setStoryInterest(sig.x, sig.y, sig.z, spot.x, spot.z, sig.label);
           if (buddy.brain.startDirectedBeatActivity(STORY_CONTAGION_JOIN_SPEC, interest, area)) {
             this.contagionCooldown = 20.0 + this.rng() * 8.0;
@@ -705,7 +709,8 @@ export class PlaydateStoryDirector {
     const okScout = scout.brain.startDirectedBeatActivity(STORY_LOOK_SCOUT_SPEC, scoutInterest, area);
     if (!okScout) return null;
 
-    const b1Spot = computeClearSideOffset(spotX, spotZ, buddy1.brain.x, buddy1.brain.z, 0.58, 1, area);
+    const b1Gap = computeMemberSafeGap(scout, buddy1, 0.64, 0.04);
+    const b1Spot = computeClearSideOffset(spotX, spotZ, buddy1.brain.x, buddy1.brain.z, b1Gap, 1, area);
     const b1Interest = setStoryInterest(spotX, area.floorY + 0.1, spotZ, b1Spot.x, b1Spot.z, 'Discovery');
     const okB1 = buddy1.brain.startDirectedBeatActivity(STORY_LOOK_BUDDY_SPEC, b1Interest, area);
     if (!okB1) {
@@ -716,7 +721,8 @@ export class PlaydateStoryDirector {
     this.setCastSlot(0, scout.speciesId, 'beat', STORY_LOOK_SCOUT_SPEC.id);
     this.setCastSlot(1, buddy1.speciesId, 'beat', STORY_LOOK_BUDDY_SPEC.id);
     if (buddy2) {
-      const b2Spot = computeClearSideOffset(spotX, spotZ, buddy2.brain.x, buddy2.brain.z, 0.62, -1, area);
+      const b2Gap = computeMemberSafeGap(scout, buddy2, 0.66, 0.06);
+      const b2Spot = computeClearSideOffset(spotX, spotZ, buddy2.brain.x, buddy2.brain.z, b2Gap, -1, area);
       const b2Interest = setStoryInterest(spotX, area.floorY + 0.1, spotZ, b2Spot.x, b2Spot.z, 'Discovery');
       if (buddy2.brain.startDirectedBeatActivity(STORY_LOOK_BUDDY_SPEC, b2Interest, area)) {
         this.setCastSlot(2, buddy2.speciesId, 'beat', STORY_LOOK_BUDDY_SPEC.id);

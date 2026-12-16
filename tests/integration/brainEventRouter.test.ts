@@ -385,6 +385,18 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
   buddy_spar_highfive: { type: 'buddy_spar_highfive', partnerId: 'trike_baby', x: 0, y: 0.2, z: 0 },
   buddy_flyby_turbo: { type: 'buddy_flyby_turbo', x: 0, y: 0.8, z: 0 },
   buddy_band_riff: { type: 'buddy_band_riff', beatIndex: 0, isSolo: true, x: 0, y: 0.2, z: 0 },
+  dino_contact: {
+    type: 'dino_contact',
+    source: 'dino',
+    kind: 'flank_brush',
+    myZone: 'torso',
+    otherZone: 'torso',
+    otherSpeciesId: 'trike_baby',
+    intensity: 0.5,
+    x: 0,
+    y: 0.2,
+    z: 0,
+  },
   slow_pet_lullaby: { type: 'slow_pet_lullaby', x: 0, y: 0.2, z: 0 },
   fast_tickle_giggle: { type: 'fast_tickle_giggle', x: 0, y: 0.2, z: 0 },
   snow_brain_freeze: { type: 'snow_brain_freeze', snowballId: 1, x: 0, y: 0.2, z: 0 },
@@ -453,10 +465,10 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
 };
 
 describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
-  it('registers and cleanly dispatches all 109 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
+  it('registers and cleanly dispatches all 110 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
     const allEvents = Object.values(ALL_BRAIN_EVENT_FIXTURES);
-    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(109);
-    expect(allEvents).toHaveLength(109);
+    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(110);
+    expect(allEvents).toHaveLength(110);
 
     const h = createHarness();
     for (const ev of allEvents) {

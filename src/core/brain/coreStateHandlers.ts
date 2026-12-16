@@ -27,7 +27,7 @@ import {
   type RoomPlayArea,
   type Vec2,
 } from '../navigation/roomGraph.ts';
-import { emitFullTummyDecline, grantBond } from './bondAndThoughts.ts';
+import { emitFullTummyDecline, grantBond, recordPlayerTouchContact } from './bondAndThoughts.ts';
 import { recordMindEvent, stepSpicyPepperCaution, tryStartAutonomousMindActivity } from './mindHandlers.ts';
 import {
   beginNestHopIn,
@@ -105,7 +105,13 @@ function advanceCareBout(
   return false;
 }
 
-export function applyPetting(ctx: BrainContext, zone: PetZone, dt: number, strokeTravelM = 0): void {
+export function applyPetting(
+  ctx: BrainContext,
+  zone: PetZone,
+  dt: number,
+  strokeTravelM = 0,
+  touchWorldPos?: Readonly<WorldPoint3>,
+): void {
   if (!ctx.isHatchedAndReady() || ctx.isMidJump() || ctx.isFlyingState()) return;
   if (ctx.state === 'EATING' || ctx.state === 'SNEEZING' || ctx.state === 'FIREFLY_POUNCE') return;
 
@@ -121,6 +127,7 @@ export function applyPetting(ctx: BrainContext, zone: PetZone, dt: number, strok
 
   const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
   const safeTravelM = Number.isFinite(strokeTravelM) && strokeTravelM > 0 ? strokeTravelM : 0;
+  recordPlayerTouchContact(ctx, zone, Math.min(1, 0.55 + safeTravelM * 4), touchWorldPos);
 
   const c = ctx.core;
   const b = ctx.bond;

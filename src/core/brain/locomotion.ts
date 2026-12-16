@@ -1,3 +1,4 @@
+import { computeFlightPeerSteer, computePeerAvoidanceSteer } from '../domain/dinoBody.ts';
 import { getSpeciesConfig } from '../domain/species.ts';
 import { getPetScale } from '../domain/petState.ts';
 import {
@@ -374,6 +375,24 @@ export function moveToward(
     }
   }
 
+  let peerSpeedScale = 1;
+  const pn = ctx.nav.peerNav;
+  if (pn.peers.length > 1) {
+    const crouchY = ctx.hide.crouchBlend > 0.1 ? 0.68 : 1;
+    const ps = computePeerAvoidanceSteer(
+      ctx.profile.speciesId,
+      ctx,
+      getPetScale(ctx.profile),
+      crouchY,
+      steerX,
+      steerZ,
+      pn,
+    );
+    steerX = ps.steerX;
+    steerZ = ps.steerZ;
+    peerSpeedScale = ps.speedScale;
+  }
+
   const desiredYaw = Math.atan2(steerX, steerZ);
   const diff = normalizeAngle(desiredYaw - ctx.yaw);
   const turnBoost = Math.abs(diff) > 0.85 ? 1.7 : 1.25;
@@ -383,7 +402,7 @@ export function moveToward(
   // Blend movement direction toward `steer` (not purely lagged `ctx.yaw`) so tight corners never
   // wedge the dino nose-first while `stepFloorSafe` slides sideways!
   const alignFactor = Math.max(0.32, Math.cos(Math.min(Math.abs(diff), Math.PI * 0.5)));
-  const step = Math.min(dist, maxSpeed * alignFactor * dt);
+  const step = Math.min(dist, maxSpeed * alignFactor * peerSpeedScale * dt);
   const yawDirX = Math.sin(ctx.yaw);
   const yawDirZ = Math.cos(ctx.yaw);
   const moveDirX = yawDirX * 0.45 + steerX * 0.55;
@@ -436,7 +455,7 @@ export function flyToward3D(
   const dist3 = Math.hypot(dx, dy, dz);
   if (dist3 <= 0.14) return true;
 
-  // 3D wall & tall-obstacle awareness: gracefully bank away from scanned walls and tall shelves!
+  // 3D wall & tall-obstacle awareness + proactive peer avoidance (climb over tall buddies like Brachio!)
   if (!allowWallEdge) {
     const push = getAirspaceSteerPush(area, ctx.x, ctx.y, ctx.z, 0.44, ctx.nav.airPushScratch);
     if (push.x !== 0 || push.z !== 0) {
@@ -444,6 +463,12 @@ export function flyToward3D(
       dx += push.x * horizScale * 0.75;
       dz += push.z * horizScale * 0.75;
     }
+  }
+  if (ctx.nav.peerNav.peers.length > 1) {
+    const fp = computeFlightPeerSteer(ctx.profile.speciesId, ctx, getPetScale(ctx.profile), ctx.nav.peerNav);
+    dx += fp.pushX;
+    dy += fp.pushY;
+    dz += fp.pushZ;
   }
 
   const steerDist3 = Math.hypot(dx, dy, dz);

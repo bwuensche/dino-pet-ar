@@ -26,7 +26,7 @@ import {
   type GltfLoaderInput,
 } from '../scene/gltfLoaders.ts';
 import type { SharedPrototypeRegistry } from '../scene/sharedPrototypeRegistry.ts';
-import { applyPlayFlourishOverlay } from './playFlourishOverlays.ts';
+import { applyDinoReactiveOverlays } from './contactReactionOverlay.ts';
 import {
   applyDinoShadowDetail,
   enhanceSpeciesMaterials,
@@ -1253,14 +1253,16 @@ export class DinoActor {
       this.applyBoneOverlay(this.headBone, isFreeze ? -0.14 : 0.04, wave * 0.7, wave, 'YXZ', true);
       this.applyBoneOverlay(this.neckBone, 0, -wave * 0.35, -wave * 0.45, 'YXZ', true);
     }
-    applyPlayFlourishOverlay(
-      snapshot.playFlourish,
+    applyDinoReactiveOverlays(
+      snapshot,
       this.elapsedSec,
       this.spineBone,
       this.neckBone,
       this.headBone,
       this.tailBone1,
       this.tailBone2,
+      this.wingUpperL,
+      this.wingUpperR,
     );
 
     // Procedural Wing-Stretch & Crest-Display Grooming overlay for Mini Pterodactyl!
