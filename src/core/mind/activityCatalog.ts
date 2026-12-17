@@ -808,6 +808,65 @@ export const MIND_ACTIVITY_CATALOG: readonly ActivitySpec[] = [
       },
     ],
   },
+  {
+    id: 'basket_toy_pick',
+    label: 'Toy Basket Surprise Pick',
+    category: 'invite',
+    requiresGround: true,
+    requiredInterest: 'room_toy_basket',
+    energyDelta: -0.09,
+    cooldownSec: 26,
+    score: (inp) => {
+      const quirkBoost = inp.quirk === 'spark_chaser' || inp.quirk === 'showoff' ? 0.14 : 0;
+      return 0.72 + inp.moods.curiosity * 0.18 + inp.moods.playfulness * 0.24 + quirkBoost;
+    },
+    beats: [
+      {
+        kind: 'notice',
+        durationSec: 0.56,
+        maxDurationSec: 0.8,
+        clip: 'curious_tilt',
+        morph: 'cheeky',
+        gaze: 'interest',
+        thoughtBubble: 'play_toy_basket',
+        chirpEnergy: 0.72,
+      },
+      {
+        kind: 'approach',
+        durationSec: 5.5,
+        maxDurationSec: 9.5,
+        clip: 'walk',
+        morph: 'cheeky',
+        gaze: 'interest',
+        moveStyle: 'walk',
+        stopDistM: 0.34,
+      },
+      {
+        kind: 'act',
+        durationSec: 1.15,
+        maxDurationSec: 1.45,
+        clip: 'buddy_boop',
+        clipBySpecies: {
+          trike_baby: 'spar_boop',
+          brachio_baby: 'curious_tilt',
+        },
+        morph: 'cheeky',
+        gaze: 'interest',
+        propAction: 'pick_basket_toy',
+        propTriggerFrac: 0.44,
+        chirpEnergy: 0.88,
+      },
+      {
+        kind: 'payoff',
+        durationSec: 0.95,
+        maxDurationSec: 1.2,
+        clip: 'happy_hop',
+        morph: 'happy',
+        gaze: 'player',
+        sparkle: 'sparkle',
+      },
+    ],
+  },
   ...LIVING_ROOM_ACTIVITY_SPECS,
 ];
 

@@ -4,6 +4,7 @@ import type { CostumeSetId, WearableId, WearableSlot } from '../core/domain/wear
 
 export type HudActionIconId =
   | 'xylophone'
+  | 'toy_basket'
   | 'hoops'
   | 'stomp_dance'
   | 'groom'
@@ -510,6 +511,19 @@ const ACTION_SVG_ICONS: Record<HudActionIconId, string> = {
       '<rect x="37" y="18" width="4.6" height="16" rx="2" fill="#a774f5"/>' +
       '<line x1="25" y1="6" x2="36" y2="14" stroke="#f5d7a1" stroke-width="2.4" stroke-linecap="round"/>' +
       '<circle cx="37" cy="14.5" r="3" fill="#ff6b8b" stroke="#991b3b" stroke-width="1.2"/>',
+  ),
+
+  // Woven storybook Toy Basket with sunny Squeaky Duck & pink Keepy-Uppy Balloon peeking out!
+  toy_basket: svgIcon(
+    '<line x1="34" y1="18" x2="31" y2="26" stroke="#d9a441" stroke-width="1.8"/>' +
+      '<ellipse cx="34.5" cy="12" rx="6.8" ry="8.2" transform="rotate(10 34.5 12)" fill="#ff7896" stroke="#b83254" stroke-width="1.4"/>' +
+      '<circle cx="34.5" cy="12" r="2.2" fill="#ffe57f"/>' +
+      '<circle cx="17.5" cy="17" r="7.4" fill="#ffd43b" stroke="#b88412" stroke-width="1.4"/>' +
+      '<ellipse cx="10.2" cy="18.2" rx="3.8" ry="2.2" fill="#ff7f32" stroke="#a6430c" stroke-width="1.1"/>' +
+      '<circle cx="15.2" cy="15.6" r="1.5" fill="#1e1916"/>' +
+      '<path d="M7 24 L41 24 L37 41 Q24 45 11 41 Z" fill="#c99357" stroke="#784d22" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<rect x="10" y="31.5" width="28" height="3.8" rx="1.6" fill="#34bfb3"/>' +
+      '<rect x="5" y="21.5" width="38" height="5.6" rx="2.8" fill="#a36e38" stroke="#633c17" stroke-width="1.5"/>',
   ),
 
   // Glowing golden-cyan tilted 3D aerial Sky Hoop (distinct from Flower Ring!)

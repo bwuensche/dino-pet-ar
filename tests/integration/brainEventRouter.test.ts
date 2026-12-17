@@ -445,6 +445,11 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
   tug_pop_win: { type: 'tug_pop_win', x: 0, y: 0.2, z: 0 },
   tug_floor_pickup: { type: 'tug_floor_pickup', x: 0, y: 0.1, z: 0 },
   tug_drop: { type: 'tug_drop', x: 0, y: 0.1, z: 0 },
+  basket_duck_play: { type: 'basket_duck_play', carryNow: false, dirX: 1, dirZ: 0, x: 0.3, y: 0, z: 0.2 },
+  basket_balloon_bat: { type: 'basket_balloon_bat', towardX: 0, towardZ: 1.2, x: 0.3, y: 0.5, z: 0.2 },
+  basket_jack_poke: { type: 'basket_jack_poke', x: 0.3, y: 0.1, z: 0.2 },
+  basket_plush_pickup: { type: 'basket_plush_pickup', x: 0.3, y: 0.05, z: 0.2 },
+  basket_toy_drop: { type: 'basket_toy_drop', kind: 'cuddle_plush', atNest: true, x: 0.1, y: 0, z: 0.1 },
   desire_started: { type: 'desire_started', category: 'pet', kind: 'pet_heart' },
   hide_rustle_giggle: { type: 'hide_rustle_giggle', x: 0, y: 0.1, z: 0 },
   perch_locator_chirp: { type: 'perch_locator_chirp', x: 0, y: 1.0, z: 0 },
@@ -465,10 +470,10 @@ const ALL_BRAIN_EVENT_FIXTURES: { [K in BrainEvent['type']]: Extract<BrainEvent,
 };
 
 describe('BrainEventRouter exhaustive dispatch & event contracts', () => {
-  it('registers and cleanly dispatches all 110 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
+  it('registers and cleanly dispatches all 115 BrainEvent variants without throwing and produces Little Explorer-safe toasts', () => {
     const allEvents = Object.values(ALL_BRAIN_EVENT_FIXTURES);
-    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(110);
-    expect(allEvents).toHaveLength(110);
+    expect(Object.keys(BRAIN_EVENT_HANDLERS)).toHaveLength(115);
+    expect(allEvents).toHaveLength(115);
 
     const h = createHarness();
     for (const ev of allEvents) {

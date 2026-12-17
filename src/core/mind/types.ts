@@ -127,6 +127,13 @@ export interface MindEnvironmentSnapshot extends PlayerPresenceSignal {
   livingRoomRecordPlaying: boolean;
   /** True when the Back-Right Starlight Projector Globe is currently casting constellations. */
   livingRoomStarGlobeOn: boolean;
+  /** True when the portable Woven Toy Basket is placed (3D Living Room OR AR/Photo Playroom!). */
+  toyBasketPlaced: boolean;
+  toyBasketX: number;
+  toyBasketY: number;
+  toyBasketZ: number;
+  /** True when a toy from the basket is already popped out in the play area. */
+  toyBasketHasActiveToy: boolean;
 }
 
 export function createMindEnvironmentSnapshot(): MindEnvironmentSnapshot {
@@ -150,6 +157,11 @@ export function createMindEnvironmentSnapshot(): MindEnvironmentSnapshot {
     livingRoomBlocksStacked: false,
     livingRoomRecordPlaying: false,
     livingRoomStarGlobeOn: false,
+    toyBasketPlaced: false,
+    toyBasketX: 0,
+    toyBasketY: 0,
+    toyBasketZ: 0,
+    toyBasketHasActiveToy: false,
     playerIdleSec: 0,
     playerMovedRecently: false,
     playerLookingAtDino: false,
@@ -176,6 +188,11 @@ export function resetMindEnvironmentSnapshot(env: MindEnvironmentSnapshot): void
   env.livingRoomBlocksStacked = false;
   env.livingRoomRecordPlaying = false;
   env.livingRoomStarGlobeOn = false;
+  env.toyBasketPlaced = false;
+  env.toyBasketX = 0;
+  env.toyBasketY = 0;
+  env.toyBasketZ = 0;
+  env.toyBasketHasActiveToy = false;
   env.playerIdleSec = 0;
   env.playerMovedRecently = false;
   env.playerLookingAtDino = false;
@@ -219,6 +236,7 @@ export type BeatPropAction =
   | 'knock_blocks'
   | 'spin_mobile'
   | 'poke_toy_basket'
+  | 'pick_basket_toy'
   | 'nudge_record_player'
   | 'squish_pouf'
   | 'sniff_plant';
@@ -264,6 +282,7 @@ export type ActivityId =
   | 'blocks_cheeky_topple'
   | 'mobile_chime_play'
   | 'basket_bubble_raid'
+  | 'basket_toy_pick'
   | 'record_player_boogie'
   | 'pouf_squish_bounce'
   | 'plant_leaf_tickle'
@@ -302,6 +321,7 @@ export interface ActivitySpec {
   readonly category: ActivityCategory;
   readonly allowedSpecies?: readonly SpeciesId[];
   readonly requiresGround?: boolean;
+  readonly livingRoomOnly?: boolean;
   readonly requiredInterest: RoomInterestKind | null;
   readonly minBondLevel?: number;
   readonly energyDelta: number;

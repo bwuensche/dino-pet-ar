@@ -14,6 +14,7 @@ import type { AerialToyStepCallbacks } from '../core/sims/aerialToySim.ts';
 import type { BubblePopEvent } from '../core/sims/bubbleSim.ts';
 import type { FetchBallBounceCallback } from '../core/sims/fetchBallSim.ts';
 import type { TreatSlotState } from '../core/sims/treatPoolSim.ts';
+import { triggerToyBasketAction } from './toyBasketBridge.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import type { CelebrationToastOptions, DesktopTool } from '../core/hud/kidMenu.ts';
 import type { BrainState, HandPerchSide } from '../core/brain/petBrain.ts';
@@ -967,6 +968,10 @@ export class PlayroomActions implements PlayroomActionsPort {
     this.updateTabletHint();
   }
 
+  public triggerToyBasketAction(customPos?: THREE.Vector3): void {
+    triggerToyBasketAction(this.host, customPos);
+  }
+
   // ---- Shared Desktop / Tablet Action Handlers ----
 
   public triggerTrickAction(trickId: TrickId, source: HudActionSource): void {
@@ -1207,6 +1212,9 @@ export class PlayroomActions implements PlayroomActionsPort {
       onToggleXylophone: () => {
         host.hud.clearNewUnlockItem('xylophone');
         this.toggleXylophoneAction();
+      },
+      onTriggerToyBasket: () => {
+        this.triggerToyBasketAction();
       },
       onCycleTimeOfDay: () => host.session.cycleRoomTimeOfDay(),
       onToggleNap: () => this.toggleNapAction(this.getActiveHudSource()),

@@ -407,6 +407,7 @@ export class LivingRoomActor {
   private portraitLMesh: THREE.Mesh | null = null;
   private portraitRMesh: THREE.Mesh | null = null;
   private toyBasketObj: THREE.Object3D | null = null;
+  private hideStaticToyBasket = false;
   private wallClockObj: THREE.Object3D | null = null;
   private clockPendulumObj: THREE.Object3D | null = null;
   private clockBirdieObj: THREE.Object3D | null = null;
@@ -1181,8 +1182,10 @@ export class LivingRoomActor {
     this.animateFrameWiggle(this.frameLObj, controller.frameSparkleTimerL, 0.95);
     this.animateFrameWiggle(this.frameRObj, controller.frameSparkleTimerR, 0.95);
 
-    // 6. Woven Toy Basket: bouncy wiggle on the floor
-    this.animateSquishProp(this.toyBasketObj, controller.basketWiggleTimer, 0.85, 0.14, 0.0);
+    // 6. Woven Toy Basket: bouncy wiggle on the floor (hidden seamlessly once portable ToyBasketRenderer loads!)
+    if (this.toyBasketObj) this.toyBasketObj.visible = !this.hideStaticToyBasket;
+    if (!this.hideStaticToyBasket)
+      this.animateSquishProp(this.toyBasketObj, controller.basketWiggleTimer, 0.85, 0.14, 0.0);
 
     // 7. Storybook Cuckoo Clock, Continuous Brass Pendulum & Pop-Out Baby Pterodactyl Birdie!
     if (this.clockPendulumObj) {
@@ -1373,18 +1376,17 @@ export class LivingRoomActor {
     this.root.visible = visible;
     if (!visible) this.lampLight.intensity = 0;
   }
-
+  public setStaticToyBasketHidden(hidden: boolean): void {
+    this.hideStaticToyBasket = hidden;
+    if (this.toyBasketObj) this.toyBasketObj.visible = !hidden;
+  }
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.onLoadedCallback = null;
-    if (this.customPhotoTexture) {
-      this.customPhotoTexture.dispose();
-      this.customPhotoTexture = null;
-    }
-    for (const tex of this.portraitTextureCache.values()) {
-      tex.dispose();
-    }
+    this.customPhotoTexture?.dispose();
+    this.customPhotoTexture = null;
+    for (const tex of this.portraitTextureCache.values()) tex.dispose();
     this.portraitTextureCache.clear();
     this.toyProps.dispose();
     this.lampLight.removeFromParent();

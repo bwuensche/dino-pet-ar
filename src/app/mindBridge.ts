@@ -11,6 +11,7 @@ import type { BrainEvent } from '../core/brain/petBrain.ts';
 import { createEmptyContactSignal } from '../core/domain/dinoBody.ts';
 import { getPetScale } from '../core/domain/petState.ts';
 import type { PlaydateEvent } from '../core/gameplay/playdateDirector.ts';
+import type { SpeciesId } from '../core/domain/species.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
 import {
   BLOCK_TOWER_WORLD_X,
@@ -23,10 +24,12 @@ import {
 import { TOADSTOOL_NOTE_FREQS_HZ } from '../core/gameplay/nestInteractions.ts';
 import type { MindEnvironmentSnapshot } from '../core/mind/types.ts';
 import { BOWLING_MELON_RADIUS, FETCH_BALL_RADIUS } from '../core/sims/toyPhysics.ts';
+import { handleMindPickBasketToy } from './toyBasketBridge.ts';
 import type {
   BandJamPort,
   CompanionPoolPort,
   LivingRoomPort,
+  PlayroomActionsPort,
   SessionPort,
   WorldSubsystemsPort,
 } from './playroomRuntime.ts';
@@ -64,6 +67,14 @@ export function populateMindEnvForFrame(
   out.livingRoomBlocksStacked = lrVisible && lrCtrl.blockTowerState === 'stacked';
   out.livingRoomRecordPlaying = lrVisible && lrCtrl.recordTrack !== 'off';
   out.livingRoomStarGlobeOn = lrVisible && lrCtrl.starProjectorOn;
+
+  // Portable Toy Basket (active in BOTH 3D Living Room AND AR / Photo Playroom!)
+  const basket = host.world.toySims.basket;
+  out.toyBasketPlaced = basket ? basket.placed && basket.placementMode !== 'hidden' : false;
+  out.toyBasketX = basket?.basketX ?? 0;
+  out.toyBasketY = basket?.basketY ?? 0;
+  out.toyBasketZ = basket?.basketZ ?? 0;
+  out.toyBasketHasActiveToy = basket ? basket.hasActiveToy() : false;
 
   const showSun = lrVisible && out.timeOfDay !== 'night';
   out.sunbeamActive = showSun;
@@ -105,12 +116,14 @@ export function populateMindEnvForFrame(
 
 export interface MindEventTargetHost {
   readonly world: Pick<WorldSubsystemsPort, 'particles' | 'audio' | 'toySims'> & {
+    readonly roomWorld?: WorldSubsystemsPort['roomWorld'];
     readonly nestInteractions?: WorldSubsystemsPort['nestInteractions'];
   };
   readonly livingRoom?: LivingRoomPort;
   readonly bandJam?: Pick<BandJamPort, 'isActive'>;
   readonly gimmicks?: Pick<GimmickCoordinator, 'activate'>;
   readonly pool?: Pick<CompanionPoolPort, 'getGimmickCtx'>;
+  readonly actions?: Pick<PlayroomActionsPort, 'showBondToast'>;
 }
 
 export function handleMindBeatFxEvent(
@@ -142,6 +155,7 @@ export function handleMindPropPokeEvent(
   ev: Extract<BrainEvent, { type: 'mind_prop_poke' }>,
   host: MindEventTargetHost,
   scratchPos: THREE.Vector3,
+  speciesId: SpeciesId = 'rex_baby',
 ): void {
   scratchPos.set(ev.x, ev.y + 0.08, ev.z);
   switch (ev.action) {
@@ -209,6 +223,7 @@ export function handleMindPropPokeEvent(
     case 'poke_toy_basket': {
       if (host.livingRoom?.livingRoomActor?.root.visible === false) break;
       host.livingRoom?.livingRoomController.triggerBasketWiggle();
+      host.world.toySims.basket?.triggerBasketWiggle();
       host.world.audio.world.playBasketRustle();
       host.world.particles.burstSparkles(scratchPos, BASKET_SPARKLE_COLORS, 12);
       // Activate 'bubbles' through GimmickCoordinator when Band Jam isn't running so dinos actively chase & pop them!
@@ -229,6 +244,10 @@ export function handleMindPropPokeEvent(
           );
         }
       }
+      break;
+    }
+    case 'pick_basket_toy': {
+      handleMindPickBasketToy(host, speciesId, ev.toPlayerX, ev.toPlayerZ, scratchPos);
       break;
     }
     case 'nudge_record_player': {

@@ -752,6 +752,117 @@ export function playTugTumblePlopCue(c: AudioBusContext): void {
   playCelestaNote(bus, { freq: 1174.66, startTime: now + 0.33, duration: 0.3, gain: 0.075 });
 }
 
+/** Hilarious rubber-ducky dual-formant squeak for the Squeaky Duck basket toy! */
+export function playRubberDuckSqueakCue(c: AudioBusContext, pitchSeed = 1.0): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  const p = Math.max(0.82, Math.min(1.26, pitchSeed));
+
+  playPitchSweepTone(bus, {
+    startTime: now,
+    duration: 0.145,
+    freqStart: 920 * p,
+    freqMid: 1580 * p,
+    freqMidAt: 0.048,
+    freqEnd: 1080 * p,
+    freqEndAt: 0.135,
+    gain: 0.16,
+    attack: 0.008,
+    type: 'triangle',
+    reverbMul: 0.4,
+  });
+  playPitchSweepTone(bus, {
+    startTime: now + 0.01,
+    duration: 0.12,
+    freqStart: 1840 * p,
+    freqMid: 2680 * p,
+    freqMidAt: 0.045,
+    freqEnd: 1750 * p,
+    freqEndAt: 0.11,
+    gain: 0.08,
+    attack: 0.006,
+    type: 'sine',
+    reverbMul: 0.35,
+  });
+}
+
+/** Soft rubbery Keepy-Uppy Balloon boing + pentatonic streak celebration shimmer! */
+export function playBalloonBoingCue(c: AudioBusContext, streak = 1, celebrate = false): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+  const baseF = 240 + Math.min(7, Math.max(0, streak - 1)) * 28;
+
+  playPitchSweepTone(bus, {
+    startTime: now,
+    duration: 0.18,
+    freqStart: baseF * 0.72,
+    freqMid: baseF * 1.42,
+    freqMidAt: 0.055,
+    freqEnd: baseF * 1.08,
+    freqEndAt: 0.165,
+    gain: 0.17,
+    attack: 0.007,
+    type: 'sine',
+    reverbMul: 0.5,
+  });
+  const noteFreq = pentatonic[(Math.max(1, streak) - 1) % pentatonic.length];
+  playKalimbaNote(bus, { freq: noteFreq, startTime: now + 0.02, duration: 0.28, gain: 0.095 });
+
+  if (celebrate) {
+    playCelestaNote(bus, { freq: 783.99, startTime: now + 0.06, duration: 0.34, gain: 0.09 });
+    playCelestaNote(bus, { freq: 1046.5, startTime: now + 0.14, duration: 0.38, gain: 0.095 });
+    playCelestaNote(bus, { freq: 1318.51, startTime: now + 0.22, duration: 0.44, gain: 0.1 });
+  }
+}
+
+/** Classic cheerful 6-note escalating music-box crank note for Musical Jack-in-the-Box! */
+export function playJackBoxWindNoteCue(c: AudioBusContext, noteIndex: number): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  const melody = [523.25, 587.33, 659.25, 783.99, 880.0, 987.77];
+  const freq = melody[Math.max(0, noteIndex) % melody.length];
+  playCelestaNote(bus, { freq, startTime: now, duration: 0.28, gain: 0.115 });
+  playWoodBlockTap(bus, {
+    startTime: now,
+    freq: 380 + noteIndex * 35,
+    gain: 0.065,
+    duration: 0.04,
+    crispness: 0.5,
+  });
+}
+
+/** Springy cartoon BOING + sparkling fanfare when the Jack-in-the-Box puppet pops out! */
+export function playJackBoxPopCue(c: AudioBusContext): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  playPitchSweepTone(bus, {
+    startTime: now,
+    duration: 0.34,
+    freqStart: 195,
+    freqMid: 840,
+    freqMidAt: 0.09,
+    freqEnd: 460,
+    freqEndAt: 0.32,
+    gain: 0.2,
+    attack: 0.006,
+    type: 'triangle',
+    reverbMul: 0.6,
+  });
+  playCelestaNote(bus, { freq: 1046.5, startTime: now + 0.06, duration: 0.36, gain: 0.105 });
+  playCelestaNote(bus, { freq: 1318.51, startTime: now + 0.13, duration: 0.4, gain: 0.095 });
+  playCelestaNote(bus, { freq: 1567.98, startTime: now + 0.2, duration: 0.45, gain: 0.09 });
+}
+
+/** Warm cozy felt-harp heart chime when a dino cuddles or delivers the Snuggle Plushie! */
+export function playPlushieCuddleChimeCue(c: AudioBusContext): void {
+  const now = c.ctx.currentTime;
+  const bus = c.getBus();
+  playHarpPluck(bus, { freq: 523.25, startTime: now, duration: 0.46, gain: 0.095 });
+  playHarpPluck(bus, { freq: 659.25, startTime: now + 0.09, duration: 0.5, gain: 0.095 });
+  playHarpPluck(bus, { freq: 783.99, startTime: now + 0.18, duration: 0.56, gain: 0.1 });
+}
+
 const TOY_CUES = {
   playChomp: playChompCue,
   playTreatBite: playTreatBiteCue,
@@ -779,6 +890,11 @@ const TOY_CUES = {
   playTugGrowlCreak: playTugGrowlCreakCue,
   playTugPopBoing: playTugPopBoingCue,
   playTugTumblePlop: playTugTumblePlopCue,
+  playRubberDuckSqueak: playRubberDuckSqueakCue,
+  playBalloonBoing: playBalloonBoingCue,
+  playJackBoxWindNote: playJackBoxWindNoteCue,
+  playJackBoxPop: playJackBoxPopCue,
+  playPlushieCuddleChime: playPlushieCuddleChimeCue,
 } as const;
 
 export type ToyCues = BoundCuePack<typeof TOY_CUES>;

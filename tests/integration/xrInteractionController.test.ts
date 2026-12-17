@@ -199,6 +199,8 @@ function createXrHarness(opts?: {
       activateNestHotspot: () => false,
       tryInteractNestByRay: () => false,
       tryInteractNestCushionByRay: () => false,
+      tryInteractToyBasketByRay: () => false,
+      tryInteractToyBasketByPoint: () => false,
     },
     pool: {
       roster: { activeSpeciesId: 'rex_baby', displayMode: 'single' },

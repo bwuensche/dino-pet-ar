@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ToyBasketSim } from '../../src/core/sims/toyBasketSim.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { handleMindPropPokeEvent } from '../../src/app/mindBridge.ts';
 import { WorldHotspotController, type WorldHotspotHost } from '../../src/app/worldHotspots.ts';
@@ -73,6 +74,11 @@ function createHotspotHarness(opts?: {
         bubbles: { spawnBubble },
         aerial: { setFireflyActive, setFireflyTarget },
         fetchBall: { throwBall },
+        basket: (() => {
+          const b = new ToyBasketSim(() => 0.4);
+          b.placeInLivingRoom(0);
+          return b;
+        })(),
       },
       particles: {
         burstSparkles: vi.fn<() => void>(),
@@ -109,6 +115,11 @@ function createHotspotHarness(opts?: {
         },
         toys: {
           playThrowWhoosh: vi.fn<() => void>(),
+          playRubberDuckSqueak: vi.fn<() => void>(),
+          playBalloonBoing: vi.fn<() => void>(),
+          playJackBoxWindNote: vi.fn<() => void>(),
+          playJackBoxPop: vi.fn<() => void>(),
+          playPlushieCuddleChime: vi.fn<() => void>(),
         },
         band: {
           playNestToadstoolNote: vi.fn<() => void>(),
@@ -188,18 +199,16 @@ describe('WorldHotspotController (src/app/worldHotspots.ts)', () => {
     expect(fernHarness.setFireflyTarget).toHaveBeenCalledTimes(1);
   });
 
-  it('alternates living-room basket surprises (bubbles -> ball) and stops Band Jam when record player starts', () => {
+  it('cycles portable Toy Basket surprises (duck -> balloon -> jack_box -> plush) and stops Band Jam when record player starts', () => {
     const ray = new THREE.Raycaster();
     const basketHarness = createHotspotHarness({ hitKind: 'toy_basket' });
     expect(basketHarness.controller.tryInteractLivingRoomByRay(ray)).toBe(true);
-    expect(basketHarness.activateGimmick).toHaveBeenCalledWith('bubbles', expect.anything());
-    expect(basketHarness.spawnBubble).toHaveBeenCalledTimes(3);
-
-    expect(basketHarness.controller.tryInteractLivingRoomByRay(ray)).toBe(true);
-    expect(basketHarness.activateGimmick).toHaveBeenCalledWith('fetch_ball', expect.anything(), {
+    expect(basketHarness.activateGimmick).toHaveBeenCalledWith('toy_basket', expect.anything(), {
       phase: 'active',
     });
-    expect(basketHarness.throwBall).toHaveBeenCalledTimes(1);
+
+    expect(basketHarness.controller.tryInteractLivingRoomByRay(ray)).toBe(true);
+    expect(basketHarness.activateGimmick).toHaveBeenCalledTimes(2);
 
     const recordHarness = createHotspotHarness({ hitKind: 'record_player', bandJamActive: true });
     expect(recordHarness.controller.tryInteractLivingRoomByRay(ray)).toBe(true);

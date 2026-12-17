@@ -234,6 +234,12 @@ All supporting props are built via reproducible Blender scripts and kept ultra-l
   - `inst_trike_tambourine` — Grounded carved-oak Tripod Stand holding a `+34°` tilted Amber-Jingle Dino Tambourine angled toward Trike's snout (`trike_baby`)
   - `inst_brachio_chimes` — Tall grounded Golden Bamboo Chime Tree (`~0.45 m`) with emerald leaves, amber finials & 5 graduated chimes (`brachio_baby`)
   - `inst_ptero_panflute` — Compact 6-pipe Golden Bamboo Pan-Flute with terracotta straps & amber clasp mounted beneath hovering Ptero's beak (`ptero_mini`)
+- **`toy_basket.glb`** (`build_toy_basket.py` — **Portable Living Room + AR Woven Toy Basket & 4 Toys, Cycles-baked `1024²` KTX2 PBR unified atlas w/ per-pixel metallic ORM, `1.18 MiB`, `8,342` tris, `1` mat, `9` nodes/prims, `TANGENT`s, `doubleSided: false`**, QA `[PASS]` with 0 warnings):
+  - `toy_basket_shell` — Watertight woven wicker basket with quilted cream cloth liner, twin braided side arch handles & decorative teal belly stripe
+  - `toy_squeaky_duck` — Glossy buttercup-yellow rubber duck with coral-orange smile bill, glossy eyed glints & folded teardrop wings
+  - `toy_jack_box_base`, `toy_jack_crank`, `toy_jack_box_lid`, `toy_jack_puppet` — Articulated 4-part Musical Jack-in-the-Box (teal-and-gold painted wooden cube, side-pivoted brass crank, rear-hinged coral lid swinging `-112°`, coiled brass spring & smiling sun-jester puppet with jingle bells)
+  - `toy_keepy_balloon`, `toy_balloon_weight` — Coral-pink embossed golden-star teardrop balloon + grounded metallic brass star anchor weight (linked in Three.js by a zero-GC 1-draw-call flexing satin ribbon)
+  - `toy_cuddle_plush` — Knitted periwinkle mini plushie with cream belly patch, stitched coral heart & glossy button eyes
 - **`wearables.glb`** (`build_wearables.py` — **Cycles-baked `1024²` KTX2 PBR unified atlas w/ per-pixel metallic ORM, `1.52 MiB`, `16,848` tris, `1` mat, `12` prims, `TANGENT`s, `doubleSided: false`** across 3 slots: `hat`, `neck`, `face`):
   - `wearable_santa_hat` (`socket_hat`, Lv 1 — *Winter Season*, smooth Bishop-frame velvet cone + fluffy fur cuff/pom-pom, species-tailored seating & tilt)
   - `wearable_santa_cloak` (`socket_neck`, Lv 1 — *Winter Season*, plush crimson velvet cloak with fluffy white fur collar & hem trim, black-and-gold Santa belt buckle & golden sleigh bell; narrowed between wings on `ptero_mini` & pitched over `brachio_baby`'s horizontal back)

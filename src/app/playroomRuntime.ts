@@ -353,6 +353,7 @@ export interface PlayroomActionsPort {
   triggerBrachioNeckHugAction(): void;
   triggerBrachioStompDanceAction(): void;
   toggleXylophoneAction(customPos?: THREE.Vector3): void;
+  triggerToyBasketAction(customPos?: THREE.Vector3): void;
   strikeXylophoneBar(barIndex: number): boolean;
   stepPlayroomToysWithFeedback(dt: number, carrierMouth: THREE.Vector3, carrierTalon: THREE.Vector3): void;
   triggerTrickAction(trickId: TrickId, source: HudActionSource): void;
@@ -385,6 +386,8 @@ export interface WorldHotspotPort {
   hitsNestCushionByRay(ray: THREE.Raycaster): boolean;
   tryInteractNestCushionByRay(ray: THREE.Raycaster): boolean;
   tryInteractNestByRay(ray: THREE.Raycaster): boolean;
+  tryInteractToyBasketByRay(ray: THREE.Raycaster): boolean;
+  tryInteractToyBasketByPoint(worldPoint: THREE.Vector3): boolean;
   tryInteractLivingRoomByRay(ray: THREE.Raycaster): boolean;
 }
 

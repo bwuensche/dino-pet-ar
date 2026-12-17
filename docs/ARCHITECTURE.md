@@ -45,7 +45,8 @@ ar-dino-pet/
 │   │   ├── brachio_animations.py    # 31-bone 3-segment long-neck armature + 30-clip NLA contract
 │   │   ├── build_egg_and_nest.py    # Speckled egg + mossy Cozy Floor Nest → egg_and_nest.glb
 │   │   ├── build_toys.py            # 13 props (incl. leaf_branch, flower_ring, snowball, xylophone) → toys.glb
-│   │   └── build_wearables.py       # 9 wearables across 3 slots (hat, neck, face) → wearables.glb
+│   │   ├── build_toy_basket.py      # Portable Woven Toy Basket & 4 kid-delight toys (duck, balloon, jack-in-the-box, plushie) → toy_basket.glb
+│   │   └── build_wearables.py       # 11 wearables across 3 slots (hat, neck, face) → wearables.glb
 │   └── work/                        # Local EEVEE/QA verification contact sheets (git-ignored)
 ├── docs/
 │   ├── HOW_TO_PLAY.md               # Kid-and-adult-friendly Player's Guide & core mechanics walkthrough
@@ -63,8 +64,8 @@ ar-dino-pet/
 │   ├── sw.js                        # Build-versioned (SHA-256 stamped), subpath-safe offline Service Worker with SKIP_WAITING auto-update
 │   └── assets/
 │       ├── icons/                   # PWA app icon suite (192², 512², 512² maskable, 180² Apple Touch, 32² favicon)
-│       └── models/                  # Exported runtime .glb files (4 dinos, egg_and_nest, nest_upgrades, toys, wearables, species_costumes, band_instruments, living_room)
-├── src/                             # Strictly acyclic max-depth-3 layout (180 files: 179 .ts + style.css, 0 index.ts barrels, 0 cycles)
+│       └── models/                  # Exported runtime .glb files (4 dinos, egg_and_nest, nest_upgrades, toys, toy_basket, wearables, species_costumes, band_instruments, living_room)
+├── src/                             # Strictly acyclic max-depth-3 layout (183 files: 182 .ts + style.css, 0 index.ts barrels, 0 cycles)
 │   ├── main.ts                      # Thin <= 620-LOC composition root (619 LOC): Three.js r187 bootstrap, IBL, adapter wiring & PlayroomLoop launch
 │   ├── style.css                    # Entry showcase, Stamp Card, Desktop HUD & WebXR :xr-overlay Touch HUD styling
 │   ├── vite-env.d.ts
@@ -117,9 +118,9 @@ ar-dino-pet/
 │   │   │   ├── photoRoomStore.ts    # Browser-persisted multi-room (up to 3) Photo Playroom library
 │   │   │   ├── grownUpPrefsStore.ts # Grown-Up preferences persistence (volume, break timer minutes, Little Explorer, preferred play mode)
 │   │   │   └── adaptiveQualityStore.ts # Learned handheld AdaptiveQualityTier persistence (prevents mid-play DPR resize hitches)
-│   │   ├── sims/                    # [11] Pure-TS zero-GC toy/physics simulations (toyPhysics + playroomToysSim + 9 *Sim.ts, owning all toy stimulus types)
+│   │   ├── sims/                    # [12] Pure-TS zero-GC toy/physics simulations (toyPhysics + playroomToysSim + 10 *Sim.ts, owning all toy stimulus types)
 │   │   │   ├── toyPhysics.ts        # Shared stepBallisticBody, OBB/wall-plane/EDT collision, settle deadband & grounded sphere visual Y
-│   │   │   ├── playroomToysSim.ts   # PlayroomToySims unified owner composing all 9 toy sims with unified stepping & clearGimmick()
+│   │   │   ├── playroomToysSim.ts   # PlayroomToySims unified owner composing all 10 toy sims with unified stepping & clearGimmick()
 │   │   │   ├── bubbleSim.ts         # 16-slot Floating Soap Bubble simulation
 │   │   │   ├── snowballSim.ts       # Winter Snowball Fight & 3-stage Snowman simulation
 │   │   │   ├── tugRopeSim.ts        # Tug-of-War catenary rope, buddy-tug eligibility, floor ray hit-test & TugRopeStimulus
@@ -128,31 +129,32 @@ ar-dino-pet/
 │   │   │   ├── fetchBallSim.ts      # Fetch Ball + Lv 7 Rainbow Ball ballistic physics, 4-style buddy-pass solver, hit-tests & BallStimulus
 │   │   │   ├── aerialToySim.ts      # Firefly follow/nudge, 8.5s Thermal, 3-slot Sky Hoops, Amber Treasure ballistics & aerial stimuli
 │   │   │   ├── flowerRingSim.ts     # Brachiosaurus Flower Ring-Toss ballistic arc, monotonic id, 11s TTL & FlowerRingStimulus
-│   │   │   └── keepsakeToySim.ts    # Lv 8 6-bar Xylophone cooldown/glow/TTL & Lv 7+ Welcome-Home Gift FSM + XylophoneStimulus
+│   │   │   ├── keepsakeToySim.ts    # Lv 8 6-bar Xylophone cooldown/glow/TTL & Lv 7+ Welcome-Home Gift FSM + XylophoneStimulus
+│   │   │   └── toyBasketSim.ts      # Portable Living Room + AR Woven Toy Basket & 4 basket toys (squeaky duck, keepy balloon, jack-in-the-box, cuddle plush)
 │   │   ├── mind/                    # [8] 100% Offline pure-TS DinoMind autonomous AI (leaf domain: imports ONLY domain/ & navigation/)
 │   │   │   ├── types.ts             # Beat specs, ActivitySpec, RoomInterest, ShortTermMemory, MindDecisionTrace & PlayerPresenceSignal
 │   │   │   ├── speciesMindProfiles.ts # Data-driven 4-species temperament vectors & personality weights (extensible to 5th+ species)
-│   │   │   ├── roomInterestCatalog.ts # Zero-GC RoomPlayArea, sunbeam, nest prop, 3D Living Room toybox, resting toy & player interest extractor
+│   │   │   ├── roomInterestCatalog.ts # Zero-GC RoomPlayArea, sunbeam, nest prop, portable Toy Basket (Living Room + AR), 3D Living Room toybox & player interest extractor
 │   │   │   ├── shortTermMemory.ts   # Fixed-size zero-GC ring buffer (anti-repetition boredom decay & Spicy Pepper comedic caution)
-│   │   │   ├── activityCatalog.ts   # 15 core declarative Pixar multi-beat solo & cheeky-invitation ActivitySpecs (spreading livingRoomActivities)
-│   │   │   ├── livingRoomActivities.ts # 8 declarative 3D Living Room toybox ActivitySpecs (mirror, blocks, mobile, basket bubbles, DJ, pouf, plant, globe)
+│   │   │   ├── activityCatalog.ts   # 16 core declarative Pixar multi-beat solo & cheeky-invitation ActivitySpecs (incl. portable basket_toy_pick + livingRoomActivities)
+│   │   │   ├── livingRoomActivities.ts # 8 declarative 3D Living Room toybox ActivitySpecs (mirror, blocks, mobile, basket, DJ, pouf, plant, globe)
 │   │   │   ├── mindScorer.ts        # Zero-GC utility AI scorer with boredom decay, energy pacing & explainable MindDecisionTrace
 │   │   │   └── beatRunner.ts        # Bounded, instantly-interruptible Pixar beat stepper (notice -> approach -> act -> cheeky_check -> payoff)
-│   │   ├── brain/                   # [14] Single-dino 81-state AI motor engine & pure-TS facial morph solver
+│   │   ├── brain/                   # [14] Single-dino 83-state AI motor engine & pure-TS facial morph solver
 │   │   │   ├── petBrain.ts          # Deep public facade: encapsulated 10 state bags, BrainFrameInputs update(), zero-GC BrainSnapshot & O(1) dispatch
 │   │   │   ├── types.ts             # BrainState, StateSpec, BrainFrameInputs (re-exporting toy stimulus types from ../sims/), BrainEvent, BrainSnapshot & BrainContext
-│   │   │   ├── stateRegistry.ts     # Unified exhaustive STATE_SPECS (81, deriving BRAIN_STATE_PRIORITY & BRAIN_STATE_MORPH_PROFILE) & CLEAR_GIMMICK_HANDLERS (24)
+│   │   │   ├── stateRegistry.ts     # Unified exhaustive STATE_SPECS (83, deriving BRAIN_STATE_PRIORITY & BRAIN_STATE_MORPH_PROFILE) & CLEAR_GIMMICK_HANDLERS (25)
 │   │   │   ├── locomotion.ts        # Pure-Pursuit followPath, flyToward3D, sanitizePose & jump/nest/takeoff helpers
 │   │   │   ├── bondAndThoughts.ts   # Bonding v3 grantBond, Thought/Desire/Milestone bubble lifecycle & mood cooldowns
 │   │   │   ├── coreStateHandlers.ts # 30 core ground, hideout, bubble, gift & xylophone states (delegating calm idle deliberation to DinoMind)
-│   │   │   ├── fetchAndFireflyHandlers.ts # Fetch chase/return & Firefly stalk/pounce handlers
+│   │   │   ├── fetchAndFireflyHandlers.ts # Fetch chase/return, Firefly stalk/pounce & Portable Toy Basket approach/play handlers
 │   │   │   ├── fishCatchHandlers.ts # Pterodactyl mid-air fish stoop/lunge/gulp handlers
 │   │   │   ├── flightHandlers.ts    # 17 Pterodactyl aerial, falconry, hoop, thermal, roost & wall-cling states
 │   │   │   ├── speciesGimmickHandlers.ts # 16 Trike, Brachio & Rex signature states
 │   │   │   ├── winterHandlers.ts    # 5 Winter Snowball & Snowman Smash states
 │   │   │   ├── playdateHandlers.ts  # 12 Multi-Dino Playdate BUDDY_* states & coordinated chemistry commands
 │   │   │   ├── mindHandlers.ts      # AUTONOMOUS_BEAT motor bridge, Spicy Pepper caution memory & Curiosity Contagion emitter
-│   │   │   └── facialMorphSolver.ts # 81-state facial morph weights + ptero wing_fold_drape smoothstep solver
+│   │   │   └── facialMorphSolver.ts # 83-state facial morph weights + ptero wing_fold_drape smoothstep solver
 │   │   ├── gameplay/                # [10] Multi-actor & interactive-world gameplay coordinators
 │   │   │   ├── blockTowerPhysics.ts # Deterministic 3D Living Room block-tower topple & restack physics
 │   │   │   ├── gimmickCoordinator.ts # Exhaustive GIMMICK_CATALOG, lifecycle policies, conflict groups & teardown coordinator
@@ -186,8 +188,8 @@ ar-dino-pet/
 │   │   │   ├── skinShader.ts        # Biological multi-scale PBR skin + thin-membrane SSS/backlit shader patcher
 │   │   │   ├── wearableMount.ts     # Upright bone anchors, 23 wearable profiles (<= 1.5 Hz), cloth flex shader & fitGroups
 │   │   │   └── smoothClipBlender.ts # Explicit sum===1.0 weight crossfade blender (anti-antipode spin freeze)
-│   │   ├── toys/                    # [13] Visual-only ToyManager seam, shaders, gimmick adapter & 10 toy *Renderer.ts (zero RoomPlayArea/physics)
-│   │   │   ├── toyManager.ts        # Visual-only ToyManager seam: load(), sync(dt, ...), dismissGimmick(), dispose(), visual toggles, xylophone mesh hit-tests & Band/Tambourine
+│   │   ├── toys/                    # [14] Visual-only ToyManager seam, shaders, gimmick adapter & 11 toy *Renderer.ts (zero RoomPlayArea/physics)
+│   │   │   ├── toyManager.ts        # Visual-only ToyManager seam: load(), sync(dt, ...), dismissGimmick(), dispose(), visual toggles, xylophone/basket hit-tests & Band/Tambourine
 │   │   │   ├── toyShaders.ts        # Shared Quest-3-safe GLSL shaders, cast-shadow & rolling helpers
 │   │   │   ├── gimmickAdapter.ts    # Exhaustive Record<GimmickId, ...> runtime teardown adapter routing sim clears directly to PlayroomToySims
 │   │   │   ├── aerialToyRenderer.ts # Visual-only Firefly, Thermal column, 3 Sky Hoops & Amber Treasure renderer backed by AerialToySim
@@ -197,6 +199,7 @@ ar-dino-pet/
 │   │   │   ├── bubbleRenderer.ts    # Single InstancedMesh Quest-3-stereo-safe Fresnel Soap Bubbles backed by BubbleSim
 │   │   │   ├── fetchBallRenderer.ts # Visual-only Fetch Ball + Lv 7 Musical Rainbow Fetch Ball renderer backed by FetchBallSim
 │   │   │   ├── snowballRenderer.ts  # Instanced Snowballs, 3-stage Snowman & melting Frost Patches renderer backed by SnowballSim
+│   │   │   ├── toyBasketRenderer.ts # Visual-only Portable Toy Basket (toy_basket.glb), peeking toys, flexing balloon ribbon & Jack-in-the-Box articulator
 │   │   │   ├── treatRenderer.ts     # Visual-only 4-slot Picnic Treat & sculpted bite-stage renderer backed by TreatPoolSim
 │   │   │   ├── tugRopeRenderer.ts   # Visual-only Tug-of-War Rope prop & live Bishop-frame catenary renderer backed by TugRopeSim
 │   │   │   └── xylophoneAndGiftRenderer.ts # Visual-only Lv 8 Mini-Xylophone & Lv 7+ Welcome-Home Gift renderer backed by KeepsakeToySim
@@ -250,7 +253,7 @@ ar-dino-pet/
 │   │   ├── photoCapture.ts          # Pure DOM/Canvas EXIF-aware photo decoder, ImageCapture.takePhoto() & sample generator
 │   │   ├── itemIcons.ts             # Concrete 48×48 Storybook SVG icon registry
 │   │   └── friendsTray.ts           # Self-contained `FriendsTrayView` component (root, listeners, sync, setOpen, dispose) shared by PlayroomHud & EntryScreen
-│   ├── app/                         # [12] Testable cross-layer orchestration deep modules behind narrow PlayroomRuntime port slices
+│   ├── app/                         # [13] Testable cross-layer orchestration deep modules behind narrow PlayroomRuntime port slices (incl. toyBasketBridge.ts)
 │   │   ├── playroomRuntime.ts       # Canonical `CompanionSlot`, `PlayroomRuntime` port slices, `createPlayroomRuntime()` & `createPerchAndSparGuides()`
 │   │   ├── sessionController.ts     # Canonical PlaySessionMode FSM across all 10 XR/Camera/Photo/3D/Showcase transitions
 │   │   ├── adaptiveQualityBridge.ts # Zero-GC Three.js/WebXR bridge for `AdaptiveQualityController` (DPR scaling, shadow cadence, particle caps)

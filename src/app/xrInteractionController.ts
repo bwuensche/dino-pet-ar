@@ -73,7 +73,11 @@ export interface XrInteractionHost {
   readonly gimmicks: GimmickCoordinator;
   readonly hotspots: Pick<
     WorldHotspotPort,
-    'activateNestHotspot' | 'tryInteractNestByRay' | 'tryInteractNestCushionByRay'
+    | 'activateNestHotspot'
+    | 'tryInteractNestByRay'
+    | 'tryInteractNestCushionByRay'
+    | 'tryInteractToyBasketByRay'
+    | 'tryInteractToyBasketByPoint'
   >;
   readonly pool: Pick<
     CompanionPoolPort,
@@ -113,6 +117,7 @@ export interface XrInteractionHost {
   readonly actions: Pick<
     PlayroomActionsPort,
     | 'toggleXylophoneAction'
+    | 'triggerToyBasketAction'
     | 'strikeXylophoneBar'
     | 'spawnMelonBowlingAction'
     | 'triggerBrachioStompDanceAction'
@@ -133,6 +138,7 @@ export class XrInteractionController implements XrInteractionsPort {
   private ringTouchSlot: QuickRingAction | null = null;
   private ringTouchDwell = 0;
   private lastRingTriggerMs = 0;
+  private lastBasketPokeMs = 0;
   private playdateTrickCycleIdx = 0;
 
   private controllersAttached = false;
@@ -268,7 +274,13 @@ export class XrInteractionController implements XrInteractionsPort {
     this.ringTouchDwell = 0;
 
     const ringGimmickId = QUICK_RING_TO_GIMMICK[slot];
-    if (ringGimmickId && slot !== 'firefly' && slot !== 'xylophone' && slot !== 'tambourine') {
+    if (
+      ringGimmickId &&
+      slot !== 'firefly' &&
+      slot !== 'xylophone' &&
+      slot !== 'toy_basket' &&
+      slot !== 'tambourine'
+    ) {
       const holdPhase =
         slot === 'amber' ||
         slot === 'flower_ring' ||
@@ -357,6 +369,11 @@ export class XrInteractionController implements XrInteractionsPort {
       case 'xylophone': {
         const placeAt = scratchPos.set(handPos.x, host.world.roomWorld.playArea.floorY, handPos.z);
         host.actions.toggleXylophoneAction(placeAt);
+        break;
+      }
+      case 'toy_basket': {
+        const placeAt = scratchPos.set(handPos.x, host.world.roomWorld.playArea.floorY, handPos.z);
+        host.actions.triggerToyBasketAction(placeAt);
         break;
       }
       case 'tambourine':
@@ -796,9 +813,7 @@ export class XrInteractionController implements XrInteractionsPort {
       const nearBall = toySims.fetchBall.hitTestPoint(tp.x, tp.y, tp.z, 0.22);
       const aimedBall =
         !quickRing.isVisible() && toySims.fetchBall.hitTestRay(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, 0.18);
-      if (nearBall || aimedBall) {
-        ballHovered = true;
-      }
+      if (nearBall || aimedBall) ballHovered = true;
 
       if (!this.heldItems.canGrabFloorItem()) continue;
 
@@ -893,27 +908,37 @@ export class XrInteractionController implements XrInteractionsPort {
     for (let hi = 0; hi < 2; hi++) {
       const h = handsRightFirst[hi];
       if (!h.tracked) continue;
+      const pokeNowMs = this.getNowMs();
       // Pop any floating soap bubble directly with bare fingertips!
       const handPop = toySims.bubbles.popNearPoint(h.tipPos.x, h.tipPos.y, h.tipPos.z, 0.055, true, null);
       if (handPop) {
         host.actions.popBubbleWithJuice(handPop, 1);
         xrInput.pulseHaptics(h.side, 0.24, 24);
       }
-      // Poke or tap interactive Cozy Floor Nest upgrades directly with bare fingertips (or ray pinch!)
       const nestPoke = eggNest.resolveHandPokeHotspot(h.tipPos);
       if (nestPoke && (h.speed > 0.04 || h.pinchJustStarted)) {
         if (worldHotspots.activateNestHotspot(nestPoke.kind, nestPoke.index)) {
           nestHandledThisFrame = true;
           xrInput.pulseHaptics(h.side, 0.28, 30);
         }
+      } else if (
+        (h.speed > 0.04 || h.pinchJustStarted) &&
+        pokeNowMs - this.lastBasketPokeMs >= 280 &&
+        worldHotspots.tryInteractToyBasketByPoint(h.tipPos)
+      ) {
+        this.lastBasketPokeMs = pokeNowMs;
+        nestHandledThisFrame = true;
+        xrInput.pulseHaptics(h.side, 0.3, 32);
       } else if (h.pinchJustStarted && !this.heldItems.isHolding()) {
         raycaster.set(h.rayOrigin, h.rayDir);
-        const nestHandled = toySims.aerial.isFireflyActive()
+        const nestHit = toySims.aerial.isFireflyActive()
           ? worldHotspots.tryInteractNestCushionByRay(raycaster)
           : worldHotspots.tryInteractNestByRay(raycaster);
-        if (nestHandled) {
+        const basketHit = !nestHit && worldHotspots.tryInteractToyBasketByRay(raycaster);
+        if (nestHit || basketHit) {
+          if (basketHit) this.lastBasketPokeMs = pokeNowMs;
           nestHandledThisFrame = true;
-          xrInput.pulseHaptics(h.side, 0.24, 28);
+          xrInput.pulseHaptics(h.side, basketHit ? 0.28 : 0.24, basketHit ? 30 : 28);
         }
       }
       let highFiveDone = false;

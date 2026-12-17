@@ -359,20 +359,6 @@ export function populateRoomInterests(
       0.93,
     );
 
-    const basketSpot = clampToPlayArea(area, 1.24, 0.44);
-    pushInterest(
-      pool,
-      'room_toy_basket',
-      'room_toy_basket',
-      1.74,
-      floorY + 0.24,
-      0.44,
-      basketSpot.x,
-      basketSpot.z,
-      'Woven Toy Basket',
-      0.84,
-    );
-
     const recordSpot = clampToPlayArea(area, -1.34, -1.36);
     pushInterest(
       pool,
@@ -430,6 +416,31 @@ export function populateRoomInterests(
         0.88,
       );
     }
+  }
+
+  // 8b. Portable Woven Toy Basket (works in BOTH 3D Living Room AND AR / Photo Playroom, only when no basket toy is out!)
+  if ((env.toyBasketPlaced || env.livingRoomVisible) && !env.toyBasketHasActiveToy) {
+    const bx = env.toyBasketPlaced ? env.toyBasketX : 1.74;
+    const by = env.toyBasketPlaced ? env.toyBasketY : floorY;
+    const bz = env.toyBasketPlaced ? env.toyBasketZ : 0.44;
+    const toCenterX = area.centerX - bx;
+    const toCenterZ = area.centerZ - bz;
+    const distC = Math.hypot(toCenterX, toCenterZ);
+    const appDirX = distC > 0.08 ? toCenterX / distC : -1;
+    const appDirZ = distC > 0.08 ? toCenterZ / distC : 0;
+    const basketSpot = clampToPlayArea(area, bx + appDirX * 0.48, bz + appDirZ * 0.48);
+    pushInterest(
+      pool,
+      'room_toy_basket',
+      'room_toy_basket',
+      bx,
+      by + 0.24,
+      bz,
+      basketSpot.x,
+      basketSpot.z,
+      'Woven Toy Basket',
+      0.94,
+    );
   }
 
   // 9. Guaranteed open-floor curiosity spot (ensures every room, even an empty playpen, has affordances)

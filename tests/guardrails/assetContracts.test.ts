@@ -496,6 +496,41 @@ describe('3D .glb Asset Pipeline Contracts', () => {
     }
   });
 
+  it('toy_basket.glb exports the portable Toy Basket & all 4 sculpted basket toys in 1 Cycles KTX2 PBR atlas with TANGENTs and backface culling', () => {
+    const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/toy_basket.glb'));
+    const requiredNodes = [
+      'toy_basket_shell',
+      'toy_squeaky_duck',
+      'toy_jack_box_base',
+      'toy_jack_crank',
+      'toy_jack_box_lid',
+      'toy_jack_puppet',
+      'toy_keepy_balloon',
+      'toy_balloon_weight',
+      'toy_cuddle_plush',
+    ];
+    for (const node of requiredNodes) {
+      expect(glb.nodeNames.has(node), `toy_basket.glb missing node "${node}"`).toBe(true);
+    }
+    const prims = (glb.json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+    expect(glb.triangleCount, 'toy_basket.glb should stay <= 16,000 tris').toBeLessThanOrEqual(16_000);
+    expect(glb.byteLength, 'toy_basket.glb should stay <= 1.8 MiB').toBeLessThanOrEqual(1.8 * 1024 * 1024);
+    expect(glb.json.extensionsRequired ?? []).toContain('KHR_texture_basisu');
+    expect(glb.json.extensionsUsed ?? []).not.toContain('KHR_materials_transmission');
+    expect(prims.length, 'toy_basket.glb should stay 1 primitive per node (<= 9)').toBeLessThanOrEqual(9);
+    const mats = (glb.json.materials ?? []) as Array<{
+      doubleSided?: boolean;
+      normalTexture?: unknown;
+    }>;
+    expect(mats.length, 'toy_basket.glb should share 1 unified PBR atlas material').toBeLessThanOrEqual(1);
+    expect(mats[0]?.normalTexture, 'toy_basket.glb atlas missing baked normalTexture').toBeDefined();
+    expect(mats[0]?.doubleSided, 'toy_basket.glb atlas should enable backface culling').not.toBe(true);
+    for (const prim of prims) {
+      expect(prim.attributes?.TEXCOORD_0, 'toy_basket.glb primitive missing TEXCOORD_0').toBeDefined();
+      expect(prim.attributes?.TANGENT, 'toy_basket.glb primitive missing precomputed TANGENT').toBeDefined();
+    }
+  });
+
   it('egg_and_nest.glb is a Cycles-baked KTX2 PBR glTF 2.0 binary with UV0, TANGENTs and compact primitives', () => {
     const glb = parseGlb(join(PUBLIC_DIR, 'assets/models/egg_and_nest.glb'));
     expect(glb.triangleCount).toBeGreaterThan(0);

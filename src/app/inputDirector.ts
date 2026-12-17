@@ -1114,9 +1114,7 @@ export class InputDirector implements InputDirectorPort {
         case 'high_five_or_pat':
           break;
       }
-      if (hitSlot.speciesId !== roster.activeSpeciesId) {
-        host.pool.focusLeadSpecies(hitSlot.speciesId, true);
-      }
+      if (hitSlot.speciesId !== roster.activeSpeciesId) host.pool.focusLeadSpecies(hitSlot.speciesId, true);
       if (hitSlot.brain.tryCompleteHighFive()) {
         host.pool.persistActiveRoster();
         refreshHint();
@@ -1131,6 +1129,7 @@ export class InputDirector implements InputDirectorPort {
     }
 
     if (host.hotspots.tryInteractNestByRay(raycaster)) return;
+    if (host.hotspots.tryInteractToyBasketByRay(raycaster)) return;
     if (host.hotspots.tryInteractLivingRoomByRay(raycaster)) return;
 
     if (brain.isFlyingSpecies() && scratchSurfaceHits.length === 0) {
@@ -1138,9 +1137,7 @@ export class InputDirector implements InputDirectorPort {
       raycaster.intersectObjects(roomWorld.getAerialRaycastTargets(), false, scratchAerialHits);
       if (scratchAerialHits.length > 0) {
         const pt = scratchAerialHits[0].point;
-        if (mode === 'tablet') {
-          roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
-        }
+        if (mode === 'tablet') roomWorld.ensureArPlaypenIncludes(pt.x, pt.z, brain.x, brain.z);
         brain.beckonTo(roomWorld.playArea, pt.x, pt.z, pt.y);
         particles.burstSparkles(pt, [0xfbbf24, 0xe879f9, 0xffffff], mode === 'tablet' ? 12 : 10);
         if (mode === 'tablet') {

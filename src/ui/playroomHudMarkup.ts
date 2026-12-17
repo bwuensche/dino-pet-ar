@@ -158,6 +158,7 @@ export function buildFunDrawerHtml(layout: PlayroomHudLayout): string {
             <button type="button" class="tab-chip-btn" data-hud-action="nap" aria-label="Cozy Nap"><span class="tab-chip-emoji">${getActionIconHtml('cozy_nap')}</span><span class="tab-chip-text">Cozy Nap</span></button>
             <button type="button" class="tab-chip-btn hidden" data-hud-action="couch" aria-label="Hop Couch"><span class="tab-chip-emoji">${getActionIconHtml('hop_couch')}</span><span class="tab-chip-text">Hop Couch</span></button>
             <button type="button" class="tab-chip-btn" data-hud-action="table_hide" aria-label="Table Hide"><span class="tab-chip-emoji">${getActionIconHtml('table_hide')}</span><span class="tab-chip-text">${isDesktop ? 'Hide Table (X)' : 'Table Hide'}</span></button>
+            <button type="button" class="tab-chip-btn" data-hud-action="toy_basket" aria-label="Toy Basket"><span class="tab-chip-emoji">${getActionIconHtml('toy_basket')}</span><span class="tab-chip-text">Toy Basket</span></button>
             <button type="button" class="tab-chip-btn hidden" data-hud-action="xylophone" aria-label="Xylophone"><span class="tab-chip-emoji">${getActionIconHtml('xylophone')}</span><span class="tab-chip-text">Xylophone${k('Y')}</span></button>
             ${tricksHtml}
             <button type="button" class="tab-chip-btn mystery-surprise-btn hidden" data-hud-el="mystery-trick" aria-label="Next Surprise"><span class="tab-chip-emoji">🎁</span><span class="tab-chip-text">Next Surprise!</span></button>

@@ -21,6 +21,7 @@ export type GimmickId =
   | 'snowball'
   | 'xylophone'
   | 'welcome_gift'
+  | 'toy_basket'
   | 'band_jam'
   // Event-bounded / instant actions that still own conflict dismissal + PetBrain states:
   | 'play_spar'
@@ -48,6 +49,7 @@ export const ALL_GIMMICK_IDS: readonly GimmickId[] = [
   'snowball',
   'xylophone',
   'welcome_gift',
+  'toy_basket',
   'band_jam',
   'play_spar',
   'table_hide',

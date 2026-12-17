@@ -1,5 +1,6 @@
 import type { GimmickId } from '../domain/gimmickTypes.ts';
 import { getSpeciesConfig } from '../domain/species.ts';
+import { resetBasketToyBrainState } from '../sims/toyBasketSim.ts';
 import {
   stepBubbleChase,
   stepBubblePop,
@@ -26,6 +27,8 @@ import {
   stepXylophonePlay,
 } from './coreStateHandlers.ts';
 import {
+  stepBasketToyApproach,
+  stepBasketToyPlay,
   stepFetchChase,
   stepFetchReturn,
   stepFireflyPounce,
@@ -216,92 +219,49 @@ function setPt(out: WorldPoint3, x: number, y: number, z: number): WorldPoint3 {
   return out;
 }
 
-const lookAtHeldToy = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const t = ctx.core.heldToyLookTarget;
-  return t ? setPt(out, t.x, t.y, t.z) : null;
-};
+const lookAtOpt = (
+  p: { x: number; y: number; z: number; active?: boolean } | null | undefined,
+  out: WorldPoint3,
+  dy = 0,
+): WorldPoint3 | null => (p && p.active !== false ? setPt(out, p.x, p.y + dy, p.z) : null);
 
-const lookAtActiveTreat = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const t = ctx.core.activeTreat;
-  return t ? setPt(out, t.x, t.y, t.z) : null;
+const lookAtHeldToy = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.core.heldToyLookTarget, out);
+const lookAtActiveTreat = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.core.activeTreat, out);
+const lookAtBall = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.core.activeBall, out);
+const lookAtFirefly = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.core.activeFirefly, out);
+const lookAtTreasure = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.flight.activeTreasure, out);
+const lookAtHoop = (ctx: BrainContext, out: WorldPoint3) =>
+  lookAtOpt(findHoopById(ctx.flight.activeHoops, ctx.flight.targetHoopId), out);
+const lookAtTargetHand = (ctx: BrainContext, out: WorldPoint3) => {
+  const h = getTargetHandOffer(ctx);
+  return h?.offered ? setPt(out, h.x, h.y, h.z) : null;
 };
-
-const lookAtBall = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const b = ctx.core.activeBall;
-  return b?.active ? setPt(out, b.x, b.y, b.z) : null;
-};
-
-const lookAtFirefly = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const f = ctx.core.activeFirefly;
-  return f?.active ? setPt(out, f.x, f.y, f.z) : null;
-};
-
-const lookAtTreasure = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const t = ctx.flight.activeTreasure;
-  return t?.active ? setPt(out, t.x, t.y, t.z) : null;
-};
-
-const lookAtHoop = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const hoop = findHoopById(ctx.flight.activeHoops, ctx.flight.targetHoopId);
-  return hoop ? setPt(out, hoop.x, hoop.y, hoop.z) : null;
-};
-
-const lookAtTargetHand = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const targetHand = getTargetHandOffer(ctx);
-  return targetHand?.offered ? setPt(out, targetHand.x, targetHand.y, targetHand.z) : null;
-};
-
-const lookAtSparTarget = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 =>
+const lookAtSparTarget = (ctx: BrainContext, out: WorldPoint3) =>
   setPt(out, ctx.gimmick.sparTarget.x, ctx.gimmick.sparTarget.y, ctx.gimmick.sparTarget.z);
-
-const lookAtMelon = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const m = ctx.gimmick.activeMelon;
-  return m?.active ? setPt(out, m.x, m.y, m.z) : null;
-};
-
-const lookAtBubble = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const b = ctx.core.activeBubble;
-  return b ? setPt(out, b.x, b.y, b.z) : null;
-};
-
-const lookAtBubblePop = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 =>
+const lookAtMelon = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.gimmick.activeMelon, out);
+const lookAtBubble = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.core.activeBubble, out);
+const lookAtBubblePop = (ctx: BrainContext, out: WorldPoint3) =>
   setPt(out, ctx.core.bubblePopPos.x, ctx.core.bubblePopPos.y, ctx.core.bubblePopPos.z);
-
-const lookAtHopLanding = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
+const lookAtHopLanding = (ctx: BrainContext, out: WorldPoint3) => {
   const target = ctx.nav.pendingHopTarget;
   if (ctx.core.playAction.hopCoilTimer <= 0 || !target || target.surfaceId === null) return null;
   return setPt(out, target.landingPoint.x, ctx.y + 0.48, target.landingPoint.z);
 };
-
-const lookAtSnowball = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const s = ctx.winter.activeSnowball;
-  return s ? setPt(out, s.x, s.y, s.z) : null;
-};
-
-const lookAtSnowmanSmash = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 =>
+const lookAtSnowball = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.winter.activeSnowball, out);
+const lookAtSnowmanSmash = (ctx: BrainContext, out: WorldPoint3) =>
   setPt(
     out,
     ctx.winter.snowmanSmashTarget.x,
     ctx.winter.snowmanSmashTarget.y + 0.2,
     ctx.winter.snowmanSmashTarget.z,
   );
-
-const lookAtBuddyTarget = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 => {
-  const lt = ctx.playdate.lookTarget;
-  return lt
-    ? setPt(out, lt.x, lt.y, lt.z)
-    : setPt(out, ctx.playdate.targetX, ctx.y + 0.25, ctx.playdate.targetZ);
-};
-
-const lookAtBuddyOptional = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const lt = ctx.playdate.lookTarget;
-  return lt ? setPt(out, lt.x, lt.y, lt.z) : null;
-};
-
+const lookAtBuddyTarget = (ctx: BrainContext, out: WorldPoint3) =>
+  lookAtOpt(ctx.playdate.lookTarget, out) ??
+  setPt(out, ctx.playdate.targetX, ctx.y + 0.25, ctx.playdate.targetZ);
+const lookAtBuddyOptional = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.playdate.lookTarget, out);
 const lookAtTrick = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
   if (ctx.core.trickClipOverride === 'startle_giggle' && ctx.playdate.lookTarget) {
-    const lt = ctx.playdate.lookTarget;
-    return setPt(out, lt.x, lt.y, lt.z);
+    return lookAtOpt(ctx.playdate.lookTarget, out);
   }
   if (ctx.playdate.highFiveBuddyPartnerId !== null) {
     return setPt(
@@ -313,21 +273,12 @@ const lookAtTrick = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null =>
   }
   return null;
 };
-
-const lookAtXylophone = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const x = ctx.core.activeXylophone;
-  return x?.active ? setPt(out, x.x, x.y + 0.05, x.z) : null;
-};
-
-const lookAtFlowerRing = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const r = ctx.gimmick.activeFlowerRing;
-  return r?.active ? setPt(out, r.x, r.y, r.z) : null;
-};
-
-const lookAtTugRope = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
-  const r = ctx.tug.activeTugRope;
-  return r?.active ? setPt(out, r.x, r.y, r.z) : null;
-};
+const lookAtXylophone = (ctx: BrainContext, out: WorldPoint3) =>
+  lookAtOpt(ctx.core.activeXylophone, out, 0.05);
+const lookAtFlowerRing = (ctx: BrainContext, out: WorldPoint3) =>
+  lookAtOpt(ctx.gimmick.activeFlowerRing, out);
+const lookAtTugRope = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.tug.activeTugRope, out);
+const lookAtBasketToy = (ctx: BrainContext, out: WorldPoint3) => lookAtOpt(ctx.core.basket.active, out, 0.08);
 
 const lookAtTugPull = (ctx: BrainContext, out: WorldPoint3): WorldPoint3 | null => {
   if (ctx.tug.isBuddyPull) return setPt(out, ctx.tug.buddyTargetX, ctx.y + 0.24, ctx.tug.buddyTargetZ);
@@ -649,6 +600,26 @@ export const STATE_SPECS: Record<BrainState, StateSpec> = {
     lookAtPlayer: true,
   }),
 
+  // Portable Toy Basket Toys (2)
+  BASKET_TOY_APPROACH: spec(
+    stepBasketToyApproach,
+    'active_gimmick',
+    'neutral',
+    (ctx) => (ctx.core.basket.approachFlying ? 'fly_flap' : clipRunOrWalk(ctx)),
+    { isFlying: (ctx) => ctx.core.basket.approachFlying, activePlay: true, getLookAt: lookAtBasketToy },
+  ),
+  BASKET_TOY_PLAY: spec(
+    stepBasketToyPlay,
+    'active_gimmick',
+    'happy',
+    (ctx) => ctx.core.basket.clip as DinoClipName,
+    {
+      isFlying: (ctx) => ctx.core.basket.approachFlying,
+      activePlay: true,
+      getLookAt: lookAtBasketToy,
+    },
+  ),
+
   // Winter Snowball & Snowman states (5)
   SNOW_CHASE: spec(stepSnowChase, 'active_gimmick', 'neutral', 'run', { getLookAt: lookAtSnowball }),
   SNOW_REACT: spec(stepSnowReact, 'active_gimmick', 'snow_react', clipSnowReact),
@@ -844,6 +815,7 @@ export const CLEAR_GIMMICK_HANDLERS: Record<
     ctx.core.pendingWelcomeGift = false;
     ctx.core.giftBringFlying = false;
   },
+  toy_basket: (ctx) => resetBasketToyBrainState(ctx.core.basket),
   play_spar: (ctx) => {
     ctx.gimmick.sparOfferHeld = false;
     ctx.gimmick.sparOneShot = false;
@@ -900,6 +872,7 @@ export const GIMMICK_OWNED_BRAIN_STATES: Record<GimmickId, readonly BrainState[]
   snowball: ['SNOW_CHASE', 'SNOW_REACT', 'SNOW_BOMBER_SWOOP', 'SNOW_BOMBER_FLY', 'SNOWMAN_SMASH'],
   xylophone: ['XYLOPHONE_APPROACH', 'XYLOPHONE_PLAY'],
   welcome_gift: ['GIFT_BRING'],
+  toy_basket: ['BASKET_TOY_APPROACH', 'BASKET_TOY_PLAY'],
   band_jam: ['BUDDY_BAND_JAM'],
   play_spar: ['SPAR_PREP', 'SPAR_CHARGE', 'SPAR_BOOP'],
   table_hide: ['HIDE_APPROACH', 'UNDER_HIDE', 'UNDER_PEEK', 'HIDE_POUNCE_OUT'],

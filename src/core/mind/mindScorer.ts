@@ -82,6 +82,7 @@ export interface MindDeliberationContext {
   readonly playerZ: number;
   readonly isFlying: boolean;
   readonly onElevatedSurface: boolean;
+  readonly livingRoomVisible?: boolean;
   readonly interests: RoomInterestPool;
   readonly memory: ShortTermMemory;
   readonly cooldowns: readonly ActivityCooldownSlot[];
@@ -200,6 +201,7 @@ export function selectBestMindActivity(
     if (spec.allowedSpecies && !spec.allowedSpecies.includes(dctx.speciesId)) continue;
     if (spec.minBondLevel !== undefined && dctx.bondLevel < spec.minBondLevel) continue;
     if (spec.requiresGround && (dctx.isFlying || dctx.onElevatedSurface)) continue;
+    if (spec.livingRoomOnly && !dctx.livingRoomVisible) continue;
     if (isOnCooldown(dctx.cooldowns, spec.id)) continue;
 
     let matchedInterest: RoomInterest | null = null;

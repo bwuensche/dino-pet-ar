@@ -249,6 +249,7 @@ function createInputHarness(opts?: {
       hitsNestCushionByRay,
       activateNestHotspot,
       tryInteractNestByRay,
+      tryInteractToyBasketByRay: () => false,
       tryInteractLivingRoomByRay,
     },
     pool: {

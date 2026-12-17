@@ -19,6 +19,7 @@ import {
   findFloorPathDetailed,
   findHopSurfaceAt,
   findTargetHopSurface,
+  getNestFrontEntryPoint,
   resolveBrachioSurfaceEdgeGoal,
   stepFloorSafe,
   type Vec2,
@@ -37,7 +38,7 @@ import {
   shouldReplanToward,
   startTakeoff,
 } from './locomotion.ts';
-import type { BrainContext, PlayFlourishKind, StateStepFn, WorldPoint3 } from './types.ts';
+import type { BasketToyStimulus, BrainContext, PlayFlourishKind, StateStepFn, WorldPoint3 } from './types.ts';
 
 const SCRATCH_AIR_BALL: WorldPoint3 = { x: 0, y: 0, z: 0 };
 
@@ -580,3 +581,361 @@ export function resolvePlayFlourish(ctx: BrainContext): PlayFlourishKind {
   }
   return 'none';
 }
+
+// Portable Toy Basket Toys (`BASKET_TOY_APPROACH` & `BASKET_TOY_PLAY`)
+const SCRATCH_BASKET_TARGET: WorldPoint3 = { x: 0, y: 0, z: 0 };
+const SCRATCH_BASKET_PREFER: Vec2 = { x: 0, z: 0 };
+
+function pickBasketClip(ctx: BrainContext, stim: BasketToyStimulus): string {
+  const sid = ctx.profile.speciesId;
+  if (stim.kind === 'squeaky_duck') {
+    if (sid === 'rex_baby') return 'tug_pull';
+    if (sid === 'ptero_mini') return 'talon_snatch';
+    return sid === 'trike_baby' ? 'spar_boop' : 'curious_tilt';
+  }
+  if (stim.kind === 'keepy_balloon') {
+    if (sid === 'brachio_baby') return 'neck_stretch';
+    if (sid === 'ptero_mini') return 'sky_boop_hover';
+    return sid === 'trike_baby' ? 'spar_boop' : 'happy_hop';
+  }
+  if (stim.kind === 'jack_box') {
+    if (stim.jackPhase === 'closed') return sid === 'trike_baby' ? 'spar_boop' : 'buddy_boop';
+    if (stim.jackPhase === 'popped') return sid === 'rex_baby' ? 'trick_rawr' : 'startle_giggle';
+    return 'curious_tilt';
+  }
+  return ctx.core.basket.approachFlying ? 'fly_flap' : 'walk';
+}
+
+export function setBasketToyStimulus(ctx: BrainContext, stim: BasketToyStimulus | null): void {
+  const b = ctx.core.basket;
+  // Non-carriers ignore a toy already carried by another dino; the carrier retains its stimulus!
+  if (stim && stim.phase === 'carried' && stim.carrierSpecies !== ctx.profile.speciesId) {
+    b.active = null;
+    return;
+  }
+  b.active = stim;
+  if (!stim || !ctx.isHatchedAndReady() || b.cooldown > 0) return;
+  if (ctx.state === 'BASKET_TOY_APPROACH' || ctx.state === 'BASKET_TOY_PLAY') return;
+  if (stim.phase !== 'active' && stim.phase !== 'popping') return;
+  if (!ctx.canEnterStimulus('play_toy')) return;
+
+  const elevated =
+    ctx.flight.currentRoostId !== null ||
+    ctx.state === 'WALL_CLINGING' ||
+    ctx.isFlyingState() ||
+    stim.y > ctx.y + 0.35;
+  const shouldFly = ctx.isFlyingSpecies() && (elevated || stim.kind === 'keepy_balloon');
+  b.approachFlying = shouldFly;
+  b.actionSent = false;
+  b.carryingKind = null;
+  b.carryToNest = false;
+  b.clip = stim.kind === 'jack_box' ? 'curious_tilt' : 'happy_hop';
+  ctx.nav.isRunning = stim.kind !== 'cuddle_plush';
+  ctx.nav.pathQueue = [];
+  ctx.nav.repathTimer = 0;
+  if (shouldFly && !ctx.isFlyingState()) startTakeoff(ctx, 'BASKET_TOY_APPROACH');
+  else {
+    ctx.state = 'BASKET_TOY_APPROACH';
+    ctx.stateTimer = 0;
+  }
+}
+
+export function triggerJackBoxStartle(ctx: BrainContext, boxX: number, boxZ: number): boolean {
+  if (!ctx.isHatchedAndReady()) return false;
+  if (ctx.state !== 'BASKET_TOY_APPROACH' && ctx.state !== 'BASKET_TOY_PLAY' && !ctx.isCalmRoam())
+    return false;
+  if (Math.hypot(boxX - ctx.x, boxZ - ctx.z) > 1.85) return false;
+  const b = ctx.core.basket;
+  const stayAirborne =
+    ctx.isFlyingSpecies() &&
+    (ctx.isFlyingState() ||
+      ctx.flight.currentRoostId !== null ||
+      ctx.state === 'WALL_CLINGING' ||
+      ctx.y > 0.28);
+  ctx.yaw = Math.atan2(boxX - ctx.x, boxZ - ctx.z);
+  ctx.state = 'BASKET_TOY_PLAY';
+  ctx.stateTimer = 0;
+  ctx.clipNonce += 1;
+  b.actionSent = true;
+  b.carryingKind = null;
+  b.approachFlying = stayAirborne;
+  b.clip = stayAirborne ? 'sky_boop_hover' : ctx.isRex() ? 'trick_rawr' : 'startle_giggle';
+  ctx.pendingEvents.push(
+    { type: 'chirp', energy: 0.96 },
+    { type: 'basket_jack_poke', x: boxX, y: ctx.y + 0.14, z: boxZ },
+  );
+  grantBond(ctx, 14, 'bubbles');
+  return true;
+}
+
+function enterBasketToyPlay(ctx: BrainContext, stim: BasketToyStimulus): void {
+  const b = ctx.core.basket;
+  ctx.state = 'BASKET_TOY_PLAY';
+  ctx.stateTimer = 0;
+  ctx.clipNonce += 1;
+  b.actionSent = false;
+  b.carryingKind = null;
+  ctx.nav.pathQueue = [];
+  b.clip = pickBasketClip(ctx, stim);
+}
+
+export const stepBasketToyApproach: StateStepFn = (ctx, dt, area, _playerPos, cfg) => {
+  const b = ctx.core.basket;
+  const stim = b.active;
+  if (!stim || (stim.phase !== 'active' && stim.phase !== 'popping')) {
+    b.approachFlying = false;
+    ctx.state = ctx.isFlyingState() ? 'FLY_PATROL' : 'IDLE';
+    ctx.stateTimer = 0;
+    return;
+  }
+  if (ctx.nav.currentSurfaceId !== null && shouldHopDownForTarget(ctx, area, stim.x, stim.y, stim.z)) {
+    SCRATCH_BASKET_PREFER.x = stim.x;
+    SCRATCH_BASKET_PREFER.z = stim.z;
+    initiateHopDown(
+      ctx,
+      area,
+      () => {
+        if (b.active) {
+          ctx.state = 'BASKET_TOY_APPROACH';
+          ctx.stateTimer = 0;
+        }
+      },
+      SCRATCH_BASKET_PREFER,
+    );
+    return;
+  }
+  if (b.approachFlying && ctx.isFlyingSpecies()) {
+    SCRATCH_BASKET_TARGET.x = stim.x;
+    SCRATCH_BASKET_TARGET.y = Math.max(area.floorY + 0.36, stim.y + 0.06);
+    SCRATCH_BASKET_TARGET.z = stim.z;
+    const hit = flyToward3D(ctx, area, SCRATCH_BASKET_TARGET, cfg.flightSpeedMps * 1.12, dt, false);
+    const d3 = Math.hypot(stim.x - ctx.x, SCRATCH_BASKET_TARGET.y - ctx.y, stim.z - ctx.z);
+    if (hit || d3 <= 0.44 || ctx.stateTimer > 5.2) enterBasketToyPlay(ctx, stim);
+    return;
+  }
+  const isBrach = ctx.isBrachiosaurus();
+  const stopDist =
+    stim.kind === 'keepy_balloon'
+      ? isBrach
+        ? 0.68
+        : 0.52
+      : stim.kind === 'jack_box'
+        ? 0.48
+        : isBrach
+          ? 0.46
+          : 0.34;
+  if (Math.hypot(stim.x - ctx.x, stim.z - ctx.z) <= stopDist) return enterBasketToyPlay(ctx, stim);
+  if (shouldReplanToward(ctx, stim.x, stim.z)) {
+    const detailed = findFloorPathDetailed(area, ctx.x, ctx.z, stim.x, stim.z);
+    ctx.nav.pathQueue = detailed.path;
+    ctx.nav.lastPathReachable = detailed.reachable;
+    ctx.nav.repathTimer = 0.32;
+    if (!detailed.reachable && detailed.path.length === 0) {
+      b.cooldown = 3.5;
+      emitTargetUnreachable(ctx, 'basket_toy', stim.x, stim.z);
+      return;
+    }
+  }
+  const speed = ctx.nav.isRunning ? cfg.runSpeedMps * 0.94 : cfg.walkSpeedMps * 1.08;
+  const res = followPath(ctx, area, speed, dt, ctx.nav.isRunning);
+  if (res === 'arrived') enterBasketToyPlay(ctx, stim);
+  else if (res === 'stuck' || ctx.stateTimer > 7.5) {
+    b.cooldown = 3.5;
+    emitTargetUnreachable(ctx, 'basket_toy', stim.x, stim.z);
+  }
+};
+
+function finishBasketPlay(ctx: BrainContext, floorY: number, cooldownSec: number): void {
+  const b = ctx.core.basket;
+  const keepFly = ctx.isFlyingSpecies() && (b.approachFlying || ctx.y > floorY + 0.24);
+  b.carryingKind = null;
+  b.approachFlying = false;
+  b.actionSent = false;
+  b.cooldown = Math.max(b.cooldown, cooldownSec);
+  ctx.state = keepFly ? 'FLY_PATROL' : 'IDLE';
+  ctx.stateTimer = 0;
+  ctx.nextActionDelay = 1.6;
+}
+
+export const stepBasketToyPlay: StateStepFn = (ctx, dt, area, playerPos, cfg) => {
+  const b = ctx.core.basket;
+  const stim = b.active;
+  if (!stim) {
+    if (b.actionSent && ctx.stateTimer < 1.18) {
+      // Only turn toward player for cuddle-nuzzle; keep facing Jack-in-the-Box during startle-giggle!
+      if (b.clip === 'cuddle_nuzzle')
+        faceToward(ctx, playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 1.4);
+      return;
+    }
+    finishBasketPlay(ctx, area.floorY, 1.4);
+    return;
+  }
+  if (stim.kind === 'squeaky_duck') {
+    faceToward(ctx, stim.x, stim.z, dt, cfg.turnSpeedRadPerSec * 1.8);
+    const isCarry = ctx.isRex() || ctx.isFlyingSpecies();
+    if (!b.actionSent && ctx.stateTimer >= (isCarry ? 0.14 : 0.34)) {
+      b.actionSent = true;
+      const dirX = Math.sin(ctx.yaw);
+      const dirZ = Math.cos(ctx.yaw);
+      if (isCarry) {
+        b.carryingKind = 'squeaky_duck';
+        ctx.pendingEvents.push({
+          type: 'basket_duck_play',
+          carryNow: true,
+          dirX,
+          dirZ,
+          x: stim.x,
+          y: stim.y,
+          z: stim.z,
+        });
+      } else {
+        if (ctx.isBrachiosaurus()) {
+          b.clip = 'startle_giggle';
+          ctx.clipNonce += 1;
+        }
+        ctx.pendingEvents.push(
+          { type: 'basket_duck_play', carryNow: false, dirX, dirZ, x: stim.x, y: stim.y, z: stim.z },
+          { type: 'chirp', energy: 0.92 },
+        );
+        grantBond(ctx, 14, 'fetch');
+      }
+      return;
+    }
+    if (b.carryingKind === 'squeaky_duck' && ctx.stateTimer >= (ctx.isRex() ? 1.02 : 0.76)) {
+      b.carryingKind = null;
+      const dirX = Math.sin(ctx.yaw);
+      const dirZ = Math.cos(ctx.yaw);
+      ctx.pendingEvents.push(
+        {
+          type: 'basket_duck_play',
+          carryNow: false,
+          dirX,
+          dirZ,
+          x: ctx.x + dirX * 0.2,
+          y: ctx.y + 0.12,
+          z: ctx.z + dirZ * 0.2,
+        },
+        { type: 'chirp', energy: 0.96 },
+      );
+      grantBond(ctx, 14, 'fetch');
+    }
+    if (ctx.stateTimer >= 1.38) finishBasketPlay(ctx, area.floorY, 1.5);
+    return;
+  }
+  if (stim.kind === 'keepy_balloon') {
+    faceToward(ctx, stim.x, stim.z, dt, cfg.turnSpeedRadPerSec * 2.0);
+    if (!b.actionSent && ctx.stateTimer >= 0.22) {
+      b.actionSent = true;
+      ctx.pendingEvents.push(
+        {
+          type: 'basket_balloon_bat',
+          towardX: playerPos.x,
+          towardZ: playerPos.z,
+          x: stim.x,
+          y: stim.y,
+          z: stim.z,
+        },
+        { type: 'chirp', energy: 0.92 },
+      );
+      grantBond(ctx, 14, 'bubbles');
+    }
+    if (ctx.stateTimer >= 0.92) finishBasketPlay(ctx, area.floorY, 0.72);
+    return;
+  }
+  if (stim.kind === 'jack_box') {
+    faceToward(ctx, stim.x, stim.z, dt, cfg.turnSpeedRadPerSec * 1.6);
+    if (stim.jackPhase === 'closed') {
+      if (!b.actionSent && ctx.stateTimer >= 0.34) {
+        b.actionSent = true;
+        ctx.pendingEvents.push({ type: 'basket_jack_poke', x: stim.x, y: stim.y + 0.1, z: stim.z });
+        b.clip = 'curious_tilt';
+        ctx.clipNonce += 1;
+        ctx.stateTimer = 0;
+      }
+      if (ctx.stateTimer > 1.4) finishBasketPlay(ctx, area.floorY, 1.6);
+      return;
+    }
+    if (stim.jackPhase === 'winding') {
+      if (b.clip !== 'curious_tilt') {
+        b.clip = 'curious_tilt';
+        ctx.clipNonce += 1;
+      }
+      if (ctx.stateTimer > 3.2) finishBasketPlay(ctx, area.floorY, 1.4);
+      return;
+    }
+    if (!b.actionSent) {
+      b.actionSent = true;
+      b.clip = b.approachFlying ? 'sky_boop_hover' : ctx.isRex() ? 'trick_rawr' : 'startle_giggle';
+      ctx.clipNonce += 1;
+      ctx.stateTimer = 0;
+      ctx.pendingEvents.push(
+        { type: 'chirp', energy: 0.96 },
+        { type: 'basket_jack_poke', x: stim.x, y: stim.y + 0.14, z: stim.z },
+      );
+      grantBond(ctx, 14, 'bubbles');
+      return;
+    }
+    if (ctx.stateTimer >= 1.28) finishBasketPlay(ctx, area.floorY, 1.8);
+    return;
+  }
+  if (!b.actionSent) {
+    b.actionSent = true;
+    b.carryingKind = 'cuddle_plush';
+    b.carryToNest = stim.deliveryTarget === 'nest';
+    ctx.pendingEvents.push(
+      { type: 'basket_plush_pickup', x: stim.x, y: stim.y, z: stim.z },
+      { type: 'chirp', energy: 0.78 },
+    );
+    let dest: Vec2;
+    if (b.carryToNest) {
+      dest = getNestFrontEntryPoint(area, area.nestZone, 0.08);
+    } else {
+      const dx = ctx.x - playerPos.x;
+      const dz = ctx.z - playerPos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      dest = clampToPlayArea(area, playerPos.x + (dx / d) * 0.62, playerPos.z + (dz / d) * 0.62);
+    }
+    b.carryTarget.x = dest.x;
+    b.carryTarget.z = dest.z;
+    ctx.nav.pathQueue = findFloorPath(area, ctx.x, ctx.z, dest.x, dest.z);
+    ctx.nav.isRunning = false;
+    b.clip = b.approachFlying ? 'fly_flap' : 'walk';
+    return;
+  }
+  if (b.carryingKind === 'cuddle_plush') {
+    let arrived = false;
+    if (b.approachFlying && ctx.isFlyingSpecies()) {
+      SCRATCH_BASKET_TARGET.x = b.carryTarget.x;
+      SCRATCH_BASKET_TARGET.y = area.floorY + 0.34;
+      SCRATCH_BASKET_TARGET.z = b.carryTarget.z;
+      const done = flyToward3D(ctx, area, SCRATCH_BASKET_TARGET, cfg.flightSpeedMps * 0.92, dt, false);
+      const d3 = Math.hypot(
+        b.carryTarget.x - ctx.x,
+        SCRATCH_BASKET_TARGET.y - ctx.y,
+        b.carryTarget.z - ctx.z,
+      );
+      arrived = done || d3 <= 0.36 || ctx.stateTimer >= 4.2;
+    } else {
+      const res = followPath(ctx, area, cfg.walkSpeedMps * 1.05, dt, false);
+      arrived = res === 'arrived' || res === 'stuck' || ctx.stateTimer >= 4.4;
+    }
+    if (arrived) {
+      b.carryingKind = null;
+      ctx.pendingEvents.push({
+        type: 'basket_toy_drop',
+        kind: 'cuddle_plush',
+        atNest: b.carryToNest,
+        x: ctx.x + Math.sin(ctx.yaw) * 0.16,
+        y: area.floorY,
+        z: ctx.z + Math.cos(ctx.yaw) * 0.16,
+      });
+      b.clip = b.approachFlying ? 'sky_boop_hover' : 'cuddle_nuzzle';
+      ctx.clipNonce += 1;
+      ctx.stateTimer = 0;
+      grantBond(ctx, 14, 'pet');
+    }
+    return;
+  }
+  faceToward(ctx, playerPos.x, playerPos.z, dt, cfg.turnSpeedRadPerSec * 1.2);
+  if (ctx.stateTimer >= 1.18) finishBasketPlay(ctx, area.floorY, 2.2);
+};

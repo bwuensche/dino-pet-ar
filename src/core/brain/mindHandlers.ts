@@ -87,6 +87,7 @@ export function createSnapshotScratch(): BrainSnapshot {
     scale: 1,
     eggTapProgress: 0,
     carryingBall: false,
+    carryingBasketToyKind: null,
     carryingTugRope: false,
     tugTension01: 0,
     tugLift01: 0,
@@ -233,6 +234,11 @@ export function syncMindEnvironment(ctx: BrainContext, incoming: MindEnvironment
   dst.livingRoomBlocksStacked = incoming.livingRoomBlocksStacked;
   dst.livingRoomRecordPlaying = incoming.livingRoomRecordPlaying;
   dst.livingRoomStarGlobeOn = incoming.livingRoomStarGlobeOn;
+  dst.toyBasketPlaced = incoming.toyBasketPlaced;
+  dst.toyBasketX = incoming.toyBasketX;
+  dst.toyBasketY = incoming.toyBasketY;
+  dst.toyBasketZ = incoming.toyBasketZ;
+  dst.toyBasketHasActiveToy = incoming.toyBasketHasActiveToy;
   dst.playerIdleSec = incoming.playerIdleSec;
   dst.playerMovedRecently = incoming.playerMovedRecently;
   dst.playerLookingAtDino = incoming.playerLookingAtDino;
@@ -586,6 +592,7 @@ export function tryStartAutonomousMindActivity(
   DELIB_CTX_SCRATCH.isFlying = ctx.isFlyingState();
   DELIB_CTX_SCRATCH.onElevatedSurface =
     ctx.nav.currentSurfaceId !== null || ctx.flight.currentRoostId !== null;
+  DELIB_CTX_SCRATCH.livingRoomVisible = mind.env.livingRoomVisible;
   DELIB_CTX_SCRATCH.interests = mind.interestPool;
   DELIB_CTX_SCRATCH.memory = mind.memory;
   DELIB_CTX_SCRATCH.cooldowns = mind.cooldowns;

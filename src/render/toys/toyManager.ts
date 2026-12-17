@@ -20,10 +20,11 @@ import { BowlingRenderer } from './bowlingRenderer.ts';
 import { BrachioToyRenderer } from './brachioToyRenderer.ts';
 import { FetchBallRenderer } from './fetchBallRenderer.ts';
 import { TreatRenderer } from './treatRenderer.ts';
+import { ToyBasketRenderer, type ToyBasketHitKind } from './toyBasketRenderer.ts';
 import { TugRopeRenderer } from './tugRopeRenderer.ts';
 import { XylophoneAndGiftRenderer } from './xylophoneAndGiftRenderer.ts';
 
-export type { BandInstrumentLivePose, BandInstrumentStageTarget, ToyIconKind };
+export type { BandInstrumentLivePose, BandInstrumentStageTarget, ToyBasketHitKind, ToyIconKind };
 
 export interface ToyManagerOptions {
   prototypes?: SharedPrototypeRegistry;
@@ -50,6 +51,7 @@ export class ToyManager {
   private readonly brachio: BrachioToyRenderer;
   private readonly tugRope: TugRopeRenderer;
   private readonly xyloAndGift: XylophoneAndGiftRenderer;
+  private readonly toyBasket: ToyBasketRenderer;
 
   constructor(scene: THREE.Scene, opts?: ToyManagerOptions) {
     this.ownsPrototypes = !opts?.prototypes;
@@ -63,10 +65,12 @@ export class ToyManager {
     this.brachio = new BrachioToyRenderer(scene, this.toySims.flowerRing);
     this.tugRope = new TugRopeRenderer(scene, this.toySims.tugRope);
     this.xyloAndGift = new XylophoneAndGiftRenderer(scene, this.toySims.keepsakes);
+    this.toyBasket = new ToyBasketRenderer(scene, this.toySims.basket, { loadGltf: opts?.loadGltf });
   }
 
   public async load(url = 'assets/models/toys.glb'): Promise<void> {
     if (this.disposed) return;
+    const basketLoad = this.toyBasket.load().catch(() => {});
     await this.prototypes.loadToys(url);
     if (this.disposed) return;
 
@@ -90,6 +94,7 @@ export class ToyManager {
       this.prototypes.getPropPrototype('toy_tug_knot'),
     );
     this.xyloAndGift.mountPrototypes(this.prototypes.getToyIconPrototype('xylophone'), propProtos);
+    await basketLoad;
   }
 
   // ---- Centralized Gimmick Teardown Seam (called exclusively by `gimmickAdapter.ts`) ----
@@ -138,6 +143,9 @@ export class ToyManager {
       case 'welcome_gift':
         this.toySims.clearGimmick('welcome_gift');
         this.xyloAndGift.hideWelcomeGift();
+        break;
+      case 'toy_basket':
+        this.toySims.clearGimmick('toy_basket');
         break;
       case 'band_jam':
         this.band.hideTambourine();
@@ -191,6 +199,23 @@ export class ToyManager {
 
   public getXylophoneBarWorldPosition(barIndex: number, out: THREE.Vector3): THREE.Vector3 {
     return this.xyloAndGift.getXylophoneBarWorldPosition(barIndex, out);
+  }
+
+  // ---- Portable Toy Basket & 4 Basket Toys Hit-Testing ----
+  public isToyBasketLoaded(): boolean {
+    return this.toyBasket.isLoaded();
+  }
+
+  public ensureToyBasketLoaded(url = 'assets/models/toy_basket.glb'): Promise<void> {
+    return this.toyBasket.load(url);
+  }
+
+  public hitTestToyBasketRay(raycaster: THREE.Raycaster): ToyBasketHitKind | null {
+    return this.toyBasket.hitTestRay(raycaster);
+  }
+
+  public hitTestToyBasketPoint(worldPoint: THREE.Vector3): ToyBasketHitKind | null {
+    return this.toyBasket.hitTestPoint(worldPoint);
   }
 
   // ---- Playdate 2.0 Dino Tambourine & 4-Piece Band Orchestra ----
@@ -261,6 +286,7 @@ export class ToyManager {
     this.xyloAndGift.sync();
     this.brachio.sync(dt);
     this.tugRope.sync(dt, floorY, rexMouth, rexYaw);
+    this.toyBasket.sync(dt);
     this.band.update(dt);
   }
 
@@ -285,6 +311,7 @@ export class ToyManager {
     this.brachio.dispose(registry);
     this.tugRope.dispose(registry);
     this.xyloAndGift.dispose(registry);
+    this.toyBasket.dispose();
 
     if (this.ownsPrototypes) {
       this.prototypes.dispose(registry);

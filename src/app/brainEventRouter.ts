@@ -19,6 +19,7 @@ import { isConsumableTreatKind } from '../core/input/xrHeldItem.ts';
 import { getMaxTreatBiteStage } from '../core/sims/treatPoolSim.ts';
 import type { PlayroomHud } from '../ui/playroomHud.ts';
 import { handleDinoContactEvent, handleMindBeatFxEvent, handleMindPropPokeEvent } from './mindBridge.ts';
+import { handleBasketToyBrainEvent, type BasketToyBrainEvent } from './toyBasketBridge.ts';
 import {
   BUBBLE_RAINBOW_COLORS,
   type ArHardwarePort,
@@ -1451,9 +1452,9 @@ const BOND_AND_PROGRESS_HANDLERS = {
   },
 } satisfies Partial<BrainEventHandlerMap>;
 
-/**
- * Single authoritative, compile-time exhaustive handler table covering ALL 109 `BrainEvent`s.
- */
+const routeBasketEv = (ev: BasketToyBrainEvent, ctx: BrainEventDispatchContext): void =>
+  handleBasketToyBrainEvent(ev, ctx.host, ctx.slot.speciesId, ctx.scratchPos);
+
 export const BRAIN_EVENT_HANDLERS: BrainEventHandlerMap = {
   ...EGG_AND_LOCOMOTION_HANDLERS,
   ...AERIAL_AND_SPECIES_HANDLERS,
@@ -1462,33 +1463,31 @@ export const BRAIN_EVENT_HANDLERS: BrainEventHandlerMap = {
   ...CARE_AND_TOY_HANDLERS,
   ...BOND_AND_PROGRESS_HANDLERS,
   mind_beat_fx: (ev, ctx) => handleMindBeatFxEvent(ev, ctx.host, ctx.scratchPos),
-  mind_prop_poke: (ev, ctx) => handleMindPropPokeEvent(ev, ctx.host, ctx.scratchPos),
+  mind_prop_poke: (ev, ctx) => handleMindPropPokeEvent(ev, ctx.host, ctx.scratchPos, ctx.slot.speciesId),
+  basket_duck_play: routeBasketEv,
+  basket_balloon_bat: routeBasketEv,
+  basket_jack_poke: routeBasketEv,
+  basket_plush_pickup: routeBasketEv,
+  basket_toy_drop: routeBasketEv,
   dino_contact: handleDinoContactEvent,
 };
 
-/**
- * Stateful, zero-GC router owning cue throttle timestamps & pre-allocated scratch vectors.
- */
+/** Stateful, zero-GC router owning cue throttle timestamps & pre-allocated scratch vectors. */
 export class BrainEventRouter implements BrainEventRouterPort {
   private readonly ctx: BrainEventDispatchContext;
 
   constructor(private readonly host: BrainEventHost) {
     const scratchPos = new THREE.Vector3();
-    const celebrateHerdTierUp = (
-      res: { tierUp: boolean; tier: 'curious_playmates' | 'best_buddies' | 'pack_family' },
-      x: number,
-      y: number,
-      z: number,
-    ): void => {
+    const celebrateHerdTierUp: BrainEventDispatchContext['celebrateHerdTierUp'] = (res, x, y, z) => {
       if (!res.tierUp) return;
       this.host.world.audio.band.playHerdTierFanfare();
       scratchPos.set(x, y + 0.14, z);
       this.host.world.particles.burstGoldenHearts(scratchPos, 10);
-      const tierLabel = getHerdFamiliarityLabel(res.tier);
-      this.host.actions.showBondToast(`💛 ${tierLabel}! Your dinos are closer friends!`, 3400, {
-        tone: 'celebration',
-        iconText: '🐾 💛 ✨',
-      });
+      this.host.actions.showBondToast(
+        `💛 ${getHerdFamiliarityLabel(res.tier)}! Your dinos are closer friends!`,
+        3400,
+        { tone: 'celebration', iconText: '🐾 💛 ✨' },
+      );
     };
 
     this.ctx = {

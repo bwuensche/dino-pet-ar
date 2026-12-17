@@ -86,6 +86,9 @@ export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDep
     welcome_gift: () => {
       toys.dismissGimmick('welcome_gift');
     },
+    toy_basket: () => {
+      toys.dismissGimmick('toy_basket');
+    },
     band_jam: (reason) => {
       toys.dismissGimmick('band_jam');
       deps.stopBandJam(reason === 'expired' || reason === 'manual_toggle');
@@ -107,6 +110,9 @@ export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDep
     shouldEnterRest: (id) => {
       if (id === 'melon_bowling') {
         return !toySims.bowling.hasStandingPins();
+      }
+      if (id === 'toy_basket') {
+        return toySims.basket.isResting();
       }
       return false;
     },
@@ -131,6 +137,9 @@ export function createProductionGimmickAdapter(deps: ProductionGimmickAdapterDep
       }
       if (id === 'snowball') {
         return !toySims.snowball.hasActiveSnow() && !deps.isHeldGimmick('snowball');
+      }
+      if (id === 'toy_basket') {
+        return !toySims.basket.hasActiveToy();
       }
       return false;
     },

@@ -34,6 +34,7 @@ const KIND_INDEX: Record<ThoughtBubbleKind, number> = {
   buddy_pass: 25,
   buddy_band: 26,
   play_tug_rope: 27,
+  play_toy_basket: 28,
 };
 
 let sharedAtlasTexture: THREE.CanvasTexture | null = null;
@@ -234,6 +235,45 @@ function drawIcon(ctx: CanvasRenderingContext2D, kind: ThoughtBubbleKind, cx: nu
       ctx.arc(-2, -3, 7, 0, Math.PI * 2);
       ctx.arc(13, -15, 6.5, 0, Math.PI * 2);
       ctx.fill();
+      break;
+    }
+    case 'play_toy_basket': {
+      // Woven wicker toy basket with sunny duck & pink balloon peeking out!
+      const el = (x: number, y: number, rx: number, ry: number, rot: number, fill: string) => {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      ctx.strokeStyle = '#d9a441';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(14, -14);
+      ctx.lineTo(10, 0);
+      ctx.stroke();
+      el(15, -21, 9.5, 11.5, 0.16, '#ff7896');
+      el(15, -21, 3.2, 3.2, 0, '#ffe57f');
+      el(-11, -13, 10.5, 10.5, 0, '#ffd43b');
+      el(-20, -11, 5.2, 3.1, -0.1, '#ff7f32');
+      el(-14, -15, 2.2, 2.2, 0, '#1e1916');
+      ctx.fillStyle = '#c99357';
+      ctx.strokeStyle = '#784d22';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-24, -4);
+      ctx.lineTo(24, -4);
+      ctx.lineTo(18, 22);
+      ctx.quadraticCurveTo(0, 27, -18, 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#34bfb3';
+      ctx.fillRect(-20, 7, 40, 4.5);
+      ctx.fillStyle = '#a36e38';
+      ctx.beginPath();
+      ctx.roundRect(-26, -8, 52, 8, 4);
+      ctx.fill();
+      ctx.stroke();
       break;
     }
     case 'play_tug_rope': {
@@ -886,14 +926,8 @@ export class ThoughtBubble3D {
       this.spriteTex.needsUpdate = true;
     }
 
-    // Dedicated golden sunshine halo + orbiting stars behind Golden Desires & Milestone Invitations!
-    this.haloMat = new THREE.SpriteMaterial({
-      map: getSharedGoldenHaloTexture(),
-      transparent: true,
-      opacity: 0,
-      depthTest: true,
-      depthWrite: false,
-    });
+    const sharedMatOpts = { transparent: true, opacity: 0, depthTest: true, depthWrite: false };
+    this.haloMat = new THREE.SpriteMaterial({ map: getSharedGoldenHaloTexture(), ...sharedMatOpts });
     this.haloSprite = new THREE.Sprite(this.haloMat);
     this.haloSprite.position.set(0, 0.135, -0.002);
     this.haloSprite.scale.set(0.195, 0.195, 1);
@@ -901,13 +935,7 @@ export class ThoughtBubble3D {
     this.haloSprite.visible = false;
     this.root.add(this.haloSprite);
 
-    this.spriteMat = new THREE.SpriteMaterial({
-      map: this.spriteTex,
-      transparent: true,
-      opacity: 0,
-      depthTest: true,
-      depthWrite: false,
-    });
+    this.spriteMat = new THREE.SpriteMaterial({ map: this.spriteTex, ...sharedMatOpts });
     this.sprite = new THREE.Sprite(this.spriteMat);
     this.sprite.position.set(0, 0.135, 0);
     this.sprite.scale.set(0.15, 0.15, 1);
@@ -915,13 +943,7 @@ export class ThoughtBubble3D {
     this.root.add(this.sprite);
 
     const dotGeo = new THREE.SphereGeometry(0.011, 8, 6);
-    this.dotMat = new THREE.MeshBasicMaterial({
-      color: 0xfffcf2,
-      transparent: true,
-      opacity: 0,
-      depthTest: true,
-      depthWrite: false,
-    });
+    this.dotMat = new THREE.MeshBasicMaterial({ color: 0xfffcf2, ...sharedMatOpts });
     this.dotLower = new THREE.Mesh(dotGeo, this.dotMat);
     this.dotLower.position.set(-0.014, 0.025, 0);
     this.dotLower.scale.setScalar(0.72);
@@ -1010,19 +1032,24 @@ export class ThoughtBubble3D {
       this.haloSprite.scale.set(haloScale, haloScale, 1);
     } else {
       this.haloSprite.visible = false;
-      if (source === 'buddy') {
-        this.spriteMat.color.setHex(0xe8fffb);
-        this.dotMat.color.setHex(0x9beee2);
-      } else if (source === 'full_tummy') {
-        this.spriteMat.color.setHex(0xfff1f2);
-        this.dotMat.color.setHex(0xfda4af);
-      } else if (source === 'confused') {
-        this.spriteMat.color.setHex(0xfffbeb);
-        this.dotMat.color.setHex(0xfcd34d);
-      } else {
-        this.spriteMat.color.setHex(0xffffff);
-        this.dotMat.color.setHex(0xfffcf2);
-      }
+      const sprHex =
+        source === 'buddy'
+          ? 0xe8fffb
+          : source === 'full_tummy'
+            ? 0xfff1f2
+            : source === 'confused'
+              ? 0xfffbeb
+              : 0xffffff;
+      const dotHex =
+        source === 'buddy'
+          ? 0x9beee2
+          : source === 'full_tummy'
+            ? 0xfda4af
+            : source === 'confused'
+              ? 0xfcd34d
+              : 0xfffcf2;
+      this.spriteMat.color.setHex(sprHex);
+      this.dotMat.color.setHex(dotHex);
     }
 
     this.spriteMat.opacity = Math.min(0.97, alpha * 0.97);

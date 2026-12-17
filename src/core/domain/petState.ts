@@ -34,6 +34,7 @@ export type ThoughtBubbleKind =
   | 'play_melon'
   | 'play_ring'
   | 'play_tug_rope'
+  | 'play_toy_basket'
   | 'pet_heart'
   | 'sleep_moon'
   | 'curious_sparkle'
@@ -424,6 +425,8 @@ export function isThoughtFulfilledByCategory(kind: ThoughtBubbleKind, category: 
       return category === 'aerial_melon' || category === 'fetch';
     case 'play_tug_rope':
       return category === 'aerial_melon' || category === 'tug_rope' || category === 'fetch';
+    case 'play_toy_basket':
+      return category === 'fetch' || category === 'bubbles' || category === 'pet';
     case 'play_firefly':
       return category === 'fireflies' || category === 'firefly';
     case 'play_hide_seek':

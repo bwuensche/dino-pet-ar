@@ -82,6 +82,7 @@ export type QuickRingAction =
   | 'bubbles'
   | 'snowball'
   | 'xylophone'
+  | 'toy_basket'
   | 'tambourine'
   | 'friend_rex'
   | 'friend_ptero'
@@ -257,6 +258,7 @@ export type FunActionBeaconId =
   | 'perch'
   | 'nap'
   | 'xylophone'
+  | 'toy_basket'
   | 'trick_serenade'
   | 'groom'
   | 'party_dance'
@@ -305,6 +307,8 @@ export function getDesireActionTarget(
       return { dockSlot: 'play_toy', trayTool: 'flower_ring' };
     case 'play_tug_rope':
       return { dockSlot: 'play_toy', trayTool: 'tug_rope' };
+    case 'play_toy_basket':
+      return { dockSlot: 'fun', funTab: 'play', funAction: 'toy_basket' };
     case 'play_bubbles':
       return { dockSlot: 'magic', trayTool: 'bubbles' };
     case 'play_firefly':
@@ -447,6 +451,8 @@ export function getThoughtBubbleEmoji(kind: ThoughtBubbleKind): string {
       return '🌸';
     case 'play_tug_rope':
       return '🪢';
+    case 'play_toy_basket':
+      return '🧺';
     case 'play_firefly':
       return '🪲';
     case 'play_hide_seek':

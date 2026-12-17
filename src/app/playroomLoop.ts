@@ -51,6 +51,11 @@ import {
 } from '../core/domain/petState.ts';
 import type { DinoColliderInfo, SnowballEvent } from '../core/sims/snowballSim.ts';
 import { ALL_SPECIES_IDS, getSpeciesConfig, type SpeciesId } from '../core/domain/species.ts';
+import {
+  resolveBasketStimulusForSlot,
+  stepToyBasketWithFeedback,
+  syncToyBasketPlacement,
+} from './toyBasketBridge.ts';
 import { computeScreenPerchPose } from '../core/input/tabletGestures.ts';
 import type { DinoActor } from '../render/dino/dinoActor.ts';
 import type { OffscreenBubble3D } from '../render/xrUi/offscreenBubble3D.ts';
@@ -95,6 +100,7 @@ const THOUGHT_TO_QUICK_RING_DESIRE: Partial<Record<ThoughtBubbleKind, QuickRingA
   play_melon: 'melon',
   play_ring: 'flower_ring',
   play_tug_rope: 'tug_rope',
+  play_toy_basket: 'toy_basket',
   play_sky_hoops: 'hoop',
   play_snowball: 'snowball',
   wearable_hat: 'wearable',
@@ -406,6 +412,7 @@ export class PlayroomLoop {
     scale: 1,
     eggTapProgress: 0,
     carryingBall: false,
+    carryingBasketToyKind: null,
     carryingTugRope: false,
     tugTension01: 0,
     tugLift01: 0,
@@ -870,25 +877,27 @@ export class PlayroomLoop {
     const flowerRingStim = gimmicks.canEmitStimulus('flower_ring') ? toySims.flowerRing.getStimulus() : null;
     const tugRopeStim = gimmicks.canEmitStimulus('tug_rope') ? toySims.tugRope.getStimulus() : null;
     const xyloStim = gimmicks.canEmitStimulus('xylophone') ? toySims.keepsakes.getXylophoneStimulus() : null;
-    const ballChaserId =
-      ballStim && ballStim.active
-        ? playdateDirector.pickBallChaser(activeMembers, ballStim.x, ballStim.z, pool.roster.activeSpeciesId)
-        : null;
-    if (!ballStim || !ballStim.active) {
-      playdateDirector.clearBallClaim();
-    }
+    const basketStim = gimmicks.canEmitStimulus('toy_basket')
+      ? (toySims.basket?.getStimulus() ?? null)
+      : null;
+    syncToyBasketPlacement(host, hidingNestAndDinos);
+    const ballChaserId = ballStim?.active
+      ? playdateDirector.pickBallChaser(activeMembers, ballStim.x, ballStim.z, pool.roster.activeSpeciesId)
+      : null;
+    if (!ballStim?.active) playdateDirector.clearBallClaim();
 
     let heldToyTarget: { x: number; y: number; z: number } | null = null;
+    const heldKind = currentHeldItem?.kind;
     if (
-      currentHeldItem &&
-      (currentHeldItem.kind === 'ball' ||
-        currentHeldItem.kind === 'amber' ||
-        currentHeldItem.kind === 'melon' ||
-        currentHeldItem.kind === 'flower_ring' ||
-        currentHeldItem.kind === 'tug_rope' ||
-        currentHeldItem.kind === 'snowball')
+      heldKind === 'ball' ||
+      heldKind === 'amber' ||
+      heldKind === 'melon' ||
+      heldKind === 'flower_ring' ||
+      heldKind === 'tug_rope' ||
+      heldKind === 'snowball'
     ) {
-      const activeHeldHand = currentHeldItem.side === 'left' ? xrInput.left.snapshot : xrInput.right.snapshot;
+      const activeHeldHand =
+        currentHeldItem!.side === 'left' ? xrInput.left.snapshot : xrInput.right.snapshot;
       if (activeHeldHand.tracked) {
         scratchHeldToyTarget.x = activeHeldHand.tipPos.x;
         scratchHeldToyTarget.y = activeHeldHand.tipPos.y;
@@ -955,22 +964,23 @@ export class PlayroomLoop {
         inputs.rightHandPerch = undefined;
       }
       inputs.sparOffer = undefined;
+      const sid = slot.speciesId;
       inputs.treat = allowTreat;
-      inputs.thermal = gimmicks.canEmitStimulusForSpecies('thermal', slot.speciesId) ? thermalStim : null;
-      inputs.hoops = gimmicks.canEmitStimulusForSpecies('sky_hoops', slot.speciesId)
-        ? hoopStims
-        : EMPTY_HOOP_STIMS;
-      inputs.treasure = gimmicks.canEmitStimulusForSpecies('amber_treasure', slot.speciesId)
-        ? treasureStim
-        : null;
-      inputs.ball = ballStim && (!ballChaserId || ballChaserId === slot.speciesId) ? ballStim : null;
+      inputs.thermal = gimmicks.canEmitStimulusForSpecies('thermal', sid) ? thermalStim : null;
+      inputs.hoops = gimmicks.canEmitStimulusForSpecies('sky_hoops', sid) ? hoopStims : EMPTY_HOOP_STIMS;
+      inputs.treasure = gimmicks.canEmitStimulusForSpecies('amber_treasure', sid) ? treasureStim : null;
+      inputs.ball = ballStim && (!ballChaserId || ballChaserId === sid) ? ballStim : null;
       inputs.firefly = fireflyStim;
-      inputs.melon = gimmicks.canEmitStimulusForSpecies('melon_bowling', slot.speciesId) ? melonStim : null;
-      inputs.flowerRing = gimmicks.canEmitStimulusForSpecies('flower_ring', slot.speciesId)
-        ? flowerRingStim
-        : null;
-      inputs.tugRope = gimmicks.canEmitStimulusForSpecies('tug_rope', slot.speciesId) ? tugRopeStim : null;
+      inputs.melon = gimmicks.canEmitStimulusForSpecies('melon_bowling', sid) ? melonStim : null;
+      inputs.flowerRing = gimmicks.canEmitStimulusForSpecies('flower_ring', sid) ? flowerRingStim : null;
+      inputs.tugRope = gimmicks.canEmitStimulusForSpecies('tug_rope', sid) ? tugRopeStim : null;
       inputs.xylophone = xyloStim;
+      inputs.basketToy = resolveBasketStimulusForSlot(
+        basketStim,
+        sid,
+        pool.roster.activeSpeciesId,
+        playdateActive,
+      );
 
       let bubbleTarget: BubbleTarget | null = null;
       if (
@@ -1213,12 +1223,11 @@ export class PlayroomLoop {
     }
 
     bandJam.stepFrame(dt);
+    stepToyBasketWithFeedback(host, dt);
 
     for (let i = 0; i < activeSlots.length; i++) {
       const s = activeSlots[i];
-      if (s.lastSnapshot?.state !== 'EATING') {
-        toySims.treats.finishEatenTreatsBy(s.speciesId, false);
-      }
+      if (s.lastSnapshot?.state !== 'EATING') toySims.treats.finishEatenTreatsBy(s.speciesId, false);
       s.actor.getMouthWorldPosition(scratchPos);
       s.actor.getForwardDirection(scratchDir);
       toySims.treats.syncEatenTreatMouthAnchor(

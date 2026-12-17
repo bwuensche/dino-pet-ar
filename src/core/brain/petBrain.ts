@@ -76,7 +76,11 @@ import {
   triggerWelcomeGift,
   tryCompleteHighFive,
 } from './coreStateHandlers.ts';
-import { resolvePlayFlourish } from './fetchAndFireflyHandlers.ts';
+import {
+  resolvePlayFlourish,
+  setBasketToyStimulus,
+  triggerJackBoxStartle,
+} from './fetchAndFireflyHandlers.ts';
 import {
   commandHighRoost,
   commandTakeoff,
@@ -932,47 +936,42 @@ export class PetBrain {
   ): void {
     reactToNestInteraction(this.ctx, kind, area);
   }
-
   public hideUnderTable(area: RoomPlayArea, playerPos: Vec2, hideoutId?: string): boolean {
     return hideUnderTable(this.ctx, area, playerPos, hideoutId);
   }
-
   public triggerPeekabooPounceOut(area?: RoomPlayArea): boolean {
     return triggerPeekabooPounceOut(this.ctx, area);
   }
-
   public beckonTo(area: RoomPlayArea, targetX: number, targetZ: number, targetY?: number): void {
     beckonTo(this.ctx, area, targetX, targetZ, targetY);
   }
-
   public celebrateHop(awardBond = true): void {
     celebrateHop(this.ctx, awardBond);
   }
-
   public performTrick(trickId: TrickId, awardXp = true): boolean {
     return performTrick(this.ctx, trickId, awardXp);
   }
-
   public triggerSurpriseEmote(emoteOverride?: SurpriseEmoteId, distToPlayer = 1.6): boolean {
     return triggerSurpriseEmote(this.ctx, emoteOverride, distToPlayer);
   }
-
   public getSurpriseCooldownRemaining(): number {
     return this.core.surpriseCooldown;
   }
-
   public triggerWelcomeGift(area?: RoomPlayArea, playerPos?: Vec2): boolean {
     return triggerWelcomeGift(this.ctx, area, playerPos);
   }
-
   public setXylophoneStimulus(xylo: XylophoneStimulus | null): void {
     setXylophoneStimulus(this.ctx, xylo);
   }
-
+  public setBasketToyStimulus(stim: import('./types.ts').BasketToyStimulus | null): void {
+    setBasketToyStimulus(this.ctx, stim);
+  }
+  public triggerJackBoxStartle(boxX: number, boxZ: number): boolean {
+    return triggerJackBoxStartle(this.ctx, boxX, boxZ);
+  }
   public inviteToXylophone(xylo: XylophoneStimulus, area: RoomPlayArea): boolean {
     return inviteToXylophone(this.ctx, xylo, area);
   }
-
   public tryCompleteHighFive(worldPoint?: WorldPoint3): boolean {
     return tryCompleteHighFive(this.ctx, worldPoint);
   }
@@ -1290,6 +1289,7 @@ export class PetBrain {
       setSnowStimuli(this.ctx, inputs.snowball, inputs.snowman, inputs.snowBomberTarget);
     }
     setXylophoneStimulus(this.ctx, inputs.xylophone);
+    setBasketToyStimulus(this.ctx, inputs.basketToy ?? null);
     setBubbleStimulus(this.ctx, inputs.bubble);
   }
 
@@ -1504,6 +1504,7 @@ export class PetBrain {
       f.treasureDeliverCooldown = Math.max(0, f.treasureDeliverCooldown - dt);
     }
     if (c.xylophoneCooldown > 0) c.xylophoneCooldown = Math.max(0, c.xylophoneCooldown - dt);
+    if (c.basket.cooldown > 0) c.basket.cooldown = Math.max(0, c.basket.cooldown - dt);
     if (f.hoopComboTimer > 0) {
       f.hoopComboTimer = Math.max(0, f.hoopComboTimer - dt);
       if (f.hoopComboTimer === 0) f.hoopCombo = 0;
@@ -1656,12 +1657,9 @@ export class PetBrain {
     if (this.tug.cooldown > 0) this.tug.cooldown = Math.max(0, this.tug.cooldown - dt);
     if (p.slowPetCooldown > 0) p.slowPetCooldown = Math.max(0, p.slowPetCooldown - dt);
     if (p.fastTickleCooldown > 0) p.fastTickleCooldown = Math.max(0, p.fastTickleCooldown - dt);
-    if (this.ctx.state !== 'PETTED' && this.ctx.state !== 'GROOMING_PREEN') {
-      p.slowPetSec = Math.max(0, p.slowPetSec - dt * 0.8);
-    }
-    if (this.ctx.state !== 'TICKLED') {
-      p.fastTickleSec = Math.max(0, p.fastTickleSec - dt * 1.1);
-    }
+    const stNow = this.ctx.state;
+    if (stNow !== 'PETTED' && stNow !== 'GROOMING_PREEN') p.slowPetSec = Math.max(0, p.slowPetSec - dt * 0.8);
+    if (stNow !== 'TICKLED') p.fastTickleSec = Math.max(0, p.fastTickleSec - dt * 1.1);
     stepContactTimers(this.ctx, dt);
   }
 
@@ -1740,6 +1738,7 @@ export class PetBrain {
     s.scale = getPetScale(this.profile);
     s.eggTapProgress = Math.min(1, c.eggTaps / cfg.eggTapsToHatch);
     s.carryingBall = c.carryingBall;
+    s.carryingBasketToyKind = c.basket.carryingKind;
     s.carryingTugRope = t.carryingTugRope;
     s.tugTension01 = st === 'TUG_PULL' ? (t.isBuddyPull ? 0.68 : (t.activeTugRope?.tension01 ?? 0.45)) : 0;
     s.tugLift01 = st === 'TUG_PULL' && !t.isBuddyPull ? (t.activeTugRope?.liftFactor01 ?? 0) : 0;

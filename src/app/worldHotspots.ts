@@ -20,6 +20,7 @@ import { getBondProgress } from '../core/domain/bondProgression.ts';
 import { getActivitySpecById } from '../core/mind/activityCatalog.ts';
 import type { RoomInterest } from '../core/mind/types.ts';
 import { clampToPlayArea } from '../core/navigation/roomGraph.ts';
+import { handleToyBasketHit } from './toyBasketBridge.ts';
 import type {
   BandJamPort,
   CompanionPoolPort,
@@ -111,8 +112,6 @@ const MOBILE_TAP_INTEREST_SCRATCH: RoomInterest = {
 export class WorldHotspotController implements WorldHotspotPort {
   private readonly scratchPos = new THREE.Vector3();
   private readonly scratchCarryPos = new THREE.Vector3();
-  private readonly scratchVel = new THREE.Vector3();
-  private basketSurpriseToggle = 0;
 
   constructor(private readonly host: WorldHotspotHost) {}
 
@@ -368,9 +367,23 @@ export class WorldHotspotController implements WorldHotspotPort {
     );
   }
 
+  /** Tapping/clicking the portable Toy Basket OR any active popped-out basket toy (Living Room + AR!). */
+  public tryInteractToyBasketByRay(ray: THREE.Raycaster): boolean {
+    const hit = this.host.world.toys.hitTestToyBasketRay?.(ray) ?? null;
+    if (!hit) return false;
+    return handleToyBasketHit(this.host, hit);
+  }
+
+  /** Bare-hand Quest 3 fingertip poke on the portable Toy Basket OR any active basket toy! */
+  public tryInteractToyBasketByPoint(worldPoint: THREE.Vector3): boolean {
+    const hit = this.host.world.toys.hitTestToyBasketPoint?.(worldPoint) ?? null;
+    if (!hit) return false;
+    return handleToyBasketHit(this.host, hit);
+  }
+
   public tryInteractLivingRoomByRay(ray: THREE.Raycaster): boolean {
-    const { host, scratchPos, scratchVel } = this;
-    const { world, livingRoom, gimmicks, pool, bandJam, session, actions } = host;
+    const { host, scratchPos } = this;
+    const { world, livingRoom, pool, bandJam, session, actions } = host;
 
     if (!livingRoom.livingRoomActor.root.visible) return false;
     const hit = livingRoom.livingRoomActor.hitTestHotspot(ray);
@@ -470,6 +483,9 @@ export class WorldHotspotController implements WorldHotspotPort {
         return true;
       }
       case 'basket_rustle': {
+        if (handleToyBasketHit(this.host, 'basket')) {
+          return true;
+        }
         world.audio.pushWorldSource(wp.x, wp.y, wp.z, false);
         try {
           world.audio.world.playBasketRustle();
@@ -477,50 +493,6 @@ export class WorldHotspotController implements WorldHotspotPort {
           world.audio.popWorldSource();
         }
         world.particles.burstSparkles(hit.worldPoint, [0x62d9cb, 0xf59e0b, 0xff8577], 16);
-        if (leadBrain.isHatchedAndReady()) {
-          this.basketSurpriseToggle = (this.basketSurpriseToggle + 1) % 2;
-          if (this.basketSurpriseToggle === 1) {
-            gimmicks.activate('bubbles', pool.getGimmickCtx());
-            for (let b = 0; b < 3; b++) {
-              world.toySims.bubbles.spawnBubble(
-                1.68 - b * 0.06,
-                0.34 + b * 0.05,
-                0.42 - b * 0.06,
-                -0.48 - b * 0.08,
-                0.36 + b * 0.06,
-                -0.22 + (b - 1) * 0.14,
-                b === 1 ? 'giant' : 'medium',
-                null,
-              );
-            }
-            actions.showBondToast('🧺 Surprise bubbles popped out of the toy basket!', 2200, {
-              tone: 'info',
-              iconText: '🧺 🫧 ✨',
-            });
-          } else {
-            gimmicks.activate('fetch_ball', pool.getGimmickCtx(), { phase: 'active' });
-            scratchPos.set(1.66, 0.36, 0.4);
-            scratchVel.set(-1.35, 1.85, -0.58);
-            world.toySims.fetchBall.throwBall(
-              scratchPos.x,
-              scratchPos.y,
-              scratchPos.z,
-              scratchVel.x,
-              scratchVel.y,
-              scratchVel.z,
-            );
-            world.audio.pushWorldSource(1.66, 0.36, 0.4, false);
-            try {
-              world.audio.toys.playThrowWhoosh();
-            } finally {
-              world.audio.popWorldSource();
-            }
-            actions.showBondToast('🧺 Surprise fetch ball bounced out of the basket!', 2200, {
-              tone: 'info',
-              iconText: '🧺 🎾 ✨',
-            });
-          }
-        }
         return true;
       }
       case 'clock_cycle_time': {

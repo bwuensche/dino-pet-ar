@@ -17,6 +17,7 @@ import { FetchBallSim, type FetchBallBounceCallback, type FetchBallStepResult } 
 import { FlowerRingSim } from './flowerRingSim.ts';
 import { KeepsakeToySim } from './keepsakeToySim.ts';
 import { SnowballSim, type DinoColliderInfo, type SnowballEvent } from './snowballSim.ts';
+import { ToyBasketSim, type BasketToyStepOptions, type ToyBasketEvent } from './toyBasketSim.ts';
 import type { ToyVec3Like } from './toyPhysics.ts';
 import { TreatPoolSim, type TreatSlotState } from './treatPoolSim.ts';
 import { TugRopeSim, type TugRopeEvent, type TugVec3 } from './tugRopeSim.ts';
@@ -32,6 +33,7 @@ export interface PlayroomToySimsOptions {
   readonly aerial?: AerialToySim;
   readonly flowerRing?: FlowerRingSim;
   readonly keepsakes?: KeepsakeToySim;
+  readonly basket?: ToyBasketSim;
 }
 
 export interface PlayroomToysStepOptions {
@@ -92,6 +94,7 @@ export class PlayroomToySims {
   public readonly aerial: AerialToySim;
   public readonly flowerRing: FlowerRingSim;
   public readonly keepsakes: KeepsakeToySim;
+  public readonly basket: ToyBasketSim;
 
   private readonly scratchBowlingResult: BowlingStepResult = {
     melonSupportY: 0,
@@ -126,6 +129,7 @@ export class PlayroomToySims {
     this.aerial = opts?.aerial ?? new AerialToySim(rng);
     this.flowerRing = opts?.flowerRing ?? new FlowerRingSim();
     this.keepsakes = opts?.keepsakes ?? new KeepsakeToySim();
+    this.basket = opts?.basket ?? new ToyBasketSim(rng);
 
     this.scratchToysTickResult = {
       bowling: this.scratchBowlingResult,
@@ -153,6 +157,7 @@ export class PlayroomToySims {
     this.aerial.clearAll();
     this.flowerRing.clear();
     this.keepsakes.clearAll();
+    this.basket.clearAll();
   }
 
   /**
@@ -199,6 +204,9 @@ export class PlayroomToySims {
         return true;
       case 'welcome_gift':
         this.keepsakes.clearWelcomeGift();
+        return true;
+      case 'toy_basket':
+        this.basket.tuckActiveToy();
         return true;
       case 'hand_perch':
       case 'band_jam':
@@ -274,6 +282,11 @@ export class PlayroomToySims {
     buddyMouth: TugVec3 | null,
   ): TugRopeEvent[] {
     return this.tugRope.update(dt, floorY, rexMouth, buddyMouth);
+  }
+
+  /** Steps the portable Toy Basket & its 4 interactive basket toys. */
+  public stepBasket(dt: number, area: RoomPlayArea, opts?: BasketToyStepOptions): readonly ToyBasketEvent[] {
+    return this.basket.step(dt, area, opts);
   }
 
   /**

@@ -229,6 +229,7 @@ export const LIVING_ROOM_ACTIVITY_SPECS: readonly ActivitySpec[] = [
     label: 'Toy Basket Bubble Raid',
     category: 'invite',
     requiresGround: true,
+    livingRoomOnly: true,
     requiredInterest: 'room_toy_basket',
     energyDelta: -0.09,
     cooldownSec: 34,

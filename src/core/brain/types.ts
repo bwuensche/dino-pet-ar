@@ -22,6 +22,14 @@ import type { BallStimulus } from '../sims/fetchBallSim.ts';
 import type { FlowerRingStimulus } from '../sims/flowerRingSim.ts';
 import type { WelcomeGiftKind, XylophoneStimulus } from '../sims/keepsakeToySim.ts';
 import type { SnowballStimulus, SnowmanStimulus } from '../sims/snowballSim.ts';
+import {
+  createBasketToyBrainState,
+  resetBasketToyBrainState,
+  type BasketToyBrainEvent,
+  type BasketToyBrainState,
+  type BasketToyKind,
+  type BasketToyStimulus,
+} from '../sims/toyBasketSim.ts';
 import type { TreatStimulus } from '../sims/treatPoolSim.ts';
 import type { TugRopeStimulus } from '../sims/tugRopeSim.ts';
 import type { BrainStimulusPriority, TreatType } from '../domain/gimmickTypes.ts';
@@ -63,6 +71,8 @@ import type {
 
 export type {
   BallStimulus,
+  BasketToyKind,
+  BasketToyStimulus,
   FireflyStimulus,
   FlowerRingStimulus,
   HoopStimulus,
@@ -157,6 +167,8 @@ export type BrainState =
   | 'TUG_PULL'
   | 'TUG_TUMBLE'
   | 'TUG_RETURN'
+  | 'BASKET_TOY_APPROACH'
+  | 'BASKET_TOY_PLAY'
   | 'AUTONOMOUS_BEAT';
 
 export type BrainStateTier =
@@ -223,6 +235,7 @@ export interface BrainFrameInputs {
   flowerRing: FlowerRingStimulus | null;
   tugRope: TugRopeStimulus | null;
   xylophone: XylophoneStimulus | null;
+  basketToy?: BasketToyStimulus | null;
   /** When true, applies winter snowball / snowman / bomber stimuli this tick. */
   winterActive: boolean;
   snowball: SnowballStimulus | null;
@@ -255,6 +268,7 @@ export function resetBrainFrameInputs(inputs: BrainFrameInputs): void {
   inputs.flowerRing = null;
   inputs.tugRope = null;
   inputs.xylophone = null;
+  inputs.basketToy = null;
   inputs.winterActive = false;
   inputs.snowball = null;
   inputs.snowman = null;
@@ -287,7 +301,8 @@ export type TakeoffNextState =
   | 'BUDDY_BAND_JAM'
   | 'BUDDY_SKY_BOOP'
   | 'SNOW_BOMBER_SWOOP'
-  | 'SNOWMAN_SMASH';
+  | 'SNOWMAN_SMASH'
+  | 'BASKET_TOY_APPROACH';
 
 export type SurpriseEmoteId = 'wave_hello' | 'silly_wiggle' | 'playful_bow' | 'tail_chase';
 
@@ -471,7 +486,8 @@ export type UnreachableTargetKind =
   | 'surface'
   | 'hideout'
   | 'xylophone'
-  | 'tug_rope';
+  | 'tug_rope'
+  | 'basket_toy';
 
 export type FishCatchStyle = 'dive_stoop' | 'sky_leap' | 'bank_swoop' | 'hover_snatch';
 export type FishInterceptPhase = 'takeoff_surge' | 'dive_stoop' | 'bank_pursuit' | 'lunge_snap';
@@ -671,6 +687,7 @@ export type BrainEvent =
   | { type: 'tug_pop_win'; x: number; y: number; z: number }
   | { type: 'tug_floor_pickup'; x: number; y: number; z: number }
   | { type: 'tug_drop'; x: number; y: number; z: number }
+  | BasketToyBrainEvent
   | { type: 'desire_started'; category: BondV3Category; kind: ThoughtBubbleKind }
   | { type: 'hide_rustle_giggle'; x: number; y: number; z: number }
   | { type: 'perch_locator_chirp'; x: number; y: number; z: number }
@@ -695,6 +712,7 @@ export interface BrainSnapshot {
   scale: number;
   eggTapProgress: number;
   carryingBall: boolean;
+  carryingBasketToyKind: BasketToyKind | null;
   carryingTugRope: boolean;
   tugTension01: number;
   tugLift01: number;
@@ -716,48 +734,29 @@ export interface BrainSnapshot {
   wallNormalZ: number;
   groomZone: GroomZone | null;
   hoopCombo: number;
-  /** True when tucked or peeking beneath a table/desk hideout. */
   isUnderTable: boolean;
-  /** Smooth 0..1 crouch compression blend so the dino fits comfortably under low coffee tables! */
   underTableCrouch: number;
-  /** World Y height of any overhead furniture underside directly above the dino (or null in open air). */
   overheadCeilingY: number | null;
   hideoutLabel: string | null;
-  /** Zero-text diegetic Thought Bubble icon currently pulsing above the dino's head (or null). */
   thoughtBubble: ThoughtBubbleKind | null;
-  /** True when the active Thought Bubble is an Expressive Desire or Guided Milestone Invitation! */
   thoughtBubbleIsGolden: boolean;
-  /** Semantic source of the active Thought Bubble so UI & 3D rendering frame Desires, Milestones, Moods, Full-Tummy, Confused, and Playdate distinctly. */
   thoughtBubbleSource: ThoughtBubbleSource | null;
-  /** Active Expressive Desire category (or null) for Dock/QuickRing beaconing. */
   activeDesireCategory: BondV3Category | null;
-  /** Non-null when BP is ready for the next Heart Stage and awaiting its Guided First Moment. */
   pendingMilestone: BondMilestoneMeta | null;
-  /** Dominant mood intensity (0.05..1.0) for procedural posture, breathing & morph modulation. */
   moodIntensity: number;
-  /** 0..1 tummy fullness indicator (1 = cozily full after 3 treats). */
   tummyFullness01: number;
   /** 0..1 live progress of an active petting/grooming/bubble/rest bout for rising shimmer cues. */
   boutProgress01: number;
-  /** True when standing politely under a held treat waiting for the player to lower it to snout height. */
   waitingForHeldTreat: boolean;
-  /** True when holding a paw up waiting for the player to tap a High-Five. */
   awaitingHighFive: boolean;
-  /** Active gift kind while walking over in GIFT_BRING (or null). */
   carryingGiftKind: WelcomeGiftKind | null;
-  /** Emergent personality quirk (or null before 6 bouts). */
   quirk: PetPersonalityQuirk | null;
-  /** True when Welcome-Back Reunion Spark bonus bank is ready for 2x Golden Stamps. */
   hasReunionSpark: boolean;
-  /** True during Treat #3 blissful slow-chew. */
   isSlowChewing: boolean;
-  /** Active treat type currently being eaten (or null outside EATING). */
   eatingTreatType: TreatType | null;
-  /** Active treat slot ID currently being eaten (or null outside EATING). */
   eatingTreatId: number | null;
-  /** Current visual bite progress during EATING: 0 = whole, 1 = after bite 1, 2 = after bite 2, 3 = swallowed. */
+  /** Visual bite stage during EATING: 0 = whole, 1 = bite 1, 2 = bite 2, 3 = swallowed. */
   eatingBiteStage: number;
-  /** True after the happy gulp beat inside EATING (drives blissful crescent-eye settle). */
   eatingGulping: boolean;
   /** True briefly during Treat #4 cute puffed-cheek full-tummy decline. */
   fullTummyDeclineActive: boolean;
@@ -1518,12 +1517,14 @@ export interface CoreInteractionState {
   xyloMelodyStep: number;
   xylophoneNoteNonce: number;
   xyloApproachFlying: boolean;
+  basket: BasketToyBrainState;
   playAction: PlayActionState;
 }
 
 export function createCoreInteractionState(rng: () => number): CoreInteractionState {
   const s = {
     bubblePopPos: { x: 0, y: 0.3, z: 0 },
+    basket: createBasketToyBrainState(),
     playAction: { ...PLAY_ACTION_DEFAULTS },
   } as CoreInteractionState;
   resetCoreInteractionState(s, rng);
@@ -1592,6 +1593,7 @@ export function resetCoreInteractionState(s: CoreInteractionState, rng: () => nu
   s.xyloMelodyStep = 0;
   s.xylophoneNoteNonce = 0;
   s.xyloApproachFlying = false;
+  resetBasketToyBrainState(s.basket);
   Object.assign(s.playAction, PLAY_ACTION_DEFAULTS);
 }
 
@@ -1799,7 +1801,6 @@ export interface BrainContext {
   clipNonce: number;
   pendingEvents: BrainEvent[];
   readonly rng: () => number;
-
   readonly hide: HideState;
   readonly flight: FlightState;
   readonly gimmick: SpeciesGimmickState;
@@ -1810,8 +1811,6 @@ export interface BrainContext {
   readonly nav: NavState;
   readonly bond: BondRuntimeState;
   readonly mind: MindRuntimeState;
-
-  // Pure state & capability predicates
   isHatchedAndReady(): boolean;
   isFlyingSpecies(): boolean;
   isRex(): boolean;
@@ -1823,7 +1822,6 @@ export interface BrainContext {
   isCalmRoam(): boolean;
   isCalmForPlaydate(): boolean;
   isCalmForPairChemistry(): boolean;
-  // Narrow cross-domain transition primitives (keeps handler files acyclic)
   celebrateHop(awardBond?: boolean): void;
   performTrick(trickId: TrickId, awardXp?: boolean): boolean;
   dropBallHere(): void;

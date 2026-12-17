@@ -102,6 +102,7 @@ export interface PlayroomHudCallbacks {
   onToggleCouchHop?: () => void;
   onToggleTableHide: () => void;
   onToggleXylophone: () => void;
+  onTriggerToyBasket?: () => void;
   onToggleMute: () => boolean;
   onToggleRoomDebug?: () => boolean;
   onTogglePhotoBackdrop?: () => boolean;
@@ -203,6 +204,7 @@ class PlayroomHudSurface {
   private readonly couchBtn: HTMLButtonElement;
   private readonly tableHideBtn: HTMLButtonElement;
   private readonly xylophoneBtn: HTMLButtonElement;
+  private readonly toyBasketBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
 
   // Desktop-only optional controls
@@ -453,6 +455,7 @@ class PlayroomHudSurface {
     this.couchBtn = this.hudRoot.querySelector('[data-hud-action="couch"]') as HTMLButtonElement;
     this.tableHideBtn = this.hudRoot.querySelector('[data-hud-action="table_hide"]') as HTMLButtonElement;
     this.xylophoneBtn = this.hudRoot.querySelector('[data-hud-action="xylophone"]') as HTMLButtonElement;
+    this.toyBasketBtn = this.hudRoot.querySelector('[data-hud-action="toy_basket"]') as HTMLButtonElement;
     this.resetBtn = this.hudRoot.querySelector('[data-hud-el="reset-egg"]') as HTMLButtonElement;
 
     for (const row of this.hudRoot.querySelectorAll<HTMLDivElement>('[data-hud-wearable-row]')) {
@@ -660,6 +663,7 @@ class PlayroomHudSurface {
     wireDrawerAction('nap', () => callbacks.onToggleNap());
     wireDrawerAction('couch', () => callbacks.onToggleCouchHop?.());
     wireDrawerAction('table_hide', () => callbacks.onToggleTableHide(), 1.06);
+    wireDrawerAction('toy_basket', () => callbacks.onTriggerToyBasket?.(), 1.08);
     wireDrawerAction('xylophone', () => callbacks.onToggleXylophone(), 1.1);
 
     // Top bar shared buttons
@@ -1522,6 +1526,7 @@ class PlayroomHudSurface {
     this.rightPerchBtn?.classList.toggle('is-desire-beacon', funAct === 'perch');
     this.napBtn.classList.toggle('is-desire-beacon', funAct === 'nap');
     this.xylophoneBtn.classList.toggle('is-desire-beacon', funAct === 'xylophone');
+    this.toyBasketBtn.classList.toggle('is-desire-beacon', funAct === 'toy_basket');
     this.pteroGroomBtn.classList.toggle('is-desire-beacon', funAct === 'groom');
     this.trikeGroomBtn.classList.toggle('is-desire-beacon', funAct === 'groom');
     this.brachioGroomBtn.classList.toggle('is-desire-beacon', funAct === 'groom');

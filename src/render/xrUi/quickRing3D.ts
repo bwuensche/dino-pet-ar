@@ -67,6 +67,7 @@ export class QuickRing3D {
   private readonly bonusBallSlot: RingSlot;
   private readonly bonusPepperSlot: RingSlot;
   private readonly bonusTambourineSlot: RingSlot;
+  private readonly bonusToyBasketSlot: RingSlot;
   private readonly friendSlots = new Map<SpeciesId, RingSlot>();
   private winterActive = false;
   private xylophoneUnlocked = false;
@@ -480,6 +481,42 @@ export class QuickRing3D {
     };
     this.slots.push(this.bonusTambourineSlot);
 
+    // Outer Wing Slot (Bottom-Left): Portable Storybook Toy Basket (keeps all 8 core clock angles locked!)
+    const basketGroup = new THREE.Group();
+    basketGroup.position.set(-0.158, 0.048, 0.088);
+    const basketHalo = new THREE.Mesh(
+      haloGeo,
+      new THREE.MeshBasicMaterial({ color: 0xf5c84b, transparent: true, opacity: 0.26, depthWrite: false }),
+    );
+    const basketIcon = new THREE.Group();
+    const bBowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.011, 0.014, 12),
+      new THREE.MeshStandardMaterial({ color: 0xc99357, roughness: 0.72 }),
+    );
+    bBowl.position.y = -0.003;
+    const bDuck = new THREE.Mesh(
+      new THREE.SphereGeometry(0.007, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffd43b, roughness: 0.28 }),
+    );
+    bDuck.position.set(-0.004, 0.008, 0.002);
+    const bBalloon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0075, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xff7896, roughness: 0.2 }),
+    );
+    bBalloon.scale.set(0.85, 1.15, 0.85);
+    bBalloon.position.set(0.006, 0.012, -0.002);
+    basketIcon.add(bBowl, bDuck, bBalloon);
+    basketGroup.add(basketHalo, basketIcon);
+    this.root.add(basketGroup);
+    this.bonusToyBasketSlot = {
+      kind: 'toy_basket',
+      group: basketGroup,
+      halo: basketHalo,
+      icon: basketIcon,
+      baseLocalPos: new THREE.Vector3(-0.158, 0.048, 0.088),
+    };
+    this.slots.push(this.bonusToyBasketSlot);
+
     // Fixed front-arc 4-Orb Friend Picker (Quest 3 bare-hand invite/dismiss per hatched species, zero core-slot shift!)
     const friendDefs: ReadonlyArray<{ sid: SpeciesId; kind: QuickRingAction; color: number; x: number }> = [
       { sid: 'rex_baby', kind: 'friend_rex', color: 0x3ac8ba, x: -0.105 },
@@ -594,6 +631,11 @@ export class QuickRing3D {
       if (slot === this.bonusTambourineSlot) {
         slot.baseLocalPos.set(0, 0.088, -0.118);
         slot.group.position.set(0, 0.088, -0.118);
+        continue;
+      }
+      if (slot === this.bonusToyBasketSlot) {
+        slot.baseLocalPos.set(-0.158, 0.048, 0.088);
+        slot.group.position.set(-0.158, 0.048, 0.088);
         continue;
       }
       if (friendActionToSpeciesId(slot.kind) !== null) {
