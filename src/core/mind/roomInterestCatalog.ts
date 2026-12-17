@@ -359,14 +359,14 @@ export function populateRoomInterests(
       0.93,
     );
 
-    const basketSpot = clampToPlayArea(area, 1.36, 0.46);
+    const basketSpot = clampToPlayArea(area, 1.24, 0.44);
     pushInterest(
       pool,
       'room_toy_basket',
       'room_toy_basket',
-      1.68,
+      1.74,
       floorY + 0.24,
-      0.42,
+      0.44,
       basketSpot.x,
       basketSpot.z,
       'Woven Toy Basket',

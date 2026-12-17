@@ -1,15 +1,40 @@
 import { clampLightDirection, type EstimatedRoomLighting } from '../spatial/lightEstimation.ts';
 import {
+  BLOCK_TOWER_HALF_WIDTH,
+  BLOCK_TOWER_HEIGHT,
+  BLOCK_TOWER_RESTACK_CLEAR_RADIUS,
+  BLOCK_TOWER_WORLD_X,
+  BLOCK_TOWER_WORLD_Z,
+  createBlockTowerHitResult,
   createBlockTowerSlots,
+  isBlockTowerSpotClearOfDino,
   launchBlockTowerSlots,
+  nudgeTumbledBlocksFromDino,
   resetStackedBlocks,
   snapshotBlocksForRestack,
   stepTumbledBlocksPhysics,
+  testDinoStackedBlockTowerHit,
+  testSphereStackedBlockTowerHit,
   type BlockScatterPose,
+  type BlockTowerHitResult,
   type BlockTowerState,
 } from './blockTowerPhysics.ts';
+import type { SpeciesId } from '../domain/species.ts';
 
-export type { BlockScatterPose, BlockTowerState };
+export {
+  BLOCK_TOWER_HALF_WIDTH,
+  BLOCK_TOWER_HEIGHT,
+  BLOCK_TOWER_RESTACK_CLEAR_RADIUS,
+  BLOCK_TOWER_WORLD_X,
+  BLOCK_TOWER_WORLD_Z,
+  createBlockTowerHitResult,
+  isBlockTowerSpotClearOfDino,
+  testDinoStackedBlockTowerHit,
+  testSphereStackedBlockTowerHit,
+  type BlockScatterPose,
+  type BlockTowerHitResult,
+  type BlockTowerState,
+};
 
 /**
  * Pure TypeScript 3D Living Room Time-of-Day & Interactive Easter Eggs Controller.
@@ -532,6 +557,7 @@ export class LivingRoomController {
   public blockTowerState: BlockTowerState = 'stacked';
   public blockTowerTimer = 0;
   public blockWobbleTimer = 0;
+  public blockKickSoundCooldown = 0;
   public readonly blockScatter: readonly BlockScatterPose[] = createBlockTowerSlots();
   private autoRecordToggle = 0;
 
@@ -612,6 +638,40 @@ export class LivingRoomController {
     this.blockTowerTimer = 0;
     this.blockWobbleTimer = 0;
     return true;
+  }
+
+  /**
+   * Gently kicks settled tumbled blocks out of a walking dino's path.
+   * Returns `true` when at least one block was kicked AND the wood-clack audio cooldown is ready.
+   */
+  public nudgeTumbledBlocks(
+    speciesId: SpeciesId,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    scale: number,
+    isFlying: boolean,
+    floorY: number,
+  ): boolean {
+    if (this.blockTowerState !== 'tumbled') return false;
+    const nudged = nudgeTumbledBlocksFromDino(
+      this.blockScatter,
+      speciesId,
+      x,
+      y,
+      z,
+      yaw,
+      scale,
+      isFlying,
+      floorY,
+    );
+    if (!nudged) return false;
+    if (this.blockKickSoundCooldown <= 0) {
+      this.blockKickSoundCooldown = 0.28;
+      return true;
+    }
+    return false;
   }
 
   /** Starts a cozy record track autonomously when the turntable is idle (never overrides an active track). */
@@ -793,7 +853,7 @@ export class LivingRoomController {
     return null;
   }
 
-  public step(dt: number, winter: boolean): void {
+  public step(dt: number, winter: boolean, blockTowerClearForRestack = true): void {
     const safeDt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0.016;
     if (this.lampClickTimer > 0) this.lampClickTimer = Math.max(0, this.lampClickTimer - safeDt);
     if (this.breezeTimer > 0) this.breezeTimer = Math.max(0, this.breezeTimer - safeDt);
@@ -827,11 +887,18 @@ export class LivingRoomController {
     }
 
     if (this.blockWobbleTimer > 0) this.blockWobbleTimer = Math.max(0, this.blockWobbleTimer - safeDt);
+    if (this.blockKickSoundCooldown > 0)
+      this.blockKickSoundCooldown = Math.max(0, this.blockKickSoundCooldown - safeDt);
     if (this.blockTowerState === 'tumbled') {
       this.blockTowerTimer += safeDt;
       stepTumbledBlocksPhysics(this.blockScatter, safeDt);
       if (this.blockTowerTimer >= 26.0) {
-        this.restackBlocks();
+        if (blockTowerClearForRestack) {
+          this.restackBlocks();
+        } else {
+          // Hold neatly at 26 s until any dino standing on the tower spot walks clear!
+          this.blockTowerTimer = 26.0;
+        }
       }
     } else if (this.blockTowerState === 'restacking') {
       this.blockTowerTimer += safeDt;

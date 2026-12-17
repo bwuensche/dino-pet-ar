@@ -1,7 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  isBlockTowerClearOfActiveDinos,
+  stepLivingRoomBlockTowerContacts,
+  type BlockTowerContactHost,
+} from '../../../src/app/mindBridge.ts';
 import { PetBrain } from '../../../src/core/brain/petBrain.ts';
 import { createInitialProfileForSpecies } from '../../../src/core/domain/petState.ts';
-import { isPointOnHighRoost, type RoomPlayArea } from '../../../src/core/navigation/roomGraph.ts';
+import {
+  BLOCK_TOWER_WORLD_X,
+  BLOCK_TOWER_WORLD_Z,
+  LivingRoomController,
+} from '../../../src/core/gameplay/livingRoom.ts';
+import { createRoomInterestPool, populateRoomInterests } from '../../../src/core/mind/roomInterestCatalog.ts';
+import { createMindEnvironmentSnapshot } from '../../../src/core/mind/types.ts';
+import {
+  clampToHopSurface,
+  findFloorPath,
+  isPointOnHighRoost,
+  isPointWalkable,
+  sampleHopSurfacePoint,
+  type RoomPlayArea,
+} from '../../../src/core/navigation/roomGraph.ts';
+import { PlayroomToySims } from '../../../src/core/sims/playroomToysSim.ts';
 import { buildDesktopMockPlayArea } from '../../../src/xr/spatial/mockRoomBuilder.ts';
 
 function makeHatchedBrain(
@@ -323,5 +344,201 @@ describe('3D Living Room bug regressions (Ptero roosting, A1 solid table, B1 fur
     }
     expect(brachioInteracted).toBe(true);
     expect(brachio.currentSurfaceId).toBeNull();
+  });
+
+  it('keeps floor dinos clear of the woven toy basket & floor lamp and keeps basket Mind approach walkable', () => {
+    const area = buildDesktopMockPlayArea(1, true);
+
+    // 1. Toy basket & floor lamp are solid floor obstacles (never hop surfaces or hideouts)
+    expect(area.obstacles.some((o) => o.id === 'mock_toy_basket')).toBe(true);
+    expect(area.obstacles.some((o) => o.id === 'mock_floor_lamp')).toBe(true);
+    expect(area.hopSurfaces.some((s) => s.id === 'mock_toy_basket' || s.id === 'mock_floor_lamp')).toBe(
+      false,
+    );
+    expect(area.hideouts?.some((h) => h.id === 'mock_toy_basket' || h.id === 'mock_floor_lamp')).toBe(false);
+
+    // Basket center (1.74, 0.44) and lamp base (-1.92, -1.92) are strictly unwalkable
+    expect(isPointWalkable(area, 1.74, 0.44)).toBe(false);
+    expect(isPointWalkable(area, 1.55, 0.44)).toBe(false);
+    expect(isPointWalkable(area, -1.92, -1.92)).toBe(false);
+
+    // 2. Pathing past the toy basket curves cleanly around its solid footprint
+    const path = findFloorPath(area, 1.1, 0.85, 1.1, 0.05);
+    expect(path.length).toBeGreaterThan(0);
+    for (const wp of path) {
+      expect(isPointWalkable(area, wp.x, wp.z)).toBe(true);
+    }
+
+    // 3. Walking a dino straight toward the toy basket stops outside its woven rim (never phasing through!)
+    const rex = makeHatchedBrain('rex_baby', 1.15, 0.44);
+    rex.beckonTo(area, 1.74, 0.44);
+    stepFrames(rex, area, 90);
+    expect(rex.x).toBeLessThanOrEqual(1.3);
+
+    // 4. Autonomous Mind interest approach for `room_toy_basket` is walkable & clear of the rim
+    const pool = createRoomInterestPool();
+    const env = createMindEnvironmentSnapshot();
+    env.livingRoomVisible = true;
+    populateRoomInterests(pool, area, env, 0, 0, 0, 1.4, 0, 0);
+    let basketInterest: (typeof pool.items)[number] | null = null;
+    for (let i = 0; i < pool.count; i++) {
+      if (pool.items[i].id === 'room_toy_basket') basketInterest = pool.items[i];
+    }
+    expect(basketInterest).not.toBeNull();
+    expect(isPointWalkable(area, basketInterest!.approachX, basketInterest!.approachZ)).toBe(true);
+    expect(basketInterest!.approachX).toBeLessThanOrEqual(1.28);
+  });
+
+  it('keeps dinos off couch throw pillows, sofa backrest/arms, window-bench pillow, and coffee-table mug/book', () => {
+    const area = buildDesktopMockPlayArea(1, true);
+    const sofa = area.hopSurfaces.find((s) => s.id === 'mock_sofa')!;
+    const bench = area.hopSurfaces.find((s) => s.id === 'mock_window_bench')!;
+    const table = area.hopSurfaces.find((s) => s.id === 'mock_table')!;
+    expect(sofa).toBeDefined();
+    expect(bench).toBeDefined();
+    expect(table).toBeDefined();
+
+    // Deterministic LCG for reproducible surface sampling
+    let seed = 1337;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    // 1. Clamping directly onto either couch throw pillow ejects cleanly outside both pillow footprints
+    const clampedLeftPillow = clampToHopSurface(sofa, -0.66, -1.72);
+    const clampedRightPillow = clampToHopSurface(sofa, 0.66, -1.72);
+    for (const pt of [clampedLeftPillow, clampedRightPillow]) {
+      expect(pt.x).toBeGreaterThanOrEqual(-0.681);
+      expect(pt.x).toBeLessThanOrEqual(0.681);
+      expect(pt.z).toBeGreaterThanOrEqual(-1.608);
+      expect(pt.z).toBeLessThanOrEqual(-1.362);
+      const inLeftPillowPad = pt.x < -0.35 && pt.z < -1.43;
+      const inRightPillowPad = pt.x > 0.35 && pt.z < -1.43;
+      expect(inLeftPillowPad).toBe(false);
+      expect(inRightPillowPad).toBe(false);
+    }
+
+    // 2. 200 sampled wander points on mock_sofa never land inside either pillow, armrest, or backrest
+    for (let i = 0; i < 200; i++) {
+      const pt = sampleHopSurfacePoint(sofa, rng);
+      expect(pt.x).toBeGreaterThanOrEqual(-0.681);
+      expect(pt.x).toBeLessThanOrEqual(0.681);
+      expect(pt.z).toBeGreaterThanOrEqual(-1.608);
+      expect(pt.z).toBeLessThanOrEqual(-1.362);
+      expect(pt.x < -0.35 && pt.z < -1.43).toBe(false);
+      expect(pt.x > 0.35 && pt.z < -1.43).toBe(false);
+    }
+
+    // 3. Walking a hopped dino straight toward room_pillow_L on the couch stays completely clear of the pillow
+    const rex = makeHatchedBrain('rex_baby', 0, -0.85);
+    expect(rex.hopToSurface(area, 'mock_sofa', { x: 0, z: -1.5 })).toBe(true);
+    for (let i = 0; i < 160 && rex.currentSurfaceId !== 'mock_sofa'; i++) {
+      rex.update(1 / 30, area, { x: 0, z: 1.4 });
+    }
+    expect(rex.currentSurfaceId).toBe('mock_sofa');
+    rex.beckonTo(area, -0.66, -1.72);
+    let touchedPillow = false;
+    for (let i = 0; i < 90; i++) {
+      rex.update(1 / 30, area, { x: 0, z: 1.4 });
+      if (rex.currentSurfaceId === 'mock_sofa') {
+        if ((rex.x < -0.35 && rex.z < -1.43) || (rex.x > 0.35 && rex.z < -1.43)) {
+          touchedPillow = true;
+        }
+      }
+    }
+    expect(touchedPillow).toBe(false);
+
+    // 4. Window bench stays clear of back-end mini pillow (z in [-0.89, -0.65])
+    const benchClamped = clampToHopSurface(bench, -1.98, -0.77);
+    expect(benchClamped.z).toBeGreaterThanOrEqual(-0.501);
+    for (let i = 0; i < 50; i++) {
+      const pt = sampleHopSurfacePoint(bench, rng);
+      expect(pt.z).toBeGreaterThanOrEqual(-0.501);
+    }
+
+    // 5. Coffee table stays clear of right-side storybook, cocoa mug & biscuit saucer (x >= 1.50)
+    const tableClamped = clampToHopSurface(table, 1.68, -0.32);
+    expect(tableClamped.x).toBeLessThanOrEqual(1.351);
+    for (let i = 0; i < 50; i++) {
+      const pt = sampleHopSurfacePoint(table, rng);
+      expect(pt.x).toBeLessThanOrEqual(1.351);
+    }
+  });
+
+  it('topples the wooden block tower dynamically when a dino or thrown ball hits it (without breaking scripted tower_bash)', () => {
+    const ctrl = new LivingRoomController('morning');
+    const toySims = new PlayroomToySims();
+    const rex = makeHatchedBrain('rex_baby', BLOCK_TOWER_WORLD_X - 0.14, BLOCK_TOWER_WORLD_Z);
+    rex.yaw = Math.PI * 0.5;
+    rex.state = 'WANDER';
+
+    const playBlocksTumble = vi.fn<() => void>();
+    const playChirp = vi.fn<() => void>();
+    const playBowlingBlocksClatter = vi.fn<() => void>();
+    const burstDustPuffs = vi.fn<() => void>();
+    const burstSparkles = vi.fn<() => void>();
+    const host: BlockTowerContactHost = {
+      pool: {
+        activeSlots: [{ speciesId: 'rex_baby', brain: rex } as never],
+      },
+      session: {
+        shouldHideEntitiesForPlacement: () => false,
+        isActivePlay: () => true,
+      },
+      livingRoom: {
+        livingRoomController: ctrl,
+        livingRoomActor: {} as never,
+      },
+      world: {
+        audio: {
+          pushWorldSource: vi.fn<() => void>(),
+          popWorldSource: vi.fn<() => void>(),
+          pushSpecies: vi.fn<() => void>(),
+          popSpecies: vi.fn<() => void>(),
+          world: { playBlocksTumble },
+          vocals: { playChirp },
+          gimmicks: { playBowlingBlocksClatter },
+        } as never,
+        particles: { burstDustPuffs, burstSparkles } as never,
+        toySims,
+        isWinterSeasonActive: () => false,
+      },
+    };
+    const scratchPos = new THREE.Vector3();
+
+    // 1. Dino walking into the stacked tower breaks it with sound, VFX, and a playful hop!
+    expect(isBlockTowerClearOfActiveDinos(host.pool.activeSlots, 0)).toBe(false);
+    stepLivingRoomBlockTowerContacts(host, 0, scratchPos);
+    expect(ctrl.blockTowerState).toBe('tumbled');
+    expect(playBlocksTumble).toHaveBeenCalledTimes(1);
+    expect(playChirp).toHaveBeenCalledTimes(1);
+    expect(burstDustPuffs).toHaveBeenCalledTimes(1);
+    expect(burstSparkles).toHaveBeenCalledTimes(1);
+    expect(rex.state).toBe('HAPPY_HOP');
+
+    // 2. Restack & move dino away -> rolling Fetch Ball hitting the tower breaks it & damps velocity!
+    for (let i = 0; i < 40; i++) ctrl.step(0.05, false, true);
+    ctrl.restackBlocks();
+    for (let i = 0; i < 20; i++) ctrl.step(0.05, false, true);
+    expect(ctrl.blockTowerState).toBe('stacked');
+
+    rex.x = 0.5;
+    rex.z = 0.5;
+    expect(isBlockTowerClearOfActiveDinos(host.pool.activeSlots, 0)).toBe(true);
+    toySims.fetchBall.active = true;
+    toySims.fetchBall.carried = false;
+    toySims.fetchBall.heldByUser = false;
+    toySims.fetchBall.pos.x = BLOCK_TOWER_WORLD_X - 0.05;
+    toySims.fetchBall.pos.y = 0.14;
+    toySims.fetchBall.pos.z = BLOCK_TOWER_WORLD_Z;
+    toySims.fetchBall.vel.x = 2.0;
+    toySims.fetchBall.vel.y = 0;
+    toySims.fetchBall.vel.z = 0.2;
+
+    stepLivingRoomBlockTowerContacts(host, 0, scratchPos);
+    expect(ctrl.blockTowerState).toBe('tumbled');
+    expect(playBlocksTumble).toHaveBeenCalledTimes(2);
+    expect(toySims.fetchBall.vel.x).toBeCloseTo(1.44, 2);
   });
 });

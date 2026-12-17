@@ -28,7 +28,12 @@ import {
   type ViewportSafeInsets,
 } from '../core/hud/offscreenIndicator.ts';
 import { createMindEnvironmentSnapshot } from '../core/mind/types.ts';
-import { getPlaydateEventToast, populateMindEnvForFrame } from './mindBridge.ts';
+import {
+  getPlaydateEventToast,
+  isBlockTowerClearOfActiveDinos,
+  populateMindEnvForFrame,
+  stepLivingRoomBlockTowerContacts,
+} from './mindBridge.ts';
 import {
   createBrainFrameInputs,
   type BrainFrameInputs,
@@ -1682,7 +1687,9 @@ export class PlayroomLoop {
       lightingRig.setFixedShadowFrustum(LIVING_ROOM_SHADOW_BOUNDS);
       void livingRoomActor.ensureLoaded();
       livingRoomActor.setEarnedDailyStampCount(pool.brain.profile.bondV3?.stampsToday?.length ?? 0);
-      livingRoomController.step(dt, winter);
+      const towerClearForRestack = isBlockTowerClearOfActiveDinos(activeSlots, shadowFloorY);
+      livingRoomController.step(dt, winter, towerClearForRestack);
+      stepLivingRoomBlockTowerContacts(host, shadowFloorY, scratchPos);
       if (!bandJam.isActive() && livingRoomController.recordTrack !== 'off') {
         const beatNotes = livingRoomController.advanceRecordPlayerStep(dt, winter);
         if (beatNotes) {

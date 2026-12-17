@@ -207,8 +207,33 @@ export function buildDesktopMockPlayArea(nestZoneBondLevel: number, nestZoneEnab
   const playArea = createDefaultPlaypen(0, 0, 0, 1.95);
   setPlayAreaNestZone(playArea, 0, 0, nestZoneBondLevel, nestZoneEnabled);
   playArea.obstacles = [
-    { id: 'mock_sofa', label: 'couch', minX: -0.92, maxX: 0.92, minZ: -1.96, maxZ: -1.24, height: 0.43 },
-    { id: 'mock_table', label: 'table', minX: 1.06, maxX: 1.82, minZ: -0.78, maxZ: -0.12, height: 0.48 },
+    {
+      id: 'mock_sofa',
+      label: 'couch',
+      minX: -1.02,
+      maxX: 1.02,
+      minZ: -2.07,
+      maxZ: -1.24,
+      height: 0.43,
+      // Exclude sculpted armrests (|x| > 0.82) & backrest cushions (z < -1.73) from the walkable seat top
+      walkableTop: { minX: -0.82, maxX: 0.82, minZ: -1.73, maxZ: -1.24 },
+      // Keep dinos clear of both sculpted throw pillows (room_pillow_L & room_pillow_R) on the couch
+      surfaceBlockers: [
+        { minX: -0.83, maxX: -0.5, minZ: -1.84, maxZ: -1.58 },
+        { minX: 0.5, maxX: 0.83, minZ: -1.84, maxZ: -1.58 },
+      ],
+    },
+    {
+      id: 'mock_table',
+      label: 'table',
+      minX: 1.06,
+      maxX: 1.82,
+      minZ: -0.78,
+      maxZ: -0.12,
+      height: 0.48,
+      // Keep dinos clear of the storybook, ceramic cocoa mug & biscuit saucer on the far right of the tabletop
+      surfaceBlockers: [{ minX: 1.5, maxX: 1.82, minZ: -0.78, maxZ: -0.2 }],
+    },
     {
       id: 'mock_window_bench',
       label: 'couch',
@@ -217,6 +242,17 @@ export function buildDesktopMockPlayArea(nestZoneBondLevel: number, nestZoneEnab
       minZ: -0.91,
       maxZ: 0.21,
       height: 0.42,
+      // Keep dinos clear of the back-end mustard accent pillow (bench_mini_pillow, z in [-0.89, -0.65])
+      walkableTop: { minX: -2.15, maxX: -1.73, minZ: -0.64, maxZ: 0.21 },
+    },
+    {
+      id: 'mock_floor_lamp',
+      label: 'lamp',
+      minX: -2.1,
+      maxX: -1.74,
+      minZ: -2.1,
+      maxZ: -1.74,
+      height: 1.88,
     },
     {
       id: 'mock_record_cabinet',
@@ -244,6 +280,15 @@ export function buildDesktopMockPlayArea(nestZoneBondLevel: number, nestZoneEnab
       minZ: -1.35,
       maxZ: -0.95,
       height: 0.95,
+    },
+    {
+      id: 'mock_toy_basket',
+      label: 'basket',
+      minX: 1.51,
+      maxX: 1.97,
+      minZ: 0.21,
+      maxZ: 0.67,
+      height: 0.35,
     },
     { id: 'mock_floor_pouf', label: 'pouf', minX: -1.98, maxX: -1.54, minZ: 0.6, maxZ: 1.04, height: 0.21 },
     {

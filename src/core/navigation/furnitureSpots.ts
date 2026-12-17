@@ -21,6 +21,7 @@ import {
 } from './types.ts';
 
 const SURFACE_INSET = 0.14;
+const SURFACE_BLOCKER_PAD = 0.15;
 const DEFAULT_NEST_FAN_OFFSETS = [0, 0.42, -0.42, 0.85, -0.85, 1.32, -1.32, 1.9, -1.9, Math.PI] as const;
 
 /** Returns the dino-center avoidance radius for the Cozy Floor Nest at the given Bond Level. */
@@ -212,6 +213,8 @@ export function rebuildHopSurfaces(area: RoomPlayArea): void {
       surfaceY: area.floorY + h,
       launchPoints: finalLaunchPoints,
       obb: obs.obb,
+      walkBounds: obs.walkableTop,
+      blockers: obs.surfaceBlockers,
     });
   }
 
@@ -554,6 +557,79 @@ export function findNearestWallCling(
   return best;
 }
 
+function isInsideAnySurfaceBlocker(
+  blockers: HopSurface['blockers'],
+  x: number,
+  z: number,
+  pad: number,
+): boolean {
+  if (!blockers) return false;
+  for (let i = 0; i < blockers.length; i++) {
+    const b = blockers[i];
+    if (x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function ejectFromSurfaceBlockers(
+  x: number,
+  z: number,
+  wMinX: number,
+  wMaxX: number,
+  wMinZ: number,
+  wMaxZ: number,
+  blockers: HopSurface['blockers'],
+  pad = SURFACE_BLOCKER_PAD,
+): Vec2 {
+  let cx = x;
+  let cz = z;
+  if (!blockers || blockers.length === 0) {
+    return { x: cx, z: cz };
+  }
+  const eps = 1e-3;
+  for (let pass = 0; pass < 2; pass++) {
+    let moved = false;
+    for (let i = 0; i < blockers.length; i++) {
+      const b = blockers[i];
+      const bMinX = b.minX - pad;
+      const bMaxX = b.maxX + pad;
+      const bMinZ = b.minZ - pad;
+      const bMaxZ = b.maxZ + pad;
+      if (cx <= bMinX || cx >= bMaxX || cz <= bMinZ || cz >= bMaxZ) continue;
+
+      let bestX = cx;
+      let bestZ = cz;
+      let bestScore = Infinity;
+      for (let side = 0; side < 4; side++) {
+        let candX = cx;
+        let candZ = cz;
+        if (side === 0) candX = bMinX - eps;
+        else if (side === 1) candX = bMaxX + eps;
+        else if (side === 2) candZ = bMinZ - eps;
+        else candZ = bMaxZ + eps;
+        if (candX < wMinX || candX > wMaxX || candZ < wMinZ || candZ > wMaxZ) continue;
+        const dist = Math.hypot(candX - cx, candZ - cz);
+        const overlapsOther = isInsideAnySurfaceBlocker(blockers, candX, candZ, pad);
+        const score = dist + (overlapsOther ? 10 : 0);
+        if (score < bestScore) {
+          bestScore = score;
+          bestX = candX;
+          bestZ = candZ;
+        }
+      }
+      if (bestScore < Infinity) {
+        cx = bestX;
+        cz = bestZ;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return { x: cx, z: cz };
+}
+
 export function clampToHopSurface(surface: HopSurface, x: number, z: number): Vec2 {
   if (surface.obb) {
     const obb = surface.obb;
@@ -570,14 +646,22 @@ export function clampToHopSurface(surface: HopSurface, x: number, z: number): Ve
       z: obb.cz + u * s + v * c,
     };
   }
-  const halfW = (surface.maxX - surface.minX) * 0.5;
-  const halfD = (surface.maxZ - surface.minZ) * 0.5;
+  const wb = surface.walkBounds;
+  const baseMinX = wb ? wb.minX : surface.minX;
+  const baseMaxX = wb ? wb.maxX : surface.maxX;
+  const baseMinZ = wb ? wb.minZ : surface.minZ;
+  const baseMaxZ = wb ? wb.maxZ : surface.maxZ;
+  const halfW = (baseMaxX - baseMinX) * 0.5;
+  const halfD = (baseMaxZ - baseMinZ) * 0.5;
   const insetX = Math.min(SURFACE_INSET, halfW * 0.5);
   const insetZ = Math.min(SURFACE_INSET, halfD * 0.5);
-  return {
-    x: Math.max(surface.minX + insetX, Math.min(surface.maxX - insetX, x)),
-    z: Math.max(surface.minZ + insetZ, Math.min(surface.maxZ - insetZ, z)),
-  };
+  const wMinX = baseMinX + insetX;
+  const wMaxX = baseMaxX - insetX;
+  const wMinZ = baseMinZ + insetZ;
+  const wMaxZ = baseMaxZ - insetZ;
+  const clampedX = Math.max(wMinX, Math.min(wMaxX, x));
+  const clampedZ = Math.max(wMinZ, Math.min(wMaxZ, z));
+  return ejectFromSurfaceBlockers(clampedX, clampedZ, wMinX, wMaxX, wMinZ, wMaxZ, surface.blockers);
 }
 
 export function sampleHopSurfacePoint(surface: HopSurface, rng: () => number = Math.random): Vec2 {
@@ -594,13 +678,35 @@ export function sampleHopSurfacePoint(surface: HopSurface, rng: () => number = M
       z: obb.cz + u * s + v * c,
     };
   }
-  const halfW = (surface.maxX - surface.minX) * 0.5;
-  const halfD = (surface.maxZ - surface.minZ) * 0.5;
+  const wb = surface.walkBounds;
+  const baseMinX = wb ? wb.minX : surface.minX;
+  const baseMaxX = wb ? wb.maxX : surface.maxX;
+  const baseMinZ = wb ? wb.minZ : surface.minZ;
+  const baseMaxZ = wb ? wb.maxZ : surface.maxZ;
+  const halfW = (baseMaxX - baseMinX) * 0.5;
+  const halfD = (baseMaxZ - baseMinZ) * 0.5;
   const insetX = Math.min(SURFACE_INSET, halfW * 0.5);
   const insetZ = Math.min(SURFACE_INSET, halfD * 0.5);
+  const wMinX = baseMinX + insetX;
+  const wMaxX = baseMaxX - insetX;
+  const wMinZ = baseMinZ + insetZ;
+  const wMaxZ = baseMaxZ - insetZ;
+  const spanX = Math.max(0.01, wMaxX - wMinX);
+  const spanZ = Math.max(0.01, wMaxZ - wMinZ);
+
+  if (surface.blockers && surface.blockers.length > 0) {
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const rx = wMinX + rng() * spanX;
+      const rz = wMinZ + rng() * spanZ;
+      if (!isInsideAnySurfaceBlocker(surface.blockers, rx, rz, SURFACE_BLOCKER_PAD)) {
+        return { x: rx, z: rz };
+      }
+    }
+    return clampToHopSurface(surface, (wMinX + wMaxX) * 0.5, (wMinZ + wMaxZ) * 0.5);
+  }
   return {
-    x: surface.minX + insetX + rng() * Math.max(0.01, surface.maxX - surface.minX - insetX * 2),
-    z: surface.minZ + insetZ + rng() * Math.max(0.01, surface.maxZ - surface.minZ - insetZ * 2),
+    x: wMinX + rng() * spanX,
+    z: wMinZ + rng() * spanZ,
   };
 }
 

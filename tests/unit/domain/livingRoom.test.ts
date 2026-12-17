@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BLOCK_TOWER_WORLD_X,
+  BLOCK_TOWER_WORLD_Z,
+  createBlockTowerHitResult,
   getLivingRoomAtmosphere,
   getNextRecordTrack,
   getNextTimeOfDay,
   getRecordStepNotes,
+  isBlockTowerSpotClearOfDino,
   LivingRoomController,
   RECORD_TRACK_META,
   RECORD_TRACK_ORDER,
   resolveInitialTimeOfDay,
   ROOM_TIME_OF_DAY_META,
   ROOM_TIME_OF_DAY_ORDER,
+  testDinoStackedBlockTowerHit,
+  testSphereStackedBlockTowerHit,
 } from '../../../src/core/gameplay/livingRoom.ts';
 
 describe('3D Living Room Time-of-Day & Interactive Easter Eggs (Pure TS)', () => {
@@ -282,5 +288,106 @@ describe('3D Living Room Time-of-Day & Interactive Easter Eggs (Pure TS)', () =>
     const started = ctrl.startAutonomousRecordTrack(false);
     expect(started).toBe('sunny_bossa');
     expect(ctrl.startAutonomousRecordTrack(true)).toBeNull();
+  });
+
+  it('breaks the stacked block tower on dino/toy contact, kicks tumbled blocks, and delays auto-restack when occupied', () => {
+    const ctrl = new LivingRoomController('morning');
+    const hit = createBlockTowerHitResult();
+
+    // 1. High-flying pterodactyl clears the 0.48 m tower overhead without breaking it
+    expect(
+      testDinoStackedBlockTowerHit(
+        'ptero_mini',
+        BLOCK_TOWER_WORLD_X,
+        1.2,
+        BLOCK_TOWER_WORLD_Z,
+        0,
+        1.0,
+        true,
+        0,
+        hit,
+      ),
+    ).toBe(false);
+
+    // 2. Grounded dino walking into the tower hits and breaks it in the travel direction
+    expect(
+      testDinoStackedBlockTowerHit(
+        'rex_baby',
+        BLOCK_TOWER_WORLD_X - 0.16,
+        0,
+        BLOCK_TOWER_WORLD_Z,
+        Math.PI * 0.5,
+        1.0,
+        false,
+        0,
+        hit,
+      ),
+    ).toBe(true);
+    expect(hit.dirX).toBeGreaterThan(0.5);
+    expect(ctrl.knockDownBlocks(hit.dirX, hit.dirZ)).toBe(true);
+    expect(ctrl.blockTowerState).toBe('tumbled');
+
+    // Step until all 4 tumbled blocks settle on the rug
+    for (let i = 0; i < 45; i++) ctrl.step(0.05, false, true);
+    expect(ctrl.blockScatter.every((b) => b.settled)).toBe(true);
+
+    // 3. Walking dino steps onto a settled block and kicks it out of the way (with audio cooldown)
+    const b0 = ctrl.blockScatter[0];
+    const origDx = b0.dx;
+    const origDz = b0.dz;
+    const kickedWithAudio = ctrl.nudgeTumbledBlocks(
+      'trike_baby',
+      BLOCK_TOWER_WORLD_X + origDx - 0.08,
+      0,
+      BLOCK_TOWER_WORLD_Z + origDz,
+      Math.PI * 0.5,
+      1.0,
+      false,
+      0,
+    );
+    expect(kickedWithAudio).toBe(true);
+    expect(b0.settled).toBe(false);
+    expect(Math.hypot(b0.vx, b0.vz)).toBeGreaterThan(0.4);
+    for (let i = 0; i < 30; i++) ctrl.step(0.05, false, true);
+    expect(Math.hypot(b0.dx - origDx, b0.dz - origDz)).toBeGreaterThan(0.02);
+
+    // 4. Auto-restack waits cleanly while a dino occupies the tower spot, then restacks once clear
+    expect(
+      isBlockTowerSpotClearOfDino('rex_baby', BLOCK_TOWER_WORLD_X, 0, BLOCK_TOWER_WORLD_Z, 1.0, false, 0),
+    ).toBe(false);
+    expect(isBlockTowerSpotClearOfDino('rex_baby', 0.2, 0, 0.2, 1.0, false, 0)).toBe(true);
+    for (let i = 0; i < 270; i++) ctrl.step(0.1, false, false);
+    expect(ctrl.blockTowerState).toBe('tumbled');
+    ctrl.step(0.05, false, true);
+    expect(ctrl.blockTowerState).toBe('restacking');
+    for (let i = 0; i < 20; i++) ctrl.step(0.05, false, true);
+    expect(ctrl.blockTowerState).toBe('stacked');
+
+    // 5. Moving thrown ball/melon knocks the stacked tower; stationary ball does not
+    expect(
+      testSphereStackedBlockTowerHit(
+        BLOCK_TOWER_WORLD_X - 0.06,
+        0.1,
+        BLOCK_TOWER_WORLD_Z,
+        0.05,
+        0,
+        0.053,
+        0,
+        hit,
+      ),
+    ).toBe(false);
+    expect(
+      testSphereStackedBlockTowerHit(
+        BLOCK_TOWER_WORLD_X - 0.06,
+        0.1,
+        BLOCK_TOWER_WORLD_Z,
+        1.8,
+        0.2,
+        0.053,
+        0,
+        hit,
+      ),
+    ).toBe(true);
+    expect(hit.dirX).toBeGreaterThan(0.9);
   });
 });

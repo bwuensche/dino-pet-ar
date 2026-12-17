@@ -5,6 +5,13 @@ export interface Vec2 {
   z: number;
 }
 
+export interface SurfaceBlockerRect {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
 export interface RectObstacle {
   id: string;
   label?: string;
@@ -18,6 +25,16 @@ export interface RectObstacle {
   obb?: OBB2D;
   /** True for elevated tabletops with verified open clearance underneath (legs live in BlockedGrid). */
   openUnderneath?: boolean;
+  /**
+   * Optional clear walkable top rectangle when armrests or backrest cushions shrink the usable
+   * standing top relative to the furniture's outer floor footprint (e.g. sofa seat vs. arms/back).
+   */
+  walkableTop?: SurfaceBlockerRect;
+  /**
+   * Optional solid props resting on top of a hoppable surface (e.g. throw pillows on a couch,
+   * mugs/books on a coffee table) that dinos must not land on or walk through.
+   */
+  surfaceBlockers?: readonly SurfaceBlockerRect[];
 }
 
 export interface HopSurface {
@@ -33,6 +50,10 @@ export interface HopSurface {
   launchPoints: Vec2[];
   /** Optional exact oriented footprint for rotated couches/tables. */
   obb?: OBB2D;
+  /** Optional narrowed walkable top rectangle (excludes armrests, backrest cushions, etc.). */
+  walkBounds?: SurfaceBlockerRect;
+  /** Optional solid props resting on top of the surface (pillows, mugs, books) avoided during surface clamping/sampling. */
+  blockers?: readonly SurfaceBlockerRect[];
 }
 
 /** High-altitude horizontal perch (wall shelf, cabinet top, sofa back, tall table > 0.72m) for flying species! */

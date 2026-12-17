@@ -8,10 +8,21 @@
 
 import type * as THREE from 'three';
 import type { BrainEvent } from '../core/brain/petBrain.ts';
+import { createEmptyContactSignal } from '../core/domain/dinoBody.ts';
+import { getPetScale } from '../core/domain/petState.ts';
 import type { PlaydateEvent } from '../core/gameplay/playdateDirector.ts';
 import type { GimmickCoordinator } from '../core/gameplay/gimmickCoordinator.ts';
+import {
+  BLOCK_TOWER_WORLD_X,
+  BLOCK_TOWER_WORLD_Z,
+  createBlockTowerHitResult,
+  isBlockTowerSpotClearOfDino,
+  testDinoStackedBlockTowerHit,
+  testSphereStackedBlockTowerHit,
+} from '../core/gameplay/livingRoom.ts';
 import { TOADSTOOL_NOTE_FREQS_HZ } from '../core/gameplay/nestInteractions.ts';
 import type { MindEnvironmentSnapshot } from '../core/mind/types.ts';
+import { BOWLING_MELON_RADIUS, FETCH_BALL_RADIUS } from '../core/sims/toyPhysics.ts';
 import type {
   BandJamPort,
   CompanionPoolPort,
@@ -308,5 +319,262 @@ export function handleDinoContactEvent(
   if (ev.source === 'dino' && ev.kind === 'nose_boop' && ctx.slot.brain.state !== 'BUDDY_GREET') {
     ctx.scratchPos.set(ev.x, ev.y, ev.z);
     ctx.host.world.particles.burstSparkles(ctx.scratchPos, NOSE_BOOP_SPARKLE_COLORS, 3);
+  }
+}
+
+const BLOCK_TOWER_HIT_SCRATCH = createBlockTowerHitResult();
+const BLOCK_TOWER_CONTACT_SCRATCH = createEmptyContactSignal();
+
+export interface BlockTowerContactHost {
+  readonly pool: Pick<CompanionPoolPort, 'activeSlots'>;
+  readonly session: Pick<SessionPort, 'shouldHideEntitiesForPlacement' | 'isActivePlay'>;
+  readonly livingRoom: LivingRoomPort;
+  readonly world: Pick<WorldSubsystemsPort, 'audio' | 'particles' | 'toySims' | 'isWinterSeasonActive'>;
+}
+
+/**
+ * Returns `false` when any hatched dino is standing on or swooping low over the Wooden Block Tower
+ * footprint so the 26 s auto-restack waits cleanly until the rug spot clears.
+ */
+export function isBlockTowerClearOfActiveDinos(
+  activeSlots: CompanionPoolPort['activeSlots'],
+  floorY: number,
+): boolean {
+  for (let i = 0; i < activeSlots.length; i++) {
+    const sb = activeSlots[i].brain;
+    if (!sb.isHatchedAndReady()) continue;
+    if (
+      !isBlockTowerSpotClearOfDino(
+        activeSlots[i].speciesId,
+        sb.x,
+        sb.y,
+        sb.z,
+        getPetScale(sb.profile),
+        sb.isFlyingState(),
+        floorY,
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function emitBlockTowerCrashFx(
+  host: BlockTowerContactHost,
+  scratchPos: THREE.Vector3,
+  x: number,
+  y: number,
+  z: number,
+): void {
+  const { audio, particles } = host.world;
+  audio.pushWorldSource(x, y, z, false);
+  try {
+    audio.world.playBlocksTumble();
+  } finally {
+    audio.popWorldSource();
+  }
+  scratchPos.set(x, y, z);
+  particles.burstDustPuffs(scratchPos, 10);
+  particles.burstSparkles(scratchPos, BLOCK_SPARKLE_COLORS, 16);
+}
+
+/**
+ * Zero-GC physical interaction between dinos/toys and the 3D Living Room Wooden Block Tower:
+ * - Grounded dinos, low-swooping pterodactyls, and rolling/thrown balls, melons, or snowballs
+ *   that collide with the stacked tower dynamically topple it in the exact impact direction.
+ * - Walking dinos gently kick settled tumbled wooden blocks aside instead of phasing through them.
+ */
+export function stepLivingRoomBlockTowerContacts(
+  host: BlockTowerContactHost,
+  floorY: number,
+  scratchPos: THREE.Vector3,
+): void {
+  if (host.session.shouldHideEntitiesForPlacement() || !host.session.isActivePlay()) return;
+  const ctrl = host.livingRoom.livingRoomController;
+  const activeSlots = host.pool.activeSlots;
+  const { audio, particles, toySims } = host.world;
+  const hit = BLOCK_TOWER_HIT_SCRATCH;
+
+  const canKnockTower =
+    ctrl.blockTowerState === 'stacked' ||
+    (ctrl.blockTowerState === 'restacking' && ctrl.blockTowerTimer >= 0.42);
+
+  if (canKnockTower) {
+    // 1. Check hatched dinos colliding with the stacked wooden block tower
+    for (let i = 0; i < activeSlots.length; i++) {
+      const slot = activeSlots[i];
+      const sb = slot.brain;
+      if (!sb.isHatchedAndReady()) continue;
+      // Preserve scripted sneaky glance + `tower_bash` wind-up until its own bash impact fires
+      if (sb.getActiveMindActivityId() === 'blocks_cheeky_topple') continue;
+
+      if (
+        testDinoStackedBlockTowerHit(
+          slot.speciesId,
+          sb.x,
+          sb.y,
+          sb.z,
+          sb.yaw,
+          getPetScale(sb.profile),
+          sb.isFlyingState(),
+          floorY,
+          hit,
+        )
+      ) {
+        if (ctrl.knockDownBlocks(hit.dirX, hit.dirZ)) {
+          emitBlockTowerCrashFx(host, scratchPos, hit.contactX, hit.contactY, hit.contactZ);
+
+          // Subtle directional body-bump overlay + surprised chirp (never interrupts active chases!)
+          const sig = BLOCK_TOWER_CONTACT_SCRATCH;
+          const sinY = Math.sin(sb.yaw);
+          const cosY = Math.cos(sb.yaw);
+          const dx = hit.contactX - sb.x;
+          const dz = hit.contactZ - sb.z;
+          const rawLocalZ = dx * sinY + dz * cosY;
+          const rawLocalX = dx * cosY - dz * sinY;
+          const localLen = Math.hypot(rawLocalX, rawLocalZ);
+          sig.source = 'environment';
+          sig.phase = 'enter';
+          sig.kind =
+            hit.zoneId === 'tail'
+              ? 'tail_bump'
+              : hit.zoneId === 'head'
+                ? 'head_nudge'
+                : hit.zoneId === 'wing_left' || hit.zoneId === 'wing_right'
+                  ? 'wing_brush'
+                  : 'flank_brush';
+          sig.myZone = hit.zoneId;
+          sig.otherZone = null;
+          sig.otherSpeciesId = null;
+          sig.localDirX = localLen > 1e-4 ? rawLocalX / localLen : 0;
+          sig.localDirZ = localLen > 1e-4 ? rawLocalZ / localLen : 1;
+          sig.worldX = hit.contactX;
+          sig.worldY = hit.contactY;
+          sig.worldZ = hit.contactZ;
+          sig.intensity = 0.85;
+          sb.receiveBodyContact(sig);
+
+          audio.pushWorldSource(sb.x, sb.y + 0.28, sb.z, false);
+          audio.pushSpecies(slot.speciesId);
+          try {
+            audio.vocals.playChirp(0.84);
+          } finally {
+            audio.popSpecies();
+            audio.popWorldSource();
+          }
+
+          if (sb.state === 'WANDER') {
+            sb.celebrateHop(false);
+          }
+          return;
+        }
+      }
+    }
+
+    // 2. Check moving thrown/rolling toys (Fetch Ball, Bowling Melon, Winter Snowballs)
+    const ball = toySims.fetchBall;
+    if (
+      ball.active &&
+      !ball.carried &&
+      !ball.heldByUser &&
+      testSphereStackedBlockTowerHit(
+        ball.pos.x,
+        ball.pos.y,
+        ball.pos.z,
+        ball.vel.x,
+        ball.vel.z,
+        FETCH_BALL_RADIUS,
+        floorY,
+        hit,
+      )
+    ) {
+      if (ctrl.knockDownBlocks(hit.dirX, hit.dirZ)) {
+        ball.vel.x *= 0.72;
+        ball.vel.z *= 0.72;
+        emitBlockTowerCrashFx(host, scratchPos, hit.contactX, hit.contactY, hit.contactZ);
+        return;
+      }
+    }
+
+    const bowling = toySims.bowling;
+    if (
+      bowling.melonActive &&
+      !bowling.melonHeldByUser &&
+      testSphereStackedBlockTowerHit(
+        bowling.melonPos.x,
+        bowling.melonPos.y,
+        bowling.melonPos.z,
+        bowling.melonVel.x,
+        bowling.melonVel.z,
+        BOWLING_MELON_RADIUS,
+        floorY,
+        hit,
+      )
+    ) {
+      if (ctrl.knockDownBlocks(hit.dirX, hit.dirZ)) {
+        bowling.melonVel.x *= 0.75;
+        bowling.melonVel.z *= 0.75;
+        emitBlockTowerCrashFx(host, scratchPos, hit.contactX, hit.contactY, hit.contactZ);
+        return;
+      }
+    }
+
+    if (host.world.isWinterSeasonActive() && toySims.snowball.hasActiveSnow()) {
+      const snowballs = toySims.snowball.snowballs;
+      for (let si = 0; si < snowballs.length; si++) {
+        const sbSlot = snowballs[si];
+        if (!sbSlot.active || sbSlot.mode === 'held' || sbSlot.mode === 'talon_carried') continue;
+        if (
+          testSphereStackedBlockTowerHit(
+            sbSlot.x,
+            sbSlot.y,
+            sbSlot.z,
+            sbSlot.vx,
+            sbSlot.vz,
+            sbSlot.radius,
+            floorY,
+            hit,
+          )
+        ) {
+          if (ctrl.knockDownBlocks(hit.dirX, hit.dirZ)) {
+            sbSlot.vx *= 0.72;
+            sbSlot.vz *= 0.72;
+            emitBlockTowerCrashFx(host, scratchPos, hit.contactX, hit.contactY, hit.contactZ);
+            return;
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  // 3. When blocks are tumbled on the rug, walking dinos gently kick settled blocks out of their way!
+  if (ctrl.blockTowerState === 'tumbled') {
+    for (let i = 0; i < activeSlots.length; i++) {
+      const slot = activeSlots[i];
+      const sb = slot.brain;
+      if (!sb.isHatchedAndReady()) continue;
+      const kickedWithAudio = ctrl.nudgeTumbledBlocks(
+        slot.speciesId,
+        sb.x,
+        sb.y,
+        sb.z,
+        sb.yaw,
+        getPetScale(sb.profile),
+        sb.isFlyingState(),
+        floorY,
+      );
+      if (kickedWithAudio) {
+        audio.pushWorldSource(BLOCK_TOWER_WORLD_X, floorY + 0.08, BLOCK_TOWER_WORLD_Z, false);
+        try {
+          audio.gimmicks.playBowlingBlocksClatter(1);
+        } finally {
+          audio.popWorldSource();
+        }
+        scratchPos.set(sb.x, floorY + 0.06, sb.z);
+        particles.burstDustPuffs(scratchPos, 3);
+      }
+    }
   }
 }

@@ -164,6 +164,16 @@
   2. **Solid-Table Hideout vs. Open-Underneath Crouch:** Outside active `HIDE_*` states, only project 3-point snout overhead lookahead against `openUnderneath === true` obstacles (`includeSolidHideouts = false`); trigger `triggerPeekabooPounceOut()` cleanly whenever treats or bedtime arrive during `UNDER_HIDE`/`UNDER_PEEK`.
   3. **Furniture Toy Capture & Wall-Pinch Sealing:** In `stepFetchChase`, `stepSeekTreat`, and `stepSnowChase`, detect toys resting on a `HopSurface` via `findTargetHopSurface()` so `rex_baby`/`trike_baby` hop up (with `onLanded` resumption), `brachio_baby` walks to the approach-side edge (`resolveBrachioSurfaceEdgeGoal()`) and reaches across, and `ptero_mini` flies directly; use `shouldReplanToward()` in all chase loops (never raw 4 Hz A* resets); seal narrow `<= getEffectiveHardMargin(area)` wall-pinch gaps on solid non-`openUnderneath` AABB obstacles in `resolveToyRoomCollision()` while preserving exact tabletop footprints; and raycast `scratchSurfaceHits` first for treat clicks in `InputDirector`.
 
+### [2026-12-16] 3D Living Room Floor Props, Elevated `HopSurface` Blockers & Breakable Block Tower Contact
+
+- **Area:** Spatial Navigation & 3D Living Room Props (`mockRoomBuilder.ts`, `furnitureSpots.ts`, `blockTowerPhysics.ts`, `livingRoom.ts`, `mindBridge.ts`, `roomInterestCatalog.ts`, `tests/unit/domain/livingRoomBugFixes.test.ts`)
+- **Symptom:** Dinos in the 3D Living Room walked straight through the stacked 4-cube Wooden Block Tower, the Woven Toy Basket (`room_toy_basket`), the Floor Lamp base, the Couch Throw Pillows (`room_pillow_L`/`R`) & backrest/armrests, the Window Bench mini-pillow, and the Coffee Table mug/book.
+- **Root Cause:** `buildDesktopMockPlayArea()` omitted `mock_toy_basket` and `mock_floor_lamp` from `playArea.obstacles`; `HopSurface` copied full outer obstacle bounds without excluding sofa armrests/backrests or surface-top props (`room_pillow_L/R`, `bench_mini_pillow`, coffee-table mug/book); and the Wooden Block Tower only toppled via clicks or scripted `blocks_cheeky_topple` rather than responding to live dino or toy body contact.
+- **Rule (Never Again):**
+  1. Keep `buildDesktopMockPlayArea()` in 1:1 parity with every floor-level prop in `blender/scripts/build_living_room.py` (`mock_toy_basket`, `mock_floor_lamp`, full sofa armrest/back bounds, etc.) and keep Mind approach spots in `roomInterestCatalog.ts` strictly walkable outside those footprints.
+  2. Whenever a hoppable furniture piece has armrests, backrests, or decorative props resting on top, specify physical `walkableTop` and `surfaceBlockers` on `RectObstacle` (propagated onto `HopSurface.walkBounds` / `blockers` and enforced by `clampToHopSurface()` and `sampleHopSurfacePoint()`).
+  3. Route physical collisions with breakable floor props (such as the Wooden Block Tower) through pure-TS anatomical collider tests (`testDinoStackedBlockTowerHit`, `testSphereStackedBlockTowerHit`, `nudgeTumbledBlocksFromDino`) in `src/core/gameplay/blockTowerPhysics.ts`, preserving scripted Mind wind-ups (`blocks_cheeky_topple`) and guarding auto-restack with `isBlockTowerSpotClearOfDino()`.
+
 ---
 
 ### 1.3 WebXR Platforms, Hand Tracking & UI/UX

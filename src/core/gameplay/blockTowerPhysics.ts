@@ -7,7 +7,39 @@
  * and smooth flat-face cube settling.
  */
 
+import { getSpeciesBodyCollider, type BodyZoneId } from '../domain/dinoBody.ts';
+import type { SpeciesId } from '../domain/species.ts';
+
 export type BlockTowerState = 'stacked' | 'tumbled' | 'restacking';
+
+/** World-space center & physical dimensions of the 4-cube Wooden Block Tower (`living_room.glb`). */
+export const BLOCK_TOWER_WORLD_X = -1.05;
+export const BLOCK_TOWER_WORLD_Z = 0.76;
+export const BLOCK_TOWER_HALF_WIDTH = 0.072;
+export const BLOCK_TOWER_HEIGHT = 0.48;
+export const BLOCK_TOWER_RESTACK_CLEAR_RADIUS = 0.42;
+
+export interface BlockTowerHitResult {
+  hit: boolean;
+  dirX: number;
+  dirZ: number;
+  zoneId: BodyZoneId;
+  contactX: number;
+  contactY: number;
+  contactZ: number;
+}
+
+export function createBlockTowerHitResult(): BlockTowerHitResult {
+  return {
+    hit: false,
+    dirX: 0.72,
+    dirZ: 0.69,
+    zoneId: 'torso',
+    contactX: BLOCK_TOWER_WORLD_X,
+    contactY: 0.24,
+    contactZ: BLOCK_TOWER_WORLD_Z,
+  };
+}
 
 export interface BlockScatterPose {
   dx: number;
@@ -259,4 +291,210 @@ export function stepTumbledBlocksPhysics(slots: readonly BlockScatterPose[], dt:
     slot.settledRy = slot.ry;
     slot.settledRz = slot.rz;
   }
+}
+
+/**
+ * Zero-GC anatomical contact test between a dinosaur's oriented body zones and the stacked
+ * 4-block Wooden Tower at `(-1.05, +0.76)`. High-flying pterodactyls clear the 0.48 m tower
+ * overhead, while grounded dinos and low swoops break it dynamically in the exact impact direction!
+ */
+export function testDinoStackedBlockTowerHit(
+  speciesId: SpeciesId,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  scale: number,
+  isFlying: boolean,
+  floorY: number,
+  out: BlockTowerHitResult,
+): boolean {
+  out.hit = false;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
+
+  const collider = getSpeciesBodyCollider(speciesId);
+  const broadR = (isFlying ? collider.flyingBroadRadius : collider.groundedBroadRadius) * scale;
+  const towerBottomY = floorY;
+  const towerTopY = floorY + BLOCK_TOWER_HEIGHT;
+
+  if (y > towerTopY + 0.04 || y + collider.height * scale < towerBottomY) return false;
+  const centerDx = BLOCK_TOWER_WORLD_X - x;
+  const centerDz = BLOCK_TOWER_WORLD_Z - z;
+  const maxBroad = broadR + BLOCK_TOWER_HALF_WIDTH + 0.04;
+  if (centerDx * centerDx + centerDz * centerDz > maxBroad * maxBroad) return false;
+
+  const sinY = Math.sin(yaw);
+  const cosY = Math.cos(yaw);
+  const zones = collider.zones;
+  let bestDepth = -Infinity;
+  let bestZoneId: BodyZoneId = 'torso';
+  let bestDirX = 0.72;
+  let bestDirZ = 0.69;
+  let bestContactY = floorY + 0.22;
+
+  for (let i = 0; i < zones.length; i++) {
+    const zone = zones[i];
+    if (zone.flyingOnly && !isFlying) continue;
+    const zMinY = y + zone.minY * scale;
+    const zMaxY = y + zone.maxY * scale;
+    if (zMaxY < towerBottomY + 0.01 || zMinY > towerTopY) continue;
+
+    const wx = x + (zone.localX * cosY + zone.localZ * sinY) * scale;
+    const wz = z + (-zone.localX * sinY + zone.localZ * cosY) * scale;
+    const dx = BLOCK_TOWER_WORLD_X - wx;
+    const dz = BLOCK_TOWER_WORLD_Z - wz;
+    const dist = Math.hypot(dx, dz);
+    const hitR = zone.radius * scale * 0.88 + BLOCK_TOWER_HALF_WIDTH;
+    const depth = hitR - dist;
+    if (depth > 0 && depth > bestDepth) {
+      bestDepth = depth;
+      bestZoneId = zone.id;
+      const nx = dist > 1e-4 ? dx / dist : sinY;
+      const nz = dist > 1e-4 ? dz / dist : cosY;
+      // Blend radial push with dino forward momentum so blocks fly convincingly in the travel direction!
+      const bx = nx * 0.7 + sinY * 0.3;
+      const bz = nz * 0.7 + cosY * 0.3;
+      const bLen = Math.hypot(bx, bz);
+      bestDirX = bLen > 1e-4 ? bx / bLen : nx;
+      bestDirZ = bLen > 1e-4 ? bz / bLen : nz;
+      bestContactY = Math.max(towerBottomY + 0.08, Math.min(towerTopY - 0.05, (zMinY + zMaxY) * 0.5));
+    }
+  }
+
+  if (bestDepth <= 0) return false;
+  out.hit = true;
+  out.dirX = bestDirX;
+  out.dirZ = bestDirZ;
+  out.zoneId = bestZoneId;
+  out.contactX = BLOCK_TOWER_WORLD_X;
+  out.contactY = bestContactY;
+  out.contactZ = BLOCK_TOWER_WORLD_Z;
+  return true;
+}
+
+/**
+ * Zero-GC collision check between a moving spherical toy (Fetch Ball, Bowling Melon, Snowball)
+ * and the stacked 4-block Wooden Tower.
+ */
+export function testSphereStackedBlockTowerHit(
+  x: number,
+  y: number,
+  z: number,
+  vx: number,
+  vz: number,
+  radius: number,
+  floorY: number,
+  out: BlockTowerHitResult,
+): boolean {
+  out.hit = false;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
+  const speedSq = vx * vx + vz * vz;
+  if (speedSq < 0.09) return false; // >= 0.30 m/s moving toy required to topple the wooden blocks
+  if (y - radius > floorY + BLOCK_TOWER_HEIGHT || y + radius < floorY) return false;
+
+  const dx = BLOCK_TOWER_WORLD_X - x;
+  const dz = BLOCK_TOWER_WORLD_Z - z;
+  const hitR = BLOCK_TOWER_HALF_WIDTH + radius + 0.025;
+  if (dx * dx + dz * dz > hitR * hitR) return false;
+
+  const spd = Math.sqrt(speedSq);
+  out.hit = true;
+  out.dirX = vx / spd;
+  out.dirZ = vz / spd;
+  out.zoneId = 'torso';
+  out.contactX = BLOCK_TOWER_WORLD_X;
+  out.contactY = Math.max(floorY + 0.08, Math.min(floorY + BLOCK_TOWER_HEIGHT, y));
+  out.contactZ = BLOCK_TOWER_WORLD_Z;
+  return true;
+}
+
+/**
+ * Gently kicks settled tumbled wooden blocks out of a walking dino's path so dinos never
+ * phase silently through scattered blocks on the rug (zero GC, respects rug bumpers).
+ */
+export function nudgeTumbledBlocksFromDino(
+  slots: readonly BlockScatterPose[],
+  speciesId: SpeciesId,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  scale: number,
+  isFlying: boolean,
+  floorY: number,
+): boolean {
+  if (isFlying || y > floorY + 0.24) return false;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+
+  const collider = getSpeciesBodyCollider(speciesId);
+  const broadR = collider.groundedBroadRadius * scale + 0.65;
+  const cDx = BLOCK_TOWER_WORLD_X - x;
+  const cDz = BLOCK_TOWER_WORLD_Z - z;
+  if (cDx * cDx + cDz * cDz > broadR * broadR) return false;
+
+  const sinY = Math.sin(yaw);
+  const cosY = Math.cos(yaw);
+  const zones = collider.zones;
+  let nudgedAny = false;
+
+  for (let bi = 0; bi < slots.length; bi++) {
+    const slot = slots[bi];
+    const hSpeedSq = slot.vx * slot.vx + slot.vz * slot.vz;
+    if (!slot.settled && hSpeedSq >= 0.12) continue;
+
+    const bx = BLOCK_TOWER_WORLD_X + slot.dx;
+    const bz = BLOCK_TOWER_WORLD_Z + slot.dz;
+
+    for (let zi = 0; zi < zones.length; zi++) {
+      const zone = zones[zi];
+      if (zone.flyingOnly || zone.minY * scale > 0.18) continue;
+      const wx = x + (zone.localX * cosY + zone.localZ * sinY) * scale;
+      const wz = z + (-zone.localX * sinY + zone.localZ * cosY) * scale;
+      const dx = bx - wx;
+      const dz = bz - wz;
+      const dist = Math.hypot(dx, dz);
+      const kickR = zone.radius * scale * 0.8 + 0.062;
+      if (dist >= kickR) continue;
+
+      const nx = dist > 1e-4 ? dx / dist : sinY;
+      const nz = dist > 1e-4 ? dz / dist : cosY;
+      const pushSpeed = 0.68 + (bi % 2) * 0.14;
+      slot.vx = nx * pushSpeed;
+      slot.vz = nz * pushSpeed;
+      slot.vy = 0.42;
+      slot.vrx = (bi % 2 === 0 ? 1 : -1) * 4.4;
+      slot.vry = (bi < 2 ? -1 : 1) * 3.8;
+      slot.vrz = -nx * 4.2;
+      slot.impactSquash = 0.24;
+      slot.bounceCount = 0;
+      slot.settled = false;
+      nudgedAny = true;
+      break;
+    }
+  }
+
+  return nudgedAny;
+}
+
+/**
+ * Returns `false` when a grounded or low-hovering dino is occupying the Wooden Block Tower
+ * footprint so the 26 s auto-restack waits cleanly instead of materializing inside a dino.
+ */
+export function isBlockTowerSpotClearOfDino(
+  speciesId: SpeciesId,
+  x: number,
+  y: number,
+  z: number,
+  scale: number,
+  isFlying: boolean,
+  floorY: number,
+): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return true;
+  if (y > floorY + BLOCK_TOWER_HEIGHT + 0.14) return true;
+  const collider = getSpeciesBodyCollider(speciesId);
+  const broadR = (isFlying ? collider.flyingBroadRadius : collider.groundedBroadRadius) * scale;
+  const clearR = Math.max(BLOCK_TOWER_RESTACK_CLEAR_RADIUS, broadR + BLOCK_TOWER_HALF_WIDTH + 0.1);
+  const dx = x - BLOCK_TOWER_WORLD_X;
+  const dz = z - BLOCK_TOWER_WORLD_Z;
+  return dx * dx + dz * dz >= clearR * clearR;
 }

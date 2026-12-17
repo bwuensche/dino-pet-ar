@@ -29,6 +29,7 @@ export {
   type ObstacleClearanceResult,
   type RectObstacle,
   type RoomPlayArea,
+  type SurfaceBlockerRect,
   type Vec2,
   type WallClingSpot,
   type WallPlaneBound,
